@@ -345,6 +345,31 @@ function RememberedSystemTest:checkHome()
     end
 end
 
+---A course from another system to a battleship's wreck ends beside its hull, not in it.
+function RememberedSystemTest:checkWreckCourse()
+    local ship, name = self.playerShip, "Broken Anvil"
+    local p = QueryKinds.positionOf(ship)
+    local wreck = Salvage.WreckSystem:wreck({ kind = "Battleship", seed = 4712, name = name, found = true,
+        position = Position(p.x + 30, p.y, p.z) })
+    local at = QueryKinds.positionOf(wreck)
+    local function arrive(label)
+        AutoPilotSystem:disengage(ship)
+        GalaxyRoute.path, GalaxyRoute.at = { self.first, self.home }, 1
+        GalaxyRoute.course = { path = GalaxyRoute.path, system = self.home, what = "wreck", name = label,
+            x = at.x, y = at.y, z = at.z }
+        GalaxyRoute:arrived(self.home)
+        return ship:get(ConstructComponents.AutoPilot):getPlace()
+    end
+    local place = arrive("Wreck of " .. name)
+    if self:check(place ~= nil and place.key == "wreck:" .. tostring(wreck.id), "a course ends at the wreck") then
+        local stop = require('Modules.Constructs.Managers.AutoPilotPlaces').stop(place, ship)
+        self:check(stop:distance(at) > place.radius() and place.radius() > 0,
+            "the ship stops beside it (%.3f off a hull of %.3f)", stop:distance(at), place.radius())
+    end
+    self:check(arrive("Wreck of No Ship") == nil, "a course to a wreck that is gone ends here")
+    AutoPilotSystem:disengage(ship)
+end
+
 ---The lead of a wreck the player comes back to.
 function RememberedSystemTest:checkLead()
     local before = leads()
@@ -524,6 +549,7 @@ function RememberedSystemTest:onInput(data)
         if bought or now - self.phaseAt > BUYER_S then
             self:check(bought, "a station still buys what the wreck carries (%.1f s)", now - self.phaseAt)
             self:checkLead()
+            self:checkWreckCourse()
             self:finish()
         end
     end

@@ -184,23 +184,48 @@ function GalaxyRoute:leftPort()
     return (self:flyOn())
 end
 
----In the journey's last system: the autopilot flies on to the thing of `course` as it is now, or to where
----it was when it is no entity (an ore field, a signal, a wreck); one that is gone ends the course here.
+---The wreck a course leads to: of those of its name, the one nearest to where it lay; nil once it is gone.
+---@param course GalaxyCourse
+---@return Entity|nil
+local function wreckOf(course)
+    local QueryKinds = require("Shared.Query.QueryKinds")
+    local Wreck = require("Modules.Salvage.Components").Wreck
+    local at = Position(course.x, course.y, course.z)
+    local found, nearest
+    for _, wreck in ipairs(require("Modules.Salvage.Systems.WreckSystem"):getWrecks()) do
+        if Registry:hasEntity(wreck) and wreck:get(Wreck):getName() == course.name then
+            local d = QueryKinds.positionOf(wreck):distance(at)
+            if not nearest or d < nearest then found, nearest = wreck, d end
+        end
+    end
+    return found
+end
+
+---@param course GalaxyCourse
+local function gone(course)
+    Log.Info("GalaxyRoute: %s is gone from system %d", course.name, course.system)
+    require("UI.HmGui.Views.Gameplay.InGame"):noticef("%s is gone: the course ends here", course.name)
+end
+
+---In the journey's last system: the autopilot flies on to the thing of `course` as it is now (a wreck: to
+---a point beside it), or to where it was when it is no entity (an ore field, a signal); one that is gone
+---ends the course here.
 ---@param course GalaxyCourse
 local function flyToCourse(course)
     local InGame = require("UI.HmGui.Views.Gameplay.InGame")
     local ship = require("Modules.Player.Managers.PlayerManager"):getShip()
     if not ship then return end
     local AutoPilotSystem = require("Modules.Constructs.Systems.AutoPilotSystem")
-    if course.what == "field" or course.what == "signal" or course.what == "wreck" then
+    if course.what == "field" or course.what == "signal" then
         AutoPilotSystem:engage(ship, Position(course.x, course.y, course.z))
+    elseif course.what == "wreck" then
+        local wreck = wreckOf(course)
+        if not wreck then return gone(course) end
+        local AutoPilotPlaces = require("Modules.Constructs.Managers.AutoPilotPlaces")
+        AutoPilotSystem:engagePlace(ship, AutoPilotPlaces.wreck(wreck))
     else
         local thing = require("Modules.Discovery.Managers.SystemMemory"):find(course.key, course.what, course.name)
-        if not thing then
-            Log.Info("GalaxyRoute: %s is gone from system %d", course.name, course.system)
-            InGame:noticef("%s is gone: the course ends here", course.name)
-            return
-        end
+        if not thing then return gone(course) end
         AutoPilotSystem:engage(ship, thing)
     end
     InGame:noticef("The last jump: flying on to %s", course.name)
