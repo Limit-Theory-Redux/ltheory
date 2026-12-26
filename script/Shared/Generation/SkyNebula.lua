@@ -27,19 +27,29 @@ local function set(v, x, y, z, w) v.x, v.y, v.z, v.w = x, y, z, w end
 
 local function setVec(v, xyz, w) set(v, xyz[1], xyz[2], xyz[3], w) end
 
----Writes the shape's gas and stars into the block both shaders share the start of.
+---Writes one vec4 of a block's array of them, which Lua sees as its floats in a row.
+---@param v ffi.cdata* float[4 * count]
+---@param i integer from 0
+---@param xyz number[]
+---@param w number
+local function setItem(v, i, xyz, w)
+    v[4 * i], v[4 * i + 1], v[4 * i + 2], v[4 * i + 3] = xyz[1], xyz[2], xyz[3], w
+end
+
+---Writes the shape's gas and stars into a new (zeroed) block of either shader: a bank or a star with no
+---radius is none.
 ---@param p ffi.cdata*
 ---@param shape SkyShape
 local function setGas(p, shape)
     for i = 0, 3 do
         local bank, star = shape.banks[i + 1], shape.stars[i + 1]
         if bank then
-            setVec(p.skyBank[i], bank.at, bank.radius)
-            setVec(p.skyFlat[i], bank.flat, bank.flatness)
+            setItem(p.skyBank, i, bank.at, bank.radius)
+            setItem(p.skyFlat, i, bank.flat, bank.flatness)
         end
         if star then
-            setVec(p.skyStar[i], star.at, star.hollow)
-            setVec(p.skyShine[i], star.light, star.ionizing)
+            setItem(p.skyStar, i, star.at, star.hollow)
+            setItem(p.skyShine, i, star.light, star.ionizing)
         end
     end
     setVec(p.skySeed, shape.seed, shape.contrast)
@@ -73,12 +83,6 @@ local function bakeLight(shape, noise)
         pass:setPipeline(pipeline)
         pass:setInputs(noise:view(), Samplers.LinearMipRepeat) -- fogNoise
         local p = pass:alloc(block)
-        for i = 0, 3 do
-            set(p.skyBank[i], 0, 0, 0, 0)
-            set(p.skyFlat[i], 0, 1, 0, 0)
-            set(p.skyStar[i], 0, 0, 0, 0)
-            set(p.skyShine[i], 0, 0, 0, 0)
-        end
         setGas(p, shape)
         set(p.volume, LIGHT_CELLS, z, shape.clear, 0)
         pass:drawFullscreen()
