@@ -45,6 +45,11 @@ SaveSchema.component(Factions.Admiral, {
     },
 })
 
+SaveSchema.component(Factions.HomeFleet, {
+    version = 1,
+    fields = { group = "number", kind = "string" },
+})
+
 -- The doctrine is kept; the manoeuvre in progress is chosen again.
 SaveSchema.component(Factions.CombatTactics, {
     version = 1,

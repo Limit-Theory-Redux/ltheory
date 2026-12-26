@@ -11,6 +11,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local CombatPower = require("Shared.Combat.CombatPower")
 local HullClasses = require("Shared.Economy.HullClasses")
+local HomeFleets = require("Shared.History.HomeFleets")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local SimClock = require("Shared.Helpers.SimClock")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -357,7 +358,9 @@ local function byTheNews(entry, perHull)
     local model, here = LiveHistorySystem:model(), LiveHistorySystem.system
     local holding = model and here and entry.history and model:holding(model.systems[here], entry.history)
     if not holding then return 0 end
-    return holding.fleet / LiveHistorySystem:shipRatio(entry.history) / math.max(1, #entry.stations) * perHull
+    local home = HomeFleets.worthAt(holding)
+    local hulls = math.max(0, holding.fleet - home) / LiveHistorySystem:shipRatio(entry.history) + home
+    return hulls / math.max(1, #entry.stations) * perHull
 end
 
 ---Whether somebody of theirs looked there now.

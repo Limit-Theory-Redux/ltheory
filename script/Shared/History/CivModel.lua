@@ -12,7 +12,8 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field faction integer
 ---@field stations number Production capacity, in stations (fractional while one is being built)
 ---@field pop number Population, millions
----@field fleet number Ships present
+---@field fleet number Ships present, the home fleet's among them
+---@field home CivHomeFleet|nil The battle groups its faction keeps there (`CivHomeFleetProcess`)
 
 ---@class CivSystem
 ---@field id integer

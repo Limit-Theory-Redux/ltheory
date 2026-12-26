@@ -7,6 +7,7 @@ return {
     Law = require("Modules.Factions.Systems.LawSystem"),
     Lawlessness = require("Modules.Factions.Systems.LawlessnessSystem"),
     PirateRealm = require("Modules.Factions.Systems.PirateRealmSystem"),
+    HomeFleet = require("Modules.Factions.Systems.HomeFleetSystem"),
     Hunter = require("Modules.Factions.Systems.HunterSystem"),
     Raid = require("Modules.Factions.Systems.RaidSystem"),
     Lure = require("Modules.Factions.Systems.LureSystem"),
