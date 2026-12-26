@@ -331,6 +331,13 @@ function ShieldSystem:onPreSim(data)
     end
 end
 
+---Destroys the render entity that draws the bubbles (the system the ships were in ended; the next frame's draw makes
+---it again).
+function ShieldSystem:clearDrawer()
+    if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
+    self.drawer = nil
+end
+
 ---Keeps the render entity that draws the bubbles.
 function ShieldSystem:onPreRender()
     if self.drawer and Registry:hasEntity(self.drawer) then return end

@@ -11,9 +11,23 @@ local ShipActions = {
 
     ---@type ActionBinding
     ThrustZ = ActionBinding({
-        label = "Thrust forward / back", group = "Flight",
+        label = "Speed up / down (Hold to thrust: thrust)", group = "Flight",
         keyboard = { Control.Pair(Button.KeyboardW, Button.KeyboardS) },
         gamepad = { Control.GamepadAxis(Button.GamepadLeftStickY) },
+    }),
+
+    -- Sets the held speed to zero (Throttle setting: Hold speed).
+    ---@type ActionBinding
+    FullStop = ActionBinding({
+        label = "Stop (set speed to 0)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardBackquote) },
+    }),
+
+    -- Flips the Throttle setting in flight.
+    ---@type ActionBinding
+    ThrottleMode = ActionBinding({
+        label = "Throttle: hold speed / hold to thrust", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardComma) },
     }),
 
     ---@type ActionBinding
@@ -92,8 +106,8 @@ local ShipActions = {
 
     ---@type ActionBinding
     Dock = ActionBinding({
-        -- Not in Settings > Keybinding, so it can't be rebound: the HUD's docking line names its key
-        -- (`InGame.lua`).
+        -- Not in Settings > Controls, so it can't be rebound: the action line names its key
+        -- (`PlayerDockingSystem`).
         hidden = true,
         keyboard = { Control.Single(Button.KeyboardF) },
         gamepad = { Control.Single(Button.GamepadNorth) },
@@ -101,8 +115,17 @@ local ShipActions = {
 
     ---@type ActionBinding
     Undock = ActionBinding({
-        -- Not in Settings > Keybinding, so it can't be rebound: the HUD's docking line names its key
-        -- (`InGame.lua`).
+        -- Not in Settings > Controls, so it can't be rebound: the action line names its key
+        -- (`PlayerDockingSystem`).
+        hidden = true,
+        keyboard = { Control.Single(Button.KeyboardJ) },
+        gamepad = { Control.Single(Button.GamepadSouth) },
+    }),
+
+    -- Says over the radio what the HUD's line offers (`PlayerCalls`): answers a call for help. The undock
+    -- key: with the ship in a port, it is the port's.
+    ---@type ActionBinding
+    Answer = ActionBinding({
         hidden = true,
         keyboard = { Control.Single(Button.KeyboardJ) },
         gamepad = { Control.Single(Button.GamepadSouth) },
@@ -119,12 +142,20 @@ local ShipActions = {
     Mine = ActionBinding({
         label = "Mine the rock ahead", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardR) },
+        gamepad = { Control.Single(Button.GamepadDPadRight) },
     }),
 
     ---@type ActionBinding
     Prospect = ActionBinding({
         label = "Prospect the rocks round you", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardG) },
+        gamepad = { Control.Single(Button.GamepadDPadLeft) },
+    }),
+
+    ---@type ActionBinding
+    ScanView = ActionBinding({
+        label = "Scan the target (hold), or show the rock's ore (on / off)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardZ) },
     }),
 
     ---@type ActionBinding

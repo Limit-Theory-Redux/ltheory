@@ -19,8 +19,6 @@ local TURN = 0.05
 local DRAG = 0.008
 -- A drag shorter than this (pixels) is a click: it skips.
 local CLICK_PX = 5
--- The move in on the start system once the present is reached: seconds, and how far.
-local FOCUS_SECONDS, FOCUS_AMOUNT, FOCUS_ZOOM = 2.5, 0.6, 1.3
 -- The panels' most rows.
 local FACTIONS_MOST, CHRONICLE_MOST = 8, 6
 -- The kinds of event the ticker tells before the annals pick the notable ones (`finish`).
@@ -41,11 +39,6 @@ local function factionColor(id)
     if i == 0 then return v, t, p elseif i == 1 then return q, v, p elseif i == 2 then return p, v, t
     elseif i == 3 then return p, q, v elseif i == 4 then return t, p, v end
     return v, p, q
-end
-
-local function smooth(t)
-    t = math.max(0, math.min(1, t))
-    return t * t * (3 - 2 * t)
 end
 
 ---The ownership timelapse of a history (doc/script/history.md): the frames a `HistoryRecorder` kept,
@@ -154,18 +147,28 @@ function HistoryTimelapse:skip()
     self.elapsed = math.max(self.elapsed, self.complete and self.seconds or self:madeUpTo())
 end
 
--- What skips it: Space, Enter or Escape (and a click, `handleInput`).
-local SKIP = { Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardEscape }
+-- What skips it, besides a click (`pressed`).
+local SKIP = { Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardNumpadEnter, Button.KeyboardEscape,
+    Button.GamepadSouth, Button.GamepadStart }
 
----A skip key pressed this frame skips (`skip`); the realms key turns the realms on and off; a drag turns
----and tilts the galaxy, and a click (a press let go without dragging) skips.
+---The name of the button that skips, on the device the player last used.
+---@return string
+function HistoryTimelapse.keyName()
+    return Input:activeDeviceType() == InputDeviceType.Gamepad and "A" or "SPACE"
+end
+
+---The realms key turns the realms on and off, and a press skips (`pressed`, `skip`).
 function HistoryTimelapse:handleInput()
     if Input:isPressed(REALMS_KEY) then self.realms = not self.realms end
+    if self:pressed() then self:skip() end
+end
+
+---Whether a skip key was pressed this frame, or a click made (a press let go without dragging); a drag
+---turns and tilts the galaxy.
+---@return boolean
+function HistoryTimelapse:pressed()
     for _, button in ipairs(SKIP) do
-        if Input:isPressed(button) then
-            self:skip()
-            return
-        end
+        if Input:isPressed(button) then return true end
     end
     local mouse = Input:mouse()
     local p = mouse:position()
@@ -181,9 +184,10 @@ function HistoryTimelapse:handleInput()
             drag.x, drag.y = p.x, p.y
         else
             self.drag = nil
-            if drag.moved < CLICK_PX then self:skip() end
+            return drag.moved < CLICK_PX
         end
     end
+    return false
 end
 
 ---The frame now and the next, and how far between them; nil before the first frame.
@@ -245,34 +249,7 @@ local function holdersOf(timelapse, frame)
     return order
 end
 
-local ink = Color(1, 1, 1, 1)
-local outline, halo = Color(0, 0, 0, 0.85), Color(0, 0, 0, 0.55)
-
----Outlined text at (x, y) (its baseline), `ax` 0 left, 0.5 centred, 1 right.
-local function outlined(text, face, size, x, y, r, g, b, a, ax)
-    local font = Cache.Font(face, math.max(8, math.floor(size * MapStyle.scale + 0.5)))
-    local w = font:getSize2(text).x
-    ink.r, ink.g, ink.b, ink.a = r, g, b, a
-    outline.a, halo.a = 0.85 * a, 0.55 * a
-    font:drawOutlined(text, x - w * (ax or 0), y, ink, outline, halo)
-end
-
----`text` broken into lines of at most `w` pixels at `size` in `face`.
-local function wrap(text, face, size, w)
-    local font = Cache.Font(face, math.max(8, math.floor(size * MapStyle.scale + 0.5)))
-    local lines, line = {}, ""
-    for word in text:gmatch("%S+") do
-        local try = #line > 0 and (line .. " " .. word) or word
-        if #line > 0 and font:getSize2(try).x > w then
-            lines[#lines + 1] = line
-            line = word
-        else
-            line = try
-        end
-    end
-    if #line > 0 then lines[#lines + 1] = line end
-    return lines
-end
+local outlined, wrap = MapStyle.outlined, MapStyle.wrap
 
 ---The galaxy, coloured by the frames.
 function HistoryTimelapse:drawGalaxy(x, y, w, h, a, b, f, frame, options)
@@ -280,9 +257,10 @@ function HistoryTimelapse:drawGalaxy(x, y, w, h, a, b, f, frame, options)
     local atWar = {}
     for _, key in ipairs(frame.wars) do atWar[key] = true end
     local dotScale = math.max(1, h / 720)
+    local rings = options.rings or 1
     local pulse = 0.65 + 0.3 * math.sin(Engine:getTime() * 4)
-    local focus = options.focus and self.presentFor and smooth(self.presentFor / FOCUS_SECONDS) or 0
-    self.map:draw(x, y, w, h, {
+    -- A box wider than the window puts its middle, where the galaxy is, to the right.
+    self.map:draw(x, y, w * (1 + (options.aside or 0)), h, {
         yaw = self.yaw,
         tilt = self.tilt,
         tiltFlat = true,
@@ -293,8 +271,9 @@ function HistoryTimelapse:drawGalaxy(x, y, w, h, a, b, f, frame, options)
         backdrop = true,
         highlight = false,
         focus = options.focus,
-        focusAmount = FOCUS_AMOUNT * focus,
-        zoom = 1 + (FOCUS_ZOOM - 1) * focus,
+        focusAmount = options.focusAmount,
+        zoom = options.zoom,
+        fade = options.fade,
         color = function(s)
             local oa, ob = self:holder(a, a.owners[s.id]), self:holder(b, b.owners[s.id])
             local ra, ga, ba = UNOWNED[1], UNOWNED[2], UNOWNED[3]
@@ -307,17 +286,17 @@ function HistoryTimelapse:drawGalaxy(x, y, w, h, a, b, f, frame, options)
         size = function(s) return dotScale * (0.85 + math.min(frame.stations[s.id] or 0, 30) / 24) end,
         -- A contested system: ringed in its rival's colour.
         -- With the realms on, a sworn holder's system: ringed in the holder's own colour.
-        ring = function(s)
+        ring = rings > 0 and function(s)
             local rival = frame.contested and frame.contested[s.id] and frame.rivals[s.id] or 0
             if rival == 0 then
                 local owner = frame.owners[s.id]
                 if owner == 0 or self:holder(frame, owner) == owner then return nil end
                 local r, g, bb = factionColor(owner)
-                return r, g, bb, 0.6
+                return r, g, bb, 0.6 * rings
             end
             local r, g, bb = factionColor(rival)
-            return r, g, bb, 0.85
-        end,
+            return r, g, bb, 0.85 * rings
+        end or nil,
         linkColor = function(link)
             local oa, ob = self:holder(frame, frame.owners[link.a]), self:holder(frame, frame.owners[link.b])
             if oa ~= 0 and ob ~= 0 and oa ~= ob and model and atWar[model.pairKey(oa, ob)] then
@@ -331,8 +310,9 @@ function HistoryTimelapse:drawGalaxy(x, y, w, h, a, b, f, frame, options)
     })
 end
 
----The capitals: a bright point ringed in its faction's colour.
-function HistoryTimelapse:drawCapitals(frame, h)
+---The capitals: a bright point ringed in its faction's colour, as bright as `fade` leaves its system.
+---@param fade (fun(systemId: integer): number)|nil
+function HistoryTimelapse:drawCapitals(frame, h, fade)
     local k = math.max(1, h / 720)
     for id, capital in ipairs(frame.capitals) do
         local owner = frame.owners[id]
@@ -341,9 +321,10 @@ function HistoryTimelapse:drawCapitals(frame, h)
             local x, y = self.map:screenOf(id)
             if x then
                 local r, g, b = factionColor(owner)
-                local ring = 5.5 * k
-                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, MapStyle.color({ r, g, b, 0.95 }), ring * 2.4)
-                DrawEx.Circle(x, y, 1.8 * k, MapStyle.color({ 1, 1, 1, 1 }))
+                local ring, bright = 5.5 * k, fade and fade(id) or 1
+                local color = MapStyle.color({ r, g, b, 0.95 * bright })
+                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, color, ring * 2.4)
+                DrawEx.Circle(x, y, 1.8 * k, MapStyle.color({ 1, 1, 1, bright }))
             end
         end
     end
@@ -480,25 +461,33 @@ function HistoryTimelapse:drawHint(x, y, w, h, hint)
     MapStyle.text(text, 13, tx - tw, ty, tw, kh, C.Ink2, 1, F.Medium, 1)
     local kx = tx - tw - 10 * k - kw
     DrawEx.SimpleBorder(1, kx, ty, kw, kh, MapStyle.color(C.Line2))
-    MapStyle.text("SPACE", 11, kx, ty, kw, kh, C.Ink, 1, F.Number, 0.5)
+    MapStyle.text(HistoryTimelapse.keyName(), 11, kx, ty, kw, kh, C.Ink, 1, F.Number, 0.5)
 end
 
 ---What the skip key does now, or what it already did.
 ---@return string
 function HistoryTimelapse:hintText()
-    if self.done or self.skipWanted then return "Skipping: starting once the history is made" end
+    if self.done or self.skipWanted then return "Skipping once the history is made" end
     if self:atPresent() then return "Begin" end
-    return self.complete and "Skip to the present" or "Skip (starts once the history is made)"
+    return self.complete and "Skip to the present" or "Skip (once the history is made)"
 end
 
----Draws the timelapse into the box. `options`: `focus`, a system moved in on once the present is
----reached; `chrome` false draws only the galaxy; `hint`, the key's text in place of its own (false:
----none, for a caller that draws it over its own layers with `drawHint`).
+---@class TimelapseView
+---@field chrome number|nil How much of what goes over the galaxy (names, year, panels) shows, 1 by default
+---@field hint boolean|nil False leaves out the key's text, for a caller that draws it itself (`drawHint`)
+---@field focus integer|nil A system to move in on, by `focusAmount` and `zoom` (as in `GalaxyMapOptions`)
+---@field focusAmount number|nil
+---@field zoom number|nil
+---@field aside number|nil How much wider than the box the galaxy's own is, which moves it to the right
+---@field fade (fun(systemId: integer): number)|nil How bright each system is
+---@field rings number|nil How much the rings of contested and sworn systems show, 1 by default
+
+---Draws the timelapse into the box.
 ---@param x number
 ---@param y number
 ---@param w number
 ---@param h number
----@param options { focus: integer|nil, chrome: boolean|nil, hint: string|nil }|nil
+---@param options TimelapseView|nil
 function HistoryTimelapse:draw(x, y, w, h, options)
     options = options or {}
     MapStyle.setWindow(w, h)
@@ -512,15 +501,18 @@ function HistoryTimelapse:draw(x, y, w, h, options)
     end
     local frame = f < 0.5 and a or b
     self:drawGalaxy(x, y, w, h, a, b, f, frame, options)
-    self:drawCapitals(frame, h)
+    self:drawCapitals(frame, h, options.fade)
+    local chrome = options.chrome or 1
+    if chrome <= 0 then return end
+    DrawEx.PushAlpha(chrome)
     local order = holdersOf(self, frame)
     self:drawNames(order, w, h)
-    if options.chrome == false then return end
     self:drawYear(x, w, frame, order)
     self:drawFactions(frame, order)
     self:drawChronicle(x, w, frame)
-    if options.hint ~= false then self:drawHint(x, y, w, h, options.hint) end
+    if options.hint ~= false then self:drawHint(x, y, w, h) end
     self:drawRealmsKey(x, y, w, h)
+    DrawEx.PopAlpha()
 end
 
 ---The realms key's hint, over the skip key's.

@@ -209,7 +209,7 @@ function BusyPortsTest:onPreSim(data)
         for _, ship in ipairs(ships) do self:putInPort(ship) end
         self:check(PlayerDockingSystem:dock(), "the dock key is taken with every port docked")
         self:check(DockingSystem:phaseOf(self.playerShip) == nil, "the player waits for a port")
-        local status = PlayerDockingSystem:status("F", "J")
+        local status = (PlayerDockingSystem:action(self.playerShip) or {}).text or ""
         self:check(status:find("Waiting for a free port") ~= nil, "the HUD says the player waits: '%s'", status)
         -- A port frees: the ship in it flies off (its glide out is skipped).
         DockingSystem:release(ships[1])
@@ -235,7 +235,7 @@ function BusyPortsTest:onPreSim(data)
         PlayerDockingSystem:dock()
         self:check(PlayerDockingSystem.waitingAt == self.station, "the player waits again")
         self:check(PlayerDockingSystem:undock(), "the undock key is taken")
-        self:check(PlayerDockingSystem.waitingAt == nil and PlayerDockingSystem:status("F", "J"):find("Waiting") == nil,
+        self:check(PlayerDockingSystem.waitingAt == nil and (PlayerDockingSystem:action(self.playerShip) or {}).verb ~= "call off",
             "the undock key calls the wait off")
 
         -- 4. A hauler that can't get a port.

@@ -15,6 +15,7 @@ LTHEORY_BACKGROUND=1 LTHEORY_ECONOMY_HOURS=4 LTHEORY_ECONOMY_LOG=economy.csv ./b
 | `LTHEORY_ECONOMY_HOURS` | until closed | Simulated hours to run; the run then quits with a summary |
 | `LTHEORY_ECONOMY_LOG` | none | A CSV file of every sample, and the summary |
 | `LTHEORY_ECONOMY_SAMPLE` | 60 | Simulated seconds between samples |
+| `LTHEORY_ECONOMY_FAST` | off | `1`: at the end, runs the same plan in the [fast simulation](system-sim.md) and logs both |
 | `LTHEORY_ECONOMY_SEED`, `LTHEORY_ECONOMY_SHIPS` | | As for `Testbeds/EconomyGame`: the universe seed, more ships |
 
 ## Fast, fixed steps

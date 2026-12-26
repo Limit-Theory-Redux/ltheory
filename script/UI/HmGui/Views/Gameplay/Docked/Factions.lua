@@ -179,15 +179,15 @@ end
 
 ---How a faction stands toward the player: a chip.
 ---@param faction Entity
----@param own Entity|nil The player's faction
-local function standingChip(faction, own)
-    if own and faction == own then
+local function standingChip(faction)
+    local stance = PlayerFaction:stanceOf(faction)
+    if stance == "own" then
         Style.chip("YOU", C.Cyan, C.HoloDim)
-    elseif own and FactionManager:liegeOf(own) == faction then
+    elseif stance == "liege" then
         Style.chip("YOUR LIEGE", C.Cyan, C.HoloDim)
-    elseif FactionManager:isHostile(own, faction) then
+    elseif stance == "hostile" then
         Style.chip("HOSTILE", C.DownInk, C.DownDim)
-    elseif own and FactionManager:relation(own, faction) > 0.3 then
+    elseif stance == "friendly" then
         Style.chip("FRIENDLY", C.Up)
     else
         Style.chip("NEUTRAL", C.Ink2)
@@ -283,7 +283,7 @@ end
 ---governs, how it stands toward the player, the player's standing there and whom it is at war with.
 ---@param faction Entity
 ---@param depth integer
----@param facts { all: Entity[], own: Entity|nil, stations: table, ships: table, settled: table, governs: table }
+---@param facts { all: Entity[], stations: table, ships: table, settled: table, governs: table }
 local function factionRow(faction, depth, facts)
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(FACTION_H)
@@ -300,7 +300,7 @@ local function factionRow(faction, depth, facts)
     Style.cell(governs or "—", W.governs, 12, governs and C.Ink2 or C.Ink3, F.Regular)
     Gui:beginStackContainer()
     Gui:setFixedWidth(W.toward)
-    standingChip(faction, facts.own)
+    standingChip(faction)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     standingCell(faction)
@@ -326,7 +326,7 @@ local function drawList(ctx, all, own, colonies)
             settled[info.owner.id] = s
         end
     end
-    local facts = { all = all, own = own, stations = stations, ships = ships, settled = settled, governs = governed() }
+    local facts = { all = all, stations = stations, ships = ships, settled = settled, governs = governed() }
     Style.beginPanel(nil, nil)
     Style.panelHead("Factions", string.format("%d", #all))
     Style.columnHeads(COLUMNS)
@@ -360,6 +360,41 @@ local function line(label, value, color)
     Gui:endContainer()
 end
 
+---A line with a button at its end; whether it was clicked.
+---@param text string
+---@param color any
+---@param label string The button's
+---@return boolean clicked
+local function actionLine(text, color, label)
+    Gui:beginHorizontalContainer()
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Style.cutText(text, 12, color, F.Regular)
+    Style.gap(12, 1)
+    local clicked = Style.button(label, 180, 28, Style.Button.Plain, 12)
+    -- The button's border sits outside its width: without room for it the panel's edge cuts it off.
+    Style.gap(2 * Style.borderSize(1), 1)
+    Gui:endContainer()
+    return clicked
+end
+
+---A pirate realm's protection, at its own stations: what is left of the player's pass, and buying one.
+---@param ctx DockedContext
+local function drawProtection(ctx)
+    local PirateRealmSystem = require("Modules.Factions.Systems.PirateRealmSystem")
+    local offer = PirateRealmSystem:offerAt(ctx.station)
+    if not offer then return end
+    local minutes = math.floor(offer.seconds / 60)
+    local text = offer.left and string.format("Protected by %s · %d min left", offer.name, math.ceil(offer.left / 60))
+        or string.format("%s · protection, %d min", offer.name, minutes)
+    local label = string.format("PAY %s CR", Style.thousands(offer.credits))
+    if actionLine(text, offer.left and C.UpInk or C.Warn, label) then
+        local till, why = PirateRealmSystem:buyPass(ctx.station)
+        ctx.notify(till and string.format("%s's raiders spare your ships", offer.name)
+            or ("Can't pay: " .. tostring(why)))
+    end
+end
+
 ---What the player owes the law that can be settled here, each with its button.
 ---@param ctx DockedContext
 local function drawDues(ctx)
@@ -368,23 +403,15 @@ local function drawDues(ctx)
     if #dues == 0 then return end
     Style.text("The law", 12, C.Ink3, F.Regular)
     for _, due in ipairs(dues) do
-        Gui:beginHorizontalContainer()
-        Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         local what = due.factor == 1 and "owed" or string.format("bounty ×%.1f", due.factor)
-        Style.cutText(string.format("%s · %s", due.name, what), 12,
-            (due.status == "wanted" or due.status == "hunted") and C.DownInk or C.Warn, F.Regular)
-        Style.gap(12, 1)
-        local settle = string.format("SETTLE %s CR", Style.thousands(due.credits))
-        local clicked = Style.button(settle, 180, 28, Style.Button.Plain, 12)
-        -- The button's border sits outside its width: without room for it the panel's edge cuts it off.
-        Style.gap(2 * Style.borderSize(1), 1)
+        local clicked = actionLine(string.format("%s · %s", due.name, what),
+            (due.status == "wanted" or due.status == "hunted") and C.DownInk or C.Warn,
+            string.format("SETTLE %s CR", Style.thousands(due.credits)))
         if clicked then
             local paid, why = LawSystem:settle(due.realm, ctx.station)
             ctx.notify(paid and string.format("Settled %s cr with %s", Style.thousands(paid), due.name)
                 or ("Can't settle: " .. tostring(why)))
         end
-        Gui:endContainer()
     end
 end
 
@@ -400,10 +427,12 @@ local function drawYours(ctx, own)
         local governor = TerritoryManager:governorOf(ctx.station)
         line("Charter fee", Style.thousands(PlayerFaction.charterFee) .. " cr")
         line("Governor here", governor and nameOf(governor) or "no one")
-        if governor then
-            line("Its levy of your earnings", percent(TerritoryManager:levyOf(governor)))
+        -- One swears to no pirate realm: it is everyone's enemy.
+        local liege = governor and not FactionManager:isMarauders(governor) and governor or nil
+        if liege then
+            line("Its levy of your earnings", percent(TerritoryManager:levyOf(liege)))
         end
-        Style.wrapped(governor and NOTE_CHARTER or "Chartered here, your faction stands alone.", 12, C.Ink2, F.Regular,
+        Style.wrapped(liege and NOTE_CHARTER or "Chartered here, your faction stands alone.", 12, C.Ink2, F.Regular,
             470)
         local why = PlayerFaction:whyNot(ctx.station)
         local look = why and Style.Button.Off or Style.Button.Primary
@@ -445,6 +474,7 @@ local function drawYours(ctx, own)
         if player then line("Your credits", Style.thousands(math.floor(AccountManager:balanceOf(player))) .. " cr") end
     end
     drawDues(ctx)
+    drawProtection(ctx)
     Gui:endContainer()
     Style.endPanel()
 end

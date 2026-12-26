@@ -25,6 +25,8 @@ local StandingDefs = {
     gainPer = 10000,
     gainStep = 0.01,
     gainMax = 0.05,
+    -- Standing for a ship saved from a raider, with its realm; the realm's liege half as much.
+    rescueGain = 0.02,
 }
 
 ---The level a standing reads as.

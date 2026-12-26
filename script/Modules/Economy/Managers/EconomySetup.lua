@@ -30,6 +30,21 @@ function EconomySetup.equipStation(station, definition, name, alternates, size)
     end
 end
 
+---Makes a finished site a working station of its kind: its template's modules at `size`, and market making. It
+---opens with the account and the stock it has.
+---@param station Entity
+---@param definition StationEconomyDefinition
+---@param name string
+---@param alternates table<string, string>|nil As `equipStation`'s
+---@param size integer|nil As `equipStation`'s
+function EconomySetup.equipBuilt(station, definition, name, alternates, size)
+    station:get(NameComponent):setName(name)
+    if station:get(Economy.Production) then station:remove(Economy.Production) end
+    local modules = ProductionModules.withAlternates(definition.modules, alternates)
+    station:add(Economy.Production(ProductionModules.sized(modules, size), definition.stockCapCycles))
+    if definition.fence then station:add(Economy.Fence()) else station:add(Economy.MarketMaker()) end
+end
+
 -- How many ore spots an asteroid's deposit shows.
 local ORE_SPOTS = 5
 

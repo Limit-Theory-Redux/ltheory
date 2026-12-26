@@ -3,9 +3,9 @@ local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local CameraEntity        = require("Modules.Cameras.Entities").Camera
 local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
 
---- A camera that takes over the view for a while and gives it back: photo mode's
---- and the cinematic camera's. `take` makes it the active camera, remembering the
---- one before, with a steady view (no speed shake); `release` turns the photo look
+--- A camera that takes over the view for a while and gives it back: photo mode's,
+--- the cinematic camera's and the station view's. `take` makes it the active camera, remembering the
+--- one before, with a steady view (no speed shake); `hold` keeps it; `release` turns the photo look
 --- (RenderCoreSystem's `photoFx`) off and back to its defaults, turns the field of
 --- view override off and makes the camera before active again. The camera entity
 --- is made on the first `take` and goes with `reset` (or with the scene).
@@ -40,6 +40,19 @@ function FilmCamera:take()
     CameraManager:setActiveCamera(self.name)
     CameraManager:setSteady(true)
     self.held = true
+end
+
+---Keeps the view while it holds it: when another camera was made active meanwhile (the player's camera mode
+---applied again, say), this one takes it back, and `release` gives it to that one.
+function FilmCamera:hold()
+    if not self.held then return self:take() end
+    local active = CameraManager:getActiveCameraName()
+    if active ~= self.name then
+        self.previous = active
+        self:ensure()
+        CameraManager:setActiveCamera(self.name)
+    end
+    CameraManager:setSteady(true)
 end
 
 ---Gives the view back: the photo look reset and off, the field of view override off, the camera before active.
