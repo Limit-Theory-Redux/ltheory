@@ -49,7 +49,6 @@ return {
     -- When a leader sends a trade convoy to the system next door (`Shared/Strategy/ConvoyChoice`): what it is worth
     -- to them, 0..1 by how far the prices are apart, at least; and what a good their faction is short of adds.
     convoys = { least = 0.1, needWeight = 1 },
-    -- What a station the history builds in the live system costs its faction (live credits), and a ship.
-    stationCost = 250000,
+    -- What a ship the history builds in the live system costs its faction at most (live credits).
     shipBudget = 6000,
 }

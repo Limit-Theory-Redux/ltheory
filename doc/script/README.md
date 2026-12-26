@@ -37,6 +37,7 @@
 1. [Fast system simulation](system-sim.md)
 1. [The economy: legacy and now](economy-legacy.md)
 1. [Spawning](spawning.md)
+1. [Construction: stations built from goods](construction.md)
 1. [Colonies: orbital ports and shuttles](colonies.md)
 1. [Weapons and engine plumes](weapons.md)
 1. [Drones](drones.md)

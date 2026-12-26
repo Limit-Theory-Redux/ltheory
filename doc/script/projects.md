@@ -61,6 +61,8 @@ reach it, each with what it needs and what it costs. The first set:
 | **Rescue** | a ship under attack | nobody attacks it any more | hire (a rescue contract, paid to whoever saved it) |
 | **Destroy** | a ship or a station | it is gone, or taken over ([surrender](surrender.md)) | own fighters, hire (a destroy contract with an escrowed bounty) |
 | **Explore** | a region | it has been seen | own scout, hire |
+| **Build station** | the station's site | it is a working station | build with drones: Supply its goods, the owner's drones build ([construction](construction.md)) |
+| **Expand station** | a station and a recipe | the module is a size larger, or added | as Build station, the goods gathered beside the station |
 | **Photo** | station, subject (`PhotoSubjectDefs`), the thing when it is one | a picture is handed in | post a photo contract |
 
 Steal (raid for cargo) is a method of Acquire open only to owners whose character allows it (the
@@ -217,6 +219,9 @@ and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
    [docked station screens](docked-screens.md#projects)), each step a project of the player's.
    Independent captains set their own Build ship projects (`CaptainProjectSystem`, see "Who makes
    projects").
+
+A module that brings project kinds of its own adds their methods from its own files
+(`ProjectMethods.register`), under the names the kinds list.
 
 ## Not now
 
