@@ -34,6 +34,23 @@ SensorSurroundings.names = {
 ---@type SensorSurroundings
 SensorSurroundings.open = { em = 1, heat = 1, light = 1, by = "", blocked = false, background = 0, backgroundWhy = {}, cap = 4 }
 
+--- Whether the line of sight towards a place crosses a body ahead: it passes
+--- the body's centre within its radius. Asked of every body for every object,
+--- so without an angle or a root.
+---@param pos SensorVec the place
+---@param d number its distance
+---@param b SensorObject
+---@return boolean
+local function lineCrosses(pos, d, b)
+    local q = b.pos
+    if pos.x * q.x + pos.y * q.y + pos.z * q.z <= 0 then return false end
+    local cx = pos.y * q.z - pos.z * q.y
+    local cy = pos.z * q.x - pos.x * q.z
+    local cz = pos.x * q.y - pos.y * q.x
+    local reach = b.radius * d
+    return cx * cx + cy * cy + cz * cz <= reach * reach
+end
+
 --- What is in the way of an object: planets block everything behind them,
 --- asteroids block EM and heat, a star's glare hides heat and light, nebulae
 --- block light. Nebulae, debris fields, radiation belts, a rock next to the
@@ -49,17 +66,13 @@ function SensorSurroundings.of(state, o)
     for _, b in ipairs(state.objects) do
         if b ~= o and (b.kind == "planet" or b.kind == "asteroid") then
             local bd = length(b.pos)
-            if bd < d then
-                -- the closest approach of the line of sight to b's centre
-                local a = angleBetween(o.pos, b.pos)
-                if a < math.pi / 2 and bd * math.sin(a) <= b.radius then
-                    if b.kind == "planet" then
-                        return { em = 0, heat = 0, light = 0, by = "behind the planet", blocked = true,
-                            background = 0, backgroundWhy = {}, cap = 0 }
-                    end
-                    e.em, e.heat = 0, 0
-                    e.by = "an asteroid blocks EM and heat"
+            if bd < d and lineCrosses(o.pos, d, b) then
+                if b.kind == "planet" then
+                    return { em = 0, heat = 0, light = 0, by = "behind the planet", blocked = true,
+                        background = 0, backgroundWhy = {}, cap = 0 }
                 end
+                e.em, e.heat = 0, 0
+                e.by = "an asteroid blocks EM and heat"
             end
         end
         if not star and b.kind == "star" then star = b end
