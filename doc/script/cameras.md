@@ -27,6 +27,9 @@ The look goes through RenderCoreSystem's `photoFx` table, which the post chain r
   `Config.render.photo`.
 - **Vignette** (X), **film grain** (N) and **letterbox** (L, 1.85 or 2.39 : 1). The grain and the bars are the `filter/film` pass at the end of the chain.
 - **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
+- **Photo commissions**: while one runs, a ring marks its subject and says whether a picture would pass or why
+  not, read 4 times a second; the shutter judges the picture for every running commission, and the panel says
+  how it did under the saved file's name ([photo commissions](missions.md#photo-commissions)).
 
 For scripted captures, the `Cameras/PhotoCaptureTest` app runs the game with a script on top. `LTHEORY_PHOTO=<frame>[:<actions>]` opens photo mode at a game frame and then does the named actions one per frame: `PhotoModeSystem:act` names, plus the test's own `FocusCenter`, `ZoomIn`/`ZoomOut`, `Orbit:<yaw>;<pitch>;<dolly>` and `~<n>` to wait. The test's header lists them.
 
