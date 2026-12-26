@@ -21,6 +21,11 @@ end
 local minDistance = 50 -- pixel
 
 function BackgroundView:onInput()
+    -- Back to the menu by keyboard or gamepad, as from its other views (the page takes the right mouse button).
+    if Input:isPressed(Button.KeyboardEscape) or Input:isPressed(Button.GamepadEast) then
+        return UIRouter:getCurrentPage():setView("Main")
+    end
+
     local mousePos = Input:mouse():position()
 
     if distance(mousePos.x, mousePos.y, lastMousePos.x, lastMousePos.y) > minDistance then
