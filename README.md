@@ -15,6 +15,7 @@ Planets: terrain, water, air, clouds, rocks, snow
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [lava-worlds](planets/lava-worlds) | 3 | 2026-12-27 | 2026-12-27 | [`521e5d98f`](https://github.com/Limit-Theory-Redux/ltheory/commit/521e5d98f) | 1 | [#1451](https://github.com/Limit-Theory-Redux/ltheory/issues/1451) |
 | [quarter-shading](planets/quarter-shading) | 4 | 2026-12-25 | 2026-12-25 | [`760a0a817`](https://github.com/Limit-Theory-Redux/ltheory/commit/760a0a817) | 3 to 5 | [#1294](https://github.com/Limit-Theory-Redux/ltheory/issues/1294) |
 | [air](planets/air) | 13 | 2026-12-24 | 2026-12-22 | [`05ccc6b7b`](https://github.com/Limit-Theory-Redux/ltheory/commit/05ccc6b7b) | 29 to 147 | [#1236](https://github.com/Limit-Theory-Redux/ltheory/issues/1236), [#1099](https://github.com/Limit-Theory-Redux/ltheory/issues/1099) |
 | [clouds](planets/clouds) | 8 | 2026-12-24 | 2026-12-24 | [`04554c5bb`](https://github.com/Limit-Theory-Redux/ltheory/commit/04554c5bb) | 29 | [#1243](https://github.com/Limit-Theory-Redux/ltheory/issues/1243) |
