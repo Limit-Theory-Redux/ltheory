@@ -3,8 +3,8 @@ local SimClock = require("Shared.Helpers.SimClock")
 
 ---What is left of a lost ship: the kind and hull design it was (to build its hulk again), or the
 ---debris field it broke into, its name, what it yields to salvage (scrap from its hull and the cargo
----it carried) and how much more damage it takes before it breaks up. Its place and drift are its `VirtualBodyComponent`; `WreckSystem`
----keeps it.
+---it carried) and how much more damage it takes before it breaks up. Its place and drift are its
+---`VirtualBodyComponent`; `WreckSystem` keeps it.
 ---@class WreckComponent: Component
 ---@field kind string A key of `ShipKindDefs`
 ---@field seed integer Its hull design
