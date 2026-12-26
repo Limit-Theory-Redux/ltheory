@@ -1677,9 +1677,10 @@ function SpawnerSystem:keepBattleGroup(leader, stations, fighters, budget)
     if not def then return fighters end
     local upkeep, groupFighters = groupUpkeep(def)
     local open = ProjectManager:openOf(leader.id, "BattleGroup")[1]
-    -- A home fleet of the history's is its battle group here.
+    -- A home fleet of the history's is its battle group here, once its ships are.
     local entry = self:factionEntryOf(leader)
-    local home = entry ~= nil and homeFleets():homeOf(entry) ~= nil
+    local kept = entry and homeFleets():homeOf(entry)
+    local home = kept ~= nil and not kept.awaited
     if home and not open then return fighters end
     if open and (home or budget < upkeep * 0.5) then
         ProjectManager:finish(open, "cancelled")

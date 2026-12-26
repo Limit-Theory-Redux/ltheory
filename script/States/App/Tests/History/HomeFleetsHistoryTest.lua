@@ -8,6 +8,7 @@
 -- - a battle costs them their share of the ships, and what is lost is built again at its pace, the largest first;
 -- - in the system the player is in they change through the live game only (`Mind.tick`), and an older game's there
 --   come when the player has left;
+-- - an officer without another post leads each, the same one at every visit, and no visit costs a realm an officer;
 -- - the same history gives the same home fleets, and they cost little of a step.
 -- Logs each failed check and ends with a failure exit code.
 --
@@ -225,6 +226,43 @@ function HomeFleetsTest:liveSystem()
     old:process("homefleet"):left(old, e.s.id)
     self:check(not h.home.awaited and HomeFleets.worthAt(h) == HomeFleets.worth(HomeFleets.shipsOf(h.home.groups)),
         "it is when the player has left")
+    h.home.chest = 5000
+    old:process("homefleet"):left(old, e.s.id)
+    self:check(h.home.chest == nil, "and what was held here for a ship on order is not")
+end
+
+---Who leads the home fleets, visit after visit.
+function HomeFleetsTest:officers()
+    local model = history(true)
+    local strategy = model:process("strategy")
+    local led, without = 0, 0
+    for _, e in ipairs(homes(model)) do
+        for _, goal in ipairs(e.f.plan and e.f.plan.goals or {}) do goal.officer = nil end
+        local before, first = table.concat(e.f.officers or {}, " "), nil
+        for visit = 1, 5 do
+            local officer = strategy:homeOfficer(model, e.f, e.s.id)
+            if not officer then break end
+            strategy:enlist(model, e.f, officer, e.s.id)
+            first = first or officer
+            self:check(officer == first, "%s has the same admiral on visit %d", e.s.name, visit)
+        end
+        self:check(table.concat(e.f.officers or {}, " ") == before, "%s keeps its officers", e.f.name)
+        if first then led = led + 1 else without = without + 1 end
+    end
+    self:check(led > 0, "officers lead %d home fleets, %d have none", led, without)
+    -- Two of one realm have an admiral each, and one who died or was relieved is replaced.
+    local by = {}
+    for _, e in ipairs(homes(model)) do
+        local id = e.h.admiral
+        self:check(not id or not by[id], "nobody leads two of them")
+        if id then by[id] = e end
+    end
+    for id, e in pairs(by) do
+        model.figures[id].relieved = model.year
+        local after = strategy:homeOfficer(model, e.f, e.s.id)
+        self:check(not after or after.id ~= id, "one who was relieved has the post no more")
+    end
+    Log.Info("HomeFleetsHistoryTest: officers lead %d home fleets, %d have none", led, without)
 end
 
 function HomeFleetsTest:cost()
@@ -239,7 +277,7 @@ end
 
 function HomeFleetsTest:onInit()
     self.passed, self.failed = 0, 0
-    for _, part in ipairs({ "beginning", "seeding", "upkeep", "losses", "liveSystem", "cost" }) do
+    for _, part in ipairs({ "beginning", "seeding", "upkeep", "losses", "liveSystem", "officers", "cost" }) do
         local ok, err = pcall(self[part], self)
         self:check(ok, "%s ran (%s)", part, tostring(err))
     end

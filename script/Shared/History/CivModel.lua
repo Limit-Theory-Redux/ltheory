@@ -14,6 +14,7 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field pop number Population, millions
 ---@field fleet number Ships present, the home fleet's among them
 ---@field home CivHomeFleet|nil The battle groups its faction keeps there (`CivHomeFleetProcess`)
+---@field admiral integer|nil The officer who leads them (`CivStrategyProcess:homeOfficer`)
 
 ---@class CivSystem
 ---@field id integer

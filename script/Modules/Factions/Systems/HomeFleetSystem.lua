@@ -7,6 +7,7 @@ local Physics = require("Modules.Physics.Components")
 local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 local function spawner() return require("Modules.Spawning.Systems.SpawnerSystem") end
 local function liveHistory() return require("Modules.Strategy.Systems.LiveHistorySystem") end
@@ -31,6 +32,7 @@ local HomeFleetSystem = Class("HomeFleetSystem", function(self)
     self.profiler = QuickProfiler("HomeFleetSystem", false, false)
     self:clear()
     EventBus:subscribe(Event.PostSim, self, self.onPostSim)
+    WorldEvents:subscribe("ProjectEnded", function(e) self:onProjectEnded(e) end)
 end)
 
 ---Forgets what it was about to do, for a new world.
@@ -230,6 +232,27 @@ function HomeFleetSystem:order(entry, home, short)
     ProjectManager:create({ kind = "BuildShip", ownerId = entry.leader.id, fundFromOwner = true,
         budget = budget, target = { role = short.kind, homeGroup = short.group },
         failIf = { "After", time = require("Modules.Economy.Systems").Marketplace:now() + self.config.orderS } })
+end
+
+---What a project and the ones under it have paid out.
+---@param project Entity|nil
+---@return number
+local function spentOn(project)
+    local data = projects():dataOf(project)
+    local spent = data and data.spent or 0
+    for _, id in ipairs(data and data.children or {}) do spent = spent + spentOn(Registry:alive(id)) end
+    return spent
+end
+
+---An order that came to nothing leaves for the next what it has not paid out for parts.
+---@param e { project: Entity, status: string }
+function HomeFleetSystem:onProjectEnded(e)
+    local data = projects():dataOf(e.project)
+    if e.status == "done" or not data or not data.target.homeGroup then return end
+    local owner = Registry:alive(data.ownerId)
+    local entry = owner and spawner():factionEntryOf(owner)
+    local home = entry and self:homeOf(entry)
+    if home and home.chest then home.chest = math.max(0, home.chest - spentOn(e.project)) end
 end
 
 function HomeFleetSystem:tick()
