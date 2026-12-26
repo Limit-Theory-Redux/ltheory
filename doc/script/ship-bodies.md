@@ -65,6 +65,8 @@ hull's own, sized by its role.
   bounds, has its drives and mounts, and its seeds differ in silhouette; every family builds in every form; every
   armed kind finds a mount for each of its sockets, as its armament does (a capital ship for three in four); every
   ship is as long as its kind's [size tier](ship-generators.md#sizes) says.
+- `Testbeds/WarshipDuels` has each warship fight the next larger class, a corvette a pair of fighters and a destroyer
+  five, and checks that both sides hit and the larger ship of a duel comes out ahead.
 - `Testbeds/ShipTiers` lines the warships up before a shipyard, a fighter to a dreadnought, then flies the
   dreadnought and flies a fighter into it.
 - `LTHEORY_SHIP_BODY=<Family>` builds every ship as one family.

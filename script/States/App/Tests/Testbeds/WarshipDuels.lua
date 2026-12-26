@@ -1,0 +1,178 @@
+-- Warships in duels, each against the next larger class, all at once and far apart in the Battle testbed's scene; and
+-- two fights of a class at its own job: a corvette against a pair of fighters, whose price and upkeep it has, and a
+-- destroyer against five. Every ship is ordered on its foe and its captain fights as in the game. Checks that both
+-- sides of each fight hit, and that the larger ship of a duel has the larger share of its hull and shield left when one
+-- is lost or the time is up. Logs what each side has left, each failed check, and ends with a failure exit code.
+--
+--   LTHEORY_DUELS_SECONDS   simulated seconds the fights have at most (default 240)
+--   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr Testbeds/WarshipDuels
+-- Design: doc/script/ship-bodies.md
+
+local Registry            = require("Core.ECS.Registry")
+local BattleTestbed       = require("States.App.Tests.Testbeds.Battle")
+local SpawnerSystem       = require("Modules.Spawning.Systems.SpawnerSystem")
+local FactionManager      = require("Modules.Factions.Managers.FactionManager")
+local Factions            = require("Modules.Factions.Components")
+local ConstructComponents = require("Modules.Constructs.Components")
+local CoreComponents      = require("Modules.Core.Components")
+local DamageEvents        = require("Shared.Helpers.DamageEvents")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+
+---@class WarshipDuels: BattleTestbed
+local WarshipDuels = Subclass("WarshipDuels", BattleTestbed)
+
+local SEED = 20261227
+local LIMIT_S = tonumber(os.getenv("LTHEORY_DUELS_SECONDS")) or 240
+-- (The scene's step is capped, `BattleTestbed:onSim`: more than this and a slow machine falls behind.)
+local TIME_SCALE = 2
+local LOG_EVERY_S = 30
+-- Metres between two fights, past any ship's guard range, and between the sides of one at its start.
+local APART_M, START_M = 200000, 6000
+-- A fight: `more` is the side that has to come out ahead (none: only told), the other's ships come first.
+local FIGHTS = {
+    { { "Fighter", 1 }, { "Corvette", 1 }, more = 2 },
+    { { "Corvette", 1 }, { "Frigate", 1 }, more = 2 },
+    { { "Frigate", 1 }, { "Destroyer", 1 }, more = 2 },
+    { { "Destroyer", 1 }, { "Cruiser", 1 }, more = 2 },
+    { { "Cruiser", 1 }, { "Battleship", 1 }, more = 2 },
+    { { "Fighter", 2 }, { "Corvette", 1 } },
+    { { "Fighter", 5 }, { "Destroyer", 1 } },
+}
+
+local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+
+---A ship's hull and shield together, now and at most; 0 now for one that is lost.
+local function strengthOf(ship)
+    if not Registry:hasEntity(ship) then return 0 end
+    local health, defense = ship:get(CoreComponents.Health), ship:get(ConstructComponents.Defense)
+    if health:isDestroyed() then return 0 end
+    local shield, most = defense and defense:getCurrentShield() or 0, defense and defense:getMaxShield() or 0
+    return health:getCurrentHealth() + shield, health:getMaxHealth() + most
+end
+
+function WarshipDuels:check(ok, fmt, ...)
+    local what = string.format(fmt, ...)
+    if ok then
+        self.passed = self.passed + 1
+        Log.Info("WarshipDuels: ok - %s", what)
+    else
+        self.failed = self.failed + 1
+        Log.Warn("WarshipDuels: FAILED: %s", what)
+    end
+end
+
+function WarshipDuels:onInit()
+    self.passed, self.failed = 0, 0
+    self:createScene()
+    local leaders, teams = {}, {}
+    for i, type in ipairs({ Enums.FactionType.TradingGuild, Enums.FactionType.Empire }) do
+        teams[i], leaders[i] = SpawnerSystem:spawnFaction({ type = type, seed = SEED + i, credits = 0 })
+    end
+    FactionManager:setBaseline(teams[1], teams[2], -1)
+    FactionManager:setRelation(teams[1], teams[2], -1)
+
+    self.fights, self.sideOf = {}, {}
+    for i, spec in ipairs(FIGHTS) do
+        local z = metres(APART_M) * (i - (#FIGHTS + 1) / 2)
+        local fight = { more = spec.more, sides = {} }
+        for s = 1, 2 do
+            local kind, count = spec[s][1], spec[s][2]
+            local side = { name = count .. " " .. kind, ships = {}, most = 0 }
+            for n = 1, count do
+                local at = Position(metres(START_M) * (s - 1.5), metres(200) * (n - (count + 1) / 2), z)
+                local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = leaders[s], position = at,
+                    economy = false, lead = false })
+                ship:add(Factions.CombatAgent(Enums.CombatTask.Patrol, { Position(0, 0, z) }))
+                side.ships[n], self.sideOf[ship.id] = ship, side
+                local _, most = strengthOf(ship)
+                side.most = side.most + most
+            end
+            fight.sides[s] = side
+        end
+        self:order(fight)
+        self.fights[i] = fight
+    end
+
+    -- What the Battle testbed's own fleets would be: none.
+    self.sides, self.twinSides = {}, {}
+    self.hits, self.damage = 0, 0
+    self.unsubscribeDamage = DamageEvents:subscribe(function(ship, attacker, amount)
+        self.hits, self.damage = self.hits + 1, self.damage + amount
+        local victim = self.sideOf[ship.id]
+        if victim and attacker then victim.taken = (victim.taken or 0) + amount end
+    end)
+    self.simTime, self.logClock, self.frames, self.toldAt = 0, 0, 0, 0
+    self.realClock, self.lastLogReal = TimeStamp.Now(), 0
+    self:createCamera()
+    self.followed = self.fights[5].sides[2].ships[1]
+    self.camera:setTarget(self.followed)
+    EventBus:setTimeScale(TIME_SCALE)
+end
+
+---Each ship of a fight ordered on one of the other side's that lives.
+function WarshipDuels:order(fight)
+    for s, side in ipairs(fight.sides) do
+        local foe
+        for _, ship in ipairs(fight.sides[3 - s].ships) do
+            if not foe and strengthOf(ship) > 0 then foe = ship end
+        end
+        for _, ship in ipairs(side.ships) do
+            local agent = Registry:hasEntity(ship) and ship:get(Factions.CombatAgent)
+            if agent then agent.forcedTarget = foe and foe.id end
+        end
+    end
+end
+
+---What share of its strength a side has left.
+local function leftOf(side)
+    local left = 0
+    for _, ship in ipairs(side.ships) do left = left + (strengthOf(ship)) end
+    return left / side.most
+end
+
+local function told(fight)
+    local a, b = fight.sides[1], fight.sides[2]
+    return string.format("%s %.0f%% left, %s %.0f%%", a.name, 100 * leftOf(a), b.name, 100 * leftOf(b))
+end
+
+---Ends a fight: what came of it.
+function WarshipDuels:settle(fight)
+    fight.over = true
+    local a, b = fight.sides[1], fight.sides[2]
+    local what = string.format("%s after %.0f s", told(fight), self.simTime)
+    self:check((a.taken or 0) > 0 and (b.taken or 0) > 0, "both sides hit: %s", what)
+    if fight.more then
+        self:check(leftOf(fight.sides[fight.more]) > leftOf(fight.sides[3 - fight.more]), "the %s is ahead: %s",
+            fight.sides[fight.more].name, what)
+    end
+end
+
+---@param data EventData
+function WarshipDuels:onPostSim(data)
+    BattleTestbed.onPostSim(self, data)
+    if self.done then return end
+    local open = 0
+    for _, fight in ipairs(self.fights) do
+        if not fight.over then
+            self:order(fight)
+            if leftOf(fight.sides[1]) == 0 or leftOf(fight.sides[2]) == 0 or self.simTime >= LIMIT_S then
+                self:settle(fight)
+            else
+                open = open + 1
+            end
+        end
+    end
+    if self.simTime - self.toldAt >= LOG_EVERY_S then
+        self.toldAt = self.simTime
+        for _, fight in ipairs(self.fights) do
+            if not fight.over then Log.Info("WarshipDuels: %.0f s: %s", self.simTime, told(fight)) end
+        end
+    end
+    if open == 0 then
+        self.done = true
+        Log.Info("WarshipDuels: %d checks passed, %d failed", self.passed, self.failed)
+        self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+    end
+end
+
+return WarshipDuels
