@@ -46,7 +46,8 @@ return {
     drift = 0.3,
 
     -- Escorts for hire: at most one a cargo ship, and this many at least, as far as it has ships. Each is
-    -- paid this share of the cargo's value, more on a dangerous route (twice at the most dangerous), within these credits.
+    -- paid this share of the cargo's value, more on a dangerous route (twice at the most dangerous),
+    -- within these credits.
     hireLeast = 2,
     hireShare = 0.04,
     hirePay = { 400, 6000 },
