@@ -1,4 +1,5 @@
----A ship's fit in a save: the module in each of its slots, empty ones too, by the slot's id. A load builds
+---A ship's fit in a save: the module in each of its slots, empty ones too, by the slot's id, and whether it is
+---switched off. A load builds
 ---the ship with its default loadout, then gives it the modules it had. A slot whose module has no design any
 ---more, or no longer fits, keeps the one its loadout puts there, as does a slot the save doesn't know. A
 ---hull built without a loadout (a station, a drone) has no fit to save.
@@ -26,11 +27,12 @@ local GIVEN = { "maxShield", "shieldRegen", "hold", "lasers", "laserModel" }
 function SavedFit.record(slots)
     local stats = slots:getBuilt() and (slots:getStats() or slots:getBuilt())
     if not stats then return nil end
-    local designs, modules, gave = FittingData.get().designs, {}, {}
+    local designs, modules, gave, power = FittingData.get().designs, {}, {}, slots:getPower()
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
         if module then
             modules[slot.id] = ShipModule.record(module, designs[module.blueprint])
+            modules[slot.id].off = power and power:isOff(slot.id) or nil
         elseif slot.kind ~= "mount" then
             modules[slot.id] = false
         end
@@ -77,11 +79,12 @@ end
 ---@param ctx SaveContext
 function SavedFit.restore(ship, slots, record, ctx)
     if not slots:getBuilt() then return end
-    local data = FittingData.get()
+    local data, power = FittingData.get(), slots:getPower()
     for _, slot in ipairs(slots:getSlots()) do
         local saved = record.modules[slot.id]
         local module = saved and moduleOf(saved, slot, data, ctx)
         if module or saved == false then slots:setModule(slot.id, module or nil) end
+        if module and saved.off and power then power:setOff(slot.id, true) end
     end
     for id, saved in pairs(record.modules) do
         if saved and not slots:getSlot(id) then ctx:missingContent("ship's slot", tostring(id)) end

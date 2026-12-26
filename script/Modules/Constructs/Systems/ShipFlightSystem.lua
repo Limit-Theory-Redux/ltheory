@@ -2,6 +2,7 @@ local Registry               = require("Core.ECS.Registry")
 local PhysicsComponents      = require("Modules.Physics.Components")
 local ConstructComponents    = require("Modules.Constructs.Components")
 local FlightProfileComponent = ConstructComponents.FlightProfile
+local ShipPower              = require("Modules.Fitting.ShipPower")
 
 -- A flight-model gain, from the legacy thrust controller.
 local DRIVE_STEER_GAIN  = 0.1 -- torque while the travel drive is active (no thrust)
@@ -32,6 +33,22 @@ local function torqueGain(shipEntity)
     return isDriveActive(shipEntity) and DRIVE_STEER_GAIN or 1.0
 end
 
+--- Tells the ship's power how hard its engines and its thrusters work: the engines by the forward
+--- throttle, or all they can under the travel drive, which they push; the thrusters by the hardest of the
+--- ways they push at once.
+---@param shipEntity Entity
+---@param forward number -1 to 1
+---@param aside number The strafe and lift asked for, the harder one, 0 to 1
+---@param turn number The share of its torque the ship turns with, 0 to 1
+---@param boost number 0 to 1
+local function reportWork(shipEntity, forward, aside, turn, boost)
+    local power = ShipPower.of(shipEntity)
+    if not power then return end
+    power:ask("engine", isDriveActive(shipEntity) and 1 or math.max(forward, 0))
+    power:ask("maneuvering-thrusters", math.max(-forward, aside, turn))
+    power:askBoost(boost * math.abs(forward))
+end
+
 --- Apply one ship's control input as forces and torques.
 ---@param shipEntity Entity
 ---@param input ControlInputComponent
@@ -43,13 +60,14 @@ local function actuate(shipEntity, input, rb)
     local yaw   = clampAxis(input:getYaw(), 1)
     local roll  = clampAxis(input:getRoll(), 1)
     local rot   = rb:getRot()
+    local forward, right, up, boost = 0, 0, 0, 0
 
     -- The drive provides the forward force: no thrust or boost on top of it.
     if not isDriveActive(shipEntity) then
-        local forward = clampAxis(input:getThrustForward(), 1)
-        local right   = clampAxis(input:getThrustRight(), 1)
-        local up      = clampAxis(input:getThrustUp(), 1)
-        local boost   = Math.Clamp(input:getBoost(), 0, 1)
+        forward = clampAxis(input:getThrustForward(), 1)
+        right   = clampAxis(input:getThrustRight(), 1)
+        up      = clampAxis(input:getThrustUp(), 1)
+        boost   = Math.Clamp(input:getBoost(), 0, 1)
 
         -- The engines push ahead, the thrusters astern.
         if math.abs(forward) > 1e-6 then
@@ -64,8 +82,9 @@ local function actuate(shipEntity, input, rb)
         end
     end
 
-    if math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)) > 1e-6 then
-        local gain = torqueGain(shipEntity)
+    local turn, gain = math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)), torqueGain(shipEntity)
+    reportWork(shipEntity, forward, math.max(math.abs(right), math.abs(up)), turn * gain, boost)
+    if turn > 1e-6 then
         local localTorque = Vec3f(
             pitch * profile.torquePitch * gain,
             -yaw  * profile.torqueYaw * gain,

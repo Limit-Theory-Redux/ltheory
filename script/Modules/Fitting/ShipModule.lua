@@ -75,6 +75,7 @@ end
 ---@field design string Its design's id
 ---@field health number
 ---@field own table|nil The fields of a design that are the module's own: of its `stats`, only those
+---@field off boolean|nil Whether it is switched off in its slot
 
 ---What the module no longer shares with its design as it is now; nil for nothing.
 ---@param module ShipModule

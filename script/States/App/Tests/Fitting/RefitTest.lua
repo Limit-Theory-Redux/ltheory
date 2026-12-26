@@ -288,9 +288,11 @@ end
 ---The change worked out before it is made is what it comes to, and working it out changes nothing.
 function RefitTest:checkTrial()
     local ship = self:beginWorld("Frigate")
+    self:check(ShipFit.switch(ship, slotOf(ship, "dronebay"), false), "the drone bay is switched off")
     local before = stateOf(ship)
+    -- The last two leave the ship short of power, and without any.
     for _, change in ipairs({ { "shield", "shield-sm" }, { "free", "cargo-m" }, { "engine", "engine-sm" },
-        { "sensor", nil }, { "capacitor", "capacitor-sm" } }) do
+        { "sensor", nil }, { "capacitor", "capacitor-sm" }, { "reactor", "reactor-sm" }, { "reactor", nil } }) do
         local id, design = slotOf(ship, change[1]), change[2] and designOf(change[2])
         local module = design and Fitting.ShipModule.create(design) or nil
         local trial = ShipFit.try(ship, id, module)
@@ -301,6 +303,7 @@ function RefitTest:checkTrial()
         self:check(stats.maxShield == trial.stats.maxShield and stats.hold == trial.stats.hold
             and stats.charge == trial.stats.charge and profile.mass == trial.profile.mass
             and profile.maxSpeed == trial.profile.maxSpeed, "and comes to what was worked out")
+        self:check(not stats.droneBay.on and not trial.stats.droneBay.on, "with the drone bay still off")
         local s = PlayerShipInfo:summary(ship)
         self:check(math.abs(s.mass - tried.mass) < 1e-6 and s.maxSpeed == tried.maxSpeed
             and math.abs(s.acceleration - tried.acceleration) < 1e-6 and s.power.output == tried.power.output

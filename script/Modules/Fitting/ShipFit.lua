@@ -2,7 +2,8 @@
 ---mass and how it flies, its shield, the capacitor its weapons draw on, its hold, its drone bay, its sensor's dials and
 ---its mining lasers. What the rest of the game gives a ship of its kind (its flight profile, its hold's
 ---size) stands for its loadout of the starting designs; from there the fold moves each number by what its
----own modules give more or less. Run on every change of a module, never each frame. A ship built without a
+---own modules give more or less. Run on every change of a module and of the power it gets
+---(`ShipPowerSystem`), never each frame. A ship built without a
 ---loadout (a drone, a test's hull) is left as it is.
 ---Design: doc/script/fitting.md
 
@@ -113,7 +114,8 @@ end
 ---@param stats FittedStats
 ---@param was FittedStats|nil
 local function applyLasers(ship, stats, was)
-    if was and was.lasers == stats.lasers and was.laserModel == stats.laserModel then return end
+    if was and was.lasers == stats.lasers and was.laserModel == stats.laserModel
+        and was.laserSupply == stats.laserSupply then return end
     local laser = ship:get(Economy.MiningLaser)
     if stats.lasers > 0 then
         if laser then
@@ -122,6 +124,7 @@ local function applyLasers(ship, stats, was)
         else
             ship:add(Economy.MiningLaser(stats.laserModel, stats.lasers))
         end
+        ship:get(Economy.MiningLaser):setSupply(stats.laserSupply)
     elseif laser and was then
         ship:remove(Economy.MiningLaser)
     end
@@ -139,13 +142,25 @@ function ShipFit.sensorDials(ship)
         power = sensor.power, scanTime = stats.scanTime, ownMw = SensorModel.hulls.frigate.ownMw }
 end
 
----Folds the ship's modules and gives it what they come to. Call it when its modules have changed, and
----once a new ship has its slots and its body, before any of its modules changes.
+---What the modules come to, with the power they get.
+---@param slots SlotsComponent
+---@return FittedStats
+local function foldOf(slots)
+    local power = slots:getPower()
+    if power then
+        power:measure()
+        power:balance(0)
+    end
+    return StatFold.of(slots)
+end
+
+---Folds the ship's modules, by the power each gets, and gives it what they come to. Call it when its modules
+---have changed, and once a new ship has its slots and its body, before any of its modules changes.
 ---@param ship Entity
 function ShipFit.refresh(ship)
     local slots = slotsOf(ship)
     if not slots then return end
-    local was, stats = slots:getStats(), StatFold.of(slots)
+    local was, stats = slots:getStats(), foldOf(slots)
     slots:setStats(stats)
     applyFlight(ship, slots, stats)
     applyShield(ship, stats, was)
@@ -205,8 +220,8 @@ end
 ---@field stats FittedStats
 ---@field profile FlightProfile|nil How the ship would fly, with the cargo it has now
 
----What the ship would come to with `module` in its slot `id`, or with that slot empty (nil). The ship
----stays as it is. Nil for a ship without a loadout or without that slot.
+---What the ship would come to with `module` in its slot `id`, or with that slot empty (nil), once its power
+---has settled. The ship stays as it is. Nil for a ship without a loadout or without that slot.
 ---@param ship Entity
 ---@param id string
 ---@param module ShipModule|nil
@@ -214,9 +229,10 @@ end
 function ShipFit.try(ship, id, module)
     local slots = slotsOf(ship)
     if not (slots and slots:getSlot(id)) then return nil end
-    local changed = slots:copy()
+    local changed, power = slots:copy(), slots:getPower()
+    if power then changed:setPower(power:copyFor(changed)) end
     changed:setModule(id, module)
-    local stats, flight = StatFold.of(changed), ship:get(Constructs.FlightProfile)
+    local stats, flight = foldOf(changed), ship:get(Constructs.FlightProfile)
     local profile = flight
         and FittedFlight.profileOf(flight:getClass(), slots:getBuilt(), stats, cargoOf(ship), {}) or nil
     return { slots = changed, stats = stats, profile = profile }
@@ -232,6 +248,24 @@ function ShipFit.setHealth(ship, id, health)
     if not module then return end
     module.health.current = math.max(0, math.min(module.health.max, health))
     ShipFit.refresh(ship)
+end
+
+---Switches the module in the ship's slot `id` off, or on again. One that is off draws no power and gives the
+---ship nothing, though it still weighs what it does; switched on, it takes a moment to work again
+---(`ShipPower`). A module that draws no power can't be switched.
+---@param ship Entity
+---@param id string
+---@param on boolean
+---@return boolean switched Whether it is now on, or off, as asked
+---@return string|nil why Not
+function ShipFit.switch(ship, id, on)
+    local slots = slotsOf(ship)
+    local power = slots and slots:getPower()
+    if not (power and slots:getModule(id)) then return false, "no module in slot " .. tostring(id) end
+    if not power:canSwitch(id) then return false, "it draws no power" end
+    power:setOff(id, not on)
+    ShipFit.refresh(ship)
+    return true, nil
 end
 
 ---Whether the ship mines with what is in its slots alone: one has a mining laser in it, working or not, or

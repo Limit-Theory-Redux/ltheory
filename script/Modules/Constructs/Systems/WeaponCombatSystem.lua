@@ -38,6 +38,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FieldMark = require("Shared.Helpers.FieldMark")
 local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+local ShipPower = require("Modules.Fitting.ShipPower")
 
 -- The sections' clock: read only while subscribers are profiled (a clock read a battery a section
 -- is a real cost in a large battle), which can start after this file loads.
@@ -516,7 +517,9 @@ function WeaponCombatSystem:update(dt)
             SubscriberProfile:mark("weapons: AI", t) t = clock()
             WeaponTrackingSystem:update(battery, turnDt)
             SubscriberProfile:mark("weapons: tracking", t) t = clock()
+            local recharges = battery:isRecharging()
             WeaponSystem:update(battery, turnDt)
+            ShipPower.report(battery.ship, "capacitor", recharges and 1 or 0)
             SubscriberProfile:mark("weapons: firing", t)
         end
     end
