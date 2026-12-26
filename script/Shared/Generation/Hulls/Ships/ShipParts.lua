@@ -14,6 +14,7 @@ local row, plates, smooth = BodyParts.row, BodyParts.plates, BodyParts.smooth
 ---What a ship's build works with.
 ---@class ShipBody
 ---@field skin HullSkin
+---@field rng RNG For what its shape has by chance: the same draws with or without its detail
 ---@field d table<string, any> The family's settings, drawn
 ---@field m number A metre of its detail in the ship's units (`HullSkin`)
 ---@field main integer Its broad plating's tone
@@ -29,6 +30,7 @@ local row, plates, smooth = BodyParts.row, BodyParts.plates, BodyParts.smooth
 ---and its half width there
 ---@field wing number[]|nil {x, y, z} on the starboard wing's top, where a gun may stand
 ---@field fore number|nil How far forward its back reaches (its nose without it)
+---@field guns table<string, ShipGunSite[]>|nil Where a capital ship's guns may stand, by their mounts' role, fore to aft
 
 ---@class ShipParts
 local ShipParts = {}

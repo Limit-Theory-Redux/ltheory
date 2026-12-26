@@ -22,6 +22,7 @@ local ShipBodies = {}
 -- The families' builders, by name (`Rules.families`): each builds a `ShipBody` and returns its `ShipShape`.
 local FAMILIES = {
     Barge = require("Shared.Generation.Hulls.Ships.Barge"),
+    Bastion = require("Shared.Generation.Hulls.Ships.Bastion"),
     Blades = require("Shared.Generation.Hulls.Ships.Blades"),
     Claw = require("Shared.Generation.Hulls.Ships.Claw"),
     Dart = require("Shared.Generation.Hulls.Ships.Dart"),
@@ -128,13 +129,33 @@ local function namesOf(t)
     return names
 end
 
----Where the mounts `descriptors` ask for stand: each a pair of plinths, at its place along the ship (`at`, 0 nose to
----1 tail, `xFactor` of the hull's half width out), else on its wings, else on its fore back.
+-- How large a gun's pad on a capital ship is, by its mount's role.
+local GUN_PADS = { heavy = 0.02, line = 0.014, ["point-defense"] = 0.009 }
+
+---Where the `i`th of `n` pairs of a role stands on a hull that says where its guns go (`ShipShape.guns`): spread over
+---the role's places, fore to aft.
+---@return ShipGunSite|nil
+local function siteOf(shape, role, i, n)
+    local sites = shape.guns and shape.guns[role]
+    if not sites or #sites == 0 then return nil end
+    return sites[min(#sites, math.floor((i - 0.5) / n * #sites) + 1)]
+end
+
+---Where the mounts `descriptors` ask for stand: each a pair of plinths, where a capital ship has its guns of that
+---role, else at its place along the ship (`at`, 0 nose to 1 tail, `xFactor` of the hull's half width out), else on its
+---wings, else on its fore back.
 local function hardpoints(body, shape, descriptors)
-    local skin, pad = body.skin, body.crewed and 0.028 or 0.04
+    local skin, many, seen = body.skin, {}, {}
+    for _, m in ipairs(descriptors or {}) do many[m.mountRole or ""] = (many[m.mountRole or ""] or 0) + 1 end
     for i, m in ipairs(descriptors or {}) do
-        local x, y, z
-        if not m.at and shape.wing then
+        local role = m.mountRole or ""
+        seen[role] = (seen[role] or 0) + 1
+        local site, x, y, z = siteOf(shape, role, seen[role], many[role]), nil, nil, nil
+        local n, pad = { 0, 1, 0 }, body.crewed and 0.028 or 0.04
+        if site then
+            x, y, z, pad = site[1], site[2], site[3], GUN_PADS[role] or 0.018
+            n = HullSkin.unit(site.n)
+        elseif not m.at and shape.wing then
             x, y, z = shape.wing[1] * (1 - 0.14 * (i - 1)), shape.wing[2], shape.wing[3]
         else
             z = ((m.at or 0.3) - 0.5) * 2
@@ -144,13 +165,16 @@ local function hardpoints(body, shape, descriptors)
         local rise = pad * 0.55
         for _, s in ipairs({ -1, 1 }) do
             skin:beam(function(t)
-                return { o = { s * x, y - pad * 0.8 + (rise + pad * 0.8) * t, z }, x = X, y = Z,
+                local up = -pad * 0.8 + (rise + pad * 0.8) * t
+                return { o = { s * (x + n[1] * up), y + n[2] * up, z }, x = { n[2], -s * n[1], 0 }, y = Z,
                     w = pad * (1.35 - 0.25 * t),
                     h = pad * (1.5 - 0.3 * t) }
             end, 0, 1, Parts.BLOCK, { { row(1, "plain", { tone = body.main }) } }, { k = 1, cap = true, straight = true,
                 capTone = Fitted.Dark })
         end
-        if not skin.plainOnly then HullCommon:socketPair(skin.builder, m, x, y + rise, z, nil, pad * 1.1) end
+        if not skin.plainOnly then
+            HullCommon:socketPair(skin.builder, m, x + n[1] * rise, y + n[2] * rise, z, site and n, pad * 1.1)
+        end
     end
 end
 
@@ -193,7 +217,8 @@ function ShipBodies:build(builder, seed, params, family, coarse)
     local rough = max(0, min(1, 1 - language.finish + (rng:getUniform() - 0.5) * 0.3))
     local skin = HullSkin(builder, RNG.Create(seed + 7919), 2 / kind.long, language, rough)
     skin.plainOnly = coarse
-    local body = { skin = skin, d = settings, m = 2 / kind.long, main = rough < 0.6 and Fitted.Light or Fitted.Hull,
+    -- (`rng`: for what a family shapes by chance; the skin's own is drawn from only in a full build.)
+    local body = { skin = skin, rng = RNG.Create(seed + 104729), d = settings, m = 2 / kind.long, main = rough < 0.6 and Fitted.Light or Fitted.Hull,
         crewed = kind.crewed, canopy = kind.canopy, engines = engines,
         cargo = kind.cargo and drawn(rng, laidOver(kind.cargo, (Rules.forms[params.form] or {}).cargo), "cargo") }
     local shape = FAMILIES[family](body)

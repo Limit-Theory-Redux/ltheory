@@ -35,6 +35,9 @@ return {
         Frigate = { long = 2300, crewed = true, engines = count(3, 6),
             families = { Lance = 6, Blades = 1, Twin = 1, Manta = 1, Claw = 0.4 },
             extras = { spear = 0.2, halo = 0.12, hood = 0.12, dish = 0.4 } },
+        -- The capital ships: families of their own, each faction's one it builds most.
+        Battleship = { long = 3400, crewed = true, engines = count(3, 6), families = { Bastion = 1 }, extras = {} },
+        Dreadnought = { long = 4600, crewed = true, engines = count(4, 8), families = { Bastion = 1 }, extras = {} },
     },
     -- How much more, or less, a style's form likes a family (1 without one): the outline a faction is known by.
     likes = {
@@ -192,6 +195,24 @@ return {
                 arms = weighted({ { 2, 3 }, { 4, 2 } }),
             reach = range(0.5, 0.75), armSweep = range(-0.2, 0.35), podded = chance(0.55), podR = range(0.09, 0.14),
             blade = range(0.3, 0.6),
+        },
+        -- `masses` along it, `gap` apart, the largest at `heavy`; `under`: how deep each is below its middle against
+        -- above it. Its armour: from `belt` up a flank to its `shoulder` (shares of the height), in to its `roof` (of
+        -- the width), its edges swept by `chevron`. `below`: decks under it too; `side`: how broad the blocks along its
+        -- flanks are, `sideFrom` where on the mass they start. `bow`: a fork round a gun, a ram or jaws, `bowLong`.
+        Bastion = {
+            masses = weighted({ { 2, 2 }, { 3, 3 }, { 4, 1 } }), gap = range(0.05, 0.11),
+            heavy = weighted({ { "aft", 3 }, { "ends", 2 }, { "middle", 1 }, { "fore", 1 } }),
+            width = range(0.17, 0.27), height = range(0.12, 0.19), under = range(0.65, 1),
+            below = weighted({ { 1, 2 }, { 0, 1 } }), side = weighted({ { 0, 2 }, { 0.3, 2 }, { 0.5, 1 } }),
+            sideFrom = range(-0.1, 0.35),
+            belt = range(0.12, 0.3), shoulder = range(0.5, 0.72), roof = range(0.45, 0.68),
+            chevron = weighted({ { 0, 2 }, { 0.05, 2 }, { -0.05, 1 } }), front = range(0.55, 0.8),
+            core = range(0.45, 0.62), tiers = count(1, 3), step = range(0.055, 0.085), deckHigh = range(0.2, 0.36),
+            bow = weighted({ { "fork", 3 }, { "ram", 2 }, { "jaws", 2 } }), bowLong = range(0.18, 0.4),
+            bowTip = range(0.3, 0.55), bore = range(0.1, 0.17), towerFore = chance(0.35), tower = range(0.22, 0.4),
+            keel = weighted({ { 0, 1 }, { 0.5, 1 }, { 0.8, 1 } }),
+            pod = weighted({ { 0, 2 }, { 0.32, 1 }, { 0.45, 1 } }),
         },
     },
     -- The parts laid on any family.
