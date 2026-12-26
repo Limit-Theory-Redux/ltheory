@@ -195,7 +195,7 @@ What a station's level costs, all in `Lawlessness` and `LawlessnessConfig`:
 | --- | --- | --- |
 | the station's asks | +25 % (`askPremium`) | `MarketMakerSystem:repost`, each time it posts |
 | its bids | +10 % (`bidPremium`) | the same |
-| the fee of its haul contracts | twice (`freightPremium`) | the same |
+| the fee of its haul contracts, and its cap | twice (`freightPremium`) | the same, and `ProjectMethods.feeCap` |
 | the share a new crew asks | half as much again (`hazardPay`) | `PeopleManager:shareOf` |
 | a faction's defense budget | 40 % of its earnings (`lossShare`), capped at 10 % | `SpawnerSystem:weighDefense` |
 

@@ -1152,7 +1152,7 @@ end
 ---@return integer
 function PlayerOperations:haulFeeFor(task)
     if not task.item or task.amount < 1 then return 0 end
-    local cap = MarketplaceSystem:getStartPrice(task.item) * ProjectMethods.feeShare
+    local cap = ProjectMethods.feeCap(task.item, task.station)
     return math.floor(math.min(cap, task.budget / task.amount))
 end
 

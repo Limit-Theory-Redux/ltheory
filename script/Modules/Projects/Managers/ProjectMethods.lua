@@ -8,6 +8,7 @@ local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
+local Lawlessness = require("Shared.Law.Lawlessness")
 
 -- Design: doc/script/projects.md
 
@@ -16,7 +17,8 @@ local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
 ---
 ---**Haul** (Supply): a contract on the job board for the station's input: every unit delivered to
 ---the station's bid earns a fee on top of the price, paid out of the project's escrow, at most
----`feeShare` of the item's start price and what the escrow holds for the units still wanted.
+---`feeShare` of the item's start price, more where the station is lawless (`feeCap`), and what the
+---escrow holds for the units still wanted.
 ---
 ---**HireSecurity** (Secure), **HireGuards** (Guard), **HireEscort** (Escort): a security contract on
 ---the job board (a patrol at a station, a sweep or a defense at a hotspot, an escort of a ship), its
@@ -124,13 +126,33 @@ function ProjectMethods.stillWanted(data, sold)
 end
 local stillWanted = ProjectMethods.stillWanted
 
+---What danger multiplies a haul's fee by where it goes, as it does what a station sets aside for it
+---(`Lawlessness.premiums`): the station's, or the system's for a place that has none yet.
+---@param station Entity|integer|nil
+---@return number
+function ProjectMethods.dangerFactor(station)
+    local lawlessness = require("Modules.Factions.Systems.LawlessnessSystem")
+    local at = station and Registry:alive(station)
+    local _, _, freight = Lawlessness.premiums(at and lawlessness:levelOf(at) or lawlessness:base())
+    return freight
+end
+
+---The most a unit of an item hauled to a station earns: `feeShare` of its start price, times the danger's
+---factor there.
+---@param item integer
+---@param station Entity|integer|nil
+---@return number
+function ProjectMethods.feeCap(item, station)
+    return MarketplaceSystem:getStartPrice(item) * ProjectMethods.feeShare * ProjectMethods.dangerFactor(station)
+end
+
 ---The fee a unit of a Haul contract pays now.
 ---@param data ProjectComponent
 ---@return integer
 function ProjectMethods.haulFee(data)
     local wanted = stillWanted(data)
     if wanted <= 0 then return 0 end
-    local cap = MarketplaceSystem:getStartPrice(data.target.item) * ProjectMethods.feeShare
+    local cap = ProjectMethods.feeCap(data.target.item, data.target.station)
     return math.floor(math.min(cap, data.escrow / wanted))
 end
 
@@ -276,7 +298,7 @@ local Methods = {
             local inventory = yard:get(Economy.Inventory)
             for _, part in ipairs(parts) do
                 local have = inventory and InventoryManager:count(inventory, part.item) or 0
-                local budget = math.ceil(part.count * MarketplaceSystem:getStartPrice(part.item) * ProjectMethods.feeShare)
+                local budget = math.ceil(part.count * ProjectMethods.feeCap(part.item, yard))
                 ProjectManager:create({ kind = "Supply", ownerId = data.ownerId, parentId = project.id, budget = budget,
                     takers = data.takers, target = { station = yard.id, item = part.item, quantity = have + part.count },
                     failIf = data.failIf })
