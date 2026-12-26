@@ -341,11 +341,13 @@ As Gemberkoekje's mock, drawn immediately in the docked screens' style (`Mission
   search. The map shows every active mission's mark, the tracked one brightest.
 - **Cards**, top centre: a new mission, a step done and an end in the holo blue, like the ship's
   hologram and the HUD's other boxes; the end in gold when complete (another outcome names
-  itself). One at a time, held while the player is in a fight; shown over the docked screens and
-  the map too.
+  itself). One at a time, held while the player is in a fight; shown over the map too. Over the
+  docked screens a card would cover their heads, so its heading is told in their top strip instead.
+  New missions waiting their turn share one card ("3 new missions").
 - **The Missions panel** (`MapMissions`), on the map at its left: Y opens the map with it (and
   closes it), or its button. Each active mission with its step, TRACK and DROP (SKIP for a
-  tutorial), then the missions that ended, newest first, with their outcome.
+  tutorial), the tracked one first, the rest oldest first, then the missions that ended, newest
+  first, with their outcome. It stops above the legend; active missions past that scroll.
 
 The tracker becomes a HUD element once the HUD rework's elements are in: it reads the mission
 through `MissionHud`, which knows nothing of how it is drawn.

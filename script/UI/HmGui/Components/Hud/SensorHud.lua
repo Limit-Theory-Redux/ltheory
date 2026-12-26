@@ -106,11 +106,11 @@ local function new(_, args)
         })
         if id == "radar" then radar = elements[i] end
     end
-    local feeds = {} -- the sensor and view feeds as the elements read them
+    local feeds = {} -- the sensor, view and aim feeds as the elements read them
     local lastFeedTime -- popups follow the feeds' clock (`HudFeeds.time`), which their news is on
 
     function hud:update(newPicture, dt)
-        feeds.sensor, feeds.view = newPicture, HudFeeds.view
+        feeds.sensor, feeds.view, feeds.aim = newPicture, HudFeeds.view, HudFeeds.aim
         local feedDt = lastFeedTime and math.max(0, math.min(0.1, HudFeeds.time - lastFeedTime)) or 0
         lastFeedTime = HudFeeds.time
         HudProfile.keep(elements)

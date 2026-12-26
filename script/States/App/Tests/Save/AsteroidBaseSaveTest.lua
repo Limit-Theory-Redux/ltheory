@@ -242,8 +242,38 @@ end
 
 -- Steps ----------------------------------------------------------------------------------------------------
 
+---With `skipUnfit`, a hardpoint too small for its turret or off the hull, or a pair with such a half,
+---is left out and the others are mounted; without it, discovery is an error.
+function AsteroidBaseSaveTest:checkUnfitSockets()
+    local Weapon = Enums.Weapon
+    local function socket(id, side, x, y, footprint, pairId)
+        return { socketId = id, pairId = pairId, side = side, zone = Weapon.MountZone.Mid,
+            surfaceBand = Weapon.MountSurfaceBand.Top, mountSizeClass = Weapon.MountSizeClass.M,
+            mountRole = Weapon.MountRole.Line, localPosition = Position(x, y, 0), surfaceNormal = Vec3f(0, 1, 0),
+            footprintRadius = footprint, forwardClearance = 1 }
+    end
+    local port, starboard = Weapon.MountSide.Port, Weapon.MountSide.Starboard
+    -- On a cube's top face, its side at y = 1.
+    local options = { mirrorX = 0, enforceZoneSide = false, requireStructuralSockets = true, skipUnfit = true,
+        mirrorTolerance = 0.003, socketTolerance = 0.003, minimumFootprintRadius = 0.1,
+        structuralSockets = { socket("good", starboard, 0.5, 1, 0.2), socket("small", starboard, 0.2, 1, 0.01),
+            socket("off", port, -0.2, 1.4, 0.2), socket("wing_" .. port, port, -0.7, 1, 0.2, "wing"),
+            socket("wing_" .. starboard, starboard, 0.7, 1.4, 0.2, "wing"),
+            socket("last", port, -0.5, 1, 0.2) } }
+    local discovery = require('Modules.Constructs.Managers.Generators.HullMountDiscovery')
+    local mesh = Mesh.Box(2)
+    local ok, mounts = pcall(discovery.discover, discovery, mesh, 1, nil, options)
+    local ids = {}
+    for i, mount in ipairs(ok and mounts or {}) do ids[i] = mount.mountId end
+    self:check(table.concat(ids, " ") == "good last", "unfit hardpoints are left out: %s",
+        ok and table.concat(ids, " ") or tostring(mounts))
+    options.skipUnfit = false
+    self:check(not pcall(discovery.discover, discovery, mesh, 1, nil, options), "and are an error without skipUnfit")
+end
+
 ---Spawns the den and the outpost in the ring, a ship in the den's cave, and checks the clearance.
 function AsteroidBaseSaveTest:spawnBases()
+    self:checkUnfitSockets()
     local start = bodyOf(self.playerShip):getPos()
     local rocks = fieldRocks()
     self:check(#rocks > 0, "the start system has field rocks (%d)", #rocks)

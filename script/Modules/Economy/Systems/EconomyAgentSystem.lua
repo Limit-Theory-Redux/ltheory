@@ -697,6 +697,7 @@ function EconomyAgentSystem:startStage(ship, agent, now)
             return self:wait(agent, now, self.idleRetryS, false)
         end
         -- Every port is taken: try again shortly, keeping the job.
+        job.setback = "no free port at " .. nameOf(target)
         return self:wait(agent, now, self.idleRetryS * 0.5, true)
     end
     if stage == "buy" then
@@ -733,11 +734,22 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
     local state = agent.state
     local inventory = ship:get(Economy.Inventory)
 
-    if LEG_STATES[state] and now - (agent.stateSince or now) > self.maxLegS then
-        Log.Debug("[EconomyAgent] %s gave up %s after %.0f s", tostring(ship), agent.activity, now - agent.stateSince)
-        if DockingSystem:phaseOf(ship) then DockingSystem:release(ship) end
-        self:endJob(agent)
-        return self:wait(agent, now, self.idleRetryS, false)
+    -- A leg's time runs from its first try, through its waits for a port and its retries: a ship that
+    -- can't make it gives the job up.
+    local job = agent.job
+    if job and (LEG_STATES[state] or (state == State.Waiting and agent.resume)) then
+        job.legSince = job.legSince or now
+        if now - job.legSince > self.maxLegS then
+            local docking = ship:get(DockingComponents.Docking)
+            Log.Debug("[EconomyAgent] %s gave up %s after %.0f s: %s (docking phase %s, %s order)", tostring(ship),
+                agent.activity, now - job.legSince, job.setback or "it never arrived",
+                tostring(docking and docking:getPhase() or "none"), docking and docking.order and "with an" or "no")
+            if DockingSystem:phaseOf(ship) then DockingSystem:release(ship) end
+            self:endJob(agent)
+            return self:wait(agent, now, self.idleRetryS, false)
+        end
+    elseif job then
+        job.legSince, job.setback = nil, nil
     end
 
     if state == State.Idle then
@@ -785,6 +797,8 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         if phase == Phase.Docked then
             self:startStage(ship, agent, now)
         elseif phase == Phase.Failed or phase == nil then
+            -- Why the flight to the port failed is in the docking's own log line.
+            if agent.job then agent.job.setback = phase and "its docking failed" or "its docking ended" end
             DockingSystem:release(ship)
             self:wait(agent, now, self.idleRetryS * 0.5, true)
         end
@@ -865,7 +879,7 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
         -- Its escort follows it in the scene.
         Presence.DormantShips:wake(ward)
         centre, radius, task, points = EntityPosition.Get(ward), self.defenseRadius, Enums.CombatTask.Escort, 4
-        agent.activity = (rescue and "answering the call of " or "escorting ") .. tostring(ward)
+        agent.activity = (rescue and "answering the call of " or "escorting ") .. nameOf(job.wardId)
         Log.Debug("[EconomyAgent] %s took %s %s for %d", tostring(ship), rescue and "a rescue of" or "an escort of",
             tostring(ward), job.payout)
     elseif job.kind == "sweep" then

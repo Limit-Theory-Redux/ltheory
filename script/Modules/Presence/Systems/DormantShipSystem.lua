@@ -705,7 +705,9 @@ end
 
 ---Decides a virtual ship's leg along a Follow order (toward its leader, `followGap` short of it,
 ---closing at `chaseFactor` times the leader's speed or at its own leg speed, whichever is more) or a
----Patrol order (through its points in turn, at its leg speed). Neither ends by itself.
+---Patrol order (through its points in turn, at its leg speed). Its own speed is timed again when the way
+---left has grown to `LEG_REGROWN` times the one it was timed for, as when a leader has left it behind.
+---Within `ARRIVE_S` of flight it is there, and is put there. Neither order ends by itself.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param order Entity
@@ -734,14 +736,22 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
     local dx, dy, dz = goal.x - p.x, goal.y - p.y, goal.z - p.z
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local leg = order.id .. ":" .. (leader and leader.id or patrol:getIndex())
-    if dormant.legKey ~= leg then
-        dormant.legKey = leg
-        dormant.speed = self:legSpeed(ship, leader or goal, math.max(d - stop, 0))
+    local left = math.max(d - stop, 0)
+    -- A wing timed while it was together must not keep that pace across the system.
+    if dormant.legKey ~= leg or left > LEG_REGROWN * math.max(dormant.alongLength, stop) then
+        dormant.legKey, dormant.alongLength = leg, left
+        dormant.speed = self:legSpeed(ship, leader or goal, left)
     end
     local speed = dormant.speed
     local leaderVirtual = leader and leader:get(PresenceComponents.Dormant)
     if leaderVirtual and leaderVirtual.speed then speed = math.max(speed, leaderVirtual.speed * self.chaseFactor) end
     if d - stop <= speed * ARRIVE_S then
+        -- The rest of the way is a moment's flight: at a jump's speed that is thousands of kilometres.
+        if d > stop then
+            local k = (d - stop) / d
+            p.x, p.y, p.z = p.x + dx * k, p.y + dy * k, p.z + dz * k
+            body:setPos(p)
+        end
         if patrol then
             -- As the order handler takes a patrol on (`OrderHandlers`): the next point, round to the
             -- first for a loop; done at the last point of one that doesn't loop.

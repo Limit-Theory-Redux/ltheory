@@ -387,10 +387,10 @@ venting it destroys it, and venting all of an item asks for a second click.
 ## Panels
 
 The selection panel and the system's overview at the right reach down to the flight strip (or the
-scale) at most. Rows that do not fit scroll under the panel's title (`MapScroll`): the wheel over
-them scrolls them a row at a time instead of zooming the map, and a bar at the panel's edge shows
-where they are. Rows scroll whole, so none is cut; the selection panel's footer (its autopilot
-button) stays.
+scale) at most, the Missions panel at the left down to the legend and its layers. Rows that do not
+fit scroll under the panel's title (`MapScroll`): the wheel over them scrolls them a row at a time
+instead of zooming the map, and a bar at the panel's edge shows where they are. Rows scroll whole,
+so none is cut; the selection panel's footer (its autopilot button) stays.
 
 ## The system's overview
 
@@ -434,7 +434,7 @@ again when the map scans its bodies, not every frame.
 | Home | the whole galaxy |
 | right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
 | the Assets button | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
-| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
+| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know and over no link you know to be closed (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
 
 To a belt's or ring's rock, or a wreck, the autopilot flies to a point beside it

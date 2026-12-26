@@ -103,6 +103,11 @@ return function(LimitTheoryRedux)
         return StationViewSystem:getShare() > 0.5 and not DockedScreen.isOpen()
     end
 
+    --- While the docked screens are open: what tells a line in their message strip; else nil.
+    function LimitTheoryRedux:dockedTell()
+        return self.dockedView and DockedScreen.isOpen() and DockedScreen.notify or nil
+    end
+
     --- Escape in the docked screens goes back to the station view, when there is one.
     ---@return boolean closed
     function LimitTheoryRedux:closeDockedScreens()

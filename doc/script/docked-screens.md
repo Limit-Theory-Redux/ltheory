@@ -16,7 +16,7 @@ When the player's ship docks, the view glides out to a camera that circles the s
 At the right are the ships in the station's ports, read off the ports twice a second: the player's
 first, then by name, each with its kind where its name doesn't say it, its owner's faction, and whether
 it is arriving or leaving. A long list scrolls with the wheel. The missions' and discoveries' cards wait
-until a screen is open or the ship flies again.
+until a screen is open (the missions') or the ship flies again.
 
 The mouse, the up and down keys and Enter, or a gamepad's D-pad and A pick an entry (A undocks only
 from the Undock entry while the menu shows); the mouse beside the menu turns the camera and the wheel
@@ -33,7 +33,9 @@ layouts' frame:
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades (as many as fit beside the rest), and short messages (an order
   placed, filled, expired or cancelled). While docked the game's notices (`InGame:notice`: a fleet
-  ship's answer to an order, a save written) show here too. A message shows for 9 seconds, waits
+  ship's answer to an order, a save written) show here too, and so do the missions' cards, as their
+  heading ("NEW MISSION: ..."): a card would cover the screen's heads. The discoveries' cards wait
+  until the screens are closed. A message shows for 9 seconds, waits
   while the mouse is on it and closes with its cross; **News** opens the feed of the session's
   messages, the newest first, with how long ago each came (the button counts the unread ones).
 - **The chosen screen**, in the rest.

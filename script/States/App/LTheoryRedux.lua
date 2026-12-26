@@ -627,6 +627,7 @@ function LimitTheoryRedux:endGame()
     PlanetTerrainSystem:clear()
     StationMotionSystem:clear()
     require('Modules.Constructs.Systems.StationDroneSystem'):clear()
+    require('Modules.Constructs.Systems.ShieldSystem'):clearDrawer()
     self:sweepGame()
 end
 
@@ -1543,7 +1544,7 @@ function LimitTheoryRedux:onRender(data)
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
             -- The tracked mission's mark and the tracker (Settings > Interface > Mission Tracker), and the missions'
-            -- cards (over the docked screens too; in the station view they wait).
+            -- cards (in the docked screens' message line; in the station view they wait).
             local trackerBottom
             -- The panels that go without news stay while the cursor is free to click them.
             local holdPanels = self.player and self.player:isCursorFree()
@@ -1577,8 +1578,11 @@ function LimitTheoryRedux:onRender(data)
                     SimPace.ofClock(self.simPace.speed, self.simPace:typical()))
             end
             if not self.hudHidden and not self.pauseMenuOpen and not filming and not self:isStationShown() then
-                MissionRenderSystem:drawCards(Window:width(), Window:height())
-                DiscoveryRenderSystem:drawCards(Window:width(), Window:height())
+                -- Over the docked screens a card would cover their heads: a mission's is told in their message
+                -- line, and a discovery's waits until they are closed.
+                local tell = self:dockedTell()
+                MissionRenderSystem:drawCards(Window:width(), Window:height(), tell)
+                if not tell then DiscoveryRenderSystem:drawCards(Window:width(), Window:height()) end
             end
             -- The cursor freed in flight: its pointer, the thing under it and the edge's frame.
             FlightPointer:draw(self.player, Window:width(), Window:height(),

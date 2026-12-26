@@ -869,8 +869,8 @@ function ProjectMethods.scoutIn(data)
 end
 
 ---A raider took `quantity` of an item: if an open Steal contract of its owner wants that item, the
----units go to the contract's station and the raider is paid the fee for each, out of the escrow.
----Returns the units handed over.
+---units its station has room for go there and the raider is paid the fee for each, out of the escrow.
+---The rest stays in its hold. Returns the units handed over.
 ---@param raider Entity
 ---@param itemId integer
 ---@param quantity integer
@@ -882,10 +882,11 @@ function ProjectMethods.payStolen(raider, itemId, quantity)
             local station = Registry:alive(c.station)
             local raiderHold = raider:get(Economy.Inventory)
             local inventory = station and station:get(Economy.Inventory)
-            if inventory and raiderHold and InventoryManager:remove(raiderHold, itemId, quantity) then
-                InventoryManager:add(inventory, itemId, quantity)
-                ProjectManager:pay(project, raider, c.fee * quantity, "contract")
-                return quantity
+            local units = inventory and math.min(quantity, InventoryManager:getRoomFor(inventory, itemId)) or 0
+            if units > 0 and raiderHold and InventoryManager:remove(raiderHold, itemId, units) then
+                InventoryManager:add(inventory, itemId, units)
+                ProjectManager:pay(project, raider, c.fee * units, "contract")
+                return units
             end
         end
     end

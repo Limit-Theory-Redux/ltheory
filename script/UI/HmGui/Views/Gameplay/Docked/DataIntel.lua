@@ -7,6 +7,7 @@
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local PlayerIntel = require("Modules.Player.Managers.PlayerIntel")
+local ThreatSystem = require("Modules.Factions.Systems.ThreatSystem")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local IntelBrokerPanel = require("UI.HmGui.Views.Gameplay.Docked.IntelBrokerPanel")
 
@@ -70,7 +71,7 @@ local function drawHotspots(spots)
             Gui:setFixedHeight(SPOT_H)
             Gui:setPadding(16, 0)
             Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-            Style.cell(string.format("#%d", spot.id), 110, 13, C.Ink2, F.Number)
+            Style.cell(string.format("#%d", ThreatSystem.numberOf(spot.id)), 110, 13, C.Ink2, F.Number)
             Style.cell(spot.faction or "-", nil, 13, C.Ink, F.Regular)
             Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
             local danger = string.format("%.1f", spot.danger)
