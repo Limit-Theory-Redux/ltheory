@@ -256,7 +256,8 @@ function MissionRenderSystem:drawTracker(w, h, hold)
         MapStyle.text(string.format("+ %d step%s not yet known", line.hidden, line.hidden == 1 and "" or "s"), 11,
             ix, ly + 4 * k, iw, 16 * k, C.Ink3, alpha, F.Italic)
     end
-    MapStyle.text("Y  MISSIONS", 10, ix, y + th - 20 * k, iw, 14 * k, C.Ink3, alpha, F.Number, 1)
+    -- At the left: the step's distance ends at the right, in the line above or level with it.
+    MapStyle.text("Y  MISSIONS", 10, ix, y + th - 20 * k, iw, 14 * k, C.Ink3, alpha, F.Number)
     -- What sits under it moves up as it goes.
     return (y + th * alpha) / k - 16 * (1 - alpha), x, y, tw, th
 end
@@ -266,7 +267,7 @@ end
 ---Draws the card of the notice on the screen, taking the next one when it is done: a mission's (none
 ---while the player is in a fight: the mission system holds them), else one of the player's faction
 ---(`PlayerFaction`, its own eyebrow). A card is in the holo blue, a completed mission's in gold. With
----`tell`, the card is not drawn: its heading is told there, once.
+---`tell`, the card is not drawn: its heading is told there, once, with the step to do next.
 ---@param w number
 ---@param h number
 ---@param tell fun(text: string)|nil
@@ -291,7 +292,8 @@ function MissionRenderSystem:drawCards(w, h, tell)
     if tell then
         if not card.told then
             card.told = true
-            tell(eyebrow .. ": " .. card.title)
+            local line = card.kind ~= "end" and card.mission and MissionHud.lineOf(card.mission)
+            tell(eyebrow .. ": " .. card.title .. (line and line.step and ". Next: " .. line.step or ""))
         end
         return
     end

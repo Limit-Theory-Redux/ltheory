@@ -45,19 +45,21 @@ local function hasRoles(spec, ctx)
 end
 
 ---A step from its spec: its references read now (and its functions of the roles called), nil when a
----role it names did not bind.
+---role it names did not bind or its `unless` holds.
 ---@param spec MissionStepSpec
 ---@param ctx QueryContext
 ---@return table|nil
 local function makeStep(spec, ctx)
     assert(MissionSteps.get(spec.kind), "MissionManager: no step kind " .. tostring(spec.kind))
     if not hasRoles(spec, ctx) then return nil end
+    if spec.unless and spec.unless(ctx) then return nil end
     local step = {}
     for k, v in pairs(spec) do
-        if isRef(v) then v = Query.resolve(v, ctx) end
-        if rawtype(v) == "function" then v = v(ctx) end
-        if k == "needs" then v = nil end
-        step[k] = v
+        if k ~= "needs" and k ~= "unless" then
+            if isRef(v) then v = Query.resolve(v, ctx) end
+            if rawtype(v) == "function" then v = v(ctx) end
+            step[k] = v
+        end
     end
     return step
 end
@@ -203,9 +205,18 @@ local function itemName(id)
     return require("Modules.Player.Managers.PlayerTrade"):itemName(id)
 end
 
+---The player's keys for an action of the ship's or the general bindings, by its name there.
+---@param action string
+---@return string
+local function keysOf(action)
+    local binding = require("Input.ActionBindings.ShipActions")[action]
+        or require("Input.ActionBindings.GeneralActions")[action]
+    return binding and require("Input.ControlsHelp").keysOf(binding) or action
+end
+
 ---A line with its `{role}` names filled in from the mission's roles, `{role.prop}` with a property of
----a role (its kind's), and `{role}`, `{item}`, `{units}` and `{action}` from `step`. A role whose thing is
----gone reads as the role's own word ("body").
+---a role (its kind's), `{key.Action}` with the player's keys for an action, and `{role}`, `{item}`,
+---`{units}` and `{action}` from `step`. A role whose thing is gone reads as the role's own word ("body").
 ---@param view MissionView
 ---@param template string
 ---@param step table|nil
@@ -213,6 +224,7 @@ end
 function MissionManager:fill(view, template, step)
     return (template:gsub("{([%w%.]+)}", function(word)
         local name, prop = word:match("^(%w+)%.(%w+)$")
+        if name == "key" then return keysOf(prop) end
         if name then
             local thing, kind = view.ctx.roles[name], view.ctx.kinds[name]
             local p = kind and kind.props[prop]

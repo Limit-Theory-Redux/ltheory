@@ -76,11 +76,13 @@ function PlayerMining:toggle(ship)
     end
 end
 
----Turns the laser off.
+---Turns the laser off, and tells that the player mined when it took ore.
 ---@param ship Entity
 function PlayerMining:finish(ship)
     if not ship:get(Economy.Mining) then return end
-    require("Modules.Economy.Systems.MiningSystem"):finish(ship)
+    if require("Modules.Economy.Systems.MiningSystem"):finish(ship) > 0 then
+        require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "mined" })
+    end
 end
 
 ---The ship's mining laser (the first model fitted if it has none).

@@ -6,15 +6,16 @@ local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local MissionManager = require("Modules.Missions.Managers.MissionManager")
 local MissionHud = require("Modules.Missions.Managers.MissionHud")
 local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
+local GuideMissions = require("Modules.Missions.Sources.GuideMissions")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 
 -- The map's Missions panel (doc/script/missions.md), at its left under the title: closed, a button
 -- with the count of active missions; open (the button; its cross closes it), every active mission with
--- its step and the buttons to track it and to drop it (a tutorial is skipped), the tracked one first,
--- then the missions that ended, the newest first, with how they ended. Active missions that don't fit
--- its room scroll (`MapScroll`). The game menu's Missions screen draws it open too. Drawn immediately
--- in the docked screens' style; its buttons go into the overlay's (`MapOverlay`) list, which the map's
--- input reads.
+-- its step and the buttons to track it and to drop it (a tutorial is skipped, and a mission of the guided
+-- start has one that ends the guide too), the tracked one first, then the missions that ended, the newest
+-- first, with how they ended. Active missions that don't fit its room scroll (`MapScroll`). The game
+-- menu's Missions screen draws it open too. Drawn immediately in the docked screens' style; its buttons
+-- go into the overlay's (`MapOverlay`) list, which the map's input reads.
 
 local MapMissions = {}
 
@@ -135,6 +136,10 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen, room)
             local tutorial = line.source == "tutorial"
             button(overlay, ix + 14 * k + bw + 8 * k, by, bw, bh, tutorial and "SKIP" or "DROP", MapStyle.Button.Off,
                 function() MissionSystem:drop(mission, tutorial and "skipped" or "dropped") end)
+            if GuideMissions.owns(MissionManager:dataOf(mission).kind) then
+                button(overlay, ix + 14 * k + 2 * (bw + 8 * k), by, bw, bh, "END GUIDE", MapStyle.Button.Off,
+                    GuideMissions.stop)
+            end
         end
         ly = ly + rowH
     end
