@@ -51,6 +51,8 @@ local _                   = require("Modules.People.Systems")
 ---@field onSpawned fun(entity: Entity, label: string|nil, kind: string)|nil Told of every station, ship and ore field spawned
 ---@field weaponCombat WeaponCombatSystem|nil The scene's weapons: armed ships are built with turrets when there is one
 
+local function homeFleets() return require("Modules.Factions.Systems.HomeFleetSystem") end
+
 ---@class SpawnedStation
 ---@field entity Entity
 ---@field handle table The ConstructManager handle
@@ -71,6 +73,7 @@ local _                   = require("Modules.People.Systems")
 ---@field stations Entity[]
 ---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
 ---@field defenseShare number|nil The share of its earnings its defense budget is
+---@field homeShips Entity[]|nil Its home fleet's ships, just built (`HomeFleetSystem`)
 ---@field warships Entity[]|nil The war fleet it came into the system with
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
@@ -365,7 +368,10 @@ function SpawnerSystem:offerShipyard()
             local n = 0
             for _, ship in ipairs(spawner.agents) do
                 local ownership = Registry:hasEntity(ship.entity) and ship.entity:get(Economy.Ownership)
-                if ship.kind == role and ownership and ownership:getOwner() == ownerId then n = n + 1 end
+                if ship.kind == role and ownership and ownership:getOwner() == ownerId
+                    and not ship.entity:get(Factions.HomeFleet) then
+                    n = n + 1
+                end
             end
             return n
         end,
@@ -416,7 +422,9 @@ function SpawnerSystem:offerShipyard()
             local parentDef = parentData and require("Shared.Definitions.ProjectDefs").get(parentData.kind)
             local ship = spawner:spawnAgent({ kind = data.target.role, seed = data.design,
                 position = spawner:besideStation(home, #spawner.agents + 1), owner = leader,
-                projectId = parentDef and parentDef.keepsShips and parent.id or nil })
+                projectId = parentDef and parentDef.keepsShips and parent.id or nil,
+                awaitsOrders = data.target.homeGroup ~= nil })
+            if data.target.homeGroup then homeFleets():enlist(ship, leader, data.target.homeGroup, role) end
             Log.Debug("[Spawner] %s's project bought %s for %d", tostring(entry and entry.entity or leader), tostring(ship), paid)
             return true
         end,
@@ -1396,6 +1404,13 @@ function SpawnerSystem:populate(planets, density)
         local home = #plan.stations > 0 or plan.place ~= nil
         local fleet = home and self:planShips(leader, kinds, density, rng) or {}
         local warships = home and self:planShips(leader, war, density, rng) or {}
+        -- Its home fleet, ship for ship as the history has it.
+        local groups = {}
+        for n, group in ipairs(#plan.stations > 0 and plan.groups or {}) do
+            local kinds = {}
+            for k, ships in ipairs(group.ships) do kinds[k] = { ships.kind, ships.count } end
+            groups[n] = { id = group.id, slot = group.slot, ships = self:planShips(leader, kinds, 1, rng) }
+        end
         local stations = {}
         for n, place in ipairs(plan.stations) do
             -- A colony's station is its planet's port (`ColonyPortSystem`), named after it; a history's
@@ -1436,8 +1451,11 @@ function SpawnerSystem:populate(planets, density)
             end
             -- With a war fleet the lead warship is that one's largest.
             self:spawnAgent({ kind = ship.kind, position = position, owner = leader, seed = ship.seed,
-                lead = #warships == 0 })
+                lead = #warships == 0 and #groups == 0 })
             FrameScheduler:checkpoint()
+        end
+        if #groups > 0 then
+            homeFleets():settle(self:factionEntryOf(leader), groups, function() FrameScheduler:checkpoint() end)
         end
         -- Its war fleet takes no jobs: its admiral leads it (`AdmiralSystem`).
         local around = gather or (stations[1] and require("Shared.Helpers.EntityPosition").Get(stations[1]))
@@ -1659,7 +1677,12 @@ function SpawnerSystem:keepBattleGroup(leader, stations, fighters, budget)
     if not def then return fighters end
     local upkeep, groupFighters = groupUpkeep(def)
     local open = ProjectManager:openOf(leader.id, "BattleGroup")[1]
-    if open and budget < upkeep * 0.5 then
+    -- A home fleet of the history's is its battle group here, once its ships are.
+    local entry = self:factionEntryOf(leader)
+    local kept = entry and homeFleets():homeOf(entry)
+    local home = kept ~= nil and not kept.awaited
+    if home and not open then return fighters end
+    if open and (home or budget < upkeep * 0.5) then
         ProjectManager:finish(open, "cancelled")
         Log.Debug("[Spawner] %s gives its battle group up: its budget keeps %.1f of %.1f", tostring(leader), budget, upkeep)
         return fighters
@@ -1725,7 +1748,9 @@ function SpawnerSystem:upkeepFleets()
         if entry.visiting then goto continue end
         local fleet = {}
         for _, ship in ipairs(self.agents) do
-            if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity then
+            -- (The realm pays for its home fleet, wherever it is: `CivHomeFleetProcess`.)
+            if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity
+                and not ship.entity:get(Factions.HomeFleet) then
                 fleet[ship.kind] = (fleet[ship.kind] or 0) + 1
             end
         end

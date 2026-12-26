@@ -184,9 +184,10 @@ drydock and priced at the shipyard's ask. A kind's defense `upkeep` is in fighte
 `battleGroup`) at its best earning station while its defense budget pays the group's upkeep (22
 fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives the
 group up when the budget falls under half of that. A young economy's factions earn far less (a
-fraction of a fighter to a few), so in peace groups come only with the wealth of a large economy. A
-faction at war on a [front](factions.md#war-fronts) in the system keeps one whatever it earns (its
-war footing), and a one-time war chest pays for the group's ships.
+fraction of a fighter to a few), so in peace groups come only with the wealth of a large economy. In a game
+with a history the rich realms' groups are their [home fleets](history.md#home-fleets), paid for by the realm;
+a faction with one here keeps no other. A faction at war on a [front](factions.md#war-fronts) in the system keeps
+one whatever it earns (its war footing), and a one-time war chest pays for the group's ships.
 
 `Testbeds/BattleGroup` has a faction keep a line group (its budget taken as paying for it, the
 shipyard kept stocked), checks that the group musters and flies as one wing the battleship leads,

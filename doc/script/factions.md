@@ -322,7 +322,7 @@ allows.
 
 | Plan | When | Order |
 |---|---|---|
-| withdraw | the fight they are in is worse than `quitOdds` and there is a system to go to; or no enemy is left and they have no station here | jump |
+| withdraw | the fight they are in is worse than `quitOdds` and there is a system to go to; or no enemy is left and they have no station here. Never a fleet with a [home fleet](history.md#home-fleets) in it while its base stands | jump |
 | defend | an enemy is near a station of theirs: the most valuable such | guard |
 | attack | the enemy station, or fleet in the open, of the most worth for its odds and distance, at `acceptOdds` or better | assault |
 | hold | else: at their most valuable station, or the gate they came through | guard |

@@ -3,6 +3,7 @@ local NameCulture = require("Shared.History.NameCulture")
 local Legends = require("Shared.History.Legends")
 local Order = require("Shared.History.Civ.OrderProcess")
 local Lawlessness = require("Shared.Law.Lawlessness")
+local HomeFleets = require("Shared.History.HomeFleets")
 local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
 
 -- Design: doc/script/history.md
@@ -18,8 +19,9 @@ local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
 ---   by the system's held stations against the measured system's nine (at most `MAX_SCALE`), and dealt
 ---   to the factions by their holdings: each station to the faction furthest below its share, so the
 ---   largest holds the chain's core.
---- - **Ships:** haulers, miners and big haulers by its live stations at the layout's rate a station, as
----   far as its fleet there fills its stations' needs; fighters likewise, and its ships past those needs as
+--- - **Home fleet:** the battle groups a faction keeps there (`CivHomeFleetProcess`), ship for ship.
+--- - **Ships:** of the rest of its fleet, haulers, miners and big haulers by its live stations at the layout's rate a
+---   station, as far as that fills its stations' needs; fighters likewise, and its ships past those needs as
 ---   more fighters, or at war as a war fleet (`WarFleetDefs`), all of them. A faction present with ships only
 ---   gathers them at a place of its own.
 --- - **Relations:** between each two of them, from the history's: at war (hostile), or at peace from
@@ -99,19 +101,22 @@ local function holdingsOf(model, factionId)
     return stations, systems
 end
 
----The factions present in the system, largest first, as { faction, stations, fleet }. A system no living
+---The factions present in the system, largest first, as { faction, stations, fleet, groups }: its fleet there without
+---the home fleet, and that one's groups (`HomeFleets.split`). A system no living
 ---faction holds stations in takes the factions of the nearest systems that are held (by links), up to
 ---`model.maxHolders` of them, each with a station's foothold.
 ---@param model CivModel
 ---@param system CivSystem
----@return { faction: CivFaction, stations: number, fleet: number }[] present, boolean settled
+---@return { faction: CivFaction, stations: number, fleet: number, groups: table[]|nil }[] present, boolean settled
 local function presentIn(model, system)
     local present = {}
     local held = false
     for _, h in ipairs(system.holdings) do
         local f = model.factions[h.faction]
         if f.alive and (h.stations > 0 or h.fleet >= 1) then
-            present[#present + 1] = { faction = f, stations = h.stations, fleet = h.fleet }
+            local groups = h.home and HomeFleets.split(h.home) or {}
+            present[#present + 1] = { faction = f, stations = h.stations,
+                fleet = math.max(0, h.fleet - HomeFleets.worthAt(h)), groups = #groups > 0 and groups or nil }
             if h.stations > 0 then held = true end
         end
     end
@@ -382,8 +387,9 @@ function Seeder.seed(model, layout, systemId)
             if owners[j] == i then plan.stations[#plan.stations + 1] = stations[j] end
         end
         local n = #plan.stations
-        -- Its fleet here against what its stations here call for (`fleetPerStation`); ships past that
-        -- are a war fleet at war, else fighters.
+        plan.groups = p.groups
+        -- The rest of its fleet here against what its stations here call for (`fleetPerStation`); ships past
+        -- that are a war fleet at war, else fighters.
         local needed = p.stations * CivRates.fleetPerStation
         local filled = needed > 0 and math.min(1, p.fleet / needed) or 0
         plan.haulers = n > 0 and math.max(1, math.floor(n * perStation[1] * filled + 0.5)) or 0

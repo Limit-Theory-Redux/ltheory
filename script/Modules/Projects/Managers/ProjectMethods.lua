@@ -51,9 +51,10 @@ ProjectMethods.orderGiveUpS = 1500
 ProjectMethods.orderWaitS = 300
 
 ---What buys ships for projects (the spawner, which knows the shipyards): `estimate(role)` the price
----of one, `count(ownerId, role)` the owner's ships of the role, `order(project, data)` buys one out of
----the project's escrow and spawns it, returning true when it did, `ready(role)` whether the hulls one
----takes are on hand, `parts(role)` a shipyard and the parts `{ item, count }` those hulls take there.
+---of one, `count(ownerId, role)` the owner's ships of the role (without its home fleet's),
+---`order(project, data)` buys one out of the project's escrow and spawns it, returning true when it did,
+---`ready(role)` whether the hulls one takes are on hand, `parts(role)` a shipyard and the parts
+---`{ item, count }` those hulls take there.
 ---@type table|nil
 local shipyard = nil
 
@@ -62,10 +63,12 @@ function ProjectMethods.setShipyard(hook)
     shipyard = hook
 end
 
----What a ship costs now (a shipyard's hull, or the spawner's price), or nil with nobody selling.
+---What a ship of a kind (or a light one) costs now, a shipyard's hull or the spawner's price, or nil with nobody
+---selling.
+---@param role string|nil
 ---@return number|nil
-function ProjectMethods.shipEstimate()
-    return shipyard and shipyard.estimate() or nil
+function ProjectMethods.shipEstimate(role)
+    return shipyard and shipyard.estimate(role) or nil
 end
 
 -- Who may take a project's contracts, as the job planner reads it.
