@@ -1,7 +1,6 @@
 -- Which ship the Loadout screen shows: the one the player flies, or one of their fleet docked at the
 -- same station. The switcher names it, between arrows that step through those ships, and opens a list of
--- them. A visit starts with the ship flown, and goes back to it when the ship shown leaves. The other
--- ships are shown read only: a refit is for the ship flown (`PlayerMining:fit`).
+-- them. A visit starts with the ship flown, and goes back to it when the ship shown leaves.
 
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")

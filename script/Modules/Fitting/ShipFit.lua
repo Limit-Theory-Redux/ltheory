@@ -200,6 +200,28 @@ function ShipFit.unfit(ship, id)
     return module
 end
 
+---@class FitTrial What a change of one module would come to
+---@field slots SlotsComponent A copy of the ship's, changed
+---@field stats FittedStats
+---@field profile FlightProfile|nil How the ship would fly, with the cargo it has now
+
+---What the ship would come to with `module` in its slot `id`, or with that slot empty (nil). The ship
+---stays as it is. Nil for a ship without a loadout or without that slot.
+---@param ship Entity
+---@param id string
+---@param module ShipModule|nil
+---@return FitTrial|nil
+function ShipFit.try(ship, id, module)
+    local slots = slotsOf(ship)
+    if not (slots and slots:getSlot(id)) then return nil end
+    local changed = slots:copy()
+    changed:setModule(id, module)
+    local stats, flight = StatFold.of(changed), ship:get(Constructs.FlightProfile)
+    local profile = flight
+        and FittedFlight.profileOf(flight:getClass(), slots:getBuilt(), stats, cargoOf(ship), {}) or nil
+    return { slots = changed, stats = stats, profile = profile }
+end
+
 ---Sets the health of the module in the ship's slot `id`, within what it can have.
 ---@param ship Entity
 ---@param id string
@@ -212,12 +234,15 @@ function ShipFit.setHealth(ship, id, health)
     ShipFit.refresh(ship)
 end
 
----Whether the ship has a mining laser of its own: a module in one of its slots, working or not.
+---Whether the ship mines with what is in its slots alone: one has a mining laser in it, working or not, or
+---the ship was built with one and has had it taken out. Any other ship is lent one to mine with.
 ---@param ship Entity
 ---@return boolean
-function ShipFit.hasLaserModule(ship)
+function ShipFit.minesFromSlots(ship)
     local slots = slotsOf(ship)
-    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+    if not slots then return false end
+    if slots:getBuilt().lasers > 0 then return true end
+    for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
         if module and module.type == LASER then return true end
     end

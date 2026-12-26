@@ -1,8 +1,10 @@
 -- The Loadout screen's budget tiles, in a row under the stage. Power: a bar of what the ship's modules draw
 -- at full work, a block a module in its group's colour, against what its reactors supply (the white mark;
 -- what is past it is red), with a dotted mark at what they draw idle. Mass: what the ship weighs, and
--- how fast it picks up speed and turns with that mass and its modules. They read a `PlayerShipSummary`
--- (`PlayerShipInfo`) and nothing else.
+-- how fast it picks up speed and turns with that mass and its modules. While a change of its modules is about to
+-- be made they show the ship after it, and beside each number and bar what it gains (green) or loses (red):
+-- of the power, a line over the bar for what is supplied and under it for what is drawn. They read a
+-- `PlayerShipSummary` (`PlayerShipInfo`), and one of the ship after the change, and nothing else.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
@@ -45,9 +47,10 @@ end
 ---@param power PlayerShipPower
 ---@param width number
 ---@param height number
+---@param least number|nil The megawatts the bar has room for at least
 ---@return number scale How many pixels wide a megawatt is
-function LoadoutTiles.powerBar(power, width, height)
-    local most = math.max(power.output, power.full)
+function LoadoutTiles.powerBar(power, width, height, least)
+    local most = math.max(power.output, power.full, least or 0)
     local scale = most > 0 and width / most or 0
     Gui:beginHorizontalContainer()
     Gui:setFixedSize(width, height)
@@ -62,13 +65,14 @@ function LoadoutTiles.powerBar(power, width, height)
     return scale
 end
 
----Begins a tile `width` wide: its key in small capitals, and its value on the right. End it with
----`Gui:endContainer()`.
+---Begins a tile `width` wide: its key in small capitals, and its value on the right, after how much it changes
+---by. End it with `Gui:endContainer()`.
 ---@param key string
 ---@param value string
 ---@param width number
 ---@param color Color|nil The value's
-local function beginTile(key, value, width, color)
+---@param change string|nil
+local function beginTile(key, value, width, color, change)
     Gui:beginVerticalContainer()
     Gui:setFixedSize(width, LoadoutTiles.HEIGHT - 2 * Style.borderSize(1))
     Gui:setPadding(PAD_X, PAD_Y)
@@ -81,8 +85,23 @@ local function beginTile(key, value, width, color)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.text(key:upper(), 11, C.Ink2, F.Medium)
     Style.fill()
+    if change then
+        Style.text(change, 13, C.Cyan, F.Number)
+        Style.gap(12, nil)
+    end
     Style.text(value, 16, color or C.Ink, F.Number)
     Gui:endContainer()
+end
+
+---A change as a signed number with its unit; nil for one too small to read.
+---@param was number
+---@param now number
+---@param unit string
+---@return string|nil
+local function changeOf(was, now, unit)
+    local by = now - was
+    if math.abs(by) < 0.005 then return nil end
+    return (by > 0 and "+" or "−") .. LoadoutLook.number(math.abs(by)) .. unit
 end
 
 ---The power tile's legend: the colour of each group that draws.
@@ -129,9 +148,21 @@ local function mark(x, width, color)
     Gui:setPosition(x - width / 2, 0)
 end
 
+---Adds a line along the bar's edge for what a number gains (green) or loses (red) in a change.
+---@param y number
+---@param was number In pixels along the bar, as `now` is
+---@param now number
+---@param better boolean
+local function changeLine(y, was, now, better)
+    if math.abs(now - was) < 1 then return end
+    Style.rect(math.abs(now - was), 2, better and C.UpInk or C.Down)
+    Gui:setPosition(math.min(was, now), y)
+end
+
 ---@param power PlayerShipPower|nil
 ---@param width number
-local function powerTile(power, width)
+---@param was PlayerShipPower|nil What it was before the change shown; nil without one
+local function powerTile(power, width, was)
     if not power then
         beginTile("Power", "–", width)
         Style.text("No modules", 12, C.Ink3, F.Regular)
@@ -140,7 +171,7 @@ local function powerTile(power, width)
     end
     local over = power.full > power.output
     beginTile("Power", string.format("%s / %s MW", LoadoutLook.number(power.full), LoadoutLook.number(power.output)),
-        width, over and C.Warn or nil)
+        width, over and C.Warn or nil, was and changeOf(was.full, power.full, " MW"))
     -- The bar stops short of the tile's edge, so the reactor's mark shows when it is at the end of it.
     local barW = (width - 2 * PAD_X) / 1.04
     Gui:beginStackContainer()
@@ -148,7 +179,7 @@ local function powerTile(power, width)
     Gui:beginStackContainer()
     Gui:setPosition(0, MARK_OUT)
     Gui:setFixedSize(barW, BAR_H)
-    local scale = LoadoutTiles.powerBar(power, barW, BAR_H)
+    local scale = LoadoutTiles.powerBar(power, barW, BAR_H, was and math.max(was.full, was.output))
     Gui:endContainer()
     if over then hatch(scale * power.output, scale * (power.full - power.output)) end
     -- What the modules draw idle, as dots down the bar.
@@ -157,6 +188,10 @@ local function powerTile(power, width)
         Gui:setPosition(scale * power.idle - 1, 1.5 + i * 5.5)
     end
     mark(scale * power.output, 2, C.Ink)
+    if was then
+        changeLine(0, scale * was.output, scale * power.output, power.output > was.output)
+        changeLine(BAR_H + 2 * MARK_OUT - 2, scale * was.full, scale * power.full, power.full < was.full)
+    end
     Gui:endContainer()
     Gui:beginHorizontalContainer()
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
@@ -170,13 +205,17 @@ local function powerTile(power, width)
     Gui:endContainer()
 end
 
----A measure of the mass tile: its label, a bar of its share of `full`, and its value.
+---A measure of the mass tile: its label, a bar of its share of `full`, and its value; what a change gains is
+---green on the bar, and what it loses red.
 ---@param label string
 ---@param value number
 ---@param full number
 ---@param unit string
 ---@param width number
-local function measure(label, value, full, unit, width)
+---@param was number|nil What it was before the change shown; nil without one
+local function measure(label, value, full, unit, width, was)
+    local function along(n) return math.max(0, math.min(1, n / full)) end
+    was = was or value
     local barW = width - MEASURE_LABEL_W - MEASURE_VALUE_W
     Gui:beginHorizontalContainer()
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
@@ -184,8 +223,10 @@ local function measure(label, value, full, unit, width)
     Gui:beginStackContainer()
     Gui:setFixedSize(barW, 6)
     Gui:setBackgroundColor(C.Raise)
-    Style.rect(math.max(0, math.min(1, value / full)) * barW, 6, Group.engine)
+    Style.rect(math.min(along(value), along(was)) * barW, 6, Group.engine)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Style.rect(math.abs(along(value) - along(was)) * barW, 6, value > was and C.UpInk or C.Down)
+    Gui:setPosition(math.min(along(value), along(was)) * barW, 0)
     Gui:endContainer()
     Style.cell(LoadoutLook.number(value) .. unit, MEASURE_VALUE_W, 13, C.Ink, F.Number, AlignHorizontal.Right)
     Gui:endContainer()
@@ -193,10 +234,11 @@ end
 
 ---@param s PlayerShipSummary
 ---@param width number
-local function massTile(s, width)
-    beginTile("Mass", Style.mass(s.mass), width)
-    measure("Thrust", s.acceleration, FULL_THRUST, " m/s²", width - 2 * PAD_X)
-    measure("Turn", s.turnRate, FULL_TURN, "°/s", width - 2 * PAD_X)
+---@param was PlayerShipSummary|nil
+local function massTile(s, width, was)
+    beginTile("Mass", Style.mass(s.mass), width, nil, was and changeOf(was.mass / 1000, s.mass / 1000, " t"))
+    measure("Thrust", s.acceleration, FULL_THRUST, " m/s²", width - 2 * PAD_X, was and was.acceleration)
+    measure("Turn", s.turnRate, FULL_TURN, "°/s", width - 2 * PAD_X, was and was.turnRate)
     Style.text("Hull, modules and cargo all weigh in.", 11.5, C.Ink3, F.Regular)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:endContainer()
@@ -204,21 +246,22 @@ end
 
 -- The tiles, left to right, with their shares of the row's width.
 local TILES = {
-    { share = 1.5, draw = function(s, width) powerTile(s.power, width) end },
+    { share = 1.5, draw = function(s, width, was) powerTile(s.power, width, was and was.power) end },
     { share = 1, draw = massTile },
 }
 
 ---Adds the tiles in a row `width` wide.
 ---@param s PlayerShipSummary
 ---@param width number
-function LoadoutTiles.draw(s, width)
+---@param after PlayerShipSummary|nil The ship after the change about to be made: shown in place of `s`
+function LoadoutTiles.draw(s, width, after)
     local shares, border = 0, Style.borderSize(1)
     for _, tile in ipairs(TILES) do shares = shares + tile.share end
     -- A tile's border is outside its size.
     local room = width - (#TILES - 1) * GAP - #TILES * 2 * border
     Gui:beginHorizontalContainer()
     Gui:setSpacing(GAP)
-    for _, tile in ipairs(TILES) do tile.draw(s, room * tile.share / shares) end
+    for _, tile in ipairs(TILES) do tile.draw(after or s, room * tile.share / shares, after and s) end
     Gui:endContainer()
 end
 

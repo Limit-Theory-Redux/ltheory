@@ -4,7 +4,7 @@
 -- screen lists its row, what its tiles read, and crowded pins pushed apart. Then a ship of the player's
 -- fleet on the Loadout screen, once it is docked at the yard: the switcher lists it after the ship flown,
 -- steps to it and back, and showing it changes nothing about it (looking for a mining laser must not fit
--- one).
+-- one). Step "refit" (`DockedRefitSteps`) comes after it.
 
 local Economy           = require('Modules.Economy.Components')
 local FittingComponents = require('Modules.Fitting.Components')
@@ -53,8 +53,11 @@ function DockedShipSteps:loadoutCards(frame)
     card(self, slotId(ship, "engine"), "engine", frame - 10)
     card(self, "internal.1", "reactor", frame - 16)
     card(self, slotId(ship, "internal", "free"), "free slot", frame - 22)
-    if frame == 28 then Loadout.select("mining-laser") end
-    if frame == 34 then self:check(Loadout.selected() == "mining-laser", "the loadout lists the mining laser") end
+    local laser = slotId(ship, "internal", "mining")
+    if frame == 28 then Loadout.select(laser or "none") end
+    if frame == 34 then
+        self:check(laser ~= nil and Loadout.selected() == laser, "the loadout lists the mining laser")
+    end
 end
 
 ---Crowded pins are pushed apart, inside their box, and a pin with room stays where its slot is.
@@ -110,7 +113,7 @@ function DockedShipSteps:checkShipOverview()
         "the ship overview's hold sells for at least as much at the best bids known as here")
 end
 
----Step "loadout": the player's fighter is docked at the yard too, and is shown; then back to step "ask".
+---Step "loadout": the player's fighter is docked at the yard too, and is shown; then step "refit".
 function DockedShipSteps:showDockedShip()
     local frame, yard, fighter = self.stepFrames, self.yard, self.fighter
     if frame == 1 then
@@ -141,11 +144,15 @@ function DockedShipSteps:showDockedShip()
     elseif frame == 32 then
         LoadoutShips.step(yard, 1)
         self:check(LoadoutShips.shown(yard).flown, "the switcher steps around, back to the ship flown")
-        -- Shown again, for when it is sold (`checkShownSold`).
-        LoadoutShips.show(fighter.id)
-        DockedScreen.show("Shipyard")
-        self:go("ask")
+        self:go("refit")
     end
+end
+
+---Back to the Shipyard's Sell tab (step "ask"), with the fighter shown for when it is sold (`checkShownSold`).
+function DockedShipSteps:leaveLoadout()
+    LoadoutShips.show(self.fighter.id)
+    DockedScreen.show("Shipyard")
+    self:go("ask")
 end
 
 ---Once the ship shown is sold, the Loadout screen goes back to the ship flown.

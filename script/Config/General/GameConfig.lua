@@ -310,8 +310,9 @@ Config.game = {
         deathChance = 0.5,
     },
 
-    -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one every ship has
-    -- (`lasers[1]`) up; the player buys the others at a station (`PlayerMining:fit`, credits). Each:
+    -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one a ship is lent
+    -- (`lasers[1]`) up. A module of each is sold at the stations (`PlayerRefit`) for its `price` in
+    -- credits, or, at 0, for what a part of its type and size costs (`ShipPrices.modulePrice`). Each:
     -- how far it reaches, how many units of ore a second it takes on a rock's vein, and its
     -- capacitor, which empties in `burnS` of firing and, once empty, refills in `rechargeS` before the
     -- laser fires again. Off a vein it takes `veinFloor` of that rate; it takes the whole rate within

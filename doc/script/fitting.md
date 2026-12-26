@@ -177,6 +177,9 @@ ShipFit.setHealth(ship, "engine.1", 0)           -- damage or repair
 ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every mining slot
 ```
 
+`ShipFit.try(ship, id, module)` works out what such a change would come to, on a copy of the ship's slots:
+the ship stays as it is.
+
 Each of them folds the ship again, so nothing is worked out per frame. Only what changed since the last
 fold is written, so a number set by hand (a test's shield) stays until its own modules change. A shield
 or a capacitor that changes keeps its charge, up to what it holds now. An autopilot already under way
@@ -221,8 +224,9 @@ is its own, so a load barely changes how long a trip takes.
 - Docked, the **Loadout** screen shows the player's ship from above as a hologram, with a pin on
   each weapon mount and engine, and lists every slot by section (hardpoints, engines, systems) with
   its module's size pips and health; the tiles under it show the ship's power and mass, and the card
-  the selected module's numbers and what its kind does ([Docked screens](docked-screens.md)). The
-  player's other ships docked at the same station show there too, read only.
+  the selected module's numbers and what its kind does ([Docked screens](docked-screens.md)). Its store
+  sells the modules to refit that ship, or another of the player's docked at the same station
+  ([Refitting](player.md#refitting)).
 - `Fitting/FittingTest` checks the data and its texts, broken data, the designs of two games one after the
   other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
   and a legacy hull.
@@ -230,6 +234,7 @@ is its own, so a load barely changes how long a trip takes.
   damage, a module taken out and cargo do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, older saves, and two games one after the other.
+- `Fitting/RefitTest` checks refitting a docked ship from the station's store.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's

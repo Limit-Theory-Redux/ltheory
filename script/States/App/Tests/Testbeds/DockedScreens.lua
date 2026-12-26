@@ -11,7 +11,8 @@
 -- long as one gets; a click on the ship's name types in it, and what was typed is its name once the
 -- screen changes; while a text field is typed in, the keys that undock, build the world again and open
 -- photo mode wait; the Cargo hold moves goods to the warehouse at the yard, which sell from it and come
--- back; the Loadout screen draws its cards, and another ship docked here (`Support/DockedShipSteps.lua`);
+-- back; the Loadout screen draws its cards, and another ship docked here (`Support/DockedShipSteps.lua`),
+-- which is refitted from the station's store (`Support/DockedRefitSteps.lua`);
 -- the Ship overview reads the power, the capacitor's charge, each gun's weapon group and
 -- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
@@ -77,12 +78,14 @@ local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
 local Reputation          = require('Modules.Factions.Managers.Reputation')
 local SensorHudStyle      = require('UI.HmGui.Components.Hud.Sensor.SensorHudStyle')
+local DockedRefitSteps    = require('States.App.Tests.Support.DockedRefitSteps')
 local DockedSaleSteps     = require('States.App.Tests.Support.DockedSaleSteps')
 local DockedShipSteps     = require('States.App.Tests.Support.DockedShipSteps')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DockedScreensTestbed: LimitTheoryRedux
 local DockedScreensTest = Subclass("DockedScreensTestbed", Game)
+for name, step in pairs(DockedRefitSteps) do DockedScreensTest[name] = step end
 for name, step in pairs(DockedSaleSteps) do DockedScreensTest[name] = step end
 for name, step in pairs(DockedShipSteps) do DockedScreensTest[name] = step end
 
@@ -686,6 +689,7 @@ local STEPS = {
     sale = DockedScreensTest.sellOne,
     ask = DockedScreensTest.sellOnScreen,
     loadout = DockedScreensTest.showDockedShip,
+    refit = DockedScreensTest.refitOnScreen,
     undocking = DockedScreensTest.flyCourse,
 }
 

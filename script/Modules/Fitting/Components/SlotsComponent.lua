@@ -54,6 +54,16 @@ function SlotsComponent:setModule(id, module)
     self._modules[id] = module
 end
 
+---The same slots with the same modules in them, to see what a change would come to: this one stays as it
+---is when the copy's modules are changed for others. The slots and modules themselves are shared.
+---@return SlotsComponent
+function SlotsComponent:copy()
+    local like = SlotsComponent({ sizeClass = self._sizeClass, lengthM = self._lengthM, slots = self._slots })
+    for id, module in pairs(self._modules) do like._modules[id] = module end
+    like._built, like._stats, like._cargoMass = self._built, self._stats, self._cargoMass
+    return like
+end
+
 ---What its loadout of the starting designs comes to, which its ship class's numbers stand for
 ---(`Loadouts.classStats`); nil for a hull built without a loadout.
 ---@return FittedStats|nil

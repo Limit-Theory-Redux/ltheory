@@ -48,7 +48,7 @@ local booked = DockedSaleSteps.booked
 ---Clicks a button of the docked screens by its text, in the next frame drawn (one shown dim takes no
 ---click, as ever).
 ---@param title string
-local function click(title)
+function DockedSaleSteps.click(title)
     local button = Style.button
     Style.button = function(text, width, height, look, size)
         local clicked = button(text, width, height, look, size)
@@ -57,6 +57,7 @@ local function click(title)
         return true
     end
 end
+local click = DockedSaleSteps.click
 
 ---Orders the ship picked on the Sell tab in to the yard with the tab's own button.
 ---@param ship Entity
