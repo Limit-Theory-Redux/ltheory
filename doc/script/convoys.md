@@ -80,7 +80,8 @@ armed ships of marauders hostile to it: with at least `raidersLeast`, and as man
 gather `ambushM` in front of the gate. When it is within `strikeM` they attack its guards. Once no guard
 is left they are let go, and hold its cargo ships up by the ordinary raid rules ([factions](factions.md)). They are
 let go too when the convoy is through: its leading ship waits at the gate for the others, up to
-`closeUpMostS`, and its guards fight them off meanwhile. Any other raider, and the player, finds it as it finds any ship.
+`closeUpMostS`, and its guards fight them off meanwhile. Any other raider, and the player, finds it as it
+finds any ship.
 
 Ships lost are lost: the next cargo ship leads, and a convoy without any is over. Its guards go back to
 their own work. A ship that gives up ([surrender](surrender.md)), a guard or a raider too, is out of the
