@@ -1,7 +1,8 @@
 -- Opens New Game's galaxy step and checks that its preview holds its size while the galaxy turns:
 -- the scale of every projection the preview draws (`GalaxyMap:projector`) stays within
 -- SCALE_TOLERANCE of the first while the yaw turns through TURN radians, in the 3D map and side
--- views. Logs each failed check and ends with a failure exit code.
+-- views. It also checks that the view from straight above is the limit of the tilted one: no jump as a
+-- drag reaches the top. Logs each failed check and ends with a failure exit code.
 local Game = require('States.App.LTheoryRedux')
 local GalaxyMap = require('UI.GalaxyMap')
 local UIPageMainMenu = require('UI.HmGui.Pages.MainMenu')
@@ -67,6 +68,22 @@ function GalaxyPreviewFitTest:endView()
         string.format("spread %.2e", spread))
 end
 
+---At any turn, a tilt of 0 puts every point where a tilt just over it does, at the same nearness.
+function GalaxyPreviewFitTest:topView()
+    local xs, ys, zs = { -1, 0.5, 1 }, { 0, 1, -0.5 }, { 0.2, -0.3, 0.1 }
+    for _, yaw in ipairs({ 0.6, 2.5 }) do
+        local top = GalaxyMap.projector({}, xs, ys, zs, 0, 0, 1000, 1000, 0, yaw, 1)
+        local over = GalaxyMap.projector({}, xs, ys, zs, 0, 0, 1000, 1000, 1e-4, yaw, 1)
+        local jump = 0
+        for i = 1, #xs do
+            local x, y, near = top(xs[i], ys[i], zs[i])
+            local x2, y2, near2 = over(xs[i], ys[i], zs[i])
+            jump = math.max(jump, math.abs(x - x2), math.abs(y - y2), math.abs(near - near2) * 1000)
+        end
+        self:check(jump < 1, "no jump at the top view", string.format("yaw %.1f: %.3g", yaw, jump))
+    end
+end
+
 function GalaxyPreviewFitTest:onInput(data)
     Game.onInput(self, data)
     self.frames = self.frames + 1
@@ -81,6 +98,7 @@ function GalaxyPreviewFitTest:onInput(data)
     elseif self.views and not self.watch then
         local v = self.views[self.next]
         if not v then
+            self:topView()
             Log.Info("GalaxyPreviewFitTest: %d checks passed, %d failed", self.passed, self.failed)
             self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
             self.views = nil

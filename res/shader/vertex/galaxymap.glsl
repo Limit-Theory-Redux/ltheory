@@ -25,7 +25,7 @@ layout(std140) uniform Params {
   vec4 fit;   // centre u, centre v (turned units), pixels a unit, height stretch
   vec4 box;   // the box's centre x, y (pixels), the viewport's width, height
   vec4 area;  // mode 3: the box's x, y, width, height (pixels); modes 1 and 2: z the quads' padding (pixels)
-  vec4 mode;  // x: what the mesh holds, y: 1 to turn and tilt, z: depth scale, w: alpha scale
+  vec4 mode;  // x: what the mesh holds, z: depth scale, w: alpha scale
   vec4 dots;  // x: size (pixels), y: 1 to size by density and nearness, z: alpha base, w: alpha by density
 };
 
@@ -40,15 +40,11 @@ void main() {
     alpha *= vertex_position.z;
   } else {
     vec3 p = vertex_position;
-    float u = p.x, v = p.y, depth = 0.0;
-    if (mode.y > 0.5) {
-      float z = p.z * fit.w;
-      float tu = p.x * rot.x - p.y * rot.y;
-      float tv = p.x * rot.y + p.y * rot.x;
-      u = tu;
-      v = tv * rot.z + z * rot.w;
-      depth = (z * rot.z - tv * rot.w) * mode.z;
-    }
+    float z = p.z * fit.w;
+    float u = p.x * rot.x - p.y * rot.y;
+    float tv = p.x * rot.y + p.y * rot.x;
+    float v = tv * rot.z + z * rot.w;
+    float depth = (z * rot.z - tv * rot.w) * mode.z;
     screen = vec2(box.x + (u - fit.x) * fit.z, box.y - (v - fit.y) * fit.z);
     imm_color = vec4(vertex_normal, 1.0);
     if (mode.x < 0.5) {

@@ -105,14 +105,15 @@ void main() {
   vec3 N = normalize(normal);
   vec3 V = normalize(pos - eye);
   vec3 ro = eye - origin;
-  // The light the air scatters in full, and as bright an air hides the stars beyond it, as an eye used to
-  // daylight sees them. The ground below the eye's own height is its end (where the eye stands under the
-  // sea-level sphere, over ground below it).
+  // The light the air scatters in full. From within, as bright an air hides the stars beyond it, as an eye
+  // used to daylight sees them; from outside it hides by its own optical depth alone, or its faint outer edge
+  // would take more light from a bright sky behind it than it gives. The ground below the eye's own height is
+  // its end (where the eye stands under the sea-level sphere, over ground below it).
   float rClip = min(rPlanet, length(ro) * (1.0 - 1e-7));
   vec3 trans;
   vec4 atmo = atmospherePlanetSpan(V, ro, 1e30, rClip, rPlanet, rAtmo, sky, haze, air, trans);
   float lum = dot(atmo.xyz, vec3(0.2126, 0.7152, 0.0722));
-  float a = max(atmo.w, saturate(lum * 15.0));
+  float a = outside ? atmo.w : max(atmo.w, saturate(lum * 15.0));
   vec4 c;
   if (outside) {
     c = vec4(atmo.xyz / max(a, 1e-4), a);

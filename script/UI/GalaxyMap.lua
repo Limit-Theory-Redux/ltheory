@@ -184,7 +184,6 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixed
     -- Turned about the axis by the yaw, then tilted: screen right, screen up, towards the viewer.
     local function rot(x, y, z)
         z = (z or 0) * stretch
-        if tilt == 0 then return x, y, 0 end
         local u, v = x * cy - y * sy, x * sy + y * cy
         return u, v * ct + z * st, z * ct - v * st
     end
@@ -223,7 +222,7 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixed
     scale = scale * (zoom or 1)
     -- The same projection as numbers, for the meshes' shader (`vertex/galaxymap`).
     local params = {
-        turned = tilt ~= 0, cosYaw = cy, sinYaw = sy, cosTilt = ct, sinTilt = st, stretch = stretch,
+        cosYaw = cy, sinYaw = sy, cosTilt = ct, sinTilt = st, stretch = stretch,
         centreU = cx, centreV = cyy, scale = scale, depthScale = depthScale, x = x0 + w * 0.5, y = y0 + h * 0.5,
     }
     return function(x, y, z)
@@ -477,7 +476,7 @@ local function meshParams(pass, shader, params, area, mode, alpha, dotSize, size
     local size = Window:size()
     p.box.x, p.box.y, p.box.z, p.box.w = params.x, params.y, size.x, size.y
     p.area.x, p.area.y, p.area.z, p.area.w = area[1], area[2], pad or area[3], brightness or area[4]
-    p.mode.x, p.mode.y, p.mode.z, p.mode.w = mode, params.turned and 1 or 0, params.depthScale, alpha
+    p.mode.x, p.mode.y, p.mode.z, p.mode.w = mode, 0, params.depthScale, alpha
     p.dots.x, p.dots.y, p.dots.z, p.dots.w = dotSize or 0, sized and 1 or 0, alphaBase or 1, alphaDensity or 0
 end
 
@@ -567,7 +566,7 @@ function GalaxyMap:drawHazeMesh(xs, ys, zs, at, params)
         self.hazeMeshes = m
     end
     local pass = Renderer:currentPass()
-    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_glow')
+    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_haze')
     pass:setPipeline(Pipelines.get(shader, MESH_STATES.glow))
     -- A cell's light reaches about three links (more for a full cell).
     local reach = 3.2 * (graph.medianLink > 0 and graph.medianLink or 1) * params.scale
@@ -585,7 +584,7 @@ local NEBULA_TINTS = { { 0.45, 0.25, 0.7 }, { 0.15, 0.5, 0.55 }, { 0.6, 0.22, 0.
 
 -- The projection's numbers for meshes drawn in box units (the clouds): unused but the block's.
 local CLOUD_PARAMS = {
-    turned = false, cosYaw = 1, sinYaw = 0, cosTilt = 1, sinTilt = 0, stretch = 1,
+    cosYaw = 1, sinYaw = 0, cosTilt = 1, sinTilt = 0, stretch = 1,
     centreU = 0, centreV = 0, scale = 1, depthScale = 0, x = 0, y = 0,
 }
 

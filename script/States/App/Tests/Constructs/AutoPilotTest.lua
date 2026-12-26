@@ -1028,7 +1028,6 @@ function AutoPilotTest:runStar(where, startDistance)
     self:despawn(ship, star, {})
 end
 
----Engaging while the autopilot flies gives its order a new target, and the ship flies to it.
 ---A star with a second one beyond it, the ship behind that one: the stop is in neither's heat.
 function AutoPilotTest:runStarBehindStar()
     local name = "a star behind another: "
@@ -1062,6 +1061,45 @@ function AutoPilotTest:runStarBehindStar()
     self:despawn(ship, stars[1], { stars[2] })
 end
 
+---A star among three, of 2 and 4 suns: from every side in their plane, the stop is outside every star's
+---warning radius.
+function AutoPilotTest:runStarAmongThree()
+    local name = "a star among three: "
+    local au = StarHeat.radius({ flux = 1, perLuminosity = 0 }, 1)
+    local sun = Config.game.starHeat.warn.flux * (STAR_WARN_R / au) ^ 2
+    local stars = {}
+    for i, spec in ipairs({ { 0, 0, 2 }, { 2.2, 0, 4 }, { 0.4, 2.4, 4 } }) do
+        stars[i] = self:spawnBody(Position(spec[1] * STAR_WARN_R, 0, spec[2] * STAR_WARN_R), STAR_RADIUS)
+        stars[i].entity:add(CelestialComponents.Star())
+        stars[i].entity:add(CelestialComponents.Luminosity(sun * spec[3]))
+        stars[i].warnR = StarHeat.radius(Config.game.starHeat.warn, sun * spec[3])
+    end
+
+    local ship = self:spawnShip(Position(60000, 0, 0), false, true)
+    local flyer = playerFlyer(ship, self.world)
+    local ap = ship.entity:get(ConstructComponents.AutoPilot)
+    local hot, headings = 0, 72
+    for _, target in ipairs(stars) do
+        for i = 0, headings - 1 do
+            local angle, at = i / headings * 2 * math.pi, target.rb:getPos()
+            ship.rb:setPos(Position(at.x + math.cos(angle) * 60000, at.y, at.z + math.sin(angle) * 60000))
+            flyer.engage(target.entity, at)
+            local stop = ap:getOrder():get(Nav.Components.MoveToOrder):getTargetPos()
+            for _, star in ipairs(stars) do
+                if stop:distance(star.rb:getPos()) <= star.warnR then
+                    hot = hot + 1
+                    break
+                end
+            end
+        end
+    end
+    self:check(hot == 0, name .. "no stop is in a star's heat, from any side",
+        string.format("%d of %d headings", hot, headings * #stars))
+    flyer.finish()
+    self:despawn(ship, stars[1], { stars[2], stars[3] })
+end
+
+---Engaging while the autopilot flies gives its order a new target, and the ship flies to it.
 function AutoPilotTest:runRetarget()
     local name = "retarget: "
     local ship = self:spawnShip(Position(0, 0, 0), false, true)
@@ -1140,6 +1178,7 @@ function AutoPilotTest:onInit()
     self:runMenuClick()
     for _, start in ipairs(STAR_STARTS) do self:runStar(unpack(start)) end
     self:runStarBehindStar()
+    self:runStarAmongThree()
     self:runRetarget()
     self:runRouteRetarget()
 
