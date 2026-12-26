@@ -1,5 +1,6 @@
 -- The mission that follows a war's trail (doc/script/missions.md), in a Galaxy new game:
 -- - examining a battlefield whose trail goes on in another system offers it, once, with the way there;
+-- - the way there leaves out a link known to be closed;
 -- - it comes through a save and a load;
 -- - in the system it leads to, it goes on to find and survey the place there, and no other mission is offered
 --   for that place; leaving first puts the arrival back;
@@ -53,6 +54,22 @@ function TrailMissionsTest:checkArrive(when, onto)
     self:check(line.title:find(Legends.title(onto), 1, true) ~= nil, "%s: its title the place (%s)", when, line.title)
 end
 
+---With the first link of the way closed, the way there leads by another gate, or there is none.
+function TrailMissionsTest:checkClosedWay(onto)
+    local FarAssets = require('Modules.Player.Managers.FarAssets')
+    local GalaxyRoute = require('Modules.Travel.Managers.GalaxyRoute')
+    local open = FarAssets:journeyToward(onto.system)
+    if not self:check(open ~= nil, "there is a way there") then return end
+    local here = self.galaxySystem
+    local first = GalaxyRoute.journey(self.galaxy, here, onto.system)[2]
+    local knownClosed = GalaxyRoute.knownClosed
+    GalaxyRoute.knownClosed = function(a, b) return (a == here and b == first) or (a == first and b == here) end
+    local round, cut = FarAssets:journeyToward(onto.system)
+    GalaxyRoute.knownClosed = knownClosed
+    self:check(cut and round == nil or round ~= nil and round:distance(open) > 1,
+        "a closed link is not taken (%s)", cut and "no other way" or "another gate")
+end
+
 ---In the next place's system: the mission finds and surveys the place.
 ---@return Entity|nil
 function TrailMissionsTest:checkPlace(onto)
@@ -99,6 +116,7 @@ function TrailMissionsTest:playScript()
     if #missions(KIND) == 0 then return end
     local onto = legends[first.next]
     self:checkArrive("offered", onto)
+    self:checkClosedWay(onto)
 
     if not self:saveAndLoad() then return end
     legends = self:model().legends

@@ -260,12 +260,13 @@ function MissionManager:title(view)
     return data.title or self:fill(view, template)
 end
 
----A step's line.
+---A step's line: its kind's `line` where that has something to say now, else its text.
 ---@param view MissionView
 ---@param step table
 ---@return string
 function MissionManager:stepText(view, step)
-    return self:fill(view, step.text or MissionSteps.get(step.kind).text, step)
+    local kind = MissionSteps.get(step.kind)
+    return self:fill(view, kind.line and kind.line(step, view) or step.text or kind.text, step)
 end
 
 -- Listing and ending ---------------------------------------------------------------------------------
