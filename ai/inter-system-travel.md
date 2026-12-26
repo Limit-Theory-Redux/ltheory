@@ -311,6 +311,8 @@ one looks like a mere zoom, so the tunnel between them is made up, for the sense
 - **The star ahead**: the far end is in view from the start, mist in it lit by the next system's star. Its colour
   is known before the system is built (the galaxy has each star's temperature). The far end comes nearer all
   the time, ever more slowly, so it neither arrives early nor turns back.
+  Where a bend of the tunnel lies across the way, the gas of its walls hides it (`tunnelClear`): first the star,
+  which only shines straight, then the light of the mist round it.
 - **The next system** shows once it is built and has been drawn once behind the walls: the star takes the real
   one's place, size and colour, the mist clears from it outward, and the far end is the arrival gate's ring with
   the system itself inside. From then on the star shines through it, and comes to its full light over the whole

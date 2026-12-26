@@ -74,6 +74,8 @@ JobPlanner.Layout = {
     -- Pairs of hostile factions; marauder factions; raid prey of each marauder faction.
     Hostile = { A = 0, B = 1, Stride = 2 },
     Victims = { Faction = 0, Count = 1, Stride = 2 },
+    -- A place raiders lie in wait at (`RaiderSystem`), and what goes on there.
+    RaidPlace = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Worth = 7, Stride = 8 },
     -- An answer: the agent's id, the job's kind and what it needs.
     Result = { Agent = 0, Kind = 1, Item = 2, Quantity = 3, Source = 4, Destination = 5, Buy = 6, Sell = 7,
         Payout = 8, Duration = 9, Score = 10, Fee = 11, Stride = 12 },
@@ -81,8 +83,9 @@ JobPlanner.Layout = {
 
 JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7, Sweep = 8,
     Search = 9 }
--- `Player`: a ship of the player's fleet.
-JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16, Refines = 32, Player = 64 }
+-- `Player`: a ship of the player's fleet. `Homeward`: a raider back from a raid, which goes home before the next.
+JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16, Refines = 32, Player = 64,
+    Homeward = 128 }
 -- The job kinds each standing order lets a captain take (`EconomyAgentComponent.Orders`; 0: any).
 JobPlanner.OrderKinds = {
     [1] = { [1] = true, [2] = true, [6] = true },                  -- trade: sales, trade routes, parking
@@ -220,6 +223,7 @@ function JobPlanner.planAll(s, checkpoint)
     end
     local victims = {}
     for _, row in ipairs(records(s.victims, L.Victims)) do victims[row.Faction] = row.Count end
+    local raidPlaces = records(s.raidPlaces or {}, L.RaidPlace)
 
     local stations, rocks = records(s.stations, L.Station), records(s.rocks, L.Rock)
     local stationIndex, rockIndex = {}, {}
@@ -351,6 +355,20 @@ function JobPlanner.planAll(s, checkpoint)
             byProfile[fromPlace] = times
         end
         return times
+    end
+
+    ---The place a raider goes to lie in wait: the one with the most going on for the time the trip takes, less
+    ---for each raider there already; nil when each has as many as it takes.
+    local function raidPlaceFor(ship, a)
+        if #raidPlaces == 0 then return nil end
+        local times = timesTo(scene, ship, a.DriveMin, a.X, a.Y, a.Z, raidPlaces)
+        local best, most = nil, 0
+        for i, place in ipairs(raidPlaces) do
+            local there = claimed("raid:" .. place.Id)
+            local pull = place.Worth / ((1 + there) * (times[i] + raidS))
+            if there < (p.raidersPerPlace or 1) and pull > most then best, most = place, pull end
+        end
+        return best
     end
 
     local results, R = {}, L.Result
@@ -562,8 +580,12 @@ function JobPlanner.planAll(s, checkpoint)
             if has(a.Flags, Flag.Marauder) then
                 local prey = victims[a.Faction] or 0
                 -- A raider with a raid's worth of loot aboard sells it first (at its den, `Open`).
-                if prey > 0 and aboard < raidValue then
-                    consider({ kind = Kind.Raid, duration = raidS, score = raidValue * min(1, prey / 3) / raidS })
+                if prey > 0 and aboard < raidValue and not has(a.Flags, Flag.Homeward) then
+                    local place = raidPlaceFor(ship, a)
+                    if place or #raidPlaces == 0 then
+                        consider({ kind = Kind.Raid, source = place and place.Id, duration = raidS,
+                            score = raidValue * min(1, prey / 3) / raidS })
+                    end
                 end
             else
                 for _, offer in ipairs(patrols) do
@@ -586,7 +608,19 @@ function JobPlanner.planAll(s, checkpoint)
         end
 
         -- Nothing pays: a ship out in space docks at the nearest station with a free port to wait (a big
-        -- one, a free berth that takes it).
+        -- one, a free berth that takes it). A raider waits at home, its faction's nearest station: in a port,
+        -- or beside it.
+        if not best and has(a.Flags, Flag.InSpace) then
+            local nearest, nearestTime = nil, math.huge
+            if has(a.Flags, Flag.Marauder) and has(a.Flags, Flag.Armed) then
+                for place, station in ipairs(stations) do
+                    if a.Faction ~= 0 and station.Faction == a.Faction and fromHere[place] < nearestTime then
+                        nearest, nearestTime = station, fromHere[place]
+                    end
+                end
+                if nearest then best = { kind = Kind.Park, destination = nearest.Id, score = 0 } end
+            end
+        end
         if not best and has(a.Flags, Flag.InSpace) then
             local nearest, nearestTime = nil, math.huge
             for place, station in ipairs(stations) do
@@ -616,6 +650,8 @@ function JobPlanner.planAll(s, checkpoint)
                 addClaim("patrol:" .. best.destination, 1)
             elseif best.kind == Kind.Sweep then
                 addClaim("sweep:" .. best.source, 1)
+            elseif best.kind == Kind.Raid and best.source then
+                addClaim("raid:" .. best.source, 1)
             end
         end
         local base = (index - 1) * R.Stride

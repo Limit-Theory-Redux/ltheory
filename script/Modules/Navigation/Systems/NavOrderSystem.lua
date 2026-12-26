@@ -127,18 +127,25 @@ local function dropPlans(flight)
     flight.legsBefore = 0
 end
 
----Takes the behaviour a tracking order (Orbit, Follow) gave the ship's agent off it: the agent
----outlasts the order, and a behaviour left on it would go on reading the order's target (a panic in
----the world's step once that target's body has left).
+---Takes the behaviour an order gave the ship's agent off it: the agent outlasts the order, and a behaviour
+---left on it would go on reading the body it rides on or tracks (a panic in the world's step once that body
+---has left).
 ---@param world NavWorldComponent
 ---@param ship Entity|nil
 ---@param flight OrderFlightComponent
-local function dropTracking(world, ship, flight)
-    if not flight.tracking then return end
+local function dropBehaviour(world, ship, flight)
     flight.tracking = false
     local agent = ship and ship:get(Components.NavAgent)
     local slot = agent and agent:getSlot()
     if slot then world:getNav():clearBehaviour(slot) end
+end
+
+---Ends the tracking of an order that keeps its target's place (Orbit, Follow), if it is at that.
+---@param world NavWorldComponent
+---@param ship Entity|nil
+---@param flight OrderFlightComponent
+local function dropTracking(world, ship, flight)
+    if flight.tracking then dropBehaviour(world, ship, flight) end
 end
 
 ---Ends an order: its status, its plan, its place in the ship's queue, the ship's agent if the queue
@@ -153,7 +160,8 @@ local function endOrder(world, order, ship, status, failure)
     orderStatus:setStatus(status)
     if failure then orderStatus:setFailure(failure) end
     local flight = order:get(Components.OrderFlight)
-    dropTracking(world, ship, flight)
+    -- (One that waited behind another gave the agent nothing.)
+    if flight.begun then dropBehaviour(world, ship, flight) end
     dropPlans(flight)
 
     if ship then
@@ -216,7 +224,7 @@ end
 ---@param ship Entity
 local function suspendOrder(world, order, ship)
     local flight = order:get(Components.OrderFlight)
-    dropTracking(world, ship, flight)
+    dropBehaviour(world, ship, flight)
     dropPlans(flight)
     flight.begun = false
     order:get(Components.OrderStatus):setStatus(Status.Suspended)
@@ -982,6 +990,18 @@ local function trackedInScene(order)
         and bodyOf(target) ~= nil
 end
 
+---Lets go of the tracked targets whose body has left the physics world (gone, or gone virtual): the world
+---would read it in its step. The order plans again, and tracks it again (bringing it back into the scene) when
+---it comes near.
+---@param world NavWorldComponent
+---@param list OrderHead[]
+local function dropLostTargets(world, list)
+    for _, head in ipairs(list) do
+        local flight = head.order:get(Components.OrderFlight)
+        if flight.tracking and not trackedInScene(head.order) then dropTracking(world, head.ship, flight) end
+    end
+end
+
 ---Steps the world and copies what it computed.
 ---@param world NavWorldComponent
 ---@param dt number Seconds
@@ -1000,6 +1020,9 @@ function NavOrderSystem:update(dt)
 
     local heads = collectHeads(world)
     self:releaseEnded()
+    -- (Before any order begins: one that starts to track a virtual leader brings it back with a new body,
+    -- and an agent that tracked its old one would keep that.)
+    dropLostTargets(world, heads)
     local zoneSignature = CostZones.signature()
     spreadApproaches(heads)
     for _, head in ipairs(heads) do
@@ -1012,13 +1035,7 @@ function NavOrderSystem:update(dt)
         if seek and not head.order:get(Components.OrderStatus):hasEnded() then aimSeek(world, head, seek) end
         if head.handler and not head.order:get(Components.OrderStatus):hasEnded() then aimGoal(world, head, dt) end
     end
-    -- A tracked target whose body has left the physics world since (gone, or gone virtual) is let go:
-    -- the world would read it in its step. The order plans again, and tracks it again (bringing it
-    -- back into the scene) when it comes near.
-    for _, head in ipairs(heads) do
-        local flight = head.order:get(Components.OrderFlight)
-        if flight.tracking and not trackedInScene(head.order) then dropTracking(world, head.ship, flight) end
-    end
+    dropLostTargets(world, heads)
     local changed = self.zones:update()
     self.rates:update(world, dt, heads, changed)
     if not world:hasAgents() then return end

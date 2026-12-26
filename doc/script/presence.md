@@ -219,8 +219,9 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   every target and ward) is far from the camera: one flying maneuvers trades them for a Follow on its
   target (`CombatAgentSystem:fightVirtual`), and takes them up again when it comes back. A virtual ship
   flies a Follow order toward its leader or target (a raider its prey, an escort its ward, a wingman
-  its leader), `followGap` short of it and up to `chaseFactor` times its speed, and a Patrol order
-  through its points (round to the first for a loop, done at the last point otherwise). A Follow's or
+  its leader), `followGap` short of it and up to `chaseFactor` times its speed (a leader's in the scene,
+  watched by the camera, as well as a virtual one's), and a Patrol order through its points (round to the
+  first for a loop, done at the last point otherwise). A Follow's or
   Patrol's own speed is timed again when the way left has grown to several times the one it was timed
   for, as when a leader has left its wing behind, and within a moment's flight of the goal the ship is
   put there (`Presence/VirtualWingTest`). A virtual

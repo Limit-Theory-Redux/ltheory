@@ -26,9 +26,7 @@ vec2 ashAt(vec3 p, float t, float fine) {
     float vent = exp(-dot(l, l) / pow2(0.25 * v.w));
     float plume;
     if (air > 0.02) {
-      // The prevailing wind, east or west, turned a little at each vent.
-      float wind = (noise(vec4(v.xyz, seed + 5.0)) > 0.5 ? 0.0 : PI)
-                 + 0.6 * (noise(vec4(v.xyz, seed + 6.0)) - 0.5);
+      float wind = volcanoWind(v.xyz, seed);
       vec2 dir = vec2(cos(wind), sin(wind));
       float x = dot(l, dir), y = dot(l, vec2(-dir.y, dir.x));
       float reach = 0.15 + 0.3 * pulse;

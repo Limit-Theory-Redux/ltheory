@@ -24,6 +24,11 @@ local BED_RUNOFF = 0.4
 local DRY_RUNOFF, WET_RUNOFF = 0.02, 0.1
 -- The most of its valley's half-width a river and its bed take (its floor is even over a tenth of it).
 local RIVER_SHARE, BED_SHARE = 0.1, 0.16
+-- Lava is far thicker than water and runs slower: its rivers are this many times wider, and take up to this share of
+-- their valleys.
+local LAVA_WIDER, LAVA_SHARE = 5, 0.2
+-- A lava stream of less than this flow (m a year sr) skins over and runs on out of sight, under its own crust.
+local LAVA_SKINS = 4e-4
 
 ---The half-widths (radians) of each cell's river and of its bed: 0 without a channel. A river runs on into dry
 ---country with the water it brings: how far it fills its width goes down it with its flow, so a dry valley that joins
@@ -32,6 +37,7 @@ local RIVER_SHARE, BED_SHARE = 0.1, 0.16
 ---@return ffi.cdata* river by cell
 ---@return ffi.cdata* bed by cell
 function PlanetChannelMap.widths(map)
+    local wider, most = map.molten and LAVA_WIDER or 1, map.molten and LAVA_SHARE or RIVER_SHARE
     local river, bed = ffi.new("float[?]", map.count), ffi.new("float[?]", map.count)
     local brought = ffi.new("double[?]", map.count)  -- the flow from upstream, each part by how wet it runs
     for o = map.ordered - 1, 0, -1 do
@@ -42,7 +48,8 @@ function PlanetChannelMap.widths(map)
             local wet = Math.Saturate(math.max(own, brought[c] / flow))
             if to >= 0 then brought[to] = brought[to] + flow * wet end
             if map.channelTo[c] >= 0 then
-                river[c] = math.min(RIVER_HALF * math.sqrt(flow) * wet, RIVER_SHARE * valley)
+                local seen = map.molten and math.max(0, flow - LAVA_SKINS) or flow
+                river[c] = math.min(wider * RIVER_HALF * math.sqrt(seen) * wet, most * valley)
             end
         end
         if map.channelTo[c] >= 0 then
