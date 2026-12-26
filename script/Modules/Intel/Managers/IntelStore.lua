@@ -54,6 +54,14 @@ function IntelStore:freshness(piece)
     return 0.5 ^ (math.max(0, now() - piece.at) / IntelDefs.HalfLifeS[piece.what])
 end
 
+---What a station found is kept by: names repeat from system to system, so with its system's.
+---@param system integer|nil
+---@param name string
+---@return string
+function IntelStore.stationKey(system, name)
+    return string.format("station %s %s", tostring(system), name)
+end
+
 ---@param key string
 ---@return IntelPiece|nil
 function IntelStore:find(key)
@@ -165,6 +173,12 @@ function IntelStore:load(data)
     for _, piece in ipairs(data.pieces or {}) do
         -- One about something this build does not know could be neither priced nor shown.
         if IntelDefs.HalfLifeS[piece.what] and IntelDefs.Rarity[piece.how] then
+            -- A station's piece kept by its name alone takes its system into the key, with its sales.
+            if piece.what == "station" and piece.system and piece.key == "station " .. piece.name then
+                local key = IntelStore.stationKey(piece.system, piece.name)
+                self.sold[key], self.sold[piece.key] = self.sold[piece.key], nil
+                piece.key = key
+            end
             self.pieces[#self.pieces + 1] = piece
         end
     end

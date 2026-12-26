@@ -463,9 +463,32 @@ function IntelTradeTest:on_sold()
     self:check(Broker.sell(self.log, self.station) > 0, "the followed piece can be sold after all")
     self:check(MissionManager:dataOf(self.lead).status == "closed", "and takes its lead along (%s)",
         tostring(MissionManager:dataOf(self.lead).status))
+    self:checkStations()
     if not SHOTS then return self:finish() end
     Store:clear()
     self:go("empty")
+end
+
+---An enemy's station found in two systems under one name is two pieces, each sold to a faction once.
+function IntelTradeTest:checkStations()
+    local Atlas = require('Modules.Discovery.Managers.Atlas')
+    local IntelSources = require('Modules.Intel.Managers.IntelSources')
+    local station = self.enemy.stations[1]
+    if not self:check(station ~= nil and Registry:hasEntity(station), "the enemy has a station") then return end
+    FactionManager:setRelation(FactionManager:factionOf(ship()), self.enemy.entity, -1)
+    local here, found = Atlas.here, {}
+    for i = 1, 2 do
+        Atlas.here = here + i
+        found[i] = IntelSources.fromStation(station, ship())
+    end
+    Atlas.here = here
+    if not self:check(found[1] ~= nil and found[2] ~= nil, "one of a name in each of two systems is learned") then
+        return
+    end
+    for i = 1, 2 do
+        self:check(Broker.sell(found[i], self.station) > 0 and Broker.sell(found[i], self.station) == 0,
+            "the one of system %d sells to the faction once", i)
+    end
 end
 
 ---The broker's screen for a player who knows nothing.

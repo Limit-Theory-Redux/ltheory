@@ -131,7 +131,7 @@ function IntelSources.fromStation(station, ship)
         return nil
     end
     return IntelStore:add({
-        key = "station " .. name, what = "station", how = "sighting", name = name, faction = factionName(faction),
+        key = IntelStore.stationKey(Atlas.here, name), what = "station", how = "sighting", name = name, faction = factionName(faction),
         system = Atlas.here, place = placeOf(QueryKinds.positionOf(station), station), at = now(),
         worth = IntelDefs.Worth.station, fee = 0,
     })
