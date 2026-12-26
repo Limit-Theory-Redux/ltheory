@@ -44,9 +44,9 @@ local FittingTest = Subclass("FittingTest", Application)
 
 local SEED = 5791
 -- The slots' own size class of a ship kind at its middle size, by its size tier (`HullClasses:tierOf`): a T1 ship 30 m
--- long is 1, a T3 one of 180 m 3, a T6 one of 1.5 km 6. A dreadnought's shape makes it 7 or 8 (not checked). A Strike
+-- long is 1, a T3 one of 180 m 3, a T6 one of 2 km 7. A dreadnought's shape makes it 7 or 8 (not checked). A Strike
 -- drone (scale 0.0018) is 36 m: 1.
-local SLOT_CLASS_BY_TIER = { [1] = 1, [3] = 3, [4] = 4, [5] = 5, [6] = 6 }
+local SLOT_CLASS_BY_TIER = { [1] = 1, [3] = 3, [4] = 4, [5] = 5, [6] = 7 }
 
 function FittingTest:check(ok, what)
     if ok then
