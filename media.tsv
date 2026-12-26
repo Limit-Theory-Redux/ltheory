@@ -120,6 +120,10 @@ interface/rescue/rescue-call.jpg	2026-12-25	3b5971e53	1314
 interface/set-speed/settings-throttle-row.jpg	2026-12-26	8c7fb011a	1362
 interface/set-speed/throttle-holding-179ms.jpg	2026-12-26	8c7fb011a	1362
 interface/set-speed/throttle-reverse-rev-mark.jpg	2026-12-26	8c7fb011a	1362
+interface/ship-scan/scan-cargo.jpg	2026-12-26	4351a6498	1055
+interface/ship-scan/scan-running.jpg	2026-12-26	4351a6498	1055
+interface/ship-scan/scan-who.jpg	2026-12-26	4351a6498	1055
+interface/ship-scan/scan-wreck.jpg	2026-12-26	4351a6498	1055
 interface/ships-on-hud/nearby.jpg	2026-12-24	52108acd4	1224
 interface/sim-pace/flight.jpg	2026-12-24	8b9cc1610	1215
 interface/sim-pace/low-fps-half-speed.jpg	2026-12-24	0c9dfaaa1	1212
