@@ -145,12 +145,13 @@ local function failed(reason)
 end
 
 ---Whether `a` says more than `b`: a pass over a failure, then the better score, the more ships shown,
----the larger share of the picture.
+---the more ships in the frame (the battle looked at), the larger share of the picture.
 local function better(a, b)
     if not b then return true end
     if a.ok ~= b.ok then return a.ok end
     if a.score ~= b.score then return a.score > b.score end
     if (a.shown or 0) ~= (b.shown or 0) then return (a.shown or 0) > (b.shown or 0) end
+    if (a.framed or 0) ~= (b.framed or 0) then return (a.framed or 0) > (b.framed or 0) end
     return a.fill > b.fill
 end
 

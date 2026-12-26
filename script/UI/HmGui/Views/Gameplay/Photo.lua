@@ -504,6 +504,7 @@ local aimMark = Common.widget(function(self, ctx)
         local r = math.max(ring.r / s, AIM_MIN_R)
         MenuStyle.beginAt(ctx, ring.x / s - r, ring.y / s - r, 2 * r, 2 * r)
         Gui:ring(color, false)
+        Gui:setFixedSize(2 * r, 2 * r)
         Gui:endContainer()
         x, y = ring.x / s, math.min(ring.y / s + r + AIM_GAP, winH - AIM_H - MARGIN)
     end

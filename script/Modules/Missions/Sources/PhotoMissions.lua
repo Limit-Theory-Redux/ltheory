@@ -1,4 +1,5 @@
 local Registry = require("Core.ECS.Registry")
+local NameComponent = require("Modules.Core.Components.NameComponent")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local MissionDefs = require("Shared.Definitions.MissionDefs")
 local PhotoSubjectDefs = require("Shared.Definitions.PhotoSubjectDefs")
@@ -45,9 +46,13 @@ function PhotoMissions.describe(contract)
     if not def then return "a picture" end
     local entity = contract.entity and Registry:alive(contract.entity)
     local name
-    if entity then
+    local named = entity and entity:get(NameComponent)
+    local own = named and named:getOwnName()
+    if own then
         local kind = require("Shared.Query.QueryKinds").get(def.form == "station" and "station" or "body")
         name = kind.props.name.get(entity)
+        -- A body known only by its kind adds nothing to the words for the subject.
+        if def.form == "body" and name ~= own then name = nil end
     end
     return PhotoSubjectDefs.describe(def, name)
 end

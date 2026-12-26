@@ -47,6 +47,7 @@ local PhotoJudge = {}
 ---@field light number The share of it seen lit (1 for what gives its own light)
 ---@field score number 0 to 1, 0 for a failed shot
 ---@field shown integer|nil Ships the picture shows ("ships")
+---@field framed integer|nil Ships in the frame, shown or not ("ships")
 ---@field ring { x: number, y: number, r: number }|nil Where the subject is on the screen (pixels), while
 --- any of it is in the frame
 
@@ -292,10 +293,12 @@ local function judgeShips(shot, subject)
         end
     end
     if inFrame > 0 then
-        local r = math.max(maxX - minX, maxY - minY) * 0.5
+        -- Round all of them: half the diagonal of the box their middles span.
+        local r = sqrt((maxX - minX) ^ 2 + (maxY - minY) ^ 2) * 0.5
         verdict.ring = { x = (minX + maxX) * 0.5, y = (minY + maxY) * 0.5, r = r }
     end
     verdict.fill = math.min(1, total / (crop.w * crop.h))
+    verdict.framed = inFrame
     local need = subject.minShips
     if inFrame < need then
         return fail(verdict, string.format("too few ships of the battle in the frame: %d of %d", inFrame, need))
