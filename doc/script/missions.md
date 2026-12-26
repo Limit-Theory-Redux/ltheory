@@ -326,11 +326,12 @@ the first one flown to. The player is told of that station if they did not know 
 
 The bounty is a contract like any other (`SecurityProjectSystem:postBounty`), paid from the account of the
 station's owner. It runs out like any other, and is posted again as long as the mission goes on. The pirate is
-one the world made: a fighter, whole, that lies in wait (`CombatAgentSystem:liesInWait`), with no other enemy
-within 30 km as it is picked. One on the hunt crosses the whole system, faster than a new ship can follow, so it
-is never picked. If somebody else shoots the pirate down or takes it over, the player is sent after another. One
-that gets away is to be found again. A player who leaves the system during the hunt, or before the ore is mined,
-gets the mission anew where they are, once there is a pirate or a field for it.
+one the world made: a fighter, whole, that lies in wait at its [place](factions.md#raiders)
+(`CombatAgentSystem:liesInWait`), with no other enemy within 30 km as it is picked. One after its prey or on its
+way is faster than a new ship can follow, so it is never picked. If somebody else shoots the pirate down or
+takes it over, the player is sent after another. One that gets away is to be found again. A player who leaves
+the system during the hunt, or before the ore is mined, gets the mission anew where they are, once there is a
+pirate or a field for it.
 
 Selling anything at any station does for **Bring it in**, wherever the ore was meant to go.
 

@@ -83,7 +83,7 @@ out of it until the attacker is an enemy or wanted (law.md).
   and a player's direct order stands.
 - **What a defender does.** `FactionManager:attackersOf(ship)` names whom it fights: the weapons take
   the attacker as a target (`WeaponCombatSystem.setDefence`), `CombatAgentSystem` engages it, a carrier's
-  drones too. A raider only turns its guns on it. An armed ship on other work fires as it flies.
+  drones too. An armed ship on other work fires as it flies. A raider goes by its own rules ([Raiders](#raiders)).
 - **No crime.** A defender's fire is none (`FactionManager:defends`, `LawSystem:isCrime`), sours no
   factions and starts no second fight: a fight has one side that started it. The player's own return fire
   counts as a defender's.
@@ -106,7 +106,7 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
 | Outcome | What happened |
 |---|---|
 | `robbed` | the raider stayed close for `raidS` and has the cargo |
-| `drivenOff` | a guard came within twice the `raidRange` of the raider, which leaves its prey alone for `pirateCooldownS` |
+| `drivenOff` | a guard came within twice the `raidRange` of the raider, which leaves its prey alone for `pirateCooldownS`, or the raider was shot at |
 | `destroyed` | the raider is gone |
 | `escaped` | the raider hasn't been near its prey for `lostS` |
 | `lost` | the prey is gone |
@@ -128,6 +128,48 @@ close, or a guard drives it off.
 
 `Factions/RaidTest` checks the three ends that matter: nobody comes and the cargo is lost, a patrol comes, and
 the player does.
+
+## Raiders
+
+`RaiderSystem` says where marauders' raiders live and where they wait; the numbers are `RaiderConfig`'s. A
+raider's day is a round trip: from home to a place, a wait there, and home again.
+
+**Places.** Nothing stops a ship under its travel drive, so a raider waits where ships come out of it: over an
+ore field, on a gate's axis, or `laneEndM` off a station, where its guards do not reach. One list serves all
+raiders and is made again every `placesS`. A place is worth the ships at work round it, less for the guards near
+it. A captain that looks for a raid takes the place with the most going on for the time the way there costs, and
+no more than `perPlace` go to one (`JobPlanner`).
+
+**The wait.** The raider circles its place for up to `waitS`, from when it gets there, and goes for unarmed ships
+within `reachM` of it, laden ones first. Once it has taken cargo, or its time is up and it is after nobody, it
+goes home.
+
+**Home** is the nearest station of its own faction: a den, or a pirate realm's stations. It sells its loot there
+like any trader, docks if a port is free, and else waits `holdM` off the hull. It rests about `restS`, while its
+crew patches the hull, then looks for its next raid. A ship that comes to trade still gets a resting raider's
+port. A raider whose faction has no station goes from place to place, and rests where it is after a robbery.
+
+**Fights.**
+
+| What happens | What the raider does |
+|---|---|
+| a guard, or the player in an armed ship, comes near | leaves its prey alone for `pirateCooldownS` |
+| one ship shoots at it | fights back (`CombatAgentSystem:raidTarget`) |
+| two or more enemies are near, and more than its own side has there | flees home |
+| its hull is below the share its doctrine and its captain's character break off at | flees home |
+| a station shoots at it | flees home |
+
+**An attack on the base** brings its raiders out: a hit on a home, or on a ship of its faction within `defendM` of
+it, calls out all that rest there, until `defendS` after the last hit. Then they go home again. Those out on a
+raid stay out. Over the [radio](radio.md) marauders that are hit call their own, not whoever is in range.
+
+While the [guided start](missions.md#the-guided-start) leads the player and their first fight is still to come,
+no raider picks a place with the player's ship in reach.
+
+Far from the player all this goes on as data, with the same jobs. A save keeps where a raider waits and until
+when, that it is on its way home, and its rest.
+
+`Factions/RaiderDayTest` follows one raider through its day, far and near, over a save and a load in each part.
 
 ## Rescues
 
@@ -189,10 +231,10 @@ system had its last are saved.
   [economy](economy.md#agents)). While it is on one, `CombatAgentSystem` flies it:
   - **Patrol**: round its station; a ship of a hostile faction within `guardRange` is followed close,
     and the weapons do the rest.
-  - **Raid**: the nearest unarmed agent of a hostile faction out of port, a laden one first, is
-    followed; staying within `raidRange` for `raidS` takes `raidShare` of its cargo into the raider's
-    hold, raises the threat at the victim's stations and sends the raider off for `pirateCooldownS`.
-    See [Raids](#raids). The raider sells the loot at its faction's
+  - **Raid**: at the place it lies in wait at, the nearest unarmed agent of a hostile faction out of
+    port, a laden one first, is followed; staying within `raidRange` for `raidS` takes `raidShare` of its
+    cargo into the raider's hold, raises the threat at the victim's stations and sends the raider home.
+    See [Raids](#raids) and [Raiders](#raiders). The raider sells the loot at its faction's
     **den**, a black market by the marauders' gathering place (`SpawnerSystem`), as any trade: the
     den's fence (`FenceComponent`, `FenceSystem`) bids for each item traded on the system's markets
     at a share of its start price, out of part of its balance and up to a stock cap, and asks for

@@ -115,6 +115,7 @@ function AgentCommands:stopWork(ship, agent)
         DockingSystem:release(ship)
     end
     system:endJob(agent)
+    agent.homeward, agent.restUntil = nil, nil
     FormationSystem:leave(ship)
     return gaveUp
 end

@@ -265,6 +265,8 @@ SaveSchema.component(Economy.EconomyAgent, {
         -- A save from before the payouts were kept: its next job's payout starts from what it has. The
         -- default reads `earned`, which is loaded first because fields load in sorted order (`SaveSchema`).
         earnedAtTrip = { type = "number", default = function(cmp) return cmp.earned end },
+        -- A raider's way home, and its rest there. A raid is kept with its `CombatAgent`.
+        homeward = "boolean", restUntil = "number",
         -- A direct order (`AgentCommands`) stands through a save: it flies again on load.
         command = "string", commandTargetId = "entityId", commandAt = "any", commandIssuedAt = "number",
         commandSystem = "number", commandHoldsFire = "boolean", commandWing = "number", moored = "boolean",

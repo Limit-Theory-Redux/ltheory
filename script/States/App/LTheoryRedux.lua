@@ -53,6 +53,7 @@ local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
+local ShipKindDefs             = require('Shared.Definitions.ShipKindDefs')
 local AsteroidFieldSystem      = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AsteroidSpinSystem       = require('Modules.CelestialObjects.Systems.AsteroidSpinSystem')
 local StationMotionSystem      = require('Modules.Constructs.Systems.StationMotionSystem')
@@ -1163,6 +1164,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.PirateRealmSystem'):clear()
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
     require('Modules.Factions.Systems.RaidSystem'):clear()
+    require('Modules.Factions.Systems.RaiderSystem'):clear()
     require('Modules.Factions.Systems.LureSystem'):clear()
     require('Modules.Factions.Systems.SurrenderSystem'):clear()
     require('Modules.Projects.Systems.RescueProjectSystem'):clear()
@@ -1405,11 +1407,23 @@ function LimitTheoryRedux:buildPlayerHull(position, shipType, hullIdx, seed, gen
     local handle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
     local ship = handle.root
     SaveArchetypes.mark(ship, "player.ship")
+    self:strengthenPlayerHull(ship)
 
     ship:add(ConstructComponents.TravelDrive())
     ship:add(ConstructComponents.ControlInput())
     ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
     return handle, config
+end
+
+--- Gives a ship of the player's own build a fighter's hull strength, damaged as much as it was. One saved
+--- with a weaker hull has it once loaded (`States/GameSave`).
+---@param ship Entity
+function LimitTheoryRedux:strengthenPlayerHull(ship)
+    local health, strength = ship:get(CoreComponents.Health), ShipKindDefs.Fighter.hullHealth
+    if not health or health:getMaxHealth() >= strength then return end
+    local share = health:getCurrentHealth() / health:getMaxHealth()
+    health:setMaxHealth(strength)
+    health:setCurrentHealth(strength * share)
 end
 
 --- Swap the player's ship for a new one in the same place (a scenario's
