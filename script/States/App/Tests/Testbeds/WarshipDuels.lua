@@ -1,8 +1,9 @@
 -- Warships of one style in duels, each against the next larger class, all at once and far apart in the Battle testbed's
 -- scene; and two fights of a class at its own job: a corvette against a pair of fighters, whose price and upkeep it
--- has, and a destroyer against five. Every ship is ordered on its foe and its captain fights as in the game. Checks that both
--- sides of each fight hit, and that the larger ship of a duel has the larger share of its hull and shield left when one
--- is lost or the time is up. Logs what each side has left, each failed check, and ends with a failure exit code.
+-- has, and a destroyer against five. Every ship is ordered on its foe and its captain fights as in the game. Checks
+-- that both sides of each fight hit, and that the larger ship of a duel has the larger share of its hull and shield
+-- left when one is lost or the time is up. Logs what each side has left, each failed check, and ends with a failure
+-- exit code.
 --
 --   LTHEORY_DUELS_SECONDS   simulated seconds the fights have at most (default 240)
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr Testbeds/WarshipDuels
