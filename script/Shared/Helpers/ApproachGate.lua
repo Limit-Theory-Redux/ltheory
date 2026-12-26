@@ -10,6 +10,9 @@ local SystemPlanner = require("Shared.Helpers.SystemPlanner")
 local ARC_LEG_SHARE = 0.7
 -- Radians: a turn smaller than this is flown straight through.
 local STRAIGHT_ANGLE = 0.02
+-- Radians: a turn this close to straight back has no corner either. The two legs lie along each other
+-- and leave room only for a circle too small to hold, which a ship may go round without an end.
+local REVERSAL_ANGLE = 0.1
 
 ---@class ApproachGate
 local ApproachGate = {}
@@ -49,14 +52,14 @@ end
 ---@param gate { x: number, y: number, z: number }
 ---@param axis { x: number, y: number, z: number }
 ---@param profile FlightProfile
----@return number radius Zero for a corner that is flown straight through
+---@return number radius Zero for no corner: a turn that is flown straight through, or one straight back
 ---@return number speed
 local function corner(from, gate, axis, profile)
     local x, y, z = gate.x - from.x, gate.y - from.y, gate.z - from.z
     local into = math.sqrt(x * x + y * y + z * z)
     if into <= 0 then return 0, profile.maxSpeed end
     local turn = math.acos(math.max(-1, math.min(1, (x * axis.x + y * axis.y + z * axis.z) / into)))
-    if turn < STRAIGHT_ANGLE then return 0, profile.maxSpeed end
+    if turn < STRAIGHT_ANGLE or turn > math.pi - REVERSAL_ANGLE then return 0, profile.maxSpeed end
     local tangent = math.min(into, ARC_LEG_SHARE * ApproachGate.length(profile))
     local radius = math.min(NavConfig.approachTurnS * profile.maxSpeed, tangent / math.tan(turn / 2))
     local speed = SystemPlanner.turnSpeed(profile.thrustForward / profile.mass, profile.linearDrag, radius,
@@ -66,7 +69,8 @@ end
 
 ---Makes the gate, the last waypoint of a path planned to it, a corner, and adds the stop after it.
 ---A gate with no turn at it is replaced by the stop, so that the leg into it is flown as one that ends
----there: a ship avoids nothing that lies behind the point where it stops.
+---there: a ship avoids nothing that lies behind the point where it stops. So is one with a turn straight
+---back, past the stop on the way to it: the ship turns round where it stops.
 ---@param waypoints PlanWaypoint[] The path, the gate last
 ---@param axis { x: number, y: number, z: number } As in `before`
 ---@param start { x: number, y: number, z: number } Where the path begins
