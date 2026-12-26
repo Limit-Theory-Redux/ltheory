@@ -160,6 +160,13 @@ what it is built for, a broken one nothing. It changes nothing itself.
 Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
 (armor, comms, cloak, repair, heat sink and the reactor's power) change nothing yet.
 
+**The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. A light ship's hull
+has room of its own beside its pods: a hauler's two pods hold 300 of its 600. A big working ship's hull has
+none, so its pods add up to its `capacity` and a broken one takes its part of the hold with it: change one of
+the two and the other has to follow. There are three pods of size `l` to do it with, the Barge, Stack and Silo
+pod (3,000, 5,000 and 6,250). What a hold takes is up to the kind as well, whatever pods are in it: anything,
+or the item groups and items its `accepts` names (a tanker's gases and liquid water).
+
 `ShipFit` puts the result on the ship. **With its default loadout of the starting designs, a ship is
 exactly its class**: it flies by its class's flight profile (`FlightProfileDefs`), and those designs give
 the numbers the profiles have. From there `FittedFlight` moves each number by what its modules give now
@@ -222,8 +229,9 @@ is its own, so a load barely changes how long a trip takes.
 - `Fitting/FittingTest` checks the data, broken data, the designs of two games one after the other, the
   rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station and a
   legacy hull.
-- `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
-  damage, a module taken out and cargo do to a ship.
+- `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
+  the big ones make up their holds at every size they are built at, and what damage, a module taken out and
+  cargo do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, older saves, and two games one after the other.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a

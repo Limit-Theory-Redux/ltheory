@@ -29,17 +29,20 @@ local LoadoutDefs = {
         "heatsink-m", "cargo-sm", "comms-m",
     } },
 
-    -- Big working ships: holds of pods, a sensor to find their way and comms to deal. The largest fly on
-    -- the same machinery as the rest: a capital ship's would weigh more than they do.
-    Freighter = { internal = { "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    ContainerShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",
-        internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    BulkFreighter = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",
-        internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    Tanker = { internal = { "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
+    -- Big working ships: holds of pods, which add up to their kind's `capacity` (`ShipKindDefs`), a sensor to
+    -- find their way and comms to deal. The largest fly on the same machinery as the rest: a capital ship's
+    -- would weigh more than they do.
+    Freighter = { internal = { "cargo-l-stack", "cargo-l", "sensor-m", "comms-m" } },
+    ContainerShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
+        "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m",
+    } },
+    BulkFreighter = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
+        "cargo-l-silo", "cargo-l-silo", "cargo-l-silo", "cargo-l-silo", "sensor-m", "comms-m",
+    } },
+    Tanker = { internal = { "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m" } },
     MiningBarge = { internal = { "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
     IndustryShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
-        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l", "sensor-m", "comms-m",
+        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m",
     } },
 }
 

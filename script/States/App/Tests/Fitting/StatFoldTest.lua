@@ -5,6 +5,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   the turning and the boost its machines give are the profile's, whatever number of nozzles its hull has,
   and its modules weigh less than its class. It flies by the profile itself, its body at that mass.
 - A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers.
+- A big working ship's hold is its pods' and nothing else: they add up to its kind's, at the smallest and
+  the largest size its hulls are drawn at. A broken pod takes its part of the hold, all of them the whole.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
   part of the thrust and the top speed. Repaired, the ship flies by its class's profile again.
 - A module taken out leaves the ship lighter; one that doesn't fit its slot is refused.
@@ -125,7 +127,23 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     self:check((laser and laser:getCount() or 0) == stats.lasers and (stats.lasers > 0) == (kind.miningLaser == true),
         "%s: its mining lasers (%d)", name, stats.lasers)
     self:check(not kind.miningLaser or stats.lasers == (kind.lasers or 1), "%s: as many lasers as its kind", name)
+    self:check(not kind.big or stats.hold == kind.capacity, "%s: its pods hold %g, its kind %g", name, stats.hold,
+        kind.capacity)
     destroy(ship)
+end
+
+---The same kind at the ends of the sizes its hulls are drawn at (`HullStyleDefs`): a hull's size sets its
+---slots', and its pods have to fit the smallest.
+function StatFoldTest:checkSizes(name, kindName, style)
+    local kind = ShipKinds[kindName]
+    local generation = HullStyles.generationOf(style, kindName)
+    for _, radiusM in ipairs(generation.params.radiusM) do
+        local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, { generation = generation,
+            hull = HullClasses:sizeOf(kindName), scale = ScaleConfig:toGameUnits(radiusM, "starSystem"),
+            loadout = kindName })
+        self:check(slots:getBuilt().hold == kind.capacity, "%s of %g m in radius: its pods hold %g, its kind %g",
+            name, radiusM, slots:getBuilt().hold, kind.capacity)
+    end
 end
 
 function StatFoldTest:checkDamage(style)
@@ -181,6 +199,26 @@ function StatFoldTest:checkCargo(style)
     destroy(ship)
 end
 
+---A big ship's hold as its pods break, one after the other.
+function StatFoldTest:checkPods(style)
+    local kind = ShipKinds.Freighter
+    local ship = build("Freighter", style, "Freighter")
+    local slots, inventory = ship:get(Fitting.Components.Slots), ship:get(Economy.Inventory)
+    inventory:setCapacity(kind.capacity)
+    local left = kind.capacity
+    for _, slot in ipairs(slots:getSlots()) do
+        local pod = slots:getModule(slot.id)
+        if pod and pod.type == "cargo-pod" then
+            Fitting.ShipFit.setHealth(ship, slot.id, 0)
+            left = left - pod.stats.capacity
+            self:check(inventory:getCapacity() == left, "a broken pod takes its %g of the hold (%g left, not %g)",
+                pod.stats.capacity, inventory:getCapacity(), left)
+        end
+    end
+    self:check(left == 0, "a freighter without its pods holds nothing (%g)", left)
+    destroy(ship)
+end
+
 function StatFoldTest:checkBare(style)
     local ship, class = build("Frigate", style, nil), classOf(ShipKinds.Frigate)
     local module = Fitting.ShipModule.create(Fitting.FittingData.get().designs["engine-sm"])
@@ -218,12 +256,14 @@ function StatFoldTest:onInit()
         for kindName, kind in pairs(ShipKinds) do
             if HullStyles.generationOf(style, kind.style or kindName) then
                 self:checkAsBuilt(styleName .. " " .. kindName, kindName, style)
+                if kind.big then self:checkSizes(styleName .. " " .. kindName, kindName, style) end
                 if kindName == "Frigate" then styled = styled or style end
             end
         end
     end
     self:checkDamage(styled)
     self:checkCargo(styled)
+    self:checkPods(styled)
     self:checkBare(styled)
     self:checkChangedDesign(styled)
 
