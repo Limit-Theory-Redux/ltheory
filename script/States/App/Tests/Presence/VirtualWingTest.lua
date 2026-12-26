@@ -1,8 +1,10 @@
--- Virtual wings far from the camera (`DormantShipSystem:moveAlong`), stepped by hand in a bare physics
--- world:
+-- Wings with virtual ships (`DormantShipSystem`), stepped by hand in a bare physics world:
 --   1. A leader patrols a small circle far off, its wingman following: the wingman arrives with it and
 --      stays with it, rather than resting short at travel speed and creeping on.
 --   2. A wingman timed while its leader was beside it closes up again once the leader is far away.
+--   3. A leader in the scene goes virtual, and a ship that joins its wing brings it back, with a new body: those
+--      that followed it before follow that.
+--   4. A ship flies to another that is gone, with an order waiting behind: it goes on with that one.
 -- Logs each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Presence/VirtualWingTest
@@ -105,6 +107,63 @@ function VirtualWingTest:runLeftBehind()
     self:despawn(leader, wingman)
 end
 
+---Steps the orders of the ships in the scene, and the scene.
+---@param seconds number
+function VirtualWingTest:fly(seconds)
+    for _ = 1, math.max(1, math.floor(seconds / STEP)) do
+        Nav.update(STEP)
+        self.world:update(STEP)
+    end
+end
+
+---@param x number metres
+---@return { entity: Entity, rb: RigidBody }
+function VirtualWingTest:spawnInScene(x)
+    local ship = FlightScene.spawnShip(self.world, Position(units(x), 0, 0))
+    DormantShipSystem:allow(ship.entity)
+    return ship
+end
+
+---@param ship { entity: Entity }
+---@param leader { entity: Entity }
+---@param behindM number
+---@return Entity order
+local function follow(ship, leader, behindM)
+    return Nav.order(ship.entity, Nav.Orders.Follow { target = leader.entity, offset = Vec3d(0, 0, -behindM) })
+end
+
+---@param order Entity
+---@return boolean
+local function tracks(order) return order:get(Nav.Components.OrderFlight).tracking end
+
+function VirtualWingTest:runBroughtBack()
+    local leader = self:spawnInScene(0)
+    local first, second = self:spawnInScene(-BEHIND_M / 10), self:spawnInScene(BEHIND_M / 10)
+    local orders = { follow(first, leader, BEHIND_M / 10), follow(second, leader, BEHIND_M / 5) }
+    self:fly(1)
+    self:check(tracks(orders[1]) and tracks(orders[2]), "two ships follow a leader in the scene")
+    DormantShipSystem:sleep(leader.entity)
+    local third = self:spawnInScene(BEHIND_M / 5)
+    orders[3] = follow(third, leader, BEHIND_M / 3)
+    self:fly(1)
+    self:check(not DormantShipSystem:isDormant(leader.entity), "a third brings it back into the scene")
+    self:check(tracks(orders[1]) and tracks(orders[2]) and tracks(orders[3]), "and all three follow it")
+    self:despawn(leader, first, second, third)
+end
+
+function VirtualWingTest:runTargetGone()
+    local ship, target = self:spawnInScene(0), self:spawnInScene(FAR_M / 1e6)
+    local to = Nav.order(ship.entity, Nav.Orders.MoveTo { target = target.entity })
+    local next = Nav.order(ship.entity, Nav.Orders.Hold {})
+    self:fly(1)
+    self:check(ship.entity:get(Nav.Components.OrderQueue):head() == to.id, "a ship flies to another")
+    FlightScene.despawn(self.world, { target })
+    self:fly(1)
+    self:check(ship.entity:get(Nav.Components.OrderQueue):head() == next.id,
+        "and goes on with its next order when that one is gone")
+    FlightScene.despawn(self.world, { ship })
+end
+
 function VirtualWingTest:onInit()
     self.passed, self.failed = 0, 0
     local tuning = Config.game.physics
@@ -116,6 +175,8 @@ function VirtualWingTest:onInit()
 
     self:runPatrol()
     self:runLeftBehind()
+    self:runBroughtBack()
+    self:runTargetGone()
 
     DormantShipSystem:clear()
     Nav.detach()

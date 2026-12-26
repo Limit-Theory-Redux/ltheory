@@ -243,10 +243,9 @@ system had its last are saved.
 - The ships patrolling one station fly its route as a **wing** ([Formations](formations.md)): the
   largest hull leads (a capital ship before a frigate before a fighter), and among hulls of one size
   the ship whose captain is most senior (patrol experience counting double); it flies the route of
-  16 points, and later guards take the first slot behind a smaller hull or a less senior captain. A
-  [battle group](projects.md#battle-groups) flies as a wing of its own. An engagement is a Combat
-  order, which takes a wingman out of its slot; it takes its slot again when the fight ends. A
-  wingman whose leader leaves leads in its place.
+  16 points, and later guards take the first slot behind a smaller hull or a less senior captain. An engagement
+  is a Combat order, which takes a wingman out of its slot; it takes its slot again when the fight ends.
+  A wingman whose leader leaves leads in its place.
 
 So raids make threat, threat makes paid security work, and the factions buy fighters for it.
 
@@ -279,6 +278,7 @@ are in the scene (`materializeGates`), and fights them live:
 - **A wing comes ship by ship** (`arriveEveryS` apart), so that no frame makes them all. Each ship moves in the
   history and in the scene at once: when the player saves or jumps meanwhile, those still to come are next door.
   The admiral decides, and the strike is told of, when the last one is here.
+- A fleet's [battle groups](#in-peace) at home next door stay there: they are none of the ships to spare.
 - One **with a fleet here** sends more when its admiral calls (`callHelp`), from the system next door with the
   most to spare, through its gate; a call is heard once in the same interval. Defenders can call too.
 - When the history sends more ships to a fleet here, they come through the front's gate (`reinforce`).
@@ -290,7 +290,7 @@ are in the scene (`materializeGates`), and fights them live:
 - The defenders answer as to any attack: hits make hotspots and threat, and the Secure, Guard and
   Destroy projects send their ships. They also go on a **war footing** (`SpawnedFaction.warFooting`):
   their [battle group](projects.md#battle-groups) needs no defense budget, and a one-time war chest
-  pays for its ships.
+  pays for its ships. One with a [home fleet](history.md#home-fleets) here has its groups.
 - The enemy's sub-factions that joined its war on a defender (`relation.joined` in the history) strike in
   turn with it, each while it has ships to spare and no fleet here.
 - Each wave is a `WarStrike` world event; the HUD shows it as a card.
@@ -322,15 +322,36 @@ allows.
 
 | Plan | When | Order |
 |---|---|---|
-| withdraw | the fight they are in is worse than `quitOdds` and there is a system to go to; or no enemy is left and they have no station here. Never a fleet with a [home fleet](history.md#home-fleets) in it while its base stands | jump |
+| withdraw | the fight they are in is worse than `quitOdds` and there is a system to go to; or no enemy is left and they have no station here. Never from the naval base of theirs | jump |
 | defend | an enemy is near a station of theirs: the most valuable such | guard |
 | attack | the enemy station, or fleet in the open, of the most worth for its odds and distance, at `acceptOdds` or better | assault |
 | hold | else: at their most valuable station, or the gate they came through | guard |
+| anchor, patrol | with battle groups at home here and no enemy ([in peace](#in-peace)) | hold in their berths, guard |
 
 - When they lack the strength for what they want, they call for help.
 - **Character**: a bold admiral (aggression over caution, high morale) takes worse odds and stays longer. The
   longer one holds, the less they ask for, so a stand-off ends.
 - Marauders are not their business: security ships see to those.
+
+#### In peace
+
+The battle groups at home in the system (`HomeFleetSystem`: a realm's [home fleet](history.md#home-fleets), or
+the [group](projects.md#battle-groups) a faction's defense budget pays for) are in the fleet of the same admiral,
+each a wing of its own that its largest ship leads. While no enemy is known of (`AdmiralBase`):
+
+- They lie **at anchor** by the naval base, the faction's shipyard here or else its largest station: in open space
+  beside it, each in its berth, which moves with the base on its orbit, holding their fire. When an enemy comes the
+  admiral decides as in any war.
+- After `anchorS` the last group goes **on patrol** (a bold admiral sends it sooner, a careful one later): to the
+  faction's stations by their distance, one of several close together and `patrolStops` at most, to the nearest gate,
+  and home. It stays `lookS` at each. Where there are two groups the first stays at anchor.
+- An admiral keeps their post when a war begins: the history gives them its goal here (`CivStrategyProcess:enlist`), and
+  remembers who leads a home fleet (`CivHolding.admiral`), who is there again when the player comes back.
+
+The map names the naval base and says what its groups do; the target panel tells of a group's leading ship which one it
+leads. `Testbeds/HomeFleetPatrol` checks all of it.
+
+#### Cost
 
 An admiral thinks as a task spread over frames, one admiral at a time, and orders go out a wing a frame. The
 command (its ships, plan and target) is saved; what they have seen is found again. The admirals are of the

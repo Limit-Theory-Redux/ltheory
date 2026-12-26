@@ -735,6 +735,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             local more = #e.shipsHere > 3 and string.format(" +%d", #e.shipsHere - 3) or ""
             lines[#lines + 1] = { "Ships here", table.concat(names, ", ") .. more, color = e.shipsHere[1].color }
         end
+        if e.navalBase then lines[#lines + 1] = { "Naval base", e.navalBase } end
         if e.factionName then lines[#lines + 1] = { "Faction", (e.factionName:gsub("^the ", "")), color = e.factionColor } end
         -- The legend of the past it is named for, once the player knows the story.
         for _, row in ipairs(LegendLore.rowsFor(e.entity, e.fieldIndex)) do lines[#lines + 1] = row end

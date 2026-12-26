@@ -33,8 +33,10 @@ end
 ---@param target Entity|integer|nil
 ---@param wingSize integer|nil Ships that patrol do so in wings of so many
 ---@param firstWing integer|nil The first wing's number (0), when the fleet is ordered in parts
+---@param holds table<integer, { at: Position|nil, by: Entity|nil, holdFire: boolean|nil }>|nil How each ship holds
+---(`AgentCommands:issue`), by its id
 ---@return FleetOrdersResult
-function FleetOrders.give(owner, ships, kind, target, wingSize, firstWing)
+function FleetOrders.give(owner, ships, kind, target, wingSize, firstWing, holds)
     local result = { ordered = {}, gaveUp = {}, cant = {} }
     for _, ship in ipairs(ships) do
         local agent = FleetOrders.captainOf(owner, ship)
@@ -49,7 +51,7 @@ function FleetOrders.give(owner, ships, kind, target, wingSize, firstWing)
                 result.cant[#result.cant + 1] = { ship = ship, why = why }
             else
                 local wing = wingSize and (firstWing or 0) + math.floor(#result.ordered / wingSize) or nil
-                local what = AgentCommands:issue(ship, agent, kind, target, wing)
+                local what = AgentCommands:issue(ship, agent, kind, target, wing, holds and holds[ship.id])
                 result.ordered[#result.ordered + 1] = ship
                 if what then result.gaveUp[#result.gaveUp + 1] = { ship = ship, what = what } end
             end

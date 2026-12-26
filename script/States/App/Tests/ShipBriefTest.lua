@@ -8,6 +8,8 @@ game.
 - A captain without a job looks for work; an owner's order goes before the job.
 - A patrol: the station it guards, and whom it engages; an escort: its ward; a
   pirate: its prey ("you" for the ship the player flies), and that it runs.
+- The ship that leads a battle group: the group's ships; and a group at its base
+  lies at anchor there.
 - A thing that is no ship, a ship without a crew, and a goal that is gone.
 - The feed looks a target up while the sensor identifies it, and keeps what it
   last told once it doesn't (HudFeeds:briefTarget).
@@ -23,6 +25,7 @@ local NameComponent = require('Modules.Core.Components.NameComponent')
 local ConstructComponents = require('Modules.Constructs.Components')
 local Economy = require('Modules.Economy.Components')
 local Factions = require('Modules.Factions.Components')
+local HomeFleetSystem = require('Modules.Factions.Systems.HomeFleetSystem')
 local People = require('Modules.People.Components')
 local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local ShipBrief = require('Modules.Player.Managers.ShipBrief')
@@ -110,6 +113,30 @@ function ShipBriefTest:checkFights()
     self:check(self:work(ship), "Fleeing security", "a pirate on the run")
 end
 
+---What the leading ship of a battle group tells, in place of the system that keeps the groups.
+function ShipBriefTest:checkGroup()
+    local yard = named("Shipyard 1")
+    local lead, second = self:crewed("Battleship 1"), self:crewed("Frigate 1")
+    local work, stubbed, entry = "anchor", {}, {}
+    local function stub(name, fn)
+        stubbed[name] = rawget(HomeFleetSystem, name) or false
+        HomeFleetSystem[name] = fn
+    end
+    local words = "Line group: 1 Battleship, 1 Frigate"
+    stub("briefOf", function(_, ship) return ship == lead and words or nil, entry, work end)
+    stub("baseOf", function() return yard end)
+    self:check(ShipBrief.of(lead).group, words, "the ship that leads a group: its ships")
+    self:check(ShipBrief.of(second).group, nil, "another of them: none")
+    self:check(self:work(second), "At anchor at Shipyard 1", "a group at its base")
+    work = "patrol"
+    local fight = Factions.CombatAgent(Enums.CombatTask.Patrol, {}, yard.id)
+    lead:add(fight)
+    self:check(self:work(lead), "Patrolling at Shipyard 1", "a group on patrol")
+    work, fight.target = "anchor", second.id
+    self:check(self:work(lead), "Engaging Frigate 1", "a fight before the anchor")
+    for name, fn in pairs(stubbed) do HomeFleetSystem[name] = fn or nil end
+end
+
 function ShipBriefTest:checkNoCrew()
     self:check(ShipBrief.of(named("Highport 2")), nil, "no ship, no brief")
     local hulk = named("Hulk")
@@ -146,6 +173,7 @@ function ShipBriefTest:onInit()
     self.player = named("Player's ship")
     self:checkWork()
     self:checkFights()
+    self:checkGroup()
     self:checkNoCrew()
     self:checkFeed()
     Log.Info("ShipBriefTest: %d checks passed, %d failed", self.passed, self.failed)

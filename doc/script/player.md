@@ -90,9 +90,13 @@ key and the station's name.
 - **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
   (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
-  raw motion too. The Mouse Sensitivity setting scales the aim's movement (not the chase cursor's
-  steering, which the Steering settings shape). The orbit and free cameras' sensitivities are
-  radians a point of motion (the free camera's times the Mouse Sensitivity setting).
+  raw motion too. Steering counts it in full steerings (`SteeringResponse.mouseMovement`): 960
+  across and 540 down from the centre to a full turn, the same in every window and on every screen,
+  so neither resolution nor scale changes how the ship steers. The unit is the platform's: the
+  mouse's own counts on Windows and Linux, points after the system's pointer speed on macOS. The
+  Mouse Sensitivity setting scales it, for a mouse with a high DPI down to a tenth. The orbit and
+  free cameras' sensitivities are radians a point of motion (the free camera's times the Mouse
+  Sensitivity setting).
 
 ## Aiming
 
