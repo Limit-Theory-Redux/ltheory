@@ -1475,6 +1475,17 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     return overlay
 end
 
+--- The menus, the pause and the screens over a docked ship are drawn at a modest rate: they would keep the GPU at its
+--- limit for nothing. Work spread over frames (a load, a jump, whatever is being made) goes on as fast as it can.
+---@return number
+function LimitTheoryRedux:maxFps()
+    if self.captureMode or self.loadJob or FrameScheduler:count() > 0 then return 0 end
+    local state = GameState:GetCurrentState()
+    local menu = state == Enums.GameStates.MainMenu or state == Enums.GameStates.Splashscreen or GameState.paused
+        or self.mapMode == 2 or self.dockedView
+    return menu and Config.render.general.menuFps or 0
+end
+
 ---@param data EventData
 function LimitTheoryRedux:onRender(data)
     -- A load builds the world over frames: only the loading screen draws meanwhile.

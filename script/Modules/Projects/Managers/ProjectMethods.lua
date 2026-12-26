@@ -597,6 +597,18 @@ local Methods = {
             end
         end,
     },
+    -- A commission for a picture, the escrow its pay for a perfect one.
+    PostPhoto = {
+        usable = function(data)
+            return Registry:alive(data.target.station) ~= nil and data.escrow > 0
+        end,
+        start = function(project, data)
+            local t = data.target
+            data.contract = { kind = "photo", station = t.station, subject = t.subject, entity = t.entity,
+                payout = data.escrow }
+            data.note = string.format("photo commission, up to %d", data.escrow)
+        end,
+    },
     Haul = {
         usable = function(data)
             local station = Registry:alive(data.target.station)
@@ -890,6 +902,28 @@ function ProjectMethods.stealWanted(raider)
         if c and c.kind == "steal" and ProjectMethods.mayTake(data, raider) then return c.item end
     end
     return nil
+end
+
+---What a picture of this score (0 to 1) is paid: half the escrow for any that passes, all of it for a
+---perfect one.
+---@param data ProjectComponent
+---@param score number
+---@return integer
+function ProjectMethods.photoPay(data, score)
+    return math.floor(data.escrow * (0.5 + 0.5 * Math.Clamp(score, 0, 1)))
+end
+
+---Pays `ship` for its picture and ends the commission; what is left goes back to the client.
+---@param project Entity
+---@param ship Entity
+---@param score number
+---@return integer paid
+function ProjectMethods.payPhoto(project, ship, score)
+    local data = ProjectManager:dataOf(project)
+    if not data or not data:isOpen() then return 0 end
+    local paid = ProjectManager:pay(project, ship, ProjectMethods.photoPay(data, score), "contract")
+    ProjectManager:finish(project, "done")
+    return paid
 end
 
 ---The open contracts of a kind, keyed `station:item`, each `{ project, data, fee }`: the best paying

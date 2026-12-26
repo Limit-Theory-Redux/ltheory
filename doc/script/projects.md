@@ -63,6 +63,7 @@ reach it, each with what it needs and what it costs. The first set:
 | **Explore** | a region | it has been seen | own scout, hire |
 | **Build station** | the station's site | it is a working station | build with drones: Supply its goods, the owner's drones build ([construction](construction.md)) |
 | **Expand station** | a station and a recipe | the module is a size larger, or added | as Build station, the goods gathered beside the station |
+| **Photo** | station, subject (`PhotoSubjectDefs`), the thing when it is one | a picture is handed in | post a photo contract |
 
 Steal (raid for cargo) is a method of Acquire open only to owners whose character allows it (the
 marauders, and captains with low lawfulness, once traits have it).
@@ -115,6 +116,12 @@ Watches conditions and runs consequences, so nothing polls by hand:
   planner does now; a captain with savings may set a Build ship project to grow into a small company.
 - **The player** (later, with BFett's Projects screen): the same kinds, chosen from drop-down lists
   (kind, target, condition, method, next), the player's ships assigned or work posted as contracts.
+
+**Photo** projects come from `PhotoProjectSystem`: 30 s after the player's ship appears and every 10
+minutes then, one station the player knows that is not hostile commissions a picture, at most two open a
+station and no subject twice. The fee is 400 times the subject's rarity, at most a fifth of the station's
+money (none under 100). It lapses after an hour, or when its client or subject is gone. See
+[photo commissions](missions.md#photo-commissions).
 
 ## Steps
 
