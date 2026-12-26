@@ -248,9 +248,10 @@ space fog's noise volume (`RenderCoreSystem:fogNoise`), all in one instanced dra
 ## The Weapon System testbed
 
 `Testbeds/WeaponSystem` (`script/Config/Scenarios/WeaponTestbed.lua`) has an
-armed capital ship fire at drones that orbit it. Two of the drones are the same
-gunship, one of them with armor: the log says how long each drone lasted from its
-first hit, so the armor's worth can be read off. F6 holds the capital's guns, R
+armed capital ship fire at drones that orbit above it, where its deck guns can
+shoot past its own hull. Two of the drones are the same gunship, one of them with
+armor: the log says how long each drone lasted from its first hit, so the armor's
+worth can be read off. F6 holds the capital's guns, R
 brings the drones back.
 
 ## The Arsenal testbed

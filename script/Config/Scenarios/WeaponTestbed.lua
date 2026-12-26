@@ -8,7 +8,7 @@
 -- system like any armed ship (WeaponBattery): the weapon AI picks targets and
 -- fire modes, the tracking aims, the weapon system fires beams and
 -- projectiles, with impact and muzzle lights. Four drones of different sizes
--- orbit the capital, and the gunship's twin with armor, which takes longer to
+-- orbit above the capital, and the gunship's twin with armor, which takes longer to
 -- kill (the log says how long each lasted under fire); a destroyed drone comes
 -- back after a few seconds.
 --
@@ -42,7 +42,7 @@ local TARGET_POINT = {
 }
 
 -- The drones: hull sizes and defences for every weapon role, each on its own
--- orbit around the capital (radius in game units, speed in radians/s). `twinOf`
+-- orbit above the capital (radius in game units, speed in radians/s). `twinOf`
 -- names the drone whose hull it shares.
 local DRONES = {
     {
@@ -110,6 +110,9 @@ local DRONES = {
     },
 }
 local DRONE_RESPAWN_DELAY = 4.0 -- seconds
+-- How far above the capital the drones orbit, as a share of their orbit's radius:
+-- its deck guns hold their fire across its own hull, so level with it few can shoot
+local ORBIT_RISE = 0.4
 
 -- Where the capital goes: this far from the player's ship, with this much free space around it
 -- (the drone orbits and their hulls); ahead of the ship when there is room there.
@@ -120,10 +123,11 @@ local ROCK_RADIUS_FACTOR = 1.5 -- a belt rock's radius, in units of its scale
 local PLANET_RADIUS_FACTOR = 1.2 -- with its atmosphere
 
 -- The orbit camera's start around the capital (distance, radians): inside
--- the drone orbits, so the beams and shots fly out past the camera
+-- the drone orbits, so the beams and shots fly out past the camera, and level
+-- with the capital, so the drones above it are in view
 local CAMERA_DISTANCE = km(13)
 local CAMERA_YAW = 2.45 -- off the capital's bow quarter
-local CAMERA_PITCH = 0.35
+local CAMERA_PITCH = 0
 
 -- Fire mode names for the overlay
 local FIRE_MODE_NAMES = {
@@ -240,7 +244,7 @@ local function dronePosition(data, drone, time)
     local anchor = data.anchor
     return Position(
         anchor.x + math.cos(angle) * drone.config.orbitRadius,
-        anchor.y,
+        anchor.y + ORBIT_RISE * drone.config.orbitRadius,
         anchor.z + math.sin(angle) * drone.config.orbitRadius)
 end
 
@@ -397,8 +401,8 @@ return {
         data.lasted = {}
         resetDrones(game)
 
-        -- The camera starts close enough to see the turrets, looking down
-        -- across the drone orbits; scrolling zooms out over the whole fight
+        -- The camera starts close enough to see the turrets, with the drones
+        -- beyond them; scrolling zooms out over the whole fight
         local radius = construction.shipRadius
         local distances = game:orbitDistances(radius)
         distances.distance = CAMERA_DISTANCE
