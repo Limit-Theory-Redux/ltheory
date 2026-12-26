@@ -9,10 +9,10 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
 
 ---Shields: a ship's shield (`DefenseComponent`) recharges at its rate once it has gone
----`RECHARGE_DELAY_S` without a hit, and a hit the shield takes lights a bubble stretched round the
----hull: a faint rim, a hot spot where it struck and a wave running out from it through the shell's
----cells, fading a moment after. The hit that takes the last of it breaks the bubble: it lights up whole
----and fails, panel after panel, from there to its far side.
+---`RECHARGE_DELAY_S` without a hit; while it is down, a hit on the hull counts too. A hit the shield
+---takes lights a bubble stretched round the hull: a faint rim, a hot spot where it struck and a wave
+---running out from it through the shell's cells, fading a moment after. The hit that takes the last of
+---it breaks the bubble: it lights up whole and fails, panel after panel, from there to its far side.
 ---The weapons stop at the bubble (`ShieldSystem:surface`) and report shield hits (`ShieldSystem:hit`);
 ---one render entity draws the bubbles.
 ---@class ShieldSystem
@@ -147,7 +147,8 @@ function ShieldSystem:registerVars()
     ---@type table<integer, table[]> Entity id -> its recent hits {dir (mesh axes, in the bubble's half
     ---extents, as long as the hit is strong), at}, and as `broken` the one that broke it
     self.hits = {}
-    ---@type table<integer, number> Entity id -> when its shield last absorbed damage (`time`)
+    ---@type table<integer, number> Entity id -> when its shield last took damage, or it with its shield down
+    ---(`time`)
     self.lastHitAt = {}
     -- Simulated seconds, advanced at PreSim: the recharge delay runs with the game's time, so it
     -- stretches with time acceleration as the recharge does, and stops while the game is paused.
@@ -160,10 +161,10 @@ function ShieldSystem:registerEvents()
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
----A ship's shield absorbed damage: its recharge waits `RECHARGE_DELAY_S` of simulated time. Called
----where the damage is applied, whatever the shot looks like.
+---A ship's shield took damage, or the ship did with its shield down: its recharge waits
+---`RECHARGE_DELAY_S` of simulated time. Called where the damage is applied, whatever the shot looks like.
 ---@param targetId integer|nil
-function ShieldSystem:absorbed(targetId)
+function ShieldSystem:struck(targetId)
     if targetId then self.lastHitAt[targetId] = self.time end
 end
 
@@ -210,7 +211,7 @@ function ShieldSystem:shellAt(entity, position)
 end
 
 ---A shot struck a ship's shield at `position`: its bubble shows the hit (the recharge is held off by
----`absorbed`, where the damage is applied).
+---`struck`, where the damage is applied).
 ---@param targetId integer|nil
 ---@param position Position|Vec3f|nil World
 ---@param damage number|nil The hit's (a ship's gun's when nil)
