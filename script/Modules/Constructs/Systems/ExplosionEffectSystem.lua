@@ -75,6 +75,8 @@ function ExplosionEffectSystem:drawFlares()
             local transform = entity:get(Physics.Transform)
             if flash > FLARE_MIN_FLASH and transform then
                 flareOptions.intensity = 1.4 * flash
+                -- What blows up doesn't hide its own flash.
+                flareOptions.clear = effect.size
                 LensFlareSystem:drawAt(transform:getPos(), flareOptions)
             end
         end
