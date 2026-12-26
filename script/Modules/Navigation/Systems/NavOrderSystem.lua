@@ -1,6 +1,7 @@
 local Registry            = require("Core.ECS.Registry")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Components          = require("Modules.Navigation.Components")
+local PresenceComponents  = require("Modules.Presence.Components")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local ControlOwnerSystem  = require("Modules.Constructs.Systems.ControlOwnerSystem")
@@ -65,6 +66,12 @@ local bodyOf = OrderGoals.bodyOf
 
 -- Where the ship at hand is (read in a call, kept by nobody).
 local scratchShip = Position()
+
+---Whether a ship is virtual: the Presence module's marker is read, so that this module needs none of
+---its systems, which use the orders.
+---@param ship Entity
+---@return boolean
+local function isDormant(ship) return ship:get(PresenceComponents.Dormant) ~= nil end
 
 ---@param ship Entity
 ---@return integer The revision of the ship's cost profile, 0 for a ship without one
@@ -187,14 +194,13 @@ end
 ---physics world in another way, the step finds (`dropLostBodies`).
 ---@param world NavWorldComponent
 local function dropLostAgents(world)
-    local DormantShips = require("Modules.Presence").DormantShips
     for slot, shipId in world:slots() do
         local ship = Registry:getEntityById(shipId)
         if not ship then
             world:getNav():removeAgent(slot)
             NavSpeedCaps.forget(slot)
             world:unassign(slot)
-        elseif DormantShips:isDormant(ship) or not bodyOf(ship) then
+        elseif isDormant(ship) or not bodyOf(ship) then
             -- A ship gone virtual leaves the world, its order ended or not.
             detachAgent(world, ship)
         end
@@ -938,7 +944,6 @@ end
 local heads, headOf = {}, setmetatable({}, { __mode = "k" })
 
 local function collectHeads(world)
-    local DormantShips = require("Modules.Presence").DormantShips
     local n = 0
     for order, navOrder in Registry:view(Components.NavOrder) do
         if not order:get(Components.OrderStatus):hasEnded() then
@@ -947,7 +952,7 @@ local function collectHeads(world)
             -- neither a head here nor suspended (its status stays). Its flight starts over, as a
             -- suspended one does: the plan was made where the ship was, and it planned again from
             -- where the mover has taken it when it is back in the scene.
-            if ship and DormantShips:isDormant(ship)
+            if ship and isDormant(ship)
                 and ship:get(Components.OrderQueue):head() == order.id then
                 local flight = order:get(Components.OrderFlight)
                 if flight.begun then
@@ -992,8 +997,7 @@ local function trackedInScene(order)
     local id = (follow and follow:getLeaderEntityId()) or (orbit and orbit:getTargetEntityId())
     local target = id and Registry:getEntityById(id)
     if not target then return false end
-    return not require("Modules.Presence").DormantShips:isDormant(target)
-        and bodyOf(target) ~= nil
+    return not isDormant(target) and bodyOf(target) ~= nil
 end
 
 ---Lets go of the tracked targets whose body has left the physics world (gone, or gone virtual): the world
