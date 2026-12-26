@@ -3,6 +3,7 @@ local PaniniProjection = require("Shared.Helpers.PaniniProjection")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
+local ContactNames = require("Modules.Sensors.ContactNames")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
@@ -105,11 +106,6 @@ local function alive(entity)
     if not entity or not entity:isValid() then return false end
     local health = entity:get(CoreComponents.Health)
     return not (health and health:isDestroyed())
-end
-
-local function nameOf(entity)
-    local name = entity:get(CoreComponents.Name)
-    return name and name:getName() or nil
 end
 
 local function normalized(x, y, z)
@@ -431,7 +427,8 @@ local function aimMiningLaser(self, ship, shipBody, world, strength, cone)
         end
     end
     mining.aimDirection = dir
-    return { direction = dir, reach = reach, lasing = mining.lasing == true }
+    local lasing = mining.lasing == true
+    return { direction = dir, reach = reach, lasing = lasing, onVein = lasing and (mining.share or 0) >= cfg.onVeinShare }
 end
 
 ---The aim this frame: call each frame after the player controller has moved the cursor (PreSim).
@@ -537,7 +534,7 @@ function PlayerAim:update(player, battery, world, dt)
         guns = armed and battery.gunPoint or nil,
         target = target and {
             id = target.id, picked = target.picked == true, assisted = assisted == true,
-            name = nameOf(target.entity),
+            name = ContactNames.of(target.entity),
             position = Position(tp.x, tp.y, tp.z), radius = target.body:getBoundingRadius(),
             distance = math.sqrt((tp.x - shipPos.x) ^ 2 + (tp.y - shipPos.y) ^ 2 + (tp.z - shipPos.z) ^ 2),
             hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or nil,

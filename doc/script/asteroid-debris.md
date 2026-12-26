@@ -35,7 +35,9 @@ across, with their coarse mesh (the smaller tiers are `noShadows`).
 
 The motes are the field's dust as specks: the colour of its regolith, lit by the star with a forward
 lobe (they glint looking toward the star), dark in the shade of the big rocks near the camera (a ray
-to the star against each), and streaking with the camera's motion. They add to the space dust of
+to the star against each), and streaking with the camera's motion. Round a ship at rest none show (a
+speck with nothing to streak along is a dot hanging in the view): they fade in as it gets under way
+(`motes.fadeIn`, as the space dust's layers do). They add to the space dust of
 the speed effects (`SpaceDustEntity`), which is everywhere; these are only in fields.
 
 ## Where the rocks are

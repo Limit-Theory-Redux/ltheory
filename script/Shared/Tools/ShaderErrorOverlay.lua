@@ -15,26 +15,13 @@
         ShaderErrorOverlay:handleInput()
 ]]
 
-local DrawEx = require('UI.DrawEx')
+local ErrorBanner = require('Shared.Tools.ErrorBanner')
 
 ---@class ShaderErrorOverlay
 local ShaderErrorOverlay = {}
 
-ShaderErrorOverlay.font = 'Unageo-Medium'
-ShaderErrorOverlay.padding = 12
-ShaderErrorOverlay.margin = 10
-ShaderErrorOverlay.lineHeight = 18
-
 local visible = false
 local autoShow = true
-
-local colors = {
-    bg = Color(0.4, 0.08, 0.08, 1.0),
-    border = Color(1.0, 0.3, 0.3, 1.0),
-    header = Color(1.0, 1.0, 1.0, 1.0),
-    error = Color(1.0, 1.0, 0.7, 1.0),
-    dismiss = Color(0.7, 0.7, 0.7, 1.0),
-}
 
 function ShaderErrorOverlay:show()
     visible = true
@@ -86,62 +73,15 @@ function ShaderErrorOverlay:draw()
         return
     end
 
-    local win = Window:size()
-    local resX = win.x
-
     local shaderKey = safeString(ShaderError.GetShaderKey(errorCount - 1), "unknown")
     local errorType = safeString(ShaderError.GetErrorType(errorCount - 1), "error")
     local message = safeString(ShaderError.GetMessage(errorCount - 1), "Unknown error")
 
-    local firstLine = message:match("^[^\n]+") or message
-    if #firstLine > 100 then
-        firstLine = firstLine:sub(1, 97) .. "..."
-    end
-
-    local bannerHeight = self.lineHeight * 3 + self.padding * 2
-    local bannerWidth = resX - self.margin * 2
-    local bannerX = self.margin
-    local bannerY = self.margin
-
-    DrawEx.Panel(bannerX, bannerY, bannerWidth, bannerHeight, colors.bg, 1.0)
-
-    local borderWidth = 3
-    local border = colors.border
-    DrawEx.SimpleRect(bannerX, bannerY, bannerWidth, borderWidth, border)
-    DrawEx.SimpleRect(bannerX, bannerY + bannerHeight - borderWidth, bannerWidth, borderWidth, border)
-    DrawEx.SimpleRect(bannerX, bannerY, borderWidth, bannerHeight, border)
-    DrawEx.SimpleRect(bannerX + bannerWidth - borderWidth, bannerY, borderWidth, bannerHeight, border)
-
-    local textX = bannerX + self.padding + borderWidth
-    local textY = bannerY + self.padding + borderWidth
-
-    local headerText = string.format("SHADER ERROR: %s (%s)", shaderKey, errorType)
+    local header = string.format("SHADER ERROR: %s (%s)", shaderKey, errorType)
     if errorCount > 1 then
-        headerText = headerText .. string.format(" [+%d more]", errorCount - 1)
+        header = header .. string.format(" [+%d more]", errorCount - 1)
     end
-
-    DrawEx.TextAlpha(
-        self.font, headerText, 14,
-        textX, textY, bannerWidth, self.lineHeight,
-        colors.header.r, colors.header.g, colors.header.b, colors.header.a,
-        0, 0.5
-    )
-    textY = textY + self.lineHeight
-
-    DrawEx.TextAlpha(
-        self.font, firstLine, 12,
-        textX, textY, bannerWidth - self.padding * 2, self.lineHeight,
-        colors.error.r, colors.error.g, colors.error.b, colors.error.a,
-        0, 0.5
-    )
-    textY = textY + self.lineHeight
-
-    DrawEx.TextAlpha(
-        self.font, "Press ESC or click to dismiss | Fix shader to auto-clear", 11,
-        textX, textY, bannerWidth - self.padding * 2, self.lineHeight,
-        colors.dismiss.r, colors.dismiss.g, colors.dismiss.b, colors.dismiss.a,
-        0, 0.5
-    )
+    ErrorBanner.draw(header, message, "Press ESC or click to dismiss | Fix shader to auto-clear")
 end
 
 --- Handle dismiss input (ESC or click). Returns true if it consumed input.

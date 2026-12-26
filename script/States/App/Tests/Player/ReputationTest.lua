@@ -343,7 +343,7 @@ function ReputationTest:onInput(data)
             PlayerDockingSystem:dock()
         end
         if self.frames < REFUSE_FRAMES then return end
-        local status = PlayerDockingSystem:status("F", "G")
+        local status = (PlayerDockingSystem:action(self.playerShip) or {}).text or ""
         self:check(not PlayerDockingSystem:isDocked() and PlayerDockingSystem.refusedAt == self.lawful.station,
             "docking is refused %s (%s)", self.phase == "hostile" and "at Hostile" or "while wanted", status)
         self:check(status:find("refuses docking", 1, true) ~= nil, "the HUD line says why (%s)", status)

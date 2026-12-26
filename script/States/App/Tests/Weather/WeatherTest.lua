@@ -92,6 +92,27 @@ function WeatherTest:checkLightning(s)
     self:check(WeatherSystem:flashOf(storm) == 0, "the flash is over after its time")
 end
 
+---A scene's first storms keep clear of where the player is, their interference too.
+function WeatherTest:checkAway()
+    local cfg = Config.game.weather
+    local rng, storms = WeatherSystem.rng, WeatherSystem.storms
+    WeatherSystem.rng, WeatherSystem.storms = RNG.Create(5), {}
+    local pair = { { x = -RADIUS, y = 0, z = 0, id = 1 }, { x = RADIUS, y = 0, z = 0, id = 2 } }
+    self:check(WeatherSystem:placeStorm(pair) ~= nil, "a storm forms between two stations")
+    self:check(WeatherSystem:placeStorm(pair, Position(0, 0, 0)) == nil, "none where the player is between them")
+    local four = { pair[1], pair[2], { x = 0, y = 0, z = 3 * RADIUS, id = 3 }, { x = 0, y = 4 * RADIUS, z = 0, id = 4 } }
+    local placed, reached = 0, 0
+    for _ = 1, 200 do
+        local x, y, z, r = WeatherSystem:placeStorm(four, Position(0, 0, 0))
+        if x then
+            placed = placed + 1
+            if math.sqrt(x * x + y * y + z * z) <= r * (1 + cfg.interferenceReach) then reached = reached + 1 end
+        end
+    end
+    self:check(placed > 0 and reached == 0, "elsewhere they form, and none reaches the player")
+    WeatherSystem.rng, WeatherSystem.storms = rng, storms
+end
+
 ---How often a storm strikes does not move the storms that form after it.
 function WeatherTest:checkOrder()
     local function second(strikes)
@@ -184,6 +205,7 @@ function WeatherTest:onInit()
     self:checkVirtualJumps()
     self:checkZone(entity)
     self:checkLightning(s)
+    self:checkAway()
     self:checkOrder()
     self:checkShapes()
     WeatherSystem:clear()

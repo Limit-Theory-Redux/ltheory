@@ -19,7 +19,7 @@ A person is an entity (`NpcEntity`) of its own, apart from any ship:
   shift how a captain fights (`CombatTacticsSystem`).
 - `CareerComponent`: who employs them (an entity with an account, such as a faction's leader; none
   for a self-employed owner), the posts they held (`history`), their experience by activity
-  ("trade", "mining", "patrol", "raid") and what they were paid.
+  ("trade", "mining", "patrol", "raid", "war") and what they were paid.
 - `MemoryComponent`: the events they lived through that count, and an opinion (-1 to 1) of each
   person, faction or other entity an event was about.
 - A wallet (`PlayerBankAccount`), and a `FactionMembershipComponent` when they belong to a faction.
@@ -43,6 +43,10 @@ crew learn of it. Code that wants a ship's AI asks `PeopleManager:commandOf(ship
 Navigation orders, dockings and a ship's fight controller (`CombatAgentComponent`) stay on the ship:
 they are how it is flown, not who decides.
 
+A captain can lead a **fleet** as well as their ship: an admiral ([factions.md](factions.md#admirals)) holds the
+fleet's command (`AdmiralComponent`) on their own person and gives its other captains orders. Who that is follows
+from their career: experience of "war" counts the ships theirs destroyed.
+
 ## Employment and independents
 
 - A **faction's ship** is owned by the faction's leader, whose account it trades from. Its crew are
@@ -61,8 +65,10 @@ Events are data (`Shared/Definitions/LifeEventDefs.lua`): each moves a person's 
 opinion of the event's subject, and the ones that count are remembered.
 `PeopleManager:experience` reports one; `CrewSystem` reports what the world does to them:
 
-- a ship destroyed: its crew survive, lose it (`ShipLost`, toward their employer) and are free for a
-  new post with the same employer;
+- a ship or station destroyed: each of its people may die (`Config.game.people.deathChance`); the others lose it
+  (`ShipLost`, toward their employer) and are free for a new post with the same employer, which picks the best for
+  it ([careers.md](careers.md));
+- a ship taken over ([surrender](surrender.md)): its crew stay aboard and work for the new owner (`Captured`);
 - a hit on a ship: everyone aboard is `Attacked`, toward the attacker's faction (or the attacker);
 - a vacant command: the highest rank aboard takes it.
 
@@ -70,6 +76,11 @@ Pay (`Paid`, toward the employer), finished jobs (`JobDone`, toward the commande
 promotion are reported where they happen. Low morale makes a captain break off a fight sooner
 (`CombatTacticsSystem`), and a badly demoralised crew member who dislikes their employer walks off
 (`ProvisionsSystem`, under Provisions). Nothing reads the remembered events yet.
+
+Crew are paid their role's share of what their post earns (`PeopleManager:shareOf`, while
+`Config.game.people.wages` is on). Hired in a lawless system they ask hazard pay on top: up to `hazardPay`
+of that share more, by the system's lawlessness when it was agreed ([law](law.md)). They keep it until they
+change employer. An owner's far ships pay the same.
 
 ## Provisions
 

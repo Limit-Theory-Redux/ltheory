@@ -269,6 +269,8 @@ return function(LimitTheoryRedux)
         local clock = TimeStamp.Now()
         self.lastLoad = SaveGame.restore(save, onProgress)
         self.playerShip = PlayerManager:getShip()
+        -- One taken from the fleet loaded as the fleet's: the player takes it again.
+        require("Modules.Player.Managers.PlayerShipSwap"):resume(self)
         for _, entry in ipairs(SpawnerSystem:getStations()) do table.insert(self.stations, entry.entity) end
         -- The warehouses here whose station the save didn't bring back.
         PlayerWarehouse:enter(self.galaxySystem)
