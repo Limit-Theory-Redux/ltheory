@@ -172,6 +172,7 @@ function PhotoCommissionTest:run()
     self:battlePictures()
     self:stormPicture()
     self:saveAndLoad()
+    self:giveUp()
     self:handIn()
     self:lapse()
     self:finish()
@@ -725,6 +726,28 @@ function PhotoCommissionTest:saveAndLoad()
     local entity = thing and Registry:alive(thing)
     self:check(entity ~= nil and QueryKinds.get("body").props.name.get(entity) == planetName,
         "the planet commission still asks for its planet (%s)", tostring(planetName))
+end
+
+---A commission given up after its picture passed has its time limit again.
+function PhotoCommissionTest:giveUp()
+    local function photograph(mission)
+        for _, step in ipairs(MissionManager:dataOf(mission).steps) do
+            if step.kind == "Photograph" then return step end
+        end
+    end
+    local limit = photograph(self.loaded.planet.mission).timeLimit
+    self:check(limit ~= nil and limit[1] == "Any", "a kept picture notes the time limit it ends, through a save")
+    -- As `keep` leaves it, the storm one having no picture to keep yet.
+    local storm = self.loaded.storm
+    local step = photograph(storm.mission)
+    step.photo, step.timeLimit = { score = 0.5, path = "", at = 0 }, storm.data.failIf
+    storm.data.failIf = { "Gone", entity = storm.data.contract.station }
+    MissionSystem:drop(storm.mission)
+    self:check(storm.data:isOpen() and storm.data.failIf[1] == "Any",
+        "a commission given up with a picture taken has its time limit again (%s)", tostring(storm.data.failIf[1]))
+    storm.mission = ContractMissions.track(storm.project, "photo")
+    self:check(storm.mission ~= nil, "and can be tracked again")
+    if not storm.mission then error("no mission to lapse") end
 end
 
 function PhotoCommissionTest:handIn()

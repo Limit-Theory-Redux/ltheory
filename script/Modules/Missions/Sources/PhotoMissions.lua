@@ -74,12 +74,13 @@ function PhotoMissions.recordOf(mission)
 end
 
 ---Keeps a passing picture if it beats the one kept. The first one ends the time limit: only the
----station's end does from then on.
+---station's end does from then on, for as long as the mission holds the picture.
 ---@return boolean kept
 local function keep(view, projectData, contract, verdict, path)
     local step = photoStep(view.data)
     if step.photo and verdict.score <= step.photo.score then return false end
     if not step.photo then
+        step.timeLimit = projectData.failIf
         projectData.failIf = { "Gone", entity = contract.station }
         projectData.note = "picture taken"
     end
@@ -89,6 +90,17 @@ local function keep(view, projectData, contract, verdict, path)
     }
     return true
 end
+
+---A commission given up after a picture passed gets its time limit back: left open for good, it would
+---hold its station's money and its place for commissions.
+WorldEvents:subscribe("MissionEnded", function(e)
+    if e.missionKind ~= KIND or e.outcome ~= "dropped" then return end
+    local view = MissionManager:viewOf(e.mission)
+    local step = view and photoStep(view.data)
+    if not step or not step.photo or not step.timeLimit then return end
+    local data = openContract(view.ctx.roles.contract)
+    if data then data.failIf, data.note = step.timeLimit, nil end
+end)
 
 local function capitalised(text)
     return (text:gsub("^%l", string.upper))
