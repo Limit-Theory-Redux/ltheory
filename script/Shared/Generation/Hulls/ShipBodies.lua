@@ -132,8 +132,8 @@ local function namesOf(t)
     return names
 end
 
--- How large a gun's pad on a capital ship is, by its mount's role.
-local GUN_PADS = { heavy = 0.02, line = 0.014, ["point-defense"] = 0.009 }
+-- How large a gun's plinth on a capital ship is, by its mount's role.
+local GUN_PADS = { heavy = 0.028, line = 0.023, ["point-defense"] = 0.018 }
 -- How far off its keel line a pair stands at least: mount discovery takes no two closer than 0.05 of its radius.
 local GUN_APART = 0.03
 
@@ -178,7 +178,8 @@ local function hardpoints(body, shape, descriptors)
                 capTone = Fitted.Dark })
         end
         if not skin.plainOnly then
-            HullCommon:socketPair(skin.builder, m, x + n[1] * rise, y + n[2] * rise, z, site and n, pad * 1.1)
+            HullCommon:socketPair(skin.builder, m, x + n[1] * rise, y + n[2] * rise, z, site and n, pad * 1.1, nil,
+                site ~= nil)
         end
     end
 end

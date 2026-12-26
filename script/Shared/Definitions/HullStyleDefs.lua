@@ -79,9 +79,10 @@ local function capitalGuns(heavy, line, pointDefense)
 end
 
 -- The capital ships' sizes (as the big working ships'): a battleship is about 1.5 km long, a dreadnought about 4.
+-- Their plumes are shorter for their wide nozzles (`plumeLength`, a share of the style's): not longer than the ship.
 local CAPITAL_KINDS = {
-    Battleship = { radiusM = { 720, 790 } },
-    Dreadnought = { radiusM = { 1950, 2100 } },
+    Battleship = { radiusM = { 720, 790 }, plumeLength = 0.4 },
+    Dreadnought = { radiusM = { 1950, 2100 }, plumeLength = 0.25 },
 }
 
 -- The other kinds, drones to dreadnoughts, and the mounts each has.
@@ -359,6 +360,14 @@ function HullStyleDefs.generationOf(style, kindName)
             ruleset.kinds and ruleset.kinds[kindName])
         -- Its drives' plume (`EngineExhaustSystem`): the kind's own, else the style's.
         local plumes = style.plumes or {}
+        local plume = plumes[kindName] or plumes.default
+        local share = CAPITAL_KINDS[kindName] and CAPITAL_KINDS[kindName].plumeLength
+        if plume and share then
+            local own = {}
+            for k, v in pairs(plume) do own[k] = v end
+            own.length = (plume.length or 1) * share
+            plume = own
+        end
         -- A big working ship's layout rules (`layouts`): the kind's, its style's (`styleLayouts`) laid over
         -- them, into its params for its generator.
         local params = kind.params
@@ -372,7 +381,7 @@ function HullStyleDefs.generationOf(style, kindName)
             params.layout = merged
         end
         generation = { id = kind.id, params = params, material = material, features = features,
-            style = style.name, plume = plumes[kindName] or plumes.default }
+            style = style.name, plume = plume }
         style.generations[kindName] = generation
     end
     return generation

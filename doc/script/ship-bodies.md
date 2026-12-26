@@ -46,6 +46,8 @@ Drives sit on a thrust frame that runs into the hull, so a small one behind a br
 
 Its mounts stand in pairs mirrored about x = 0. The hull's box need not be: a dish or a halo's strut on one side
 moves the box's middle, so its armament (`ArmamentRecipeDefs`) has the mounts' discovery mirror about x = 0 too.
+A capital ship's family says where each role's guns go (`ShipShape.guns`), and each gun stands on a plinth of the
+hull's own, sized by its role.
 
 ## Test and look
 

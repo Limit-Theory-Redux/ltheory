@@ -9,11 +9,15 @@
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr Testbeds/ShipTiers
 -- Design: doc/script/ship-generators.md
 
+local Registry        = require('Core.ECS.Registry')
 local AutoPilotSystem = require('Modules.Constructs.Systems.AutoPilotSystem')
 local CameraManager   = require('Modules.Cameras.Managers.CameraManager')
 local Physics         = require('Modules.Physics.Components')
+local Economy         = require('Modules.Economy.Components')
 local PlayerAim       = require('Modules.Player.Managers.PlayerAim')
+local PlayerArmament  = require('Modules.Player.Managers.PlayerArmament')
 local PlayerManager   = require('Modules.Player.Managers.PlayerManager')
+local PlayerShipSwap  = require('Modules.Player.Managers.PlayerShipSwap')
 local SpawnerSystem   = require('Modules.Spawning.Systems.SpawnerSystem')
 local HullClasses     = require('Shared.Economy.HullClasses')
 local ShipTierDefs    = require('Shared.Definitions.ShipTierDefs')
@@ -32,8 +36,8 @@ local SETTLE = 90
 local LINE = {
     { kind = "Dreadnought", right = 2500, up = 900 },
     { kind = "Battleship", right = 1300, up = -500 },
-    { kind = "Frigate", right = 2500, up = -500 },
-    { kind = "Fighter", right = 2900, up = -500 },
+    { kind = "Frigate", right = 2300, up = -500 },
+    { kind = "Fighter", right = 2480, up = -500 },
 }
 -- Where the dreadnought is sent (metres ahead and to its right), how near it has to come (its radii), and the sim
 -- seconds it may take.
@@ -103,15 +107,29 @@ function ShipTiers:go(step)
     self.step, self.frames, self.since = step, 0, SimClock:now()
 end
 
-function ShipTiers:fly(ship)
-    PlayerManager:setShip(ship)
-    self.playerShip = ship
-    self.player:setShip(ship)
+---Seats the player in a ship as the game does (`PlayerShipSwap`): `entry` is the spawner's for a fleet ship or the
+---ship flown before's. The guns of the ship left behind fall silent.
+function ShipTiers:fly(entry)
+    self.guns = self.guns or PlayerArmament:release()
+    PlayerArmament:release()
+    PlayerManager:setShip(entry.entity)
+    PlayerShipSwap:board(self, entry)
+    if entry == self.ownEntry then PlayerArmament:adopt(self.weaponCombat, self.guns) end
+    self.player:setShip(entry.entity)
+end
+
+---The spawner's entry of a ship.
+local function entryOf(ship)
+    for _, entry in ipairs(SpawnerSystem:getAgents()) do
+        if entry.entity == ship then return entry end
+    end
 end
 
 local steps = {}
 
 function steps.start(self)
+    -- The script flies: no key or button takes the controls from it.
+    self.player:setInputBlocked(true)
     for _, station in ipairs(SpawnerSystem:getStations()) do
         if station.kind == "Shipyard" then self.yard = station.entity break end
     end
@@ -119,10 +137,12 @@ function steps.start(self)
         self.yard = SpawnerSystem:spawnStation({ kind = "Shipyard", owner = SpawnerSystem:getFactions()[1].leader,
             position = SpawnerSystem:besideStation(SpawnerSystem:getStations()[1].entity, 90), seed = 4242 })
     end
+    -- The yard's own ships, which don't fire at it.
+    local owner = Registry:getEntityById(self.yard:get(Economy.Ownership):getOwner())
     self.own, self.ships = self.playerShip, {}
     for i, spec in ipairs(LINE) do
         self.ships[spec.kind] = SpawnerSystem:spawnAgent({ kind = spec.kind, economy = false, seed = 4242,
-            position = SpawnerSystem:besideStation(self.yard, 90 + i) })
+            owner = owner, position = SpawnerSystem:besideStation(self.yard, 90 + i) })
     end
     self:go("built")
 end
@@ -149,10 +169,19 @@ function steps.line(self)
             local tier = HullClasses:tierOf(spec.kind)
             self:check(ShipTierDefs.ofLength(length) == tier, "a %s is %.0f m long, T%d", spec.kind, length, tier)
         end
-        self:setOrbitFocus(self.ships.Battleship, self:orbitDistances(metres(hull + 2600)))
+        self.hudHidden = true
+        self:setOrbitFocus(self.ships.Battleship, self:orbitDistances(metres(hull + 2600) * 0.42))
         self.player:setOrbitAngles(self.yaw, self.pitch)
     end
-    if self:picture("sizes") then self:go("close") end
+    if self:picture("sizes") then self:go("small") end
+end
+
+function steps.small(self)
+    if self.frames == 1 then
+        self:setOrbitFocus(self.ships.Frigate, self:orbitDistances(metres(420)))
+        self.player:setOrbitAngles(self.yaw + 0.25, self.pitch)
+    end
+    if self:picture("sizes-small") then self:go("close") end
 end
 
 function steps.close(self)
@@ -167,9 +196,11 @@ end
 function steps.board(self)
     local ship, orbit = self.ships.Dreadnought, self.player.controllers[Enums.CameraMode.Orbit]
     if self.frames == 1 then
+        self.hudHidden = false
         self.player:setOrbitTarget(nil)
         self.fighterDistances = orbit:getDistances()
-        self:fly(ship)
+        self.ownEntry = PlayerShipSwap:entryOfFlown(self, self.own)
+        self:fly(entryOf(ship))
         self.player:setMode(Enums.CameraMode.Orbit)
         local radius, distances = body(ship):getBoundingRadius(), orbit:getDistances()
         self:check(distances.distance >= 2.9 * radius and distances.minDistance > radius,
@@ -219,7 +250,7 @@ function steps.target(self)
         local rb = body(ship)
         local rot = rb:getRot()
         still(ship, rb:getPos(), rot:getForward(), rot:getUp())
-        self:fly(self.own)
+        self:fly(self.ownEntry)
         still(self.own, off(rb:getPos(), rot:getRight(), 7000, rot:getForward(), 3000),
             Vec3f(-rot:getRight().x, -rot:getRight().y, -rot:getRight().z), rot:getUp())
         self.player:setMode(Enums.CameraMode.Chase)
@@ -239,15 +270,20 @@ function steps.ram(self)
         still(self.own, from, Vec3f(-right.x, -right.y, -right.z), dread:getRot():getUp())
         self.nearest = math.huge
     end
+    -- Pushed on until it meets the hull, which takes its speed.
+    local speed, v = metres(RAM.speed), own:getVelocity()
+    local along = -(v.x * right.x + v.y * right.y + v.z * right.z)
+    if self.frames > 5 and along < speed / 2 then self.hit = true end
+    -- (The dreadnought lies still, whatever its crew does.)
+    dread:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
     if not self.hit then
-        local speed = metres(RAM.speed)
         own:setVelocity(Vec3f(-right.x * speed, -right.y * speed, -right.z * speed), Vec3f(0, 0, 0))
     end
     local p, c = own:getPos(), dread:getPos()
     local side = ((p.x - c.x) * right.x + (p.y - c.y) * right.y + (p.z - c.z) * right.z) / metres(1)
     self.nearest = math.min(self.nearest, side)
     if SimClock:now() - self.since < RAM.forS then return end
-    self:check(self.nearest > 0 and self.nearest < RAM.fromM / 2, "a fighter flown at its flank is stopped by its hull "
+    self:check(self.hit and self.nearest > 0 and self.nearest < RAM.fromM / 2, "a fighter flown at its flank is stopped by its hull "
         .. "(%.0f m from its middle line)", self.nearest)
     Log.Info("ShipTiers: %d checks passed, %d failed", self.passed, self.failed)
     self.done = true

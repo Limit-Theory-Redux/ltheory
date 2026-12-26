@@ -199,6 +199,8 @@ Each mount socket is modelled on its hull (`Shared/Generation/Hulls/MountPads`),
   is a barbette standing further out, braced back to the hull on either side along the axis. Each
   brace reaches as far as the hull is there under it (a ray into the hull before its pads), so none
   hangs past a rim's edge.
+- **A hull's own plinth.** Where a hull models what its guns stand on (a socket's `plinth`: a capital
+  ship's, `ShipBodies`), no pad is built: the socket stays on the plinth and is marked `padded` too.
 - **An empty mount.** A gun's pad with nothing fitted shows a bearing ring, a bolt circle, a cable port
   and a capped centre in the accent colour. These are no part of the hull: a ship's empty mounts are a
   mesh of their own, drawn with its hull (`TurretLoadoutGenerator:showEmpty`, called by

@@ -198,7 +198,8 @@ in one instanced draw in the additive pass.
   flicker phase. It samples the plume along each pixel's ray, crowded where the
   ray passes nearest the axis (`include/gas_column.glsl`): 4 samples far away,
   9 where it fills the view. Its brightest channel stays under a fixed peak, so a
-  core keeps its drive's colour.
+  core keeps its drive's colour. A capital ship's, whose
+  nozzles are wide, is a share of that length (`plumeLength`), so it stays shorter than the ship.
 - **Flare**: a nozzle seen from behind has a small lens flare in the drive's
   colour, brighter with the throttle (`effect/engine_flare.glsl`).
 

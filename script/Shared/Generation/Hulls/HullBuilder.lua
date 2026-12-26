@@ -661,7 +661,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
             -- No smaller than mount discovery takes (a footprint of 0.025, a clearance of 0.05, on a hull
             -- of radius 1): a pad scaled down with a long hull would otherwise refuse its mount.
             local r = radius
-            copy.footprintRadius = math.max((socket.footprintRadius or 0.05) * s, 0.04 * r)
+            copy.footprintRadius = math.max((socket.footprintRadius or 0.05) * s, (socket.plinth and 0.026 or 0.04) * r)
             copy.forwardClearance = math.max((socket.forwardClearance or 0.2) * s, 0.08 * r)
             copy.clearanceHeight = math.max((socket.clearanceHeight or 0.05) * s, 0.02 * r)
             sockets[i] = copy
@@ -676,6 +676,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
     -- Each socket's pad (`MountPads`), built onto the hull where the socket ended up, sunk no deeper
     -- than the hull under it is thick; its turret stands on the middle of the pad's deck, where the
     -- socket moves (`padded`: an empty mount can be shown on it, `TurretLoadoutGenerator:showEmpty`).
+    -- A socket on a plinth its hull models itself (`plinth`) gets none and stays where it is.
     if #sockets > 0 then
         local rays = HullRays.of(mesh)
         local pads = {}
@@ -686,9 +687,11 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         end
         for i, socket in ipairs(sockets) do
             local pad = pads[i]
-            local top = MountPads:add(mesh, self.mountForm, socket.mountRole == Enums.Weapon.MountRole.Missile,
-                pad.at, pad.normal, socket.footprintRadius, pad.sunk, rays, self.mountAxis)
-            socket.localPosition = Position(top[1], top[2], top[3])
+            if not socket.plinth then
+                local top = MountPads:add(mesh, self.mountForm, socket.mountRole == Enums.Weapon.MountRole.Missile,
+                    pad.at, pad.normal, socket.footprintRadius, pad.sunk, rays, self.mountAxis)
+                socket.localPosition = Position(top[1], top[2], top[3])
+            end
             socket.padded = true
         end
     end
