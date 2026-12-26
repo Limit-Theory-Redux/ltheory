@@ -98,19 +98,29 @@ function NavAgentHelper.onFacing(rb, facing)
     return NavAgentHelper.noseOff(rb, point) <= NavConfig.facingToleranceDeg
 end
 
----The largest pitch and yaw axes a steered ship uses: those that turn it at its flight profile's
----`pilotTurnRate`, the rate a player's full steering gives. The controller only knows the torque, which
----turns a small hull many times faster. The full axes while the travel drive runs: it steers with a
----share of the torque, and the corners of a plan's drive run count on a nose that turns at once.
+---@param rate number deg/s: the rate to turn at
+---@param maxRate number deg/s: the rate of the full axis
+---@return ControlAxis limit The axis that turns the ship at `rate`, the full one for a ship that can't
+local function axisFor(rate, maxRate)
+    return maxRate > rate and rate / maxRate or 1
+end
+
+---The largest axes a steered ship turns with: those that give its flight profile's `pilotTurnRate` and
+---`pilotRollRate`, the rates of a player's full steering and roll. The controller only knows the torque,
+---which turns a small hull many times faster. While the travel drive runs, pitch and yaw have the full
+---axes: it steers with a share of the torque, and the corners of a plan's drive run count on a nose
+---that turns at once. The roll takes no part in that and keeps its limit.
 ---@param shipEntity Entity
 ---@return ControlAxis pitch
 ---@return ControlAxis yaw
+---@return ControlAxis roll
 local function turnLimits(shipEntity)
+    local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
+    local maxPitchRate, maxYawRate, maxRollRate = ShipFlightSystem:maxTurnRates(shipEntity)
+    local roll = axisFor(profile.pilotRollRate, maxRollRate)
     local drive = shipEntity:get(ConstructComponents.TravelDrive)
-    if drive and drive:isActive() then return 1, 1 end
-    local rate = ConstructComponents.FlightProfile.ProfileOf(shipEntity).pilotTurnRate
-    local maxPitchRate, maxYawRate = ShipFlightSystem:maxTurnRates(shipEntity)
-    return maxPitchRate > rate and rate / maxPitchRate or 1, maxYawRate > rate and rate / maxYawRate or 1
+    if drive and drive:isActive() then return 1, 1, roll end
+    return axisFor(profile.pilotTurnRate, maxPitchRate), axisFor(profile.pilotTurnRate, maxYawRate), roll
 end
 
 ---Copy one agent's slice of the buffer that `NavWorld:copyAxes` filled into its ship's control input,
@@ -121,10 +131,10 @@ end
 ---@param input ControlInputComponent The ship's
 function NavAgentHelper.writeAxes(axes, agent, shipEntity, input)
     local base = agent * NavWorld.AxisCount()
-    local maxPitch, maxYaw = turnLimits(shipEntity)
+    local maxPitch, maxYaw, maxRoll = turnLimits(shipEntity)
     input:setPitch(Math.Clamp(axes[base + AXIS_PITCH], -maxPitch, maxPitch))
     input:setYaw(Math.Clamp(axes[base + AXIS_YAW], -maxYaw, maxYaw))
-    input:setRoll(axes[base + AXIS_ROLL])
+    input:setRoll(Math.Clamp(axes[base + AXIS_ROLL], -maxRoll, maxRoll))
     input:setThrustForward(axes[base + AXIS_FORWARD])
     input:setThrustRight(axes[base + AXIS_RIGHT])
     input:setThrustUp(axes[base + AXIS_UP])
