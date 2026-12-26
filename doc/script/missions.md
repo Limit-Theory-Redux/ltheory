@@ -412,6 +412,8 @@ As Gemberkoekje's mock, drawn immediately in the docked screens' style (`Mission
   docked screens a card would cover their heads, so its heading is told in their top strip instead, with the step to do
   next.
   New missions waiting their turn share one card ("3 new missions").
+  A long title or text goes on over more lines, up to a limit, and then ends in "…" (`MapStyle.wrap`): a box grows by
+  a few lines, never over the view. The tracker and the Missions panel do the same with the step.
 - **The Missions panel** (`MapMissions`), on the map at its left: Y opens the map with it (and
   closes it), or its button. Each active mission with its step, TRACK and DROP (SKIP for a
   tutorial), the tracked one first, the rest oldest first, then the missions that ended, newest

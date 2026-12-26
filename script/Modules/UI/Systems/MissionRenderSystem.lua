@@ -39,6 +39,10 @@ local MAX_CALLS = 2
 -- Seconds a card stays, by its notice's kind, and its fades.
 local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5, charter = 5, independence = 5, levy = 3, war = 5, wanted = 6 }
 local FADE_IN, FADE_OUT = 0.25, 0.6
+-- A longer text goes on over more lines, up to these; past them it ends in "…", so that a box never grows over
+-- the view. Each line past a text's first keeps its card for longer.
+local CARD_TITLE_LINES, CARD_TEXT_LINES, LINE_SECONDS = 2, 4, 1.5
+local TRACKER_TITLE_LINES, TRACKER_STEP_LINES = 2, 3
 
 -- The eyebrow of an end card, by the mission's outcome.
 local OUTCOMES = {
@@ -224,21 +228,25 @@ function MissionRenderSystem:drawTracker(w, h, hold)
     local k = MapStyle.scale
     local tw = math.floor(360 * k)
     local x, y = w - tw - math.floor(24 * k), math.floor(96 * k)
-    local th = 92 * k + (line.progress and 10 * k or 0) + (line.hidden > 0 and 18 * k or 0)
+    local ix, iw = x + 16 * k, tw - 30 * k
+    local title = MapStyle.wrap(line.title, F.Semibold, 16, iw, TRACKER_TITLE_LINES)
+    local step = line.step and MapStyle.wrap(line.step, F.Medium, 13, iw - 14 * k, TRACKER_STEP_LINES) or {}
+    local more = (math.max(0, #title - 1) * 20 + math.max(0, #step - 1) * 18) * k
+    local th = 92 * k + more + (line.progress and 10 * k or 0) + (line.hidden > 0 and 18 * k or 0)
     MapStyle.panel(x, y, tw, th, 0.85 * alpha)
     DrawEx.SimpleRect(x + 1, y + 14 * k, 2, th - 28 * k, MapStyle.color(C.Holo, alpha))
-    local ix, iw = x + 16 * k, tw - 30 * k
     MapStyle.text("MISSION  ·  " .. MissionRenderSystem.sourceName(line.source), 10, ix, y + 8 * k, iw, 14 * k,
         C.Holo, alpha, F.Semibold)
     -- The step being done of all of them, the hidden ones counted (the tracker tells how many there are).
     local total = line.shown + line.hidden
     MapStyle.text(string.format("%d / %d", math.min(line.done + 1, total), total), 10, ix, y + 8 * k, iw,
         14 * k, C.Ink3, alpha, F.Number, 1)
-    MapStyle.text(line.title, 16, ix, y + 24 * k, iw, 22 * k, C.Ink, alpha, F.Semibold)
-    local ly = y + 50 * k
+    MapStyle.lines(title, 16, ix, y + 25 * k, iw, 20 * k, C.Ink, alpha, F.Semibold)
+    local ly = y + (50 + math.max(0, #title - 1) * 20) * k
     if line.step then
         diamond(ix + 4 * k, ly + 9 * k, 4 * k, MapStyle.color(C.Mission, alpha))
-        MapStyle.text(line.step, 13, ix + 14 * k, ly, iw - 14 * k, 18 * k, C.Ink2, alpha, F.Medium)
+        MapStyle.lines(step, 13, ix + 14 * k, ly, iw - 14 * k, 18 * k, C.Ink2, alpha, F.Medium)
+        ly = ly + math.max(0, #step - 1) * 18 * k
         local here = playerPosition()
         if line.mark and line.mark.position and here then
             MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(line.mark.position)), 11, ix, ly + 18 * k,
@@ -274,17 +282,24 @@ end
 function MissionRenderSystem:drawCards(w, h, tell)
     local now = Engine:getTime()
     local card = self.card
-    if card and now - self.cardAt > (CARD_SECONDS[card.kind] or 4) then card = nil end
+    if card and now - self.cardAt > (card.seconds or CARD_SECONDS[card.kind] or 4) then card = nil end
     if not card then
         card = MissionSystem:nextNotice() or PlayerFaction:nextNotice()
         self.cardAt = now
     end
     self.card = card
     if not card then return end
-    local age, span = now - self.cardAt, CARD_SECONDS[card.kind] or 4
-    local alpha = math.max(0, math.min(1, age / FADE_IN, (span - age) / FADE_OUT))
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
+    local cw = math.floor(480 * k)
+    if card.scale ~= k then
+        card.scale = k
+        card.titleLines = MapStyle.wrap(card.title, F.Semibold, 18, cw - 32 * k, CARD_TITLE_LINES)
+        card.lines = MapStyle.wrap(card.kind ~= "end" and card.text or "", F.Regular, 13, cw - 32 * k, CARD_TEXT_LINES)
+        card.seconds = (CARD_SECONDS[card.kind] or 4) + math.max(0, #card.lines - 1) * LINE_SECONDS
+    end
+    local age = now - self.cardAt
+    local alpha = math.max(0, math.min(1, age / FADE_IN, (card.seconds - age) / FADE_OUT))
     local done = card.kind == "end" and card.outcome == "complete"
     local accent = done and C.Gold or C.Holo
     local eyebrow = card.eyebrow or card.kind == "new" and "NEW MISSION" or card.kind == "step" and "STEP DONE"
@@ -297,18 +312,16 @@ function MissionRenderSystem:drawCards(w, h, tell)
         end
         return
     end
-    local text = card.kind ~= "end" and card.text or nil
-    local cw = math.floor(480 * k)
-    local ch = (text and text ~= "" and 84 or 62) * k
+    local titleH = 24 + math.max(0, #card.titleLines - 1) * 22
+    local ch = (#card.lines > 0 and titleH + 42 + #card.lines * 18 or titleH + 38) * k
     local x, y = math.floor((w - cw) * 0.5), math.floor(110 * k)
     MapStyle.panel(x, y, cw, ch, 0.92 * alpha)
     if done then DrawEx.SimpleBorder(1, x, y, cw, ch, MapStyle.color(C.Gold, 0.8 * alpha)) end
     DrawEx.SimpleRect(x + 1, y + 1, cw - 2, 2 * k, MapStyle.color(accent, alpha))
     MapStyle.text(eyebrow, 11, x, y + 10 * k, cw, 14 * k, accent, alpha, F.Semibold, 0.5)
-    MapStyle.text(card.title, 18, x, y + 26 * k, cw, 24 * k, done and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
-    if text and text ~= "" then
-        MapStyle.text(text, 13, x + 16 * k, y + 54 * k, cw - 32 * k, 20 * k, C.Ink2, alpha, F.Regular, 0.5)
-    end
+    MapStyle.lines(card.titleLines, 18, x, y + 27 * k, cw, 22 * k, done and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
+    MapStyle.lines(card.lines, 13, x + 16 * k, y + (31 + titleH) * k, cw - 32 * k, 18 * k, C.Ink2, alpha,
+        F.Regular, 0.5)
 end
 
 ---Forgets the card on the screen (the game ended).
