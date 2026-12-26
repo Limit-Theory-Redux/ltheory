@@ -26,9 +26,12 @@ function DamageChain.deal(entity, damage, pastShield, shieldMultiplier, hullMult
         absorbed = math.min(defense:getCurrentShield(), rest * strength)
         if absorbed > 0 then
             defense:setCurrentShield(defense:getCurrentShield() - absorbed)
-            require("Modules.Constructs.Systems.ShieldSystem"):absorbed(entity.id)
             rest = rest - absorbed / strength
         end
+    end
+    -- A shield that is down stays down under fire: what it recharged between two hits, the next would break again.
+    if defense and damage > 0 and (absorbed > 0 or defense:getCurrentShield() <= 0) then
+        require("Modules.Constructs.Systems.ShieldSystem"):struck(entity.id)
     end
     rest = rest * (hullMultiplier or 1)
     local health = entity:get(CoreComponents.Health)

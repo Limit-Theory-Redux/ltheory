@@ -107,7 +107,9 @@ deterministic identity in `ProceduralCatalog`.
   is hit (`effect/shield_draw.glsl`): a wave runs out from the hit through a hexagonal lattice,
   cell by cell, wider for a harder hit, and loads the panels round it (large groups of cells)
   faintly. The hit that breaks it lights the whole bubble, whose panels then fail one after
-  another from there to its far side. Where neither a hit nor the rim gives any
+  another from there to its far side. A shield that is down recharges only once its ship
+  has not been hit for a few seconds, wherever the hits land (`ShieldSystem:struck`): it stays down
+  under fire instead of breaking again and again. Where neither a hit nor the rim gives any
   light, a pixel stops before the lattice. The nearer the eye is to a bubble, the
   less of it lights (`ImpactGlare.bubbleDim`), and a hit's patch dims once it
   covers much of the screen (`ImpactGlare.patchDim`). Debris a ship runs into
@@ -164,7 +166,7 @@ and the fights of virtual ships.
 
 | Layer | Held by | Comes back |
 | --- | --- | --- |
-| Shield | `DefenseComponent` | by itself, a while after the last hit it took (`ShieldSystem`) |
+| Shield | `DefenseComponent` | by itself, a while after the last hit (`ShieldSystem`) |
 | Armor | `DefenseComponent` | only by repair (`repairArmor`) |
 | Hull | `HealthComponent` | by repair; at 0 the ship is destroyed |
 
