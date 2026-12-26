@@ -94,7 +94,8 @@ function BOWS.fork(body, m, from)
                 local e = smooth(t)
                 return { o = { s * m.w * (0.62 - 0.08 * e), y, m.z0 + 0.05 + (from - m.z0 - 0.05) * t }, x = X, y = Y,
                     w = m.w * (0.27 - 0.1 * e), h = (m.h + m.under) / 2 * (0.82 - 0.4 * e) }
-            end, 0, 1, SLAB, { plates(body, 100), { row(1, "step", { tone = main, length = 90, height = 5, run = 260 }) },
+            end, 0, 1, SLAB, { plates(body, 100), { row(1, "step", { tone = main, length = 90, height = 5,
+                run = 260 }) },
                 plates(body, 100), { row(1, "plate", { tone = main, length = 100, across = 2 }),
                     row(0.35, "line"), row(1, "plate", { tone = main, length = 100, across = 2 }) } },
                 { k = 10, cap = true, capTone = Fitted.Hull })
@@ -128,7 +129,8 @@ function BOWS.jaws(body, m, from)
                 return { o = { 0, mid + high * jaw[1] * (1 - 0.3 * e), m.z0 + 0.05 + (jaw[2] - m.z0 - 0.05) * t },
                     x = X, y = Y, w = m.w * (jaw[3] - (jaw[3] - d.bowTip) * e), h = high * (0.34 - 0.2 * e) }
             end, 0, 1, SLAB, { plates(body, 90), { row(1, "step", { tone = main, length = 90, height = 5, run = 260 }),
-                row(0.2, "trench", { depth = 5 }), row(1, "step", { tone = main, length = 90, height = 5, run = 260 }) },
+                row(0.2, "trench", { depth = 5 }), row(1, "step", { tone = main, length = 90, height = 5,
+                    run = 260 }) },
                 plates(body, 90), CapitalParts.flank(body, { bays = false }) },
                 { k = 10, cap = true, capTone = Fitted.Hull })
         end)
@@ -191,7 +193,9 @@ return function(body)
     -- Blocks along the flanks of its largest mass, its broadside.
     if d.side > 0 then
         local m = first
-        for _, other in ipairs(masses) do if other.w * (other.z1 - other.z0) > m.w * (m.z1 - m.z0) then m = other end end
+        for _, other in ipairs(masses) do
+            if other.w * (other.z1 - other.z0) > m.w * (m.z1 - m.z0) then m = other end
+        end
         local long = m.z1 - m.z0
         local r, z0, z1 = m.w * d.side, m.z0 + long * d.sideFrom, m.z1 - long * 0.12
         local x, y, h = m.w + r * 0.55, (m.h - m.under) / 2, (m.h + m.under) / 2 * 0.62

@@ -24,11 +24,14 @@ local FAMILIES = {
     Barge = require("Shared.Generation.Hulls.Ships.Barge"),
     Bastion = require("Shared.Generation.Hulls.Ships.Bastion"),
     Blades = require("Shared.Generation.Hulls.Ships.Blades"),
+    Carapace = require("Shared.Generation.Hulls.Ships.Carapace"),
     Claw = require("Shared.Generation.Hulls.Ships.Claw"),
     Dart = require("Shared.Generation.Hulls.Ships.Dart"),
     Lance = require("Shared.Generation.Hulls.Ships.Lance"),
     Manta = require("Shared.Generation.Hulls.Ships.Manta"),
     Pod = require("Shared.Generation.Hulls.Ships.Pod"),
+    Rampart = require("Shared.Generation.Hulls.Ships.Rampart"),
+    Talon = require("Shared.Generation.Hulls.Ships.Talon"),
     Twin = require("Shared.Generation.Hulls.Ships.Twin"),
 }
 
@@ -218,7 +221,8 @@ function ShipBodies:build(builder, seed, params, family, coarse)
     local skin = HullSkin(builder, RNG.Create(seed + 7919), 2 / kind.long, language, rough)
     skin.plainOnly = coarse
     -- (`rng`: for what a family shapes by chance; the skin's own is drawn from only in a full build.)
-    local body = { skin = skin, rng = RNG.Create(seed + 104729), d = settings, m = 2 / kind.long, main = rough < 0.6 and Fitted.Light or Fitted.Hull,
+    local body = { skin = skin, rng = RNG.Create(seed + 104729), d = settings, m = 2 / kind.long,
+        main = rough < 0.6 and Fitted.Light or Fitted.Hull,
         crewed = kind.crewed, canopy = kind.canopy, engines = engines,
         cargo = kind.cargo and drawn(rng, laidOver(kind.cargo, (Rules.forms[params.form] or {}).cargo), "cargo") }
     local shape = FAMILIES[family](body)

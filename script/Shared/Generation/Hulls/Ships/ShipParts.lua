@@ -30,7 +30,8 @@ local row, plates, smooth = BodyParts.row, BodyParts.plates, BodyParts.smooth
 ---and its half width there
 ---@field wing number[]|nil {x, y, z} on the starboard wing's top, where a gun may stand
 ---@field fore number|nil How far forward its back reaches (its nose without it)
----@field guns table<string, ShipGunSite[]>|nil Where a capital ship's guns may stand, by their mounts' role, fore to aft
+---@field guns table<string, ShipGunSite[]>|nil Where a capital ship's guns may stand, by their mounts' role, fore to
+---aft
 
 ---@class ShipParts
 local ShipParts = {}

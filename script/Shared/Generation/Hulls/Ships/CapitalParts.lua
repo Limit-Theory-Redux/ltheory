@@ -216,7 +216,8 @@ function CapitalParts.radiators(body, z, long, w, h, y)
     end
 end
 
----A broad stern: `n` drives filling `w` by `h` (half sizes) about height `y`, as large as they fit, deep in a frame that
+---A broad stern: `n` drives filling `w` by `h` (half sizes) about height `y`, as large as they fit, deep in a frame
+---that
 ---reaches from `root` to `z`, a thrust block between them.
 function CapitalParts.stern(body, n, y, root, z, w, h)
     local wall = min(w, h) * 0.14
