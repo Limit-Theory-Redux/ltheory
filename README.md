@@ -90,6 +90,7 @@ Ships, stations, asteroids and gates
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
 | [berth-holograms](ships-stations/berth-holograms) | 3 | 2026-12-26 | 2026-12-26 | [`d04621921`](https://github.com/Limit-Theory-Redux/ltheory/commit/d04621921) | 1 | [#1421](https://github.com/Limit-Theory-Redux/ltheory/issues/1421) |
+| [dreadnought](ships-stations/dreadnought) | 9 | 2026-12-26 | 2026-12-26 | [`dcfe05af5`](https://github.com/Limit-Theory-Redux/ltheory/commit/dcfe05af5) | 1 | [#1388](https://github.com/Limit-Theory-Redux/ltheory/issues/1388) |
 | [heavy-flight](ships-stations/heavy-flight) | 1 | 2026-12-26 | 2026-12-26 | [`420b4f0f3`](https://github.com/Limit-Theory-Redux/ltheory/commit/420b4f0f3) | 1 | [#1418](https://github.com/Limit-Theory-Redux/ltheory/issues/1418) |
 | [home-fleets](ships-stations/home-fleets) | 4 | 2026-12-26 | 2026-12-26 | [`1372e9793`](https://github.com/Limit-Theory-Redux/ltheory/commit/1372e9793) | 1 | [#1280](https://github.com/Limit-Theory-Redux/ltheory/issues/1280) |
 | [station-building](ships-stations/station-building) | 3 | 2026-12-26 | 2026-12-26 | [`03b92c537`](https://github.com/Limit-Theory-Redux/ltheory/commit/03b92c537) | 2 | [#1357](https://github.com/Limit-Theory-Redux/ltheory/issues/1357) |
