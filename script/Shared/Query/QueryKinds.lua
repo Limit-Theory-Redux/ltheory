@@ -377,6 +377,11 @@ QueryKinds.register("field", {
     end,
     props = {
         position = { type = "position", get = function(f) local c = f.spec.centre return Position(c[1], c[2], c[3]) end },
+        -- As the player knows it: the name it has (`NamedPlaces`) once surveyed.
+        name = { type = "string", get = function(f)
+            local known = QueryKinds.knownLevel("field", f) >= M("Shared.Definitions.DiscoveryDefs").Level.Surveyed
+            return known and f.spec.name or "an ore field"
+        end },
         item = { type = "item", get = function(f) return f.spec.item end },
         rocks = { type = "number", get = function(f) return f.spec.count end },
     },
@@ -479,9 +484,12 @@ QueryKinds.register("contract", {
         name = { type = "string", get = function(p)
             local c = contractOf(p)
             if not c then return nil end
+            if c.kind == "photo" then
+                return "Photo of " .. M("Modules.Missions.Sources.PhotoMissions").describe(c)
+            end
             local target = contractTarget(p)
             local words = { haul = "Delivery to", bounty = "Bounty on", patrol = "Patrol at", escort = "Escort of",
-                recover = "Recovery for" }
+                recover = "Recovery for", rescue = "Rescue of" }
             if words[c.kind] and target then return words[c.kind] .. " " .. (nameOf(target) or "?") end
             return c.kind == "sweep" and "Sweep of a danger spot" or c.kind == "scout" and "Scouting a region" or c.kind
         end },
@@ -544,17 +552,54 @@ QueryKinds.register("signal", {
         name = { type = "string", get = function(e)
             return knownNameOf("an unknown signal")(e)
         end },
-        -- "ruins", "wreckage", "battlefield", "cache", "beacon", "cradle" or "distress".
+        -- "ruins", "wreckage", "battlefield", "cache", "beacon", "cradle", "capital", "fleet" or "distress".
         type = { type = "string", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).kind end },
         radius = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).radius end },
         strength = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).strength end },
         transient = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).endsAt ~= nil end },
+        -- The legend of the past it is the place of (its id), nil for any other.
+        legend = { type = "number", get = function(e)
+            return e:get(M("Modules.Discovery.Components").Signal).legend
+        end },
         examined = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).examined end },
         -- Seconds until a transient signal ends (nil for a lasting one).
         timeLeft = { type = "number", get = function(e)
             local endsAt = e:get(M("Modules.Discovery.Components").Signal).endsAt
             return endsAt and (endsAt - M("Modules.Economy.Systems.MarketplaceSystem"):now()) or nil
         end },
+    },
+})
+
+local function subtypeOf(entity)
+    local kind = entity:get(M("Modules.Core.Components").Type)
+    return kind and kind:getSubtype() or nil
+end
+
+-- What the history remembers (`Shared.History.Legends`): a battle, or what a war left.
+local function pastModel()
+    local last = M("Modules.History").Genesis.last
+    return last and last.model
+end
+
+QueryKinds.register("legend", {
+    list = function()
+        local out, model = {}, pastModel()
+        for i, legend in ipairs(model and model.legends or {}) do out[i] = legend end
+        return out
+    end,
+    key = function(l) return l.id end,
+    exists = function(l) return M("Modules.Discovery.Managers.LegendTrail").legendOf(l.id) ~= nil end,
+    find = function(id) return M("Modules.Discovery.Managers.LegendTrail").legendOf(id) end,
+    props = {
+        id = { type = "number", get = function(l) return l.id end },
+        name = { type = "string", get = function(l) return M("Shared.History.Legends").title(l) end },
+        -- "battle", "capital", "fleet" or "cache".
+        type = { type = "string", get = function(l) return l.kind end },
+        system = { type = "number", get = function(l) return l.system end },
+        systemName = { type = "string", get = function(l)
+            return M("Shared.History.Narrator").systemName(pastModel(), l.system)
+        end },
+        year = { type = "number", get = function(l) return l.year end },
     },
 })
 
@@ -575,6 +620,23 @@ QueryKinds.register("body", {
             if e:get(Celestial.Star) then return "star" end
             if e:get(Celestial.Planet) then return "planet" end
             return "moon"
+        end },
+        -- A planet's type (`Enums.Gen.PlanetTypes`), a star's (`Enums.Gen.StarTypes`); nil for another body.
+        planetType = { type = "string", get = function(e)
+            return e:get(M("Modules.CelestialObjects.Components").Planet) and subtypeOf(e) or nil
+        end },
+        starType = { type = "string", get = function(e)
+            return e:get(M("Modules.CelestialObjects.Components").Star) and subtypeOf(e) or nil
+        end },
+        ringed = { type = "boolean", cost = 2, get = function(e)
+            local Celestial = M("Modules.CelestialObjects.Components")
+            local Parent = M("Modules.Core.Components").Parent
+            for ring in Registry:view(Celestial.AsteroidRing) do
+                local parent = ring:get(Parent)
+                local planet = parent and parent:getParent()
+                if planet and planet.id == e.id then return true end
+            end
+            return false
         end },
     },
 })

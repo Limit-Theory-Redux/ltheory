@@ -18,6 +18,12 @@ function MapScroll.first(id)
     return firsts[id] or 1
 end
 
+---Shows panel `id` from its first row again.
+---@param id string
+function MapScroll.reset(id)
+    firsts[id] = nil
+end
+
 ---Its view of `heights` (each row's height) in `room` at most: the first row shown, how many rows,
 ---and their height together.
 ---@param id string

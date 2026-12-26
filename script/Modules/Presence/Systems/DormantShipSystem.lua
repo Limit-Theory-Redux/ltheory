@@ -488,16 +488,30 @@ function DormantShipSystem:anchor(ship, dormant)
     end
 end
 
+---The estimate of a virtual ship's flight to `target`. It flies straight through the bodies in its way, so a leg can
+---start or end inside one: the estimate is then taken from over it (`NavEstimate.outside`).
+---@param ship Entity
+---@param target Entity|Position
+---@return NavEstimateResult
+local function estimateLeg(ship, target)
+    local NavEstimate = require("Shared.Helpers.NavEstimate")
+    local request = require("Shared.Helpers.EstimateRequest").build(ship, { target })
+    local start, goals, Goal = request.start, request.goals, NavEstimate.Goal
+    local x, y, z = Goal.X + 1, Goal.Y + 1, Goal.Z + 1
+    start[1], start[2], start[3] = NavEstimate.outside(request, start[1], start[2], start[3])
+    goals[x], goals[y], goals[z] = NavEstimate.outside(request, goals[x], goals[y], goals[z])
+    return NavEstimate.many(request, request.ship, start, goals, request.goalCount)[1]
+end
+
 ---The speed a virtual ship flies a leg of `length` toward `target` at: the leg's length over the
----navigation estimate's time (however slow the ship), or `minSpeed` when there is no estimate (an
----unreachable target, or an estimate that failed, which is logged once with its reason).
+---navigation estimate's time (however slow the ship), or `minSpeed` when there is no estimate (a
+---target that is gone, or an estimate that failed, which is logged once with its reason).
 ---@param ship Entity
 ---@param target Entity|Position
 ---@param length number
 ---@return number
 function DormantShipSystem:legSpeed(ship, target, length)
-    local Nav = require("Modules.Navigation")
-    local ok, estimate = pcall(Nav.estimate, ship, target)
+    local ok, estimate = pcall(estimateLeg, ship, target)
     if not ok and not self.estimateFailed then
         self.estimateFailed = true
         Log.Warn("[DormantShips] a virtual leg's estimate failed (legs fly at minSpeed): %s", tostring(estimate))
@@ -691,7 +705,9 @@ end
 
 ---Decides a virtual ship's leg along a Follow order (toward its leader, `followGap` short of it,
 ---closing at `chaseFactor` times the leader's speed or at its own leg speed, whichever is more) or a
----Patrol order (through its points in turn, at its leg speed). Neither ends by itself.
+---Patrol order (through its points in turn, at its leg speed). Its own speed is timed again when the way
+---left has grown to `LEG_REGROWN` times the one it was timed for, as when a leader has left it behind.
+---Within `ARRIVE_S` of flight it is there, and is put there. Neither order ends by itself.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param order Entity
@@ -720,14 +736,22 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
     local dx, dy, dz = goal.x - p.x, goal.y - p.y, goal.z - p.z
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local leg = order.id .. ":" .. (leader and leader.id or patrol:getIndex())
-    if dormant.legKey ~= leg then
-        dormant.legKey = leg
-        dormant.speed = self:legSpeed(ship, leader or goal, math.max(d - stop, 0))
+    local left = math.max(d - stop, 0)
+    -- A wing timed while it was together must not keep that pace across the system.
+    if dormant.legKey ~= leg or left > LEG_REGROWN * math.max(dormant.alongLength, stop) then
+        dormant.legKey, dormant.alongLength = leg, left
+        dormant.speed = self:legSpeed(ship, leader or goal, left)
     end
     local speed = dormant.speed
     local leaderVirtual = leader and leader:get(PresenceComponents.Dormant)
     if leaderVirtual and leaderVirtual.speed then speed = math.max(speed, leaderVirtual.speed * self.chaseFactor) end
     if d - stop <= speed * ARRIVE_S then
+        -- The rest of the way is a moment's flight: at a jump's speed that is thousands of kilometres.
+        if d > stop then
+            local k = (d - stop) / d
+            p.x, p.y, p.z = p.x + dx * k, p.y + dy * k, p.z + dz * k
+            body:setPos(p)
+        end
         if patrol then
             -- As the order handler takes a patrol on (`OrderHandlers`): the next point, round to the
             -- first for a loop; done at the last point of one that doesn't loop.

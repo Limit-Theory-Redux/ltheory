@@ -3,6 +3,8 @@ local ShaderHotReload = require('Render.ShaderHotReload')
 local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
 local PerfPanel = require('Shared.Tools.PerfPanel')
+-- With Lua hot reloading on: what it did (doc/script/hot-reload.md).
+local ReloadOverlay = package.loaded['Core.Reload.LuaReload'] and require('Shared.Tools.ReloadOverlay') or nil
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
@@ -284,6 +286,11 @@ function Application:onPreSim(data) end
 function Application:onSim(data) end
 function Application:onPostSim(data) end
 
+---The most frames a second the app draws just now (0: as many as it can); on a faster screen the next rate up
+---that it shows evenly (`Engine:getEvenFps`).
+---@return number
+function Application:maxFps() return 0 end
+
 ---Whether the world keeps the clock's speed at any frame rate just now (`paceFactor`).
 ---@return boolean
 function Application:keepsClock() return false end
@@ -320,6 +327,12 @@ function Application:onPreRender(data)
         self.toggleProfiler = false
         self.profiling = not self.profiling
         if self.profiling then Profiler.Enable() else Profiler.Disable() end
+    end
+
+    local maxFps = self:maxFps()
+    if maxFps ~= self.fpsLimit then
+        self.fpsLimit = maxFps
+        Engine:setMaxFps(maxFps > 0 and Engine:getEvenFps(maxFps) or 0)
     end
 
     Profiler.SetValue('gcmem', GC.GetMemory())
@@ -420,6 +433,7 @@ function Application:drawOverlays(dt)
         self:immediateUI(function() RenderInfoOverlay:draw() end)
     end
     if PerfPanel.active then self:immediateUI(function() PerfPanel:draw() end) end
+    if ReloadOverlay and not self.captureMode and ReloadOverlay.isDue() then self:immediateUI(ReloadOverlay.draw) end
 end
 
 function Application:captureTick()

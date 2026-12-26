@@ -136,6 +136,10 @@ return function(MapView)
         if pilot and self:pilotPoint() then
             items[#items + 1] = { "Autopilot to it", function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
         end
+        if pilot and self:courseTo() then
+            items[#items + 1] = { self:pilotAction() == "cancel" and "Cancel autopilot" or "Autopilot to it",
+                function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
+        end
         if pilot and self:pilotPlace() then
             items[#items + 1] = { self:pilotAction() == "cancel" and "Cancel autopilot" or "Autopilot to it",
                 function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
@@ -195,6 +199,8 @@ return function(MapView)
             local target = PlayerFleet:targetFor("attack")
             if target then
                 items[#items + 1] = { "Attack your target" .. suffix, function() PlayerFleet:command(ordered, "attack") end }
+                items[#items + 1] = { "Assault it and its defenders" .. suffix,
+                    function() PlayerFleet:command(ordered, "assault") end }
             end
             items[#items + 1] = { "Guard" .. suffix, function() PlayerFleet:command(ordered, "guard") end }
             items[#items + 1] = { "Dock" .. suffix, function() PlayerFleet:command(ordered, "dock") end }
@@ -336,6 +342,13 @@ return function(MapView)
                 local mp = Input:mouse():position()
                 local button = self:overControls(mp.x, mp.y)
                 if button then button.action() end
+            end
+            -- The wheel scrolls a screen's rows that do not all fit.
+            local wheel = MapActions.Zoom:get()
+            if math.abs(wheel) > 0.001 then
+                local mp = Input:mouse():position()
+                local steps = math.max(1, math.floor(math.abs(wheel) + 0.5))
+                MapScroll.wheel(mp.x, mp.y, wheel > 0 and -steps or steps)
             end
             return
         end

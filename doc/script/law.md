@@ -4,7 +4,9 @@ Law is left to the factions: a realm wants its space safe, for its own sake and 
 keeps books of who broke its law, with fines and bounties, apart from its standing with each and from
 the relations between factions. Plan: issue #884 (steps L1–L10); this page grows with each step.
 
-**Done: L1, the offence feed and the books; L7, lawlessness in the history; L2, reputation that matters.**
+**Done: L1, the offence feed and the books; L2, reputation that matters; L3, police and fines; L4,
+bounties and hunters; L7, lawlessness in the history; L8, live lawlessness; L9, risk prices;
+L10, pirate realms.**
 
 ## Two axes
 
@@ -22,8 +24,9 @@ A crime moves the legal status, and the standing with the realm.
 the context's `kind` set to the realm's kind of state (`Enums.FactionType` name). `LawLedger.lawFor(kind)`
 draws it once per kind:
 
-- `crimes`: assault, murder, station attack, station destroyed, theft (a raid), contraband and false
-  distress. Each has a fine, a bounty and a standing loss, times the kind's `strictness`.
+- `crimes`: assault, murder, station attack, station destroyed, theft (a raid, or a
+  [demand](surrender.md)), piracy (a ship taken over), contraband and false distress. Each has a
+  fine, a bounty and a standing loss, times the kind's `strictness`.
 - `enforces`: "realm" (its own and its sworn factions' ships and stations, and independents in the space
   it governs), "stations" (its own stations, and its ships within its witness range of one), or
   "none".
@@ -32,7 +35,8 @@ draws it once per kind:
   thresholds.
 
 Empires and kingdoms are strict, unions middling, corporations and guilds lax and only at their own
-stations. Marauders, and space nobody governs, enforce nothing.
+stations. Marauders, and space nobody governs, enforce nothing. A pirate realm ("Freehold") is marauders
+that hold space, and enforces its law in it ([below](#pirate-realms-l10)).
 
 ## Offences (`LawSystem`)
 
@@ -58,6 +62,10 @@ stations. Marauders, and space nobody governs, enforce nothing.
   - The report goes in after `reportDelayS`.
   - If every witness is dead by then, nothing is written: killing the witnesses works.
   - An offence nobody saw is never written.
+- **Surrender** ([surrender.md](surrender.md)): whether taking from a ship that gave up is a crime is settled
+  when it gives up. It is none when a realm here wants the ship's owner (`isWanted`). A ship taken over can't
+  report it itself, so piracy needs another witness. Firing on a ship under truce is an assault, between
+  enemies too.
 - **Self-defence** is none: a ship under fire, and those that stand by it, may fire at the attacker
   (factions.md), the player's own ship included. They do so past the same tolerance.
 - **Cost**: a hit between enemies, most hits of a battle, costs two table lookups (is the pair watched)
@@ -69,8 +77,8 @@ stations. Marauders, and space nobody governs, enforce nothing.
 The books are plain data with no entities, in shared code, and tested headless (`Factions/LawLedgerTest`).
 
 - **Rows** are keyed by offender and realm. Each holds `fine`, `fineAt`, `bounty`, `lastOffence`,
-  `lastSeen { system, at }`, `knownHulls` (the last 4 ship names), `offences` and `flags` (for later
-  steps).
+  `lastSeen { system, at }`, `knownHulls` (the last 4 ship names), `offences` and `flags`
+  (`protectedUntil`: a pirate realm's pass).
 - **Where they live**:
   - a row with a lasting key, in a realm the history knows (by history faction id), goes into
     `model.player.ledger`, saved with the history's section (`Save/LawSaveTest`);
@@ -149,7 +157,81 @@ pirate realms ([history](history.md#order-and-piracy)):
 - havens rise in lawless space no one holds, become pirate realms that keep order inside and raid
   outside, and leave dens to find when they fall.
 
-L8 hands this to the live game and back.
+## Live lawlessness (L8)
+
+The live system starts from the history's order and piracy, and writes back what happens in it.
+
+- **From the history** (`Seeder`, `LawlessnessSystem:enter`), each time the player comes to a system:
+  - Marauders by its piracy (`LawlessnessConfig.piratesAt`, `piratesLeast`, `piratesMost`), with a den to
+    sell at: none in a quiet system. In a pirate realm's own system they are the realm's fighters.
+  - Danger hotspots (`ThreatSystem`) at its busiest gates and on the lanes between its stations, as many
+    and as dangerous as its piracy calls for. They halve like any danger. A load seeds none.
+  - Each faction's defense budget: the share of its tax there that its history spends on the system's
+    security, between `defenseFloor` and `defenseCap`.
+  - The history's pirate realms are written into the books of the realms next to them, once each: they
+    start wanted there. The player starts with a clean record.
+- **A station's level** (`LawlessnessSystem:levelOf`, 0 to 1; the sum is `Lawlessness.level`):
+  - It starts from the system's `piracy × (1 − order)`.
+  - Threat at the station and danger round it raise it, up to `threatShare` of the way to lawless.
+  - Patrols near it lower it, by up to `patrolShare`.
+  - One pass over the stations every `passS`, a few a frame, one spatial query each. Reading a level is one
+    table lookup.
+- **Back to the history** ([strategy](strategy.md#signals)): raids, crimes and marauders destroyed
+  (`law.raid`, `law.offence`, `law.cleared`) move the system's order and piracy on the live history's tick
+  and as the player leaves. A player who clears a system leaves it more orderly. In a pirate realm's own
+  space, destroying its ships lowers piracy but brings no order.
+- **The map.** Its Security mode and the overview's Security section show the order and lawlessness of now,
+  derived again each time the map opens (the player's system: the live level). The section tells the
+  system's last lawless eras: "Fell to raiders in 1840, cleared by the Vuweis in 1910".
+- **Saved**: order and piracy with the history, threat with the factions. Levels are reckoned again.
+
+`Strategy/LawlessnessHandoffTest` checks it over three jumps, a save and a load.
+
+## The price of risk (L9)
+
+What a station's level costs, all in `Lawlessness` and `LawlessnessConfig`:
+
+| what | at full lawlessness | read by |
+| --- | --- | --- |
+| the station's asks | +25 % (`askPremium`) | `MarketMakerSystem:repost`, each time it posts |
+| its bids | +10 % (`bidPremium`) | the same |
+| the fee of its haul contracts | twice (`freightPremium`) | the same |
+| the share a new crew asks | half as much again (`hazardPay`) | `PeopleManager:shareOf` |
+| a faction's defense budget | 40 % of its earnings (`lossShare`), capped at 10 % | `SpawnerSystem:weighDefense` |
+
+Premiums stay under the market maker's own limits ([economy](economy.md)), so a chain that can't pay for
+the risk goes on trading at what it can pay. They follow the level: once patrols have cleared the raiders,
+the threat halves every three minutes and the prices with it. Marauders keep no defense budget.
+
+`Economy/RiskPricingTest` checks all of it.
+
+## Pirate realms (L10)
+
+A haven that grew into a state in the history ([history](history.md#order-and-piracy)) is, in the live game,
+marauders that govern. `PirateRealmSystem` runs it while the player is in a system it holds; the sums are
+`PirateRealmConfig`'s.
+
+- **Tolls.** Its gates charge by their size; all others are free. A crossing costs the dearer of the link's
+  two gates (`GalaxyGates:tollOf`), so coming and leaving cost the same, and it asks the history who holds
+  each end at the time: a realm that rises while the game runs takes its toll at once. The [action line](player.md#the-action-line) says it as the ship nears the gate, and crossing pays it to
+  the realm: to its leader when it is in
+  the system, else into its treasury in the history. Who has less pays what they have: a gate strands no
+  one. Only the ship the player flies pays; ships that follow it through and all other traffic cross free.
+- **Protection.** On coming to its space without a pass, the player is hailed, and for a while one key pays
+  over the radio ([calls](player.md#calls), `ProtectionCalls`). At any of its stations the Factions screen
+  sells a pass too: `passFee` for `passS`, and paying again adds to it.
+  - The pass is `flags.protectedUntil` in the holder's row of the realm's books, so it is saved, and runs on
+    while they are away.
+  - In its own space its raiders pass by a holder's ships (`PirateRealmSystem:spares`, one table lookup in
+    `CombatAgentSystem`'s choice of prey), and let go of prey that has just paid. They demand nothing of
+    them either ([surrender](surrender.md)), and lay no lures for them. Outside it they raid everyone.
+  - The other factions there buy theirs by the same rule, at the same price, when raids would cost them more.
+- **Its law.** Every side is its enemy, yet in its own space it keeps the peace: attacks on its ships by
+  independents and the player are crimes there (`keepsPeaceWith`), as are those on independents, with fines,
+  bounties and hunters like any realm's. The states at odds with it are at war, and commit none. It keeps no
+  books on its own raiders. It bans no goods.
+
+`Factions/PirateRealmTest` checks it over a gate there and back, a save and a load.
 
 ## Police and fines (L3)
 
@@ -240,5 +322,4 @@ A bounty is money on an offender's head, paid to those who destroy the ship it f
 
 ## Next steps
 
-- L8–L10: hand-off to the live game, risk prices, pirate realms.
 - L5–L6: contraband and scans.

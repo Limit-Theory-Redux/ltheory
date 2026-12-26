@@ -7,10 +7,11 @@ local MissionSources = require("Modules.Missions.Managers.MissionSources")
 -- Design: doc/script/missions.md
 
 ---The job board's contracts as missions (the `Contracts` source). A patrol, sweep or escort the
----player takes becomes a mission at once: go to the post and serve it. A haul, bounty, scouting or
----recovery contract becomes one when the player tracks it from the Contracts screen (`track`): bring
----the item, hunt the ship, reach the region, find the wreck and bring its cargo in. The contract is
----the mission's role `contract`; its end is the contract's.
+---player takes becomes a mission at once: go to the post and serve it. A haul, bounty, scouting,
+---recovery, rescue or photo contract becomes one when the player tracks it from the Contracts screen
+---(`track`) or answers its call (`PlayerCalls`): bring the item, hunt the ship, reach the region, find
+---the wreck and bring its cargo in, save the ship, or take the picture and hand it in (`PhotoMissions`).
+---The contract is the mission's role `contract`; its end is the contract's.
 ---@class ContractMissions
 local ContractMissions = {}
 
@@ -42,7 +43,7 @@ MissionDefs.register({
     text = "Paid once served: stay on post until it is.",
     roles = { contractRole({ "patrol", "sweep", "escort" }) },
     steps = {
-        { kind = "Reach", role = "contract", within = 40e3, text = "Go to the post" },
+        { kind = "Reach", role = "contract", within = 40e3, undocked = true, text = "Go to the post" },
         { kind = "Contract", role = "contract", text = "Serve the contract" },
     },
 })
@@ -98,14 +99,25 @@ MissionDefs.register({
     },
 })
 
+MissionDefs.register({
+    id = "ContractRescue", source = "contract", title = "{contract}", lost = "failed",
+    text = "Paid to whoever drives the attacker off or destroys it.",
+    roles = { contractRole({ "rescue" }) },
+    steps = {
+        { kind = "Rescue", role = "contract", within = 5e3, text = "Reach the ship under attack" },
+        { kind = "Rescue", role = "contract", text = "Drive its attacker off" },
+    },
+})
+
 -- The mission kind for each contract kind.
 local KINDS = {
     patrol = "ContractPost", sweep = "ContractPost", escort = "ContractPost",
     haul = "ContractHaul", bounty = "ContractBounty", scout = "ContractScout", recover = "ContractRecover",
+    rescue = "ContractRescue", photo = "PhotoCommission",
 }
 
 ---Kinds the player tracks from the board, rather than taking.
-ContractMissions.trackable = { haul = true, bounty = true, scout = true, recover = true }
+ContractMissions.trackable = { haul = true, bounty = true, scout = true, recover = true, rescue = true, photo = true }
 
 ---The running mission for a contract's project, if any.
 ---@param project Entity
@@ -137,13 +149,16 @@ function ContractMissions.track(project, contractKind)
     return mission
 end
 
----Tracks the best paid contract on the job board that the player can follow without taking it: a haul, a
----scouting or a recovery. A bounty is left to the player, since its target may be any ship.
+-- Work that needs no fight and holds no slot of the contract's.
+local PEACEFUL = { haul = true, scout = true, recover = true, photo = true }
+
+---Tracks the best paid contract on the job board that asks for no fight (`PEACEFUL`): a bounty's target or
+---a rescue's attacker may be any ship.
 ---@return Entity|nil mission
 function ContractMissions.trackBest()
     local rows = {}
     for _, row in ipairs(require("Modules.Player.Managers.PlayerContracts"):open()) do
-        if row.playable and ContractMissions.trackable[row.kind] and row.kind ~= "bounty" then
+        if row.playable and PEACEFUL[row.kind] then
             rows[#rows + 1] = { row = row, worth = row.total or row.pay * (row.units or 1) }
         end
     end

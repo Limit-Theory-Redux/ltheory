@@ -71,10 +71,11 @@ GuideMissions.add({
     roles = { FIELD, stationRole() },
     steps = {
         { kind = "Approach", role = "field", unless = isAt("field", AT_FIELD),
-            text = "Fly at the violet mark: thrust {key.ThrustZ}, steer with the mouse" },
+            text = "Fly at the violet mark ({key.ThrustZ} and the mouse)" },
         { kind = "Drive", role = "field", unless = isAt("field", AT_FIELD),
             text = "Engage the travel drive ({key.TravelDrive})" },
-        { kind = "Reach", role = "field", within = AT_FIELD, unless = isAt("field", AT_FIELD), text = "Reach the ore field" },
+        { kind = "Reach", role = "field", within = AT_FIELD, unless = isAt("field", AT_FIELD),
+            text = "Reach the ore field" },
     },
 }, {
     did = {
@@ -104,10 +105,11 @@ GuideMissions.add({
     text = "{station} buys what the field holds.",
     roles = { FIELD, stationRole({ { "buys", item = { role = "field", prop = "item" }, atLeast = 1 } }) },
     steps = {
-        { kind = "Reach", role = "field", within = AT_FIELD, unless = isAt("field", AT_FIELD), text = "Go to the ore field" },
+        { kind = "Reach", role = "field", within = AT_FIELD, unless = isAt("field", AT_FIELD),
+            text = "Go to the ore field" },
         { kind = "Use", action = "prospect", text = "Send a pulse to find ore ({key.Prospect})" },
         { kind = "Collect", role = "field", item = { role = "field", prop = "item" }, units = oreUnits,
-            text = "Aim at a marked rock, mine it ({key.Mine}): {units} {item}" },
+            text = "Mine a marked rock ({key.Mine}): {units} {item}" },
     },
 }, {
     did = { PlayerUsed = used("mined") },
@@ -141,7 +143,8 @@ GuideMissions.add({
         } } },
     },
     steps = {
-        { kind = "Use", action = "undock", unless = function() return not isDocked() end, text = "Undock ({key.Undock})" },
+        { kind = "Use", action = "undock", unless = function() return not isDocked() end,
+            text = "Undock ({key.Undock})" },
         { kind = "Reach", role = "pirate", within = AT_PIRATE, text = "Find {pirate}" },
         { kind = "Destroy", role = "pirate", text = "Target it ({key.LockTarget}), fire ({key.Fire})" },
     },

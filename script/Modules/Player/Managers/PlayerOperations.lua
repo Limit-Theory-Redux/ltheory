@@ -1035,7 +1035,8 @@ function PlayerOperations:projectName(data)
     if kind == "Supply" then
         return string.format("Supply %s to %s", itemName(t.item), nameOf(t.station))
     elseif kind == "Secure" then
-        if t.spot then return string.format("Secure hotspot %s", tostring(t.spot)) end
+        local threats = require("Modules.Factions.Systems.ThreatSystem")
+        if t.spot then return string.format("Secure hotspot %d", threats.numberOf(t.spot)) end
         return "Secure " .. nameOf(t.station)
     elseif kind == "Guard" then
         return "Guard " .. nameOf(t.station)
@@ -1134,9 +1135,12 @@ function PlayerOperations:contractText(data)
     elseif c.kind == "patrol" then
         return string.format("Patrol at %s: %d a ship, %d slots", nameOf(c.station), c.payout or 0, c.slots or 0)
     elseif c.kind == "sweep" then
-        return string.format("%s at hotspot %s: %d a ship", c.defense and "Defense" or "Sweep", tostring(c.spot), c.payout or 0)
+        local number = require("Modules.Factions.Systems.ThreatSystem").numberOf(c.spot)
+        return string.format("%s at hotspot %d: %d a ship", c.defense and "Defense" or "Sweep", number, c.payout or 0)
     elseif c.kind == "escort" then
         return string.format("Escort %s: %d", nameOf(c.ward), c.payout or 0)
+    elseif c.kind == "rescue" then
+        return string.format("Rescue of %s: %d", nameOf(c.ward), c.payout or 0)
     elseif c.kind == "bounty" then
         return string.format("Bounty on %s: %d", nameOf(c.entity), c.payout or 0)
     end

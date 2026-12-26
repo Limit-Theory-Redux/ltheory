@@ -22,7 +22,8 @@ local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
 ---the job board (a patrol at a station, a sweep or a defense at a hotspot, an escort of a ship), its
 ---pay a job out of the escrow at most what the escrow holds for its slots (`Security`). **Bounty**
 ---(Destroy): once the target is destroyed, the escrow is split among the ships that hit it in its last
----minute, by the damage each did, as far as the captains `takers` allows.
+---minute, by the damage each did, as far as the captains `takers` allows. **PostRescue** (Rescue): the
+---escrow goes to whoever saved the ship.
 ---@class ProjectMethods
 local ProjectMethods = {}
 
@@ -103,15 +104,22 @@ function ProjectMethods.mayTake(data, ship, sold)
     return not Reputation:isPlayers(ship) or Reputation:mayServe(data, sold)
 end
 
+---What there is of a Supply or Acquire project's item where it gathers: at its station, or in its `store`.
+---@param target table
+---@return integer
+local function stockOf(target)
+    local holder = Registry:alive(target.store or target.station)
+    local inventory = holder and holder:get(Economy.Inventory)
+    return inventory and InventoryManager:count(inventory, target.item) or 0
+end
+
 ---The units a Supply or Acquire project still wants at its station, or wanted before `sold` came in.
 ---@param data ProjectComponent
 ---@param sold integer|nil Units in the station's stock to leave out
 ---@return integer
 function ProjectMethods.stillWanted(data, sold)
     local t = data.target
-    local station = Registry:alive(t.station)
-    local inventory = station and station:get(Economy.Inventory)
-    local have = inventory and InventoryManager:count(inventory, t.item) or 0
+    local have = stockOf(t)
     return math.max(0, (t.quantity or 0) - (have - (sold or 0)))
 end
 local stillWanted = ProjectMethods.stillWanted
@@ -177,13 +185,16 @@ local function ownShips(ownerId, accept)
     return n
 end
 
----Whether some rock of an ore field yields the item (the economy can mine it; a belt's or ring's rocks
----near the player, `FieldRock`, come and go with the player).
+---Whether the economy can mine the item: some rock of an ore field yields it, or one a faction has found in
+---a belt or ring.
 ---@param itemId integer
 ---@return boolean
 local function mined(itemId)
     for rock, _, item in Registry:iterEntities(Economy.Yield, Economy.Item) do
         if item:getItem() == itemId and not rock:get(FieldRock) then return true end
+    end
+    for _, found in ipairs(require("Modules.Economy.Managers.Prospecting").foundInBands()) do
+        if found.itemId == itemId then return true end
     end
     return false
 end
@@ -217,10 +228,7 @@ local function stalled(data)
     local now = MarketplaceSystem:now()
     if now - (data.methodSince or now) < ProjectMethods.ownGiveUpS then return false end
     if data.kind == "Supply" or data.kind == "Acquire" then
-        local station = Registry:alive(data.target.station)
-        local inventory = station and station:get(Economy.Inventory)
-        local have = inventory and InventoryManager:count(inventory, data.target.item) or 0
-        return have <= (data.methodStock or 0)
+        return stockOf(data.target) <= (data.methodStock or 0)
     end
     return true
 end
@@ -232,10 +240,8 @@ local function startHaul(data, extra)
     data.contract = { kind = "haul", station = data.target.station, item = data.target.item,
         fee = ProjectMethods.haulFee(data) }
     for k, v in pairs(extra or {}) do data.contract[k] = v end
-    local station = Registry:alive(data.target.station)
-    local inventory = station and station:get(Economy.Inventory)
     data.methodSince = MarketplaceSystem:now()
-    data.methodStock = inventory and InventoryManager:count(inventory, data.target.item) or 0
+    data.methodStock = stockOf(data.target)
 end
 
 local Methods = {
@@ -401,7 +407,7 @@ local Methods = {
         usable = function(data) return data.escrow > 0 and Registry:alive(data.target.ward) ~= nil end,
         start = function(project, data)
             data.contract = { kind = "escort", ward = data.target.ward, slots = 1,
-                duration = ProjectMethods.Security.escortS, payout = data.escrow }
+                duration = data.target.duration or ProjectMethods.Security.escortS, payout = data.escrow }
             data.note = string.format("escort contract, %d", data.escrow)
         end,
         step = function(project, data)
@@ -433,6 +439,11 @@ local Methods = {
                     total = total + share.damage
                 end
             end
+            -- Taken over, not destroyed: it goes to who took it.
+            local taker = Registry:alive(data.target.takenBy)
+            if taker and ProjectMethods.mayTake(data, taker) then
+                hunters, total = { { ship = taker, damage = 1, took = true } }, 1
+            end
             if data.target.offender then
                 require("Modules.Factions.Systems.LawSystem"):claim(data.target.offender, data.target.realm)
             end
@@ -451,9 +462,12 @@ local Methods = {
                     end
                     local Reputation = require("Modules.Factions.Managers.Reputation")
                     if Reputation:isPlayers(hunter.ship) then
+                        local name = tostring(data.target.name or "the target")
                         require("Modules.Player.Managers.PlayerFaction"):notify("bounty", "BOUNTY",
-                            string.format("%d credits", paid), string.format("Your share of the bounty on %s: %d %% of the damage.",
-                                tostring(data.target.name or "the target"), math.floor(100 * hunter.damage / total + 0.5)))
+                            string.format("%d credits", paid), hunter.took
+                            and string.format("The bounty on %s, for taking the ship over.", name)
+                            or string.format("Your share of the bounty on %s: %d %% of the damage.", name,
+                                math.floor(100 * hunter.damage / total + 0.5)))
                     end
                     names[#names + 1] = string.format("%s %d", tostring(hunter.ship), paid)
                 end
@@ -554,6 +568,47 @@ local Methods = {
             data.note = string.format("recovery contract, %d a unit", data.contract.fee)
         end,
     },
+    -- Rescue: a contract for the ship under attack; once it is out of danger, the escrow is paid to whoever
+    -- saved it (`target.savedBy`), if it may take the contract.
+    PostRescue = {
+        usable = function(data) return data.escrow > 0 and Registry:alive(data.target.ward) ~= nil end,
+        start = function(project, data)
+            data.contract = { kind = "rescue", ward = data.target.ward, payout = data.escrow }
+            data.note = string.format("rescue contract, %d", data.escrow)
+        end,
+        done = function(project, data)
+            local ship = Registry:alive(data.target.savedBy)
+            if not ship then
+                data.note = "got away by itself"
+                return
+            end
+            local paid = ProjectManager:pay(project, ship, data.escrow, "contract")
+            if paid <= 0 then return end
+            local PeopleManager = require("Modules.People.Managers.PeopleManager")
+            local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+            if agent then
+                agent:addEarnings("patrol", paid)
+                PeopleManager:reportEarnings(ship, "patrol", paid)
+            end
+            data.note = string.format("saved by %s, paid %d", tostring(ship), paid)
+            if require("Modules.Factions.Managers.Reputation"):isPlayers(ship) then
+                require("Modules.Player.Managers.PlayerFaction"):notify("contract", "RESCUE",
+                    string.format("%d credits", paid), "The ship you saved has paid you.")
+            end
+        end,
+    },
+    -- A commission for a picture, the escrow its pay for a perfect one.
+    PostPhoto = {
+        usable = function(data)
+            return Registry:alive(data.target.station) ~= nil and data.escrow > 0
+        end,
+        start = function(project, data)
+            local t = data.target
+            data.contract = { kind = "photo", station = t.station, subject = t.subject, entity = t.entity,
+                payout = data.escrow }
+            data.note = string.format("photo commission, up to %d", data.escrow)
+        end,
+    },
     Haul = {
         usable = function(data)
             local station = Registry:alive(data.target.station)
@@ -571,6 +626,22 @@ local Methods = {
         end,
     },
 }
+
+---A way to reach projects' targets, under the name kinds list it by (`ProjectDefs`).
+---@class ProjectMethod
+---@field usable fun(data: ProjectComponent): boolean
+---@field start fun(project: Entity, data: ProjectComponent)
+---@field step fun(project: Entity, data: ProjectComponent)|nil At every check while the project is open
+---@field done fun(project: Entity, data: ProjectComponent)|nil Settles what it owes when the condition holds
+---@field keepsOnFailedChild boolean|nil A failed sub-project doesn't end the method
+
+---Adds a method: a module gives the projects it brings their ways.
+---@param name string
+---@param method ProjectMethod
+function ProjectMethods.register(name, method)
+    assert(not Methods[name], "ProjectMethods: a method " .. name .. " exists")
+    Methods[name] = method
+end
 
 ---The owner's caution (0..1; 0.5 when it has none): its person's trait, or the person who owns it.
 ---@param ownerId integer
@@ -660,6 +731,8 @@ function ProjectMethods.childEnded(parent, data, child, status)
     if def and def.standing then return end
     -- A part not supplied in time: the shipyard may still build the hull from what it has.
     if data.method == "SupplyParts" then return end
+    local method = data.method and Methods[data.method]
+    if method and method.keepsOnFailedChild then return end
     if status == "failed" then ProjectMethods.giveUpMethod(data) end
 end
 
@@ -710,7 +783,7 @@ function ProjectMethods.muster(project, data, def)
     return have
 end
 
----The open security contracts (patrols, sweeps, escorts), keyed by what their jobs claim
+---The open security contracts (patrols, sweeps, escorts, rescues), keyed by what their jobs claim
 ---(`patrol:<station>`, `sweep:<spot or ward>`), each `{ project, data, contract }`: the best paying
 ---one of a key.
 ---@return table<string, table>
@@ -723,7 +796,7 @@ function ProjectMethods.securityContracts()
             key = "patrol:" .. c.station
         elseif c and c.kind == "sweep" then
             key = "sweep:" .. c.spot
-        elseif c and c.kind == "escort" then
+        elseif c and (c.kind == "escort" or c.kind == "rescue") then
             key = "sweep:" .. c.ward
         end
         if key and c.payout > 0 then
@@ -796,8 +869,8 @@ function ProjectMethods.scoutIn(data)
 end
 
 ---A raider took `quantity` of an item: if an open Steal contract of its owner wants that item, the
----units go to the contract's station and the raider is paid the fee for each, out of the escrow.
----Returns the units handed over.
+---units its station has room for go there and the raider is paid the fee for each, out of the escrow.
+---The rest stays in its hold. Returns the units handed over.
 ---@param raider Entity
 ---@param itemId integer
 ---@param quantity integer
@@ -809,10 +882,11 @@ function ProjectMethods.payStolen(raider, itemId, quantity)
             local station = Registry:alive(c.station)
             local raiderHold = raider:get(Economy.Inventory)
             local inventory = station and station:get(Economy.Inventory)
-            if inventory and raiderHold and InventoryManager:remove(raiderHold, itemId, quantity) then
-                InventoryManager:add(inventory, itemId, quantity)
-                ProjectManager:pay(project, raider, c.fee * quantity, "contract")
-                return quantity
+            local units = inventory and math.min(quantity, InventoryManager:getRoomFor(inventory, itemId)) or 0
+            if units > 0 and raiderHold and InventoryManager:remove(raiderHold, itemId, units) then
+                InventoryManager:add(inventory, itemId, units)
+                ProjectManager:pay(project, raider, c.fee * units, "contract")
+                return units
             end
         end
     end
@@ -829,6 +903,28 @@ function ProjectMethods.stealWanted(raider)
         if c and c.kind == "steal" and ProjectMethods.mayTake(data, raider) then return c.item end
     end
     return nil
+end
+
+---What a picture of this score (0 to 1) is paid: half the escrow for any that passes, all of it for a
+---perfect one.
+---@param data ProjectComponent
+---@param score number
+---@return integer
+function ProjectMethods.photoPay(data, score)
+    return math.floor(data.escrow * (0.5 + 0.5 * Math.Clamp(score, 0, 1)))
+end
+
+---Pays `ship` for its picture and ends the commission; what is left goes back to the client.
+---@param project Entity
+---@param ship Entity
+---@param score number
+---@return integer paid
+function ProjectMethods.payPhoto(project, ship, score)
+    local data = ProjectManager:dataOf(project)
+    if not data or not data:isOpen() then return 0 end
+    local paid = ProjectManager:pay(project, ship, ProjectMethods.photoPay(data, score), "contract")
+    ProjectManager:finish(project, "done")
+    return paid
 end
 
 ---The open contracts of a kind, keyed `station:item`, each `{ project, data, fee }`: the best paying

@@ -2,15 +2,16 @@ local Registry = require("Core.ECS.Registry")
 local Items = require("Shared.Registries.Items")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
-local CelestialComponents = require("Modules.CelestialObjects.Components")
+local Prospecting = require("Modules.Economy.Managers.Prospecting")
+local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---The player's mining laser, fired by hand: the mine key turns it on and off
 ---(`MiningSystem:beginManual`). While it is on it fires along the ship's nose and takes ore from the
 ---mineable rock it meets within its reach, most where it hits a vein; the player flies the ship and
 ---aims it. Its capacitor empties as it fires and refills before it fires again. It turns off by
----itself when the hold is full. `status` is the HUD's line for it: the prompt when a rock with ore is
----ahead, else what the laser does.
+---itself when the hold is full. The HUD shows its charge round its weapon group (`PlayerWeaponGroups`),
+---where it points on the reticle, and the rest on the action line (`MiningGuide`).
 ---@class PlayerMining
 ---@overload fun(self: PlayerMining): PlayerMining class internal
 ---@overload fun(): PlayerMining class external
@@ -18,16 +19,6 @@ local PlayerMining = Class("PlayerMining", function(self) end)
 
 -- Within what angle of the nose a rock counts as ahead, for the prompt.
 local CONE_COS = math.cos(math.rad(20))
-
----Tells the player a line on the HUD.
-local function tell(format, ...)
-    require("UI.HmGui.Views.Gameplay.InGame"):noticef(format, ...)
-end
-
----Tells the world the player took ore.
-local function reportMined()
-    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "mined" })
-end
 
 ---The ship's mining laser, fitting the first model if it has none.
 ---@param ship Entity
@@ -45,7 +36,7 @@ local function oreName(itemId)
 end
 
 ---The rock with ore nearest the ship ahead of its nose, within its laser's reach of its surface; nil
----when there is none. Found once a frame (the HUD's line and the mining panel both ask).
+---when there is none. Found once a frame (the action line and the marks both ask).
 ---@param ship Entity
 ---@return Entity|nil
 function PlayerMining:rockAhead(ship)
@@ -59,27 +50,18 @@ end
 ---@param ship Entity
 ---@return Entity|nil
 function PlayerMining:findRockAhead(ship)
-    local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
-    local p, fwd = rb:getPos(), rb:getRot():getForward()
-    local reach = laserOf(ship):getRange()
-    local best, bestD
-    for rock in Registry:view(CelestialComponents.Asteroid) do
-        local quantity = rock:get(Economy.Quantity)
-        local rockRb = quantity and quantity:getQuantity() > 0 and rock:get(Economy.Yield)
-            and rock:get(PhysicsComponents.RigidBody)
-        rockRb = rockRb and rockRb:getRigidBody()
-        if rockRb then
-            local c = rockRb:getPos()
-            local dx, dy, dz = c.x - p.x, c.y - p.y, c.z - p.z
-            local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            local gap = d - rockRb:getBoundingRadius()
-            if gap <= reach and d > 0 and (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d >= CONE_COS
-                and (not bestD or gap < bestD) then
-                best, bestD = rock, gap
-            end
-        end
-    end
-    return best
+    return Prospecting.rockAhead(ship, laserOf(ship):getRange(), CONE_COS)
+end
+
+---What the player calls a rock: its ore as far as they know it, else that it isn't scanned.
+---@param rock Entity
+---@return string name
+---@return RockRecord|nil known
+function PlayerMining:nameOf(rock)
+    local known = require("Modules.Player.Managers.PlayerProspecting"):known(rock)
+    if not known then return "unscanned rock", nil end
+    if known.level < RockKnowledge.Level.Scanned then return "likely " .. oreName(known.itemId), known end
+    return oreName(known.itemId), known
 end
 
 ---Turns the laser on or off: call when the mine key is pressed.
@@ -89,17 +71,17 @@ function PlayerMining:toggle(ship)
     if not ship:get(Economy.Inventory) then ship:add(Economy.Inventory()) end
     laserOf(ship)
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
-    require("Modules.Economy.Systems.MiningSystem"):beginManual(ship, now)
+    if require("Modules.Economy.Systems.MiningSystem"):beginManual(ship, now) then
+        require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "mine" })
+    end
 end
 
----Turns the laser off, and tells what it took.
+---Turns the laser off, and tells that the player mined when it took ore.
 ---@param ship Entity
 function PlayerMining:finish(ship)
     if not ship:get(Economy.Mining) then return end
-    local taken = require("Modules.Economy.Systems.MiningSystem"):finish(ship)
-    if taken > 0 then
-        tell("Mining laser off: %d units of ore taken", taken)
-        reportMined()
+    if require("Modules.Economy.Systems.MiningSystem"):finish(ship) > 0 then
+        require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "mined" })
     end
 end
 
@@ -136,48 +118,7 @@ end
 ---@param ship Entity|nil
 function PlayerMining:update(ship)
     local mining = ship and ship:get(Economy.Mining)
-    if mining and mining.done then
-        local taken = require("Modules.Economy.Systems.MiningSystem"):finish(ship)
-        tell("Hold full: mining laser off (%d units of ore taken)", taken)
-        if taken > 0 then reportMined() end
-    end
-end
-
----The hold's fill, for the HUD's line.
----@return string
-local function holdText()
-    local _, used, capacity = PlayerManager:cargo()
-    if not used or not capacity or capacity <= 0 then return "" end
-    return string.format("  ·  hold %d%%", math.floor(100 * used / capacity + 0.5))
-end
-
----What the HUD's line shows of mining: while the laser is on, what it does (the rock's ore and what
----is left of it, whether it is on a vein, its charge, the hold); else the prompt when a rock with ore
----is ahead within reach; "" for nothing.
----@param ship Entity|nil
----@param mineKey string
----@return string
-function PlayerMining:status(ship, mineKey)
-    if not ship or not ship:get(PhysicsComponents.RigidBody) then return "" end
-    local mining = ship:get(Economy.Mining)
-    if mining and mining.manual then
-        local charge = string.format("laser %d%%", math.floor(100 * (mining.charge or 0) + 0.5))
-        if mining.recharging then
-            return string.format("Mining laser recharging  ·  %s%s  ·  %s to stop", charge, holdText(), mineKey)
-        end
-        if not mining.lasing then
-            return string.format("Mining laser on: aim at a rock with ore  ·  %s%s  ·  %s to stop", charge, holdText(), mineKey)
-        end
-        local rock = require("Core.ECS.Entity")(mining.rock)
-        local quantity = Registry:hasEntity(rock) and rock:get(Economy.Quantity)
-        local vein = (mining.share or 0) >= 0.9 and "on a vein" or "off the veins"
-        return string.format("Mining %s  ·  %d left  ·  %s  ·  %s%s  ·  %s to stop", oreName(mining.itemId),
-            quantity and quantity:getQuantity() or 0, vein, charge, holdText(), mineKey)
-    end
-    if mining then return "" end
-    local rock = self:rockAhead(ship)
-    if not rock then return "" end
-    return string.format("%s  Mine %s", mineKey, oreName(rock:get(Economy.Item):getItem()))
+    if mining and mining.done then self:finish(ship) end
 end
 
 return PlayerMining()
