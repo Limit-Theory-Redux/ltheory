@@ -7,10 +7,10 @@
 -- its port from the traders.
 
 local Registry            = require('Core.ECS.Registry')
+local CoreComponents      = require('Modules.Core.Components')
 local Economy             = require('Modules.Economy.Components')
 local Items               = require('Shared.Registries.Items')
 local StartPrices         = require('Shared.Economy.StartPrices')
-local ConstructComponents = require('Modules.Constructs.Components')
 local AccountManager      = require('Modules.Economy.Managers.AccountManager')
 local InventoryManager    = require('Modules.Economy.Managers.InventoryManager')
 local AgentCommands       = require('Modules.Economy.Managers.AgentCommands')
@@ -97,10 +97,10 @@ end
 ---A used ship fetches its hull and parts less wear, a damaged one less its damage too, and less than a
 ---new one costs at the same yard.
 function DockedSaleSteps:checkSalePrice()
-    local defense = self.hauler:get(ConstructComponents.Defense)
-    defense:setCurrentHealth(defense:getMaxHealth())
+    local health = self.hauler:get(CoreComponents.Health)
+    health:setCurrentHealth(health:getMaxHealth())
     local whole = PlayerShipSales.saleOf(self.yard, rowOf(self.hauler))
-    defense:setCurrentHealth(defense:getMaxHealth() * 0.5)
+    health:setCurrentHealth(health:getMaxHealth() * 0.5)
     local worn = PlayerShipSales.saleOf(self.yard, rowOf(self.hauler))
     self:check(whole.damage == 0 and #whole.parts > 0
         and whole.price == whole.hull.price + whole.modules - whole.wear,
@@ -202,8 +202,8 @@ local SALE = {
         self:checkLeavesPort()
     end,
     [4] = function(self)
-        local defense = self.hauler:get(ConstructComponents.Defense)
-        defense:setCurrentHealth(defense:getMaxHealth() * 0.82)
+        local health = self.hauler:get(CoreComponents.Health)
+        health:setCurrentHealth(health:getMaxHealth() * 0.82)
         InventoryManager:add(self.hauler:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, 2)
     end,
     [40] = function(self) if SHOTS then self.shotPending = "Shipyard sell docked" end end,
