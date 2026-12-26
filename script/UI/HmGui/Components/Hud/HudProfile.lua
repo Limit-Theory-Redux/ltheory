@@ -795,6 +795,23 @@ function HudProfile.keep(elements, modeId)
     end
 end
 
+--- Takes default places that changed while the game runs (Lua hot reloading): in every mode, an item that sits
+--- at the old one moves to the new one. The elements get their fields again at the next `keep`.
+---@param moved table<string, { from: HudPlace, to: HudPlace }> by element id
+function HudProfile.defaultsMoved(moved)
+    edits = edits + 1
+    if not current then return end
+    for _, mode in pairs(current.modes) do
+        for _, item in ipairs(mode.items) do
+            local move = moved[item.element]
+            if move and item.anchor == move.from.anchor and item.x == move.from.x and item.y == move.from.y then
+                item.anchor, item.x, item.y = move.to.anchor, move.to.x, move.to.y
+                dirty = true
+            end
+        end
+    end
+end
+
 --- An item's place, as HudElement takes it (nil for an element without one).
 ---@param item table
 ---@return HudPlace|nil

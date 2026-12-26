@@ -52,6 +52,7 @@ local NEEDS_RESTART = {
 ---@field changed string[]
 ---@field functions string[]
 ---@field notes string[]
+---@field makers table<function, string> The changed functions whose objects exist and stay as made, with their names
 
 ---@class LuaReload
 local LuaReload = {
@@ -62,6 +63,9 @@ local LuaReload = {
     lastAt = nil,
     lastLine = nil,
     batches = 0,
+    ---@type table<string, fun(reports: table<string, ReloadReport>)> Called after each batch with the reports of the
+    ---files that went in, by path. One that makes objects again takes their maker out of the report's `makers`.
+    listeners = {},
     seconds = {},
 }
 
@@ -223,7 +227,7 @@ function LuaReload:apply(batch)
     local reports, byPath = {}, {}
     local work = {}
     local function report(path, ok, err)
-        local r = { path = path, ok = ok, error = err, changed = {}, functions = {}, notes = {} }
+        local r = { path = path, ok = ok, error = err, changed = {}, functions = {}, notes = {}, makers = {} }
         reports[#reports + 1] = r
         return r
     end
@@ -277,6 +281,7 @@ function LuaReload:apply(batch)
                     rejected[path], self.errors[path] = nil, nil
                     local r = report(path, true)
                     r.changed, r.functions, r.notes = plan.changed, plan.functions, plan.notes
+                    for _, maker in ipairs(plan.makers) do r.makers[maker.f] = maker.name end
                     local followed = {}
                     if new.config then
                         for made, live in next, plan.live do new.copies[made] = live end
@@ -306,6 +311,20 @@ function LuaReload:apply(batch)
         jit.flush()
         -- The collector is stepped by hand in an app (`GcPacer`): it goes on as it was.
         if rawget(_G, "GC") and rawtype(rawget(_G, "Engine")) == "cdata" then GC.Stop() end
+    end
+
+    local taken = {}
+    for _, r in ipairs(reports) do
+        if r.ok then taken[r.path] = r end
+    end
+    for name, listener in next, self.listeners do
+        local ok, err = xpcall(listener, debug.traceback, taken)
+        if not ok then Log.Warn("RELOAD listener %s failed: %s", name, tostring(err)) end
+    end
+    for _, r in ipairs(reports) do
+        for _, name in next, r.makers do
+            r.notes[#r.notes + 1] = format("%s changed; what it made before keeps the values it was made with", name)
+        end
     end
 
     local ms, failed = (now() - began) * 1000, 0
@@ -380,7 +399,7 @@ function LuaReload:forgetUnloaded()
     end
     SourceRecord.list = kept
     pending, rejected, recent, cursor = {}, {}, {}, 0
-    self.errors = {}
+    self.errors, self.listeners = {}, {}
 end
 
 return LuaReload
