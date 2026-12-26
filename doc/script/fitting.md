@@ -7,8 +7,8 @@ capacitor, a sensor array, cargo pods and so on. Each module sits in a slot on i
 
 Every ship and station is given its slots when it is built, and a ship its default loadout: the
 modules it starts with. The player sees them docked, on the Loadout screen. A ship flies, shields
-itself, senses and mines by [what its modules come to](#what-a-ship-gets-from-its-modules); stations
-get no modules yet.
+itself, senses and mines by [what its modules come to](#what-a-ship-gets-from-its-modules), as far as its
+reactor feeds them ([Power](power.md)); stations get no modules yet.
 
 ## The data
 
@@ -23,6 +23,8 @@ Five definition tables under `script/Shared/Definitions/`; the first four are ch
   mount role, each blueprint's internal slots, and the rules for a hull's size class and slot sizes.
 - `LoadoutDefs` (`Loadouts`): the **default loadouts**, below.
 - `BareHullDefs`: what a hull can do without a working module for it.
+
+`PowerDefs` says in which order a reactor feeds them ([Power](power.md)).
 
 A new starting design is one more entry in `ModuleDesignDefs`:
 
@@ -39,7 +41,8 @@ and fully working, `heat` a second fully working, `mass` in kg and `volume` in m
 
 A stat's kind is `number` (at least 0), `flag` or `text`. An engine's thrust and a set of thrusters'
 forces are what the whole ship gets with one in every slot for them, in newtons; their torques are in
-flight profile units.
+flight profile units. So is an engine's `power`: what a ship with one in every engine slot draws for them
+all.
 
 `FittingData` stops the game with a list of every problem when the data doesn't check: an unknown
 type, a missing or extra stat, a bad size, an id used twice, a slot type that takes nothing that
@@ -143,7 +146,8 @@ type that doesn't take it, or an internal module its blueprint has no slot for.
 ## What a ship gets from its modules
 
 `StatFold.of(slots)` adds the modules up, each by its health: at half its health a module gives half of
-what it is built for, a broken one nothing. It changes nothing itself.
+what it is built for, a broken one nothing, nor one that is off or has no power. One short of power gives
+less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It changes nothing itself.
 
 | Modules | Give | By |
 |---|---|---|
@@ -158,7 +162,8 @@ what it is built for, a broken one nothing. It changes nothing itself.
 | mining lasers | how many fire, and the model | count, the first one's model |
 
 Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
-(armor, comms, cloak, repair, heat sink and the reactor's power) change nothing yet.
+(armor, comms, cloak, repair and heat sink) change nothing yet. The reactor feeds them all
+([Power](power.md)).
 
 `ShipFit` puts the result on the ship. **With its default loadout of the starting designs, a ship is
 exactly its class**: it flies by its class's flight profile (`FlightProfileDefs`), and those designs give
@@ -171,10 +176,12 @@ turning, and what can be seen by eye.
 ShipFit.fit(ship, "internal.3", module)          -- false and why when it doesn't fit
 ShipFit.unfit(ship, "internal.3")                -- the module that was in it
 ShipFit.setHealth(ship, "engine.1", 0)           -- damage or repair
+ShipFit.switch(ship, "internal.3", false)        -- off, or on again
 ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every mining slot
 ```
 
-Each of them folds the ship again, so nothing is worked out per frame. Only what changed since the last
+Each of them folds the ship again, as does a change of the power its modules get, so nothing is worked out per
+frame. Only what changed since the last
 fold is written, so a number set by hand (a test's shield) stays until its own modules change. A shield
 or a capacitor that changes keeps its charge, up to what it holds now. An autopilot already under way
 starts its order over when a flight limit moves by more than 2% ([navigation](nav/navigation.md)).
@@ -186,7 +193,7 @@ takes no modules.
 
 A save holds what is in each of a ship's slots (`SavedFit`, the `Slots` component's schema in
 `Modules/Fitting/Save.lua`): the module's design by its id, its health, and what it no longer shares with
-its design (`ShipModule.record`), or that the slot is empty. A load builds the ship with its default
+its design (`ShipModule.record`), and whether it is switched off, or that the slot is empty. A load builds the ship with its default
 loadout, puts these in its slots and folds it, before the components that hold what the modules gave (its
 shield, its hold, its mining lasers) are loaded.
 
@@ -225,7 +232,8 @@ is its own, so a load barely changes how long a trip takes.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
   damage, a module taken out and cargo do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
-  modules that can't come back fall back to, older saves, and two games one after the other.
+  modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
+- `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's

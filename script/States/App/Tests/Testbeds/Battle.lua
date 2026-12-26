@@ -6,6 +6,8 @@
 -- so the battle keeps its size for as long as it runs.
 -- The log reports, every few seconds, the ships each side has, the hits, damage and kills since the
 -- start, and the frame time; the orbit camera follows a ship, Left and Right pick another.
+-- The power panel (`PowerPanel`) shows the followed ship's load against its reactor's output, by group and by
+-- module; Up and Down pick a module, P switches it off or on. The log has every ship's.
 --
 -- Launch: ./bin/ltr.exe Testbeds/Battle
 --         (or: cargo run -- Testbeds/Battle)
@@ -74,6 +76,10 @@ local CoreComponents          = require("Modules.Core.Components")
 local PeopleManager           = require("Modules.People.Managers.PeopleManager")
 local PeopleComponents        = require("Modules.People.Components")
 local Actions                 = require("Input.ActionBindings.EconomyDemoActions")
+local ConstructComponents     = require("Modules.Constructs.Components")
+local ShipPower               = require("Modules.Fitting.ShipPower")
+local PowerPanel              = require("Shared.Tools.PowerPanel")
+local PowerPanelActions       = require("Input.ActionBindings.PowerPanelActions")
 
 ---@class BattleTestbed: Application
 local BattleTestbed = Subclass("BattleTestbed", Application)
@@ -160,6 +166,10 @@ function BattleTestbed:onInit()
         end
     end
 
+    ---@type table<string, { steps: integer, short: integer, load: number, most: number }> By ship kind
+    self.power = {}
+    -- How often an autopilot had to plan anew for a ship's changed limits, the ships' first ones not counted.
+    self.replans, self.limits = 0, {}
     self.hits, self.damage = 0, 0
     self.unsubscribeDamage = DamageEvents:subscribe(function(_, _, amount)
         self.hits = self.hits + 1
@@ -361,8 +371,42 @@ function BattleTestbed:onSim(data)
             end
             side.lastManeuver[ship.id] = maneuver
         end
+        self:countPower(side)
     end
     SubscriberProfile:mark("battle: status counts", t)
+end
+
+---Counts each ship's load this step, as a share of its output, and whether it is short, for the status.
+---@param side table
+function BattleTestbed:countPower(side)
+    for _, ship in ipairs(side.ships) do
+        local power = Registry:hasEntity(ship) and ShipPower.of(ship)
+        if power then
+            local kind = side.kinds[ship.id]
+            local count = self.power[kind] or { steps = 0, short = 0, load = 0, most = 0 }
+            local share = power:getLoad() / math.max(power:getOutput(), 1e-9)
+            count.steps, count.short = count.steps + 1, count.short + (power:isShort() and 1 or 0)
+            count.load, count.most = count.load + share, math.max(count.most, share)
+            self.power[kind] = count
+            local revision = ship:get(ConstructComponents.FlightProfile):getRevision()
+            self.replans = self.replans + revision - (self.limits[ship.id] or revision)
+            self.limits[ship.id] = revision
+        end
+    end
+end
+
+---The ships' power since the start, as a line.
+---@return string
+function BattleTestbed:powerLine()
+    local parts = {}
+    for _, kind in ipairs({ "Fighter", "Bomber", "Frigate" }) do
+        local count = self.power[kind]
+        if count then
+            parts[#parts + 1] = string.format("%s load %.0f%% of output, %.0f%% at most, short %.1f%% of the time",
+                kind, 100 * count.load / count.steps, 100 * count.most, 100 * count.short / count.steps)
+        end
+    end
+    return string.format("power: %s | limits changed %d times", table.concat(parts, "; "), self.replans)
 end
 
 ---What the battle is now, as lines of text.
@@ -441,6 +485,7 @@ function BattleTestbed:statusLines()
         if drone:getState() == "engage" then engaging = engaging + 1 end
     end
     lines[#lines + 1] = string.format("drones: %d out, %d engaging", drones, engaging)
+    lines[#lines + 1] = self:powerLine()
     return lines
 end
 
@@ -510,6 +555,10 @@ function BattleTestbed:onInput(data)
     for _, action in pairs(Actions) do action:update(dt) end
     if Actions.Next:isPressed() then self:select(self.selected + 1) end
     if Actions.Prev:isPressed() then self:select(self.selected - 1) end
+    for _, action in pairs(PowerPanelActions) do action:update(dt) end
+    if PowerPanelActions.Next:isPressed() then PowerPanel.pick(self.followed, 1) end
+    if PowerPanelActions.Prev:isPressed() then PowerPanel.pick(self.followed, -1) end
+    if PowerPanelActions.Switch:isPressed() then PowerPanel.switch(self.followed) end
     PhotoActions.Cinematic:update(dt)
     PhotoActions.NextShot:update(dt)
     if PhotoActions.Cinematic:isPressed() then
@@ -543,6 +592,7 @@ function BattleTestbed:onRender(data)
             DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y + (i - 1) * HUD_LINE, 40, 20,
                 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
         end
+        PowerPanel.draw(self.followed)
     end)
 end
 

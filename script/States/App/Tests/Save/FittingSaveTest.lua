@@ -6,6 +6,7 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
   hold, the drone bay, the mining lasers, how the ship flies), and the loaded game saves the same bytes.
 - A damaged mining laser stays damaged, one of another model stays that model, and a ship whose lasers were
   taken out has none.
+- A module that was switched off is off, and gives nothing, until it is switched on.
 - A module whose design is gone, or that its slot no longer takes, falls back to what the ship's loadout puts
   there; one whose slot is gone is left out. Each is reported, and the ship's shield, hold and lasers follow.
 - A save from before ships' modules were saved has them with their default loadouts, and the mining laser
@@ -199,6 +200,26 @@ function FittingSaveTest:keepsLasers()
     self:check(laser.stats.model == "MkII" and laser.health.current == 1, "a damaged laser is not made new")
 end
 
+function FittingSaveTest:keepsSwitches()
+    begin()
+    local frigate = make("Frigate")
+    local shield, built = slotOf(frigate, "shield"), stateOf(frigate)
+    self:check(ShipFit.switch(frigate, shield, false), "a shield generator is switched off")
+    local off = stateOf(frigate)
+    self:save("switches")
+    self:load("switches")
+    frigate = ships.Frigate
+    local power = slotsOf(frigate):getPower()
+    self:check(power:isOff(shield) and power:stateOf(slotOf(frigate, "engine")) == "idle",
+        "it is off still, and the engines on")
+    self:check(off ~= built and stateOf(frigate) == off, "so the frigate has no shield: %s, not %s", stateOf(frigate),
+        off)
+    ShipFit.switch(frigate, shield, true)
+    local defense = frigate:get(Constructs.Defense)
+    defense:setCurrentShield(defense:getMaxShield())
+    self:check(stateOf(frigate) == built, "switched on, it is as built: %s, not %s", stateOf(frigate), built)
+end
+
 ---The saved module in a slot of the first ship that has it.
 local function savedModule(sections, slotId)
     for _, modules in pairs(sections[SLOTS_SECTION].data.columns.modules) do
@@ -327,6 +348,7 @@ function FittingSaveTest:onInit()
     SaveGame.loadSchemas()
     self:keepsAChangedFit()
     self:keepsLasers()
+    self:keepsSwitches()
     self:fallsBack()
     self:loadsOlderSaves()
     self:keepsGamesApart()

@@ -12,6 +12,7 @@ local Component = require("Core.ECS.Component")
 ---@field private _modules table<string, ShipModule> Slot id -> the module in it
 ---@field private _built FittedStats|nil
 ---@field private _stats FittedStats|nil
+---@field private _power ShipPower|nil
 ---@field private _cargoMass number
 ---@overload fun(self: SlotsComponent, layout: HullSlotLayout): SlotsComponent subclass internal
 ---@overload fun(layout: HullSlotLayout): SlotsComponent subclass external
@@ -46,13 +47,22 @@ function SlotsComponent:getSlot(id) return self._byId[id] end
 ---@return ShipModule|nil
 function SlotsComponent:getModule(id) return self._modules[id] end
 
----Puts `module` in the slot `id` (nil empties it).
+---Puts `module` in the slot `id` (nil empties it). It is on, whatever the one before it was.
 ---@param id string
 ---@param module ShipModule|nil
 function SlotsComponent:setModule(id, module)
     assert(self._byId[id], "no slot " .. tostring(id))
     self._modules[id] = module
+    if self._power then self._power:forget(id) end
 end
+
+---How its modules share its reactor's output; nil for a hull built without a loadout, whose modules run on
+---all they ask for.
+---@return ShipPower|nil
+function SlotsComponent:getPower() return self._power end
+
+---@param power ShipPower
+function SlotsComponent:setPower(power) self._power = power end
 
 ---What its loadout of the starting designs comes to, which its ship class's numbers stand for
 ---(`Loadouts.classStats`); nil for a hull built without a loadout.

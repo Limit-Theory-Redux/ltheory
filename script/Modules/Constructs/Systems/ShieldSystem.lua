@@ -7,6 +7,7 @@ local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
+local ShipPower = require("Modules.Fitting.ShipPower")
 
 ---Shields: a ship's shield (`DefenseComponent`) recharges at its rate once it has gone
 ---`RECHARGE_DELAY_S` without a hit, and a hit the shield takes lights a bubble stretched round the
@@ -315,10 +316,10 @@ function ShieldSystem:onPreSim(data)
     if dt <= 0 then return end
     self.time = self.time + dt
     for entity, defense in Registry:iterEntities(Constructs.Defense) do
-        if defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
-            and self.time - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S then
-            defense:update(dt)
-        end
+        local recharges = defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
+            and self.time - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S
+        if recharges then defense:update(dt) end
+        ShipPower.report(entity, "shield-generator", recharges and 1 or 0)
     end
     -- A delay that has run out is forgotten, so ships that are gone leave nothing behind.
     for id, at in pairs(self.lastHitAt) do

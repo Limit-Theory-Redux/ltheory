@@ -1,4 +1,5 @@
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ShipPower = require("Modules.Fitting.ShipPower")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local Constructs = require("Modules.Constructs.Components")
 local FittingComponents = require("Modules.Fitting.Components")
@@ -144,17 +145,20 @@ local function capacitorOf(ship)
     return pool.maxCharge > 0 and pool or nil
 end
 
----What the fitted reactors supply and the fitted modules draw; nil without a module fitted.
+---What the fitted reactors supply, by their health, and the fitted modules draw (`ShipPower`); nil without a
+---module fitted.
 ---@param slots SlotsComponent|nil
 ---@return PlayerShipPower|nil
 local function powerOf(slots)
-    local power, fitted = { output = 0, idle = 0, full = 0, draws = {} }, false
-    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+    if not slots then return nil end
+    local share, fitted = slots:getPower() or ShipPower(slots), false
+    local power = { output = share:reactorOutput(), idle = 0, full = 0, draws = {} }
+    for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
         if module then
             fitted = true
-            if module.type == "reactor" then power.output = power.output + (module.stats.output or 0) end
-            local idle, full = module.power and module.power.idle or 0, module.power and module.power.full or 0
+            local idle, range = share:drawsOf(module)
+            local full = idle + range
             if full > 0 then
                 power.idle, power.full = power.idle + idle, power.full + full
                 power.draws[#power.draws + 1] =

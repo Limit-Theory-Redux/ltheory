@@ -15,6 +15,7 @@ local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local ShipPower = require("Modules.Fitting.ShipPower")
 
 -- Design: doc/script/drones.md
 
@@ -98,7 +99,7 @@ function DroneSystem:update(dt)
     if self.hullsOf ~= self.constructs then self.hulls, self.hullsOf = {}, self.constructs end
     self.weaponCombat = spawner.hooks and spawner.hooks.weaponCombat
     for carrier, bay in Registry:view(DroneComponents.DroneBay) do
-        self:updateBay(carrier, bay)
+        self:updateBay(carrier, bay, dt or 0)
     end
     -- (two lists: LuaJIT doesn't compile a table with negative keys beside its list)
     local drones, components = self.droneScratch or {}, self.componentScratch or {}
@@ -156,20 +157,36 @@ local function hostilesNear(carrier, from, range, team, max)
 end
 
 ---Builds the bay's lost drones again, one by one: those lost or taken aboard leave its list
----(`removeDrone`).
+---(`removeDrone`). A bay short of power builds slower, one that is off not at all.
 ---@param bay DroneBayComponent
 ---@param now number
-local function rebuildLost(bay, now)
-    if bay.aboard + #bay.out >= bay.capacity then return end
-    bay.rebuildAt = bay.rebuildAt or now + bay.rebuildS
+---@param dt number
+---@return boolean building
+local function rebuildLost(bay, now, dt)
+    if bay.aboard + #bay.out >= bay.capacity then return false end
+    bay.rebuildAt = (bay.rebuildAt or now + bay.rebuildS) + dt * (1 - (bay.on and bay.supply or 0))
     if now >= bay.rebuildAt then bay.aboard, bay.rebuildAt = bay.aboard + 1, nil end
+    return true
+end
+
+---Launches the bay's next drone, when it has one and it is time.
+---@param carrier Entity
+---@param bay DroneBayComponent
+---@param now number
+function DroneSystem:launchDue(carrier, bay, now)
+    if not bay.on or bay.aboard < 1 or now < bay.nextLaunchAt then return end
+    if self.constructs and self.weaponCombat and self:launch(carrier, bay) then
+        bay.aboard = bay.aboard - 1
+        bay.nextLaunchAt = now + bay.launchS
+    end
 end
 
 ---@param carrier Entity
 ---@param bay DroneBayComponent
-function DroneSystem:updateBay(carrier, bay)
+---@param dt number
+function DroneSystem:updateBay(carrier, bay, dt)
     local now = self.now
-    rebuildLost(bay, now)
+    ShipPower.report(carrier, "drone-bay", rebuildLost(bay, now, dt) and 1 or 0)
     if not active(carrier) then
         -- Gone virtual (or lost, or out of the scene): its drones aboard at once, or left alone.
         if #bay.out > 0 and carrier:get(PresenceComponents.Dormant) then self:recallAll(bay) end
@@ -192,12 +209,7 @@ function DroneSystem:updateBay(carrier, bay)
     bay.targets = hostilesNear(carrier, pos, bay.rangeM * M, team, 3)
     if #bay.targets > 0 then
         bay.quietSince = nil
-        if hullReady and bay.aboard > 0 and now >= bay.nextLaunchAt and self.constructs and self.weaponCombat then
-            if self:launch(carrier, bay) then
-                bay.aboard = bay.aboard - 1
-                bay.nextLaunchAt = now + bay.launchS
-            end
-        end
+        if hullReady then self:launchDue(carrier, bay, now) end
     else
         bay.quietSince = bay.quietSince or now
     end
