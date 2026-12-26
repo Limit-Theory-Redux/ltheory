@@ -19,7 +19,7 @@ local EntityName = require("Shared.Helpers.EntityName")
 ---@param id integer|nil
 ---@return string
 local function nameOf(id)
-    return EntityName.of(id, "?")
+    return EntityName.within(id, "?")
 end
 
 ---@param itemId integer|nil
@@ -401,7 +401,7 @@ function PlayerOperations:describeCondition(condition)
         if k ~= 1 and not HIDDEN_FIELDS[k] then
             local text
             if ENTITY_FIELDS[k] then
-                text = nameOf(v)
+                text = EntityName.of(v, "?")
             elseif k == "item" then
                 text = itemName(v)
             elseif type(v) == "number" then

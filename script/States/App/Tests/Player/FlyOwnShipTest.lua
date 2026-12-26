@@ -6,8 +6,10 @@
 -- on the hauler. A contract its captain worked is given up, and a departure asked for is called off. Then
 -- they fly it, save and load, dock again, switch back and save and load once more: the cargo stays in its
 -- ship and no ship is there twice or gone. Last, a faction's hauler gives up to the player, who takes it
--- over, has it dock and flies it: it keeps the look it was built with, also through a save and load. Logs
--- each failed check and ends with a failure exit code.
+-- over, has it dock and flies it: it keeps the look it was built with, also through a save and load. At
+-- each step, docked, in flight and loaded, one ship is called "You", the one flown; a ship named while
+-- flown has that name once left; no save holds "You"; a ship built in place of the flown one takes the
+-- label. Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/FlyOwnShipTest
 --
@@ -40,6 +42,9 @@ local PlayerContracts    = require('Modules.Player.Managers.PlayerContracts')
 local PlayerFleet        = require('Modules.Player.Managers.PlayerFleet')
 local PlayerShipInfo     = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerShipSwap     = require('Modules.Player.Managers.PlayerShipSwap')
+local EntityName         = require('Shared.Helpers.EntityName')
+local LossRecords        = require('Modules.Salvage.Managers.LossRecords')
+local SaveGame           = require('Core.Save.SaveGame')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local ProjectManager     = require('Modules.Projects.Managers.ProjectManager')
 local DockedScreen       = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
@@ -141,10 +146,47 @@ function FlyOwnShipTest:beside(yard)
     own:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
+-- The name the player gives the hauler while flying it.
+local NAMED = "Long Haul"
+
+---One ship is called "You": the one flown. What is kept of it is its own name or kind.
+---@param when string
+function FlyOwnShipTest:checkLabel(when)
+    local flown, labelled = PlayerManager:getShip(), 0
+    for _, name in Registry:view(NameComponent) do
+        if name:getName() == "You" then labelled = labelled + 1 end
+    end
+    local name = flown:get(NameComponent)
+    local kept = name:getTrueName()
+    self:check(labelled == 1 and name:getName() == "You" and EntityName.within(flown, "?") == "you",
+        "%s: one ship is \"You\", the one flown (%d)", when, labelled)
+    self:check(kept ~= "You" and not kept:find("Entity", 1, true), "%s: its own name is kept (%s)", when, kept)
+end
+
+---No string of the finished save is the label.
+---@param when string
+function FlyOwnShipTest:checkSaved(when)
+    local save = SaveGame.read(GameSave.path(SLOT))
+    if not self:check(save ~= nil, "%s: the save reads", when) then return end
+    local seen, found = {}, 0
+    local function walk(value)
+        if value == "You" then found = found + 1 end
+        if type(value) ~= "table" or seen[value] then return end
+        seen[value] = true
+        for key, held in pairs(value) do
+            walk(key)
+            walk(held)
+        end
+    end
+    walk(save.sections)
+    self:check(found == 0, "%s: the save holds no \"You\" (%d)", when, found)
+end
+
 ---The game, the camera, the hold and the summary are about `ship`, of `capacity` with `units` of ore;
 ---nobody is aboard it, it is in no fleet, and the three ships are each there once.
 ---@param when string
 function FlyOwnShipTest:checkFlown(when, ship, capacity, units)
+    self:checkLabel(when)
     self:check(PlayerManager:getShip() == ship and self.playerShip == ship, "%s: the player's ship is it", when)
     self:check(self.player.ship == ship, "%s: the controls and camera are on it", when)
     self:check(self.playerShipHandle ~= nil and self.playerShipHandle.root == ship, "%s: the game holds its hull",
@@ -390,12 +432,14 @@ steps[#steps + 1] = function(self)
     self.wait = self.wait - 1
     if self.wait > 0 then return end
     self.player:setMode(Enums.CameraMode.Chase)
+    self:checkLabel("in flight")
     self:check(self:saveGame(SLOT, { name = "FlyOwnShipTest" }), "the game starts saving")
     return true
 end
 
 steps[#steps + 1] = function(self)
     if self.saveJob then return end
+    self:checkSaved("in flight")
     self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
     return true
 end
@@ -431,6 +475,10 @@ steps[#steps + 1] = function(self)
     end
     if not DockingSystem:isDocked(self.own) then return end
     EventBus:setTimeScale(1)
+    self:check(PlayerFleet:rename(self.playerShip, NAMED) == NAMED
+        and PlayerManager:getShip():get(NameComponent):getName() == "You"
+        and require('Modules.Player.Managers.PlayerShipInfo'):summary().name == NAMED,
+        "the ship flown is named: still \"You\", its own screen says %s", NAMED)
     -- Taken in first person, the camera and what is drawn change with the ship.
     self.player:setMode(Enums.CameraMode.FirstPerson)
     if not self:check(PlayerShipSwap:fly(self.own), "the player takes their first ship back") then
@@ -441,6 +489,13 @@ steps[#steps + 1] = function(self)
     self:checkFlown("switched back", self.own, 120, OWN_ORE)
     self:checkLeft("switched back", self.hauler, yard, 600, HAULER_ORE)
     self:checkFollows("switched back", self.own, self.hauler)
+    local left = self.hauler:get(NameComponent):getName()
+    self:check(left == NAMED, "switched back: the ship left has its name (%s)", left)
+    local line = PlayerFleet:acknowledge("guard", self.own, { ordered = { self.hauler }, gaveUp = {}, cant = {} })
+    self:check(line ~= nil and line:find("guarding you", 1, true) ~= nil, "an order's line says \"you\" (%s)", line)
+    local lost = LossRecords.of(self.hauler, NAMED, "Hauler", self.own.id)
+    self:check(lost.killerName == self.own:get(NameComponent):getTrueName() and lost.killerName ~= "You",
+        "a loss records who it was, not \"You\" (%s)", tostring(lost.killerName))
     self:check(self:batteries() == self.armed, "switched back: each armed ship has one battery (%d, %d)",
         self:batteries(), self.armed)
     self:check(self:saveGame(SLOT, { name = "FlyOwnShipTest" }), "the game starts saving again")
@@ -450,6 +505,7 @@ end
 steps[#steps + 1] = function(self)
     if self.saveJob then return end
     self.lastLoad = nil
+    self:checkSaved("a later save")
     self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
     return true
 end
@@ -461,6 +517,8 @@ steps[#steps + 1] = function(self)
     if not self:check(flown ~= nil and hauler ~= nil, "loaded again: both ships are back") then return self:finish() end
     self:checkFlown("loaded again", flown, 120, OWN_ORE)
     self:checkLeft("loaded again", hauler, yardStation(), 600, HAULER_ORE)
+    self:check(hauler:get(NameComponent):getName() == NAMED, "loaded again: the ship left has its name (%s)",
+        hauler:get(NameComponent):getName())
     self:checkFollows("loaded again", flown, hauler)
     self.own, self.hauler = flown, hauler
     return true
@@ -530,8 +588,9 @@ end
 ---@param when string
 function FlyOwnShipTest:checkPrize(when)
     local flown = PlayerManager:getShip()
-    self:check(flown ~= nil and flown:get(NameComponent):getName() == self.prizeName, "%s: the captured one is flown",
-        when)
+    self:checkLabel(when)
+    self:check(flown ~= nil and flown:get(NameComponent):getOwnName() == self.prizeName,
+        "%s: the captured one is flown", when)
     self:check(#PeopleManager:membersOf(flown) == 0 and not agentOf(flown) and not PlayerFleet:owns(flown),
         "%s: with no crew, order or place in the fleet", when)
     self:check(flown:get(Constructs.Targetable):getTeam() == FactionManager.PLAYER_TEAM,
@@ -557,6 +616,7 @@ end
 steps[#steps + 1] = function(self)
     if self.saveJob then return end
     self.lastLoad = nil
+    self:checkSaved("a later save")
     self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
     return true
 end
@@ -570,6 +630,9 @@ steps[#steps + 1] = function(self)
     end
     if not self:check(self.own ~= nil, "loaded: the ship left is back") then return self:finish() end
     self:checkPrize("captured, loaded")
+    -- The ship flown is gone and another stands in its place.
+    self:replacePlayerShip(Enums.ShipType.Fighter, 1, 7)
+    self:checkLabel("a new hull")
     self:finish()
     return true
 end

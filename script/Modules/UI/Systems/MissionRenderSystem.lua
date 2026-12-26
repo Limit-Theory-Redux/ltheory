@@ -12,6 +12,7 @@ local MissionHud = require("Modules.Missions.Managers.MissionHud")
 local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
 local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
 local PanelNews = require("Modules.UI.PanelNews")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/missions.md
 
@@ -178,8 +179,8 @@ function MissionRenderSystem:drawCalls(projector)
     end)
     MapStyle.setWindow(projector.w, projector.h)
     for i = 1, math.min(#calls, MAX_CALLS) do
-        local name = calls[i].ship:get(NameComponent)
-        self:drawMark({ position = calls[i].at, color = C.Warn }, "Raid on " .. (name and name:getName() or "a ship"),
+        local name = EntityName.within(calls[i].ship, "a ship")
+        self:drawMark({ position = calls[i].at, color = C.Warn }, "Raid on " .. name,
             ScreenProjection.toScreen, projector, 1, projector)
     end
 end

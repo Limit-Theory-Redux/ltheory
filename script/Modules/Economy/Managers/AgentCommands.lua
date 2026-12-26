@@ -5,10 +5,10 @@ local Nav = require("Modules.Navigation")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Presence = require("Modules.Presence")
 local ConstructComponents = require("Modules.Constructs.Components")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local CoreComponents = require("Modules.Core.Components")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md ("The fleet": direct orders)
 
@@ -74,8 +74,7 @@ end
 ---@param entity Entity|nil
 ---@return string
 local function nameOf(entity)
-    local name = entity and entity:get(NameComponent)
-    return name and name:getName() or tostring(entity)
+    return EntityName.within(entity, tostring(entity))
 end
 
 ---The contract the job works, if it is one: a security contract (patrol, sweep, escort, rescue) of a project,

@@ -524,7 +524,9 @@ QueryKinds.register("contract", {
             local target = contractTarget(p)
             local words = { haul = "Delivery to", bounty = "Bounty on", patrol = "Patrol at", escort = "Escort of",
                 recover = "Recovery for", rescue = "Rescue of" }
-            if words[c.kind] and target then return words[c.kind] .. " " .. (nameOf(target) or "?") end
+            if words[c.kind] and target then
+                return words[c.kind] .. " " .. M("Shared.Helpers.EntityName").within(target, "?")
+            end
             return c.kind == "sweep" and "Sweep of a danger spot" or c.kind == "scout" and "Scouting a region" or c.kind
         end },
         open = { type = "boolean", get = function(p) local c, data = contractOf(p) return c ~= nil and data:isOpen() end },

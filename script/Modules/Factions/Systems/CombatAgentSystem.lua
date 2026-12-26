@@ -18,6 +18,7 @@ local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSystem")
 local People = require("Modules.People.Components")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local EntityName = require("Shared.Helpers.EntityName")
 
 local function RaidSystem() return require("Modules.Factions.Systems.RaidSystem") end
 
@@ -536,9 +537,8 @@ function CombatAgentSystem:decide(ship, agent, now)
                 priority = Nav.Priority.Combat })
             agent.orderKind = "follow"
         end
-        local name = target:get(require("Modules.Core.Components.NameComponent"))
         agent.activity = (agent.task == Task.Raid and not agent.fights and "hunting " or "engaging ")
-            .. (name and name:getName() or tostring(target))
+            .. EntityName.within(target, tostring(target))
     else
         agent.target = nil
         if agent.task == Enums.CombatTask.Patrol and agent.postId then self:joinWing(ship, agent) end
@@ -550,8 +550,7 @@ function CombatAgentSystem:decide(ship, agent, now)
                     offset = Vec3d(self.followGapM, 0, -self.followGapM) })
                 agent.orderKind = "escort"
             end
-            local name = ward:get(require("Modules.Core.Components.NameComponent"))
-            agent.activity = "escorting " .. (name and name:getName() or tostring(ward))
+            agent.activity = "escorting " .. EntityName.within(ward, tostring(ward))
             return
         end
         if FormationSystem:isWingman(ship) then

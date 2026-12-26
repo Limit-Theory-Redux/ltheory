@@ -369,7 +369,7 @@ function FarAssets:write(systemId, root, only, now)
     for _, s in ipairs(list) do sections[s.id] = { version = s.version, data = s.data } end
     local NameComponent = require("Modules.Core.Components.NameComponent")
     local name = root:get(NameComponent)
-    name = name and name:getName() or tostring(root)
+    name = name and name:getTrueName() or tostring(root)
     local record = { sections = sections, ships = 0, stations = 0, names = { name }, work = {}, rate = 0, earned = 0,
         paidTo = now, lost = 0, root = ctx.indexOf[root.id] }
     if root:get(ConstructComponents.SpaceStation) then

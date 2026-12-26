@@ -339,6 +339,11 @@ refineries, ore works and power plants.
   whatever names the ship (reports, the ledger, the map, its label) has the new name from then on;
   a line a report's log already holds keeps the old one. Its hull looks as worn as before: that comes
   from the ship's first name (`NameComponent:getFirstName`).
+- **"You"**: `PlayerManager` labels the ship flown (`NameComponent:setLabel`), so `getName` gives "You" for it
+  in lists, markers, reports and orders ("you" inside a sentence, `EntityName.within`), and its own name again
+  once the player flies another. Its own screens show its given name, else "Your ship". The label is never
+  saved. What is kept or passed on (a save, a loss or law record, a report's log) takes the name or the kind in
+  plain words (`getTrueName`).
 - **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
   0 to 9, the classic way (`FleetGroupKeys`, the `ShipActions.FleetGroup0`-`9` bindings). Ctrl+digit
   makes group n the ships picked now (none picked: it empties the group), a digit picks group n, and

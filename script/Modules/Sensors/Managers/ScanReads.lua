@@ -190,7 +190,7 @@ end
 local function addLog(lines, log, now)
     -- One of the history's was lost at no time of the economy's: its last entry tells when (on a card).
     lines[#lines + 1] = log.history and "LOG: Its captain's last entry" or "LOG: Lost " .. agoOf(now - log.lostAt)
-    local faction, killer = nameOf(log.faction), log.killerName or nameOf(log.killer)
+    local faction, killer = nameOf(log.faction), NameComponent.plain(log.killerName) or nameOf(log.killer)
     if faction then lines[#lines + 1] = "Flew for " .. faction end
     lines[#lines + 1] = jobWords(log)
     if killer then

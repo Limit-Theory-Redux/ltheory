@@ -380,8 +380,7 @@ PlayerFleet.ACK_S = 6
 ---@param entity Entity|nil
 ---@return string
 local function nameOf(entity)
-    local name = entity and entity:get(NameComponent)
-    return name and name:getName() or tostring(entity)
+    return EntityName.within(entity, tostring(entity))
 end
 
 ---The target an order goes to when the caller names none: the player's ship for "follow"; the

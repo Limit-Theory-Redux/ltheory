@@ -90,7 +90,8 @@ function IntelSources.fromWreck(wreck, how)
     local worth, decrypt = IntelDefs.Worth, IntelDefs.Decrypt
     return IntelStore:add({
         key = WreckLogs.keyOf(log), what = "loss", how = how, name = log.name, kind = log.kind,
-        faction = factionName(log.faction), other = factionName(log.killerFaction), otherName = log.killerName,
+        faction = factionName(log.faction), other = factionName(log.killerFaction),
+        otherName = require("Modules.Core.Components.NameComponent").plain(log.killerName),
         job = jobOf(log), system = Atlas.here, place = placeOf(QueryKinds.positionOf(wreck)), at = log.lostAt,
         worth = math.max(worth.least, hull * worth.hulls + cargo * worth.cargo),
         fee = math.floor(math.max(decrypt.least, hull * decrypt.hull)),
