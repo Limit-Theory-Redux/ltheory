@@ -1,11 +1,11 @@
--- Set-speed testbed: starts the game into the default scenario and flies the player's ship through
+-- Set-speed testbed: starts the game into the Galaxy scenario and flies the player's ship through
 -- its controller, with the flight keys stood in for (`ShipActions`): W and S move the set speed, the
 -- ship keeps it with no key held and in another camera, the stop key stops it, the autopilot's handover and a
 -- ship change leave it at zero, and the Throttle setting on Hold to thrust flies from the held key
--- alone; the throttle key flips that setting in flight. Out of a gate the ship holds the speed it
--- comes out with, and destroyed it gets no thrust. Saves a screenshot of the HUD holding a speed
--- forwards and backwards to LTHEORY_SET_SPEED_SHOTS (default: the working folder), logs each failed
--- check and ends with a failure exit code.
+-- alone; the throttle key flips that setting in flight. Set flying at a working jump gate, the ship flies
+-- through it with no key held and holds the speed it comes out with; destroyed, it gets no thrust. Saves
+-- a screenshot of the HUD holding a speed forwards and backwards to LTHEORY_SET_SPEED_SHOTS (default: the
+-- working folder), logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/SetSpeed
 --
@@ -18,6 +18,7 @@ local AutoPilotSystem     = require('Modules.Constructs.Systems.AutoPilotSystem'
 local ShipFlightSystem    = require('Modules.Constructs.Systems.ShipFlightSystem')
 local SetSpeed            = require('Modules.Constructs.Managers.SetSpeed')
 local PhysicsComponents   = require('Modules.Physics.Components')
+local Travel              = require('Modules.Travel')
 local ShipActions         = require('Input.ActionBindings.ShipActions')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -31,11 +32,16 @@ local SETTLE_S = 5
 local HELD = 0.03
 -- How far ahead the autopilot is sent, in game units.
 local AHEAD = 5000
+-- Where the ship starts its run at the gate, in mouth radii in front of it, and the seconds it has to
+-- fly through and arrive.
+local GATE_START, GATE_S = 3, 90
 
+-- A galaxy has jump gates; with this seed the start system has a working one.
 local scenario = {}
-for key, value in pairs(Scenarios.default) do scenario[key] = value end
+for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+scenario.historyYears = 100
 SetSpeedTest.autostartScenario = scenario
-SetSpeedTest.autostartSeed = 3
+SetSpeedTest.autostartSeed = 7
 
 -- The stand-ins for the keys: an instance's field hides its class's reading until it is cleared.
 local function holdThrust(value)
@@ -80,6 +86,16 @@ end
 function SetSpeedTest:checkHolding(what)
     local set, share, text = self:speeds()
     self:check(set ~= nil and math.abs(share - set) <= HELD, what, text)
+end
+
+---The working gate of the live system with the lowest system id it leads to (nil when none works).
+---@return integer|nil toward
+function SetSpeedTest:workingGate()
+    local best
+    for toward in pairs(self.gates or {}) do
+        if not Travel.EntrySystem:closedWhy(toward) and (not best or toward < best) then best = toward end
+    end
+    return best
 end
 
 -- The steps, each when the last has had its time (wall-clock seconds).
@@ -192,15 +208,33 @@ local STEPS = {
         self:check(not GameState.input.holdSpeed and self.player:getSetSpeed() == nil,
             "the throttle key switches back to Hold to thrust")
         GameState.input.holdSpeed = true
-        self.toward = next(self.gates or {})
-        local ok, why = false, "no gate in this system"
-        if self.toward then ok, why = self:switchSystem(self.toward, true) end
-        self:check(ok, "a jump starts", tostring(why))
-        if not ok then self:finishTest() end
+        self.toward = self:workingGate()
+        if not self.toward then
+            self:check(false, "the start system has a working gate")
+            return self:finishTest()
+        end
+        -- At rest before the gate, its nose at the mouth.
+        local gate = self.gates[self.toward]
+        local _, _, forward = Travel.GateManager:frameOf(gate)
+        self:placeShip(self.playerShip, Travel.GateManager:pointOnAxis(gate, GATE_START),
+            Vec3f(-forward.x, -forward.y, -forward.z))
+        self.player.setSpeed:set(0)
+        Log.Info("SetSpeed: flying at the gate to system %d from %d mouth radii away", self.toward, GATE_START)
+        holdThrust(1)
     end },
-    { wait = 1, ready = function(self) return self.loadJob == nil or self.loadJob.done end, run = function(self)
+    { wait = 1.5, run = function(self)
+        holdThrust(nil)
+        local set, _, text = self:speeds()
+        self:check(set ~= nil and set > 0.5, "the ship is set flying at the gate", text)
+    end },
+    { wait = 1, ready = function(self, waited)
+        return (self.jumpJob ~= nil and self.jumpJob.done == true) or waited > GATE_S
+    end, run = function(self)
+        local job = self.jumpJob
+        self:check(job ~= nil and job.to == self.toward, "with no key held it flies through the gate and jumps")
+        self:check(job ~= nil and job.ok == true and self.galaxySystem == self.toward, "the jump arrives",
+            job and tostring(job.error) or "no jump")
         local set, share, text = self:speeds()
-        self:check(self.galaxySystem == self.toward, "the jump arrives")
         self:check(set ~= nil and set > 0 and math.abs(set - math.min(1, share)) <= 5 * HELD,
             "out of a gate the ship holds the speed it came out with", text)
         self.wanted = set
@@ -223,7 +257,11 @@ local STEPS = {
 ---@param data EventData
 function SetSpeedTest:onPostRender(data)
     Game.onPostRender(self, data)
-    if self.testDone or not self.playerShip or not self.player then return end
+    if self.testDone or not self.playerShip or not self.player or self.historyTimelapse then return end
+    local job = self.loadJob
+    if job and job.kind == "jump" then self.jumpJob = job end
+    -- The steps start once the new game has loaded.
+    if not self.stepIndex and job and not job.done then return end
     if self.pendingShot then
         self:captureSave(self.pendingShot)
         Log.Info("SetSpeed: saved %s", self.pendingShot)
@@ -233,7 +271,7 @@ function SetSpeedTest:onPostRender(data)
     self.stepAt = self.stepAt or t
     self.stepIndex = self.stepIndex or 1
     local step = STEPS[self.stepIndex]
-    if step and t - self.stepAt >= step.wait and (not step.ready or step.ready(self)) then
+    if step and t - self.stepAt >= step.wait and (not step.ready or step.ready(self, t - self.stepAt)) then
         self.stepIndex, self.stepAt = self.stepIndex + 1, t
         step.run(self)
         if self.shot then
