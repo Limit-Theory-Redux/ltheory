@@ -58,6 +58,7 @@ local items = {
     { title = "LOAD GAME", about = savesText, run = goTo("Loadgame") },
     { title = "SETTINGS", about = "Interface, HUD, graphics, audio and controls", run = goTo("Settings") },
     { title = "CREDITS", about = "The people behind Limit Theory Redux", run = goTo("Credits") },
+    { title = "BACKGROUND", about = "The scene without the menu", run = goTo("Background") },
     { title = "QUIT", about = "Back to the desktop", run = function() LimitTheoryRedux:exit() end },
 }
 
