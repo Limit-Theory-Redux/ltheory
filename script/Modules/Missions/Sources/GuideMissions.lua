@@ -102,6 +102,15 @@ function GuideMissions.isLeading()
     return GuideMissions.isRunning() and enabled() and not has("handedOn")
 end
 
+---Whether the guide leads the player and one of its missions is still to come: neither given nor done.
+---@param kind string
+---@return boolean
+function GuideMissions.isAhead(kind)
+    if not GuideMissions.isLeading() or GuideMissions.isDone(kind) then return false end
+    local mission = GuideMissions.current()
+    return not (mission and MissionManager:dataOf(mission).kind == kind)
+end
+
 ---Gives the first mission not done that this system has the things for, when the player has none of
 ---the guide's. With none to give, it hands the player on, and ends unless one can wait. In a place
 ---without stations (between systems) it does nothing.

@@ -196,6 +196,8 @@ stateDiagram-v2
     DockingToSell --> Selling: docked
     Selling --> Idle
     Fighting --> Idle: job ends
+    Idle --> FlyingHome: a raider without a port at home
+    FlyingHome --> Waiting: beside its home
 ```
 
 - **The job board.** `JobBoardSystem` gathers the system's work every `refreshS` seconds: trade

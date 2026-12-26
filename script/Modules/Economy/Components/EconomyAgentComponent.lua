@@ -2,12 +2,14 @@ local Component = require("Core.ECS.Component")
 
 ---@class EconomyJob
 ---@field kind string "sale", "trade", "mining", "search", "patrol", "raid" or "park"
+---@field home boolean|nil Whether it parks at home, a raider: in a port, or beside it
+---@field defends boolean|nil Whether a patrol is a raider's defence of its home (`RaiderSystem:callOut`)
 ---@field stage string What the job is at: "buy", "mine", "sell", "search", "fight" or "park"
 ---@field itemId integer|nil
 ---@field quantity integer|nil What the job plans to carry
 ---@field source integer|nil Entity id of the station it buys at, or the asteroid it mines
 ---@field destination integer|nil Entity id of the station it sells at, guards or parks at
----@field placeId integer|nil The place it looks for ore from (`SearchPlace.id`)
+---@field placeId integer|nil The place it looks for ore from (`SearchPlace.id`), or lies in wait at (`RaidPlace.id`)
 ---@field rockId integer|nil The rock it mines, by its number to the captains (`RockSite.id`)
 ---@field site RockSite|nil The belt's or ring's rock it goes to, while it holds it (`EconomyAgentSystem:holdRock`)
 ---@field buyPrice integer|nil The price it plans to pay per unit
@@ -81,6 +83,10 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     ---@type boolean|nil The player left this ship docked to fly another (`PlayerShipSwap`): on its dock
     ---order it keeps its port and stays through a jump, earning nothing, until ordered again
     self.moored = nil
+    ---@type boolean|nil A raider back from a raid: it goes home and rests before the next
+    self.homeward = nil
+    ---@type number|nil Until when a raider rests at home, in economy seconds
+    self.restUntil = nil
     ---@type integer|nil Its turn among the agents `EconomyAgentSystem` steps in turn
     self.stepSlot = nil
     ---@type number|nil When it was last stepped, in simulated seconds
