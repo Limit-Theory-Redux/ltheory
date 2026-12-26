@@ -141,6 +141,82 @@ function BOWS.jaws(body, m, from)
     CapitalParts.lance(body, mid, from + (m.z0 - from) * 0.45, m.z0 + 0.03, m.w * d.bore * 0.7, 6)
 end
 
+---@class BastionHangar
+---@field z0 number Its mouth
+---@field z1 number Where its floor has run up into the hull
+---@field w number Its half width where it grows out of the hull
+---@field top number The height of its root, inside the hull
+---@field floor fun(z: number): number
+---@field gunAt number
+
+---The hangar under the middle of the ship: as long as reaches past the mass it is on, flat against the hull's depth.
+---@param masses BastionMass[]
+---@return BastionHangar
+local function hangarOf(body, masses, tail)
+    local d, m = body.d, masses[math.ceil(#masses / 2)]
+    local long = max((m.z1 - m.z0) * 1.2, 0.34 + 0.4 * d.keel)
+    local z0 = max(masses[1].z0 + 0.06, (m.z0 + m.z1 - long) / 2)
+    local z1 = min(z0 + long, tail - 0.04)
+    local least, most, w = m.under, m.under, m.w
+    for _, other in ipairs(masses) do
+        if other.z1 > z0 and other.z0 < z1 then
+            least, most, w = min(least, other.under), max(most, other.under), min(w, other.w)
+        end
+    end
+    local top, deep = -least * 0.78, most + d.height * d.keel
+    return { z0 = z0, z1 = z1, w = w * 0.8, top = top, gunAt = z0 + (z1 - z0) * 0.42, floor = function(z)
+        local t = (z - z0) / (z1 - z0)
+        return top + (-deep - top) * (0.84 + 0.16 * smooth(t / 0.16)) * (1 - 0.94 * smooth((t - 0.52) / 0.48))
+    end }
+end
+
+-- Its section: sloped in from the hull to its flanks, on down to its floor.
+local HANGAR = { { 0.72, 0.16 }, { 1, 1 }, { -1, 1 }, { -0.72, 0.16 }, { -0.66, -0.62 }, { -0.5, -1 }, { 0.5, -1 },
+    { 0.66, -0.62 } }
+
+---The hangar: sloped out of the hull, its floor running up into it aft, open ahead into a lit deck.
+---@param g BastionHangar
+local function hangar(body, g)
+    local skin, main = body.skin, body.main
+    local deep = (g.z1 - g.z0) * 0.16
+    local function middle(z) return (g.top + g.floor(z)) / 2 end
+    local function half(z) return (g.top - g.floor(z)) / 2 end
+    local slope = { row(1, "step", { tone = main, length = 100, height = 5, run = 280 }) }
+    local faces = { slope, plates(body, 90), slope, CapitalParts.flank(body), plates(body, 90),
+        { row(1, "step", { tone = main, length = 110, height = 6, run = 320 }) }, plates(body, 90),
+        CapitalParts.flank(body) }
+    skin:beam(function(t)
+        local z = g.z0 + deep + (g.z1 - g.z0 - deep) * t
+        return { o = { 0, middle(z), z }, x = X, y = Y, w = g.w * (1 - 0.3 * smooth((t - 0.5) / 0.5)), h = half(z) }
+    end, 0, 1, HANGAR, faces, { k = 14, cap = true, straight = true, capTone = Fitted.Dark })
+    -- Its mouth: walls round an open deck, its lip raked back from the hull down to the floor.
+    local y, h, wall = middle(g.z0 + deep), half(g.z0 + deep), g.w * 0.07
+    for i = 1, #HANGAR do
+        local a, b = HANGAR[i], HANGAR[i % #HANGAR + 1]
+        skin:sweep(function(t)
+            local z = g.z0 + deep * 1.02 * t
+            local mid, high = middle(z), half(z)
+            local ax, ay, bx, by = a[1], a[2], b[1], b[2]
+            local za, zb = z - deep * (0.62 * ay + 0.1) * (1 - t), z - deep * (0.62 * by + 0.1) * (1 - t)
+            return { { ax * g.w, mid + ay * high, za }, { bx * g.w, mid + by * high, zb },
+                { bx * (g.w - wall), mid + by * (high - wall), zb }, { ax * (g.w - wall), mid + ay * (high - wall), za } }
+        end, 0, 1, { faces[i], { row(1, "plain", { tone = main }) }, { row(1, "plain", { tone = Fitted.Dark }) },
+            { row(1, "plain", { tone = main }) } }, { k = 2, cap = true, straight = true, capTone = main })
+    end
+    if skin.plainOnly then return end
+    -- Light in it: decks across its back wall, lamps along its walls, a lane down its floor.
+    local back, thin = g.z0 + deep * 0.985, h * 0.06
+    for _, q in ipairs({ { 0.02, 0.62 }, { -0.3, 0.6 } }) do
+        skin:bar({ -g.w * q[2], y + h * q[1], back }, { g.w * q[2], y + h * q[1], back }, thin, thin, Fitted.Window)
+    end
+    for _, s in ipairs({ -1, 1 }) do
+        local x, foot = s * (g.w * 0.68 - wall * 1.3), y - h * 0.08
+        skin:bar({ x, foot, g.z0 + deep * 0.2 }, { x, foot, back }, thin, thin, Fitted.Window)
+        x, foot = s * g.w * 0.3, y - h + wall * 1.05
+        skin:bar({ x, foot, g.z0 + deep * 0.6 }, { x, foot, back }, thin * 0.7, thin * 0.7, Fitted.Accent)
+    end
+end
+
 ---@param body ShipBody
 ---@return ShipShape
 return function(body)
@@ -149,6 +225,7 @@ return function(body)
     local masses = massesOf(body, -1 + d.bowLong, tail)
     local first, last = masses[1], masses[#masses]
     local guns = { heavy = {}, line = {}, ["point-defense"] = {} }
+    local keel = d.keel > 0 and hangarOf(body, masses, tail) or nil
     -- The core, bare between the masses.
     ShipParts.fuselage(body, first.z0 + 0.05, tail - 0.04, function() return d.width * d.core end,
         function() return d.height * d.core end, nil, { k = 10, faces = CapitalParts.structure() })
@@ -182,12 +259,14 @@ return function(body)
             end
         end
         for _, site in ipairs(steps) do guns.heavy[#guns.heavy + 1] = site end
-        if d.below > 0 then
+        -- (Under the masses the hangar grows out of there is no room for either.)
+        local bare = not (keel and m.z1 > keel.z0 and m.z0 < keel.z1)
+        if bare and d.below > 0 then
             local _, hung = CapitalParts.tiers(body, -m.under * 0.98, m.z0 + long * 0.24, m.z1 - long * 0.1,
                 m.w * d.roof * 0.7, m.under * d.deckHigh, max(1, n - 1), { step = d.step, down = true,
                     roof = function(z) return -m.under * high(z) end })
             for _, site in ipairs(hung) do guns.line[#guns.line + 1] = site end
-        else
+        elseif bare then
             local z = m.z0 + long * 0.45
             guns.line[#guns.line + 1] = { m.w * d.roof * 0.5, -m.under * high(z), z, n = { 0, -1, 0 } }
         end
@@ -227,19 +306,9 @@ return function(body)
         guns.line[#guns.line + 1] = { x, y + h, (z0 + z1) / 2, n = { 0, 1, 0 } }
         table.insert(guns["point-defense"], 1, { x + r, y, z0 + (z1 - z0) * 0.4, n = { 1, 0, 0 } })
     end
-    -- A block hung under it, a hangar's mouth at its fore end.
-    if d.keel > 0 then
-        local m = masses[math.ceil(#masses / 2)]
-        local high, long = d.height * d.keel, (m.z1 - m.z0) * 0.72
-        local z0 = (m.z0 + m.z1) / 2 - long / 2
-        local y = -m.under - high * 0.7
-        ShipParts.fuselage(body, z0, z0 + long, function(z) return m.w * 0.5 * (0.8 + 0.2 * smooth((z - z0) / 0.1)) end,
-            function(z) return high * (0.8 + 0.2 * smooth((z0 + long - z) / 0.14)) end, function() return y end,
-            { k = 10, faces = { plates(body, 90), plates(body, 90), plates(body, 90), CapitalParts.flank(body),
-                plates(body, 90), { row(1, "step", { tone = main, length = 110, height = 6, run = 320 }) },
-                plates(body, 90), CapitalParts.flank(body) } })
-        ShipParts.brow(body, 0, y, z0, m.w * 0.4, high * 0.8)
-        guns.line[1] = { m.w * 0.22, y - high, z0 + long * 0.55, n = { 0, -1, 0 } }
+    if keel then
+        hangar(body, keel)
+        table.insert(guns.line, 1, { keel.w * 0.24, keel.floor(keel.gunAt), keel.gunAt, n = { 0, -1, 0 } })
     end
     -- Drive pods out on its flanks.
     if d.pod > 0 then

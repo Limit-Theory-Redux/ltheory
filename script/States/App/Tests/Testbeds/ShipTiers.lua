@@ -35,7 +35,7 @@ local SETTLE = 90
 -- The line-up, in the picture's own axes: metres right of the shipyard's hull and up from its middle.
 local LINE = {
     { kind = "Dreadnought", right = 2500, up = 900 },
-    { kind = "Battleship", right = 1300, up = -500 },
+    { kind = "Battleship", right = 1100, up = -500 },
     { kind = "Frigate", right = 2300, up = -500 },
     { kind = "Fighter", right = 2480, up = -500 },
 }

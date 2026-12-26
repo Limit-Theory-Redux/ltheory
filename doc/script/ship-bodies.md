@@ -26,6 +26,8 @@ calm masses with the machinery in the gaps between them, and small windows and h
 A dreadnought also shows its reactors (`reactors` of its kind, `CapitalParts.reactor`): armoured vessels with coils
 and a lit slit, in the room its family has for them: between a Bastion's masses, in a Rampart's nave, round a Talon's
 core, in a Carapace's belly.
+Some Bastions have a hangar under them: it slopes out of the hull past the mass it is on, runs up into it aft, and its
+raked mouth opens ahead into a lit deck. It is a look: nothing flies in or out of it.
 Their turrets follow the hull (`ArmamentRecipes.Capital`): a place whose view the hull takes stays empty.
 
 ## The rules

@@ -381,7 +381,7 @@ A ship's length puts it in one of seven **size tiers** (`ShipTierDefs`), each kn
 | T3 | 150 to 250 m | Frigate | |
 | T4 | 250 to 500 m | Destroyer (none yet) | freighter, tanker, mining barge |
 | T5 | 500 m to 1 km | Cruiser (none yet) | bulk freighter, container ship, industry ship, constructor |
-| T6 | 1 to 3 km | Battleship, about 1.5 km | |
+| T6 | 1 to 3 km | Battleship, about 2 km | |
 | T7 | over 3 km | Dreadnought, about 4 km | |
 
 A length on a border counts to the tier above it, except 1 km, which is still T5. A tier is a size and nothing else: a

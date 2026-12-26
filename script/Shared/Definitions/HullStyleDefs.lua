@@ -78,10 +78,10 @@ local function capitalGuns(heavy, line, pointDefense)
     return guns
 end
 
--- The capital ships' sizes (as the big working ships'): a battleship is about 1.5 km long, a dreadnought about 4.
+-- The capital ships' sizes (as the big working ships'): a battleship is about 2 km long, a dreadnought about 4.
 -- Their plumes are shorter for their wide nozzles (`plumeLength`, a share of the style's): not longer than the ship.
 local CAPITAL_KINDS = {
-    Battleship = { radiusM = { 720, 790 }, plumeLength = 0.4 },
+    Battleship = { radiusM = { 920, 990 }, plumeLength = 0.4 },
     Dreadnought = { radiusM = { 1950, 2100 }, plumeLength = 0.25 },
 }
 
