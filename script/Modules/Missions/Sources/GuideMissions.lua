@@ -30,7 +30,6 @@ local SOURCE = "Guide"
 ---@field kind string A `MissionDefs` id
 ---@field did table<WorldEventKind, fun(e: table, ship: Entity): boolean> The events that show it was done already
 ---@field when (fun(): boolean)|nil Whether it can be given in this game
----@field given fun(view: MissionView)|nil Called as it is given
 ---@field waits boolean|nil Whether it is still given after the guide handed the player on
 
 ---What follows the guide once its missions are through (not when the player ends it): offers the player
@@ -48,8 +47,7 @@ local offering = false
 ---@param entry table A `GuideEntry` without its kind
 function GuideMissions.add(def, entry)
     MissionDefs.register(def)
-    entries[#entries + 1] = { kind = def.id, did = entry.did, when = entry.when, given = entry.given,
-        waits = entry.waits }
+    entries[#entries + 1] = { kind = def.id, did = entry.did, when = entry.when, waits = entry.waits }
 end
 
 ---The guide's mission kinds, in order.
@@ -132,7 +130,6 @@ function GuideMissions.advance(follow)
             offering = false
             local view = mission and MissionManager:viewOf(mission)
             if view and view.data:isActive() then
-                if entry.given then entry.given(view) end
                 -- It is what the player follows, whatever else was offered meanwhile; one given later leaves
                 -- them at what they do, unless it takes the place of one they followed. An offer whose steps
                 -- were all done already has completed by now, and its end gave the next.

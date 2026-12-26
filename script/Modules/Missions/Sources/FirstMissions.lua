@@ -2,6 +2,7 @@ local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local GuideMissions = require("Modules.Missions.Sources.GuideMissions")
+local MissionSteps = require("Modules.Missions.Managers.MissionSteps")
 
 -- Design: doc/script/missions.md
 
@@ -67,6 +68,20 @@ local function stationRole(where, tells)
         known = not tells and "surveyed" or nil, near = "player", order = "nearest", where = clauses } }
 end
 
+---Has the station's owner put a bounty on the pirate, if none is open: the first as the mission is given, and
+---another whenever one ran out. It is a contract like any other: whoever helps shoot the pirate down is paid
+---their share.
+---@param view MissionView
+local function keepBounty(view)
+    local station, pirate = view.ctx.roles.station, view.ctx.roles.pirate
+    if not (station and view.ctx.kinds.station.exists(station)) then return end
+    if not (pirate and view.ctx.kinds.pirate.exists(pirate)) then return end
+    local Security = require("Modules.Projects.Systems.SecurityProjectSystem")
+    if Security:hasBounty(pirate.id) then return end
+    local payer = require("Modules.Economy.Managers.AccountManager"):payerOf(station)
+    if payer then Security:postBounty(payer, pirate.id) end
+end
+
 ---Whether the player used one of `actions` (a `PlayerUsed` event).
 local function used(...)
     local actions = {}
@@ -113,6 +128,8 @@ GuideMissions.add({
     id = "GuideMine", source = "tutorial", title = "Ore for {station}",
     text = "{station} buys what the field holds.",
     roles = { WANTED_FIELD, stationRole({ { "buys", item = { role = "field", prop = "item" }, atLeast = 1 } }, true) },
+    -- Its system left, the field is gone.
+    needs = { "field" },
     steps = {
         { kind = "Reach", role = "field", within = AT_FIELD, unless = isAt("field", AT_FIELD),
             text = "Go to the ore field" },
@@ -137,6 +154,8 @@ GuideMissions.add({
             unless = function(ctx) return not ctx.kinds.player.props.laden.get(ctx.player, ctx) end,
             text = "Sell the {item} in Commodities" },
     },
+    -- A sale at any other station teaches it as well.
+    ends = { Traded = function(view, e) return MissionSteps.soldByPlayer(view, e) and "complete" or nil end },
 }, {
     did = { PlayerUsed = used("screen:Commodities") },
 })
@@ -156,21 +175,19 @@ GuideMissions.add({
     steps = {
         { kind = "Use", action = "undock", unless = function() return not isDocked() end,
             text = "Undock ({key.Undock})" },
-        { kind = "Reach", role = "pirate", within = AT_PIRATE, endsOnCapture = true, text = "Find {pirate}" },
+        { kind = "Reach", role = "pirate", within = AT_PIRATE, text = "Find {pirate}" },
         -- One that gets away is to be found again.
         { kind = "Destroy", role = "pirate", within = LOST_PIRATE,
             text = "Target it ({key.LockTarget}), fire ({key.Fire})" },
     },
+    -- Its system left, the pirate is gone.
+    needs = { "pirate" },
+    -- Taken over by another ship it is no pirate to hunt; the player's own capture is paid as a kill.
+    ends = { Captured = function(view, e) return MissionSteps.capturedAs(view, "pirate", e) end },
+    upkeep = keepBounty,
 }, {
     -- Not every system has a pirate that lies in wait alone as the guide gets here.
     waits = true,
-    -- The bounty is a contract like any other: whoever helps shoot the pirate down is paid their share.
-    given = function(view)
-        local Security = require("Modules.Projects.Systems.SecurityProjectSystem")
-        local payer = require("Modules.Economy.Managers.AccountManager"):payerOf(view.ctx.roles.station)
-        local pirate = view.ctx.roles.pirate
-        if payer and not Security:hasBounty(pirate.id) then Security:postBounty(payer, pirate.id) end
-    end,
     did = {
         ShipLost = function(e, ship)
             local killer = e.record and e.record.killer

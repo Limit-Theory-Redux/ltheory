@@ -185,7 +185,12 @@ names the raiders; a recovered black box names where they went), so leads branch
 holds, not on a script.
 
 A role that is gone ends the mission, unless the kind goes on without it (`roleLost`: it puts other steps in
-place of those that need the role, `MissionManager:replaceSteps`).
+place of those that need the role, `MissionManager:replaceSteps`). It is a role a step still to do needs, or one
+the kind `needs` to its end: a hunt's target goes with its system when the player leaves, and no event tells of it.
+
+A kind may also say which world events end it whatever its step (`ends`: a hunt's target taken over by another
+ship), and keep in place what it promises (`upkeep`, called as it is offered and with each check of its roles: the
+bounty on a pirate).
 
 A step may be left out as the mission is made: when a role it is about did not bind, or when its `unless`
 holds (a player who is there already is not told to go there). A line may name the player's keys:
@@ -320,10 +325,15 @@ The ore field to mine is the nearest whose ore a station of the system bids for,
 the first one flown to. The player is told of that station if they did not know it.
 
 The bounty is a contract like any other (`SecurityProjectSystem:postBounty`), paid from the account of the
-station's owner. The pirate is one the world made: a fighter, whole, that lies in wait
-at its [place](factions.md#raiders) (`CombatAgentSystem:liesInWait`), with no other enemy within 30 km as it is
-picked. One after its prey or on its way is faster than a new ship can follow, so it is never picked. If somebody else shoots the pirate
-down, the player is sent after another. One that gets away is to be found again.
+station's owner. It runs out like any other, and is posted again as long as the mission goes on. The pirate is
+one the world made: a fighter, whole, that lies in wait at its [place](factions.md#raiders)
+(`CombatAgentSystem:liesInWait`), with no other enemy within 30 km as it is picked. One after its prey or on its
+way is faster than a new ship can follow, so it is never picked. If somebody else shoots the pirate down or
+takes it over, the player is sent after another. One that gets away is to be found again. A player who leaves
+the system during the hunt, or before the ore is mined, gets the mission anew where they are, once there is a
+pirate or a field for it.
+
+Selling anything at any station does for **Bring it in**, wherever the ore was meant to go.
 
 **Nothing is forced.** The player may fly off, and the missions wait. One is done when its steps are, when the
 player skips it, or when they did what it teaches on their own (they docked, they mined); a done one is not
