@@ -182,23 +182,15 @@ local function views(shape, hull, lenses, left, width, height, clock)
     return drawn, x, y, size
 end
 
----Adds a row of the slot list: its icon, its module's name (or the slot's, dim, while empty), and
----its size pips over its health bar.
+---Colours the row just begun: the one picked in its module's group's colour, the slots a module on offer fits
+---green, any other only under the mouse.
 ---@param row LoadoutRow
 ---@param state LoadoutPick
----@return number|nil y Its middle in last frame's layout, in screen pixels; nil on its first frame
-local function slotRow(row, state)
-    local color = Group[row.group]
-    local selected, hot = state.selected == row.id, state.hot == row.id
+local function rowGround(row, state)
+    local color, hot = Group[row.group], state.hot == row.id
     local lit = state.lit ~= nil and state.lit[row.id] == true
-    Gui:beginHorizontalContainer()
-    Gui:setFixedHeight(ROW_H)
-    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-    Gui:setPadding(6, 0)
-    Gui:setSpacing(8)
-    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Gui:setBorderWidth(1)
-    if selected then
+    if state.selected == row.id then
         Gui:setBackgroundColor(Color(color.r, color.g, color.b, 0.14))
         Gui:setBorderColor(lit and C.UpInk or Color(color.r, color.g, color.b, 0.6))
     elseif lit then
@@ -208,10 +200,25 @@ local function slotRow(row, state)
         Gui:setBackgroundColor(hot and Color(1, 1, 1, 0.04) or C.Clear)
         Gui:setBorderColor(hot and C.Line2 or C.Clear)
     end
+end
+
+---Adds a row of the slot list: its icon, its module's name (or the slot's, dim, while empty), and
+---its size pips over its health bar.
+---@param row LoadoutRow
+---@param state LoadoutPick
+---@return number|nil y Its middle in last frame's layout, in screen pixels; nil on its first frame
+local function slotRow(row, state)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(ROW_H)
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setPadding(6, 0)
+    Gui:setSpacing(8)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    rowGround(row, state)
     LoadoutPins.track(row, state)
     local pos, size = Gui:containerPos(), Gui:containerSize()
     local y = size.y > 0 and pos.y + size.y / 2 or nil
-    Style.cell(row.icon, 20, 13, row.name and color or C.Ink3, F.Icon, AlignHorizontal.Center)
+    Style.cell(row.icon, 20, 13, row.name and Group[row.group] or C.Ink3, F.Icon, AlignHorizontal.Center)
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(NAME_W)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
@@ -347,8 +354,9 @@ function LoadoutStage.draw(ship, hull, rows, state, width, height, clock)
     Gui:beginStackContainer()
     Gui:setPosition(left + 6, height - FOOT_H)
     Gui:setFixedSize(300, 20)
-    Style.text(state.lit and "The green slots take the module." or "Click a slot or a pin to see what is in it.", 11,
-        state.lit and C.UpInk or C.Ink3, F.Regular)
+    local lit = state.lit ~= nil and next(state.lit) ~= nil
+    Style.text(lit and "The green slots take the module." or "Click a slot or a pin to see what is in it.", 11,
+        lit and C.UpInk or C.Ink3, F.Regular)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
     Gui:endContainer()
