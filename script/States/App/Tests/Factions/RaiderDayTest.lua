@@ -101,6 +101,18 @@ function RaiderDayTest:onInit()
         if not DormantShips:isDormant(ship) then DormantShips:wake(hauler) end
         return hauler
     end
+    -- Far from the player it chooses among all places; near, it takes the one closest to its den, a short flight.
+    local openPlaces = RaiderSystem.openPlaces
+    RaiderSystem.openPlaces = function(system)
+        local places = openPlaces(system)
+        if not self.near or not self.den then return places end
+        local at, best, nearest = EntityPosition.Get(self.den), nil, math.huge
+        for _, place in ipairs(places) do
+            local d = at:distance(Position(place.x, place.y, place.z))
+            if d < nearest then best, nearest = place, d end
+        end
+        return { best }
+    end
     Game.onInit(self)
     if SHOTS then self.captureMode = true end
 end
