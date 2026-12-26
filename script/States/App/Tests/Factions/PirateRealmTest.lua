@@ -485,10 +485,13 @@ function PirateRealmTest:checkMurder()
 end
 
 function PirateRealmTest:checkHome()
-    -- Out of the realm's gate: going straight back costs the toll, so it is shown.
+    -- Out of the realm's gate: going straight back costs the toll, so it is shown. A load builds the gates
+    -- from who holds their systems by then, so the toll asked now may not be the one first paid.
+    local toll = GateEntrySystem:tollOf(self.wild)
     local action = GateEntrySystem:action()
-    self:check(action ~= nil and action.value == string.format("%d cr", self.toll),
-        "out of the realm's gate, the toll of going back is on the action line (%s)", tostring(action and action.value))
+    self:check(toll > 0 and action ~= nil and action.value == string.format("%d cr", toll),
+        "out of the realm's gate, the toll of going back is on the action line (%s of %d cr)",
+        tostring(action and action.value), toll)
     local row = self:row()
     self:check(row ~= nil and LawLedger.protectedUntil(row, MarketplaceSystem:now()) ~= nil,
         "back home, the pass still runs in its books")
