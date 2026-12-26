@@ -92,6 +92,7 @@ Ships, stations, asteroids and gates
 |---|---|---|---|---|---|---|
 | [berth-lights](ships-stations/berth-lights) | 1 | 2026-12-27 | 2026-12-27 | [`138a39601`](https://github.com/Limit-Theory-Redux/ltheory/commit/138a39601) | 10 | [#1450](https://github.com/Limit-Theory-Redux/ltheory/issues/1450) |
 | [dreadnought](ships-stations/dreadnought) | 11 | 2026-12-27 | 2026-12-26 | [`63226eb91`](https://github.com/Limit-Theory-Redux/ltheory/commit/63226eb91) | 10 to 11 | [#1449](https://github.com/Limit-Theory-Redux/ltheory/issues/1449), [#1388](https://github.com/Limit-Theory-Redux/ltheory/issues/1388) |
+| [warship-classes](ships-stations/warship-classes) | 2 | 2026-12-27 | 2026-12-27 | [`7a480965d`](https://github.com/Limit-Theory-Redux/ltheory/commit/7a480965d) | 8 | [#1389](https://github.com/Limit-Theory-Redux/ltheory/issues/1389) |
 | [berth-holograms](ships-stations/berth-holograms) | 3 | 2026-12-26 | 2026-12-26 | [`d04621921`](https://github.com/Limit-Theory-Redux/ltheory/commit/d04621921) | 11 | [#1421](https://github.com/Limit-Theory-Redux/ltheory/issues/1421) |
 | [heavy-flight](ships-stations/heavy-flight) | 1 | 2026-12-26 | 2026-12-26 | [`420b4f0f3`](https://github.com/Limit-Theory-Redux/ltheory/commit/420b4f0f3) | 11 | [#1418](https://github.com/Limit-Theory-Redux/ltheory/issues/1418) |
 | [home-fleets](ships-stations/home-fleets) | 4 | 2026-12-26 | 2026-12-26 | [`1372e9793`](https://github.com/Limit-Theory-Redux/ltheory/commit/1372e9793) | 11 | [#1280](https://github.com/Limit-Theory-Redux/ltheory/issues/1280) |
