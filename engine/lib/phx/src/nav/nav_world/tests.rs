@@ -395,6 +395,28 @@ fn a_follower_reads_its_leader_and_its_slot_at_each_step() {
 }
 
 #[test]
+fn a_slot_point_takes_the_followers_frame_only_for_the_leader_it_follows() {
+    let mut physics = Physics::new();
+    let ship = ship_in(&mut physics);
+    let mut leader = body_in(&mut physics, SHIP_RADIUS, goal_at(GOAL_DISTANCE, 0.0));
+    let mut other = body_in(&mut physics, SHIP_RADIUS, goal_at(-GOAL_DISTANCE, 0.0));
+    let mut nav = NavWorld::new(&physics);
+    let id = add_ship(&mut nav, &ship);
+    nav.set_follow(id, &leader, SLOT_DISTANCE, 0.0, 0.0, ARRIVAL_RADIUS);
+    // Both leaders turn about, so the follower's carried right is the other side of their own.
+    let mut about = Quat::from_axis_angle(&Vec3::Y, std::f32::consts::PI);
+    leader.set_rotation(&mut about);
+    other.set_rotation(&mut about);
+    let right_of = |id: u32, leader: &RigidBody| {
+        nav.slot_point(id, leader, SLOT_DISTANCE, 0.0, 0.0).v.x - leader.get_position().v.x
+    };
+
+    let own = right_of(u32::MAX, &other);
+    assert!((right_of(id, &other) - own).abs() < 1e-3, "another leader");
+    assert!((right_of(id, &leader) + own).abs() < 1e-3, "its own leader");
+}
+
+#[test]
 fn an_orbiting_ship_on_its_circle_has_arrived_and_one_far_off_is_steered_to_it() {
     let mut physics = Physics::new();
     let on_circle = ship_in(&mut physics);

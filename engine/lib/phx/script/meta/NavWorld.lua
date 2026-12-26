@@ -199,9 +199,10 @@ function NavWorld:setFollow(id, leader, right, up, forward, arrivalRadius) end
 
 -- Where the slot `right`, `up`, `forward` (game units) of `leader` is now: the point a
 -- [`set_follow`](NavWorld::set_follow) agent holds, in the leader's level frame. When agent
--- `id` follows (any leader), the frame it carries is used, so the point is the one it flies
--- to; otherwise (any other `id`, such as `u32::MAX`) the frame starts from the leader's own
--- right. A leader outside this world's physics is read from its own position and rotation.
+-- `id` follows this `leader`, the frame it carries is used, so the point is the one it flies
+-- to; otherwise (another leader, or any other `id`, such as `u32::MAX`) the frame starts from
+-- the leader's own right. A leader outside this world's physics is read from its own position
+-- and rotation.
 ---@param id integer
 ---@param leader RigidBody
 ---@param right number

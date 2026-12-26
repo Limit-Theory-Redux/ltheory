@@ -639,9 +639,10 @@ impl NavWorld {
 
     /// Where the slot `right`, `up`, `forward` (game units) of `leader` is now: the point a
     /// [`set_follow`](NavWorld::set_follow) agent holds, in the leader's level frame. When agent
-    /// `id` follows (any leader), the frame it carries is used, so the point is the one it flies
-    /// to; otherwise (any other `id`, such as `u32::MAX`) the frame starts from the leader's own
-    /// right. A leader outside this world's physics is read from its own position and rotation.
+    /// `id` follows this `leader`, the frame it carries is used, so the point is the one it flies
+    /// to; otherwise (another leader, or any other `id`, such as `u32::MAX`) the frame starts from
+    /// the leader's own right. A leader outside this world's physics is read from its own position
+    /// and rotation.
     pub fn slot_point(
         &self,
         id: u32,
@@ -650,9 +651,8 @@ impl NavWorld {
         up: f64,
         forward: f64,
     ) -> Position {
-        let state = leader
-            .handles_in(&self.physics)
-            .and_then(|handles| self.physics.as_ref().body_state(&handles));
+        let handles = leader.handles_in(&self.physics);
+        let state = handles.and_then(|handles| self.physics.as_ref().body_state(&handles));
         let body = match state {
             Some(state) => nav_body(&state),
             None => {
@@ -673,6 +673,7 @@ impl NavWorld {
             .and_then(|index| self.agents.get(index))
             .and_then(Option::as_ref)
             .and_then(|agent| agent.tracking.as_ref())
+            .filter(|tracking| Some(tracking.handles) == handles)
             .and_then(|tracking| match tracking.behaviour {
                 Behaviour::Follow { level_right, .. } => Some(level_right),
                 _ => None,
