@@ -387,10 +387,10 @@ venting it destroys it, and venting all of an item asks for a second click.
 ## Panels
 
 The selection panel and the system's overview at the right reach down to the flight strip (or the
-scale) at most. Rows that do not fit scroll under the panel's title (`MapScroll`): the wheel over
-them scrolls them a row at a time instead of zooming the map, and a bar at the panel's edge shows
-where they are. Rows scroll whole, so none is cut; the selection panel's footer (its autopilot
-button) stays.
+scale) at most, the Missions panel at the left down to the legend and its layers. Rows that do not
+fit scroll under the panel's title (`MapScroll`): the wheel over them scrolls them a row at a time
+instead of zooming the map, and a bar at the panel's edge shows where they are. Rows scroll whole,
+so none is cut; the selection panel's footer (its autopilot button) stays.
 
 ## The system's overview
 

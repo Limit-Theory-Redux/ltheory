@@ -390,7 +390,8 @@ end
 ---@param entity Entity The signal
 ---@return boolean
 function SiteSystem:isMade(entity)
-    local signal = Registry:hasEntity(entity) and entity:get(Discovery.Signal)
+    if not Registry:hasEntity(entity) then return false end
+    local signal = entity:get(Discovery.Signal)
     local site = signal and self.sites[keyOf(entity, signal)]
     return site ~= nil and site.live == true and site.task ~= nil and site.task:isDone()
 end
