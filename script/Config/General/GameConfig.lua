@@ -98,12 +98,12 @@ Config.game = {
         -- little and holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
         rollSensitivity     = 0.5,
         rollDeadZone        = 0.05,
-        -- First person, and the travel drive in every camera mode: mouse movement, in full
-        -- steerings (`SteeringResponse.mouseMovement`) times `aimSensitivity`, moves an aim
+        -- First person, and the travel drive in every camera mode: mouse movement, as a share of
+        -- the window times `aimSensitivity` (and the Mouse Sensitivity setting), moves an aim
         -- target within -1..1 that the ship turns by. It drifts back to centre at `aimDecay` per
         -- second, so a steady mouse movement holds a steady turn. No turn within `aimDeadZone` of
         -- centre.
-        aimSensitivity      = 1.0,
+        aimSensitivity      = 2.0,
         aimDecay            = 3.0,
         aimDeadZone         = 0.02,
     },

@@ -19,6 +19,7 @@ local CursorManager               = require("Input.CursorManager")
 local GeneralActions              = require("Input.ActionBindings.GeneralActions")
 local ShipActions                 = require("Input.ActionBindings.ShipActions")
 local SteeringResponse            = require("Input.SteeringResponse")
+local UserSettings                = require("Shared.UserSettings")
 local PlayerWeaponGroups          = require("Modules.Player.Managers.PlayerWeaponGroups")
 
 -- Fire input above this stops the travel drive.
@@ -442,15 +443,17 @@ end
 ---@return number yaw, number pitch The aim, -1..1
 local function mouseAim(dt, flightCtrl)
     local cfg = Config.game.playerFlight
-    local across, down = SteeringResponse.mouseMovement()
+    local delta = Input:mouse():delta()
+    -- The Mouse Sensitivity setting scales how far a movement aims.
+    local sensitivity = cfg.aimSensitivity * UserSettings.mouseSensitivityFactor()
     -- The aim decays toward centre at `aimDecay` while the frame's movement adds to it through the
     -- frame: the exact step of that, so a steady movement holds the same aim at any frame rate.
     local k = cfg.aimDecay
     local decay = math.exp(-k * dt)
     local spread = k * dt > 1e-9 and (1 - decay) / (k * dt) or 1
-    local gain = cfg.aimSensitivity * spread
-    local yaw = Math.Clamp(flightCtrl:getTargetYaw() * decay + across * gain, -1, 1)
-    local pitch = Math.Clamp(flightCtrl:getTargetPitch() * decay - down * gain, -1, 1)
+    local gain = sensitivity * spread
+    local yaw = Math.Clamp(flightCtrl:getTargetYaw() * decay + delta.x / Window:width() * gain, -1, 1)
+    local pitch = Math.Clamp(flightCtrl:getTargetPitch() * decay - delta.y / Window:height() * gain, -1, 1)
     flightCtrl:setTargetYaw(yaw)
     flightCtrl:setTargetPitch(pitch)
     return yaw, pitch
@@ -507,12 +510,11 @@ function PlayerController:writeAxes(dt, input)
         local buildS, easeS = profile.turnBuildS, profile.turnEaseS
         local targetYaw, targetPitch = self:steeringTargets(dt, flightCtrl)
         local rollTarget = SteeringResponse.rollTarget(ShipActions.Roll:get())
-        local follow = profile.directSteering and SteeringResponse.followDirectly or SteeringResponse.follow
         local yawSpeed, pitchSpeed, rollSpeed = flightCtrl:getSpeeds()
         local yawShare, pitchShare, rollShare
-        yawShare, yawSpeed = follow(flightCtrl:getYaw(), yawSpeed, targetYaw, buildS, easeS, dt)
-        pitchShare, pitchSpeed = follow(flightCtrl:getPitch(), pitchSpeed, targetPitch, buildS, easeS, dt)
-        rollShare, rollSpeed = follow(flightCtrl:getRoll(), rollSpeed, rollTarget, profile.rollBuildS, easeS, dt)
+        yawShare, yawSpeed = SteeringResponse.follow(flightCtrl:getYaw(), yawSpeed, targetYaw, buildS, easeS, dt)
+        pitchShare, pitchSpeed = SteeringResponse.follow(flightCtrl:getPitch(), pitchSpeed, targetPitch, buildS, easeS, dt)
+        rollShare, rollSpeed = SteeringResponse.follow(flightCtrl:getRoll(), rollSpeed, rollTarget, profile.rollBuildS, easeS, dt)
         flightCtrl:setSpeeds(yawSpeed, pitchSpeed, rollSpeed)
         flightCtrl:setYaw(yawShare)
         flightCtrl:setPitch(pitchShare)
@@ -572,12 +574,13 @@ local function takesTheControls(cursorFree)
     return (not cursorFree and ShipActions.Fire:get() > FIRE_THRESHOLD) or ShipActions.TravelDrive:isPressed()
 end
 
---- Moves the flight's cursor by the mouse's movement this frame, within the window. How far a movement
---- takes it is a share of full steering, whatever the window's size (`SteeringResponse.mouseMovement`).
+--- Moves the flight's cursor by the mouse's movement this frame, as the system cursor would
+--- move across the window (the Mouse Sensitivity setting scales it), within the window.
 function PlayerController:moveCursor()
-    local across, down = SteeringResponse.mouseMovement()
-    self.cursorX = Math.Clamp(self.cursorX + across, -1, 1)
-    self.cursorY = Math.Clamp(self.cursorY + down, -1, 1)
+    local delta = Input:mouse():delta()
+    local gain = UserSettings.mouseSensitivityFactor()
+    self.cursorX = Math.Clamp(self.cursorX + 2 * delta.x / Window:physicalWidth() * gain, -1, 1)
+    self.cursorY = Math.Clamp(self.cursorY + 2 * delta.y / Window:physicalHeight() * gain, -1, 1)
 end
 
 --- Whether the mouse steers by moving an aim target that drifts back (`mouseAim`): under the travel

@@ -19,16 +19,7 @@ The defaults and the limits are in `Config.game.playerFlight`; the settings in
 `GameState.input` (the Settings screen's Interface tab).
 ]]
 
-local UserSettings = require("Shared.UserSettings")
-
 local SteeringResponse = {}
-
--- The mouse movement from the centre to full steering, across and down, at 1x mouse sensitivity: half of a
--- 1920 by 1080 screen. The unit is the one the platform reports movement in: on Windows and Linux the
--- mouse's own counts, before the system's pointer speed (so a mouse of four times the DPI sends four times
--- as much, which the Mouse Sensitivity setting takes out again); on macOS points, after it. It is never a
--- share of the window, so the same movement steers alike at any window size, resolution and scale.
-local MOUSE_FULL_X, MOUSE_FULL_Y = 960, 540
 
 -- A critically damped follow has covered 90% of a step once this many of its time constants have passed.
 local TIME_CONSTANTS_TO_90 = 3.8897
@@ -55,15 +46,6 @@ function SteeringResponse.shape(x, deadZone, curve)
     local t = math.min((a - deadZone) / (1 - deadZone), 1)
     local out = (1 - curve) * t + curve * t * t * t
     return x < 0 and -out or out
-end
-
----The mouse's movement this frame, in full steerings: 1 is the way from the centre to a full turn. The
----Mouse Sensitivity setting scales it.
----@return number across to the right
----@return number down
-function SteeringResponse.mouseMovement()
-    local delta, factor = Input:mouse():delta(), UserSettings.mouseSensitivityFactor()
-    return delta.x / MOUSE_FULL_X * factor, delta.y / MOUSE_FULL_Y * factor
 end
 
 ---The roll a roll input asks for, as a share of the ship's full roll rate: linear past its dead zone
@@ -121,14 +103,6 @@ function SteeringResponse.slew(current, target, rate, returnRate, dt)
     if target > current + step then return current + step end
     if target < current - step then return current - step end
     return target
-end
-
----`follow` as the former flight steered (`FlightBeforeDefs`): at a fixed rate (`slew`), a full turn in
----`buildS` or `easeS`, so a small change is there almost at once.
----@return number current
----@return number speed
-function SteeringResponse.followDirectly(current, _, target, buildS, easeS, dt)
-    return SteeringResponse.slew(current, target, 1 / buildS, 1 / easeS, dt), 0
 end
 
 return SteeringResponse

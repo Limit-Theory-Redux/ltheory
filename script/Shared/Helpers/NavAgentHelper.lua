@@ -100,8 +100,9 @@ function NavAgentHelper.turnOver(shipEntity)
     return (pitch * pitch + yaw * yaw) * profile.turnEaseS / (2 * profile.pilotTurnRate) <= TURN_REST
 end
 
----Whether a ship's nose rests on its order's facing: it points there and its turn is over. A ship without one has nothing to turn to, nor has one
----with the facing within its own radius, where the navigation world gives none.
+---Whether a ship's nose rests on its order's facing: it points there and its turn is over. A ship
+---without one has nothing to turn to, nor has one with the facing within its own radius, where the
+---navigation world gives none.
 ---@param shipEntity Entity
 ---@param rb RigidBody The ship's
 ---@param facing FacingGoalComponent|nil

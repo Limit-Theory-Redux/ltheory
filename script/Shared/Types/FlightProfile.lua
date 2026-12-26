@@ -37,7 +37,6 @@ local NavConfig             = require("Config.Navigation.NavConfig")
 ---@field driveSpeed number gameunits/s: the speed the travel drive's open-space cap multiplies, so that a
 ---ship's trips don't depend on its top speed without the drive
 ---@field approachGapRadii number Ship radii: the least distance between the hulls at a stop given in target radii
----@field directSteering boolean|nil A player's small turn is there almost at once (the former flight)
 ---@field approachRadii ApproachRadii|nil Used in place of `NavConfig.approachRadii`, for the kinds it has
 
 ---@class FlightProfile: FlightProfileConstructor

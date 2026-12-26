@@ -5,7 +5,6 @@
 ---Loaded from Config/General/GameConfig.lua during config load.
 
 local FlightProfile = require("Shared.Types.FlightProfile")
-local FlightBefore  = require("Shared.Definitions.FlightBeforeDefs")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 
 ---@param mass number kg
@@ -146,6 +145,3 @@ heavier(Enums.FlightProfile.Drone, "Drone",
 heavier(Enums.FlightProfile.Bulk, "Bulk",
     { mass = 200000, maxSpeed = 60, driveSpeed = 120, responseS = 8, turn = 5, pilotTurnRate = 6, pilotRollRate = 10,
         buildS = 4, easeS = 3.2 })
-
--- LTR_FLIGHT=before starts the game with the flight these numbers replace, for comparisons.
-if os.getenv("LTR_FLIGHT") == "before" then FlightBefore.restore() end

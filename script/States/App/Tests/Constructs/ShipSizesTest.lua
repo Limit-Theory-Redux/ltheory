@@ -2,7 +2,7 @@
 -- - Each ship is its kind's: its flight profile, its mass, its hull at its size, its weapons if it has any.
 -- - Its hull can turn and roll at its profile's rates.
 -- - It takes the last one's place, faces the same way, and lies still there: nothing pushes it off.
--- - P gives it the former flight, faster and with turns that start at once, and back; the overlay says which.
+-- - The arrow keys make it turn quicker, and as its profile says again.
 -- - The player flies it, and in first person its hull isn't drawn.
 -- - After the last ship the first comes again.
 -- - A battleship called for beside a station, where its hull has no room, backs off to where it has.
@@ -117,25 +117,15 @@ function ShipSizesTest:nextShip(kindName)
     end
     local facing = body:getRot():getForward():dot(ahead)
     self:check(facing > 0.9999, "%s faces the way the last ship did (%.5f)", kindName, facing)
-    self:checkSwitch(kindName, profile)
+    self:checkQuickness(kindName, profile)
     self.case = { name = kindName, started = SimClock:now(), at = body:getPos() }
 end
 
----Switches the ship to the former flight and back.
+---Makes the ship turn a step quicker, and back.
 ---@param kindName string
 ---@param profile FlightProfile The one it came with
-function ShipSizesTest:checkSwitch(kindName, profile)
-    local data = self.scenarioData
+function ShipSizesTest:checkQuickness(kindName, profile)
     local flight = self.playerShip:get(ConstructComponents.FlightProfile)
-    local said = table.concat(data.lines, "\n")
-    scenario.switchFlight(self)
-    local former = flight:getProfile()
-    self:check(former.id == profile.id and former.maxSpeed > profile.maxSpeed and former.turnBuildS <= profile.turnBuildS
-        and table.concat(data.lines, "\n") ~= said, "%s flies the former way (%.0f m/s, now %.0f m/s)", kindName,
-        metres(former.maxSpeed), metres(profile.maxSpeed))
-    scenario.switchFlight(self)
-    self:check(flight:getProfile() == profile and table.concat(data.lines, "\n") == said, "%s flies as it did again",
-        kindName)
     scenario.changeQuickness(self, 1)
     local quicker = flight:getProfile()
     self:check(quicker.pilotTurnRate > profile.pilotTurnRate and quicker.turnBuildS < profile.turnBuildS,

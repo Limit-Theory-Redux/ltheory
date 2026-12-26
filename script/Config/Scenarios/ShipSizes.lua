@@ -1,15 +1,13 @@
 -- Ship Sizes: fly each size of ship, one key apart. Regenerate (B) swaps the player's ship for the next
 -- kind where it is, with that kind's hull, flight profile and weapons, so how a fighter and a battleship
--- pick up speed, turn and stop can be compared on the spot. P switches the ship flown between two ways of
--- flying: the game's and the former one (`FlightBeforeDefs`), whichever ship it is; the left and right
--- arrow keys make the turning slower and quicker in steps. The flight starts in
--- front of a station, something to fly at, past and round, and two battleships give the scale: one lies
--- still on the way there, the other passes the start slowly.
+-- pick up speed, turn and stop can be compared on the spot. The left and right arrow keys make the turning
+-- slower and quicker in steps. The flight starts in front of a station, something to fly at, past and
+-- round, and two battleships give the scale: one lies still on the way there, the other passes the start
+-- slowly.
 
 local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
-local FlightBefore = require("Shared.Definitions.FlightBeforeDefs")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
@@ -109,14 +107,12 @@ local function turningAt(profile, factor)
     return copy
 end
 
----Gives the player's ship the way of flying picked with P, and the new flight the quickness picked with
----the arrow keys.
+---Gives the player's ship its profile, turning as quickly as picked with the arrow keys.
 local function applyFlight(game)
     local component = game.playerShip:get(ConstructComponents.FlightProfile)
-    local id = component:getProfile().id
-    local data = game.scenarioData
-    local profile = data.former and FlightBefore.of(id) or FlightProfileRegistry:get(id)
-    if not data.former and data.quickness ~= AS_DEFINED then profile = turningAt(profile, QUICKNESS[data.quickness]) end
+    local profile = FlightProfileRegistry:get(component:getProfile().id)
+    local quickness = game.scenarioData.quickness
+    if quickness ~= AS_DEFINED then profile = turningAt(profile, QUICKNESS[quickness]) end
     component:setProfile(profile)
     FlightProfileHelper.applyToRigidBody(profile, bodyOf(game.playerShip))
 end
@@ -128,38 +124,27 @@ local function describe(game)
     game.scenarioData.lines = {
         string.format("Ship Sizes: %s (%d of %d), hull radius %.0f m", KINDS[index], index, #KINDS,
             ScaleConfig:toRealMeters(Helpers.radius(ship), "starSystem")),
-        game.scenarioData.former and "Flight: BEFORE (PR 1309)    P: the new flight"
-            or "Flight: NEW (trial)    P: the flight before",
         string.format("Top speed %.0f m/s, boost %.0f m/s    response time %.0f s",
             ScaleConfig:toRealMeters(profile.maxSpeed, "starSystem"),
             ScaleConfig:toRealMeters(profile.maxSpeed * (1 + profile.boostGain), "starSystem"), 1 / profile.linearDrag),
-        string.format("Turning %s: %.3g deg/s, builds up in %.2g s, eases out in %.2g s    roll %.3g deg/s",
-            game.scenarioData.former and "before" or string.format("%.0f%%", 100 * QUICKNESS[game.scenarioData.quickness]),
-            profile.pilotTurnRate, profile.turnBuildS, profile.turnEaseS, profile.pilotRollRate),
+        string.format("Turning %.0f%%: %.3g deg/s, builds up in %.2g s, eases out in %.2g s    roll %.3g deg/s",
+            100 * QUICKNESS[game.scenarioData.quickness], profile.pilotTurnRate, profile.turnBuildS, profile.turnEaseS, profile.pilotRollRate),
         "Arrow left / right: turn slower / quicker    B: next ship    T: travel drive    C: camera",
     }
 end
 
----Changes the way the player's ship flies to the other one (P).
-local function switchFlight(game)
-    game.scenarioData.former = not game.scenarioData.former
-    applyFlight(game)
-    describe(game)
-end
-
----Makes the player's ship turn `steps` steps quicker (slower below zero), in the new flight.
+---Makes the player's ship turn `steps` steps quicker (slower below zero).
 local function changeQuickness(game, steps)
     local data = game.scenarioData
-    data.quickness, data.former = Math.Clamp(data.quickness + steps, 1, #QUICKNESS), false
+    data.quickness = Math.Clamp(data.quickness + steps, 1, #QUICKNESS)
     applyFlight(game)
     describe(game)
 end
 
 return {
     name = "Ship Sizes",
-    switchFlight = switchFlight,
     changeQuickness = changeQuickness,
-    description = "Fly a fighter, hauler, frigate, freighter and battleship; B swaps to the next, P the way they fly.",
+    description = "Fly a fighter, hauler, frigate, freighter and battleship; B swaps to the next.",
 
     -- One plain station, nobody else about
     economyDensity = 0,
@@ -177,7 +162,7 @@ return {
         local index = data.index % #KINDS + 1
         local ok, why = game:replacePlayerShipByKind(KINDS[index], game.rng:get31())
         if not ok then
-            data.lines[6] = why
+            data.lines[5] = why
             return
         end
         data.index = index
@@ -191,13 +176,11 @@ return {
         local data = game.scenarioData
         if not data.passing then return end
         flyPast(data)
-        if Input:isPressed(Button.KeyboardP) then switchFlight(game) end
         if Input:isPressed(Button.KeyboardRight) then changeQuickness(game, 1) end
         if Input:isPressed(Button.KeyboardLeft) then changeQuickness(game, -1) end
     end,
 
     controls = {
-        { keys = "P", action = "Switch between the new flight and the one before" },
         { keys = "Left / Right", action = "Turn slower / quicker" },
         { keys = "B", action = "Next ship (fighter, hauler, frigate, freighter, battleship)" },
     },
