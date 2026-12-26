@@ -3,6 +3,7 @@
 -- (A `ShipBodies` family; settings: `Config/Gen/Rulesets/Ships/ShipBodies`.)
 
 local BodyParts = require("Shared.Generation.Hulls.Bodies.BodyParts")
+local CapitalParts = require("Shared.Generation.Hulls.Ships.CapitalParts")
 local ShipParts = require("Shared.Generation.Hulls.Ships.ShipParts")
 local Fitted = require("Shared.Generation.Hulls.HullBuilder").Fitted
 
@@ -109,13 +110,22 @@ return function(body)
             end, 0, 1, HEX, { { row(1, "plate", { tone = main, length = 40, across = 1 }) } }, { k = 10, cap = true })
         end
     end
+    -- Its reactors, a row of hearts half sunk in its belly, behind the ribs.
+    for i = 1, body.reactors or 0 do
+        local each = (tail - fore) * 0.6 / body.reactors
+        local z = fore + (tail - fore) * 0.2 + each * (i - 0.5)
+        local r = min(w(z), h(z)) * 0.55
+        CapitalParts.reactor(body, 0, lift(z) - h(z) * 0.8, z, r, min(each * 0.92, r * 3))
+    end
     -- Fins from under its shells, trailing, and a comb along its back.
     for i = 1, d.fins do
         local z = fore + (tail - fore) * (d.finAt + (0.82 - d.finAt) * (i - 0.5) / d.fins)
         local by = 1 - 0.18 * (i - 1)
-        ShipParts.wings(body, { x = w(z) * 0.8, y = lift(z) - h(z) * 0.1, z = z, span = d.fin * by,
-            root = d.finRoot * by,
-            tip = 0.03, sweep = min(d.fin * d.trail * by, 0.98 - z), rise = d.fin * d.curl * by, thick = d.height * 0.12, curve = 2 })
+        body.skin:larger(1.7, function()
+            ShipParts.wings(body, { x = w(z) * 0.8, y = lift(z) - h(z) * 0.1, z = z, span = d.fin * by,
+                root = d.finRoot * by, tip = 0.03, sweep = min(d.fin * d.trail * by, 0.98 - z),
+                rise = d.fin * d.curl * by, thick = d.height * 0.12, curve = 2 })
+        end)
     end
     for i = 1, d.comb do
         local z = z0 + long * (i * n / (d.comb + 1))

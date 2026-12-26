@@ -216,6 +216,34 @@ function CapitalParts.radiators(body, z, long, w, h, y)
     end
 end
 
+---A reactor along the ship's axis about `x`, `y`, `z` (both sides where it is off the axis): an armoured vessel, `r`
+---its radius, domed at its ends, coils round it, open to its glow in a slit round its middle.
+---@param long number Its whole length
+function CapitalParts.reactor(body, x, y, z, r, long)
+    local skin, l, k = body.skin, long / 2, 40
+    local dome, wall = { row(1, "ribs", { pitch = 36, depth = 6 }) }, { row(1, "plain", { tone = Fitted.Dark }) }
+    local shell = { row(1, "step", { tone = body.main, length = 90, height = 5, run = 240 }) }
+    local glow = { row(1, "plain", { tone = Fitted.Accent }), row(0.7, "plain", { tone = Fitted.Window }),
+        row(1, "plain", { tone = Fitted.Accent }) }
+    for _, s in ipairs(x == 0 and { 1 } or { -1, 1 }) do
+        local c = { s * x, y, z }
+        skin:larger(ARMOUR, function()
+            skin:turn({ { r * 0.3, -l }, { r * 0.74, -l * 0.84 }, { r * 0.95, -l * 0.5 }, { r, -l * 0.24 },
+                { r * 0.88, -l * 0.18 }, { r * 0.88, l * 0.18 }, { r, l * 0.24 }, { r * 0.95, l * 0.5 },
+                { r * 0.74, l * 0.84 }, { r * 0.3, l } },
+                { dome, plates(body, 70), shell, wall, glow, wall, shell, plates(body, 70), dome },
+                { open = true, solid = true, c = c, k = k })
+        end)
+        if not skin.plainOnly then
+            for _, coil in ipairs({ { -0.66, 0.96 }, { -0.42, 1.05 }, { 0.42, 1.05 }, { 0.66, 0.96 } }) do
+                local at, out, half = coil[1] * l, coil[2] * r, l * 0.045
+                skin:turn({ { out, at - half }, { out, at + half }, { out - r * 0.16, at + half },
+                    { out - r * 0.16, at - half } }, { { row(1, "plain", { tone = Fitted.Hull }) } }, { c = c, k = k })
+            end
+        end
+    end
+end
+
 ---A broad stern: `n` drives filling `w` by `h` (half sizes) about height `y`, as large as they fit, deep in a frame
 ---that
 ---reaches from `root` to `z`, a thrust block between them.

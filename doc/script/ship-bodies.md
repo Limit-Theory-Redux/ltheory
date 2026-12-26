@@ -23,6 +23,9 @@ ships have their own generator ([Big ships](ship-generators.md#big-ships-the-fre
 
 Battleships and dreadnoughts share the last four families, each form mostly its own. Their armour lies in a few large,
 calm masses with the machinery in the gaps between them, and small windows and hangar mouths give their size away.
+A dreadnought also shows its reactors (`reactors` of its kind, `CapitalParts.reactor`): armoured vessels with coils
+and a lit slit, in the room its family has for them: between a Bastion's masses, in a Rampart's nave, round a Talon's
+core, in a Carapace's belly.
 Their turrets follow the hull (`ArmamentRecipes.Capital`): a place whose view the hull takes stays empty.
 
 ## The rules

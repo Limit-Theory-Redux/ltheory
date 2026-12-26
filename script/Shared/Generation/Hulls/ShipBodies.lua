@@ -217,6 +217,7 @@ function ShipBodies:build(builder, seed, params, family, coarse)
         if type(settings[name]) == "number" then settings[name] = settings[name] * by end
     end
     local engines = RuleEvaluator.evaluate(rng, kind.engines, {}, "engines")
+    local reactors = kind.reactors and RuleEvaluator.evaluate(rng, kind.reactors, {}, "reactors")
     local rough = max(0, min(1, 1 - language.finish + (rng:getUniform() - 0.5) * 0.3))
     local skin = HullSkin(builder, RNG.Create(seed + 7919), 2 / kind.long, language, rough)
     skin.plainOnly = coarse
@@ -224,6 +225,7 @@ function ShipBodies:build(builder, seed, params, family, coarse)
     local body = { skin = skin, rng = RNG.Create(seed + 104729), d = settings, m = 2 / kind.long,
         main = rough < 0.6 and Fitted.Light or Fitted.Hull,
         crewed = kind.crewed, canopy = kind.canopy, engines = engines,
+        reactors = reactors,
         cargo = kind.cargo and drawn(rng, laidOver(kind.cargo, (Rules.forms[params.form] or {}).cargo), "cargo") }
     local shape = FAMILIES[family](body)
     for _, name in ipairs(namesOf(kind.extras)) do

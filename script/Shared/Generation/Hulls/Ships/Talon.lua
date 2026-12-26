@@ -110,6 +110,16 @@ return function(body)
     local z = d.deckAt
     local y = core(z) * d.squash
     CapitalParts.command(body, y * 0.9, z, d.core * 0.75, d.core * 0.62, 0.032)
+    -- Its reactors, round the core behind the deck or before it, inside the blades.
+    if body.reactors then
+        local from, to = z + 0.08, tail - 0.08
+        if z - 0.05 - (z0 + 0.16) > to - from then from, to = z0 + 0.16, z - 0.05 end
+        local each, least = (to - from) / body.reactors, d.core * 1.15 * max(1, d.squash)
+        local r = max(least, min(d.core * 2, d.reach * 0.88 - d.thick * 0.6))
+        for i = 1, body.reactors do
+            CapitalParts.reactor(body, 0, 0, from + each * (i - 0.5), r, min(each * 0.88, r * 3))
+        end
+    end
     -- One great drive ringed by the rest.
     local r = core(tail) * 0.8
     body.skin:turn({ { r * 1.5, -0.16 }, { r * 1.62, -0.05 }, { r * 1.55, 0.03 }, { r * 1.3, 0.03 }, { r * 1.2,

@@ -150,6 +150,19 @@ return function(body)
         _, under = keep(body, at, -block.down * 0.9, long * 0.86, d.height * d.keepHigh * 0.8, d.counter, true)
         guns.line[1], guns.line[2] = under[1], under[2]
     end
+    -- Its reactors, in the nave clear of the keep, on the longer side of it.
+    if body.reactors then
+        local z0, z1 = at + long / 2, tail - 0.02
+        if at - long / 2 + 1 - d.prow > z1 - z0 then z0, z1 = -1 + d.prow + 0.04, at - long / 2 end
+        local up, down, each = 1, 1, (z1 - z0) / body.reactors
+        for _, b in ipairs(blocks) do
+            if b.z1 > z0 and b.z0 < z1 then up, down = min(up, b.up), min(down, b.down) end
+        end
+        local r = min(d.apart * 0.92, (up + down) / 2 * 0.94)
+        for i = 1, body.reactors do
+            CapitalParts.reactor(body, 0, up * 0.98 - r, z0 + each * (i - 0.5), r, min(each * 0.9, r * 3))
+        end
+    end
     -- Wings across it: a transept.
     if d.transept > 0 then
         local x = d.apart + d.wall

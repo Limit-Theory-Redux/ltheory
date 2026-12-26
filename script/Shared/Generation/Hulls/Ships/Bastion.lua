@@ -153,7 +153,14 @@ return function(body)
     for i, m in ipairs(masses) do
         mass(body, m, i == 1 and d.front or 0.86)
         local next = masses[i + 1]
-        if next then
+        if next and body.reactors then
+            -- A reactor in the open between them, two abreast where they are broad enough.
+            local up, down = min(m.h, next.h), min(m.under, next.under)
+            local r, wide = (up + down) / 2 * 0.98, min(m.w, next.w) * 0.94
+            local pair = wide > r * 1.8
+            r = pair and min(r, wide / 2) or min(r, wide)
+            CapitalParts.reactor(body, pair and r or 0, (up - down) / 2, (m.z1 + next.z0) / 2, r, d.gap * 1.04)
+        elseif next then
             CapitalParts.radiators(body, (m.z1 + next.z0) / 2, d.gap * 0.7, min(m.w, next.w) * 0.9,
                 min(m.h, next.h) * 0.7)
         end

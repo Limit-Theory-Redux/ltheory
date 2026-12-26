@@ -38,8 +38,10 @@ return {
         -- The capital ships: families of their own, each faction's one it builds most.
         Battleship = { long = 3400, crewed = true, engines = count(3, 6), 
             families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {} },
-        Dreadnought = { long = 4600, crewed = true, engines = count(4, 8), 
-            families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {} },
+        -- A dreadnought's `reactors` stand in the open, in what its family has room for (`CapitalParts.reactor`).
+        Dreadnought = { long = 4600, crewed = true, engines = count(4, 8), reactors = count(2, 4),
+            families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {},
+            build = { gap = 2.5, core = 0.85 } },
     },
     -- How much more, or less, a style's form likes a family (1 without one): the outline a faction is known by.
     likes = {
