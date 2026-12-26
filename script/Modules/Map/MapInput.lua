@@ -136,6 +136,10 @@ return function(MapView)
         if pilot and self:pilotPoint() then
             items[#items + 1] = { "Autopilot to it", function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
         end
+        if pilot and self:courseTo() then
+            items[#items + 1] = { self:pilotAction() == "cancel" and "Cancel autopilot" or "Autopilot to it",
+                function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
+        end
         if pilot and self:pilotPlace() then
             items[#items + 1] = { self:pilotAction() == "cancel" and "Cancel autopilot" or "Autopilot to it",
                 function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }

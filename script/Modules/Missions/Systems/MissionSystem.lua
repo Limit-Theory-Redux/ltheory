@@ -182,9 +182,11 @@ function MissionSystem:recheckRoles(view)
     local changes = Query.recheck(view.def.roles, view.ctx, needed)
     if #changes == 0 then return end
     for _, change in ipairs(changes) do
-        if not change.rebound then return self:finish(view, view.def.lost) end
+        local lost = not change.rebound and not (view.def.roleLost and view.def.roleLost(view, change.role))
+        if lost then return self:finish(view, view.def.lost) end
     end
     MissionManager:rememberRoles(view.entity)
+    self:listen()
 end
 
 ---Whether the player took a mission: tracks it, or did a step of it.

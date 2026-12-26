@@ -35,6 +35,8 @@ function PlayerSalvageSystem:registerVars()
     self.untilScan = 0
     ---@type Entity|nil The wreck in reach
     self.inReach = nil
+    -- Whether it holds a black box: asked on reaching it and after a cut.
+    self.boxInReach = false
     -- Whether the laser cuts now, the units cut but not yet whole, and its entities (`salvageLaser`).
     self.cutting = false
     self.carry = 0
@@ -118,6 +120,7 @@ function PlayerSalvageSystem:onPreSim(e)
         local reached = self:scan(ship)
         if reached and reached ~= self.inReach then
             require("Shared.Helpers.WorldEvents"):report("Examined", { by = ship, entity = reached })
+            self.boxInReach = require("Modules.Intel.Managers.IntelSources").holdsBox(reached)
         end
         self.inReach = reached
     end
@@ -169,6 +172,7 @@ function PlayerSalvageSystem:cutStep(ship, dt)
             self.lastItem = itemId
             require("Shared.Helpers.WorldEvents"):report("Salvaged", { by = ship, entity = wreck, item = itemId, units = take })
             require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "salvage" })
+            self.boxInReach = self.boxInReach and require("Modules.Intel.Managers.IntelSources").holdsBox(wreck)
         end
     end
 end
@@ -198,7 +202,8 @@ function PlayerSalvageSystem:action(_ship)
     end
     local units = math.floor(data:getScrap())
     for _, quantity in pairs(data:getCargo()) do units = units + quantity end
-    return { id = "cutWreck", text = nameOf(wreck), value = tostring(units),
+    local text = nameOf(wreck) .. (self.boxInReach and ", a black box" or "")
+    return { id = "cutWreck", text = text, value = tostring(units),
         binding = require("Input.ActionBindings.ShipActions").Salvage, verb = "salvage", hold = true }
 end
 

@@ -10,8 +10,8 @@
 ---raid), or when a faction is
 ---driven out of a system it didn't control with a station or more there (a seizure); a system changing hands is the control
 ---process's conquest. Losses wear on the war: they add to its weariness. What a war leaves in a system
----is kept as remnants (`CivModel:remnant`): the ships lost as its battlefield, the stations destroyed as
----wreckage.
+---is kept as remnants (`CivModel:remnant`): the ships lost as its battlefield, with each side's share, the
+---stations destroyed as wreckage.
 ---@class CivConflictProcess
 local CivConflictProcess = Class("CivConflictProcess", function(self)
     self.name = "conflict"
@@ -85,7 +85,10 @@ function CivConflictProcess:battle(model, s, a, b, years)
     if la + lb > 0 then
         local first, second = a.faction, b.faction
         if first > second then first, second = second, first end
-        model:remnant(model.Remnant.Battlefield, s, first, la + lb, r.warEvent, second)
+        local field = model:remnant(model.Remnant.Battlefield, s, first, la + lb, r.warEvent, second)
+        local lostA, lostB = la, lb
+        if first ~= a.faction then lostA, lostB = lb, la end
+        field.lostA, field.lostB = (field.lostA or 0) + lostA, (field.lostB or 0) + lostB
     end
     -- The stronger side presses its edge on the weaker's stations.
     local strong, weak, ratio = a, b, sa / sb

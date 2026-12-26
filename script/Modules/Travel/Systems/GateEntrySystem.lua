@@ -29,8 +29,8 @@ local TELL = { ahead = 10, aside = 4, again = 1.5 }
 -- mouth jumps.
 local THROUGH = { approach = 4, past = 3 }
 -- The wormhole opens in the mouth of a gate a ship is this near the front of (mouth radii along its axis and off
--- it), and is gone again so much farther off.
-local MOUTH = { ahead = 4, aside = 1.6, again = 1.3 }
+-- it), and closes once the ship is so much farther off, or behind it.
+local MOUTH = { ahead = 4, aside = 1.6, again = 2 }
 -- A ship that moved this many times farther in a tick than its speed carries it was put there.
 local TELEPORT = 3
 local VELOCITY = Vec3f()
@@ -72,8 +72,8 @@ function GateEntrySystem:takeMouth(toward)
     return mouth.lane
 end
 
----Opens the wormhole in the mouth of the gate to `toward` as the ship comes near its front, wider the nearer it is,
----and closes it when the ship turns away.
+---Opens the wormhole in the mouth of the gate to `toward` once the ship comes near its front: it opens whole by itself,
+---stays open while the ship is about, and closes when it has left.
 function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
     local GateGuideSystem = require("Modules.Travel.Systems.GateGuideSystem")
     local radius, mouth = frame.radius, self.mouth
@@ -81,7 +81,10 @@ function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
     local reach = ours and MOUTH.again or 1
     local near = ahead > 0 and ahead < reach * MOUTH.ahead * radius and aside < reach * MOUTH.aside * radius
     if not near then
-        if ours then self:closeMouth() end
+        if ours then
+            mouth.lane:setOpen(false)
+            if mouth.lane.width <= 0 then self:closeMouth() else GateGuideSystem:showHorizons(1 - mouth.lane.width) end
+        end
         return
     end
     if mouth and not ours or not mouth and self:closedWhy(toward) then return end
@@ -94,8 +97,8 @@ function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
             game:starLightOf(game.galaxy.systems[toward]), LaneScene.seedOf(game.galaxySystem, toward))
         self.mouth = mouth
     end
-    mouth.lane:near(ahead / radius)
-    GateGuideSystem:showHorizons(1 - mouth.lane.wide)
+    mouth.lane:setOpen(true)
+    GateGuideSystem:showHorizons(1 - mouth.lane.width)
 end
 
 function GateEntrySystem:registerEvents()

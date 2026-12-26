@@ -9,6 +9,8 @@ local Component = require("Core.ECS.Component")
 ---@class LayoutStation: LayoutPlace
 ---@field kind string A key of `StationEconomyDefs`
 ---@field colony LayoutColony|nil The colony a colony station is the port of (a history's seeding gives it)
+---@field name string|nil Its own name (its faction's founder's, in a history); its kind's with a number without one
+---@field legend integer|nil The history's legend it is named for
 ---@field size integer|nil How many times its template's size it starts at (the industry rules'
 ---`moduleSize`); 1 without one
 

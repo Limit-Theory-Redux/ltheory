@@ -105,6 +105,23 @@ the weapons' targeting; or, if it broke up, as its debris field. Shots that hit 
 wreck's integrity, which stays with the wreck when the hulk is taken down. A wreck is gone when it
 breaks up (no integrity left) or is salvaged empty.
 
+### Wrecks left behind
+
+A jump tears down the system the player leaves. Its wrecks are first written into a record of it
+(`LeftWrecks:leave`), as a save writes them, and come back when the player does (`LeftWrecks:enter`):
+where they lay, with their cargo, scrap and log. The log's factions are found again by name; the ships
+and stations it names are gone. The wrecks at a signal's site are its site's, which makes them itself.
+
+Kept are at most `perSystem` (40) wrecks a system, the emptiest going first and of equally empty ones
+the oldest, and `inAll` (400) in all, those of the system left longest ago going first. The records are
+the save's optional `salvage.leftWrecks` section; a save without it has none. While the player is away
+the wrecks lie still: nobody salvages them, and they do not drift. Drifting canisters are not kept.
+
+Neither a save nor a record holds a debris field, only the seed its hull broke up by
+(`WreckComponent.brokeSeed`). When such a wreck comes into view, its field is made again from it over a
+few frames (`WreckSystem:breakAgain`), cold and drifted apart, with the share of its pieces salvage has
+left. A wreck saved without the seed comes back as a whole hulk.
+
 ## Salvage
 
 A salvage job on the job board for ships with a mining laser (the salvage tool): fly to where a

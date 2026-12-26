@@ -1,4 +1,5 @@
 local MapMode = require("Modules.Map.MapMode")
+local MapLeads = require("Modules.Map.MapLeads")
 local Registry = require("Core.ECS.Registry")
 local SystemMarks = require("Modules.Map.Modes.SystemMarks")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
@@ -7,10 +8,11 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- What the past left behind (`CivModel` remnants): ruins of stations a faction lost, wreckage of
 -- raids, battlefields of ships lost, as broken rings and a haze as large as what lies there; the
--- cradles of fallen factions ringed. Systems with nothing to find stay dim. In the player's system,
--- the sites the history left that the player knows (lasting discovery signals: ruins, wreckage,
--- battlefields, caches, beacons, a cradle), each ringed as far as it spreads, and the wrecks of ships
--- lost lately, fading as they cool.
+-- cradles of fallen factions ringed; both only where the player knows of them (`MapData:pastKnown`). A
+-- system a trail leads to is ringed and pulses, and the link the trail came along runs toward it. Systems
+-- with nothing to find stay dim. In the player's system, the sites the history left that the player knows
+-- (lasting discovery signals: ruins, wreckage, battlefields, caches, beacons, a cradle, an old capital, a
+-- lost fleet), each ringed as far as it spreads, and the wrecks of ships lost lately, fading as they cool.
 
 local KIND = {
     ruins = { 0.92, 0.78, 0.52 },
@@ -19,6 +21,7 @@ local KIND = {
     haven = { 0.75, 0.45, 0.85 },
 }
 local CRADLE = { 0.7, 0.62, 1.0 }
+local LEAD = { 1.0, 0.86, 0.5 }
 -- The sites in a system, by their signal's kind: colour, name, and the dash of their ring (a broken
 -- ring for what is broken).
 local SITES = {
@@ -29,7 +32,11 @@ local SITES = {
     cache = { 0.55, 0.95, 0.7, "Cache", 0 },
     beacon = { 0.45, 0.8, 1.0, "Beacon", 0 },
     cradle = { CRADLE[1], CRADLE[2], CRADLE[3], "Cradle", 0 },
+    capital = { 1.0, 0.8, 0.4, "Old capital", 22 },
+    fleet = { 1.0, 0.5, 0.42, "Lost fleet", 8 },
 }
+local SITE_ORDER = { "battlefield", "wreckage", "ruins", "capital", "fleet", "haven", "cache", "beacon", "cradle",
+    "wreck" }
 local WRECK = { 0.8, 0.62, 0.5, "Recent wreck" }
 -- A wreck's ring, and how long (simulated seconds) it takes to fade.
 local WRECK_RING = ScaleConfig:toGameUnits(3e3, "starSystem")
@@ -73,15 +80,18 @@ local function largest(r)
     return best, total
 end
 
----The systems where fallen factions rose (once).
-local function cradles(data)
-    if data.fallenCradles then return data.fallenCradles end
+---The faction that rose in a system and fell, where the player knows of it; nil otherwise. The fallen
+---factions' cradles are listed once.
+local function fallenOf(data, id)
+    if data.fallenCradles then
+        return data.fallenCradles[id] and data:pastKnown(id) and data.fallenCradles[id] or nil
+    end
     local set = {}
     for _, f in pairs(data.model and data.model.factions or {}) do
         if not f.alive and f.cradle then set[f.cradle] = f.id end
     end
     data.fallenCradles = set
-    return set
+    return fallenOf(data, id)
 end
 
 return MapMode {
@@ -102,12 +112,19 @@ return MapMode {
             -- The broken ring: ruins, what is left of stations, the remnant to go and find.
             if kind == "ruins" then out.marker = MapMode.Marker.Ruins end
         end
-        if cradles(data)[id] then
+        if MapLeads.at(data, id) then
+            out.rr, out.rg, out.rb, out.ra = LEAD[1], LEAD[2], LEAD[3], 0.9
+            out.pulse = 0.5
+        elseif fallenOf(data, id) then
             out.rr, out.rg, out.rb, out.ra = CRADLE[1], CRADLE[2], CRADLE[3], 0.5
         end
     end,
-    link = function(_, _, out)
-        out.r, out.g, out.b, out.a = 0.32, 0.38, 0.52, 0.18
+    link = function(data, index, out)
+        if MapLeads.along(data, index) then
+            out.r, out.g, out.b, out.a, out.width = LEAD[1], LEAD[2], LEAD[3], 0.7, 2
+        else
+            out.r, out.g, out.b, out.a = 0.32, 0.38, 0.52, 0.18
+        end
     end,
     body = function(data, entry, out)
         if entry.kind ~= "star" then out.a = out.a * 0.5 end
@@ -131,7 +148,7 @@ return MapMode {
         local counts = {}
         for _, site in ipairs(sitesOf(view)) do counts[site.kind] = (counts[site.kind] or 0) + 1 end
         local list = {}
-        for _, kind in ipairs({ "battlefield", "wreckage", "ruins", "haven", "cache", "beacon", "cradle", "wreck" }) do
+        for _, kind in ipairs(SITE_ORDER) do
             local c = SITES[kind] or WRECK
             if counts[kind] then list[#list + 1] = { c[1], c[2], c[3], c[4], key = kind, count = counts[kind] } end
         end
@@ -144,10 +161,12 @@ return MapMode {
             { KIND.battlefield[1], KIND.battlefield[2], KIND.battlefield[3], "Battlefield", key = "battlefield" },
             { KIND.haven[1], KIND.haven[2], KIND.haven[3], "Pirate den", key = "haven" },
             { CRADLE[1], CRADLE[2], CRADLE[3], "Cradle of a fallen faction", key = "cradle" },
+            { LEAD[1], LEAD[2], LEAD[3], "Told of", key = "lead" },
         }
     end,
     matches = function(data, id, key)
-        if key == "cradle" then return cradles(data)[id] ~= nil end
+        if key == "cradle" then return fallenOf(data, id) ~= nil end
+        if key == "lead" then return MapLeads.at(data, id) end
         local r = data:remnantsOf(id)
         return r ~= nil and (r[key] or 0) > 0
     end,
@@ -165,7 +184,10 @@ return MapMode {
         else
             lines[#lines + 1] = { "Remnants", "none known" }
         end
-        local fallen = cradles(data)[id]
+        for _, title in ipairs(MapLeads.titles(data, id)) do
+            lines[#lines + 1] = { "Told of", title, color = LEAD }
+        end
+        local fallen = fallenOf(data, id)
         if fallen then lines[#lines + 1] = { "Cradle of", data:factionName(fallen) or "?" } end
         return lines
     end,

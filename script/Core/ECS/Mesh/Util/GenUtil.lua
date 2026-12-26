@@ -128,9 +128,24 @@ function GenUtil.cubeOptions(res, fmt, fragShader, args, inputs)
     }
 end
 
----Creates a TexCube from a fullscreen generating shader (`TexGen.Cube`),
----with its mip chain. Run in a task (`FrameScheduler`), it is generated over frames,
----`STEP_SECONDS` of each, and the task waits for it.
+---Generates a cube map (`TexGen.Cube`'s `opts`). Run in a task (`FrameScheduler`), it is generated over
+---frames, `STEP_SECONDS` of each, and the task waits for it: a planet's surface or a sky takes the GPU
+---hundreds of milliseconds and more.
+---@param opts table
+---@return TexCube
+---@return number|nil rowSeconds in a task: the GPU's seconds for a row of a face
+function GenUtil.GenerateCube(opts)
+    local FrameScheduler = require("Shared.Tools.FrameScheduler")
+    if not FrameScheduler:inTask() then return TexGen.Cube(opts) end
+    local job = TexGen.CubeJob(opts)
+    while not job:step(Renderer, GenUtil.STEP_SECONDS) do
+        if GenUtil.onStep then GenUtil.onStep(job:progress()) end
+        FrameScheduler:nextFrame()
+    end
+    return TexGen.FinishCubeJob(job, opts), job:rowSeconds()
+end
+
+---Creates a TexCube from a fullscreen generating shader, with its mip chain (`GenerateCube`).
 ---@param res integer
 ---@param fmt TexFormat
 ---@param fragShader string fragment shader name, e.g. 'gen/planet'
@@ -139,23 +154,7 @@ end
 ---@return TexCube
 ---@return number|nil rowSeconds in a task: the GPU's seconds for a row of a face
 function GenUtil.ShaderToTexCube(res, fmt, fragShader, args, inputs)
-    Profiler.Begin('Gen.ShaderToTexCube')
-    local opts = GenUtil.cubeOptions(res, fmt, fragShader, args, inputs)
-    local FrameScheduler = require("Shared.Tools.FrameScheduler")
-    if FrameScheduler:inTask() then
-        -- Run as a task (a load, a new game), the cube is generated a slice of each frame at a time,
-        -- so the frames go on being drawn (a planet's surface takes the GPU hundreds of milliseconds).
-        Profiler.End()
-        local job = TexGen.CubeJob(opts)
-        while not job:step(Renderer, GenUtil.STEP_SECONDS) do
-            if GenUtil.onStep then GenUtil.onStep(job:progress()) end
-            FrameScheduler:nextFrame()
-        end
-        return TexGen.FinishCubeJob(job, opts), job:rowSeconds()
-    end
-    local cube = TexGen.Cube(opts)
-    Profiler.End()
-    return cube
+    return GenUtil.GenerateCube(GenUtil.cubeOptions(res, fmt, fragShader, args, inputs))
 end
 
 ---Bakes a mesh's ambient occlusion (`Mesh:computeAO`). Run in a task (`FrameScheduler`), the frames go

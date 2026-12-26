@@ -265,7 +265,9 @@ operation's log.
   charts its item.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
   threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
-  the stations the player knows.
+  the stations the player knows. Between them the intel broker of the station's faction
+  (`IntelBrokerPanel`): each piece of intel the player holds, how the faction sees it, and TRACK or
+  DECRYPT, and SELL with the price ([intel](intel.md)).
 - **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data
   the player can sell, by kind, with SELL ALL; charts to buy (the system's bodies, its stations, the
   outlines of the systems next to the known ones); the player's first discoveries. With discovery

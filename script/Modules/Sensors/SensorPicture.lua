@@ -20,7 +20,7 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field world table|nil where it is in the world (game units); for a ghost, where it was last seen
 ---@field known integer the best tier the sensor has had of it (0 = none)
 ---@field age number seconds since it last had that tier
----@field stale boolean a contact now, but it senses less of it than it knows: the details are as last seen
+---@field stale boolean a contact now, but it senses less of it than it has seen: the details are as last seen
 ---@field ghost boolean out of contact, shown where it was last seen
 ---@field lost number seconds since it was last a contact
 ---@field index integer its place in the sensor's object list (stable per object)
@@ -33,8 +33,10 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field read integer the best tier a scan has read (0 = none)
 ---@field progress number the running scan's progress, 0 to 1
 ---@field reading boolean a scan is reading a tier now
+---@field inView boolean the target is where the scan can reach it
 ---@field ranges SensorRanges where it would reach each tier, in open space
 ---@field brief ShipBriefWords|nil who flies it and what it does, as last identified (`HudFeeds`)
+---@field contents string[]|nil its cargo and log, once a full scan has read them (`HudFeeds`)
 
 ---@class SensorPictureData
 ---@field dials SensorDials
@@ -75,7 +77,8 @@ local function scanOf(state, c)
         echo = echo,
         read = read,
         progress = state.progress[o] or 0,
-        reading = state.scanning and c.reading.tier >= 1 and echo.level > read,
+        reading = state.scanning and c.reading.tier >= 1 and state.inView and echo.level > read,
+        inView = state.inView,
         ranges = SensorModel.ranges(state, o),
     }
 end
@@ -111,7 +114,7 @@ function SensorPicture.build(sensor, forward, right, up)
                 echo = state.echoes[o] or 0,
                 known = m and m.tier or 0,
                 age = m and m.age or 0,
-                stale = r.tier >= 1 and m ~= nil and m.tier > r.sensed and m.age > 0,
+                stale = r.tier >= 1 and m ~= nil and SensorModel.seenTier(m) > r.sensed and m.age > 0,
                 ghost = ghost,
                 lost = m and m.lost or 0,
             }

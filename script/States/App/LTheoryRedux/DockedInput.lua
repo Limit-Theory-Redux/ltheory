@@ -18,6 +18,8 @@ local TextField = require('UI.HmGui.Views.Gameplay.Docked.TextField')
 
 -- The frames the scene is still drawn once the docked screens cover it.
 local COVERED_AFTER = 2
+-- And behind the pause menu, where it shows: until what is gathered over several frames (soft light, the ground) is whole.
+local PAUSED_AFTER = 16
 
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
@@ -80,17 +82,19 @@ return function(LimitTheoryRedux)
             steers and not StationMenu.isOver())
     end
 
-    --- Whether the docked screens cover the scene, called once a frame: the picture behind them stands still
-    --- then, for drawing it would cost them as much as flight does. It is drawn until the station view's camera
-    --- has settled, and for the first frames the screens show.
+    --- Whether the docked screens or the pause menu cover the scene, called once a frame: the picture behind
+    --- them stands still then, for drawing it would cost them as much as flight does. It is drawn until the
+    --- station view's camera has settled, for the first frames they show, and under Settings, which change it.
     ---@param filming boolean
     ---@return boolean
     function LimitTheoryRedux:isSceneCovered(filming)
         local moving = StationViewSystem:isActive() and not StationViewSystem:isSettled()
         local covered = self.dockedView == true and self.mapMode == 0 and not self.pauseMenuOpen and not self.hudHidden
             and not filming and not moving and DockedScreen.isOpen()
-        self.coveredFrames = covered and (self.coveredFrames or 0) + 1 or 0
-        return self.coveredFrames > COVERED_AFTER
+        local paused = self.pauseMenuOpen and GameState.paused and self.mapMode == 0 and not self.settingsOpen
+            and not self.debugOpen and not filming
+        self.coveredFrames = (covered or paused) and (self.coveredFrames or 0) + 1 or 0
+        return self.coveredFrames > (paused and PAUSED_AFTER or COVERED_AFTER)
     end
 
     --- Whether the picture is the station's, with no screen over it: what isn't about it waits.
@@ -111,7 +115,8 @@ return function(LimitTheoryRedux)
     function LimitTheoryRedux:handleGameKeys(dt)
         local typing = self:capturesText()
         if GeneralActions.AutoPilotToggle:isPressed() and not typing then
-            if AutoPilotSystem:isActive(self.playerShip) then
+            -- A journey that waits for the undocking is called off as one under way is.
+            if AutoPilotSystem:isActive(self.playerShip) or GalaxyRoute.waiting then
                 AutoPilotSystem:disengage(self.playerShip)
                 GalaxyRoute:clear()
             end

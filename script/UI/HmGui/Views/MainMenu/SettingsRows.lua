@@ -2,6 +2,7 @@ local MusicPlayer = require("Shared.Audio.MusicPlayer")
 local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local ShipActions = require("Input.ActionBindings.ShipActions")
 local Looks = require("Shared.Rendering.Looks")
 
 ---The settings as the Settings screen's rows (`MenuRows`), by category. Only settings the game acts on
@@ -132,6 +133,15 @@ SettingsRows.interface = {
     section("Flight"),
     toggle("input", "invertPitch", "Invert vertical look",
         "Inverts up and down for steering the ship and for the free camera."),
+    choiceOf("input", "holdSpeed", { true, false }, {
+        label = "Throttle",
+        help = function()
+            return "Hold speed: " .. ControlsHelp.keysOf(ShipActions.ThrustZ) .. " set a speed, which the ship "
+                .. "keeps with no key held. Hold to thrust: the ship thrusts while the key is held, and slows once "
+                .. "let go. " .. ControlsHelp.keysOf(ShipActions.ThrottleMode) .. " switches it in flight."
+        end,
+        options = { "Hold speed", "Hold to thrust" },
+    }),
     slider("input", "mouseSensitivity", "Mouse sensitivity", HALF,
         "How far a mouse movement aims: the first-person view, steering under the travel drive, and the free "
             .. "and map cameras."),

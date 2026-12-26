@@ -43,6 +43,7 @@ return function(MapView)
     ---a mark that no longer shows.
     ---@return Position|nil
     function MapView:pilotPoint()
+        if self.away then return nil end
         local s = self.selected
         if s and s.entry and (s.entry.kind == "field" or s.entry.kind == "battle") then return s.entry.pos end
         local mark = s and s.entry and s.entry.mark
@@ -65,6 +66,8 @@ return function(MapView)
     function MapView:pilotAction()
         local pilot = self.pilot
         if not pilot then return nil end
+        local course = self:courseTo()
+        if course then return GalaxyRoute:leadsTo(course) and "cancel" or "engage" end
         if self:pilotPoint() then return "engage" end
         local active = pilot.active()
         local place = self:pilotPlace()
@@ -79,8 +82,11 @@ return function(MapView)
     ---Does what the autopilot's key or button does now (`pilotAction`).
     function MapView:runPilotAction()
         local action = self:pilotAction()
-        local point, place = self:pilotPoint(), self:pilotPlace()
-        if action == "engage" and point then
+        local point, place, course = self:pilotPoint(), self:pilotPlace(), self:courseTo()
+        if action == "engage" and course then
+            -- A thing in a system the player left: the journey there, then on to it.
+            GalaxyRoute:begin(course.path, course)
+        elseif action == "engage" and point then
             self.pilot.engagePoint(point)
         elseif action == "engage" and place then
             self.pilot.engagePlace(place)

@@ -286,6 +286,11 @@ function Application:onPreSim(data) end
 function Application:onSim(data) end
 function Application:onPostSim(data) end
 
+---The most frames a second the app draws just now (0: as many as it can); on a faster screen the next rate up
+---that it shows evenly (`Engine:getEvenFps`).
+---@return number
+function Application:maxFps() return 0 end
+
 ---Whether the world keeps the clock's speed at any frame rate just now (`paceFactor`).
 ---@return boolean
 function Application:keepsClock() return false end
@@ -322,6 +327,12 @@ function Application:onPreRender(data)
         self.toggleProfiler = false
         self.profiling = not self.profiling
         if self.profiling then Profiler.Enable() else Profiler.Disable() end
+    end
+
+    local maxFps = self:maxFps()
+    if maxFps ~= self.fpsLimit then
+        self.fpsLimit = maxFps
+        Engine:setMaxFps(maxFps > 0 and Engine:getEvenFps(maxFps) or 0)
     end
 
     Profiler.SetValue('gcmem', GC.GetMemory())

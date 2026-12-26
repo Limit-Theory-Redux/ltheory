@@ -89,6 +89,10 @@ function PlayerContracts:open()
             elseif c.kind == "rescue" and not data.target.safe then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Save %s from its attacker: %d", nameOf(c.ward), c.payout)
+            elseif c.kind == "photo" then
+                row.pay, row.playable = c.payout, true
+                row.text = string.format("Photograph %s for %s: up to %d",
+                    require("Modules.Missions.Sources.PhotoMissions").describe(c), nameOf(c.station), c.payout)
             end
             if row.text then rows[#rows + 1] = row end
         end

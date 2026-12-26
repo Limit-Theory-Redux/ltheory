@@ -125,7 +125,7 @@ local function gather(view)
         info.counts[e.kind] = (info.counts[e.kind] or 0) + 1
         if e.kind == "star" and not info.star then
             info.star = e
-            info.starKind = starKind(e.entity)
+            info.starKind = e.starKind or starKind(e.entity)
         elseif e.kind == "station" then
             -- Stations by who holds them; an unsurveyed one is nobody's the player knows of.
             local name = e.factionName and (e.factionName:gsub("^the ", "")) or "Unknown"
@@ -148,6 +148,11 @@ local function gather(view)
     end)
     for _, o in ipairs(view.orbits or {}) do
         if o.kind == "belt" then info.belts = info.belts + 1 end
+    end
+    -- What a remembered system's fields hold now the player can't know.
+    if view.away then
+        info.ores, info.unsurveyed, info.fields = {}, 0, info.counts.field or 0
+        return info
     end
     info.ores, info.unsurveyed = oresOf()
     info.fields = info.unsurveyed
@@ -226,7 +231,8 @@ end
 ---@param info table
 local function sectionsOf(view, info)
     local d = view.data
-    local here = view.here
+    -- Of a system the player left, only what they saw and what the galaxy's modes tell of it.
+    local here, live = view:localSystem(), not view.away
     local civ = here and d.count > 0 and d:civ(here) or nil
     local galaxy = here and d.count > 0 and d.graph.systems[here] or nil
     local n = info.counts
@@ -279,7 +285,7 @@ local function sectionsOf(view, info)
 
     -- Its colonies: each one's planet, size and people, in its owner's colour.
     local colonies = {}
-    for _, colony in ipairs(ColonyInfo.all()) do
+    for _, colony in ipairs(live and ColonyInfo.all() or {}) do
         local id = historyIds[(colony.ownerName:gsub("^the ", ""))]
         colonies[#colonies + 1] = { "swatch", colony.planetName,
             string.format("%s · %s", colony.sizeName, ColonyInfo.people(colony.people)),
@@ -334,9 +340,10 @@ local function sectionsOf(view, info)
             string.format("%s left", grouped(o.ore)) }
     end
     if #resources == 0 then
-        resources[1] = { "text", info.unsurveyed > 0 and "Survey its ore fields to learn their ore" or "No ore fields known here" }
+        resources[1] = { "text", not live and "Nothing known of its ore" or info.unsurveyed > 0 and "Survey its ore fields to learn their ore" or "No ore fields known here" }
     end
     sections[#sections + 1] = { "RESOURCES", resources }
+    if not live then return sections, civ end
 
     -- The ships in contact, by stance.
     local traffic = { { "traffic" } }
@@ -414,8 +421,9 @@ function MapSystemInfo.draw(overlay, x, y, w, measure, room)
     if measure then return hgt end
 
     local d = view.data
-    local title = (view.here and d.count > 0 and d.names[view.here]) or (info.star and info.star.label) or "This system"
-    local note = civ and civ.capital and "Capital system" or (view.here and d.count > 0 and d.graph.systems[view.here].region) or "This system"
+    local shown = view:localSystem()
+    local title = (shown and d.count > 0 and d.names[shown]) or (info.star and info.star.label) or "This system"
+    local note = civ and civ.capital and "Capital system" or (shown and d.count > 0 and d.graph.systems[shown].region) or "This system"
     MapStyle.panel(x, y, w, hgt, 0.92)
     local ly = MapStyle.head(x, y, w - 14 * k, title, note, C.Cyan)
     local ix, iw = x + 14 * k, w - 28 * k

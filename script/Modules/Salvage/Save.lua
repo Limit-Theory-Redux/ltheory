@@ -1,9 +1,11 @@
 local SaveSchema = require("Core.Save.SaveSchema")
+local SaveGame = require("Core.Save.SaveGame")
 local Salvage = require("Modules.Salvage.Components")
 
 -- What the Salvage module saves: wrecks, what they hold and how much is left of them. They load
 -- virtual (`Presence`), and their hulks come into the scene near the camera. Fires and burns are on the engine's
--- clock and end with the session. Rules: doc/script/savegame.md
+-- clock and end with the session. And the wrecks in the systems the player is not in (`LeftWrecks`).
+-- Rules: doc/script/savegame.md
 
 SaveSchema.component(Salvage.Wreck, {
     version = 1,
@@ -11,6 +13,7 @@ SaveSchema.component(Salvage.Wreck, {
     fields = {
         kind = "string", seed = "seed", generation = "any", hull = "any", name = "string", scrap = "number",
         cargo = { itemMap = "number" }, integrity = "number", maxIntegrity = "number",
+        seen = { type = "boolean", default = false }, brokeSeed = "any",
     },
     -- Its times are on the engine's clock, which starts again with each session: as if it were
     -- lost just now and had stopped burning.
@@ -31,8 +34,19 @@ SaveSchema.component(Salvage.WreckLog, {
         name = "string", kind = "string", faction = "entity", owner = "entity", cargo = { itemMap = "number" },
         jobKind = "any", jobItem = "item", jobFrom = "entity", jobTo = "entity",
         killer = "entity", killerName = "any", killerFaction = "entity", lostAt = "number",
+        history = "any",
     },
 })
+
+-- The wrecks in the systems the player is not in, as `EntitySerializer` wrote them: their sections
+-- migrate as a save's do when they come back.
+SaveGame.section {
+    id = "salvage.leftWrecks",
+    version = 1,
+    optional = true,
+    save = function() return require("Modules.Salvage.Managers.LeftWrecks"):data() end,
+    load = function(data) require("Modules.Salvage.Managers.LeftWrecks"):load(data) end,
+}
 
 SaveSchema.transient(Salvage.Fire, { entity = true, reason = "a fire on the engine's clock" })
 SaveSchema.transientAll(Salvage, { reason = "on the engine's clock" })

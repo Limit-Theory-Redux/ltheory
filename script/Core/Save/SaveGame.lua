@@ -201,7 +201,8 @@ end
 function SaveGame.save(path, opts)
     opts = opts or {}
     local clock = TimeStamp.Now()
-    local sections, ctx = SaveGame.collect()
+    -- Nothing holds the world still here: a pause would let it change between one kind of component and the next.
+    local sections, ctx = FrameScheduler:atOnce(SaveGame.collect)
     local collectMs = clock:getElapsed() * 1000
     local info = infoOf(opts, sections)
     local result = SaveFile.write(path, {

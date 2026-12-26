@@ -12,11 +12,14 @@
 
 ---@type table<string, ProjectKindDefinition>
 local Kinds = {
-    -- A station (or the owner's hold) holds `quantity` of `item`.
+    -- A station (or the owner's hold) holds `quantity` of `item`; or `store` does, an entity that buys at the
+    -- station's market (the extension being built at it, doc/script/construction.md).
     Supply = {
         id = "Supply",
         target = { "station", "item", "quantity" },
-        done = function(t) return { "StockAtLeast", station = t.station, item = t.item, n = t.quantity } end,
+        done = function(t)
+            return { "StockAtLeast", station = t.station, store = t.store, item = t.item, n = t.quantity }
+        end,
         methods = { "Produce", "Mine", "Haul" },
         ownMethods = { "Produce", "Mine" },
     },
@@ -60,6 +63,21 @@ local Kinds = {
         methods = { "OwnFighters", "HireSecurity" },
         ownMethods = { "OwnFighters" },
     },
+    -- A new station (`station`, its site) built: its goods bid for and brought, and built in by drones
+    -- (doc/script/construction.md). `purchases` is what its goods cost, `capital` what it opens with.
+    BuildStation = {
+        id = "BuildStation",
+        target = { "station", "purchases", "capital" },
+        done = function(t) return { "Built", target = t } end,
+        methods = { "BuildWithDrones" },
+    },
+    -- A working station (`station`) extended by a module size running `recipe`; its goods gather in `store`.
+    ExpandStation = {
+        id = "ExpandStation",
+        target = { "station", "store", "recipe", "purchases" },
+        done = function(t) return { "Built", target = t } end,
+        methods = { "BuildWithDrones" },
+    },
     -- A battle group (`group`, a `BattleGroupDefs` id) kept at a station (standing): the owner's own
     -- ships of its kinds, recruited from those not working another project or built, assigned to it;
     -- they guard the station as one wing, led by the capital ship.
@@ -81,10 +99,11 @@ local Kinds = {
         standing = true,
     },
     -- A ship (`ward`) brought to its buyer: done once it is no longer on the leg an escort covers; a
-    -- ward with no captain's job (the player's ship) is escorted until `untilTime`.
+    -- ward with no captain's job (the player's ship) is escorted until `untilTime`. `duration` is how long
+    -- its contract runs at most (`ProjectMethods.Security.escortS` when nil).
     Escort = {
         id = "Escort",
-        target = { "ward", "untilTime" },
+        target = { "ward", "untilTime", "duration" },
         done = function(t)
             if t.untilTime then return { "After", time = t.untilTime } end
             return { "All", { "Exists", entity = t.ward }, { "Not", { "Escortable", entity = t.ward } } }
@@ -114,6 +133,14 @@ local Kinds = {
         target = { "ward", "attacker", "untilTime" },
         done = function(t) return { "Saved", target = t } end,
         methods = { "PostRescue" },
+    },
+    -- A station wants a picture of `subject` (`PhotoSubjectDefs`; `entity` when it is one thing): a
+    -- commission, done when one is handed in (`ProjectMethods.payPhoto`).
+    Photo = {
+        id = "Photo",
+        target = { "station", "subject", "entity" },
+        done = function() return nil end,
+        methods = { "PostPhoto" },
     },
 }
 

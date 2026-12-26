@@ -10,6 +10,9 @@ GameState = {
 GameState.input = {
     invertPitch      = false,
     mouseSensitivity = 0.5, -- 0-1, 0.5 = the cameras' and flight's own sensitivity (see UserSettings)
+    -- The Throttle setting: hold a set speed (Modules/Constructs/Managers/SetSpeed.lua), else thrust
+    -- while the key is held.
+    holdSpeed        = Config.game.playerFlight.holdSpeed,
     -- How the ship answers its steering (Input/SteeringResponse.lua)
     steeringSensitivity = Config.game.playerFlight.steeringSensitivity, -- 0-1, 0.5 = 1x
     steeringCurve       = Config.game.playerFlight.steeringCurve,       -- 0 linear .. 1 cube

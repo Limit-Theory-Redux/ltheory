@@ -4,6 +4,7 @@ local Salvage = require("Modules.Salvage.Components")
 local Sites = require("Modules.Sites.Components")
 local SiteGenerators = require("Modules.Sites.Managers.SiteGenerators")
 local Atlas = require("Modules.Discovery.Managers.Atlas")
+local LegendSignals = require("Modules.Discovery.Managers.LegendSignals")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
@@ -20,10 +21,12 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 -- Design: doc/script/sites.md
 
 -- How far its sites spread, in metres, by kind, for a signal whose spec does not say.
-local SIZE_M = { battlefield = 6000, wreckage = 3000, ruins = 2500, cradle = 2000, cache = 800 }
+local SIZE_M = { battlefield = 6000, wreckage = 3000, ruins = 2500, cradle = 2000, cache = 800,
+    capital = 3000, fleet = 6000 }
 -- The ships a side lost, by kind of site, for a side whose spec does not say.
 local SHIPS = { battlefield = { "Fighter", "Fighter", "Bomber", "Frigate" }, wreckage = { "Fighter", "Frigate" },
-    ruins = { "Hauler" }, cradle = { "Hauler" }, cache = { "Hauler" } }
+    ruins = { "Hauler" }, cradle = { "Hauler" }, cache = { "Hauler" }, capital = { "Hauler" },
+    fleet = { "Frigate", "Fighter", "Bomber", "Fighter" } }
 -- Seconds in a year of a site's age, for how long ago its pieces broke and burnt (they are cold long
 -- before a year is out: a day will do).
 local AGE_S = 86400
@@ -78,7 +81,8 @@ function SiteSystem:specOf(entity, signal)
     end
     local sides = {}
     for i, side in ipairs(given.sides or {}) do
-        sides[i] = { style = side.style or "Industrial", name = side.name, ships = side.ships or SHIPS[signal.kind] or { "Hauler" } }
+        sides[i] = { style = side.style or "Industrial", name = side.name, amount = side.amount,
+            ships = side.ships or SHIPS[signal.kind] or { "Hauler" } }
     end
     if #sides == 0 then
         sides[1] = { style = "Industrial", name = signal.faction, ships = SHIPS[signal.kind] or { "Hauler" } }
@@ -88,7 +92,7 @@ function SiteSystem:specOf(entity, signal)
     end
     return {
         kind = signal.kind, seed = seed, sizeM = given.sizeM or SIZE_M[signal.kind] or 2000,
-        age = given.age or 0, sides = sides, amount = given.amount,
+        age = given.age or 0, sides = sides, amount = given.amount, legend = signal.legend,
     }
 end
 
@@ -206,18 +210,6 @@ local function styleOf(name)
     return HullStyleDefs.styles[name] or HullStyleDefs.forFactionType(nil)
 end
 
----A stand-in for a body that is not built: what `DebrisFieldSystem:breakUp` asks of one.
-local function pose(position, rotation, scale, radius)
-    local still = Vec3f(0, 0, 0)
-    return {
-        getPos = function() return position end,
-        getRot = function() return rotation end,
-        getScale = function() return scale end,
-        getBoundingRadius = function() return radius end,
-        getVelocity = function() return still end,
-    }
-end
-
 ---A station generation dark and worn: its lights out, weathered as a derelict gate is.
 local function derelict(generation)
     local copy = {}
@@ -236,8 +228,8 @@ local function breakUp(piece, mesh, material, position, rotation, scale, age)
     local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
     -- Broken long ago: built cold (its pieces' embers and cut faces cool from when it broke).
     local brokeAt = SimClock:now() - math.max(age, 1) * AGE_S
-    local field = DebrisFieldSystem:breakUp(pose(position, rotation, scale, mesh:getRadius() * scale), mesh, material,
-        piece.seed, brokeAt)
+    local field = DebrisFieldSystem:breakUp(DebrisFieldSystem.pose(position, rotation, scale,
+        mesh:getRadius() * scale), mesh, material, piece.seed, brokeAt)
     local data = field:get(Salvage.DebrisField)
     -- Drifted as far apart as it asks; a piece that barely drifted barely turns.
     local spread = piece.spread or 1
@@ -297,6 +289,12 @@ function SiteSystem:makePiece(site, i, piece, state, middle)
             scrap = state and state.scrap or math.floor(full * (piece.share or 1) + 0.5),
             lostAt = SimClock:now() - math.max(age, 1) * AGE_S })
         local data = entity:get(Salvage.Wreck)
+        -- A ship lost in a remembered battle: its captain's last entry.
+        local history = LegendSignals.captainOf(site.spec.legend, piece.side, piece.nth)
+        if history then
+            entity:add(Salvage.WreckLog({ name = piece.name, kind = kindName, lostAt = data:getLostAt(),
+                history = history }))
+        end
         if field then require("Modules.Salvage.Systems.DebrisFieldSystem"):setShown(field, data:getShareLeft()) end
         if piece.what == "station" then
             local name = string.format("%s of %s", site.spec.kind == "wreckage" and "Wreckage" or "Ruins", piece.name)

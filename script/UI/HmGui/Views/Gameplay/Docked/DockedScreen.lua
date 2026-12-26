@@ -34,6 +34,7 @@ local GlobalMarket = require("UI.HmGui.Views.Gameplay.Docked.GlobalMarket")
 local DataIntel = require("UI.HmGui.Views.Gameplay.Docked.DataIntel")
 local CartographicsScreen = require("UI.HmGui.Views.Gameplay.Docked.CartographicAgency")
 local EntityName = require("Shared.Helpers.EntityName")
+local LegendLore = require("Modules.Discovery.Managers.LegendLore")
 
 local C = Style.Color
 local F = Style.Font
@@ -217,6 +218,9 @@ function DockedScreen.update(station)
     local data = faction and faction:get(Factions.Faction)
     ownerName = data and data:getName() or "Independent"
     Commodities.resetVisit()
+    -- The docks tell a story of the place's past the player has not heard.
+    local story = LegendLore.heardAt(station)
+    if story then DockedScreen.notify(story) end
     -- The realm hails a player who owes it a fine.
     local LawSystem = require("Modules.Factions.Systems.LawSystem")
     for _, due in ipairs(LawSystem:duesAt(station)) do

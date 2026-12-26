@@ -1,6 +1,7 @@
 --- The HUD's speed tape (`UIComponent.SpeedTape`) in six states side by side:
 --- stopped, slow, at max, boosting, and travel mode low and near the zone's
---- top speed. A bright patch behind each tape's lower half shows that the
+--- top speed. The second and third carry a set speed's mark, forward and
+--- backwards. A bright patch behind each tape's lower half shows that the
 --- scale stays readable on a bright background.
 --- Run: `./bin/ltr.exe HmGuiSpeedTape` (capture with LTHEORY_CAPTURE).
 local Test = require('States.Application')
@@ -21,8 +22,8 @@ function Test:onInit()
     local zoneTop = Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.Planet]
     self.cells = {
         { title = 'Stopped', speed = 0 },
-        { title = 'Slow: a quarter of max', speed = 0.25 * max },
-        { title = 'At max', speed = max },
+        { title = 'Slow: a quarter of max', speed = 0.25 * max, setSpeed = 0.6 * max },
+        { title = 'At max', speed = max, setSpeed = -0.4 * max },
         { title = 'Boosting', speed = 2.3 * max },
         { title = 'Travel mode x30', speed = 30 * max, travel = true },
         { title = string.format('Travel mode x1500 (zone top x%d)', zoneTop), speed = 1500 * max, travel = true },
@@ -34,6 +35,7 @@ function Test:onInit()
             boostSpeed = 3 * max,
             travelSpeed = zoneTop * max,
             travel = cell.travel == true,
+            setSpeed = cell.setSpeed,
         }
         cell.tape = UIComponent.SpeedTape {
             centre = function() return cell.cx, cell.cy end,

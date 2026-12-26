@@ -7,7 +7,9 @@ use tracing::*;
 use winit::dpi::*;
 use winit::event_loop::*;
 
-use super::{EventBus, ExitCode, ExitRequest, MainLoop, TaskQueue, panic_is_expected};
+use super::{
+    EventBus, ExitCode, ExitRequest, FrameCap, MainLoop, TaskQueue, even_fps, panic_is_expected,
+};
 use crate::input::*;
 use crate::logging::init_log;
 use crate::render::Renderer;
@@ -48,6 +50,8 @@ pub struct Engine {
     size_request: Option<PhysicalSize<u32>>,
     /// When the first frame began: a held window (`Window::set_held`) shows `HELD_LIMIT_S` later at the latest.
     first_frame: Option<TimeStamp>,
+    /// The most frames a second a script allows (`set_max_fps`).
+    pub(crate) frame_cap: FrameCap,
     pub winit_window: WinitWindow,
 }
 
@@ -197,6 +201,7 @@ impl Engine {
             applied_cursor_visible: true,
             size_request: None,
             first_frame: None,
+            frame_cap: FrameCap::default(),
         }
     }
 
@@ -709,6 +714,19 @@ impl Engine {
     /// Return time passed since engine start.
     pub fn get_time(&self) -> f64 {
         self.init_time.get_elapsed()
+    }
+
+    /// Draws at most `fps` frames a second from now on, waiting out the rest of each; 0 lifts the cap.
+    pub fn set_max_fps(&mut self, fps: f64) {
+        self.frame_cap.set(fps);
+    }
+
+    /// The lowest rate of at least `least` frames a second that the window's screen shows evenly (72 of 144 Hz for
+    /// 60), or the screen's own when that is lower.
+    pub fn get_even_fps(&self, least: f64) -> f64 {
+        let monitor = self.winit_window.window().current_monitor();
+        let refresh = monitor.and_then(|m| m.refresh_rate_millihertz());
+        even_fps(refresh.unwrap_or(0) as f64 / 1000.0, least)
     }
 
     pub fn get_version() -> &'static str {

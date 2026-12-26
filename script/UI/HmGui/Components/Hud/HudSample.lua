@@ -65,7 +65,8 @@ local function sensorPicture()
     }
     local picture = SensorPicture.build(sensor, { x = 0, y = 0, z = 1 }, { x = 1, y = 0, z = 0 },
         { x = 0, y = 1, z = 0 })
-    picture.target.brief = { captain = "Mira Voss", rank = "Capt.", work = "Steel to Aurora Colony" }
+    picture.target.brief = { captain = "Mira Voss", rank = "Capt.", work = "Steel to Aurora Colony",
+        faction = "Aurora Combine" }
     return picture
 end
 
@@ -98,7 +99,7 @@ function HudSample.feeds()
     return {
         flight = {
             speed = 0.7 * maxSpeed, maxSpeed = maxSpeed, boostSpeed = 1.6 * maxSpeed,
-            travelSpeed = travelCap * maxSpeed, travel = false,
+            travelSpeed = travelCap * maxSpeed, travel = false, setSpeed = maxSpeed,
         },
         ship = { meshes = shipMeshes(), shield = 0.82, hull = 0.94, turn = { 0, 0.15, 0 } },
         navigation = {

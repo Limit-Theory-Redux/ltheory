@@ -37,7 +37,7 @@ function MissionHud.lineOf(mission)
             line.shown = line.shown + 1
         end
     end
-    -- An ended mission keeps no roles: its title is the one it had when it ended.
+    -- An ended mission keeps no roles: its title is the last it had.
     if not view then
         line.title = data.title or data.kind
         return line

@@ -57,6 +57,9 @@ its world is, and its size sets its market's lines.
 `SpawnerSystem` is the one place that spawns economy content. A scene attaches it (`attach(world,
 constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`clear`).
 
+- `spawnSite(spec)` puts the hull of a station to be built into the scene, `commissionSite` makes it a station
+  and `removeSite` takes it away ([construction](construction.md)). `spawnStation` is the same two steps at
+  once: `buildStationHull`, then `commissionStation`.
 - `populate(planets, density)` builds the plan: factions with a leader each, stations (through
   `ConstructManager:createStation`, sized by a radius in metres), ore fields (`OreField`), and ships,
   their numbers scaled by `density`. The game calls it for every scenario with stations, with the

@@ -1,10 +1,10 @@
 -- What the Command tab's modes (`Modules.Map.Command`) share: the player's assets in the system, and
--- what the sensor model (`SensorModel`) makes of them and of the ships round them. No ship carries a
--- live sensor in play yet, so a sensor here is its hull's preset (`SensorModel.hulls`, by its size)
+-- what the sensor model (`SensorModel`) makes of them and of the ships round them. In play only the
+-- ship the player flies carries a live sensor, so a sensor here is its hull's preset (`SensorModel.hulls`, by its size)
 -- listening in open space, a ship's power draw its hull's, and its heat what it does now (its travel
 -- drive or weapons on: hot; speeding up or slowing down: warm), stepped the way the model heats and
 -- cools a ship (`SensorModel.stepObjectHeat`). The figures are the model's, the inputs a stand-in until
--- ships carry their sensors.
+-- every ship carries its own.
 
 local SensorModel = require("Modules.Sensors.SensorModel")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")

@@ -1,5 +1,7 @@
 -- Takes the player's ship through jump gates in a running game (`GateEntrySystem`): starts the Galaxy
 -- scenario and, in the home system, flies the ship backward through a working gate's mouth (no jump).
+-- The wormhole in the mouth opens whole once the ship is near, stays so as it moves about before the gate, and
+-- closes when it has left.
 -- The map lists the system's gates, and selecting the system the gate leads to offers the jump; the
 -- autopilot flies the ship through the gate (`GateEntrySystem:flyThrough`), which jumps there. There
 -- the ship flies out through the gate home by hand, and is home again.
@@ -20,6 +22,17 @@ local SHOTS = os.getenv('LTHEORY_GATE_SHOTS')
 local SETTLE_FRAMES = 120
 -- Seconds the backward pass is watched for a jump that must not come.
 local BACKWARD_S = 3
+-- Where the ship stands before the gate one after the other (mouth radii), for how many seconds at least, and
+-- whether the wormhole is to be open at the end; `open` places after the first one must not narrow it either.
+local PLACES = {
+    { at = 9, seconds = 1.8, open = false }, { at = 6, seconds = 0.6, open = false },
+    { at = 3.5, seconds = 1.8, open = true, opening = true }, { at = 1.6, seconds = 0.4, open = true },
+    { at = 3.9, seconds = 0.4, open = true }, { at = 7, seconds = 0.6, open = true },
+    { at = 9, seconds = 1.8, open = false },
+}
+-- Seconds more the wormhole has to open or close there: it does by the game's time, which falls behind the clock on a
+-- slow machine.
+local MOUTH_S = 10
 -- Seconds the autopilot has to fly through the gate.
 local AUTOPILOT_S = 120
 
@@ -119,6 +132,42 @@ function GateEntryTest:checkMouths()
     end
 end
 
+---How wide the wormhole in the mouth of the gate to `toward` is (0..1).
+function GateEntryTest:mouthWidth(toward)
+    local mouth = Travel.EntrySystem.mouth
+    return mouth and mouth.toward == toward and mouth.lane.width or 0
+end
+
+---Stands the ship at the next of `PLACES`, and checks the wormhole there when its time is up.
+---@return boolean done
+function GateEntryTest:standBefore(now)
+    local place = PLACES[self.place]
+    if place and self.placedAt then
+        self:push(self.through, 0)
+        local width = self:mouthWidth(self.through)
+        if place.open and not place.opening then self.narrowest = math.min(self.narrowest, width) end
+        if SHOTS and not self.shot and (self.shotsAt or 0) <= now and place.at < 8 then
+            self.shotsAt = now + 0.35
+            self.shot = string.format("%s/mouth-%d-%.1f.png", SHOTS, self.place, now - self.placedAt)
+        end
+        local stood, wanted = now - self.placedAt, place.open and 1 or 0
+        if stood < place.seconds or width ~= wanted and stood < place.seconds + MOUTH_S then return false end
+        self:check(width == wanted, "%.1f radii before the gate its wormhole is %s (width %.2f)", place.at,
+            place.open and "open" or "closed", width)
+    end
+    self.place = (self.place or 0) + 1
+    place = PLACES[self.place]
+    if not place then
+        self:check(self.narrowest == 1, "an open wormhole stays open as the ship moves about before it (%.2f)", self.narrowest)
+        return true
+    end
+    self.narrowest = self.narrowest or 1
+    local _, _, _, f = self:gateGeometry(self.through)
+    self:placeShip(self.playerShip, self:onAxis(self.through, place.at), Vec3f(-f.x, -f.y, -f.z))
+    self.placedAt = now
+    return false
+end
+
 ---Starts phase `phase` now.
 function GateEntryTest:enter(phase)
     self.phase, self.phaseAt, self.frames = phase, Engine:getTime(), 0
@@ -167,6 +216,9 @@ function GateEntryTest:onInput(data)
         self:push(self.through, 1.5)
         if now - self.phaseAt < BACKWARD_S then return end
         self:check(self.loadJob == nil, "crossing a gate's mouth into the system does not jump")
+        self:enter("mouth")
+    elseif self.phase == "mouth" then
+        if not self:standBefore(now) then return end
         self:placeShip(self.playerShip, self:onAxis(self.through, 14), Vec3f(0, 0, 1))
         -- The map: the gates, and the jump offered for the system a gate leads to.
         self:setMapMode(2)

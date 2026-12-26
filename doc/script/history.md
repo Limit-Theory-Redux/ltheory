@@ -92,6 +92,8 @@ makes no tables and costs a few operations per system, good and link.
   its stations' output (`CivEconomyProcess`, from 85 % to 103 %).
 - **Trade:** along each link, a good goes from the cheaper end to the dearer while the gap pays for
   carrying it; each unit earns both systems a margin.
+- **Convoys:** a live faction's trade convoy buys from and sells into a system's stock too
+  ([convoys](convoys.md)), at the prices the same formula gives (`priceAt`, `stockAt`).
 
 At 5,000 systems a market step takes about 11 ms on an M1 Air, whatever the span; a whole year of
 every process, about 10 ms more (`Strategy/StrategyModelTest` measures both). The map's overview of
@@ -332,10 +334,95 @@ system, `SignalSystem` places them as signals to find, all but resettled ruins
 - **haven:** a pirate haven's den, left when the haven fell; its faction is the one that broke it (or
   the pirate realm that held it). Found as a "Pirate den" signal.
 
-A remnant grows while its cause goes on: one war's raids on one system make one wreck field.
+A remnant grows while its cause goes on: one war's raids on one system make one wreck field. A
+battlefield also keeps each side's losses (`lostA`, its `faction`'s, and `lostB`, its `other`'s).
 
 What comes next, the model as the factions' strategic layer in the live game and what the history
 leaves to discover, is designed in [`ai/history.md`](../../ai/history.md).
+
+### Legends
+
+What of a history is remembered by name is its legends (`CivModel.legends`, `Shared/History/Legends`).
+They are made once, after the history has run and its annals are scored, from its events and remnants.
+The pass changes neither and never draws from the model's own streams, so a seed's history is the same
+with and without it. It is one walk over the events, figures and remnants.
+
+- **Battles:** each battlefield that cost at least `minShips` is a legend, with its war, its sides (the
+  losers first), what each lost, the winning and the losing admiral where the history knows them, and what
+  came of it: the capital taken, a conquest, a seizure, a raid, or nothing (`Legends.Outcome`).
+- **Notable** battles are named: those whose outcome the annals tell of, and those that cost at least
+  `trailShare` (half) of what the war's costliest did, at most `maxPerWar` of one war.
+- **The trail:** a war's notable battles point on to each other (`next`) in the order they were fought. The
+  last points to what the war left to find, a legend of its own: the **old capital** where one was taken,
+  else the **lost fleet** of the side that lost most in one battle (`fleetShips` or more), else a **cache**
+  of the losers', a jump from where the war was lost.
+- **Names** are templates by a legend's kind, a battle's outcome and the losing side's voice, drawn with
+  an RNG of the legend's own (`Legends.rngOf`: the history's seed and the legend's id).
+- **The telling** (`Shared/History/LegendTeller`) is made when a legend is found. A battle's site tells the
+  war, the battle, the losses, who led and where the trail goes on, in the losing side's voice; the captains
+  lost there each left a last entry in their own side's. Its words are the ruleset's too.
+
+The settings and names are a ruleset, `Config/Gen/Rulesets/History/StandardLegends.lua`. Legends are kept
+in id order and only ever added to; the save keeps them, and a save from before them gets them as it loads.
+`Legends.at` finds a system's, `Legends.ofRemnant` a battlefield's.
+
+#### Places named after legends
+
+Systems and planets keep the galaxy's names. What lies in a system may bear a name of its past:
+
+- a remembered battle's **site** is the legend's own (`doc/script/discovery.md`);
+- the **ore field** nearest to it bears an admiral's name, the losing side's or the winner's, as the losers
+  tell it (`Legends.fieldName`, the ruleset's `fields`). `NamedPlaces` names the fields as the system's
+  signals are placed, battle by battle in the order of the legends; the name stays in the field's spec;
+- the first **station** of a faction where it rose bears its founder's name, while the faction still has
+  stations there. Each founding, schism or charter leaves a `cradle` legend for it (after the wars', so theirs
+  keep their ids), and `Seeder.nameStations` puts its name on the plan; the station keeps what it is named for
+  (`NamedFor`). A colony's port keeps its planet's name.
+
+The player learns the story behind a name (`LegendLore`; `Knowledge`'s `legend` space, by legend id): by
+examining a legend's site, by surveying the place, or at the dock of a faction it is about, which tells one
+story not heard yet at each docking (a line in the docked top strip). The map's panel then says whom the place
+is named for and what happened. Field names and what the player learnt are saved, both optional.
+
+`History/PlaceLegendsTest` checks the galaxy's names against the history, and names, learning and saving in a
+running game (`LTHEORY_PLACES_SHOTS=<dir>` for a screenshot).
+
+#### Famous ships
+
+Each admiral with a deed to their name had a **flagship**, a legend after all others
+(`Shared/History/ShipLegends`). Its name is the ruleset's (`ships`): a virtue for a grand voice, a word of the
+culture or the admiral's family for the others. Once the admirals of a name have fame enough (`shipFame`), their
+faction gives it to a next ship now and then (`passOn`). Ships of one name of a faction are counted: "Vigilant
+IV" is the fourth.
+
+In the running game the first warship a faction of the history has in the live system, the largest of its war
+fleet when it has one there, is its lead (`Flagships`, as `SpawnerSystem:spawnAgent` names it): one of the
+faction's most famous names (`shipNames`) with the next numeral, named for the admiral who bore it last
+(`NamedFor`). All other ships bear their kind's name. The lead is a legend too, so the numerals go on from it:
+the same ship is there on another visit, and once it is lost the next warship takes another numeral. Its legends
+are saved with the history.
+
+`History/ShipLegendsTest` checks the numerals and deeds, and a live lead warship through a loss, a save and a
+visit elsewhere.
+
+#### The player's deeds
+
+The running game adds to the legends (`Shared/History/LiveLegends`, from `Mind`: [strategy.md](strategy.md)). A
+fight in the live system that costs `minShips` ships is remembered as a battle: one between two factions by the
+names of the past's battles, the player's own after the player ("Free Company's Victory", or "The Lone Captain's
+Victory" while they have no faction). A fight goes on from tick to tick of the live history while ships are lost
+in it, and what it costs after it became a legend adds to the legend's losses. The first tick without a loss
+ends it. Fights under way are kept in the model (`fights`) and saved with it.
+
+It is a legend like the others: when the system is entered again its battlefield is a signal where the fight was
+(where most of the losers' ships were lost, `mark`), with the losers' telling and their captains' logs, the
+nearest ore field takes its name, and stations tell of it. Its signals are placed after all others, so those
+keep their placement indices.
+
+`Strategy/PlayerLegendTest` plays a win past the threshold through a visit elsewhere and a save.
+
+`History/LegendsTest` checks the rules on hand-made wars and over a whole history, and the telling; `Testbeds/Chronicle`
+times the pass.
 
 ### Order and piracy
 
@@ -448,17 +535,56 @@ pulsing red. The map's panels go round it: the year and the leading faction's er
 the whole history (how much of it is written, how much has played), the largest factions, and the
 chronicle of the last decades' notable events. It never plays past the last frame written; until the
 annals are compiled at the end, the chronicle tells the turning points by their kind. A drag turns and
-tilts the galaxy; a click, Space, Enter or Escape skips to the present, and a second one begins. R turns
+tilts the galaxy; a click, Space, Enter, Escape or a gamepad's A or Start skips to the present. R turns
 the realms on and off: each system in the colour of its holder's realm (the liege it is sworn to, and
 that one's, as the frame records them), a sworn holder's system ringed in its own colour, the panel and
 the names over the territories listing the realms and only their heads' capitals marked.
 
 The loading page (`LoadingGame`) draws it in place of its still galaxy, under the page's own progress
-panel. At the present the view moves in on the start system and names it. Once the world is built, the
-page says it is ready and the timelapse plays on to the present (or until it is skipped); then the
-game begins (`finishStartGame`). New Game from the menu and `LTR_AUTOSTART` start this way; test states
-and captures start straight away, without one. `Testbeds/HistoryTimelapse` plays it on its own, its
-history written as it plays, and captures it (`LTHEORY_TIMELAPSE_SHOTS`; `LTHEORY_TIMELAPSE_REALMS=1`
-with the realms on). `Core/NewGameTest` with
-`LTHEORY_NEWGAME_TIMELAPSE=1` checks it plays while the system is generated and begins the game when
-skipped.
+panel. New Game from the menu and `LTR_AUTOSTART` start this way; test states and captures start straight
+away, without one. `Testbeds/HistoryTimelapse` plays it on its own, its history written as it plays, and
+captures it (`LTHEORY_TIMELAPSE_SHOTS`; `LTHEORY_TIMELAPSE_REALMS=1` with the realms on).
+
+### The end screen
+
+Played or skipped, the timelapse ends on the screen the player enters the game from (`UI/EnterScreen`). A
+skip while the history is still being made comes to it once the history is.
+
+- **The corner of the galaxy:** the timelapse's panels fade, the view moves in on the start system, and
+  what lies more than `LocalHistory.REACH` links away dims.
+- **The story** comes line by line beside it: the start system and its people, who holds it and since when,
+  the neighbours and their wars, a few of the past's events and one place to go and find. Events and the
+  place are marked on the map as their lines come. A press before the story is told tells the rest faster.
+- **The prompt** ("PRESS SPACE TO ENTER", or A when the player last used a gamepad; `UI/PromptLine`) comes
+  after the story, and only once the world is built; until then the build's progress stands there. One press of
+  what skips the timelapse enters.
+- **Into the game:** the screen goes black, the rest of the start is made behind it (`finishStartGame`),
+  and the game comes up out of it once its frames run smoothly (`EnterScreen.arrive`), so a long first frame
+  is not seen.
+
+A run nobody watches (`LimitTheoryRedux.unattended`: `LTR_AUTOSTART`, `LTHEORY_MUTE` or
+`LTHEORY_BACKGROUND`) enters by itself a few seconds after the prompt.
+
+`Core/NewGameTest` checks it with `LTHEORY_NEWGAME_TIMELAPSE=1` (played while the system is generated),
+`early` (skipped while the history is made) and `alone` (a run nobody watches). `LTHEORY_NEWGAME_SEED`, `_SIZE`,
+`_DIMS` and `_YEARS` choose the galaxy, and `LTHEORY_NEWGAME_SHOTS` a folder for screenshots
+(`LTHEORY_NEWGAME_WINDOWS`: in other window sizes too).
+
+### The local history
+
+The end screen's story is `Shared/History/LocalHistory`: `of` gathers it once, from what the finished
+history recorded, and its `…Text` functions tell it. It reads the model and changes nothing, and a fact the
+history doesn't have is left out.
+
+- **The holder:** the frames say when the system last changed hands and who had it before; the event in
+  that frame's span that gave it to its holder gives the exact year. Without such an event the year is told
+  as "about".
+- **The neighbours:** the factions with a system in reach, or stations in the start system, and the holder's
+  enemies wherever they are; those at war with the holder first, then the nearest.
+- **The events:** the annals' notable ones in reach that weigh the most, nearer ones more and a second one of
+  a kind less, newest first. What
+  the holder's and the neighbours' lines already say is not told again.
+- **The place:** `LocalHistory.places` lists what is worth going to (ruins, a pirate den, a battlefield,
+  wreckage, a contested system), and the one that weighs the most is told.
+
+`History/LocalHistoryTest` compares the stories of every system of a few galaxies with their histories.

@@ -6,12 +6,21 @@
 ---
 ---Every recipe of `RecipeDefs` is run by exactly one type (`Economy/StationModulesTest` checks it), so a
 ---recipe names the module it needs (`ProductionModules.forRecipe`). Saves name a module's type by its key.
+local Items = require("Shared.Registries.Items")
 local Recipes = require("Shared.Definitions.RecipeDefs")
+
+-- What modules are built of (their `kit`).
+local Parts = {
+    Alloy = Items.Intermediates.StructuralAlloy, Steel = Items.RefinedMaterials.Steel,
+    Glassiron = Items.RefinedMaterials.Glassiron, ClearAluminum = Items.RefinedMaterials.TransparentAluminum,
+    Circuitry = Items.Intermediates.Circuitry, Computer = Items.Equipment.ShipComputer,
+}
 
 ---@class ProductionModuleDefinition
 ---@field name string
 ---@field recipes RecipeDefinition[] The recipes a module of this type can run
 ---@field maxSize integer The largest size a module of this type is built in
+---@field kit { item: ItemDefinition, count: integer }[] The goods one size of it is built of (`ConstructionSites`)
 
 ---@type table<string, ProductionModuleDefinition>
 local ProductionModules = {
@@ -19,11 +28,15 @@ local ProductionModules = {
         name = "Solar Array",
         recipes = { Recipes.SolarArray },
         maxSize = 4,
+        kit = { { item = Parts.Alloy, count = 10 }, { item = Parts.Glassiron, count = 12 },
+            { item = Parts.Circuitry, count = 4 } },
     },
     Reactor = {
         name = "Reactor",
         recipes = { Recipes.ThoriumReactor },
         maxSize = 4,
+        kit = { { item = Parts.Alloy, count = 16 }, { item = Parts.Steel, count = 12 },
+            { item = Parts.Circuitry, count = 6 } },
     },
     -- Ores into refined materials, and scrap back into iron.
     Smelter = {
@@ -31,30 +44,40 @@ local ProductionModules = {
         recipes = { Recipes.IronRefinery, Recipes.CopperRefinery, Recipes.SilicateRefinery, Recipes.AluminumRefinery,
             Recipes.BerylRefinery, Recipes.ScrapSmelter },
         maxSize = 4,
+        kit = { { item = Parts.Steel, count = 20 }, { item = Parts.Alloy, count = 8 },
+            { item = Parts.Circuitry, count = 4 } },
     },
     -- Steel, and the structural alloy hulls and engines are framed with.
     Foundry = {
         name = "Foundry",
         recipes = { Recipes.SteelFoundry, Recipes.AlloyFoundry },
         maxSize = 4,
+        kit = { { item = Parts.Steel, count = 24 }, { item = Parts.Alloy, count = 8 },
+            { item = Parts.Circuitry, count = 4 } },
     },
     -- Circuitry, the hub of every electronic part.
     ElectronicsWorks = {
         name = "Electronics Works",
         recipes = { Recipes.CircuitryWorks },
         maxSize = 4,
+        kit = { { item = Parts.Alloy, count = 8 }, { item = Parts.ClearAluminum, count = 8 },
+            { item = Parts.Circuitry, count = 12 } },
     },
     -- Refined materials into finer ones.
     Fabricator = {
         name = "Fabricator",
         recipes = { Recipes.GlassironWorks, Recipes.TransparentAluminumWorks },
         maxSize = 4,
+        kit = { { item = Parts.Alloy, count = 10 }, { item = Parts.Steel, count = 8 },
+            { item = Parts.Circuitry, count = 8 } },
     },
     -- Materials into ship parts.
     AssemblyHall = {
         name = "Assembly Hall",
         recipes = { Recipes.ShipComputerAssembly, Recipes.ShipSensorAssembly, Recipes.ThrusterAssembly },
         maxSize = 4,
+        kit = { { item = Parts.Alloy, count = 14 }, { item = Parts.Steel, count = 10 },
+            { item = Parts.Circuitry, count = 8 }, { item = Parts.Computer, count = 1 } },
     },
     -- Parts and materials into hulls, of a hull class each.
     Drydock = {
@@ -62,18 +85,24 @@ local ProductionModules = {
         recipes = { Recipes.SoloHullDrydock, Recipes.MediumHullDrydock, Recipes.LargeHullDrydock,
             Recipes.VeryLargeHullDrydock },
         maxSize = 4,
+        kit = { { item = Parts.Alloy, count = 40 }, { item = Parts.Steel, count = 24 },
+            { item = Parts.Circuitry, count = 10 }, { item = Parts.Computer, count = 1 } },
     },
     -- Rations from water ice, for crews and colonists.
     Hydroponics = {
         name = "Hydroponics",
         recipes = { Recipes.Hydroponics },
         maxSize = 4,
+        kit = { { item = Parts.Glassiron, count = 10 }, { item = Parts.Alloy, count = 4 },
+            { item = Parts.Circuitry, count = 2 } },
     },
     -- Where people live: their upkeep, and a colony's earnings.
     Settlement = {
         name = "Settlement",
         recipes = { Recipes.Colony, Recipes.ColonyWiring, Recipes.OutpostUpkeep },
         maxSize = 4,
+        kit = { { item = Parts.Alloy, count = 12 }, { item = Parts.ClearAluminum, count = 10 },
+            { item = Parts.Glassiron, count = 6 }, { item = Parts.Circuitry, count = 4 } },
     },
 }
 

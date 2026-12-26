@@ -281,7 +281,9 @@ local function checkOverTime()
     state.target, state.scanning = wreck, true
     local dt, t = 0.1, 0
     while (state.reads[wreck] or 0) < 4 and t < 10 do
-        SensorModel.step(state, SensorModel.evaluate(state), dt)
+        local results = SensorModel.evaluate(state)
+        SensorModel.step(state, results, dt)
+        SensorModel.stepScan(state, results, dt)
         t = t + dt
     end
     check(state.reads[wreck] == 4, "scan: read T%d, expected T4", state.reads[wreck] or 0)
@@ -289,6 +291,34 @@ local function checkOverTime()
     r = SensorModel.evaluate(state)[wreck]
     check(r.tier == 4 and r.why == "full scan read", "scan: the wreck shows T%d '%s'", r.tier, r.why)
     check(close(state.heat, SensorModel.constants.heatUp * t), "scan: heat %.3f after %.1f s", state.heat, t)
+
+    -- A scan that is let go, or whose target is out of view, falls back as fast as it came
+    state = newState("capital")
+    wreck = state.objects[8]
+    state.target, state.scanning = wreck, true
+    local results = SensorModel.evaluate(state)
+    local function scan(seconds)
+        SensorModel.stepScan(state, results, seconds)
+        return state.progress[wreck] or 0
+    end
+    local part = 1 / state.dials.scanTime
+    check(close(scan(1), part) and close(scan(1), 2 * part), "scan: %.2f after 2 s", state.progress[wreck] or 0)
+    state.inView = false
+    check(close(scan(1), part), "scan: %.2f after 1 s out of view, expected %.2f", state.progress[wreck] or 0, part)
+    state.inView, state.scanning = true, false
+    check(scan(2) == 0 and not state.reads[wreck], "scan: let go, it doesn't fall back to nothing")
+
+    -- What was read before is known again, and stays so while the sensor hears less
+    SensorModel.remember(state, wreck, 4)
+    check(SensorModel.evaluate(state)[wreck].tier == 4, "remember: the wreck isn't read in full")
+
+    -- A stronger scan reaches further, by the root of its gain
+    local dials = SensorModel.copyDials(SensorModel.hulls.frigate)
+    dials.scanGain = 9
+    state = newState("frigate")
+    local plain, strong = SensorModel.ranges(state, wreck), SensorModel.ranges(state, wreck, dials)
+    check(math.abs(strong.scan4 / plain.scan4 - 3) < 0.05, "scan gain 9: T4 from %.0f m, %.0f m without", strong.scan4,
+        plain.scan4)
 
     -- A ship firing heats up, and cools down after
     local fighter = { kind = "ship", label = "Fighter", pos = { x = 0, y = 0, z = 1e4 }, radius = 8, mw = 8, activity = "firing", hot = 0 }

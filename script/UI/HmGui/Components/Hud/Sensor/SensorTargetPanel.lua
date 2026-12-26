@@ -8,8 +8,8 @@
 -- to show how it lies relative to you. Anything without a hologram (not a
 -- ship or a station, or no mesh yet) shows a wireframe of its kind. Above the
 -- panel: the distance from T1; from T2 its icon in its standing colour, its
--- class, and its standing; from T3 its name, and a ship's captain and what it
--- does. Under it from T3, a ship's or a station's shield and hull as numbers,
+-- class, and its standing; from T3 its name, and a ship's faction, captain and
+-- what it does. Under it from T3, a ship's or a station's shield and hull as numbers,
 -- as on your ship's panel. A scan's
 -- progress runs round the rim; the echo fills a meter under it with a notch
 -- for T3 and one for T4; chevrons ask to get closer when it's too weak to read
@@ -278,7 +278,8 @@ end
 --- Over the panel, where the HUD vision's panel has its title. At T1 the
 --- distance. From T2 its icon in its colour and its class, and under them its
 --- standing and the distance; from T3 its name instead, with its class moved
---- to the line under it, and under that a ship's captain and what it does.
+--- to the line under it and a ship's faction in place of the standing (its
+--- icon's colour), and under that a ship's captain and what it does.
 local function drawTitle(ctx, seen, col)
     local P, style, o, x, top = ctx.painter, ctx.style, seen.o, PANEL.x, PANEL.y - PANEL.r
     local distance = SensorText.distance(seen.contact.distance)
@@ -300,7 +301,8 @@ local function drawTitle(ctx, seen, col)
     P.text(first, x, under - TITLE.first, TITLE.size, style.core, alpha, "center")
     local second = {}
     if named then second[#second + 1] = class end
-    if HAS_STANDING[o.kind] then second[#second + 1] = o.standing or "neutral" end
+    local faction = named and ctx.target.brief and ctx.target.brief.faction
+    if HAS_STANDING[o.kind] then second[#second + 1] = faction or o.standing or "neutral" end
     second[#second + 1] = distance
     P.text(table.concat(second, "  ·  "), x, under, TITLE.small, style.pale, 0.8, "center")
 end
@@ -363,8 +365,8 @@ end
 --- panel, with a notch for T3 and one for T4.
 local function drawEchoMeter(ctx)
     local P, style, target, x, y = ctx.painter, ctx.style, ctx.target, PANEL.x, PANEL.y
-    if target.reading then
-        P.arc(style.white, 0.95, 2.2, x, y, PANEL.r + 7, 0, target.progress * 360, "neon")
+    if target.reading or target.progress > 0 then -- fainter while it falls back
+        P.arc(style.white, target.reading and 0.95 or 0.5, 2.2, x, y, PANEL.r + 7, 0, target.progress * 360, "neon")
     end
     local MR, m = PANEL.r + ECHO_METER.gap, ECHO_METER
     local function at(snr) return m.from + m.sweep - m.sweep * clamp(math.log10(math.max(1, snr)) / 6, 0, 1) end
@@ -380,18 +382,19 @@ local function drawEchoMeter(ctx)
 end
 
 --- While scanning: chevrons asking to get closer when the echo is too weak
---- to read what's left, and ripples when the target hears the scan.
+--- to read what's left, and ripples on the right, clear of the title and of
+--- what was read, when the target hears the scan.
 local function drawScanCues(ctx, seen)
     local P, style, target, clock = ctx.painter, ctx.style, ctx.target, ctx.clock
     if not ctx.picture.scanning then return end
     local x, y, R = PANEL.x, PANEL.y, PANEL.r
-    if not target.reading and target.read < 4 then
+    if not target.reading and target.inView and target.read < 4 then
         P.icon("chevrons", x, y + R + ECHO_METER.gap + 24, 9, style.white, 0.5 + 0.45 * math.sin(clock * 6))
     end
     if seen.tier >= 1 and (seen.o.kind == "ship" or seen.o.kind == "station") then
         for k = 0, 1 do
             local ph = (clock * 0.8 + k * 0.5) % 1
-            P.arc(style.white, 0.5 * (1 - ph), 1.2, x, y, R + 22 + ph * 26, -54, 108)
+            P.arc(style.white, 0.5 * (1 - ph), 1.2, x, y, R + 22 + ph * 26, 54, 72)
         end
     end
 end
@@ -400,7 +403,7 @@ end
 --- words that matter.
 local function drawContents(ctx, seen)
     local P, pale, stale = ctx.painter, ctx.style.pale, seen.stale
-    for i, contentLine in ipairs(seen.o.contents or {}) do
+    for i, contentLine in ipairs(ctx.target.contents or seen.o.contents or {}) do
         local kind = contentIcon(contentLine)
         local words = kind and contentLine:gsub("^[^:]*:%s*", "") or contentLine
         local ly, lx = PANEL.y - 18 + (i - 1) * 24, PANEL.x - PANEL.r - 22

@@ -3,7 +3,6 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local StrategyConfig = require("Config.Economy.StrategyConfig")
 local Economy = require("Modules.Economy.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
-local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
@@ -11,7 +10,9 @@ local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
 local Seeder = require("Shared.History.Seeder")
+local LiveLegends = require("Shared.History.LiveLegends")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
 local LiveMarket = require("Shared.Strategy.LiveMarket")
@@ -37,7 +38,7 @@ end
 ---   spread over frames; every system the player is not in is the model's
 ---   alone, so thousands of them cost what its processes cost.
 --- - **Back into the live game.** What a year decided for the live system becomes directives, applied
----   here (`apply`): a station built, ships ordered, a war front's strike, a war or a peace between
+---   here (`apply`): a station founded, ships ordered, a war front's strike, a war or a peace between
 ---   the factions present.
 --- - **Leaving and coming back.** Leaving writes the system's last facts in; coming back seeds it from
 ---   the history as it is now (`Genesis:seedSystem`).
@@ -79,6 +80,9 @@ function LiveHistorySystem:clear()
     self.liveOf = {}
     ---@type table<integer, integer> A station's last attacker, by station id, since the last tick
     self.lastHit = {}
+    ---@type table<integer, number[]> Where each history faction lost most of its ships since the last
+    ---tick (`LiveLegends.mark`)
+    self.lossAt = {}
     ---@type { kind: string, faction: integer, target: integer|nil, count: integer|nil, year: integer, status: string, why: string|nil, reason: string }[]
     self.directives = {}
     self.lastTickYears = 0
@@ -97,7 +101,7 @@ end
 function LiveHistorySystem:enter(game)
     self.game = game
     self.system = nil
-    self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
+    self.factionOf, self.liveOf, self.lastHit, self.lossAt = {}, {}, {}, {}
     local model = self:model()
     local last = require("Modules.History.Managers.Genesis").last
     local id = game.galaxySystem or (last and last.taken and last.taken.system and last.taken.system.id)
@@ -145,7 +149,7 @@ function LiveHistorySystem:leave()
     end
     self.system = nil
     self.state.market = nil
-    self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
+    self.factionOf, self.liveOf, self.lastHit, self.lossAt = {}, {}, {}, {}
 end
 
 -- Facts ------------------------------------------------------------------------------------------
@@ -167,7 +171,13 @@ function LiveHistorySystem:onShipLost(e)
     local killer = r.killerFaction and self.factionOf[r.killerFaction.id] or 0
     self.signals:emit("combat.shipLost", victim, killer, self.system)
     if r.killer then self:cleared(r.faction, r.killerFaction, killer, 1) end
-    if victim > 0 then self.losses = self.losses + 1 end
+    if victim > 0 then
+        self.losses = self.losses + 1
+        if Registry:hasEntity(e.ship) then
+            local p = EntityPosition.Get(e.ship)
+            self.lossAt[victim] = LiveLegends.mark(self.lossAt[victim], p.x, p.y, p.z, 1, self:lossReach())
+        end
+    end
     local player = self.game and self.game.playerShip
     local byPlayer = player ~= nil and r.killer ~= nil and r.killer.id == player.id
     if victim > 0 and (byPlayer or (killer > 0 and self:model():atWar(victim, killer))) then
@@ -331,6 +341,19 @@ function LiveHistorySystem:yearUnderWay()
     return self.task ~= nil
 end
 
+---How far apart ships are lost in one place, in game units.
+---@return number
+function LiveHistorySystem:lossReach()
+    return ScaleConfig:toGameUnits(self.config.battleReachM, "starSystem")
+end
+
+---What the history calls the player: the faction they founded; nil without one.
+local function playerName()
+    local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
+    local faction = PlayerFaction:get()
+    return faction and faction:get(require("Modules.Factions.Components").Faction):getName() or nil
+end
+
 ---A tick over `seconds` of simulated time: the snapshot is taken now; the history's part runs as a
 ---task (a year spread over frames), and its decisions are applied when it ends.
 ---@param seconds number
@@ -339,9 +362,11 @@ function LiveHistorySystem:tick(seconds)
     if not model then return end
     local snapshot = {
         system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
-        years = seconds / self.config.yearS,
+        years = seconds / self.config.yearS, who = playerName(), lossAt = self.lossAt,
+        lossReach = self:lossReach(),
+        routes = require("Modules.Convoys.Systems.ConvoySystem"):neighbours(),
     }
-    self.lastHit, self.losses = {}, 0
+    self.lastHit, self.lossAt, self.losses = {}, {}, 0
     self.lastTickYears = snapshot.years
     local run = function(pause)
         local clock = os.clock()
@@ -397,36 +422,40 @@ function LiveHistorySystem:apply(decisions)
     end
 end
 
----A station beside one of its faction's, paid from its account: of a kind the faction already runs, one that makes
----what it is short of when it has such a kind.
+---A station founded beside one of its faction's, of a kind the faction already runs (one that makes what it is
+---short of when it has such a kind), or, for a faction that can't pay for a whole one, one of those stations'
+---modules a size larger: built out of goods it buys (doc/script/construction.md).
 ---@param d StrategyDecision
 function LiveHistorySystem:effect_expand(d)
     local entry = self.liveOf[d.faction]
     if not entry then return "skipped", "not here" end
-    local home, kinds = nil, {}
+    local own = {}
     for _, s in ipairs(SpawnerSystem:getStations()) do
-        local own = Registry:hasEntity(s.entity) and s.entity:get(Economy.Ownership)
-        if own and own:getOwner() == entry.leader.id then
-            home = home or s.entity
-            kinds[#kinds + 1] = s.kind
+        local ownership = Registry:hasEntity(s.entity) and s.entity:get(Economy.Ownership)
+        if ownership and ownership:getOwner() == entry.leader.id then own[#own + 1] = s end
+    end
+    if #own == 0 then return "skipped", "no station to build beside" end
+    local home, fit = own[1].entity, {}
+    for _, station in ipairs(d.good and own or {}) do
+        if LiveMarket.makes(StationEconomies[station.kind].modules, d.good) then fit[#fit + 1] = station end
+    end
+    if #fit > 0 then own = fit end
+    local model = own[(math.floor(d.year) % #own) + 1]
+    local position = ConstructionSites.placeBeside(home, model.kind)
+    local why = "no room"
+    if position then
+        local site
+        site, why = ConstructionSites.found({ kind = model.kind, position = position, owner = entry.leader })
+        if site then return "applied", model.kind .. " founded" end
+    end
+    if why == "building already" then return "skipped", why end
+    for _, s in ipairs(own) do
+        for _, line in ipairs(s.entity:get(Economy.Production):getLines()) do
+            local site = ConstructionSites.expand({ station = s.entity, recipe = line.recipe, owner = entry.leader })
+            if site then return "applied", s.name .. " grows" end
         end
     end
-    if not home then return "skipped", "no station to build beside" end
-    local fit = {}
-    for _, kind in ipairs(d.good and kinds or {}) do
-        if LiveMarket.makes(StationEconomies[kind].modules, d.good) then fit[#fit + 1] = kind end
-    end
-    if #fit > 0 then kinds = fit end
-    local kind = kinds[(math.floor(d.year) % #kinds) + 1]
-    local account = AccountManager:accountOf(entry.leader)
-    if not AccountManager:withdraw(account, self.config.stationCost, "projects") then return "failed", "funds" end
-    local at = EntityPosition.Get(home)
-    local count = #entry.stations
-    local angle = count * 2.39996
-    local radius = ScaleConfig:toGameUnits(30e3, "starSystem")
-    local position = Position(at.x + math.cos(angle) * radius, at.y, at.z + math.sin(angle) * radius)
-    SpawnerSystem:spawnStation({ kind = kind, position = position, owner = entry.leader })
-    return "applied", kind
+    return "failed", why
 end
 
 ---Ships for the faction: one at war that holds no station here gets them through its front's gate (its
@@ -479,5 +508,11 @@ function LiveHistorySystem:effect_war(d)
     return "applied", string.format("disposition %.2f", disposition)
 end
 LiveHistorySystem.effect_peace = LiveHistorySystem.effect_war
+
+---A trade convoy between this system and the one next door, by its leader's order (`ConvoySystem:order`).
+---@param d StrategyDecision
+function LiveHistorySystem:effect_convoy(d)
+    return require("Modules.Convoys.Systems.ConvoySystem"):order(d.faction, d.from, d.to)
+end
 
 return LiveHistorySystem()
