@@ -44,6 +44,8 @@ struct MessageRequest {
 }
 
 pub struct EventBus {
+    /// The frame's length, as measured where it started, before the time scale.
+    frame_time: f64,
     delta_time: f64,
     frame_timer: FrameTimer,
     frame_time_scale: f64,
@@ -82,6 +84,7 @@ impl EventBus {
         }
 
         Self {
+            frame_time: 0.0,
             delta_time: 0.0,
             frame_timer: FrameTimer::new(),
             frame_time_scale: 1.0,
@@ -253,6 +256,7 @@ impl EventBus {
             "All events of the previous frame should be processed"
         );
 
+        self.frame_time = self.frame_timer.start_frame();
         self.process_operations();
 
         std::mem::swap(&mut self.frame_stage_requests, &mut self.cached_requests);
@@ -268,8 +272,7 @@ impl EventBus {
         // println!("Entering next_event");
 
         if self.current_frame_stage != self.prev_frame_stage {
-            self.delta_time =
-                self.frame_timer.update(self.current_frame_stage) * self.frame_time_scale;
+            self.delta_time = self.frame_time * self.frame_time_scale;
             self.prev_frame_stage = self.current_frame_stage;
         }
 

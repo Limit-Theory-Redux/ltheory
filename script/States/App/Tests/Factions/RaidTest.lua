@@ -1,7 +1,7 @@
 -- Raids (`RaidSystem`, doc/script/factions.md): starts the Galaxy scenario with a history and, out in space,
 -- lets a marauders' fighter hunt an unarmed hauler with cargo three times:
 -- - nobody comes: the raid begins, the hauler runs and calls over the radio, and in the end its cargo is taken;
--- - a patrol of the hauler's faction is in reach: it is called, comes, and the raider leaves without cargo;
+-- - a patrol of the hauler's faction comes close during the raid: the raider leaves without cargo;
 -- - the player's armed ship comes close: the raider leaves, the hauler thanks the player, and their standing
 --   with the hauler's realm rises, but only once for the same ship.
 -- Logs each failed check and ends with a failure exit code.
@@ -32,6 +32,8 @@ local RaidTest = Subclass("RaidTest", Game)
 
 -- Seconds a raid may take, metres the raider starts from the hauler, and the hauler's cargo.
 local RAID_S, START_M, CARGO = 240, 20e3, 20
+-- How far from the hauler a patrol turns up, in metres.
+local GUARD_M = 5e3
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -94,10 +96,11 @@ function RaidTest:raid(y)
     self:movePlayer(off(at, 0, 30e3))
 end
 
----A patrol of the hauler's faction, off to the side of the raider's way to it: with the hauler between the two, a
----shot at the patrol can hit it, and it flees before the raid begins.
+---A patrol of the hauler's faction, off to the side of the raider's way to it. It comes once the raid has begun:
+---a raider that is shot at on its way turns on whoever shoots, and there would be no raid.
 function RaidTest:guard()
-    self.patrol = self:spawn("Fighter", self.entry.leader, off(self.raidAt, 0, -15e3), Enums.CombatTask.Patrol)
+    self.patrol = self:spawn("Fighter", self.entry.leader, off(EntityPosition.Get(self.hauler), 0, -GUARD_M),
+        Enums.CombatTask.Patrol)
 end
 
 function RaidTest:cargo() return InventoryManager:count(self.hauler:get(Economy.Inventory), self.item) end
@@ -196,11 +199,11 @@ function steps.alone(self)
     self:check(self:called("raided") ~= nil, "it called for help over the radio")
     self:retire()
     self:raid(1e6)
-    self:guard()
     self.step = "patrol"
 end
 
 function steps.patrol(self)
+    if self.begun and not self.patrol then self:guard() end
     if not self:over() then return end
     self:check((self.ended.outcome == "drivenOff" or self.ended.outcome == "destroyed")
         and self.ended.by ~= nil and self.ended.by.id == self.patrol.id and self:cargo() == CARGO,

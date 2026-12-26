@@ -1,8 +1,8 @@
 local Component = require("Core.ECS.Component")
 
 ---A formation: its shape (`FormationDefs`), its ships in slot order (the first leads), and the
----spacing of its slots in the bounding radii of its largest ship. `FormationSystem` keeps the
----wingmen on their slots and the leader at the wing's pace.
+---spacing of its slots in the bounding radii of its ships (of the two largest, the next one's counting
+---double). `FormationSystem` keeps the wingmen on their slots and the leader at the wing's pace.
 ---@class FormationComponent: Component
 ---@field shape string
 ---@field members integer[] Ship entity ids; [1] leads

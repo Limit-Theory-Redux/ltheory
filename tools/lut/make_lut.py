@@ -4,12 +4,16 @@
 A LUT is size^3 entries stored as a strip size wide and size^2 tall: slice b from the top, red across, green down.
 Its input and output are display values (gamma-encoded, 0..1), as the tonemap pass has them after its curve.
 
-Each grade below is a few named steps in Oklab, so a grade is a handful of numbers instead of an image:
+Each grade below is a few named steps in Oklab, so a grade is a handful of numbers instead of an image. As a film's
+own grade lies over the print's, most lie over a photographic film:
+  film       the film it starts from, a name of films.json (film.py)
   tint_shadows, tint_mids, tint_highlights  an (a, b) Oklab offset, weighted toward that band
   sat_shadows, sat_mids, sat_highlights  how much colour (chroma) each band keeps, 1 = unchanged
   gamma      a power on lightness, above 1 sinks the mid-tones (a darker frame), 1 = none
   contrast   an S-curve on lightness round 0.5, 0 = none
   fade       lifts the black point (lightness), 0 = none; fade_tint colours what it lifts, an (a, b) offset
+  mix        a 3x3 matrix on the linear colour, after the film and before the rest: what each output channel takes
+             of red, green and blue (a process with two dyes)
 A grade made in another tool on a capture can replace one of these files: run its LUT over identity.png and save the
 result under the look's name.
 
@@ -19,66 +23,132 @@ import math
 import os
 import struct
 import zlib
+from functools import lru_cache
+from multiprocessing import Pool
+
+from film import film as load_film
 
 SIZE = 32
 
 GRADES = {
     "identity": {},
-    # The Limit Theory look's colour (LookConfig): violet-blue shadows and warm light, colour kept in the highlights
-    # (the original's highlight chroma is twice ours) and a little taken from the mid-tones, which its curve already
-    # saturates, a gentle S-curve. Fitted by eye and by measure to the original's shots (#899).
-    "limittheory": {
-        "tint_shadows": (0.006, -0.022), "tint_highlights": (0.004, 0.016),
-        "sat_shadows": 1.0, "sat_mids": 0.9, "sat_highlights": 1.25, "contrast": 0.12,
-    },
     # Dreamy violet dust: muted colour, blacks lifted into a violet-grey mist, soft contrast, pale cool light
     "violetdust": {
         "tint_shadows": (0.018, -0.030), "tint_highlights": (-0.004, -0.006),
         "sat_shadows": 0.8, "sat_mids": 0.65, "sat_highlights": 0.8, "contrast": -0.05,
         "fade": 0.05, "fade_tint": (0.012, -0.022),
     },
-    # Teal haze: green-teal shadows and mid-tones, warm white light, a little contrast
-    "tealhaze": {
-        "tint_shadows": (-0.028, -0.010), "tint_mids": (-0.014, 0.002), "tint_highlights": (0.006, 0.012),
-        "sat_shadows": 0.95, "sat_mids": 0.85, "sat_highlights": 1.0, "contrast": 0.1,
-        "fade": 0.02, "fade_tint": (-0.015, -0.004),
-    },
-    # Ember: the cinematic split of teal shadows and orange light, more contrast
-    "ember": {
-        "tint_shadows": (-0.020, -0.024), "tint_highlights": (0.016, 0.034),
-        "sat_shadows": 1.0, "sat_mids": 0.95, "sat_highlights": 1.2, "contrast": 0.2,
-    },
-    # Bleach bypass: gritty, most colour gone, hard contrast, cold steel
-    "bleach": {
-        "tint_shadows": (-0.004, -0.010), "tint_highlights": (0.0, 0.004),
-        "sat_shadows": 0.55, "sat_mids": 0.45, "sat_highlights": 0.5, "contrast": 0.35,
-    },
     # Deep space: low key and cold, mid-tones sunk, the blacks a blue-black void, light kept clean and white
     "deepspace": {
         "tint_shadows": (-0.006, -0.026), "tint_highlights": (-0.002, 0.002),
         "sat_shadows": 0.85, "sat_mids": 0.7, "sat_highlights": 0.9, "contrast": 0.18, "gamma": 1.35,
     },
+    # Violet and gold: violet shadows against golden light (#899)
+    "limittheory": {
+        "film": "Kodak Portra 400 VC",
+        "tint_shadows": (0.026, -0.056), "tint_mids": (0.014, -0.012), "tint_highlights": (0.01, 0.058),
+        "sat_shadows": 1, "sat_mids": 0.9, "sat_highlights": 1.15, "contrast": 0.05,
+    },
+    # Teal haze: green-teal shadows and mid-tones, pale light, a little mist
+    "tealhaze": {
+        "film": "Fuji Pro 400H",
+        "tint_shadows": (-0.05, -0.018), "tint_mids": (-0.052, -0.01), "tint_highlights": (-0.024, 0.002),
+        "sat_shadows": 0.8, "sat_mids": 0.7, "sat_highlights": 0.8,
+        "fade": 0.04, "fade_tint": (-0.02, -0.006),
+    },
+    # Ember: cinema film with cinema's split of teal shadows and orange light
+    "ember": {
+        "film": "CineStill 50D",
+        "tint_shadows": (-0.04, -0.038), "tint_mids": (0.014, 0.026), "tint_highlights": (0.036, 0.074),
+        "sat_shadows": 1, "sat_mids": 1.05, "sat_highlights": 1.3, "contrast": 0.28,
+    },
+    # Steel, a bleach bypass: gritty, most colour gone, hard contrast, cold
+    "bleach": {
+        "film": "Kodak Ektachrome 100 GX",
+        "tint_shadows": (-0.008, -0.034), "tint_mids": (-0.012, -0.03), "tint_highlights": (-0.006, -0.012),
+        "sat_shadows": 0.4, "sat_mids": 0.26, "sat_highlights": 0.32, "contrast": 0.32,
+    },
     # Abyss: near black and near monochrome, steel blue, only the brightest light survives
     "abyss": {
-        "tint_shadows": (-0.008, -0.018), "tint_mids": (-0.004, -0.010),
-        "sat_shadows": 0.45, "sat_mids": 0.35, "sat_highlights": 0.5, "contrast": 0.3, "gamma": 1.6,
+        "film": "Kodak Elite Chrome 400",
+        "tint_shadows": (-0.012, -0.034), "tint_mids": (-0.014, -0.036), "tint_highlights": (-0.008, -0.014),
+        "sat_shadows": 0.4, "sat_mids": 0.25, "sat_highlights": 0.4, "contrast": 0.2, "gamma": 1.5,
     },
-    # Grim: a dirty war, olive-brown greys, hard contrast, sunk mid-tones
+    # Grim: a dirty war, brown greys, hard contrast, sunk mid-tones
     "grim": {
-        "tint_shadows": (-0.004, 0.010), "tint_mids": (0.002, 0.014), "tint_highlights": (0.004, 0.012),
-        "sat_shadows": 0.5, "sat_mids": 0.45, "sat_highlights": 0.55, "contrast": 0.3, "gamma": 1.3,
+        "film": "Kodak Kodachrome 64",
+        "tint_shadows": (0.006, 0.016), "tint_mids": (0.012, 0.036), "tint_highlights": (0.01, 0.032),
+        "sat_shadows": 0.4, "sat_mids": 0.34, "sat_highlights": 0.4, "contrast": 0.2, "gamma": 1.12,
     },
-    # Void violet: violetdust gone dark, violet blacks crushed instead of lifted, the mid-tones sunk
+    # Void violet: violetdust gone dark: violet blacks crushed instead of lifted, violet-red mid-tones sunk
     "voidviolet": {
-        "tint_shadows": (0.016, -0.030), "tint_highlights": (-0.004, -0.006),
-        "sat_shadows": 0.85, "sat_mids": 0.65, "sat_highlights": 0.8, "contrast": 0.15, "gamma": 1.4,
+        "film": "Fuji Velvia 100",
+        "tint_shadows": (0.038, -0.052), "tint_mids": (0.046, -0.04), "tint_highlights": (0.02, -0.012),
+        "sat_shadows": 0.75, "sat_mids": 0.55, "sat_highlights": 0.7, "contrast": 0.08, "gamma": 1.18,
     },
-    # Faded film: an old print, warm and soft, the blacks never quite black
+    # Faded film: an old print gone yellow, its colour bleached, the blacks a dull green-grey
     "fadedfilm": {
-        "tint_shadows": (0.004, -0.008), "tint_mids": (0.004, 0.010), "tint_highlights": (0.002, 0.018),
-        "sat_shadows": 0.8, "sat_mids": 0.8, "sat_highlights": 0.85, "contrast": 0.08,
-        "fade": 0.07, "fade_tint": (0.004, 0.006),
+        "film": "Agfa Vista 200",
+        "tint_shadows": (-0.006, 0.01), "tint_mids": (-0.004, 0.036), "tint_highlights": (0.0, 0.04),
+        "sat_shadows": 0.5, "sat_mids": 0.5, "sat_highlights": 0.55, "contrast": -0.15,
+        "fade": 0.13, "fade_tint": (-0.008, 0.01),
     },
+    # Soft portrait: open shadows, a rosy warmth, gently muted
+    "softportrait": {
+        "film": "Kodak Portra 400",
+        "tint_shadows": (0.012, 0.0), "tint_mids": (0.03, 0.016), "tint_highlights": (0.02, 0.018),
+        "sat_shadows": 0.75, "sat_mids": 0.75, "sat_highlights": 0.8, "contrast": -0.3, "gamma": 0.82,
+        "fade": 0.03, "fade_tint": (0.008, 0.002),
+    },
+    # Vivid slide: the landscape film, its colour stronger still, violet in the dark
+    "vividslide": {
+        "film": "Fuji Velvia 50",
+        "tint_shadows": (0.012, -0.018), "tint_mids": (0.006, -0.004), "tint_highlights": (0.004, 0.006),
+        "sat_shadows": 1.1, "sat_mids": 1.25, "sat_highlights": 1.25, "contrast": 0.2,
+    },
+    # Blue slide: the cold slide film: blue shade far into the mid-tones, clean cool whites
+    "blueslide": {
+        "film": "Kodak Ektachrome 100 G",
+        "tint_shadows": (-0.008, -0.062), "tint_mids": (-0.016, -0.052), "tint_highlights": (-0.01, -0.016),
+        "sat_shadows": 0.9, "sat_mids": 0.8, "sat_highlights": 0.8, "contrast": 0.12,
+    },
+    # Silver: the reporters' black and white film, a trace of a warm print
+    "silver": {
+        "film": "Kodak Tri-X 400",
+        "tint_shadows": (0.0, -0.002), "tint_mids": (0.0, 0.001), "tint_highlights": (0.001, 0.004),
+        "sat_shadows": 1, "sat_mids": 1, "sat_highlights": 1,
+    },
+    # Two-colour: the early process of two dyes: everything between orange-red and blue-green, no true blue or yellow
+    "twocolour": {
+        "film": "Kodak Kodachrome 25",
+        "mix": ((0.98, 0.02, 0.0), (0.04, 0.5, 0.46), (0.02, 0.5, 0.48)),
+        "tint_shadows": (-0.014, -0.004), "tint_mids": (0.006, 0.01), "tint_highlights": (0.01, 0.02),
+        "sat_shadows": 1.3, "sat_mids": 1.3, "sat_highlights": 1.3,
+        "fade": 0.02,
+    },
+    # Sun gold: a ship close to its star: blinding gold light against cold, nearly colourless shade
+    "sungold": {
+        "film": "Kodak Gold 200",
+        "tint_shadows": (0.0, -0.004), "tint_mids": (0.016, 0.066), "tint_highlights": (0.012, 0.11),
+        "sat_shadows": 0.4, "sat_mids": 0.55, "sat_highlights": 0.75, "contrast": 0.12,
+    },
+    # White station: clean and clinical: bright, even, cool white, what colour there is faint
+    "whitestation": {
+        "film": "Fuji Astia 100F",
+        "tint_shadows": (-0.006, -0.012), "tint_mids": (-0.01, -0.01), "tint_highlights": (-0.006, -0.006),
+        "sat_shadows": 0.35, "sat_mids": 0.42, "sat_highlights": 0.4, "contrast": -0.05, "gamma": 0.62,
+    },
+    # Old freighter: cinema film for lamp light: green dark that stays readable, dull yellow-green lamps
+    "oldfreighter": {
+        "film": "CineStill 800T",
+        "tint_shadows": (-0.03, 0.016), "tint_mids": (-0.04, 0.028), "tint_highlights": (-0.014, 0.04),
+        "sat_shadows": 0.55, "sat_mids": 0.6, "sat_highlights": 0.75, "contrast": 0.3, "gamma": 1.12,
+        "fade": 0.02, "fade_tint": (-0.014, 0.008),
+    },
+    # Cinema night: Kodak's cinema film for lamp light, as it is
+    "cinemanight": {"film": "CineStill 800T"},
+    # Old slide: the slide film of the magazines, as it is
+    "oldslide": {"film": "Kodak Kodachrome 200"},
 }
 
 
@@ -114,10 +184,20 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
+film = lru_cache(maxsize=None)(load_film)
+
+
 def grade(rgb, p):
     if not p:
         return rgb
-    L, a, b = oklab(*(to_linear(c) for c in rgb))
+    lin = tuple(to_linear(c) for c in rgb)
+    if "film" in p:
+        lin = tuple(max(c, 0.0) for c in film(p["film"])(lin))
+        if len(p) == 1:
+            return tuple(to_display(c) for c in lin)
+    if "mix" in p:
+        lin = tuple(sum(k * c for k, c in zip(row, lin)) for row in p["mix"])
+    L, a, b = oklab(*lin)
     shadow = 1.0 - smoothstep(0.1, 0.55, L)
     highlight = smoothstep(0.5, 0.95, L)
     mid = max(0.0, 1.0 - shadow - highlight)
@@ -156,9 +236,16 @@ def bake(params):
     return rows
 
 
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "res", "lut")
+
+
+def write(name):
+    png(os.path.join(OUT, name + ".png"), SIZE, SIZE * SIZE, bake(GRADES[name]))
+    return name
+
+
 if __name__ == "__main__":
-    out = os.path.join(os.path.dirname(__file__), "..", "..", "res", "lut")
-    os.makedirs(out, exist_ok=True)
-    for name, params in GRADES.items():
-        png(os.path.join(out, name + ".png"), SIZE, SIZE * SIZE, bake(params))
-        print("res/lut/%s.png" % name)
+    os.makedirs(OUT, exist_ok=True)
+    with Pool() as pool:
+        for name in pool.imap(write, GRADES):
+            print("res/lut/%s.png" % name)

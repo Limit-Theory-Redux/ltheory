@@ -36,6 +36,7 @@ local QueryOrders = require("Shared.Query.QueryOrders")
 ---@field optional boolean|nil Binds to nothing without failing the binding
 ---@field rebind boolean|nil `recheck` may bind it again when its thing is gone or no longer matches
 ---@field keep boolean|nil Once bound, kept while its thing exists: `recheck` does not test it again
+---@field tells boolean|nil A mission offered with it tells the player of its thing (`QueryKinds.tell`)
 
 ---@class Query
 local Query = {}

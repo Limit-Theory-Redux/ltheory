@@ -5,7 +5,8 @@ moved by the test; what happens to them is reported as the game reports it.
 
 - A fight near: a freighter that is hit calls for help, a warship that is hit
   or breaks off says so, each named by its sender; the ship that hits the
-  player speaks. The same fight out of range is silent.
+  player speaks. A marauders' base and their unarmed ship call their own instead
+  of whoever is in range. The same fight out of range is silent.
 - A docking: the ship asks, the station answers it a moment later; the player's
   own ship is answered without having spoken.
 - A busy station's traffic, and all calls together, stay within their limits a
@@ -123,6 +124,19 @@ function RadioCallsTest:checkFight()
     for _, call in ipairs(Radio.calls) do
         self:check(#call.text > 0 and not call.text:find("[{}]") and not call.text:find("%l%. %l"),
             "a line's words: '%s'", call.text)
+        Log.Info("RadioCallsTest: %s: %s", call.name, call.text)
+    end
+
+    local den, fence = station("Den", 18), self:ship("Magpie", 14, self.marauders)
+    den:add(Factions.FactionMembership(self.marauders.id))
+    Radio:clear()
+    hit(den, guard)
+    pass(6)
+    hit(fence, guard)
+    pass(6)
+    self:check(said() == "Den/pirateHit Magpie/pirateHit", "marauders that are hit call their own: %s", said())
+    for _, call in ipairs(Radio.calls) do
+        self:check(call.channel ~= "distress", "nobody else is asked for help: '%s'", call.text)
         Log.Info("RadioCallsTest: %s: %s", call.name, call.text)
     end
 
