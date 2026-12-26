@@ -64,7 +64,8 @@ MissionDefs.register({
     text = "Split by the damage each ship did in its last minute.",
     roles = { contractRole({ "bounty" }), targetRole("target", "ship") },
     steps = {
-        { kind = "Reach", role = "target", within = 20e3, text = "Find {target}" },
+        -- Taken over on the way, the bounty is paid and the mission ends with it (`endsOnCapture`).
+        { kind = "Reach", role = "target", within = 20e3, endsOnCapture = true, text = "Find {target}" },
         { kind = "Destroy", role = "target" },
     },
 })
