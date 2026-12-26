@@ -10,6 +10,7 @@ local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 return NavigationSandbox.ScenarioApp {
     name = "OrdersMoveTo",
     timeLimit = 90,
+    speedScaled = true,
     obstacles = {
         -- 1: circles the origin
         { radius = 100000, circle = { centre = { 0, 0, 0 }, radius = 300000, periodS = 1500 } },

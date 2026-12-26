@@ -8,6 +8,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerProspecting = require("Modules.Player.Managers.PlayerProspecting")
 local MiningGuide = require("Modules.Player.Managers.MiningGuide")
 local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
+local MissionHud = require("Modules.Missions.Managers.MissionHud")
+local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
 
 local C, F = MapStyle.Color, MapStyle.Font
 local color = MapStyle.color
@@ -20,7 +22,7 @@ local color = MapStyle.color
 ---   (`MiningGuide`);
 --- - the pulse's ring while it sweeps out;
 --- - with a full hold, a mark on the station that pays the most for the ore, at the window's edge while it
----   is out of view.
+---   is out of view. A station the tracked mission marks has that mark alone.
 ---@class MiningRenderSystem
 local MiningRenderSystem = Class("MiningRenderSystem", function(self) end)
 
@@ -90,6 +92,9 @@ local function drawBuyer(projector)
     local buyer = ore and MiningGuide.bestBuyer(ore)
     local rb = buyer and buyer.station:get(PhysicsComponents.RigidBody)
     if not buyer or not rb or not rb:getRigidBody() then return end
+    local mission = MissionSystem:tracked()
+    local line = mission and MissionHud.lineOf(mission)
+    if line and line.mark and line.mark.entity == buyer.station then return end
     local k, pos = MapStyle.scale, rb:getRigidBody():getPos()
     local margin = EDGE * k
     local x, y = ScreenProjection.toScreen(projector, pos)

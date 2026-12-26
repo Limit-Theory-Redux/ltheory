@@ -5,7 +5,7 @@
 -- A frame's alpha fades everything drawn in it.
 --
 --   local p = HudPainter.new()
---   p.begin(scale, alpha)          -- once a frame; alpha 1 by default
+--   p.beginFrame(scale, alpha)        -- once a frame; alpha 1 by default
 --   p.anchor(ax, ay)               -- before drawing from another anchor
 --   p.line(color, alpha, width, x0, y0, x1, y1)
 
@@ -28,7 +28,7 @@ local painterCount = 0 -- each painter defines its looks under its own names
 
 local HudPainter = {}
 
----@return table painter its drawing functions, and `begin`, `anchor`, `X` and `Y`
+---@return table painter its drawing functions, and `beginFrame`, `anchor`, `X` and `Y`
 function HudPainter.new()
     painterCount = painterCount + 1
     local lookPrefix = string.format("sensorHud%d.", painterCount)
@@ -295,7 +295,7 @@ function HudPainter.new()
     return {
         --- Starts a frame at `scale` window pixels per 1080p pixel, everything
         --- in it at `alpha` (default 1).
-        begin = function(scale, alpha)
+        beginFrame = function(scale, alpha)
             s, fade = scale, alpha or 1
             defineLooks(scale)
         end,

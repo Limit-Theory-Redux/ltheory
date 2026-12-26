@@ -16,6 +16,7 @@ local RISK_WEIGHT_S_PER_M = 1e-4
 return NavigationSandbox.ScenarioApp {
     name = "OrdersEstimate",
     timeLimit = 90,
+    speedScaled = true,
     obstacles = {
         -- 1: the station
         { position = { -15000, 0, 20000 }, radius = 3000, station = true },

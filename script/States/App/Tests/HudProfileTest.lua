@@ -124,6 +124,30 @@ function HudProfileTest:onInit()
         "a newer version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", modes = {} }) == nil, "no version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", version = 1 }) == nil, "no modes refused")
+    -- A file of version 1: a preset's former default becomes its default, once; other shows stay
+    local older = HudProfile.fromPreset("limited")
+    local function setShow(modeId, element, show)
+        for _, item in ipairs(older.modes[modeId].items) do
+            if item.element == element then item.show = show end
+        end
+    end
+    local function showIn(profile, modeId, element)
+        for _, item in ipairs(profile.modes[modeId].items) do
+            if item.element == element then return item.show end
+        end
+    end
+    setShow("roaming", "contacts-in-view", "popup")
+    setShow("docking", "speed-tape", "always")
+    setShow("combat", "contacts-in-view", "popup")
+    local kept = HudProfile.decode(HudProfile.encode(older))
+    check(showIn(kept, "roaming", "contacts-in-view") == "popup", "a file of this version keeps every show")
+    older.version = 1
+    local moved = HudProfile.decode(HudProfile.encode(older))
+    check(showIn(moved, "roaming", "contacts-in-view") == "always"
+        and showIn(moved, "docking", "speed-tape") == "hidden", "version 1: the former defaults become the defaults")
+    check(showIn(moved, "combat", "contacts-in-view") == "popup", "version 1: a show the player picked stays")
+    check(moved.version == HudProfile.fromPreset("limited").version, "and it is saved as this version")
+
     local named, e9 = HudProfile.fromPreset("limited"), "\195\169"
     named.name = "a" .. string.rep(e9, 40)
     local namedChecked = HudProfile.validate(named)
@@ -216,6 +240,16 @@ function HudProfileTest:onInit()
     HudProfile.setShow("ship-panel", "hidden")
     HudProfile.reset()
     check(HudProfile.show("ship-panel") == "popup" and not HudProfile.current().changed, "a reset drops the changes")
+
+    -- The free cursor needs something to point at
+    HudProfile.useMode("travel")
+    check(HudProfile.showing("contacts-in-view") == "hidden", "travelling, the contacts' marks are hidden")
+    check(HudProfile.showing("contacts-in-view", true) == "always", "but show while the cursor is free")
+    check(HudProfile.showing("radar", true) == HudProfile.show("radar"), "which changes nothing else")
+    GameState.ui.hudPreset = "off"
+    check(HudProfile.showing("contacts-in-view", true) == "hidden", "with the HUD off they stay hidden")
+    GameState.ui.hudPreset = "limited"
+    HudProfile.reset()
     check(HudProfile.item("ship-panel").opacity == 1, "opacity 1 by default")
 
     GameState.ui.hudPreset = "full"

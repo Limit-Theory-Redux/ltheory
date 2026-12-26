@@ -64,6 +64,8 @@
 
 local ComponentState = require('UI.HmGui.UICore.ComponentState')
 local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
+-- Makes elements again after an edit, while Lua hot reloading is on.
+local HudReload = package.loaded['Core.Reload.LuaReload'] and require('UI.HmGui.Components.Hud.HudReload') or nil
 
 local HudElement = {}
 
@@ -90,6 +92,7 @@ local REF_W, REF_H = 1920, 1080
 ---@field sizedBy string "size" (it draws at its size, text and all) or "text" (a line of text, drawn at its text size)
 ---@field drawScale (fun(s: number): number)|nil window pixels per reference pixel it draws at, given `s` (default `s`)
 ---@field text boolean it has text of its own (it describes the element)
+---@field marks boolean it marks things in the view the free cursor picks: it shows while the cursor is free
 ---@field news string[] the HUD feeds' events that give it news (see HudFeeds)
 ---@field fields table[] the fields an editor shows, in order (see UICore.ComponentState)
 ---@field options table[] its own fields, the last of `fields` (see HudOptions)
@@ -173,6 +176,7 @@ function HudElement.define(def)
         "HudElement " .. def.id .. ": no anchor or home")
     def.reads, def.text = def.reads or {}, def.text == true
     def.news, def.about = def.news or {}, def.about or def.name
+    def.marks = def.marks == true
     def.sizedBy = def.sizedBy == "text" and "text" or "size"
     local fields, standard = standardFields(def), {}
     for _, field in ipairs(fields) do standard[field.key] = true end
@@ -266,6 +270,7 @@ function HudElement.create(id, args)
             self:draw(view)
         end
     end
+    if HudReload then HudReload.track(element, id, args) end
     return element
 end
 

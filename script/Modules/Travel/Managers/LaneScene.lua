@@ -66,6 +66,9 @@ local CLEAR_S = 1.5
 -- The share of the lane's light that is left once the mist in the opening has cleared: its star shines through it
 -- from then on, and comes to its full light over the whole approach, not at its end.
 local LIGHT_OPEN = 0.6
+-- The optical depth of a tunnel radius of the gas in the tunnel's bends, for a star's own light
+-- (include/wormhole_tunnel `kGasDepth * kDirectDepth`).
+local GAS_DEPTH = 1.35
 -- How much wider the view opens in the middle of the approach (degrees).
 local APPROACH_FOV = 9
 -- The furthest the eye is held to be off the tunnel's middle (its radii): the walls stay round it.
@@ -652,6 +655,36 @@ function LaneScene:lookAtStar(dt, eye, v)
     else
         v.starX, v.starY = tx, ty
     end
+end
+
+---Where the tunnel's middle runs, `s` along the way (include/wormhole_tunnel `tunnelWinds`).
+---@param s number
+---@return number x
+---@return number y
+local function winds(s)
+    return 0.62 * math.sin(0.1130 * s) + 0.95 * math.sin(0.0517 * s + 1.3),
+        0.55 * math.sin(0.0970 * s + 2.1) + 0.90 * math.sin(0.0431 * s)
+end
+
+---How much of the next system's star is seen (1..0) through the gas in the tunnel's bends, for what is drawn over the
+---scene: the shaders' `tunnelClear` along the way to it, for its own light.
+---@return number
+function LaneScene:starSeen()
+    local v = self.view
+    if not v or v.ahead <= 0 then return 1 end
+    local hereX, hereY = winds(self.way)
+    hereX, hereY = hereX + v.offX, hereY + v.offY
+    local endX, endY = winds(self.way + v.ahead)
+    endX, endY = endX - v.asideX, endY - v.asideY
+    local steps, gas = 12, 0
+    for i = 1, steps do
+        local z = (i - 0.5) / steps * v.ahead
+        local k, x, y = z / v.ahead, winds(self.way + z)
+        x, y = v.starX * z - (x - (hereX + (endX - hereX) * k)), v.starY * z - (y - (hereY + (endY - hereY) * k))
+        local inner = 1 - 0.18 * (1 - math.exp(-0.35 * (v.ahead - z)))
+        gas = gas + smooth((math.sqrt(x * x + y * y) - inner) / 0.35)
+    end
+    return math.exp(-gas * v.ahead / steps * GAS_DEPTH)
 end
 
 ---The entities of the lane itself (its sky), which a jump's sweep keeps.
