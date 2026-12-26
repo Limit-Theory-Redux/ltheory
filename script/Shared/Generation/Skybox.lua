@@ -23,7 +23,7 @@ local Skybox = {}
 local function render(entity, blendMode)
     local placeholder = entity:get(CoreComponents.Empty)
     if not placeholder then
-        placeholder = entity:add(CoreComponents.Empty)
+        placeholder = entity:add(CoreComponents.Empty())
     end
 
     if not placeholder.envMap then
@@ -53,7 +53,7 @@ end
 function Skybox.Create(seed, noBakedStar)
     local entity = SkyboxEntity(seed, render)
     if noBakedStar then
-        entity:add(CoreComponents.Empty).noBakedStar = true
+        entity:add(CoreComponents.Empty()).noBakedStar = true
     end
     render(entity, nil)
     return entity
