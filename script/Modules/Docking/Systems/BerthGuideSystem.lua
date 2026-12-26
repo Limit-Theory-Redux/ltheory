@@ -6,17 +6,20 @@ local Docking = require("Modules.Docking.Components")
 local Salvage = require("Modules.Salvage.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
-local HoloGuide = require("Shared.Helpers.HoloGuide")
+local HoloLines = require("Shared.Helpers.HoloLines")
 
 -- Design: doc/script/docking.md
 
----The holograms of stations' large berths (`DockingPort.berth`), in the gates' guide light
----(`HoloGuide`, effect/gate_guide.glsl): a tube the berth's length by its beam, standing off the hull
----along its axis, ringed at both ends, and a funnel of rails and chevrons from its approach into it,
----bands of light running in toward the hull. A free berth is lit in the gates' cyan, one a ship is on
----its way to dimly, one a ship holds not at all; the player's ship's berth is green, and a free berth
----too short for the player's ship amber. One render entity draws them all in the additive pass, one
----mesh each (made once for each size of berth), fading out with distance, and in the station view.
+---The holograms of stations' large berths (`DockingPort.berth`), drawn in thin lines (`HoloLines`) and framed as
+---the station's builder frames things. What a berth shows depends on who looks:
+---  * the berth the player's ship is on its way into: the whole guide, green and fitted to that ship: a frame at
+---    its stern and one at its bow, the edges between them, marks each 100 m, and corner marks along the approach
+---    that widen outward. It fades as the ship lines up and closes in, and leaves the middle of the view clear;
+---  * a free berth: a small marker where the hull ends, cyan, or amber when it's too short for the player's ship;
+---  * a free berth, for a player whose ship docks at the small ports: faint lights there;
+---  * a berth another ship holds, or is on its way to: nothing.
+---One render entity draws them all in the additive pass. The guide's mesh is made for the player's ship, the
+---marker's and the lights' once for each form. All fade out with distance, and in the station view.
 ---@class BerthGuideSystem
 ---@overload fun(self: BerthGuideSystem): BerthGuideSystem class internal
 ---@overload fun(): BerthGuideSystem class external
@@ -24,85 +27,208 @@ local BerthGuideSystem = Class("BerthGuideSystem", function(self)
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end)
 
--- The look: colours by state and strengths, the funnel's radius at its far end (half-beams), the
--- ribbons' widths, and the distances (metres) over which a berth fades out, then is skipped.
+-- The look: colours by state and strengths; the room round a ship (a share of its size, and metres); the
+-- approach's widening at its far end; lengths and the lines' half-widths in metres; how much of the view's middle
+-- stays clear; and the distances (metres) over which a berth fades out, then is skipped.
 local GUIDE = {
     free = { 0.35, 0.82, 1.0 },
     player = { 0.35, 1.0, 0.5 },
     tooShort = { 1.0, 0.68, 0.2 },
-    strength = 1.4, coming = 0.4,
-    farR = 1.6,
-    ringW = 0.12, faintW = 0.05, railW = 0.05, chevronW = 0.07,
+    guide = 1.5, marker = 1.0, light = 0.5,
+    room = 1.25, roomM = 8, endM = 15, flattest = 0.5,
+    widen = 1.35,
+    markEveryM = 100, markM = 8,
+    markerM = 30, stemM = 45,
+    lineM = 0.45, faintM = 0.25, lightM = 0.8,
+    clear = 0.05,
     fadeFromM = 15000, maxDistanceM = 25000,
 }
 
 local system -- the instance, for the render callback
--- Guide meshes by berth size and form: { mesh, zEnd, length }.
+-- Meshes by what they show: a form's marker and lights, and the guide of each size of ship the player flew here.
 local meshes = {}
 
----The guide's mesh for a berth `lengthM` long and `beamM` wide, `approachM` of approach beyond it: in
----half-beams, the berth's inner end at the origin, +z out along it; framed as its station's `form` has it.
+---@class BerthGuideFit
+---@field halfWidthM number The lane's half-width, across the ship's beam
+---@field halfHeightM number Its half-height
+---@field lengthM number From the ship's stern to its bow, and a little past it
+
+---The lane a ship is guided into: its beam and height with some room, never very flat, and its length.
+---@param halfBeamM number Half the ship's width
+---@param halfHeightM number Half its height
+---@param radiusM number Its radius: it's docked by it (`DockingSystem.portPlace`)
+---@param berth DockingBerth
+---@return BerthGuideFit
+function BerthGuideSystem.fit(halfBeamM, halfHeightM, radiusM, berth)
+    local w, h = halfBeamM * GUIDE.room + GUIDE.roomM, halfHeightM * GUIDE.room + GUIDE.roomM
+    local least = math.max(w, h) * GUIDE.flattest
+    return {
+        halfWidthM = math.ceil(math.max(w, least)),
+        halfHeightM = math.ceil(math.max(h, least)),
+        lengthM = math.ceil(math.min(radiusM * 2 + GUIDE.endM, berth.lengthM)),
+    }
+end
+
+---The guide's mesh for a lane: metres, the ship's stern at the origin, +z out along the berth to `zEnd`, where
+---the approach starts; framed as its station's `form` has it.
+---@param fit BerthGuideFit
+---@param zEnd number
 ---@param form string|nil
----@return table { mesh: Mesh, zEnd: number }
-function BerthGuideSystem.meshFor(lengthM, beamM, approachM, form)
-    local key = lengthM .. "/" .. beamM .. "/" .. approachM .. "/" .. tostring(form)
+---@return Mesh
+function BerthGuideSystem.guideMesh(fit, zEnd, form)
+    local key = string.format("%d/%d/%d/%d/%s", fit.halfWidthM, fit.halfHeightM, fit.lengthM, zEnd, tostring(form))
     if meshes[key] then return meshes[key] end
     local mesh = Mesh.Create()
-    local half = beamM / 2
-    local L, A = lengthM / half, approachM / half
-    local zEnd = L + A
-    local function radiusAt(z)
-        if z <= L then return 1 end
-        return 1 + (GUIDE.farR - 1) * math.sqrt(math.min(1, (z - L) / A))
+    local half, L = { fit.halfWidthM, fit.halfHeightM }, fit.lengthM
+    local function scaleAt(z)
+        return z <= L and 1 or 1 + (GUIDE.widen - 1) * math.sqrt((z - L) / math.max(zEnd - L, 1))
     end
-    -- The berth's two ends, strong; fainter rings along it and the approach.
-    HoloGuide.frame(mesh, form, 0.5, 1, GUIDE.ringW, 1)
-    HoloGuide.frame(mesh, form, L, 1, GUIDE.ringW, 1)
-    local z = 2
-    while z < zEnd - 0.6 do
-        if math.abs(z - L) > 0.6 then HoloGuide.frame(mesh, form, z, radiusAt(z), GUIDE.faintW, 0.4) end
-        z = z + 2
+    -- Where the ship lies: its two ends framed, their corners joined, the edges stronger at the ends.
+    HoloLines.frame(mesh, form, half, 0, 1, GUIDE.lineM, 1)
+    HoloLines.frame(mesh, form, half, L, 1, GUIDE.lineM, 1)
+    for _, a in ipairs(HoloLines.corners(form)) do
+        local function edge(z0, z1, w, k)
+            HoloLines.line(mesh, { HoloLines.at(form, half, a, z0), HoloLines.at(form, half, a, z1) }, w, k)
+        end
+        edge(0, L * 0.15, GUIDE.lineM, 0.9)
+        edge(L * 0.15, L * 0.85, GUIDE.faintM, 0.35)
+        edge(L * 0.85, L, GUIDE.lineM, 0.9)
     end
-    -- Rails the whole way: the berth's sides, flaring into the approach.
-    for i = 0, 5 do
-        local a = (i + 0.5) / 6 * math.pi * 2
-        local reach = HoloGuide.reach(form, a)
-        HoloGuide.rail(mesh, a, 0.3, zEnd, function(at) return radiusAt(at) * reach end, GUIDE.railW, 0.6)
-    end
-    -- Chevrons on the approach, at the four quarters, pointing in.
-    for i = 0, 3 do
-        local zz = L + 0.6
-        while zz < zEnd - 0.5 do
-            HoloGuide.chevron(mesh, i / 4 * math.pi * 2, zz, radiusAt, GUIDE.chevronW, 0.9)
-            zz = zz + 0.9
+    -- Distance marks on both sides, a longer one each fifth.
+    for i = 1, math.floor((zEnd - 1) / GUIDE.markEveryM) do
+        local z = i * GUIDE.markEveryM
+        local long = i % 5 == 0 and 2.2 or 1
+        for side = 0, 1 do
+            local p = HoloLines.at(form, half, side * math.pi, z, scaleAt(z))
+            local out = side == 0 and 1 or -1
+            HoloLines.line(mesh, { p, { p[1] + out * GUIDE.markM * long, p[2], z } }, GUIDE.lineM, 0.9)
+        end
+        -- The approach: only the frame's corners.
+        if z > L + GUIDE.markEveryM * 0.4 then
+            HoloLines.cornerMarks(mesh, form, half, z, scaleAt(z), 0.18, GUIDE.lineM, 0.8)
         end
     end
-    meshes[key] = { mesh = mesh, zEnd = zEnd }
+    meshes[key] = mesh
+    return mesh
+end
+
+---The marker of a free berth: the corners of a small frame at the hull, and a short stem out along the berth.
+---@param form string|nil
+---@return Mesh
+function BerthGuideSystem.markerMesh(form)
+    local key = "marker/" .. tostring(form)
+    if not meshes[key] then
+        local mesh, half = Mesh.Create(), { GUIDE.markerM, GUIDE.markerM }
+        HoloLines.cornerMarks(mesh, form, half, 0, 1, 0.3, GUIDE.lineM, 1)
+        HoloLines.line(mesh, { { 0, 0, 0 }, { 0, 0, GUIDE.stemM } }, GUIDE.faintM, 0.8)
+        meshes[key] = mesh
+    end
     return meshes[key]
 end
 
----How a berth is shown: its colour and strength, or nil when it isn't.
+---A free berth's lights: a point at each corner of its marker.
+---@param form string|nil
+---@return Mesh
+function BerthGuideSystem.lightMesh(form)
+    local key = "light/" .. tostring(form)
+    if not meshes[key] then
+        local mesh, half = Mesh.Create(), { GUIDE.markerM, GUIDE.markerM }
+        for _, a in ipairs(HoloLines.corners(form)) do
+            local p, s = HoloLines.at(form, half, a, 0), GUIDE.lightM
+            HoloLines.line(mesh, { p, { p[1] - math.sin(a) * s, p[2] + math.cos(a) * s, s } }, s, 1)
+        end
+        meshes[key] = mesh
+    end
+    return meshes[key]
+end
+
+---What a berth shows the player, and its colour and strength; nil for nothing.
 ---@param port DockingPort
 ---@param stationId integer
 ---@param player Entity|nil The player's ship
 ---@param playerM number|nil Its radius, metres
----@return number[]|nil color, number strength
+---@return "guide"|"marker"|"light"|nil shows
+---@return number[]|nil color
+---@return number strength
 function BerthGuideSystem.stateOf(port, stationId, player, playerM)
     local holder = Registry:alive(port.occupant)
     local docking = holder and holder:get(Docking.Docking)
-    if docking and docking:getStation() ~= stationId then docking = nil end
-    if docking then
-        if holder == player then return GUIDE.player, GUIDE.strength end
-        if docking:getPhase() == Enums.DockingPhase.Approaching then return GUIDE.free, GUIDE.coming end
-        return nil, 0
+    if docking and docking:getStation() == stationId then
+        local phase = docking:getPhase()
+        if holder == player and (phase == Enums.DockingPhase.Approaching or phase == Enums.DockingPhase.Entering) then
+            return "guide", GUIDE.player, GUIDE.guide
+        end
+        return nil, nil, 0
     end
-    if playerM and playerM > port.maxShipRadiusM then return GUIDE.tooShort, GUIDE.strength end
-    return GUIDE.free, GUIDE.strength
+    local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+    if not playerM or playerM < DockingSystem.berthShipM then return "light", GUIDE.free, GUIDE.light end
+    return "marker", playerM > port.maxShipRadiusM and GUIDE.tooShort or GUIDE.free, GUIDE.marker
+end
+
+---How much of the guide still shows to a ship `outM` metres from its place in the berth and `offM` off the
+---berth's axis: all of it from afar, less once it's lined up, and nothing when it's in.
+---@param outM number
+---@param offM number
+---@param wayM number From the start of the approach to the ship's place
+---@param halfWidthM number The lane's
+---@return number 0..1
+function BerthGuideSystem.shareFor(outM, offM, wayM, halfWidthM)
+    local near = 1 - Math.Clamp01(outM / math.max(wayM, 1))
+    local linedUp = (1 - Math.Clamp01(offM / (halfWidthM * 2))) * (1 - Math.Clamp01((outM / wayM - 1) * 2))
+    return (1 - 0.45 * linedUp) * (1 - Math.SmoothStep3(near))
 end
 
 local function bodyOf(entity)
     local rb = entity and entity:get(Physics.RigidBody)
     return rb and rb:getRigidBody()
+end
+
+-- The player's ship as the berths are drawn for it.
+local pilot = { box = nil, ship = nil, body = nil, radiusM = nil }
+
+local function lookAtPlayer(m)
+    pilot.ship = require("Modules.Player.Managers.PlayerManager"):getShip()
+    pilot.body = bodyOf(pilot.ship)
+    pilot.radiusM = pilot.body and pilot.body:getBoundingRadius() / m or nil
+end
+
+---The lane of the player's ship in a berth.
+---@param berth DockingBerth
+---@param m number A metre, world units
+---@return BerthGuideFit
+local function fitPlayer(berth, m)
+    pilot.box = pilot.box or Box3f()
+    local box = pilot.box
+    pilot.body:getBoundingBoxLocal(box)
+    return BerthGuideSystem.fit(math.max(-box.lowerx, box.upperx) / m, math.max(-box.lowery, box.uppery) / m,
+        pilot.radiusM, berth)
+end
+
+---Draws what one berth shows.
+local function drawBerth(pass, shows, color, strength, port, form, at, r, u, f, m, now)
+    if shows ~= "guide" then
+        local mesh = shows == "marker" and BerthGuideSystem.markerMesh(form) or BerthGuideSystem.lightMesh(form)
+        HoloLines.draw(pass, mesh, at, r, u, f, m, color, strength, 1e6, 0, now)
+        return
+    end
+    local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+    local berth, fit = port.berth, fitPlayer(port.berth, m)
+    local zEnd = berth.lengthM + DockingSystem.berthApproachM
+    -- The ship against the berth, metres: how far out along it, and how far off its axis.
+    local eye, p = CameraManager:getEye(), pilot.body:getPos()
+    local x, y, z = (p.x - eye.x - at[1]) / m, (p.y - eye.y - at[2]) / m, (p.z - eye.z - at[3]) / m
+    local along = x * f[1] + y * f[2] + z * f[3]
+    local off = math.sqrt(math.max(0, x * x + y * y + z * z - along * along))
+    local share = BerthGuideSystem.shareFor(along - pilot.radiusM, off, zEnd - pilot.radiusM, fit.halfWidthM)
+    if share <= 0.01 then return end
+    -- The part of the view kept clear: less of it from afar, where the whole guide is small.
+    local ex, ey, ez = -at[1] / m, -at[2] / m, -at[3] / m
+    local eyeAlong = math.max(0, math.min(zEnd, ex * f[1] + ey * f[2] + ez * f[3]))
+    local dx, dy, dz = ex - f[1] * eyeAlong, ey - f[2] * eyeAlong, ez - f[3] * eyeAlong
+    local away = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1)
+    local clear = math.min(GUIDE.clear, 0.4 * fit.halfWidthM / away)
+    HoloLines.draw(pass, BerthGuideSystem.guideMesh(fit, zEnd, form), at, r, u, f, m, color, strength * share, zEnd,
+        clear, now)
 end
 
 local function render(_, blendMode)
@@ -111,15 +237,11 @@ local function render(_, blendMode)
     local flown = 1 - require("Modules.Cameras.Systems.StationViewSystem"):getShare()
     if flown <= 0 then return end
     local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
-    local PlayerManager = require("Modules.Player.Managers.PlayerManager")
     local eye = CameraManager:getEye()
     local now = Engine:getTime() % 1000
     local m = ScaleConfig:toGameUnits(1, "starSystem")
-    local player = PlayerManager:getShip()
-    local playerBody = bodyOf(player)
-    local playerM = playerBody and playerBody:getBoundingRadius() / m or nil
+    lookAtPlayer(m)
     local maxD, fadeFrom = GUIDE.maxDistanceM * m, GUIDE.fadeFromM * m
-    local approachM = DockingSystem.berthApproachM
     local pass
     for station, ports in Registry:view(Docking.DockingPorts) do
         -- A station that dies or burnt out takes no ship.
@@ -134,21 +256,20 @@ local function render(_, blendMode)
                 local rot = body:getRot()
                 local right, up = rot:getRight(), rot:getUp()
                 for _, port in ipairs(ports:getPorts()) do
-                    local berth = port.berth
-                    local color, strength
-                    if berth then color, strength = BerthGuideSystem.stateOf(port, station.id, player, playerM) end
-                    if color then
+                    local shows, color, strength
+                    if port.berth then
+                        shows, color, strength = BerthGuideSystem.stateOf(port, station.id, pilot.ship, pilot.radiusM)
+                    end
+                    if shows then
                         local sign = port.offsetRadii.up >= 0 and 1 or -1
                         local f = { up.x * sign, up.y * sign, up.z * sign }
                         local r = { right.x, right.y, right.z }
                         local u = { f[2] * r[3] - f[3] * r[2], f[3] * r[1] - f[1] * r[3], f[1] * r[2] - f[2] * r[1] }
                         local inner = math.abs(port.offsetRadii.up) * radius + DockingSystem.berthGapM * m
-                        local guide = BerthGuideSystem.meshFor(berth.lengthM, berth.beamM, approachM,
-                            ports.form)
-                        local fade = 1 - math.max(0, math.min(1, (far - fadeFrom) / (maxD - fadeFrom)))
-                        pass = pass or HoloGuide.begin()
-                        HoloGuide.draw(pass, guide.mesh, { dx + f[1] * inner, dy + f[2] * inner, dz + f[3] * inner },
-                            r, u, f, berth.beamM / 2 * m, color, strength * fade * flown, guide.zEnd, now)
+                        local fade = 1 - Math.Clamp01((far - fadeFrom) / (maxD - fadeFrom))
+                        pass = pass or HoloLines.begin()
+                        drawBerth(pass, shows, color, strength * fade * flown, port, ports.form,
+                            { dx + f[1] * inner, dy + f[2] * inner, dz + f[3] * inner }, r, u, f, m, now)
                     end
                 end
             end
@@ -156,8 +277,9 @@ local function render(_, blendMode)
     end
 end
 
----Forgets its render entity (the system or the game ended).
+---Forgets its render entity and the player's ship (the system or the game ended).
 function BerthGuideSystem:clear()
+    pilot.ship, pilot.body = nil, nil
     if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
     self.drawer = nil
 end

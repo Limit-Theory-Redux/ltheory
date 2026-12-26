@@ -5,7 +5,8 @@
 --   2. The freighter asks to dock and takes a berth, the hauler an ordinary port; both dock. The
 --      freighter holds outside the hull, its stern `berthGapM` off it along the berth's axis, nose out.
 --      The hauler comes straight in at the port's mouth, nose first, and turns nose out in it.
---   3. The berths' holograms: the freighter's berth shows nothing while it holds it, the free one is lit.
+--   3. The berths' holograms: the whole guide only for the player's ship on its way in, fitted to each kind of big
+--      ship in every style; a free berth a marker, or lights for a small ship; a berth another ship has, nothing.
 --   4. Cargo at the berth: a trade there waits for the station's drones (mass / rate), which fly between
 --      a bay and the freighter's side meanwhile; at the hauler's ordinary port nothing waits.
 --   5. Both undock and fly free; their ports are free again.
@@ -35,6 +36,9 @@ local Items             = require('Shared.Registries.Items')
 local EconomyAgentSystem = require('Modules.Economy.Systems.EconomyAgentSystem')
 local StationDroneSystem = require('Modules.Constructs.Systems.StationDroneSystem')
 local NavConfig          = require('Config.Navigation.NavConfig')
+local HullStyles         = require('Shared.Definitions.HullStyleDefs')
+local HullGenerators     = require('Modules.Constructs.Managers.Generators.HullGenerators')
+local ShipKinds          = require('Shared.Definitions.ShipKindDefs')
 local SimClock           = require('Shared.Helpers.SimClock')
 
 ---@class BerthDockingTest: LimitTheoryRedux
@@ -194,9 +198,10 @@ function BerthDockingTest:checkWay(from)
     self:check(metres(way.along - ring) >= -ROUNDING_M,
         "%s: the glide starts %.0f m past the berth's ring, %.0f m off its axis", from, metres(way.along - ring),
         metres(way.off))
-    self:check(metres(way.widest) <= port.berth.beamM / 2,
-        "%s: inside the ring the glide stays in the hologram, %.0f m off the axis at most (%.0f m wide each side)", from,
-        metres(way.widest), port.berth.beamM / 2)
+    local lane = self:laneOf(port).halfWidthM
+    self:check(metres(way.widest) <= lane,
+        "%s: inside the ring the glide stays in the hologram, %.0f m off the axis at most (%.0f m wide each side)",
+        from, metres(way.widest), lane)
     self:check(way.inside == 0, "%s: the freighter never enters the station (%d steps inside)", from, way.inside)
 end
 
@@ -218,6 +223,16 @@ function BerthDockingTest:checkBerthPoint()
             "a %.0f m station's berth point is %.2f radii out, its ring %.2f", metres(case), math.abs(offset.up),
             ring / case)
     end
+end
+
+---The lane the freighter's hologram marks in a berth, by its body's box.
+---@param port DockingPort
+---@return BerthGuideFit
+function BerthDockingTest:laneOf(port)
+    local ship, box = body(self.freighter), Box3f()
+    ship:getBoundingBoxLocal(box)
+    return BerthGuideSystem.fit(metres(math.max(-box.lowerx, box.upperx)), metres(math.max(-box.lowery, box.uppery)),
+        metres(ship:getBoundingRadius()), port.berth)
 end
 
 ---The station's large berths, by port number.
@@ -301,20 +316,79 @@ function BerthDockingTest:checkHeld()
     self:check(math.abs(facing) > 0.99, "it lies along the berth (%.3f)", facing)
 end
 
----3. The holograms.
+---3. The holograms while the freighter is on its way: the guide for it alone.
+function BerthDockingTest:checkGuideShown()
+    local port = self.station:get(Docking.DockingPorts):getPort(self.freighter:get(Docking.Docking):getPort())
+    local shipM = metres(body(self.freighter):getBoundingRadius())
+    local own = BerthGuideSystem.stateOf(port, self.station.id, self.freighter, shipM)
+    local others = BerthGuideSystem.stateOf(port, self.station.id, self.playerShip, shipM)
+    self:check(own == "guide" and others == nil,
+        "flown by the player it'd see its berth's guide (%s), others nothing (%s)", tostring(own), tostring(others))
+    local lane = self:laneOf(port)
+    local mesh = BerthGuideSystem.guideMesh(lane, port.berth.lengthM + DockingSystem.berthApproachM)
+    self:check(mesh:getIndexCount() > 0, "its guide has %d triangles", mesh:getIndexCount() / 3)
+    local way = port.berth.lengthM + DockingSystem.berthApproachM - shipM
+    local far = BerthGuideSystem.shareFor(way * 3, lane.halfWidthM * 6, way, lane.halfWidthM)
+    local linedUp = BerthGuideSystem.shareFor(way, 0, way, lane.halfWidthM)
+    local near = BerthGuideSystem.shareFor(way * 0.4, 0, way, lane.halfWidthM)
+    local held = BerthGuideSystem.shareFor(0, 0, way, lane.halfWidthM)
+    self:check(far == 1 and linedUp < far and near < linedUp and held == 0,
+        "it fades on the way in: %.2f from afar, %.2f lined up, %.2f close, %.2f in the berth", far, linedUp, near,
+        held)
+end
+
+---3a. The guide's size against each kind of big ship, in every style: it holds the hull, and is no larger than it
+---needs to be.
+function BerthDockingTest:checkFits()
+    local kinds = {}
+    for name, def in pairs(ShipKinds) do
+        if def.big then kinds[#kinds + 1] = name end
+    end
+    table.sort(kinds)
+    local berths = Docking.DockingPorts.berths
+    for _, kind in ipairs(kinds) do
+        for _, style in ipairs({ "Industrial", "Alien", "Crystalline", "Ancient" }) do
+            local generation = HullStyles.generationOf(HullStyles.styles[style], kind)
+            local generator = generation and HullGenerators:get(generation.id)
+            if generator and generator.radiusOf then
+                local seed = 11
+                local radiusM = generator.radiusOf(seed, generation.params)
+                local mesh = generator:generate(seed, generation.params).mesh
+                local b, k = mesh:getBound(), radiusM / mesh:getRadius()
+                local w, h = math.max(-b.lowerx, b.upperx) * k, math.max(-b.lowery, b.uppery) * k
+                local berth = radiusM <= berths[2].lengthM / 2 and berths[2] or berths[1]
+                local lane = BerthGuideSystem.fit(w, h, radiusM, berth)
+                local widest = math.max(w, h)
+                self:check(lane.halfWidthM >= w and lane.halfHeightM >= h
+                    and math.max(lane.halfWidthM, lane.halfHeightM) <= widest * 1.6
+                    and lane.lengthM >= math.min(radiusM * 2, berth.lengthM) and lane.lengthM <= radiusM * 2 * 1.1,
+                    "%s %s of %.0f x %.0f x %.0f m: a lane %d m long, %d wide and %d high", style, kind, radiusM * 2,
+                    w * 2, h * 2, lane.lengthM, lane.halfWidthM * 2, lane.halfHeightM * 2)
+                mesh = nil
+                collectgarbage("collect")
+            end
+        end
+    end
+end
+
+---3b. The holograms with the freighter in its berth.
 function BerthDockingTest:checkGuides()
     local index = self.freighter:get(Docking.Docking):getPort()
     for i, port in pairs(self:berths()) do
-        local color, strength = BerthGuideSystem.stateOf(port, self.station.id, self.playerShip, 15)
+        local function seenBy(radiusM)
+            return BerthGuideSystem.stateOf(port, self.station.id, self.playerShip, radiusM)
+        end
         if i == index then
-            self:check(color == nil, "the freighter's berth shows no hologram while it holds it")
+            self:check(seenBy(15) == nil and seenBy(200) == nil,
+                "the freighter's berth shows nothing while it holds it")
         else
-            self:check(color ~= nil and strength > 0, "the free berth %d is lit", i)
-            local guide = BerthGuideSystem.meshFor(port.berth.lengthM, port.berth.beamM, DockingSystem.berthApproachM)
-            self:check(guide.mesh:getIndexCount() > 0 and guide.zEnd > port.berth.lengthM / (port.berth.beamM / 2),
-                "its hologram reaches past the berth into the approach (%.1f half-beams)", guide.zEnd)
-            self:check(select(1, BerthGuideSystem.stateOf(port, self.station.id, self.playerShip, 2000)) ~= color,
-                "a free berth too short for the player's ship shows so")
+            local small, smallColor, faint = seenBy(15)
+            local big, free, strength = seenBy(200)
+            local huge, tooShort = seenBy(2000)
+            self:check(small == "light" and smallColor == free and faint < strength,
+                "a small ship sees the free berth %d as faint lights (%.1f of %.1f)", i, faint, strength)
+            self:check(big == "marker" and huge == "marker" and tooShort ~= free,
+                "a big ship sees its marker, one too long for it in another colour")
         end
     end
 end
@@ -409,6 +483,8 @@ function BerthDockingTest:onPreSim(data)
         self:check(hp and self:berths()[hp] == nil, "the hauler takes an ordinary port (port %s)", tostring(hp))
         self:check(self:berths()[fp] and self:berths()[fp].berth.lengthM == 700,
             "of the berths, the freighter takes the one that fits it most closely")
+        self:checkGuideShown()
+        self:checkFits()
         self:go("docking")
     elseif step == "docking" then
         self:trackWay()
