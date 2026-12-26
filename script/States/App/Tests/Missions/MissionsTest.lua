@@ -191,7 +191,8 @@ function MissionsTest:onInit()
     -- Only the test's own missions: the tutorials would come with the wreck examined.
     GameState.ui.tutorials = false
     -- The test takes the notices off the queue itself: the HUD's cards leave them.
-    require('Modules.UI.Systems.MissionRenderSystem').drawCards = function() end
+    local cards = require('Modules.UI.Systems.MissionRenderSystem')
+    self.drawCards, cards.drawCards = cards.drawCards, function() end
     register()
     -- Only the test's own source: the game's (discoveries, wrecks, contracts) would offer missions of
     -- their own with the system found and the wreck examined, ahead of the test's lead.
@@ -404,7 +405,22 @@ function MissionsTest:checkCold()
     -- (Other systems may listen to trades for their own ends: the live history does.)
     self:check(MissionSystem.listening.Traded == nil, "with no mission running, the missions do not listen to trades")
     self:checkPanel()
+    self:checkToldCard()
     self:finish()
+end
+
+---Where there is no room for a card (over the docked screens), its heading is told, once.
+function MissionsTest:checkToldCard()
+    local cards = require('Modules.UI.Systems.MissionRenderSystem')
+    drainNotices()
+    cards.card = nil
+    MissionSystem.notices[1] = { kind = "new", title = "A lead", text = "" }
+    local told = {}
+    local function tell(text) told[#told + 1] = text end
+    self.drawCards(cards, 1920, 1080, tell)
+    self.drawCards(cards, 1920, 1080, tell)
+    self:check(#told == 1 and told[1] == "NEW MISSION: A lead", "a card is told once: %s", table.concat(told, " | "))
+    cards.card = nil
 end
 
 ---Ten missions at once: the panel's order and height, and their notices.

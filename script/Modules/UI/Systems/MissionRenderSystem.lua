@@ -265,10 +265,12 @@ end
 
 ---Draws the card of the notice on the screen, taking the next one when it is done: a mission's (none
 ---while the player is in a fight: the mission system holds them), else one of the player's faction
----(`PlayerFaction`, its own eyebrow). A card is in the holo blue, a completed mission's in gold.
+---(`PlayerFaction`, its own eyebrow). A card is in the holo blue, a completed mission's in gold. With
+---`tell`, the card is not drawn: its heading is told there, once.
 ---@param w number
 ---@param h number
-function MissionRenderSystem:drawCards(w, h)
+---@param tell fun(text: string)|nil
+function MissionRenderSystem:drawCards(w, h, tell)
     local now = Engine:getTime()
     local card = self.card
     if card and now - self.cardAt > (CARD_SECONDS[card.kind] or 4) then card = nil end
@@ -286,6 +288,13 @@ function MissionRenderSystem:drawCards(w, h)
     local accent = done and C.Gold or C.Holo
     local eyebrow = card.eyebrow or card.kind == "new" and "NEW MISSION" or card.kind == "step" and "STEP DONE"
         or MissionRenderSystem.outcomeName(card.outcome)
+    if tell then
+        if not card.told then
+            card.told = true
+            tell(eyebrow .. ": " .. card.title)
+        end
+        return
+    end
     local text = card.kind ~= "end" and card.text or nil
     local cw = math.floor(480 * k)
     local ch = (text and text ~= "" and 84 or 62) * k
