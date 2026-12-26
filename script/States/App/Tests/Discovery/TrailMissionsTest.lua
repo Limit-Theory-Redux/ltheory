@@ -72,6 +72,20 @@ function TrailMissionsTest:checkPlace(onto)
     return place
 end
 
+---Three trails under way leave room for other discovery missions.
+function TrailMissionsTest:checkRoom()
+    local DiscoveryMissions = require('Modules.Missions.Sources.DiscoveryMissions')
+    for _, mission in ipairs(MissionManager:all(true)) do MissionManager:finish(mission, "closed") end
+    local offered = 0
+    for _, legend in ipairs(self:model().legends) do
+        if offered < 3 and legend.notable and Missions.Sources:offer("Trails",
+            { kind = KIND, key = "room " .. legend.id, given = { legend = legend } }) then
+            offered = offered + 1
+        end
+    end
+    self:check(offered == 3 and DiscoveryMissions.room(), "with %d trails open, a find still offers a mission", offered)
+end
+
 function TrailMissionsTest:playScript()
     WorldEvents.checking = true
     local legends = self:model().legends
@@ -118,6 +132,9 @@ function TrailMissionsTest:playScript()
     self:waitUntil("the trail's end ends the mission", CHECK_FRAMES, function() return not self:now() end)
     local _, _, data = self:now()
     self:check(data.status == "complete", "the trail's end completes it (%s)", data.status)
+    self:check(LegendTrail.onward(legends[first.id]) == nil,
+        "with every place on examined, the player is sent to none again")
+    self:checkRoom()
     self:check(#missions(KIND) == 1, "one mission followed the whole trail, of %d legs (%d)", legs, #missions(KIND))
 end
 

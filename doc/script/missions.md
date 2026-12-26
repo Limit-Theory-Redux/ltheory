@@ -293,14 +293,15 @@ their outcome.
    system after the first find (scan, then locate two signals), investigate a heard signal (pinpoint,
    then survey it), survey a located body (and sell the data at a known station's cartographic
    agency), find a place a find told of, answer a distress call before it fades. At most three run at
-   once; each lapses when the player leaves it behind untaken (`range`). A distress call can be a
+   once, not counting trails being followed; each lapses when the player leaves it behind untaken (`range`). A distress call can be a
    marauders' [lure](factions.md#lures): the mission then goes cold as the trap springs.
 7. **Save a ship** (`ContractRescue`). A ship under attack pays for help ([rescues](factions.md#rescues)):
    the player answers its call, or tracks the contract. Reach it, then drive its attacker off. Complete
    when the player saved it, closed when someone else did, failed when it was robbed or lost.
 8. **Follow a trail** (`TrailMissions`, [Battle sites of the past](discovery.md)). Examining a place whose
    trail goes on in another system offers `FollowTrail`: arrive in that system, find the place told of,
-   survey it; each survey adds the next leg, and the trail's end completes it. The legend it leads to and
+   survey it; each survey adds the next leg, and the trail's end completes it. A place the player examined
+   already is passed over. The legend it leads to and
    its place are roles, bound again leg by leg. Leaving a system before its place is surveyed puts the
    arrival back; it never lapses. Places on its way are not offered as *Find it* as well.
 9. **The guided start** (`GuideMissions`). The first missions of a new game, [below](#the-guided-start).
