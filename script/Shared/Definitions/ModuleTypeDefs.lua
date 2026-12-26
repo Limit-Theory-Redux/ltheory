@@ -75,6 +75,9 @@ local ModuleTypes = {
         quietS = { kind = "number", about = "Seconds without a target before it recalls them" },
         rebuildS = { kind = "number", about = "Seconds to build a lost drone" },
     } },
+    ["mining-laser"] = { name = "Mining laser", stats = {
+        model = { kind = "text", about = "Its model in `Config.game.mining.lasers`: its reach, rate and charge" },
+    } },
 }
 
 return ModuleTypes

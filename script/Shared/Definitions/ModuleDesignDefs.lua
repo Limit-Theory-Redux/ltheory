@@ -278,6 +278,23 @@ local ModuleDesigns = {
         health = 1600, power = { idle = 2, full = 20 }, heat = 12, mass = 6000, volume = 60,
         stats = { drones = "Strike", capacity = 8, rangeM = 30000, launchS = 1.2, quietS = 10, rebuildS = 45 },
         traits = {} },
+
+    -- Mining lasers
+    { id = "mining-sm", type = "mining-laser", size = "sm",
+        maker = "Halden Yards", archetype = "Mining Laser Mk I", revision = 1.0, year = 142,
+        health = 100, power = { idle = 0.1, full = 3 }, heat = 5, mass = 250, volume = 1.2,
+        stats = { model = "MkI" },
+        traits = {} },
+    { id = "mining-sm-mk2", type = "mining-laser", size = "sm",
+        maker = "Halden Yards", archetype = "Mining Laser Mk II", revision = 1.0, year = 142,
+        health = 120, power = { idle = 0.1, full = 4 }, heat = 7, mass = 300, volume = 1.4,
+        stats = { model = "MkII" },
+        traits = {} },
+    { id = "mining-sm-mk3", type = "mining-laser", size = "sm",
+        maker = "Orrin Dynamics", archetype = "Mining Laser Mk III", revision = 1.0, year = 142,
+        health = 140, power = { idle = 0.2, full = 6 }, heat = 10, mass = 360, volume = 1.6,
+        stats = { model = "MkIII" },
+        traits = {} },
 }
 
 return ModuleDesigns

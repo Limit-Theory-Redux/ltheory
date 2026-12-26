@@ -1,11 +1,12 @@
----The default loadouts: the modules a ship is built with, by ship kind (`ShipKindDefs`, by name) or
----`Player` for the player's ship. Every figure here is a starting value, to tune.
+---The default loadouts: the modules a ship is built with, by blueprint: a ship kind (`ShipKindDefs`, by
+---name) or `Player` for the player's ship. Every figure here is a starting value, to tune.
 ---
----A slot whose type takes one module type (a reactor, maneuvering or engine slot) gets the design of
----that type at its size, or the largest smaller one, unless the loadout names one by slot type
+---A standard slot (`SlotDefs`: the reactor, maneuvering and engine slots) gets the design of its type at
+---its size, or the largest smaller one, unless the loadout names one by slot type
 ---(`reactor = "reactor-m"`). `internal` lists the modules for the internal slots, each fitted into the
----first free one it fits. A ship built without a loadout gets only those single-type defaults.
----Designs are `ModuleDesignDefs` ids; `Loadouts` checks them.
+---most particular free one it fits: a slot of its own type before a free slot. A ship built without a
+---loadout gets only its standard slots' defaults. Designs are `ModuleDesignDefs` ids; `Loadouts` checks
+---them, and that each finds a slot on its blueprint.
 ---Design: doc/script/fitting.md
 
 ---@class LoadoutDefinition
@@ -14,11 +15,11 @@
 
 ---@type table<string, LoadoutDefinition>
 local LoadoutDefs = {
-    Player = { internal = { "capacitor-sm-twin", "sensor-sm" } },
+    Player = { internal = { "capacitor-sm-twin", "sensor-sm", "computer-sm", "mining-sm" } },
     Fighter = { internal = { "capacitor-sm-twin", "sensor-sm" } },
-    Bomber = { internal = { "shield-sm", "capacitor-sm-plasma" } },
-    Hauler = { internal = { "cargo-sm", "cargo-sm" } },
-    Miner = { internal = { "cargo-sm", "sensor-sm" } },
+    Bomber = { internal = { "shield-sm", "capacitor-sm-plasma", "sensor-sm" } },
+    Hauler = { internal = { "cargo-sm", "cargo-sm", "sensor-sm" } },
+    Miner = { internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
     Frigate = { internal = { "shield-m", "capacitor-m-twin", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
     Battleship = { internal = {
         "shield-l", "capacitor-m-twin", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
@@ -30,7 +31,10 @@ local LoadoutDefs = {
     ContainerShip = { internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
     BulkFreighter = { internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
     Tanker = { internal = { "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    MiningBarge = { internal = { "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
+    MiningBarge = { internal = { "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
+    IndustryShip = { internal = {
+        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l", "sensor-m", "comms-m",
+    } },
 }
 
 return LoadoutDefs

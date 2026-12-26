@@ -159,7 +159,7 @@ function PlayerShipyard.offerOf(station, kind, now)
     }
     local slots = offer.design and offer.design.slots
     if not slots then return offer end
-    offer.parts = ShipPrices.partsOf(ShipKinds[kind], slots, offer.design.guns or {}, station)
+    offer.parts = ShipPrices.partsOf(slots, offer.design.guns or {}, station)
     offer.modules = ShipPrices.total(offer.parts)
     offer.price = offer.hull.price + offer.modules
     return offer

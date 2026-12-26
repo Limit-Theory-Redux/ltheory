@@ -1,6 +1,6 @@
 ---The fitting data: the module catalogue (the module types, `ModuleTypeDefs`, and the designs modules
 ---are built from, `ModuleDesignDefs`) and the slot rules (`SlotDefs`: slot types, mount types, size
----classes, internal slot counts, slot sizes), checked once. Every number a module starts with comes
+---classes, internal slots, slot sizes), checked once. Every number a module starts with comes
 ---from here; `build` checks any such tables, so tests can try other data.
 ---Design: doc/script/fitting.md
 
@@ -28,6 +28,8 @@ local STAT_KINDS = { number = true, flag = true, text = true, banks = true }
 ---@field id string
 ---@field name string
 ---@field takes table<string, boolean> Module types and weapon families
+---@field breadth integer How many it takes
+---@field standard boolean Whether a ship is always built with a module in it
 
 ---@class FittingTables
 ---@field types table<string, ModuleType>
@@ -39,6 +41,8 @@ local STAT_KINDS = { number = true, flag = true, text = true, banks = true }
 ---@field mountTypes table<string, string> Mount role (or `default`) -> slot type
 ---@field baseLengthM number
 ---@field reserved table<string, string[]> The reserved internal slots' types, in order, by hull kind
+---@field byBlueprint table<string, string[]> A blueprint's internal slots' types after the reserved, in order
+---@field further table<string, string[]> The types of the slots past the reserved without a blueprint, by hull kind
 ---@field perSizeClass integer
 ---@field least integer
 ---@field slotSizes string[] By size class from 0
@@ -208,6 +212,25 @@ local function buildDesigns(raw, types, problems)
     return designs, order
 end
 
+---What a slot type takes: the module types and weapon families of its list that exist.
+---@return table<string, boolean> takes
+---@return integer breadth How many it takes
+---@return integer modules How many of them are module types
+local function takesOf(list, types, families, where, problems)
+    local takes, breadth, modules = {}, 0, 0
+    for _, what in ipairs(list) do
+        if types[what] or families[what] then
+            if not takes[what] then breadth = breadth + 1 end
+            takes[what] = true
+            if types[what] then modules = modules + 1 end
+        else
+            problems[#problems + 1] = string.format("%s.takes: '%s' is no module type or weapon family", where,
+                tostring(what))
+        end
+    end
+    return takes, breadth, modules
+end
+
 local function buildSlotTypes(raw, types, problems)
     local slotTypes = {}
     if type(raw) ~= "table" then
@@ -220,16 +243,12 @@ local function buildSlotTypes(raw, types, problems)
         if type(entry) ~= "table" or not isText(entry.name) or not isList(entry.takes) then
             problems[#problems + 1] = where .. ": a name and what it takes"
         else
-            local takes = {}
-            for _, what in ipairs(entry.takes) do
-                if types[what] or families[what] then
-                    takes[what] = true
-                else
-                    problems[#problems + 1] = string.format("%s.takes: '%s' is no module type or weapon family", where,
-                        tostring(what))
-                end
+            local takes, breadth, modules = takesOf(entry.takes, types, families, where, problems)
+            if entry.standard and not (breadth == 1 and modules == 1) then
+                problems[#problems + 1] = where .. ": a standard slot type takes one module type"
             end
-            slotTypes[id] = { id = id, name = entry.name, takes = takes }
+            slotTypes[id] = { id = id, name = entry.name, takes = takes, breadth = breadth,
+                standard = entry.standard == true }
         end
     end
     -- A module type no slot takes could never be fitted.
@@ -262,31 +281,62 @@ local function buildMountTypes(raw, slotTypes, problems)
     return mountTypes
 end
 
--- Each hull kind's reserved internal slot types, and the most any kind has.
-local function buildReserved(data, reserved, problems)
-    local byKind, most, known = {}, 0, {}
+-- A list of known slot types, or an empty one with a problem.
+local function slotTypeList(data, list, where, problems)
+    if not isList(list) then
+        problems[#problems + 1] = where .. ": a list of slot types"
+        return {}
+    end
+    local known = {}
+    for _, slotType in ipairs(list) do
+        if data.slotTypes[slotType] then
+            known[#known + 1] = slotType
+        else
+            problems[#problems + 1] = where .. ": unknown slot type '" .. tostring(slotType) .. "'"
+        end
+    end
+    return known
+end
+
+-- A list of slot types for each hull kind.
+local function byHullKind(data, raw, where, problems)
+    local lists, known = {}, {}
     for _, hullKind in ipairs(HULL_KINDS) do
         known[hullKind] = true
-        local where, list, seen = "internal.reserved." .. hullKind, reserved[hullKind], {}
-        if not isList(list) then problems[#problems + 1] = where .. ": a list of slot types" end
-        byKind[hullKind] = {}
-        for _, slotType in ipairs(isList(list) and list or {}) do
-            if not data.slotTypes[slotType] then
-                problems[#problems + 1] = where .. ": unknown slot type '" .. tostring(slotType) .. "'"
-            elseif seen[slotType] then
-                problems[#problems + 1] = where .. ": '" .. slotType .. "' twice"
-            end
-            seen[slotType] = true
-            byKind[hullKind][#byKind[hullKind] + 1] = slotType
-        end
-        most = math.max(most, #byKind[hullKind])
+        lists[hullKind] = slotTypeList(data, raw[hullKind], where .. "." .. hullKind, problems)
     end
-    for hullKind in pairs(reserved) do
+    for hullKind in pairs(raw) do
         if not known[hullKind] then
-            problems[#problems + 1] = "internal.reserved: unknown hull kind '" .. tostring(hullKind) .. "'"
+            problems[#problems + 1] = where .. ": unknown hull kind '" .. tostring(hullKind) .. "'"
         end
     end
-    return byKind, most
+    return lists
+end
+
+local function buildInternal(data, internal, problems)
+    if type(internal) ~= "table" or type(internal.reserved) ~= "table" or type(internal.byBlueprint) ~= "table"
+        or type(internal.further) ~= "table" then
+        problems[#problems + 1] = "internal: reserved, byBlueprint, further, perSizeClass and least"
+        return
+    end
+    data.reserved = byHullKind(data, internal.reserved, "internal.reserved", problems)
+    data.further = byHullKind(data, internal.further, "internal.further", problems)
+    local most = 0
+    for _, hullKind in ipairs(HULL_KINDS) do
+        most = math.max(most, #data.reserved[hullKind])
+        if #data.further[hullKind] == 0 then
+            problems[#problems + 1] = "internal.further." .. hullKind .. ": one slot type or more"
+        end
+    end
+    data.byBlueprint = {}
+    for blueprint, list in pairs(internal.byBlueprint) do
+        data.byBlueprint[blueprint] = slotTypeList(data, list, "internal.byBlueprint." .. tostring(blueprint), problems)
+    end
+    if not isCount(internal.perSizeClass) then problems[#problems + 1] = "internal.perSizeClass: a whole number" end
+    if not isCount(internal.least) or internal.least < most then
+        problems[#problems + 1] = "internal.least: a whole number, at least the reserved slots"
+    end
+    data.perSizeClass, data.least = internal.perSizeClass, internal.least
 end
 
 local function buildRules(data, slots, problems)
@@ -297,18 +347,7 @@ local function buildRules(data, slots, problems)
         data.baseLengthM = sizeClass.baseLengthM
     end
 
-    local internal = slots.internal
-    if type(internal) ~= "table" or type(internal.reserved) ~= "table" then
-        problems[#problems + 1] = "internal: reserved, perSizeClass and least"
-    else
-        local most
-        data.reserved, most = buildReserved(data, internal.reserved, problems)
-        if not isCount(internal.perSizeClass) then problems[#problems + 1] = "internal.perSizeClass: a whole number" end
-        if not isCount(internal.least) or internal.least < most then
-            problems[#problems + 1] = "internal.least: a whole number, at least the reserved slots"
-        end
-        data.perSizeClass, data.least = internal.perSizeClass, internal.least
-    end
+    buildInternal(data, slots.internal, problems)
 
     local sizes = slots.slotSizes and slots.slotSizes.bySizeClass
     if not isList(sizes) or #sizes == 0 then
