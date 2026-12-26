@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local Economy = require("Modules.Economy.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
+local CoreComponents = require("Modules.Core.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -96,10 +97,10 @@ end
 ---@param agent EconomyAgentComponent|nil
 local function addDetail(row, agent)
     local ship = row.ship
-    local defense = ship:get(ConstructComponents.Defense)
+    local health = ship:get(CoreComponents.Health)
     row.hull = HullClasses:sizeOf(row.kind)
-    row.health = defense and defense:getCurrentHealth() or nil
-    row.maxHealth = defense and defense:getMaxHealth() or nil
+    row.health = health and health:getCurrentHealth() or nil
+    row.maxHealth = health and health:getMaxHealth() or nil
     row.cargoMass, row.cargoCapacity, row.cargoWhat = holdOf(ship:get(Economy.Inventory))
     row.payouts = agent and agent.payouts or {}
     row.state, row.command = agent and agent.state, agent and agent.command
