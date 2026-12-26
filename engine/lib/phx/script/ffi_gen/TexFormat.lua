@@ -44,6 +44,7 @@ function Loader.defineType()
             Depth24  = 13,
             Depth32F = 14,
             RG11B10F = 15,
+            BC6H     = 16,
 
             ToString = libphx.TexFormat_ToString,
 
