@@ -5,7 +5,8 @@
 -- - a save and a load on the way keep the convoy, its ships' parts in it, its cargo and the contract;
 -- - marauders gather in front of the gate, set on its guards, and are let go once it is through or its
 --   guards are gone;
--- - its cargo ships get to the gate within LAG_S of each other;
+-- - its last cargo ship is at the gate while the first waits for it (`closeUpMostS`), and all of them cross; how each
+--   flew is logged, both ways: how long and how fast in the scene ("flown") and as a virtual ship;
 -- - there the player, who flew with it, is paid, and the ships go through as records with their cargo;
 -- - it trades in the other system out of and into that system's stock, comes back out of the gate, sells what
 --   it brought, and its ships are its faction's again;
@@ -42,8 +43,6 @@ local ConvoySceneTest = Subclass("ConvoySceneTest", Game)
 
 local SLOT = "test-convoy"
 local TIME_SCALE, LOG_S = 16, 60
--- Seconds the last cargo ship may be behind the leading one at the gate.
-local LAG_S = 60
 -- Simulated seconds a step may take before it counts as failed; the ones with a flight between stations or to
 -- a gate, more.
 local STEP_S, FLIGHT_S = 900, 2600
@@ -132,6 +131,52 @@ function ConvoySceneTest:escort()
     health:setCurrentHealth(health:getMaxHealth())
 end
 
+---How a cargo ship flew: its seconds, mean and best speed in the scene and as a virtual ship.
+function ConvoySceneTest:logFlight(flight, how)
+    flight.done = true
+    local parts = {}
+    for _, mode in ipairs({ "flown", "virtual" }) do
+        local m = flight[mode]
+        parts[#parts + 1] = string.format("%s %.0f s, mean %.0f km/s, best %.0f km/s", mode, m.s,
+            m.s > 0 and m.m / m.s / 1000 or 0, m.best / 1000)
+    end
+    Log.Info("ConvoySceneTest:   flight %s, %s: %s after %.0f s, %.0f km off: %s", flight.leg, flight.name, how,
+        flight.at - flight.from, flight.off / 1000, table.concat(parts, "; "))
+end
+
+---Measures how each cargo ship flies a leg, until it is within `reach` metres of `place`: by how far it got in each
+---frame, in the scene or as a virtual ship (`DormantShipSystem`).
+---@param leg string
+---@param place Position
+---@param reach number
+function ConvoySceneTest:track(leg, place, reach)
+    local now = MarketplaceSystem:now()
+    self.flights = self.flights or {}
+    for _, m in ipairs(self:members("cargo")) do
+        local p, mode = ConvoyShips.at(m.ship), DormantShips:isDormant(m.ship) and "virtual" or "flown"
+        local at, key = Position(p.x, p.y, p.z), leg .. m.ship.id
+        local flight = self.flights[key]
+        if not flight then
+            flight = { leg = leg, name = tostring(m.ship), from = now, mode = mode, place = at, at = now, off = 0,
+                flown = { s = 0, m = 0, best = 0 }, virtual = { s = 0, m = 0, best = 0 } }
+            self.flights[key] = flight
+            Log.Info("ConvoySceneTest:   flight %s, %s: sets off %s", leg, flight.name, mode)
+        end
+        local dt = now - flight.at
+        if not flight.done and dt > 0 then
+            local went, by = ConvoyShips.metres(at, flight.place), flight[mode]
+            by.s, by.m, by.best = by.s + dt, by.m + went, math.max(by.best, went / dt)
+            flight.place, flight.at, flight.off = at, now, ConvoyShips.metres(at, place)
+            if mode ~= flight.mode then
+                flight.mode = mode
+                Log.Info("ConvoySceneTest:   flight %s, %s: %s from %.0f s on, %.0f km off", leg, flight.name, mode,
+                    now - flight.from, flight.off / 1000)
+            end
+            if flight.off <= reach then self:logFlight(flight, "there") end
+        end
+    end
+end
+
 ---The convoy's stage and where its ships are, now and then.
 function ConvoySceneTest:report()
     if self:elapsed() < (self.logAt or 0) then return end
@@ -150,7 +195,8 @@ function ConvoySceneTest:report()
         for _, m in ipairs(self:members(role)) do
             local combat = m.ship:get(require('Modules.Factions.Components').CombatAgent)
             local agent = ConvoyShips.agentOf(m.ship)
-            Log.Info("ConvoySceneTest:     %s %s: %.0f km behind, %s, %s", role, tostring(m.ship),
+            Log.Info("ConvoySceneTest:     %s %s (%s): %.0f km behind, %s, %s", role, tostring(m.ship),
+                DormantShips:isDormant(m.ship) and "virtual" or "flown",
                 lead and ConvoyShips.metres(ConvoyShips.at(m.ship), ConvoyShips.at(lead.ship)) / 1000 or -1,
                 tostring(agent and agent.command), tostring(combat and combat.activity or agent and agent.activity))
         end
@@ -348,6 +394,7 @@ function STEPS.outbound(self)
     end
     -- How long its last cargo ship is behind the leading one at the gate.
     local place = convoy.to and ConvoySystem:gatePoint(convoy.to)
+    if place then self:track("out", place, ConvoyConfig.atGateM) end
     if convoy.atGate and place and not self.lagS then
         local all = true
         for _, m in ipairs(self:members("cargo")) do
@@ -359,8 +406,9 @@ function STEPS.outbound(self)
         ContractSystem.lastResult = nil
         return
     end
-    self:check(self.lagS ~= nil and self.lagS <= LAG_S, "its last cargo ship is at the gate %.0f s after the first",
-        self.lagS or -1)
+    self:check(self.lagS ~= nil and self.lagS <= ConvoyConfig.closeUpMostS,
+        "its last cargo ship is at the gate %.0f s after the first", self.lagS or -1)
+    self.toCross = #self:members("cargo")
     self:check(self.gathered >= ConvoyConfig.raidersLeast, "raiders gathered for it (%d)", self.gathered)
     self:check(self.struck == true, "and struck")
     self:go("crossing")
@@ -379,6 +427,11 @@ function STEPS.crossing(self)
     self:check(convoy.stage == "transit" and #self:members("cargo") == 0 and live == 0,
         "none of it is left in the scene")
     self:check(#self:members("raider") == 0, "the raiders are let go as it is through")
+    local through = 0
+    for _, ship in ipairs(convoy.ships) do
+        if ship.role == "cargo" then through = through + 1 end
+    end
+    self:check(through == self.toCross, "every cargo ship crossed (%d of %d)", through, self.toCross)
     self:check(#convoy.ships > 0 and far > 0, "%d ships are on their way with %d units", #convoy.ships, far)
     self.crossed = #convoy.ships
     self:go("away")
@@ -409,17 +462,29 @@ function STEPS.home(self)
             table.insert(self.back, m.ship.id)
         end
     end
+    if convoy and convoy.stage == "inbound" and convoy.point then
+        local point = convoy.point
+        self:track("home", Position(point.x, point.y, point.z), ConvoyConfig.gatheredM)
+    elseif self.flights then
+        -- Its leading ship is by its station: the others fly on to theirs from where they are.
+        for _, flight in pairs(self.flights) do
+            if not flight.done then self:logFlight(flight, "on the way still") end
+        end
+        self.flights = nil
+    end
     if convoy then return end
     self:check(self.cameOut == true, "it was here before it ended")
-    local free = 0
+    local free, alive = 0, 0
     for _, id in ipairs(self.back or {}) do
         local ship = Registry:alive(id)
+        if ship then alive = alive + 1 end
         local agent = ship and ConvoyShips.agentOf(ship)
         if agent and not agent.command and not ship:get(ConvoyMember) then
             free = free + 1
         end
     end
-    self:check(free > 0, "home, its ships work for their faction again (%d of %d)", free, #(self.back or {}))
+    self:check(free > 0 and free == alive, "home, its ships work for their faction again (%d of %d)", free,
+        #(self.back or {}))
     self:go("neighbour")
 end
 

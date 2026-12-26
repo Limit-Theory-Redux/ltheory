@@ -19,7 +19,7 @@ and cargo.
 |---|---|---|
 | `load` | scene | each cargo ship docks at one station and buys its share of the plan |
 | `gather` | scene | they meet off the first ship's station |
-| `outbound` | scene | they fly to the gate side by side, each guard with a cargo ship, and close up there |
+| `outbound` | scene | they fly to the gate, each guard with a cargo ship, drift apart on the way and close up there |
 | `crossing` | scene | the escorts are paid, then the ships go through one by one, the leading one last |
 | `transit` | record | a jump's time (`jumpS`) |
 | `trading` | record | it sells into the system's stock and loads for the way home (`tradeS`) |
