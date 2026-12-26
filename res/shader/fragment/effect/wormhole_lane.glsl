@@ -7,15 +7,8 @@ uniform sampler3D fogNoise; // gen/fog_noise: r smooth, g ridged, b billows, a a
 
 #include draw_block
 
-// The sky the ship left, the game's own skybox (`envMap`, kept to the end of the lane), in the frame the lane
-// had as it began: the lane turns later, at the arrival gate, and does not turn it. Read coarsely: drawn out
-// along the walls it is only colour.
-vec3 laneOldSky(vec3 d) {
-  vec3 z = normalize(drawUser[3].xyz);
-  vec3 x = normalize(cross(drawUser[4].xyz, z));
-  return linear(textureLod(envMap, x * d.x + cross(z, x) * d.y + z * d.z, 4.0).rgb);
-}
 #define LANE_WALLS
+#include wormhole_old_sky
 #include wormhole_tunnel
 
 /* The walls of a jump's lane (`Modules/Travel/Managers/LaneScene`, include/wormhole_tunnel), drawn on a

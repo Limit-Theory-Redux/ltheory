@@ -369,7 +369,7 @@ function FarAssets:write(systemId, root, only, now)
     for _, s in ipairs(list) do sections[s.id] = { version = s.version, data = s.data } end
     local NameComponent = require("Modules.Core.Components.NameComponent")
     local name = root:get(NameComponent)
-    name = name and name:getName() or tostring(root)
+    name = name and name:getTrueName() or tostring(root)
     local record = { sections = sections, ships = 0, stations = 0, names = { name }, work = {}, rate = 0, earned = 0,
         paidTo = now, lost = 0, root = ctx.indexOf[root.id] }
     if root:get(ConstructComponents.SpaceStation) then
@@ -636,6 +636,20 @@ local function removeLive(root, only)
     if Registry:hasEntity(root) then Registry:destroyEntity(root, Enums.Registry.EntityDestroyMode.DestroyChildren) end
 end
 
+---Where the player's own journey to system `to` begins: the point at the gate its first jump takes
+---(`GalaxyRoute.journey`, which leaves out the links they know to be closed). Nil with no such journey,
+---`cut` then telling that the routes they know are all closed.
+---@param to integer|nil
+---@return Position|nil point, boolean cut
+function FarAssets:journeyToward(to)
+    local game = self.game
+    local here = game and game.galaxySystem
+    if not to or not here or to == here or not game.galaxy then return nil, false end
+    local path = require("Modules.Travel.Managers.GalaxyRoute").journey(game.galaxy, here, to)
+    if not path then return nil, self:route(here, to) ~= nil end
+    return (self:departure(path[2])), false
+end
+
 ---The point a ship flies to on its way to system `to` (in front of the gate toward the next system on
 ---the route, else the system's edge that way) and how near it counts as there; nil when there is no
 ---route from the system the player is in.
@@ -649,6 +663,15 @@ function FarAssets:gateToward(to)
     local path = not (game.gates and game.gates[to]) and self:route(here, to)
     local next = path and path[2] or game.gates and game.gates[to] and to
     if not next then return nil, 0 end
+    return self:departure(next)
+end
+
+---The point a ship flies to on its way out to the linked system `next` (in front of the gate there, else
+---the system's edge that way) and how near it counts as there.
+---@param next integer
+---@return Position point, number reach
+function FarAssets:departure(next)
+    local game = self.game
     local gate = game.gates and game.gates[next]
     if gate and Registry:hasEntity(gate) then
         local GateManager = require("Modules.Travel.Managers.GateManager")

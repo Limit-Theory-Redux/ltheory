@@ -1,4 +1,5 @@
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local CoreComponents = require("Modules.Core.Components")
 local ShipPower = require("Modules.Fitting.ShipPower")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local Constructs = require("Modules.Constructs.Components")
@@ -196,9 +197,9 @@ end
 ---@param s PlayerShipSummary
 ---@param ship Entity
 local function addCondition(s, ship)
-    local defense = ship:get(Constructs.Defense)
+    local health, defense = ship:get(CoreComponents.Health), ship:get(Constructs.Defense)
+    if health then s.health, s.maxHealth = health:getCurrentHealth(), health:getMaxHealth() end
     if defense then
-        s.health, s.maxHealth = defense:getCurrentHealth(), defense:getMaxHealth()
         s.shield, s.maxShield = defense:getCurrentShield(), defense:getMaxShield()
         s.armor, s.shieldRegen = defense:getArmor(), defense:getShieldRegen()
     end

@@ -274,9 +274,10 @@ impl Intercept {
     /// Steps a contact's motion track over `dt` (seconds since its last step): the track was at
     /// `p`, with velocity `v`, acceleration `a` and `confidence`; the contact is now at `c` and
     /// measured moving at `m` (used when `dt` is too short to difference). The velocity is the
-    /// finite difference filtered by `velocity_response`, the acceleration likewise by
-    /// `acceleration_response` (both a sample at `sample_rate`); the confidence rises when the
-    /// contact is where the track's motion model (see `solve`) put it and falls when not.
+    /// finite difference filtered by `velocity_response`, the acceleration the change of that
+    /// velocity over the step, filtered by `acceleration_response` (both a sample at
+    /// `sample_rate`); the confidence rises when the contact is where the track's motion model
+    /// (see `solve`) put it and falls when not.
     ///
     /// Writes the position, velocity and acceleration (x, y, z each) and the confidence into `out`
     /// (10).
@@ -322,11 +323,6 @@ impl Intercept {
         } else {
             DVec3::new(mx, my, mz)
         };
-        let raw = if stepped {
-            (finite - v) / dt
-        } else {
-            DVec3::ZERO
-        };
         let vr = (velocity_response * dt * sample_rate).clamp(0.0, 1.0);
         let ar = (acceleration_response * dt * sample_rate).clamp(0.0, 1.0);
         let predicted = Predictor::new(
@@ -343,7 +339,12 @@ impl Intercept {
         let residual = (c - predicted).length();
         let expected = (finite.length() * dt.max(ROOT_EPSILON) * 2.0).max(0.05);
         let delta = if residual <= expected { 0.045 } else { -0.08 };
-        let v = v + (finite - v) * vr;
+        // The filtered velocity trails the contact's in a turn. The gap between the two isn't what the
+        // velocity gained in this step: taken for that, it makes the turn several times as sharp, the
+        // more so the shorter the steps are.
+        let gained = (finite - v) * vr;
+        let raw = if stepped { gained / dt } else { DVec3::ZERO };
+        let v = v + gained;
         let a = a + (raw - a) * ar;
         out[..10].copy_from_slice(&[
             c.x,
@@ -384,6 +385,37 @@ mod tests {
         assert!((v[0] - 100.0).abs() < 0.5, "velocity {v:?}");
         assert!(a[0].abs() < 1.0, "acceleration {a:?}");
         assert!(confidence > 0.99, "confidence {confidence}");
+    }
+
+    #[test]
+    fn step_track_finds_a_turns_acceleration_at_any_frame_rate() {
+        // A contact circling at 250 m/s and 0.35 rad/s: it accelerates by 87.5 m/s².
+        let (speed, turn) = (250.0, 0.35);
+        for rate in [30.0, 60.0, 120.0] {
+            let dt = 1.0 / rate;
+            let at = |t: f64| {
+                let (s, c) = (turn * t).sin_cos();
+                [speed / turn * s, 0.0, speed / turn * (1.0 - c)]
+            };
+            let (mut p, mut v, mut a, mut confidence) = (at(0.0), [speed, 0.0, 0.0], [0.0; 3], 0.2);
+            let mut out = [0.0; 10];
+            for i in 1..=(rate as usize * 4) {
+                let c = at(dt * i as f64);
+                Intercept::step_track(
+                    p[0], p[1], p[2], v[0], v[1], v[2], a[0], a[1], a[2], confidence, c[0], c[1],
+                    c[2], speed, 0.0, 0.0, dt, 0.75, 0.35, 12.0, 0.0005, 8.0, 0.35, &mut out,
+                );
+                p.copy_from_slice(&out[0..3]);
+                v.copy_from_slice(&out[3..6]);
+                a.copy_from_slice(&out[6..9]);
+                confidence = out[9];
+            }
+            let size = DVec3::from_array(a).length();
+            assert!(
+                (size / (speed * turn) - 1.0).abs() < 0.05,
+                "{size} m/s² at {rate} fps"
+            );
+        }
     }
 
     #[test]
