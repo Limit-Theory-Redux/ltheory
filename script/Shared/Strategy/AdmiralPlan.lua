@@ -6,6 +6,10 @@ local CombatPower = require("Shared.Combat.CombatPower")
 --- - **defend** a station of their own that is threatened;
 --- - **attack** the most valuable place whose defenders they can probably beat;
 --- - **hold** otherwise, by their most valuable station or where they came in.
+---
+---With no enemy known of, one who has their base here (`AdmiralBase`) lies at **anchor** there, and from time to time
+---has a group **patrol** their realm's stations and its gate, one after another; the bolder, the sooner.
+---
 ---Whenever they lack the strength for what they want they also call for help, if there is any.
 ---
 ---What odds they take is a matter of character (`boldness`), and of patience: the longer they hold, the
@@ -22,7 +26,14 @@ local AdmiralPlan = {}
 ---@field enemy number The enemy's, as far as they know
 ---@field distance number From the fleet, in metres
 
+---@class AdmiralBase A naval base here
+---@field id integer
+---@field stops integer[] What a patrol from it calls at, in order: stations and gates
+---@field there boolean Whether the group on patrol is where it was sent
+---@field sinceS number How long the plan has stood, or since when the patrol is there, in seconds
+
 ---@class AdmiralSituation
+---@field base AdmiralBase|nil
 ---@field fight { own: number, enemy: number }|nil The enemies within reach of the fleet now
 ---@field posts AdmiralPlace[] Their faction's stations
 ---@field targets AdmiralPlace[]
@@ -35,7 +46,7 @@ local AdmiralPlan = {}
 ---@field goal string|nil "take" or "hold": what their leader wants of the system
 
 ---@class AdmiralDecision
----@field plan string "attack", "defend", "hold" or "withdraw"
+---@field plan string "attack", "defend", "hold", "withdraw", "anchor" or "patrol"
 ---@field targetId integer|nil
 ---@field call boolean Whether they call for help
 ---@field odds number 0 to 1, as they reckon them (1 with nothing to fight)
@@ -59,6 +70,26 @@ end
 ---@return number
 local function oddsAt(place) return CombatPower.balance(place.own, place.enemy) end
 
+---What an admiral does with nobody to fight, from their base.
+---@param s AdmiralSituation
+---@param base AdmiralBase
+---@param cfg table
+---@return AdmiralDecision
+local function atPeace(s, base, cfg)
+    local next = nil
+    if s.plan == "patrol" then
+        -- On to the next stop when they have had a look round; home after the last.
+        local seen = base.there and base.sinceS >= cfg.lookS
+        for i, id in ipairs(base.stops) do
+            if id == s.targetId then next = base.stops[seen and i + 1 or i] end
+        end
+    elseif s.plan == "anchor" and base.sinceS >= cfg.anchorS * (1 - s.boldness * cfg.anchorShift) then
+        next = base.stops[1]
+    end
+    if next then return { plan = "patrol", targetId = next, call = false, odds = 1 } end
+    return { plan = "anchor", targetId = base.id, call = false, odds = 1 }
+end
+
 ---@param s AdmiralSituation
 ---@param cfg table `Config.game.admirals`
 ---@return AdmiralDecision
@@ -70,13 +101,15 @@ function AdmiralPlan.decide(s, cfg)
     -- With stations here to lose they stay longer.
     if #s.posts > 0 then quit = quit * cfg.homeStand end
 
-    if s.fight and s.home then
+    -- One with their base here has nowhere else to go.
+    local home = s.home and not s.base
+    if s.fight and home then
         local odds = CombatPower.balance(s.fight.own, s.fight.enemy)
         if odds < quit then return { plan = "withdraw", call = false, odds = odds } end
     end
 
     -- Nobody left to fight, and nothing of their own to watch over: home.
-    if #s.targets == 0 and #s.posts == 0 and s.home then return { plan = "withdraw", call = false, odds = 1 } end
+    if #s.targets == 0 and #s.posts == 0 and home then return { plan = "withdraw", call = false, odds = 1 } end
 
     local threatened = best(s.posts, function(place) return place.enemy > 0 and place.value or nil end)
     if threatened then
@@ -92,6 +125,7 @@ function AdmiralPlan.decide(s, cfg)
     end)
     if target then return { plan = "attack", targetId = target.id, call = false, odds = oddsAt(target) } end
 
+    if s.base and #s.targets == 0 and not s.fight then return atPeace(s, s.base, cfg) end
     local post = best(s.posts, function(place) return place.value end)
     return { plan = "hold", targetId = post and post.id or nil, call = s.help and #s.targets > 0, odds = 1 }
 end

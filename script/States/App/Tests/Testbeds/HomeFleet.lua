@@ -1,6 +1,6 @@
 -- Home fleet testbed: starts New Game's galaxy at a seed whose start system is a rich realm's
 -- (`CivHomeFleetProcess`, doc/script/history.md) and checks that its battle group is there from the first frame:
--- the ships the history has it keep, by the naval base with room between them, led by its admiral, who has them guard.
+-- the ships the history has it keep, by the naval base with room between them, led by its admiral, at anchor.
 -- Then that the game's counts are the history's, that a battleship lost is ordered with the realm's money and joins the
 -- group when it is built, that a save keeps the group, that one from before home fleets has none beside the player,
 -- and that it is there when they come back from the system next door. Saves screenshots to LTHEORY_FLEET_SHOTS (none
@@ -14,14 +14,12 @@ local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
 local Registry          = require('Core.ECS.Registry')
 local Economy           = require('Modules.Economy.Components')
 local Factions          = require('Modules.Factions.Components')
-local Formations        = require('Modules.Formations.Components')
 local Physics           = require('Modules.Physics.Components')
 local InventoryManager  = require('Modules.Economy.Managers.InventoryManager')
 local PeopleManager     = require('Modules.People.Managers.PeopleManager')
 local ProjectManager    = require('Modules.Projects.Managers.ProjectManager')
 local AdmiralSystem     = require('Modules.Factions.Systems.AdmiralSystem')
 local HomeFleetSystem   = require('Modules.Factions.Systems.HomeFleetSystem')
-local FormationSystem   = require('Modules.Formations.Systems.FormationSystem')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local LiveHistory       = require('Modules.Strategy.Systems.LiveHistorySystem')
 local HullClasses       = require('Shared.Economy.HullClasses')
@@ -65,7 +63,7 @@ local function bodyOf(e) return e:get(Physics.RigidBody):getRigidBody() end
 
 ---@param entry SpawnedFaction
 ---@return Entity[]
-local function shipsOf(entry)
+function HomeFleetTest.shipsOf(entry)
     local ships = {}
     for i, member in ipairs(HomeFleetSystem:ships()[entry.leader.id] or {}) do ships[i] = member.ship end
     return ships
@@ -92,7 +90,7 @@ end
 
 ---The faction that keeps a home fleet here, by the history.
 ---@return SpawnedFaction|nil entry, CivHomeFleet|nil home
-local function keeper()
+function HomeFleetTest.keeper()
     for _, entry in ipairs(SpawnerSystem:getFactions()) do
         local home = HomeFleetSystem:homeOf(entry)
         if home then return entry, home end
@@ -100,25 +98,41 @@ local function keeper()
     return nil, nil
 end
 
----The camera round a ship of the group, and a picture of it.
----@param ship Entity
+---The next frame drawn as a picture, once the scene has had `settleS` to come into view.
 ---@param name string
----@param radii number
-function HomeFleetTest:picture(ship, name, radii)
-    if not SHOTS then return end
-    self:setOrbitFocus(ship, self:orbitDistances(bodyOf(ship):getBoundingRadius() * radii))
-    EventBus:setTimeScale(1)
-    self:wait(6)
+---@param settleS number
+function HomeFleetTest:shoot(name, settleS)
+    self.pace = 1
+    self:wait(settleS)
     self.shot = string.format("%s/home-fleet-%s.png", SHOTS, name)
     coroutine.yield()
-    EventBus:setTimeScale(TIME_SCALE)
+    coroutine.yield()
+    self.pace = TIME_SCALE
+end
+
+---The camera round a ship of the group, and a picture of it without the HUD: from its lit side, or against `behind`.
+---@param ship Entity
+---@param name string
+---@param radii number How far off, in the ship's radii
+---@param behind Entity|nil What is to be seen behind it
+function HomeFleetTest:picture(ship, name, radii, behind)
+    if not SHOTS then return end
+    self:setOrbitFocus(ship, self:orbitDistances(bodyOf(ship):getBoundingRadius() * radii / 3))
+    if behind then
+        local at, there = EntityPosition.Get(ship), EntityPosition.Get(behind)
+        self.player:setOrbitAngles(math.atan2(at.x - there.x, at.z - there.z) + 0.25, 0.18)
+    end
+    local hidden = self.hudHidden
+    self.hudHidden = true
+    self:shoot(name, 6)
+    self.hudHidden = hidden
 end
 
 ---The group as the history has it, by its base.
 ---@param what string
 ---@return SpawnedFaction|nil, CivHomeFleet|nil
 function HomeFleetTest:checkGroup(what)
-    local entry, home = keeper()
+    local entry, home = HomeFleetTest.keeper()
     if not self:check(entry ~= nil, "%s: a faction keeps a home fleet here", what) then return end
     local wanted, counts = HomeFleets.shipsOf(home.groups), HomeFleetSystem:count()[entry.history] or {}
     for _, kind in ipairs(HomeFleets.kinds()) do
@@ -131,7 +145,7 @@ end
 ---The hulls apart from each other and from the stations.
 ---@param entry SpawnedFaction
 function HomeFleetTest:checkRoom(entry)
-    local ships, base = shipsOf(entry), HomeFleetSystem:baseOf(entry)
+    local ships, base = HomeFleetTest.shipsOf(entry), HomeFleetSystem:baseOf(entry)
     local least = math.huge
     for i, ship in ipairs(ships) do
         local at, r = EntityPosition.Get(ship), bodyOf(ship):getBoundingRadius()
@@ -154,7 +168,7 @@ end
 ---Its admiral, and the wing.
 ---@param entry SpawnedFaction
 function HomeFleetTest:checkLed(entry)
-    local ships = shipsOf(entry)
+    local ships = HomeFleetTest.shipsOf(entry)
     local led = self:wait(120, function() return AdmiralSystem:admiralOf(entry) ~= nil end)
     if not self:check(led, "an admiral leads them") then return end
     for _, ship in ipairs(ships) do
@@ -163,16 +177,11 @@ function HomeFleetTest:checkLed(entry)
     local ordered = self:wait(240, function()
         for _, ship in ipairs(ships) do
             local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
-            if not agent or not agent.command then return false end
+            if not agent or agent.command ~= "hold" then return false end
         end
         return true
     end)
-    self:check(ordered, "each captain has their order")
-    local whole = self:wait(300, function()
-        local formation = FormationSystem:formationOf(ships[1])
-        return formation ~= nil and #formation:get(Formations.Formation):getMembers() >= #ships
-    end)
-    self:check(whole, "they fly as one wing")
+    self:check(ordered, "each captain has their order: they lie at anchor")
 end
 
 ---What the game counts is what the history has.
@@ -196,7 +205,7 @@ function HomeFleetTest:checkReplaced(entry)
     for _, member in ipairs(HomeFleetSystem:ships()[entry.leader.id]) do
         if member.kind == HomeFleets.kinds()[1] then flagship = flagship or member end
     end
-    local kind, count = flagship.kind, #shipsOf(entry)
+    local kind, count = flagship.kind, #HomeFleetTest.shipsOf(entry)
     for _, ship in ipairs(SpawnerSystem:getAgents()) do
         if ship.entity.id == flagship.ship.id then
             SpawnerSystem:removeShip(ship)
@@ -210,7 +219,7 @@ function HomeFleetTest:checkReplaced(entry)
         end
         return nil
     end
-    self:check(self:wait(120, function() return #shipsOf(entry) == count - 1 and order() ~= nil end),
+    self:check(self:wait(120, function() return #HomeFleetTest.shipsOf(entry) == count - 1 and order() ~= nil end),
         "with its %s lost, one is ordered", kind)
     local data = order()
     if not data then return end
@@ -221,10 +230,11 @@ function HomeFleetTest:checkReplaced(entry)
             InventoryManager:add(station.entity:get(Economy.Inventory), HullClasses:itemOf(kind), 2)
         end
     end
-    self:check(self:wait(900, function() return #shipsOf(entry) == count end), "it is built and joins the group")
+    self:check(self:wait(900, function() return #HomeFleetTest.shipsOf(entry) == count end),
+        "it is built and joins the group")
     self:wait(20)
-    self:check(#shipsOf(entry) == count and order() == nil, "and no more are ordered")
-    for _, ship in ipairs(shipsOf(entry)) do
+    self:check(#HomeFleetTest.shipsOf(entry) == count and order() == nil, "and no more are ordered")
+    for _, ship in ipairs(HomeFleetTest.shipsOf(entry)) do
         if not AdmiralSystem:leads(ship) then self:check(false, "%s joined its admiral's fleet", tostring(ship)) end
     end
 end
@@ -241,7 +251,7 @@ end
 ---Takes the home fleets out of the game, as one saved before there were any has it.
 ---@param entry SpawnedFaction
 local function forget(entry)
-    for _, ship in ipairs(shipsOf(entry)) do ship:remove(Factions.HomeFleet) end
+    for _, ship in ipairs(HomeFleetTest.shipsOf(entry)) do ship:remove(Factions.HomeFleet) end
     local model = LiveHistory:model()
     model.homeFleets = nil
     for _, system in ipairs(model.systems) do
@@ -254,8 +264,8 @@ function HomeFleetTest:run()
     local entry = self:checkGroup("in a new game")
     if not entry then return end
     self:checkRoom(entry)
-    local first = shipsOf(entry)[1]
-    EventBus:setTimeScale(TIME_SCALE)
+    local first = HomeFleetTest.shipsOf(entry)[1]
+    self.pace = TIME_SCALE
     self:checkLed(entry)
     self:checkCounts(entry)
     self:picture(first, "wing", 5)
@@ -264,16 +274,17 @@ function HomeFleetTest:run()
     if not self:reload() then return end
     entry = self:checkGroup("loaded")
     if not entry then return end
-    EventBus:setTimeScale(TIME_SCALE)
+    self.pace = TIME_SCALE
     self:checkLed(entry)
 
     forget(entry)
     if not self:reload() then return end
     local home
-    entry, home = keeper()
+    entry, home = HomeFleetTest.keeper()
     if not self:check(entry ~= nil, "an older game's realm keeps a home fleet") then return end
     self:wait(60)
-    self:check(home.awaited and #shipsOf(entry) == 0, "none of it is beside the player (%d ships)", #shipsOf(entry))
+    self:check(home.awaited and #HomeFleetTest.shipsOf(entry) == 0, "none of it is beside the player (%d ships)",
+        #HomeFleetTest.shipsOf(entry))
 
     local here, faction = self.galaxySystem, entry.history
     local next = self.galaxy.systems[here].links[1]
@@ -287,7 +298,7 @@ function HomeFleetTest:run()
     if not entry then return end
     self:check(entry.history == faction, "it is the same realm's")
     self:checkRoom(entry)
-    self:picture(shipsOf(entry)[1], "back", 5)
+    self:picture(HomeFleetTest.shipsOf(entry)[1], "back", 5)
 end
 
 function HomeFleetTest:onInput(data)
@@ -297,6 +308,8 @@ function HomeFleetTest:onInput(data)
         or not SpawnerSystem:getFactions()[1]) then
         return
     end
+    -- (The game sets its own pace every frame.)
+    EventBus:setTimeScale(self.pace or 1)
     self.clock = (self.clock or 0) + data:deltaTime()
     self.thread = self.thread or coroutine.create(function() self:run() end)
     local ok, err = coroutine.resume(self.thread)

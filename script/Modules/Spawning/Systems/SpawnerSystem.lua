@@ -1661,17 +1661,16 @@ function SpawnerSystem:battleGroupUpkeep()
     return def and (groupUpkeep(def)) or 0
 end
 
----Keeps a faction leader's standing battle group (`battleGroup`) at its best earning station while
+---Keeps a faction leader's standing battle group (`battleGroup`) at its naval base while
 ---its defense budget (`defenseFleetOf`'s, in fighters' upkeep) pays for the group: opens it when the
 ---budget pays its whole upkeep, gives it up (its ships free for other work) when the budget falls
 ---under half of that. Returns the fighters its Fleet project keeps (it counts all the faction's
 ---fighters): with a group, the group's and what the rest of the budget pays for; else `fighters`.
 ---@param leader Entity
----@param stations Entity[] The faction's stations
 ---@param fighters integer What the budget keeps without a group
 ---@param budget number The budget, in fighters' upkeep
 ---@return integer fighters
-function SpawnerSystem:keepBattleGroup(leader, stations, fighters, budget)
+function SpawnerSystem:keepBattleGroup(leader, fighters, budget)
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
     local def = require("Shared.Definitions.BattleGroupDefs")[self.battleGroup or ""]
     if not def then return fighters end
@@ -1683,17 +1682,12 @@ function SpawnerSystem:keepBattleGroup(leader, stations, fighters, budget)
     local home = kept ~= nil and not kept.awaited
     if home and not open then return fighters end
     if open and (home or budget < upkeep * 0.5) then
-        ProjectManager:finish(open, "cancelled")
+        require("Modules.Projects.Managers.ProjectMethods").disband(open, "cancelled")
         Log.Debug("[Spawner] %s gives its battle group up: its budget keeps %.1f of %.1f", tostring(leader), budget, upkeep)
         return fighters
     end
     if not open and budget >= upkeep then
-        local best, rate = nil, -1
-        for _, station in ipairs(stations) do
-            if Registry:hasEntity(station) and AccountManager:earningRate(station) > rate then
-                best, rate = station, AccountManager:earningRate(station)
-            end
-        end
+        local best = entry and homeFleets():baseOf(entry)
         if not best then return fighters end
         open = ProjectManager:create({ kind = "BattleGroup", ownerId = leader.id,
             takers = require("Shared.Definitions.ProjectDefs").Takers.Own,
@@ -1781,7 +1775,7 @@ function SpawnerSystem:upkeepFleets()
                 / self.fighterUpkeepPerHour
             -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
             if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
-            local fighters = self:keepBattleGroup(entry.leader, entry.stations, self:defenseFleetOf(entry.leader, unarmed), budget)
+            local fighters = self:keepBattleGroup(entry.leader, self:defenseFleetOf(entry.leader, unarmed), budget)
             self:keepFleetProject(entry.leader, "Fighter", fighters)
         end
         if marauders then
