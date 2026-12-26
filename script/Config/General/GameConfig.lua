@@ -104,12 +104,12 @@ Config.game = {
         rollSensitivity     = 0.5,
         rollSlewRate        = 2.0,
         rollDeadZone        = 0.05,
-        -- First person, and the travel drive in every camera mode: mouse movement, as a share of
-        -- the window times `aimSensitivity` (and the Mouse Sensitivity setting), moves an aim
+        -- First person, and the travel drive in every camera mode: mouse movement, in full
+        -- steerings (`SteeringResponse.mouseMovement`) times `aimSensitivity`, moves an aim
         -- target within -1..1 that the ship turns by. It drifts back to centre at `aimDecay` per
         -- second, so a steady mouse movement holds a steady turn. No turn within `aimDeadZone` of
         -- centre.
-        aimSensitivity      = 2.0,
+        aimSensitivity      = 1.0,
         aimDecay            = 3.0,
         aimDeadZone         = 0.02,
     },
@@ -179,8 +179,24 @@ Config.game = {
         farM          = 400e3, -- m at which a place is worth half
         regroupS      = 1800, -- s until a fleet that withdrew can come again
         stationShare  = 0.1,  -- of a station's hull counted in a fight: its guns fall silent long before it does
+        anchorS       = 600,  -- s that a home fleet lies at its base before its group goes on patrol
+        anchorShift   = 0.5,  -- by which a bold one makes that shorter, a careful one longer
+        lookS         = 150,  -- s that a patrol stays at each place it calls at
+        patrolStops   = 4,    -- stations it calls at, at most, `stopsApartM` from each other
+        stopsApartM   = 200e3,
         fleetValue    = 0.6,  -- an enemy fleet's in the open, against a plain station's
         stationValue  = { Shipyard = 1.6 },
+    },
+
+    -- The home fleets of the system's factions (Modules/Factions/Systems/HomeFleetSystem.lua).
+    homeFleets = {
+        tickS        = 15,   -- between looks at which ships a group is short of
+        orderS       = 1800, -- s an ordered ship may take
+        budgetFactor = 1.1,  -- of its price now, set aside for a ship
+        berthRadii   = 4,    -- of the base's radius to where its groups lie, and `berthOffM` more
+        berthOffM    = 4e3,
+        groupGapM    = 6e3,  -- m between two groups at one base
+        gapRadii     = 0.5,  -- of each hull's radius left free on either side of it
     },
 
     -- The history's leaders and officers in the live game (Modules/Factions/Systems/OfficerSystem.lua).

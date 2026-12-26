@@ -51,6 +51,8 @@ local _                   = require("Modules.People.Systems")
 ---@field onSpawned fun(entity: Entity, label: string|nil, kind: string)|nil Told of every station, ship and ore field spawned
 ---@field weaponCombat WeaponCombatSystem|nil The scene's weapons: armed ships are built with turrets when there is one
 
+local function homeFleets() return require("Modules.Factions.Systems.HomeFleetSystem") end
+
 ---@class SpawnedStation
 ---@field entity Entity
 ---@field handle table The ConstructManager handle
@@ -71,6 +73,7 @@ local _                   = require("Modules.People.Systems")
 ---@field stations Entity[]
 ---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
 ---@field defenseShare number|nil The share of its earnings its defense budget is
+---@field homeShips Entity[]|nil Its home fleet's ships, just built (`HomeFleetSystem`)
 ---@field warships Entity[]|nil The war fleet it came into the system with
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
@@ -365,7 +368,10 @@ function SpawnerSystem:offerShipyard()
             local n = 0
             for _, ship in ipairs(spawner.agents) do
                 local ownership = Registry:hasEntity(ship.entity) and ship.entity:get(Economy.Ownership)
-                if ship.kind == role and ownership and ownership:getOwner() == ownerId then n = n + 1 end
+                if ship.kind == role and ownership and ownership:getOwner() == ownerId
+                    and not ship.entity:get(Factions.HomeFleet) then
+                    n = n + 1
+                end
             end
             -- And those away with a convoy from here.
             local leader = Registry:getEntityById(ownerId)
@@ -425,7 +431,9 @@ function SpawnerSystem:offerShipyard()
             local parentDef = parentData and require("Shared.Definitions.ProjectDefs").get(parentData.kind)
             local ship = spawner:spawnAgent({ kind = data.target.role, seed = data.design,
                 position = spawner:besideStation(home, #spawner.agents + 1), owner = leader,
-                projectId = parentDef and parentDef.keepsShips and parent.id or nil })
+                projectId = parentDef and parentDef.keepsShips and parent.id or nil,
+                awaitsOrders = data.target.homeGroup ~= nil })
+            if data.target.homeGroup then homeFleets():enlist(ship, leader, data.target.homeGroup, role) end
             Log.Debug("[Spawner] %s's project bought %s for %d", tostring(entry and entry.entity or leader), tostring(ship), paid)
             return true
         end,
@@ -1407,6 +1415,13 @@ function SpawnerSystem:populate(planets, density)
         local home = #plan.stations > 0 or plan.place ~= nil
         local fleet = home and self:planShips(leader, kinds, density, rng) or {}
         local warships = home and self:planShips(leader, war, density, rng) or {}
+        -- Its home fleet, ship for ship as the history has it.
+        local groups = {}
+        for n, group in ipairs(#plan.stations > 0 and plan.groups or {}) do
+            local kinds = {}
+            for k, ships in ipairs(group.ships) do kinds[k] = { ships.kind, ships.count } end
+            groups[n] = { id = group.id, slot = group.slot, ships = self:planShips(leader, kinds, 1, rng) }
+        end
         local stations = {}
         for n, place in ipairs(plan.stations) do
             -- A colony's station is its planet's port (`ColonyPortSystem`), named after it; a history's
@@ -1447,8 +1462,11 @@ function SpawnerSystem:populate(planets, density)
             end
             -- With a war fleet the lead warship is that one's largest.
             self:spawnAgent({ kind = ship.kind, position = position, owner = leader, seed = ship.seed,
-                lead = #warships == 0 })
+                lead = #warships == 0 and #groups == 0 })
             FrameScheduler:checkpoint()
+        end
+        if #groups > 0 then
+            homeFleets():settle(self:factionEntryOf(leader), groups, function() FrameScheduler:checkpoint() end)
         end
         -- Its war fleet takes no jobs: its admiral leads it (`AdmiralSystem`).
         local around = gather or (stations[1] and require("Shared.Helpers.EntityPosition").Get(stations[1]))
@@ -1654,34 +1672,33 @@ function SpawnerSystem:battleGroupUpkeep()
     return def and (groupUpkeep(def)) or 0
 end
 
----Keeps a faction leader's standing battle group (`battleGroup`) at its best earning station while
+---Keeps a faction leader's standing battle group (`battleGroup`) at its naval base while
 ---its defense budget (`defenseFleetOf`'s, in fighters' upkeep) pays for the group: opens it when the
 ---budget pays its whole upkeep, gives it up (its ships free for other work) when the budget falls
 ---under half of that. Returns the fighters its Fleet project keeps (it counts all the faction's
 ---fighters): with a group, the group's and what the rest of the budget pays for; else `fighters`.
 ---@param leader Entity
----@param stations Entity[] The faction's stations
 ---@param fighters integer What the budget keeps without a group
 ---@param budget number The budget, in fighters' upkeep
 ---@return integer fighters
-function SpawnerSystem:keepBattleGroup(leader, stations, fighters, budget)
+function SpawnerSystem:keepBattleGroup(leader, fighters, budget)
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
     local def = require("Shared.Definitions.BattleGroupDefs")[self.battleGroup or ""]
     if not def then return fighters end
     local upkeep, groupFighters = groupUpkeep(def)
     local open = ProjectManager:openOf(leader.id, "BattleGroup")[1]
-    if open and budget < upkeep * 0.5 then
-        ProjectManager:finish(open, "cancelled")
+    -- A home fleet of the history's is its battle group here, once its ships are.
+    local entry = self:factionEntryOf(leader)
+    local kept = entry and homeFleets():homeOf(entry)
+    local home = kept ~= nil and not kept.awaited
+    if home and not open then return fighters end
+    if open and (home or budget < upkeep * 0.5) then
+        require("Modules.Projects.Managers.ProjectMethods").disband(open, "cancelled")
         Log.Debug("[Spawner] %s gives its battle group up: its budget keeps %.1f of %.1f", tostring(leader), budget, upkeep)
         return fighters
     end
     if not open and budget >= upkeep then
-        local best, rate = nil, -1
-        for _, station in ipairs(stations) do
-            if Registry:hasEntity(station) and AccountManager:earningRate(station) > rate then
-                best, rate = station, AccountManager:earningRate(station)
-            end
-        end
+        local best = entry and homeFleets():baseOf(entry)
         if not best then return fighters end
         open = ProjectManager:create({ kind = "BattleGroup", ownerId = leader.id,
             takers = require("Shared.Definitions.ProjectDefs").Takers.Own,
@@ -1736,7 +1753,9 @@ function SpawnerSystem:upkeepFleets()
         if entry.visiting then goto continue end
         local fleet = {}
         for _, ship in ipairs(self.agents) do
-            if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity then
+            -- (The realm pays for its home fleet, wherever it is: `CivHomeFleetProcess`.)
+            if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity
+                and not ship.entity:get(Factions.HomeFleet) then
                 fleet[ship.kind] = (fleet[ship.kind] or 0) + 1
             end
         end
@@ -1767,7 +1786,7 @@ function SpawnerSystem:upkeepFleets()
                 / self.fighterUpkeepPerHour
             -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
             if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
-            local fighters = self:keepBattleGroup(entry.leader, entry.stations, self:defenseFleetOf(entry.leader, unarmed), budget)
+            local fighters = self:keepBattleGroup(entry.leader, self:defenseFleetOf(entry.leader, unarmed), budget)
             self:keepFleetProject(entry.leader, "Fighter", fighters)
         end
         if marauders then

@@ -177,6 +177,19 @@ function MenuPagesTest:settings(frame)
     wait(frame, 3)
     self:check(SettingsView:getUnsaved() > 0, "%d settings are not saved", SettingsView:getUnsaved())
 
+    for _, row in ipairs(SettingsRows.interface) do
+        if row.label == "Mouse sensitivity" then
+            row.set(row.min)
+            self:check(same(GameState.input.mouseSensitivity, 0.05), "the mouse sensitivity's lowest is 5%%")
+            row.set(row.max)
+            self:check(same(GameState.input.mouseSensitivity, 1), "its highest is 100%%")
+            GameState.input.mouseSensitivity = 0.35
+            self:check(row.format(row.get()) == "35%", "a value saved before the finer steps reads as it was (%s)",
+                row.format(row.get()))
+            row.set(new[row])
+        end
+    end
+
     InitFiles:writeUserInits()
     UserSettings.restore(before)
     eachSetting(function(row) self:check(same(row.get(), old[row]), "Undo puts %s back", row.label) end)

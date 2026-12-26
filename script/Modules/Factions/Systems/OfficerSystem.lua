@@ -92,7 +92,8 @@ function OfficerSystem:enter(model, faction, person)
     return figure
 end
 
----The officer the history has in charge of a faction's fleet here, when they are not among the people here.
+---The officer the history has in charge of a faction's fleet here (of its goal, else of its home fleet), when they
+---are not among the people here.
 ---@param leader Entity The faction's
 ---@return CivFigure|nil
 function OfficerSystem:awaited(leader)
@@ -102,6 +103,7 @@ function OfficerSystem:awaited(leader)
     local strategy = id and id > 0 and model:process("strategy")
     local goal = strategy and strategy.goalIn(model.factions[id], live.system)
     local figure = goal and goal.officer and model.figures[goal.officer]
+        or strategy and strategy:homeOfficer(model, model.factions[id], live.system)
     if not figure or not model:living(figure) or Registry:alive(self.people[figure.id]) then return nil end
     return figure
 end

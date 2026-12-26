@@ -150,8 +150,8 @@ end
 ---@param target Entity|integer|nil What the order is about: the ship to follow or attack, what to assault or
 ---guard, the station to dock at, the system to jump to
 ---@param wing integer|nil The wing of its fleet it patrols in, from 0 (`FleetOrders`); nil: alone
----@param hold { at: Position|nil, holdFire: boolean|nil }|nil How a hold is kept: `at` a place the ship
----flies to first (by default, where it is), and with `holdFire` it picks no fight
+---@param hold { at: Position|nil, by: Entity|nil, holdFire: boolean|nil }|nil How a hold is kept: `at` a place
+---the ship flies to first (by default, where it is), which moves with `by`, and with `holdFire` it picks no fight
 ---@return string|nil gaveUp The contract it gave up, if its job was one
 function AgentCommands:issue(ship, agent, kind, target, wing, hold)
     assert(self.Kinds[kind], "AgentCommands: no order " .. tostring(kind))
@@ -167,6 +167,11 @@ function AgentCommands:issue(ship, agent, kind, target, wing, hold)
         agent.commandTargetId, agent.commandSystem = target and target.id or nil, nil
     end
     agent.commandAt = { x = at.x, y = at.y, z = at.z }
+    if hold and hold.by then
+        local from = EntityPosition.Get(hold.by)
+        agent.commandTargetId = hold.by.id
+        agent.commandAt = { x = at.x - from.x, y = at.y - from.y, z = at.z - from.z }
+    end
     agent.commandIssuedAt = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     agent.commandApplied, agent.commandWing = false, wing
     agent.state = Enums.EconomyAgentState.Commanded
@@ -336,7 +341,10 @@ function AgentCommands:apply(ship, agent)
     if kind ~= "follow" and ship:get(combatComponent()) then combatSystem():release(ship) end
     if kind == "hold" then
         local at = agent.commandAt
-        local centre = Position(at.x, at.y, at.z)
+        local by = Registry:alive(agent.commandTargetId)
+        if agent.commandTargetId and not by then return self:lift(ship, agent) end
+        local from = by and EntityPosition.Get(by)
+        local centre = from and Position(from.x + at.x, from.y + at.y, from.z + at.z) or Position(at.x, at.y, at.z)
         if armed(ship) and not agent.commandHoldsFire then
             local radius = ScaleConfig:toGameUnits(self.holdRadiusM, "starSystem")
             ship:add(combatComponent()(Enums.CombatTask.Patrol, circleRound(centre, radius, self.holdPoints), nil))
@@ -344,7 +352,8 @@ function AgentCommands:apply(ship, agent)
             -- One told to hold its fire waits where it stops, as long as that is near the place.
             local near = ScaleConfig:toGameUnits(self.waitM, "starSystem")
             local there = agent.commandHoldsFire and EntityPosition.Get(ship):distance(centre) <= near
-            agent.order = Nav.order(ship, there and Nav.Orders.Hold {} or Nav.Orders.MoveTo { target = centre })
+            agent.order = Nav.order(ship, there and Nav.Orders.Hold {}
+                or Nav.Orders.MoveTo { target = centre, frame = by })
         end
         agent.activity = "holding position"
     elseif kind == "follow" then
