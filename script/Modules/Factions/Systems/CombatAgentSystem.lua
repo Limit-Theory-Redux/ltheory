@@ -281,7 +281,7 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range, armedOnly)
             local score = math.sqrt(d2) * (1 + crowding * (engagers[other.id] or 0)) * lean
             if prefers and prefers[row.sizeClass] then score = score * 0.25 end
             if (score < bestScore or (score == bestScore and best and other.id < best.id))
-                and FactionManager:engages(own, other)
+                and FactionManager:engages(own, other, ship)
                 and (not armedOnly or other:get(ConstructComponents.WeaponControl)) then
                 best, bestScore = other, score
             end
@@ -346,7 +346,7 @@ function CombatAgentSystem:strengthNear(ship, pos, own)
         if own and faction and faction.id == own.id then
             mates = mates + 1
         elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid) and FactionManager:isHostile(own, faction)
-            and not FactionManager:atPeace(own, other) then
+            and not FactionManager:atPeace(own or ship, other) then
             foes = foes + 1
             if d2 < nearestD2 or (d2 == nearestD2 and other.id < guard.id) then guard, nearestD2 = other, d2 end
         end
@@ -477,7 +477,7 @@ function CombatAgentSystem:decide(ship, agent, now)
     end
     -- Any other target no longer an enemy (a peace made, a bounty paid) is let go; a raider's prey
     -- stays prey.
-    if target and not forced and agent.task ~= Task.Raid and not FactionManager:engages(own, target)
+    if target and not forced and agent.task ~= Task.Raid and not FactionManager:engages(own, target, ship)
         and not (FactionManager:attackersOf(ship.id) or NO_ATTACKERS)[target.id] then
         target = nil
     end

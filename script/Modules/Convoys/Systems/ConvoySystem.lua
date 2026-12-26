@@ -973,7 +973,8 @@ function ConvoySystem:appear(convoy, entry, now)
         -- Its own system, with its cargo for the other one aboard already: off to the gate again.
         self:go(convoy, out and "gather" or "unload", now)
     end
-    if convoy.stage ~= "unload" then self:hire(convoy, entry, 1) end
+    -- Turning home has hired already.
+    if convoy.stage ~= "unload" and not onward then self:hire(convoy, entry, 1) end
     Log.Info("[Convoys] %s is in the system: %d ships", convoy.key, #ships)
     self:step(convoy, now)
 end

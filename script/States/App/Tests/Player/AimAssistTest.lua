@@ -397,6 +397,10 @@ phase {
         local v = self.path.velocity
         local dx, dy, dz = lead.offset.x, lead.offset.y, lead.offset.z
         self:check(dx * v.x + dy * v.y + dz * v.z > 0, "the lead lies ahead of the ship along its motion")
+        local state = PlayerAim.state
+        self:check(state.depth < 1e8 and PlayerAim.carryShare == 1,
+            "on the target's own hull a shot takes all of the ship's velocity, as its lead does (%.2f)",
+            PlayerAim.carryShare or -1)
         self:snap("lead")
         return true
     end,

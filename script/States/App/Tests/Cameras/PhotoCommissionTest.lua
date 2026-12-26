@@ -743,6 +743,13 @@ function PhotoCommissionTest:giveUp()
     end
     local limit = photograph(self.loaded.planet.mission).timeLimit
     self:check(limit ~= nil and limit[1] == "Any", "a kept picture notes the time limit it ends, through a save")
+    local named, contract = {}, self.loaded.planet.data.contract
+    for _, part in ipairs(limit or {}) do
+        if rawtype(part) == "table" and part[1] == "Gone" then named[#named + 1] = part.entity end
+    end
+    self:check(named[1] == contract.station and named[2] == contract.entity,
+        "which names the client and the subject as they are after the load (%s, %s)", tostring(named[1]),
+        tostring(named[2]))
     -- As `keep` leaves it, the storm one having no picture to keep yet.
     local storm = self.loaded.storm
     local step = photograph(storm.mission)

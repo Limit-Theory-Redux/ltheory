@@ -419,16 +419,13 @@ function PirateRealmTest:setOrders()
     self:go("orders")
 end
 
----The player, with a faction of their own for this, orders a ship of theirs to attack another side, then
+---The pass holds an independent player's ship. Then the player, with a faction of their own for this, orders a
+---ship of theirs to attack another side, then
 ---the realm: only the second ends the pass. The pass is put back as it was.
 function PirateRealmTest:attackOrders()
     local person = PlayerManager:getPlayer()
     local realm = LawSystem:realmEntry(self.realm)
     local team = realm.entity:get(Factions.Faction):getTeam()
-    local own = FactionManager:create({ type = Enums.FactionType.Player, name = "PirateRealmTest's own" })
-    person:add(Factions.FactionMembership(own.id))
-    FactionManager:enlistAll(person)
-    PirateRealmSystem:refresh()
     local band = FactionManager:create({ type = Enums.FactionType.Marauders, name = "PirateRealmTest band" })
     local chief = FactionManager:createMember(band, "PirateRealmTest chief")
     local function fighter(owner, m)
@@ -436,6 +433,12 @@ function PirateRealmTest:attackOrders()
             position = self:beside(m, 10 * RAID_M) })
     end
     local ship, other, foe = self.ordered, fighter(chief, 2500), fighter(realm.leader, 3000)
+    self:check(AgentCommands:canTake(ship, "attack", foe) == "at truce" and not FactionManager:engages(nil, foe, ship),
+        "an independent player's ship is held by the pass too, and picks no ship of the realm's")
+    local own = FactionManager:create({ type = Enums.FactionType.Player, name = "PirateRealmTest's own" })
+    person:add(Factions.FactionMembership(own.id))
+    FactionManager:enlistAll(person)
+    PirateRealmSystem:refresh()
     local till = self:row().flags.protectedUntil
     self:check(AgentCommands:canTake(ship, "attack", foe) == "at truce" and not self:targets(ship),
         "the pass holds the player's ship and the realm's apart")

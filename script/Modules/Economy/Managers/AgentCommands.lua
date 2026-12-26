@@ -133,7 +133,8 @@ function AgentCommands:canTake(ship, kind, target)
         and not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then
         return "not hostile"
     end
-    if (kind == "attack" or kind == "assault") and FactionManager:atPeace(FactionManager:factionOf(ship), target) then
+    local side = FactionManager:factionOf(ship) or ship
+    if (kind == "attack" or kind == "assault") and FactionManager:atPeace(side, target) then
         return "at truce"
     end
     if wants == "system" then

@@ -376,12 +376,14 @@ local function assistCandidate(self, battery, groups, origin, velocity, cone)
     return best, bestAngle
 end
 
----Where the aim ray meets something solid within `reach` of the ship (the ship itself left out), or nil.
+---Where the aim ray meets something solid within `reach` of the ship (the ship itself left out), and its
+---body; nil without.
 local function rayHit(world, origin, dir, reach, shipBody)
     if not world then return nil end
     local to = Position(origin.x + dir.x * reach, origin.y + dir.y * reach, origin.z + dir.z * reach)
     local hit = RaycastHelper:castSegment(world, origin, to, { ignoreBody = shipBody })
-    return hit and hit.position or nil
+    if not hit then return nil end
+    return hit.position, hit.body
 end
 
 -- The depth that stands for an endless one: guns a few hundred metres apart are parallel to each other at it.
@@ -398,7 +400,8 @@ local function convergeDepth(self, hit, dt)
 end
 
 ---What a hand-fired shot takes of the ship's velocity (its turning apart): none with something solid under the
----cursor, all of it over empty space, going from the one to the other over `carryBlendS`.
+---cursor, all of it over empty space, going from the one to the other over `carryBlendS`. The target's own
+---hull is not solid here: its lead is worked out for a shot that takes all of it.
 ---@param velocity Vec3f
 ---@param solid boolean
 ---@return Vec3f
@@ -562,12 +565,14 @@ function PlayerAim:update(player, battery, world, dt)
     -- The depth the guns converge at without a target: what the ray meets within their range, else none.
     local reach = 0
     for _, group in ipairs(groups) do reach = math.max(reach, group.range) end
-    local hit = armed and rayHit(world, origin, dir, toShip + reach, shipBody)
+    local hit, hitBody
+    if armed then hit, hitBody = rayHit(world, origin, dir, toShip + reach, shipBody) end
+    local solid = hit ~= nil and not (target and hitBody == target.body)
     local depth = convergeDepth(self, hit
         and math.sqrt((hit.x - origin.x) ^ 2 + (hit.y - origin.y) ^ 2 + (hit.z - origin.z) ^ 2) or nil, dt)
 
     self.state = {
-        origin = origin, dir = dir, depth = depth, carry = carryOf(self, velocity, hit ~= nil, dt),
+        origin = origin, dir = dir, depth = depth, carry = carryOf(self, velocity, solid, dt),
         target = target, track = track, leads = leads, groups = groups, firing = firing,
         strength = strength, cone = cone, lock = lock,
         -- How much the assist pulls a weapon of `kind` to its lead `point` (seen from the aim ray).

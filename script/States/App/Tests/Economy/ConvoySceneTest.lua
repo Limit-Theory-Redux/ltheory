@@ -587,6 +587,15 @@ function STEPS.returned(self)
     if convoy.stage == "trading" then return end
     self:check((convoy.stage == "load" or convoy.stage == "gather" or convoy.stage == "outbound") and convoy.back
         and convoy.to == convoy.home, "it loads for home, and sells nothing back (%s)", convoy.stage)
+    local escorts, most = {}, 0
+    for _, data in Registry:view(require('Modules.Projects.Components').Project) do
+        local ward = data.kind == "Escort" and data:isOpen() and data.target.ward
+        if ward then
+            escorts[ward] = (escorts[ward] or 0) + 1
+            most = math.max(most, escorts[ward])
+        end
+    end
+    self:check(most == 1, "it hires one escort for a cargo ship, not two (%d at most)", most)
     self:finish()
 end
 

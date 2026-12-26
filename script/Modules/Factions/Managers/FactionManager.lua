@@ -396,13 +396,13 @@ function FactionManager:setPeace(peace)
     FactionManager.peace = peace
 end
 
----Whether a faction is at peace with an entity's side (`setPeace`).
----@param own Entity|nil
+---Whether a side is at peace with an entity's side (`setPeace`).
+---@param own Entity|nil A faction, or a ship of the side: the independent player's ships have no faction
 ---@param other Entity
 ---@return boolean
 function FactionManager:atPeace(own, other)
     if not own or next(self.peace) == nil then return false end
-    local peace = self.peace[own:get(Factions.Faction):getTeam()]
+    local peace = self.peace[self:teamOf(own)]
     local team = peace and self:teamOf(other)
     return team ~= nil and peace[team] == true
 end
@@ -412,18 +412,19 @@ end
 ---independent player flies is a target of its hunters only.
 ---@param own Entity|nil
 ---@param other Entity
+---@param ship Entity|nil The ship that fights: a factionless one's side is its own, and may hold a peace
 ---@return boolean
-function FactionManager:engages(own, other)
+function FactionManager:engages(own, other, ship)
     if self:inTruce(other.id) then return false end
     local faction = self:factionOf(other)
     if faction then
         if self:hunting(own, faction:get(Factions.Faction):getTeam()) then return true end
-        return self:isHostile(own, faction) and not self:atPeace(own, other)
+        return self:isHostile(own, faction) and not self:atPeace(own or ship, other)
     end
     -- Factionless: an independent's (an enemy of marauders), or the player's.
     local team = self:teamOf(other)
     if self:hunting(own, team) then return true end
-    return team ~= FactionManager.PLAYER_TEAM and self:isHostile(own, nil) and not self:atPeace(own, other)
+    return team ~= FactionManager.PLAYER_TEAM and self:isHostile(own, nil) and not self:atPeace(own or ship, other)
 end
 
 return FactionManager()

@@ -226,7 +226,8 @@ marauders that govern. `PirateRealmSystem` runs it while the player is in a syst
   - In its own space its raiders pass by a holder's ships (`PirateRealmSystem:spares`, one table lookup in
     `CombatAgentSystem`'s choice of prey), and let go of prey that has just paid. They demand nothing of
     them either ([surrender](surrender.md)), and lay no lures for them. Outside it they raid everyone.
-  - Holder and realm are at truce there while the pass runs (`FactionManager:setPeace`): neither's guns,
+  - Holder and realm, an independent player's ships among them, are at truce there while the pass runs
+    (`FactionManager:setPeace`): neither's guns,
     stations or drones pick the other's ships, no other faction's admiral orders an attack on the other,
     and its raiders gather on no convoy of a holder's. Who shoots all the same is shot back at, and a realm
     that hunts a holder for its crimes keeps hunting.
