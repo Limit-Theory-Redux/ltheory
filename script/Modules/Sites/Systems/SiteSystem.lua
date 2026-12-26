@@ -119,8 +119,8 @@ function SiteSystem:update()
             seen[key] = true
             local site = self.sites[key]
             if not site then
-                site = { key = key, lasting = lasting, place = signal.key or signal.place, system = Atlas.here, built = {},
-                    round = 0 }
+                site = { key = key, lasting = lasting, place = signal.key or signal.place, system = Atlas.here,
+                    built = {}, round = 0 }
                 self.sites[key] = site
             end
             site.signal = entity
