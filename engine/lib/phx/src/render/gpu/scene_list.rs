@@ -141,6 +141,21 @@ pub struct SceneList {
     fade_step: f32,
 }
 
+/// A body this many times `DotRule::above_px` shows as its mesh alone, however
+/// its cross-fade stands.
+const DOT_FADE_REACH: f32 = 3.0;
+
+/// The least share of a body's mesh against its dot's at `px` pixels: 0 up to
+/// `above_px`, 1 from `DOT_FADE_REACH` times that. A dot has the body's size, so
+/// one still fading when the body is suddenly near (a jump, a teleport, the
+/// travel drive) would cover it as a large flat square.
+fn least_mesh_share(px: f32, above_px: f32) -> f32 {
+    if px <= above_px {
+        return 0.0;
+    }
+    ((px / above_px - 1.0) / (DOT_FADE_REACH - 1.0)).min(1.0)
+}
+
 impl SceneList {
     pub fn new() -> Self {
         Self {
@@ -218,6 +233,7 @@ impl SceneList {
                 } else {
                     (p.mesh - step).max(target)
                 };
+                p.mesh = p.mesh.max(least_mesh_share(px, rule.above_px));
             }
             p.frame = frame;
         }
@@ -893,6 +909,37 @@ mod tests {
         list.reset();
         list.body_fade(2, at(1000.0), 1.0, false);
         assert_eq!(list.dots[0][4], 0.5);
+    }
+
+    #[test]
+    fn a_dot_suddenly_near_is_its_mesh_at_once() {
+        let mut list = SceneList::new();
+        list.set_dots(1000.0, 2.0, 3.0, 0.25);
+        list.set_fade(0.1, 1.0);
+        let at = |d: f32| [0.0, 0.0, -d];
+        // One pixel wide, for as long as its dot takes to fade in.
+        let far = |list: &mut SceneList, key: usize| {
+            for _ in 0..12 {
+                list.reset();
+                assert_eq!(list.body_fade(key, at(1000.0), 1.0, false), 1.0);
+            }
+        };
+        // Near the next frame: no dot of the body's size over it.
+        far(&mut list, 1);
+        list.reset();
+        assert_eq!(list.body_fade(1, at(10.0), 1.0, false), 0.0);
+        assert_eq!(list.get_dot_count(), 0);
+        // Inside its bound too.
+        far(&mut list, 2);
+        list.reset();
+        assert_eq!(list.body_fade(2, at(0.5), 1.0, false), 0.0);
+        assert_eq!(list.get_dot_count(), 0);
+        // Just over the size it is a dot below, the two still cross-fade.
+        far(&mut list, 3);
+        list.reset();
+        let faded = list.body_fade(3, at(1000.0 / 3.1), 1.0, false);
+        assert!((0.8..1.0).contains(&faded), "{faded}");
+        assert_eq!(list.get_dot_count(), 1);
     }
 
     #[test]
