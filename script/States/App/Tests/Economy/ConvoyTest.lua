@@ -3,10 +3,10 @@
 -- history moves its stock, price and credits, and no more than it has of either; a cargo plan keeps to what
 -- is offered, wanted, carried and paid for, and its shares give each ship one station; a convoy's record
 -- flies out, sells, loads for the way home and ends there with the credits and goods it had, none made
--- and none lost; with its gate gone, the ships that crossed go on; the convoys are saved and loaded as they were; a captain's escort job lasts as long as
--- the contract a convoy posts; a faction's leader sends a convoy where it pays, by their character and what
--- their faction needs; and a marauder chief goes for one by its cargo, the odds and theirs. Logs each failed
--- check and ends with a failure exit code.
+-- and none lost; with its gate gone, the ships that crossed go on; the convoys are saved and loaded as they
+-- were; a captain's escort job lasts as long as the contract a convoy posts; a faction's leader sends a convoy
+-- where it pays, by their character and what their faction needs; and a marauder chief goes for one by its
+-- cargo, the odds and theirs. Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/ConvoyTest
 local Application = require("States.Application")
