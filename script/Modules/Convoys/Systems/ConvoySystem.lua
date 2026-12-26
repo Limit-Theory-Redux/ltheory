@@ -358,6 +358,16 @@ function ConvoySystem:count()
     return n
 end
 
+---How many convoys trade with the system the player is in or out of it: in it, or on their way to or from it.
+---@return integer
+function ConvoySystem:countHere()
+    local here, n = self:here(), 0
+    for _, convoy in pairs(self.convoys) do
+        if convoy.home == here or convoy.away == here then n = n + 1 end
+    end
+    return n
+end
+
 ---The convoys, by key in the order they set off.
 ---@return Convoy[]
 function ConvoySystem:all()
@@ -393,7 +403,7 @@ end
 ---@return "applied"|"skipped"|"failed" status, string why
 function ConvoySystem:order(faction, from, to)
     local model, now = liveHistory():model(), MarketplaceSystem:now()
-    if self:count() >= Config.maxHere then return "skipped", "enough of them under way" end
+    if self:countHere() >= Config.maxHere then return "skipped", "enough of them under way" end
     if self.nextAt and now < self.nextAt then return "skipped", "one set off lately" end
     local out = from == self:here()
     local other, open = out and to or from, false
@@ -910,7 +920,7 @@ function ConvoySystem:roomOf(convoy)
 end
 
 ---Puts a record's ships into the player's system: out of the gate it came through, or, for one that was
----trading here as the player came, by its station.
+---trading here as the player came, by its station. One that had sold what it brought loads for the way home.
 ---@param convoy Convoy
 ---@param entry SpawnedFaction
 ---@param now number
@@ -952,9 +962,13 @@ function ConvoySystem:appear(convoy, entry, now)
     end
     local out = convoy.stage == "trading" and convoy.system == convoy.home and not convoy.back
     if out then convoy.to = convoy.away end
-    convoy.point = pointOff(first or stations[1], out and self:gatePoint(convoy.away) or ConvoyShips.at(ships[1]))
+    local onward = convoy.stage == "trading" and convoy.system ~= convoy.home and convoy.sold
+    local toward = out and convoy.away or onward and convoy.home
+    convoy.point = pointOff(first or stations[1], toward and self:gatePoint(toward) or ConvoyShips.at(ships[1]))
     if convoy.stage == "transit" then
         self:go(convoy, "inbound", now)
+    elseif onward then
+        self:turnHome(convoy, ConvoyShips.membersOf(convoy.key, "cargo"), entry, now)
     else
         -- Its own system, with its cargo for the other one aboard already: off to the gate again.
         self:go(convoy, out and "gather" or "unload", now)

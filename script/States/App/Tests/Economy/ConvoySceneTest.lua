@@ -554,6 +554,7 @@ function STEPS.surrendered(self)
         local guard = ConvoyShips.agentOf(m.ship)
         self:check(guard ~= nil and guard.commandTargetId ~= self.lost.id, "its guard no longer guards it")
     end
+    self.there = self.galaxySystem
     local ok, why = self:switchSystem(self.from, true)
     if not self:check(ok, "the player leaves for system %d (%s)", self.from, tostring(why)) then
         return self:finish()
@@ -571,6 +572,21 @@ function STEPS.left(self)
     local left = 0
     for _ in Registry:view(ConvoyMember) do left = left + 1 end
     self:check(left == 0, "and leaves no ship behind (%d)", left)
+    if not convoy then return self:finish() end
+    -- As one that had sold there and was loading for home as the player left; who returns at once.
+    convoy.back, convoy.sold = true, true
+    local ok, why = self:switchSystem(self.there, true)
+    if not self:check(ok, "the player returns (%s)", tostring(why)) then return self:finish() end
+    self:go("returned")
+end
+
+function STEPS.returned(self)
+    if self.galaxySystem ~= self.there then return end
+    local convoy = self:convoy()
+    if not self:still(convoy, "the convoy is back in sight") then return self:finish() end
+    if convoy.stage == "trading" then return end
+    self:check((convoy.stage == "load" or convoy.stage == "gather" or convoy.stage == "outbound") and convoy.back
+        and convoy.to == convoy.home, "it loads for home, and sells nothing back (%s)", convoy.stage)
     self:finish()
 end
 
