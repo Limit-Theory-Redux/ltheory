@@ -5,7 +5,8 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 -- Design: doc/script/player.md
 
 ---Charges the player for their warehouses (`PlayerWarehouse:update`) every `intervalS` economy
----seconds, and loses the one at a station that is destroyed. Runs at PreSim.
+---seconds, loses the one at a station that is destroyed, and moves the one at a building site that is
+---given up or destroyed to another station. Runs at PreSim.
 ---@class PlayerWarehouseSystem
 local PlayerWarehouseSystem = Class("PlayerWarehouseSystem", function(self)
     self:registerVars()
@@ -20,6 +21,7 @@ end
 function PlayerWarehouseSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     WorldEvents:subscribe("StationLost", function(e) PlayerWarehouse:onStationLost(e.station) end)
+    WorldEvents:subscribe("SiteLost", function(e) PlayerWarehouse:onSiteLost(e.station) end)
 end
 
 function PlayerWarehouseSystem:onPreSim()
