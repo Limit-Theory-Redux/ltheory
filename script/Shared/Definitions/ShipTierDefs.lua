@@ -22,7 +22,7 @@ local ShipTierDefs = {
     },
 }
 
----The tier of a ship `length` metres long.
+---The tier of a ship `length` metres long, by its longest side.
 ---@param length number
 ---@return integer tier 1 to 7
 function ShipTierDefs.ofLength(length)

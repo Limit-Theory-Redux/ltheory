@@ -121,16 +121,20 @@ local function apart(meshes)
     return sum / count
 end
 
----Whether a hull of a kind, at the size the game gives it, is as long as its kind's size tier says.
+---Whether a hull of a kind, at the size the game gives it, is as large as its kind's size tier says: by its longest
+---side, which is a flying wing's span.
 function HullBodyTest:checkLength(kind, generation, seed, mesh)
     if not ShipKinds[kind] then return end
-    local first, last = math.huge, -math.huge
+    local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
     for i = 0, mesh:getVertexCount() - 1 do
-        local z = mesh:getVertex(i).pz
-        first, last = math.min(first, z), math.max(last, z)
+        local v = mesh:getVertex(i)
+        lo[1], hi[1] = math.min(lo[1], v.px), math.max(hi[1], v.px)
+        lo[2], hi[2] = math.min(lo[2], v.py), math.max(hi[2], v.py)
+        lo[3], hi[3] = math.min(lo[3], v.pz), math.max(hi[3], v.pz)
     end
     local scale = SpawnerSystem.scaleOf({ hull = HullClasses:sizeOf(kind), generation = generation }, seed)
-    local length = (last - first) * scale / ScaleConfig:toGameUnits(1, "starSystem")
+    local reach = math.max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3])
+    local length = reach * scale / ScaleConfig:toGameUnits(1, "starSystem")
     local tier, own = ShipTierDefs.ofLength(length), HullClasses:tierOf(kind)
     self:check(tier == own, "%s %s seed %d: %.0f m long, T%d (its kind is T%d)", generation.style, kind, seed, length,
         tier, own)

@@ -71,8 +71,8 @@ return function(body)
     end
     local under = { row(1, "ribs", { pitch = 40, depth = 5 }) }
     for i = 1, n do
-        shellPart(i, 0, 0.84, 0, { smoothed, edge, under, edge }, 7)
-        body.skin:larger(0.9, function()
+        shellPart(i, 0, 0.84, 0, { smoothed, edge, under, edge }, 6)
+        body.skin:larger(1.05, function()
             shellPart(i, 0.78, 1, d.height * 0.018, { armour, edge, under, edge }, 4)
         end)
     end
@@ -87,7 +87,7 @@ return function(body)
     for i = 0, d.jaws - 1 do
         local a = pi / 2 + (d.jaws == 3 and pi or pi / d.jaws) + i * 2 * pi / d.jaws
         local c, s = cos(a), sin(a)
-        body.skin:larger(1.2, function()
+        body.skin:larger(1.5, function()
             body.skin:beam(function(t)
                 local q = 0.8 + d.gape * sin(pi * min(1, t * 1.02)) - 0.42 * t * t
                 return { o = { c * w(fore) * q, lift(fore) + s * h(fore) * q, fore + 0.14 - (d.jaw + 0.14) * t },
@@ -154,17 +154,17 @@ return function(body)
             ShipParts.engine(body, x, y, tail + 0.1, r * 0.92, 0)
         end
     end
-    -- Guns between the shells: along its back, down its flanks and under it.
+    -- Guns between the shells: along its back, down its flanks and under it, no two kinds level with each other.
     local guns = { heavy = {}, line = {}, ["point-defense"] = {} }
     for i = 1, n do
-        local z, rx, ry = shell(i, 0.45)
-        local function on(a, list)
+        local function on(a, t, list)
+            local z, rx, ry = shell(i, t)
             list[#list + 1] = { cos(a) * rx, lift(z) + sin(a) * ry, z, n = { cos(a) / rx, sin(a) / ry, 0 } }
         end
         local low = pi / 2 - wrap * 0.92
-        on(1.12, guns.heavy)
-        on((1.12 + low) / 2, guns.line)
-        on(low, guns["point-defense"])
+        on(1.12, 0.45, guns.heavy)
+        on((1.12 + low) / 2, 0.72, guns.line)
+        on(low, 0.3, guns["point-defense"])
     end
     return { guns = guns, top = function(z, u) return w(z) * u, lift(z) + h(z), w(z) end }
 end

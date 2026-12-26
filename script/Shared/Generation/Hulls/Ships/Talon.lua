@@ -152,7 +152,7 @@ return function(body)
             first = first or b
         end
         local s = u < 0 and -1 or 1
-        for _, t in ipairs({ -0.92, 0.3 }) do
+        for _, t in ipairs({ -0.64, 0.3 }) do
             local at = t < 0 and b.peak * -t or b.peak + (1 - b.peak) * t
             local _, _, along, out = middle(b, at)
             local wide = b.w * spread(b, at) * 0.6
