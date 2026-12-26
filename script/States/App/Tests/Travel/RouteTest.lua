@@ -63,18 +63,33 @@ function RouteTest:approach(toward)
     self:placeShip(self.playerShip, Travel.GateManager:pointOnAxis(gate, 14), Vec3f(-f.x, -f.y, -f.z))
 end
 
----A link the player knows to be closed is never part of a journey.
-function RouteTest:checkClosed(graph, home)
+---No journey goes over a closed link of system `here`, which the player is in. Returns how many it has.
+---@return integer
+function RouteTest:checkClosed(graph, here)
     local gates = Travel.GateManager.gates
     local closed = 0
-    for _, a in ipairs(graph.systems[home].links) do
-        if not gates:crossable(home, a) then
+    for _, a in ipairs(graph.systems[here].links) do
+        if not gates:crossable(here, a) then
             closed = closed + 1
-            local route = GalaxyRoute.journey(graph, home, a)
-            self:check(not route or route[2] ~= a, "no journey over the closed link from %d to %d", home, a)
+            local route = GalaxyRoute.journey(graph, here, a)
+            self:check(GalaxyRoute.knownClosed(here, a) and (not route or route[2] ~= a),
+                "no journey over the closed link from %d to %d", here, a)
         end
     end
-    Log.Info("RouteTest: %d closed links at home %d", closed, home)
+    return closed
+end
+
+---A closed link between systems the player has not been to stays in a journey: they can't know.
+function RouteTest:checkUnknown(graph, here)
+    local gates = Travel.GateManager.gates
+    for id, system in pairs(graph.systems) do
+        for _, a in ipairs(system.links) do
+            if id ~= here and a ~= here and not gates:crossable(id, a) then
+                self:check(not GalaxyRoute.knownClosed(id, a), "the closed link from %d to %d is not known yet", id, a)
+                return
+            end
+        end
+    end
 end
 
 ---A system two jumps from home over links whose gates work, and the route; nil when there is none. With
@@ -125,7 +140,7 @@ function RouteTest:onInput(data)
     if not self.phase then
         if self.frames < SETTLE_FRAMES then return end
         self.home = self.galaxySystem
-        self:checkClosed({ systems = self.galaxy.systems }, self.home)
+        self:checkUnknown({ systems = self.galaxy.systems }, self.home)
         self.target, self.route = self:pickTarget()
         if not self:check(self.target ~= nil, "a system two jumps from home %d is in reach", self.home) then
             return self:finish()
@@ -169,12 +184,16 @@ function RouteTest:onInput(data)
             self:check(not GalaxyRoute:active(), "and the journey is over")
         end
         if self.frames < SETTLE_FRAMES then return end
-        -- The developer tools' jump: to a system not linked to this one, without a gate.
+        -- The developer tools' jump: to a system not linked to this one, without a gate, one with a closed
+        -- link for the check there.
         local here = self.galaxy.systems[self.galaxySystem]
         local linked = { [self.galaxySystem] = true }
         for _, id in ipairs(here.links) do linked[id] = true end
-        for id in pairs(self.galaxy.systems) do
-            if not linked[id] and (not self.devTarget or id < self.devTarget) then self.devTarget = id end
+        local gates = Travel.GateManager.gates
+        for id, system in pairs(self.galaxy.systems) do
+            local shut = false
+            for _, a in ipairs(system.links) do shut = shut or not gates:crossable(id, a) end
+            if shut and not linked[id] and (not self.devTarget or id < self.devTarget) then self.devTarget = id end
         end
         self:check(not self:canSwitchSystem(self.devTarget), "unlinked system %d is out of reach without a gate", self.devTarget)
         local ok, why = DevTools:jumpTo(self.devTarget)
@@ -184,6 +203,8 @@ function RouteTest:onInput(data)
     elseif self.phase == "dev" then
         self:check(self.galaxySystem == self.devTarget, "the developer tools' jump came out in system %d (%s)",
             self.devTarget, tostring(self.galaxySystem))
+        self:check(self:checkClosed({ systems = self.galaxy.systems }, self.galaxySystem) > 0,
+            "system %d has a closed link to try", self.galaxySystem)
         self:finish()
     end
 end
