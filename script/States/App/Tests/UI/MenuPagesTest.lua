@@ -240,6 +240,12 @@ function MenuPagesTest:keys(frame)
     show("Settings")()
     SettingsView:setCategory(1)
     wait(frame, 5)
+    local idle = self:maxFps()
+    function FakeInput:mouse() return { isDown = function() return true end } end
+    local held = self:maxFps()
+    FakeInput.mouse = nil
+    self:check(idle == Config.render.general.menuFps and held > idle,
+        "a held mouse button draws the menus at the screen's rate (%d, else %d)", held, idle)
     local before = GameState.input.invertPitch
     tap(frame, before and Button.KeyboardLeft or Button.KeyboardRight)
     self:check(GameState.input.invertPitch ~= before, "an arrow key changes the first setting")

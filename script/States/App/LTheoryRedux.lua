@@ -1507,6 +1507,9 @@ end
 --- The menus, the pause and the screens over a docked ship are drawn at a modest rate: they would keep the GPU at its
 --- limit for nothing. Work spread over frames (a load, a jump, whatever is being made) goes on as fast as it can.
 --- A new game whose world is built waits for the player's key, a screen like the menus.
+-- Above any screen's rate: drawn at the screen's own (`Engine:getEvenFps`).
+local HELD_FPS = 1000
+
 ---@return number
 function LimitTheoryRedux:maxFps()
     local job = self.loadJob
@@ -1516,7 +1519,10 @@ function LimitTheoryRedux:maxFps()
     local state = GameState:GetCurrentState()
     local menu = waiting or state == Enums.GameStates.MainMenu or state == Enums.GameStates.Splashscreen
         or GameState.paused or self.mapMode == 2 or self.dockedView
-    return menu and Config.render.general.menuFps or 0
+    if not menu then return 0 end
+    -- A held button drags something (a slider, the map): it keeps up with the cursor at the screen's rate.
+    if Input:mouse():isDown(MouseControl.Left) then return HELD_FPS end
+    return Config.render.general.menuFps
 end
 
 ---@param data EventData
