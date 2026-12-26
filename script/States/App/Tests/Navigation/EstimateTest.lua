@@ -326,7 +326,7 @@ function EstimateTest:caseBodyInTheWay()
 end
 
 ---A ship at a star system's scale, and a body as the estimate's scene has it.
-local FAST = { maxSpeed = 0.03, linearDrag = 1, detourFactor = 1, openCap = OPEN_CAP, rampDownSpeed = 2 }
+local FAST = { maxSpeed = 0.03, detourFactor = 1, openCap = OPEN_CAP, rampDownSpeed = 2, driveDrag = 1 }
 ---@param x number
 ---@param y number
 ---@param radius number
@@ -350,7 +350,7 @@ end
 ---@param length number
 ---@return number
 local function lostBeside(off, length)
-    local braking = TravelDriveMath.brakingTime(FAST.rampDownSpeed, FAST.linearDrag)
+    local braking = TravelDriveMath.brakingTime(FAST.rampDownSpeed, FAST.driveDrag)
     local ramp, lost, steps = braking * FAST.maxSpeed, 0, 20000
     for side = -1, 1, 2 do
         local before = 0

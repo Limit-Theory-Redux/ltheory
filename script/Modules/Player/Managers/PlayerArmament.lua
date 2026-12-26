@@ -16,6 +16,9 @@ local PlayerArmament = Class("PlayerArmament", function(self)
     self:clear()
 end)
 
+-- The armament of the player's own build (`LimitTheoryRedux:buildPlayerHull`): a fighter's.
+PlayerArmament.OWN_BUILD = "Fighter"
+
 ---Forgets the armament (the game ended, or the ship was replaced).
 function PlayerArmament:clear()
     ---@type ArmedShipConstruction|nil
@@ -41,8 +44,8 @@ function PlayerArmament:arm(weaponCombat, constructManager, handle, config, seed
     self:adopt(weaponCombat, PlayerArmament.build(constructManager, handle, config, seed, recipe))
 end
 
----The weapons of a hull the player's own build (`handle`, its `config` and `seed`), built onto it; nil,
----and logged, for one whose mounts don't build.
+---The weapons of a hull (`handle`, its `config` and `seed`), built onto it; nil, and logged, for one whose
+---mounts don't build.
 ---@param constructManager ConstructManager
 ---@param handle table
 ---@param config table

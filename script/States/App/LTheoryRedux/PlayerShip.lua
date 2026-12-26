@@ -16,7 +16,7 @@ local ROOM_STEPS = 24
 -- The room a hull needs against its size (its scale): its nose, wings and turrets reach past it.
 local HULL_REACH = 1.4
 
----Builds a hull that can fly: with a travel drive, control input and the gravity wells' pull.
+---Builds a hull that can fly, unarmed and with no one at its controls.
 ---@param game table
 ---@param shipType integer Enums.ShipType
 ---@param config ShipGenConfig Placed (`position`) and with a flight profile
@@ -31,15 +31,16 @@ local function buildHull(game, shipType, config, seed)
     return handle
 end
 
----Makes a hull just built (`buildHull`) the player's: flown by hand and by the autopilot, and armed.
+---Makes a new hull the player's ship: flown by hand and by the autopilot, with its weapons.
 ---@param game table
 ---@param handle table
 ---@param config ShipGenConfig The one it was built with
 ---@param seed integer
 ---@param armament string|nil Its weapons, an `ArmamentRecipeDefs` entry; nil: it has none
-local function take(game, handle, config, seed, armament)
+local function takeOver(game, handle, config, seed, armament)
     local ship = handle.root
     game.playerShipHandle, game.playerShip = handle, ship
+
     ship:add(ConstructComponents.AutoPilot())
     ship:add(ConstructComponents.ShipFlightControl())
     if armament then
@@ -108,20 +109,19 @@ return function(LimitTheoryRedux)
     ---ship type's legacy hull
     function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, generation)
         local handle, config = self:buildPlayerHull(position, shipType, hullIdx, seed, generation)
+        takeOver(self, handle, config, seed, PlayerArmament.OWN_BUILD)
         -- A save rebuilds it from its seed and hull (`States/GameSave`).
         self.playerShipHull, self.playerShipStyled = hullIdx, generation ~= nil
-        take(self, handle, config, seed, "Fighter")
     end
 
     --- A hull of the player's own build, unarmed and uncontrolled: the one they fly (`createPlayerShip`),
     --- or the one they left to fly another (`PlayerShipSwap`).
     ---@param position Position
     ---@param shipType integer Enums.ShipType
-    ---@param hullIdx integer
+    ---@param hullIdx integer index into Config.game.shipHulls (size)
     ---@param seed integer
-    ---@param generation table|nil
-    ---@return table handle
-    ---@return ShipGenConfig config
+    ---@param generation table|nil As `createPlayerShip`'s
+    ---@return table handle, table config
     function LimitTheoryRedux:buildPlayerHull(position, shipType, hullIdx, seed, generation)
         -- A styled hull is sized as an NPC's of its kind (the Solo hull's scale).
         local hull = generation and Enums.ShipHulls.Solo or hullIdx
@@ -168,7 +168,7 @@ return function(LimitTheoryRedux)
         config.rotation = body:getRot()
         local armament = kind.armed and (kind.armament or "Fighter") or nil
         swap(self, function()
-            take(self, buildHull(self, Enums.ShipType.Fighter, config, seed), config, seed, armament)
+            takeOver(self, buildHull(self, Enums.ShipType.Fighter, config, seed), config, seed, armament)
         end)
         return true
     end
