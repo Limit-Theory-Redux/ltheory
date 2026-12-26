@@ -1,3 +1,4 @@
+local Registry = require("Core.ECS.Registry")
 local Items = require("Shared.Registries.Items")
 local StartPrices = require("Shared.Economy.StartPrices")
 local HullClasses = require("Shared.Economy.HullClasses")
@@ -30,6 +31,7 @@ end
 ---@param faction Entity|nil
 ---@return string|nil
 local function factionName(faction)
+    faction = Registry:alive(faction)
     local data = faction and faction:get(Factions.Faction)
     return data and data:getName()
 end

@@ -27,6 +27,8 @@ function Loader.defineType()
             void       Engine_Abort        ();
             int        Engine_GetBits      ();
             double     Engine_GetTime      (Engine const*);
+            void       Engine_SetMaxFps    (Engine*, double fps);
+            double     Engine_GetEvenFps   (Engine const*, double least);
             cstr       Engine_GetVersion   ();
             void       Engine_Exit         (Engine*);
             void       Engine_ExitWithCode (Engine*, int code);
@@ -59,6 +61,8 @@ function Loader.defineType()
                 hmGui        = libphx.Engine_HmGui,
                 renderer     = libphx.Engine_Renderer,
                 getTime      = libphx.Engine_GetTime,
+                setMaxFps    = libphx.Engine_SetMaxFps,
+                getEvenFps   = libphx.Engine_GetEvenFps,
                 exit         = libphx.Engine_Exit,
                 exitWithCode = libphx.Engine_ExitWithCode,
             },

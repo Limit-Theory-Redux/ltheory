@@ -16,9 +16,10 @@
 -- returns them, or nil for no signature; `index` counts the kind's entities
 -- from 1.
 --
--- The game's table (`SensorSignatures.game`) lists no kind: nothing in a
--- normal game has a signature. A scenario can bring a table of its own
--- (`Scenario.signatures`).
+-- The game's table (`SensorSignatures.game`) lists no kind: in a normal game
+-- only the ships and stations near the player's ship have a signature
+-- (NearbySignatures). A scenario can bring a table of its own
+-- (`Scenario.signatures`), and then only what it lists has one.
 
 local Registry            = require("Core.ECS.Registry")
 local CelestialComponents = require("Modules.CelestialObjects.Components")

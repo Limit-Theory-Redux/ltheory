@@ -210,11 +210,12 @@ function DiscoverySystem:tick(ship, dt)
                 -- The nearest located thing still to survey or map that the ship is close enough to.
                 local def = Things[thing.what]
                 local goal = level < Level.Surveyed and def.surveyS or (level < Level.Mapped and def.mapS) or nil
-                local close = math.max(def.survey * thing.radius, 0.002 * self.reach)
+                local close = math.max(def.survey * thing.radius, thing.nearOnly and 0 or 0.002 * self.reach)
                 if goal and d - thing.radius <= close and (not nearestD or d < nearestD) then nearest, nearestD = thing, d end
             end
         end
     end
+    require("Modules.Salvage.Systems.WreckSystem"):noteSeen(here, DiscoveryDefs.ContactRange * self.reach)
     self:advanceSurvey(nearest, dt)
     self:advanceResolve(ship, here, dt)
 end

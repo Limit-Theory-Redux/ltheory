@@ -82,7 +82,10 @@ function CivOrderProcess.ensure(s)
     if s.piracy == nil then s.piracy = 0.1 end
 end
 
-local function clamp(x) return x < 0 and 0 or (x > 1 and 1 or x) end
+-- What is next to nothing is nothing: a number that shrinks by a share a year never gets to 0 by itself, and
+-- after centuries is too small to be written right.
+local LEAST = 1e-15
+local function clamp(x) return x < LEAST and 0 or (x > 1 and 1 or x) end
 
 ---The security a system's piracy calls for, a year (credits): what `security` must reach for full order.
 ---@param model CivModel

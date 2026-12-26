@@ -6,6 +6,7 @@ local Economy = require("Modules.Economy.Components")
 local Salvage = require("Modules.Salvage.Components")
 local MissionSources = require("Modules.Missions.Managers.MissionSources")
 local WreckLogs = require("Modules.Salvage.Managers.WreckLogs")
+local MissionManager = require("Modules.Missions.Managers.MissionManager")
 
 -- Design: doc/script/missions.md
 
@@ -70,21 +71,31 @@ function WreckMissions.leads(wreck)
         and (ctx.roles.buyer ~= nil or ctx.roles.raider ~= nil)
 end
 
----Offers a wreck's lead.
+---Offers a wreck's lead, by its log's own key: a wreck is another entity once the player has left its
+---system and come back. None for a log that was sold: its lead is the buyer's.
 ---@param wreck Entity
 ---@param again boolean|nil Even when it was offered before
 ---@return Entity|nil mission
 function WreckMissions.lead(wreck, again)
-    return MissionSources:offer(SOURCE, { kind = WreckMissions.KIND, key = wreck, given = { wreck = wreck },
+    local key = WreckLogs.keyOf(WreckLogs.of(wreck))
+    if require("Modules.Intel.Managers.IntelStore"):isSold({ key = key }) then return nil end
+    return MissionSources:offer(SOURCE, { kind = WreckMissions.KIND, key = key, given = { wreck = wreck },
         causes = { { kind = "loss", id = wreck.id } }, again = again })
 end
 
 MissionSources:register(SOURCE, {
     events = { "Examined" },
-    heard = function(_, _, e)
+    heard = function(sources, _, e)
         local ship = require("Modules.Player.Managers.PlayerManager"):getShip()
-        if e.by ~= ship or not e.entity:get(Salvage.WreckLog) or WreckLogs.isLocked(e.entity) then return end
-        WreckMissions.lead(e.entity)
+        local log = e.entity:get(Salvage.WreckLog)
+        -- A lead of a save from before leads went by their log went by its wreck.
+        if e.by ~= ship or not log or sources:hasOffered(SOURCE, e.entity) then return end
+        if WreckLogs.isLocked(e.entity) then return end
+        -- Leaving ended a lead that was running: its wreck, back, offers it again.
+        local earlier = MissionManager:find(WreckLogs.keyOf(log))
+        local data = earlier and MissionManager:dataOf(earlier)
+        local was = data and data.status == "cold" and data.bound.wreck
+        WreckMissions.lead(e.entity, was and was.id ~= e.entity.id)
     end,
 })
 

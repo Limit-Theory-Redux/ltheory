@@ -63,7 +63,8 @@ function IntelStore:find(key)
     return nil
 end
 
----@param piece IntelPiece
+---Whether a piece, or the one of a key, was sold to anyone.
+---@param piece IntelPiece|{ key: string }
 ---@return boolean
 function IntelStore:isSold(piece)
     return self.sold[piece.key] ~= nil

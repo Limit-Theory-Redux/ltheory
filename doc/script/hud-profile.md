@@ -133,9 +133,19 @@ all on the quick switcher; the first mode is in use.
 | Tilted radar | popup | hidden | always | always | popup |
 | Target panel | popup | hidden | always | always | always |
 | Edge glow | always | always | always | always | always |
-| Contacts in view | popup | hidden | always | always | hidden |
+| Places in view | always | always | always | hidden | hidden |
+| Contacts in view | always | hidden | always | always | hidden |
 | Target brackets | always | hidden | always | always | always |
 | Edge markers | hidden | hidden | always | always | hidden |
+
+**Places in view** marks the planets, moons, stations and gates the player knows, at any distance, with their map
+icons; ships and what the sensor hears are the contacts' (see [sensors.md](sensors.md)). It is quiet: the nearest
+three have their name in faint words, and what is near the middle of the view its name and distance in clear ones.
+What the free cursor names itself, under it or selected ([player.md](player.md)), gets no second name here nor at a
+contact's mark.
+A place shows under the name discovery gives it ([discovery.md](discovery.md)), a moon only clear of its planet, and
+a station the sensor marks only once. Settings > Interface > Show HUD Indicator Names turns the names at places and
+contacts off. `HudPlacesTest` checks what is marked and named.
 
 ## Settings > HUD
 
@@ -186,7 +196,7 @@ show while the player's ship has a sensor (see [Sensors](sensors.md)).
 flight HUD shows (not while docked, where the docked screens replace it):
 
 - **Hold X** (the HUD modes key: the action binding `GeneralActions.HudModes`,
-  listed in Settings > Keybinding): a wheel of the
+  listed in Settings > Controls): a wheel of the
   modes on the switcher opens round the reticle. Move the mouse toward a mode and let go, or press its number while
   the wheel is open. Letting go in the middle keeps the mode.
 - **Tap X** to go back to the mode before. Tapping again goes back the other

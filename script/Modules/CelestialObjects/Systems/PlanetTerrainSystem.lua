@@ -81,7 +81,8 @@ local warmed = {}
 local function warm(terrain)
     if not warmed.ground then
         warmed.ground = true
-        RenderCoreSystem:warm("opaque", { 'fullscreen_ray', 'material/planet_terrain' }, PlanetTerrain.groundState())
+        RenderCoreSystem:warm("opaque", { 'fullscreen_ray', 'material/planet_terrain_shown' }, PlanetTerrain.groundState())
+        RenderCoreSystem:setBeforeScene(PlanetTerrain.warmGround)
     end
     local shaders = { terrain.rocks.kind.shaders }
     if (terrain.look.plants or 0) > 0 then

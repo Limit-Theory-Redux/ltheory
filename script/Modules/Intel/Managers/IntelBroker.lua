@@ -112,12 +112,15 @@ function IntelBroker.wreckOf(piece)
     return nil
 end
 
----The running lead from a piece's wreck.
+---The running lead from a piece's wreck. It goes by the log's key, as the piece does; one of a save from
+---before leads did went by its wreck.
 ---@param piece IntelPiece
 ---@return Entity|nil mission
 function IntelBroker.leadOf(piece)
-    local wreck = IntelBroker.wreckOf(piece)
-    local mission = wreck and MissionManager:find(wreck, true)
+    if piece.what ~= "loss" then return nil end
+    local mission = MissionManager:find(piece.key, true)
+    local wreck = not mission and IntelBroker.wreckOf(piece)
+    mission = mission or wreck and MissionManager:find(wreck, true)
     return mission and MissionManager:dataOf(mission).kind == WreckMissions.KIND and mission or nil
 end
 

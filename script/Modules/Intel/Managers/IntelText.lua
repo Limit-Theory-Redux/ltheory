@@ -51,7 +51,8 @@ function IntelText.detail(piece)
         add("killed by %s", killer or piece.otherName or piece.what == "loss" and piece.other or nil)
     end
     if piece.system ~= Atlas.here then add("%s", "in another system") else add("near %s", piece.place) end
-    add("%s", IntelText.age(piece.at))
+    -- An entry of the history's gives its year itself.
+    if not piece.story then add("%s", IntelText.age(piece.at)) end
     return table.concat(parts, "  ·  ")
 end
 

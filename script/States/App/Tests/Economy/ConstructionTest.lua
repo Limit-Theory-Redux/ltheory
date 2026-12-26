@@ -1,0 +1,301 @@
+-- Checks how stations are built (doc/script/construction.md), stepping the systems by hand in one frame:
+-- a new station is founded only with the credits for it, in a clear place, one building an owner at a time;
+-- its goods are bid for on its own market with a haul contract each that pays who brings them, and those
+-- nobody makes come from outside; the drones of its owner's stations build no more than has been brought;
+-- finished, it is a working station with its kind's modules, its working capital and an owner's guns and
+-- drones, its project is done, and no credits came or went but what the goods from outside cost. Then a
+-- station grows by a module size and gets a new module out of goods sold at its own market; a site given up
+-- pays its owner back and leaves its goods; a destroyed one ends its project; and one whose scene ends pays its
+-- owner back and leaves nothing behind. Logs each failed check and ends with a failure exit code.
+--
+-- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/ConstructionTest
+local Application = require("States.Application")
+local Registry = require("Core.ECS.Registry")
+local Entity = require("Core.ECS.Entity")
+local Nav = require("Modules.Navigation")
+local ConstructManager = require("Modules.Constructs.Managers.ConstructManager")
+local WeaponCombatSystem = require("Modules.Constructs.Systems.WeaponCombatSystem")
+local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
+local Construction = require("Modules.Construction")
+local ConstructionConfig = require("Config.Economy.ConstructionConfig")
+local CoreComponents = require("Modules.Core.Components")
+local NameComponent = require("Modules.Core.Components.NameComponent")
+local Drones = require("Modules.Drones.Components")
+local Salvage = require("Modules.Salvage.Components")
+local Economy = require("Modules.Economy.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+local ProjectSystem = require("Modules.Projects.Systems.ProjectSystem")
+local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
+local Recipes = require("Shared.Definitions.RecipeDefs")
+local Items = require("Shared.Registries.Items")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
+
+local Sites, System = Construction.Managers.ConstructionSites, Construction.Systems.ConstructionSystem
+
+---@class EconomyConstructionTest: Application
+local ConstructionTest = Subclass("EconomyConstructionTest", Application)
+
+function ConstructionTest:check(ok, what, ...)
+    if ok then
+        self.passed = self.passed + 1
+    else
+        self.failed = self.failed + 1
+        Log.Warn("EconomyConstructionTest: FAILED: " .. what, ...)
+    end
+    return ok
+end
+
+---Runs the economy, the projects and the sites on by `seconds`.
+local function run(seconds)
+    for _ = 1, math.ceil(seconds / ConstructionConfig.stepS) do
+        MarketplaceSystem:update(ConstructionConfig.stepS)
+        ProjectSystem:check()
+        System:step(ConstructionConfig.stepS)
+    end
+end
+
+---The bids of a holder on a market, item id to units.
+local function bidsOf(market, holder)
+    local bids = {}
+    for _, order in ipairs(MarketplaceSystem:getOrdersOf(market, holder)) do
+        local item = order:get(Economy.Item):getItem()
+        bids[item] = (bids[item] or 0) + order:get(Economy.Quantity):getQuantity()
+    end
+    return bids
+end
+
+---A trader sells a share of what a site misses at its market, and is paid its haul contracts.
+---@return integer sold, number fees
+function ConstructionTest:bring(site, market, share)
+    local sold, fees = 0, 0
+    local inventory = self.trader:get(Economy.Inventory)
+    for _, g in ipairs(Sites.stateOf(site).missing) do
+        local count = math.ceil(g.count * share)
+        InventoryManager:add(inventory, g.item, count)
+        local units = MarketplaceSystem:sellNow(market, self.trader, g.item, count, 1)
+        sold = sold + units
+        fees = fees + ProjectMethods.payHaul(self.trader, market.id, g.item, units)
+        InventoryManager:remove(inventory, g.item, count - units)
+    end
+    return sold, fees
+end
+
+function ConstructionTest:onInit()
+    self.passed, self.failed = 0, 0
+    local tuning = Config.game.physics
+    self.world = Physics.Create()
+    self.world:setLengthUnit(tuning.lengthUnit)
+    self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
+    Nav.attach(self.world)
+    self.constructs = ConstructManager(Registry, self.world)
+    SpawnerSystem:attach(self.world, self.constructs, { weaponCombat = WeaponCombatSystem(self.world) })
+
+    local faction, leader = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Empire, name = "Test Empire",
+        seed = 1, credits = 1000 })
+    self.leader = leader
+    -- It makes steel and alloy; the rest of a refinery's goods come from outside.
+    self.home = SpawnerSystem:spawnStation({ kind = "Refinery", position = Position(0, 0, 0), owner = leader,
+        seed = 1 })
+    self.home:get(Economy.Production):addRecipe(Recipes.SteelFoundry)
+    self.home:get(Economy.Production):addRecipe(Recipes.AlloyFoundry)
+    self.home:remove(Economy.MarketMaker)
+    self.trader = Entity.Create("Trader", NameComponent("Trader"), Economy.Inventory(), Economy.PlayerBankAccount(0))
+
+    self:checkFounding(faction)
+    self:checkExtension()
+    self:checkAbandoned()
+    self:checkDestroyed()
+    self:checkLeft()
+    Log.Info("EconomyConstructionTest: %d checks passed, %d failed", self.passed, self.failed)
+    self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+function ConstructionTest:checkFounding(faction)
+    local leader, home = self.leader, self.home
+    local place = Sites.placeBeside(home, "Refinery")
+    if not self:check(place ~= nil, "a clear place beside a station") then return end
+    self:check(ConstructionConfig.placeM * ConstructionConfig.placeRings < ConstructionConfig.drone.reachM,
+        "the drones of the station it is built beside reach it on every ring")
+    local none, why = Sites.found({ kind = "Refinery", position = place, owner = leader })
+    self:check(none == nil and why == "funds", "no site without its credits (%s)", tostring(why))
+    AccountManager:deposit(AccountManager:accountOf(leader), 2e6, "test")
+    none, why = Sites.found({ kind = "Refinery", position = Position(0.1, 0, 0), owner = leader })
+    self:check(none == nil and why == "no room", "no site in a station (%s)", tostring(why))
+
+    local budget = Sites.budgetOf({ kind = "Refinery" })
+    local before = AccountManager:balanceOf(leader)
+    local homeBefore = AccountManager:balanceOf(home)
+    local site = Sites.found({ kind = "Refinery", position = place, owner = leader, seed = 5 })
+    if not self:check(site ~= nil, "a site is founded") then return end
+    self:check(AccountManager:balanceOf(leader) == before - budget, "its project holds its budget (%d of %d)",
+        before - AccountManager:balanceOf(leader), budget)
+    none, why = Sites.found({ kind = "Refinery", position = Sites.placeBeside(home, "Refinery"), owner = leader })
+    self:check(none == nil and why == "building already", "one building at a time (%s)", tostring(why))
+    self:check(#SpawnerSystem:getStations() == 1 and #SpawnerSystem.sites == 1, "a site is no station yet")
+
+    -- Its goods: bids and haul contracts for what is made here, the rest from outside.
+    local goods = Sites.stateOf(site).missing
+    run(20)
+    local project = Registry:alive(site:get(Construction.Components.ConstructionSite).projectId)
+    local data = ProjectManager:dataOf(project)
+    self:check(data.method == "BuildWithDrones", "its project is under way (%s)", tostring(data.method))
+    local made, bids, imported, wanted = Sites.madeHere(), bidsOf(site, site), 0, 0
+    for _, g in ipairs(goods) do
+        if made[g.item] then
+            wanted = wanted + 1
+            self:check(bids[g.item] == g.count, "it bids for its %s (%s of %d)", Items:getDefinition(g.item).name,
+                tostring(bids[g.item]), g.count)
+        else
+            imported = imported + g.count * MarketplaceSystem:getStartPrice(g.item) * ConstructionConfig.importFactor
+            self:check(InventoryManager:count(site:get(Economy.Inventory), g.item) == g.count,
+                "its %s comes from outside", Items:getDefinition(g.item).name)
+        end
+    end
+    local contracts = 0
+    for key in pairs(ProjectMethods.contracts("haul", self.trader)) do
+        if tostring(key):find("^" .. site.id .. ":") then contracts = contracts + 1 end
+    end
+    self:check(wanted > 0 and contracts == wanted, "each has a haul contract (%d of %d)", contracts, wanted)
+
+    -- The drones build what is there, and no more.
+    local sold, fees = self:bring(site, site, 0.5)
+    self:check(sold > 0 and fees > 0, "a trader sells it goods and is paid to bring them (%d, %d)", sold, fees)
+    run(5)
+    local state = Sites.stateOf(site)
+    self:check(state.built > 0 and state.built <= state.delivered, "its owner's drones build (%.1f of %.1f)",
+        state.built, state.delivered)
+    run(3000)
+    state = Sites.stateOf(site)
+    self:check(math.abs(state.built - state.delivered) < 1e-6 and state.delivered < state.total,
+        "they build in all that was brought (%.1f of %.1f), and wait for the rest of %.1f", state.built,
+        state.delivered, state.total)
+    self:check(site:get(Construction.Components.ConstructionSite) ~= nil, "it is not finished without all its goods")
+
+    -- The rest: a station.
+    local heard = nil
+    local forget = WorldEvents:subscribe("StationBuilt", function(e) heard = e end)
+    self:bring(site, site, 1)
+    run(3000)
+    forget()
+    local definition = StationEconomies.Refinery
+    self:check(#SpawnerSystem:getStations() == 2 and #SpawnerSystem.sites == 0
+        and site:get(Construction.Components.ConstructionSite) == nil, "with all of it built in it is a station")
+    self:check(heard ~= nil and heard.station.id == site.id and heard.extension == false, "the world hears of it")
+    local lines = site:get(Economy.Production):getLines()
+    self:check(#lines == #definition.modules and site:get(Economy.MarketMaker) ~= nil, "it runs its modules (%d)",
+        #lines)
+    self:check(site:get(Drones.DroneBay) ~= nil, "it has its own drones")
+    self:check(site:get(CoreComponents.Health):getMaxHealth() == SpawnerSystem.stationHullHealth,
+        "and a station's hull")
+    self:check(AccountManager:balanceOf(site) == definition.credits, "it opens with its working capital (%d)",
+        AccountManager:balanceOf(site))
+    self:check(data.status == "done", "its project is done (%s)", data.status)
+    local entry = SpawnerSystem:factionEntryOf(leader)
+    self:check(entry ~= nil and #entry.stations == 2 and entry.entity.id == faction.id,
+        "it is one of its faction's stations")
+    -- No credits from nowhere: what the owner is out of went to the station, the trader and abroad.
+    local out = before - AccountManager:balanceOf(leader)
+    local got = AccountManager:balanceOf(site) + AccountManager:balanceOf(self.trader)
+        + AccountManager:balanceOf(home) - homeBefore
+    self:check(math.abs(out - got - imported) < 1, "the credits add up (%.1f out, %.1f in, %.1f abroad)", out, got,
+        imported)
+    self.built = site
+end
+
+function ConstructionTest:checkExtension()
+    local leader, station = self.leader, self.home
+    local lines = station:get(Economy.Production):getLines()
+    local size, count = lines[1].size, #lines
+    -- The station's own steel is not what the site has.
+    InventoryManager:add(station:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, 500)
+    local site, why = Sites.expand({ station = station, recipe = lines[1].recipe, owner = leader })
+    if not self:check(site ~= nil, "a station's extension is founded (%s)", tostring(why)) then return end
+    run(20)
+    self:check(next(bidsOf(station, site)) ~= nil, "it bids at its station's market")
+    self:bring(site, station, 1)
+    run(3000)
+    self:check(not Registry:alive(site.id) and lines[1].size == size + 1 and #lines == count,
+        "its module is a size larger (%d -> %d)", size, lines[1].size)
+    local steel = InventoryManager:count(station:get(Economy.Inventory), Items.RefinedMaterials.Steel.id)
+    self:check(steel == 500, "its station's own goods are untouched (%d)", steel)
+
+    site, why = Sites.expand({ station = station, recipe = Recipes.CircuitryWorks, owner = leader })
+    if not self:check(site ~= nil, "a new module is founded (%s)", tostring(why)) then return end
+    run(20)
+    self:bring(site, station, 1)
+    run(3000)
+    self:check(#lines == count + 1 and lines[#lines].recipe == Recipes.CircuitryWorks, "a station gets a new module")
+    -- Up to its most.
+    while #lines < ConstructionConfig.maxModules do station:get(Economy.Production):addRecipe(Recipes.Hydroponics) end
+    site, why = Sites.expand({ station = station, recipe = Recipes.GlassironWorks, owner = leader })
+    self:check(site == nil and why == "full", "a full station gets none (%s)", tostring(why))
+end
+
+---The canisters of building material adrift.
+local function material()
+    local units = 0
+    for canister, data in Registry:view(Salvage.Canister) do
+        if canister:get(NameComponent):getName() == "Building material" then
+            for _, count in pairs(data.cargo) do units = units + count end
+        end
+    end
+    return units
+end
+
+function ConstructionTest:checkAbandoned()
+    local leader = self.leader
+    local before = AccountManager:balanceOf(leader)
+    local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
+    if not self:check(site ~= nil, "another site is founded") then return end
+    run(20)
+    local sold = self:bring(site, site, 0.5)
+    local data = ProjectManager:dataOf(Registry:alive(site:get(Construction.Components.ConstructionSite).projectId))
+    local held = InventoryManager:getMass(site:get(Economy.Inventory))
+    ProjectManager:finish(Registry:alive(site:get(Construction.Components.ConstructionSite).projectId), "cancelled")
+    run(5)
+    self:check(not Registry:alive(site.id) and #SpawnerSystem.sites == 0, "a cancelled site is taken down")
+    self:check(sold > 0 and held > 0 and material() >= sold, "its goods are left adrift (%d of %d)", material(), sold)
+    self:check(data.escrow == 0 and AccountManager:balanceOf(leader) > before * 0.9
+        and AccountManager:balanceOf(leader) < before, "its owner gets back what it had not spent (%d of %d)",
+        AccountManager:balanceOf(leader), before)
+    self:check(#ProjectManager:openOf(leader.id, "Supply") == 0, "nothing is ordered for it any more")
+end
+
+function ConstructionTest:checkDestroyed()
+    local leader = self.leader
+    local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
+    if not self:check(site ~= nil, "a last site is founded") then return end
+    run(20)
+    local data = ProjectManager:dataOf(Registry:alive(site:get(Construction.Components.ConstructionSite).projectId))
+    local before = AccountManager:balanceOf(leader)
+    site:get(CoreComponents.Health):setCurrentHealth(0)
+    SpawnerSystem:loseStations()
+    self:check(#SpawnerSystem.sites == 0 and data.status == "failed", "a destroyed site ends its project (%s)",
+        data.status)
+    self:check(AccountManager:balanceOf(leader) > before, "and what was set aside for it goes back")
+    run(20)
+    self:check(#Sites.openOf(leader) == 0, "its owner can build again")
+end
+
+function ConstructionTest:checkLeft()
+    local leader = self.leader
+    local before = AccountManager:balanceOf(leader)
+    local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
+    if not self:check(site ~= nil, "a site is founded before its scene ends") then return end
+    local project = ProjectManager:dataOf(Registry:alive(site:get(Construction.Components.ConstructionSite).projectId))
+    self:check(AccountManager:balanceOf(leader) < before, "with credits set aside for it")
+    Sites.clear()
+    self:check(math.abs(AccountManager:balanceOf(leader) - before) < 1, "its owner has them back (%d of %d)",
+        AccountManager:balanceOf(leader), before)
+    self:check(project.status == "cancelled" and project.escrow == 0, "its project is cancelled (%s)", project.status)
+    SpawnerSystem:clear()
+    local left = 0
+    for _ in Registry:view(Construction.Components.ConstructionSite) do left = left + 1 end
+    self:check(left == 0 and not Registry:alive(site.id), "nothing of it outlives the scene (%d)", left)
+end
+
+return ConstructionTest

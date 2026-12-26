@@ -10,7 +10,7 @@
 -- by reaching its wreck again, nor an entry of the history's in another wreck that tells the same one.
 -- Logs each failed check and ends with a failure exit code.
 --
---   LTHEORY_INTEL_SHOTS   a folder: saves the broker's screen there, before and after the sale
+--   LTHEORY_INTEL_SHOTS   a folder: saves the broker's screen there, before and after the sale and empty
 
 local Scenarios           = require('Config.Scenarios')
 local Game                = require('States.App.LTheoryRedux')
@@ -82,6 +82,13 @@ end
 
 local function ship() return PlayerManager:getShip() end
 local function nameOf(faction) return faction:get(Factions.Faction):getName() end
+
+---What the action line says of the wreck in reach.
+local function salvageLine()
+    local action = PlayerSalvageSystem:action(ship())
+    return action and action.text or ""
+end
+
 local function units(metres) return ScaleConfig:toGameUnits(metres, "starSystem") end
 
 ---A place `x` and `y` metres off another.
@@ -222,8 +229,8 @@ function IntelTradeTest:on_locked()
         self.cutting = true
         self:check(#piecesOf("loss") == 0 and MissionManager:find(self.warship) == nil,
             "a log locked in its black box tells nothing and leads nowhere")
-        self:check(PlayerSalvageSystem:status("G"):find("black box", 1, true) ~= nil,
-            "the salvage line names the box (%s)", PlayerSalvageSystem:status("G"))
+        self:check(salvageLine():find("black box", 1, true) ~= nil, "the salvage line names the box (%s)",
+            salvageLine())
         PlayerSalvageSystem:cut(true)
     end
     self.box = piecesOf("loss")[1]
@@ -231,7 +238,7 @@ function IntelTradeTest:on_locked()
     PlayerSalvageSystem:cut(false)
     self:check(self.box.how == "box" and self.box.locked and self.box.faction == nameOf(self.buyer),
         "the first cut takes out the encrypted black box of %s", tostring(self.box.faction))
-    self:check(not PlayerSalvageSystem:status("G"):find("black box", 1, true), "and the wreck holds it no more")
+    self:check(not salvageLine():find("black box", 1, true), "and the wreck holds it no more")
     self:check(not Broker.canFollow(self.box), "encrypted, it cannot be followed")
     moveTo(off(self.here, 8e3, 6e3 - 450))
     self:go("log")
@@ -394,7 +401,14 @@ function IntelTradeTest:on_sold()
     self:check(Broker.sell(self.log, self.station) > 0, "the followed piece can be sold after all")
     self:check(MissionManager:dataOf(self.lead).status == "closed", "and takes its lead along (%s)",
         tostring(MissionManager:dataOf(self.lead).status))
-    self:finish()
+    if not SHOTS then return self:finish() end
+    Store:clear()
+    self:go("empty")
+end
+
+---The broker's screen for a player who knows nothing.
+function IntelTradeTest:on_empty()
+    if self:shot("broker_empty") then self:finish() end
 end
 
 ---@param data EventData

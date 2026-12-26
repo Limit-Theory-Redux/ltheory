@@ -233,6 +233,11 @@ function SettingsHudElements.answer(yes)
     asking = nil
 end
 
+---@return boolean asks whether the disclaimer is open
+function SettingsHudElements.isAsking()
+    return asking ~= nil
+end
+
 local function askedName()
     local entry = asking and HudMods.entry(asking)
     if not entry then return "" end

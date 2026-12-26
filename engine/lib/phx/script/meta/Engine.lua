@@ -31,6 +31,16 @@ function Engine.GetBits() end
 ---@return number
 function Engine:getTime() end
 
+-- Draws at most `fps` frames a second from now on, waiting out the rest of each; 0 lifts the cap.
+---@param fps number
+function Engine:setMaxFps(fps) end
+
+-- The lowest rate of at least `least` frames a second that the window's screen shows evenly (72 of 144 Hz for
+-- 60), or the screen's own when that is lower.
+---@param least number
+---@return number
+function Engine:getEvenFps(least) end
+
 ---@return string
 function Engine.GetVersion() end
 

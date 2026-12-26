@@ -44,13 +44,15 @@ function WreckLogs.isLocked(wreck)
     return kind ~= nil and kind.armed and log.faction ~= nil and log.history == nil and WreckLogs.hasBox(wreck)
 end
 
----What names a loss for good: its wreck is another entity after a load or a return to its system. A log of
----the history's goes by its entry's number (`history.key`), which every wreck that tells it shares.
+---What names a loss for good: its wreck is another entity after a load or a return to its system. A site's
+---wreck is made anew at each visit, its loss as long ago each time: the history numbers its log
+---(`history.key`), and every wreck that tells the same entry shares the number.
 ---@param log WreckLogComponent
 ---@return string
 function WreckLogs.keyOf(log)
-    if log.history then return string.format("history %d", log.history.key) end
-    return string.format("%s@%d", log.name, math.floor(log.lostAt))
+    local told = log.history
+    if told then return string.format("log:%d:%d", told.legend, told.key) end
+    return string.format("log:%s:%.0f", log.name, log.lostAt)
 end
 
 return WreckLogs

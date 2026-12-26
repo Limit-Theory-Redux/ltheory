@@ -44,7 +44,8 @@ is the same piece, brought up to date. The player's own ships are no news.
 
 A log from the history (`log.history`) is never locked, does not grow old and is rarer than any other. It
 goes by its entry's number, so the same entry found in another wreck, or on another visit, is the same
-piece.
+piece. The other losses go by the ship's name and the time it was lost (`WreckLogs.keyOf`), which the
+wrecks of a system left and entered again keep.
 
 ## What a broker pays
 
@@ -65,17 +66,19 @@ A piece sells once to a faction, and the credits come out of the station's accou
 ## Selling or following
 
 A loss whose wreck is still in the system, with a buyer for its cargo or its killer to hunt, can be
-followed: TRACK takes up the wreck's lead
-(`WreckMissions`, [missions](missions.md)) and tracks it. Once a piece is sold, its lead is the
-buyer's: it closes, and cannot be tracked again.
+followed: TRACK takes up the wreck's lead (`WreckMissions`, [missions](missions.md)) and tracks it. The
+piece and the lead go by the same key, so they find each other again after the player has left the system
+and come back. Once a piece is sold, its lead is the buyer's: it closes, and neither the piece nor the
+wreck gives it again.
 
 ## Tests
 
 `Player/IntelTradeTest`: a black box salvaged, decrypted and sold (the station pays, once), a hauler's
 log kept, followed, saved, loaded and sold, a fleet and a battle sighted, a sighting that ages.
-`LTHEORY_INTEL_SHOTS=<dir>` saves the broker's part of the screen before and after the sale.
+`LTHEORY_INTEL_SHOTS=<dir>` saves the broker's screen before and after the sale and empty.
 
 ## Not now
 
 Buyers acting on what they bought (a salvager sent to the wreck, a patrol to the fleet); AI captains
-selling what they see; a black market, and laws on whose secrets may be sold.
+selling what they see; intel for the player to buy, which could bring the map of a system they have left
+up to date (`SystemMemory`); a black market, and laws on whose secrets may be sold.
