@@ -169,7 +169,7 @@ local function addPirates(count)
         local at = Position(here.x + units(400e3) * i, here.y + units(1000e3), here.z)
         local ship = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = boss, position = at })
         local combat = Factions.CombatAgent(Enums.CombatTask.Raid,
-            { Position(at.x, at.y + units(500), at.z), Position(at.x, at.y - units(500), at.z) })
+            { Position(at.x + units(500), at.y, at.z), Position(at.x - units(500), at.y, at.z) })
         combat.leaveAt = MarketplaceSystem:now() + RAID_S
         ship:add(combat)
     end
