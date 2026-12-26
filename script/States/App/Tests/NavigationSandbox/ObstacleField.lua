@@ -11,6 +11,7 @@ end
 
 return NavigationSandbox.ScenarioApp {
     name = "ObstacleField",
+    layoutScale = 0.2,
     ships = { lane(-SPACING_M), lane(0), lane(SPACING_M) },
     -- { x, y, z } and radius, in metres.
     obstacles = {

@@ -1058,6 +1058,24 @@ function AutoPilotTest:runRetarget()
     self:despawn(ship, nil, {})
 end
 
+---Engaging a point while the autopilot flies a route replaces the route's order.
+function AutoPilotTest:runRouteRetarget()
+    local name = "route retarget: "
+    local ship = self:spawnShip(Position(0, 0, 0), false, true)
+    local ap = ship.entity:get(ConstructComponents.AutoPilot)
+    -- The flyer attaches the navigation world that the route's order needs.
+    local flyer = playerFlyer(ship, self.world)
+    AutoPilotSystem:engageRoute(ship.entity, { handoverPoint(1) })
+    local route = ap:getOrder()
+    local target = handoverPoint(-1)
+    flyer.engage(nil, target)
+    self:check(ap:getOrder() ~= route, name .. "a new order flies to the point")
+    local goal = AutoPilotSystem:getTargetPosition(ship.entity)
+    self:check(goal ~= nil and goal:distance(target) < STOPPED, name .. "the order has the point")
+    flyer.finish()
+    self:despawn(ship, nil, {})
+end
+
 function AutoPilotTest:onInit()
     self.passed, self.failed = 0, 0
     -- Mean update time of the timed runs, in milliseconds, by what flew and whether sensing was on.
@@ -1089,6 +1107,7 @@ function AutoPilotTest:onInit()
     self:runMenuClick()
     for _, start in ipairs(STAR_STARTS) do self:runStar(unpack(start)) end
     self:runRetarget()
+    self:runRouteRetarget()
 
     Log.Info("ConstructsAutoPilotTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

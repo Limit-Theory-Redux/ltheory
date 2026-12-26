@@ -46,7 +46,7 @@ local function defineSensorElement(def)
         function element:draw(view)
             if not picture or (exists and not exists(picture)) then return end
             local s = view.s * view.size
-            painter.begin(s, view.alpha)
+            painter.beginFrame(s, view.alpha)
             ctx.style, ctx.s, ctx.W, ctx.H, ctx.alpha = SensorHudStyle.STYLE, s, view.W, view.H, view.alpha
             ctx.picture, ctx.clock = picture, self.clock
             ctx.target = picture.target

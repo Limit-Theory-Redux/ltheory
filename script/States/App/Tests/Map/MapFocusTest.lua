@@ -70,6 +70,20 @@ function FakeInput:mouse()
     return FakeMouse
 end
 
+local ctrlDown = false
+local FakeKeyboard = nil
+function FakeInput:keyboard()
+    if not FakeKeyboard then
+        local real = RealInput:keyboard()
+        FakeKeyboard = forward(real)
+        function FakeKeyboard:isDown(key)
+            if key == KeyboardButton.ControlLeft then return ctrlDown end
+            return real:isDown(key)
+        end
+    end
+    return FakeKeyboard
+end
+
 ---Runs `fn` with the test's `Input` (the engine's own calls need the real one).
 local function withInput(fn, ...)
     Input = FakeInput
@@ -535,6 +549,56 @@ add(function(self, n)
     if n > 6 then
         local x, y = map:systemScreen(self.system)
         self.strayed = math.max(self.strayed, apart(x, y, cursor.x, cursor.y))
+    end
+end)
+
+-- A Ctrl + click moves the view to the body, keeping the zoom.
+add(function(self)
+    frame(self:map())
+    return true
+end)
+settle()
+add(function(self, n)
+    local map = self:map()
+    if n == 1 then
+        local e, x, y = pickBody(map)
+        if not self:check(e ~= nil, "a body to Ctrl + click") then return self:finish() end
+        self.target, cursor = e.entity, { x = x, y = y }
+    elseif n == 5 then
+        self.distBefore = map.camera.dist
+        ctrlDown, tapped[Button.MouseLeft] = true, true
+    elseif n == 7 then
+        ctrlDown = false
+    elseif n > 5 + SETTLE_FRAMES and not map.camera:flying() then
+        local s = map.selected and map.selected.entry
+        if not self:check(s ~= nil and s.entity.id == self.target.id, "a Ctrl + click selects it") then return self:finish() end
+        local x, y = at(map, s)
+        local off = apart(x, y, map.camera.w / 2, map.camera.h / 2)
+        self:check(off < 2 and map.follow == s, "moves it to the middle and follows it (%.2f px off)", off)
+        self:check(math.abs(map.camera.dist / self.distBefore - 1) < 0.01, "at the zoom it had")
+        return true
+    end
+end)
+
+-- Centring from nearer than a body allows, with a wheel step still holding a point, ends outside it.
+add(function(self, n)
+    local map = self:map()
+    if n == 1 then self.centred = map.selected.entry end
+    local e = self.centred
+    if n == 1 then
+        local x, y, z = map:toMap(map.posOf(e))
+        local closest = map:closestTo(e)
+        map:select(nil)
+        map.camera:set(x + closest * 4, y, z, closest * 0.1)
+        map.camera:hold(x + closest * 4, y, z, false)
+        map:centerOn(e)
+    elseif n > SETTLE_FRAMES and not map.camera:flying() then
+        local x, y = at(map, e)
+        local off = apart(x, y, map.camera.w / 2, map.camera.h / 2)
+        self:check(off < 2, "centring ends on the body (%.2f px off)", off)
+        self:check(map.camera.dist >= map:closestTo(e) * 0.99, "no nearer than its closest (%.2f of it)",
+            map.camera.dist / map:closestTo(e))
+        return true
     end
 end)
 
