@@ -763,6 +763,7 @@ function LimitTheoryRedux:finishStartGame()
     require('Modules.Player.Managers.FarAssets'):setGame(self)
     require('Modules.Factions.Systems.HunterSystem'):setGame(self)
     require('Modules.Factions.Systems.LureSystem'):setGame(self)
+    require('Modules.Convoys.Systems.ConvoySystem'):setGame(self)
     self:setupScenario()
     self:collectSceneSystems()
 
@@ -1161,6 +1162,8 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.HunterSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
     if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
+    -- So do the convoys between its systems (a jump keeps them, `ConvoySystem:leave`).
+    if not keepShip then require('Modules.Convoys.Systems.ConvoySystem'):clear() end
     -- Beams, projectiles and effect lights, before the ships they came from
     if self.weaponCombat then
         self.weaponCombat:clear()

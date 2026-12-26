@@ -405,7 +405,7 @@ local Methods = {
         usable = function(data) return data.escrow > 0 and Registry:alive(data.target.ward) ~= nil end,
         start = function(project, data)
             data.contract = { kind = "escort", ward = data.target.ward, slots = 1,
-                duration = ProjectMethods.Security.escortS, payout = data.escrow }
+                duration = data.target.duration or ProjectMethods.Security.escortS, payout = data.escrow }
             data.note = string.format("escort contract, %d", data.escrow)
         end,
         step = function(project, data)
