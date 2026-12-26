@@ -283,7 +283,8 @@ function LensFlareSystem:drawStar(star, occluders, exposureOnly, share)
     o.streakTint[2] = c.y + (LENS_BLUE[2] - c.y) * blue
     o.streakTint[3] = c.z + (LENS_BLUE[3] - c.z) * blue
     o.strength = strength
-    o.streak = streak * Math.Clamp(0.5 + 0.5 * strength, 0, 1.2)
+    -- A photo's streaks (`photoFx.streak`) are the star's too
+    o.streak = streak * Math.Clamp(0.5 + 0.5 * strength, 0, 1.2) * math.min(RenderCoreSystem:streakShare(), 2)
     o.spikes = (look.spikes or 0) * Math.Clamp(strength - 0.2, 0, 1)
     o.ghosts = Math.Clamp(strength - 0.3, 0, 1.2)
     o.halo = Math.Clamp(strength - 0.7, 0, 1)

@@ -63,6 +63,7 @@ The repository and its releases include third-party material that is not covered
 | Ubuntu fonts | `res/font/` | Ubuntu Font Licence 1.0 (`res/font/UFL.txt`) |
 | DejaVu fonts | `res/font/` | Bitstream Vera Fonts and Arev Fonts licenses; DejaVu changes are in the public domain (`res/font/DejaVu_LICENSE.txt`) |
 | Planet textures `2k_mercury.jpg`, `2k_moon.jpg` by Solar System Scope (https://www.solarsystemscope.com/textures/) | `res/tex2d/surface/` | Creative Commons Attribution 4.0 (`res/tex2d/surface/SOLARSYSTEMSCOPE_LICENSE`) |
+| Film presets of t3mujinpack, Copyright (c) 2017 João Almeida (https://github.com/t3mujin/t3mujinpack), and the colour tables computed from them | `tools/lut/films.json`, `res/lut/` (all but `identity.png`, `violetdust.png` and `deepspace.png`) | MIT License (`res/lut/LICENSE.txt`) |
 | LuaJIT scripts, Copyright (C) 2005-2023 Mike Pall | `script/jit/` | MIT License (see the file headers) |
 | inspect.lua, Copyright (c) 2022 Enrique García Cota | `script/Core/Util/Inspect.lua` | MIT License (see the file header) |
 | lfs_ffi.lua, Copyright (c) 2016 罗泽轩, from https://github.com/sonoro1234/luafilesystem | `engine/lib/phx/script/lfs_ffi.lua` | MIT License (see the file header) |

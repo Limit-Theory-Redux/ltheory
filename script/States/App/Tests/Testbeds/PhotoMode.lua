@@ -19,6 +19,10 @@ local PhotoModeSystem   = require('Modules.Cameras.Systems.PhotoModeSystem')
 local CinematicDirector = require('Modules.Cameras.Systems.CinematicDirector')
 local RenderComp        = require('Modules.Rendering.Components').Render
 local UIPageGameplay    = require('UI.HmGui.Pages.Gameplay')
+local ColorTables       = require('Modules.Rendering.Managers.ColorTables')
+local LightManager      = require('Modules.Rendering.Managers.LightManager')
+local PhotoLight        = require('Modules.Cameras.Managers.PhotoLight')
+local PhysicsComponents = require('Modules.Physics.Components')
 
 ---@class PhotoModeTestbed: LimitTheoryRedux
 local PhotoModeTest = Subclass("PhotoModeTestbed", Game)
@@ -145,9 +149,51 @@ function PhotoModeTest:check(ok, what)
 end
 
 function PhotoModeTest:finishTest()
+    self:putFiles(false)
     Log.Info("PhotoMode: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
     self.testDone = true
     self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+---Whether the star stands where it did when the test last looked.
+function PhotoModeTest:sunInPlace()
+    local pos = self.starEntity:get(PhysicsComponents.Transform):getPos()
+    local body = self.starEntity:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    return pos:distance(self.sun0) == 0 and body:distance(self.sunBody0) == 0
+end
+
+-- The files the test puts into the player's folder, and takes out again: two good ones, four that are broken
+local function ownFiles()
+    local folder = ColorTables.folder()
+    Directory.Create(folder:sub(1, -2))
+    local file = assert(io.open("./res/lut/ember.png", "rb"))
+    local strip = file:read("*a")
+    file:close()
+    local cube = { "TITLE \"warm\"", "LUT_3D_SIZE 2" }
+    for i = 0, 7 do cube[#cube + 1] = string.format("%d %d %.2f", i % 2, math.floor(i / 2) % 2, math.floor(i / 4) * 0.8) end
+    file = assert(io.open("./res/images/LTR-logo-name.png", "rb"))
+    local photo = file:read("*a")
+    file:close()
+    return {
+        [folder .. "test strip.png"] = strip, [folder .. "test warm.cube"] = table.concat(cube, "\n"),
+        [folder .. "test cut.png"] = strip:sub(1, 900), [folder .. "test photo.png"] = photo,
+        [folder .. "test short.cube"] = table.concat(cube, "\n", 1, 6),
+        [folder .. "test range.cube"] = "LUT_3D_INPUT_RANGE 0.0 4.0\n" .. table.concat(cube, "\n"),
+    }
+end
+
+function PhotoModeTest:putFiles(there)
+    for path, content in pairs(self.files or ownFiles()) do
+        self.files = self.files or {}
+        self.files[path] = content
+        if there then
+            local file = assert(io.open(path, "wb"))
+            file:write(content)
+            file:close()
+        else
+            os.remove(path)
+        end
+    end
 end
 
 ---Saves what the window shows now (the frame just drawn) as `<name>.png`.
@@ -190,6 +236,13 @@ end
 local STEPS = {
     { wait = 3, run = function(self)
         self.flightCamera = CameraManager:getActiveCameraName()
+        self:putFiles(true)
+        self.notes = {}
+        local showNote = PhotoModeSystem.showNote
+        PhotoModeSystem.showNote = function(system, text)
+            self.notes[#self.notes + 1] = text
+            return showNote(system, text)
+        end
         tap(K.KeyboardO)
     end },
     -- The panel as it opens: only the camera's section unfolded
@@ -327,13 +380,13 @@ local STEPS = {
     end },
     { wait = 0.3, run = function(self)
         self:shot("03-dof")
-        self.grade0 = PhotoModeSystem:get("grade")
+        self.table0 = PhotoModeSystem:get("table")
         tap(K.KeyboardC)
     end },
     { wait = 0.3, run = function(self)
-        self:check(PhotoModeSystem:get("grade") ~= self.grade0, "C steps the colour grade")
-        self:check(fx().grade == Config.render.photo.grades[PhotoModeSystem:get("grade")],
-            string.format("the grade reaches the post chain (%s)", tostring(fx().grade)))
+        self:check(PhotoModeSystem:get("table") ~= self.table0, "C steps the colour look")
+        self:check(fx().table == PhotoModeSystem:get("table"),
+            string.format("the colour look reaches the post chain (%s)", tostring(fx().table)))
         self.vig0 = PhotoModeSystem:get("vignette")
         tap(K.KeyboardX)
     end },
@@ -411,17 +464,90 @@ local STEPS = {
     { wait = 0.2, run = function(self)
         release()
         self:check(PhotoModeSystem:get("dof") ~= self.dofClick, "a click on the depth of field box toggles it")
-        self.gradeClick = PhotoModeSystem:get("grade")
-        click(self, "Colour grade:>")
+        click(self, "Table:ember")
     end },
     { wait = 0.2, run = function(self)
         release()
-        self:check(PhotoModeSystem:get("grade") == self.gradeClick % #Config.render.photo.grades + 1, "a click on > steps the grade")
-        click(self, "Colour grade:<")
+        self:check(PhotoModeSystem:get("table") == "ember", "a click on a colour look's preview takes it")
+        click(self, "Strength", 0.4)
     end },
     { wait = 0.2, run = function(self)
         release()
-        self:check(PhotoModeSystem:get("grade") == self.gradeClick, "a click on < steps it back")
+        self:check(near(fx().tableStrength, 0.4, 0.03), string.format("its strength slider sets it (%.2f)", fx().tableStrength))
+        -- The player's folder: a strip and a .cube are in the choice, the four broken files are not
+        local seen = {}
+        for _, entry in ipairs(ColorTables.list()) do seen[entry.file] = entry end
+        self:check(seen["test strip.png"] and seen["test strip.png"].tex ~= nil, "the player's own PNG strip is in the choice")
+        self:check(seen["test warm.cube"] and seen["test warm.cube"].tex ~= nil, "the player's own .cube is in the choice")
+        self:check(not (seen["test cut.png"] or seen["test short.cube"] or seen["test photo.png"] or seen["test range.cube"]),
+            "the player's broken files are left out")
+        self:check(#self.notes >= 4, string.format("each broken file gives a line (%d: %s)", #self.notes, table.concat(self.notes, "; ")))
+        -- Every colour look on the picture, a few frames each
+        self.lookAt = 0
+    end },
+    -- (a step that asks for another go returns true)
+    { wait = 0, run = function(self)
+        local tables = ColorTables.list()
+        self.lookAt = self.lookAt + 1
+        local entry = tables[self.lookAt]
+        if not entry then return end
+        self.looksOk = (self.looksOk or 0) + (PhotoModeSystem:set("table", entry.key) and fx().table == entry.key and 1 or 0)
+        return true
+    end },
+    { wait = 0.1, run = function(self)
+        self:check(self.looksOk == #ColorTables.list(), string.format("every colour look can be taken (%d of %d)",
+            self.looksOk, #ColorTables.list()))
+        PhotoModeSystem:set("table", ColorTables.gradeKey("Cinematic"))
+        self:check(fx().grade == "Cinematic", "a colour grade reaches the grade pass")
+        PhotoModeSystem:set("table", "ember")
+        self:check(fx().grade == nil, "a colour table leaves the grade to the game's look")
+        PhotoModeSystem:resetLook()
+        self:check(PhotoModeSystem:get("table") == ColorTables.gradeKey(RenderCoreSystem.postSettings.colorgrade.mode),
+            "Reset look goes back to the game look's own grade")
+        for _, name in ipairs({ "Neutral", "Cinematic", "Space", "Warm", "Cool", "Vibrant", "Bleach" }) do
+            self:check(ColorTables.index(ColorTables.gradeKey(name)) ~= nil, "the grade " .. name .. " is in the choice")
+        end
+        -- The sun: turned while a frame is drawn, where it was between two
+        self.sun0 = self.starEntity:get(PhysicsComponents.Transform):getPos()
+        self.sunBody0 = self.starEntity:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+        self.sunDir0 = CameraManager:getStarDir()
+        self.sunDir0 = Vec3f(self.sunDir0.x, self.sunDir0.y, self.sunDir0.z)
+        click(self, "Sun round", 0.75)
+    end },
+    { wait = 0.3, run = function(self)
+        release()
+        local dir, was = CameraManager:getStarDir(), self.sunDir0
+        local turned = math.deg(math.acos(Math.Clamp(dir.x * was.x + dir.y * was.y + dir.z * was.z, -1, 1)))
+        self:check(near(PhotoModeSystem:get("sunTurn"), 90, 3), string.format("the sun slider turns it (%.0f deg)", PhotoModeSystem:get("sunTurn")))
+        self:check(turned > 30, string.format("the picture's light comes from there (%.0f deg away)", turned))
+        self:check(self:sunInPlace(), "between two frames the sun is where it was")
+        self.lights0 = #LightManager:getPointLights()
+        PhotoModeSystem:set("lamp2", true)
+        click(self, "Lamp 1")
+    end },
+    { wait = 0.3, run = function(self)
+        release()
+        self:check(PhotoModeSystem:get("lamp1") and #LightManager:getPointLights() == self.lights0 + 2,
+            string.format("two lamps are lights of the picture (%d, before %d)", #LightManager:getPointLights(), self.lights0))
+        click(self, "Lamp 1:place")
+    end },
+    { wait = 0.2, run = function(self)
+        release()
+        local at = PhotoLight.lamps[1].pos
+        self:check(at and at:distance(cam():getPosition()) < 1e-6, "Put it here puts the lamp where the camera is")
+        PhotoModeSystem:set("lamp1", false)
+        PhotoModeSystem:set("lamp2", false)
+        for i = 1, #Config.render.photo.dof.shapes do PhotoModeSystem:set("blurShape", i) end
+        self:check(fx().blurShape == #Config.render.photo.dof.shapes, "the blur shape reaches the post chain")
+        PhotoModeSystem:set("halation", 0.8)
+        PhotoModeSystem:set("streak", 0.6)
+        self:check(fx().halation == 0.8 and fx().streak == 0.6, "halation and streaks reach the post chain")
+    end },
+    { wait = 0.2, run = function(self)
+        self:check(#LightManager:getPointLights() == self.lights0, "the lamps off, their lights are gone")
+        PhotoModeSystem:resetLook()
+        self:check(PhotoModeSystem:get("sunTurn") == 0 and fx().halation == 0 and fx().blurShape == 1,
+            "Reset look puts the sun and the lens back")
         click(self, "Time:Live")
     end },
     { wait = 0.2, run = function(self)
@@ -503,7 +629,7 @@ local STEPS = {
         PhotoModeSystem:set("focus", cam():getPosition():distance(shipAt) / self:perMetre())
         PhotoModeSystem:set("dof", true)
         PhotoModeSystem:set("aperture", 16)
-        PhotoModeSystem:set("grade", 2) -- Cinematic
+        PhotoModeSystem:set("table", "ember")
         PhotoModeSystem:set("frame", 3) -- 2.39
         PhotoModeSystem:set("vignette", 0.6)
         PhotoModeSystem:set("grain", 0.02)
@@ -514,9 +640,12 @@ local STEPS = {
         self:shot("07-finished")
         tap(K.KeyboardZ)
         PhotoModeSystem:set("roll", 0)
-        -- A grade that isn't the default, to find again in the next session
-        self.keptGrade = PhotoModeSystem:defaultLook().gradeIndex % #Config.render.photo.grades + 1
-        PhotoModeSystem:set("grade", self.keptGrade)
+        -- A colour look that isn't the default, to find again in the next session, and light to be put away
+        self.keptTable = "twocolour"
+        PhotoModeSystem:set("table", self.keptTable)
+        PhotoModeSystem:set("sunTurn", 120)
+        PhotoModeSystem:set("sunHeight", 30)
+        PhotoModeSystem:set("lamp1", true)
         tap(K.KeyboardEnter)
     end },
     { wait = 2.5, run = function(self)
@@ -532,7 +661,13 @@ local STEPS = {
         self:check(not GameState.paused and near(EventBus:getTimeScale(), 1), "the sim runs again at its speed")
         self:check(CameraManager:getActiveCameraName() ~= "PhotoCamera",
             string.format("the flight camera is back (%s)", tostring(CameraManager:getActiveCameraName())))
-        self:check(not fx().active and fx().saturation == nil, "the photo look is off and reset")
+        self:check(not fx().active and fx().saturation == nil and fx().table == nil, "the photo look is off and reset")
+        self:check(PhotoLight.turn == 0 and PhotoLight.height == 0 and self:sunInPlace(), "the sun is back")
+        local lamps, lit = 0, {}
+        PhotoLight:appendLights(lit, function() lamps = lamps + 1 end)
+        for _, lamp in ipairs(PhotoLight.lamps) do if lamp.on or lamp.pos then lamps = lamps + 1 end end
+        self:check(lamps == 0, "the lamps are gone, and where they were")
+        self:check(RenderCoreSystem:tablePreviews() == nil and fx().grade == nil, "the previews are gone")
         self:check(viewName() == "In_Game", string.format("the HUD is back (%s)", tostring(viewName())))
         -- From the cockpit: photo mode shows the ship all the same
         self.player:setMode(Enums.CameraMode.FirstPerson)
@@ -542,7 +677,7 @@ local STEPS = {
     { wait = 0.5, run = function(self)
         self:check(PhotoModeSystem:isActive(), "O opens photo mode again")
         self:check(shipVisible(self), "photo mode shows the ship, even from first person")
-        self:check(PhotoModeSystem:get("grade") == self.keptGrade, "the look stays from the last session")
+        self:check(PhotoModeSystem:get("table") == self.keptTable, "the look stays from the last session")
         tap(ApplicationBindings.Escape)
     end },
     { wait = 0.5, run = function(self)
@@ -588,6 +723,7 @@ function PhotoModeTest:onPostRender(data)
     if step and t - self.stepAt >= step.wait and self.frame - self.stepFrame >= MIN_FRAMES then
         self.stepIndex, self.stepAt, self.stepFrame = self.stepIndex + 1, t, self.frame
         local ok, err = pcall(step.run, self)
+        if ok and err == true then self.stepIndex = self.stepIndex - 1 end -- the step asks for another go
         if not ok then
             self:check(false, string.format("step %d raised: %s", self.stepIndex - 1, tostring(err)))
             self:finishTest()
