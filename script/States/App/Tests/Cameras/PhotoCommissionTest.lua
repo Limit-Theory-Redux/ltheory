@@ -27,6 +27,7 @@ local DamageEvents        = require('Shared.Helpers.DamageEvents')
 local PhotoSubjectDefs    = require('Shared.Definitions.PhotoSubjectDefs')
 local Missions            = require('Modules.Missions')
 local MissionHud          = require('Modules.Missions.Managers.MissionHud')
+local MissionRenderSystem = require('Modules.UI.Systems.MissionRenderSystem')
 local MissionSystem       = require('Modules.Missions.Systems.MissionSystem')
 local ContractMissions    = require('Modules.Missions.Sources.ContractMissions')
 local PhotoMissions       = require('Modules.Missions.Sources.PhotoMissions')
@@ -36,11 +37,9 @@ local PhotoScene          = require('Modules.Cameras.Managers.PhotoScene')
 local PhotoModeSystem     = require('Modules.Cameras.Systems.PhotoModeSystem')
 local RenderCoreSystem    = require('Modules.Rendering.Systems.RenderCoreSystem')
 local ContactIndex        = require('Modules.Constructs.Systems.ContactIndex')
-local ConstructComponents = require('Modules.Constructs.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local PhysicsComponents   = require('Modules.Physics.Components')
 local AccountManager      = require('Modules.Economy.Managers.AccountManager')
-local DockingSystem       = require('Modules.Docking.Systems.DockingSystem')
 local ProjectManager      = require('Modules.Projects.Managers.ProjectManager')
 local ProjectMethods      = require('Modules.Projects.Managers.ProjectMethods')
 local ProjectSystem       = require('Modules.Projects.Systems.ProjectSystem')
@@ -77,6 +76,8 @@ local SETTLE_FRAMES = 30
 -- Frames the camera's matrices take to follow a move.
 local AIM_FRAMES = 3
 local BATTLE_SHIPS = 24
+-- A second, small fight far off: the reason a picture fails is of the battle looked at.
+local ASIDE_SHIPS = 3
 local SLOT = "test-photo"
 local SHOTS = os.getenv('LTHEORY_PHOTO_SHOTS')
 -- Wall-clock seconds in which photo mode's live check (4 times a second) reads the camera again.
@@ -384,6 +385,10 @@ function PhotoCommissionTest:openCommissions()
         AccountManager:deposit(AccountManager:accountOf(station), 100000, "test")
     end
 
+    -- The world's own storms would pass the storm commission from behind another subject.
+    WeatherSystem:clear()
+    self:raiseShips()
+
     local posted = PhotoProjectSystem:post(ship())
     self:check(posted ~= nil, "a station posts a commission")
     for _ = 1, 40 do PhotoProjectSystem:post(ship()) end
@@ -437,7 +442,8 @@ function PhotoCommissionTest:openCommissions()
     end
     local budget = ProjectManager:dataOf(projects.planet).contract.payout
     self:check(row ~= nil and row.kind == "photo" and row.playable and row.pay == budget
-        and row.text:find("Photograph", 1, true) == 1, "the board shows the commission (%s)",
+        and row.text:find("Photograph", 1, true) == 1 and not row.text:find("Entity", 1, true),
+        "the board shows the commission, by no name of a kind of entity (%s)",
         row and row.text or "none")
 
     self.missions = {}
@@ -556,24 +562,21 @@ function PhotoCommissionTest:stationPicture()
     self:check(PhotoMissions.recordOf(self.missions.station) ~= nil, "its commission has its picture")
 end
 
----Ships of the world, flying, to stage a battle with.
-local function spareShips()
-    local out = {}
-    for _, agent in ipairs(SpawnerSystem:getAgents()) do
-        local entity = agent.entity
-        if entity ~= ship() and Registry:hasEntity(entity) and entity:get(ConstructComponents.ShipData)
-            and entity:get(PhysicsComponents.RigidBody) and not DockingSystem:isDocked(entity) then
-            out[#out + 1] = entity
-            if #out == BATTLE_SHIPS then break end
-        end
+---Launches the test's own ships, far above the player, to stage its battles with: the world's are
+---busy, and a quiet system has too few.
+function PhotoCommissionTest:raiseShips()
+    local here = QueryKinds.positionOf(ship())
+    self.fleet = {}
+    for i = 1, BATTLE_SHIPS + ASIDE_SHIPS do
+        self.fleet[i] = SpawnerSystem:spawnAgent({ kind = "Fighter", economy = false,
+            position = Position(here.x + 0.2 * i, here.y + metres(50e3), here.z) })
     end
-    return out
+    wait(SETTLE_FRAMES)
 end
 
 function PhotoCommissionTest:battlePictures()
-    local ships = spareShips()
-    self:check(#ships == BATTLE_SHIPS, "the world has ships to stage a battle with (%d)", #ships)
-    if #ships < BATTLE_SHIPS then return end
+    local ships = { unpack(self.fleet, 1, BATTLE_SHIPS) }
+    local aside = { unpack(self.fleet, BATTLE_SHIPS + 1) }
     local size = 0
     for _, entity in ipairs(ships) do size = math.max(size, bodyOf(entity):getBoundingRadius()) end
     local here = QueryKinds.positionOf(ship())
@@ -583,7 +586,12 @@ function PhotoCommissionTest:battlePictures()
         local column, row = (i - 1) % 6, math.floor((i - 1) / 6)
         local body = bodyOf(entity)
         body:setPos(Position(centre.x, centre.y + (row - 1.5) * 4 * size, centre.z + (column - 2.5) * 4 * size))
-        body:setVelocity(Vec3f(0, 0, 0))
+        body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    end
+    for i, entity in ipairs(aside) do
+        local body = bodyOf(entity)
+        body:setPos(Position(eye.x, eye.y + 100, eye.z + i * 4 * size))
+        body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
     end
     ContactIndex:invalidate()
     local mission = self.missions.battle
@@ -596,7 +604,9 @@ function PhotoCommissionTest:battlePictures()
     self:aim(eye, centre)
     case("10-no-battle", "there is no battle", "ships that do not fight")
     local function fire()
-        for i, entity in ipairs(ships) do DamageEvents:report(entity.id, ships[i % #ships + 1], 1) end
+        for _, group in ipairs({ ships, aside }) do
+            for i, entity in ipairs(group) do DamageEvents:report(entity.id, group[i % #group + 1], 1) end
+        end
     end
 
     fire()
@@ -628,19 +638,19 @@ end
 function PhotoCommissionTest:stormPicture()
     local mission = self.missions.storm
     local here = QueryKinds.positionOf(ship())
-    local radius = metres(20e3)
-    local centre = Position(here.x, here.y - metres(200e3), here.z)
+    local radius = metres(4000e3)
+    local centre = Position(here.x, here.y - 10 * radius, here.z)
     WeatherSystem:clear()
-    -- Two more the marker passes over: one too weak to picture, close by, and one far off.
-    local function form(x, strength)
-        WeatherSystem:formStorm(x, centre.y, centre.z, radius, 1, 1e6)
+    -- Two more the marker passes over: one too weak to picture, closer by, and one far off.
+    local function form(x, y, strength)
+        WeatherSystem:formStorm(x, y, centre.z, radius, 1, 1e6)
         local formed = WeatherSystem:getStorms()
         local storm = formed[#formed].storm
         storm.age, storm.strength = Config.game.weather.rampS, strength
     end
-    form(here.x, 0.1)
-    form(centre.x + metres(2000e3), 1)
-    form(centre.x, 1)
+    form(here.x, here.y - 3 * radius, 0.1)
+    form(centre.x + 30 * radius, centre.y, 1)
+    form(centre.x, centre.y, 1)
     local mark = MissionHud.lineOf(mission).mark
     self:check(mark ~= nil and math.abs(mark.position.x - centre.x) < 1 and math.abs(mark.position.y - centre.y) < 1,
         "the mission marks the nearest storm that can be pictured")
@@ -688,7 +698,9 @@ function PhotoCommissionTest:saveAndLoad()
     end
     local planetName = QueryKinds.get("body").props.name.get(self.planet)
     local planetSubject = self.planetSubject
-    self:check(self:saveGame(SLOT, { now = true, quiet = true }), "the game saves")
+    -- Saved over frames, as the player saves: the game holds the world still meanwhile.
+    self:check(self:saveGame(SLOT, { quiet = true }), "the game starts saving")
+    waitUntil("the save to end", 60, function() return not self.saveJob end)
     self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
     wait(2)
     waitUntil("the save to load", 180, function() return not self.loadJob and ship() ~= nil end)
@@ -727,7 +739,7 @@ function PhotoCommissionTest:handIn()
     local body = bodyOf(client)
     local p, r = body:getPos(), body:getBoundingRadius()
     bodyOf(ship()):setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
-    bodyOf(ship()):setVelocity(Vec3f(0, 0, 0))
+    bodyOf(ship()):setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
     waitUntil("the client's port in reach", 30, function() return PlayerDockingSystem.inReach == client end)
     self:check(PlayerDockingSystem:dock(), "the player asks to dock at the client")
     waitUntil("the docking", 90, function() return PlayerDockingSystem:isDocked() end)
@@ -741,13 +753,26 @@ function PhotoCommissionTest:handIn()
     self:check(due > 0 and PlayerManager:credits() - before == due, "the player is paid for each (%s of %d)",
         tostring(PlayerManager:credits() - before), due)
 
+    -- The pay as the player reads it: a finished commission's card over the account.
+    self:check(DockedScreen.show("Finances"), "the Finances screen opens")
+    local card
+    local stop = Engine:getTime() + 60
+    while not card and Engine:getTime() < stop do
+        local c = MissionRenderSystem.card
+        if c and c.kind == "end" and c.outcome == "complete" then card = c end
+        coroutine.yield()
+    end
+    self:check(card ~= nil, "a card says the commission is complete (%s)", card and card.title or "none")
+    wait(SETTLE_FRAMES)
+    self:picture("16-paid")
+
     -- The job board at the client: the commissions still open.
     local shown = false
     for _, row in ipairs(PlayerContracts:open()) do shown = shown or row.kind == "photo" end
     self:check(shown, "the board lists the photo commissions still open")
     self:check(DockedScreen.show("Contracts"), "the Contracts screen opens")
     wait(SETTLE_FRAMES)
-    self:picture("16-board")
+    self:picture("17-board")
 end
 
 function PhotoCommissionTest:lapse()
