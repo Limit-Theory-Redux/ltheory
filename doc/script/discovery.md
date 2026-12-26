@@ -127,7 +127,8 @@ strength, and what it holds (credits, a log, the place of another). `SignalSyste
 per game, from the seed and the history:
 
 - **Remnants** the history left in the live system: ruins near a planet, wreckage and battlefields
-  in the open, with credits and a log;
+  in the open, with credits and a log. The more was lost the more credits, fewer the older it is; a
+  battlefield pays `battlefieldCredits` at most (the legends' ruleset), so that a trail's end pays more;
 - **a founding site**, where the history began, when it began here;
 - **hidden caches**, some of which a ruin's log points at;
 - **a beacon**, most of the time.

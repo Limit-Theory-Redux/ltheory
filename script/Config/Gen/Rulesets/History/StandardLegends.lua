@@ -217,6 +217,8 @@ return {
             terse = { { "Stores of {loser}. Not for {winner}.", 1 } },
         },
     },
+    -- The most credits examining a battlefield of the past pays, remembered by name or not.
+    battlefieldCredits = fixed(6000),
     -- A trail's end as a signal, or a battle of the running game: how far it is heard, and the credits it holds.
     ends = {
         battle = { strength = fixed(0.8), credits = { type = Rule.Range, min = 2000, max = 6000 } },

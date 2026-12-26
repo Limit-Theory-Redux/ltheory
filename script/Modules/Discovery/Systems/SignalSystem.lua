@@ -172,6 +172,9 @@ function SignalSystem:place(seed, here, model)
             end
             -- The older, the more picked over.
             local credits = math.floor((rem.amount or 1) * 600 / (1 + age / 200))
+            if rem.kind == "battlefield" then
+                credits = math.min(credits, LegendSignals.battlefieldCredits())
+            end
             local title = rem.kind == "haven" and KIND_NAMES.haven
                 or string.format("%s of %s", KIND_NAMES[rem.kind] or "Remains", who)
             local spec = {

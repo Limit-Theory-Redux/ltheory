@@ -2,6 +2,7 @@
 -- past). In a Galaxy new game:
 -- - the live system has a named signal for each battle its history remembers there and no other, at home
 --   and in the nearest system with one;
+-- - no battlefield, named or not, pays more than the ruleset's `battlefieldCredits`, less than any trail's end;
 -- - the signal is called what its legend is; its log tells the war, the battle, both sides' losses and
 --   admirals, and its strength fades with the years;
 -- - its site has wrecks of both sides, in their hull styles and in the share the history says each lost,
@@ -16,6 +17,7 @@ local WorldEvents    = require('Shared.Helpers.WorldEvents')
 local ScaleConfig    = require('Config.Gen.UniverseScaleConfig')
 local History        = require('Shared.History')
 local Sites          = require('Modules.Sites')
+local Discovery      = require('Modules.Discovery.Components')
 local Salvage        = require('Modules.Salvage.Components')
 local WreckSystem    = require('Modules.Salvage.Systems.WreckSystem')
 local SalvageSystem  = require('Modules.Player.Systems.PlayerSalvageSystem')
@@ -54,6 +56,15 @@ function BattleSiteTest:checkSystem(where)
         end
     end
     self:check(found == expected, "%s: %d named battlefields of %d", where, found, expected)
+    local most, fields = Legends.setting("battlefieldCredits"), 0
+    for _, signal in Registry:view(Discovery.Signal) do
+        if signal.kind == "battlefield" then
+            fields = fields + 1
+            local pays = signal.holds.credits
+            self:check(pays > 0 and pays <= most, "%s: a battlefield pays %d cr, at most %d", where, pays, most)
+        end
+    end
+    Log.Info("BattleSiteTest: %s: %d battlefields", where, fields)
 end
 
 local function has(text, part) return text:find(part, 1, true) ~= nil end
@@ -143,6 +154,10 @@ end
 function BattleSiteTest:playScript()
     local model = self:model()
     self:check(#(model.legends or {}) > 0, "the new game's history has legends")
+    for kind, rules in pairs(Legends.rules().ends) do
+        self:check(kind == Legends.Kind.Battle or rules.credits.min > Legends.setting("battlefieldCredits"),
+            "a trail's %s pays more than a battlefield", kind)
+    end
     self:checkSystem("home")
     local battle = self:nearestLegend(remembered)
     if not self:check(battle ~= nil, "a battle is remembered somewhere") then return end

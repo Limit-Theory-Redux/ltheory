@@ -124,6 +124,10 @@ function LegendSignals.endOf(model, legend, rng)
     }
 end
 
+---The most credits examining a battlefield of the past pays.
+---@return number
+function LegendSignals.battlefieldCredits() return Legends.setting("battlefieldCredits") end
+
 ---The last entry in the log of a ship lost at a battle's site, as its wreck keeps it
 ---(`WreckLogComponent.history`); nil where no legend is told.
 ---@param id integer|nil The signal's `legend`
