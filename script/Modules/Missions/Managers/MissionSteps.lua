@@ -105,6 +105,11 @@ local function isPlayer(view, entity)
     return ship ~= nil and entity ~= nil and QueryPredicates.same(entity, ship)
 end
 
+---Whether an entity is the player, the ship they fly, or one of their fleet's.
+local function isPlayers(entity)
+    return entity ~= nil and require("Modules.Factions.Managers.Reputation"):isPlayers(entity)
+end
+
 local function isRole(view, name, entity)
     local thing = MissionSteps.thing(view, name)
     return thing ~= nil and entity ~= nil and QueryPredicates.same(entity, thing)
@@ -138,8 +143,16 @@ end
 -- The built-in step kinds ---------------------------------------------------------------------------
 
 -- The player within `within` metres (10 km by default) of a role, or `withinUnits` game units (a
--- contract's region); with `undocked`, in flight there.
+-- contract's region); with `undocked`, in flight there. A step with `endsOnCapture` (a bounty's target)
+-- ends its mission instead when the role is taken over on the way: complete when the player's fleet took
+-- it, cold when another ship did. Other Reach steps (a wreck lead's raider) keep looking for another ship
+-- of the faction.
 MissionSteps.register("Reach", {
+    events = { "Captured" },
+    heard = function(step, view, _, e)
+        if not step.endsOnCapture or not isRole(view, step.role, e.ship) then return nil end
+        return isPlayers(e.by) and "complete" or "cold"
+    end,
     check = function(step, view)
         if step.undocked and require("Modules.Player.Systems.PlayerDockingSystem"):isDocked() then return nil end
         local at, here = MissionSteps.positionOf(view, step.role), playerPosition(view)
@@ -200,13 +213,15 @@ MissionSteps.register("Deliver", {
     text = "Deliver {units} {item} to {role}",
 })
 
--- A role lost: done when the player's ship hit it last (a station: when it is lost), cold when someone
--- else got it.
+-- A role lost or taken over: done when the player's ship hit it last, or their fleet took it over
+-- (a station: when it is lost), cold when someone else got it.
 MissionSteps.register("Destroy", {
-    events = { "ShipLost", "StationLost" },
+    events = { "ShipLost", "StationLost", "Captured" },
     heard = function(step, view, kind, e)
         if kind == "ShipLost" and isRole(view, step.role, e.ship) then
             return e.record and isPlayer(view, e.record.killer) and "done" or "cold"
+        elseif kind == "Captured" and isRole(view, step.role, e.ship) then
+            return isPlayers(e.by) and "done" or "cold"
         elseif kind == "StationLost" and isRole(view, step.role, e.station) then
             return "done"
         end

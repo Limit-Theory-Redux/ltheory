@@ -316,7 +316,7 @@ return Loader
 
 Take in account that `enum` block should be defined before `impl` otherwise `enum` data will be lost. Also `opaque` parameter doesn't have any effect in this case.
 
-Under the hood proc macro on the `enum` block saves all necessary information in JSON file in **target/ffi** folder instead of generating ***.lua** script. This information is merged later by proc macro on `impl` block.
+Under the hood proc macro on the `enum` block keeps all necessary information in memory of the compiler process instead of generating ***.lua** script. This information is merged later by proc macro on `impl` block. Generated files are written through a temporary file and renamed into place, and a file whose content is unchanged is not rewritten.
 
 ## Attribute parameters
 

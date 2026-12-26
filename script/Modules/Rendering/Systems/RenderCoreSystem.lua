@@ -1,6 +1,7 @@
 local Registry           = require("Core.ECS.Registry")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local QuickProfiler      = require("Shared.Tools.QuickProfiler")
+local FrameRateMeter     = require("Shared.Tools.FrameRateMeter")
 local CameraManager      = require("Modules.Cameras.Managers.CameraManager")
 local SimClock           = require("Shared.Helpers.SimClock")
 local RenderComp         = require("Modules.Rendering.Components").Render
@@ -285,13 +286,7 @@ function RenderCoreSystem:registerVars()
     self.level = 0
 
     -- FPS tracking
-    self.frameTimes = {}          -- table storing recent frame times
-    self.frameHistoryLength = 100 -- track last 100 frames
-    self.currentFPS = 0
-    self.currentFrameTime = 0
-    self.smoothFPS = 0
-    self.smoothFrameTime = 0
-    self.smoothFactor = 0.035 -- smaller = smoother, slower to react
+    self.frameRate = FrameRateMeter()
 
     -- For injection
     self.currentPass = nil
@@ -543,14 +538,7 @@ end
 ---@param data EventData
 function RenderCoreSystem:render(data)
     Profiler.Begin('RenderCore.render')
-    -- Track frame time
-    local dt = data:deltaTime() -- already in your code
-    table.insert(self.frameTimes, dt)
-
-    -- Keep only last N frames
-    if #self.frameTimes > self.frameHistoryLength then
-        table.remove(self.frameTimes, 1)
-    end
+    local dt = data:deltaTime()
 
     local t = Engine:getTime()
     self:handleResize()
@@ -789,17 +777,8 @@ function RenderCoreSystem:render(data)
 
     self.currentPass = nil
 
-    -- Compute average frametime and FPS
-    local sum = 0
-    for _, t in ipairs(self.frameTimes) do
-        sum = sum + t
-    end
-    self.currentFrameTime = sum / #self.frameTimes
-    self.currentFPS       = math.floor(1 / self.currentFrameTime)
-
-    -- Smooth with exponential moving average
-    self.smoothFrameTime  = self.smoothFrameTime + (self.currentFrameTime - self.smoothFrameTime) * self.smoothFactor
-    self.smoothFPS        = self.smoothFPS + (self.currentFPS - self.smoothFPS) * self.smoothFactor
+    -- Wall-clock frame time: `dt` is zero while paused and scaled by time acceleration.
+    self.frameRate:frame(Engine:getTime())
 
     Profiler.End() -- RenderCore.render
 end
@@ -3094,29 +3073,29 @@ function RenderCoreSystem:presentAll(pass, sx, sy)
 end
 
 function RenderCoreSystem:getFPS()
-    return self.currentFPS
+    return self.frameRate.currentFPS
 end
 
 ---@param inMs boolean
 function RenderCoreSystem:getFrameTime(inMs)
     if inMs then
-        return self.currentFrameTime * 1000
+        return self.frameRate.currentFrameTime * 1000
     else
-        return self.currentFrameTime
+        return self.frameRate.currentFrameTime
     end
 end
 
 ---@param inMs boolean
 function RenderCoreSystem:getSmoothFrameTime(inMs)
     if inMs then
-        return self.smoothFrameTime * 1000
+        return self.frameRate.smoothFrameTime * 1000
     else
-        return self.smoothFrameTime
+        return self.frameRate.smoothFrameTime
     end
 end
 
 function RenderCoreSystem:getSmoothFPS()
-    return self.smoothFPS
+    return self.frameRate.smoothFPS
 end
 
 return RenderCoreSystem()

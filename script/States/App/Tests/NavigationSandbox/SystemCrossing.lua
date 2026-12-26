@@ -13,6 +13,7 @@ local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 return NavigationSandbox.ScenarioApp {
     name = "SystemCrossing",
     timeLimit = 60,
+    layoutScale = 0.2,
     safeRadiusFactor = 1.5,
     obstacles = {
         -- 1: the star

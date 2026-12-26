@@ -47,7 +47,8 @@ at the deepest zoom while the galaxy is a thousand light years across.
 The map first opens centred on the player's ship; opened again, it shows what it did when it was closed.
 What the view looks at is `Modules/Map/MapFocus.lua`'s:
 a selected body or ship is followed from where the view is, without a jump, until a pan or another
-selection lets it go. The wheel closes on the selection and draws it to the middle, wherever the cursor
+selection lets it go. A Ctrl + click also brings it to the middle, at the zoom the view has but no
+nearer than the body's closest. The wheel closes on the selection and draws it to the middle, wherever the cursor
 is. A body, ship or mark gives way to another system pointed at in the galaxy, which the wheel then closes
 on. With nothing selected it closes on the mark under the cursor, else on the point under the cursor
 (on the active plane, the ecliptic or the galaxy's middle plane), which keep their place on the screen
@@ -423,6 +424,7 @@ again when the map scans its bodies, not every frame.
 | middle drag, WASD | pan (the view no longer follows the selection) |
 | F | fly to the selection, else to what is under the cursor, else to your ship |
 | left click | select, and follow it from where the view is; double click flies to it (into the system if it is the player's or one they left; to a planet or moon with what orbits it in view) |
+| Ctrl + left click | select, and move the view to it at the zoom it has |
 | 1–8, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |

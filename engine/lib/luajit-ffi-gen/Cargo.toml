@@ -25,8 +25,6 @@ internal.workspace = true
 # external crates
 proc-macro2.workspace = true
 quote.workspace = true
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
 syn.workspace = true
 
 [dev-dependencies]

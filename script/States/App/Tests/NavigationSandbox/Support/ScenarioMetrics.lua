@@ -332,7 +332,7 @@ function ScenarioMetrics:updateProgress(ship, simTime)
     if behaviour then
         arrived = ShipBehaviour.judge(ship, simTime, RULES)
     else
-        arrived = not ship.route and distance <= ARRIVAL_RANGE and ship.rb:getSpeed() <= ARRIVAL_SPEED
+        arrived = not ship.route and distance <= RULES.range and ship.rb:getSpeed() <= RULES.speed
     end
     if arrived then
         ship.state = "arrived"
@@ -582,10 +582,8 @@ function ScenarioMetrics:summarize(simTime)
         self:meanMs(t.actuation), t.actuation.max, self:meanMs(t.total), t.total.max)
 end
 
----The distance from its target, in game units, within which a ship can arrive.
-ScenarioMetrics.ARRIVAL_RANGE = ARRIVAL_RANGE
-
----The rules for a ship judged by its behaviour.
+---The rules for a ship judged by its behaviour: `range` is the distance from its target, in game
+---units, within which a ship can arrive.
 ScenarioMetrics.RULES = RULES
 
 return ScenarioMetrics

@@ -265,7 +265,7 @@ impl NavWorld {
             let Some(agent) = agent else {
                 continue;
             };
-            let state = Self::state_of(physics, &agent.handles, &format!("agent {index}"));
+            let state = Self::state_of(physics, &agent.handles, format_args!("agent {index}"));
             let body = nav_body(&state);
             // Read each step, so a change of mass reaches the controller.
             let profile = profile_of(&agent.limits, &state);
@@ -276,7 +276,7 @@ impl NavWorld {
                 let target = Self::state_of(
                     physics,
                     &tracking.handles,
-                    &format!("agent {index}'s target"),
+                    format_args!("agent {index}'s target"),
                 );
                 refresh_target(&mut tracking.behaviour, nav_body(&target), tracking.offset);
                 self.world.set_behaviour(agent.id, Some(tracking.behaviour));
@@ -310,7 +310,13 @@ impl NavWorld {
             }));
     }
 
-    fn state_of(world: &PhysicsWorld, handles: &BodyHandles, what: &str) -> BodyState {
+    /// `what` names the body in the panic message. It is formatted only on failure, so a caller
+    /// passes `format_args!` and not `format!`.
+    fn state_of(
+        world: &PhysicsWorld,
+        handles: &BodyHandles,
+        what: impl std::fmt::Display,
+    ) -> BodyState {
         world
             .body_state(handles)
             .unwrap_or_else(|| panic!("NavWorld {what}: its body has left the physics world"))
@@ -499,13 +505,25 @@ impl NavWorld {
         self.world.set_facing(agent, Some(point.v));
     }
 
-    /// Gives the agent's facing back to its behaviour.
+    /// Makes the agent roll about its nose until its up is toward `up`, a world direction of any
+    /// length, until it is set again or cleared ([`clear_facing`](NavWorld::clear_facing)). A
+    /// direction along the nose gives no roll angle. Without one the agent only stops its roll.
+    ///
+    /// # Panics
+    /// If `id` isn't an agent.
+    pub fn set_up(&mut self, id: u32, up: &DVec3) {
+        let agent = self.agent_mut(id).id;
+        self.world.set_up(agent, Some(*up));
+    }
+
+    /// Gives the agent's facing back to its behaviour, and clears the up it rolls toward.
     ///
     /// # Panics
     /// If `id` isn't an agent.
     pub fn clear_facing(&mut self, id: u32) {
         let agent = self.agent_mut(id).id;
         self.world.set_facing(agent, None);
+        self.world.set_up(agent, None);
     }
 
     /// Makes the agent's nose hold its course (or its facing) at all times, as an aircraft flies,

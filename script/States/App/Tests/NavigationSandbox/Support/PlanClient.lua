@@ -21,14 +21,14 @@ local NO_PARENT     = -1
 ---@field simTime number Simulated seconds when the request was sent
 ---@field probe boolean Whether it answers the latency probe: the ship's plan is not to be taken from it
 
----@class PlanClient
+---@class SandboxPlanClient
 ---@field pending table<integer, { ship: SandboxShip, sentAt: InstantTime, simTime: number, task: PlanRequest, probe: boolean }>
 ---@field probed boolean Whether the warm-latency probe has been sent
 local PlanClient = {}
 PlanClient.__index = PlanClient
 
 ---Creates the client. The worker itself belongs to the shared client and starts with the first request.
----@return PlanClient
+---@return SandboxPlanClient
 function PlanClient.start()
     return setmetatable({ pending = {}, probed = false }, PlanClient)
 end

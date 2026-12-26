@@ -135,8 +135,9 @@ function Cache.Shader(vs, fs)
     shaderInfo[key] = { vsPath = vsPath, fsPath = fsPath }
 
     if ShaderWatcher and ShaderWatcher.IsActive() then
-        local vsFile = Resource.GetPath(ResourceType.Shader, vsPath)
-        local fsFile = Resource.GetPath(ResourceType.Shader, fsPath)
+        -- A path from the engine lives in one shared buffer that the next call replaces: copy each at once.
+        local vsFile = ffi.string(Resource.GetPath(ResourceType.Shader, vsPath))
+        local fsFile = ffi.string(Resource.GetPath(ResourceType.Shader, fsPath))
         ShaderWatcher.Register(key, vsFile, fsFile)
     end
 
