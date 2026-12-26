@@ -88,7 +88,7 @@ so the frame is drawn. What needs no Lua state runs on Rust threads.
   surface through a `TexGenJob` (`render/gpu/gen.rs`), `GenUtil.STEP_SECONDS` of GPU work a frame,
   and the loading screen counts the bodies as they go. New Game from the menu
   (`LimitTheoryRedux:newGame`) builds its world the same way, behind the same loading screen with
-  the new galaxy behind it.
+  the new galaxy behind it, and its history's timelapse and [end screen](history.md#the-end-screen).
 
 A step that has no checkpoints of its own runs whole within one frame; give long loops a
 `FrameScheduler:checkpoint()` (a no-op outside a task).

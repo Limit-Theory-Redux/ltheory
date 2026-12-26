@@ -18,6 +18,10 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 -- Links are coloured by kind, those between clusters brighter, unless `options.linkColor(link)` says
 -- otherwise. After a draw, `screenOf(id)` gives where a system went, for drawing overlays on the map.
 
+-- What a system that doesn't stand out (`GalaxyMapOptions.fade`) turns to: a little over the haze's own colour,
+-- as black would show as a hole in it.
+local FADED = { 0.2, 0.2, 0.28 }
+
 ---@class GalaxyMapOptions
 ---@field view string|nil "map" (default), "side", "topo" or "clusters"
 ---@field color (fun(system: GalaxySystem): number, number, number)|nil
@@ -38,6 +42,8 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field focus integer|nil A system to move the view towards (map and side views), `focusAmount` of
 --- the way from the galaxy's middle (0..1, default 1), and to zoom in on by `zoom` (default 1)
 ---@field alpha number|nil How much of the map is drawn (0..1, default 1): to fade it in or out
+---@field fade (fun(systemId: integer): number)|nil How much a system stands out (0..1): its colour turns to the
+--- sky's, its ring and links go
 ---@field focusAt number[]|nil A point to move the view towards instead of a system: { x, y, z } in the
 --- galaxy (`focus` takes the system's own)
 ---@field focusAmount number|nil
@@ -292,12 +298,18 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
 
     -- Each system's colour: by the colour function every draw (it may change), else the clusters', once.
     local cr, cg, cb = self.colorR, self.colorG, self.colorB
-    local colorFn = options.color
-    if colorFn ~= nil or self.colorsFrom ~= "cluster" then
+    local colorFn, fade = options.color, options.fade
+    if colorFn ~= nil or fade or self.colorsFrom ~= "cluster" then
         for i, s in ipairs(graph.systems) do
             if colorFn then cr[i], cg[i], cb[i] = colorFn(s) else cr[i], cg[i], cb[i] = self:clusterColor(s) end
+            if fade then
+                local k = fade(i)
+                cr[i] = FADED[1] + (cr[i] - FADED[1]) * k
+                cg[i] = FADED[2] + (cg[i] - FADED[2]) * k
+                cb[i] = FADED[3] + (cb[i] - FADED[3]) * k
+            end
         end
-        self.colorsFrom = colorFn and "function" or "cluster"
+        self.colorsFrom = (colorFn or fade) and "function" or "cluster"
     end
 
     -- The haze, under the links and systems.
@@ -307,7 +319,7 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     -- systems' colours or the link options may have changed.
     local lr, lg, lb, la = self.linkR, self.linkG, self.linkB, self.linkA
     local linksFrom = (options.tintLinks and "tint" or "kind") .. (colorFn and "+function" or "")
-    if colorFn ~= nil or options.linkColor ~= nil or self.linksFrom ~= linksFrom then
+    if colorFn ~= nil or fade or options.linkColor ~= nil or self.linksFrom ~= linksFrom then
         for li, link in ipairs(graph.links) do
             local ea, eb = link.a, link.b
             local r, g, b, a
@@ -323,9 +335,10 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
                 end
                 r, g, b, a = c[1], c[2], c[3], c[4]
             end
+            if fade then a = (a or 1) * math.min(fade(ea), fade(eb)) end
             lr[li], lg[li], lb[li], la[li] = r, g, b, a
         end
-        self.linksFrom = options.linkColor and "function" or linksFrom
+        self.linksFrom = (options.linkColor or fade) and "function" or linksFrom
     end
 
     -- Each system's size scale: by the size function every draw, else 1, once.
@@ -367,7 +380,9 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
             local rr, rg, rb, ra = options.ring(s)
             if rr then
                 local ring = math.max(size, 3) * 1.6
-                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, rr, rg, rb, (ra or 1) * (options.alpha or 1)), ring * 2.4)
+                local shown = (ra or 1) * (options.alpha or 1) * (fade and fade(i) or 1)
+                paint(ink, rr, rg, rb, shown)
+                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, ink, ring * 2.4)
             end
         end
         local marker = options.marker and options.marker(s)

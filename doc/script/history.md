@@ -535,17 +535,56 @@ pulsing red. The map's panels go round it: the year and the leading faction's er
 the whole history (how much of it is written, how much has played), the largest factions, and the
 chronicle of the last decades' notable events. It never plays past the last frame written; until the
 annals are compiled at the end, the chronicle tells the turning points by their kind. A drag turns and
-tilts the galaxy; a click, Space, Enter or Escape skips to the present, and a second one begins. R turns
+tilts the galaxy; a click, Space, Enter, Escape or a gamepad's A or Start skips to the present. R turns
 the realms on and off: each system in the colour of its holder's realm (the liege it is sworn to, and
 that one's, as the frame records them), a sworn holder's system ringed in its own colour, the panel and
 the names over the territories listing the realms and only their heads' capitals marked.
 
 The loading page (`LoadingGame`) draws it in place of its still galaxy, under the page's own progress
-panel. At the present the view moves in on the start system and names it. Once the world is built, the
-page says it is ready and the timelapse plays on to the present (or until it is skipped); then the
-game begins (`finishStartGame`). New Game from the menu and `LTR_AUTOSTART` start this way; test states
-and captures start straight away, without one. `Testbeds/HistoryTimelapse` plays it on its own, its
-history written as it plays, and captures it (`LTHEORY_TIMELAPSE_SHOTS`; `LTHEORY_TIMELAPSE_REALMS=1`
-with the realms on). `Core/NewGameTest` with
-`LTHEORY_NEWGAME_TIMELAPSE=1` checks it plays while the system is generated and begins the game when
-skipped.
+panel. New Game from the menu and `LTR_AUTOSTART` start this way; test states and captures start straight
+away, without one. `Testbeds/HistoryTimelapse` plays it on its own, its history written as it plays, and
+captures it (`LTHEORY_TIMELAPSE_SHOTS`; `LTHEORY_TIMELAPSE_REALMS=1` with the realms on).
+
+### The end screen
+
+Played or skipped, the timelapse ends on the screen the player enters the game from (`UI/EnterScreen`). A
+skip while the history is still being made comes to it once the history is.
+
+- **The corner of the galaxy:** the timelapse's panels fade, the view moves in on the start system, and
+  what lies more than `LocalHistory.REACH` links away dims.
+- **The story** comes line by line beside it: the start system and its people, who holds it and since when,
+  the neighbours and their wars, a few of the past's events and one place to go and find. Events and the
+  place are marked on the map as their lines come. A press before the story is told tells the rest faster.
+- **The prompt** ("PRESS SPACE TO ENTER", or A when the player last used a gamepad; `UI/PromptLine`) comes
+  after the story, and only once the world is built; until then the build's progress stands there. One press of
+  what skips the timelapse enters.
+- **Into the game:** the screen goes black, the rest of the start is made behind it (`finishStartGame`),
+  and the game comes up out of it once its frames run smoothly (`EnterScreen.arrive`), so a long first frame
+  is not seen.
+
+A run nobody watches (`LimitTheoryRedux.unattended`: `LTR_AUTOSTART`, `LTHEORY_MUTE` or
+`LTHEORY_BACKGROUND`) enters by itself a few seconds after the prompt.
+
+`Core/NewGameTest` checks it with `LTHEORY_NEWGAME_TIMELAPSE=1` (played while the system is generated),
+`early` (skipped while the history is made) and `alone` (a run nobody watches). `LTHEORY_NEWGAME_SEED`, `_SIZE`,
+`_DIMS` and `_YEARS` choose the galaxy, and `LTHEORY_NEWGAME_SHOTS` a folder for screenshots
+(`LTHEORY_NEWGAME_WINDOWS`: in other window sizes too).
+
+### The local history
+
+The end screen's story is `Shared/History/LocalHistory`: `of` gathers it once, from what the finished
+history recorded, and its `…Text` functions tell it. It reads the model and changes nothing, and a fact the
+history doesn't have is left out.
+
+- **The holder:** the frames say when the system last changed hands and who had it before; the event in
+  that frame's span that gave it to its holder gives the exact year. Without such an event the year is told
+  as "about".
+- **The neighbours:** the factions with a system in reach, or stations in the start system, and the holder's
+  enemies wherever they are; those at war with the holder first, then the nearest.
+- **The events:** the annals' notable ones in reach that weigh the most, nearer ones more and a second one of
+  a kind less, newest first. What
+  the holder's and the neighbours' lines already say is not told again.
+- **The place:** `LocalHistory.places` lists what is worth going to (ruins, a pirate den, a battlefield,
+  wreckage, a contested system), and the one that weighs the most is told.
+
+`History/LocalHistoryTest` compares the stories of every system of a few galaxies with their histories.

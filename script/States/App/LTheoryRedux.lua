@@ -134,6 +134,7 @@ require('Shared.Generation.Nebula2')
 local Scenarios = require('Config.Scenarios')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HistoryTimelapse = require('UI.HistoryTimelapse')
+local EnterScreen = require('UI.EnterScreen')
 local SaveGame = require('Core.Save.SaveGame')
 local SaveArchetypes = require('Core.Save.SaveArchetypes')
 local GameSave = require('States.GameSave')
@@ -233,7 +234,7 @@ function LimitTheoryRedux:onInit()
     -- A test run (LTHEORY_MUTE, or LTHEORY_BACKGROUND, a run nobody watches) makes no sound, and
     -- leaves the player's settings as it found them: it doesn't write user.ini when it ends.
     if os.getenv("LTHEORY_MUTE") or os.getenv("LTHEORY_BACKGROUND") then
-        self.testRun = true
+        self.testRun, self.unattended = true, true
         GameState.audio.soundEnabled = false
         GameState.audio.masterVolume = 0
         MusicPlayer.volume = MusicPlayer:getEffectiveVolume()
@@ -305,6 +306,8 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         -- An auto-started game is a scripted or test run: it writes no autosaves (LTR_AUTOSAVE=1 lets
         -- it), so the player's rotating autosave slots keep their own games.
         self.autosaveOff = os.getenv("LTR_AUTOSAVE") ~= "1"
+        -- Nobody may be there to press the key that enters a new game (`UI/EnterScreen`).
+        self.unattended = true
         if newGame and not self.autostartScenario and not capture then
             -- New Game as the menu starts it: built over frames, its history's timelapse the loading screen.
             self:newGame(seed or rng:get64(), autostart)
@@ -835,7 +838,6 @@ function LimitTheoryRedux:buildScene(timelapse, load)
         local Genesis = require("Modules.History").Genesis
         Genesis:finish(run)
         Genesis:seedFrom(run, self.galaxy)
-        if self.historyTimelapse then self.historyTimelapse:finish(run.model, run.annals) end
         FrameScheduler:checkpoint()
     end
 end
@@ -861,6 +863,7 @@ function LimitTheoryRedux:beginHistory()
     return require("Modules.History").Genesis:begin({ seed = self.seed, years = years, galaxy = self.galaxy,
         systems = gen.historySystems, record = every, frames = frames,
         onModel = timelapse and function(model) timelapse:setModel(model) end or nil,
+        onDone = timelapse and function(run) timelapse:finish(run.model, run.annals) end or nil,
         settleDifficulty = self.scenario.historySettleDifficulty or gen.historySettleDifficulty })
 end
 
@@ -1666,6 +1669,8 @@ function LimitTheoryRedux:onRender(data)
             if fade > 0 then
                 UIPageJumpTransit.drawArrival(Window:width(), Window:height(), fade)
             end
+            -- Just begun, the game comes up out of the black.
+            EnterScreen.drawArrival(Window:width(), Window:height())
         end)
         SubscriberProfile:mark("render: hud", t)
     end
