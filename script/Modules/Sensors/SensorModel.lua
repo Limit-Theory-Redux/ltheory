@@ -23,6 +23,11 @@
 -- open space, gives T1 at 50 km, T2 at 10 km, T3 at 2 km and T4 at 200 m (the
 -- 1.0 spec's sensor table). The other values are placeholders to tune.
 
+local SensorGeometry = require("Modules.Sensors.SensorGeometry")
+local SensorSurroundings = require("Modules.Sensors.SensorSurroundings")
+
+local length, angleBetween = SensorGeometry.length, SensorGeometry.angleBetween
+
 local SensorModel = {}
 
 local DEG = math.pi / 180
@@ -49,11 +54,6 @@ local M = {
     shipHeatUp = 0.2,       -- a ship's heat per second while thrusting, firing or cloaked
     shipHeatDown = 0.1,     -- and cooling per second otherwise
     cloakReflects = 0.1,    -- a cloak keeps this share of what a ship reflects, and hides its light
-    glare = 8,              -- degrees around a star where its glare hides heat and light
-    glareMinDistance = 2000,
-    rockDistance = 1000,    -- closer than this to an asteroid, a target shares its background
-    -- Background per resolution cell, per 20 m of cell (the suggested resolution rule)
-    background = { nebula = 3, debris = 3, radiation = 10, rock = 3, planet = 5 },
 }
 SensorModel.constants = M
 
@@ -88,11 +88,9 @@ SensorModel.hulls = {
 SensorModel.hullOrder = { "fighter", "frigate", "capital" }
 SensorModel.hullNames = { fighter = "Fighter", frigate = "Frigate", capital = "Capital ship" }
 
---- What surrounds the sensor: open space, or something that smears signals.
-SensorModel.surroundingsOrder = { "open", "nebula", "debris", "radiation" }
-SensorModel.surroundingsNames = {
-    open = "Open space", nebula = "Nebula", debris = "Debris field", radiation = "Radiation belt",
-}
+--- What can surround the sensor, in the order a key steps through it, and its names.
+SensorModel.surroundingsOrder = SensorSurroundings.order
+SensorModel.surroundingsNames = SensorSurroundings.names
 
 --- Resolution rules. "background": resolution decides how much background
 --- shares the target's cell (a coarse sensor loses small ships in clutter
@@ -199,24 +197,6 @@ local function clamp(x, lo, hi)
     return math.min(hi, math.max(lo, x))
 end
 
-local function length(v)
-    return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-end
-
---- The angle between two directions from the sensor, in radians. atan2 of
---- the cross and dot products stays exact for small angles, where acos does not.
-local function angleBetween(a, b)
-    local cx = a.y * b.z - a.z * b.y
-    local cy = a.z * b.x - a.x * b.z
-    local cz = a.x * b.y - a.y * b.x
-    return math.atan2(math.sqrt(cx * cx + cy * cy + cz * cz), a.x * b.x + a.y * b.y + a.z * b.z)
-end
-
-local function separation(a, b)
-    local dx, dy, dz = a.pos.x - b.pos.x, a.pos.y - b.pos.y, a.pos.z - b.pos.z
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
-end
-
 --- The distance from the sensor to an object, in metres.
 ---@param o SensorObject
 ---@return number
@@ -279,84 +259,6 @@ function SensorModel.giveOff(o)
     }
 end
 
----@class SensorSurroundings
----@field em number what reaches the sensor of each channel, 0 or 1
----@field heat number
----@field light number
----@field by string what blocks a channel, "" for nothing
----@field blocked boolean a planet is in the way: nothing gets through
----@field background number background in the target's cell, per 20 m of cell
----@field backgroundWhy string[]
----@field cap integer the highest tier anything here can reach
-
-local OPEN = { em = 1, heat = 1, light = 1, by = "", blocked = false, background = 0, backgroundWhy = {}, cap = 4 }
-
---- What is in the way of an object: planets block everything behind them,
---- asteroids block EM and heat, a star's glare hides heat and light, nebulae
---- block light. Nebulae, debris fields, radiation belts, a rock next to the
---- target and a planet behind it add background to its cell. Radiation belts
---- cap everything at T1.
----@param state SensorState
----@param o SensorObject
----@return SensorSurroundings
-function SensorModel.surroundings(state, o)
-    local e = { em = 1, heat = 1, light = 1, by = "", blocked = false, background = 0, backgroundWhy = {}, cap = 4 }
-    local d = length(o.pos)
-    local star
-    for _, b in ipairs(state.objects) do
-        if b ~= o and (b.kind == "planet" or b.kind == "asteroid") then
-            local bd = length(b.pos)
-            if bd < d then
-                -- the closest approach of the line of sight to b's centre
-                local a = angleBetween(o.pos, b.pos)
-                if a < math.pi / 2 and bd * math.sin(a) <= b.radius then
-                    if b.kind == "planet" then
-                        return { em = 0, heat = 0, light = 0, by = "behind the planet", blocked = true,
-                            background = 0, backgroundWhy = {}, cap = 0 }
-                    end
-                    e.em, e.heat = 0, 0
-                    e.by = "an asteroid blocks EM and heat"
-                end
-            end
-        end
-        if not star and b.kind == "star" then star = b end
-    end
-    if star and o ~= star and d > M.glareMinDistance and angleBetween(o.pos, star.pos) < M.glare * DEG then
-        e.heat, e.light = 0, 0
-        if e.by == "" then e.by = "the star's glare hides heat and light" end
-    end
-
-    local bg = M.background
-    if state.surroundings == "nebula" then
-        e.light = 0
-        e.background = e.background + bg.nebula
-        e.backgroundWhy[#e.backgroundWhy + 1] = "nebula " .. bg.nebula
-    elseif state.surroundings == "debris" then
-        e.background = e.background + bg.debris
-        e.backgroundWhy[#e.backgroundWhy + 1] = "debris " .. bg.debris
-    elseif state.surroundings == "radiation" then
-        e.background = e.background + bg.radiation
-        e.backgroundWhy[#e.backgroundWhy + 1] = "radiation " .. bg.radiation
-        e.cap = 1
-    end
-    for _, b in ipairs(state.objects) do
-        if b ~= o then
-            if b.kind == "asteroid" and o.kind ~= "asteroid" and separation(o, b) < M.rockDistance then
-                e.background = e.background + bg.rock
-                e.backgroundWhy[#e.backgroundWhy + 1] = "next to a rock " .. bg.rock
-            end
-            if b.kind == "planet" then
-                local bd = length(b.pos)
-                if bd > d and angleBetween(o.pos, b.pos) < math.asin(math.min(1, b.radius / bd)) then
-                    e.background = e.background + bg.planet
-                    e.backgroundWhy[#e.backgroundWhy + 1] = "planet behind " .. bg.planet
-                end
-            end
-        end
-    end
-    return e
-end
-
 ---@class SensorPassive
 ---@field emissions SensorEmissions
 ---@field surroundings SensorSurroundings
@@ -384,7 +286,7 @@ end
 function SensorModel.passive(state, o, dials, open)
     dials = dials or state.dials
     local g = SensorModel.giveOff(o)
-    local e = open and OPEN or SensorModel.surroundings(state, o)
+    local e = open and SensorSurroundings.open or SensorSurroundings.of(state, o)
     local d = math.max(1, length(o.pos))
     local cell = d * dials.resolution * DEG
     local cells = o.radius / cell
