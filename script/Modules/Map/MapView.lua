@@ -824,6 +824,12 @@ function MapView:isMarkSelected(thing)
     return mark ~= nil and DiscoveryThings.same(mark.thing, thing)
 end
 
+---Whether a body's name, as drawn this frame, stands in a box of the screen.
+---@return boolean
+function MapView:isNamedAt(x, y, w, h)
+    return self.overlay:bodyNameIn(x, y, w, h)
+end
+
 ---The selected entry as the old maps gave it (`{ entity = ... }`), or nil.
 function MapView:selectedEntry()
     local s = self.selected

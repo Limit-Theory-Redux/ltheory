@@ -40,6 +40,8 @@ end)
 -- A card shows for this long, and longer for each line of its text past the first.
 local CARD_S, LINE_S, FADE_IN, FADE_OUT = 5, 2.5, 0.25, 0.6
 local CARD_W, CARD_TEXT, LINE_H = 440, 12, 18
+-- About how wide "Unknown signal" is.
+local UNKNOWN_W = 90
 local RING_SEGMENTS = 48
 -- The signal's colour: a pale cyan, apart from the missions' violet.
 local SIGNAL = { 0.55, 0.9, 0.95 }
@@ -198,7 +200,9 @@ end
 ---@param ctx any
 ---@param alpha number|nil
 ---@param isSelected (fun(ctx: any, thing: DiscoveryThing): boolean)|nil
-function DiscoveryRenderSystem:drawMarks(toScreen, ctx, alpha, isSelected)
+---@param isNamed (fun(ctx: any, x: number, y: number, w: number, h: number): boolean)|nil Whether a name stands in a
+---box of the screen: an unknown signal there goes without its label, unless it is selected or being resolved
+function DiscoveryRenderSystem:drawMarks(toScreen, ctx, alpha, isSelected, isNamed)
     if not Knowledge:enabled() then return end
     alpha = alpha or 1
     local ship = PlayerManager:getShip()
@@ -230,8 +234,12 @@ function DiscoveryRenderSystem:drawMarks(toScreen, ctx, alpha, isSelected)
                 local ex, ey = toScreen(ctx, Position(pos.x + fuzz.r, pos.y, pos.z))
                 if ex and ex > x then lx, ly = ex, ey end
             end
-            MapStyle.text(text, 11, lx + 10 * k, ly - 14 * k, 260 * k, 14 * k, C.Ink, a, F.Semibold)
-            if here then
+            local hidden = fuzz and isNamed and not (active or selected)
+                and isNamed(ctx, lx + 10 * k, ly - 14 * k, UNKNOWN_W * k, 26 * k)
+            if not hidden then
+                MapStyle.text(text, 11, lx + 10 * k, ly - 14 * k, 260 * k, 14 * k, C.Ink, a, F.Semibold)
+            end
+            if here and not hidden then
                 MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(pos)), 10, lx + 10 * k, ly, 260 * k,
                     12 * k, C.Ink3, a, F.Number)
             end

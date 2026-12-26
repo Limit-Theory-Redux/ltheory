@@ -178,6 +178,7 @@ function MapOverlay:drawLabels()
             local r = l.ref
             x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
         end
+        l.x, l.y = x and x + l.dx, x and y + l.dy
         if x then
             local text = l.text
             if typed < 1 then
@@ -190,6 +191,17 @@ function MapOverlay:drawLabels()
             end
         end
     end
+end
+
+---Whether the name of a body drawn by `drawLabels` this frame overlaps a box of the screen.
+---@return boolean
+function MapOverlay:bodyNameIn(x, y, w, h)
+    for _, l in ipairs(self.labelList) do
+        if l.kind == "body" and l.x and x < l.x + l.textW and x + w > l.x and y < l.y + l.h and y + h > l.y then
+            return true
+        end
+    end
+    return false
 end
 
 function MapOverlay:draw(w, h)
@@ -268,7 +280,7 @@ function MapOverlay:draw(w, h)
     -- The missions' marks, in the system.
     if sysA > 0.3 then
         MissionRenderSystem:drawMarks(view.worldToScreen, view, sysA)
-        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected)
+        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected, view.isNamedAt)
     end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW, false, room) end
@@ -517,6 +529,7 @@ function MapOverlay:drawBodyLabels(alpha)
                 if self:place(lx, ly, lw, lh) or rank == 0 then
                     local c = isSel and C.Cyan or ((e.kind == "player" or e.own) and e.color) or (rank <= 2 and C.Ink or C.Ink2)
                     self:addLabel("body", e, text, size, x, y, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
+                    self.labelList[#self.labelList].textW = lw
                 end
             end
         end
