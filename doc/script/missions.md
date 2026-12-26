@@ -208,7 +208,7 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Dock` | docked at a role | the role |
 | `Collect` | the player's hold has an item (from a role, or any) | the source |
 | `Deliver` | sold an item at a role, out of the ship docked there or the player's warehouse there | the role |
-| `Destroy` | a role is gone, the player's hit last; with `within`, a role farther off than that takes the mission back to the step before | the role |
+| `Destroy` | a role is gone or taken over, the player's hit last or their fleet's capture; with `within`, a role farther off than that takes the mission back to the step before | the role |
 | `Escort` | a role arrives, or a time on post passes, the player near it | the role |
 | `Search` | a role inside an area is found (reached) | a dashed area, not the role |
 | `Contract` | a taken contract ends (paid, lapsed, given up) | its own target |
@@ -220,6 +220,11 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or the nearest storm that can be pictured |
 | `HandIn` | docked at a role with the picture, which pays it | the role |
 | `Arrive` | the player is in a system of the galaxy (`system`, its id; `name` for the line) | the gate the way there begins at |
+
+A bounty's `Reach` step is the one exception to its line above: with `endsOnCapture`, its target
+taken over on the way ends the mission at once — complete when the player's fleet took it (the
+bounty is paid to them), cold when another ship did. A wreck lead's `Reach` has no such flag: its
+raider taken over, it looks for another ship of the killer's faction instead.
 
 A step is checked on the mission system's slow clock and at once on the events it listens to. A
 step whose role went cold ends its mission cold (a lead) or failed (a contract); a mission the player

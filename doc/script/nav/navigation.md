@@ -21,7 +21,7 @@ if Nav.status(order) == Enums.NavOrderStatus.Done then Nav.release(order) end
 | `Nav.claim(ship)`, `Nav.unclaim(ship)` | Takes the ship's controls for the caller, who then writes the input directly, and gives them back ([control ownership](#control-ownership)). Claiming a claimed ship, or unclaiming one that is not claimed, is an error. |
 | `Nav.controlOwner(ship)` | Who owns the ship's control input: an `Enums.ControlOwner` value. |
 | `Nav.cancel(order)` | Asks for the order to end as `Cancelled`; the system ends it at its next update. |
-| `Nav.retarget(order, target, frame)` | Changes the target of a MoveTo, and its `frame` (see [Kinds of order](#kinds-of-order)); the path is planned again. For a Seek, `target` is its new point (a `Position`, no `frame`). |
+| `Nav.retarget(order, target, frame, arriveFacing)` | Changes the target of a MoveTo, its `frame` (see [Kinds of order](#kinds-of-order)) and its [arrival facing](#arrival-facing), each left out being removed; the path is planned again. For a Seek, `target` is its new point (a `Position`, no `frame`). |
 | `Nav.status(order)`, `Nav.failure(order)`, `Nav.progress(order)` | The order's status, the reason it failed (`nil` until it has), and its progress. |
 | `Nav.route(order, out)` | The path the order has left to fly, as `Position`s now; fills `out` (a new table when `nil`) and returns it. Empty when there is none. |
 | `Nav.routeFlown(order, out)` | The path the ship has flown under the order's current plan: where it was when the plan was asked for, then the corners it has passed. Fills `out` like `Nav.route`; empty when there is none. |
@@ -37,7 +37,7 @@ if Nav.status(order) == Enums.NavOrderStatus.Done then Nav.release(order) end
 
 | Spec | The ship |
 |---|---|
-| `Nav.Orders.MoveTo { target, approach, frame, facing }` | Flies to `target`, an entity or a `Position`. For an entity it stops where its [approach](#approach-specs) says: `approach` names a spec, and without it the target's kind decides. For a point it stops within `NavConfig.pointArrivalM` of it, and an `approach` for a point is an error. With a `frame`, an entity with a rigid body, the point rides it: the order keeps the point's offset from the frame's centre, as it was when the order was given (or retargeted), and the offset is translation only, so the point does not turn with the body. A `frame` for an entity target is an error. If the frame is destroyed, or loses its body, the order ends `Failed` with `TargetLost`. It ends `Done` at the point. |
+| `Nav.Orders.MoveTo { target, approach, frame, facing, arriveFacing }` | Flies to `target`, an entity or a `Position`. For an entity it stops where its [approach](#approach-specs) says: `approach` names a spec, and without it the target's kind decides. For a point it stops within `NavConfig.pointArrivalM` of it, and an `approach` for a point is an error. With a `frame`, an entity with a rigid body, the point rides it: the order keeps the point's offset from the frame's centre, as it was when the order was given (or retargeted), and the offset is translation only, so the point does not turn with the body. A `frame` for an entity target is an error. If the frame is destroyed, or loses its body, the order ends `Failed` with `TargetLost`. It ends `Done` at the point, or, with an [arrival facing](#arrival-facing), once it has turned to it. |
 | `Nav.Orders.Patrol { points, loop, facing }` | Flies to each point in turn, as a MoveTo to a point. Without `loop` it ends `Done` at the last point; with it, it goes back to the first and never ends. `progress.waypointIndex` is the point it flies to. |
 | `Nav.Orders.Seek { target, passSpeed, facing }` | Flies through `target`, a `Position`, at top speed, braking only as far as `passSpeed` (game units a second; no braking when `nil`), with no plan: for maneuvers, whose point the issuer moves with `Nav.retarget`. It never ends by itself: cancel it. |
 | `Nav.Orders.Hold { facing }` | Stays where it was when the order began, and brings the ship back if it drifts. It never ends by itself: cancel it. `Nav.Orders.Hold()` has no facing. |
@@ -124,6 +124,29 @@ A target or leader that is destroyed ends the order `Failed` with `TargetLost`, 
 
 The nose goes to the facing whenever the ship is not accelerating harder than its side thrusters can steer: then the main thruster has to point along the acceleration, and the facing waits until the ship cruises or brakes. A ship with a facing flies without the travel drive, since the drive thrusts along the nose; the plan for it has no drive leg. A facing point closer than the ship's own radius gives no facing (the nose keeps the course).
 
+### Arrival facing
+
+`arriveFacing` says how a MoveTo leaves the ship where it ends. Without it the ship is left as it arrives.
+
+It has exactly one of these, and may have an `up`:
+
+| Field | The nose points |
+|---|---|
+| `lookAt` | At an entity, followed as it moves, or a `Position`. It need not be the order's target. |
+| `direction` | Along a `Vec3d` in world axes (+y up). |
+| `relativeDirection` | Along a `Vec3d` in the target entity's own axes (right, up, forward), so it turns with the target. The order's target must be an entity. |
+
+`up` is a `Vec3d` the ship's up rolls toward, about the nose: in the target's axes with `relativeDirection`, else in world axes. Without it, or when it is nearly along the nose's direction, the roll is left alone.
+
+```lua
+Nav.Orders.MoveTo { target = station, arriveFacing = { lookAt = station } }
+Nav.Orders.MoveTo { target = pad, arriveFacing = { relativeDirection = Vec3d(0, 0, -1), up = Vec3d(0, 1, 0) } }
+```
+
+A MoveTo that stops at a point (a point target, or a [`Point` approach](#approach-specs)) is flown so that the ship ends already aligned: the plan goes to the [approach gate](system-planner.md#approach-gate), rounds a corner there and runs straight along the wanted direction to the stop. A `StandOff` stop is not: its last leg already points at the target. The turn at the stop remains for what the gate can't cover: a `StandOff` with a facing elsewhere, a ship too near the stop, a facing that moved after the plan was made, and a flight with no usable plan.
+
+A ship that has arrived and has still to turn leaves the travel drive if it is on it, brakes to a stop just ahead, and turns; the order ends `Done` once the nose, and the up, are within `ArrivalFacing.ALIGN_DEG` of their directions. A faced entity that is destroyed, or a faced point inside the ship, leaves nothing to turn to: the order ends as it arrived, not `Failed`. An order with a `facing` ignores `arriveFacing`.
+
 ## Queue and status
 
 A ship's orders are in its `OrderQueue`, ordered by priority: an order goes behind the orders of its priority or a higher one, and before the lower ones, so within a level they are in the order they were given. Only the first one, the head, runs; the others are `Queued` and wait. When the head ends, the next one begins. An order that is given with a higher priority than the head becomes the head, and displaces the one that was running (see below). A ship with an order is an agent of the navigation world; when its queue empties, the agent is removed, nobody owns the controls any more, so the control input is cleared and the travel drive is told to disengage, and the ship drifts.
@@ -151,6 +174,8 @@ A `Suspended` order is one that had begun and was displaced. The system drops it
 
 `Nav.setNoseOnCourse(ship, on)` makes the ship's nose hold its course (or its facing) at all times, as an aircraft flies, so it carves its turns instead of sliding through them with its nose on the acceleration; `false` gives the default back. It stays with the ship (`NoseOnCourseComponent`): every agent the ship gets for its orders flies that way, as with the speed limit below. Battle tactics fly by it ([Battle AI](../battle-ai.md)).
 
+While the travel drive is active, a ship's orders fly it nose on course in the same way, whether or not it is set. The drive moves the ship along its nose with the thrusters off, so there is no braking or sliding to point the nose for: aimed at the acceleration, it would turn to face backwards at a corner of more than a right angle before turning to the new leg. The same holds while a ship flies a corner's arc, under the drive or not: there the acceleration stays near the size at which the nose changes over to it, so the nose would swing between the course and the thrust.
+
 `Nav.setMaxSpeed(ship, speed)` holds a ship's orders to `speed` (game units per second) at most, whatever its flight profile allows, until it is set again; `nil` lifts it. It is combined with the caps a flight sets itself (a plan's corner speed, `Shared/Helpers/NavSpeedCaps.lua`), the lower of the two counting. A formation's leader keeps its wing's pace by it ([Formations](../formations.md)).
 
 `Nav.progress(order)` has `distanceLeft` (game units to the stand-off point or point), `eta` (seconds: while the corners are flown, the plan's timeline, which counts the jump out and every zone; on the approach, the braking law in the zone the ship is in, except for a ship with an autopilot, the player's, whose ETA is an [estimate](#estimates) along the line to its stop through every zone the line crosses, taken twice a second and counted down between), `nextWaypoint` (the `Position` the ship flies to now: the plan's next corner while it flies the corners, and the goal itself while it flies the approach or the plan is out; `nil` for Orbit and Follow) and, for a Patrol, `waypointIndex`. The system writes them while the order is the head, and they are `nil` before that.
@@ -177,7 +202,7 @@ The owner is kept in a `ControlOwnerComponent` on the ship and is decided when w
 
 ### The player's autopilot
 
-The player's ship is flown by orders like any other, through `AutoPilotSystem` (`Modules/Constructs/Systems/`). `engage(ship, target, frame)` gives the ship a MoveTo of `Urgent` priority and takes manual input's want for the ship away, so orders own it; with an order already flying, it `Nav.retarget`s that order. A point target with a `frame` entity (a point on a belt, which moves with its planet) keeps its offset from that entity's body. The order flies to the point itself (a stand-off of 0), and to an entity's stand-off point. A star is the exception: its stand-off would lie in its heat ([stars](../stars.md#heat)), so the autopilot flies to a point `NavConfig.starStandOff.warnRadii` times the heat's warning radius out, on the line from the star to the ship, and no nearer the centre than `starStandOff.radii` times the star's radius. A ship already in the heat flies out to it.
+The player's ship is flown by orders like any other, through `AutoPilotSystem` (`Modules/Constructs/Systems/`). `engage(ship, target, frame)` gives the ship a MoveTo of `Urgent` priority and takes manual input's want for the ship away, so orders own it; with an order already flying, it `Nav.retarget`s that order, or cancels it and gives a new one when either flies to a port (a retarget keeps the order's approach). A point target with a `frame` entity (a point on a belt, which moves with its planet) keeps its offset from that entity's body. The order flies to the point itself (a stand-off of 0), and to an entity's stand-off point. A star is the exception: its stand-off would lie in its heat ([stars](../stars.md#heat)), so the autopilot flies to a point `NavConfig.starStandOff.warnRadii` times the heat's warning radius out, on the line from the star to the ship, and no nearer the centre than `starStandOff.radii` times the star's radius. A ship already in the heat flies out to it. To a station with a free [docking port](../docking.md) that fits the ship, it flies to that port's approach point with the nose along the way in, and does not dock. To any other station, and to an asteroid, it stops at the stand-off with an [arrival facing](#arrival-facing) on the target, so the ship ends with its nose on it; NPC mining flights do the same.
 
 `engagePlace(ship, place)` flies to a thing that is not an entity with a body the whole way (`AutoPilotPlaces`): a rock of a belt or ring, which is an entry of its field's data and an entity only near the player, or a wreck, whose hulk is built only while it is seen. The order is a MoveTo of the point where a ship would stop at such a target (an asteroid's `approachRadii`; `genericGapM` from a wreck), on the side the ship comes from, with a ring's planet as the frame. The point does not change as the rock becomes an entity or stops being one, so the flight needs no new plan; `AutoPilotComponent:getTargetEntity` gives the entity while there is one. A place that is gone (a rock cleared from its field) ends the flight, with a notice. One without a frame that drifts is aimed at again once it has moved 2% of the ship's distance from it.
 

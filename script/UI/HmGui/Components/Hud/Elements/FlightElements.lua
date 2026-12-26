@@ -150,7 +150,7 @@ HudElement.define {
         end
         function element:draw(view)
             if label == "" then return end
-            painter.begin(view.s * view.size, view.alpha * alpha)
+            painter.beginFrame(view.s * view.size, view.alpha * alpha)
             painter.anchor(view.x, view.y)
             Gui:beginStackContainer()
             Gui:setClipping(false)

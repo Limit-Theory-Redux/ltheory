@@ -1,29 +1,33 @@
-local Component    = require("Core.ECS.Component")
-local ApproachSpec = require("Shared.Types.ApproachSpec")
-local NavTarget    = require("Shared.Helpers.NavTarget")
-local GoalDrift    = require("Shared.Helpers.GoalDrift")
-local FrameOffset  = require("Shared.Helpers.FrameOffset")
+local Component     = require("Core.ECS.Component")
+local ApproachSpec  = require("Shared.Types.ApproachSpec")
+local ArrivalFacing = require("Shared.Helpers.ArrivalFacing")
+local NavTarget     = require("Shared.Helpers.NavTarget")
+local GoalDrift     = require("Shared.Helpers.GoalDrift")
+local FrameOffset   = require("Shared.Helpers.FrameOffset")
 
 ---@class MoveToOrderComponent: Component
----@overload fun(self: MoveToOrderComponent, target: NavTarget, approach: ApproachSpecId|ApproachSpecConstructor|ApproachSpec|nil, frame: Entity|nil): MoveToOrderComponent subclass internal
----@overload fun(target: NavTarget, approach: ApproachSpecId|ApproachSpecConstructor|ApproachSpec|nil, frame: Entity|nil): MoveToOrderComponent subclass external
+---@overload fun(self: MoveToOrderComponent, target: NavTarget, approach: ApproachSpecId|ApproachSpecConstructor|ApproachSpec|nil, frame: Entity|nil, arriveFacing: NavArrivalFacing|nil): MoveToOrderComponent subclass internal
+---@overload fun(target: NavTarget, approach: ApproachSpecId|ApproachSpecConstructor|ApproachSpec|nil, frame: Entity|nil, arriveFacing: NavArrivalFacing|nil): MoveToOrderComponent subclass external
 --- What a MoveTo order flies to. The revision rises with every change of target, so a plan made
 --- for an earlier one is known to be stale by comparing numbers. The approach is the spec the order
 --- names, if any; without one the target's kind decides where the ship stops. A point target may
 --- name a frame entity: the point then keeps its offset from that entity's body.
-local MoveToOrderComponent = Subclass("MoveToOrderComponent", Component, function(self, target, approach, frame)
+local MoveToOrderComponent = Subclass("MoveToOrderComponent", Component, function(self, target, approach, frame,
+    arriveFacing)
     self:setComponentName("MoveToOrder")
     self._revision = 0
     self._drift = GoalDrift.new()
-    self:setTarget(target, frame)
+    self:setTarget(target, frame, arriveFacing)
     assert(approach == nil or self._targetEntityId, "MoveToOrder: an approach is for an entity target, not a point")
     self._approach = approach ~= nil and ApproachSpec.Of(approach) or nil
 end)
 
 ---@param target NavTarget
 ---@param frame Entity|nil For a point target only: the entity whose body the point rides on
-function MoveToOrderComponent:setTarget(target, frame)
+---@param arriveFacing NavArrivalFacing|nil The attitude at the end; nil leaves the ship as it arrives
+function MoveToOrderComponent:setTarget(target, frame, arriveFacing)
     self._targetEntityId, self._targetPos = NavTarget.Split(target, "MoveToOrder")
+    self._arrivalFacing = arriveFacing and ArrivalFacing.From(arriveFacing, self._targetEntityId ~= nil) or nil
     assert(frame == nil or self._targetPos, "MoveToOrder: a frame is for a point target, not an entity")
     if frame then
         assert(rawtype(frame) == "table" and frame.isValid ~= nil, "MoveToOrder: the frame is an entity")
@@ -37,6 +41,9 @@ function MoveToOrderComponent:setTarget(target, frame)
     -- key of the new target is never one an earlier plan was made under.
     self._drift.point = nil
 end
+
+---@return ArrivalFacingState|nil
+function MoveToOrderComponent:getArrivalFacing() return self._arrivalFacing end
 
 ---@return GoalDriftState The drift of a goal that moves (`GoalDrift.key`); a new target (`setTarget`) starts it over
 function MoveToOrderComponent:getDrift() return self._drift end
