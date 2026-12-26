@@ -220,7 +220,10 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   target (`CombatAgentSystem:fightVirtual`), and takes them up again when it comes back. A virtual ship
   flies a Follow order toward its leader or target (a raider its prey, an escort its ward, a wingman
   its leader), `followGap` short of it and up to `chaseFactor` times its speed, and a Patrol order
-  through its points (round to the first for a loop, done at the last point otherwise). A virtual
+  through its points (round to the first for a loop, done at the last point otherwise). A Follow's or
+  Patrol's own speed is timed again when the way left has grown to several times the one it was timed
+  for, as when a leader has left its wing behind, and within a moment's flight of the goal the ship is
+  put there (`Presence/VirtualWingTest`). A virtual
   raider holds up virtual prey as data (the raid is data already). An armed virtual ship fights a
   hostile armed target within `fightRange` by rates: its kind's `virtualDps` (`ShipKindDefs`) times
   `hitBySize` for the target's size class (small targets are harder to hit), times its luck (drawn once)
