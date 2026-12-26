@@ -648,7 +648,11 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         end
         if g.region and known then table.insert(lines, 1, { "Region", g.region }) end
         if known then lines[#lines + 1] = { "Links", tostring(#g.links) } end
-        if view.route and #view.route > 1 then lines[#lines + 1] = { "Route", string.format("%d jumps", #view.route - 1), color = C.Cyan } end
+        if view.route and #view.route > 1 then
+            lines[#lines + 1] = { "Route", string.format("%d jumps", #view.route - 1), color = C.Cyan }
+        elseif view.routeBlocked then
+            lines[#lines + 1] = { "Route", "None: gates on the way don't work", color = C.DownInk }
+        end
         accent = C.Cyan
     elseif s.entry then
         local e = s.entry

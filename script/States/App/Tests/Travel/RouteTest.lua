@@ -63,7 +63,21 @@ function RouteTest:approach(toward)
     self:placeShip(self.playerShip, Travel.GateManager:pointOnAxis(gate, 14), Vec3f(-f.x, -f.y, -f.z))
 end
 
----A system two jumps from home through an open gate, and the route; nil when there is none. With
+---A link the player knows to be closed is never part of a journey.
+function RouteTest:checkClosed(graph, home)
+    local gates = Travel.GateManager.gates
+    local closed = 0
+    for _, a in ipairs(graph.systems[home].links) do
+        if not gates:crossable(home, a) then
+            closed = closed + 1
+            local route = GalaxyRoute.journey(graph, home, a)
+            self:check(not route or route[2] ~= a, "no journey over the closed link from %d to %d", home, a)
+        end
+    end
+    Log.Info("RouteTest: %d closed links at home %d", closed, home)
+end
+
+---A system two jumps from home over links whose gates work, and the route; nil when there is none. With
 ---discovery on, a route through a system the player does not know is refused, until they learn it.
 function RouteTest:pickTarget()
     local galaxy, home = self.galaxy, self.galaxySystem
@@ -73,7 +87,7 @@ function RouteTest:pickTarget()
     for _, a in ipairs(galaxy.systems[home].links) do
         if not Travel.EntrySystem:closedWhy(a) then
             for _, b in ipairs(galaxy.systems[a].links) do
-                if b ~= home and not direct[b] then
+                if b ~= home and not direct[b] and Travel.GateManager.gates:crossable(a, b) then
                     if Knowledge:enabled() and not Knowledge:knows("system", a, DiscoveryDefs.Level.Located) then
                         self:check(GalaxyRoute.plan(graph, home, b) == nil,
                             "no route to %d through system %d, which the player does not know", b, a)
@@ -111,6 +125,7 @@ function RouteTest:onInput(data)
     if not self.phase then
         if self.frames < SETTLE_FRAMES then return end
         self.home = self.galaxySystem
+        self:checkClosed({ systems = self.galaxy.systems }, self.home)
         self.target, self.route = self:pickTarget()
         if not self:check(self.target ~= nil, "a system two jumps from home %d is in reach", self.home) then
             return self:finish()

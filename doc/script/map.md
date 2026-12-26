@@ -434,7 +434,7 @@ again when the map scans its bodies, not every frame.
 | Home | the whole galaxy |
 | right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
 | the Assets button | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
-| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
+| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know and over no link you know to be closed (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
 
 To a belt's or ring's rock, or a wreck, the autopilot flies to a point beside it

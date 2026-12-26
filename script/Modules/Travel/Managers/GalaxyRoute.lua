@@ -5,11 +5,11 @@ local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 
 -- Design: ai/inter-system-travel.md
 
----A journey of several jumps (ai/inter-system-travel.md): the fewest jumps from the player's
----system to another, through systems whose gates the player knows (located or better), flown gate
----after gate. The autopilot flies through the first gate; each time the player comes out in the next
----system of the route it flies on to the gate of the one after, until the last. Cancelling the
----autopilot ends the journey; so does arriving anywhere off the route.
+---A journey of several jumps (ai/inter-system-travel.md): the fewest jumps from the player's system to
+---another, through systems whose gates the player knows (located or better) and over no link they know
+---to be closed, flown gate after gate. The autopilot flies through the first gate; each time the
+---player comes out in the next system of the route it flies on to the gate of the one after, until the
+---last. Cancelling the autopilot ends the journey; so does arriving anywhere off the route.
 ---
 ---A journey may lead on to a thing the player knew in the last system (a `GalaxyCourse`): there the
 ---autopilot flies to it as it is now, or the player is told that it is gone. One started while the ship
@@ -37,13 +37,28 @@ local function passable(id)
     return Knowledge:levelOf("system", id) >= DiscoveryDefs.Level.Located
 end
 
+---Whether the player knows the link between systems `a` and `b` can't be crossed: they are in one of
+---the two, or have been, and one of its gates doesn't work.
+---@param a integer
+---@param b integer
+---@return boolean
+function GalaxyRoute.knownClosed(a, b)
+    local gates = require("Modules.Travel.Managers.GateManager").gates
+    if not gates then return false end
+    local Atlas = require("Modules.Discovery.Managers.Atlas")
+    local SystemMemory = require("Modules.Discovery.Managers.SystemMemory")
+    if not (a == Atlas.here or b == Atlas.here or SystemMemory:of(a) or SystemMemory:of(b)) then return false end
+    return not gates:crossable(a, b)
+end
+
 ---The systems on the shortest route (fewest jumps) from `from` to `to`, both included, through systems
 ---the player knows (the end may be any), or nil when there is none.
 ---@param graph { systems: table<integer, { links: integer[] }> }
 ---@param from integer
 ---@param to integer
+---@param closed (fun(a: integer, b: integer): boolean)|nil The links the route leaves out
 ---@return integer[]|nil
-function GalaxyRoute.plan(graph, from, to)
+function GalaxyRoute.plan(graph, from, to, closed)
     if not graph or not from or not to or from == to or not graph.systems[to] then return nil end
     local prev, queue, head = { [from] = 0 }, { from }, 1
     while head <= #queue do
@@ -53,7 +68,7 @@ function GalaxyRoute.plan(graph, from, to)
         -- Onward only from where the player is and from systems they know.
         if s == from or passable(s) then
             for _, o in ipairs(graph.systems[s].links) do
-                if not prev[o] then
+                if not prev[o] and not (closed and closed(s, o)) then
                     prev[o] = s
                     queue[#queue + 1] = o
                 end
@@ -67,6 +82,15 @@ function GalaxyRoute.plan(graph, from, to)
         s = prev[s]
     end
     return path
+end
+
+---The route a journey of the player's flies: `plan` without the links they know to be closed.
+---@param graph { systems: table<integer, { links: integer[] }> }
+---@param from integer
+---@param to integer
+---@return integer[]|nil
+function GalaxyRoute.journey(graph, from, to)
+    return GalaxyRoute.plan(graph, from, to, GalaxyRoute.knownClosed)
 end
 
 ---Forgets the journey.
@@ -182,6 +206,18 @@ local function flyToCourse(course)
     InGame:noticef("The last jump: flying on to %s", course.name)
 end
 
+---Here in system `id` the next gate may turn out to be closed, which the player could not know before:
+---the journey then takes another way to its end, if there is one.
+---@param id integer
+function GalaxyRoute:goRound(id)
+    if not GalaxyRoute.knownClosed(id, self:nextSystem()) then return end
+    local galaxy = require("Modules.Travel.Managers.GateManager").galaxy
+    local way = GalaxyRoute.journey(galaxy, id, self.path[#self.path])
+    if not way then return end
+    self.path, self.at = way, 1
+    if self.course then self.course.path = way end
+end
+
 ---The player came out in system `id` (a jump finished): on the route, the journey flies on to the
 ---next gate, or at the last system on to what it leads to there, or ends; anywhere else it ends.
 ---@param id integer
@@ -199,6 +235,7 @@ function GalaxyRoute:arrived(id)
         require("UI.HmGui.Views.Gameplay.InGame"):noticef("Journey's end")
         return
     end
+    self:goRound(id)
     require("UI.HmGui.Views.Gameplay.InGame"):noticef("%d jump%s to go", self:jumpsLeft(), self:jumpsLeft() == 1 and "" or "s")
     self:flyOn()
 end
