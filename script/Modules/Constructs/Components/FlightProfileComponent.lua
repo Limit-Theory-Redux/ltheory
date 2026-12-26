@@ -13,6 +13,10 @@ end)
 ---@return FlightProfile
 function FlightProfileComponent:getProfile() return self._profile end
 
+--- Gives the ship other flight limits; its body gets them from `FlightProfileHelper.applyToRigidBody`.
+---@param profile FlightProfile
+function FlightProfileComponent:setProfile(profile) self._profile = profile end
+
 --- The profile of a ship that flies; a ship without one is a set-up error.
 ---@param shipEntity Entity
 ---@return FlightProfile

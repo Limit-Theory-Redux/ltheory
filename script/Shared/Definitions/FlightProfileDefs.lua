@@ -5,6 +5,7 @@
 ---Loaded from Config/General/GameConfig.lua during config load.
 
 local FlightProfile = require("Shared.Types.FlightProfile")
+local FlightBefore  = require("Shared.Definitions.FlightBeforeDefs")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 
 ---@param mass number kg
@@ -16,8 +17,13 @@ local function forwardThrust(mass, linearDrag, maxSpeedReal)
 end
 
 -- Solo fighter (~50 m hull). A top speed a pilot can fly among rocks and stations with (the travel
--- drive is for distance), reached in about three seconds (1 / drag is the time constant).
-local SOLO_MAX_SPEED   = 300 -- m/s
+-- drive is for distance), reached in about three seconds (1 / drag is the time constant), and one that
+-- leaves a fighter some time beside a huge ship: a battleship's length is seven seconds.
+local SOLO_MAX_SPEED   = 200 -- m/s
+-- m/s: what the travel drive multiplies (`FlightProfile.driveSpeed`).
+local SOLO_DRIVE_SPEED = 300
+-- Full boost adds this share of the thrust: twice the top speed.
+local BOOST_GAIN       = 1
 local SOLO_MASS        = 5000
 local SOLO_LINEAR_DRAG = 1.0
 local SOLO_ANGULAR_DRAG = 20.0
@@ -33,9 +39,12 @@ local SOLO_ROLL_RATIO  = 0.3
 -- deg/s: the pitch and yaw rate of full steering, by a player or an order. Far below what the torque
 -- gives (thousands of degrees a second at the hull's inertia), so a piloted ship turns at a rate a
 -- player can aim with, and the torque only sets how quickly it gets there.
-local SOLO_PILOT_TURN_RATE = 90
--- deg/s: the roll rate of a full roll input, a nimble ship's: once round in under three seconds.
-local SOLO_PILOT_ROLL_RATE = 150
+local SOLO_PILOT_TURN_RATE = 45
+-- deg/s: the roll rate of a full roll input, once round in five seconds.
+local SOLO_PILOT_ROLL_RATE = 75
+-- Seconds a turn or a roll takes to build up and to ease out: the ship swings after the steering, even
+-- the lightest, and comes out of a turn a little quicker than it goes in.
+local SOLO_TURN_BUILD_S, SOLO_TURN_EASE_S = 0.9, 0.7
 -- Ship radii between the hulls, at least, at a stop given in target radii. Above the two radii within
 -- which a ship counts as arrived, so an arrived ship is still clear of the target.
 local SOLO_APPROACH_GAP_RADII = 3
@@ -57,6 +66,11 @@ FlightProfile {
     maxSpeed      = ScaleConfig:toGameUnits(SOLO_MAX_SPEED, "starSystem"),
     pilotTurnRate = SOLO_PILOT_TURN_RATE,
     pilotRollRate = SOLO_PILOT_ROLL_RATE,
+    turnBuildS    = SOLO_TURN_BUILD_S,
+    turnEaseS     = SOLO_TURN_EASE_S,
+    rollBuildS    = SOLO_TURN_BUILD_S,
+    boostGain     = BOOST_GAIN,
+    driveSpeed    = ScaleConfig:toGameUnits(SOLO_DRIVE_SPEED, "starSystem"),
     approachGapRadii = SOLO_APPROACH_GAP_RADII,
 }
 
@@ -64,6 +78,7 @@ FlightProfile {
 ---@class HeavierProfile
 ---@field mass number kg
 ---@field maxSpeed number m/s
+---@field driveSpeed number m/s, what the travel drive multiplies
 ---@field responseS number Seconds: the time constant (1 / drag) the ship follows its thrust with, so how
 ---ponderously it picks up speed, brakes and slides. It coasts `maxSpeed * responseS` from full speed
 ---@field turn number The torque per kilogram, relative to the Solo's. With the hull's size it sets the
@@ -73,6 +88,8 @@ FlightProfile {
 ---@field pilotTurnRate number deg/s, the pitch and yaw rate of full steering
 ---@field pilotRollRate number deg/s, the roll rate of a full roll input: a big ship's about 1.6 times its
 ---turn rate, as the Solo's
+---@field buildS number Seconds a turn or a roll takes to build up (`turnBuildS`)
+---@field easeS number Seconds it takes to ease out: a turn runs on for about half of that at its rate
 
 ---A profile in the Solo's mould: the torque scaled with the mass, and the thrust that holds the top speed
 ---against the drag of its response time.
@@ -98,24 +115,37 @@ local function heavier(id, name, args)
         maxSpeed      = ScaleConfig:toGameUnits(args.maxSpeed, "starSystem"),
         pilotTurnRate = args.pilotTurnRate,
         pilotRollRate = args.pilotRollRate,
+        turnBuildS    = args.buildS,
+        turnEaseS     = args.easeS,
+        rollBuildS    = args.buildS,
+        boostGain     = BOOST_GAIN,
+        driveSpeed    = ScaleConfig:toGameUnits(args.driveSpeed, "starSystem"),
         approachGapRadii = SOLO_APPROACH_GAP_RADII,
     }
 end
 
 -- Haulers and miners: heavy, slower, sluggish to turn and to slide.
 heavier(Enums.FlightProfile.Freighter, "Freighter",
-    { mass = 20000, maxSpeed = 220, responseS = 2, turn = 0.7, pilotTurnRate = 40, pilotRollRate = 65 })
+    { mass = 20000, maxSpeed = 150, driveSpeed = 220, responseS = 2, turn = 0.7, pilotTurnRate = 26, pilotRollRate = 42,
+        buildS = 1.5, easeS = 1.2 })
 -- Frigates: heavier still, slower, turning ponderously.
 heavier(Enums.FlightProfile.Warship, "Warship",
-    { mass = 40000, maxSpeed = 205, responseS = 4, turn = 0.5, pilotTurnRate = 25, pilotRollRate = 40 })
--- Capital ships: as fast as a frigate once under way, the slowest to get there and to turn. A hull up to
--- two kilometres long needs the strong torque.
+    { mass = 40000, maxSpeed = 120, driveSpeed = 205, responseS = 4, turn = 0.5, pilotTurnRate = 15, pilotRollRate = 24,
+        buildS = 2.4, easeS = 2 })
+-- Capital ships: half a frigate's top speed, the slowest to get there and to turn. A hull up to two
+-- kilometres long needs the strong torque.
 heavier(Enums.FlightProfile.Capital, "Capital",
-    { mass = 40000, maxSpeed = 205, responseS = 10, turn = 20, pilotTurnRate = 3.5, pilotRollRate = 6 })
+    { mass = 40000, maxSpeed = 60, driveSpeed = 205, responseS = 10, turn = 20, pilotTurnRate = 3, pilotRollRate = 5,
+        buildS = 6, easeS = 5 })
 -- Drones: light, the fastest, quick to turn.
 heavier(Enums.FlightProfile.Drone, "Drone",
-    { mass = 1200, maxSpeed = 360, responseS = 1, turn = 1.8, pilotTurnRate = 140, pilotRollRate = 72 })
+    { mass = 1200, maxSpeed = 240, driveSpeed = 360, responseS = 1, turn = 1.8, pilotTurnRate = 140, pilotRollRate = 72,
+        buildS = 0.25, easeS = 0.125 })
 -- Big working ships (freighters, tankers, barges): ten times a hauler's mass, slow, and slow to turn,
 -- with the same free travel drive.
 heavier(Enums.FlightProfile.Bulk, "Bulk",
-    { mass = 200000, maxSpeed = 120, responseS = 8, turn = 5, pilotTurnRate = 8, pilotRollRate = 13 })
+    { mass = 200000, maxSpeed = 60, driveSpeed = 120, responseS = 8, turn = 5, pilotTurnRate = 6, pilotRollRate = 10,
+        buildS = 4, easeS = 3.2 })
+
+-- LTR_FLIGHT=before starts the game with the flight these numbers replace, for comparisons.
+if os.getenv("LTR_FLIGHT") == "before" then FlightBefore.restore() end

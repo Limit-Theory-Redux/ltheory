@@ -7,6 +7,7 @@ local ConstructComponents  = require("Modules.Constructs.Components")
 local NavigationComponents = require("Modules.Navigation.Components")
 local NavConfig            = require("Config.Navigation.NavConfig")
 local EntityPosition       = require("Shared.Helpers.EntityPosition")
+local FlightProfileHelper  = require("Shared.Helpers.FlightProfileHelper")
 local NavEstimate          = require("Shared.Helpers.NavEstimate")
 local OrderGoals           = require("Shared.Helpers.OrderGoals")
 local PlanFlight           = require("Shared.Helpers.PlanFlight")
@@ -68,7 +69,7 @@ local function shipOf(from, profile)
     local drive = isEntity(from) and from:get(ConstructComponents.TravelDrive)
     if drive and Config.game.autoPilot.enableTravelDrive ~= false then
         local cfg = Config.game.travelDrive
-        ship.openCap = cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
+        ship.openCap = FlightProfileHelper.driveOpenCap(profile)
         ship.rampDownSpeed, ship.driveDrag = cfg.rampDownSpeed, cfg.drag
         local state = drive:getState()
         if state ~= "active" then

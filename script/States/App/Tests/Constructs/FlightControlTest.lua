@@ -3,7 +3,8 @@
 -- response time, the turn rate an order steers at, and a drive engaged only once lined up; that
 -- every profile answers its drive, and slows down after it, alike; and that the set-speed throttle
 -- (`SetSpeed`) reaches and holds its speed, stops, boosts and answers the keys as fast as
--- thrust held on the input. Logs each failed check and ends with a failure exit code.
+-- thrust held on the input; and that a movement of the mouse steers alike in every window and at every DPI
+-- (with the sensitivity to match). Logs each failed check and ends with a failure exit code.
 local Application           = require("States.Application")
 local Registry              = require("Core.ECS.Registry")
 local PhysicsComponents     = require("Modules.Physics.Components")
@@ -16,6 +17,7 @@ local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
 local NavAgentHelper        = require("Shared.Helpers.NavAgentHelper")
 local PlanFlight            = require("Shared.Helpers.PlanFlight")
+local PlayerController      = require("Modules.Constructs.Systems.PlayerController")
 
 ---@class ConstructsFlightControlTest: Application
 local FlightControlTest = Subclass("ConstructsFlightControlTest", Application)
@@ -54,7 +56,7 @@ local SIZED_PROFILES  = {
     { profile = "Capital",   hull = "VeryLarge" },
     { profile = "Bulk",      hull = "Large" },
 }
--- Steps after which a turn has settled at its rate (the angular drag settles it in a few).
+-- Steps after which a turn that has built up has settled at its rate (the angular drag settles it in a few).
 local TURN_STEPS      = 60
 local TURN_TOLERANCE  = 0.03
 -- Set speed: a held speed is within this share of the top speed, and a ship at rest below it.
@@ -259,9 +261,58 @@ function FlightControlTest:onInit()
     self:checkSteeredRolls()
     self:checkLineUp()
     self:checkSetSpeed()
+    self:checkMouse()
 
     Log.Info("ConstructsFlightControlTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+---The same movement of the hand steers the ship alike in every window, and one of a mouse with four times
+---the counts does at a quarter of the sensitivity: in the chase and first-person flight and by the aim of
+---the travel drive.
+function FlightControlTest:checkMouse()
+    local input, window, sensitivity = Input, Window, GameState.input.mouseSensitivity
+    ---The yaw and pitch asked for after ten frames of the mouse moving `x` right and `y` down.
+    local function steer(width, height, scale, x, y, drive)
+        local pilot = setmetatable({ cursorX = 0, cursorY = 0, cursorFree = false,
+            aimsByMovement = function() return drive end }, { __index = PlayerController })
+        local control = ConstructComponents.ShipFlightControl()
+        local yaw, pitch
+        for _ = 1, 10 do
+            Window = { width = function() return width / scale end, height = function() return height / scale end,
+                physicalWidth = function() return width end, physicalHeight = function() return height end }
+            Input = { mouse = function() return { delta = function() return { x = x, y = y } end } end }
+            pilot:moveCursor()
+            -- (the cursor's flight also reads the gamepad)
+            if not drive then Input = input end
+            yaw, pitch = pilot:steeringTargets(STEP, control)
+        end
+        return yaw, pitch
+    end
+    local ok, why = pcall(function()
+        for _, drive in ipairs({ false, true }) do
+            local how = drive and "under the drive" or "by the cursor"
+            GameState.input.mouseSensitivity = 0.5
+            local yaw, pitch = steer(1920, 1080, 1, 30, -20, drive)
+            self:check(yaw > 0.02 and yaw < 0.9 and pitch > 0.02 and pitch < 0.9, "the mouse steers " .. how,
+                string.format("%.3f, %.3f", yaw, pitch))
+            for _, size in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 3840, 2160 } }) do
+                for _, scale in ipairs({ 1, 2 }) do
+                    local yaw2, pitch2 = steer(size[1], size[2], scale, 30, -20, drive)
+                    self:check(close(yaw2, yaw, 1e-9) and close(pitch2, pitch, 1e-9),
+                        string.format("a movement steers alike %s at %dx%d, scale %d", how, size[1], size[2], scale),
+                        string.format("%.4f, %.4f vs %.4f, %.4f", yaw2, pitch2, yaw, pitch))
+                end
+            end
+            GameState.input.mouseSensitivity = 0.125
+            local yaw4, pitch4 = steer(1920, 1080, 1, 120, -80, drive)
+            self:check(close(yaw4, yaw, 1e-9) and close(pitch4, pitch, 1e-9),
+                "four times the counts at a quarter of the sensitivity steer alike " .. how,
+                string.format("%.4f, %.4f vs %.4f, %.4f", yaw4, pitch4, yaw, pitch))
+        end
+    end)
+    Input, Window, GameState.input.mouseSensitivity = input, window, sensitivity
+    self:check(ok, "the mouse's steering can be worked out", tostring(why))
 end
 
 ---Register a profile like Solo, with thrust and torque scaled by `factor`.
@@ -338,8 +389,8 @@ function FlightControlTest:checkThrust()
     self:check(flying.rb:getSpeed() > 0, "a ship with forward input moves")
     self:check(dot(velocity, forward) > 0.999 * length(velocity), "forward input thrusts along the nose")
     self:check(idle.rb:getSpeed() == 0, "a ship without input stays still")
-    self:check(close(boosted.rb:getSpeed() / flying.rb:getSpeed(), 3, RELATIVE_TOLERANCE),
-        "full boost triples forward thrust", tostring(boosted.rb:getSpeed() / flying.rb:getSpeed()))
+    self:check(close(boosted.rb:getSpeed() / flying.rb:getSpeed(), 2, RELATIVE_TOLERANCE),
+        "full boost doubles forward thrust", tostring(boosted.rb:getSpeed() / flying.rb:getSpeed()))
     self:check(close(over.rb:getSpeed(), flying.rb:getSpeed(), RELATIVE_TOLERANCE),
         "axes are clamped to 1")
 
@@ -497,8 +548,16 @@ function FlightControlTest:checkDriveRelease()
         ship.input:setBoost(1)
         for _ = 1, math.floor(2 / profile.linearDrag / STEP) do self:step(STEP) end
         speed = ship.rb:getSpeed() / profile.maxSpeed
-        self:check(speed > 2, name .. ": boost goes above the top speed after the drive", tostring(speed))
+        self:check(speed > 1 + 0.8 * profile.boostGain, name .. ": boost goes above the top speed after the drive", tostring(speed))
     end)
+end
+
+---Steers a ship as an order does, each step, until a turn that builds up over `seconds` has settled.
+function FlightControlTest:steer(ship, axes, seconds)
+    for _ = 1, math.ceil(seconds / STEP) + TURN_STEPS do
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input, STEP)
+        self:step(STEP)
+    end
 end
 
 ---An order's full steering turns a ship at its profile's pilot turn rate. Under the travel drive it
@@ -507,15 +566,14 @@ function FlightControlTest:checkSteeredTurns()
     local axes = ffi.new("double[?]", NavWorld.AxisCount())
     axes[tonumber(NavAxis.Yaw)] = 1
     self:eachSizedShip(function(ship, profile, name)
-        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
-        for _ = 1, TURN_STEPS do self:step(STEP) end
+        self:steer(ship, axes, profile.turnBuildS)
         local rate = math.deg(length(ship.rb:getVelocityA()))
         self:check(close(rate, profile.pilotTurnRate, TURN_TOLERANCE),
             name .. ": full steering turns at the pilot turn rate",
             string.format("%.1f vs %.1f deg/s", rate, profile.pilotTurnRate))
 
         ship.drive:setState("active")
-        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input, STEP)
         self:check(ship.input:getYaw() == 1, name .. ": full steering keeps the full axis under the drive")
     end)
 end
@@ -529,8 +587,7 @@ function FlightControlTest:checkSteeredRolls()
     self:eachSizedShip(function(ship, profile, name)
         for _, side in ipairs({ -1, 1 }) do
             axes[tonumber(NavAxis.Roll)] = side
-            NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
-            for _ = 1, TURN_STEPS do self:step(STEP) end
+            self:steer(ship, axes, profile.rollBuildS + profile.turnEaseS)
             local rate = rollRate(ship) * side
             self:check(close(rate, profile.pilotRollRate, TURN_TOLERANCE),
                 string.format("%s: a full roll to side %d has the pilot roll rate", name, side),
@@ -538,7 +595,7 @@ function FlightControlTest:checkSteeredRolls()
         end
 
         ship.drive:setState("active")
-        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input, STEP)
         self:flyDriven(ship, LOW_CAP, TURN_STEPS * STEP)
         local rate = rollRate(ship)
         self:check(rate > 0 and rate <= profile.pilotRollRate * (1 + TURN_TOLERANCE),

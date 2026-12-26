@@ -10,7 +10,8 @@ Every piloting mode goes through the same steps:
    reaches a full turn at full deflection.
 3. The Steering Sensitivity setting scales the result (50% is 1x): the turn
    rate full steering asks for, and every turn short of it.
-4. The steering the ship gets follows that target at a limited rate (`slew`), so a
+4. The steering the ship gets swings after that target in the ship's own time (`follow`, with the
+   flight profile's `turnBuildS` and `turnEaseS`), a small turn as slowly as a full one, so a
    flick of the mouse builds the turn up over a moment instead of snapping it;
    letting go eases it back quicker, so the ship stops where it is aimed.
 
@@ -18,7 +19,21 @@ The defaults and the limits are in `Config.game.playerFlight`; the settings in
 `GameState.input` (the Settings screen's Interface tab).
 ]]
 
+local UserSettings = require("Shared.UserSettings")
+
 local SteeringResponse = {}
+
+-- The mouse movement from the centre to full steering, across and down, at 1x mouse sensitivity: half of a
+-- 1920 by 1080 screen. The unit is the one the platform reports movement in: on Windows and Linux the
+-- mouse's own counts, before the system's pointer speed (so a mouse of four times the DPI sends four times
+-- as much, which the Mouse Sensitivity setting takes out again); on macOS points, after it. It is never a
+-- share of the window, so the same movement steers alike at any window size, resolution and scale.
+local MOUSE_FULL_X, MOUSE_FULL_Y = 960, 540
+
+-- A critically damped follow has covered 90% of a step once this many of its time constants have passed.
+local TIME_CONSTANTS_TO_90 = 3.8897
+-- Shares of a full turn (and per second) within which the steering has reached its target.
+local REACHED = 1e-4
 
 ---A sensitivity setting's gain (50% is 1x), within the Settings sliders' range: a hand-edited 0 in
 ---user.ini would otherwise stop the ship turning, with nothing to say why.
@@ -42,6 +57,15 @@ function SteeringResponse.shape(x, deadZone, curve)
     return x < 0 and -out or out
 end
 
+---The mouse's movement this frame, in full steerings: 1 is the way from the centre to a full turn. The
+---Mouse Sensitivity setting scales it.
+---@return number across to the right
+---@return number down
+function SteeringResponse.mouseMovement()
+    local delta, factor = Input:mouse():delta(), UserSettings.mouseSensitivityFactor()
+    return delta.x / MOUSE_FULL_X * factor, delta.y / MOUSE_FULL_Y * factor
+end
+
 ---The roll a roll input asks for, as a share of the ship's full roll rate: linear past its dead zone
 ---(a key gives all of it), times the Roll Sensitivity setting (50%, the default, is 1x).
 ---@param x number The roll input, -1..1
@@ -62,6 +86,27 @@ function SteeringResponse.target(x, deadZone)
     return shaped * gain(GameState.input.steeringSensitivity)
 end
 
+---Swings the steering `current` toward `target`: it starts gently, and ends gently without running past
+---a target that stays, whatever the size of the change. Exact for any step length.
+---@param current number
+---@param speed number How fast the steering changes now, per second (0 from rest)
+---@param target number
+---@param buildS number Seconds to 90% of a change away from centre
+---@param easeS number Seconds to 90% of a change back toward centre
+---@param dt number Seconds
+---@return number current
+---@return number speed To give back at the next step
+function SteeringResponse.follow(current, speed, target, buildS, easeS, dt)
+    local easing = math.abs(target) < math.abs(current) or target * current < 0
+    local rate = TIME_CONSTANTS_TO_90 / (easing and easeS or buildS)
+    local off = current - target
+    local swing = speed + rate * off
+    local decay = math.exp(-rate * dt)
+    off, speed = (off + swing * dt) * decay, (speed - rate * swing * dt) * decay
+    if math.abs(off) < REACHED and math.abs(speed) < REACHED then return target, 0 end
+    return target + off, speed
+end
+
 ---Move the steering `current` toward `target` by at most `rate * dt`, or by `returnRate * dt` while
 ---it eases back toward centre (a turn is let go of quicker than it builds up).
 ---@param current number
@@ -76,6 +121,14 @@ function SteeringResponse.slew(current, target, rate, returnRate, dt)
     if target > current + step then return current + step end
     if target < current - step then return current - step end
     return target
+end
+
+---`follow` as the former flight steered (`FlightBeforeDefs`): at a fixed rate (`slew`), a full turn in
+---`buildS` or `easeS`, so a small change is there almost at once.
+---@return number current
+---@return number speed
+function SteeringResponse.followDirectly(current, _, target, buildS, easeS, dt)
+    return SteeringResponse.slew(current, target, 1 / buildS, 1 / easeS, dt), 0
 end
 
 return SteeringResponse

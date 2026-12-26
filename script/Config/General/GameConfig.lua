@@ -88,27 +88,22 @@ Config.game = {
         -- 0.5 is 1x; 0 is a linear response, 1 a cube.
         steeringSensitivity = 0.5,
         steeringCurve       = 0.5,
-        -- Full turns per second the steering follows its target at, at most: a full turn builds
-        -- up over 1 / slewRate seconds, and eases off over 1 / slewReturnRate seconds.
-        slewRate            = 4.0,
-        slewReturnRate      = 8.0,
         -- Chase camera: the cursor's offset from the screen's centre steers, as a share of the
         -- half-screen. No turn within this share of the half-height of the centre (on both axes,
         -- the same distance on screen).
         chaseDeadZone       = 0.04,
         -- Roll (Q/E, the triggers): full roll input asks for the flight profile's `pilotRollRate`,
         -- times the Roll Sensitivity setting (its default here, 0.5 is 1x). It builds up to that over
-        -- 1 / rollSlewRate seconds and eases off at `slewReturnRate`, so a tap rolls the ship a little
-        -- and holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
+        -- the profile's `rollBuildS` and eases off over its `turnEaseS`, so a tap rolls the ship a
+        -- little and holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
         rollSensitivity     = 0.5,
-        rollSlewRate        = 2.0,
         rollDeadZone        = 0.05,
-        -- First person, and the travel drive in every camera mode: mouse movement, as a share of
-        -- the window times `aimSensitivity` (and the Mouse Sensitivity setting), moves an aim
+        -- First person, and the travel drive in every camera mode: mouse movement, in full
+        -- steerings (`SteeringResponse.mouseMovement`) times `aimSensitivity`, moves an aim
         -- target within -1..1 that the ship turns by. It drifts back to centre at `aimDecay` per
         -- second, so a steady mouse movement holds a steady turn. No turn within `aimDeadZone` of
         -- centre.
-        aimSensitivity      = 2.0,
+        aimSensitivity      = 1.0,
         aimDecay            = 3.0,
         aimDeadZone         = 0.02,
     },

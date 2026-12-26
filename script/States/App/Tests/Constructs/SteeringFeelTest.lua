@@ -1,6 +1,6 @@
 -- Checks how the player's ship answers its steering, and logs the numbers that set its feel: the
 -- steering SteeringResponse makes of a cursor offset, and the yaw rate the player's fighter (built
--- as the game builds it) settles at for it, with and without the steering's slew. Logs each failed
+-- as the game builds it) settles at for it, with and without the steering's build-up. Logs each failed
 -- check and ends with a failure exit code.
 --
 -- LTHEORY_STEER_TABLE=1 also logs, at the default settings, the offset → turn-rate table as
@@ -75,13 +75,41 @@ function SteeringFeelTest:checkShape()
     self:check(math.abs(double - 2 * shape(0.5, dz, GameState.input.steeringCurve)) < TOLERANCE,
         "Steering Sensitivity 100% doubles the turn", tostring(double))
 
-    local rate, back = cfg.slewRate, cfg.slewReturnRate
+    local solo = FlightProfileRegistry:get(Enums.FlightProfile.Solo)
+    local rate, back = 1 / solo.turnBuildS, 1 / solo.turnEaseS
     local slew = SteeringResponse.slew
     self:check(slew(0, 1, rate, back, STEP) == rate * STEP, "the slew limits a turn building up")
     self:check(slew(0, -1, rate, back, STEP) == -rate * STEP, "the slew limits both ways")
     self:check(slew(0.5, 0.5, rate, back, STEP) == 0.5, "the slew holds a reached target")
     self:check(slew(0.5, 0, rate, back, STEP) == 0.5 - back * STEP, "a turn eases off at the return rate")
     self:check(slew(-0.5, 0.5, rate, back, STEP) == -0.5 + back * STEP, "a reversed turn first eases off")
+    self:checkFollow(solo)
+end
+
+---The steering swings after its target: gently at first, a small turn as slowly as a full one, the same
+---at any frame rate, and never past a target that stays.
+---@param solo FlightProfile
+function SteeringFeelTest:checkFollow(solo)
+    local buildS, easeS = solo.turnBuildS, solo.turnEaseS
+    local function after(from, target, seconds, step)
+        local current, speed, most = from, 0, from
+        for _ = 1, math.floor(seconds / step + 0.5) do
+            current, speed = SteeringResponse.follow(current, speed, target, buildS, easeS, step)
+            most = target > from and math.max(most, current) or math.min(most, current)
+        end
+        return current, most
+    end
+    for _, target in ipairs({ 1, 0.1 }) do
+        local at90 = after(0, target, buildS, buildS / 60) / target
+        self:check(math.abs(at90 - 0.9) < 0.005, "90% of a turn is there after its time to build up",
+            string.format("%.3f of a turn of %.1f", at90, target))
+    end
+    self:check(math.abs(after(1, 0, easeS, easeS / 60) - 0.1) < 0.005, "a turn eases out in its time")
+    self:check(after(0, 1, buildS / 10, buildS / 600) < 0.1, "a turn starts gently")
+    self:check(math.abs(after(0, 1, buildS / 2, buildS / 2) - after(0, 1, buildS / 2, buildS / 200)) < 1e-6,
+        "one long step gives what many short ones do")
+    local reached, most = after(0, 0.5, 5 * buildS, STEP)
+    self:check(reached == 0.5 and most <= 0.5 + TOLERANCE, "a turn never runs past its target", tostring(most))
 end
 
 -- THE SHIP
@@ -148,11 +176,15 @@ local function pilotAxis(ship, share)
     return Math.Clamp(share * pilotRate / maxYawRate, -1, 1)
 end
 
----Fly a share of the pilot turn rate, through the slew (as the player's steering is) or held.
+---Fly a share of the pilot turn rate, swinging after it (as the player's steering is) or held.
 function SteeringFeelTest:flyShare(share, slewed)
-    local cfg, current = Config.game.playerFlight, 0
+    local solo, current, speed = FlightProfileRegistry:get(Enums.FlightProfile.Solo), 0, 0
     return self:fly(function(ship)
-        current = slewed and SteeringResponse.slew(current, share, cfg.slewRate, cfg.slewReturnRate, STEP) or share
+        if slewed then
+            current, speed = SteeringResponse.follow(current, speed, share, solo.turnBuildS, solo.turnEaseS, STEP)
+        else
+            current = share
+        end
         return pilotAxis(ship, current)
     end)
 end
@@ -173,16 +205,16 @@ function SteeringFeelTest:checkTurnRates()
     for _, share in ipairs(SHARES) do
         local rate, rise = settle(self:flyShare(share, false))
         local _, slewedRise = settle(self:flyShare(share, true))
-        Log.Info("ConstructsSteeringFeelTest: steering %.2f: %.1f deg/s, %.0f%% after %.2f s; slewed %.2f s",
+        Log.Info("ConstructsSteeringFeelTest: steering %.2f: %.1f deg/s, %.0f%% after %.2f s; built up %.2f s",
             share, rate, SETTLED * 100, rise, slewedRise)
         self:check(math.abs(rate - share * pilotRate) <= 0.03 * pilotRate,
             string.format("steering %.2f turns at that share of the pilot turn rate", share),
             string.format("%.1f vs %.1f deg/s", rate, share * pilotRate))
     end
-    -- A full turn builds up over the slew's time rather than in the flight model's moment.
+    -- A full turn builds up over the ship's own time rather than in the flight model's moment.
     local _, heldRise = settle(self:flyShare(1, false))
     local _, slewedRise = settle(self:flyShare(1, true))
-    self:check(slewedRise > heldRise, "the slew softens a flick",
+    self:check(slewedRise > heldRise, "the build-up softens a flick",
         string.format("%.2f s vs %.2f s", slewedRise, heldRise))
     self.fullRate, self.pilotRate = fullRate, pilotRate
 
@@ -202,7 +234,7 @@ end
 
 -- ROLL
 
--- Long enough for a full roll at the roll rate, with the slew's lag.
+-- Long enough for a full roll at the roll rate, with the steering's lag.
 local ROLL_STEPS = 480
 -- The time a roll key is tapped for.
 local TAP_TIME   = 0.1
@@ -241,14 +273,14 @@ local function fullRollTime(angles)
 end
 
 ---Fly the roll a roll key held for `holdTime` seconds (all the flight when nil) asks for, as
----PlayerController:writeAxes makes it: the roll target, slewed, as a share of the pilot roll rate.
+---PlayerController:writeAxes makes it: the roll target, built up, as a share of the pilot roll rate.
 function SteeringFeelTest:flyRollKey(holdTime)
-    local cfg, current = Config.game.playerFlight, 0
-    local pilotRate = FlightProfileRegistry:get(Enums.FlightProfile.Solo).pilotRollRate
+    local solo, current, speed = FlightProfileRegistry:get(Enums.FlightProfile.Solo), 0, 0
+    local pilotRate = solo.pilotRollRate
     return self:flyRoll(function(ship, i)
         local key = (not holdTime or i * STEP <= holdTime) and 1 or 0
-        current = SteeringResponse.slew(current, SteeringResponse.rollTarget(key), cfg.rollSlewRate,
-            cfg.slewReturnRate, STEP)
+        current, speed = SteeringResponse.follow(current, speed, SteeringResponse.rollTarget(key), solo.rollBuildS,
+            solo.turnEaseS, STEP)
         local _, _, maxRoll = ShipFlightSystem:maxTurnRates(ship.entity)
         return Math.Clamp(current * pilotRate / maxRoll, -1, 1)
     end)
@@ -278,7 +310,7 @@ function SteeringFeelTest:checkRoll()
         TAP_TIME, tap)
     self:check(math.abs(rate - pilotRate) <= 0.03 * pilotRate, "a held roll key rolls at the roll rate",
         string.format("%.1f vs %.1f deg/s", rate, pilotRate))
-    -- At the roll rate, give or take the slew's build-up.
+    -- At the roll rate, give or take its build-up.
     self:check(once ~= nil and once >= 360 / pilotRate and once <= 360 / pilotRate + 1,
         "a held roll key rolls the ship once round in the roll rate's time", tostring(once))
     self:check(tap < 0.1 * 360, "a tap of a roll key rolls the ship a little", string.format("%.1f deg", tap))

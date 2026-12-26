@@ -253,7 +253,8 @@ function SpeedFeelSystem:readShip(ship)
     if not ship or not ship:isValid() then return false end
     local d = self.drive
     -- The ship's max speed, as the HUD's speed tape has it
-    d.maxSpeed = ConstructComponents.FlightProfile.ProfileOf(ship).maxSpeed
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    d.maxSpeed = profile.maxSpeed
     d.speed = ShipFlightSystem:getSpeed(ship)
 
     local driveCmp = ship:get(ConstructComponents.TravelDrive)
@@ -262,7 +263,7 @@ function SpeedFeelSystem:readShip(ship)
     d.charge = d.state == "charging" and clamp01(driveCmp:getChargeProgress()) or 0
 
     d.flight = clamp01(d.speed / d.maxSpeed)
-    d.boost = clamp01((d.speed - d.maxSpeed) / (2 * d.maxSpeed))
+    d.boost = clamp01((d.speed - d.maxSpeed) / (profile.boostGain * d.maxSpeed))
     -- The boost key only counts while the drive is off (the flight system
     -- ignores it otherwise)
     d.boosting = d.state == "idle" and clamp01(ShipActions.Boost:get()) or 0

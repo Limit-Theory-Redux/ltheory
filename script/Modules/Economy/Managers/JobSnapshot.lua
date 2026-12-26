@@ -11,6 +11,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local FlightProfile = require("Modules.Constructs.Components.FlightProfileComponent")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local NavEstimate = require("Shared.Helpers.NavEstimate")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -475,7 +476,7 @@ function JobSnapshot.build(ships, board, claims, params)
         local driven = driveOn and ship:get(ConstructComponents.TravelDrive) ~= nil
         push(agents, L.Agent, {
             Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed,
-            OpenCap = driven and Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace] or 0,
+            OpenCap = driven and FlightProfileHelper.driveOpenCap(profile) or 0,
             Drag = Config.game.travelDrive.drag, RampDown = Config.game.travelDrive.rampDownSpeed,
             DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,

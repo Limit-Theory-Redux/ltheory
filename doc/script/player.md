@@ -77,22 +77,26 @@ key and the station's name.
   where the target points.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
-  linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
-  limited rate, so a flick builds the turn up over a quarter second and letting go eases it off in
-  half that. It is a share of a turn rate: full steering asks for the flight profile's
-  `pilotTurnRate` (90°/s for the Solo fighter), at most `driveTurnRate` under the travel drive, and
+  linear and cubic) and the Steering Sensitivity setting's gain. The ship swings after
+  that target in its own time (`SteeringResponse.follow`, with the flight profile's `turnBuildS` and
+  `turnEaseS`): a turn starts gently, takes as long to build up whether it is small or full, runs on
+  after letting go, and never overshoots. It is a share of a turn rate: full steering asks for the flight profile's
+  `pilotTurnRate` (45°/s for the Solo fighter), at most `driveTurnRate` under the travel drive, and
   `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
   (`ShipFlightSystem:maxTurnRates`). The defaults and limits are `Config.game.playerFlight`;
   `Constructs/SteeringFeelTest` checks the response and logs the fighter's turn rates.
 - **Roll** (Q/E, the triggers) is a rate too: a full roll input asks for the flight profile's
-  `pilotRollRate` (150°/s for the Solo fighter, once round in under 3 s; down to 6°/s for a
-  battleship) times the Roll Sensitivity setting. It builds up over half a second and eases off as
+  `pilotRollRate` (75°/s for the Solo fighter, once round in about 5 s; down to 5°/s for a
+  battleship) times the Roll Sensitivity setting. It builds up and eases off as
   the turns do, so a tap rolls the ship a few degrees at most and holding the key builds the roll up.
 - **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
   (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
-  raw motion too. The Mouse Sensitivity setting scales the aim's movement (not the chase cursor's
-  steering, which the Steering settings shape). The orbit and free cameras' sensitivities are
+  raw motion too. Steering counts it in full steerings (`SteeringResponse.mouseMovement`): 960
+  across and 540 down from the centre to a full turn, the same in every window and on every screen,
+  so neither resolution nor scale changes how the ship steers. The unit is the platform's: the
+  mouse's own counts on Windows and Linux, points after the system's pointer speed on macOS. The
+  Mouse Sensitivity setting scales it, for a mouse of a high DPI down to a tenth. The orbit and free cameras' sensitivities are
   radians a point of motion (the free camera's times the Mouse Sensitivity setting).
 
 ## Aiming
