@@ -4,8 +4,8 @@
 -- scans). Around it, one setup at a time (SensorTestbedSetups): small scenes
 -- that each show one thing, such as how the hulls differ, how ships hide, what
 -- passive and active sensing give, how resolution merges signals and who hears
--- you. Its signature table gives the star system's star, planet and moon
--- signatures, and belt rocks that come close one too.
+-- you. Its signature table gives the star system's star, planet and moon and
+-- belt rocks that come close the signatures the game gives them.
 --
 -- The sensor system runs with the game; here every sensor works its model out
 -- at every update, so passive contacts, scans and pulses read at once. X
@@ -32,16 +32,12 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SensorComponents = require("Modules.Sensors.Components")
 local SensorSystem = require("Modules.Sensors.Systems.SensorSystem")
 local SensorModel = require("Modules.Sensors.SensorModel")
+local SensorSignatures = require("Modules.Sensors.SensorSignatures")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
 local InGame = require("UI.HmGui.Views.Gameplay.InGame")
 local Setups = require("Config.Scenarios.SensorTestbedSetups")
 local Kind = Enums.SensorSignatureKind
 
--- A star is seen across its whole system: its signature is scaled so that at
--- its distance it reads as a star does at this distance in the sensor model's
--- reference scene.
-local STAR_REFERENCE = { dist = 6e7, em = 1e7, heat = 1e10, glow = 3e10 }
-local PLANET_HEAT = 50
 -- Radius over distance below which an object gets no mesh (about a pixel on
 -- a 1080p screen); it gets one once the ship comes closer than that
 local MESH_MIN_SIZE = 0.001
@@ -225,31 +221,14 @@ local function placeObject(game, spec, pos, forward, right, up)
     return Position(pos.x + dx * d, pos.y + dy * d, pos.z + dz * d), dist
 end
 
---- The signature table (SensorSignatures): the star system's own bodies, and
---- the belt rocks spawned near the ship as it moves.
+--- The signature table (SensorSignatures): the game's natural bodies. The
+--- ships and stations here are the setups', with signatures of their own.
 ---@type SensorSignatureTable
 local SIGNATURES = {
-    [Kind.Star] = function(star, _, game)
-        local dist = distanceBetween(SensorSystem:positionOf(game.playerShip), SensorSystem:positionOf(star)) / G
-        local k = (dist / STAR_REFERENCE.dist) ^ 2
-        return {
-            kind = "star", label = "Star",
-            fixedEm = STAR_REFERENCE.em * k, fixedHeat = STAR_REFERENCE.heat * k, glow = STAR_REFERENCE.glow * k,
-            name = "STAR, CLASS G", contents = { "FLARE ACTIVITY: LOW" },
-        }
-    end,
-    [Kind.Planet] = function(_, index)
-        return {
-            kind = "planet", label = "Planet", fixedHeat = PLANET_HEAT,
-            name = string.format("PLANET %d", index), details = "ATMOSPHERE: THIN",
-            contents = { "SURFACE: 2 COLONIES", "ORBIT: 1 STATION" },
-        }
-    end,
-    [Kind.Moon] = {
-        kind = "planet", label = "Moon", fixedHeat = PLANET_HEAT, name = "MOON",
-        contents = { "SURFACE: BARREN" },
-    },
-    [Kind.BeltRock] = { kind = "asteroid", label = "Belt rock" },
+    [Kind.Star] = SensorSignatures.game[Kind.Star],
+    [Kind.Planet] = SensorSignatures.game[Kind.Planet],
+    [Kind.Moon] = SensorSignatures.game[Kind.Moon],
+    [Kind.BeltRock] = SensorSignatures.game[Kind.BeltRock],
 }
 
 local function clearSetup(game)
@@ -399,7 +378,7 @@ local function tuningInput(game, sensor, dt)
     local step = Input:isPressed(Button.KeyboardRight) or Input:isPressed(Button.KeyboardLeft)
     if step then
         tuning.repeatIn = REPEAT_AFTER
-    elseif not spec.toggle then
+    elseif not spec.choices then
         tuning.repeatIn = tuning.repeatIn - dt
         if tuning.repeatIn <= 0 then
             step, tuning.repeatIn = true, REPEAT_EVERY

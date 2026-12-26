@@ -6,6 +6,7 @@
 -- cools a ship (`SensorModel.stepObjectHeat`). The figures are the model's, the inputs a stand-in until
 -- every ship carries its own.
 
+local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local SensorModel = require("Modules.Sensors.SensorModel")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SystemMarks = require("Modules.Map.Modes.SystemMarks")
@@ -179,14 +180,14 @@ function CommandMarks.stepHeat(view)
     return out
 end
 
----How far a heat-band sensor (a frigate's) hears an entry's heat, in metres, at heat `hot`.
+---How far a sensor that hears the whole axis (a frigate's) hears an entry's heat, in metres, at heat `hot`.
 function CommandMarks.heatHeardWithin(entry, hot)
-    local g = SensorModel.giveOff(objectOf(entry, nil, hot))
-    return SensorModel.heardAt(g.heat)
+    local _, strength = PlaceholderSpectra.strengths(objectOf(entry, nil, hot))
+    return SensorModel.heardAt(strength)
 end
 
----How far any sensor hears an entry's power draw as EM, in metres.
-function CommandMarks.emHeardWithin(entry)
+---How far any sensor hears an entry's power draw, in metres.
+function CommandMarks.powerHeardWithin(entry)
     return SensorModel.heardWithin(SensorModel.hulls[CommandMarks.hullOf(entry)].ownMw)
 end
 

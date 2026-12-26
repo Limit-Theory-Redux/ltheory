@@ -45,7 +45,7 @@ Each type's body is a table of rules: `planets.bodies[type]` in the ruleset, els
 |---|---|
 | `size` | Earth radii |
 | `density` | kg/m³; with the size, its gravity |
-| `albedo` | its equilibrium temperature, from the star's light at its orbit |
+| `albedo` | its equilibrium temperature, from the star's light at its orbit, and the starlight a [sensor](sensors.md#natural-bodies) sees it reflect |
 | `day` | hours; its size and orbit stretch it |
 | `magnetic`, `atmosphere` | chances |
 | `tilt` | degrees: its axis's tilt from its orbit's |

@@ -69,7 +69,7 @@ return MapMode {
                 add({ at = e, radius = CommandMarks.toGame(CommandMarks.heatHeardWithin(e, hot)), minPx = 10,
                     color = { r, g, b, 0.75 }, width = 1.2 + 1.6 * hot, pulse = hot > 0.6 and 0.6 or 0, key = key })
             end
-            add({ at = e, radius = CommandMarks.toGame(CommandMarks.emHeardWithin(e)), minPx = 16,
+            add({ at = e, radius = CommandMarks.toGame(CommandMarks.powerHeardWithin(e)), minPx = 16,
                 color = { EM[1], EM[2], EM[3], 0.4 }, width = 1, dash = 6, flow = 5, key = key })
         end
         for _, e in ipairs(view.entries or {}) do
@@ -97,7 +97,7 @@ return MapMode {
         local lines = { { "Heat", string.format("%s · %d %%", bandOf(entry.heat).name, math.floor(entry.heat * 100 + 0.5)), color = { r, g, b } } }
         if CommandMarks.isAsset(entry) then
             lines[#lines + 1] = { "Heat heard within", CommandMarks.metres(CommandMarks.heatHeardWithin(entry, entry.heat)) }
-            lines[#lines + 1] = { "Power heard within", CommandMarks.metres(CommandMarks.emHeardWithin(entry)) }
+            lines[#lines + 1] = { "Power heard within", CommandMarks.metres(CommandMarks.powerHeardWithin(entry)) }
         end
         return lines
     end,
