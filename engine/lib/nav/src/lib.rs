@@ -18,8 +18,8 @@ pub use agent::{
 };
 pub use avoidance::{AvoidanceTuning, MIN_CLEARANCE_RADII, sensing_range};
 pub use behaviour::{
-    Behaviour, FrameOffset, ORBIT_FIELD_GAIN, ORBIT_THRUST_SHARE, circle_speed, level_right,
-    slot_point,
+    Behaviour, FrameOffset, ORBIT_FIELD_GAIN, ORBIT_THRUST_SHARE, SYSTEM_UP, circle_speed,
+    level_right, slot_point,
 };
 pub use braking::BRAKING_THRUST_SHARE;
 pub use obstacle::{Obstacle, ObstacleKey};

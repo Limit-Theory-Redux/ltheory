@@ -18,6 +18,8 @@
 ---@field step number Game units the ship keeps from the other places
 ---@field place ApproachPlace|nil The place it holds
 
+local NavConfig = require("Config.Navigation.NavConfig")
+
 local ApproachPlaces = {}
 
 -- A distance short of the step by no more than this share still keeps it (rounding).
@@ -42,8 +44,9 @@ end
 ---@return number[]|nil axes `{ ax, ay, az, bx, by, bz }`
 local function axesAcross(mx, my, mz)
     -- The direction crossed with up, or with x when it is along up.
-    local ax, ay, az = -mz, 0, mx
-    if ax * ax + az * az < 1e-6 * (mx * mx + my * my + mz * mz) then ax, ay, az = 0, mz, -my end
+    local up = NavConfig.systemUp
+    local ax, ay, az = my * up.z - mz * up.y, mz * up.x - mx * up.z, mx * up.y - my * up.x
+    if ax * ax + ay * ay + az * az < 1e-6 * (mx * mx + my * my + mz * mz) then ax, ay, az = 0, mz, -my end
     local al = math.sqrt(ax * ax + ay * ay + az * az)
     if al <= 0 then return nil end
     ax, ay, az = ax / al, ay / al, az / al

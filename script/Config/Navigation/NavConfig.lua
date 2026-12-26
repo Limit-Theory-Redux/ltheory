@@ -57,6 +57,9 @@ local NavConfig = {
     -- 0 to 1: a ship has arrived when it is within this share of the gap between the hulls at its
     -- stand-off distance from the stand-off point.
     arrivalShare = 0.5,
+    -- The system's up, a unit vector in world axes: the normal of its reference plane. What is level is
+    -- across it. It must not lie along x.
+    systemUp = { x = 0, y = 1, z = 0 },
     -- Ship radii between the places of ships that fly to one entity (no less than the arrival radius): each
     -- stops at its own place beside the stand-off point (`ApproachPlaces`).
     approachSpread = 4,
