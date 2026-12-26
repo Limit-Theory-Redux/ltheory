@@ -311,12 +311,10 @@ function ShieldSystem:surface(targetId, from, to, origin)
         b.z + b.r.z * ux + b.u.z * uy - b.f.z * uz)
 end
 
----Recharges the shields that have rested long enough, and forgets hits that have faded.
----@param data EventData
-function ShieldSystem:onPreSim(data)
-    local dt = data:deltaTime()
-    if dt <= 0 then return end
-    self.time = self.time + dt
+---Recharges the shields that have rested long enough, and tells each one's ship that it does, and once when it
+---no longer does (`ShipPower`).
+---@param dt number
+function ShieldSystem:recharge(dt)
     for entity, defense in Registry:iterEntities(Constructs.Defense) do
         local recharges = defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
             and self.time - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S
@@ -329,11 +327,20 @@ function ShieldSystem:onPreSim(data)
             ShipPower.report(entity, "shield-generator", 0)
         end
     end
-    -- A delay that has run out is forgotten, and so is a recharge that didn't go on, so ships that are gone
-    -- leave nothing behind.
+    -- Ships that are gone leave nothing behind.
     for id, at in pairs(self.recharging) do
         if at ~= self.time then self.recharging[id] = nil end
     end
+end
+
+---Recharges the shields, and forgets hits that have faded.
+---@param data EventData
+function ShieldSystem:onPreSim(data)
+    local dt = data:deltaTime()
+    if dt <= 0 then return end
+    self.time = self.time + dt
+    self:recharge(dt)
+    -- A delay that has run out is forgotten, so ships that are gone leave nothing behind.
     for id, at in pairs(self.lastHitAt) do
         if self.time - at >= RECHARGE_DELAY_S then self.lastHitAt[id] = nil end
     end
