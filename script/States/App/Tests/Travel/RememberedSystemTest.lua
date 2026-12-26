@@ -26,6 +26,7 @@ local Registry = require('Core.ECS.Registry')
 local SaveGame = require('Core.Save.SaveGame')
 local GameSave = require('States.GameSave')
 local Items = require('Shared.Registries.Items')
+local ShipKinds = require('Shared.Definitions.ShipKindDefs')
 local Query = require('Shared.Query.Query')
 local QueryKinds = require('Shared.Query.QueryKinds')
 local Level = require('Shared.Definitions.DiscoveryDefs').Level
@@ -326,6 +327,16 @@ function RememberedSystemTest:checkHome()
     self:check(near(QueryKinds.positionOf(found), at.x, at.y, at.z, 1), "it lies where it lay")
     self:check(data:getCargo()[self.item] == CARGO_UNITS, "with its cargo (%s)", tostring(data:getCargo()[self.item]))
     self:check(data:isSeen(), "and the player still knows it")
+    self:check(data.maxScrap == ShipKinds.Hauler.scrap and data:getShareLeft() <= 1,
+        "with as much left of it as before (%.2f of %s scrap)", data:getShareLeft(), tostring(data.maxScrap))
+    for _, other in ipairs(Salvage.WreckSystem:getWrecks()) do
+        local bare = other:get(Salvage.Components.Wreck)
+        if bare:getName() == "Wreck of Scrap " .. SMALL_WRECKS then
+            local share = bare:getScrap() / ShipKinds.Hauler.scrap
+            self:check(share > 0 and math.abs(bare:getShareLeft() - share) < 1e-6,
+                "one without cargo has its share of scrap left (%.3f)", bare:getShareLeft())
+        end
+    end
     if self:check(log ~= nil, "with its log") then
         self:check(log.name == WRECK and log.killerName == "Red Kite" and math.abs(log.lostAt - self.lostAt) < 1,
             "which tells what it was, who hit it and when")
