@@ -16,6 +16,7 @@ local NavConfig         = require("Config.Navigation.NavConfig")
 local ApproachPlaces    = require("Shared.Helpers.ApproachPlaces")
 local PlanFlight        = require("Shared.Helpers.PlanFlight")
 local FlightScene       = require("States.App.Tests.Support.FlightScene")
+local ScaleConfig       = require("Config.Gen.UniverseScaleConfig")
 
 ---@class NavigationFormationTest: Application
 local FormationTest = Subclass("NavigationFormationTest", Application)
@@ -34,6 +35,10 @@ local STATION_DISTANCE, STATION_RADIUS = 40 * SCALE, 10 * SCALE
 -- Where the ships start, about one side of the station, in ship radii beside its line.
 local STARTS = { { -12, 3 }, { -4, -5 }, { 4, 5 }, { 12, -3 } }
 local ROUNDING = 1e-6
+-- Where the follower's slot lies behind its leader, in ship radii.
+local FOLLOWER_SLOT_RADII = 12
+-- Ship radii a follower is moved aside from its slot: near enough that it goes on holding it.
+local DISPLACED_RADII = 4
 
 function FormationTest:check(ok, what, detail)
     if ok then
@@ -255,6 +260,33 @@ function FormationTest:caseBodyBack()
     self:finish({ order }, { ship })
 end
 
+---A follower holding its slot, whose body left the physics world and came back, holds it again: the
+---new agent is given the Follow behaviour.
+function FormationTest:caseFollowerBodyBack()
+    local name = "a follower's body taken out and put back: "
+    local leader = self:ship({ 0, 0 })
+    local r = leader.radius
+    local follower = FlightScene.spawnShip(self.world, Position(0, 0, FOLLOWER_SLOT_RADII * r))
+    self.world:update(STEP)
+    local behind = -FOLLOWER_SLOT_RADII * r / ScaleConfig:toGameUnits(1)
+    local order = Nav.order(follower.entity,
+        Nav.Orders.Follow { target = leader.entity, offset = Vec3d(0, 0, behind) })
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    local flight = order:get(Components.OrderFlight)
+    self:check(flight.tracking, name .. "it holds its slot")
+
+    self.world:removeRigidBody(follower.rb)
+    self.world:addRigidBody(follower.rb)
+    self:step()
+    self:step()
+    local slot = Position(0, 0, FOLLOWER_SLOT_RADII * r)
+    follower.rb:setPos(Position(DISPLACED_RADII * r, 0, FOLLOWER_SLOT_RADII * r))
+    local back = self:flyUntil(function() return follower.rb:getPos():distance(slot) < r end, MAX_FLIGHT_S)
+    self:check(back, name .. "it flies back to its slot",
+        string.format("%.4f off", follower.rb:getPos():distance(slot)))
+    self:finish({ order }, { leader, follower })
+end
+
 function FormationTest:onInit()
     self.passed, self.failed = 0, 0
 
@@ -269,6 +301,7 @@ function FormationTest:onInit()
     self:caseJoinerFromTheSide()
     self:caseGivenUp()
     self:caseBodyBack()
+    self:caseFollowerBodyBack()
 
     Log.Info("NavigationFormationTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

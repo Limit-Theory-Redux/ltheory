@@ -284,8 +284,9 @@ local function beginOrder(world, head)
     local attached = attachAgent(world, head.ship, bodyOf(head.ship))
     head.slot = head.ship:get(Components.NavAgent):getSlot()
     -- An order that began keeps its state, but a new agent (the ship's body left the physics world
-    -- and came back) needs what a begin gives the agent again.
+    -- and came back) needs what a begin gives the agent again, its tracking behaviour included.
     if flight.begun and not attached then return end
+    if attached then flight.tracking = false end
     if not flight.begun then
         flight.begun = true
         flight.elapsed = 0
