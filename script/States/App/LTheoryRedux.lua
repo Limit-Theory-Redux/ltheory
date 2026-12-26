@@ -1512,10 +1512,12 @@ function LimitTheoryRedux:onRender(data)
         RenderCoreSystem:render(data)
         local lane = self.lane
         self:immediateUI(function()
-            -- The new system's star shines in the lens as the lane's light gives way to its own.
+            -- The new system's star shines in the lens as the lane's light gives way to its own, unless a bend of
+            -- the tunnel hides it.
             if lane.portalAt and lane.share < 1 then
+                local shown = (1 - lane.share) * lane:starSeen()
                 for _, star in ipairs(self.starEntities or {}) do
-                    LensFlareSystem:drawStar(star, self.occluders, false, 1 - lane.share)
+                    LensFlareSystem:drawStar(star, self.occluders, false, shown)
                 end
             end
             UIPageJumpTransit.drawOverlay(Window:width(), Window:height())
