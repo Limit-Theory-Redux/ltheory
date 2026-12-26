@@ -2,6 +2,7 @@ local CivModel = require("Shared.History.CivModel")
 local LiveLegends = require("Shared.History.LiveLegends")
 local Order = require("Shared.History.Civ.OrderProcess")
 local Needs = require("Shared.History.Needs")
+local ConvoyChoice = require("Shared.Strategy.ConvoyChoice")
 
 -- Design: doc/script/strategy.md
 
@@ -18,8 +19,8 @@ local Needs = require("Shared.History.Needs")
 ---    doc/script/history.md, "At any step");
 --- 3. **lift**: what the tick decided for the live system becomes decisions for the live game (a
 ---    station or ships to build, once the growth carried comes to a whole one; a raid, a war or a
----    peace), and the live system's holdings are put back as they were: the model changes a live
----    system only through the live game.
+---    peace; the trade convoys its leaders want sent), and the live system's holdings are put back as
+---    they were: the model changes a live system only through the live game.
 ---@class StrategyMind
 local Mind = {}
 
@@ -37,6 +38,7 @@ local Mind = {}
 ---@field system integer|nil The live system's history id, nil when none is
 ---@field live StrategyLiveFaction[] In faction order
 ---@field market table<integer, number>|nil How well stocked the live system is with each good (`LiveMarket.fills`)
+---@field routes integer[]|nil The systems the live system's working gates lead to
 ---@field signals table The folded signals (`StrategySignals:fold`)
 ---@field years number The model years the tick covers
 ---@field who string|nil How the chronicle names the player
@@ -44,11 +46,14 @@ local Mind = {}
 ---@field lossReach number|nil How far apart ships are lost in one place
 
 ---@class StrategyDecision
----@field kind string "expand", "fleet", "raid", "war" or "peace"
+---@field kind string "expand", "fleet", "raid", "war", "peace" or "convoy"
 ---@field faction integer
+---@field from integer|nil The system a convoy sets off from, and the one it trades with (`to`)
+---@field to integer|nil
 ---@field target integer|nil The other faction (a raid's victim, a war's or peace's other side)
 ---@field count integer|nil Stations or ships
----@field good integer|nil What a station is wanted for: the good its faction is shortest of (`CivMarketProcess.Goods`)
+---@field good integer|nil What a station or a convoy is wanted for (`CivMarketProcess.Goods`): for a station, the
+---good its faction is shortest of
 ---@field year integer The model year it was made in
 ---@field reason string
 
@@ -319,7 +324,8 @@ end
 ---@param before table `capture`'s
 ---@param decisions StrategyDecision[]
 ---@param state { grown: table<integer, { stations: number, fleet: number }>|nil }
-local function lift(model, s, before, decisions, state)
+---@param cfg table `StrategyConfig`
+local function lift(model, s, before, decisions, state, cfg)
     local system = model.systems[s.system]
     local year = model.year
     state.grown = state.grown or {}
@@ -373,6 +379,14 @@ local function lift(model, s, before, decisions, state)
     end
     model:tally(system)
     model:changed()
+    local here = {}
+    for _, f in ipairs(s.live) do
+        if f.stations > 0 then here[#here + 1] = f.faction end
+    end
+    for _, wish in ipairs(ConvoyChoice.wishes(model, s.system, s.routes or {}, here, cfg.convoys)) do
+        decisions[#decisions + 1] = { kind = "convoy", faction = wish.faction, from = wish.from, to = wish.to,
+            good = wish.good, year = year, reason = ConvoyChoice.reason(model, wish) }
+    end
 end
 
 ---Steps every process by `years`; `pause()` (when given) runs between processes and within the
@@ -413,7 +427,7 @@ function Mind.tick(model, state, s, cfg, pause)
     local live = s.system and model.systems[s.system] and #s.live > 0
     local before = live and capture(model, s)
     Mind.step(model, s.years, pause)
-    if live then lift(model, s, before, decisions, state) end
+    if live then lift(model, s, before, decisions, state, cfg) end
     return decisions
 end
 

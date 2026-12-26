@@ -46,6 +46,9 @@ return {
     -- The live system's share of the history's decisions: at most this many directives a tick, and
     -- a station or ship ordered only once the history wants a whole live one more.
     directivesPerTick = 4,
+    -- When a leader sends a trade convoy to the system next door (`Shared/Strategy/ConvoyChoice`): what it is worth
+    -- to them, 0..1 by how far the prices are apart, at least; and what a good their faction is short of adds.
+    convoys = { least = 0.1, needWeight = 1 },
     -- What a ship the history builds in the live system costs its faction at most (live credits).
     shipBudget = 6000,
 }

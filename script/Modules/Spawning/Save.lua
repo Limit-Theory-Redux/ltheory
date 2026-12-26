@@ -306,7 +306,8 @@ SaveGame.section {
         local factions = {}
         for i, f in ipairs(s.factions) do
             factions[i] = { entity = ctx:refOf(f.entity.id), leader = ctx:refOf(f.leader.id),
-                stations = refs(ctx, f.stations), history = f.history, defenseShare = f.defenseShare }
+                stations = refs(ctx, f.stations), history = f.history, defenseShare = f.defenseShare,
+                visiting = f.visiting }
         end
         local designs = {}
         for key, seeds in pairs(s.designs) do
@@ -335,7 +336,7 @@ SaveGame.section {
             local entity, leader = ctx:entityOf(f.entity), ctx:entityOf(f.leader)
             if entity and leader then
                 s.factions[#s.factions + 1] = { entity = entity, leader = leader, stations = entities(ctx, f.stations),
-                    history = f.history, defenseShare = f.defenseShare }
+                    history = f.history, defenseShare = f.defenseShare, visiting = f.visiting }
             end
         end
         s.people, s.known = entities(ctx, data.people), {}

@@ -84,6 +84,7 @@ faction's stations and ships in the system, the folded signals, and the model ye
 | `fleet` | its fleet there grew | `BuildShip` projects at a shipyard (at most three a tick): fighters at war, haulers at peace; for one at war without a station here, ships through its front's gate |
 | `raid` | a raid, seizure or conquest there | a war front's strike through the gate (`WarFrontSystem:sendWave`) |
 | `war`, `peace` | a pair there went to war or made peace | their relations, as the history has them now (`Seeder.disposition`) |
+| `convoy` | a leader wants one sent between it and a system next door (`Shared/Strategy/ConvoyChoice`) | a trade convoy ([convoys.md](convoys.md)) |
 
 At most `directivesPerTick` apply a tick; the rest are dropped, and the history decides again as
 it grows. The live history logs each one (`directives`), applied or not, and why.

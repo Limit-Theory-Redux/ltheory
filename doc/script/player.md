@@ -359,7 +359,7 @@ refineries, ore works and power plants.
   player's target when it isn't hostile, else the player's ship (armed ships only), to **dock** at the
   player's target station, or the nearest one that isn't hostile and has a port free (a station that
   turns them away sends them to the next; docked, they stay until resumed), or to **resume** their
-  standing orders. An unarmed ship told to attack or guard says it can't. An order ends the ship's job first: its cargo
+  standing orders. Convoys ([convoys](convoys.md)) use the same orders. An unarmed ship told to attack or guard says it can't. An order ends the ship's job first: its cargo
   stays aboard, and a contract job (a security contract, or a haul or recovery contract it was
   selling to) is given up, which the player is told. While the order stands the captain doesn't think
   of work (`EconomyAgentSystem:step` hands the ship to `AgentCommands` first, in the `Commanded`

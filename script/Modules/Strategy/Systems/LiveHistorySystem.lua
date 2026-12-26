@@ -364,6 +364,7 @@ function LiveHistorySystem:tick(seconds)
         system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
         years = seconds / self.config.yearS, who = playerName(), lossAt = self.lossAt,
         lossReach = self:lossReach(),
+        routes = require("Modules.Convoys.Systems.ConvoySystem"):neighbours(),
     }
     self.lastHit, self.lossAt, self.losses = {}, {}, 0
     self.lastTickYears = snapshot.years
@@ -507,5 +508,11 @@ function LiveHistorySystem:effect_war(d)
     return "applied", string.format("disposition %.2f", disposition)
 end
 LiveHistorySystem.effect_peace = LiveHistorySystem.effect_war
+
+---A trade convoy between this system and the one next door, by its leader's order (`ConvoySystem:order`).
+---@param d StrategyDecision
+function LiveHistorySystem:effect_convoy(d)
+    return require("Modules.Convoys.Systems.ConvoySystem"):order(d.faction, d.from, d.to)
+end
 
 return LiveHistorySystem()
