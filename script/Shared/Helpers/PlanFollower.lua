@@ -171,7 +171,13 @@ end
 ---the one the planner cleared even when the corner or a neighbour rides on a moving body.
 ---@return PlanArc|nil arc Nil for a sharp corner
 function PlanFollower:currentArc()
-    local index = self.index
+    return self:arcAt(self.index)
+end
+
+---The arc of corner `index`, placed as `currentArc` places it.
+---@param index integer
+---@return PlanArc|nil arc Nil for a sharp corner
+function PlanFollower:arcAt(index)
     local waypoint = self.points[index]
     if waypoint.radius <= 0 then return nil end
     local corner = self:pointNow(waypoint)
@@ -388,6 +394,13 @@ local function arcPosition(arc, position)
     local across = dot(arc.normal, fromCentre)
     local inPlane = length(sub(fromCentre, scale(arc.normal, across)))
     return angle, math.sqrt((inPlane - arc.radius) ^ 2 + across ^ 2)
+end
+
+---The angle about the centre of `arc`, from its entry, at which the ship is.
+---@param arc PlanArc
+---@return number Radians, positive toward the exit
+function PlanFollower:arcAngle(arc)
+    return (arcPosition(arc, self.rb:getPos()))
 end
 
 ---Steers a ship on `arc` at the point of it a short way ahead (pure pursuit), and keeps what the

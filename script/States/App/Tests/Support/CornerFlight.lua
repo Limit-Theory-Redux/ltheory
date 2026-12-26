@@ -8,6 +8,7 @@ local Corners             = require("Shared.Helpers.SystemPlannerCorners")
 local NavAgentHelper      = require("Shared.Helpers.NavAgentHelper")
 local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 local PlanFollower        = require("Shared.Helpers.PlanFollower")
+local PlanLine            = require("Shared.Helpers.PlanLine")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 
 ---@class CornerFlight
@@ -36,6 +37,20 @@ local listener = {
     finished = function() end,
 }
 
+---The distance from `p` to the nearest point of the polyline `line`.
+local function distanceToLine(p, line)
+    local nearest = math.huge
+    for i = 2, #line do
+        local a = vec(line[i - 1])
+        local leg, from = add(vec(line[i]), a, -1), add(p, a, -1)
+        local squared = dot(leg, leg)
+        local t = squared > 0 and math.max(0, math.min(1, dot(from, leg) / squared)) or 0
+        local gap = add(from, leg, -t)
+        nearest = math.min(nearest, math.sqrt(dot(gap, gap)))
+    end
+    return nearest
+end
+
 ---Flies the ship from where it is, along its nose, to a corner that turns `degrees` to the right,
 ---and on along the second leg.
 ---@param world Physics
@@ -46,6 +61,7 @@ local listener = {
 ---@param dt number The step's length, seconds
 ---@return number|nil outside The largest distance outside the second leg, as seconds of flight at the run's speed; nil when the ship never got past the corner
 ---@return number radius The corner's arc radius, game units; 0 under the drive
+---@return number offLine The largest distance of a point of the line `PlanLine` draws from the flown path, as seconds of flight at the run's speed
 function CornerFlight.fly(world, ship, degrees, driven, step, dt)
     local rb = ship.rb
     local profile = ConstructComponents.FlightProfile.ProfileOf(ship.entity)
@@ -92,6 +108,10 @@ function CornerFlight.fly(world, ship, degrees, driven, step, dt)
 
     local axes, arrived = ffi.new("double[?]", NavWorld.AxisCount()), ffi.new("bool[?]", 1)
     local outside, past = 0, false
+    -- The corners of the line a map draws for the plan, from before the ship has flown any of it.
+    local line = {}
+    PlanLine.ahead(follower, line)
+    local flown = { position(start) }
     for i = 1, math.floor(MAX_S / dt) do
         nav:setNoseOnCourse(agent, drive:isActive() or follower.arc ~= nil)
         nav:step(dt)
@@ -104,12 +124,16 @@ function CornerFlight.fly(world, ship, degrees, driven, step, dt)
 
         local from = add(vec(rb:getPos()), corner, -1)
         outside = math.max(outside, dot(from, outward))
+        flown[#flown + 1] = position(vec(rb:getPos()))
         if dot(from, d1) > speed * AFTER_S then
             past = true
             break
         end
     end
-    return past and outside / speed or nil, radius
+    -- The last corner of the line is the plan's far point, which the flight ends well before.
+    local offLine = 0
+    for i = 1, #line - 1 do offLine = math.max(offLine, distanceToLine(vec(line[i]), flown)) end
+    return past and outside / speed or nil, radius, offLine / speed
 end
 
 return CornerFlight

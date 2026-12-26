@@ -118,16 +118,23 @@ local function drawSegment(toScreen, ctx, a, b, color)
     return nil
 end
 
---- Draws a polyline through `points`, from `start` when it is given. Returns the first leg drawn
---- (`{ x1, y1, x2, y2 }`) or nil.
+--- Draws a polyline through `points`, from `start` when it is given. A point too close on screen to
+--- draw a leg to is joined to the next one, so that a curve of short pieces shows whole. Returns the
+--- first leg drawn (`{ x1, y1, x2, y2 }`) or nil.
 local function drawPolyline(points, toScreen, ctx, start, color)
     local previous, firstLeg = start, nil
     for _, point in ipairs(points) do
-        if previous then
-            local leg = drawSegment(toScreen, ctx, previous, point, color)
-            firstLeg = firstLeg or leg
+        if not previous then
+            previous = point
+        else
+            local x1, y1, x2, y2 = RouteOverlayRenderSystem.visibleSpan(toScreen, ctx, previous, point)
+            if not x1 then
+                previous = point
+            elseif drawLeg(x1, y1, x2, y2, color) then
+                firstLeg = firstLeg or { x1, y1, x2, y2 }
+                previous = point
+            end
         end
-        previous = point
     end
     return firstLeg
 end
@@ -139,11 +146,11 @@ local function drawFlown(flown, toScreen, ctx, shipPos)
     if last then drawSegment(toScreen, ctx, last, shipPos, FLOWN_COLOR) end
 end
 
---- Draws the passed legs and the remaining route from the ship. Returns the first remaining leg
---- as `drawPolyline` does.
+--- Draws the passed legs and the remaining route from the ship, along `overlay.line` when the
+--- overlay has one. Returns the first remaining leg as `drawPolyline` does.
 local function drawLegs(overlay, toScreen, ctx)
     if overlay.flown then drawFlown(overlay.flown, toScreen, ctx, overlay.shipPos) end
-    return drawPolyline(overlay.route, toScreen, ctx, overlay.shipPos, overlay.color or ROUTE_COLOR)
+    return drawPolyline(overlay.line or overlay.route, toScreen, ctx, overlay.shipPos, overlay.color or ROUTE_COLOR)
 end
 
 --- Draws only the passed legs and the remaining route of `overlay` (the fields of `draw`; `target`,
@@ -185,9 +192,10 @@ function RouteOverlayRenderSystem.labelPoint(leg, w, h)
 end
 
 --- Draws the overlay.
---- `overlay` is `{ shipPos, targetPos, route, flown, progress, planning, color }` (`Position`s, the route
---- from `Nav.route`, the passed legs from `Nav.routeFlown`, the order's `OrderProgressComponent`, a
---- `Color` for the remaining route); any of them may be nil. `toScreen(ctx, pos)` returns the pixel of a
+--- `overlay` is `{ shipPos, targetPos, route, line, flown, progress, planning, color }` (`Position`s,
+--- the corners from `Nav.route`, the line drawn from `Nav.routeLine`, the passed legs from
+--- `Nav.routeFlownLine`, the order's `OrderProgressComponent`, a `Color` for the remaining route); any
+--- of them may be nil. `toScreen(ctx, pos)` returns the pixel of a
 --- position, or nil when it can't be shown.
 ---@param overlay table
 ---@param toScreen fun(ctx: any, pos: Position): number|nil, number|nil

@@ -8,7 +8,8 @@
 -- have to start earlier. The numbers are logged, and checked against the model and against each
 -- other (the times do not depend on the multiplier). It then has the autopilot fly corners along a
 -- plan, with the drive kept and with it released, and holds how far outside the second leg the ship
--- gets. Logs each failed check and ends with a failure exit code.
+-- gets, and how far the line a map draws for that plan is from the path flown. Logs each failed check
+-- and ends with a failure exit code.
 
 local Application         = require("States.Application")
 local Registry            = require("Core.ECS.Registry")
@@ -55,6 +56,8 @@ local KM = 1000
 -- flight at the run's speed.
 local FLOWN_DEGREES  = { 45, 90 }
 local FLOWN_OUTSIDE_S = 0.3
+-- How far a point of the line a map draws for the plan may be from the flown path, in the same measure.
+local DRAWN_OFF_S    = 0.3
 
 local Engage = Enums.TravelDriveRequest.Engage
 
@@ -275,7 +278,7 @@ function DriveTurnTest:measureFlownCorner(degrees, mult)
         ship = FlightScene.spawnShip(self.world, Position(0, 0, 0))
     end
     if not ship then return end
-    local outside, radius = CornerFlight.fly(self.world, ship, degrees, mult ~= nil,
+    local outside, radius, offLine = CornerFlight.fly(self.world, ship, degrees, mult ~= nil,
         function() self:step() end, STEP)
     local what = mult and string.format("a corner of %d deg under the drive", degrees)
         or string.format("a corner of %d deg with the drive released", degrees)
@@ -283,6 +286,9 @@ function DriveTurnTest:measureFlownCorner(degrees, mult)
         what, outside and string.format("%.3f", outside) or "never past the corner,", kilometres(radius) * KM)
     self:check(outside ~= nil and outside <= FLOWN_OUTSIDE_S, what .. " stays near the second leg",
         outside and string.format("%.3f s of flight outside it, at most %.3f", outside, FLOWN_OUTSIDE_S))
+    Log.Info("ConstructsDriveTurnTest: %s: the line drawn for it is at most %.3f s of flight off the path", what, offLine)
+    self:check(offLine <= DRAWN_OFF_S, what .. " is drawn where it is flown",
+        string.format("the line is %.3f s of flight off the path, at most %.3f", offLine, DRAWN_OFF_S))
     self:despawn(ship)
 end
 

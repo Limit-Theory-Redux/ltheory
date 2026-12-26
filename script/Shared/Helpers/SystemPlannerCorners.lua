@@ -206,6 +206,8 @@ local function driveTurnSettle(turn)
     return max(DRIVE_TURN_LEAD_TAUS, log(2 * sin(turn * HALF) / DRIVE_TURN_TOLERANCE))
 end
 
+Corners.driveTurnSettle = driveTurnSettle
+
 ---The first body the drive turn of a corner hits, as `DRIVE_TURN_CHORDS` chords flown over the
 ---turn's time at the run's speed, or -1 when it clears every body. The turn begins one time
 ---constant before the corner and lasts until it has settled.
