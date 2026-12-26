@@ -9,6 +9,8 @@ local Component = require("Core.ECS.Component")
 ---@class LayoutStation: LayoutPlace
 ---@field kind string A key of `StationEconomyDefs`
 ---@field colony LayoutColony|nil The colony a colony station is the port of (a history's seeding gives it)
+---@field name string|nil Its own name (its faction's founder's, in a history); its kind's with a number without one
+---@field legend integer|nil The history's legend it is named for
 ---@field size integer|nil How many times its template's size it starts at (the industry rules'
 ---`moduleSize`); 1 without one
 
@@ -31,6 +33,7 @@ local Component = require("Core.ECS.Component")
 ---@field credits integer|nil Its leader's credits at the start (a history's seeding sets them)
 ---@field name string|nil Its name (a history's faction's); drawn from its seed without one
 ---@field history integer|nil The history's faction it is (`CivFaction.id`)
+---@field defenseShare number|nil The share of its earnings its defense budget starts at (a history's)
 ---@field place LayoutPlace|nil Where its ships gather when it has no stations
 ---@field recipes table<string, string>|nil Alternate recipes its stations' modules run, by the key of the
 ---recipe each replaces (`RecipeDefs`; the industry rules' `recipes`); none without one

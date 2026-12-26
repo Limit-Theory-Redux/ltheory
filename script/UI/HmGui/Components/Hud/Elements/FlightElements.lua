@@ -10,7 +10,7 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 
 HudElement.define {
     id = "speed-tape", name = "Speed tape", kind = "speed",
-    about = "Your speed, on a tape round the reticle.",
+    about = "Your speed, and the speed you have set, on a tape round the reticle.",
     reads = { "flight" },
     anchor = "ret", home = { 960, 540 },
     box = { -490, -214, -344, 206 },

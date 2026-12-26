@@ -18,7 +18,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---waits: it is made again until a port is free (a waiting ship may be leaving for the player), while
 ---the station stays in reach. `undock` glides the ship out (or stops the wait), and once it is clear
 ---the player has the controls again, or the autopilot flies a course plotted while docked
----(`setCourse`). `status` is what the HUD shows. Runs at PreSim.
+---(`setCourse`), or a journey to another system begun there (`GalaxyRoute`). `status` is what the HUD
+---shows. Runs at PreSim.
 ---@class PlayerDockingSystem
 local PlayerDockingSystem = Class("PlayerDockingSystem", function(self)
     self:registerVars()
@@ -75,13 +76,13 @@ function PlayerDockingSystem:onPreSim(e)
     local phase = DockingSystem:phaseOf(ship)
     if self.docking and phase == nil then
         -- Out of the port (or the docking failed and was released): the player flies again, or the
-        -- autopilot flies the course plotted while docked.
+        -- autopilot flies the course plotted, or the journey begun, while docked.
         self.docking = false
         local course = self.course
         self.course = nil
         if course and Registry:hasEntity(course) then
             AutoPilotSystem:engage(ship, course)
-        else
+        elseif not require("Modules.Travel.Managers.GalaxyRoute"):leftPort() then
             ControlOwnerSystem:setManual(ship, true)
         end
     elseif phase == Enums.DockingPhase.Failed then
@@ -185,6 +186,9 @@ end
 ---@param target Entity|nil
 function PlayerDockingSystem:setCourse(target)
     self.course = target
+    -- It takes the place of a journey that waits for the undocking.
+    local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
+    if target and GalaxyRoute.waiting then GalaxyRoute:clear() end
 end
 
 ---The course plotted while docked, or nil.
@@ -207,6 +211,13 @@ function PlayerDockingSystem:station()
     local docking = ship and ship:get(Docking.Docking)
     local station = docking and require("Core.ECS.Entity")(docking:getStation())
     return station and Registry:hasEntity(station) and station or nil
+end
+
+---Whether the player's ship docks, is docked or leaves a port: the docking has its controls.
+---@return boolean
+function PlayerDockingSystem:isInPort()
+    local ship = PlayerManager:getShip()
+    return ship ~= nil and DockingSystem:phaseOf(ship) ~= nil
 end
 
 ---@return boolean

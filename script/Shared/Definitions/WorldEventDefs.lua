@@ -6,10 +6,12 @@
 ---@alias WorldEventKind
 ---| "ShipLost"       a ship was destroyed; `record` is its loss record (`LossRecords`)
 ---| "StationLost"    a station was destroyed
+---| "StationBuilt"   a building was finished: a new station, or an `extension` of one
 ---| "PersonDied"     someone died with their ship or station; `figureId` is who they were in the history, `by` whose attack it was
 ---| "WreckMade"      a lost ship left its wreck; `record` is the wreck's log
 ---| "WreckGone"      a wreck left the world: "emptied" (salvaged), "broken", "aged" (too many) or "cleared" (the scene ended)
 ---| "Examined"       a ship reached a wreck and looked at it
+---| "Scanned"        the player's scan read more of a ship or a wreck than was known: `level` 3 who it is, 4 its cargo and log too (`ScanReads`)
 ---| "Salvaged"       a ship took an item out of a wreck
 ---| "DockRequested"  a ship asked a station for a port; `waits`: all are taken, and it holds outside until one is free
 ---| "Docked"         a ship came to rest in a station's port
@@ -26,6 +28,7 @@
 ---| "ContractTaken"  a ship took a job board contract
 ---| "ContractEnded"  a taken contract ended: "served", "lapsed" or "given up"
 ---| "ProjectEnded"   a project ended: "done", "failed" or "cancelled"
+---| "PhotoTaken"     a photo passed a commission: `mission` is its mission, `score` 0 to 1, `path` the file
 ---| "ZoneEntered"    a ship flying a navigation order came into a zone
 ---| "ZoneLeft"       it left one
 ---| "PlayerUsed"     the player used an action or opened a screen (`action` names it)
@@ -39,10 +42,12 @@
 return {
     ShipLost = { ship = "entity", record = "table" },
     StationLost = { station = "entity", faction = "entity?" },
+    StationBuilt = { station = "entity", extension = "boolean" },
     PersonDied = { person = "entity", name = "string", figureId = "number?", by = "entity?" },
     WreckMade = { wreck = "entity", record = "table" },
     WreckGone = { wreck = "entity", why = "string" },
     Examined = { by = "entity", entity = "entity" },
+    Scanned = { by = "entity", entity = "entity", level = "number" },
     Salvaged = { by = "entity", entity = "entity", item = "item", units = "number" },
     DockRequested = { ship = "entity", station = "entity", waits = "boolean" },
     Docked = { ship = "entity", station = "entity" },
@@ -59,6 +64,7 @@ return {
     ContractTaken = { ship = "entity", project = "entity", contractKind = "string" },
     ContractEnded = { ship = "entity", project = "entity?", contractKind = "string", why = "string" },
     ProjectEnded = { project = "entity", status = "string" },
+    PhotoTaken = { mission = "entity", score = "number", path = "string" },
     ZoneEntered = { ship = "entity", zone = "entity" },
     ZoneLeft = { ship = "entity", zone = "entity" },
     PlayerUsed = { action = "string" },

@@ -11,6 +11,9 @@ local NavConfig = {
     -- a planet's, a moon's or an asteroid's centre at which a ship stops, and how far ahead of a
     -- station's nose its approach point is.
     approachRadii = { planet = 1.5, moon = 1.5, asteroid = 1.5, station = 1.5 },
+    -- Where the autopilot stops at a star: `warnRadii` times the radius its heat warns within
+    -- (`Config.game.starHeat`), and no nearer its centre than `radii` times its own.
+    starStandOff = { warnRadii = 1.1, radii = 1.5 },
     -- Target radii from the centre: the circle of an orbit with no altitude about a target of none of
     -- those kinds.
     genericOrbitRadii = 1.5,

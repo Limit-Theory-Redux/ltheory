@@ -1,3 +1,6 @@
+local Config = require("Config.Economy.PirateRealmConfig")
+local Order = require("Shared.History.Civ.OrderProcess")
+
 -- The galaxy's gates: a gate record at each end of each link (`GalaxyGraph.links`), plain data like
 -- the graph, so navigation, the AI and the map know every gate whether its system is loaded or not.
 -- A link can be crossed when the gates at both its ends work and let the traveller through.
@@ -24,7 +27,6 @@
 ---@field state GateState
 ---@field owner integer|nil The history faction that runs it
 ---@field access GateAccess
----@field toll number Credits a crossing
 ---@field size integer 1 (one small ship at a time) to 3 (a trunk route's: capitals, several abreast)
 ---@field capacity number Crossings a minute
 ---@field seed integer Its design's seed
@@ -34,6 +36,7 @@
 ---@field list GalaxyGate[] By id
 ---@field bySystem table<integer, GalaxyGate[]> The gates in each system, by the link's other end's id
 ---@field byLink table<integer, { [1]: GalaxyGate, [2]: GalaxyGate }> Each link's gates (its `a` end first)
+---@field model CivModel|nil The history the gates are from, which says what they charge
 local GalaxyGates = {}
 GalaxyGates.__index = GalaxyGates
 
@@ -60,7 +63,7 @@ end
 ---@param model CivModel|nil
 ---@return GalaxyGates
 function GalaxyGates.build(graph, model)
-    local self = setmetatable({ list = {}, bySystem = {}, byLink = {} }, GalaxyGates)
+    local self = setmetatable({ list = {}, bySystem = {}, byLink = {}, model = model }, GalaxyGates)
     for id in pairs(graph.systems) do self.bySystem[id] = {} end
     local gated = {}
     for index, link in ipairs(graph.links) do
@@ -102,7 +105,6 @@ function GalaxyGates.build(graph, model)
                 state = gated[index] and "active" or "none",
                 owner = owner,
                 access = "open",
-                toll = 0,
                 size = size,
                 capacity = CAPACITY[size],
                 seed = mix((graph.seed or 0) + index * 2 + e),
@@ -139,8 +141,34 @@ function GalaxyGates:between(here, there)
     return nil
 end
 
----Whether the link from `here` to `there` can be crossed: both its gates work. (Access and tolls are
----the gate's to check for each traveller, `GateSystem`.)
+---What a gate charges and the faction it is paid to: a pirate realm holding its system asks by the gate's
+---size. A realm can rise while the game runs, so the history is asked for who holds the system now.
+---@param model CivModel|nil
+---@param gate GalaxyGate
+---@return number toll, integer|nil owner
+local function chargeOf(model, gate)
+    local s = model and model.systems[gate.system]
+    local owner = s and GalaxyGates.works(gate) and s.owner or nil
+    if owner and Order.isFreehold(model.factions[owner]) then return Config.gateToll * gate.size, owner end
+    return 0, nil
+end
+
+---What a crossing from `here` to `there` costs, and the faction it is paid to: the dearer of the link's
+---two gates, so leaving a pirate realm costs what coming to it does, and once between two of its systems.
+---@param here integer
+---@param there integer
+---@return number toll, integer|nil owner
+function GalaxyGates:tollOf(here, there)
+    local gate = self:between(here, there)
+    if not gate then return 0, nil end
+    local toll, owner = chargeOf(self.model, gate)
+    local farToll, farOwner = chargeOf(self.model, self.list[gate.peer])
+    if farToll > toll then return farToll, farOwner end
+    return toll, owner
+end
+
+---Whether the link from `here` to `there` can be crossed: both its gates work. (Access is the gate's to
+---check for each traveller, `GateSystem`.)
 ---@param here integer
 ---@param there integer
 ---@return boolean

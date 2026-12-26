@@ -26,6 +26,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local function AgentCommands() return require("Modules.Economy.Managers.AgentCommands") end
 local function LawSystem() return require("Modules.Factions.Systems.LawSystem") end
 local function PlayerManager() return require("Modules.Player.Managers.PlayerManager") end
+local function PirateRealm() return require("Modules.Factions.Systems.PirateRealmSystem") end
 local function PlayerFaction() return require("Modules.Player.Managers.PlayerFaction") end
 local function Canisters() return require("Modules.Salvage.Systems.CanisterSystem") end
 
@@ -261,11 +262,13 @@ function SurrenderSystem:canGiveUp(ship)
         and not require("Modules.Factions.Systems.AdmiralSystem"):leads(ship)
 end
 
----Whether a ship can take a surrender: someone's, no station, and of another side than the ship.
+---Whether a ship can take a surrender: someone's, no station, of another side than the ship, and no raider the
+---ship's side has paid to be left alone (`PirateRealmSystem:spares`).
 ---@param victor Entity
 ---@param ship Entity
 ---@return boolean
 function SurrenderSystem:mayDemand(victor, ship)
+    if PirateRealm():spares(FactionManager:factionOf(victor), ship) then return false end
     local owner = ownerIdOf(victor)
     if not owner or victor.id == ship.id or victor:get(Economy.Marketplace) or not Registry:alive(owner)
         or owner == ownerIdOf(ship) or FactionManager:inTruce(victor.id) then

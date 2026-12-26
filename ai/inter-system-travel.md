@@ -30,8 +30,9 @@ The live game plays one star system: it is built by `LimitTheoryRedux:startGame`
    ships crossing systems, the data stream and cross-system trade follow.
 6. **News travels along the links.** What the player knows of a far system is its digest as it was
    when the news left it: fresh for neighbours, older with each link away (section 6.4).
-7. **Gates are open in the first deliverable.** Every active gate lets everyone through; access,
-   refusals and tolls come with AI traffic and the strategic layer (section 2.3).
+7. **Gates are open in the first deliverable.** Every active gate lets everyone through. Only a pirate
+   realm's gates take a toll (`doc/script/law.md`), from the player; access, refusals and the AI's tolls
+   come with AI traffic and the strategic layer (section 2.3).
 8. **A save waits for the exit.** A save asked for in the lane is written when the crossing ends, so
    every save is in a system (section 7).
 9. **The player's own ships cross with the player.** Wingmen and escorts in formation share the lane
@@ -90,7 +91,7 @@ Every galaxy link has two ends, and each end has a gate record in the galaxy dat
 | `link` | The link's id; `system` the system this end is in, `peer` the other end's record |
 | `state` | `none`, `building`, `active`, `damaged`, `closed`, `derelict` |
 | `owner` | The faction that runs it (none for a derelict or unbuilt end) |
-| `access` | Who may cross: `open`, `allies`, `owner`, with `toll` (credits a crossing) |
+| `access` | Who may cross: `open`, `allies`, `owner`; what a crossing costs is asked (`GalaxyGates:tollOf`) |
 | `capacity` | Crossings a minute; the queue beyond it waits |
 | `builtAt`, `history` | When and by whom it was built; the events that changed it since |
 
@@ -118,9 +119,9 @@ position, with its faction's colours, a targetable body and a hull that can be d
   point in front of the mouth and a time; at `capacity` the rest hold in a waiting pattern, as docking
   queues do (`doc/script/docking.md`);
 - **access and tolls**: a ship the gate won't let through is refused with a reason; a toll is paid at
-  the slot, booked under a new ledger category `toll`. In the first deliverable every active gate is
-  `open` with no toll; the record and the checks are there from the start, so turning the rules on
-  later changes data, not code;
+  the slot, booked under the ledger category `toll`. In the first deliverable every active gate is
+  `open`, and only a pirate realm's has a toll; the record is there from the start, so turning more
+  rules on later changes data;
 - **the crossing**: a ship in its slot, lined up with the mouth, is taken by the gate. A flown ship
   leaves the scene into the lane (the player) or becomes a traveller (any other ship).
 
@@ -301,7 +302,8 @@ the drive's own would hide the way ahead), flying through a wormhole. The bent l
 one looks like a mere zoom, so the tunnel between them is made up, for the sense of flying:
 
 - **The way in** is a ring: the gate's own, or, from open space, a mouth that opens ahead and comes at the
-  ship. The tunnel shows through it, and the old system round it in its own light, until the eye has passed.
+  ship. A gate's opens once a ship comes near its front, whole and by itself, and stays open until the ship has
+  left. The tunnel shows through it, and the old system round it in its own light, until the eye has passed.
   Nothing cuts: only then is the old system torn down, unseen.
 - **The tunnel** (`include/wormhole_tunnel`): walls of glowing gas, with the light of the sky the ship left and
   of stars drawn out along them, in long bends. How far the ship has flown only ever grows, and the walls are
@@ -389,14 +391,19 @@ access apply to the player too).
 
 What exists (`Modules/Travel/Managers/GalaxyRoute.lua`): a system selected on the map that is more
 than one jump away is reached by the fewest jumps through systems the player knows (located or
-better: they know where its gates are); the map draws that route and its menu offers "Jump there:
-N jumps". The autopilot flies through the first gate; each time the player comes out in the route's
+better: they know where its gates are) and over no link they know to be closed (one of its gates
+doesn't work, in a system they are in or have been to; `GalaxyRoute.journey`); the map draws that
+route and its menu offers "Jump there: N jumps", or says that the gates on the way don't work. A
+link they can't know about stays in the route; where its gate turns out closed, the journey takes
+another way, if there is one. The autopilot flies through the first gate; each time the player comes out in the route's
 next system it flies on to the gate of the one after, until the last. Cancelling the autopilot (N,
-or the map's button) ends the journey; so does coming out anywhere off the route.
+or the map's button) ends the journey; so does coming out anywhere off the route. A journey may lead on
+to a station or another thing in its last system, as the player last saw it there (`GalaxyCourse`,
+`doc/script/map.md`, *A system you left*).
 
 The developer tools (`DevTools`) jump to any system without a gate: the map's menu on a selected
 system ("Dev: Jump there (no gate)") and the debug screen's "Jump to nearest war front". Tested by
-`Travel/RouteTest`.
+`Travel/RouteTest` and `Travel/RememberedSystemTest`.
 
 ---
 

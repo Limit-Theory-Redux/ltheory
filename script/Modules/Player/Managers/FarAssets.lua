@@ -84,6 +84,8 @@ end)
 ---@field hazard number Summed loss hazard since the player left
 ---@field threshold number The hazard at which it is lost (-log of a uniform draw)
 ---@field lost boolean|nil
+---@field moored boolean|nil Left docked while the player flies another of theirs: no risk of loss (`PlayerShipSwap`)
+---@field unmoored boolean|nil Sent off since: it arrives without the mark
 
 -- A ship is judged by its own books after this many economy seconds of work; a younger one by the
 -- others of its kind in the system.
@@ -214,12 +216,12 @@ end
 ---@param ship Entity
 ---@return number
 local function keepOf(ship)
-    local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
     local keep = 1
     if Config.game.people.wages then
         for _, member in ipairs(PeopleManager:membersOf(ship)) do
-            local role = CrewRoles[member.role]
-            if role and role.share and PeopleManager:employerOf(member.person) then keep = keep - role.share end
+            if PeopleManager:employerOf(member.person) then
+                keep = keep - PeopleManager:shareOf(member.person, member.role)
+            end
         end
     end
     return math.max(0, keep)
@@ -246,7 +248,7 @@ function FarAssets:rateOf(ship, now)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if not agent then return 0, 1 end
     local keep = keepOf(ship)
-    if agent.orders == "escort" then return 0, keep end
+    if agent.orders == "escort" or agent.moored then return 0, keep end
     local own = ownRate(agent, keep, now)
     if own then return own, keep end
     local sum, n = 0, 0
@@ -309,7 +311,8 @@ end
 function FarAssets:risk(system, record, dt, now)
     local hazard = self.lossPerS * (system and self:danger(system) or 1) * dt
     for _, w in ipairs(record.work or {}) do
-        if not w.lost and w.threshold then
+        -- A moored ship sits in its port.
+        if not w.lost and w.threshold and not w.moored then
             w.hazard = w.hazard + hazard
             if w.hazard >= w.threshold then
                 w.lost = true
@@ -378,8 +381,9 @@ function FarAssets:write(systemId, root, only, now)
         if index then
             local r, keep = self:rateOf(root, now)
             local u = uniform(systemId * 7919 + root.id * 104729 + now * 1000)
+            local agent = commander:get(Economy.EconomyAgent)
             record.work[1] = { index = index, name = name, rate = r, keep = keep, earned = 0, hazard = 0,
-                threshold = -math.log(u) }
+                threshold = -math.log(u), moored = agent and agent.moored or nil }
             record.rate = r
         end
     end
@@ -446,6 +450,7 @@ function FarAssets:load(record)
     for _, w in ipairs(record.work or {}) do
         local commander = not w.lost and entities[w.index]
         local agent = commander and Registry:hasEntity(commander) and commander:get(Economy.EconomyAgent)
+        if agent and w.unmoored then agent.moored = nil end
         if agent and w.earned ~= 0 then
             if w.earned > 0 then
                 agent:addEarnings("away", w.keep > 0 and w.earned / w.keep or w.earned)
@@ -571,6 +576,9 @@ function FarAssets:advance(now)
                 local path = self:route(system, order.to)
                 if path then
                     table.remove(records, i)
+                    for _, w in ipairs(record.work or {}) do
+                        if w.moored then w.moored, w.unmoored = nil, true end
+                    end
                     self.travelling[#self.travelling + 1] = { record = record, from = system, to = order.to, path = path,
                         arriveAt = now + self.jumpS * (#path - 1) }
                     self.notices[#self.notices + 1] = format("%s left %s for %s", record.names[1], self:systemName(system),

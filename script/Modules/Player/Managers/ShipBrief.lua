@@ -2,6 +2,7 @@ local Registry            = require("Core.ECS.Registry")
 local ConstructComponents = require("Modules.Constructs.Components")
 local NameComponent       = require("Modules.Core.Components.NameComponent")
 local Economy             = require("Modules.Economy.Components")
+local FactionManager      = require("Modules.Factions.Managers.FactionManager")
 local Factions            = require("Modules.Factions.Components")
 local People              = require("Modules.People.Components")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
@@ -17,6 +18,7 @@ local ShipBrief = {}
 ---@field captain string|nil Its commander's name
 ---@field rank string What goes before it: "Capt.", "Adm." for one who leads a fleet, a station's "Leader" or "Governor"
 ---@field work string|nil What it does
+---@field faction string|nil The faction it flies for
 
 ---@param id integer|nil
 ---@param player Entity|nil The ship the player flies, called "you"
@@ -95,8 +97,10 @@ function ShipBrief.of(ship, player)
         local office = person and commander:get(People.Career).office
         return office and { captain = person:getFullName(), rank = office } or nil
     end
+    local faction = FactionManager:factionOf(ship)
     return { captain = person and person:getFullName() or nil, work = workWords(ship, player),
-        rank = commander and commander:get(Factions.Admiral) and "Adm." or "Capt." }
+        rank = commander and commander:get(Factions.Admiral) and "Adm." or "Capt.",
+        faction = faction and nameOf(faction.id) or nil }
 end
 
 return ShipBrief

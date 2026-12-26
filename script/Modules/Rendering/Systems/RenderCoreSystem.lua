@@ -562,7 +562,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
-    self:buildPassLists(dt)
+    self:buildPassLists(self:fadeTime(dt))
     SubscriberProfile:mark("render: pass lists", t) t = Engine:getTime()
     -- What this frame sends to be made ahead (`warm`).
     self.warmLeft = WARM_PER_FRAME
@@ -948,12 +948,23 @@ local function boundOf(meshes)
     return bound
 end
 
+--- How long a frame counts for the fades: its simulated time, or the clock's while the game is paused or
+--- in slow motion (photo mode), where a body come near would stay a flat dot of its own size.
+---@param dt number The frame's simulated time
+---@return number
+function RenderCoreSystem:fadeTime(dt)
+    local now = Engine:getTime()
+    local real = math.min(now - (self.fadedAt or now), 0.1)
+    self.fadedAt = now
+    return (GameState.paused or GameState.timeScale < 1) and real or dt
+end
+
 --- Collect what the scene passes draw, once per frame (the passes run 3x and
 --- each submits its own bucket). One transform per mesh entity, written in
 --- place by the rigid body, and one item per mesh. An entity wholly behind the
 --- eye is left out before its transform is made; the frustum culling, sorting
 --- and per-draw values happen in `SceneList:submit`.
----@param dt number|nil The frame's time, for fades (`Config.render.fade`)
+---@param dt number|nil The frame's time for the fades (`fadeTime`, `Config.render.fade`)
 function RenderCoreSystem:buildPassLists(dt)
     local scene = self.scene
     local passRenderFns = self.passRenderFns

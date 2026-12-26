@@ -29,8 +29,8 @@ local TELL = { ahead = 10, aside = 4, again = 1.5 }
 -- mouth jumps.
 local THROUGH = { approach = 4, past = 3 }
 -- The wormhole opens in the mouth of a gate a ship is this near the front of (mouth radii along its axis and off
--- it), and is gone again so much farther off.
-local MOUTH = { ahead = 4, aside = 1.6, again = 1.3 }
+-- it), and closes once the ship is so much farther off, or behind it.
+local MOUTH = { ahead = 4, aside = 1.6, again = 2 }
 -- A ship that moved this many times farther in a tick than its speed carries it was put there.
 local TELEPORT = 3
 local VELOCITY = Vec3f()
@@ -48,6 +48,8 @@ function GateEntrySystem:reset(gates)
     self.last = nil
     ---@type table<integer, boolean> The gates the ship was told of, until it leaves their approach
     self.told = {}
+    ---@type { toward: integer, action: PlayerAction }|nil The toll of the gate the ship is near the front of
+    self.asking = nil
     ---@type { toward: integer, lane: LaneScene }|nil The wormhole open in a gate's mouth (`LaneScene:openIn`)
     self:closeMouth()
 end
@@ -70,8 +72,8 @@ function GateEntrySystem:takeMouth(toward)
     return mouth.lane
 end
 
----Opens the wormhole in the mouth of the gate to `toward` as the ship comes near its front, wider the nearer it is,
----and closes it when the ship turns away.
+---Opens the wormhole in the mouth of the gate to `toward` once the ship comes near its front: it opens whole by itself,
+---stays open while the ship is about, and closes when it has left.
 function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
     local GateGuideSystem = require("Modules.Travel.Systems.GateGuideSystem")
     local radius, mouth = frame.radius, self.mouth
@@ -79,7 +81,10 @@ function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
     local reach = ours and MOUTH.again or 1
     local near = ahead > 0 and ahead < reach * MOUTH.ahead * radius and aside < reach * MOUTH.aside * radius
     if not near then
-        if ours then self:closeMouth() end
+        if ours then
+            mouth.lane:setOpen(false)
+            if mouth.lane.width <= 0 then self:closeMouth() else GateGuideSystem:showHorizons(1 - mouth.lane.width) end
+        end
         return
     end
     if mouth and not ours or not mouth and self:closedWhy(toward) then return end
@@ -92,8 +97,8 @@ function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
             game:starLightOf(game.galaxy.systems[toward]), LaneScene.seedOf(game.galaxySystem, toward))
         self.mouth = mouth
     end
-    mouth.lane:near(ahead / radius)
-    GateGuideSystem:showHorizons(1 - mouth.lane.wide)
+    mouth.lane:setOpen(true)
+    GateGuideSystem:showHorizons(1 - mouth.lane.width)
 end
 
 function GateEntrySystem:registerEvents()
@@ -143,6 +148,15 @@ function GateEntrySystem:describe(gate)
     return toward, self:closedWhy(toward)
 end
 
+---The toll for crossing to `toward`, and the history faction it is paid to.
+---@param toward integer
+---@return number toll, integer|nil owner
+function GateEntrySystem:tollOf(toward)
+    local gates = GateManager.gates
+    if not gates then return 0, nil end
+    return gates:tollOf(self.game.galaxySystem, toward)
+end
+
 ---Tells the player a line on the HUD.
 ---@param format string
 local function tell(format, ...)
@@ -156,15 +170,18 @@ function GateEntrySystem:tellClosed(toward, why)
     tell("The gate to %s does not open: %s", self:systemName(toward), why)
 end
 
----The ship crossed the mouth of the gate leading to `toward`: the jump, or why not.
+---The ship crossed the mouth of the gate leading to `toward`: the jump, its toll paid, or why not.
 ---@param toward integer
 function GateEntrySystem:enter(toward)
     local why = self:closedWhy(toward)
     if why then return self:tellClosed(toward, why) end
     -- The jump flies the ship from here: an autopilot that flew it through lets go.
     AutoPilotSystem:disengage(self.game.playerShip)
+    local toll, owner = self:tollOf(toward)
     local ok, err = self.game:switchSystem(toward, true)
-    if not ok then tell("Can't jump to %s: %s", self:systemName(toward), tostring(err)) end
+    if not ok then return tell("Can't jump to %s: %s", self:systemName(toward), tostring(err)) end
+    self.asking = nil
+    require("Modules.Factions.Systems.PirateRealmSystem"):payToll(toll, owner)
 end
 
 ---Has the autopilot fly the player's ship through `gate`: to the point in front of its mouth, then
@@ -222,11 +239,30 @@ function GateEntrySystem:tellNear(gate, toward, frame, ahead, aside)
             tell("Gate to %s: closed, %s", self:systemName(toward), why)
         else
             tell("Gate to %s: fly through the ring to jump", self:systemName(toward))
+            self:askToll(toward)
         end
     elseif not near and self.told[gate.id]
         and (ahead > TELL.again * TELL.ahead * radius or aside > TELL.again * TELL.aside * radius) then
         self.told[gate.id] = nil
+        if self.asking and self.asking.toward == toward then self.asking = nil end
     end
+end
+
+---Shows the toll of the gate to `toward` on the action line until the ship has left its approach.
+---@param toward integer
+function GateEntrySystem:askToll(toward)
+    local toll, owner = self:tollOf(toward)
+    if toll <= 0 then return end
+    local realm = owner and require("Modules.Factions.Systems.LawSystem"):realmName(owner)
+    self.asking = { toward = toward, action = { id = "payToll",
+        text = realm and "Toll to " .. realm or "Toll", value = string.format("%d cr", toll) } }
+end
+
+---What the action line shows of the gate ahead (`PlayerActions`): the toll that crossing it costs. Flying
+---through pays it, so it has no key.
+---@return PlayerAction|nil
+function GateEntrySystem:action()
+    return self.asking and self.asking.action or nil
 end
 
 ---The ship came out of `gate`, whose name and way it knows: it is told of it again only once it has left its approach.

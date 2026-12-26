@@ -31,11 +31,24 @@ return {
     piracyPerRaid = 0.01,
     -- Ships lost between two factions in a tick that make a battle for the chronicle.
     battleLosses = 3,
+    -- Ships lost within this many metres of each other were lost in one place: a fight is where most were.
+    battleReachM = 100000,
+    -- What the live system's law does to its order and piracy in the history (`law.*` signals): each fact
+    -- closes this share of the gap to lawless or to orderly, whatever the length of the tick.
+    raidOrder = 0.03,
+    raidPiracy = 0.02,
+    offenceOrder = 0.01,
+    clearedOrder = 0.04,
+    clearedPiracy = 0.06,
+    -- A den destroyed counts as this many raiders.
+    denWorth = 6,
 
     -- The live system's share of the history's decisions: at most this many directives a tick, and
     -- a station or ship ordered only once the history wants a whole live one more.
     directivesPerTick = 4,
-    -- What a station the history builds in the live system costs its faction (live credits), and a ship.
-    stationCost = 250000,
+    -- When a leader sends a trade convoy to the system next door (`Shared/Strategy/ConvoyChoice`): what it is worth
+    -- to them, 0..1 by how far the prices are apart, at least; and what a good their faction is short of adds.
+    convoys = { least = 0.1, needWeight = 1 },
+    -- What a ship the history builds in the live system costs its faction at most (live credits).
     shipBudget = 6000,
 }
