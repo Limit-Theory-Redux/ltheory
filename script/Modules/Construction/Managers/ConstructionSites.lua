@@ -81,15 +81,16 @@ end
 ---(`purchases`, with a reserve for rising prices), and the haulers' fees (`fees`).
 ---@param goods ConstructionGoods[]
 ---@param made table<integer, boolean>|nil `madeHere`'s
+---@param station Entity|nil Where the goods are hauled to; nil for a place with no station yet
 ---@return number purchases, number fees
-function ConstructionSites.costOf(goods, made)
+function ConstructionSites.costOf(goods, made, station)
     made = made or ConstructionSites.madeHere()
     local purchases, fees = 0, 0
     for _, g in ipairs(goods) do
         local price = MarketplaceSystem:getStartPrice(g.item)
         local factor = made[g.item] and ConstructionConfig.bidFactor or ConstructionConfig.importFactor
         purchases = purchases + g.count * price * factor
-        if made[g.item] then fees = fees + g.count * price * ProjectMethods.feeShare end
+        if made[g.item] then fees = fees + g.count * ProjectMethods.feeCap(g.item, station) end
     end
     return math.ceil(purchases * (1 + ConstructionConfig.reserveShare)), math.ceil(fees)
 end
@@ -98,7 +99,7 @@ end
 ---@param spec ConstructionSpec
 ---@return number total, number purchases, number fees, number capital
 function ConstructionSites.budgetOf(spec)
-    local purchases, fees = ConstructionSites.costOf(ConstructionSites.billOf(spec))
+    local purchases, fees = ConstructionSites.costOf(ConstructionSites.billOf(spec), nil, spec.station)
     local capital = spec.kind and StationEconomies[spec.kind].credits * math.max(1, spec.size or 1) or 0
     return purchases + fees + capital, purchases, fees, capital
 end
@@ -239,7 +240,7 @@ function ConstructionSites.expand(spec)
     if not spec.station:get(Economy.Marketplace) then return nil, "no market" end
     local _, full = ConstructionSites.lineFor(spec.station, recipe)
     if full then return nil, full end
-    local total, purchases = ConstructionSites.budgetOf({ module = module })
+    local total, purchases = ConstructionSites.budgetOf({ module = module, station = spec.station })
     local why = hindrance(spec.owner, total)
     if why then return nil, why end
     local name = spec.station:get(NameComponent)

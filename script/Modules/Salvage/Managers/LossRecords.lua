@@ -55,7 +55,7 @@ function LossRecords.of(ship, name, kind, killerId)
     local killer = Registry:alive(killerId)
     if killer then
         local nameCmp = killer:get(NameComponent)
-        record.killer, record.killerName = killer, nameCmp and nameCmp:getName() or nil
+        record.killer, record.killerName = killer, nameCmp and nameCmp:getTrueName() or nil
         record.killerFaction = FactionManager:factionOf(killer)
     end
     return record

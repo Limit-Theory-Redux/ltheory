@@ -26,6 +26,7 @@ local Registry = require('Core.ECS.Registry')
 local SaveGame = require('Core.Save.SaveGame')
 local GameSave = require('States.GameSave')
 local Items = require('Shared.Registries.Items')
+local ShipKinds = require('Shared.Definitions.ShipKindDefs')
 local Query = require('Shared.Query.Query')
 local QueryKinds = require('Shared.Query.QueryKinds')
 local Level = require('Shared.Definitions.DiscoveryDefs').Level
@@ -326,12 +327,48 @@ function RememberedSystemTest:checkHome()
     self:check(near(QueryKinds.positionOf(found), at.x, at.y, at.z, 1), "it lies where it lay")
     self:check(data:getCargo()[self.item] == CARGO_UNITS, "with its cargo (%s)", tostring(data:getCargo()[self.item]))
     self:check(data:isSeen(), "and the player still knows it")
+    self:check(data.maxScrap == ShipKinds.Hauler.scrap and data:getShareLeft() <= 1,
+        "with as much left of it as before (%.2f of %s scrap)", data:getShareLeft(), tostring(data.maxScrap))
+    for _, other in ipairs(Salvage.WreckSystem:getWrecks()) do
+        local bare = other:get(Salvage.Components.Wreck)
+        if bare:getName() == "Wreck of Scrap " .. SMALL_WRECKS then
+            local share = bare:getScrap() / ShipKinds.Hauler.scrap
+            self:check(share > 0 and math.abs(bare:getShareLeft() - share) < 1e-6,
+                "one without cargo has its share of scrap left (%.3f)", bare:getShareLeft())
+        end
+    end
     if self:check(log ~= nil, "with its log") then
         self:check(log.name == WRECK and log.killerName == "Red Kite" and math.abs(log.lostAt - self.lostAt) < 1,
             "which tells what it was, who hit it and when")
         local name = log.faction and Registry:hasEntity(log.faction) and log.faction:get(Factions.Faction):getName()
         self:check(name == self.factionName or not self:factionHere(), "and whom it flew for (%s)", tostring(name))
     end
+end
+
+---A course from another system to a battleship's wreck ends beside its hull, not in it.
+function RememberedSystemTest:checkWreckCourse()
+    local ship, name = self.playerShip, "Broken Anvil"
+    local p = QueryKinds.positionOf(ship)
+    local wreck = Salvage.WreckSystem:wreck({ kind = "Battleship", seed = 4712, name = name, found = true,
+        position = Position(p.x + 30, p.y, p.z) })
+    local at = QueryKinds.positionOf(wreck)
+    local function arrive(label)
+        AutoPilotSystem:disengage(ship)
+        GalaxyRoute.path, GalaxyRoute.at = { self.first, self.home }, 1
+        GalaxyRoute.course = { path = GalaxyRoute.path, system = self.home, what = "wreck", name = label,
+            x = at.x, y = at.y, z = at.z }
+        GalaxyRoute:arrived(self.home)
+        return ship:get(ConstructComponents.AutoPilot):getPlace()
+    end
+    local place = arrive("Wreck of " .. name)
+    if self:check(place ~= nil and place.key == "wreck:" .. tostring(wreck.id), "a course ends at the wreck") then
+        local stop = require('Modules.Constructs.Managers.AutoPilotPlaces').stop(place, ship)
+        -- Out of sight the hulk is not built and its size reads 0: the stop gap keeps the ship off the wreck.
+        self:check(stop:distance(at) >= place.stopGap and stop:distance(at) > place.radius(),
+            "the ship stops beside it (%.3f off its middle, hull %.3f)", stop:distance(at), place.radius())
+    end
+    self:check(arrive("Wreck of No Ship") == nil, "a course to a wreck that is gone ends here")
+    AutoPilotSystem:disengage(ship)
 end
 
 ---The lead of a wreck the player comes back to.
@@ -513,6 +550,7 @@ function RememberedSystemTest:onInput(data)
         if bought or now - self.phaseAt > BUYER_S then
             self:check(bought, "a station still buys what the wreck carries (%.1f s)", now - self.phaseAt)
             self:checkLead()
+            self:checkWreckCourse()
             self:finish()
         end
     end

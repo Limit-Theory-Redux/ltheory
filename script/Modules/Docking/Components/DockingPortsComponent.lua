@@ -22,7 +22,7 @@ local Component = require("Core.ECS.Component")
 
 ---@class DockingBerth
 ---@field lengthM number How long a ship it takes
----@field beamM number How wide (its hologram's: `BerthGuideSystem`)
+---@field beamM number How wide the way along its axis is that the station keeps clear
 
 ---@class DockingTraffic
 ---@field lane integer|nil The ship gliding at the station: one glide at a time

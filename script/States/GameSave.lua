@@ -116,6 +116,7 @@ SaveArchetypes.define("player.ship", {
         return game.playerShip
     end,
     finish = function(ship, recipe)
+        if GameSave.game then GameSave.game:strengthenPlayerHull(ship) end
         if recipe.parked then require("Modules.Player.Managers.PlayerShipSwap"):finishParked(ship, recipe) end
     end,
 })

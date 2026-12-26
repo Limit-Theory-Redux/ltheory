@@ -76,6 +76,21 @@ local PRESETS = {
     full = { name = "Full", modes = { { id = "full", name = "Full", icon = "full" } }, shows = every("a", 1) },
 }
 
+-- What a preset had in a mode before its default changed, by preset, mode and element: a hud.toml of version 1 that
+-- still has it takes the preset's own instead (`formerShow`).
+local FORMER = { limited = { roaming = { ["contacts-in-view"] = "popup" }, docking = { ["speed-tape"] = "always" } } }
+
+--- Whether `show` is what preset `id` had for `element` in mode `modeId` before its default changed.
+---@param id string
+---@param modeId string
+---@param element string
+---@param show any
+---@return boolean
+function HudPresets.formerShow(id, modeId, element, show)
+    local mode = FORMER[id] and FORMER[id][modeId]
+    return show ~= nil and mode ~= nil and mode[element] == show
+end
+
 --- Whether `id` is a preset.
 ---@param id any
 function HudPresets.has(id) return PRESETS[id] ~= nil end

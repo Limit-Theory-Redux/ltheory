@@ -27,7 +27,8 @@ as picking a new game's seed or the music.
 Some of the game still depends on the machine and the moment:
 
 - **The frame's time.** The simulation advances by each frame's time, so a slow frame is a larger
-  step. An application can fix the step with `Application.fixedSimStepS` (the benchmark tour does
+  step. It is measured once, where the frame starts, and every stage of the frame moves things by it
+  (`FrameTimer`, `engine/lib/phx/src/engine/event_bus/frame_timer.rs`). An application can fix the step with `Application.fixedSimStepS` (the benchmark tour does
   with `LTHEORY_TOUR_FIXED_STEP=1`).
 - **Worker threads.** Navigation plans, captains' job planning and travel estimates run on worker
   threads. Their answers arrive after however many frames the thread took, and a ship acts on them

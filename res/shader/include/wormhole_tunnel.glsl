@@ -26,6 +26,7 @@
      laneMouth(d, w)         how far off the middle of the way in, 1 at the edge it stands open to
      laneDepth(d, w)         how far from the eye the tunnel is drawn
      tunnelLight(d, w, px)   HDR light of the walls along `d`; px a pixel's angle
+     tunnelClear(d, w, torn) what the gas in the tunnel's bends leaves of the opening's light, and of the mist's
      farMist(w, u, n)        the light in the opening before the next system shows, `u` from its middle toward `n`
      farStar(d, w)           the next system's star in it: rgb its disc, and its glow in the mist
 ----------------------------------------------------------------------------------- */
@@ -121,6 +122,31 @@ float wallMiss(vec3 d, Lane w, float t, int k) {
   float open = 1.0 - exp(-0.35 * max(w.ahead - z, 0.0));
   float radius = 1.0 + (k == 0 ? -0.18 : k == 1 ? 0.22 : 0.80) * open;
   return length(d.xy * t - tunnelMiddle(w, z)) - radius;
+}
+
+// What the gas in the tunnel's bends leaves of the light along `d` (1..0), the thicker the longer the way through it.
+// x: of the opening's. y: of the glow the mist before it has, which is brightest near the opening: only what lies
+// before the walls shows. `torn` 0..1: how thick the gas is there, 0.5 on the whole. `LaneScene:starSeen` works out x
+// for what is drawn over the scene.
+const int kClearSteps = 12;
+const float kGasDepth = 0.45; // optical depth of a tunnel radius of the walls' gas
+const float kDirectDepth = 3.0; // so much deeper it is for the star's own light: what is scattered out of that glows on
+
+vec2 tunnelClear(vec3 d, Lane w, float torn) {
+  // From the way in on: before it there are no walls.
+  float from = max(w.mouth, 0.0);
+  float way = w.ahead - from;
+  if (way <= 0.0) return vec2(1.0);
+  if (d.z <= 1e-4) return vec2(0.0);
+  float dz = way / float(kClearSteps), gas = 0.0, glow = 0.0;
+  for (int i = 0; i < kClearSteps; i++) {
+    float f = (float(i) + 0.5) / float(kClearSteps);
+    float z = from + f * way;
+    float inner = 1.0 - 0.18 * (1.0 - exp(-0.35 * (w.ahead - z)));
+    gas += dz * kGasDepth * (0.5 + torn) * smoothstep(0.0, 0.35, length(d.xy * (z / d.z) - tunnelMiddle(w, z)) - inner);
+    glow += 2.0 * f * exp(-gas);
+  }
+  return vec2(exp(-gas), glow / float(kClearSteps));
 }
 
 vec4 tunnelNoise(vec3 q, float foot) {

@@ -1,3 +1,5 @@
+local HomeFleets = require("Shared.History.HomeFleets")
+
 -- Design: doc/script/history.md
 
 ---The civilization model's battles (`CivModel`), system by system: wherever two factions at war are
@@ -78,6 +80,8 @@ function CivConflictProcess:battle(model, s, a, b, years)
     local fa, fb = model.factions[a.faction], model.factions[b.faction]
     local la = math.min(a.fleet, sb * rates.battleLoss * years)
     local lb = math.min(b.fleet, sa * rates.battleLoss * years)
+    HomeFleets.suffer(a, la, a.fleet)
+    HomeFleets.suffer(b, lb, b.fleet)
     a.fleet, b.fleet = a.fleet - la, b.fleet - lb
     fa.fleet, fb.fleet = math.max(0, fa.fleet - la), math.max(0, fb.fleet - lb)
     local r = model:relation(a.faction, b.faction)

@@ -48,6 +48,20 @@ function LegendTrail.link(model, placed)
     end
 end
 
+---What the atlas keeps of a legend's site once examined, whatever its signal is.
+---@param id integer
+---@return string
+local function siteKey(id) return "site:" .. id end
+
+---The next place on from `legend` whose site the player has not examined, or nil.
+---@param legend CivLegend
+---@return CivLegend|nil
+function LegendTrail.onward(legend)
+    local onto = LegendTrail.legendOf(legend.next)
+    while onto and Atlas:wasExamined(onto.system, siteKey(onto.id)) do onto = LegendTrail.legendOf(onto.next) end
+    return onto
+end
+
 ---The player examined a signal: a legend's place is followed, and where its trail goes on in another system
 ---is a lead there.
 ---@param signal SignalComponent
@@ -55,7 +69,8 @@ function LegendTrail.examined(signal)
     local legend = LegendTrail.legendOf(signal.legend)
     if not legend then return end
     Atlas:endLead(legend.system, legend.id)
-    local onto = LegendTrail.legendOf(legend.next)
+    Atlas:noteExamined(legend.system, siteKey(legend.id))
+    local onto = LegendTrail.onward(legend)
     if not onto or onto.system == legend.system then return end
     Atlas:lead(onto.system, onto.id, legend.system)
     Knowledge:learn("system", onto.system, DiscoveryDefs.Level.Located, "told", "system")

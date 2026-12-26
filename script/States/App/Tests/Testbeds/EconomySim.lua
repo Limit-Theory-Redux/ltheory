@@ -55,7 +55,7 @@ local STATE_COLORS = {
     DockingToBuy = Color(0.3, 0.9, 0.4, 1), Buying = Color(0.3, 0.9, 0.4, 1),
     DockingToSell = Color(0.6, 1, 0.5, 1), Selling = Color(0.6, 1, 0.5, 1),
     FlyingToMine = Color(1, 0.65, 0.2, 1), Mining = Color(1, 0.55, 0.1, 1), Fighting = Color(1, 0.25, 0.2, 1),
-    FlyingToHandOver = Color(1, 0.65, 0.2, 1),
+    FlyingToHandOver = Color(1, 0.65, 0.2, 1), FlyingHome = Color(0.5, 0.5, 0.5, 1),
 }
 -- Line colours for chart series, in turn.
 local SERIES_COLORS = {
