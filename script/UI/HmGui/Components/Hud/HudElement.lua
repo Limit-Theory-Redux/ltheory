@@ -64,6 +64,8 @@
 
 local ComponentState = require('UI.HmGui.UICore.ComponentState')
 local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
+-- Makes elements again after an edit, while Lua hot reloading is on.
+local HudReload = package.loaded['Core.Reload.LuaReload'] and require('UI.HmGui.Components.Hud.HudReload') or nil
 
 local HudElement = {}
 
@@ -266,6 +268,7 @@ function HudElement.create(id, args)
             self:draw(view)
         end
     end
+    if HudReload then HudReload.track(element, id, args) end
     return element
 end
 
