@@ -62,7 +62,7 @@ function BigShipsTest:checkKinds()
     local kinds = bigKinds()
     self:check(#kinds >= 5, "%d big kinds", #kinds)
     local bulk = FlightProfileRegistry:get(Enums.FlightProfile.Bulk)
-    self:check(bulk ~= nil and bulk.mass == 200000 and bulk.pilotTurnRate == 8,
+    self:check(bulk ~= nil and bulk.mass == 200000 and bulk.pilotTurnRate == 6,
         "the Bulk profile: %s kg, turning at %s deg/s", tostring(bulk and bulk.mass), tostring(bulk and bulk.pilotTurnRate))
     for _, name in ipairs(kinds) do
         local def = ShipKinds[name]
