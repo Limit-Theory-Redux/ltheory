@@ -1,11 +1,10 @@
 local Pipelines = require("Render.Pipelines")
 local Languages = require("Config.Gen.Rulesets.Hulls.HullLanguages")
 
----The holographic guides of approaches (effect/gate_guide.glsl): meshes of glowing ribbons, built in
+---The holographic guides of gates' approaches (effect/gate_guide.glsl): meshes of glowing ribbons, built in
 ---units of a guide's radius along its axis (+z, the way in runs toward z = 0), and drawn additively in
----a frame of the world. A gate's approach (`GateGuideSystem`) and a station's large berths
----(`BerthGuideSystem`) are drawn with it, framed in the shapes of whoever built them (`HullLanguages`
----`guide`), never narrower than the lane.
+---a frame of the world. A gate's approach (`GateGuideSystem`) is drawn with it, framed in the shapes of whoever
+---built it (`HullLanguages` `guide`), never narrower than the lane. The lines of large berths are `HoloLines`.
 ---@class HoloGuide
 local HoloGuide = {}
 

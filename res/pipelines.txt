@@ -48,6 +48,7 @@ additive	billboard/quad_draw	effect/impact_flash	1	0	T	F	6	-	-
 additive	billboard/quad_draw	effect/ion_arcs	1	0	T	F	6	-	-
 additive	storm_bolt	effect/storm_bolt	1	0	T	F	6	-	-
 additive	wvp	effect/gate_guide	1	0	T	F	6	-	-
+additive	guide_line	effect/berth_guide	1	0	T	F	6	-	-
 additive	wvp	effect/gate_horizon	1	0	T	F	6	-	-
 additive	wvp	effect/shield_draw	1	0	T	F	6	-	-
 additive	wvp	material/starcorona	1	0	T	F	6	-	-
