@@ -13,5 +13,6 @@ return {
     ShipPower = require("Modules.Fitting.ShipPower"),
     SlotLayout = require("Modules.Fitting.SlotLayout"),
     StatFold = require("Modules.Fitting.StatFold"),
+    StationFit = require("Modules.Fitting.StationFit"),
     Systems = require("Modules.Fitting.Systems"),
 }

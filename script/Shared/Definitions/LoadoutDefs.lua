@@ -1,5 +1,6 @@
----The default loadouts: the modules a ship is built with, by blueprint: a ship kind (`ShipKindDefs`, by
----name) or `Player` for the player's ship. Every figure here is a starting value, to tune.
+---The default loadouts: the modules a hull is built with, by blueprint: a ship kind (`ShipKindDefs`, by
+---name), `Player` for the player's ship, or `Station` for every station (`StationFit`). Every figure here is
+---a starting value, to tune.
 ---
 ---A standard slot (`SlotDefs`: the reactor, maneuvering and engine slots) gets the design of its type at
 ---its size, or the largest smaller one, unless the loadout names one by slot type
@@ -41,6 +42,9 @@ local LoadoutDefs = {
     IndustryShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
         "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l", "sensor-m", "comms-m",
     } },
+
+    -- What every station has besides its reactor, the largest there is of each, as far as it has free slots.
+    Station = { internal = { "shield-xl", "sensor-l", "computer-l", "comms-m" } },
 }
 
 return LoadoutDefs

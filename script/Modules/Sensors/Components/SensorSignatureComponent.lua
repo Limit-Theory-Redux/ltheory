@@ -1,14 +1,24 @@
 local Component = require("Core.ECS.Component")
 local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local SensorModel = require("Modules.Sensors.SensorModel")
+local StarLight = require("Modules.Sensors.StarLight")
+
+-- Seconds between two looks at what a hull's modules do.
+local FITTED_EVERY = 1
+-- Hulls signed together take their looks at different times: each this share of `FITTED_EVERY` after the last.
+local PHASE = 0.618034
+local fittedCount = 0
 
 ---@class SensorSignatureArgs
 ---@field kind string a key of `SensorModel.kinds`
 ---@field label string
 ---@field radius number|nil metres; nil = the entity's bounding radius
 ---@field hull integer|nil ships and wrecks: the hull's size (`Enums.ShipHulls`), the class their icon shows
----@field mw number|nil power draw, MW
----@field activity string|nil ships: idle (default), thrust, firing or cloak
+---@field fitted FittedSignature|nil a ship or a station with modules: its power draw, its activity and its spectrum
+---are theirs
+---@field lights BodyLight[]|nil with `fitted`: the light it is in; nil = the stars' where it is
+---@field mw number|nil without `fitted`: power draw, MW
+---@field activity string|nil without `fitted`, ships: idle (default), thrust, firing or cloak
 ---@field spectrum number[]|nil its spectrum at 10 km (`Spectrum`); nil = a stand-in by its power draw, heat and size
 ---@field name string|nil what a T3 read shows
 ---@field details string|nil a second T3 line
@@ -19,8 +29,10 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 --- What sensors can pick up of an entity: the sensor model's three facts
 --- (its spectrum, what it reflects of a scan, its size) and what a scan reads.
 --- Holds a `SensorObject` without a position: each sensor sees it from its
---- own place (see SensorSystem). A thing without a spectrum of its own has a
---- stand-in (`PlaceholderSpectra`), which `step` keeps to what it does now.
+--- own place (see SensorSystem). `step` keeps the spectrum to what it does now:
+--- a ship's or a station's by its modules (`FittedSignature`), looked at once a
+--- second, and a stand-in (`PlaceholderSpectra`) for a thing without a spectrum
+--- of its own.
 ---@class SensorSignatureComponent: Component
 ---@overload fun(args: SensorSignatureArgs): SensorSignatureComponent
 local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component, function(self, args)
@@ -40,8 +52,9 @@ local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component,
         shield = args.shield,
         standing = args.standing or "neutral",
     }
+    self.fitted, self.lights = args.fitted, args.lights
     -- The strengths its stand-in spectrum was made with; none for a spectrum of its own
-    self.standIn = not args.spectrum and {} or nil
+    self.standIn = not (args.spectrum or args.fitted) and {} or nil
 end)
 
 --- The signature as the sensor model reads it (without a position).
@@ -50,12 +63,30 @@ function SensorSignatureComponent:getObject()
     return self.object
 end
 
---- Moves it on by `dt`: a ship heats up or cools down with what it does, and
---- a stand-in spectrum follows.
+--- Looks at what its modules do now, at once the first time and then every
+--- `FITTED_EVERY` seconds.
 ---@param dt number seconds
-function SensorSignatureComponent:step(dt)
+---@param pos Position|nil where it is; nil: in no star's light
+function SensorSignatureComponent:stepFitted(dt, pos)
+    if not self.untilLook then
+        fittedCount = fittedCount + 1
+        self.untilLook = FITTED_EVERY * (fittedCount * PHASE % 1)
+    else
+        self.untilLook = self.untilLook - dt
+        if self.untilLook > 0 then return end
+        self.untilLook = FITTED_EVERY
+    end
+    self.fitted:update(self.object, self.lights or pos and StarLight.at(pos) or {})
+end
+
+--- Moves it on by `dt`: a ship heats up or cools down with what it does, and
+--- its spectrum follows what its modules, or its stand-in, do.
+---@param dt number seconds
+---@param pos Position|nil where it is
+function SensorSignatureComponent:step(dt, pos)
     local object, was = self.object, self.standIn
     SensorModel.stepObjectHeat(object, dt)
+    if self.fitted then return self:stepFitted(dt, pos) end
     if not was then return end
     local power, heat, light = PlaceholderSpectra.strengths(object)
     if power ~= was.power or heat ~= was.heat or light ~= was.light then

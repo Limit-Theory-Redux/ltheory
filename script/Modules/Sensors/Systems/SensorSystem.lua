@@ -29,7 +29,8 @@ local RaycastHelper       = require("Shared.Helpers.RaycastHelper")
 --- sensor's state on by the time since it last did (echoes fade, scans read,
 --- heat). So the readings change at the sensor's pace while where its contacts
 --- are and how far its scan has come follow every update. Signatures move on at
---- every update (ships' heat follows their activity), for all sensors alike.
+--- every update (ships' heat follows their activity, their spectra what their
+--- modules do), for all sensors alike.
 ---
 --- A sensor sees each signature through a view of its own (its `pos` and the
 --- signature's `entity`), kept for as long as the signature exists, so pulse
@@ -149,8 +150,8 @@ function SensorSystem:update(dt)
         if signature:getRadius() == nil then
             signature:setRadius(self:radiusOf(entity))
         end
-        signature:step(dt)
         local pos = self:positionOf(entity)
+        signature:step(dt, pos)
         if pos then
             signatures[#signatures + 1] = { entity = entity, signature = signature, pos = pos }
         end
