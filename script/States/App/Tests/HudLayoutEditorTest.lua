@@ -182,7 +182,16 @@ function HudLayoutEditorTest:onInit()
 
     -- picking
     layout = HudLayout.new("combat", screen1080)
-    check(#layout.ids == 14 and layout.ids[1] == "speed-tape" and layout.ids[14] == "target-panel",
+    local placed, seen = {}, {}
+    for _, id in ipairs(HudProfile.ELEMENTS) do
+        local def = HudElement.declaration(id)
+        if def and def.anchor ~= "world" then
+            check(not seen[id], id .. " is in the profile once")
+            placed[#placed + 1], seen[id] = id, true
+        end
+    end
+    check(table.concat(layout.ids, ", ") == table.concat(placed, ", ") and layout.ids[1] == "speed-tape"
+        and layout.ids[#layout.ids] == "target-panel",
         "the elements with a place, in the profile's order: " .. table.concat(layout.ids, ", "))
     for _, id in ipairs(layout.ids) do check(layout.linked[id], id .. " starts linked: the same in every mode") end
     l, t, r, b = layout:box("radar")
