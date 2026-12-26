@@ -23,6 +23,7 @@ local PlayerWarehouse = require("Modules.Player.Managers.PlayerWarehouse")
 ---@field goods number The hold and the warehouses at the best bids the player knows of
 ---@field orders number What the player's open orders hold: a bid's credits, an ask's goods (as the hold's)
 ---@field orderCount integer The open orders
+---@field stations number What the accounts of the player's stations hold, here and in other systems
 ---@field total number
 
 ---The player's finances: the player's book (`AccountManager:keepBook`), what their moves add up to by
@@ -116,7 +117,7 @@ end
 
 ---What the player has: credits, the hold and every warehouse valued at the best bids the player knows
 ---of in the system (an item nobody bids for counts nothing), and what the open orders hold: a bid's
----credits, and an ask's goods valued as the hold's are. The samples and the Finances screen value it alike, so the
+---credits, and an ask's goods valued as the hold's are; and what their stations' accounts hold. The samples and the Finances screen value it alike, so the
 ---net worth now and its history compare.
 ---@return PlayerWorth
 function PlayerFinancesSystem:worth()
@@ -138,9 +139,9 @@ function PlayerFinancesSystem:worth()
             orders, orderCount = orders + record.quantityLeft:getQuantity() * unit, orderCount + 1
         end
     end
-    local credits = PlayerManager:credits()
-    return { credits = credits, goods = goods, orders = orders, orderCount = orderCount,
-        total = credits + goods + orders }
+    local credits, stations = PlayerManager:credits(), require("Modules.Player.Managers.PlayerStations").worth()
+    return { credits = credits, goods = goods, orders = orders, orderCount = orderCount, stations = stations,
+        total = credits + goods + orders + stations }
 end
 
 ---The net worth over the last `span` seconds, the oldest first: the hourly points older than the

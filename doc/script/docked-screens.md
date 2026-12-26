@@ -8,10 +8,16 @@ When the player's ship docks, the view glides out to a camera that circles the s
 - what is known of it (`StationInfo`): what it makes, what it needs and doesn't make with the shortest
   first, a colony's people and when it was settled, and when the owner's faction was founded and by whom
   (from the history). A line with nothing to say is left out;
+- at a station of the player's, how it works: its modules, each with its size and whether it runs, is
+  stocked up, is short of goods or has no room; its stock, the largest first; its guns, drones and the
+  ships on patrol at it, and what it sets aside for guards;
 - the tracked mission's step, while there is one and the mission tracker is on;
 - **Open station**: the docked screens, on the one used last;
 - a few screens directly: those the rail's list marks `quick` and this station has something for
-  (Loadout, Contracts, Commodities at a market, Shipyard where ships are sold);
+  (Loadout, Contracts, Commodities at a market, Finances at a station of the player's, Shipyard where
+  ships are sold);
+- at a station of the player's, **Extend station**, which opens the Projects screen on that task, and
+  whether it hires guards out of its takings;
 - **Undock**.
 
 At the right are the ships in the station's ports, read off the ports twice a second: the player's
@@ -104,14 +110,15 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   a running project where its run is.
 - **Task details**: its kind, its target (station, item and how many more for Supply; station for
   Secure and Guard; a hostile ship for a bounty; a role, and for Fleet how many, for Build ship and
-  Fleet; for Build station its kind and what it is built beside; for Escort, the minutes escorts fly with
+  Fleet; for Build station its kind and what it is built beside, for Extend station
+  which one and the module; for Escort, the minutes escorts fly with
   the ship the player flies), when it is
   done in words and in the project manager's terms, how (its kind's methods, tried in order), who may
   take its contracts (own ships, allied, anyone), whether it runs always or only if not done yet (its
   turn is skipped when its done condition already holds), and, shown as a step of the chosen project,
   its Then (the next task, another task, or stop) and for a task going back its Loop (for ever, or until
   it has run 3 or 5 times), which of the player's ships it takes, the money it
-  puts in each run, and when it gives up. A Build station task shows what it costs, item by item, in
+  puts in each run, and when it gives up. A Build or Extend station task shows what it costs, item by item, in
   place of the last four: goods, haulage, a hired crew, a permit, and the money the station opens with.
 - **Ships / Fleets**: the player's ships (all, assigned, unassigned). A ship working for a project
   shows the project as a header, its steps under it on Show tasks (the one running now lit), and
@@ -237,11 +244,15 @@ operation's log.
   at its column's edge.
 - **Finances** has two views. **Overview** (`PlayerFinancesSystem`): four tiles (credits with the
   change this session, the goods in the hold and warehouses at the best bids known, what the open
-  orders hold, and the net worth, their sum, with its change over 7 days); the net worth over the last
+  orders hold, and the net worth, their sum with the money in the player's stations, with its change over
+  7 days); the net worth over the last
   30 days (or
   since the book began); this period's income and expenses by category, each bar with a tick at the
   period before's, and the result (a period is an hour, `periodS`); and the recent transactions, the
-  newest first. Each ship's earnings are on Fleets. **Project reports** (`PlayerReportsSystem`,
+  newest first. Once the player has a station, their stations are listed beside the transactions
+  (`PlayerStations`): what each earns an hour and holds, with buttons that take 1,000 or 10,000 out of its
+  account or put them in; one in another system shows where it is and what it held when the player left.
+  Each ship's earnings are on Fleets. **Project reports** (`PlayerReportsSystem`,
   doc/script/player.md): on the left the player's projects (operations, and projects made outside
   one) or contracts, sorted by name, result or ships, each with its ships, a red dot while it is under
   threat (a ship attacked or lost within a day) and its result today. In the middle the picked one:

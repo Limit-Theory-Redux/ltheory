@@ -75,6 +75,7 @@ end)
 ---@field lost integer Ships lost since the player left
 ---@field root integer|nil The ship's or station's index in the record
 ---@field leftAt number|nil A station's or site's: the economy's time it was written down
+---@field credits number|nil A working station's: what its account held when it was written down
 ---@field planet string|nil A station's or site's: the planet it is placed at, by its key (`SaveKeys`)
 ---@field holder integer|nil A site that is not the player's: its faction in the history
 ---@field order { to: integer, reachAt: number }|nil An order on its way by data link
@@ -394,6 +395,8 @@ function FarAssets:write(systemId, root, only, now, names)
         paidTo = now, lost = 0, root = ctx.indexOf[root.id] }
     if root:get(ConstructComponents.SpaceStation) then
         record.stations, record.leftAt = 1, now
+        local AccountManager = require("Modules.Economy.Managers.AccountManager")
+        record.credits = root:get(Economy.Production) and AccountManager:balanceOf(root) or nil
         local planet = require("Modules.Factions.Managers.TerritoryManager"):planetOf(root)
         record.planet = planet and SaveKeys.keyOf(planet.id) or nil
     else
@@ -938,6 +941,23 @@ function FarAssets:summary()
         out[#out + 1] = row
     end
     table.sort(out, function(a, b) return a.system < b.system end)
+    return out
+end
+
+---The player's working stations in the systems they are not in, by system.
+---@return { name: string, where: string, credits: number }[]
+function FarAssets:stations()
+    local systems, out = {}, {}
+    for system in pairs(self.bySystem) do systems[#systems + 1] = system end
+    table.sort(systems)
+    for _, system in ipairs(systems) do
+        for _, record in ipairs(self.bySystem[system]) do
+            if record.credits then
+                out[#out + 1] = { name = record.names[1] or "Station", where = self:systemName(system),
+                    credits = record.credits }
+            end
+        end
+    end
     return out
 end
 

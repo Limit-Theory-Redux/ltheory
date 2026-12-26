@@ -4,11 +4,15 @@
 -- what was quoted, the permit included, and that a hired crew builds it. Then the player leaves the system
 -- and comes back, and saves and loads: the site has at least the goods and the share built that it had, its
 -- money adds up, and the run follows it again. An unfinished station of a faction's is kept too, and one
--- that had the time is a working station on the return. In the end the outpost works, and is the player's.
+-- that had the time is a working station on the return. In the end the outpost works, and is the player's:
+-- money goes in and out of it, it stops and starts hiring guards, its page tells of its modules and stock, it
+-- is extended by a module, and it earns.
 --
 -- Environment (all optional):
 --   LTHEORY_STATION_S      simulated seconds the outpost may take (default 5400)
---   LTHEORY_STATION_SHOTS  1: screenshots of the building site and of the finished outpost
+--   LTHEORY_STATION_EARN_S simulated seconds it may take to earn something (default 3600)
+--   LTHEORY_STATION_SHOTS  a directory: screenshots there of the building site, the finished outpost, its page
+--                          (the station's menu) and the Finances and Projects screens with it
 --
 -- Run: LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr.exe Player/PlayerStationTest
 local Registry          = require('Core.ECS.Registry')
@@ -30,6 +34,11 @@ local Economy           = require('Modules.Economy.Components')
 local Physics           = require('Modules.Physics.Components')
 local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerOperations  = require('Modules.Player.Managers.PlayerOperations')
+local PlayerStations    = require('Modules.Player.Managers.PlayerStations')
+local PlayerFinances    = require('Modules.Player.Systems.PlayerFinancesSystem')
+local StationInfo       = require('Modules.Player.Managers.StationInfo')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local DockedScreen      = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local FarAssets         = require('Modules.Player.Managers.FarAssets')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
 local Game              = require('States.App.LTheoryRedux')
@@ -38,7 +47,8 @@ local Game              = require('States.App.LTheoryRedux')
 local PlayerStationTest = Subclass("PlayerStationTest", Game)
 
 local BUILD_S = tonumber(os.getenv('LTHEORY_STATION_S')) or 5400
-local SHOTS = os.getenv('LTHEORY_STATION_SHOTS') == '1'
+local EARN_S = tonumber(os.getenv('LTHEORY_STATION_EARN_S')) or 3600
+local SHOTS = os.getenv('LTHEORY_STATION_SHOTS')
 local TIME_SCALE, LOG_S = 16, 120
 local KIND, SLOT = "Outpost", "test-player-station"
 -- The frames the game runs before the test begins, and those a founding may take.
@@ -72,6 +82,14 @@ function PlayerStationTest:onInit()
     self.pacing = SimPacing(TIME_SCALE)
     self.pacing:start()
     Game.onInit(self)
+    -- Each picture is saved at a frame's end, which runs `captureTick` in capture mode.
+    if SHOTS then self.captureMode = true end
+end
+
+function PlayerStationTest:captureTick()
+    if not self.shot then return end
+    self:captureSave(string.format("%s/%s.png", SHOTS, self.shot))
+    self.shot = nil
 end
 
 function PlayerStationTest:onSim(data)
@@ -226,7 +244,7 @@ function PlayerStationTest:supplying()
     if m.built < 0.2 * m.total and elapsed < BUILD_S / 2 then return end
     self:check(m.built > 0, "the crew builds (%.0f %% after %.0f s)", 100 * m.built / m.total, elapsed)
     if SHOTS and not self.shotSite then
-        self.shotSite, self.doScreenshot, self.shotFrames = true, true, 0
+        self.shotSite, self.shot, self.shotFrames = true, "site", 0
         return
     end
     if SHOTS and self.shotFrames < 5 then self.shotFrames = self.shotFrames + 1 return end
@@ -332,8 +350,119 @@ end
 
 function PlayerStationTest:built()
     self.frames = self.frames + 1
-    if SHOTS and self.frames == 60 then self.doScreenshot = true end
-    if self.frames > (SHOTS and 70 or 1) then self:finish() end
+    if SHOTS and self.frames == 60 then self.shot = "outpost" end
+    if self.frames < (SHOTS and 70 or 1) then return end
+    self.hudHidden = false
+    local station = ownStation()
+    self:checkMoney(station)
+    self:checkGuards(station)
+    self:extend(station)
+end
+
+---Money goes in and out, no more than there is, and the net worth stays.
+---@param station Entity
+function PlayerStationTest:checkMoney(station)
+    local credits, held, worth = PlayerManager:credits(), AccountManager:balanceOf(station), PlayerFinances:worth().total
+    self:check(PlayerStations.move(station, 5000) == 5000 and PlayerManager:credits() == credits - 5000
+        and AccountManager:balanceOf(station) == held + 5000, "5000 credits go into the station")
+    self:check(math.abs(PlayerFinances:worth().total - worth) < 1, "the net worth counts them")
+    self:check(PlayerStations.move(station, -5000) == -5000 and PlayerManager:credits() == credits, "and out again")
+    local all = PlayerStations.move(station, -1e9)
+    self:check(all == -math.floor(held) and AccountManager:balanceOf(station) >= 0, "no more than it holds (%d)", -all)
+    PlayerStations.move(station, -all)
+end
+
+---@param station Entity
+function PlayerStationTest:checkGuards(station)
+    self:check(PlayerStations.hiresGuards(station), "it hires guards, unless told not to")
+    local project = ProjectManager:create({ kind = "Guard", ownerId = station.id, budget = 100,
+        target = { station = station.id } })
+    self:check(PlayerStations.defence(station).setAside >= 100, "what it sets aside for guards shows")
+    PlayerStations.setHiresGuards(station, false)
+    self:check(not PlayerStations.hiresGuards(station) and not ProjectManager:dataOf(project):isOpen()
+        and PlayerStations.defence(station).setAside == 0, "told not to, it ends its guards' contracts")
+    PlayerStations.setHiresGuards(station, true)
+    local told = {}
+    for _, fact in ipairs(StationInfo.facts(station)) do
+        told[fact.label] = fact.text
+        Log.Info("PlayerStationTest: %s: %s", fact.label, fact.text)
+    end
+    self:check(told.Modules ~= nil and told.Stock ~= nil and told.Guards ~= nil, "its page tells how it works")
+end
+
+---The player extends it by the first module offered, through the task its page opens.
+---@param station Entity
+function PlayerStationTest:extend(station)
+    self.sizes = self:sizeOf(station)
+    PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1e6)
+    local op, task = PlayerOperations:operationAt("ExpandStation", station)
+    self:check(PlayerOperations:operationAt("ExpandStation", station) == op, "its page opens the same project again")
+    local quote = PlayerOperations:quoteOf(task)
+    if not self:check(quote ~= nil and quote.why == nil, "it can be extended (%s)", tostring(quote and quote.why)) then
+        return self:finish()
+    end
+    Log.Info("PlayerStationTest: %s, %d credits", PlayerOperations:taskName(task), quote.total)
+    self.work = PlayerOperations:start(op)
+    if not self:check(self.work ~= nil and self.work.project ~= nil, "the extension starts") then return self:finish() end
+    self.extendedAt, self.earned, self.phase = MarketplaceSystem:now(), 0, "extending"
+end
+
+---How many modules a station has, a size each.
+---@param station Entity
+---@return integer
+function PlayerStationTest:sizeOf(station)
+    local sum = 0
+    for _, line in ipairs(station:get(Economy.Production):getLines()) do sum = sum + line.size end
+    return sum
+end
+
+---Waits until it is extended and has earned.
+function PlayerStationTest:extending()
+    local station = ownStation()
+    if not station then
+        self:check(false, "the outpost stands")
+        return self:finish()
+    end
+    self.earned = math.max(self.earned, AccountManager:earningRate(station))
+    local elapsed = MarketplaceSystem:now() - self.extendedAt
+    if self.work.status == "running" and elapsed < BUILD_S then return end
+    if self.work.status ~= "running" and self.earned == 0 and elapsed < EARN_S then return end
+    self:check(self.work.status == "done" and self:sizeOf(station) == self.sizes + 1, "it is extended by a module (%s, %.0f s)",
+        self.work.status, elapsed)
+    self:check(self.earned > 0, "it earns (%.0f credits an hour at most)", self.earned * 3600)
+    if not SHOTS then return self:finish() end
+    local at, r = EntityPosition.Get(station), station:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
+    self.playerShip:get(Physics.RigidBody):getRigidBody():setPos(Position(at.x + r * 3, at.y + r * 0.5, at.z))
+    self.phase, self.frames = "screens", 0
+end
+
+-- The pictures of the screens: each one's name and what shows it.
+local SCREENS = {
+    { "page", function() end },
+    { "finances", function() DockedScreen.open("Finances") end },
+    { "projects", function() DockedScreen.open("Projects") end },
+}
+local SCREEN_FRAMES = 150
+
+---Docks the player at it and takes the pictures of its page and of the screens.
+function PlayerStationTest:screens()
+    if not PlayerDockingSystem:isDocked() then
+        if PlayerDockingSystem.inReach == ownStation() and not self.asked then
+            PlayerDockingSystem:dock()
+            self.asked = true
+        end
+        self.waited = (self.waited or 0) + 1
+        if self.waited > FOUND_FRAMES then
+            Log.Warn("PlayerStationTest: no pictures of the screens: the ship did not dock")
+            self:finish()
+        end
+        return
+    end
+    self.frames = self.frames + 1
+    local step, frame = math.floor((self.frames - 1) / SCREEN_FRAMES) + 1, (self.frames - 1) % SCREEN_FRAMES
+    if not SCREENS[step] then return self:finish() end
+    if frame == 0 then SCREENS[step][2]() end
+    if frame == SCREEN_FRAMES - 10 then self.shot = SCREENS[step][1] end
 end
 
 function PlayerStationTest:onInput(data)
