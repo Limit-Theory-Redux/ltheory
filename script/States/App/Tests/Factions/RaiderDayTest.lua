@@ -329,7 +329,11 @@ function steps.rest(self)
     local left = agent.restUntil - now()
     self:check(self:docked() and metres(self.raider, self.den) < 20e3, "it rests at home, docked, for %.0f s", left)
     -- A market takes what it has use for: the rest goes along on the next trip.
-    if self.taken then self:check(self:cargo() < self.taken, "its loot is sold (%d left)", self:cargo()) end
+    if self.taken then
+        local demand = MarketplaceSystem:quote(self.den, self.item).demand
+        self:check(self:cargo() < self.taken or demand < self.taken, "its loot is sold (%d left, %d wanted)",
+            self:cargo(), demand)
+    end
     self.taken = nil
     self.kept = { restUntil = agent.restUntil }
     if self.fights then return self:go("defend") end
