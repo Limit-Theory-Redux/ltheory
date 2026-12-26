@@ -2,4 +2,4 @@
 
 | Picture | Taken | Game commit | Changes since | PR |
 |---|---|---|---|---|
-| [captain-ring-rock.jpg](captain-ring-rock.jpg)<br><img src="captain-ring-rock.jpg" width="360"> | 2026-12-25 | [`9a22dd125`](https://github.com/Limit-Theory-Redux/ltheory/commit/9a22dd125) | 31 | [#1308](https://github.com/Limit-Theory-Redux/ltheory/issues/1308) |
+| [captain-ring-rock.jpg](captain-ring-rock.jpg)<br><img src="captain-ring-rock.jpg" width="360"> | 2026-12-25 | [`9a22dd125`](https://github.com/Limit-Theory-Redux/ltheory/commit/9a22dd125) | 33 | [#1308](https://github.com/Limit-Theory-Redux/ltheory/issues/1308) |
