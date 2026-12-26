@@ -283,8 +283,8 @@ function steps.ram(self)
     local side = ((p.x - c.x) * right.x + (p.y - c.y) * right.y + (p.z - c.z) * right.z) / metres(1)
     self.nearest = math.min(self.nearest, side)
     if SimClock:now() - self.since < RAM.forS then return end
-    self:check(self.hit and self.nearest > 0 and self.nearest < RAM.fromM / 2, "a fighter flown at its flank is stopped by its hull "
-        .. "(%.0f m from its middle line)", self.nearest)
+    self:check(self.hit and self.nearest > 0 and self.nearest < RAM.fromM / 2,
+        "a fighter flown at its flank is stopped by its hull (%.0f m from its middle line)", self.nearest)
     Log.Info("ShipTiers: %d checks passed, %d failed", self.passed, self.failed)
     self.done = true
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
