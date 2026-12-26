@@ -8,8 +8,8 @@
 -- - at the gate the player, who flew with it, is paid, and the ships go through as records with their cargo;
 -- - it trades in the other system out of and into that system's stock, comes back out of the gate, sells what
 --   it brought, and its ships are its faction's again;
--- - a neighbour's convoy comes out of the gate; and when the player leaves the system, it goes on as a
---   record with the same ships.
+-- - a neighbour's convoy comes out of the gate; its leading ship gives up to the player and is out of it, and
+--   the others go on; and when the player leaves the system, it goes on as a record with the ships it has left.
 -- Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr.exe Economy/ConvoySceneTest
@@ -29,6 +29,9 @@ local PlayerContracts   = require('Modules.Player.Managers.PlayerContracts')
 local ContractSystem    = require('Modules.Player.Systems.PlayerContractSystem')
 local ConvoyShips       = require('Modules.Convoys.Managers.ConvoyShips')
 local ConvoySystem      = require('Modules.Convoys.Systems.ConvoySystem')
+local ConvoyMember      = require('Modules.Convoys.Components').Member
+local SurrenderSystem   = require('Modules.Factions.Systems.SurrenderSystem')
+local DormantShips      = require('Modules.Presence').DormantShips
 local GameSave          = require('States.GameSave')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
 local Game              = require('States.App.LTheoryRedux')
@@ -154,11 +157,24 @@ function ConvoySceneTest:send()
     end
 end
 
+---The factions here that only visit.
+---@return integer
+function ConvoySceneTest:visiting()
+    local count = 0
+    for _, entry in ipairs(SpawnerSystem:getFactions()) do
+        if entry.visiting then count = count + 1 end
+    end
+    return count
+end
+
 ---Marauders at a place, at war with the convoy's faction.
 function ConvoySceneTest:raiders(faction, at)
     local band, chief = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, name = "Test Raiders",
         seed = 3, credits = 50000 })
     FactionManager:setRelation(band, faction, -1)
+    -- They come from beyond the system: they keep no fleet here, which a save keeps too.
+    SpawnerSystem:factionEntryOf(chief).visiting = true
+    self.visitors = self:visiting()
     for i = 1, RAIDERS do
         SpawnerSystem:spawnAgent({ kind = "Fighter", owner = chief,
             position = Position(at.x, at.y + ScaleConfig:toGameUnits(800 * i, "starSystem"), at.z) })
@@ -252,6 +268,8 @@ function STEPS.loaded(self)
         "its ships (%d of %d) and guards (%d of %d)", #self:members("cargo"), self.saved.ships, #self:members("guard"),
         self.saved.guards)
     self:check(live == self.saved.cargo, "and its cargo (%d of %d units)", live, self.saved.cargo)
+    self:check(self:visiting() == self.visitors, "the factions that only visit still do (%d of %d)", self:visiting(),
+        self.visitors)
     if self.saved.payout then
         self:check(contract ~= nil and contract.payout == self.saved.payout, "the player is still its escort")
     end
@@ -334,7 +352,7 @@ function STEPS.home(self)
     for _, id in ipairs(self.back or {}) do
         local ship = Registry:alive(id)
         local agent = ship and ConvoyShips.agentOf(ship)
-        if agent and not agent.command and not ship:get(require('Modules.Convoys.Components').Member) then
+        if agent and not agent.command and not ship:get(ConvoyMember) then
             free = free + 1
         end
     end
@@ -364,7 +382,30 @@ function STEPS.neighbour(self)
     local count = #self:members("cargo") + #self:members("guard")
     self:check(count == self.sentShips, "a neighbour's convoy comes out of its gate (%d of %d ships)", count,
         self.sentShips)
-    self.leaving = count
+    -- Its leading ship, badly hit, gives up to the player.
+    local lead = self:members("cargo")[1].ship
+    DormantShips:wake(lead)
+    local health = lead:get(CoreComponents.Health)
+    health:setCurrentHealth(health:getMaxHealth() * 0.1)
+    self:check(SurrenderSystem:giveUp(lead, self.playerShip) ~= nil, "%s gives up to the player", tostring(lead))
+    self.lost, self.leaving = lead, count - 1
+    self:go("surrendered")
+end
+
+function STEPS.surrendered(self)
+    -- The convoy's next steps.
+    if self:elapsed() < 4 * ConvoyConfig.tickS then return end
+    local lead = self:members("cargo")[1]
+    local agent = Registry:hasEntity(self.lost) and ConvoyShips.agentOf(self.lost)
+    self:check(agent and agent.command == "hold" and agent.commandHoldsFire and not self.lost:get(ConvoyMember),
+        "the ship that gave up is out of the convoy and holds")
+    if not self:check(lead ~= nil and self:convoy() ~= nil, "the others go on") then return self:finish() end
+    self:check(lead.ship ~= self.lost and #self:members("cargo") + #self:members("guard") == self.leaving,
+        "led by the next one (%s)", tostring(lead.ship))
+    for _, m in ipairs(self:members("guard")) do
+        local guard = ConvoyShips.agentOf(m.ship)
+        self:check(guard ~= nil and guard.commandTargetId ~= self.lost.id, "its guard no longer guards it")
+    end
     local ok, why = self:switchSystem(self.from, true)
     if not self:check(ok, "the player leaves for system %d (%s)", self.from, tostring(why)) then
         return self:finish()

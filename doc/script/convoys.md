@@ -46,7 +46,7 @@ board sees between its station and the gate (`ThreatSystem:dangerAlong`). It set
 how many guards fly with them, how many escorts are wanted and what they are paid, and how soon the next
 one follows: a dangerous route has larger, better guarded convoys, and more of them.
 
-A faction sends ships that have nothing else to do, never the player's, and keeps some at home
+A faction sends ships that have nothing else to do, never the player's or its war fleet's, and keeps some at home
 (`keepHome`, `keepFighters`). With too few free, none goes.
 
 ## What it carries
@@ -81,7 +81,8 @@ is left they are let go, and hold its cargo ships up by the ordinary raid rules 
 let go too when the convoy is through. Any other raider, and the player, finds it as it finds any ship.
 
 Ships lost are lost: the next cargo ship leads, and a convoy without any is over. Its guards go back to
-their own work.
+their own work. A ship that gives up ([surrender](surrender.md)), a guard or a raider too, is out of the
+convoy from then on, whether it is taken over or let go; an escort hired for it is not paid.
 
 ## When the player leaves
 
@@ -96,6 +97,7 @@ names what it had left to sell.
 ## Tests
 
 - `Economy/ConvoyTest`: goods, trades with the history's market, the plan and its shares, a convoy's record
-  out and home with no goods or credits made or lost, and its section of a save.
+  out and home with no goods or credits made or lost, its section of a save, and how long an escort's job lasts.
 - `Economy/ConvoySceneTest`: a convoy in a Galaxy game, out and home, with the player as its escort,
-  raiders, a save and a load on the way, a neighbour's convoy, and the player leaving.
+  raiders, a save and a load on the way, a neighbour's convoy whose leading ship gives up, and the player
+  leaving.

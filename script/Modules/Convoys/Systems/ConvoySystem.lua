@@ -18,6 +18,7 @@ local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local GateManager = require("Modules.Travel.Managers.GateManager")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 
 -- Design: doc/script/convoys.md
@@ -50,6 +51,7 @@ local ConvoySystem = Class("ConvoySystem", function(self)
     self.game = nil
     self:clear()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
+    WorldEvents:subscribe("Surrendered", function(e) self:onSurrendered(e.ship) end)
 end)
 
 ---@class Convoy
@@ -216,7 +218,8 @@ function ConvoySystem:add(fields)
     return fields
 end
 
----The faction's own ships free for a convoy: `kinds` in order, none on an order, a project or a fight.
+---The faction's own ships free for a convoy: `kinds` in order, none on an order, a project or a fight, or in its
+---war fleet.
 ---@param entry SpawnedFaction
 ---@param kinds string[]
 ---@param laden boolean Whether one that carries something will do
@@ -224,6 +227,7 @@ end
 ---@return integer all How many of those kinds it has
 local function freeShips(entry, kinds, laden)
     local Reputation = require("Modules.Factions.Managers.Reputation")
+    local AdmiralSystem = require("Modules.Factions.Systems.AdmiralSystem")
     local free, all = {}, 0
     for _, kind in ipairs(kinds) do
         for _, spawned in ipairs(spawner():getAgents()) do
@@ -234,6 +238,7 @@ local function freeShips(entry, kinds, laden)
                 local combat = ship:get(require("Modules.Factions.Components").CombatAgent)
                 if agent and not agent.command and not agent.projectId and not ship:get(Convoys.Member)
                     and not (combat and combat.target) and not Reputation:isPlayers(ship)
+                    and not AdmiralSystem:leads(ship)
                     and (laden or #ConvoyShips.cargoOf(ship) == 0) then
                     free[#free + 1] = ship
                 end
@@ -439,17 +444,35 @@ function ConvoySystem:hire(convoy, entry, wanted)
     end
 end
 
+---Ends the escort's work on one of a convoy's ships. The contract of the player who escorts it ends with nothing
+---paid when it didn't arrive.
+---@param ship Entity
+---@param member ConvoyMemberComponent
+---@param arrived boolean
+local function endEscort(ship, member, arrived)
+    local PlayerContracts = require("Modules.Player.Managers.PlayerContracts")
+    local taken = not arrived and PlayerContracts:current()
+    if taken and taken.wardId == ship.id then PlayerContracts:abandon() end
+    member.underWay, member.arrived = false, arrived
+end
+
 ---Ends the escorts' work on a convoy: done, each is paid (the projects end as their ships are no longer on
 ---the way); not done, the contracts end with nothing paid.
 ---@param convoy Convoy
 ---@param arrived boolean
 function ConvoySystem:endEscorts(convoy, arrived)
-    local PlayerContracts = require("Modules.Player.Managers.PlayerContracts")
-    local taken = PlayerContracts:current()
-    for _, m in ipairs(ConvoyShips.membersOf(convoy.key, "cargo")) do
-        if not arrived and taken and taken.wardId == m.ship.id then PlayerContracts:abandon() end
-        m.member.underWay, m.member.arrived = false, arrived
-    end
+    for _, m in ipairs(ConvoyShips.membersOf(convoy.key, "cargo")) do endEscort(m.ship, m.member, arrived) end
+end
+
+---A ship that gave up is out of its convoy, whatever becomes of it: it keeps the order it surrendered with
+---(`SurrenderSystem`), and the others go on without it.
+---@param ship Entity
+function ConvoySystem:onSurrendered(ship)
+    local member = ship:get(Convoys.Member)
+    if not member then return end
+    if member.role == "cargo" then endEscort(ship, member, false) end
+    ship:remove(Convoys.Member)
+    Log.Info("[Convoys] %s: a %s gave up and is out of it", member.convoy, member.role)
 end
 
 -- In the scene ---------------------------------------------------------------------------------------
@@ -537,14 +560,16 @@ function ConvoySystem:callAtStations(convoy, cargo, trade)
     return done
 end
 
----Its guards fly with its cargo ships, each with one.
+---Its guards fly with its cargo ships, each with one that is still in the convoy.
 ---@param cargo { ship: Entity }[]
 ---@param guards { ship: Entity }[]
 local function guard(cargo, guards)
     for i, g in ipairs(guards) do
         local agent = ConvoyShips.agentOf(g.ship)
         local ward = agent and agent.command == "guard" and Registry:alive(agent.commandTargetId)
-        if not ward then ConvoyShips.order(g.ship, "guard", cargo[(i - 1) % #cargo + 1].ship) end
+        if not (ward and ward:get(Convoys.Member)) then
+            ConvoyShips.order(g.ship, "guard", cargo[(i - 1) % #cargo + 1].ship)
+        end
     end
 end
 
