@@ -120,6 +120,25 @@ return {
             },
         },
     },
+    -- Marauders call their own, not whoever is in range: their base, or a ship of theirs that isn't out to fight.
+    pirateHit = {
+        channel = "open", priority = 3,
+        parts = {
+            {
+                "They've found us!", "We're being shot at!", "Wake up, all of you!",
+                { "All hands, we are under fire.", manner = "formal" },
+                { "They know where we are!", manner = "nervous" },
+                { "Look who came to die!", manner = "brash" },
+            },
+            {
+                "Don't let them get away!", "To the guns!",
+                { "It's the {other}!", weight = 2 }, { "Get the {other} off us!", weight = 2 },
+                { "Target is the {other}.", manner = "formal" },
+                { "Somebody get them off us!", manner = "nervous" },
+                { "You'll be scrap by morning, {other}!", manner = "brash" },
+            },
+        },
+    },
     -- A battle: someone who sees it tells of it.
     battle = {
         channel = "distress", priority = 2,

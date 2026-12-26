@@ -8,6 +8,7 @@ When the player's ship docks, the view glides out to a camera that circles the s
 - what is known of it (`StationInfo`): what it makes, what it needs and doesn't make with the shortest
   first, a colony's people and when it was settled, and when the owner's faction was founded and by whom
   (from the history). A line with nothing to say is left out;
+- the tracked mission's step, while there is one and the mission tracker is on;
 - **Open station**: the docked screens, on the one used last;
 - a few screens directly: those the rail's list marks `quick` and this station has something for
   (Loadout, Contracts, Commodities at a market, Shipyard where ships are sold);

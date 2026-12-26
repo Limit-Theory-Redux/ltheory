@@ -336,7 +336,7 @@ end
 ---@param rb RigidBody the ship's
 ---@return HudAimFeed
 local function aimOf(player, rb)
-    local aim = PlayerAim.feed or {}
+    local aim = PlayerAim:feedNow() or {}
     local x, y, kind = player:aimMarker()
     local pos = rb:getPos()
     return {

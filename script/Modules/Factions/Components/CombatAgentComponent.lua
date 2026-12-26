@@ -13,7 +13,13 @@ local Component = require("Core.ECS.Component")
 ---@field order Entity|nil Its navigation order
 ---@field orderKind string|nil "patrol", "follow", "escort", "wing" or "tactics"
 ---@field closeSince number|nil Simulated seconds it has been within raid range of its target since
+---@field armedOnly boolean Whether it fights armed ships only: a raider, and one that defends its home
 ---@field raids integer Cargo taken by raids, in units
+---@field leaveAt number|nil Until when a raider lies in wait at its place, in economy seconds; nil until it is there
+---@field over string|nil Why a raider's raid is over: "fled" or "robbed"; nil while it goes on
+---@field foe integer|nil Entity id of whoever shot at the raider last
+---@field foeAt number|nil When that was, in economy seconds
+---@field fights boolean|nil Whether the raider's target is one that shot at it, not prey
 ---@field activity string What it does now, for display
 ---@overload fun(self: CombatAgentComponent, task: CombatTask, patrol: Position[], postId: integer|nil): CombatAgentComponent subclass internal
 ---@overload fun(task: CombatTask, patrol: Position[], postId: integer|nil): CombatAgentComponent subclass external
@@ -30,7 +36,12 @@ local CombatAgentComponent = Subclass("CombatAgentComponent", Component, functio
     self.order = nil
     self.orderKind = nil
     self.closeSince = nil
+    self.armedOnly = task == Enums.CombatTask.Raid
     self.raids = 0
+    self.leaveAt = nil
+    self.over = nil
+    self.foe, self.foeAt = nil, nil
+    self.fights = nil
     self.activity = "idle"
 end)
 

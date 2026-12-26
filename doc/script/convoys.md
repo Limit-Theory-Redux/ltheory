@@ -45,7 +45,7 @@ every neighbour whose gate works, and each neighbour's holder about a convoy her
 
 None sends one to an enemy, and pirate realms send none. The one who wants it most comes first. The order
 (`ConvoySystem:order`) is the one way a convoy starts, whoever gives it. It is carried out when the faction has ships
-free and a cargo worth `minValue`, there are fewer than `maxHere`, and the last set off long enough ago: between
+free and a cargo worth `minValue`, fewer than `maxHere` trade with the player's system or out of it, and the last set off long enough ago: between
 `calmEveryS` and `lawlessEveryS`, sooner the more dangerous its way was. The directives of the live history log each
 order, and why none went.
 
@@ -102,7 +102,8 @@ convoy from then on, whether it is taken over or let go; an escort hired for it 
 The convoys in the system go on as records (`ConvoySystem:leave`): one that was loading or selling trades
 with the history's market from then on, one on its way to a gate is in transit. One at the gate the player
 goes through, or just gone through it, comes out behind the player after `followS`. A convoy that is
-trading in a system when the player comes in is by its stations there.
+trading in a system when the player comes in is by its stations there; one that had sold what it brought
+there, away from home, loads for the way back.
 
 A record that can't go on ends (`ConvoySystem:endFar`): its credits go to its home system, and the log
 names what it had left to sell.
