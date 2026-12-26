@@ -1,13 +1,15 @@
 -- Sensor tuning panel: the numbers behind the target's reading, and the dials,
 -- for tuning the sensor model in a scene. A developer's view, not a player's.
 --
--- Top: what the sensor hears of the target per channel (EM, heat, light) as
--- an SNR against the "heard" line (SNR 1), the strongest one bright; how much
--- the background raises the noise, and why; how many resolution cells the
--- target fills against the T2 and T3 marks; the scan echo against the T3 and
--- T4 marks and the pulse echo against "found" (SNR 1); the tiers it has
--- reached and why. Bottom: the dials, each with ticks where the fighter,
--- frigate and capital ship have it, the selected one framed.
+-- Top: the target's spectrum at the sensor, on log axes: bright what the
+-- sensor hears of it, dim what it is deaf to or what is in the way; the noise
+-- (amber) and the response curve (pale) with it, and the stretch the sensor
+-- hears the target by lit, with its SNR. Then how much the background raises
+-- the noise, and why; how many resolution cells the target fills against the
+-- T2 and T3 marks; the scan echo against the T3 and T4 marks and the pulse echo
+-- against "found" (SNR 1); the tiers it has reached and why. Bottom: the dials,
+-- each with ticks where the fighter, frigate and capital ship have it, the
+-- selected one framed.
 --
 --   local panel = UIComponent.SensorTuningPanel {}
 --   -- every frame, before rendering (nil hides it):
@@ -19,6 +21,7 @@
 local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorText = require("Modules.Sensors.SensorText")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
+local Spectrum = require("Modules.Sensors.Spectrum")
 
 ---@class SensorTuningView
 ---@field sensor SensorComponent
@@ -36,19 +39,26 @@ local SensorTuning = require("Modules.Sensors.SensorTuning")
 
 -- The panel's top left corner and size, and its columns: labels, bars (and
 -- their width), values (right aligned at this edge).
-local PANEL = { x = 36, y = 564, w = 480, h = 480 }
+local PANEL = { x = 36, y = 508, w = 480, h = 536 }
 local COL = { label = 14, bar = 84, barW = 300, value = 466, dialW = 270 }
 -- Rows: the middle of each bar, from the panel's top
 local ROWS = {
-    title = 26, channels = { 52, 70, 88 }, heard = 106, noise = 128, cells = 150, cellMarks = 168,
-    rule1 = 182, scan = 202, scanMarks = 220, pulse = 238, tiers = 264, rule2 = 290,
-    dialsTitle = 312, dials = 336, dialStep = 20, footer = 464,
+    title = 26, decades = 152, noise = 178, cells = 200, cellMarks = 218,
+    rule1 = 232, scan = 252, scanMarks = 270, pulse = 288, tiers = 314, rule2 = 340,
+    dialsTitle = 362, dials = 386, dialStep = 20, footer = 520,
 }
+-- The spectrum's strip: the whole axis across, and up from `lo` powers of ten
+-- round the sensor's own noise to at least `hi`
+local STRIP = { x = 14, y = 48, w = 452, h = 90, lo = -2, hi = 4, labelled = 3 }
+local BIN_W = STRIP.w / Spectrum.BINS
+-- The SNR stands left of the lit stretch if that begins between these bins, else
+-- right of it: clear of the words at the left and of the hump beside a planet's
+local SNR_LEFT = { 30, 85 }
 -- Log bars: the powers of ten at their ends
-local SNR_BAR = { -1, 5 }   -- the channels and the pulse echo; SNR 1 sits at a sixth
+local SNR_BAR = { -1, 5 }   -- the pulse echo; SNR 1 sits at a sixth
 local CELLS_BAR = { -2, 2 }
 local SCAN_BAR = { 0, 6 }
-local BAR_H, DIAL_H = 7, 4
+local BAR_H, DIAL_H, CHOICE_W = 7, 4, 96
 -- Fonts, with their size
 local SMALL, BODY = { "Ubuntu", 11 }, { "Ubuntu", 12 }
 local STRONG, TITLE = { "UbuntuBold", 12 }, { "UbuntuBold", 13 }
@@ -66,11 +76,18 @@ local STYLE = {
     back = { 0.03, 0.05, 0.08 },
 }
 
-local CHANNELS = { { "EM", "EM" }, { "heat", "HEAT" }, { "light", "LIGHT" } }
-
 local ALIGN = { left = AlignHorizontal.Left, center = AlignHorizontal.Center, right = AlignHorizontal.Right }
 
 local function color(c, alpha) return Color(c[1], c[2], c[3], alpha or 1) end
+
+-- One white texel, for shapes without the shadow a widget's background throws;
+-- made with the first view a panel gets, outside rendering
+local white
+
+local function makeWhite()
+    white = Tex2D.Create(1, 1, TexFormat.RGBA8)
+    white:clear(1, 1, 1, 1)
+end
 
 --- The panel's brush: shapes and words at places within the panel, in pixels
 --- of a 1080p screen, `s` times as big, from its corner at `ox`, `oy` (window
@@ -81,6 +98,14 @@ local function newBrush(s, ox, oy)
     function P.rect(c, alpha, x, y, w, h)
         Gui:rect()
         Gui:setBackgroundColor(color(c, alpha))
+        Gui:setFixedSize(math.max(1, w * s), math.max(1, h * s))
+        Gui:setPosition(ox + x * s, oy + y * s)
+    end
+
+    --- A rectangle that throws no shadow: for shapes side by side.
+    function P.fill(c, alpha, x, y, w, h)
+        Gui:image(white)
+        Gui:setImageColor(color(c, alpha))
         Gui:setFixedSize(math.max(1, w * s), math.max(1, h * s))
         Gui:setPosition(ox + x * s, oy + y * s)
     end
@@ -137,25 +162,66 @@ end
 local function drawTitle(P, target, reading)
     local class = SensorModel.shipClass(target)
     local what = class > 0 and "CLASS " .. SensorText.roman[class] or string.upper(SensorModel.kinds[target.kind].name)
-    P.text(string.format("T%d · %s · %s", reading.tier, what, string.upper(SensorText.distance(reading.passive.distance))),
-        COL.value, ROWS.title, TITLE, STYLE.pale, "right")
+    local distance = string.upper(SensorText.distance(reading.passive.distance))
+    P.text(string.format("T%d · %s · %s", reading.tier, what, distance), COL.value, ROWS.title, TITLE, STYLE.pale,
+        "right")
 end
 
---- What reaches the sensor per channel, as SNR, against the "heard" line.
-local function drawChannels(P, dials, p)
-    local per = dials.sensitivity * p.near * p.dimmed / p.noise
-    for i, ch in ipairs(CHANNELS) do
-        local y = ROWS.channels[i]
-        local off = ch[1] == "heat" and not dials.heatBand
-        local snr = p.channels[ch[1]] * per
-        local strongest = ch[1] == p.via and p.snr >= 1
-        P.text(ch[2], COL.label, y, BODY, STYLE.grey)
-        P.bar(STYLE.cyan, strongest and 1 or 0.55, y, off and 0 or SensorTuning.logBar(snr, SNR_BAR[1], SNR_BAR[2]))
-        P.text(off and "off" or SensorText.number(snr), COL.value, y, BODY, STYLE.pale, "right")
+--- A line over the strip, one height per bin, with its steps.
+---@param heightOf fun(bin: integer): number from the panel's top
+local function drawCurve(P, c, alpha, heightOf)
+    local first, y = 1, heightOf(1)
+    for i = 2, Spectrum.BINS + 1 do
+        local next = i <= Spectrum.BINS and heightOf(i) or nil
+        if next ~= y then
+            P.fill(c, alpha, STRIP.x + (first - 1) * BIN_W, y, (i - first) * BIN_W, 1)
+            if next then P.fill(c, alpha, STRIP.x + (i - 1) * BIN_W, math.min(y, next), 1, math.abs(next - y)) end
+            first, y = i, next
+        end
     end
-    local heardX = P.mark(STYLE.pale, (ROWS.channels[1] + ROWS.channels[3]) / 2,
-        SensorTuning.logBar(1, SNR_BAR[1], SNR_BAR[2]), 26, true)
-    P.text("heard", heardX, ROWS.heard, SMALL, STYLE.pale, "center", 0.9)
+end
+
+--- The axis under the strip: a tick for every power of ten, some with their name.
+local function drawDecades(P)
+    for decade = 0, Spectrum.DECADES do
+        local x = STRIP.x + STRIP.w * decade / Spectrum.DECADES
+        local named = decade % STRIP.labelled == 0
+        P.fill(STYLE.grey, 0.9, x, STRIP.y + STRIP.h, 1, named and 6 or 3)
+        if named then
+            local align = decade == 0 and "left" or decade == Spectrum.DECADES and "right" or "center"
+            P.text(Spectrum.label(decade), x, ROWS.decades, SMALL, STYLE.grey, align)
+        end
+    end
+end
+
+--- The target's spectrum at the sensor, against the noise and the response
+--- curve, and the stretch the sensor hears it by.
+local function drawSpectrum(P, dials, p)
+    local strip = SensorTuning.strip(dials, p)
+    local bottom = STRIP.y + STRIP.h
+    local hi = math.max(STRIP.hi, strip.peak > 0 and math.ceil(math.log10(strip.peak)) + 1 or 0)
+    local function heightOf(strength) return SensorTuning.logBar(strength, STRIP.lo, hi) * STRIP.h end
+
+    P.fill(STYLE.hud, 0.06, STRIP.x, STRIP.y, STRIP.w, STRIP.h)
+    local lit = STRIP.x + (p.first - 1) * BIN_W
+    P.fill(STYLE.pale, 0.13, lit, STRIP.y, Spectrum.WINDOW * BIN_W, STRIP.h)
+    for i = 1, Spectrum.BINS do
+        local x = STRIP.x + (i - 1) * BIN_W
+        local arrives, heard = heightOf(strip.arrives[i]), heightOf(strip.heard[i])
+        if arrives > heard then P.fill(STYLE.dim, 0.75, x, bottom - arrives, BIN_W - 0.8, arrives - heard) end
+        if heard > 0 then
+            P.fill(STYLE.cyan, strip.heard[i] >= strip.noise[i] and 1 or 0.55, x, bottom - heard, BIN_W - 0.8, heard)
+        end
+    end
+    drawCurve(P, STYLE.amber, 1, function(i) return bottom - heightOf(strip.noise[i]) end)
+    P.text("noise", STRIP.x + 3, bottom - heightOf(strip.noise[1]) - 8, SMALL, STYLE.amberPale)
+    drawCurve(P, STYLE.pale, 0.9, function(i) return STRIP.y + 3 + (1 - dials.response.gains[i]) * (STRIP.h - 6) end)
+    P.text("response", STRIP.x + 3, STRIP.y + 12, SMALL, STYLE.pale)
+    drawDecades(P)
+
+    local left = p.first > SNR_LEFT[1] and p.first < SNR_LEFT[2]
+    P.text("×" .. SensorText.number(p.snr), left and lit - 5 or lit + Spectrum.WINDOW * BIN_W + 5, STRIP.y + 16, STRONG,
+        STYLE.pale, left and "right" or "left")
 end
 
 --- How much the background raises the noise, and what it is.
@@ -220,13 +286,17 @@ local function drawTiers(P, reading)
     P.text(reading.why, COL.value, ROWS.tiers, BODY, STYLE.pale, "right", 0.9)
 end
 
---- A dial's slider, with ticks where the hulls have it, or its switch.
-local function drawSlider(P, spec, value, y, selected)
-    if spec.toggle then
-        P.rect(value and STYLE.cyan or STYLE.dim, value and 0.8 or 0.6, COL.bar, y - 6, 26, 12)
-        P.circle(STYLE.back, 1, COL.bar + (value and 19 or 7), y, 4)
-        return
+--- A dial's two choices side by side, the one it has lit.
+local function drawChoices(P, spec, value, y)
+    for i, choice in ipairs(spec.choices) do
+        local x = COL.bar + (i - 1) * (CHOICE_W + 4)
+        P.rect(STYLE.hud, choice == value and 0.55 or 0.12, x, y - 8, CHOICE_W, 16)
+        P.text(spec.format(choice), x + CHOICE_W / 2, y, SMALL, choice == value and STYLE.pale or STYLE.grey, "center")
     end
+end
+
+--- A dial's slider, with ticks where the hulls have it.
+local function drawSlider(P, spec, value, y, selected)
     local track, knob = selected and STYLE.amber or STYLE.hud, selected and STYLE.amber or STYLE.pale
     P.rect(track, selected and 0.25 or 0.15, COL.bar, y - DIAL_H / 2, COL.dialW, DIAL_H)
     for _, key in ipairs(SensorModel.hullOrder) do
@@ -244,7 +314,7 @@ local function isEdited(dials, hull)
     return false
 end
 
---- The dials: a slider each, the selected one framed.
+--- The dials: a slider or two choices each, the selected one framed.
 local function drawDials(P, dials, view)
     local edited = isEdited(dials, SensorModel.hulls[view.hull])
     local hull = string.upper(SensorModel.hullNames[view.hull] or "?")
@@ -257,9 +327,14 @@ local function drawDials(P, dials, view)
             P.rect(STYLE.amber, 0.08, COL.label - 6, y - 9, PANEL.w - 2 * COL.label + 12, 18)
             P.frame(STYLE.amber, 0.7, COL.label - 6, y - 9, PANEL.w - 2 * COL.label + 12, 18)
         end
-        P.text(spec.name, COL.label, y, BODY, selected and STYLE.amberPale or STYLE.grey)
-        drawSlider(P, spec, dials[spec.key], y, selected)
-        P.text(spec.format(dials[spec.key]), COL.value, y, BODY, selected and STYLE.amberPale or STYLE.pale, "right")
+        local words = selected and STYLE.amberPale or STYLE.pale
+        P.text(spec.name, COL.label, y, BODY, selected and words or STYLE.grey)
+        if spec.choices then
+            drawChoices(P, spec, dials[spec.key], y)
+        else
+            drawSlider(P, spec, dials[spec.key], y, selected)
+            P.text(spec.format(dials[spec.key]), COL.value, y, BODY, words, "right")
+        end
     end
 end
 
@@ -267,7 +342,7 @@ end
 local function drawReading(P, state, dials, target, reading)
     local p = reading.passive
     drawTitle(P, target, reading)
-    drawChannels(P, dials, p)
+    drawSpectrum(P, dials, p)
     drawNoise(P, state, p)
     drawCells(P, p)
     P.rect(STYLE.hud, 0.25, COL.label, ROWS.rule1, PANEL.w - 2 * COL.label, 1)
@@ -291,6 +366,7 @@ local function new(_, args)
     local view
 
     function panel:update(newView)
+        if newView and not white then makeWhite() end
         view = newView
     end
 

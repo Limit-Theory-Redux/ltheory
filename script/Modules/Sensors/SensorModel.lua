@@ -9,10 +9,11 @@
 -- object echoes more, so both reach it from farther away. Both are heard by
 -- everyone in range.
 --
--- An object comes down to three facts: what it gives off (EM from its power
--- draw, and heat), what it reflects (light, and a share of a scan or a pulse)
--- and its size. A sensor has a few dials: sensitivity, resolution, a heat
--- band, power, scan time, and the ship's own power draw.
+-- An object comes down to three facts: its spectrum (what it gives off and the
+-- light it reflects, `Spectrum`), the share of a scan or a pulse it reflects,
+-- and its size. A sensor has a few dials: sensitivity, resolution, the response
+-- curve it hears a spectrum with, power, scan time, and the ship's own power
+-- draw.
 --
 -- Units: metres, megawatts, seconds, degrees. Strengths are given at 10 km and
 -- fall off with distance squared; a signal counts once signal / noise (SNR)
@@ -24,7 +25,10 @@
 -- 1.0 spec's sensor table). The other values are placeholders to tune.
 
 local SensorGeometry = require("Modules.Sensors.SensorGeometry")
+local SensorKinds = require("Modules.Sensors.SensorKinds")
 local SensorSurroundings = require("Modules.Sensors.SensorSurroundings")
+local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
+local Spectrum = require("Modules.Sensors.Spectrum")
 
 local length, angleBetween = SensorGeometry.length, SensorGeometry.angleBetween
 
@@ -34,13 +38,11 @@ local DEG = math.pi / 180
 
 ---@class SensorConstants
 local M = {
-    noise = 0.2,            -- the noise floor: a signal is heard once it beats this (SNR 1)
+    noise = 0.2,            -- a sensor's own noise: a signal is heard once it beats this (SNR 1)
+    floor = 0.02,           -- space's: a sensor of sensitivity 10 hears it as loud as its own, and no
+                            -- sensor hears what is fainter
     reference = 1e4,        -- strengths are given at this distance (10 km)
-    sizeReference = 20,     -- light, echoes and background are reckoned per 20 m
-    emPerMw = 0.1,          -- EM given off = 0.1 x power draw
-    heatPerMw = 0.05,       -- heat given off = 0.05 x power draw x (1 + 3 x how hot it runs)
-    hotHeat = 3,
-    light = 0.04,           -- light reflected = 0.04 x reflects x (size / 20 m)^2
+    sizeReference = 20,     -- echoes and background are reckoned per 20 m
     classCells = 1,         -- T2: the object fills one resolution cell
     identifyCells = 5,      -- T3: it fills five, and its light alone beats the noise
     scanFactor = 0.016,
@@ -57,23 +59,33 @@ local M = {
 }
 SensorModel.constants = M
 
---- Kinds of object, and how much of a scan, a pulse or starlight they reflect.
-SensorModel.kinds = {
-    star = { name = "Star", reflects = 0 },
-    planet = { name = "Planet", reflects = 0.3 },
-    station = { name = "Station", reflects = 0.6 },
-    ship = { name = "Ship", reflects = 0.5 },
-    asteroid = { name = "Asteroid", reflects = 0.1 },
-    wreck = { name = "Wreck", reflects = 0.5 },
+SensorModel.kinds = SensorKinds
+
+-- Where sight begins on the axis: what a sensor hears from here up is light, which a T3 by sight needs.
+local SIGHT = Spectrum.binOf(SensorSurroundings.sight)
+
+--- The background noise of space along the axis.
+SensorModel.floor = Spectrum.even(M.floor)
+
+---@class SensorResponse
+---@field name string
+---@field gains number[] how much it hears of each bin of the axis
+
+--- The response curves a sensor can have.
+---@type table<string, SensorResponse>
+SensorModel.responses = {
+    whole = { name = "whole axis", gains = Spectrum.band(0, Spectrum.DECADES, 1, 0) },
+    gapped = { name = "deaf 10¹²–10¹⁴", gains = Spectrum.band(12, 14, 0, 1) },
 }
+local WHOLE, GAPPED = SensorModel.responses.whole, SensorModel.responses.gapped
 
 ---@class SensorDials
 ---@field sensitivity number how faint a signal it still hears (x4 hears twice as far)
 ---@field resolution number degrees per resolution cell
----@field heatBand boolean hears heat as well as power draw
+---@field response SensorResponse the curve it hears a spectrum with
 ---@field power number how hard the active modes shout
 ---@field scanTime number seconds to read one tier
----@field ownMw number the ship's own power draw, MW: others hear it as EM
+---@field ownMw number the ship's own power draw, MW: others hear it
 ---@field scanGain number|nil how much stronger an aimed scan's echo is than the model's (1)
 ---@field scanConeDeg number|nil how far off the nose the aimed scan reaches, not through things; nil: all round
 
@@ -81,9 +93,9 @@ SensorModel.kinds = {
 --- resolution, more power and more sensitivity, but it is louder too.
 ---@type table<string, SensorDials>
 SensorModel.hulls = {
-    fighter = { sensitivity = 0.5, resolution = 0.5, heatBand = false, power = 200, scanTime = 5, ownMw = 10 },
-    frigate = { sensitivity = 1, resolution = 0.115, heatBand = true, power = 1000, scanTime = 3, ownMw = 50 },
-    capital = { sensitivity = 4, resolution = 0.02, heatBand = true, power = 5000, scanTime = 4, ownMw = 500 },
+    fighter = { sensitivity = 0.5, resolution = 0.5, response = GAPPED, power = 200, scanTime = 5, ownMw = 10 },
+    frigate = { sensitivity = 1, resolution = 0.115, response = WHOLE, power = 1000, scanTime = 3, ownMw = 50 },
+    capital = { sensitivity = 4, resolution = 0.02, response = WHOLE, power = 5000, scanTime = 4, ownMw = 500 },
 }
 SensorModel.hullOrder = { "fighter", "frigate", "capital" }
 SensorModel.hullNames = { fighter = "Fighter", frigate = "Frigate", capital = "Capital ship" }
@@ -115,9 +127,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field mw number|nil power draw, MW
 ---@field activity string|nil ships: idle, thrust, firing or cloak
 ---@field hot number|nil ships: how hot it runs, 0 to 1 (see `SensorModel.stepObjectHeat`)
----@field fixedEm number|nil EM given off, instead of its power draw's
----@field fixedHeat number|nil heat given off, instead of its power draw's
----@field glow number|nil light of its own (a star)
+---@field spectrum number[]|nil its spectrum at 10 km (`Spectrum`); nil: the placeholder's
 ---@field name string|nil what a T3 read shows, "[Manufacturer] [Model] (Year)" for vessels
 ---@field details string|nil a second T3 line (faction, condition ...)
 ---@field shield number|nil its shields, 0 to 1, as a T3 read shows them
@@ -233,49 +243,108 @@ function SensorModel.shipClass(o)
     return 3
 end
 
----@class SensorEmissions
----@field em number
----@field heat number
----@field light number reflected light, plus its own glow
----@field reflects number the share of a scan or pulse it sends back
----@field cloaked boolean
-
---- What an object gives off and reflects.
+--- An object's spectrum at 10 km: its own, or its placeholder's now.
 ---@param o SensorObject
----@return SensorEmissions
-function SensorModel.giveOff(o)
+---@return number[]
+function SensorModel.spectrumOf(o)
+    return o.spectrum or PlaceholderSpectra.of(o)
+end
+
+--- The share of a scan or a pulse an object sends back.
+---@param o SensorObject
+---@return number
+function SensorModel.reflects(o)
     local cloaked = o.kind == "ship" and o.activity == "cloak"
-    local mw = o.mw or 0
-    local kindReflects = SensorModel.kinds[o.kind].reflects
-    local em = o.fixedEm or M.emPerMw * mw
-    local heat = o.fixedHeat or M.heatPerMw * mw * (1 + M.hotHeat * (o.hot or 0))
-    local lit = cloaked and 0 or M.light * kindReflects * (o.radius / M.sizeReference) ^ 2
-    return {
-        em = em,
-        heat = heat,
-        light = (o.glow or 0) + lit,
-        reflects = kindReflects * (cloaked and M.cloakReflects or 1),
-        cloaked = cloaked,
-    }
+    return SensorKinds[o.kind].reflects * (cloaked and M.cloakReflects or 1)
+end
+
+--- What the sensor makes of an object's spectrum as if it were 10 km away with
+--- nothing in its cell: neither changes which stretch of it stands out.
+---@class SensorHeard
+---@field spectrum number[] the object's
+---@field signal number in the stretch heard best
+---@field noise number there
+---@field at number where on the axis that is, a power of ten
+---@field first integer the first bin of the stretch
+---@field light number SNR of the light alone
+---@field pingNoise number the noise a scan's or a pulse's echo has to beat
+
+-- What a sensor listens with, filled in for each object.
+---@type SpectrumEar
+local ear = { gains = WHOLE.gains, through = SensorSurroundings.open.through, floor = SensorModel.floor,
+    sensitivity = 1, own = M.noise }
+
+---@param o SensorObject
+---@param dials SensorDials
+---@param through number[] what gets through to the sensor along the axis
+---@return SensorHeard
+local function hear(o, dials, through)
+    local spectrum = SensorModel.spectrumOf(o)
+    ear.gains, ear.through, ear.sensitivity = dials.response.gains, through, dials.sensitivity
+    local best, light = Spectrum.listen(spectrum, ear, 1), Spectrum.listen(spectrum, ear, SIGHT)
+    return { spectrum = spectrum, signal = best.signal, noise = best.noise, at = best.decade, first = best.first,
+        light = light.signal / light.noise, pingNoise = Spectrum.noiseAt(ear, SensorSurroundings.ping) }
 end
 
 ---@class SensorPassive
----@field emissions SensorEmissions
+---@field spectrum number[] the object's, at 10 km
+---@field reflects number the share of a scan or a pulse it sends back
 ---@field surroundings SensorSurroundings
 ---@field distance number metres (at least 1)
 ---@field radius number the object's, metres
 ---@field cell number metres across one resolution cell at that distance
 ---@field cells number how many cells the object fills
 ---@field near number (10 km / distance)^2
----@field channels { EM: number, heat: number, light: number } what reaches the sensor, at 10 km
----@field via string the strongest channel heard: "EM", "heat" or "light"
----@field best number its strength
----@field signal number
----@field noise number
+---@field at number where on the axis it is heard best, a power of ten
+---@field first integer the first bin of the stretch it is heard by
+---@field signal number what reaches the sensor there
+---@field noise number the noise there
 ---@field snr number
 ---@field lightSnr number SNR of the light alone
+---@field pingNoise number the noise a scan's or a pulse's echo has to beat
 ---@field dimmed number the share of the signal that counts ("dim" rule)
 ---@field backgroundFactor number how much the background raises the noise ("background" rule)
+
+--- The reading of an object at a distance, from what is `heard` of it.
+---@param state SensorState
+---@param o SensorObject
+---@param dials SensorDials
+---@param e SensorSurroundings
+---@param heard SensorHeard
+---@param distance number metres
+---@return SensorPassive
+local function readingAt(state, o, dials, e, heard, distance)
+    local d = math.max(1, distance)
+    local cell = d * dials.resolution * DEG
+    local cells = o.radius / cell
+    local near = (M.reference / d) ^ 2
+    local dimmed, backgroundFactor = 1, 1
+    if state.resolutionRule == "dim" then
+        dimmed = math.min(1, cells)
+    else
+        backgroundFactor = 1 + e.background * (cell / M.sizeReference) ^ 2
+    end
+    local signal, noise = heard.signal * near * dimmed, heard.noise * backgroundFactor
+    return {
+        spectrum = heard.spectrum,
+        reflects = SensorModel.reflects(o),
+        surroundings = e,
+        distance = d,
+        radius = o.radius,
+        cell = cell,
+        cells = cells,
+        near = near,
+        at = heard.at,
+        first = heard.first,
+        signal = signal,
+        noise = noise,
+        snr = signal / noise,
+        lightSnr = heard.light * near * dimmed / backgroundFactor,
+        pingNoise = heard.pingNoise * backgroundFactor,
+        dimmed = dimmed,
+        backgroundFactor = backgroundFactor,
+    }
+end
 
 --- What the sensor hears of an object without doing anything.
 ---@param state SensorState
@@ -285,47 +354,8 @@ end
 ---@return SensorPassive
 function SensorModel.passive(state, o, dials, open)
     dials = dials or state.dials
-    local g = SensorModel.giveOff(o)
     local e = open and SensorSurroundings.open or SensorSurroundings.of(state, o)
-    local d = math.max(1, length(o.pos))
-    local cell = d * dials.resolution * DEG
-    local cells = o.radius / cell
-    local near = (M.reference / d) ^ 2
-    local channels = {
-        EM = g.em * e.em,
-        heat = dials.heatBand and g.heat * e.heat or 0,
-        light = g.light * e.light,
-    }
-    local via, best = "EM", channels.EM
-    if channels.heat > best then via, best = "heat", channels.heat end
-    if channels.light > best then via, best = "light", channels.light end
-
-    local noise, dimmed, backgroundFactor = M.noise, 1, 1
-    if state.resolutionRule == "dim" then
-        dimmed = math.min(1, cells)
-    else
-        backgroundFactor = 1 + e.background * (cell / M.sizeReference) ^ 2
-        noise = noise * backgroundFactor
-    end
-    local signal = dials.sensitivity * best * near * dimmed
-    return {
-        emissions = g,
-        surroundings = e,
-        distance = d,
-        radius = o.radius,
-        cell = cell,
-        cells = cells,
-        near = near,
-        channels = channels,
-        via = via,
-        best = best,
-        signal = signal,
-        noise = noise,
-        snr = signal / noise,
-        lightSnr = dials.sensitivity * channels.light * near * dimmed / noise,
-        dimmed = dimmed,
-        backgroundFactor = backgroundFactor,
-    }
+    return readingAt(state, o, dials, e, hear(o, dials, e.through), length(o.pos))
 end
 
 ---@class SensorScanEcho
@@ -339,7 +369,7 @@ end
 --- before that, with distance to the fourth. A bigger target echoes more, by
 --- (size / 20 m)^2 as a pulse's does: while it fills the beam, a scan reads it
 --- from as much farther away as it is bigger. A scan is radar, so whatever
---- blocks EM blocks it too.
+--- blocks the axis where a scan is (`SensorSurroundings.ping`) blocks it too.
 ---@param state SensorState
 ---@param p SensorPassive the target's passive reading
 ---@param dials SensorDials|nil default: the state's
@@ -347,10 +377,10 @@ end
 function SensorModel.scanEcho(state, p, dials)
     dials = dials or state.dials
     local fit = math.min(1, p.cells) ^ 2
-    local echo = M.scanFactor * (dials.scanGain or 1) * dials.power * p.emissions.reflects
+    local echo = M.scanFactor * (dials.scanGain or 1) * dials.power * p.reflects
         * (p.radius / M.sizeReference) ^ 2 * dials.sensitivity * fit
-        * (M.reference / p.distance) ^ 2 * p.surroundings.em
-    local snr = echo / p.noise
+        * (M.reference / p.distance) ^ 2 * p.surroundings.pings
+    local snr = echo / p.pingNoise
     local level = 0
     if snr >= M.scanT4Snr then level = 4 elseif snr >= M.scanT3Snr then level = 3 end
     return { fit = fit, echo = echo, snr = snr, level = level }
@@ -374,9 +404,9 @@ end
 ---@return { echo: number, snr: number }
 function SensorModel.pulseEcho(state, o, p, dials)
     dials = dials or state.dials
-    local echo = M.pulseFactor * dials.power * p.emissions.reflects * (o.radius / M.sizeReference) ^ 2
-        * dials.sensitivity * (M.reference / p.distance) ^ 4 * p.surroundings.em * p.dimmed
-    return { echo = echo, snr = echo / p.noise }
+    local echo = M.pulseFactor * dials.power * p.reflects * (o.radius / M.sizeReference) ^ 2
+        * dials.sensitivity * (M.reference / p.distance) ^ 4 * p.surroundings.pings * p.dimmed
+    return { echo = echo, snr = echo / p.pingNoise }
 end
 
 --- How far a sensor of sensitivity 1 hears a strength, in open space.
@@ -386,12 +416,12 @@ function SensorModel.heardAt(strength)
     return M.reference * math.sqrt(strength / M.noise)
 end
 
---- How far others hear a power draw as EM (a ship listening, or the power of
---- a scan or a pulse).
+--- How far others hear a power draw (a ship listening, or the power of a scan
+--- or a pulse).
 ---@param mw number
 ---@return number metres
 function SensorModel.heardWithin(mw)
-    return SensorModel.heardAt(M.emPerMw * mw)
+    return SensorModel.heardAt(PlaceholderSpectra.powerStrength(mw))
 end
 
 ---@class SensorResult
@@ -412,11 +442,11 @@ function SensorModel.passiveTier(state, o, p)
     end
     local pulsed = (state.echoes[o] or 0) > 0
     if p.snr < 1 and not pulsed then
-        local lost = p.backgroundFactor >= 1.5 and p.signal >= M.noise
+        local lost = p.backgroundFactor >= 1.5 and p.snr * p.backgroundFactor >= 1
         local why = lost and "lost in the background" or (p.surroundings.by ~= "" and p.surroundings.by or "too faint")
         return { tier = 0, why = why, count = 1, passive = p }
     end
-    local how = p.snr >= 1 and p.via or "pulse echo"
+    local how = p.snr >= 1 and "at " .. Spectrum.label(p.at) or "pulse echo"
     local tier, why = 1, how .. ", unresolved"
     if p.cells >= M.classCells then
         tier, why = 2, how .. ", " .. SensorModel.formatCells(p.cells) .. " cells"
@@ -487,8 +517,11 @@ end
 ---@return table<SensorObject, SensorResult>
 function SensorModel.evaluate(state)
     local results = {}
+    local dials, bodies = state.dials, SensorSurroundings.bodiesOf(state.objects)
     for _, o in ipairs(state.objects) do
-        results[o] = SensorModel.passiveTier(state, o, SensorModel.passive(state, o))
+        local e = SensorSurroundings.of(state, o, bodies)
+        local p = readingAt(state, o, dials, e, hear(o, dials, e.through), length(o.pos))
+        results[o] = SensorModel.passiveTier(state, o, p)
     end
     if state.merge then
         mergeUnresolved(state, results)
@@ -505,12 +538,12 @@ function SensorModel.evaluate(state)
 end
 
 --- The largest distance at which `test` still holds, for tests that get
---- harder with distance: 0 if not even at 1 m, math.huge if still at 10^9 m.
+--- harder with distance: 0 if not even at 1 m, math.huge if still at 10^14 m (some 700 AU).
 ---@param test fun(d: number): boolean
 ---@return number metres
 function SensorModel.maxRange(test)
     if not test(1) then return 0 end
-    local lo, hi = 0, 9
+    local lo, hi = 0, 14
     if test(10 ^ hi) then return math.huge end
     for _ = 1, 36 do
         local mid = 0.5 * (lo + hi)
@@ -534,37 +567,32 @@ end
 ---@return SensorRanges
 function SensorModel.ranges(state, o, dials)
     dials = dials or state.dials
-    -- The object at distance d: its own pos, everything else read through from
-    -- the object (which may itself read through from another table).
-    local probe = setmetatable({ pos = { x = 0, y = 0, z = 0 } }, { __index = o })
-    local function at(d)
-        probe.pos.z = d
-        return probe, SensorModel.passive(state, probe, dials, true)
-    end
+    local open = SensorSurroundings.open
+    local heard = hear(o, dials, open.through)
+    local function at(d) return readingAt(state, o, dials, open, heard, d) end
     return {
         detect = SensorModel.maxRange(function(d)
-            local _, p = at(d)
+            local p = at(d)
             return p.snr >= 1
         end),
         classify = SensorModel.maxRange(function(d)
-            local _, p = at(d)
+            local p = at(d)
             return p.snr >= 1 and p.cells >= M.classCells
         end),
         identify = SensorModel.maxRange(function(d)
-            local _, p = at(d)
+            local p = at(d)
             return p.snr >= 1 and p.cells >= M.identifyCells and p.lightSnr >= 1
         end),
         scan3 = SensorModel.maxRange(function(d)
-            local _, p = at(d)
+            local p = at(d)
             return SensorModel.scanEcho(state, p, dials).snr >= M.scanT3Snr
         end),
         scan4 = SensorModel.maxRange(function(d)
-            local _, p = at(d)
+            local p = at(d)
             return SensorModel.scanEcho(state, p, dials).snr >= M.scanT4Snr
         end),
         pulse = SensorModel.maxRange(function(d)
-            local q, p = at(d)
-            return SensorModel.pulseEcho(state, q, p, dials).snr >= 1
+            return SensorModel.pulseEcho(state, o, at(d), dials).snr >= 1
         end),
     }
 end

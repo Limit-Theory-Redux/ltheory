@@ -193,7 +193,7 @@ return {
     {
         id = "active",
         name = "Passive against active",
-        hint = "A nebula: no light gets through, so listening only classes ships by their EM. "
+        hint = "A nebula: no light gets through, so listening only classes ships by their power draw. "
             .. "X scans to identify them, Z pulses to find the cold wreck; 4 back to open space.",
         hull = "frigate",
         surroundings = "nebula",
