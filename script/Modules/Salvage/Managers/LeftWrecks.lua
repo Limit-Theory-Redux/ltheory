@@ -111,6 +111,7 @@ function LeftWrecks:leave(systemId)
     local at, found = now(), {}
     for order, wreck in ipairs(WreckSystem:getWrecks()) do
         if not wreck:get(SitePiece) then
+            require("Modules.Salvage.Managers.WreckLogs").seal(wreck)
             local log = wreck:get(Salvage.WreckLog)
             found[#found + 1] = { wreck = wreck, order = order, units = unitsIn(wreck:get(Salvage.Wreck)),
                 lostAt = log and log.lostAt or at }

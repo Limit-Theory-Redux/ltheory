@@ -107,6 +107,16 @@ function IntelSources.holdsBox(wreck)
     return piece == nil or piece.how ~= "box"
 end
 
+---Whether a wreck's log is still shut to the player: locked in its black box, and no broker has
+---decrypted a box they took from it.
+---@param wreck Entity
+---@return boolean
+function IntelSources.stillLocked(wreck)
+    if not WreckLogs.isLocked(wreck) then return false end
+    local piece = IntelStore:find(WreckLogs.keyOf(WreckLogs.of(wreck)))
+    return piece == nil or piece.how ~= "box" or piece.locked
+end
+
 -- Sightings --------------------------------------------------------------------------------------------
 
 ---A station found that is the player's enemy: its faction is hostile to theirs, or it turns them away.
