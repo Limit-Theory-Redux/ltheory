@@ -246,7 +246,8 @@ function AtlasTest:checkLoaded()
         local _, charted = Atlas:stateOf(self.charted)
         self:check(charted, "after the load, system %d is still charted", self.charted)
     end
-    self:check(Atlas:wasExamined(self.home, self.signal.key), "after the load, the atlas still notes signal#%s examined",
+    self:check(Atlas:wasExamined(self.home, self.signal.key),
+        "after the load, the atlas still notes signal#%s examined",
         self.signal.key)
 end
 

@@ -239,7 +239,8 @@ function HudElementTest:onInit()
     for _, show in ipairs({ "always", "hidden", "always" }) do
         HudProfile.setShow("aim-reticle", show)
         brackets:update(aimed, 0)
-        check(brackets.ctx.framed == (show == "always" and 7 or nil), "with the reticle " .. show .. ": the target framed")
+        check(brackets.ctx.framed == (show == "always" and 7 or nil),
+            "with the reticle " .. show .. ": the target framed")
     end
 
     -- a panel in the ship panel's corner goes above it, at 720p as at 1440p; one clear of it stays
