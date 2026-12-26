@@ -13,49 +13,47 @@ local Starfield = require("Shared.Generation.Starfield")
 
 local Skybox = {}
 
----Generates the nebula, the stars and the light direction the first time it
----runs, then draws them (with `blendMode` nil it only generates). Without a sun
----baked in (`noBakedStar`) the nebula is generated with no glow round the light
----direction: a system with a star entity draws its star where it is, and the
----space fog glows round it from wherever it is seen.
+---Generates a seed's nebula, stars and light direction. In a task (`FrameScheduler`) the nebula is
+---generated over frames (`GenUtil.GenerateCube`). Without a sun baked in (`noBakedStar`) it has no glow
+---round the light direction: a system with a star entity draws its star where it is, and the space fog
+---glows round it from wherever it is seen.
+---@param seed integer
+---@param noBakedStar boolean|nil
+---@return EmptyComponent maps with `envMap`, `irMap`, `stars` and `starDir`
+local function generate(seed, noBakedStar)
+    require("Shared.Generation.Nebula1")
+    local maps         = CoreComponents.Empty()
+    local rng          = RNG.Create(seed + 0xC0104FULL)
+    local starAngle    = rng:getDir2()
+    maps.starDir       = Vec3f(starAngle.x, 0, starAngle.y)
+    local bakedStarDir = noBakedStar and Vec3f(0, 0, 0) or maps.starDir
+    maps.envMap        = Generator.Get('Nebula', rng)(rng, Config.gen.nebulaRes, bakedStarDir)
+    maps.irMap         = maps.envMap:genIRMap(256)
+    maps.stars         = Starfield(rng, Config.gen.nStars(rng))
+    return maps
+end
+
 ---@param entity Entity
 ---@param blendMode BlendMode|nil
 local function render(entity, blendMode)
-    local placeholder = entity:get(CoreComponents.Empty)
-    if not placeholder then
-        placeholder = entity:add(CoreComponents.Empty())
-    end
-
-    if not placeholder.envMap then
-        require("Shared.Generation.Nebula1")
-        local nebulaRNG     = RNG.Create(entity:get(CoreComponents.Seed):getSeed() + 0xC0104FULL)
-        local starAngle     = nebulaRNG:getDir2()
-        placeholder.starDir = Vec3f(starAngle.x, 0, starAngle.y)
-        local bakedStarDir  = placeholder.noBakedStar and Vec3f(0, 0, 0) or placeholder.starDir
-        placeholder.envMap  = Generator.Get('Nebula', nebulaRNG)(nebulaRNG, Config.gen.nebulaRes, bakedStarDir)
-        placeholder.irMap   = placeholder.envMap:genIRMap(256)
-        placeholder.stars   = Starfield(nebulaRNG, Config.gen.nStars(nebulaRNG))
-        CameraManager:setStarDir(placeholder.starDir)
-        Renderer:setEnvironment(placeholder.envMap, placeholder.irMap)
-        -- The system's own colour grade, from its seed on a stream of its own
-        RenderCoreSystem:setSystemGrade(RNG.Create(entity:get(CoreComponents.Seed):getSeed() + 0x6EADE5ULL))
-    end
-
-    Backdrop.draw(placeholder, blendMode)
+    Backdrop.draw(entity:get(CoreComponents.Empty), blendMode)
 end
 
----Creates the skybox entity for a seed and generates it right away: the
----generation renders to textures, and no render pass may be open while it
----does, so it can't wait for the first frame.
+---Creates the skybox entity for a seed, generated right away, and makes it the scene's environment.
+---Run in a task, the frames go on meanwhile, with the environment there was.
 ---@param seed integer
 ---@param noBakedStar boolean|nil true: no sun baked into the nebula (the system draws its own star)
 ---@return Entity
 function Skybox.Create(seed, noBakedStar)
+    -- Generated before the entity is there to be drawn: generating renders to textures, which no open
+    -- render pass allows.
+    local maps = generate(seed, noBakedStar)
     local entity = SkyboxEntity(seed, render)
-    if noBakedStar then
-        entity:add(CoreComponents.Empty()).noBakedStar = true
-    end
-    render(entity, nil)
+    entity:add(maps)
+    CameraManager:setStarDir(maps.starDir)
+    Renderer:setEnvironment(maps.envMap, maps.irMap)
+    -- The system's own colour grade, from its seed on a stream of its own
+    RenderCoreSystem:setSystemGrade(RNG.Create(seed + 0x6EADE5ULL))
     return entity
 end
 
