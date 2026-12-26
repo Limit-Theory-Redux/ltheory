@@ -302,7 +302,8 @@ the drive's own would hide the way ahead), flying through a wormhole. The bent l
 one looks like a mere zoom, so the tunnel between them is made up, for the sense of flying:
 
 - **The way in** is a ring: the gate's own, or, from open space, a mouth that opens ahead and comes at the
-  ship. The tunnel shows through it, and the old system round it in its own light, until the eye has passed.
+  ship. A gate's opens once a ship comes near its front, whole and by itself, and stays open until the ship has
+  left. The tunnel shows through it, and the old system round it in its own light, until the eye has passed.
   Nothing cuts: only then is the old system torn down, unseen.
 - **The tunnel** (`include/wormhole_tunnel`): walls of glowing gas, with the light of the sky the ship left and
   of stars drawn out along them, in long bends. How far the ship has flown only ever grows, and the walls are

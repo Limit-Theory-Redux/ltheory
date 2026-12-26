@@ -116,6 +116,14 @@ local Kinds = {
         done = function(t) return { "Saved", target = t } end,
         methods = { "PostRescue" },
     },
+    -- A station wants a picture of `subject` (`PhotoSubjectDefs`; `entity` when it is one thing): a
+    -- commission, done when one is handed in (`ProjectMethods.payPhoto`).
+    Photo = {
+        id = "Photo",
+        target = { "station", "subject", "entity" },
+        done = function() return nil end,
+        methods = { "PostPhoto" },
+    },
 }
 
 ---@class ProjectDefs
