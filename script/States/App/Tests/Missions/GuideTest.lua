@@ -6,11 +6,12 @@
 --   3. the game is saved and loaded with the fourth under way: it goes on where it was;
 --   4. without a pirate to fight it hands on to a mission of the world's, when there is one, and gives the
 --      fight later, once there is one, beside it;
---   5. the fight's bounty is a contract paid from its owner's account; a pirate another ship shoots down
---      sends the player after the next one; one that gets away is to be found again; the player's own kill
---      is paid, and the guide ends;
+--   5. the fight's bounty is a contract paid from its owner's account, posted again once it ran out; a pirate
+--      another ship takes over or shoots down sends the player after the next one; one that gets away is to be
+--      found again; a jump during the fight ends the mission; the player's own kill is paid, and the guide ends;
 --   6. begun again: a mission is skipped, what the player did on their own is not asked for, the
---      Tutorials setting takes the guide back and gives it again, END GUIDE ends it for good;
+--      Tutorials setting takes the guide back and gives it again, a sale at another station completes the
+--      docking mission, END GUIDE ends it for good;
 --   7. a save without a guide in it loads without one.
 -- The ship is put near each goal rather than flown there. Raiders hunt only what is near them here, so that
 -- they lie in wait, and lone ones are added where the system has fewer than the test shoots down.
@@ -530,7 +531,45 @@ function GuideTest:on_fight()
     self:check(bounty ~= nil and bounty.escrow >= 50 and bounty.payerId ~= nil
         and bounty.payerId ~= PlayerManager:getPlayer().id, "a bounty is on it, out of its owner's account (%s)",
         tostring(bounty and bounty.escrow))
-    self:picture("5-fight", "undock")
+    self:picture("5-fight", "lapse")
+end
+
+---The player stays docked past the bounty's time.
+function GuideTest:on_lapse()
+    local bounty = bountyOn(self.pirate)
+    if not self.tried then
+        self.tried = bounty
+        bounty.failIf = { "After", time = MarketplaceSystem:now() }
+    elseif bounty and bounty ~= self.tried then
+        self:check(not self.tried:isOpen() and bounty.escrow >= 50 and current() == "GuideFight",
+            "a bounty that ran out is posted again (%s, %s)", tostring(self.tried.status), tostring(bounty.escrow))
+        self:go("taken")
+    end
+end
+
+---Another ship takes the pirate over while the player is docked: another is picked, or the same one again,
+---which is a pirate still, as nobody took it but the event.
+function GuideTest:on_taken()
+    if not self.tried then
+        self.tried = Guide.current()
+        self:check(PlayerDockingSystem:isDocked(), "the player is still docked")
+        local other
+        for _, entry in ipairs(SpawnerSystem:getAgents()) do
+            local ship = entry.entity
+            if ship.id ~= self.pirate.id and ship ~= PlayerManager:getShip() then other = ship end
+        end
+        WorldEvents:report("Captured", { ship = self.pirate, by = other })
+        self:check(MissionManager:dataOf(self.tried).status == "cold",
+            "a pirate another ship took over leaves the mission cold, also in port (%s)",
+            MissionManager:dataOf(self.tried).status)
+    elseif current() == "GuideFight" then
+        local _, view = current()
+        self.pirate = view.ctx.roles.pirate
+        MissionSystem:track(view.entity)
+        self:go("undock")
+    else
+        WorldEvents:report("PlayerUsed", { action = "missions" })
+    end
 end
 
 function GuideTest:on_undock()
@@ -576,7 +615,48 @@ function GuideTest:on_away()
         self:at("GuideFight", "Reach")
         placeAt(QueryKinds.positionOf(self.pirate), units(2e3))
     elseif self.found and step == "Destroy" then
-        self:picture("5-fire", "kill")
+        self:picture("5-fire", "jump")
+    end
+end
+
+---The player flies through a gate in the middle of the fight.
+function GuideTest:on_jump()
+    if not self.tried then
+        self.tried = Guide.current()
+        self.home, self.pirateName = self.galaxySystem, QueryKinds.get("ship").props.name.get(self.pirate)
+        for toward in pairs(self.gates or {}) do
+            if self:canSwitchSystem(toward) and (not self.away or toward < self.away) then self.away = toward end
+        end
+        if not self:check(self.away ~= nil, "a system lies behind a gate") then return self:finish() end
+        self:check(self:saveGame(SLOT, { now = true, quiet = true }), "the game saves in the fight")
+        require('Modules.Travel.Systems.GateEntrySystem'):enter(self.away)
+        self:check(self.loadJob ~= nil, "the gate opens")
+    elseif self.galaxySystem == self.away and Guide.current() ~= self.tried then
+        self:check(MissionManager:dataOf(self.tried).status == "cold", "a jump in the fight ends the mission (%s)",
+            MissionManager:dataOf(self.tried).status)
+        local kind, view, step = current()
+        self:check(kind == "GuideFight" and step == "Reach" and Registry:hasEntity(view.ctx.roles.pirate)
+            or kind == nil and not Guide.isLeading() and Guide.isRunning(),
+            "the fight is given anew there, or waits (%s, %s)", tostring(kind), tostring(step))
+        self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
+        self:go("back")
+    end
+end
+
+function GuideTest:on_back()
+    if self.galaxySystem ~= self.home then return end
+    if not self.tried then
+        self.tried = true
+        local view = self:at("GuideFight", "Destroy")
+        if not view then return self:finish() end
+        self.pirate = view.ctx.roles.pirate
+        self:check(self.pirate ~= nil and QueryKinds.get("ship").props.name.get(self.pirate) == self.pirateName,
+            "the fight goes on after a load (%s)", tostring(self.pirateName))
+        self:check(bountyOn(self.pirate) ~= nil, "its bounty is still open")
+    elseif require('Modules.Projects.Systems.SecurityProjectSystem').shares[self.pirate.id] then
+        -- The hits on a bounty's target count from the security system's first look after a load.
+        placeAt(QueryKinds.positionOf(self.pirate), units(2e3))
+        self:go("kill")
     end
 end
 
@@ -642,10 +722,30 @@ function GuideTest:on_again()
     MissionSystem:drop(Guide.current(), "skipped")
     self:check(current() ~= "GuideDock", "the one done early is not asked for (%s)", tostring((current())))
 
+    self:soldElsewhere()
     beginAgain()
     self:check(Guide.current() ~= nil, "the guide has a mission before it is ended")
     self:toggleMissions()
     self:picture("7-panel", "stop")
+end
+
+---The ore is sold at another station than the docking mission's, before the player got to that one.
+function GuideTest:soldElsewhere()
+    beginAgain()
+    for _ = 1, 3 do MissionSystem:drop(Guide.current(), "skipped") end
+    local kind, view = current()
+    if not self:check(kind == "GuideDock", "the docking mission comes after the first three (%s)", tostring(kind)) then
+        return
+    end
+    local other
+    for _, entry in ipairs(SpawnerSystem:getStations()) do
+        if entry.entity.id ~= view.ctx.roles.station.id then other = entry.entity end
+    end
+    WorldEvents:report("Traded", { buyer = other, seller = other, item = self.item, units = 1, price = 1 })
+    self:check(view.data:isActive(), "another's sale leaves it open")
+    WorldEvents:report("Traded", { buyer = other, seller = PlayerManager:getShip(), item = self.item, units = 1,
+        price = 1 })
+    self:check(view.data.status == "complete", "a sale at another station completes it (%s)", view.data.status)
 end
 
 ---END GUIDE, on the Missions screen.

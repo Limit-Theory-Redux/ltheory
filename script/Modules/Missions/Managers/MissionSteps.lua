@@ -135,6 +135,26 @@ local function soldAt(view, name, seller)
     return warehouse ~= nil and seller ~= nil and QueryPredicates.same(seller, warehouse)
 end
 
+---What the capture of a role's ship ends a mission with: complete when the player's fleet took it over, cold
+---when another ship did; nil for any other ship's.
+---@param view MissionView
+---@param name string The role
+---@param e table A `Captured` event
+---@return string|nil outcome
+function MissionSteps.capturedAs(view, name, e)
+    if not isRole(view, name, e.ship) then return nil end
+    return isPlayers(e.by) and "complete" or "cold"
+end
+
+---Whether the player sold something, at any station: out of their ship, or out of a warehouse of theirs.
+---@param view MissionView
+---@param e table A `Traded` event
+---@return boolean
+function MissionSteps.soldByPlayer(view, e)
+    return isPlayer(view, e.seller)
+        or e.seller ~= nil and require("Modules.Player.Managers.PlayerWarehouse"):isWarehouse(e.seller)
+end
+
 local function markRole(step, view)
     local position = MissionSteps.positionOf(view, step.role)
     return position and { entity = MissionSteps.thing(view, step.role), position = position } or nil
@@ -150,8 +170,7 @@ end
 MissionSteps.register("Reach", {
     events = { "Captured" },
     heard = function(step, view, _, e)
-        if not step.endsOnCapture or not isRole(view, step.role, e.ship) then return nil end
-        return isPlayers(e.by) and "complete" or "cold"
+        return step.endsOnCapture and MissionSteps.capturedAs(view, step.role, e) or nil
     end,
     check = function(step, view)
         if step.undocked and require("Modules.Player.Systems.PlayerDockingSystem"):isDocked() then return nil end
@@ -260,7 +279,8 @@ MissionSteps.register("Destroy", {
         end
         return nil
     end,
-    -- Its role goes when it is done: the step's own event decides, not the role's re-check.
+    -- Its role goes when it is done: the step's own event decides, not the role's re-check. A role that can go
+    -- without one (the player leaves its system) is the mission kind's to need (`needs`).
     roles = function() return {} end,
     mark = markRole,
     text = "Destroy {role}",
