@@ -168,7 +168,7 @@ are saved and remapped with the game:
 | `causes` | For a lead: what made it (a loss record, a shortage, a bounty), each shown on the map |
 | `keyId`, `keyName` | What it came from (a wreck, a contract, a tutorial id), so one thing makes one mission |
 | `startedAt`, `endedAt` | Game clock |
-| `title` | Its title when it ended (an ended mission lets its roles go) |
+| `title` | Its title as it last read while the things it names were there; it reads so once one is gone, and when it ended |
 
 A loaded mission whose kind, or one of whose step kinds, the running build does not register ends
 as `closed` when it loads: it could be neither run nor dropped.
