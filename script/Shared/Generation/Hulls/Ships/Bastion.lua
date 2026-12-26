@@ -183,10 +183,10 @@ return function(body)
         end
         for _, site in ipairs(steps) do guns.heavy[#guns.heavy + 1] = site end
         if d.below > 0 then
-            _, steps = CapitalParts.tiers(body, -m.under * 0.98, m.z0 + long * 0.24, m.z1 - long * 0.1,
+            local _, hung = CapitalParts.tiers(body, -m.under * 0.98, m.z0 + long * 0.24, m.z1 - long * 0.1,
                 m.w * d.roof * 0.7, m.under * d.deckHigh, max(1, n - 1), { step = d.step, down = true,
                     roof = function(z) return -m.under * high(z) end })
-            for _, site in ipairs(steps) do guns.line[#guns.line + 1] = site end
+            for _, site in ipairs(hung) do guns.line[#guns.line + 1] = site end
         else
             local z = m.z0 + long * 0.45
             guns.line[#guns.line + 1] = { m.w * d.roof * 0.5, -m.under * high(z), z, n = { 0, -1, 0 } }

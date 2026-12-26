@@ -146,8 +146,7 @@ return function(body)
     guns.heavy[1], guns.heavy[2] = steps[1], steps[2]
     CapitalParts.command(body, roof, at, d.height * 0.26, (d.apart + d.wall) * 0.5, 0.026)
     if d.counter > 0 then
-        local under
-        _, under = keep(body, at, -block.down * 0.9, long * 0.86, d.height * d.keepHigh * 0.8, d.counter, true)
+        local _, under = keep(body, at, -block.down * 0.9, long * 0.86, d.height * d.keepHigh * 0.8, d.counter, true)
         guns.line[1], guns.line[2] = under[1], under[2]
     end
     -- Its reactors, in the nave clear of the keep, on the longer side of it.

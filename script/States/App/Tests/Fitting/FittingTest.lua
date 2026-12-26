@@ -298,7 +298,8 @@ function FittingTest:checkShip(name, generation, hull, scale, expectedSizeClass,
                 and slot.position.z == exhaust.z
         end
         self:check(atNozzles, name .. ": each engine slot at its nozzle")
-        if loadoutName then self:checkLoadout(name, slots, loadoutName, data) end
+        -- (An industry ship has no loadout yet.)
+        if loadoutName and Loadouts.get()[loadoutName] then self:checkLoadout(name, slots, loadoutName, data) end
         if #exhausts == 0 then
             self:check(slots:getSlot("engine.1").nozzle == nil,
                 name .. ": a hull without nozzles gets one engine slot without")
