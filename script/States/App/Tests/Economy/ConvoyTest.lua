@@ -3,13 +3,18 @@
 -- history moves its stock, price and credits, and no more than it has of either; a cargo plan keeps to what
 -- is offered, wanted, carried and paid for, and its shares give each ship one station; a convoy's record
 -- flies out, sells, loads for the way home and ends there with the credits and goods it had, none made
--- and none lost; the convoys are saved and loaded as they were; a captain's escort job lasts as long as
+-- and none lost; with its gate gone, the ships that crossed go on; the convoys are saved and loaded as they were; a captain's escort job lasts as long as
 -- the contract a convoy posts; a faction's leader sends a convoy where it pays, by their character and what
 -- their faction needs; and a marauder chief goes for one by its cargo, the odds and theirs. Logs each failed
 -- check and ends with a failure exit code.
 --
 -- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/ConvoyTest
 local Application = require("States.Application")
+local Entity = require("Core.ECS.Entity")
+local Registry = require("Core.ECS.Registry")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local Convoys = require("Modules.Convoys.Components")
+local Economy = require("Modules.Economy.Components")
 local ConvoyConfig = require("Config.Economy.ConvoyConfig")
 local SaveGame = require("Core.Save.SaveGame")
 local SaveTypes = require("Core.Save.SaveTypes")
@@ -73,6 +78,7 @@ function ConvoyTest:onInit()
     self:checkTrade()
     self:checkPlan()
     self:checkRecord()
+    self:checkCrossing()
     self:checkSave()
     self:checkEscortJob()
     self:checkLeaders()
@@ -209,6 +215,36 @@ function ConvoyTest:checkRecord()
     self:check(math.abs(stockOf(model, GOODS_GOOD) - goods) < 1e-3, "nor goods (%.3f of %.3f)",
         stockOf(model, GOODS_GOOD), goods)
     LiveHistory.model = ofHistory
+end
+
+---A convoy whose gate goes while its ships cross: those through go on with their cargo and its purse, the
+---last is let go; with none through, it ends.
+function ConvoyTest:checkCrossing()
+    local ofFaction, game = ConvoySystem.entryOf, ConvoySystem.game
+    local leader = Entity.Create("Leader", Economy.PlayerBankAccount(5000))
+    ConvoySystem.entryOf, ConvoySystem.game = function() return { leader = leader } end, {}
+    for _, crossed in ipairs({ true, false }) do
+        ConvoySystem:clear()
+        local convoy = ConvoySystem:add({ faction = 1, home = 1, away = 2, system = 1, to = 2, purse = 3000, danger = 0,
+            stage = "crossing", since = 0,
+            ships = crossed and { { kind = "Hauler", role = "cargo", cargo = { { item = "x", count = 2 } } } } or {} })
+        local last = Entity.Create("Hauler", Convoys.Member(convoy.key, "cargo", 1))
+        ConvoySystem:step(convoy, 10)
+        self:check(not last:get(Convoys.Member), "the ship before the lost gate is let go")
+        if crossed then
+            self:check(ConvoySystem:count() == 1 and convoy.stage == "transit" and #convoy.ships == 1
+                and convoy.ships[1].cargo[1].count == 2, "the ship that crossed goes on with its cargo")
+            self:check(convoy.purse == 3000 and AccountManager:balanceOf(leader) == 2000,
+                "and with the purse (%d, %d left)", convoy.purse, AccountManager:balanceOf(leader))
+        else
+            self:check(ConvoySystem:count() == 0 and AccountManager:balanceOf(leader) == 2000,
+                "with no ship through, the convoy ends and its credits stay")
+        end
+        Registry:destroyEntity(last)
+    end
+    Registry:destroyEntity(leader)
+    ConvoySystem.entryOf, ConvoySystem.game = ofFaction, game
+    ConvoySystem:clear()
 end
 
 function ConvoyTest:checkSave()

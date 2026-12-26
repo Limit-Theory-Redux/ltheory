@@ -93,7 +93,8 @@ let go too when the convoy is through: its leading ship waits at the gate for th
 finds any ship.
 
 Ships lost are lost: the next cargo ship leads, and a convoy without any is over. Its guards go back to
-their own work. A ship that gives up ([surrender](surrender.md)), a guard or a raider too, is out of the
+their own work. When the last one here is lost, or the gate is gone, while they cross, those already through go
+on without the rest (`ConvoySystem:goOnCrossed`). A ship that gives up ([surrender](surrender.md)), a guard or a raider too, is out of the
 convoy from then on, whether it is taken over or let go; an escort hired for it is not paid.
 
 ## When the player leaves

@@ -586,6 +586,16 @@ local function allNear(members, place, metres)
     return true
 end
 
+---Whether a cargo ship is among a convoy's records.
+---@param convoy Convoy
+---@return boolean
+local function carries(convoy)
+    for _, ship in ipairs(convoy.ships) do
+        if ship.role == "cargo" then return true end
+    end
+    return false
+end
+
 ---@alias ConvoyStage fun(self: ConvoySystem, convoy: Convoy, cargo: table, guards: table, entry: SpawnedFaction, now: number)
 
 ---The convoy's stages in the scene. Each is run every tick with its cargo ships (one at least), its guards
@@ -655,7 +665,10 @@ end
 
 function STAGES.crossing(self, convoy, cargo, guards, entry, now)
     local place = self:gatePoint(convoy.to)
-    if not place then return self:finish(convoy, "its gate is gone") end
+    if not place then
+        if not self:goOnCrossed(convoy, entry, now) then self:finish(convoy, "its gate is gone") end
+        return
+    end
     guard(cargo, guards)
     self:raiders(convoy, cargo, guards, entry, convoy.to)
     if now - convoy.since < Config.payOffS then return end
@@ -712,6 +725,21 @@ function ConvoySystem:leadCrosses(convoy, lead, entry)
     convoy.purse = carried
 end
 
+---The ships that have crossed go on without the ones still here, which stay on standing orders: the gate is
+---gone, or the last cargo ship here is lost.
+---@param convoy Convoy
+---@param entry SpawnedFaction
+---@param now number
+---@return boolean done Not when no cargo ship has crossed
+function ConvoySystem:goOnCrossed(convoy, entry, now)
+    if not carries(convoy) then return false end
+    ConvoyRaiders.stop(convoy)
+    self:releaseShips(convoy)
+    self:leadCrosses(convoy, nil, entry)
+    self:depart(convoy, now + Config.jumpS, now)
+    return true
+end
+
 ---Has the ships of a convoy that sold here load for the way home: what the stations offer that its home
 ---pays more for.
 ---@param convoy Convoy
@@ -737,17 +765,25 @@ function ConvoySystem:turnHome(convoy, cargo, entry, now)
     self:hire(convoy, entry, 1)
 end
 
----A convoy in the scene ends: its ships are its faction's again. Its purse is in the faction's account.
+---Its cargo ships and guards in the scene go back to their own work.
+---@param convoy Convoy
+function ConvoySystem:releaseShips(convoy)
+    for _, role in ipairs({ "cargo", "guard" }) do
+        for _, m in ipairs(ConvoyShips.membersOf(convoy.key, role)) do ConvoyShips.release(m.ship) end
+    end
+end
+
+---A convoy in the scene ends: its ships are its faction's again. Its purse is in the faction's account. Ships that
+---crossed already are lost with it, which the log says.
 ---@param convoy Convoy
 ---@param why string
 function ConvoySystem:finish(convoy, why)
     ConvoyRaiders.stop(convoy)
     self:endEscorts(convoy, false)
-    for _, role in ipairs({ "cargo", "guard" }) do
-        for _, m in ipairs(ConvoyShips.membersOf(convoy.key, role)) do ConvoyShips.release(m.ship) end
-    end
+    self:releaseShips(convoy)
     self.convoys[convoy.key] = nil
-    Log.Info("[Convoys] %s ends: %s", convoy.key, why)
+    Log.Info("[Convoys] %s ends: %s%s", convoy.key, why,
+        #convoy.ships > 0 and string.format(" (%d ships that had crossed are lost)", #convoy.ships) or "")
 end
 
 -- Between systems ------------------------------------------------------------------------------------
@@ -759,16 +795,6 @@ end
 function ConvoySystem:depart(convoy, arrives, now)
     convoy.at, convoy.sold, convoy.raid, convoy.point, convoy.atGate = arrives, nil, nil, nil, nil
     self:go(convoy, "transit", now)
-end
-
----Whether a record has a ship that carries.
----@param convoy Convoy
----@return boolean
-local function carries(convoy)
-    for _, ship in ipairs(convoy.ships) do
-        if ship.role == "cargo" then return true end
-    end
-    return false
 end
 
 ---Buys a plan's lines out of the stock of the system a record is at, into its ships' holds.
@@ -1001,11 +1027,7 @@ function ConvoySystem:step(convoy, now)
     if not entry then return self:finish(convoy, "its faction is gone") end
     if #cargo == 0 then
         -- The ones that crossed before the last here was lost go on.
-        if convoy.stage == "crossing" and carries(convoy) then
-            for _, g in ipairs(guards) do ConvoyShips.release(g.ship) end
-            self:leadCrosses(convoy, nil, entry)
-            return self:depart(convoy, now + Config.jumpS, now)
-        end
+        if convoy.stage == "crossing" and self:goOnCrossed(convoy, entry, now) then return end
         return self:finish(convoy, "its cargo ships are lost")
     end
     stage(self, convoy, cargo, guards, entry, now)
