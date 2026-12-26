@@ -69,6 +69,8 @@ so the frame is drawn. What needs no Lua state runs on Rust threads.
   records, the sections) and the encoding of each section to bytes run in slices; then the world
   runs on while a background thread compresses, checksums and writes the file (atomically). The HUD
   says "Saving … please don't close the game" until it is written; quitting meanwhile waits for it.
+  `SaveGame.save` (`saveGame` with `now`) saves within one frame instead and holds nothing still, so
+  it never pauses, whatever coroutine calls it (`FrameScheduler:atOnce`).
 - **Loading** (`LimitTheoryRedux:loadGame`): a background thread reads, checks and inflates the file
   (`SaveFile.readAsync`), its sections decode one at a time, and `SaveGame.check` decides whether it
   loads, all while the running game goes on. Only then does the running game end, the loading
