@@ -19,6 +19,7 @@ local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
 local Construction      = require('Modules.Construction.Components')
 local Economy           = require('Modules.Economy.Components')
+local Physics           = require('Modules.Physics.Components')
 local EntityPosition    = require('Shared.Helpers.EntityPosition')
 local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
@@ -88,8 +89,16 @@ function ConstructionSceneTest:found()
     if not self:check(site ~= nil, "a site is founded (%s)", tostring(why)) then return self:finish() end
     self.site, self.startedAt, self.logAt = site, MarketplaceSystem:now(), 0
     local at, back = EntityPosition.Get(site), ScaleConfig:toGameUnits(9000, "starSystem")
-    local body = self.playerShip:get(require('Modules.Physics.Components').RigidBody):getRigidBody()
+    local body = self.playerShip:get(Physics.RigidBody):getRigidBody()
     body:setPos(Position(at.x, at.y + back * 0.3, at.z + back))
+    if SHOTS then
+        -- Pictures of the site itself, without the player's ship and the HUD before it.
+        local r = site:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
+        self.player:setOrbitTarget(site, { distance = r * 2.2, minDistance = r, maxDistance = r * 10 })
+        self.player:setMode(Enums.CameraMode.Orbit)
+        self.player:setOrbitAngles(0.9, 0.35)
+        self.hudHidden = true
+    end
     -- Who sells to it, but itself.
     self.brought, self.sellers = 0, {}
     MarketplaceSystem:onSettle(function(buyer, seller, _, quantity)

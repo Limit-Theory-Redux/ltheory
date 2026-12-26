@@ -7,7 +7,8 @@
    The hologram of the station a site becomes (ConstructionRenderSystem), on its hull's mesh
    (vertex/wvp): its silhouette lit, thin scan lines running along its axis (z), and grid lines
    across it. The part built so far, from one end of the axis on, is bright and warm; the rest is
-   faint and cold; a band of light marks where the work is. Drawn additively.
+   faint and cold; a band of light marks where the work is. Alpha blended: a hull has many faces
+   behind each other, and blended they never add up to more than the colour itself.
    drawUser[0]: x the share built (0 to 1), y the hull's radius (mesh units), z seconds (wrapped),
                 w strength
 ----------------------------------------------------------------------------- */
@@ -21,6 +22,8 @@
 #define PLANNED vec3(0.25, 0.65, 1.0)
 #define BUILT vec3(1.0, 0.72, 0.35)
 #define LINES 24.0
+// How bright the light is, but for the band where the work is.
+#define GLOW 0.45
 
 in vec3 objPos;
 
@@ -40,7 +43,8 @@ void main() {
   float scan = 0.85 + 0.15 * sin(p.z * 90.0 - time * 5.0);
   float built = step(along, share);
   float front = exp(-abs(along - share) * 60.0) * step(0.001, share) * step(share, 0.999);
-  vec3 c = mix(PLANNED * (0.02 + 0.22 * edge + 0.10 * grid), BUILT * (0.06 + 0.35 * edge + 0.22 * grid), built);
-  c = c * scan + BUILT * front * (0.8 + 0.2 * sin(time * 11.0));
-  outColor = vec4(applyFogLight(c * strength, pos), 1.0);
+  float cover = mix(0.015 + 0.20 * edge + 0.14 * grid, 0.10 + 0.40 * edge + 0.35 * grid, built) * scan;
+  float band = front * (0.8 + 0.2 * sin(time * 11.0));
+  vec3 c = mix(mix(PLANNED, BUILT, built) * GLOW, BUILT, band);
+  outColor = vec4(applyFog(c, pos), clamp(max(cover, band) * strength, 0.0, 1.0));
 }

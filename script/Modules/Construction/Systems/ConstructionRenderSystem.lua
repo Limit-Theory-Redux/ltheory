@@ -11,7 +11,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 -- Design: doc/script/construction.md
 
 ---Shows a new station's site as the hologram of the station it becomes (effect/site_hologram.glsl): its hull is
----not drawn, its mesh is, in light, bright as far as it is built. One render entity draws them all in the additive
+---not drawn, its mesh is, in light, bright as far as it is built. One render entity draws them all in the alpha
 ---pass, fading out with distance. A finished site's hull is drawn again.
 ---@class ConstructionRenderSystem
 ---@overload fun(self: ConstructionRenderSystem): ConstructionRenderSystem class internal
@@ -38,7 +38,7 @@ local function bodyOf(entity)
 end
 
 local function render(_, blendMode)
-    if blendMode ~= BlendMode.Additive or not system or not CameraManager:getActiveCameraEntity() then return end
+    if blendMode ~= BlendMode.Alpha or not system or not CameraManager:getActiveCameraEntity() then return end
     local eye = CameraManager:getEye()
     local m = ScaleConfig:toGameUnits(1, "starSystem")
     local now = Engine:getTime() % 1000
@@ -59,7 +59,7 @@ local function render(_, blendMode)
                         DrawBlock = shader:blockType("DrawBlock")
                     end
                     pass = Renderer:currentPass()
-                    pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
+                    pass:setPipeline(Pipelines.get(shader, Pipelines.Alpha))
                 end
                 local r, u, f = rot:getRight(), rot:getUp(), rot:getForward()
                 for _, part in ipairs(meshes) do
