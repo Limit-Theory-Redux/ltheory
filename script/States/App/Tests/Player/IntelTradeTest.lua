@@ -481,11 +481,15 @@ function IntelTradeTest:checkStations()
     local refusal = Reputation.refusal
     Reputation.refusal = function() return "turned away" end
     local here, found = Atlas.here, {}
-    for i = 1, 2 do
-        Atlas.here = here + i
-        found[i] = IntelSources.fromStation(station, ship())
-    end
+    local ok, err = pcall(function()
+        for i = 1, 2 do
+            Atlas.here = (here or 0) + i
+            found[i] = IntelSources.fromStation(station, ship())
+        end
+    end)
+    -- Put back before anything is raised: the phases that follow ask them too.
     Atlas.here, Reputation.refusal = here, refusal
+    assert(ok, err)
     if not self:check(found[1] ~= nil and found[2] ~= nil, "one of a name in each of two systems is learned") then
         return
     end
