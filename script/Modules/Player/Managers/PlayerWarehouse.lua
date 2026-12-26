@@ -407,7 +407,7 @@ function PlayerWarehouse:lose(warehouse)
     self:close(warehouse)
 end
 
----Loses the warehouse at a station that was destroyed.
+---Loses the warehouse at a station that was destroyed, or at a building site that is no more.
 ---@param station Entity
 function PlayerWarehouse:onStationLost(station)
     local warehouse = self:at(station)

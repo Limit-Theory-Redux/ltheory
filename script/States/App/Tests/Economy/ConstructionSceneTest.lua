@@ -20,6 +20,10 @@ local ConstructionSites = require('Modules.Construction.Managers.ConstructionSit
 local Construction      = require('Modules.Construction.Components')
 local Economy           = require('Modules.Economy.Components')
 local Physics           = require('Modules.Physics.Components')
+local CoreComponents    = require('Modules.Core.Components')
+local InventoryManager  = require('Modules.Economy.Managers.InventoryManager')
+local PlayerWarehouse   = require('Modules.Player.Managers.PlayerWarehouse')
+local Items             = require('Shared.Registries.Items')
 local EntityPosition    = require('Shared.Helpers.EntityPosition')
 local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
@@ -72,6 +76,26 @@ function ConstructionSceneTest:shot()
     if SHOTS then self.doScreenshot = true end
 end
 
+---The player's goods in a warehouse at a building site go with it, given up or destroyed.
+---@param faction SpawnedFaction
+function ConstructionSceneTest:warehouseAtSite(faction)
+    local hold, iron = self.playerShip:get(Economy.Inventory), Items.RefinedMaterials.Iron.id
+    for _, how in ipairs({ "given up", "destroyed" }) do
+        local position = ConstructionSites.placeBeside(faction.stations[1], KIND)
+        local site = position and ConstructionSites.found({ kind = KIND, position = position, owner = faction.leader })
+        if not self:check(site ~= nil, "a site to be %s is founded", how) then return end
+        InventoryManager:add(hold, iron, 1)
+        self:check(PlayerWarehouse:store(site, iron, 1) == 1, "the player stores goods at it")
+        if how == "given up" then
+            ConstructionSites.abandon(site)
+        else
+            site:get(CoreComponents.Health):setCurrentHealth(0)
+            SpawnerSystem:loseStations()
+        end
+        self:check(PlayerWarehouse:at(site) == nil, "%s, its warehouse is gone and charges no more", how)
+    end
+end
+
 ---The site, founded by the faction with the most stations that is no marauder, with the credits for it.
 function ConstructionSceneTest:found()
     local best = nil
@@ -83,6 +107,7 @@ function ConstructionSceneTest:found()
     end
     if not self:check(best ~= nil, "a faction with a station") then return self:finish() end
     AccountManager:deposit(AccountManager:accountOf(best.leader), 1e6, "test")
+    self:warehouseAtSite(best)
     local position = ConstructionSites.placeBeside(best.stations[1], KIND)
     local site, why
     if position then site, why = ConstructionSites.found({ kind = KIND, position = position, owner = best.leader }) end

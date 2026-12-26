@@ -653,6 +653,7 @@ end
 function SpawnerSystem:removeSite(entity)
     local site = self:takeSite(entity)
     if not site then return end
+    WorldEvents:report("SiteLost", { station = entity })
     self:vacateStation(entity)
     self.constructs:destroy(site.handle)
 end
@@ -1155,6 +1156,7 @@ function SpawnerSystem:loseStation(station)
         -- Its goods burn with it; the credits set aside for them go back to its owner. No station is lost yet.
         Construction.Managers.ConstructionSites.refund(entity)
         entity:remove(Site)
+        WorldEvents:report("SiteLost", { station = entity })
     else
         WorldEvents:report("StationLost", { station = entity, faction = FactionManager:factionOf(entity) })
     end
