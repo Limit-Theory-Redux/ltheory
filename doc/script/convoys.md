@@ -19,7 +19,7 @@ and cargo.
 |---|---|---|
 | `load` | scene | each cargo ship docks at one station and buys its share of the plan |
 | `gather` | scene | they meet off the first ship's station |
-| `outbound` | scene | they fly to the gate in a column, each guard with a cargo ship |
+| `outbound` | scene | they fly to the gate in a column, each guard with a cargo ship, and close up there |
 | `crossing` | scene | the escorts are paid, then the ships go through one by one, the leading one last |
 | `transit` | record | a jump's time (`jumpS`) |
 | `trading` | record | it sells into the system's stock and loads for the way home (`tradeS`) |
@@ -66,9 +66,10 @@ home system's credits and goes back to them.
 
 ## Escorts
 
-A convoy hires at least one escort, at most one a cargo ship, for each leg in the player's system. The pay
+A convoy hires at least `hireLeast` escorts, at most one a cargo ship, for each leg in the player's system. The pay
 is `hireShare` of the cargo's value, up to twice that with danger, within `hirePay`. Any captain that may
-take it can, the player included. The escort is served when the convoy is at its gate, or at the stations
+take it can; the player needs the standing any escort work asks for ([law](law.md)), and is told of it only
+with that. The escort is served when the convoy has closed up at its gate, or at the stations
 when it came in: `ConvoyMember.underWay` and `arrived` answer `EconomyAgentSystem:escortable` and
 `wardArrived` for its ships. A convoy that breaks up on the way pays nobody.
 
@@ -78,7 +79,8 @@ As a convoy worth `raidValue` sets off for the gate, or comes out of it, `Convoy
 armed ships of marauders hostile to it: with at least `raidersLeast`, and as many as it has guards, they
 gather `ambushM` in front of the gate. When it is within `strikeM` they attack its guards. Once no guard
 is left they are let go, and hold its cargo ships up by the ordinary raid rules ([factions](factions.md)). They are
-let go too when the convoy is through. Any other raider, and the player, finds it as it finds any ship.
+let go too when the convoy is through: its leading ship waits at the gate for the others, up to
+`closeUpMostS`, and its guards fight them off meanwhile. Any other raider, and the player, finds it as it finds any ship.
 
 Ships lost are lost: the next cargo ship leads, and a convoy without any is over. Its guards go back to
 their own work. A ship that gives up ([surrender](surrender.md)), a guard or a raider too, is out of the

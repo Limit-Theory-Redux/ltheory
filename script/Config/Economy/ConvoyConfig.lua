@@ -45,8 +45,9 @@ return {
     unitLot = 10,
     drift = 0.3,
 
-    -- Escorts for hire: at most one a cargo ship, one at least. Each is paid this share of the cargo's
+    -- Escorts for hire: at most one a cargo ship, this many at least (as it has ships). Each is paid this share of the cargo's
     -- value, more on a dangerous route (twice at the most dangerous), within these credits.
+    hireLeast = 2,
     hireShare = 0.04,
     hirePay = { 400, 6000 },
     hireS = 1800,
@@ -69,7 +70,10 @@ return {
     loadMostS = 900,
     gatherMostS = 300,
     flyMostS = 2400,
-    crossMostS = 300,
+    -- Its leading ship waits at the gate this long, at most, for the others, and for its guards to fight
+    -- raiders off.
+    closeUpMostS = 180,
+    crossMostS = 120,
 
     -- Raiders: marauders gather for a convoy worth this much when they are at least as many as this and
     -- as its guards; at most this many of them. They wait this far (metres) in front of the gate, and

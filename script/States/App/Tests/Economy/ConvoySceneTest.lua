@@ -66,6 +66,11 @@ function ConvoySceneTest:check(ok, what, ...)
     return ok
 end
 
+---Whether the convoy is still there; only the lack of it is news.
+function ConvoySceneTest:still(convoy, what)
+    return convoy ~= nil or self:check(false, what)
+end
+
 function ConvoySceneTest:finish()
     os.remove(GameSave.path(SLOT))
     Log.Info("ConvoySceneTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
@@ -138,6 +143,15 @@ function ConvoySceneTest:report()
         #self:members("raider"), tostring(convoy.raid), live, far,
         lead and tostring(ConvoyShips.agentOf(lead.ship).activity) or "none",
         lead and place and ConvoyShips.metres(ConvoyShips.at(lead.ship), place) / 1000 or -1)
+    for _, role in ipairs({ "cargo", "guard", "raider" }) do
+        for _, m in ipairs(self:members(role)) do
+            local combat = m.ship:get(require('Modules.Factions.Components').CombatAgent)
+            local agent = ConvoyShips.agentOf(m.ship)
+            Log.Info("ConvoySceneTest:     %s %s: %.0f km behind, %s, %s", role, tostring(m.ship),
+                lead and ConvoyShips.metres(ConvoyShips.at(m.ship), ConvoyShips.at(lead.ship)) / 1000 or -1,
+                tostring(agent and agent.command), tostring(combat and combat.activity or agent and agent.activity))
+        end
+    end
 end
 
 ---Sends a convoy of any faction here to any neighbour, as the system would when one is due.
@@ -223,6 +237,8 @@ function STEPS.start(self)
     local convoy, entry = self:send()
     if not convoy then return end
     self.key, self.entry, self.away, self.home = convoy.key, entry, convoy.away, convoy.home
+    -- Escort work asks for a friendly standing with the faction that pays for it.
+    require('Modules.Factions.Managers.Reputation'):raise(entry.entity, 0.5)
     self:check(#self:members("cargo") >= ConvoyConfig.cargoShips[1], "a convoy gathers (%d cargo ships for system %d)",
         #self:members("cargo"), convoy.away)
     self:go("hired")
@@ -247,7 +263,7 @@ end
 function STEPS.load(self)
     self:escort()
     local convoy = self:convoy()
-    if not self:check(convoy ~= nil, "the convoy still stands as it loads") then return self:finish() end
+    if not self:still(convoy, "the convoy still stands as it loads") then return self:finish() end
     if convoy.stage ~= "outbound" then return end
     local live = self:cargo()
     self:check(live > 0, "it sets off with goods of the system's stations aboard (%d units)", live)
@@ -259,7 +275,7 @@ end
 
 function STEPS.loaded(self)
     local convoy = self:convoy()
-    if not self:check(convoy ~= nil, "the load keeps the convoy") then return self:finish() end
+    if not self:still(convoy, "the load keeps the convoy") then return self:finish() end
     local live = self:cargo()
     local contract = PlayerContracts:current()
     self:check(convoy.stage == self.saved.stage and convoy.purse == self.saved.purse,
@@ -279,7 +295,7 @@ end
 
 function STEPS.outbound(self)
     local convoy = self:convoy()
-    if not self:check(convoy ~= nil, "the convoy gets to its gate") then return self:finish() end
+    if not self:still(convoy, "the convoy gets to its gate") then return self:finish() end
     self:escort()
     self.gathered = math.max(self.gathered or 0, #self:members("raider"))
     -- It is looked at once whether raiders gather; again here, till the ones put in have their captains.
@@ -300,13 +316,12 @@ function STEPS.outbound(self)
     end
     self:check(self.gathered >= ConvoyConfig.raidersLeast, "raiders gathered for it (%d)", self.gathered)
     self:check(self.struck == true, "and struck")
-    self:check(#self:members("raider") == 0, "they are let go when it is at the gate")
     self:go("crossing")
 end
 
 function STEPS.crossing(self)
     local convoy = self:convoy()
-    if not self:check(convoy ~= nil, "the convoy gets through its gate") then return self:finish() end
+    if not self:still(convoy, "the convoy gets through its gate") then return self:finish() end
     if convoy.stage == "crossing" then return end
     if self.saved.payout then
         local result = ContractSystem.lastResult
@@ -316,6 +331,7 @@ function STEPS.crossing(self)
     local live, far = self:cargo()
     self:check(convoy.stage == "transit" and #self:members("cargo") == 0 and live == 0,
         "none of it is left in the scene")
+    self:check(#self:members("raider") == 0, "the raiders are let go as it is through")
     self:check(#convoy.ships > 0 and far > 0, "%d ships are on their way with %d units", #convoy.ships, far)
     self.crossed = #convoy.ships
     self:go("away")
@@ -323,7 +339,7 @@ end
 
 function STEPS.away(self)
     local convoy = self:convoy()
-    if not self:check(convoy ~= nil, "the convoy comes back") then return self:finish() end
+    if not self:still(convoy, "the convoy comes back") then return self:finish() end
     if convoy.stage == "trading" and not self.farCredits then
         self.farCredits = LiveHistory:model().systems[convoy.system].credits
     end
@@ -377,7 +393,7 @@ function STEPS.neighbour(self)
         return
     end
     local convoy = self:convoy()
-    if not self:check(convoy ~= nil, "the neighbour's convoy arrives") then return self:finish() end
+    if not self:still(convoy, "the neighbour's convoy arrives") then return self:finish() end
     if convoy.stage ~= "inbound" then return end
     local count = #self:members("cargo") + #self:members("guard")
     self:check(count == self.sentShips, "a neighbour's convoy comes out of its gate (%d of %d ships)", count,

@@ -34,7 +34,7 @@ local function spawner() return require("Modules.Spawning.Systems.SpawnerSystem"
 ---
 --- - **load**: each cargo ship calls at a station and buys what the plan gives it;
 --- - **gather**: they meet off the leading ship's station;
---- - **outbound**: they fly to the gate in a column, their guards with them;
+--- - **outbound**: they fly to the gate in a column, their guards with them, and close up there;
 --- - **crossing**: the escorts are paid, and the ships go through one by one;
 --- - **transit**: a record on its way;
 --- - **trading**: a record at a system the history runs, until `at`;
@@ -70,6 +70,7 @@ end)
 ---@field value number What its cargo is worth where it goes
 ---@field danger number 0..1, of its route as it set off
 ---@field raid string|nil "gather", "strike" or "over"
+---@field atGate number|nil When its leading ship got to the gate it leaves through
 ---@field point { x: number, y: number, z: number }|nil Where it gathers
 ---@field ships ConvoyShip[] Its ships that are not in the scene
 
@@ -413,8 +414,9 @@ end
 
 -- Escorts --------------------------------------------------------------------------------------------
 
----Posts escort contracts for a convoy's cargo ships (Escort projects): one at least, `wanted` as far as it
----has ships to escort. Any captain, or the player, may take one.
+---Posts escort contracts for a convoy's cargo ships (Escort projects): `hireLeast` at least, `wanted` as far
+---as it has ships to escort. Any captain, or the player, may take one; the player hears of them when they
+---stand well enough with its faction to.
 ---@param convoy Convoy
 ---@param entry SpawnedFaction
 ---@param wanted integer
@@ -424,8 +426,8 @@ function ConvoySystem:hire(convoy, entry, wanted)
     local cargo = ConvoyShips.membersOf(convoy.key, "cargo")
     local pay = convoy.value * Config.hireShare * (1 + convoy.danger)
     pay = math.floor(math.min(Config.hirePay[2], math.max(Config.hirePay[1], pay)))
-    local posted = 0
-    for i = 1, math.min(#cargo, math.max(1, wanted)) do
+    local open = false
+    for i = 1, math.min(#cargo, math.max(Config.hireLeast, wanted)) do
         local ship = cargo[i].ship
         local project = ProjectManager:create({ kind = "Escort", ownerId = entry.leader.id, budget = pay,
             takers = ProjectDefs.Takers.Anyone, target = { ward = ship.id, duration = Config.hireS },
@@ -434,10 +436,11 @@ function ConvoySystem:hire(convoy, entry, wanted)
         if project and ProjectManager:dataOf(project).escrow <= 0 then
             ProjectManager:finish(project, "cancelled")
         elseif project then
-            posted = posted + 1
+            local contract = ProjectManager:dataOf(project).contract or { kind = "escort" }
+            open = open or require("Modules.Factions.Managers.Reputation"):mayOffer(contract, entry.leader)
         end
     end
-    if posted > 0 and not convoy.back then
+    if open and not convoy.back then
         require("Modules.Player.Managers.PlayerFaction"):notify("convoy", "ESCORTS WANTED",
             entry.entity:get(require("Modules.Factions.Components").Faction):getName(),
             string.format("A trade convoy pays %d credits for an escort. The contract is on the job board.", pay))
@@ -653,8 +656,11 @@ function STAGES.outbound(self, convoy, cargo, guards, entry, now)
     guard(cargo, guards)
     flyTo(cargo, place)
     self:raiders(convoy, cargo, guards, entry, convoy.to)
-    if ConvoyShips.at(cargo[1].ship):distance(place) <= reach then
-        ConvoyRaiders.stop(convoy)
+    if not convoy.atGate and ConvoyShips.at(cargo[1].ship):distance(place) <= reach then convoy.atGate = now end
+    if convoy.atGate then
+        -- The others are some way behind it, and its guards may be in a fight.
+        local near = allNear(cargo, place, Config.atGateM) and allNear(guards, place, Config.atGateM)
+        if not near and now - convoy.atGate < Config.closeUpMostS then return end
         self:endEscorts(convoy, true)
         return self:go(convoy, "crossing", now)
     end
@@ -665,6 +671,7 @@ function STAGES.crossing(self, convoy, cargo, guards, entry, now)
     local place = self:gatePoint(convoy.to)
     if not place then return self:finish(convoy, "its gate is gone") end
     guard(cargo, guards)
+    self:raiders(convoy, cargo, guards, entry, convoy.to)
     if now - convoy.since < Config.payOffS then return end
     -- One a tick: the cargo ships behind the leading one, the guards, and the leading one last.
     local line = {}
@@ -680,6 +687,7 @@ function STAGES.crossing(self, convoy, cargo, guards, entry, now)
     if #line > 0 and not late then return end
     -- The rest never got here: they stay, on standing orders.
     for _, m in ipairs(line) do ConvoyShips.release(m.ship) end
+    ConvoyRaiders.stop(convoy)
     self:leadCrosses(convoy, cargo[1].ship, entry)
     self:depart(convoy, now + Config.jumpS, now)
 end
@@ -763,7 +771,7 @@ end
 ---@param arrives number
 ---@param now number
 function ConvoySystem:depart(convoy, arrives, now)
-    convoy.at, convoy.sold, convoy.raid, convoy.point = arrives, nil, nil, nil
+    convoy.at, convoy.sold, convoy.raid, convoy.point, convoy.atGate = arrives, nil, nil, nil, nil
     self:go(convoy, "transit", now)
 end
 
