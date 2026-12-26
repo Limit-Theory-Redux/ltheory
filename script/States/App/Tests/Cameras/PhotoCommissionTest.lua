@@ -508,6 +508,12 @@ function PhotoCommissionTest:planetPictures()
     self:aim(dark, p)
     case("02-shadow", "in shadow", "its night side")
     self:aim(far, p)
+    -- Where the picture is taken from: a failure here is the camera's place, or what the judge makes of it.
+    local eye = CameraManager:getEye()
+    Log.Info("PhotoCommissionTest: far off, %.1f radii from the planet (%.1f from where the camera was put), fov "
+        .. "%.1f, radius x%.2f, %.3f %% of the picture", eye:distance(t:getPos()) / t:getScale(),
+        eye:distance(far) / radius, CameraManager:getFov(), t:getScale() / radius,
+        verdictOf(self.planetSubject, self.planet).fill * 100)
     case("03-too-small", "too small", "the planet from far off")
     self:check(self:shutter():find("too small", 1, true) ~= nil, "the shutter tells why")
     self:picture("04-shutter-too-small")
