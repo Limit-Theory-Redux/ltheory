@@ -52,7 +52,7 @@ local function nameOf(id)
     NameComponent = NameComponent or require("Modules.Core.Components.NameComponent")
     local store = Registry.components[NameComponent]
     local name = store and store.sparse[id]
-    return name and name:getName() or ""
+    return name and name:getFirstName() or ""
 end
 
 ---Gives an entity a key.

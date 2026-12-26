@@ -14,6 +14,8 @@ local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
 local SETTLE_FRAMES = 60
 -- The most frames a jump, a save or a load may take.
 local JOB_FRAMES = 60 * 120
+-- A load builds the world over frames, its ships' hulls among it: long on a busy machine (seconds by the clock).
+local LOAD_SECONDS = 300
 
 ---@class LegendGame: LimitTheoryRedux
 local LegendGame = Subclass("LegendGame", Game)
@@ -128,7 +130,10 @@ function LegendGame:saveAndLoad()
     if not self:check(saving, "the game starts saving") then return false end
     self:waitUntil("the save ends", JOB_FRAMES, function() return not self.saveJob end)
     if not self:check(self:requestLoad(GameSave.path(self.testName)), "the save starts loading") then return false end
-    self:waitUntil("the load ends", JOB_FRAMES, function() return not self.loadJob end)
+    local clock = TimeStamp.Now()
+    while self.loadJob and clock:getElapsed() < LOAD_SECONDS do coroutine.yield() end
+    -- Nothing can be asked of a world half loaded.
+    if self.loadJob then return self:check(false, "the load didn't end in %d s", LOAD_SECONDS) end
     self:wait(SETTLE_FRAMES)
     return self:check(self.playerShip ~= nil, "the save loads")
 end

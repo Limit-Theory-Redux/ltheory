@@ -265,11 +265,14 @@ function GateEntrySystem:action()
     return self.asking and self.asking.action or nil
 end
 
----The ship came out of `gate`, whose name and way it knows: it is told of it again only once it has left its approach.
+---The ship came out of `gate`, whose name and way it knows: it is told of it again only once it has left
+---its approach. The toll for going straight back is shown all the same, as crossing takes it.
 ---@param gate Entity A gate of the live system
 function GateEntrySystem:cameOutOf(gate)
     if self.gates ~= self.game.gates then self:reset(self.game.gates) end
     self.told[gate.id] = true
+    local toward = gate:get(Travel.Gate).toward
+    if not self:closedWhy(toward) then self:askToll(toward) end
 end
 
 ---Whether the ship flew to `p` from where it was last, rather than being moved (put somewhere else: a

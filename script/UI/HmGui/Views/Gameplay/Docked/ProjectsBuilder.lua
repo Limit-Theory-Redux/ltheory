@@ -885,8 +885,8 @@ local function drawTaskEditor(ctx)
         if budget then task.budget = budget end
         local text = "from your account each run, held in escrow; what's left comes back"
         if task.kind == "Supply" then
-            text = string.format("pays up to %d a unit delivered (the fee's cap is a fifth of the start price); what's left comes back",
-                PlayerOperations:haulFeeFor(task))
+            text = string.format("pays up to %d a unit delivered (the fee's cap is a fifth of the start price, more "
+                .. "where it is lawless); what's left comes back", PlayerOperations:haulFeeFor(task))
         elseif task.kind == "Destroy" then
             text = "the bounty, paid to whoever hit the target last"
         elseif task.kind == "Guard" then

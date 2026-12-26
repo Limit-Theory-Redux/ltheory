@@ -90,7 +90,8 @@ function IntelSources.fromWreck(wreck, how)
     local worth, decrypt = IntelDefs.Worth, IntelDefs.Decrypt
     return IntelStore:add({
         key = WreckLogs.keyOf(log), what = "loss", how = how, name = log.name, kind = log.kind,
-        faction = factionName(log.faction), other = factionName(log.killerFaction), otherName = log.killerName,
+        faction = factionName(log.faction), other = factionName(log.killerFaction),
+        otherName = require("Modules.Core.Components.NameComponent").plain(log.killerName),
         job = jobOf(log), system = Atlas.here, place = placeOf(QueryKinds.positionOf(wreck)), at = log.lostAt,
         worth = math.max(worth.least, hull * worth.hulls + cargo * worth.cargo),
         fee = math.floor(math.max(decrypt.least, hull * decrypt.hull)),
@@ -107,6 +108,16 @@ function IntelSources.holdsBox(wreck)
     return piece == nil or piece.how ~= "box"
 end
 
+---Whether a wreck's log is still shut to the player: locked in its black box, and no broker has
+---decrypted a box they took from it.
+---@param wreck Entity
+---@return boolean
+function IntelSources.stillLocked(wreck)
+    if not WreckLogs.isLocked(wreck) then return false end
+    local piece = IntelStore:find(WreckLogs.keyOf(WreckLogs.of(wreck)))
+    return piece == nil or piece.how ~= "box" or piece.locked
+end
+
 -- Sightings --------------------------------------------------------------------------------------------
 
 ---A station found that is the player's enemy: its faction is hostile to theirs, or it turns them away.
@@ -121,7 +132,8 @@ function IntelSources.fromStation(station, ship)
         return nil
     end
     return IntelStore:add({
-        key = "station " .. name, what = "station", how = "sighting", name = name, faction = factionName(faction),
+        key = IntelStore.stationKey(Atlas.here, name), what = "station", how = "sighting", name = name,
+        faction = factionName(faction),
         system = Atlas.here, place = placeOf(QueryKinds.positionOf(station), station), at = now(),
         worth = IntelDefs.Worth.station, fee = 0,
     })

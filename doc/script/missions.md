@@ -41,6 +41,7 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 |---|---|---|
 | `ShipLost` | `ship`, `record` (its loss record, below) | `SpawnerSystem:removeShip` |
 | `StationLost` | `station`, `faction` | `SpawnerSystem:loseStation` |
+| `SiteLost` | `station` | `SpawnerSystem:loseStation` and `removeSite`: an unfinished station |
 | `Scanned` | `by`, `entity`, `level` | `PlayerScan`, when a scan read more of a ship or a wreck than was known |
 | `StationBuilt` | `station`, `extension` | `ConstructionSites.finish` |
 | `WreckMade` | `wreck`, `record` | `WreckSystem:wreck` |
@@ -81,8 +82,8 @@ not mission data: the salvage screen and the AI can read it too.
 The heart of emergent missions: finding the right things in any world. A mission kind describes what
 it needs as **roles** filled by **selectors**; the query layer binds them against the live world.
 
-**Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `wreck`, `field` (an
-ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
+**Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `depot` (a station or a
+building site, with a station's properties: where a haul goes), `wreck`, `field` (an ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
 `faction`, `body` (a star, planet or moon), `contract` (a project with a job board contract), `signal`
 (something out in the open to find: `doc/script/discovery.md`), `legend` (what the history remembers:
 [History](history.md)). Each says
@@ -224,7 +225,7 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `SellData` | the player sold exploration data (at a role, or anywhere) | the role |
 | `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or the nearest storm that can be pictured |
 | `HandIn` | docked at a role with the picture, which pays it | the role |
-| `Arrive` | the player is in a system of the galaxy (`system`, its id; `name` for the line) | the gate the way there begins at |
+| `Arrive` | the player is in a system of the galaxy (`system`, its id; `name` for the line) | the gate the player's journey there would start with; where every way they know is closed, nothing, and the line says so |
 
 A bounty's `Reach` step is the one exception to its line above: with `endsOnCapture`, its target
 taken over on the way ends the mission at once — complete when the player's fleet took it (the
@@ -292,14 +293,15 @@ their outcome.
    system after the first find (scan, then locate two signals), investigate a heard signal (pinpoint,
    then survey it), survey a located body (and sell the data at a known station's cartographic
    agency), find a place a find told of, answer a distress call before it fades. At most three run at
-   once; each lapses when the player leaves it behind untaken (`range`). A distress call can be a
+   once, not counting trails being followed; each lapses when the player leaves it behind untaken (`range`). A distress call can be a
    marauders' [lure](factions.md#lures): the mission then goes cold as the trap springs.
 7. **Save a ship** (`ContractRescue`). A ship under attack pays for help ([rescues](factions.md#rescues)):
    the player answers its call, or tracks the contract. Reach it, then drive its attacker off. Complete
    when the player saved it, closed when someone else did, failed when it was robbed or lost.
 8. **Follow a trail** (`TrailMissions`, [Battle sites of the past](discovery.md)). Examining a place whose
    trail goes on in another system offers `FollowTrail`: arrive in that system, find the place told of,
-   survey it; each survey adds the next leg, and the trail's end completes it. The legend it leads to and
+   survey it; each survey adds the next leg, and the trail's end completes it. A place the player examined
+   already is passed over. The legend it leads to and
    its place are roles, bound again leg by leg. Leaving a system before its place is surveyed puts the
    arrival back; it never lapses. Places on its way are not offered as *Find it* as well.
 9. **The guided start** (`GuideMissions`). The first missions of a new game, [below](#the-guided-start).

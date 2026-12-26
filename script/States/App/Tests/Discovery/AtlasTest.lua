@@ -79,17 +79,18 @@ local function entityOfKey(key)
         if k == key then return require('Core.ECS.Entity')(id) end
     end
     for entity, signal in Registry:view(Discovery.Components.Signal) do
-        if signal.place and ("signal#" .. signal.place) == key then return entity end
+        if signal.key and ("signal#" .. signal.key) == key then return entity end
     end
     return nil
 end
 
----A lasting signal of the live system that holds credits.
+---A lasting signal of the live system that holds credits: the last placed, so that one the history adds
+---moves it.
 local function signalWithCredits()
     local best
     for entity, signal in Registry:view(Discovery.Components.Signal) do
-        if signal.place and (signal.holds.credits or 0) > 0 and (not best or signal.place < best.place) then
-            best = { entity = entity, place = signal.place, credits = signal.holds.credits }
+        if signal.key and (signal.holds.credits or 0) > 0 and (not best or signal.place > best.place) then
+            best = { entity = entity, key = signal.key, place = signal.place, credits = signal.holds.credits }
         end
     end
     return best
@@ -122,19 +123,19 @@ function AtlasTest:checkHomeExplored()
     self:check(component.examined, "the mapped signal was examined")
     self:check(PlayerManager:credits() >= self.creditsBefore + signal.credits,
         "its %d credits were paid (%d before, %d now)", signal.credits, self.creditsBefore, PlayerManager:credits())
-    self:check(Atlas:wasExamined(self.home, signal.place), "the atlas notes signal#%d examined", signal.place)
+    self:check(Atlas:wasExamined(self.home, signal.key), "the atlas notes signal#%s examined", signal.key)
     local state = Atlas:stateOf(self.home)
     self:check(state == "scanned", "the home system reads as scanned (%s)", state)
     local progress = Atlas:progressOf(self.home)
     self:check(progress ~= nil and progress > 0, "the home system has some progress (%s)", tostring(progress))
-    Log.Info("AtlasTest: home system %d: %s, %d things, signal#%d holds %d credits", self.home,
-        tostring(Atlas:tagOf(self.home)), #Atlas:systemOf(self.home).keys, signal.place, signal.credits)
+    Log.Info("AtlasTest: home system %d: %s, %d things, signal#%s holds %d credits", self.home,
+        tostring(Atlas:tagOf(self.home)), #Atlas:systemOf(self.home).keys, signal.key, signal.credits)
 end
 
 function AtlasTest:checkAway()
     local s = Atlas:systemOf(self.home)
     self:check(s.things["planet#1"] and s.things["planet#1"].level >= Level.Surveyed, "away, the atlas keeps planet#1 surveyed")
-    local key = "signal#" .. self.signal.place
+    local key = "signal#" .. self.signal.key
     self:check(s.things[key] and s.things[key].level == Level.Mapped, "away, the atlas keeps %s mapped", key)
     if self.hasField then
         self:check(s.things["field#1"] and s.things["field#1"].level >= Level.Located, "away, the atlas keeps field#1 located")
@@ -168,6 +169,16 @@ function AtlasTest:checkAway()
     end
 end
 
+---A battle the history fought in the home system while the player was away: its field is one more
+---signal there, placed before the caches and what the wars left.
+function AtlasTest:fightAtHome()
+    local model = require('Modules.History').Genesis.last.model
+    local faction = next(model.factions)
+    -- A cause of its own, so that it adds a field instead of growing one already there.
+    model:remnant(require('Shared.History.CivModel').Remnant.Battlefield, model.systems[self.home], faction, 5,
+        -1, faction)
+end
+
 ---Back home, or after a load: the home system's knowledge on its new entities.
 function AtlasTest:checkHomeAgain(when)
     local s = Atlas:systemOf(self.home)
@@ -177,23 +188,37 @@ function AtlasTest:checkHomeAgain(when)
     if self.hasField then
         self:check(Knowledge:levelOf("field", 1) >= Level.Located, "%s, field#1 is located", when)
     end
-    local entity = entityOfKey("signal#" .. self.signal.place)
-    self:check(entity ~= nil, "%s, signal#%d is placed", when, self.signal.place)
+    local key = self.signal.key
+    local entity = entityOfKey("signal#" .. key)
+    self:check(entity ~= nil, "%s, signal#%s is placed", when, key)
     if entity then
         self:check(entity.id ~= self.signal.entity.id or when ~= "back home", "%s, it is a new entity", when)
-        self:check(entity:get(Discovery.Components.Signal).examined, "%s, signal#%d is still examined", when, self.signal.place)
-        self:check(Knowledge:entityLevel(entity) == Level.Mapped, "%s, signal#%d is still mapped", when, self.signal.place)
+        local component = entity:get(Discovery.Components.Signal)
+        self:check(component.examined, "%s, signal#%s is still examined", when, key)
+        self:check(component.place ~= self.signal.place, "%s, at another place in the count (%d, %d)", when,
+            self.signal.place, component.place)
+        local others = 0
+        for _, other in Registry:view(Discovery.Components.Signal) do
+            if other.examined and other.key ~= key then others = others + 1 end
+        end
+        self:check(others == 0, "%s, no other signal reads as examined (%d)", when, others)
+        self:check(Knowledge:entityLevel(entity) == Level.Mapped, "%s, signal#%s is still mapped", when, key)
         local credits = PlayerManager:credits()
         local rose = Knowledge:learn("entity", entity.id, Level.Mapped, "survey", "signal", { entity = entity })
         Signals:examine(entity)
-        self:check(not rose and PlayerManager:credits() == credits, "%s, signal#%d pays nothing again (%d, %d)", when,
-            self.signal.place, credits, PlayerManager:credits())
+        self:check(not rose and PlayerManager:credits() == credits, "%s, signal#%s pays nothing again (%d, %d)", when,
+            key, credits, PlayerManager:credits())
     end
     -- After a load the progress is checked through the things known: a save made in a system jumped
     -- into loads its planned stations and fields again beside the saved ones, which count too.
     if when == "back home" then
-        self:check(near(Atlas:progressOf(self.home), self.progress), "%s, the home system's progress is the same (%s, %s)",
-            when, tostring(Atlas:progressOf(self.home)), tostring(self.progress))
+        -- The new battlefield is one more thing to explore there, not yet known.
+        local counted = #Atlas:systemOf(self.home).keys
+        self:check(counted == self.counted + 1, "%s, the home system has one thing more (%d, %d)", when, self.counted,
+            counted)
+        self:check(near(Atlas:progressOf(self.home) * counted, self.progress * self.counted),
+            "%s, as much of the home system is explored (%s of %d, %s of %d)", when,
+            tostring(Atlas:progressOf(self.home)), counted, tostring(self.progress), self.counted)
     end
     self:check(Atlas:stateOf(self.home) == "scanned", "%s, the home system still reads as scanned", when)
 end
@@ -221,8 +246,9 @@ function AtlasTest:checkLoaded()
         local _, charted = Atlas:stateOf(self.charted)
         self:check(charted, "after the load, system %d is still charted", self.charted)
     end
-    self:check(Atlas:wasExamined(self.home, self.signal.place), "after the load, the atlas still notes signal#%d examined",
-        self.signal.place)
+    self:check(Atlas:wasExamined(self.home, self.signal.key),
+        "after the load, the atlas still notes signal#%s examined",
+        self.signal.key)
 end
 
 ---Opens the map on the home system's neighbourhood in the Exploration mode, the hover held on
@@ -257,7 +283,9 @@ function AtlasTest:onInput(data)
             self.phase, self.frames = self.next, 0
             -- The home system's progress as it was left: passive detection may raise it while the ship
             -- stays (through the jump's spool too), never while it is away.
-            if self.phase == "away" then self.progress = Atlas:progressOf(self.home) end
+            if self.phase == "away" then
+                self.progress, self.counted = Atlas:progressOf(self.home), #Atlas:systemOf(self.home).keys
+            end
             -- Back home, before passive detection runs there again.
             if self.phase == "back" then self:checkHomeAgain("back home") end
         end
@@ -295,6 +323,7 @@ function AtlasTest:onInput(data)
         end
     elseif self.phase == "away" and self.frames == FRAMES then
         self:checkAway()
+        self:fightAtHome()
         self:jump(self.home, "back")
     elseif self.phase == "back" and self.frames == FRAMES then
         -- What is saved: the progress as the save holds the world.

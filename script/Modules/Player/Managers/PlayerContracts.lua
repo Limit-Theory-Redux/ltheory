@@ -24,7 +24,8 @@ local PlayerContracts = Class("PlayerContracts", function(self) end)
 ---@return string
 local function nameOf(id)
     local entity = id and Entity(id)
-    local own = EntityName.of(entity, tostring(id))
+    local own = EntityName.within(entity, tostring(id))
+    if own == "you" then return own end
     -- A place as the player knows it: a station not yet found is "an unknown station".
     local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
     if not entity or not Registry:hasEntity(entity) then return own end

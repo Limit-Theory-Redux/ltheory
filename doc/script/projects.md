@@ -129,7 +129,8 @@ money (none under 100). It lapses after an hour, or when its client or subject i
    consequences, escrow and `next`; a debug listing of projects in the economy sim summary. Done
    (`Economy/ProjectsTest` checks the manager).
 2. Decomposition for **Supply** (a haul contract on the job board: a fee a unit delivered to the
-   station's bid, out of the escrow, at most `ProjectMethods.feeShare` of the item's start price, for
+   station's bid, out of the escrow, at most `ProjectMethods.feeCap` (a share of the item's start price,
+   more at a lawless station), for
    the captains `takers` allows) and **Build ship** (order at a shipyard out of the escrow, through the
    spawner's shipyard hook; when no hull is to be had within `orderWaitS`, a Supply sub-project for
    each part a hull takes at the shipyard, ended once a hull is on hand and the hull bought). Done.

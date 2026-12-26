@@ -15,6 +15,29 @@ function EntityName.of(entityOrId, fallback)
     return name and name:getName() or fallback
 end
 
+---The same inside a sentence: "you" for the ship labelled as the player's own.
+---@param entityOrId Entity|EntityId|nil
+---@param fallback string|nil
+---@return string|nil
+function EntityName.within(entityOrId, fallback)
+    local entity = Registry:alive(entityOrId)
+    local name = entity and entity:get(NameComponent)
+    if not name then return fallback end
+    if name.label then return "you" end
+    return name:getName()
+end
+
+---What a record or a saved line keeps of it: its own name or its kind, never a label.
+---@param entityOrId Entity|EntityId|nil
+---@param fallback string|nil
+---@return string|nil
+function EntityName.kept(entityOrId, fallback)
+    local entity = Registry:alive(entityOrId)
+    local name = entity and entity:get(NameComponent)
+    if not name then return fallback end
+    return name:getTrueName()
+end
+
 -- A UTF-8 character: its first byte and the bytes that continue it.
 local CHARACTER = "[%z\1-\127\194-\244][\128-\191]*"
 

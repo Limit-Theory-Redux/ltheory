@@ -1,6 +1,7 @@
 local SaveSchema = require("Core.Save.SaveSchema")
 local SaveGame = require("Core.Save.SaveGame")
 local Salvage = require("Modules.Salvage.Components")
+local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 
 -- What the Salvage module saves: wrecks, what they hold and how much is left of them. They load
 -- virtual (`Presence`), and their hulks come into the scene near the camera. Fires and burns are on the engine's
@@ -12,7 +13,8 @@ SaveSchema.component(Salvage.Wreck, {
     create = function() return Salvage.Wreck({ lostAt = 0 }) end,
     fields = {
         kind = "string", seed = "seed", generation = "any", hull = "any", name = "string", scrap = "number",
-        cargo = { itemMap = "number" }, integrity = "number", maxIntegrity = "number",
+        maxScrap = "number", cargo = { itemMap = "number" }, cargoHad = { itemMap = "number" },
+        integrity = "number", maxIntegrity = "number",
         seen = { type = "boolean", default = false }, brokeSeed = "any",
     },
     -- Its times are on the engine's clock, which starts again with each session: as if it were
@@ -20,6 +22,11 @@ SaveSchema.component(Salvage.Wreck, {
     afterLoad = function(cmp, entity)
         cmp.lostAt = Engine:getTime()
         cmp.burnUntil = nil
+        -- A record without its hull's scrap: the whole of its kind's.
+        if cmp.maxScrap <= 0 then
+            local kind = ShipKinds[cmp.kind]
+            cmp.maxScrap = math.max(cmp.scrap, kind and kind.scrap or 0)
+        end
         -- The wreck system keeps its wrecks in a list; their hulks come back near the camera.
         local WreckSystem = require("Modules.Salvage.Systems.WreckSystem")
         table.insert(WreckSystem.wrecks, entity)
@@ -34,7 +41,7 @@ SaveSchema.component(Salvage.WreckLog, {
         name = "string", kind = "string", faction = "entity", owner = "entity", cargo = { itemMap = "number" },
         jobKind = "any", jobItem = "item", jobFrom = "entity", jobTo = "entity",
         killer = "entity", killerName = "any", killerFaction = "entity", lostAt = "number",
-        history = "any",
+        history = "any", locked = "boolean",
     },
 })
 

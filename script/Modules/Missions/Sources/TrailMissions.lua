@@ -26,7 +26,7 @@ local LEG = {
 }
 
 ---The steps from `legend` on: to its system, or to its place when the player is there. A place its system does
----not have (an old save's) is passed over for the next.
+---not have (an old save's) is passed over, and so is one the player examined already.
 ---@param view MissionView
 ---@param legend CivLegend|nil
 ---@return MissionStepSpec[]|nil
@@ -39,7 +39,7 @@ local function legTo(view, legend)
             steps = { ARRIVE }
         else
             Query.bind(view.def.roles, ctx)
-            if ctx.roles.place then steps = LEG else legend = LegendTrail.legendOf(legend.next) end
+            if ctx.roles.place then steps = LEG else legend = LegendTrail.onward(legend) end
         end
     end
     MissionManager:rememberRoles(view.entity)
@@ -58,7 +58,7 @@ MissionDefs.register({
     stepDone = function(view, index)
         local step, legend = view.data.steps[index], view.ctx.roles.legend
         if step.kind == "Arrive" then return legTo(view, legend) end
-        return step.level == "mapped" and legTo(view, LegendTrail.legendOf(legend.next)) or nil
+        return step.level == "mapped" and legTo(view, LegendTrail.onward(legend)) or nil
     end,
     -- The place stays behind when the player leaves its system.
     roleLost = function(view, role)
@@ -90,8 +90,10 @@ MissionSources:register(SOURCE, {
     heard = function(sources, _, e)
         local signal = e.entity and e.entity:get(Discovery.Signal)
         local legend = signal and LegendTrail.legendOf(signal.legend)
-        local onto = legend and LegendTrail.legendOf(legend.next)
-        if not onto or onto.system == legend.system or TrailMissions.leadsTo(onto.id) then return end
+        local onto = legend and LegendTrail.onward(legend)
+        if not onto or TrailMissions.leadsTo(onto.id) then return end
+        -- The next place here is the one this place points at already.
+        if onto.system == legend.system and onto.id == legend.next then return end
         sources:offer(SOURCE, { kind = KIND, key = "legend " .. onto.id, given = { legend = onto } })
     end,
 })

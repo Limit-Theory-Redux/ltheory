@@ -1209,6 +1209,13 @@ function RenderCoreSystem:swap()
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
 end
 
+---The scene's depth of the frame drawn last: each pixel's distance from the eye, 0 where nothing was drawn.
+---@return TextureView|nil
+function RenderCoreSystem:sceneDepth()
+    local depth = self.buffers and self.buffers[Enums.BufferName.zBufferL]
+    return depth and depth:mipView(0)
+end
+
 --- Pass descriptor for rendering into mip `level` of `tex`, cached per
 --- (texture, label, level, clear). `clear` selects LoadOp.Clear to transparent
 --- black, otherwise the contents are kept (LoadOp.Load).

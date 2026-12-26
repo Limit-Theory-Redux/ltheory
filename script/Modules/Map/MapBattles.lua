@@ -157,7 +157,9 @@ function MapBattles.sendAction(entry)
     local report = MapBattles.reportOf(entry)
     local ships = report and shipsToSend() or {}
     if #ships == 0 or not BattleReports:enemyIn(report) then return nil, nil end
-    return string.format("Send %d ship%s", #ships, #ships == 1 and "" or "s"), function()
+    local note = PlayerFleet:passNote("attack", BattleReports:enemyIn(report))
+    local title = string.format("Send %d ship%s", #ships, #ships == 1 and "" or "s")
+    return note and title .. ", " .. note or title, function()
         local enemy = BattleReports:enemyIn(report)
         if enemy then PlayerFleet:command(ships, "attack", enemy) end
     end

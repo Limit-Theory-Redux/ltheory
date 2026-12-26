@@ -163,6 +163,8 @@ function NewGameTest:watchEnter(job, timelapse, enter)
     self.promptFrames = (self.promptFrames or 0) + 1
     if self.promptFrames == WAIT_FRAMES then
         self:check(not enter.leaving and not enter:isDone(), "the screen waits for the key")
+        self:check(self:maxFps() == Config.render.general.menuFps,
+            "while it waits for the key the frames are limited (%d)", self:maxFps())
         if SHOTS then self.shot = string.format("%s/enter-complete.png", SHOTS) end
         self.windowWas = { Window:width(), Window:height() }
         return

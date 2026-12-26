@@ -5,10 +5,10 @@ local Nav = require("Modules.Navigation")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Presence = require("Modules.Presence")
 local ConstructComponents = require("Modules.Constructs.Components")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local CoreComponents = require("Modules.Core.Components")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md ("The fleet": direct orders)
 
@@ -74,8 +74,7 @@ end
 ---@param entity Entity|nil
 ---@return string
 local function nameOf(entity)
-    local name = entity and entity:get(NameComponent)
-    return name and name:getName() or tostring(entity)
+    return EntityName.within(entity, tostring(entity))
 end
 
 ---The contract the job works, if it is one: a security contract (patrol, sweep, escort, rescue) of a project,
@@ -121,7 +120,7 @@ function AgentCommands:stopWork(ship, agent)
 end
 
 ---Whether the ship can take the order: nil when it can, else why not ("unarmed", "no target",
----"not hostile").
+---"not hostile", "at truce").
 ---@param ship Entity
 ---@param kind string
 ---@param target Entity|nil
@@ -133,6 +132,10 @@ function AgentCommands:canTake(ship, kind, target)
     if (kind == "attack" or kind == "assault")
         and not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then
         return "not hostile"
+    end
+    local side = FactionManager:factionOf(ship) or ship
+    if (kind == "attack" or kind == "assault") and FactionManager:atPeace(side, target) then
+        return "at truce"
     end
     if wants == "system" then
         if type(target) ~= "number" then return "no system" end

@@ -434,7 +434,27 @@ function STEPS.crossing(self)
     self:check(through == self.toCross, "every cargo ship crossed (%d of %d)", through, self.toCross)
     self:check(#convoy.ships > 0 and far > 0, "%d ships are on their way with %d units", #convoy.ships, far)
     self.crossed = #convoy.ships
+    self:countsAway(convoy)
     self:go("away")
+end
+
+---With the convoy away, the history's next tick counts its ships as the faction's still.
+---@param convoy Convoy
+function ConvoySceneTest:countsAway(convoy)
+    local function sampled()
+        for _, entry in ipairs(LiveHistory:sample()) do
+            if entry.faction == convoy.faction then return entry.ships end
+        end
+        return 0
+    end
+    local away, HullClasses = 0, require('Shared.Economy.HullClasses')
+    for _, ship in ipairs(convoy.ships) do away = away + HullClasses:weightOf(ship.kind) end
+    local with, records = sampled(), convoy.ships
+    convoy.ships = {}
+    local without = sampled()
+    convoy.ships = records
+    self:check(away > 0 and with - without == away, "the history still counts the hulls away (%d of %d)",
+        with - without, away)
 end
 
 function STEPS.away(self)
@@ -534,6 +554,7 @@ function STEPS.surrendered(self)
         local guard = ConvoyShips.agentOf(m.ship)
         self:check(guard ~= nil and guard.commandTargetId ~= self.lost.id, "its guard no longer guards it")
     end
+    self.there = self.galaxySystem
     local ok, why = self:switchSystem(self.from, true)
     if not self:check(ok, "the player leaves for system %d (%s)", self.from, tostring(why)) then
         return self:finish()
@@ -551,6 +572,30 @@ function STEPS.left(self)
     local left = 0
     for _ in Registry:view(ConvoyMember) do left = left + 1 end
     self:check(left == 0, "and leaves no ship behind (%d)", left)
+    if not convoy then return self:finish() end
+    -- As one that had sold there and was loading for home as the player left; who returns at once.
+    convoy.back, convoy.sold = true, true
+    local ok, why = self:switchSystem(self.there, true)
+    if not self:check(ok, "the player returns (%s)", tostring(why)) then return self:finish() end
+    self:go("returned")
+end
+
+function STEPS.returned(self)
+    if self.galaxySystem ~= self.there then return end
+    local convoy = self:convoy()
+    if not self:still(convoy, "the convoy is back in sight") then return self:finish() end
+    if convoy.stage == "trading" then return end
+    self:check((convoy.stage == "load" or convoy.stage == "gather" or convoy.stage == "outbound") and convoy.back
+        and convoy.to == convoy.home, "it loads for home, and sells nothing back (%s)", convoy.stage)
+    local escorts, most = {}, 0
+    for _, data in Registry:view(require('Modules.Projects.Components').Project) do
+        local ward = data.kind == "Escort" and data:isOpen() and data.target.ward
+        if ward then
+            escorts[ward] = (escorts[ward] or 0) + 1
+            most = math.max(most, escorts[ward])
+        end
+    end
+    self:check(most == 1, "it hires one escort for a cargo ship, not two (%d at most)", most)
     self:finish()
 end
 

@@ -1,7 +1,8 @@
 -- Checks the chase camera's distance from a moving ship: the rest distance when still, a
 -- log-curve trail that grows from normal flight to travel-drive speed and stops at the cap, no
 -- extra lag from moving at a steady speed, the same shares at another zoom, and a return to the
--- rest distance once the ship stops. And its framing: the camera looks along the ship's heading, so
+-- rest distance once the ship stops. That the view stays the same angle behind a ship that turns
+-- steadily, with uneven frames too. And its framing: the camera looks along the ship's heading, so
 -- the heading is the screen's middle, and the ship sits `shipBelow` of half the screen's height
 -- below it. Logs each failed check and ends with a failure exit code.
 local Application            = require("States.Application")
@@ -33,6 +34,8 @@ local SETTLE_TIME_CONSTANTS = 10
 local SETTLE_FRAMES   = math.ceil(SETTLE_TIME_CONSTANTS / (SMOOTHING_RATE * STEP))
 local ZOOM_FAR        = 4
 local TOLERANCE       = 1e-3
+-- Radians the view may be off its place behind a turning ship: a tenth of a pixel or so.
+local TURN_TOLERANCE  = 1.5e-4
 -- Speeds are single precision.
 local SPEED_TOLERANCE = 1e-4
 
@@ -133,6 +136,7 @@ function ChaseCameraTest:onInit()
 
     self:checkTrail(1)
     self:checkTrail(ZOOM_FAR)
+    self:checkTurn()
 
     Log.Info("CamerasChaseCameraTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
@@ -154,6 +158,28 @@ function ChaseCameraTest:checkFraming(rig, zoom)
     local share = below / math.max(ahead, 1e-9) / tanHalf
     self:check(math.abs(share - c.shipBelow) < 1e-3, zoom .. ": the ship sits below the screen's middle",
         string.format("%.4f of half the height, expected %.4f", share, c.shipBelow))
+end
+
+---Behind a ship that turns steadily, the view is the same angle behind whatever the frames' lengths.
+function ChaseCameraTest:checkTurn()
+    local rig = self:spawn(1)
+    local rate, angle, least, most = 1, 0, math.huge, -math.huge
+    for i = 1, 120 do
+        -- Between 12 and 28 ms
+        local dt = 0.02 + 0.008 * math.sin(i * 2.4)
+        angle = angle + rate * dt
+        rig.rb:setRot(Quat.FromAxisAngle(Vec3f(0, 1, 0), angle))
+        rig.controller:onPreRender(dt)
+        if i > SETTLE_FRAMES then
+            local behind = math.abs(rig.controller:getForward():dot(rig.rb:getRot():getRight()))
+            least, most = math.min(least, behind), math.max(most, behind)
+        end
+    end
+    local expected = rate / rig.controller.followRate
+    self:check(math.abs(least - expected) < TURN_TOLERANCE and math.abs(most - expected) < TURN_TOLERANCE,
+        "in a steady turn the view stays as far behind, with uneven frames too",
+        string.format("%.5f to %.5f rad, expected %.5f", least, most, expected))
+    self:despawn(rig)
 end
 
 function ChaseCameraTest:checkTrail(radius)

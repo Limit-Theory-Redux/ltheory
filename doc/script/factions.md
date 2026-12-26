@@ -93,6 +93,10 @@ out of it until the attacker is an enemy or wanted (law.md).
 - **The end.** `calmS` after the attacker's last hit on any of the defenders, or once it is `giveUpM` from
   all of them. Fights are not saved.
 
+- **Enemies** fight without any of this; only the unarmed one defends itself. A pirate realm in its own
+  space keeps its peace with those not at war with it ([law](law.md#pirate-realms-l10)), so there the ship hit
+  first defends itself, armed or not.
+
 A station does not defend itself this way: an attack on one makes the attacker wanted.
 
 A hit costs a few table lookups; the fights are walked every `tickS`, and nothing is done per ship.

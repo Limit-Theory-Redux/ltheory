@@ -124,7 +124,8 @@ Config.game = {
         -- The cone per kind of weapon, against the setting's: a beam has no lead to find, a missile seeks.
         coneScale          = { projectile = 1, beam = 0.8, missile = 1.5 },
         fireToleranceDeg   = 2,    -- a gun fires once it points within this of where it is asked to
-        freeConvergenceM   = 1500, -- how far ahead the guns converge with nothing under the cursor
+        -- How long the shots take to go between hitting what is under the cursor and moving with the ship.
+        carryBlendS        = 0.2,
         pickConeDeg        = 25,   -- Target nearest the reticle: within this of the aim ray
         pickRangeM         = 30000,
         missile            = { lockS = 1.2, seekerConeDeg = 10 },

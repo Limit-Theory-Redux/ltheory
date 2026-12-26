@@ -21,7 +21,8 @@ local function contractRole(kinds)
     return { name = "contract", keep = true, select = { kind = "contract", where = { { "contractKind", oneOf = kinds } } } }
 end
 
--- The role of the contract's station (a haul's, a recovery's buyer) or ship (a bounty's).
+-- The role of the contract's station (a recovery's buyer), depot (a haul's: a station or a building
+-- site) or ship (a bounty's).
 local function targetRole(name, kind)
     return { name = name, keep = true,
         select = { kind = kind, where = { { "it", is = { role = "contract", prop = "target" } } } } }
@@ -51,7 +52,7 @@ MissionDefs.register({
 MissionDefs.register({
     id = "ContractHaul", source = "contract", title = "{contract}", lost = "closed",
     text = "The fee comes on top of {station}'s bid, a unit.",
-    roles = { contractRole({ "haul" }), targetRole("station", "station") },
+    roles = { contractRole({ "haul" }), targetRole("station", "depot") },
     steps = {
         { kind = "Collect", item = CONTRACT_ITEM, units = unitsForHold },
         { kind = "Dock", role = "station" },

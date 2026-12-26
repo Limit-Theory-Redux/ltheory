@@ -195,7 +195,7 @@ What a station's level costs, all in `Lawlessness` and `LawlessnessConfig`:
 | --- | --- | --- |
 | the station's asks | +25 % (`askPremium`) | `MarketMakerSystem:repost`, each time it posts |
 | its bids | +10 % (`bidPremium`) | the same |
-| the fee of its haul contracts | twice (`freightPremium`) | the same |
+| the fee of its haul contracts, and its cap | twice (`freightPremium`) | the same, and `ProjectMethods.feeCap` |
 | the share a new crew asks | half as much again (`hazardPay`) | `PeopleManager:shareOf` |
 | a faction's defense budget | 40 % of its earnings (`lossShare`), capped at 10 % | `SpawnerSystem:weighDefense` |
 
@@ -213,7 +213,8 @@ marauders that govern. `PirateRealmSystem` runs it while the player is in a syst
 
 - **Tolls.** Its gates charge by their size; all others are free. A crossing costs the dearer of the link's
   two gates (`GalaxyGates:tollOf`), so coming and leaving cost the same, and it asks the history who holds
-  each end at the time: a realm that rises while the game runs takes its toll at once. The [action line](player.md#the-action-line) says it as the ship nears the gate, and crossing pays it to
+  each end at the time: a realm that rises while the game runs takes its toll at once. The [action line](player.md#the-action-line) says it as the ship nears the gate, and as it comes out of
+  one, for going straight back; crossing pays it to
   the realm: to its leader when it is in
   the system, else into its treasury in the history. Who has less pays what they have: a gate strands no
   one. Only the ship the player flies pays; ships that follow it through and all other traffic cross free.
@@ -225,11 +226,20 @@ marauders that govern. `PirateRealmSystem` runs it while the player is in a syst
   - In its own space its raiders pass by a holder's ships (`PirateRealmSystem:spares`, one table lookup in
     `CombatAgentSystem`'s choice of prey), and let go of prey that has just paid. They demand nothing of
     them either ([surrender](surrender.md)), and lay no lures for them. Outside it they raid everyone.
+  - Holder and realm, an independent player's ships among them, are at truce there while the pass runs
+    (`FactionManager:setPeace`): neither's guns,
+    stations or drones pick the other's ships, no other faction's admiral orders an attack on the other,
+    and its raiders gather on no convoy of a holder's. Who shoots all the same is shot back at, and a realm
+    that hunts a holder for its crimes keeps hunting.
+  - The player may order their ships to attack or assault the realm all the same. The order ends their pass
+    there, and their faction's, with no refund, and the truce with it (`PirateRealmSystem:endPlayerPass`),
+    and says so (`PlayerFleet:passNote`). An order on any other side leaves the pass alone.
   - The other factions there buy theirs by the same rule, at the same price, when raids would cost them more.
 - **Its law.** Every side is its enemy, yet in its own space it keeps the peace: attacks on its ships by
   independents and the player are crimes there (`keepsPeaceWith`), as are those on independents, with fines,
   bounties and hunters like any realm's. The states at odds with it are at war, and commit none. It keeps no
-  books on its own raiders. It bans no goods.
+  books on its own raiders. It bans no goods. A ship its raiders or guns hit first may fire back, armed or
+  not ([self-defence](factions.md#self-defence)), and that fire is no crime.
 
 `Factions/PirateRealmTest` checks it over a gate there and back, a save and a load.
 

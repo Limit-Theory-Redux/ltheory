@@ -1,5 +1,6 @@
 -- The mission that follows a war's trail (doc/script/missions.md), in a Galaxy new game:
 -- - examining a battlefield whose trail goes on in another system offers it, once, with the way there;
+-- - the way there leaves out a link known to be closed;
 -- - it comes through a save and a load;
 -- - in the system it leads to, it goes on to find and survey the place there, and no other mission is offered
 --   for that place; leaving first puts the arrival back;
@@ -53,6 +54,24 @@ function TrailMissionsTest:checkArrive(when, onto)
     self:check(line.title:find(Legends.title(onto), 1, true) ~= nil, "%s: its title the place (%s)", when, line.title)
 end
 
+---With the first link of the way closed, the way there leads by another gate, or there is none.
+function TrailMissionsTest:checkClosedWay(onto)
+    local FarAssets = require('Modules.Player.Managers.FarAssets')
+    local GalaxyRoute = require('Modules.Travel.Managers.GalaxyRoute')
+    local open = FarAssets:journeyToward(onto.system)
+    if not self:check(open ~= nil, "there is a way there") then return end
+    local here = self.galaxySystem
+    local first = GalaxyRoute.journey(self.galaxy, here, onto.system)[2]
+    -- The player knows the state of the gates of the system they are in.
+    local gate = require('Modules.Travel.Managers.GateManager').gates:between(here, first)
+    local state = gate.state
+    gate.state = "ruined"
+    local round, cut = FarAssets:journeyToward(onto.system)
+    gate.state = state
+    self:check(cut and round == nil or round ~= nil and round:distance(open) > 1,
+        "a closed link is not taken (%s)", cut and "no other way" or "another gate")
+end
+
 ---In the next place's system: the mission finds and surveys the place.
 ---@return Entity|nil
 function TrailMissionsTest:checkPlace(onto)
@@ -72,6 +91,20 @@ function TrailMissionsTest:checkPlace(onto)
     return place
 end
 
+---Three trails under way leave room for other discovery missions.
+function TrailMissionsTest:checkRoom()
+    local DiscoveryMissions = require('Modules.Missions.Sources.DiscoveryMissions')
+    for _, mission in ipairs(MissionManager:all(true)) do MissionManager:finish(mission, "closed") end
+    local offered = 0
+    for _, legend in ipairs(self:model().legends) do
+        if offered < 3 and legend.notable and Missions.Sources:offer("Trails",
+            { kind = KIND, key = "room " .. legend.id, given = { legend = legend } }) then
+            offered = offered + 1
+        end
+    end
+    self:check(offered == 3 and DiscoveryMissions.room(), "with %d trails open, a find still offers a mission", offered)
+end
+
 function TrailMissionsTest:playScript()
     WorldEvents.checking = true
     local legends = self:model().legends
@@ -85,6 +118,7 @@ function TrailMissionsTest:playScript()
     if #missions(KIND) == 0 then return end
     local onto = legends[first.next]
     self:checkArrive("offered", onto)
+    self:checkClosedWay(onto)
 
     if not self:saveAndLoad() then return end
     legends = self:model().legends
@@ -118,7 +152,11 @@ function TrailMissionsTest:playScript()
     self:waitUntil("the trail's end ends the mission", CHECK_FRAMES, function() return not self:now() end)
     local _, _, data = self:now()
     self:check(data.status == "complete", "the trail's end completes it (%s)", data.status)
+    self:check(LegendTrail.onward(legends[first.id]) == nil,
+        "with every place on examined, the player is sent to none again")
+    -- Counted before `checkRoom`, which opens trails of its own.
     self:check(#missions(KIND) == 1, "one mission followed the whole trail, of %d legs (%d)", legs, #missions(KIND))
+    self:checkRoom()
 end
 
 return TrailMissionsTest

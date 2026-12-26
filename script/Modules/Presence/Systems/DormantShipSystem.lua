@@ -791,7 +791,7 @@ function DormantShipSystem:fight(ship, dormant, dt)
     local target = combat and combat.target and Registry:getEntityById(combat.target)
     if not target or not target:get(ConstructComponents.WeaponControl) then return end
     local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    if not FactionManager:engages(FactionManager:factionOf(ship), target) then return end
+    if not FactionManager:engages(FactionManager:factionOf(ship), target, ship) then return end
     local a, b = bodyOf(ship), bodyOf(target)
     if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
     if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
