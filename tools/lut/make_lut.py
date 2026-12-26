@@ -10,6 +10,8 @@ Each grade below is a few named steps in Oklab, so a grade is a handful of numbe
   gamma      a power on lightness, above 1 sinks the mid-tones (a darker frame), 1 = none
   contrast   an S-curve on lightness round 0.5, 0 = none
   fade       lifts the black point (lightness), 0 = none; fade_tint colours what it lifts, an (a, b) offset
+  mix        a 3x3 matrix on the linear colour before all of these: what each output channel takes of red, green
+             and blue (a black-and-white film's response, a process with two dyes)
 A grade made in another tool on a capture can replace one of these files: run its LUT over identity.png and save the
 result under the look's name.
 
@@ -79,6 +81,63 @@ GRADES = {
         "sat_shadows": 0.8, "sat_mids": 0.8, "sat_highlights": 0.85, "contrast": 0.08,
         "fade": 0.07, "fade_tint": (0.004, 0.006),
     },
+    # The three below are photo mode's plain grades: a white balance either way, and more colour
+    "warm": {
+        "mix": ((1.12, 0.0, 0.0), (0.0, 1.02, 0.0), (0.0, 0.0, 0.82)),
+        "tint_highlights": (0.004, 0.010), "sat_shadows": 1.05, "sat_mids": 1.1, "sat_highlights": 1.1,
+    },
+    "cool": {
+        "mix": ((0.86, 0.0, 0.0), (0.0, 0.97, 0.0), (0.0, 0.0, 1.14)),
+        "tint_shadows": (-0.002, -0.008), "sat_shadows": 1.05, "sat_mids": 1.05, "sat_highlights": 1.0,
+    },
+    "vibrant": {
+        "sat_shadows": 1.2, "sat_mids": 1.4, "sat_highlights": 1.3, "contrast": 0.1, "gamma": 0.95,
+    },
+    # After film stocks. Their makers publish curves and dye sensitivities, not a look: these follow what the data
+    # sheets say of each (contrast, saturation, grey balance), set by eye.
+    # Soft portrait: a colour negative for faces: low contrast, open shadows, warm and gently muted
+    "softportrait": {
+        "tint_shadows": (-0.003, 0.004), "tint_mids": (0.005, 0.010), "tint_highlights": (0.004, 0.012),
+        "sat_shadows": 0.8, "sat_mids": 0.88, "sat_highlights": 0.9, "contrast": -0.12, "gamma": 0.9,
+        "fade": 0.025, "fade_tint": (0.002, 0.003),
+    },
+    # Vivid slide: a landscape reversal film: deep blacks, hard contrast, the strongest colour, violet in the dark
+    "vividslide": {
+        "tint_shadows": (0.010, -0.012), "tint_highlights": (0.004, 0.004),
+        "sat_shadows": 1.25, "sat_mids": 1.5, "sat_highlights": 1.35, "contrast": 0.32, "gamma": 1.12,
+    },
+    # Blue slide: a neutral reversal film: clean whites, blue shade, clear contrast
+    "blueslide": {
+        "tint_shadows": (-0.004, -0.024), "tint_mids": (-0.003, -0.012), "tint_highlights": (-0.001, -0.002),
+        "sat_shadows": 1.05, "sat_mids": 1.1, "sat_highlights": 1.0, "contrast": 0.2, "gamma": 1.02,
+    },
+    # Silver: black and white, panchromatic film behind a yellow filter: blue skies dark, warm light bright
+    "silver": {
+        "mix": ((0.38, 0.52, 0.10), (0.38, 0.52, 0.10), (0.38, 0.52, 0.10)),
+        "tint_shadows": (0.0, -0.002), "tint_highlights": (0.001, 0.004), "contrast": 0.28, "gamma": 1.05,
+    },
+    # Two-colour: the early process of two dyes: everything between orange-red and blue-green, no true blue or yellow
+    "twocolour": {
+        "mix": ((0.94, 0.06, 0.0), (0.06, 0.52, 0.42), (0.04, 0.50, 0.46)),
+        "tint_mids": (0.006, 0.010), "tint_highlights": (0.004, 0.016),
+        "sat_shadows": 1.0, "sat_mids": 1.15, "sat_highlights": 1.0, "contrast": 0.12, "fade": 0.02,
+    },
+    # After space films, by what their makers tell of them
+    # Sun gold: a ship close to its star: blinding gold light against cold, nearly colourless shade
+    "sungold": {
+        "tint_shadows": (-0.006, -0.012), "tint_mids": (0.012, 0.034), "tint_highlights": (0.012, 0.075),
+        "sat_shadows": 0.45, "sat_mids": 0.7, "sat_highlights": 0.9, "contrast": 0.24, "gamma": 1.05,
+    },
+    # White station: clean and clinical: even, cool white, the colours few and pure
+    "whitestation": {
+        "tint_shadows": (-0.003, -0.008), "tint_mids": (-0.003, -0.004), "tint_highlights": (-0.002, -0.003),
+        "sat_shadows": 0.6, "sat_mids": 0.8, "sat_highlights": 0.75, "contrast": 0.08, "gamma": 0.82,
+    },
+    # Old freighter: a worn working ship: green-brown dark, dull lamps, low light
+    "oldfreighter": {
+        "tint_shadows": (-0.016, 0.008), "tint_mids": (-0.010, 0.016), "tint_highlights": (0.002, 0.022),
+        "sat_shadows": 0.6, "sat_mids": 0.65, "sat_highlights": 0.8, "contrast": 0.22, "gamma": 1.28,
+    },
 }
 
 
@@ -117,7 +176,10 @@ def smoothstep(e0, e1, x):
 def grade(rgb, p):
     if not p:
         return rgb
-    L, a, b = oklab(*(to_linear(c) for c in rgb))
+    lin = tuple(to_linear(c) for c in rgb)
+    if "mix" in p:
+        lin = tuple(sum(k * c for k, c in zip(row, lin)) for row in p["mix"])
+    L, a, b = oklab(*lin)
     shadow = 1.0 - smoothstep(0.1, 0.55, L)
     highlight = smoothstep(0.5, 0.95, L)
     mid = max(0.0, 1.0 - shadow - highlight)

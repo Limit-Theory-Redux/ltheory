@@ -5,7 +5,7 @@ local Photo = UICore.View {
 }
 
 -- Photo mode's panel (PhotoModeSystem): a narrow, see-through column at the right edge of the window,
--- out of the picture's way. Its settings are in sections (camera, lens, look, scene, keys) that fold
+-- out of the picture's way. Its settings are in sections (camera, lens, look, colour, light, scene) that fold
 -- away under their headings: only the camera's is open at first. While the mouse turns the camera
 -- the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's notes: the file it
 -- was saved to, and what it was to the photo commissions being run.
@@ -15,6 +15,7 @@ local Photo = UICore.View {
 
 local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
 local PhotoActions    = require("Input.ActionBindings.PhotoActions")
+local ColorTables     = require("Modules.Rendering.Managers.ColorTables")
 local GeneralActions  = require("Input.ActionBindings.GeneralActions")
 local Looks           = require("Shared.Rendering.Looks")
 local CameraActions   = require("Input.ActionBindings.CameraActions")
@@ -108,6 +109,10 @@ local function finish()
     section.h = y + 6
 end
 
+---@param sec table
+---@return number how high it is open
+local function heightOf(sec) return sec.height and sec.height() or sec.h end
+
 local function add(widget) section.items[#section.items + 1] = widget end
 
 local function place(name, x, ry, w, h)
@@ -135,13 +140,14 @@ local function label(text, ry, shortcut)
     end
 end
 
+---A slider's row: MenuSliderRow's `args`, with its `shortcut` and, where two have one label, the `name` it is found by.
 local function slider(args)
     local shortcut = args.shortcut
     args.shortcut = nil
     args.x, args.y, args.w, args.h, args.labelW, args.valueW = PAD, y, W - 2 * PAD, ROW, LABEL_W, VALUE_W
     args.size, args.fill, args.fillHover = TEXT, Q.fill, Q.fillHover
     -- The bar: the row less its label and its value (MenuSliderRow's layout)
-    place(args.label, PAD + LABEL_W, y, W - 2 * PAD - LABEL_W - VALUE_W - 12, ROW)
+    place(args.name or args.label, PAD + LABEL_W, y, W - 2 * PAD - LABEL_W - VALUE_W - 12, ROW)
     add(UIComponent.MenuSliderRow(args))
     -- The shortcut over the label column's right end (the slider draws its own label)
     if shortcut then
@@ -273,6 +279,13 @@ slider {
     enabled = get("dof"),
     toolTip = function() return "How strongly what is out of focus blurs. " .. keys(PhotoActions.Aperture) .. " step it." end,
 }
+choices("Blur shape", nil, photo.dof.shapes, "blurShape",
+    "The lens's opening, which small lights out of focus show: round, five or six blades, an anamorphic lens's oval, a mirror lens's ring.")
+slider {
+    label = "Streaks", min = 0, max = photo.streakMax, increment = 0.01, get = get("streak"), set = set("streak"),
+    format = function(v) return percent(v / photo.streakMax) end,
+    toolTip = "The thin lines an anamorphic lens draws through small, very bright lights.",
+}
 finish()
 
 begin("LOOK", false)
@@ -280,11 +293,8 @@ stepper("Look", GeneralActions.CycleLook, function() return #looks.order end,
     function(i) return Looks.name(looks.order[i]) end, "look", "Look",
     function()
         return "The game's look under the photo's: Realistic, Limit Theory Redux or Limit Theory ("
-            .. keys(GeneralActions.CycleLook) .. "). The grade and the sliders below start from it."
+            .. keys(GeneralActions.CycleLook) .. "). The colour and the sliders below start from it."
     end)
-stepper("Colour grade", PhotoActions.Grade, function() return #photo.grades end,
-    function(i) return photo.grades[i] end, "grade", "Grade",
-    function() return "The next colour grade (" .. keys(PhotoActions.Grade) .. ")." end)
 slider {
     label = "Saturation", min = 0, max = 2, increment = 0.01, get = get("saturation"), set = set("saturation"),
     format = percent, toolTip = "Colour strength: 0 is black and white.",
@@ -300,17 +310,17 @@ slider {
 slider {
     label = "Shadows", min = -photo.shadowsRange, max = photo.shadowsRange, increment = 0.001,
     get = get("shadows"), set = set("shadows"), format = function(v) return signedPercent(v / photo.shadowsRange) end,
-    toolTip = "Lifts or sinks the darkest parts (the grade's lift).",
+    toolTip = "Lifts or sinks the darkest parts.",
 }
 slider {
     label = "Midtones", min = -photo.midtonesRange, max = photo.midtonesRange, increment = 0.05,
     get = get("midtones"), set = set("midtones"), format = function(v) return string.format("%+.2f", v) end,
-    toolTip = "Brightens or darkens the middle of the range, in stops of the grade's gamma.",
+    toolTip = "Brightens or darkens the middle of the range, in stops.",
 }
 slider {
     label = "Highlights", min = -photo.highlightsRange, max = photo.highlightsRange, increment = 0.01,
     get = get("highlights"), set = set("highlights"), format = signedPercent,
-    toolTip = "Brightens or darkens the bright parts (the grade's gain).",
+    toolTip = "Brightens or darkens the bright parts.",
 }
 slider {
     label = "Split tone", min = 0, max = 1, increment = 0.01, get = get("splitTone"), set = set("splitTone"),
@@ -320,6 +330,10 @@ slider {
     label = "Glow", min = 0, max = photo.glowMax, increment = 0.01, get = get("glow"), set = set("glow"),
     format = function(v) return percent(v / photo.glowMax) end,
     toolTip = "The soft glow round bright light (the bloom's HDR glow).",
+}
+slider {
+    label = "Halation", min = 0, max = 1, increment = 0.01, get = get("halation"), set = set("halation"),
+    format = percent, toolTip = "A red rim round bright light, as film has: light comes back from behind the film.",
 }
 slider {
     label = "Vignette", min = 0, max = 1, increment = 0.01, get = get("vignette"), set = set("vignette"),
@@ -337,6 +351,128 @@ slider {
 }
 choices("Frame", PhotoActions.Letterbox, photo.letterboxNames, "frame",
     function() return "Crops the picture to an aspect ratio with black bars (" .. keys(PhotoActions.Letterbox) .. "): widescreen, square or portrait." end)
+finish()
+
+-- The picture in every colour table there is, a click takes one; as many rows as they fill.
+local CELL_GAP = 4
+local CELL_W = (W - 2 * PAD - (photo.previews.columns - 1) * CELL_GAP) / photo.previews.columns
+local CELL_H = CELL_W * photo.previews.height / photo.previews.width
+local NAME_BAND = Color(0.0, 0.0, 0.0, 0.55)
+
+---@param i integer the table's place in `ColorTables.list`
+---@return number x design pixels from the previews' top left
+---@return number y
+local function cellAt(i)
+    local column = (i - 1) % photo.previews.columns
+    local row = math.floor((i - 1) / photo.previews.columns)
+    return column * (CELL_W + CELL_GAP), row * (CELL_H + CELL_GAP)
+end
+
+---@return number design pixels the previews take
+local function previewsHeight()
+    return math.ceil(#ColorTables.list() / photo.previews.columns) * (CELL_H + CELL_GAP)
+end
+
+-- A tooltip's text for the preview under the mouse
+local hoveredTable = nil
+local tableToolTip = Common.makeToolTip(function() return hoveredTable or "" end)
+
+---@param top number where in the section they start
+local function previews(top)
+    add(Common.widget(function(self, ctx)
+        local sheet = PhotoModeSystem:showTables()
+        local tables, chosen = ColorTables.list(), PhotoModeSystem:get("table")
+        local clicked = nil
+        if sheet then
+            MenuStyle.beginAt(ctx, PAD, top, W - 2 * PAD, previewsHeight() - CELL_GAP)
+            Gui:image(sheet)
+            Gui:setImageSmooth(true)
+            Gui:setFixedSize(W - 2 * PAD, previewsHeight() - CELL_GAP)
+            Gui:endContainer()
+        end
+        for i, entry in ipairs(tables) do
+            local x, cy = cellAt(i)
+            local on = entry.key == chosen
+            MenuStyle.beginAt(ctx, PAD + x, top + cy, CELL_W, CELL_H)
+            local hover = Gui:isMouseOver(FocusType.Mouse)
+            Gui:setBorderWidth(on and 2 or 1)
+            Gui:setBorderColor(on and C.text or hover and Q.fillHover or Q.border)
+            Gui:endContainer()
+            if hover then
+                hoveredTable = entry.name
+                tableToolTip:render()
+                if MenuStyle.clicked() then clicked = entry.key end
+            end
+            MenuStyle.beginAt(ctx, PAD + x + 2, top + cy + CELL_H - 17, CELL_W - 4, 15)
+            Gui:setBackgroundColor(NAME_BAND)
+            Gui:text(entry.name, MenuStyle.fontOf("light", 12), on and C.text or C.label)
+            Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+            Gui:setMaxWidth(CELL_W - 6)
+            Gui:endContainer()
+        end
+        if clicked then
+            MenuStyle.playClick()
+            PhotoModeSystem:set("table", clicked)
+        end
+    end))
+end
+
+begin("COLOUR", false)
+slider {
+    label = "Strength", min = 0, max = 1, increment = 0.01, get = get("tableStrength"), set = set("tableStrength"),
+    format = percent, shortcut = PhotoActions.Grade, enabled = function() return PhotoModeSystem:get("table") ~= ColorTables.NONE end,
+    toolTip = function()
+        return "How much of the colour look chosen below. " .. keys(PhotoActions.Grade)
+            .. " takes the next one. Your own (.cube, or a PNG strip) go in " .. ColorTables.folder()
+    end,
+}
+previews(y)
+finish()
+local colour = { section = section, y = y }
+do
+    local above = y
+    -- As tall as the previews are now: the player's own files add to them
+    section.height = function() return above + previewsHeight() + 2 end
+end
+
+begin("LIGHT", false)
+local function degrees(v) return string.format("%+.0f\194\176", v) end
+slider {
+    label = "Sun round", min = -180, max = 180, increment = 1, get = get("sunTurn"), set = set("sunTurn"),
+    format = degrees, toolTip = "Moves the sun round you, for the picture only: it is back when photo mode closes.",
+}
+slider {
+    label = "Sun height", min = -90, max = 90, increment = 1, get = get("sunHeight"), set = set("sunHeight"),
+    format = degrees, toolTip = "Moves the sun up or down, for the picture only.",
+}
+for i = 1, #photo.lamps.start do
+    local name = "lamp" .. i
+    row("Lamp " .. i, nil, function(x, ry, w)
+        local box = ROW - 4
+        place("Lamp " .. i, x, ry + 2, box, box)
+        place("Lamp " .. i .. ":place", x + box + 10, ry, w - box - 10, ROW)
+        add(UIComponent.MenuCheckbox {
+            x = x, y = ry + 2, size = box, get = get(name), set = set(name),
+            toolTip = "A light of your own, for the picture only. What it lights shows, the lamp itself doesn't.",
+        })
+        add(UIComponent.MenuButton {
+            x = x + box + 10, y = ry, w = w - box - 10, h = ROW, size = 14, uppercase = false, title = "Put it here",
+            toolTip = "Puts the lamp where the camera is: fly to the place, put it there, fly back.",
+            callback = function() PhotoModeSystem:placeLamp(i) end,
+        })
+    end)
+    slider {
+        name = "Lamp " .. i .. ":brightness", label = "Brightness", min = -photo.lamps.stops, max = photo.lamps.stops, increment = 0.1,
+        get = get(name .. "Stops"), set = set(name .. "Stops"), enabled = get(name),
+        format = function(v) return string.format("%+.1f EV", v) end,
+    }
+    slider {
+        name = "Lamp " .. i .. ":colour", label = "Colour", min = photo.lamps.kelvinMin, max = photo.lamps.kelvinMax, increment = 100,
+        get = get(name .. "Kelvin"), set = set(name .. "Kelvin"), enabled = get(name),
+        format = function(v) return string.format("%.0f K", v) end,
+        toolTip = "Its colour as a temperature: candle orange, white, cold blue.",
+    }
+end
 finish()
 
 begin("SCENE", false)
@@ -434,7 +570,7 @@ end
 ---The panel's height with its sections as they are open now.
 local function panelHeight()
     local h = BAND
-    for _, sec in ipairs(sections) do h = h + HEAD + (sec.open and sec.h or 0) end
+    for _, sec in ipairs(sections) do h = h + HEAD + (sec.open and heightOf(sec) or 0) end
     return h + FOOTER_H
 end
 
@@ -554,7 +690,7 @@ Photo:addContent({
                 lastTops[i] = top
                 if sec.open then
                     Common.renderChildren(sec.items, { s = s, ox = 0, oy = top })
-                    top = top + sec.h
+                    top = top + heightOf(sec)
                 end
             end
             lastTops.footer = top
@@ -586,12 +722,19 @@ end
 
 --- Where a control of the panel is on screen, window pixels, as last drawn: a slider's bar, a
 --- button or a checkbox by its label ("Exposure", "Take photo"), a choice of a row of them by the
---- row's label and the choice's ("Frame:1:1"); nil while the panel is hidden, its section is folded
+--- row's label and the choice's ("Frame:1:1"), a colour table by its key ("Table:ember");
+--- nil while the panel is hidden, its section is folded
 --- or it has no such control. For scripted runs that click the panel.
 ---@param name string
 ---@return { x: number, y: number, w: number, h: number }|nil
 function Photo:controlRect(name)
     local r = controls[name]
+    local key = name:match("^Table:(.+)$")
+    local at = key and ColorTables.index(key)
+    if at then
+        local x, cy = cellAt(at)
+        r = { section = colour.section, x = PAD + x, y = colour.y + cy, w = CELL_W, h = CELL_H }
+    end
     if not (r and lastCtx) then return nil end
     local top
     if r.footer then

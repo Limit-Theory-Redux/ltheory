@@ -62,9 +62,9 @@ if it wants a short name).
 ### Photo mode
 
 Photo mode's look (RenderCoreSystem's `photoFx`, see [cameras](cameras.md#photo-mode)) goes on top of the game's. It
-starts from the game's look: its colour grade, saturation, contrast, temperature, vignette, aberration, split tone and
+starts from the game's look: its colour LUT, saturation, contrast, temperature, vignette, aberration, split tone and
 glow are the look's, and its shadows, midtones and highlights move the look's lift, gamma and gain. Its Look row (and
-the Look key while it is open) switches the game's look under it; the grade and those sliders then start from the new
+the Look key while it is open) switches the game's look under it; the LUT and those sliders then start from the new
 look. When photo mode closes, the game's own look is back.
 
 ## Colour LUTs
@@ -74,8 +74,11 @@ the curve, the split tone and gamma). `file` names `res/lut/<file>.png`; `""` is
 blends it in, 0 to 1.
 
 A LUT is 32³ entries, stored as a PNG strip 32 wide and 1024 tall: slice blue from the top, red across, green down.
-`res/lut/identity.png` changes nothing. `RenderCoreSystem:colorLut` loads a file once into a 3D texture; a file
-that is missing or the wrong shape logs a warning and grades nothing.
+`res/lut/identity.png` changes nothing. `ColorTables` (`Modules/Rendering/Managers`) loads a file once into a 3D
+texture; a file that is missing, damaged or the wrong shape logs a warning and grades nothing.
+
+In photo mode the LUT is a pass of its own (`filter/lut`) instead, after the darkened corners and the lens flares and
+before the film grain, and may be any of the choice (`Config.render.photo.tables`, then the player's own files).
 
 The grades are a few numbers each in `tools/lut/make_lut.py` (tints, saturation per band, contrast, a power on
 lightness, a lifted black point, all in Oklab), baked by running it:
@@ -92,6 +95,19 @@ lightness, a lifted black point, all in Oklab), baked by running it:
 | `voidviolet` | `violetdust` gone dark: violet blacks crushed, mid-tones sunk |
 | `abyss` | Near black and near monochrome, steel blue, only the brightest light survives |
 | `grim` | A dirty war: olive-brown greys, hard contrast, sunk mid-tones |
+| `warm`, `cool` | The white balance either way |
+| `vibrant` | More colour, a little more contrast |
+| `softportrait` | A colour negative for faces: low contrast, open shadows, warm and gently muted |
+| `vividslide` | A landscape reversal film: deep blacks, hard contrast, the strongest colour |
+| `blueslide` | A neutral reversal film: clean whites, blue shade |
+| `silver` | Black and white, warm light bright and blue dark |
+| `twocolour` | The early process of two dyes: everything between orange-red and blue-green |
+| `sungold` | A ship close to its star: blinding gold light, cold and nearly colourless shade |
+| `whitestation` | Clean and clinical: even, cool white, few and pure colours |
+| `oldfreighter` | A worn working ship: green-brown dark, dull lamps |
+
+The looks after films follow what the makers' data sheets and the films' makers say of each; the tints and the black
+levels are not published and are set by eye.
 
 A grade made in another tool on a capture can replace one: run its LUT over `identity.png` and save the result under
 the LUT's name.
