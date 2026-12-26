@@ -1,13 +1,14 @@
 -- Intel the player sells or follows (doc/script/intel.md), in a generated world with an economy. A warship
 -- of a faction and a hauler of it are lost near the player's ship. Reaching the warship's wreck tells
--- nothing, its log is locked in its black box; the first cut into it takes the box out. The hauler's log
--- is read on reaching it and gives its lead. A fleet of the faction's enemy next to the player is a
--- sighting, and so is its battle with the faction's ships. Docked at the faction's station, the broker
--- decrypts the box for its fee and buys it: the price leaves the station's account for the player's, once.
--- The fleet's sighting loses half its price in its half-life. The hauler's piece is kept and its lead
--- followed; the pieces are the same through a save; sold in the end, it takes the lead along. No sale or fee
--- makes or loses credits: all accounts together hold as much as before. What was sold does not come back
--- by reaching its wreck again, nor an entry of the history's in another wreck that tells the same one.
+-- nothing, its log is locked in its black box, and a full scan says no more than that; the first cut into
+-- it takes the box out. The hauler's log is read by a full scan, and gives its lead on reaching it. A fleet
+-- of the faction's enemy next to the player is a sighting, and so is its battle with the faction's ships.
+-- Docked at the faction's station, the broker decrypts the box for its fee and buys it: the price leaves
+-- the station's account for the player's, once. The fleet's sighting loses half its price in its half-life.
+-- The hauler's piece is kept and its lead followed; the pieces are the same through a save; sold in the
+-- end, it takes the lead along. No sale or fee makes or loses credits: all accounts together hold as much
+-- as before. What was sold does not come back by reaching its wreck again, nor an entry of the history's in
+-- another wreck that tells the same one.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_INTEL_SHOTS   a folder: saves the broker's screen there, before and after the sale and empty
@@ -39,6 +40,7 @@ local PlayerSalvageSystem = require('Modules.Player.Systems.PlayerSalvageSystem'
 local MissionSystem       = require('Modules.Missions').System
 local MissionManager      = require('Modules.Missions').Manager
 local Intel               = require('Modules.Intel')
+local ScanReads           = require('Modules.Sensors.Managers.ScanReads')
 local ShipActions         = require('Input.ActionBindings.ShipActions')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local SimPacing           = require('States.App.Tests.Support.SimPacing')
@@ -231,9 +233,10 @@ function IntelTradeTest:on_locked()
             "a log locked in its black box tells nothing and leads nowhere")
         self:check(salvageLine():find("black box", 1, true) ~= nil, "the salvage line names the box (%s)",
             salvageLine())
+        self:scanLogs()
         ShipActions.Salvage.isDown = function() return true end
     end
-    self.box = piecesOf("loss")[1]
+    self.box = Store:find(WreckLogs.keyOf(WreckLogs.of(self.warship)))
     if not self.box then return end
     ShipActions.Salvage.isDown = nil
     self:check(self.box.how == "box" and self.box.locked and self.box.faction == nameOf(self.buyer),
@@ -244,14 +247,35 @@ function IntelTradeTest:on_locked()
     self:go("log")
 end
 
----By the hauler: its log is read, and gives its lead.
+---A full scan of each wreck: the warship's locked log stays locked, the hauler's is the player's.
+function IntelTradeTest:scanLogs()
+    ScanReads.keep(self.warship, ScanReads.Full)
+    for what, read in pairs({ read = ScanReads.read(self.warship, ScanReads.Full),
+        known = ScanReads.known(self.warship) }) do
+        local lines = table.concat(ScanReads.lines(read, MarketplaceSystem:now()), " | ")
+        self:check(read.log == nil and lines:find("LOG: black box, encrypted$") ~= nil,
+            "a scan's %s tells nothing of a locked log but that (%s)", what, lines)
+    end
+    WorldEvents:report("Scanned", { by = ship(), entity = self.warship, level = ScanReads.Full })
+    WorldEvents:report("Scanned", { by = self.station, entity = self.hauler, level = ScanReads.Full })
+    WorldEvents:report("Scanned", { by = ship(), entity = self.hauler, level = ScanReads.Who })
+    self:check(#piecesOf("loss") == 0, "a locked log, another's scan and one from afar give no intel (%d)",
+        #piecesOf("loss"))
+    WorldEvents:report("Scanned", { by = ship(), entity = self.hauler, level = ScanReads.Full })
+    local piece = piecesOf("loss")[1]
+    self:check(piece ~= nil and piece.name == "Test Hauler" and piece.how == "log", "a full scan of an open log does")
+end
+
+---By the hauler: its log, scanned already, is no second piece, and gives its lead.
 function IntelTradeTest:on_log()
     if PlayerSalvageSystem.inReach ~= self.hauler then return end
     self.log = Store:find(WreckLogs.keyOf(WreckLogs.of(self.hauler)))
     if not self:check(self.log ~= nil and self.log.how == "log" and not self.log.locked,
-        "reaching the hauler reads its log") then
+        "the hauler's log is held") then
         return self:finish()
     end
+    self:check(#piecesOf("loss") == 2, "reaching the wreck after the scan gives no second piece (%d)",
+        #piecesOf("loss"))
     self:check(Broker.leadOf(self.log) ~= nil, "and gives its lead")
     self:check(self.log.other == nameOf(self.enemy.entity) and self.log.job ~= nil, "the piece copies the log (%s, %s)",
         tostring(self.log.other), tostring(self.log.job))

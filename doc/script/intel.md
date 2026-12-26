@@ -26,7 +26,7 @@ is saved whole (`player.intel`, `Modules/Intel/Save.lua`).
 
 | Source | When | Piece |
 |---|---|---|
-| A wreck's log | the player's ship reaches the wreck (`Examined`) | a loss, `log` |
+| A wreck's log | the player's ship reaches the wreck (`Examined`) or scans it in full (`Scanned`, [sensors](sensors.md)) | a loss, `log` |
 | A black box | the player's first cut into the wreck (`Salvaged`) | the same loss, `box` |
 | A fleet | `fleetMin` warships of a faction together, seen | a fleet, `sighting` |
 | A battle | warships of two hostile factions together where ships were just attacked, seen | a battle, `sighting` |
@@ -34,8 +34,8 @@ is saved whole (`player.intel`, `Modules/Intel/Save.lua`).
 
 **Black boxes.** A share of the wrecks that have a log (`BoxChance`, by the wreck's seed) still hold
 their ship's black box; the salvage line names it. The box of a faction's warship is encrypted and its
-log is locked in it (`WreckLogs.isLocked`): reaching the wreck tells nothing and gives no lead, and
-the box shows only whose ship it was. A broker decrypts it for a fee, a share of the hull's price; then
+log is locked in it (`WreckLogs.isLocked`): reaching the wreck tells nothing and gives no lead, a full
+scan says only that there is an encrypted black box, and the box shows only whose ship it was. A broker decrypts it for a fee, a share of the hull's price; then
 it reads like any other. The box is no item: goods of a kind are alike, and each box holds one log.
 
 **Sightings.** `IntelSystem` looks every `tickS` at the warships within contact range of the player's
@@ -74,7 +74,7 @@ wreck gives it again.
 
 ## Tests
 
-`Player/IntelTradeTest`: a black box salvaged, decrypted and sold (the station pays, once), a hauler's
+`Player/IntelTradeTest`: a locked log and an open one scanned, a black box salvaged, decrypted and sold (the station pays, once), a hauler's
 log kept, followed, saved, loaded and sold, a fleet and a battle sighted, a sighting that ages.
 `LTHEORY_INTEL_SHOTS=<dir>` saves the broker's screen before and after the sale and empty.
 
