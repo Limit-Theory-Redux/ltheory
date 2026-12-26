@@ -464,7 +464,7 @@ Config.gen = {
     skyRes                           = 4096,
     skyBrightness                    = 0.4,
     nSkyStars                        = 40000,
-    skyStarBrightness                = 0.02,
+    skyStarBrightness                = 0.16,
     skyKind                          = nil, ---@type string|nil
     skyColours                       = nil, ---@type string|nil
 

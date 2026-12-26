@@ -34,6 +34,8 @@ local SkyShape = {}
 ---@field clear number 0..1
 ---@field axis SkyVec of the band of far stars
 ---@field far number how bright that band is
+---@field wide number how wide it is, 1 as usual
+---@field lanes number how much dust lies in it
 ---@field scatter number
 ---@field strength number
 
@@ -147,6 +149,8 @@ function SkyShape.Create(rng, kind, colours)
         glow = draw("glow"),
         clear = draw("clear"),
         far = draw("far"),
+        wide = draw("wide"),
+        lanes = draw("lanes"),
         scatter = draw("scatter"),
         strength = draw("strength"),
     }

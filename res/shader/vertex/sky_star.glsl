@@ -1,5 +1,5 @@
 // A star of the sky (paired with fragment/sky_star): a quad whose corners all share the star's direction
-// (vertex_position), its light (vertex_normal, linear) and their own corner (vertex_uv, -1 to 1).
+// (vertex_position, of length 1 for a star behind the sky's gas, longer for one before it), its light (vertex_normal, linear) and their own corner (vertex_uv, -1 to 1).
 //
 // A star has no size: its light falls on a spot a little wider than a pixel at any resolution. The spot's
 // light is what the star sends, so on a finer picture it is smaller and brighter and the sky's stars add up
@@ -25,7 +25,7 @@ const float FAINTEST = 0.002; // light the quad may cut off
 void main() {
   VS_BEGIN
   normal = vertNormal;
-  pos = farPlane * vertPos;
+  pos = farPlane * normalize(vertPos);
   vec4 at = mProj * (mView * vec4(pos, 0.0));
 
   // Pixels a radian spans in the middle of the view
@@ -33,7 +33,8 @@ void main() {
   float lines = scale / 935.0;
   starWidth = WIDTH * max(1.0, sqrt(lines));
   vec3 light = vertNormal * (brightness * lines * lines / (2.0 * PI * starWidth * starWidth));
-  starLight = light * textureLod(through, vertPos, 0.0).rgb;
+  bool before = dot(vertPos, vertPos) > 2.0;
+  starLight = before ? light : light * textureLod(through, vertPos, 0.0).rgb;
 
   float peak = max(starLight.r, max(starLight.g, starLight.b));
   float reach = 0.0;

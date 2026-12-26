@@ -9,7 +9,7 @@ local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local SkyNebula = {}
 
 -- Texels per side of the light's volume, and how many of its slices a frame bakes.
-local LIGHT_CELLS, LIGHT_SLICES_PER_FRAME = 72, 6
+local LIGHT_CELLS, LIGHT_SLICES_PER_FRAME = 128, 8
 -- Texels per side of the map of how much light comes through the gas: the stars behind it read it.
 local THROUGH_RES = 512
 -- The most texels per side of a face where the adapter can't hold the sky compressed: four times the memory each.
@@ -120,8 +120,8 @@ function SkyNebula.Create(shape, res, strength, sun)
     setGas(p, shape)
     local palette = shape.palette
     setVec(p.skyHot, palette.hot, shape.clear)
-    setVec(p.skyBody, palette.body, 0)
-    setVec(p.skyEdge, palette.edge, 0)
+    setVec(p.skyBody, palette.body, shape.wide)
+    setVec(p.skyEdge, palette.edge, shape.lanes)
     setVec(p.skyBand, shape.axis, shape.far)
     setVec(p.skyBack, palette.back, 1)
     local inputs = {

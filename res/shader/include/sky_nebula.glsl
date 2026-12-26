@@ -56,13 +56,14 @@ vec3 skyTurnB(vec3 p) {
   return vec3(0.36 * p.x + 0.48 * p.y - 0.80 * p.z, -0.80 * p.x + 0.60 * p.y, 0.48 * p.x + 0.64 * p.y + 0.60 * p.z);
 }
 
-// How far inside the banks p lies: 1 in a middle, 0 at an edge, below it outside.
-float skyInside(vec3 p) {
+// How far inside the banks p lies: 1 in a middle, 0 at an edge, below it outside. `bend` moves p, in a small
+// bank by less.
+float skyInside(vec3 p, vec3 bend) {
   float best = -4.0;
   for (int i = 0; i < SKY_BANKS; i++) {
     float r = skyBank[i].w;
     if (r <= 0.0) continue;
-    vec3 q = (p - skyBank[i].xyz) / r;
+    vec3 q = (p - skyBank[i].xyz) / r + bend / max(r, 1.0);
     float along = dot(q, skyFlat[i].xyz);
     float squeeze = 1.0 / (1.0 - 0.75 * skyFlat[i].w);
     best = max(best, 1.0 - sqrt(max(dot(q, q) + along * along * (squeeze * squeeze - 1.0), 0.0)));
@@ -71,13 +72,13 @@ float skyInside(vec3 p) {
 }
 
 float skyGas(vec3 p, float foot, float fine) {
-  float inside = skyInside(p);
+  float inside = skyInside(p, vec3(0.0));
   if (inside < SKY_RIM) return 0.0;
 
   vec4 big = skyNoise(p * 1.7 + skySeed.xyz, foot * 1.7);
   vec3 warp = big.rga - 0.5;
   // Bent and ragged: the large forms push the banks about, eat into them and reach out of them.
-  float body = smoothstep(-0.3, 0.5, skyInside(p + 0.9 * warp) + 2.2 * (big.r - 0.5) + 0.7 * (big.b - 0.5));
+  float body = smoothstep(-0.3, 0.5, skyInside(p, 0.9 * warp) + 2.2 * (big.r - 0.5) + 0.7 * (big.b - 0.5));
   if (body <= 0.0) return 0.0;
 
   vec4 mid = skyNoise(skyTurnA(p) * 5.0 + skySeed.zxy + warp * 5.0, foot * 5.0);
@@ -106,16 +107,18 @@ float skyGas(vec3 p, float foot, float fine) {
     hollow *= mix(1.0, smoothstep(0.72, 1.0, at), skyClear);
     wall += skyClear * exp(-pow2((at - 1.08) / 0.14));
   }
-  return body * exp(skySeed.w * shape) * hollow * (1.0 + 1.6 * min(wall, 1.0));
+  float rho = body * exp(skySeed.w * shape) * hollow * (1.0 + 1.6 * min(wall, 1.0));
+  // Gas past a certain density cools and falls together: clouds with a sharp edge, in thin gas.
+  return rho * (1.0 + 3.0 * smoothstep(2.6, 4.2, rho));
 }
 
 float skyIonized(float rho, float flux) {
-  return flux / (flux + 1.1 * rho + 1e-4);
+  return flux / (flux + 0.12 * rho * rho + 0.5 * rho + 1e-4);
 }
 
 // The gas's extinction of light at density rho, by its dust.
 float skyDust(float rho) {
-  return 1.6 * skyLook.x * rho * rho / (rho + 0.6);
+  return 0.9 * skyLook.x * rho * rho / (rho + 2.0);
 }
 
 float skyReach(vec3 p, int i) {
