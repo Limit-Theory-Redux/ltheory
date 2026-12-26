@@ -63,7 +63,10 @@ MissionSources:register(SOURCE, {
         -- A lead of a save from before leads went by their log went by its wreck.
         if e.by ~= ship or not log or sources:hasOffered(SOURCE, e.entity) then return end
         -- The log's own key: a wreck is another entity once the player has left its system and come back.
-        local key = string.format("log:%s:%.0f", log.name, log.lostAt)
+        -- A site's wreck is made anew at each visit, its loss as long ago each time: the history numbers its log.
+        local told = log.history
+        local key = told and string.format("log:%d:%d", told.legend, told.key)
+            or string.format("log:%s:%.0f", log.name, log.lostAt)
         -- Leaving ended a lead that was running: its wreck, back, offers it again.
         local earlier = MissionManager:find(key)
         local data = earlier and MissionManager:dataOf(earlier)

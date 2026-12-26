@@ -7,10 +7,19 @@ local CursorManager = require('Input.CursorManager')
 local GalaxyRoute = require('Modules.Travel.Managers.GalaxyRoute')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local PhotoModeSystem = require('Modules.Cameras.Systems.PhotoModeSystem')
+local PlayerCalls = require('Modules.Player.Managers.PlayerCalls')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem = require('Modules.Player.Systems.PlayerSalvageSystem')
 local ShipActions = require('Input.ActionBindings.ShipActions')
+local StationViewSystem = require('Modules.Cameras.Systems.StationViewSystem')
+local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local StationMenu = require('UI.HmGui.Views.Gameplay.Docked.StationMenu')
 local TextField = require('UI.HmGui.Views.Gameplay.Docked.TextField')
+
+-- The frames the scene is still drawn once the docked screens cover it.
+local COVERED_AFTER = 2
+-- And behind the pause menu, where it shows: until what is gathered over several frames (soft light, the ground) is whole.
+local PAUSED_AFTER = 16
 
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
@@ -31,17 +40,20 @@ return function(LimitTheoryRedux)
 
     --- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
     --- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
-    --- docking still on its way in. The salvage key, held, cuts into the wreck in reach. None act while
-    --- text is typed.
+    --- docking still on its way in, and the answer key says what the radio line offers. The salvage key,
+    --- held, cuts into the wreck in reach. None act while text is typed, and the station's menu keeps the
+    --- pad's A (the undock button) for its entries.
     function LimitTheoryRedux:updateDocking()
         if not self:hasLetterKeys() or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
             PlayerSalvageSystem:cut(false)
             return
         end
         PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
+        if ShipActions.Answer:isPressed() and not PlayerDockingSystem.waitingAt and PlayerCalls:press() then return end
         if ShipActions.Dock:isPressed() then
             if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
-        elseif ShipActions.Undock:isPressed() then
+        elseif ShipActions.Undock:isPressed()
+            and not (StationMenu.isShown() and Input:isPressed(Button.GamepadSouth)) then
             PlayerDockingSystem:undock()
         elseif self.player:takesTheControls() then
             PlayerDockingSystem:cancelApproach()
@@ -59,6 +71,42 @@ return function(LimitTheoryRedux)
         elseif self.player then
             self.player:setMode(self.player:getMode())
         end
+    end
+
+    --- Moves the station view on by a frame, before the scene renders. The mouse is the camera's while the
+    --- station's menu shows, but not on it.
+    ---@param covered boolean the camera stands still (`isSceneCovered`)
+    function LimitTheoryRedux:updateStationView(covered)
+        local steers = self.dockedView == true and not self.pauseMenuOpen and not DockedScreen.isOpen()
+        StationViewSystem:update(self.player, covered and 0 or self.realDt or 0, steers,
+            steers and not StationMenu.isOver())
+    end
+
+    --- Whether the docked screens or the pause menu cover the scene, called once a frame: the picture behind
+    --- them stands still then, for drawing it would cost them as much as flight does. It is drawn until the
+    --- station view's camera has settled, for the first frames they show, and under Settings, which change it.
+    ---@param filming boolean
+    ---@return boolean
+    function LimitTheoryRedux:isSceneCovered(filming)
+        local moving = StationViewSystem:isActive() and not StationViewSystem:isSettled()
+        local covered = self.dockedView == true and self.mapMode == 0 and not self.pauseMenuOpen and not self.hudHidden
+            and not filming and not moving and DockedScreen.isOpen()
+        local paused = self.pauseMenuOpen and GameState.paused and self.mapMode == 0 and not self.settingsOpen
+            and not self.debugOpen and not filming
+        self.coveredFrames = (covered or paused) and (self.coveredFrames or 0) + 1 or 0
+        return self.coveredFrames > (paused and PAUSED_AFTER or COVERED_AFTER)
+    end
+
+    --- Whether the picture is the station's, with no screen over it: what isn't about it waits.
+    ---@return boolean
+    function LimitTheoryRedux:isStationShown()
+        return StationViewSystem:getShare() > 0.5 and not DockedScreen.isOpen()
+    end
+
+    --- Escape in the docked screens goes back to the station view, when there is one.
+    ---@return boolean closed
+    function LimitTheoryRedux:closeDockedScreens()
+        return self.dockedView == true and self.mapMode == 0 and DockedScreen.close()
     end
 
     --- The keys that act on the game as a whole: the autopilot off, the scenario's own, everything built

@@ -30,8 +30,9 @@ work at the galaxy's scale, the next three at the systems':
 | `Economy` | Each holding's stations earn their net and pay their faction's tax, scaled by era, manning and war (an enemy in the system or next door); its people grow toward what its stations and colonies support. |
 | `Investment` | A faction keeps the fleet its stations call for and replaces attrition. Past a reserve, it builds stations where its people are and there is room, settles unowned neighbours within its reach, founds footholds in neighbours' systems and colonies on free worlds. A treasury past ten years of tax flows back into its systems. |
 | `Order` | Each system's order and piracy (below): order follows what its holder pays for security; piracy grows where order is low and trade is worth taking, and roams along the links (moved, not copied). Havens rise in lawless space no one holds and may become pirate realms. |
-| `Diplomacy` | Tension builds along shared borders: links between two factions' systems, and more for each system both hold stations in. Past a threshold they go to war; weariness ends a war in a treaty, sooner for a side that has lost half of what it went to war with. |
-| `Deployment` | Fleets: at peace, spread over a faction's holdings by stations. At war, most go to the front: its own systems an enemy fleet came into, then the least defended enemy systems next to its own. |
+| `Diplomacy` | Tension builds along shared borders: links between two factions' systems, and more for each system both hold stations in. Past a threshold either leader may go to war, or neither ([careers.md](careers.md)); weariness ends a war in a treaty, sooner for a side that has lost half of what it went to war with. |
+| `Strategy` | What the leaders and officers decide ([careers.md](careers.md)): the goals of a faction at war and who has charge of each, where its leader lives. |
+| `Deployment` | Fleets: at peace, spread over a faction's holdings by stations. At war, most go to the goals its leader set, the rest to its garrisons, more on the borders and where the leader lives. |
 | `Conflict` | Battles, system by system, wherever two factions at war are both present: each loses ships to the other's strength there. The side well ahead takes a share of the other's stations and people there each year; a side merely ahead raids. |
 | `Control` | Tallies each system: it passes to the faction that stands highest there by its stations and colonies, a conquest when taken from an enemy. An owner that loses its capital moves it, or falls apart. |
 | `Events` | Eras reached by research, secession of far systems and of cut-off local branches, the collapse of a broke faction, plague. |
@@ -96,6 +97,28 @@ At 5,000 systems a market step takes about 11 ms on an M1 Air, whatever the span
 every process, about 10 ms more (`Strategy/StrategyModelTest` measures both). The map's overview of
 a system shows the goods furthest from their usual price.
 
+### What a faction needs
+
+The market is not only told, it is acted on. After each market step `Shared/History/Needs` surveys
+what each faction runs short of (`faction.needs`, 0 to 1 a good): how dear a good is where its
+stations are, less what it lacks everywhere, since what everyone lacks alike is nothing to take from
+another.
+
+- **War.** A faction covets a neighbour's systems by what they make to spare of what it needs
+  (`Needs.covets`). Their tension builds faster by it (`DiplomacyProcess`, `covet`), a leader goes to
+  war on worse odds for it (`StrategyProcess`, `wantOdds`), and one who declined is asked again once
+  there is more to gain. A war for a good says so: "goes to war with ... over food" (the event's
+  `outcome`).
+- **Goals.** The systems that make what is needed are attacked first (`wantWorth`).
+- **Peace.** Trade between two factions ties them (`Needs.tie`, the share of all their trade that is
+  with each other) and slows their tension (`peaceOfTrade`). War cuts it: nothing is carried across a
+  border between two at war, so both miss what the other sold them. A faction short of food and fuel
+  tires of war sooner (`hungerWeariness`).
+- **Settling.** New stations go first where there is more of what is lacking (`needSettles`).
+
+About one war in three is over a good; the rest are over borders, grudges and faith as
+before. `Strategy/NeedsTest` holds all of this.
+
 ### The chronicle
 
 `Shared.History.Chronicle` indexes the model's events by the system they happened at, newest first,
@@ -152,7 +175,9 @@ difficulty. 2,000 years take, in the game's Lua:
 A new game's galaxy has 80 to 120 systems: its history takes 0.4 to 0.7 s. About one start system in
 four holds several factions (7 of the first 30 seeds; seed 2's two are at war).
 `LTHEORY_CHRONICLE_STARTS=1-30` surveys new games: for each seed, the galaxy and history a new game
-makes, and what its start system is seeded with.
+makes (`LTHEORY_GALAXY=Small,3` for another size and dimensions), and what its start system is seeded with.
+It ends with the starts that offer the most by themselves: stations to trade between, some piracy, and war
+fleets of two sides in a system next door.
 
 ### Civilized and uncivilized space
 
@@ -252,8 +277,7 @@ comes off the loyalty target.
 - otherwise it stays out.
 
 A war between a liege and its own sub-faction is theirs alone. Joins and defections are `allegiance`
-events in the chronicle. The history has no criminal polities, so none holds allegiance; the live
-game's pirates stay outside it.
+events in the chronicle. A pirate realm swears to no one, and the live game's marauders stay outside it.
 
 Governed space is computed, not stored. A system's governor is its owner (`ControlProcess`). A
 faction's realm (`CivModel:realm`) is the systems it governs plus those its sub-factions govern, and
@@ -308,10 +332,95 @@ system, `SignalSystem` places them as signals to find, all but resettled ruins
 - **haven:** a pirate haven's den, left when the haven fell; its faction is the one that broke it (or
   the pirate realm that held it). Found as a "Pirate den" signal.
 
-A remnant grows while its cause goes on: one war's raids on one system make one wreck field.
+A remnant grows while its cause goes on: one war's raids on one system make one wreck field. A
+battlefield also keeps each side's losses (`lostA`, its `faction`'s, and `lostB`, its `other`'s).
 
 What comes next, the model as the factions' strategic layer in the live game and what the history
 leaves to discover, is designed in [`ai/history.md`](../../ai/history.md).
+
+### Legends
+
+What of a history is remembered by name is its legends (`CivModel.legends`, `Shared/History/Legends`).
+They are made once, after the history has run and its annals are scored, from its events and remnants.
+The pass changes neither and never draws from the model's own streams, so a seed's history is the same
+with and without it. It is one walk over the events, figures and remnants.
+
+- **Battles:** each battlefield that cost at least `minShips` is a legend, with its war, its sides (the
+  losers first), what each lost, the winning and the losing admiral where the history knows them, and what
+  came of it: the capital taken, a conquest, a seizure, a raid, or nothing (`Legends.Outcome`).
+- **Notable** battles are named: those whose outcome the annals tell of, and those that cost at least
+  `trailShare` (half) of what the war's costliest did, at most `maxPerWar` of one war.
+- **The trail:** a war's notable battles point on to each other (`next`) in the order they were fought. The
+  last points to what the war left to find, a legend of its own: the **old capital** where one was taken,
+  else the **lost fleet** of the side that lost most in one battle (`fleetShips` or more), else a **cache**
+  of the losers', a jump from where the war was lost.
+- **Names** are templates by a legend's kind, a battle's outcome and the losing side's voice, drawn with
+  an RNG of the legend's own (`Legends.rngOf`: the history's seed and the legend's id).
+- **The telling** (`Shared/History/LegendTeller`) is made when a legend is found. A battle's site tells the
+  war, the battle, the losses, who led and where the trail goes on, in the losing side's voice; the captains
+  lost there each left a last entry in their own side's. Its words are the ruleset's too.
+
+The settings and names are a ruleset, `Config/Gen/Rulesets/History/StandardLegends.lua`. Legends are kept
+in id order and only ever added to; the save keeps them, and a save from before them gets them as it loads.
+`Legends.at` finds a system's, `Legends.ofRemnant` a battlefield's.
+
+#### Places named after legends
+
+Systems and planets keep the galaxy's names. What lies in a system may bear a name of its past:
+
+- a remembered battle's **site** is the legend's own (`doc/script/discovery.md`);
+- the **ore field** nearest to it bears an admiral's name, the losing side's or the winner's, as the losers
+  tell it (`Legends.fieldName`, the ruleset's `fields`). `NamedPlaces` names the fields as the system's
+  signals are placed, battle by battle in the order of the legends; the name stays in the field's spec;
+- the first **station** of a faction where it rose bears its founder's name, while the faction still has
+  stations there. Each founding, schism or charter leaves a `cradle` legend for it (after the wars', so theirs
+  keep their ids), and `Seeder.nameStations` puts its name on the plan; the station keeps what it is named for
+  (`NamedFor`). A colony's port keeps its planet's name.
+
+The player learns the story behind a name (`LegendLore`; `Knowledge`'s `legend` space, by legend id): by
+examining a legend's site, by surveying the place, or at the dock of a faction it is about, which tells one
+story not heard yet at each docking (a line in the docked top strip). The map's panel then says whom the place
+is named for and what happened. Field names and what the player learnt are saved, both optional.
+
+`History/PlaceLegendsTest` checks the galaxy's names against the history, and names, learning and saving in a
+running game (`LTHEORY_PLACES_SHOTS=<dir>` for a screenshot).
+
+#### Famous ships
+
+Each admiral with a deed to their name had a **flagship**, a legend after all others
+(`Shared/History/ShipLegends`). Its name is the ruleset's (`ships`): a virtue for a grand voice, a word of the
+culture or the admiral's family for the others. Once the admirals of a name have fame enough (`shipFame`), their
+faction gives it to a next ship now and then (`passOn`). Ships of one name of a faction are counted: "Vigilant
+IV" is the fourth.
+
+In the running game the first warship a faction of the history has in the live system, the largest of its war
+fleet when it has one there, is its lead (`Flagships`, as `SpawnerSystem:spawnAgent` names it): one of the
+faction's most famous names (`shipNames`) with the next numeral, named for the admiral who bore it last
+(`NamedFor`). All other ships bear their kind's name. The lead is a legend too, so the numerals go on from it:
+the same ship is there on another visit, and once it is lost the next warship takes another numeral. Its legends
+are saved with the history.
+
+`History/ShipLegendsTest` checks the numerals and deeds, and a live lead warship through a loss, a save and a
+visit elsewhere.
+
+#### The player's deeds
+
+The running game adds to the legends (`Shared/History/LiveLegends`, from `Mind`: [strategy.md](strategy.md)). A
+fight in the live system that costs `minShips` ships is remembered as a battle: one between two factions by the
+names of the past's battles, the player's own after the player ("Free Company's Victory", or "The Lone Captain's
+Victory" while they have no faction). A fight goes on from tick to tick of the live history while ships are lost
+in it, and what it costs after it became a legend adds to the legend's losses. The first tick without a loss
+ends it. Fights under way are kept in the model (`fights`) and saved with it.
+
+It is a legend like the others: when the system is entered again its battlefield is a signal where the fight was
+(where most of the losers' ships were lost, `mark`), with the losers' telling and their captains' logs, the
+nearest ore field takes its name, and stations tell of it. Its signals are placed after all others, so those
+keep their placement indices.
+
+`Strategy/PlayerLegendTest` plays a win past the threshold through a visit elsewhere and a save.
+
+`History/LegendsTest` checks the rules on hand-made wars and over a whole history, and the telling; `Testbeds/Chronicle`
+times the pass.
 
 ### Order and piracy
 
@@ -355,7 +464,8 @@ event). It is cleared again under 0.15 (`cleared`, with the years it took).
 - After `realmYears` left alone, it may become a **pirate realm** (`haven` "realm"): a faction of the
   `Freehold` polity, marauders in the live game (`NameCulture.KindOfPolity`).
   - It holds the system and keeps its own space orderly (`freeholdOrder`).
-  - It takes a toll on the trade through its systems in place of a levy.
+  - It takes a toll on the trade through its systems in place of a levy; live, its gates and its passes do
+    ([law](law.md#pirate-realms-l10)).
   - It sends its raiders out to its neighbours.
 - A haven whose system is taken, or made orderly, falls (`haven` "fell") and leaves a `haven` remnant.
 
@@ -376,17 +486,22 @@ developed system stands in.
 - **Factions:** each faction present in the system becomes one of its factions, with the history's
   name and the live kind its polity reads as (a Throne a kingdom, a Syndicate a trading guild).
   A system no faction holds is settled by the factions of its nearest held systems, each with a
-  foothold. The marauders and independents stay as planned.
+  foothold. The independents stay as planned.
+- **Raiders:** as many marauders as the system's piracy calls for (`Lawlessness.pirates`), none in a quiet
+  one. In a pirate realm's own system they are the realm's own. Each faction's defense budget starts at
+  the share of its tax there that it spends on the system's security ([law](law.md)).
 - **Stations:** the layout's station kinds are scaled by the system's held stations against the
   measured nine. A young system has fewer stations; a developed one has more, placed round the same
   planets at further angles. They are dealt to the factions by their holdings, so the largest holds
   the chain's core.
 - **Ships:** haulers and miners by each faction's live stations, as far as its fleet there fills them.
-  Its ships past what its stations need (a war fleet) are fighters. A faction present with ships alone
+  Its ships past what its stations need are fighters, or at war a war fleet of every size of warship, all of
+  them ([war fronts](factions.md#war-fronts)). A faction present with ships alone
   gathers them at a place of its own.
 - **Relations:** from the history's: at war, hostile (disposition -0.8, baseline -0.6); at peace,
   from friendly (0.4) without tension to cool (-0.3) at the tension of a war, and at most wary (0.1)
-  within thirty years of a treaty. The spawner sets them between the factions it makes.
+  within thirty years of a treaty. A pirate realm is everyone's enemy.
+  The spawner sets them between the factions it makes.
 - **Credits:** each faction starts with up to two days of its tax here, by how full the history left
   its treasury. A history's treasury holds years of tax; a live one spends as it earns.
 - **Colonies:** each colony there of a faction present is a port of that faction's, over the planet

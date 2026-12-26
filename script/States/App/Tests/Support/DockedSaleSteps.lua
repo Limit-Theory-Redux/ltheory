@@ -216,6 +216,12 @@ local SALE = {
     end,
 }
 local ASK = {
+    -- (What it carries by now depends on how long the test took; the player's hold may have no room for it.)
+    [2] = function(self)
+        for itemId, quantity in pairs(PlayerShipSales.cargoOf(self.fighter)) do
+            InventoryManager:remove(self.fighter:get(Economy.Inventory), itemId, quantity)
+        end
+    end,
     [28] = function() click("SELL") end,
     [32] = function(self)
         self:check(ShipyardSell.state().asking == self.fighter.id, "Sell asks before a ship is sold")

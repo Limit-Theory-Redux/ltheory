@@ -99,8 +99,8 @@ local function seenThing(thing, level, own)
     if thing.what == "field" then
         local spec = require("Modules.Spawning.Systems.SpawnerSystem").fields[thing.index]
         local item = surveyed and require("Shared.Registries.Items"):getDefinition(spec.item)
-        -- "IronOre" reads "Iron Ore".
-        if item then out.name = item.name:gsub("(%l)(%u)", "%1 %2") .. " field" end
+        -- One named for a legend by that name; "IronOre" reads "Iron Ore".
+        out.name = surveyed and spec.name or item and item.name:gsub("(%l)(%u)", "%1 %2") .. " field" or out.name
     elseif thing.what == "station" then
         local faction = surveyed and require("Modules.Factions.Managers.FactionManager"):factionOf(entity)
         local data = faction and faction:get(require("Modules.Factions.Components").Faction)

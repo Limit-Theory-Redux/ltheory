@@ -162,6 +162,7 @@ function PlayerDockingSystem:dock()
     -- The docking's order flies the ship in: the player's input lets go of it.
     ControlOwnerSystem:setManual(ship, false)
     self.docking = true
+    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "dock" })
     Log.Info("Player: docking at %s", nameOf(station))
     return true
 end
@@ -225,28 +226,32 @@ function PlayerDockingSystem:isDocked()
     return ship ~= nil and DockingSystem:isDocked(ship)
 end
 
----What the HUD shows: the dock prompt, or the docking's phase; "" for nothing.
----@param dockKey string
----@param undockKey string
----@return string
-function PlayerDockingSystem:status(dockKey, undockKey)
+---What the action line shows of docking (`PlayerActions`): the station in reach, the docking's phase, the
+---wait for a port, or why the station refuses.
+---@param _ship Entity
+---@return PlayerAction|nil
+function PlayerDockingSystem:action(_ship)
+    local ShipActions = require("Input.ActionBindings.ShipActions")
     local phase = self.lastPhase
     if phase == Enums.DockingPhase.Approaching then
-        return string.format("Docking at %s  ·  %s to call off", nameOf(self:station()), undockKey)
+        return { id = "undock", text = "Docking at " .. nameOf(self:station()), busy = true,
+            binding = ShipActions.Undock, verb = "call off", keep = true }
     elseif phase == Enums.DockingPhase.Entering then
-        return string.format("Entering %s", nameOf(self:station()))
+        return { id = "dock", text = "Entering " .. nameOf(self:station()), busy = true }
     elseif phase == Enums.DockingPhase.Docked then
-        return string.format("Docked at %s  ·  %s to undock", nameOf(self:station()), undockKey)
+        return nil -- the docked screens show
     elseif phase == Enums.DockingPhase.Leaving then
-        return "Undocking"
+        return { id = "undock", text = "Undocking", busy = true }
     elseif self.refusedAt and self.refusedAt == self.inReach then
-        return string.format("%s refuses docking: %s", nameOf(self.refusedAt), self.refusedWhy)
+        return { id = "dock", text = string.format("%s refuses docking: %s", nameOf(self.refusedAt), self.refusedWhy),
+            warn = true }
     elseif self.waitingAt then
-        return string.format("Waiting for a free port at %s  ·  %s to call off", nameOf(self.waitingAt), undockKey)
+        return { id = "undock", text = "Waiting for a free port at " .. nameOf(self.waitingAt), busy = true,
+            binding = ShipActions.Undock, verb = "call off", keep = true }
     elseif self.inReach then
-        return string.format("%s  Dock at %s", dockKey, nameOf(self.inReach))
+        return { id = "dock", text = nameOf(self.inReach), binding = ShipActions.Dock, verb = "dock" }
     end
-    return ""
+    return nil
 end
 
 return PlayerDockingSystem()

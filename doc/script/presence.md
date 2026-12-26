@@ -195,12 +195,14 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   its target is disabled and its render hidden.
 - **Flight**: a virtual ship flies four kinds of head order, and no others. `move` flies a MoveTo (a
   job's leg or a docking's approach) straight at the order's goal (`OrderHandlers`' MoveTo goal), at
-  the leg's length over the navigation estimate's time (`Nav.estimate`), and ends it done on arrival
+  the leg's length over the navigation estimate's time (`NavEstimate`), and ends it done on arrival
   (`Nav.complete`, which sends the flight's arrival event as a flown arrival does); `moveAlong` flies
   a Follow and a Patrol (below); a Hold keeps it where it is. The order's status stays as it was
   (Active) while the mover flies it. A ship whose head order is another kind (an Orbit, a Seek) isn't
   made virtual, and a virtual one given such an order comes back into the scene to fly it. The mover
-  is coarser than the navigation world: a leg flies straight at its estimated speed, a Follow closes
+  is coarser than the navigation world: a leg flies straight at its estimated speed, through a planet in its
+  way (its time is that of the way round, and one that starts or ends inside a body is timed from over it,
+  `NavEstimate.outside`), a Follow closes
   on the leader rather than holding the slot, and the facing goal is not kept. Navigation treats a
   virtual ship it flies to as a moving point, not a body to ride on. What the mover decides is a
   **leg**: a straight line from where the ship is, at a velocity, until an end time (the arrival, or

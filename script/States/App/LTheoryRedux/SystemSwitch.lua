@@ -58,7 +58,7 @@ local EDGE_MARGIN = 0.05
 -- Where the ship comes out of the arrival gate (mouth radii in front of it), and how fast it is carried
 -- out (metres a second).
 local ARRIVAL_OUT, ARRIVAL_SPEED_M = 1.6, 400
--- Seconds the light of the throat takes to fade into the new system.
+-- Seconds the light of the mist takes to fade into the new system, when there is no gate to come out of.
 local ARRIVAL_FADE = 0.7
 -- The most seconds the drive spools in the live system before the lane takes over.
 local SPOOL_SECONDS = 2.0
@@ -94,14 +94,13 @@ return function(LimitTheoryRedux)
     --- Travels to the galaxy's system `systemId`, linked to the one the player is in, without stopping
     --- the frames, as one seamless crossing (a task, `FrameScheduler`; `loadJob`, kind "jump"):
     ---   spool     in the live system, the ship's drive charges (`SPOOL_SECONDS` at most);
-    ---   lane      the drive engages and the ship is in the lane (`LaneScene`): the throat tears open
-    ---             ahead in the same sky, and only then is this system torn down, unseen;
-    ---   cruise    the ship flies at the throat while the next system is built behind it;
-    ---   approach  once it is built and the crossing has lasted as long as its link asks, the ship
-    ---             closes in;
-    ---   plunge    the throat swallows the view, and the ship comes out of the arrival gate.
-    --- Through a gate (`throughGate`: the ship flew into its horizon) there is no spool: the lane
-    --- opens at once. Returns at once; false and why when it can't (`canSwitchSystem`).
+    ---   lane      the drive engages and the ship is in the lane (`LaneScene`): a wormhole's mouth opens
+    ---             ahead and comes at it, and only once the eye is through is this system torn down, unseen;
+    ---   cruise    the ship flies on through the tunnel while the next system is built behind it;
+    ---   approach  once it is built and the crossing has lasted as long as its link asks, the tunnel's
+    ---             far end comes up and passes, and the ship comes out of the arrival gate.
+    --- Through a gate (`throughGate`: the ship flew into its horizon) there is no spool: the gate's own ring
+    --- is the way in. Returns at once; false and why when it can't (`canSwitchSystem`).
     ---@param systemId integer
     ---@param throughGate boolean|nil
     ---@return boolean ok
@@ -117,10 +116,10 @@ return function(LimitTheoryRedux)
             holdingSim = false, holdingScene = false,
             budget = FrameScheduler.budgetMs, from = from, to = systemId }
         job.describe = UIPageJumpTransit.describe(self.galaxy, systemId, from)
-        -- The wormhole's skies: the origin's round its throat, the destination's inside it.
+        -- Which stretch of tunnel it runs along; and the destination's star ahead.
         job.skyFrom = (self.galaxy.systems[from].seed or from) % 997
         job.skyTo = (target.seed or systemId) % 997
-        job.star = UIPageJumpTransit.DEFAULT_STAR
+        job.star = self:starLightOf(target)
         -- How long the crossing lasts at least: by the link's length.
         local ly = self.galaxy:distance(from, systemId) or 0
         job.transitS = math.min(TRANSIT.max, math.max(TRANSIT.min, TRANSIT.base + TRANSIT.perLy * ly))
@@ -154,6 +153,18 @@ return function(LimitTheoryRedux)
         return true
     end
 
+    --- The light of the first star of the galaxy's system `target`, known before the system is built: its black
+    --- body's colour at its temperature, a dim star's made up halfway as the scene's star light is.
+    ---@param target GalaxySystem
+    ---@return number[] # { r, g, b, brightness }
+    function LimitTheoryRedux:starLightOf(target)
+        local star = require('Shared.Galaxy.GalaxyGenerator').primaryStar(self.galaxy, target)
+        if not star then return UIPageJumpTransit.DEFAULT_STAR end
+        local c = require('Shared.Rendering.Blackbody').color(star.temperature)
+        local up = 1 / math.sqrt(math.max(0.05, 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z))
+        return { c.x * up, c.y * up, c.z * up, UIPageJumpTransit.DEFAULT_STAR[4] }
+    end
+
     --- The steps of a jump, run as `switchSystem`'s task.
     ---@param job table
     function LimitTheoryRedux:runSystemSwitch(job)
@@ -181,9 +192,19 @@ return function(LimitTheoryRedux)
         WeatherSystem:clear()
         FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
         UIRouter:setCurrentPage("Jump_Transit")
-        self.lane = LaneScene()
-        self.lane:begin(ship, job, self:laneDrawn())
-        self:faceLane()
+        local GateEntrySystem = require('Modules.Travel.Systems.GateEntrySystem')
+        self.lane = job.throughGate and GateEntrySystem:takeMouth(job.to) or LaneScene()
+        -- One open in the mouth of a gate it doesn't fly through closes: its system goes.
+        GateEntrySystem:closeMouth()
+        local gate = job.throughGate and self.gates and self.gates[job.to]
+        if gate and GateManager:isGate(gate) then
+            local mouth, _, ring = GateManager:mouthOf(gate)
+            local inward = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getForward()
+            self.lane:begin(ship, job, self:laneDrawn(), { mouth = mouth, ring = ring, inward = inward })
+        else
+            self.lane:begin(ship, job, self:laneDrawn())
+            self:faceLane()
+        end
         -- The chase camera stays as far behind as it was: the lane's speeds, and the next system's
         -- limits once it is built, would pull it back.
         local chase = self.player and self.player.controllers[Enums.CameraMode.Chase]
@@ -193,7 +214,8 @@ return function(LimitTheoryRedux)
         end
         job.laneAt = Engine:getTime()
         job.label = "Leaving " .. (self.galaxy.systems[job.from].name or "the system")
-        FrameScheduler:nextFrame()
+        -- The old system stays in view round the way in until the eye is through it.
+        repeat FrameScheduler:nextFrame() until self.lane:inside()
 
         -- The old system goes, unseen; then the drive engages in the lane.
         local clock = TimeStamp.Now()
@@ -224,26 +246,25 @@ return function(LimitTheoryRedux)
         job.charted = { star = UIPageJumpTransit.starClass(temperature and temperature:getTemperature(),
             starType and starType:getSubtype()),
             planets = #(self.planets or {}), belts = #(self.beltEntities or {}) }
-        -- The throat opens onto the new system, through its arrival gate, once the system has been
+        -- The tunnel's far end opens onto the new system, through its arrival gate, once the system has been
         -- drawn once behind the lane; the scene runs again (the world still holds still).
         self:openPortal(job)
         repeat FrameScheduler:nextFrame() until Engine:getTime() - job.laneAt >= job.transitS
 
-        -- Approach, then the plunge: the throat swallows the view, the overlay fades out.
+        -- The approach: the opening comes up and passes, the overlay fades out first.
         job.label = "Entering " .. job.name
         self.lane:startApproach()
-        repeat FrameScheduler:nextFrame() until self.lane:approached()
         job.exitAt = Engine:getTime()
-        repeat FrameScheduler:nextFrame() until Engine:getTime() - job.exitAt >= UIPageJumpTransit.EXIT_SECONDS
-        -- Out of the arrival gate's mouth, into the new system (the plunge took the ship through it):
-        -- the lane ends first (it stills the ship), then the gate carries the ship out.
+        repeat FrameScheduler:nextFrame() until self.lane:approached()
+        -- Out of the arrival gate's mouth, into the new system (the approach took the ship
+        -- through it): the lane ends first (it stills the ship), then the ship flies on from where it is.
         local throughGate = self.lane.portalAt ~= nil
         self.lane:finish()
         self.lane = nil
-        self:comeOutOfGate(ship, job.from)
+        self:comeOutOfGate(ship, job.from, throughGate)
         -- The followers that came along come out behind it, still following (`FarAssets:landCarried`).
         FarAssets:landCarried(ship)
-        -- Through a gate the plunge ends in the new system itself; without one it ends in the throat's
+        -- Through a gate the approach ends in the new system itself; without one it ends in the mist's
         -- light, which fades into the system.
         if not throughGate then self.arrivalFadeUntil = Engine:getTime() + ARRIVAL_FADE end
         -- The controls as the camera mode has them, from rest: the cursor back in the middle (in the
@@ -256,10 +277,10 @@ return function(LimitTheoryRedux)
         end
     end
 
-    --- Opens the lane's throat onto the new system at the gate that leads back to where the ship came
+    --- Opens the lane's far end onto the new system at the gate that leads back to where the ship came
     --- from: the scene runs again, the ship is set there and the system is drawn once behind the lane
-    --- (`LaneScene:arrive`, over frames), then the throat opens onto it (`LaneScene:open`). Without
-    --- such a gate the throat stays the lane's own and the ship comes out at the system's edge.
+    --- (`LaneScene:arrive`, over frames), then the mist in it clears (`LaneScene:open`). Without
+    --- such a gate the mist stays and the ship comes out at the system's edge.
     ---@param job table
     function LimitTheoryRedux:openPortal(job)
         local gate = self.gates and self.gates[job.from]
@@ -272,8 +293,11 @@ return function(LimitTheoryRedux)
             GameState:ReleaseScene("jump")
             job.holdingScene = false
         end
-        self.lane:arrive(mouth, ring, inward, radius * ARRIVAL_OUT)
-        self:faceLane()
+        local lane = self.lane
+        local dx, dy, dz = lane:eyeWay()
+        lane:arrive(mouth, ring, inward, radius * ARRIVAL_OUT,
+            require('Config.Gen.UniverseScaleConfig'):toGameUnits(ARRIVAL_SPEED_M, "starSystem"), self:starSeen())
+        self:faceLane(dx, dy, dz)
         local clock = TimeStamp.Now()
         repeat FrameScheduler:nextFrame() until not self.lane or self.lane:warmed()
         if not self.lane then return end
@@ -281,16 +305,33 @@ return function(LimitTheoryRedux)
         self.lane:open()
     end
 
+    --- The star of the system the player is in, as the lane's opening shows it: where it is, its radius and its
+    --- light's colour (as `starLightOf`).
+    ---@return { position: Position, radius: number, color: Vec3f }|nil
+    function LimitTheoryRedux:starSeen()
+        local star = self.starEntity
+        local transform = star and star:get(PhysicsComponents.Transform)
+        if not transform then return nil end
+        local light = self:starLightOf(self.galaxy.systems[self.galaxySystem])
+        return { position = transform:getPos(), radius = transform:getScale(),
+            color = Vec3f(light[1], light[2], light[3]) }
+    end
+
     --- Turns an orbit camera round the ship to look down the lane, behind the ship and a little above
     --- it: as the jump starts, as the lane turns at the arrival gate, and when the player switches to it
     --- in the lane (its angles are the world's: left as they were, it looks at the ship from wherever it
     --- last did). The player turns it on from there.
-    function LimitTheoryRedux:faceLane()
+    ---@param dx number|nil The way from the ship to the eye instead, in the lane's frame (`LaneScene:eyeWay`)
+    ---@param dy number|nil
+    ---@param dz number|nil
+    function LimitTheoryRedux:faceLane(dx, dy, dz)
         local lane = self.lane
         if not lane or not self.player or self.player:getMode() ~= Enums.CameraMode.Orbit then return end
         if self.player:getOrbitTarget() ~= self.playerShip then return end
         local a, u = lane.axis, lane.up
-        local x, y, z = -a.x + u.x * 0.35, -a.y + u.y * 0.35, -a.z + u.z * 0.35
+        dx, dy, dz = dx or 0, dy or 0.35, dz or -1
+        local rx, ry, rz = u.y * a.z - u.z * a.y, u.z * a.x - u.x * a.z, u.x * a.y - u.y * a.x
+        local x, y, z = rx * dx + u.x * dy + a.x * dz, ry * dx + u.y * dy + a.y * dz, rz * dx + u.z * dy + a.z * dz
         local l = math.sqrt(x * x + y * y + z * z)
         if l <= 0 then return end
         self.player:setOrbitAngles(math.atan2(x, z), math.asin(Math.Clamp(y / l, -1, 1)))
@@ -321,16 +362,17 @@ return function(LimitTheoryRedux)
         return drawn
     end
 
-    --- Moves the lane on each frame of a jump: its clock, the entry, the plunge; and the player's camera
+    --- Moves the lane on each frame of a jump; and the player's camera
     --- modes, which work in the lane as anywhere.
     ---@param realDt number
     function LimitTheoryRedux:updateLane(realDt)
         local job, lane = self.loadJob, self.lane
         if not lane or not job then return end
-        local now = Engine:getTime()
-        local entry = math.min(1, (now - (job.laneAt or now)) / 1.2)
-        local leave = job.exitAt and math.min(1, (now - job.exitAt) / UIPageJumpTransit.EXIT_SECONDS) or 0
-        lane:update(realDt, entry, leave)
+        -- The new system's star lights it again from when it shows (`LaneScene:light` mixes it with the lane's).
+        if lane.arrivedAt then
+            require('Modules.Rendering.Systems.CelestialLightingSystem'):update(self.starEntity)
+        end
+        lane:update(realDt)
         GeneralActions.CycleCamera:update(realDt)
         if self.player and GeneralActions.CycleCamera:isPressed() then
             self.player:cycleMode()
@@ -339,7 +381,7 @@ return function(LimitTheoryRedux)
         end
     end
 
-    --- How much of the throat's light is still over the new system (1 just out of the gate, 0 once it is
+    --- How much of the mist's light is still over the new system (1 just out of the gate, 0 once it is
     --- gone).
     ---@return number
     function LimitTheoryRedux:arrivalFade()
@@ -351,7 +393,8 @@ return function(LimitTheoryRedux)
     --- carried out at speed; at the system's edge when there is no such gate.
     ---@param ship Entity
     ---@param fromId integer|nil
-    function LimitTheoryRedux:comeOutOfGate(ship, fromId)
+    ---@param out boolean|nil It is out of the mouth already (the lane brought it): it only flies on from there
+    function LimitTheoryRedux:comeOutOfGate(ship, fromId, out)
         local gate = fromId and self.gates and self.gates[fromId]
         if not gate or not GateManager:isGate(gate) then
             self:placeAtSystemEdge(ship, fromId)
@@ -359,9 +402,12 @@ return function(LimitTheoryRedux)
         end
         local mouth, radius = GateManager:mouthOf(gate)
         local inward = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getForward()
-        local out = radius * ARRIVAL_OUT
-        self:placeShip(ship, Position(mouth.x + inward.x * out, mouth.y + inward.y * out, mouth.z + inward.z * out),
-            inward, require('Config.Gen.UniverseScaleConfig'):toGameUnits(ARRIVAL_SPEED_M, "starSystem"))
+        local d = radius * ARRIVAL_OUT
+        local at = out and ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+            or Position(mouth.x + inward.x * d, mouth.y + inward.y * d, mouth.z + inward.z * d)
+        self:placeShip(ship, at, inward,
+            require('Config.Gen.UniverseScaleConfig'):toGameUnits(ARRIVAL_SPEED_M, "starSystem"))
+        require('Modules.Travel.Systems.GateEntrySystem'):cameOutOf(gate)
         Log.Info("Jump: the ship comes out of %s's gate", tostring(self.galaxy.systems[fromId].name))
     end
 
@@ -473,12 +519,16 @@ return function(LimitTheoryRedux)
         require('Modules.Travel.Systems.GateGuideSystem'):clear()
         require('Modules.Docking.Systems.BerthGuideSystem'):clear()
         TravelSheathSystem:clear()
+        require('Modules.Constructs.Systems.ShieldSystem'):clearDrawer()
         ProjectileSystem:clear()
         ProjectileRenderSystem:clear()
         WeatherSystem:clear()
         PlanetTerrainSystem:clear()
         PlayerAssets:clear()
         Discovery.System:leaveSystem()
+        -- The rocks marked and scanned stay behind; what the player knows of them is kept by system.
+        require('Modules.Player.Managers.PlayerProspecting'):clear()
+        require('Modules.Economy.Managers.RockKnowledge'):leaveSystem()
         self:sweepSystem()
     end
 
@@ -528,7 +578,7 @@ return function(LimitTheoryRedux)
         FrameScheduler:checkpoint()
         self:createSkybox()
         if self.oldSkybox then
-            -- In the lane the old sky stays the environment until the throat opens onto this system.
+            -- In the lane the old sky stays the environment until its far end opens onto this system.
             if self.lane then
                 self.lane:holdEnvironment(self.oldSkybox, self.skybox)
             else
@@ -547,9 +597,9 @@ return function(LimitTheoryRedux)
         FrameScheduler:checkpoint()
         GravityWellSystem:collectZones()
         self:materializeGates()
-        -- Where the ship waits until the plunge ends (`comeOutOfGate` then puts it at the gate). In the
-        -- lane it keeps its heading: the lane turns it at the arrival gate, with the throat and the
-        -- camera (`LaneScene:arrive`); turned here, the camera would look away from the throat.
+        -- Where the ship waits until the lane takes it to the gate. In the
+        -- lane it keeps its heading: the lane turns it at the arrival gate, with the tunnel and the
+        -- camera (`LaneScene:arrive`); turned here, the camera would look away from the way ahead.
         self:placeAtSystemEdge(self.playerShip, fromId, self.lane ~= nil)
         -- What the player knows of it, after its stations (which it may name), as a game's start does.
         Discovery.System:enterSystem(self)
@@ -573,6 +623,10 @@ return function(LimitTheoryRedux)
         WarFrontSystem:enter(self)
         -- The system's live factions, linked to the history's (`LiveHistorySystem`).
         LiveHistorySystem:enter(self)
+        -- Its lawlessness, from the history's order and piracy.
+        require('Modules.Factions.Systems.LawlessnessSystem'):enter(self)
+        -- The pirate realm that governs it, if one does.
+        require('Modules.Factions.Systems.PirateRealmSystem'):enter(self)
     end
 
     --- The point at the edge of the system the player is in (`galaxySystem`), toward the galaxy's

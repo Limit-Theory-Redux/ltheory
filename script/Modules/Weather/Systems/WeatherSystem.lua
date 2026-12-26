@@ -103,10 +103,20 @@ local function stationPoints()
     return points
 end
 
+---Where the player's ship is; nil while there is none.
+---@return Position|nil
+local function playerAt()
+    local ship = require("Modules.Player.Managers.PlayerManager"):getShip()
+    local rbc = ship and Registry:hasEntity(ship) and ship:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    return body and body:getPos() or nil
+end
+
 ---A place for a new storm: between two stations, clear of every station and of the other storms.
 ---@param stations table[]
+---@param away Position|nil A point its interference doesn't reach either
 ---@return number|nil x, number y, number z, number radius
-function WeatherSystem:placeStorm(stations)
+function WeatherSystem:placeStorm(stations, away)
     local cfg = Config.game.weather
     local rng = self.rng
     for _ = 1, 24 do
@@ -131,6 +141,10 @@ function WeatherSystem:placeStorm(stations)
             for _, other in ipairs(self.storms) do
                 local ox, oy, oz = other.x - x, other.y - y, other.z - z
                 if math.sqrt(ox * ox + oy * oy + oz * oz) < radius + other.storm.radius then clear = false break end
+            end
+            if clear and away then
+                local px, py, pz = away.x - x, away.y - y, away.z - z
+                clear = math.sqrt(px * px + py * py + pz * pz) > radius * (1 + cfg.interferenceReach)
             end
             if clear and radius > 0 then return x, y, z, radius end
         end
@@ -216,10 +230,12 @@ function WeatherSystem:checkScene()
             for _, s in ipairs(stations) do seed = (seed * 31 + math.floor(math.abs(s.x) + math.abs(s.z))) % 2147483647 end
             self.rng = RNG.Create(seed + 1)
             self.sparkRng = RNG.Create(seed + 2)
-            -- The first storms are already there, part way through their lives.
+            -- The first storms are already there, part way through their lives; none where the player
+            -- comes into the scene.
             local cfg = Config.game.weather
+            local away = playerAt()
             for _ = 1, cfg.storms do
-                local x, y, z, r = self:placeStorm(stations)
+                local x, y, z, r = self:placeStorm(stations, away)
                 if x then
                     local e = self:formStorm(x, y, z, r)
                     local storm = e:get(StormComponent)

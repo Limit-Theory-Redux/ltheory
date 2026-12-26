@@ -34,6 +34,7 @@ SaveSchema.component(Salvage.WreckLog, {
         name = "string", kind = "string", faction = "entity", owner = "entity", cargo = { itemMap = "number" },
         jobKind = "any", jobItem = "item", jobFrom = "entity", jobTo = "entity",
         killer = "entity", killerName = "any", killerFaction = "entity", lostAt = "number",
+        history = "any",
     },
 })
 

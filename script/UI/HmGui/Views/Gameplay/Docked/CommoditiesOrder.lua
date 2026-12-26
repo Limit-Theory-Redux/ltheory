@@ -182,6 +182,14 @@ local function standingLine(e)
     end)
 end
 
+---What lawless space adds to the station's price for the item; nothing under half a percent. It is in the
+---price already, so it has no amount of its own.
+---@param e PlayerTradeEstimate
+local function riskLine(e)
+    if e.riskPercent < 0.5 then return end
+    formLine("Risk premium", string.format("+%.0f %%", e.riskPercent), C.Warn)
+end
+
 ---What the order comes to: what fills now, its total, tax, standing and fees, the account after it, and a
 ---note on what keeps it down or waits.
 ---@param e PlayerTradeEstimate
@@ -191,6 +199,7 @@ local function drawOutcome(e, chosen, from)
     local short = e.quantity < chosen.quantity
     formLine("Fills now", fillsText(e), short and C.Warn or C.Ink)
     formLine("Est. total", function() Style.money(e.value, 13, C.Ink) end)
+    riskLine(e)
     formLine(string.format("Market tax %s%%", tostring(e.taxPercent)), function() Style.money(e.tax, 13, C.Ink2) end)
     standingLine(e)
     if e.fee > 0 then formLine("Contract fees", function() Style.money(e.fee, 13, C.Warn) end) end
