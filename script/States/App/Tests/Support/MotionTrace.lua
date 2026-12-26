@@ -1,8 +1,8 @@
 -- How smoothly things move: a series of places, one a frame with the frame's time, and how far each
--- place is off the straight line between its two neighbours, at its share of the time between them. A
--- thing that moves evenly is on that line whatever the frames' times; one placed late, by another
--- time than the frame's, or only every few frames is off it. A turn or a change of speed leaves a little:
--- its bend within two frames.
+-- place is off the smooth way through its neighbours, two before it and two after (the cubic through
+-- them, at the place's time). A thing that moves evenly is on it whatever the frames' times, also while
+-- it turns or changes its speed; one placed late, by another time than the frame's, or only every few
+-- frames is off it.
 --
 --   local trace = MotionTrace()
 --   trace:add("ship", "px", t, x, y)      -- each frame; nothing on a frame the thing isn't there
@@ -33,6 +33,9 @@ function MotionTrace:seriesOf(name, unit)
     return s
 end
 
+-- The places a shake is worked out from: the one in the middle against the others.
+local AROUND, MIDDLE = { 1, 2, 4, 5 }, 3
+
 ---Adds a frame's place of a thing.
 ---@param name string
 ---@param unit string
@@ -44,13 +47,20 @@ function MotionTrace:add(name, unit, t, x, y, z)
     local s = self:seriesOf(name, unit)
     local n = s.n + 1
     s.n, s.t[n], s.x[n], s.y[n], s.z[n] = n, t, x, y or 0, z or 0
-    if n < 3 then return end
-    local span = s.t[n] - s.t[n - 2]
-    if span <= 0 then return end
-    local k = (s.t[n - 1] - s.t[n - 2]) / span
-    local dx = s.x[n - 1] - (s.x[n - 2] + (s.x[n] - s.x[n - 2]) * k)
-    local dy = s.y[n - 1] - (s.y[n - 2] + (s.y[n] - s.y[n - 2]) * k)
-    local dz = s.z[n - 1] - (s.z[n - 2] + (s.z[n] - s.z[n - 2]) * k)
+    local first = n - 5
+    if first < 0 then return end
+    for i = first + 2, n do
+        if s.t[i] <= s.t[i - 1] then return end
+    end
+    local mid = first + MIDDLE
+    local dx, dy, dz = s.x[mid], s.y[mid], s.z[mid]
+    for _, a in ipairs(AROUND) do
+        local i, share = first + a, 1
+        for _, b in ipairs(AROUND) do
+            if b ~= a then share = share * (s.t[mid] - s.t[first + b]) / (s.t[i] - s.t[first + b]) end
+        end
+        dx, dy, dz = dx - share * s.x[i], dy - share * s.y[i], dz - share * s.z[i]
+    end
     s.off[#s.off + 1] = math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
@@ -77,7 +87,7 @@ function MotionTrace.spread(values)
     return sorted[math.max(1, math.ceil(n * 0.5))], sorted[math.max(1, math.ceil(n * 0.95))], sorted[n], n
 end
 
----A thing's shake: the spread of how far its places are off their neighbours' line.
+---A thing's shake: the spread of how far its places are off the smooth way through their neighbours.
 ---@param name string
 ---@param unit string
 ---@return number median
