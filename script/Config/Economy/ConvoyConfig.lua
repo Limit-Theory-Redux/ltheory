@@ -3,13 +3,10 @@
 return {
     tickS = 5,
 
-    -- When a convoy sets off. The first waits this long after the player comes into a system; the next
-    -- one follows after `calmEveryS` on a route without danger, `lawlessEveryS` on the most dangerous.
-    firstS = 150,
+    -- How soon after a convoy the next may set off, when a leader wants one (`StrategyConfig.convoys`): after
+    -- `calmEveryS` on a route without danger, `lawlessEveryS` on the most dangerous.
     calmEveryS = 2400,
     lawlessEveryS = 900,
-    -- With no convoy worth sending, every faction and neighbour is looked at again in about this long.
-    retryS = 60,
     -- Convoys in the system, or on their way to it or from it, at once.
     maxHere = 3,
 
@@ -76,10 +73,14 @@ return {
     closeUpMostS = 180,
     crossMostS = 120,
 
-    -- Raiders: marauders gather for a convoy worth this much when they are at least as many as this and
-    -- as its guards; at most this many of them. They wait this far (metres) in front of the gate, and
-    -- strike when the convoy is this near.
+    -- Raiders: a marauder chief goes for a convoy when the loot times their odds comes to half of `raidValue`,
+    -- and the odds are at least `raidOdds`. A bold one makes do with less of both, down by these shares (a
+    -- careful one wants as much more). They send as many ships as this, and at most two more than it has
+    -- guards. They wait this far (metres) in front of the gate, and strike when the convoy is this near.
     raidValue = 5000,
+    raidOdds = 0.35,
+    boldLoot = 0.5,
+    boldOdds = 0.5,
     raidersLeast = 2,
     raidersMost = 6,
     ambushM = 25000,

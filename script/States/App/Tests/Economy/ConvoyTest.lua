@@ -3,9 +3,10 @@
 -- history moves its stock, price and credits, and no more than it has of either; a cargo plan keeps to what
 -- is offered, wanted, carried and paid for, and its shares give each ship one station; a convoy's record
 -- flies out, sells, loads for the way home and ends there with the credits and goods it had, none made
--- and none lost; the convoys are saved and loaded as they were; and a captain's escort job lasts as long as
--- the contract a convoy posts. Logs each failed check and ends with a
--- failure exit code.
+-- and none lost; the convoys are saved and loaded as they were; a captain's escort job lasts as long as
+-- the contract a convoy posts; a faction's leader sends a convoy where it pays, by their character and what
+-- their faction needs; and a marauder chief goes for one by its cargo, the odds and theirs. Logs each failed
+-- check and ends with a failure exit code.
 --
 -- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/ConvoyTest
 local Application = require("States.Application")
@@ -22,6 +23,9 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ConvoyMarkets = require("Modules.Convoys.Managers.ConvoyMarkets")
 local ConvoyShips = require("Modules.Convoys.Managers.ConvoyShips")
 local ConvoySystem = require("Modules.Convoys.Systems.ConvoySystem")
+local ConvoyRaiders = require("Modules.Convoys.Managers.ConvoyRaiders")
+local ConvoyChoice = require("Shared.Strategy.ConvoyChoice")
+local StrategyConfig = require("Config.Economy.StrategyConfig")
 
 ---@class EconomyConvoyTest: Application
 local ConvoyTest = Subclass("EconomyConvoyTest", Application)
@@ -34,7 +38,7 @@ function ConvoyTest:check(ok, what, ...)
         self.passed = self.passed + 1
     else
         self.failed = self.failed + 1
-        Log.Error("EconomyConvoyTest: " .. what .. " failed", ...)
+        Log.Warn("EconomyConvoyTest: FAILED: " .. what, ...)
     end
     return ok
 end
@@ -71,6 +75,8 @@ function ConvoyTest:onInit()
     self:checkRecord()
     self:checkSave()
     self:checkEscortJob()
+    self:checkLeaders()
+    self:checkChiefs()
     Log.Info("EconomyConvoyTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
@@ -223,6 +229,64 @@ function ConvoyTest:checkSave()
         and convoy.ships[1].cargo[1].count == 2, "a loaded one is as it was saved")
     self:check(ConvoySystem.nextAt == 500 and ConvoySystem.made == 1, "and the next sets off when it would have")
     ConvoySystem:clear()
+end
+
+---Two systems of a faction each, with a leader of these traits in the first, where ore is cheap.
+---@param order number How orderly both are
+---@param traits string[]
+local function twoLeaders(order, traits)
+    local model = twoSystems()
+    model.factions = { { id = 1, alive = true, ruler = 1 }, { id = 2, alive = true } }
+    model.figures, model.cache = { { traits = traits } }, {}
+    model.war = false
+    function model:atWar() return self.war end
+    for i, system in ipairs(model.systems) do
+        system.owner, system.name, system.order, system.piracy = i, "System " .. i, order, 1 - order
+    end
+    return model
+end
+
+function ConvoyTest:checkLeaders()
+    local cfg = StrategyConfig.convoys
+    local model = twoLeaders(1, {})
+    local wishes = ConvoyChoice.wishes(model, 1, { 2 }, { 1 }, cfg)
+    self:check(#wishes == 2, "both leaders want a convoy between their systems (%d)", #wishes)
+    local wish = ConvoyChoice.weigh(model, model.factions[1], 1, 2, cfg)
+    self:check(wish ~= nil and wish.good == ORE and not wish.home, "for the ore that is dear there")
+    if not wish then return end
+    self:check(#ConvoyChoice.reason(model, wish) > 0, "and say why (%s)", ConvoyChoice.reason(model, wish))
+
+    model.factions[1].needs = { 0, 0, 0, 0, 1, 0 }
+    local needy = ConvoyChoice.weigh(model, model.factions[1], 1, 2, cfg)
+    self:check(needy ~= nil and needy.urge > wish.urge, "more so when short of what the other has")
+    model.war = true
+    self:check(ConvoyChoice.weigh(model, model.factions[1], 1, 2, cfg) == nil, "none to an enemy")
+
+    -- The same prices at both ends.
+    local even = twoLeaders(1, {})
+    for i = 1, 2 * GOODS do even.market.price[i] = CivMarket.Goods[(i - 1) % GOODS + 1].base end
+    self:check(#ConvoyChoice.wishes(even, 1, { 2 }, { 1 }, cfg) == 0, "none where there is nothing to earn")
+
+    -- A small gain on a lawless way: worth it to a bold leader, not to a careful one.
+    local function sends(traits, order)
+        local small = twoLeaders(order, traits)
+        for i = 1, 2 * GOODS do small.market.price[i] = CivMarket.Goods[(i - 1) % GOODS + 1].base end
+        small.market.price[GOODS + ORE] = CivMarket.Goods[ORE].base * 5 ^ (cfg.least * 1.05)
+        return ConvoyChoice.weigh(small, small.factions[1], 1, 2, cfg) ~= nil
+    end
+    self:check(sends({ "aggressive" }, 0) and not sends({ "cautious" }, 0), "danger is for the bold")
+    self:check(sends({ "aggressive" }, 1) and sends({ "cautious" }, 1), "on a safe way both send one")
+end
+
+function ConvoyTest:checkChiefs()
+    local choose, value = ConvoyRaiders.choose, ConvoyConfig.raidValue
+    self:check(choose(0, 3, 1, value) == 3, "a band goes for a convoy with few guards")
+    self:check(choose(0, 1, 0, value * 10) == 0, "not alone")
+    self:check(choose(0, 3, 6, value * 100) == 0, "not against too many, whatever it carries")
+    self:check(choose(0, 3, 1, value / 4) == 0, "not for a poor one")
+    self:check(choose(0.6, 3, 1, value / 2.2) > 0 and choose(-0.6, 3, 1, value / 2.2) == 0,
+        "a bold chief makes do with less than a careful one")
+    self:check(choose(0, 50, 1, value * 10) <= ConvoyConfig.raidersMost, "no more than it takes")
 end
 
 ---The job a captain makes of a planned escort whose contract runs for `duration`.

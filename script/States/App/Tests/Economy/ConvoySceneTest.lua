@@ -218,6 +218,38 @@ function ConvoySceneTest:onInput(data)
     end
 end
 
+---Has the leaders think, as they do every tick of the history, until one has a convoy sent. The convoy goes its way
+---out of the test's: its ships are free again.
+---@return boolean done
+function ConvoySceneTest:leaderSends()
+    if self.leaderSent ~= nil then return true end
+    ConvoyConfig.maxHere = 1
+    for _, d in ipairs(LiveHistory.directives) do
+        if d.kind == "convoy" and d.status == "applied" then
+            self.leaderSent = true
+            self:check(#ConvoySystem:all() == 1, "a leader sends a convoy (%s)", d.reason)
+        end
+    end
+    if self.leaderSent == nil and self:elapsed() > 240 then
+        self.leaderSent = false
+        self:check(false, "a leader sends a convoy")
+        for _, d in ipairs(LiveHistory.directives) do
+            Log.Info("ConvoySceneTest:   %s of faction %d: %s, %s (%s)", d.kind, d.faction, d.status, tostring(d.why),
+                d.reason)
+        end
+    end
+    if self.leaderSent == nil then
+        if not LiveHistory:yearUnderWay() and self:elapsed() >= (self.thinkAt or 0) then
+            self.thinkAt = self:elapsed() + 20
+            LiveHistory:tick(20)
+        end
+        return false
+    end
+    ConvoyConfig.maxHere = 0
+    for _, convoy in ipairs(ConvoySystem:all()) do ConvoySystem:finish(convoy, "the test sends its own") end
+    return true
+end
+
 local STEPS = {}
 
 function STEPS.start(self)
@@ -231,6 +263,7 @@ function STEPS.start(self)
             AccountManager:deposit(AccountManager:accountOf(entry.leader), 200000, "test")
         end
     end
+    if not self:leaderSends() then return end
     -- A look every ten seconds: ships come free as they finish their jobs.
     if self:elapsed() < (self.sendAt or 0) then return end
     self.sendAt = self:elapsed() + 10

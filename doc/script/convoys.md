@@ -35,11 +35,19 @@ that needs the camera: they fly, dock and trade as others do when they are [dorm
 
 ## When one sets off
 
-One at a time is due: `firstS` after the player comes into a system, then between `calmEveryS` and
-`lawlessEveryS` after the last, sooner the more dangerous its way was. Any faction here that isn't a pirate
-realm may send one to any neighbour whose gate works and whose holder it is not at war with, and any
-neighbour's holder may send one here. They are looked at one at a time, at random, until one has a cargo
-worth `minValue`.
+A faction's leader decides it, as they decide on stations and wars. At each tick of the live history
+([strategy](strategy.md)) `Shared/Strategy/ConvoyChoice` asks the leaders of the factions with a station here, about
+every neighbour whose gate works, and each neighbour's holder about a convoy here. A leader weighs
+
+- what sells for more there than it costs here, and what their faction is short of and could bring home;
+- the danger of the way: the more there is, the less comes without a guard, so the more a convoy is worth. A
+  careful leader wants more for it all the same, a bold one doesn't (`StrategyConfig.convoys`).
+
+None sends one to an enemy, and pirate realms send none. The one who wants it most comes first. The order
+(`ConvoySystem:order`) is the one way a convoy starts, whoever gives it. It is carried out when the faction has ships
+free and a cargo worth `minValue`, there are fewer than `maxHere`, and the last set off long enough ago: between
+`calmEveryS` and `lawlessEveryS`, sooner the more dangerous its way was. The directives of the live history log each
+order, and why none went.
 
 **Danger**, 0 to 1, is the lawlessness of the worse end (`CivOrderProcess.lawlessness`) and what the threat
 board sees between its station and the gate (`ThreatSystem:dangerAlong`). It sets how many cargo ships go,
@@ -75,9 +83,10 @@ when it came in: `ConvoyMember.underWay` and `arrived` answer `EconomyAgentSyste
 
 ## Raiders
 
-As a convoy worth `raidValue` sets off for the gate, or comes out of it, `ConvoyRaiders` looks for free
-armed ships of marauders hostile to it: with at least `raidersLeast`, and as many as it has guards, they
-gather `ambushM` in front of the gate. When it is within `strikeM` they attack its guards. Once no guard
+As a convoy sets off for the gate, or comes out of it, the chief of each marauder band hostile to it decides whether
+to go for it (`ConvoyRaiders.choose`): what it carries, by the odds of the ships they have free against its guards, has
+to be worth it (`raidValue`, `raidOdds`), and a bold chief makes do with less than a careful one. The band that has
+most to gain sends its ships, at least `raidersLeast`, to gather `ambushM` in front of the gate. When it is within `strikeM` they attack its guards. Once no guard
 is left they are let go, and hold its cargo ships up by the ordinary raid rules ([factions](factions.md)). They are
 let go too when the convoy is through: its leading ship waits at the gate for the others, up to
 `closeUpMostS`, and its guards fight them off meanwhile. Any other raider, and the player, finds it as it
@@ -100,7 +109,8 @@ names what it had left to sell.
 ## Tests
 
 - `Economy/ConvoyTest`: goods, trades with the history's market, the plan and its shares, a convoy's record
-  out and home with no goods or credits made or lost, its section of a save, and how long an escort's job lasts.
-- `Economy/ConvoySceneTest`: a convoy in a Galaxy game, out and home, with the player as its escort,
+  out and home with no goods or credits made or lost, its section of a save, how long an escort's job lasts, and
+  what leaders and marauder chiefs decide.
+- `Economy/ConvoySceneTest`: a convoy a leader sends in a Galaxy game, and one out and home, with the player as its escort,
   raiders, a save and a load on the way, a neighbour's convoy whose leading ship gives up, and the player
   leaving.

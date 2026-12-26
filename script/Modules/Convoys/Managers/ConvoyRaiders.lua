@@ -7,17 +7,22 @@ local ConvoyShips = require("Modules.Convoys.Managers.ConvoyShips")
 
 -- Design: doc/script/convoys.md ("Raiders")
 
----The raiders that go for a convoy: marauders of the system it flies through, on direct orders from their
----leader while they gather and fight its guards. With the guards gone they are let go, and their captains
----hold up its cargo ships by the raid rules there are (`CombatAgentSystem:raid`).
+---The raiders that go for a convoy: marauders of the system it flies through, sent by the chief of a band
+---who finds it worth it (`choose`), on direct orders while they gather and fight its guards. With the
+---guards gone they are let go, and their captains hold up its cargo ships by the raid rules there are
+---(`CombatAgentSystem:raid`).
 ---@class ConvoyRaiders
 local ConvoyRaiders = {}
 
----The marauders' armed ships in the system that are free for a raid and hostile to the convoy.
+---@class RaiderBand
+---@field faction Entity
+---@field ships Entity[] Its armed ships free for a raid
+
+---The marauder bands in the system hostile to a convoy, with their ships that are free for a raid.
 ---@param faction Entity The convoy's
----@return Entity[]
-function ConvoyRaiders.free(faction)
-    local list = {}
+---@return RaiderBand[]
+function ConvoyRaiders.bands(faction)
+    local list, of = {}, {}
     for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
         local ship = entry.entity
         local agent = Registry:hasEntity(ship) and ConvoyShips.agentOf(ship)
@@ -25,35 +30,73 @@ function ConvoyRaiders.free(faction)
             and ship:get(ConstructComponents.WeaponControl) then
             local own = FactionManager:factionOf(ship)
             if own and FactionManager:isMarauders(own) and FactionManager:isHostile(own, faction) then
-                list[#list + 1] = ship
+                local band = of[own.id]
+                if not band then
+                    band = { faction = own, ships = {} }
+                    of[own.id], list[#list + 1] = band, band
+                end
+                band.ships[#band.ships + 1] = ship
             end
         end
     end
     return list
 end
 
----Has marauders gather where the convoy will pass, when it is worth it and there are enough of them.
+---How bold a band's chief is, -1 to 1: the ruler of a pirate realm as the history knows them, 0 for any other.
+---@param band Entity
+---@return number
+local function boldnessOf(band)
+    local live = require("Modules.Strategy.Systems.LiveHistorySystem")
+    local model, id = live:model(), live.factionOf[band.id]
+    local realm = model and id and model.factions[id]
+    return realm and require("Shared.History.Civ.StrategyProcess").boldness(model, realm) or 0
+end
+
+---How many ships a chief sends after a convoy, 0 when they let it pass: they weigh its cargo by the odds
+---against its guards, and how bold they are says what they settle for.
+---@param boldness number -1..1
+---@param ships integer They have
+---@param guards integer
+---@param value number The cargo's worth
+---@return integer count
+---@return number loot The cargo's worth times the odds
+function ConvoyRaiders.choose(boldness, ships, guards, value)
+    local count = math.min(ships, Config.raidersMost, guards + 2)
+    if count < Config.raidersLeast then return 0, 0 end
+    local odds = count * count / (count * count + guards * guards)
+    local loot = value * odds
+    if odds < Config.raidOdds * (1 - Config.boldOdds * boldness)
+        or loot < Config.raidValue / 2 * (1 - Config.boldLoot * boldness) then
+        return 0, loot
+    end
+    return count, loot
+end
+
+---Has the chief of a band who wants a convoy most gather ships where it will pass.
 ---@param convoy Convoy
 ---@param faction Entity
 ---@param guards integer Its guards
 ---@param ambush Position
 ---@return boolean gathered
 function ConvoyRaiders.gather(convoy, faction, guards, ambush)
-    if convoy.value < Config.raidValue then return false end
-    local free = ConvoyRaiders.free(faction)
-    if #free < math.max(Config.raidersLeast, guards) then return false end
+    local band, count, most
+    for _, other in ipairs(ConvoyRaiders.bands(faction)) do
+        local ships, loot = ConvoyRaiders.choose(boldnessOf(other.faction), #other.ships, guards, convoy.value)
+        if ships > 0 and (not most or loot > most) then band, count, most = other, ships, loot end
+    end
+    if not band then return false end
+    local free = band.ships
     table.sort(free, function(a, b)
         local da, db = ConvoyShips.at(a):distance(ambush), ConvoyShips.at(b):distance(ambush)
         if da ~= db then return da < db end
         return a.id < b.id
     end)
-    local count = math.min(#free, Config.raidersMost, guards + 2)
     for i = 1, count do
         free[i]:add(Convoys.Member(convoy.key, "raider", i))
         ConvoyShips.send(free[i], ambush)
     end
-    Log.Info("[Convoys] %d raiders gather for convoy %s (worth %d, %d guards)", count, convoy.key,
-        math.floor(convoy.value), guards)
+    Log.Info("[Convoys] %d raiders of %s gather for convoy %s (worth %d, %d guards)", count, tostring(band.faction),
+        convoy.key, math.floor(convoy.value), guards)
     return true
 end
 

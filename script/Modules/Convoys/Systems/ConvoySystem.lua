@@ -3,7 +3,6 @@ local Config = require("Config.Economy.ConvoyConfig")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SaveTypes = require("Core.Save.SaveTypes")
 local CivOrder = require("Shared.History.Civ.OrderProcess")
-local SimRandom = require("Shared.Helpers.SimRandom")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local Convoys = require("Modules.Convoys.Components")
@@ -79,7 +78,7 @@ function ConvoySystem:clear()
     ---@type table<string, Convoy>
     self.convoys = {}
     self.made = 0
-    ---@type number|nil When the next one sets off; nil until the player's system is looked at
+    ---@type number|nil When the next one may set off (`order`); nil for at once
     self.nextAt = nil
     self.lastTick = nil
 end
@@ -372,44 +371,36 @@ function ConvoySystem:all()
     return list
 end
 
----Sets a convoy off when one is due: any of the factions here to any neighbour, or a neighbour's here. One
----pair is looked at a time, drawn at random, until one has a cargo worth it, all of them about once every
----`retryS`.
----@param now number
-function ConvoySystem:plan(now)
-    self.nextAt = self.nextAt or now + Config.firstS
-    if now < self.nextAt then return end
-    self.nextAt = now + Config.retryS
-    if self:count() >= Config.maxHere then return end
-    local model, live = liveHistory():model(), liveHistory().liveOf
-    local ids, tries = {}, {}
-    for id in pairs(live) do ids[#ids + 1] = id end
-    table.sort(ids)
-    for _, there in ipairs(self:neighbours()) do
-        local system = model.systems[there]
-        if system and system.owner then
-            tries[#tries + 1] = { from = there }
-            for _, id in ipairs(ids) do
-                local enemies = id ~= system.owner and model:atWar(id, system.owner)
-                if trades(model, id) and not live[id].visiting and not enemies then
-                    tries[#tries + 1] = { faction = id, away = there }
-                end
-            end
-        end
+---A faction's order to send a trade convoy between the player's system and one next to it: how every convoy starts,
+---whoever gives it. It takes a working gate, no war between the two ends, ships and a cargo worth it, and a while
+---since the last one set off: sooner after one on a dangerous way.
+---@param faction integer
+---@param from integer The system it sets off from
+---@param to integer
+---@return "applied"|"skipped"|"failed" status, string why
+function ConvoySystem:order(faction, from, to)
+    local model, now = liveHistory():model(), MarketplaceSystem:now()
+    if self:count() >= Config.maxHere then return "skipped", "enough of them under way" end
+    if self.nextAt and now < self.nextAt then return "skipped", "one set off lately" end
+    local out = from == self:here()
+    local other, open = out and to or from, false
+    for _, there in ipairs(self:neighbours()) do open = open or there == other end
+    if not open then return "failed", "no gate there works" end
+    local holder = model.systems[to].owner
+    if not trades(model, faction) or not holder or (holder ~= faction and model:atWar(faction, holder)) then
+        return "failed", "it doesn't trade there"
     end
-    if #tries == 0 then return end
-    local try = tries[SimRandom.get("ConvoySystem"):getInt(1, #tries)]
     local convoy
-    if try.from then
-        convoy = self:sendIn(try.from, now)
-    else
-        convoy = self:sendOut(try.faction, live[try.faction], try.away, now)
+    if out then
+        local entry = liveHistory().liveOf[faction]
+        if not entry or entry.visiting then return "skipped", "not here" end
+        convoy = self:sendOut(faction, entry, to, now)
+    elseif model.systems[from].owner == faction then
+        convoy = self:sendIn(from, now)
     end
-    if convoy then
-        self.nextAt = now + byDanger({ Config.calmEveryS, Config.lawlessEveryS }, convoy.danger)
-    else
-        self.nextAt = now + math.max(Config.tickS, Config.retryS / #tries)
-    end
+    if not convoy then return "failed", "no ships or no cargo for it" end
+    self.nextAt = now + byDanger({ Config.calmEveryS, Config.lawlessEveryS }, convoy.danger)
+    return "applied", convoy.key
 end
 
 -- Escorts --------------------------------------------------------------------------------------------
@@ -1028,7 +1019,6 @@ end
 ---@param now number
 function ConvoySystem:tick(now)
     for _, convoy in ipairs(self:all()) do self:step(convoy, now) end
-    self:plan(now)
 end
 
 ---@param e EventData
