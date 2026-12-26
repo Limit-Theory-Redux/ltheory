@@ -217,9 +217,17 @@ function GuideTest:go(phase)
     self.phase, self.since, self.tried = phase, MarketplaceSystem:now(), nil
 end
 
+---Leaves only the last card waiting: the test plays faster than the cards of the steps before go by.
+local function dropOldCards()
+    local notices = MissionSystem.notices
+    MissionSystem.notices = { notices[#notices] }
+    require('Modules.UI.Systems.MissionRenderSystem').card = nil
+end
+
 ---Goes to `phase` once the picture `name` is taken (at once without pictures).
 function GuideTest:picture(name, phase)
     if not SHOTS then return self:go(phase) end
+    dropOldCards()
     self.pictureName, self.pictureNext, self.pictureFrames = name, phase, 0
     self:go("picture")
 end
@@ -561,6 +569,10 @@ end
 
 function GuideTest:on_again()
     placeAt(QueryKinds.get("field").props.position.get(self.field), units(100e3))
+    GameState.ui.tutorials = false
+    beginAgain()
+    self:check(not Guide.isRunning() and Guide.current() == nil, "a new game with Tutorials off has no guide")
+    GameState.ui.tutorials = true
     beginAgain()
     local view = self:at("GuideFly", "Approach")
     if not view then return self:finish() end
