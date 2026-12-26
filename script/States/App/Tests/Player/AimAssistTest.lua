@@ -678,7 +678,7 @@ phase {
 
 -- Into empty space -----------------------------------------------------------------------------------
 
--- The ship's velocity in its own axes (ahead, right), units a second.
+-- The ship's velocity in its own axes (ahead, right), metres a second.
 local MOTIONS = { { "at rest", 0, 0 }, { "flying", 200, 0 }, { "sliding", 0, 150 } }
 local MOTION_S = 1.5
 
@@ -698,6 +698,10 @@ function AimAssistTest:setMotion(age)
     local _, ahead, right = unpack(MOTIONS[self.motion])
     local rot = self.heldRot or body(self.playerShip):getRot()
     local f, r = rot:getForward(), rot:getRight()
+    ahead, right = ScaleConfig:toGameUnits(ahead, "starSystem"), ScaleConfig:toGameUnits(right, "starSystem")
+    -- A shot fired before the motion began took the motion before's velocity.
+    local shots = PlayerArmament.battery.projectiles
+    self.motionShot = shots[#shots] and shots[#shots].shotSerial or 0
     self.shipVelocity = Vec3f(f.x * ahead + r.x * right, f.y * ahead + r.y * right, f.z * ahead + r.z * right)
     self.motionAt = age
 end
@@ -739,7 +743,7 @@ function AimAssistTest:measureMiss(kind)
     local beside = pip and degrees(pip.x - eye.x, pip.y - eye.y, pip.z - eye.z)
     self:check(beside and beside < 0.1, "%s %s: the gun pip is on the cursor (%.3f° off)", kind, motion, beside or -1)
     local shot, off, speed = battery.projectiles[#battery.projectiles], nil, 0
-    if shot then
+    if shot and shot.shotSerial > self.motionShot then
         local tracking = battery.trackingByMount[shot.mountId]
         local f, s, v = tracking.solution.fireDirection, tracking.weapon.effect.speed, shot.component.velocity
         speed = s
@@ -747,7 +751,7 @@ function AimAssistTest:measureMiss(kind)
             + (v.z - f.z * s - velocity.z) ^ 2)
     end
     self:check(off and off < 0.001 * speed, "%s %s: a shot fired carries the ship's velocity "
-        .. "(%.1f u/s off)", kind, motion, off or -1)
+        .. "(%.4f u/s off)", kind, motion, off or -1)
     Log.Info("AimAssistTest: %s %s, shots off the cursor's line: %s", kind, motion, table.concat(out, ", "))
 end
 
@@ -783,7 +787,8 @@ local function intoEmptySpace(kind, swap)
     phase(def)
 end
 
-intoEmptySpace("fighter")
+-- The guns again: the phases before this one armed the ship with other weapons.
+intoEmptySpace("fighter", function(self) rearm(self, Enums.Weapon.Type.Autocannon) end)
 intoEmptySpace("battleship", function(self)
     local HullStyles = require('Shared.Definitions.HullStyleDefs')
     local generation = HullStyles.generationOf(HullStyles.forFactionType(nil), "Battleship")
