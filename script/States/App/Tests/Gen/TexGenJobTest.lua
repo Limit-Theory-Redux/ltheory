@@ -4,8 +4,8 @@
 -- next opens it again, the frames' own passes in between), and compares every face texel for
 -- texel, and a level of the mip chain; and once more drawn without waiting for the GPU, some rows a
 -- frame (`job:drawRows`, as play makes a planet's full map). Then the same for a mesh's ambient occlusion bake
--- (`Mesh:aoJob`, as a load or New Game bakes a hull's): baked a band a frame, it is the bake done at
--- once, vertex for vertex.
+-- (`Mesh:aoJob`, as a load or New Game bakes a hull's): baked while the frames go on, it is the bake
+-- waited for, vertex for vertex.
 --
 --   LTHEORY_TEXGEN_SIZE   the cube's size (default 128)
 local Application = require('States.Application')
@@ -21,7 +21,7 @@ local STEP_SECONDS = 0.0002
 local ROWS = 37
 -- The mip level compared besides the top one.
 local MIP = 3
--- The bake's mesh: a sphere fine enough for its bake to take many bands.
+-- The bake's mesh: a sphere fine enough for its bake to outlast a frame.
 local AO_RES = 100
 
 ---A mesh for the bake: the same every time.
@@ -96,7 +96,7 @@ function TexGenJobTest:onInput(data)
     Log.Info('TexGenJobTest: %d x %d cube in %d steps over frames; largest difference %g (level 0), %g (level %d): %s',
         SIZE, SIZE, self.steps, top, mip, MIP, ok and 'PASS' or 'FAIL')
     self.cubeOk = ok
-    -- The bake: once at once, once a band a frame.
+    -- The bake: once waited for, once while the frames go on.
     self.aoWhole = aoMesh()
     self.aoWhole:computeAO(0.5)
     self.aoStepped = aoMesh()
@@ -108,7 +108,7 @@ function TexGenJobTest:onPostInput(data)
     Application.onPostInput(self, data)
     if not self.aoJob or self.aoDone then return end
     self.aoSteps = self.aoSteps + 1
-    if not self.aoJob:step(Renderer, STEP_SECONDS) then return end
+    if not self.aoJob:poll() then return end
     self.aoDone = true
     local worst, n = 0, self.aoWhole:getVertexCount()
     for i = 0, n - 1 do
@@ -116,8 +116,8 @@ function TexGenJobTest:onPostInput(data)
         if d ~= d then d = math.huge end
         worst = math.max(worst, d)
     end
-    local ok = self.aoSteps > 4 and worst == 0
-    Log.Info('TexGenJobTest: ambient occlusion of %d vertices in %d steps over frames; largest difference %g: %s',
+    local ok = self.aoSteps > 1 and worst == 0
+    Log.Info('TexGenJobTest: ambient occlusion of %d vertices over %d frames; largest difference %g: %s',
         n, self.aoSteps, worst, ok and 'PASS' or 'FAIL')
     self:quit(self.cubeOk and ok and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

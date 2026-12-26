@@ -122,11 +122,29 @@ function DebrisFieldSystem:breakUp(body, mesh, material, seed, brokeAt)
     local field = Entity.Create("DebrisField", Salvage.DebrisField({
         pieces = pieces, motions = motions, material = material, scale = scale, rotation = rotation,
         origin = Position(p.x, p.y, p.z), velocity = Vec3d(v.x, v.y, v.z), brokeAt = brokeAt,
+        seed = seed,
     }))
     self.fields[#self.fields + 1] = field
     self:build(field)
     Log.Debug("[DebrisField] a hull broke into %d pieces (%d built in all)", #pieces, self.chunkCount)
     return field
+end
+
+---A stand-in for a body that is not built: what `breakUp` asks of one.
+---@param position Position
+---@param rotation Quat
+---@param scale number Game units per mesh unit
+---@param radius number Game units
+---@return table
+function DebrisFieldSystem.pose(position, rotation, scale, radius)
+    local still = Vec3f(0, 0, 0)
+    return {
+        getPos = function() return position end,
+        getRot = function() return rotation end,
+        getScale = function() return scale end,
+        getBoundingRadius = function() return radius end,
+        getVelocity = function() return still end,
+    }
 end
 
 ---Gives a field to its wreck: from now its middle is the wreck's virtual body.

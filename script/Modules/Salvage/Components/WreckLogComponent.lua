@@ -17,6 +17,8 @@ local Component = require("Core.ECS.Component")
 ---@field killerName string|nil That ship's name, kept for when it is gone
 ---@field killerFaction Entity|nil The faction of that ship
 ---@field lostAt number When it died (`MarketplaceSystem:now()`)
+---@field history { legend: integer, line: string, key: integer }|nil A ship of the history's: the legend it
+---was lost in (`CivLegend.id`), its captain's last entry, and the entry's own number (`LegendTeller.captain`)
 ---@overload fun(self: WreckLogComponent, record: LossRecord): WreckLogComponent subclass internal
 ---@overload fun(record: LossRecord): WreckLogComponent subclass external
 local WreckLogComponent = Subclass("WreckLogComponent", Component, function(self, record)
@@ -35,6 +37,7 @@ local WreckLogComponent = Subclass("WreckLogComponent", Component, function(self
     self.killerName = record.killerName
     self.killerFaction = record.killerFaction
     self.lostAt = record.lostAt or 0
+    self.history = record.history
 end)
 
 return WreckLogComponent
