@@ -12,8 +12,8 @@
 --   6. begun again: a mission is skipped, what the player did on their own is not asked for, the
 --      Tutorials setting takes the guide back and gives it again, END GUIDE ends it for good;
 --   7. a save without a guide in it loads without one.
--- The ship is put near each goal rather than flown there. Raiders hunt only what is near them here, so that
--- they lie in wait, and lone ones are added where the system has fewer than the test shoots down.
+-- The ship is put near each goal rather than flown there. Lone pirates are added where the system has fewer
+-- than the test shoots down.
 --
 --   LTHEORY_GUIDE_SEED   the universe seed (default 7)
 --   LTHEORY_GUIDE_SHOTS  a folder: each mission's first line as the player sees it
@@ -65,8 +65,6 @@ GuideTest.autostartNewGame = true
 
 local SHOTS = os.getenv('LTHEORY_GUIDE_SHOTS')
 local TIME_SCALE = 3
--- How far raiders look for prey, in metres.
-local HUNT_M = 20e3
 -- Frames before the guide is looked at: the spawner's ships become agents once physics has stepped.
 local SETTLE_FRAMES = 60
 -- How long added pirates get to take up a raid.
@@ -201,7 +199,6 @@ function GuideTest:onInit()
     self.passed, self.failed, self.frames = 0, 0, 0
     WorldEvents.checking = true
     GameState.ui.tutorials = true
-    require('Modules.Factions.Systems.CombatAgentSystem').huntRange = units(HUNT_M)
     self.pacing = SimPacing(TIME_SCALE)
     self.pacing:start()
     Game.onInit(self)

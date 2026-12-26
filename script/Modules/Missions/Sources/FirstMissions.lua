@@ -17,8 +17,6 @@ local AT_PIRATE = 20e3
 local LOST_PIRATE = 60e3
 -- The ore asked for: some half a minute under a new ship's laser.
 local ORE_UNITS = 20
--- A raider on the hunt crosses the whole system, faster than a new ship can follow: only one that lies in
--- wait can be flown to.
 -- A pirate with another pirate or a den this near (metres) is no fair first fight.
 local ALONE_M = 30e3
 -- What a bounty's payer must have for the bounty to be worth posting (`SecurityProjectSystem:postBounty`).
@@ -148,6 +146,8 @@ GuideMissions.add({
     text = "{station} has put a bounty on {pirate}.",
     roles = {
         stationRole({ { "funds", atLeast = BOUNTY_FUNDS } }),
+        -- One that lies in wait stays where it is long enough to be flown to; one on its way home or after its
+        -- prey is faster than a new ship can follow.
         { name = "pirate", keep = true, select = { kind = "ship", near = "player", order = "nearest", where = {
             { "hostileToPlayer", is = true }, { "pirate" }, { "kind", is = "Fighter" }, { "intact" }, { "inWait" },
             { "hostilesNear", range = ALONE_M, atMost = 0 },

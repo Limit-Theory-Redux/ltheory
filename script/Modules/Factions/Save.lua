@@ -28,12 +28,12 @@ SaveSchema.component(Factions.FactionRelations, {
 })
 
 -- A combat agent's standing task (its post, its patrol, its ward) is kept; what it is doing at the
--- moment (its target, its order) it takes up again.
+-- moment (its target, its order) it takes up again. A raider's patrol is the place it lies in wait at.
 SaveSchema.component(Factions.CombatAgent, {
     version = 1,
     fields = {
         task = "any", patrol = { list = "position" }, postId = "entityId", wingKey = "string", ward = "entityId",
-        raids = "number", forcedTarget = "entityId",
+        raids = "number", forcedTarget = "entityId", leaveAt = "number", over = "string", armedOnly = "boolean",
     },
 })
 

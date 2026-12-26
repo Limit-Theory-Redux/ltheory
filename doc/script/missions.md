@@ -321,8 +321,8 @@ the first one flown to. The player is told of that station if they did not know 
 
 The bounty is a contract like any other (`SecurityProjectSystem:postBounty`), paid from the account of the
 station's owner. The pirate is one the world made: a fighter, whole, that lies in wait
-(`CombatAgentSystem:liesInWait`), with no other enemy within 30 km as it is picked. One on the hunt crosses the
-whole system, faster than a new ship can follow, so it is never picked. If somebody else shoots the pirate
+at its [place](factions.md#raiders) (`CombatAgentSystem:liesInWait`), with no other enemy within 30 km as it is
+picked. One after its prey or on its way is faster than a new ship can follow, so it is never picked. If somebody else shoots the pirate
 down, the player is sent after another. One that gets away is to be found again.
 
 **Nothing is forced.** The player may fly off, and the missions wait. One is done when its steps are, when the
