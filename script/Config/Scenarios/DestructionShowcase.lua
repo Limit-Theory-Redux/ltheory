@@ -20,6 +20,7 @@ local Items = require("Shared.Registries.Items")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local HullClasses = require("Shared.Economy.HullClasses")
+local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local Helpers = require("Config.Scenarios.Helpers")
 local PhysicsComponents = require("Modules.Physics.Components")
 
@@ -122,7 +123,7 @@ local function spawn(game)
             hull = hull,
             generation = data.design.generation,
             position = data.anchor,
-            scale = Config.game.shipHulls.scale[hull],
+            scale = SpawnerSystem.scaleOf(data.design, data.design.seed),
             isKinematic = true,
             flightProfile = Enums.FlightProfile.Solo,
         },

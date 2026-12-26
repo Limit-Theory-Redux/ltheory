@@ -47,8 +47,8 @@ Config.render.intro = {
     -- The ship: the kinds (`ShipKindDefs`), the styles (`HullStyleDefs`) and the ways past the camera one of
     -- each is picked from, by the system's seed.
     ship = {
-        kinds = { "Fighter", "Bomber", "Hauler", "Miner", "Frigate", "Battleship", "Freighter", "Tanker",
-            "ContainerShip", "BulkFreighter", "MiningBarge", "IndustryShip" },
+        kinds = { "Fighter", "Bomber", "Hauler", "Miner", "Frigate", "Battleship", "Dreadnought", "Freighter",
+            "Tanker", "ContainerShip", "BulkFreighter", "MiningBarge", "IndustryShip" },
         understudy = "Fighter", -- the kind that flies instead when the picked one's hull isn't made in time
         styles = { "Industrial", "Ancient", "Alien", "Crystalline" },
         -- Where it goes past the camera, in its radii (right, up and ahead of the camera), and the degrees it

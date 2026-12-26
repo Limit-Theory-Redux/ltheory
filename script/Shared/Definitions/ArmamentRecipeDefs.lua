@@ -320,6 +320,30 @@ function ArmamentRecipes.Frigate(seed, config)
     }
 end
 
+-- A capital ship's turrets, as many times larger than a frigate's of their class as it is larger than one (of
+-- `CAPITAL_TURRET_M` metres radius); and how much more it fires from its banks, for each metre of its radius.
+local CAPITAL_TURRET_M, CAPITAL_BANKS_PER_M = 90, 1 / 300
+
+---A battleship or a dreadnought: a frigate's weapons, each on several mount pairs, in turrets its own size on the
+---places its hull has for them (`ShipShape.guns`), with banks to fire them all from. A place its hull's shape takes
+---the view of stays empty.
+function ArmamentRecipes.Capital(seed, config)
+    local recipe = ArmamentRecipes.Frigate(seed, config)
+    local radiusM = (config.scale or 0) / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
+    recipe.turretScale = math.max(1, radiusM / CAPITAL_TURRET_M)
+    if config.generation then
+        local options = recipe.mountDiscovery.options
+        options.skipUnfit = true
+        -- Its pads are far smaller against its hull than a frigate's.
+        options.minimumFootprintRadius, options.minimumForwardClearance = 0.006, 0.012
+    end
+    local deeper = math.max(1, radiusM * CAPITAL_BANKS_PER_M)
+    for _, bank in ipairs(recipe.capacitors.banks) do
+        bank.maxCharge, bank.chargeRate = bank.maxCharge * deeper, bank.chargeRate * deeper
+    end
+    return recipe
+end
+
 -- A station's turrets, as many times larger than a ship's of their class as a station of
 -- `STATION_TURRET_M` metres radius per time (within those bounds): a ship's few metres of turret are
 -- lost on a hull kilometres across.

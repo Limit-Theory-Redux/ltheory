@@ -242,12 +242,13 @@ function PlayerOperations:hostileShips()
     return list
 end
 
----The ship kinds a Build ship or Fleet task can ask for, by name: not the big working ships (`big`).
+---The ship kinds a Build ship or Fleet task can ask for, by name: not the big working ships (`big`), nor a
+---kind that isn't bought yet.
 ---@return string[]
 function PlayerOperations:roles()
     local list = {}
     for id, def in pairs(ShipKinds) do
-        if not def.big then list[#list + 1] = id end
+        if not def.big and def.buys ~= false then list[#list + 1] = id end
     end
     table.sort(list)
     return list

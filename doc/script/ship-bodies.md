@@ -16,6 +16,14 @@ ships have their own generator ([Big ships](ship-generators.md#big-ships-the-fre
 | Claw | a deep hull with arms reaching forward round what it takes hold of |
 | Blades | long blades set round one axis, a drive at the root of each |
 | Pod | a round core with little more than its drives and its arms |
+| Bastion | an industrial capital ship: slabs of armour over a dark inner hull, a heavy bow, waist and stern |
+| Rampart | an ancient capital ship: stepped plates along a keel, open between them |
+| Talon | a crystalline capital ship: long smooth blades that meet at a sharp or forked bow |
+| Carapace | an organic capital ship: overlapping shells round a long body |
+
+Battleships and dreadnoughts share the last four families, each form mostly its own. Their armour lies in a few large,
+calm masses with the machinery in the gaps between them, and small windows and hangar mouths give their size away.
+Their turrets follow the hull (`ArmamentRecipes.Capital`): a place whose view the hull takes stays empty.
 
 ## The rules
 
@@ -40,7 +48,10 @@ moves the box's middle, so its armament (`ArmamentRecipeDefs`) has the mounts' d
 
 - `HullBodyTest`: every kind in every style, over seeds, is finite, the same twice, within its triangle
   bounds, has its drives and mounts, and its seeds differ in silhouette; every family builds in every form; every
-  armed kind finds a mount for each of its sockets, as its armament does.
+  armed kind finds a mount for each of its sockets, as its armament does (a capital ship for three in four); every
+  ship is as long as its kind's [size tier](ship-generators.md#sizes) says.
+- `Testbeds/ShipTiers` lines a fighter, a frigate, a battleship and a dreadnought up before a shipyard, then flies the
+  dreadnought and flies a fighter into it.
 - `LTHEORY_SHIP_BODY=<Family>` builds every ship as one family.
 - `Testbeds/ShipGenerators` with `LTHEORY_GALLERY_STYLES=1` shows every kind in every style;
   `Testbeds/HullCloseups` shoots each kind from near.

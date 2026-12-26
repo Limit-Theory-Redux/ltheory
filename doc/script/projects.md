@@ -178,9 +178,9 @@ are free and think again. One project, a few counts each step, and no planning p
 cheap at any number of ships.
 
 Larger hulls take more of the shipyard: a ship kind is built from a hull of its class (`hullClass`: a
-frigate a medium hull, a battleship a very large one, the light kinds a solo hull), each made by its own
-drydock and priced at the shipyard's ask. A kind's defense `upkeep` is in fighters' (a battleship
-10, a frigate 4). A faction keeps a battle group (`SpawnerSystem:keepBattleGroup`, the kind in
+frigate a medium hull, a battleship and a dreadnought a very large one, the light kinds a solo hull), each
+made by its own drydock and priced at the shipyard's ask. A kind's defense `upkeep` is in fighters' (a battleship
+10, a dreadnought 25, a frigate 4). A faction keeps a battle group (`SpawnerSystem:keepBattleGroup`, the kind in
 `battleGroup`) at its best earning station while its defense budget pays the group's upkeep (22
 fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives the
 group up when the budget falls under half of that. A young economy's factions earn far less (a

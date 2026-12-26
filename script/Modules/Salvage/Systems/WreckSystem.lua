@@ -173,7 +173,7 @@ function WreckSystem:buildHulk(wreck)
             hull = hull,
             generation = data:getGeneration(),
             position = virtual:getPosition(),
-            scale = Config.game.shipHulls.scale[hull],
+            scale = data:getScale(),
             isKinematic = true,
             flightProfile = Enums.FlightProfile.Solo,
         } })
@@ -211,7 +211,7 @@ function WreckSystem:breakAgain(wreck)
         local data, virtual = wreck:get(Salvage.Wreck), wreck:get(Presence.Components.VirtualBody)
         if not data then return end
         local hull = data:getHull() or Enums.ShipHulls.Solo
-        local scale = Config.game.shipHulls.scale[hull]
+        local scale = data:getScale()
         local ok, field = pcall(function()
             local mesh, material = require("Modules.Constructs.Managers.Generators.ShipGenerator"):hull(data:getSeed(),
                 Enums.ShipType.Fighter, { hull = hull, generation = data:getGeneration() })

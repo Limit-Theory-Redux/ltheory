@@ -271,7 +271,9 @@ function SiteSystem:makePiece(site, i, piece, state, middle)
         if piece.what == "broken" then
             local mesh, material = require("Modules.Constructs.Managers.Generators.ShipGenerator"):hull(piece.seed,
                 Enums.ShipType.Fighter, { hull = hull, generation = generation })
-            field = breakUp(piece, mesh, material, position, rotation, Config.game.shipHulls.scale[hull], age)
+            local scale = require("Modules.Spawning.Systems.SpawnerSystem").scaleOf(
+                { hull = hull, generation = generation }, piece.seed)
+            field = breakUp(piece, mesh, material, position, rotation, scale, age)
         elseif piece.what == "station" then
             local StationGenerator = require("Modules.Constructs.Managers.Generators.StationGenerator")
             local stationGeneration = derelict(HullStyleDefs.stationGenerationOf(styleOf(piece.style), piece.station))

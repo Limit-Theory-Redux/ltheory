@@ -180,7 +180,7 @@ function ShipGeneratorsTestbed:onInit()
         end
     end
     -- The big working ships instead: a row per style and big kind, each design at its own size (drawn by
-    -- its seed), under a row of the style's frigates and battleships for scale.
+    -- its seed), under a row of the style's frigates for scale.
     if os.getenv("LTHEORY_GALLERY_BIG") == "1" then
         local metres = function(m) return ScaleConfig:toGameUnits(m, "starSystem") end
         local styleNames = {}
@@ -190,14 +190,10 @@ function ShipGeneratorsTestbed:onInit()
             local style = HullStyles.styles[styleName]
             local frigate = HullStyles.generationOf(style, "Frigate")
             if frigate and style.kinds.Freighter then
-                -- Frigates in the odd columns, battleships (the frigate's hull, large) in the even ones.
-                self.rows[#self.rows + 1] = { label = styleName .. " Frigate and Battleship (for scale)",
+                self.rows[#self.rows + 1] = { label = styleName .. " Frigate (for scale)",
                     generation = function() return frigate end,
                     scale = Config.game.shipHulls.scale[Enums.ShipHulls.Large],
-                    scaleOf = function(_, column)
-                        local hull = column % 2 == 1 and Enums.ShipHulls.Medium or Enums.ShipHulls.Large
-                        return Config.game.shipHulls.scale[hull]
-                    end }
+                    scaleOf = function() return Config.game.shipHulls.scale[Enums.ShipHulls.Medium] end }
             end
             for _, kind in ipairs(HullStyles.BIG_KIND_ORDER) do
                 local generation = HullStyles.generationOf(style, kind)

@@ -96,3 +96,6 @@ heavier(Enums.FlightProfile.Drone, "Drone", 1200, 360, 1.8, 140)
 -- Big working ships (freighters, tankers, barges): ten times a hauler's mass, slow, and slow to turn,
 -- as a frigate's mass turns, with the same free travel drive.
 heavier(Enums.FlightProfile.Bulk, "Bulk", 200000, 120, 0.5, 8)
+-- A dreadnought, four kilometres long: the heaviest and the slowest, half a minute and more to turn a quarter
+-- round. (Its torque has all of that length to move.)
+heavier(Enums.FlightProfile.Dreadnought, "Dreadnought", 800000, 100, 60, 2.5)

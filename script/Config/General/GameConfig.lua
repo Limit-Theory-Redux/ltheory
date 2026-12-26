@@ -232,7 +232,7 @@ Config.game = {
     shipHulls = {
         -- A hull's radius, by a ship kind's hull class: Solo 15 m (the light ships, a fighter some
         -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
-        -- 1 km (a battleship, 800 m to 2 km long)
+        -- 1 km; a kind whose generator sets its size (`radiusM`) has that one instead
         scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
     },
 

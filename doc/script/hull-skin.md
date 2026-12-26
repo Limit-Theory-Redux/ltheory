@@ -23,6 +23,7 @@ belongs to them, not as boxes laid on a hull. Three things do it:
 | `glass` | glazing between frames, lit behind |
 | `fins`, `ribs` | radiators, frames across a sunk band |
 | `doors` | great cargo doors in groups, plating between them |
+| `bays` | hangar mouths between piers along a flank, dark behind their frames, a few lit from within |
 | `terrace`, `scales` | set-back slabs, overlapping scales |
 | `line` | a light line in a groove |
 | `plain` | the bare face |

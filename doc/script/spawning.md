@@ -68,9 +68,9 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   `spawnOreField`, `spawnAgent({ kind, position, owner })`, `spawnAgentsAround`.
 - A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser), a
   fighter (turrets, built through `ArmedShipBuilder` and run by the scene's weapons when it has
-  them), a frigate or a battleship (a very large hull in its builder's frigate style, `style`), or a big working
-  ship (`big`: a freighter, container ship, bulk freighter, tanker or mining barge). It becomes an agent
-  after the next physics step; its AI chooses its jobs by its equipment.
+  them), a frigate, a battleship or a dreadnought (capital ships, at the [size](ship-generators.md#sizes) their
+  seed gives), or a big working ship (`big`: a freighter, container ship, bulk freighter, tanker or mining barge). It
+  becomes an agent after the next physics step; its AI chooses its jobs by its equipment.
 - **Big working ships** are built by the freighter generator ([ship generators](ship-generators.md)) at
   the size its seed gives (`SpawnerSystem.scaleOf`), not at their hull size's, and fly the Bulk flight
   profile: ten times a hauler's mass, slow and slow to turn. A tanker's hold takes gases and liquids only

@@ -89,6 +89,11 @@ function WreckComponent:getHull()
     return self.hull
 end
 
+---@return number Its radius in game units, as its ship was built (`SpawnerSystem.scaleOf`)
+function WreckComponent:getScale()
+    return require("Modules.Spawning.Systems.SpawnerSystem").scaleOf(self, self.seed)
+end
+
 ---@return string
 function WreckComponent:getName()
     return self.name
