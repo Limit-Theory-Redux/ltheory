@@ -77,12 +77,12 @@ stations have docks for large ships apart from their pads.
   ship:
   - The berth it's on its way into: the whole guide, in green. A frame at the ship's stern and one at its bow with
     the edges between them and a mark each 100 m, then only the frame's corners every 300 m along the approach,
-    wider and fainter outward, and a light running in toward the hull. The lane is fitted to the ship (`fit`): its body's width and height with
-    a quarter's room, and its length. It fades as the ship lines up and closes in, is gone once it's docked, and
-    leaves the middle of the view clear.
+    wider and fainter outward, and a light running in toward the hull. The lane is fitted to the ship (`fit`): its
+    body's width and height with a quarter's room, and its length. It fades as the ship lines up and closes in, and
+    leaves the middle of the view clear. Docked and on the way out, the berth's marker is green.
   - A free berth: a small marker where the hull ends, cyan, or amber when it's too short for the ship.
   - A free berth, for a small ship, which can't use it: faint lights at the marker's corners.
-  - A berth another ship holds or flies to: nothing.
+  - A berth another ship flies to: as a free one, but dim. One it holds: nothing.
   - Frames take the station's form ([Hull surfaces](hull-skin.md)): an octagon, a hexagon, lobes or a square.
   - One render entity draws them all in the additive pass. They fade out between 15 and 25 km from the camera and are
     skipped beyond, so their cost is per station near the camera, not per ship.

@@ -6,7 +6,8 @@
 --      freighter holds outside the hull, its stern `berthGapM` off it along the berth's axis, nose out.
 --      The hauler comes straight in at the port's mouth, nose first, and turns nose out in it.
 --   3. The berths' holograms: the whole guide only for the player's ship on its way in, fitted to each kind of big
---      ship in every style; a free berth a marker, or lights for a small ship; a berth another ship has, nothing.
+--      ship in every style, and a green marker while it holds the berth; a free berth a marker, or lights for a
+--      small ship; a berth another ship flies to, a dim one, and one it holds, nothing.
 --   4. Cargo at the berth: a trade there waits for the station's drones (mass / rate), which fly between
 --      a bay and the freighter's side meanwhile; at the hauler's ordinary port nothing waits.
 --   5. Both undock and fly free; their ports are free again.
@@ -321,9 +322,12 @@ function BerthDockingTest:checkGuideShown()
     local port = self.station:get(Docking.DockingPorts):getPort(self.freighter:get(Docking.Docking):getPort())
     local shipM = metres(body(self.freighter):getBoundingRadius())
     local own = BerthGuideSystem.stateOf(port, self.station.id, self.freighter, shipM)
-    local others = BerthGuideSystem.stateOf(port, self.station.id, self.playerShip, shipM)
-    self:check(own == "guide" and others == nil,
-        "flown by the player it'd see its berth's guide (%s), others nothing (%s)", tostring(own), tostring(others))
+    local others, color, dim = BerthGuideSystem.stateOf(port, self.station.id, self.playerShip, shipM)
+    local small, _, faint = BerthGuideSystem.stateOf(port, self.station.id, self.playerShip, 15)
+    self:check(own == "guide" and others == "marker" and color ~= nil and dim > 0 and dim < 1 and small == "light"
+        and faint > 0 and faint < dim,
+        "flown by the player it'd see its berth's guide (%s), others a dim marker (%s, %.2f) or lights (%s, %.2f)",
+        tostring(own), tostring(others), dim, tostring(small), faint)
     local lane = self:laneOf(port)
     local mesh = BerthGuideSystem.guideMesh(lane, port.berth.lengthM + DockingSystem.berthApproachM)
     self:check(mesh:getIndexCount() > 0, "its guide has %d triangles", mesh:getIndexCount() / 3)
@@ -380,7 +384,10 @@ function BerthDockingTest:checkGuides()
         end
         if i == index then
             self:check(seenBy(15) == nil and seenBy(200) == nil,
-                "the freighter's berth shows nothing while it holds it")
+                "the freighter's berth shows nothing to others while it holds it")
+            local own, ownColor = BerthGuideSystem.stateOf(port, self.station.id, self.freighter, 200)
+            self:check(own == "marker" and ownColor ~= nil and ownColor[2] > ownColor[3],
+                "flown by the player it'd see its own berth's marker, in green (%s)", tostring(own))
         else
             local small, smallColor, faint = seenBy(15)
             local big, free, strength = seenBy(200)

@@ -15,10 +15,12 @@ local HoloLines = require("Shared.Helpers.HoloLines")
 ---  * the berth the player's ship is on its way into: the whole guide, green and fitted to that ship: a frame at
 ---    its stern and one at its bow, the edges between them, marks each 100 m, and out along the approach the frame's
 ---    corners every 300 m, wider and fainter outward. It fades as the ship lines up and closes in, and leaves the
----    middle of the view clear;
+---    middle of the view clear. At any other time the berth is the player's (docked, or on the way out) its marker
+---    is green;
 ---  * a free berth: a small marker where the hull ends, cyan, or amber when it's too short for the player's ship;
 ---  * a free berth, for a player whose ship docks at the small ports: faint lights there;
----  * a berth another ship holds, or is on its way to: nothing.
+---  * a berth another ship is on its way to: as a free one, but dim;
+---  * a berth another ship holds: nothing.
 ---One render entity draws them all in the additive pass. The guide's mesh is made for the player's ship, the
 ---marker's and the lights' once for each form. All fade out with distance, and in the station view.
 ---@class BerthGuideSystem
@@ -35,7 +37,7 @@ local GUIDE = {
     free = { 0.35, 0.82, 1.0 },
     player = { 0.35, 1.0, 0.5 },
     tooShort = { 1.0, 0.68, 0.2 },
-    guide = 1.5, marker = 1.0, light = 0.5,
+    guide = 1.5, marker = 1.0, light = 0.5, coming = 0.4,
     room = 1.25, roomM = 8, endM = 15, flattest = 0.5,
     widen = 1.35,
     markEveryM = 100, markM = 8, gateEveryM = 300,
@@ -156,16 +158,23 @@ end
 function BerthGuideSystem.stateOf(port, stationId, player, playerM)
     local holder = Registry:alive(port.occupant)
     local docking = holder and holder:get(Docking.Docking)
+    local share = 1
     if docking and docking:getStation() == stationId then
         local phase = docking:getPhase()
-        if holder == player and (phase == Enums.DockingPhase.Approaching or phase == Enums.DockingPhase.Entering) then
-            return "guide", GUIDE.player, GUIDE.guide
+        local approaching = phase == Enums.DockingPhase.Approaching
+        if holder == player then
+            if approaching or phase == Enums.DockingPhase.Entering then
+                return "guide", GUIDE.player, GUIDE.guide
+            end
+            return "marker", GUIDE.player, GUIDE.marker
         end
-        return nil, nil, 0
+        if not approaching then return nil, nil, 0 end
+        share = GUIDE.coming
     end
     local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
-    if not playerM or playerM < DockingSystem.berthShipM then return "light", GUIDE.free, GUIDE.light end
-    return "marker", playerM > port.maxShipRadiusM and GUIDE.tooShort or GUIDE.free, GUIDE.marker
+    if not playerM or playerM < DockingSystem.berthShipM then return "light", GUIDE.free, GUIDE.light * share end
+    local tooShort = share == 1 and playerM > port.maxShipRadiusM
+    return "marker", tooShort and GUIDE.tooShort or GUIDE.free, GUIDE.marker * share
 end
 
 ---How much of the guide still shows to a ship `outM` metres from its place in the berth and `offM` off the
