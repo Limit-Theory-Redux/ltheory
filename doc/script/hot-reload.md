@@ -43,12 +43,16 @@ A **note** names something in the edit that the running game can't take. Files s
   edit changes. The system keeps its other state.
 - A worker's script and the modules it uses, from its next task on.
 - New files, when something requires them.
+- A HUD element's size, or anything else that its constructor gives it: the element is made again, in its place. Its
+  new default place too, unless the player moved it.
 
 ### What doesn't
 
 These get a note in the log:
 
 - **Objects that exist** keep the fields their constructor gave them. Their methods are the new ones.
+- **A function that made something the game still has** (a component's constructor, one that returns callbacks): what
+  it made keeps the values it was made with. Making it again (opening the screen again, `Dev.runApp`) helps.
 - **A closure** made while running keeps the old code when the new one needs a variable of its maker that it doesn't
   have. Making the object again (opening the screen again) helps.
 - **A coroutine** that is under way finishes on the old code.
@@ -136,6 +140,9 @@ run code in the game, so keep it a folder of your own.
    takes the new text's. Tables, classes and systems stay the tables they are.
 6. `Prototypes` makes the closures that the game has made again from the new text's bytecode, on their own variables.
 7. `DevHost` runs the commands and the apps.
+
+A module can keep a function in `LuaReload.listeners`, which is called after each batch: `HudReload` makes HUD elements
+again there.
 
 Because both texts are run, code at the top of a file should only define things. A file that starts something in the
 engine when it loads does so again on each edit.
