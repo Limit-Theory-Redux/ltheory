@@ -25,6 +25,8 @@ local SaveFile       = require('SaveFile')
 local SaveGame       = require('Core.Save.SaveGame')
 local Scenarios      = require('Config.Scenarios')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
+local Constructs     = require('Modules.Constructs.Components')
+local Drones         = require('Modules.Drones.Components')
 local Factions       = require('Modules.Factions.Components')
 local GameSave       = require('States.GameSave')
 local Game           = require('States.App.LTheoryRedux')
@@ -43,6 +45,25 @@ scenario.economyDensity = 1
 scenario.historyYears = tonumber(os.getenv('LTHEORY_SAVE_YEARS')) or 300
 GameSaveTest.autostartScenario = scenario
 GameSaveTest.autostartSeed = tonumber(os.getenv('LTHEORY_SAVE_SEED')) or 7
+
+---What each station and ship defends itself with, by its name: its turrets, whether they fire for its own
+---team, and its drones.
+---@return table<string, string> defences
+---@return integer turrets Of all stations
+local function defences()
+    local out, turrets = {}, 0
+    for _, list in ipairs({ SpawnerSystem:getStations(), SpawnerSystem:getAgents() }) do
+        for _, entry in ipairs(list) do
+            local entity, battery = entry.entity, entry.battery
+            local bay = Registry:hasEntity(entity) and entity:get(Drones.DroneBay)
+            local targetable = bay ~= false and entity:get(Constructs.Targetable)
+            out[entry.name] = string.format("%d turrets, its team's: %s, %d drones", battery and battery.mountCount or 0,
+                tostring(battery and targetable and battery.team == targetable:getTeam()), bay and bay.capacity or 0)
+            if list == SpawnerSystem:getStations() then turrets = turrets + (battery and battery.mountCount or 0) end
+        end
+    end
+    return out, turrets
+end
 
 local function encodeAll()
     local out = {}
@@ -201,6 +222,10 @@ function GameSaveTest:onPostSim(data)
             local same = true
             for i, f in ipairs(SpawnerSystem:getFactions()) do same = same and (f.history or false) == self.savedHistoryIds[i] end
             self:check(same, "each faction keeps its history's faction")
+            local now, turrets = defences()
+            local differs = firstDifference(self.savedDefences, now, "defences")
+            self:check(not differs, "each station and ship keeps its turrets, their team and its drones: %s", tostring(differs))
+            self:check(turrets > 0, "the loaded stations have turrets (%d)", turrets)
             if JUMP then
                 self:check(self.galaxySystem == self.jumpedTo, "the loaded game is in system %d, where it was saved (%s)",
                     self.jumpedTo, tostring(self.galaxySystem))
@@ -249,6 +274,7 @@ function GameSaveTest:onInput(data)
         self.savedCounts = { stations = #SpawnerSystem:getStations(), ships = agents, factions = #SpawnerSystem:getFactions() }
         self.savedHistoryIds = {}
         for i, f in ipairs(SpawnerSystem:getFactions()) do self.savedHistoryIds[i] = f.history or false end
+        self.savedDefences = defences()
         self.saved = encodeAll()
         self.longest = {}
         self.phase = "saving"
