@@ -20,7 +20,7 @@ return function(MapView)
     function MapView:selectedRoute()
         local s = self.selected
         if not (s and s.system and self.here and self.data.graph) or s.system == self.here then return nil end
-        return GalaxyRoute.plan(self.data.graph, self.here, s.system)
+        return GalaxyRoute.journey(self.data.graph, self.here, s.system)
     end
 
     ---What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
@@ -30,11 +30,10 @@ return function(MapView)
         local entity = self:selectedEntity()
         if entity then return entity end
         local s = self.selected
-        local gate = s and s.system and self:gateToward(s.system)
-        if not gate and s and s.system then
-            local route = self:selectedRoute()
-            gate = route and self:gateToward(route[2])
-        end
+        -- The route's first gate, which is not the direct one when that link is closed and there is a
+        -- way round.
+        local route = s and s.system and self:selectedRoute()
+        local gate = route and self:gateToward(route[2]) or s and s.system and self:gateToward(s.system)
         return gate and gate.entity or nil
     end
 

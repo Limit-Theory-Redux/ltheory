@@ -260,7 +260,8 @@ end
 ---@param hull Entity
 ---@return boolean Whether it is in its last seconds (its final blast still to come)
 function DestructionSystem:isDying(hull)
-    local dying = Registry:hasEntity(hull) and hull:get(Salvage.Dying)
+    if not Registry:hasEntity(hull) then return false end
+    local dying = hull:get(Salvage.Dying)
     return dying ~= nil and not dying.blasted
 end
 

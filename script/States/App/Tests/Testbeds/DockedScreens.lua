@@ -2,7 +2,8 @@
 -- ship at the shipyard with credits to spend, buys a hauler and a fighter (the test stocks the yard's
 -- hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo hold, Fleets,
 -- Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global market, Data &
--- intel, Cartographic Agency), drawing each for a while, and checks that each draws (no Lua error ends
+-- intel, Cartographic Agency), drawing each for a while (Data & intel with a danger hotspot and a new
+-- mission, told in the top strip), and checks that each draws (no Lua error ends
 -- the run), fits the window at the layout's scale (so the docked frame keeps one scale from screen to
 -- screen) and shows what it should; the Contracts screen is drawn with a patrol taken, so its panel
 -- shows over the list, and a long message in the top strip; the Factions screen with more factions than
@@ -644,6 +645,14 @@ function DockedScreensTest:checkOperations()
     self:check(#PlayerOperations.tasks == 0 and #PlayerOperations.operations == 0, "an emptied library stays empty")
 end
 
+---A danger hotspot at the yard and a new mission's notice, for the Data & intel screen.
+function DockedScreensTest:dangerAndNews()
+    local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    require('Modules.Factions.Systems.ThreatSystem'):addDanger(body:getPos(), 5)
+    require('Modules.UI.Systems.MissionRenderSystem').card = nil
+    require('Modules.Missions.Systems.MissionSystem').notices = { { kind = "new", title = "A lead", text = "" } }
+end
+
 ---Step "screens": opens each screen in turn for SCREEN_FRAMES frames (asking for its shot near the
 ---end), then checks what they read and orders the first ship in to be sold.
 function DockedScreensTest:showScreens()
@@ -659,6 +668,11 @@ function DockedScreensTest:showScreens()
         if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 then
             if SHOTS then self.shotPending = SCREENS[self.screenIndex] end
             self:checkFits(SCREENS[self.screenIndex])
+            if SCREENS[self.screenIndex] == "Data & intel" then
+                local told = DockedScreen.message(0)
+                self:check(told == "NEW MISSION: A lead",
+                    "a new mission is told in the top strip (" .. tostring(told) .. ")")
+            end
         end
         return
     end
@@ -674,6 +688,7 @@ function DockedScreensTest:showScreens()
         return
     elseif name then
         if name == "Finances" then Finances.show("overview") end
+        if name == "Data & intel" then self:dangerAndNews() end
         self:check(DockedScreen.show(name), "the " .. name .. " screen opens")
         return
     end

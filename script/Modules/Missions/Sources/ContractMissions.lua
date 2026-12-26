@@ -43,7 +43,7 @@ MissionDefs.register({
     text = "Paid once served: stay on post until it is.",
     roles = { contractRole({ "patrol", "sweep", "escort" }) },
     steps = {
-        { kind = "Reach", role = "contract", within = 40e3, text = "Go to the post" },
+        { kind = "Reach", role = "contract", within = 40e3, undocked = true, text = "Go to the post" },
         { kind = "Contract", role = "contract", text = "Serve the contract" },
     },
 })
@@ -64,7 +64,8 @@ MissionDefs.register({
     text = "Split by the damage each ship did in its last minute.",
     roles = { contractRole({ "bounty" }), targetRole("target", "ship") },
     steps = {
-        { kind = "Reach", role = "target", within = 20e3, text = "Find {target}" },
+        -- Taken over on the way, the bounty is paid and the mission ends with it (`endsOnCapture`).
+        { kind = "Reach", role = "target", within = 20e3, endsOnCapture = true, text = "Find {target}" },
         { kind = "Destroy", role = "target" },
     },
 })

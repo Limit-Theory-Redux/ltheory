@@ -30,6 +30,8 @@ local Constructs     = require('Modules.Constructs.Components')
 local Drones         = require('Modules.Drones.Components')
 local Factions       = require('Modules.Factions.Components')
 local Economy        = require('Modules.Economy.Components')
+local PhysicsComponents = require('Modules.Physics.Components')
+local SavedBody      = require('Shared.Helpers.SavedBody')
 local AccountManager = require('Modules.Economy.Managers.AccountManager')
 local Construction   = require('Modules.Construction.Components')
 local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
@@ -295,6 +297,23 @@ local LONGEST_LOAD_FRAME_MS = 400
 -- A frame this long is logged, with what the save or load was doing.
 local LONG_FRAME_MS = 250
 
+---A body all but stopped is saved as at rest, one that moves as it moves (the ship's own motion is put
+---back after).
+function GameSaveTest:checkRestingBody()
+    local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    local v, w = Vec3f(), Vec3f()
+    body:getVelocity(v)
+    body:getVelocityA(w)
+    body:setVelocity(Vec3f(1e-6, 0, 0), Vec3f(0, 1e-6, 0))
+    local still = SavedBody.capture(self.playerShip)
+    self:check(still.vel[1] == 0 and still.spin[2] == 0, "a body all but stopped is saved at rest (%g, %g)",
+        still.vel[1], still.spin[2])
+    body:setVelocity(Vec3f(0.5, 0, 0), Vec3f(0, 0, 0))
+    local moving = SavedBody.capture(self.playerShip)
+    self:check(moving.vel[1] == 0.5, "a moving one as it moves (%g)", moving.vel[1])
+    body:setVelocity(v, w)
+end
+
 ---Saves and loads the way the menus do, through the frame loop (the input stage runs while the
 ---simulation is held): the save is asked for here, so it holds the world from this frame on and
 ---what is compared is what it captures.
@@ -323,6 +342,7 @@ function GameSaveTest:onInput(data)
         self.savedHistoryIds = {}
         for i, f in ipairs(SpawnerSystem:getFactions()) do self.savedHistoryIds[i] = f.history or false end
         self.savedDefences = defences()
+        self:checkRestingBody()
         self.saved = encodeAll()
         self.longest = {}
         self.phase = "saving"

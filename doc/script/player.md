@@ -523,11 +523,12 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
   ship ([factions](factions.md#rescues)). A patrol, sweep or escort is
   taken with `accept` (one at a time; `current`, `abandon`): it holds the contract's slot, and
   `PlayerContractSystem` counts the time the player's ship is on post (a patrol within ten station
-  radii, a sweep within its hotspot's reach, an escort by its ward) and pays it when served (a
-  patrol or sweep after its duration on post, an escort when the ward has arrived with the player by
-  it), out of the project's escrow or by its owner when the project has ended. Unserved, it lapses
-  after four times its duration (at least ten minutes). Secure contracts are open to any captain not
-  hostile to their owner, the player included. `Testbeds/PlayerSecurity` takes and serves a patrol.
+  radii, a sweep within its hotspot's reach, an escort by its ward; docked time doesn't count) and
+  pays it when served (a patrol or sweep after its duration on post, an escort when the ward has
+  arrived with the player by it), out of the project's escrow or by its owner when the project has
+  ended. Unserved, it lapses after four times its duration (at least ten minutes). Secure contracts are
+  open to any captain not hostile to their owner, the player included. `Testbeds/PlayerSecurity` takes
+  and serves a patrol.
 - `create(spec)`: a project of a `ProjectDefs` kind owned by the player, with its budget out of the
   player's account and who may take its contracts (`own`, `allied` or `anyone`).
 - `own()` and `cancel(project)`: the player's projects, and calling one off (its escrow comes back).

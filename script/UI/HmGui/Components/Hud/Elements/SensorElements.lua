@@ -25,7 +25,7 @@ local NONE = {}
 --- its parts place themselves in window pixels.
 local function defineSensorElement(def)
     local draw, setup, tick, exists, feed = def.draw, def.setup, def.tick, def.exists, def.feed or "sensor"
-    def.reads = { feed, "view" }
+    def.reads = { feed, "view", "aim" }
     def.draw, def.setup, def.tick, def.exists, def.feed = nil, nil, nil, nil, nil
     def.new = function(options)
         local element = { clock = 0 }
@@ -38,6 +38,7 @@ local function defineSensorElement(def)
             picture = feeds[feed]
             ctx.names = not feeds.view or feeds.view.names
             ctx.pointed = feeds.view and feeds.view.pointed or NONE
+            ctx.framed = feeds.aim and feeds.aim.target and feeds.aim.target.id
             self.clock = self.clock + (dt or 0)
             if tick then tick(self, dt or 0) end
         end
@@ -45,7 +46,7 @@ local function defineSensorElement(def)
         function element:draw(view)
             if not picture or (exists and not exists(picture)) then return end
             local s = view.s * view.size
-            painter.begin(s, view.alpha)
+            painter.beginFrame(s, view.alpha)
             ctx.style, ctx.s, ctx.W, ctx.H, ctx.alpha = SensorHudStyle.STYLE, s, view.W, view.H, view.alpha
             ctx.picture, ctx.clock = picture, self.clock
             ctx.target = picture.target

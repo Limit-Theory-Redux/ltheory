@@ -91,6 +91,13 @@ end
 ---@field attackers table<integer, { x: number, y: number, z: number, at: number }> Attacker id -> where and when last seen
 ---@field incidents integer
 
+---The number a hotspot goes by where it is shown: its id counts down, this one up.
+---@param id integer
+---@return integer
+function ThreatSystem.numberOf(id)
+    return -id
+end
+
 ---Adds an incident's danger at a point to its hotspot, or starts one.
 ---@param at Position
 ---@param amount number

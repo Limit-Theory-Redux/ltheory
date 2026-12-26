@@ -200,7 +200,7 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Dock` | docked at a role | the role |
 | `Collect` | the player's hold has an item (from a role, or any) | the source |
 | `Deliver` | sold an item at a role, out of the ship docked there or the player's warehouse there | the role |
-| `Destroy` | a role is gone, the player's hit last | the role |
+| `Destroy` | a role is gone or taken over, the player's hit last or their fleet's capture | the role |
 | `Escort` | a role arrives, or a time on post passes, the player near it | the role |
 | `Search` | a role inside an area is found (reached) | a dashed area, not the role |
 | `Contract` | a taken contract ends (paid, lapsed, given up) | its own target |
@@ -212,6 +212,11 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or the nearest storm that can be pictured |
 | `HandIn` | docked at a role with the picture, which pays it | the role |
 | `Arrive` | the player is in a system of the galaxy (`system`, its id; `name` for the line) | the gate the way there begins at |
+
+A bounty's `Reach` step is the one exception to its line above: with `endsOnCapture`, its target
+taken over on the way ends the mission at once — complete when the player's fleet took it (the
+bounty is paid to them), cold when another ship did. A wreck lead's `Reach` has no such flag: its
+raider taken over, it looks for another ship of the killer's faction instead.
 
 A step is checked on the mission system's slow clock and at once on the events it listens to. A
 step whose role went cold ends its mission cold (a lead) or failed (a contract); a mission the player
@@ -341,11 +346,13 @@ As Gemberkoekje's mock, drawn immediately in the docked screens' style (`Mission
   search. The map shows every active mission's mark, the tracked one brightest.
 - **Cards**, top centre: a new mission, a step done and an end in the holo blue, like the ship's
   hologram and the HUD's other boxes; the end in gold when complete (another outcome names
-  itself). One at a time, held while the player is in a fight; shown over the docked screens and
-  the map too.
+  itself). One at a time, held while the player is in a fight; shown over the map too. Over the
+  docked screens a card would cover their heads, so its heading is told in their top strip instead.
+  New missions waiting their turn share one card ("3 new missions").
 - **The Missions panel** (`MapMissions`), on the map at its left: Y opens the map with it (and
   closes it), or its button. Each active mission with its step, TRACK and DROP (SKIP for a
-  tutorial), then the missions that ended, newest first, with their outcome.
+  tutorial), the tracked one first, the rest oldest first, then the missions that ended, newest
+  first, with their outcome. It stops above the legend; active missions past that scroll.
 
 The tracker becomes a HUD element once the HUD rework's elements are in: it reads the mission
 through `MissionHud`, which knows nothing of how it is drawn.

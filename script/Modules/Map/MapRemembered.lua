@@ -258,7 +258,7 @@ return function(MapView)
         if not (e and e.remembered) or e.kind == "gate" then return nil end
         -- Once an entry: a scan makes them again when what the player knows changes.
         if e.course == nil then
-            local path = GalaxyRoute.plan(self.data.graph, self.here, e.remembered)
+            local path = GalaxyRoute.journey(self.data.graph, self.here, e.remembered)
             e.course = path and { path = path, system = e.remembered, key = e.key, what = e.kind, name = e.label,
                 x = e.pos.x, y = e.pos.y, z = e.pos.z } or false
         end

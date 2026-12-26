@@ -30,10 +30,10 @@ local function rgbOf(color, where)
     return { color.r, color.g, color.b }, color.a
 end
 
---- A painter for one element (see the top): `begin(view, k)` readies it for a
+--- A painter for one element (see the top): `beginFrame(view, k)` readies it for a
 --- frame at `k` window pixels per reference pixel; `api` is what the element's
 --- `draw` gets.
----@return { begin: fun(view: HudView, k: number), api: table }
+---@return { beginFrame: fun(view: HudView, k: number), api: table }
 function HudModKit.painter()
     local hp = HudPainter.new()
     local api = {}
@@ -75,8 +75,8 @@ function HudModKit.painter()
         hp.icon(name, x, y, size, c, a)
     end
     return {
-        begin = function(view, k)
-            hp.begin(k, view.alpha)
+        beginFrame = function(view, k)
+            hp.beginFrame(k, view.alpha)
             hp.anchor(view.x, view.y)
         end,
         api = api,

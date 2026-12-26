@@ -9,11 +9,12 @@
 local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 
 local ORBIT_RADIUS_M = 600000
-local PART_OF_A_TURN = 0.3
+local PART_OF_A_TURN = 0.15
 
 return NavigationSandbox.ScenarioApp {
     name = "OrdersOrbit",
     timeLimit = 120,
+    speedScaled = true,
     obstacles = {
         -- 1 and 2: on circles of their own, far from each other
         { radius = 100000, circle = { centre = { 0, 0, 0 }, radius = 2000000, periodS = 8000 } },

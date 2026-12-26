@@ -44,6 +44,8 @@ local function carriedVelocity(shipEntity)
     return well:getCarriedVelocity()
 end
 
+NavAgentHelper.carriedVelocityOf = carriedVelocity
+
 ---Whether a gravity well carries the ship at a velocity: it moves with the well's body.
 ---@param shipEntity Entity
 ---@return boolean
