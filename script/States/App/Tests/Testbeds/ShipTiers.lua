@@ -37,7 +37,7 @@ local LINE = {
 }
 -- Where the dreadnought is sent (metres ahead and to its right), how near it has to come (its radii), and the sim
 -- seconds it may take.
-local TRIP, ARRIVED, TRIP_LIMIT_S = { ahead = 9000, right = 9000 }, 4, 900
+local TRIP, ARRIVED, TRIP_LIMIT_S = { ahead = 9000, right = 9000 }, 2.2, 900
 local TIME_SCALE = 4
 -- The fighter's run at the dreadnought's flank: from how far off its middle line, how fast (m/s), and for how long.
 local RAM = { fromM = 2600, speed = 250, forS = 14 }
@@ -48,7 +48,10 @@ scenario.economyDensity = 1
 ShipTiers.autostartScenario = scenario
 ShipTiers.autostartSeed = 1
 
-local function body(entity) return entity:get(Physics.RigidBody):getRigidBody() end
+local function body(entity)
+    local rb = entity:get(Physics.RigidBody)
+    return rb and rb:getRigidBody()
+end
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 
 ---`p` moved by `x` along `a` and `y` along `b` (metres).
@@ -121,11 +124,18 @@ function steps.start(self)
         self.ships[spec.kind] = SpawnerSystem:spawnAgent({ kind = spec.kind, economy = false, seed = 4242,
             position = SpawnerSystem:besideStation(self.yard, 90 + i) })
     end
-    self:go("line")
+    self:go("built")
+end
+
+function steps.built(self)
+    for _, ship in pairs(self.ships) do
+        if not body(ship) then return end
+    end
+    if self.frames >= 10 then self:go("line") end
 end
 
 function steps.line(self)
-    if self.frames == 5 then
+    if self.frames == 1 then
         -- Seen from the lit side: the picture's right and up, across the way the camera looks.
         local sun = CameraManager:getStarDir()
         self.yaw, self.pitch = math.atan2(sun.x, sun.z) + 0.6, 0.12
