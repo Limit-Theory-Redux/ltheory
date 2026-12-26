@@ -1,5 +1,6 @@
 // A star of the sky (paired with fragment/sky_star): a quad whose corners all share the star's direction
-// (vertex_position, of length 1 for a star behind the sky's gas, longer for one before it), its light (vertex_normal, linear) and their own corner (vertex_uv, -1 to 1).
+// (vertex_position, of length 1 for a star behind the sky's gas, longer for one before it), its light
+// (vertex_normal, linear) and their own corner (vertex_uv, -1 to 1).
 //
 // A star has no size: its light falls on a spot a little wider than a pixel at any resolution. The spot's
 // light is what the star sends, so on a finer picture it is smaller and brighter and the sky's stars add up

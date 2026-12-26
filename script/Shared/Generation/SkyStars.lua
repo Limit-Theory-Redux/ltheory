@@ -1,7 +1,7 @@
---- The stars of a sky as points (vertex/sky_star, fragment/sky_star): many faint and few bright, crowded in
---- the band of far stars and in a few clusters, most behind the sky's gas and some before it. The young stars
---- that light the gas are among them, each in a small cluster of its own. A star is a quad whose corners all share its direction; the
---- shaders make it as large on the screen as it is bright.
+--- The stars of a sky as points (vertex/sky_star, fragment/sky_star): many faint and few bright, crowded in the
+--- band of far stars and in a few clusters, most behind the sky's gas and some before it. The young stars that
+--- light the gas are among them, each in a small cluster of its own. A star is a quad whose corners all share
+--- its direction; the shaders make it as large on the screen as it is bright.
 local SkyStars = {}
 
 -- The faintest star's light, and how much brighter than it the brightest can be.

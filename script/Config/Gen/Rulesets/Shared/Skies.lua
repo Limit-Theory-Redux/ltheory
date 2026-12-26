@@ -6,8 +6,9 @@
 -- quiet ground that ships, clouds and storms are seen before.
 -- Lengths are in the sky's own unit: a bank lies about 1 to 1.5 away.
 --
--- - `kind`: `open` space with little but stars, the usual one; `glowing` gas lit up by its stars; blue `dust` that only throws their light on; `dark` clouds
---   before a faint glow; the torn shell of a `remnant`; thin veils over a `quiet` sky. `kinds` gives
+-- - `kind`: `open` space with little but stars, the usual one; thin veils over a `quiet` sky; `dark` clouds
+--   before a faint glow; `glowing` gas lit up by its stars; blue `dust` that only throws their light on; the
+--   torn shell of a `remnant`. `kinds` gives
 --   each one's numbers:
 --   `banks` how many; `size` a bank's radius, the first one's, `lesser` the others' share of it; `away` how
 --   far off they lie; `flat` how flattened they are (0..1); `band`: they lie along one circle round the sky;
