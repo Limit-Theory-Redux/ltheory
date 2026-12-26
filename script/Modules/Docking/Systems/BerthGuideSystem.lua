@@ -13,8 +13,9 @@ local HoloLines = require("Shared.Helpers.HoloLines")
 ---The holograms of stations' large berths (`DockingPort.berth`), drawn in thin lines (`HoloLines`) and framed as
 ---the station's builder frames things. What a berth shows depends on who looks:
 ---  * the berth the player's ship is on its way into: the whole guide, green and fitted to that ship: a frame at
----    its stern and one at its bow, the edges between them, marks each 100 m, and corner marks along the approach
----    that widen outward. It fades as the ship lines up and closes in, and leaves the middle of the view clear;
+---    its stern and one at its bow, the edges between them, marks each 100 m, and out along the approach the frame's
+---    corners every 300 m, wider and fainter outward. It fades as the ship lines up and closes in, and leaves the
+---    middle of the view clear;
 ---  * a free berth: a small marker where the hull ends, cyan, or amber when it's too short for the player's ship;
 ---  * a free berth, for a player whose ship docks at the small ports: faint lights there;
 ---  * a berth another ship holds, or is on its way to: nothing.
@@ -37,8 +38,8 @@ local GUIDE = {
     guide = 1.5, marker = 1.0, light = 0.5,
     room = 1.25, roomM = 8, endM = 15, flattest = 0.5,
     widen = 1.35,
-    markEveryM = 100, markM = 8,
-    markerM = 30, stemM = 45,
+    markEveryM = 100, markM = 8, gateEveryM = 300,
+    markerM = 45, stemM = 90,
     lineM = 0.45, faintM = 0.25, lightM = 0.8,
     clear = 0.05,
     fadeFromM = 15000, maxDistanceM = 25000,
@@ -95,18 +96,20 @@ function BerthGuideSystem.guideMesh(fit, zEnd, form)
         edge(L * 0.85, L, GUIDE.lineM, 0.9)
     end
     -- Distance marks on both sides, a longer one each fifth.
-    for i = 1, math.floor((zEnd - 1) / GUIDE.markEveryM) do
+    for i = 1, math.floor((L - 1) / GUIDE.markEveryM) do
         local z = i * GUIDE.markEveryM
         local long = i % 5 == 0 and 2.2 or 1
         for side = 0, 1 do
-            local p = HoloLines.at(form, half, side * math.pi, z, scaleAt(z))
+            local p = HoloLines.at(form, half, side * math.pi, z)
             local out = side == 0 and 1 or -1
             HoloLines.line(mesh, { p, { p[1] + out * GUIDE.markM * long, p[2], z } }, GUIDE.lineM, 0.9)
         end
-        -- The approach: only the frame's corners.
-        if z > L + GUIDE.markEveryM * 0.4 then
-            HoloLines.cornerMarks(mesh, form, half, z, scaleAt(z), 0.18, GUIDE.lineM, 0.8)
-        end
+    end
+    -- The approach: only the frame's corners, evenly from the bow to where it starts.
+    local gates = math.max(1, math.floor((zEnd - L) / GUIDE.gateEveryM + 0.5))
+    for i = 1, gates do
+        local z = L + (zEnd - L) * i / gates
+        HoloLines.cornerMarks(mesh, form, half, z, scaleAt(z), 0.18, GUIDE.lineM, 0.9 - 0.45 * i / gates)
     end
     meshes[key] = mesh
     return mesh

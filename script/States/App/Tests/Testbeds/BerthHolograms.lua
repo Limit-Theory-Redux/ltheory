@@ -1,11 +1,13 @@
 -- The holograms of a station's large berths as a pilot sees them (`BerthGuideSystem`), for looking at: starts the
 -- default scenario with its economy and, at its first station, gives the player a freighter, then an industry ship,
--- out past a berth. Each takes pictures of the free berths, asks to dock and takes them again on its way in. Last,
--- the player's own small ship passes the free upper berth.
+-- out past a berth. Each takes pictures of the free berths, asks to dock and takes them again on its way in, with the
+-- station view off: with it on, the pilot sees the guide up to where the approach starts. Last, the player's own small
+-- ship passes the free upper berth.
 --
 --   LTHEORY_HOLO_SHOTS=<folder> LTHEORY_BACKGROUND=1 ./bin/ltr Testbeds/BerthHolograms
 -- Design: doc/script/docking.md
 
+local Registry        = require('Core.ECS.Registry')
 local Physics         = require('Modules.Physics.Components')
 local Docking         = require('Modules.Docking.Components')
 local DockingSystem   = require('Modules.Docking.Systems.DockingSystem')
@@ -22,10 +24,11 @@ local BerthHolograms = Subclass("BerthHologramsTestbed", Game)
 local SHOTS = os.getenv('LTHEORY_HOLO_SHOTS')
 -- Sim seconds a ship's way in may take, and frames a view settles before its picture.
 local STEP_LIMIT_S, SETTLE = 400, 90
--- The ships shown, and how far past the station's hull each starts (metres).
-local SHIPS = { { kind = "Freighter", outM = 2600 }, { kind = "IndustryShip", outM = 3600 } }
+local SHIPS = { "Freighter", "IndustryShip" }
+-- Where a ship starts: metres past the approach's start, and to the side of it.
+local START = { out = 3500, side = 2200 }
 -- How far a ship still is from its place in the berth at each picture of the way in, metres.
-local LOOKS = { 1400, 800, 350 }
+local LOOKS = { 3000, 1500, 700 }
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -42,6 +45,7 @@ local function metre() return ScaleConfig:toGameUnits(1, "starSystem") end
 
 function BerthHolograms:onInit()
     Game.onInit(self)
+    GameState.ui.stationView = false
     if SHOTS then self.captureMode = true end
 end
 
@@ -68,11 +72,11 @@ function BerthHolograms:place(ship, offset, at)
     rb:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
----How far the hull reaches along the station's up axis on side `sign`, metres.
+---How far the hull reaches along the station's up axis on side `sign`, and its berth's length, metres.
 function BerthHolograms:hullEnd(sign)
     for _, port in ipairs(self.station:get(Docking.DockingPorts):getPorts()) do
         if port.berth and port.offsetRadii.up * sign > 0 then
-            return math.abs(port.offsetRadii.up) * body(self.station):getBoundingRadius() / metre()
+            return math.abs(port.offsetRadii.up) * body(self.station):getBoundingRadius() / metre(), port.berth.lengthM
         end
     end
 end
@@ -89,15 +93,20 @@ end
 
 function BerthHolograms:nextShip()
     self.index = (self.index or 0) + 1
-    local spec = SHIPS[self.index]
-    if not spec then
+    -- The berth it leaves is free again.
+    if self.ship then
         self:fly(self.own)
+        Registry:destroyEntity(self.ship, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    end
+    self.ship = nil
+    local kind = SHIPS[self.index]
+    if not kind then
         local top = self:hullEnd(1)
         self:place(self.own, { 900, top + 700, 700 }, { 0, top + 250, 0 })
         return self:go("small")
     end
-    self.spec, self.look = spec, 1
-    self.ship = SpawnerSystem:spawnAgent({ kind = spec.kind, economy = false,
+    self.kind, self.look = kind, 1
+    self.ship = SpawnerSystem:spawnAgent({ kind = kind, economy = false,
         position = SpawnerSystem:besideStation(self.station, self.index) })
     self:go("built")
 end
@@ -121,11 +130,13 @@ function BerthHolograms:onPreSim(data)
         self:fly(self.ship)
         -- The freighter takes the lower berth, the longer industry ship the upper one.
         self.sign = body(self.ship):getBoundingRadius() / metre() <= 350 and -1 or 1
-        local out = self:hullEnd(self.sign) + self.spec.outM
-        self:place(self.ship, { 500, out * self.sign, 300 }, { 0, self:hullEnd(self.sign) * self.sign, 0 })
+        local hull, longest = self:hullEnd(self.sign)
+        local out = hull + longest + DockingSystem.berthApproachM + START.out
+        -- Its nose beside the berth: the chase camera sees past it.
+        self:place(self.ship, { START.side, out * self.sign, 600 }, { -900, hull * self.sign, 0 })
         self:go("free")
     elseif step == "free" then
-        if self.frames == SETTLE then self.shot = self.spec.kind .. "-free" end
+        if self.frames == SETTLE then self.shot = self.kind .. "-free" end
         if self.frames < SETTLE + 5 then return end
         if not DockingSystem:requestDock(self.ship, self.station, true, true) then return end
         require("Modules.Constructs.Systems.ControlOwnerSystem"):setManual(self.ship, false)
@@ -134,10 +145,10 @@ function BerthHolograms:onPreSim(data)
         local docking = self.ship:get(Docking.Docking)
         local port = docking and self.station:get(Docking.DockingPorts):getPort(docking:getPort())
         if not port or SimClock:now() - self.since > STEP_LIMIT_S then
-            Log.Warn("BerthHolograms: the %s didn't dock", self.spec.kind)
+            Log.Warn("BerthHolograms: the %s didn't dock", self.kind)
             return self:nextShip()
         end
-        if self.frames == SETTLE then self.shot = self.spec.kind .. "-asked" end
+        if self.frames == SETTLE then self.shot = self.kind .. "-asked" end
         local station, radius = body(self.station), body(self.station):getBoundingRadius()
         local place = DockingSystem.portPlace(port, radius, docking.radiusM)
         local p, c = body(self.ship):getPos(), station:getPos()
@@ -145,7 +156,7 @@ function BerthHolograms:onPreSim(data)
         local along = math.abs((p.x - c.x) * up.x + (p.y - c.y) * up.y + (p.z - c.z) * up.z)
         local left = (along - math.abs(place.up)) / metre()
         if LOOKS[self.look] and left < LOOKS[self.look] then
-            self.shot = string.format("%s-%dm", self.spec.kind, LOOKS[self.look])
+            self.shot = string.format("%s-%dm", self.kind, LOOKS[self.look])
             self.look = self.look + 1
         elseif DockingSystem:isDocked(self.ship) then
             self:nextShip()

@@ -76,8 +76,8 @@ stations have docks for large ships apart from their pads.
   `effect/berth_guide.glsl`), which keep a clean width at any distance. What a berth shows depends on the player's
   ship:
   - The berth it's on its way into: the whole guide, in green. A frame at the ship's stern and one at its bow with
-    the edges between them, then only the frame's corners along the approach, widening outward, a mark each 100 m
-    and a light running in toward the hull. The lane is fitted to the ship (`fit`): its body's width and height with
+    the edges between them and a mark each 100 m, then only the frame's corners every 300 m along the approach,
+    wider and fainter outward, and a light running in toward the hull. The lane is fitted to the ship (`fit`): its body's width and height with
     a quarter's room, and its length. It fades as the ship lines up and closes in, is gone once it's docked, and
     leaves the middle of the view clear.
   - A free berth: a small marker where the hull ends, cyan, or amber when it's too short for the ship.
