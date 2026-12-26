@@ -14,6 +14,8 @@ local GLYPH_PX, MARK_PX = 24, 8
 -- How far off a rock the cursor may be over a surface, pixels.
 local ROCK_PX = 3
 local BODY = { star = true, planet = true, moon = true }
+-- Discovery's marks are of the player's system: a remembered one (`MapRemembered`) has none.
+local NO_MARKS = {}
 
 return function(MapView)
     local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
@@ -50,7 +52,7 @@ return function(MapView)
         return math.max(least, self:worldAlpha() > 0.5 and px or math.min(px, GLYPH_PX))
     end
 
-    ---The body, thing or mark of the player's system under a pixel, or nil.
+    ---The body, thing or mark of the shown system under a pixel, or nil.
     ---@param mx number
     ---@param my number
     ---@return table|nil target `{ entry = e }`, with `surface` when it is a disc larger than a mark
@@ -87,7 +89,7 @@ return function(MapView)
             end
         end
         -- Discovery's marks: a located signal, or where a detected thing may be.
-        for _, m in ipairs(DiscoveryRenderSystem.marks()) do
+        for _, m in ipairs(self.away and NO_MARKS or DiscoveryRenderSystem.marks()) do
             local x, y = self:worldToScreen(m.pos)
             if x then mark(m, math.sqrt((x - mx) ^ 2 + (y - my) ^ 2), MARK_PX, GIVES_PX) end
         end

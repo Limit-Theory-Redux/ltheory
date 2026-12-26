@@ -21,7 +21,8 @@ maps hard to use:
   stalk down to the galactic plane, the plane has a grid that fades out with distance, far things are
   dimmer than near ones, and points keep a minimum size so nothing vanishes.
 - **Labels never pile up.** Labels are placed by priority (selection, hover, the player's system,
-  capitals, the largest systems), each only where it doesn't overlap a label already placed.
+  capitals, the largest systems), each only where it doesn't overlap a label already placed. An unknown
+  signal under a body's or a field's name shows its mark alone, unless it is selected.
 - **Modes are data.** A mode is a definition that colours systems and links; the renderer does not
   know any mode. Switching modes cross-fades between the two colourings.
 - **Space is owned, not just dotted.** As strategy maps draw it, a faction's space is a territory on
@@ -177,9 +178,9 @@ The modes:
 | Physical | by region, brightness by density, binary and trinary stars | by kind (tree, extra, wild) | planets by kind (rocky, desert, icy, gas giant) |
 | Factions | light over their owner's territory, capitals marked, contested ringed in the rival's colour | faint, war fronts red | stations and ships in their faction's colour |
 | Economy | wealth (stations, people, credits) as size and heat | trade lanes by a gravity model of the two ends' wealth over the link's length, flowing | stations by market, haulers and miners |
-| Security | safe green to lawless red, from danger, contest, war and the holder's fleet | war fronts pulsing | hostile ships red, friendly green |
+| Security | safe green to lawless red, from order, lawlessness and war | war fronts pulsing | hostile ships red, friendly green |
 | Resources | the richest resource's colour, richness as size | dim | ore fields by ore |
-| History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | dim |
+| History | ruins, battlefields and fallen capitals the history left (`model.remnants`), where the player knows of them; systems a trail leads to ringed (`MapLeads`) | the way a trail leads | dim |
 | Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
 | Stars | its first star's colour and class, sized by type; protostars, Wolf-Rayet stars, pulsars, magnetars and black holes ringed, pulsars and magnetars pulsing | dim | its stars in their colours, the rest dim; the legend its stars by type |
 | Realms | each realm (a liege with the factions sworn to it, theirs in turn) a territory in its head's colour; a sub-faction's systems dimmer, ringed in its own colour by its loyalty, pulsing when it wavers; the legend the realms, with how many sub-factions | inside a realm in its colour, between realms faint | stations and ships in their faction's colour |
@@ -267,6 +268,29 @@ there:
 
 The map scans its bodies again when the player's knowledge changes (`Knowledge.version`).
 
+## A system you left
+
+A system the player has been to opens on the map as they last saw it (`MapRemembered`, from
+`SystemMemory` and `LeftWrecks`; [discovery.md](discovery.md), *A system as last seen*): double click
+it, press F on it, or close in on it with the wheel. It takes the place of the player's own system
+(`MapView.away`), and the title says how long ago it was last seen.
+
+- **Shown**: the star, planets and moons with their orbits, belts, gates, and the stations, ore fields,
+  located signals and wrecks the player knew. The bodies are where they are now: a system the player
+  is not in does not run. The rest may have changed since, so it is dimmed.
+- **Not shown**: ships, what a station trades, what a field's rocks still hold, colonies, traffic, the
+  mode's layers, mission marks. The view is a hologram whatever the view button says: there is no scene.
+- **Its things are no entities.** Each entry carries `remembered` (its system) and a stand-in `Entity`
+  id that nothing lives under. `selectedEntity`, `pilotPoint` and the like return nil for them.
+- **The course.** The selection's button, N or its menu flies there (`MapView:courseTo`, a
+  `GalaxyCourse`): through the gates of the systems on the way, then on to the thing itself. A station
+  or body is found again by its atlas key and flown to as it is now; one that is gone is told on
+  arrival, and the autopilot stays off. To a field, a signal or a wreck it flies to where it was. A
+  gate has no course: select the system behind it. Set while docked, the course starts once the ship
+  has undocked.
+
+Command gives orders in the player's system and shows no other.
+
 ## Asteroids, assets and layers
 
 - **Ore fields** (`SpawnerSystem.fields`) are entries of their own: a scatter-of-rocks glyph at the
@@ -335,9 +359,10 @@ opens the Assets panel, and leaving it gives back the view and the panel as they
 | Logistics | the fleet's legs by job, the stations it works with, each asset's ring as bright as its hold is full | the fleet by job | job, goods, margin, hold, earnings | Economy's |
 
 The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`) for stand-in
-inputs (`Command/CommandMarks.lua`): no ship carries a live sensor in play yet, so a sensor is its
-hull's preset by size, a power draw its hull's, and a ship's heat steps up while its travel drive or
-weapons are on or it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
+inputs (`Command/CommandMarks.lua`): in play only the ship the player flies carries a live sensor
+([sensors.md](sensors.md)), which these modes don't read. So every asset's sensor is its hull's preset
+by size, a power draw its hull's, and a ship's heat steps up while its travel drive or weapons are on or
+it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
 
 #### Cameras and the active plane
 
@@ -397,7 +422,7 @@ again when the map scans its bodies, not every frame.
 | right drag | turn and tilt |
 | middle drag, WASD | pan (the view no longer follows the selection) |
 | F | fly to the selection, else to what is under the cursor, else to your ship |
-| left click | select, and follow it from where the view is; double click flies to it (into the system if it is the player's; to a planet or moon with what orbits it in view) |
+| left click | select, and follow it from where the view is; double click flies to it (into the system if it is the player's or one they left; to a planet or moon with what orbits it in view) |
 | 1–8, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
@@ -409,7 +434,7 @@ again when the map scans its bodies, not every frame.
 | Home | the whole galaxy |
 | right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
 | the Assets button | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
-| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md) |
+| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
 
 To a belt's or ring's rock, or a wreck, the autopilot flies to a point beside it
@@ -448,6 +473,9 @@ along with a selected ship, and F and the map's opening centre the player's ship
 looks at and that a large one is drawn as the game's own mesh of it, selects single ones and flies the
 ship to them with the autopilot while the planet moves:
 one far from the ship, one near it, one mined empty, one cleared on the way; and to a wreck.
+
+`Travel/RememberedSystemTest` opens a system left two jumps ago and flies the course back to a station
+in it ([discovery.md](discovery.md), *Tests and the testbed*).
 
 `Map/RealmsMapTest` opens the map in the Realms mode in a Galaxy game with its history, in a system
 with planets governed apart, and checks the realms' legend, filters, rings and panels, and the

@@ -1,5 +1,8 @@
 local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
+local Legends = require("Shared.History.Legends")
+local Order = require("Shared.History.Civ.OrderProcess")
+local Lawlessness = require("Shared.Law.Lawlessness")
 local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
 
 -- Design: doc/script/history.md
@@ -20,7 +23,12 @@ local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
 ---   more fighters, or at war as a war fleet (`WarFleetDefs`), all of them. A faction present with ships only
 ---   gathers them at a place of its own.
 --- - **Relations:** between each two of them, from the history's: at war (hostile), or at peace from
----   friendly to cool by their tension, never better than wary within a treaty's years.
+---   friendly to cool by their tension, never better than wary within a treaty's years. A pirate realm
+---   is everyone's enemy.
+--- - **Raiders:** as many as the system's piracy calls for (`Lawlessness.pirates`), none in a quiet one;
+---   in a pirate realm's own system they are the realm's. A pirate realm has a den, to sell its loot at.
+--- - **Defense:** each faction's budget starts at the share of its tax here that it spends on the system's
+---   security (`defenseShare`).
 --- - **Credits:** days of its tax here, by how full the history left its treasury (a history's treasury
 ---   holds years; a live one spends as it earns).
 --- - **Colonies:** each colony the history has here, of a faction present, is a port of that faction's
@@ -52,6 +60,11 @@ local COLONY_RADII, COLONY_HEIGHT_RADII, COLONY_ANGLE = 3.0, 1.2, 61
 -- A sub-faction and its liege at peace: from wary (`SWORN_WORST`) at no loyalty to close (`SWORN_BEST`)
 -- at full loyalty.
 local SWORN_WORST, SWORN_BEST = 0, 0.8
+-- A pirate realm's disposition with everyone.
+local PIRATE_DISPOSITION = -1
+-- Where the seeder puts a den and raiders the plan has no place for: this far out, in planet radii, at
+-- this height, at an angle of the system's own (a golden angle a system id).
+local DEN_RADII, DEN_HEIGHT_RADII, DEN_ANGLE = 6, 2, 137.5
 
 ---The history's systems by how developed they are, most stations held first (controlled ones only;
 ---stations no one holds don't count).
@@ -175,8 +188,9 @@ end
 function Seeder.disposition(model, a, b)
     local r = model.relations[model.pairKey(a, b)]
     if r and r.war then return WAR_DISPOSITION, WAR_BASELINE, true end
-    -- Sworn, the disposition starts from the sub-faction's loyalty.
     local fa, fb = model.factions[a], model.factions[b]
+    if Order.isFreehold(fa) or Order.isFreehold(fb) then return PIRATE_DISPOSITION, PIRATE_DISPOSITION, false end
+    -- Sworn, the disposition starts from the sub-faction's loyalty.
     local subject = (fa and fa.liege == b and fa) or (fb and fb.liege == a and fb) or nil
     if subject then
         local d = SWORN_WORST + (SWORN_BEST - SWORN_WORST) * (subject.loyalty or 0.5)
@@ -216,6 +230,65 @@ function Seeder.colonies(model, system, plans, indexOf)
             plan.stations[#plan.stations + 1] = station
         end
         station.colony = colony
+    end
+end
+
+---Names the first station of each faction that rose in the system, and is still here, as its founder did
+---(`Legends`). A colony's port keeps its planet's name.
+---@param model CivModel
+---@param system CivSystem
+---@param plans LayoutFaction[]
+---@param indexOf table<integer, integer>
+function Seeder.nameStations(model, system, plans, indexOf)
+    for _, legend in ipairs(Legends.at(model, system.id)) do
+        local index = legend.kind == Legends.Kind.Cradle and indexOf[legend.sides[1]]
+        for _, place in ipairs(index and plans[index].stations or {}) do
+            if place.kind ~= "Colony" then
+                place.name, place.legend = legend.name, legend.id
+                break
+            end
+        end
+    end
+end
+
+---The share of its tax in the system that a faction spends on the system's security: only its holder
+---does; another keeps the least.
+---@param model CivModel
+---@param system CivSystem
+---@param faction CivFaction
+---@param stations number Its stations there
+---@return number
+function Seeder.defenseShare(model, system, faction, stations)
+    local tax = stations * model.rates.stationTax
+    if system.owner ~= faction.id or tax <= 0 then return Lawlessness.defenseShare(0) end
+    return Lawlessness.defenseShare((system.security or 0) / tax)
+end
+
+---Gives the system the raiders its piracy calls for: in a pirate realm's own system they join the
+---realm's fighters (at war its war fleet is all it has), elsewhere they are the marauders by the plan's
+---place or one of the system's own. Each pirate realm here gets a den.
+---@param model CivModel
+---@param system CivSystem
+---@param seeded EconomyLayout
+---@param planet integer A planet stations are by
+function Seeder.raiders(model, system, seeded, planet)
+    local planned = seeded.marauders
+    local place = planned and planned.place
+        or { planet = planet, angleDeg = system.id * DEN_ANGLE % 360, radii = DEN_RADII,
+            heightRadii = DEN_HEIGHT_RADII }
+    local pirates = Lawlessness.pirates(system.piracy or 0)
+    seeded.marauders = pirates > 0 and { pirates = pirates, place = place } or nil
+    for _, plan in ipairs(seeded.factions) do
+        local faction = model.factions[plan.history]
+        if Order.isFreehold(faction) and #plan.stations > 0 then
+            plan.stations[#plan.stations + 1] = { kind = "Den", planet = place.planet, angleDeg = place.angleDeg,
+                radii = place.radii, heightRadii = place.heightRadii }
+            if system.owner == faction.id then
+                -- At war its fleet here is its war fleet, all of it.
+                if not plan.warships then plan.fighters = math.max(plan.fighters or 0, pirates, 1) end
+                seeded.marauders = nil
+            end
+        end
     end
 end
 
@@ -341,6 +414,7 @@ function Seeder.seed(model, layout, systemId)
         local full = f.treasury / math.max(factionStations * CivRates.stationTax * CivRates.treasuryYears, 1)
         plan.credits = math.floor(math.max(20000,
             math.min(1, full) * math.max(p.stations, 1) * CivRates.stationTax / 365 * CivRates.seedTreasuryDays))
+        plan.defenseShare = Seeder.defenseShare(model, system, f, p.stations)
         seeded.factions[i] = plan
         -- What it held in the history, for the live game to write its own counts back in the history's
         -- terms (`Modules/Strategy`).
@@ -349,9 +423,12 @@ function Seeder.seed(model, layout, systemId)
     end
     local indexOf = {}
     for i, p in ipairs(present) do indexOf[p.faction.id] = i end
-    if not settled then
-        Seeder.colonies(model, system, seeded.factions, indexOf)
-        for i, plan in ipairs(seeded.factions) do taken.factions[i].stations = #plan.stations end
+    if not settled then Seeder.colonies(model, system, seeded.factions, indexOf) end
+    Seeder.nameStations(model, system, seeded.factions, indexOf)
+    Seeder.raiders(model, system, seeded, stations[#stations].planet)
+    -- With the ports, dens and raiders added.
+    for i, plan in ipairs(seeded.factions) do
+        taken.factions[i].stations, taken.factions[i].fighters = #plan.stations, plan.fighters
     end
     -- Lieges here by plan index; the system's governor.
     for _, plan in ipairs(seeded.factions) do

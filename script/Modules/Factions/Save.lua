@@ -71,6 +71,20 @@ SaveGame.section {
     end,
 }
 
+-- The system whose danger the player's visit started with: a load brings none of it back. The levels are
+-- reckoned again from what the history and the threat, both saved, hold.
+SaveGame.section {
+    id = "factions.lawlessness",
+    version = 1,
+    optional = true,
+    save = function()
+        return { seeded = require("Modules.Factions.Systems.LawlessnessSystem").seeded }
+    end,
+    load = function(data)
+        require("Modules.Factions.Systems.LawlessnessSystem").seeded = data.seeded
+    end,
+}
+
 SaveGame.section {
     id = "factions.clock",
     version = 1,

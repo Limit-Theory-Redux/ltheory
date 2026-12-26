@@ -7,8 +7,9 @@
 -- What belongs to the game and what to its system: the player, the ship they fly and its crew are
 -- the game's and travel with it, and so are their missions and what they know; the player's other
 -- ships and their stations stay in the system, kept in its record until the player comes back
--- (`FarAssets`); everything else the system made (its bodies, stations, ships, factions, fields,
--- wrecks, signals, orders and projects) is the system's, and goes with it.
+-- (`FarAssets`), and its wrecks as well (`LeftWrecks`); everything else the system made (its bodies,
+-- stations, ships, factions, fields, signals, orders and projects) is the system's, and goes with it.
+-- How it looked to the player stays in the atlas, for the map (`SystemMemory`).
 --
 -- Design: ai/inter-system-travel.md
 local UIRouter = require('UI.HmGui.UICore.UIRouter')
@@ -40,6 +41,7 @@ local LiveHistorySystem = require('Modules.Strategy.Systems.LiveHistorySystem')
 local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
 local FarAssets = require('Modules.Player.Managers.FarAssets')
 local PlayerWarehouse = require('Modules.Player.Managers.PlayerWarehouse')
+local LeftWrecks = require('Modules.Salvage.Managers.LeftWrecks')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local LaneScene = require('Modules.Travel.Managers.LaneScene')
@@ -272,6 +274,8 @@ return function(LimitTheoryRedux)
             self.player:resetSteering()
             local input = ship:get(require('Modules.Constructs.Components').ControlInput)
             if input then input:clearAxes() end
+            -- The speed the gate carries the ship out at is the one it holds.
+            self.player:keepSpeed()
         end
     end
 
@@ -488,6 +492,8 @@ return function(LimitTheoryRedux)
         -- Their ships that follow them near enough go through the jump with them (`FarAssets:carry`).
         FarAssets:setGame(self)
         local carried = FarAssets:carry(self.playerShip)
+        -- Trade convoys go on without the player, or through the same gate (`ConvoySystem`).
+        require('Modules.Convoys.Systems.ConvoySystem'):leave(self.galaxySystem, self.loadJob and self.loadJob.to)
         -- Other direct orders to the player's ships end here: they fly their standing orders (`AgentCommands`).
         require('Modules.Economy.Managers.AgentCommands'):liftAll()
         -- Hunters on the player's tail follow them through the gate (`HunterSystem`).
@@ -496,6 +502,9 @@ return function(LimitTheoryRedux)
         FarAssets:leave(self.galaxySystem, self, carried)
         -- Their warehouses stay with them, and let go of the stations they are at.
         PlayerWarehouse:leave(self.galaxySystem)
+        -- How the system looked, for the map, and its wrecks, for the next visit.
+        Discovery.Memory:capture(self.galaxySystem)
+        LeftWrecks:leave(self.galaxySystem)
         -- The system's last facts go into the history before its stations and ships go.
         LiveHistorySystem:leave()
 
@@ -513,6 +522,7 @@ return function(LimitTheoryRedux)
         JumpEffectSystem:clear()
         require('Modules.Travel.Systems.GateGuideSystem'):clear()
         require('Modules.Docking.Systems.BerthGuideSystem'):clear()
+        require('Modules.Construction.Systems.ConstructionRenderSystem'):clear()
         TravelSheathSystem:clear()
         require('Modules.Constructs.Systems.ShieldSystem'):clearDrawer()
         ProjectileSystem:clear()
@@ -586,6 +596,7 @@ return function(LimitTheoryRedux)
         self:populateScene()
         -- What the player left here comes back where it was (`FarAssets`).
         FarAssets:enter(systemId, self)
+        LeftWrecks:enter(systemId)
         -- The player's weapons in this system's weapon system (the teardown destroyed their battery).
         require('Modules.Player.Managers.PlayerArmament'):rearm(self.weaponCombat)
         FrameScheduler:checkpoint()
@@ -617,6 +628,10 @@ return function(LimitTheoryRedux)
         WarFrontSystem:enter(self)
         -- The system's live factions, linked to the history's (`LiveHistorySystem`).
         LiveHistorySystem:enter(self)
+        -- Its lawlessness, from the history's order and piracy.
+        require('Modules.Factions.Systems.LawlessnessSystem'):enter(self)
+        -- The pirate realm that governs it, if one does.
+        require('Modules.Factions.Systems.PirateRealmSystem'):enter(self)
     end
 
     --- The point at the edge of the system the player is in (`galaxySystem`), toward the galaxy's

@@ -302,6 +302,9 @@ local VOICES = {
 
 local function capitalise(text) return text:sub(1, 1):upper() .. text:sub(2) end
 
+---A faction, a system and a figure (with their title) as lines name them.
+Narrator.factionName, Narrator.systemName, Narrator.figureName = factionName, systemName, figureName
+
 ---The event as a line: "Year 1243: the Varn Compact goes to war with the Ithuan League". Told by
 ---`teller` (a faction id), it is in that faction's voice, and from its side when it took part.
 ---@param model CivModel
@@ -323,6 +326,18 @@ function Narrator.line(model, event, teller)
     local voice = faction and faction.culture and VOICES[faction.culture.voice]
     if voice then return voice(event.year, text) end
     return string.format("Year %d: %s", math.floor(event.year), capitalise(text))
+end
+
+---A time a system was lawless (`Chronicle.lawlessEras`): "Fell to raiders in 1840, cleared by the Vuweis
+---in 1910".
+---@param model CivModel
+---@param era { from: number, to: number|nil, by: integer|nil }
+---@return string
+function Narrator.era(model, era)
+    local text = string.format("Fell to raiders in %d", math.floor(era.from))
+    if not era.to then return text .. ", lawless since" end
+    if not era.by then return string.format("%s, quiet again in %d", text, math.floor(era.to)) end
+    return string.format("%s, cleared by %s in %d", text, factionName(model, era.by), math.floor(era.to))
 end
 
 return Narrator

@@ -11,6 +11,7 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local PirateRealmSystem = require("Modules.Factions.Systems.PirateRealmSystem")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSystem")
@@ -312,6 +313,9 @@ function CombatAgentSystem:decide(ship, agent, now)
         target = nil
     end
 
+    -- Nor is prey that has paid the raider's realm for protection.
+    if target and agent.task == Task.Raid and PirateRealmSystem:spares(own, target) then target = nil end
+
     if agent.task == Enums.CombatTask.Raid then
         -- Security close by drives a pirate off, and so does the player in an armed ship.
         local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
@@ -335,6 +339,7 @@ function CombatAgentSystem:decide(ship, agent, now)
                 if not economic or other:get(ConstructComponents.WeaponControl) then return false end
                 if FactionManager:inTruce(other.id) then return false end
                 if not FactionManager:isHostile(own, FactionManager:factionOf(other)) then return false end
+                if PirateRealmSystem:spares(own, other) then return false end
                 local phase = DockingSystem:phaseOf(other)
                 if phase ~= nil and phase ~= Enums.DockingPhase.Approaching then return false end
                 local cargo = other:get(Economy.Inventory)

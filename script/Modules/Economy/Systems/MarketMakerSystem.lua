@@ -1,6 +1,7 @@
 local Items = require("Shared.Registries.Items")
 local Registry = require("Core.ECS.Registry")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
+local Lawlessness = require("Shared.Law.Lawlessness")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -27,6 +28,10 @@ local MarketRules = require("Shared.Economy.MarketRules")
 ---never falls under the glut price (`askGlutFactor`) for it: a station short of inputs would otherwise ask
 ---more than the next one's cycles are worth, nothing would move, and both would starve. It sells at what
 ---the chain pays; its reference price, and with it what its own lines may bid, follows.
+---The station's lawlessness (`LawlessnessSystem:levelOf`) puts a risk premium on both sides, more on the
+---asks than on the bids, and raises the fee of its haul contracts. A premium stays under the same limits
+---as the price it is on (`bidCeilings`, `downstreamShare`), and the market maker keeps the part that
+---showed (`MarketMakerComponent:getRisk`) for the trade panel.
 ---An input's bid never goes above what the cycle it feeds is worth (`bidCeilings`): its income and
 ---its outputs at the station's reference prices, times `bidCeilingFactor`, shared over its inputs at
 ---their bids. Short of an input, a station bids it up only as far as running the line still pays: a
@@ -134,6 +139,10 @@ function MarketMakerSystem:repost(entity, maker)
     local rbc = entity:get(require("Modules.Physics.Components").RigidBody)
     local body = rbc and rbc:getRigidBody()
     local premium = body and 1 + require("Modules.Weather.Systems.WeatherSystem"):premiumAt(body:getPos()) or 1
+    -- Raiders are a risk to every run, in or out: both sides and the freight fee take a premium for them.
+    local lawless = require("Modules.Factions.Systems.LawlessnessSystem"):levelOf(entity)
+    local askRisk, bidRisk, freightRisk = Lawlessness.premiums(lawless)
+    maker:clearRisk()
     -- Its larder: rations for the crews that dock, bought like an input.
     local rationsId = Items.Consumables.Rations.id
     local larder = Config.game.people.provisions and not flows.outputs[rationsId]
@@ -142,9 +151,11 @@ function MarketMakerSystem:repost(entity, maker)
         lines = lines, flows = flows, stock = stockOf, reference = referenceOf,
         stocked = function(recipe) return ProductionSystem:isStocked(entity, production, inventory, recipe) end,
         balance = AccountManager:balanceOf(entity), stockCycles = maker:getStockCycles(),
-        resupplyS = maker:getResupplyS(), premium = premium, larder = larder,
+        resupplyS = maker:getResupplyS(), premium = premium, risk = bidRisk, freightRisk = freightRisk,
+        larder = larder,
     })
     for _, bid in ipairs(bids) do
+        maker:setRisk("bid", bid.itemId, bid.risk or 0)
         MarketplaceSystem:postBid(entity, entity, bid.itemId, bid.quantity, bid.price, ttl)
     end
     -- An input it runs short of is a Supply project (doc/script/projects.md): the station sets aside
@@ -172,8 +183,9 @@ function MarketMakerSystem:repost(entity, maker)
             local stock = stockOf(itemId)
             if stock > 0 then
                 local target = perCycle * maker:getStockCycles()
-                local price = MarketRules.outputAsk(self, lines, referenceOf, itemId, stock / target,
-                    self:downstreamBid(entity, itemId))
+                local price, risk = MarketRules.outputAsk(self, lines, referenceOf, itemId, stock / target,
+                    self:downstreamBid(entity, itemId), askRisk)
+                maker:setRisk("ask", itemId, risk)
                 MarketplaceSystem:postAsk(entity, entity, itemId, stock, price, ttl)
             end
         end

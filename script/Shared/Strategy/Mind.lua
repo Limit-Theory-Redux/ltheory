@@ -1,5 +1,8 @@
 local CivModel = require("Shared.History.CivModel")
+local LiveLegends = require("Shared.History.LiveLegends")
+local Order = require("Shared.History.Civ.OrderProcess")
 local Needs = require("Shared.History.Needs")
+local ConvoyChoice = require("Shared.Strategy.ConvoyChoice")
 
 -- Design: doc/script/strategy.md
 
@@ -8,15 +11,16 @@ local Needs = require("Shared.History.Needs")
 --- 1. **restrict**: the live system's facts go into the model: its factions' stations and ships there
 ---    are the model's holdings there (the live game is the authority on what exists where it runs),
 ---    ships and stations destroyed raise tension and weariness between their factions, trade earns the
----    treasuries their tax, battles, lost stations and the player's deeds go into the chronicle, and the
----    leaders of those concerned hear of it (`CivStrategyProcess:news`); how short the live system's stations are of
----    each good sets its prices in the history's market (`restrictMarket`), and pirates' raids its piracy;
+---    treasuries their tax, raids, crimes and cleared raiders move the system's order and piracy,
+---    battles, lost stations and the player's deeds go into the chronicle, and the leaders of those
+---    concerned hear of it (`CivStrategyProcess:news`); how short the live system's stations are of each
+---    good sets its prices in the history's market (`restrictMarket`), and ships lost to pirates its piracy;
 --- 2. **step**: every process steps by the tick's years (the history steps alike at any size:
 ---    doc/script/history.md, "At any step");
 --- 3. **lift**: what the tick decided for the live system becomes decisions for the live game (a
 ---    station or ships to build, once the growth carried comes to a whole one; a raid, a war or a
----    peace), and the live system's holdings are put back as they were: the model changes a live
----    system only through the live game.
+---    peace; the trade convoys its leaders want sent), and the live system's holdings are put back as
+---    they were: the model changes a live system only through the live game.
 ---@class StrategyMind
 local Mind = {}
 
@@ -34,16 +38,22 @@ local Mind = {}
 ---@field system integer|nil The live system's history id, nil when none is
 ---@field live StrategyLiveFaction[] In faction order
 ---@field market table<integer, number>|nil How well stocked the live system is with each good (`LiveMarket.fills`)
+---@field routes integer[]|nil The systems the live system's working gates lead to
 ---@field signals table The folded signals (`StrategySignals:fold`)
 ---@field years number The model years the tick covers
 ---@field who string|nil How the chronicle names the player
+---@field lossAt table<integer, number[]>|nil Where each faction lost most of its ships there (`LiveLegends.mark`)
+---@field lossReach number|nil How far apart ships are lost in one place
 
 ---@class StrategyDecision
----@field kind string "expand", "fleet", "raid", "war" or "peace"
+---@field kind string "expand", "fleet", "raid", "war", "peace" or "convoy"
 ---@field faction integer
+---@field from integer|nil The system a convoy sets off from, and the one it trades with (`to`)
+---@field to integer|nil
 ---@field target integer|nil The other faction (a raid's victim, a war's or peace's other side)
 ---@field count integer|nil Stations or ships
----@field good integer|nil What a station is wanted for: the good its faction is shortest of (`CivMarketProcess.Goods`)
+---@field good integer|nil What a station or a convoy is wanted for (`CivMarketProcess.Goods`): for a station, the
+---good its faction is shortest of
 ---@field year integer The model year it was made in
 ---@field reason string
 
@@ -160,12 +170,48 @@ local function each(signals, id, fn)
     end
 end
 
+---Folds the live system's law into its order and piracy: raids and crimes pull order down, and raids that
+---pay draw more raiders; raiders destroyed do the reverse. In a pirate realm's own space its raiders are
+---its peace, so killing them brings no order. Each fact closes a share of the gap, so many of them never
+---pass the ends.
+---@param model CivModel
+---@param signals table
+---@param cfg table `StrategyConfig`
+local function restrictLaw(model, signals, cfg)
+    -- `x` moved toward `goal` by `share` of the gap, `times` over.
+    local function toward(x, goal, share, times)
+        return goal + (x - goal) * (1 - share) ^ times
+    end
+    each(signals, "law.raid", function(_, system, _, count)
+        local s = model.systems[system]
+        if not s then return end
+        Order.ensure(s)
+        s.order, s.piracy = toward(s.order, 0, cfg.raidOrder, count), toward(s.piracy, 1, cfg.raidPiracy, count)
+    end)
+    each(signals, "law.offence", function(_, system, _, count)
+        local s = model.systems[system]
+        if not s then return end
+        Order.ensure(s)
+        s.order = toward(s.order, 0, cfg.offenceOrder, count)
+    end)
+    each(signals, "law.cleared", function(_, system, _, _, worth)
+        local s = model.systems[system]
+        if not s then return end
+        Order.ensure(s)
+        s.piracy = toward(s.piracy, 0, cfg.clearedPiracy, worth)
+        if not Order.isFreehold(s.owner and model.factions[s.owner]) then
+            s.order = toward(s.order, 1, cfg.clearedOrder, worth)
+        end
+    end)
+end
+
 ---@param model CivModel
 ---@param s StrategySnapshot
 ---@param cfg table `StrategyConfig`
 local function restrictFacts(model, s, cfg)
     local signals = s.signals or {}
     local known = function(id) return id > 0 and model.factions[id] ~= nil end
+    local lossAt = s.lossAt or {}
     -- Losses between pairs, summed by pair and system for the chronicle's battles.
     local battles, order = {}, {}
     local strategy = model:process("strategy")
@@ -178,17 +224,22 @@ local function restrictFacts(model, s, cfg)
             local a, b = math.min(victim, killer), math.max(victim, killer)
             local key = (a * 65536 + b) * 65536 + system
             if not battles[key] then
-                battles[key] = { a = a, b = b, system = system, lost = 0 }
+                battles[key] = { a = a, b = b, system = system, lost = 0, of = { [a] = 0, [b] = 0 } }
                 order[#order + 1] = key
             end
             battles[key].lost = battles[key].lost + count
+            battles[key].of[victim] = battles[key].of[victim] + count
         end
     end)
     table.sort(order)
     for _, key in ipairs(order) do
         local b = battles[key]
-        if b.lost >= cfg.battleLosses and model.systems[b.system] then
-            model:record(CivModel.Kind.Battle, { actors = { b.a, b.b }, place = b.system, magnitude = b.lost })
+        if model.systems[b.system] then
+            local event = b.lost >= cfg.battleLosses and model:record(CivModel.Kind.Battle,
+                { actors = { b.a, b.b }, place = b.system, magnitude = b.lost }) or nil
+            LiveLegends.fought(model, { system = b.system, event = event, sides = { b.a, b.b },
+                lost = { b.of[b.a], b.of[b.b] }, at = lossAt[b.of[b.b] > b.of[b.a] and b.b or b.a],
+                reach = s.lossReach })
         end
     end
     each(signals, "combat.stationLost", function(victim, killer, system, count)
@@ -216,8 +267,12 @@ local function restrictFacts(model, s, cfg)
     each(signals, "player.shipKill", function(victim, system, _, count)
         if not known(victim) or not model.systems[system] then return end
         player.standing[victim] = math.max(-1, (player.standing[victim] or 0) - 0.05 * count)
-        model:record(CivModel.Kind.Deed, { actors = { victim }, place = system, magnitude = count, who = s.who })
+        local event = model:record(CivModel.Kind.Deed,
+            { actors = { victim }, place = system, magnitude = count, who = s.who })
+        LiveLegends.fought(model, { system = system, event = event, sides = { victim }, lost = { count },
+            player = true, who = s.who, at = lossAt[victim], reach = s.lossReach })
     end)
+    LiveLegends.endTick(model)
     each(signals, "player.stationKill", function(victim, system, _, count)
         if not known(victim) or not model.systems[system] then return end
         player.standing[victim] = math.max(-1, (player.standing[victim] or 0) - 0.3 * count)
@@ -226,6 +281,7 @@ local function restrictFacts(model, s, cfg)
     each(signals, "economy.traded", function(faction, _, _, _, credits)
         if known(faction) then model.factions[faction].treasury = model.factions[faction].treasury + credits * cfg.tradeTax end
     end)
+    restrictLaw(model, signals, cfg)
     -- Who trades with each other has something to lose.
     each(signals, "economy.between", function(seller, buyer, _, _, credits)
         if known(seller) and known(buyer) and seller ~= buyer then
@@ -268,7 +324,8 @@ end
 ---@param before table `capture`'s
 ---@param decisions StrategyDecision[]
 ---@param state { grown: table<integer, { stations: number, fleet: number }>|nil }
-local function lift(model, s, before, decisions, state)
+---@param cfg table `StrategyConfig`
+local function lift(model, s, before, decisions, state, cfg)
     local system = model.systems[s.system]
     local year = model.year
     state.grown = state.grown or {}
@@ -322,6 +379,14 @@ local function lift(model, s, before, decisions, state)
     end
     model:tally(system)
     model:changed()
+    local here = {}
+    for _, f in ipairs(s.live) do
+        if f.stations > 0 then here[#here + 1] = f.faction end
+    end
+    for _, wish in ipairs(ConvoyChoice.wishes(model, s.system, s.routes or {}, here, cfg.convoys)) do
+        decisions[#decisions + 1] = { kind = "convoy", faction = wish.faction, from = wish.from, to = wish.to,
+            good = wish.good, year = year, reason = ConvoyChoice.reason(model, wish) }
+    end
 end
 
 ---Steps every process by `years`; `pause()` (when given) runs between processes and within the
@@ -362,7 +427,7 @@ function Mind.tick(model, state, s, cfg, pause)
     local live = s.system and model.systems[s.system] and #s.live > 0
     local before = live and capture(model, s)
     Mind.step(model, s.years, pause)
-    if live then lift(model, s, before, decisions, state) end
+    if live then lift(model, s, before, decisions, state, cfg) end
     return decisions
 end
 

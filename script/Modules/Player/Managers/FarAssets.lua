@@ -216,12 +216,12 @@ end
 ---@param ship Entity
 ---@return number
 local function keepOf(ship)
-    local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
     local keep = 1
     if Config.game.people.wages then
         for _, member in ipairs(PeopleManager:membersOf(ship)) do
-            local role = CrewRoles[member.role]
-            if role and role.share and PeopleManager:employerOf(member.person) then keep = keep - role.share end
+            if PeopleManager:employerOf(member.person) then
+                keep = keep - PeopleManager:shareOf(member.person, member.role)
+            end
         end
     end
     return math.max(0, keep)

@@ -35,6 +35,9 @@ history and the counters start again.
 | `combat.shipLost` | faction, killer's faction, system | `WorldEvents` `ShipLost` |
 | `combat.stationLost` | faction, attacker's faction, system | `WorldEvents` `StationLost`, the last hit (`DamageEvents`) |
 | `economy.traded` | faction, system (value: credits) | `WorldEvents` `Traded`, both sides |
+| `law.raid` | victim's faction, system | cargo taken by a raider (`LawSystem:onRaid`), seen or not |
+| `law.offence` | realm, system | `WorldEvents` `Offence`, thefts apart |
+| `law.cleared` | killer's faction, system (value: raiders' worth) | marauders' ships and dens destroyed by others |
 | `economy.between` | seller's faction, buyer's faction (value: credits) | a `Traded` between two factions |
 | `economy.raided` | system (value: its cargo's worth) | a `ShipLost` to the marauders |
 | `war.shipLost` | faction, system | a `ShipLost` to an enemy at war or to the player, with its hull's worth: it leaves the faction's fleet |
@@ -59,10 +62,14 @@ faction's stations and ships in the system, the folded signals, and the model ye
    units (a live station stands for what the faction held there when the system was seeded, over
    the stations it was seeded with). Ships lost raise their factions' tension and weariness; a
    battle (`battleLosses` or more in a tick) and every lost station go into the chronicle, and so
-   do the player's kills, which cost their standing with the victim (`model.player`). Trade pays its
-   tax into the treasuries, and takes tension off the two factions that trade; ships lost to pirates
-   make the system more lawless, and its trade dearer to carry. The stations' stocks set its prices
-   (below).
+   do the player's kills, which cost their standing with the victim (`model.player`). A fight that cost
+   ships enough becomes a legend, the player's after them ([history.md](history.md), "The player's
+   deeds"). Trade pays its
+   tax into the treasuries, and takes tension off the two factions that trade. Raids, crimes and
+   cleared raiders move the system's `order` and `piracy` (`raidOrder`, `clearedPiracy` and so on): each
+   closes a share of the gap, whatever the tick's length, so leaving at once counts them too. Ships lost to
+   pirates add to its piracy too (`piracyPerRaid`), which makes its trade dearer to carry. The stations'
+   stocks set its prices (below).
 2. **Steps** every process by the tick's years: the history comes out alike at any step
    ([history.md](history.md), "At any step"), so a war breaks out and a battle moves in the tick it
    happens. The step runs as a `FrameScheduler` task, pausing between processes and every few
@@ -73,10 +80,11 @@ faction's stations and ships in the system, the folded signals, and the model ye
 
 | Decision | When | Applied as |
 |---|---|---|
-| `expand` | a faction's stations there grew | a station of a kind it runs, one that makes what it is shortest of if it has such a kind, beside one of its own, paid from its account (`stationCost`) |
+| `expand` | a faction's stations there grew | a station of a kind it runs, one that makes what it is shortest of if it has such a kind, founded beside one of its own, or, for want of credits, a module of one a size larger: built out of goods ([construction](construction.md)); one building a faction at a time |
 | `fleet` | its fleet there grew | `BuildShip` projects at a shipyard (at most three a tick): fighters at war, haulers at peace; for one at war without a station here, ships through its front's gate |
 | `raid` | a raid, seizure or conquest there | a war front's strike through the gate (`WarFrontSystem:sendWave`) |
 | `war`, `peace` | a pair there went to war or made peace | their relations, as the history has them now (`Seeder.disposition`) |
+| `convoy` | a leader wants one sent between it and a system next door (`Shared/Strategy/ConvoyChoice`) | a trade convoy ([convoys.md](convoys.md)) |
 
 At most `directivesPerTick` apply a tick; the rest are dropped, and the history decides again as
 it grows. The live history logs each one (`directives`), applied or not, and why.
@@ -126,6 +134,7 @@ changes it within a session does not hang on the year's length:
 
 ## Tests
 
+- `Strategy/PlayerLegendTest`: a win of the player's in a Galaxy game becomes a named site there.
 - `Strategy/StrategyModelTest` (no game): signals, a tick's rules, a year's decisions, the market's
   prices and trade, determinism, and the cost of a tick and a year at 500, 2,000 and 5,000 systems.
 - `Strategy/NeedsTest` (no game): what factions need and covet, trade's ties, wars over goods, and how

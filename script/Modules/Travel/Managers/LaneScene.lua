@@ -38,9 +38,9 @@ local TravelSheathSystem = require("Modules.Constructs.Systems.TravelSheathSyste
 ---@overload fun(): LaneScene class external
 local LaneScene = Class("LaneScene", function(self) end)
 
--- The wormhole in a gate's mouth starts to open when a ship is so near it (mouth radii), and is as wide as the
--- ring so near; and the seconds it takes to follow the ship's way.
-local OPEN_FROM, OPEN_AT, OPEN_S = 4, 1.4, 0.25
+-- The seconds the wormhole in a gate's mouth takes to open whole, or to close; and what is left of its opening
+-- once a ship flies into it.
+local OPEN_S, OPEN_IN_S = 1.2, 0.3
 -- How long the opening takes to come up and pass once the next system is ready (seconds).
 LaneScene.APPROACH_SECONDS = 3.6
 -- The drive's multiplier while the ship is in the lane.
@@ -159,8 +159,8 @@ local function renderLane(lane)
 end
 
 ---Opens a wormhole in the mouth of a gate a ship is drawing near, before it is through: the tunnel shows in the ring,
----behind what stands before it, while the system goes on as ever (`near` says how wide). `begin` flies on from what it
----shows; `close` takes it away.
+---behind what stands before it, while the system goes on as ever. It opens whole by itself, however the ship flies, and
+---stays so (`setOpen`). `begin` flies on from what it shows; `close` takes it away.
 ---@param gate { mouth: Position, ring: number, inward: Vec3f } As `begin`'s
 ---@param star number[] The light of the next system's star { r, g, b }
 ---@param seed number Which stretch of tunnel it is
@@ -176,7 +176,9 @@ end
 ---@param star number[]
 ---@param seed number
 function LaneScene:start(star, seed)
-    self.time, self.share, self.width, self.wide = 0, 0, 0, 1
+    self.time, self.share = 0, 0
+    -- Whether the way in is to be open, how far on it is in opening (0..1), and how wide that makes it.
+    self.opens, self.opened, self.width = true, 0, 0
     self.way = seed % 900
     local a, u = self.axis, self.up
     -- The frame the sky the ship left is seen in, kept when the lane turns (`arrive`).
@@ -185,10 +187,10 @@ function LaneScene:start(star, seed)
     self.sky = SkyboxEntity(0, renderLane(self))
 end
 
----How near the ship is to the gate's mouth (its radii): from `OPEN_FROM` on the wormhole opens, whole at `OPEN_AT`.
----@param ahead number
-function LaneScene:near(ahead)
-    self.wide = smooth((OPEN_FROM - ahead) / (OPEN_FROM - OPEN_AT))
+---Whether the wormhole in the gate's mouth (`openIn`) is to be open: it opens or closes by itself, `width` says how far.
+---@param open boolean
+function LaneScene:setOpen(open)
+    self.opens = open
 end
 
 ---The wormhole in the gate's mouth (`openIn`) as the eye sees it this frame.
@@ -212,10 +214,12 @@ function LaneScene:lookIn()
     v.shell = v.mouth * r
 end
 
----The wormhole's mouth widens or closes toward `wide`.
+---The wormhole's mouth goes on opening, or closing.
 ---@param dt number
 function LaneScene:widen(dt)
-    self.width = self.width + (self.wide - self.width) * (1 - math.exp(-dt / OPEN_S))
+    local step = dt / (self.ship and OPEN_IN_S or OPEN_S)
+    self.opened = Math.Clamp01(self.opened + (self.opens and step or -step))
+    self.width = smooth(self.opened)
 end
 
 ---Takes the wormhole in the gate's mouth away (`openIn`): the ship turned from it.
@@ -254,8 +258,8 @@ function LaneScene:begin(ship, job, keep, gate)
     end
     self.up, self.isIn = up, false
     if not self.sky then self:start(job.star, LaneScene.seedOf(job.from, job.to)) end
-    if not gate then self.width = 1 end
-    self.ship, self.time, self.wide = ship, 0, 1
+    if not gate then self.opened, self.width = 1, 1 end
+    self.ship, self.time, self.opens = ship, 0, true
     -- Everything the scene has drawn so far still shows round the way in, in its own light.
     RenderCoreSystem:setOnly(nil)
     self.sceneLights = RenderCoreSystem.directionalLights

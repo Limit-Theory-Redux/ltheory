@@ -14,6 +14,13 @@ places a remnant or a founding site; a signal without one (a cache, an older sav
 defaults of its kind. `SiteSystem:specOf` fills the rest in: a seed from the site's key (the same
 layout on every visit), its spread (`sizeM`) by kind, the ship kinds each side lost.
 
+The site of a battle the history remembers ([Discovery](discovery.md), *Battle sites of the past*) also has
+the signal's `legend` and how many ships each side lost (its sides' `amount`), so its wrecks are shared
+between the sides as the history has it. Each ship lost there keeps a log
+(`WreckLogComponent.history`) with its captain's last entry, read by flying up to it. It is made from the
+legend each time the site is, so nothing more of it is saved. The wreck is another entity each time: the entry's
+own number (`history.key`) tells whether it was read before.
+
 ## Generators
 
 `SiteGenerators` turns a spec into a list of pieces, from its seed alone, one generator per kind of
@@ -24,6 +31,8 @@ signal (registered with `SiteGenerators.register`; a kind without one has no sit
 | `battlefield` | Both sides' losses, each side's line a third of the way out: fighters, bombers and a frigate, whole hulks and hulls broken up. The more was lost the more there are; the older, the fewer left and the more of them broken and drifted. |
 | `wreckage` | A station of the first side broken up and scattered, most of it gone, with one to three of its ships and one or two of its enemy's. |
 | `ruins`, `cradle` | A station left behind: its pieces barely drifted apart, its lights out and its hull weathered, some pieces gone; a hauler or two. |
+| `capital` | A capital lost in a war: its colony, left as ruins are, with haulers. |
+| `fleet` | What was left of a fleet: one side's ships in a long column, most of them whole. |
 | `cache` | Sealed canisters round a gutted hauler. |
 
 A piece is a ship's whole hull (`hulk`), a ship's hull broken up (`broken`), a station's hull broken

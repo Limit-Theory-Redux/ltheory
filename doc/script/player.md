@@ -32,7 +32,8 @@ key and the station's name.
   [docked station screens](docked-screens.md); with the Station view setting off they show at once.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
   A course plotted while docked (`setCourse`, the Global market's course buttons) is flown instead: the
-  autopilot takes the ship there once it is clear of the port.
+  autopilot takes the ship there once it is clear of the port. So is a journey to another system set on
+  the map meanwhile (`GalaxyRoute`); the later of the two counts.
 
 ## Flying
 
@@ -47,7 +48,7 @@ key and the station's name.
   back. A small dot marks where the ship's nose points.
 - **The free cursor** (right click, the gamepad's Select): the cursor lets go of the steering where
   the aim marker was (`PlayerController:freeCursor`), to point at things and use the HUD
-  (`FlightPointer`). The ship holds its heading; thrust, strafe, the travel drive and the autopilot
+  (`FlightPointer`). The ship holds its heading; thrust (or the [set speed](flight.md#set-speed)), strafe, the travel drive and the autopilot
   keep working, and the trigger rests. The marker gives way to the nose's dot, the HUD draws a
   small pointer, and a faint frame runs round the screen's edge. The object under the pointer gets
   thin brackets, its name as far as the player knows it, and its distance. A right click opens its
@@ -68,6 +69,9 @@ key and the station's name.
   - A belt's rocks are looked for in the field's data (`AsteroidFieldSystem.rockAlong`), entity or
     not, and only among those large enough to be seen from where the eye is.
   - `Tests/Player/FlightPointerTest` checks it on each kind.
+- **Scanning** (hold Z): reads who the target ship or the selected wreck is, and from close by its
+  cargo and log; with the free cursor on one, that one. See
+  [Sensors](sensors.md#scanning-ships-and-wrecks).
 - **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
   that drifts back to centre, so a steady movement holds a steady turn. The reticle's cursor marks
   where the target points.
@@ -226,8 +230,9 @@ What the player can do now, or is doing, is one short line beside the reticle, t
 key in a cap with one verb ("R mine"). A key to hold has a round cap. A thin line shows how far something under
 way has come, and amber text says why it can't go on.
 
-- **Sources**: docking, the radio, salvage and mining (`PlayerDockingSystem`, `PlayerCalls`, `PlayerSalvageSystem`,
-  `MiningGuide`), each with `action(ship)`, which gives its `PlayerAction` or nil. One under way goes before one
+- **Sources**: docking, the radio, a gate's toll, salvage, the scan and mining (`PlayerDockingSystem`, `PlayerCalls`,
+  `GateEntrySystem`, `PlayerSalvageSystem`, `PlayerScan`, `MiningGuide`), each with `action(ship)`, which gives its
+  `PlayerAction` or nil. One under way goes before one
   offered; else the sources' order decides, so there is never more than one. A new system joins with
   `PlayerActions:addSource` rather than drawing a prompt of its own.
 - **Learned keys**: once the player has done an action `learnedAfter` times (`PlayerUsed`), its key's hint goes
@@ -254,7 +259,8 @@ three seconds. What was found stays known and is saved; it is what the rock held
 ship points at it. A rock that wasn't scanned can be mined. Captains find ore by the same rules
 ([Finding rocks](economy.md#finding-rocks)). With discovery off a pulse reads the rocks as a scan does.
 
-**The scan view** (`PlayerScanView`, Z turns it on and off) shows where a scanned rock's ore is: while it is on,
+**The scan view** (`PlayerScanView`, Z turns it on and off while there is
+[nothing to scan](sensors.md#scanning-ships-and-wrecks)) shows where a scanned rock's ore is: while it is on,
 the rock ahead within the laser's reach turns into a scanner's blue projection of itself with its veins as lines, on
 its surface and where they lead down from there, bright where the laser takes its whole rate and faint where it takes
 little. It tells by brightness alone, so it reads without telling colours apart. A rock that isn't scanned looks as always. How it is drawn:
@@ -359,7 +365,7 @@ refineries, ore works and power plants.
   player's target when it isn't hostile, else the player's ship (armed ships only), to **dock** at the
   player's target station, or the nearest one that isn't hostile and has a port free (a station that
   turns them away sends them to the next; docked, they stay until resumed), or to **resume** their
-  standing orders. An unarmed ship told to attack or guard says it can't. An order ends the ship's job first: its cargo
+  standing orders. Convoys ([convoys](convoys.md)) use the same orders. An unarmed ship told to attack or guard says it can't. An order ends the ship's job first: its cargo
   stays aboard, and a contract job (a security contract, or a haul or recovery contract it was
   selling to) is given up, which the player is told. While the order stands the captain doesn't think
   of work (`EconomyAgentSystem:step` hands the ship to `AgentCommands` first, in the `Commanded`
@@ -537,6 +543,7 @@ has something to say is offered:
 - someone demands the player's cargo or credits ([surrender](surrender.md)): the key gives in, silence refuses;
 - a ship gave itself up to the player and is within `boardM`: the key takes it over, and it follows in the fleet;
 - the player's target, hit by their side in the last `hitS`: the key demands what it has to give;
+- a pirate realm hailed the player: for `offerS` after it, the key pays for its [protection](law.md#pirate-realms-l10);
 - a ship calls for help and pays for it: the nearest one the player hears, for `offerS` after it called. The key
   takes the contract as the tracked mission. After that it is on the Contracts screen only.
 

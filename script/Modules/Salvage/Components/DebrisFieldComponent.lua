@@ -15,6 +15,7 @@ local SimClock = require("Shared.Helpers.SimClock")
 ---@field origin Position Where it broke
 ---@field velocity Vec3d How it moved then
 ---@field brokeAt number `SimClock`
+---@field seed integer|nil What it was broken up by
 ---@field wreckId integer|nil Its wreck's entity id, once it has one
 ---@field shown number Share of the pieces still there (salvage takes the smallest first), 0..1
 ---@field chunks Entity[] The pieces built, while it is in view (the first the largest)
@@ -30,6 +31,7 @@ local DebrisFieldComponent = Subclass("DebrisFieldComponent", Component, functio
     self.origin = spec.origin
     self.velocity = spec.velocity
     self.brokeAt = spec.brokeAt or SimClock:now()
+    self.seed = spec.seed
     self.wreckId = nil
     self.shown = 1
     self.chunks = {}

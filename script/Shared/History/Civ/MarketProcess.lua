@@ -55,6 +55,28 @@ local TRADE_MARGIN = 0.05
 -- How fast a system's trade figure (`flow`) follows the trade through it: the share a year it moves.
 local FLOW_RATE = 2
 
+---A good's price at a stock: its base where the stock is `BUFFER_YEARS` of its use, dearer below it and
+---cheaper above, within its range.
+---@param base number The good's base price
+---@param used number Units used a year
+---@param stock number
+---@return number
+local function priceAt(base, used, stock)
+    local target = math.max(used * BUFFER_YEARS, 1)
+    local p = base * (target / math.max(stock, target * 0.05)) ^ ELASTICITY
+    return math.min(base * PRICE_MAX, math.max(base * PRICE_MIN, p))
+end
+CivMarketProcess.priceAt = priceAt
+
+---The stock at which a good's price is `price` (the other way round, without the price's range).
+---@param base number
+---@param used number
+---@param price number
+---@return number
+function CivMarketProcess.stockAt(base, used, price)
+    return math.max(used * BUFFER_YEARS, 1) * (base / price) ^ (1 / ELASTICITY)
+end
+
 ---@param model CivModel
 function CivMarketProcess:ensure(model)
     local m = model.market
@@ -163,9 +185,7 @@ function CivMarketProcess:step(model, years, pause)
             local served = math.min(supply, want)
             stock[i] = (supply - served) * keep
             if want > 0 then need, had = need + want * goods[g].base, had + served * goods[g].base end
-            local target = math.max(us[i] * BUFFER_YEARS, 1)
-            local p = goods[g].base * (target / math.max(stock[i], target * 0.05)) ^ ELASTICITY
-            price[i] = math.min(goods[g].base * PRICE_MAX, math.max(goods[g].base * PRICE_MIN, p))
+            price[i] = priceAt(goods[g].base, us[i], stock[i])
         end
         prosperity[id] = need > 0 and had / need or 1
         if pause and id % 512 == 0 then pause() end

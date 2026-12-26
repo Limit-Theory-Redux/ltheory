@@ -9,6 +9,7 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
 local LawLedger = require("Shared.Law.LawLedger")
+local Order = require("Shared.History.Civ.OrderProcess")
 
 ---@param n integer
 ---@return string
@@ -91,6 +92,18 @@ function LawSystem:registerEvents()
 end
 
 local function liveHistory() return require("Modules.Strategy.Systems.LiveHistorySystem") end
+local function pirateRealm() return require("Modules.Factions.Systems.PirateRealmSystem") end
+
+---The kind of state whose law a live realm keeps: its faction type's name; marauders the history knows
+---are a pirate realm, which has laws ("Freehold").
+---@param realm Entity
+---@return string|nil
+local function kindOf(realm)
+    local component = realm:get(Factions.Faction)
+    local kind = component and KIND_NAME[component:getType()]
+    if kind == "Marauders" and (liveHistory().factionOf[realm.id] or 0) > 0 then return Order.FREEHOLD end
+    return kind
+end
 
 ---@return number Economy seconds
 function LawSystem:now()
@@ -146,10 +159,8 @@ function LawSystem:realmOf(victim)
     local faction = FactionManager:factionOf(victim)
     local realm = faction and (FactionManager:liegeOf(faction) or faction) or TerritoryManager:governorOf(victim)
     if not realm then return nil, LawLedger.lawFor(nil), nil end
-    local component = realm:get(Factions.Faction)
-    local kind = component and KIND_NAME[component:getType()]
     local history = liveHistory().factionOf[realm.id] or 0
-    return realm, LawLedger.lawFor(kind), history > 0 and history or ("live:" .. realm.id)
+    return realm, LawLedger.lawFor(kindOf(realm)), history > 0 and history or ("live:" .. realm.id)
 end
 
 ---@param ship Entity
@@ -161,7 +172,9 @@ end
 
 ---Whether attacking the victim is a crime for the attacker now: not on their own side (the same owner's
 ---or faction's), nor when their sides are already enemies or the attacker's faction hunts the victim's
----owner, unless the attacker is a marauder; nor when the attacker defends itself against the victim
+---owner, unless the attacker is a marauder or the victim is a pirate realm's in its own space, which is
+---everyone's enemy and still keeps its peace (`PirateRealmSystem:keepsPeaceWith`); nor when the attacker
+---defends itself against the victim
 ---(`FactionManager:defends`). Two walks up to the factions and a relation lookup, and
 ---while anyone is hunted a team lookup; no strings are made.
 ---@param attacker Entity
@@ -178,6 +191,7 @@ function LawSystem:isCrime(attacker, victim)
         return false
     end
     return not FactionManager:isHostile(faction, victimFaction)
+        or pirateRealm():keepsPeaceWith(faction, victimFaction)
 end
 
 ---Whether the realm's law reaches a victim: everywhere in the realm, or at its own stations only (a
@@ -215,6 +229,9 @@ function LawSystem:offence(crime, attacker, victim, silent)
     if not owner then return end
     local realm, law, realmKey = self:realmOf(victim)
     if not realm or not reaches(law, realm, victim) then return end
+    -- A realm keeps no books on its own ships (a pirate realm's, raiding an independent in its space).
+    local own = FactionManager:factionOf(attacker)
+    if own and own.id == realm.id then return end
     local now = self:now()
     local name = attacker:get(NameComponent)
     local offence = { owner = owner, lasting = lasting and type(realmKey) == "number", realm = realmKey,
@@ -304,10 +321,11 @@ function LawSystem:onStationLost(e)
     end
 end
 
----A raider took cargo from a ship (`CombatAgentSystem:raid`): theft.
+---A raider took cargo from a ship (`CombatAgentSystem:raid`): theft, and a raid for the history.
 ---@param victim Entity
 ---@param raider Entity
 function LawSystem:onRaid(victim, raider)
+    liveHistory():onRaid(victim)
     if self:isCrime(raider, victim) then self:offence("theft", raider, victim) end
 end
 
@@ -329,6 +347,7 @@ function LawSystem:lawOfRealm(realm)
     -- A realm not in this system: its kind from the history.
     local model = liveHistory():model()
     local faction = model and type(realm) == "number" and model.factions[realm]
+    if Order.isFreehold(faction or nil) then return LawLedger.lawFor(Order.FREEHOLD) end
     if faction then return LawLedger.lawFor(KIND_NAME[require("Shared.History.Seeder").kindOf(faction)]) end
     return LawLedger.lawFor("DemocraticUnion")
 end

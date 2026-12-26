@@ -122,6 +122,10 @@ local CivModel = Class("CivModel", function(self, options)
     -- Remnants by a key of kind, system, faction and cause, to add to one (lookups only), and by system.
     self.remnantIndex = {}
     self.remnantsAt = {}
+    ---@type CivLegend[]|nil What of it is remembered by name (`Shared/History/Legends`), once it has run
+    self.legends = nil
+    ---@type LiveFight[]|nil The running game's fights under way (`Shared/History/LiveLegends`)
+    self.fights = nil
     -- With `profile`, the CPU seconds each process took, by name.
     ---@type table<string, number>|nil
     self.timings = options.profile and {} or nil
@@ -850,6 +854,8 @@ CivModel.Remnant = {
 ---@field year number When it began
 ---@field last number When it last grew
 ---@field amount number Stations (ruins, wreckage) or ships (a battlefield)
+---@field lostA number|nil A battlefield: the ships of `faction` in `amount`
+---@field lostB number|nil And of `other`
 ---@field cause integer|nil The event that left it (a war, a collapse)
 ---@field resettled number|nil Ruins: the year someone settled among them
 
@@ -861,12 +867,13 @@ CivModel.Remnant = {
 ---@param amount number
 ---@param cause integer|nil
 ---@param other integer|nil
+---@return CivRemnant
 function CivModel:remnant(kind, system, faction, amount, cause, other)
     local key = kind .. ":" .. system.id .. ":" .. faction .. ":" .. (cause or 0)
     local r = self.remnantIndex[key]
     if r and not r.resettled then
         r.amount, r.last = r.amount + amount, self.year
-        return
+        return r
     end
     r = { id = #self.remnants + 1, kind = kind, system = system.id, faction = faction, other = other, year = self.year,
         last = self.year, amount = amount, cause = cause }
@@ -874,6 +881,7 @@ function CivModel:remnant(kind, system, faction, amount, cause, other)
     self.remnantIndex[key] = r
     self.remnantsAt[system.id] = self.remnantsAt[system.id] or {}
     table.insert(self.remnantsAt[system.id], r)
+    return r
 end
 
 -- Holdings this small are gone: a fraction of a station with no ships.
