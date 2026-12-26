@@ -82,8 +82,8 @@ not mission data: the salvage screen and the AI can read it too.
 The heart of emergent missions: finding the right things in any world. A mission kind describes what
 it needs as **roles** filled by **selectors**; the query layer binds them against the live world.
 
-**Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `wreck`, `field` (an
-ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
+**Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `depot` (a station or a
+building site, with a station's properties: where a haul goes), `wreck`, `field` (an ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
 `faction`, `body` (a star, planet or moon), `contract` (a project with a job board contract), `signal`
 (something out in the open to find: `doc/script/discovery.md`), `legend` (what the history remembers:
 [History](history.md)). Each says

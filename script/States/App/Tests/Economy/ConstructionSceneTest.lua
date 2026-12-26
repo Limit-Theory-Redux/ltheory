@@ -24,6 +24,8 @@ local CoreComponents    = require('Modules.Core.Components')
 local InventoryManager  = require('Modules.Economy.Managers.InventoryManager')
 local PlayerWarehouse   = require('Modules.Player.Managers.PlayerWarehouse')
 local Items             = require('Shared.Registries.Items')
+local Projects          = require('Modules.Projects.Components')
+local ContractMissions  = require('Modules.Missions.Sources.ContractMissions')
 local EntityPosition    = require('Shared.Helpers.EntityPosition')
 local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
@@ -96,6 +98,17 @@ function ConstructionSceneTest:warehouseAtSite(faction)
     end
 end
 
+---A haul contract of the site's can be tracked from the board.
+function ConstructionSceneTest:trackHaul()
+    for project, data in Registry:view(Projects.Project) do
+        local contract = data.contract
+        if contract and contract.kind == "haul" and data:isOpen() and contract.station == self.site.id then
+            self.hauled = true
+            return self:check(ContractMissions.track(project, "haul") ~= nil, "a haul to the site can be tracked")
+        end
+    end
+end
+
 ---The site, founded by the faction with the most stations that is no marauder, with the credits for it.
 function ConstructionSceneTest:found()
     local best = nil
@@ -150,6 +163,7 @@ function ConstructionSceneTest:onInput(data)
     end
     local building = self.site:get(Construction.ConstructionSite)
     if building then
+        if not self.hauled then self:trackHaul() end
         local state = ConstructionSites.stateOf(self.site)
         local share = state.built / state.total
         if elapsed >= self.logAt then
@@ -171,6 +185,7 @@ function ConstructionSceneTest:onInput(data)
         self:check(self.brought > 0 and sellers > 0, "ships brought it goods (%d units, %d sellers)",
             self.brought, sellers)
         self:check(self.site:get(Economy.MarketMaker) ~= nil, "it is a station after %.0f s", elapsed)
+        self:check(self.hauled, "it asked for hauls while it was built")
         return
     end
     -- A power plant's solar arrays need nothing: it makes energy cells at once.
