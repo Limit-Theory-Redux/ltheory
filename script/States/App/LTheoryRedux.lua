@@ -106,6 +106,7 @@ local PlayerAim                = require('Modules.Player.Managers.PlayerAim')   
 local FlightPointer            = require('Modules.Player.Managers.FlightPointer')  -- the cursor freed in flight
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
+local PlayerScan               = require('Modules.Player.Managers.PlayerScan')
 local PlayerScanView           = require('Modules.Player.Managers.PlayerScanView')
 -- What the player knows of the battles in the system, and with it the system that finds them.
 require('Modules.Player.Managers.BattleReports')
@@ -604,6 +605,7 @@ function LimitTheoryRedux:endGame()
     PlayerArmament:clear()
     PlayerAim:clear()
     FlightPointer:clear()
+    PlayerScan:clear()
     Discovery.Signals:clear()
     Discovery.System:clear()
     Intel.Store:clear()
@@ -1916,7 +1918,6 @@ function LimitTheoryRedux:onInput(data)
             FlightPointer:select(nil)
         end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
-        if ShipActions.ScanView:isPressed() and not typing and self.mapMode == 0 then PlayerScanView:toggle() end
         -- The fleet's groups (digits; Ctrl+digit makes one; a held digit opens the order wheel while
         -- flying), unless the HUD modes' wheel or photo mode has the digits.
         if self.mapMode == 0 then
@@ -1925,6 +1926,10 @@ function LimitTheoryRedux:onInput(data)
         end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update(self.playerShip)
+        -- One key scans the target, and without one to scan it shows the ore in the rock ahead.
+        local scanning = ShipActions.ScanView:isDown() and self:hasLetterKeys()
+            and not PhotoModeSystem:isActive() and not PlayerDockingSystem:isDocked()
+        if PlayerScan:update(self.playerShip, scanning, dt) then PlayerScanView:toggle() end
         PlayerScanView:update(self.playerShip, dt)
     end
 
