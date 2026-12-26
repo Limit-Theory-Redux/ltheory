@@ -21,7 +21,8 @@ local HudPlaces = { PERIOD = 1 }
 ---@field position Position
 ---@field distance number game units from the player's ship
 ---@field radius number game units
----@field sensed boolean the sensor's own marks show it
+---@field sensed boolean one of the sensor's marks in the view is its
+---@field targeted boolean it is the sensor's target
 
 ---@type HudKnownPlace[]
 local places = {}
@@ -35,7 +36,8 @@ local function add(list, entity, kind, name)
     local kindName = kind == "gate" and "Gate" or DiscoveryThings.kindName(kind, entity)
     local shown = DiscoveryThings.shownName(entity, name or kindName)
     if not shown then return end
-    list[#list + 1] = { entity = entity, kind = kind, name = shown, named = shown ~= kindName, sensed = false,
+    list[#list + 1] = { entity = entity, kind = kind, name = shown, named = shown ~= kindName,
+        sensed = false, targeted = false,
         distance = 0, radius = DiscoveryThings.radiusOf(entity) }
 end
 
@@ -62,6 +64,7 @@ end
 ---The entities the sensor's marks in the view show: what it hears but planets and stars, and its target.
 ---@param picture SensorPictureData|nil
 ---@return table<integer, boolean>
+---@return integer|nil target its target's entity id
 local function sensedIn(picture)
     local sensed = {}
     local target = picture and picture.target and picture.target.contact.object
@@ -71,7 +74,7 @@ local function sensedIn(picture)
             sensed[o.entity.id] = true
         end
     end
-    return sensed
+    return sensed, target and target.entity and target.entity.id
 end
 
 ---The places as they are now.
@@ -85,7 +88,7 @@ function HudPlaces:refresh(from, picture, dt)
         untilLook = self.PERIOD
         places = look()
     end
-    local sensed = sensedIn(picture)
+    local sensed, target = sensedIn(picture)
     for i = #places, 1, -1 do
         local place = places[i]
         if Registry:hasEntity(place.entity) then
@@ -93,6 +96,7 @@ function HudPlaces:refresh(from, picture, dt)
             place.position = EntityPosition.Get(place.entity)
             place.distance = from:distance(place.position)
             place.sensed = sensed[place.entity.id] == true
+            place.targeted = place.entity.id == target
         else
             table.remove(places, i)
         end

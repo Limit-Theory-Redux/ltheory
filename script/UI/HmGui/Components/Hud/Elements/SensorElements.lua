@@ -40,6 +40,7 @@ local function defineSensorElement(def)
             picture = feeds[feed]
             ctx.names = not feeds.view or feeds.view.names
             ctx.pointed = feeds.view and feeds.view.pointed or NONE
+            ctx.free = feeds.aim and feeds.aim.free
             ctx.framed = feeds.aim and feeds.aim.target and feeds.aim.target.id
             self.clock = self.clock + (dt or 0)
             if tick then tick(self, dt or 0) end
@@ -124,7 +125,13 @@ defineSensorElement {
     anchor = "world",
     text = true,
     news = { "zone", "drive" },
-    draw = function(ctx) PlacesInView.render(ctx) end,
+    marks = true,
+    draw = function(ctx)
+        local HudProfile = require("UI.HmGui.Components.Hud.HudProfile") -- it needs these elements itself
+        ctx.shown = { contacts = HudProfile.showing("contacts-in-view", ctx.free) == "always",
+            target = HudProfile.showing("target-brackets", ctx.free) == "always" }
+        PlacesInView.render(ctx)
+    end,
 }
 
 --- A layer of the markers in your view: they follow what they mark.
@@ -135,6 +142,7 @@ local function defineViewLayer(id, name, kind, about, layer, text, news)
         anchor = "world",
         text = text,
         news = news,
+        marks = layer == "markers" or layer == "brackets",
         draw = function(ctx)
             ctx.layers = layers
             SensorViewMarkers.render(ctx)
