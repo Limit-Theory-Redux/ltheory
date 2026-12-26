@@ -107,7 +107,17 @@ function NavWorld:setFrameVelocity(id, velocity) end
 ---@param point Position
 function NavWorld:setFacing(id, point) end
 
--- Gives the agent's facing back to its behaviour.
+-- Makes the agent roll about its nose until its up is toward `up`, a world direction of any
+-- length, until it is set again or cleared ([`clear_facing`](NavWorld::clear_facing)). A
+-- direction along the nose gives no roll angle. Without one the agent only stops its roll.
+--
+-- # Panics
+-- If `id` isn't an agent.
+---@param id integer
+---@param up Vec3d
+function NavWorld:setUp(id, up) end
+
+-- Gives the agent's facing back to its behaviour, and clears the up it rolls toward.
 --
 -- # Panics
 -- If `id` isn't an agent.

@@ -207,6 +207,8 @@ function InGame:onUpdate()
         element:update(HudFeeds, dt)
         HudElement.presence(element, element.state.show(), HudFeeds, popupTime, feedDt)
     end
+    local free = HudFeeds.aim and HudFeeds.aim.free
+    HudElement.presence(placesInView, HudProfile.showing("places-in-view", free), HudFeeds, popupTime, 0)
     sensorHud:update(HudFeeds.sensor, dt)
     modElements:update(HudFeeds, dt, popupTime, feedDt)
     overlayLines = self.overlayLines and self.overlayLines() or NO_LINES

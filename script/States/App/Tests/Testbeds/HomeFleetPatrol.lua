@@ -302,6 +302,8 @@ function PatrolTest:checkDefence(entry, base, other)
     end
     relate(entry, other, -1)
     FleetOrders.give(other.leader, enemies, "assault", base)
+    -- As with a war fleet on its way out that a ship of the group joins.
+    command.admiral.plan = "withdraw"
     self:check(self:decides(entry, "defend", 120), "with only the group here, its admiral defends the base")
     self:check(self:wait(900, function() return lost(enemies, other) > 0 end),
         "and an enemy ship is destroyed or gives up")

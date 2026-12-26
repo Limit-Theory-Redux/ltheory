@@ -21,12 +21,15 @@ pub(crate) struct Wanted {
     pub velocity: DVec3,
     /// Unit direction of travel; zero when the agent has nowhere to go.
     pub direction: DVec3,
+    /// Whether the agent stops at its goal, so that the course ends there.
+    pub stops: bool,
 }
 
 impl Wanted {
     pub(crate) const NONE: Self = Self {
         velocity: DVec3::ZERO,
         direction: DVec3::ZERO,
+        stops: false,
     };
 }
 
@@ -153,6 +156,7 @@ fn wanted_of(velocity: DVec3, fallback: DVec3) -> Wanted {
     Wanted {
         velocity,
         direction: unit_or(velocity, fallback),
+        stops: false,
     }
 }
 
@@ -210,16 +214,20 @@ fn arrive_closing_at_most(
         return Wanted {
             velocity: direction * top,
             direction,
+            stops: true,
         };
     } else {
         let along = point_velocity.dot(direction);
         let room = -along + (along * along + top * top - point_speed_sq).sqrt();
         room.min(stopping)
     };
-    wanted_of(
-        point_velocity + direction * closing.min(max_closing),
-        direction,
-    )
+    Wanted {
+        stops: true,
+        ..wanted_of(
+            point_velocity + direction * closing.min(max_closing),
+            direction,
+        )
+    }
 }
 
 /// A follower closes on its slot at no more than its distance from it over this many seconds: a
@@ -292,6 +300,7 @@ fn seek(
     Wanted {
         velocity: direction * speed,
         direction,
+        stops: false,
     }
 }
 

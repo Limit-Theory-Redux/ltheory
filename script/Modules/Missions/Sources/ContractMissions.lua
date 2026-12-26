@@ -64,7 +64,8 @@ MissionDefs.register({
     text = "Split by the damage each ship did in its last minute.",
     roles = { contractRole({ "bounty" }), targetRole("target", "ship") },
     steps = {
-        { kind = "Reach", role = "target", within = 20e3, text = "Find {target}" },
+        -- Taken over on the way, the bounty is paid and the mission ends with it (`endsOnCapture`).
+        { kind = "Reach", role = "target", within = 20e3, endsOnCapture = true, text = "Find {target}" },
         { kind = "Destroy", role = "target" },
     },
 })
@@ -147,6 +148,30 @@ function ContractMissions.track(project, contractKind)
     local mission = ContractMissions.offer(project, contractKind)
     if mission then require("Modules.Missions.Systems.MissionSystem"):track(mission) end
     return mission
+end
+
+-- Work that needs no fight and holds no slot of the contract's.
+local PEACEFUL = { haul = true, scout = true, recover = true, photo = true }
+
+---Tracks the best paid contract on the job board that asks for no fight (`PEACEFUL`): a bounty's target or
+---a rescue's attacker may be any ship.
+---@return Entity|nil mission
+function ContractMissions.trackBest()
+    local rows = {}
+    for _, row in ipairs(require("Modules.Player.Managers.PlayerContracts"):open()) do
+        if row.playable and PEACEFUL[row.kind] then
+            rows[#rows + 1] = { row = row, worth = row.total or row.pay * (row.units or 1) }
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.worth ~= b.worth then return a.worth > b.worth end
+        return a.row.project.id < b.row.project.id
+    end)
+    for _, entry in ipairs(rows) do
+        local mission = ContractMissions.track(entry.row.project, entry.row.kind)
+        if mission then return mission end
+    end
+    return nil
 end
 
 MissionSources:register(SOURCE, {

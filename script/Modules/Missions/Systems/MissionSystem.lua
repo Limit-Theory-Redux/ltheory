@@ -1,6 +1,7 @@
 local Query = require("Shared.Query.Query")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
+local MissionDefs = require("Shared.Definitions.MissionDefs")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -56,8 +57,9 @@ function MissionSystem:registerEvents()
     MissionSources.onOffered = function(mission) self:offered(mission) end
 end
 
----Listens to the world event kinds the active missions' current steps do, and to no others: a kind
----no step waits on (a trade, while nothing is to be delivered) costs its reporter nothing.
+---Listens to the world event kinds the active missions' current steps do, and those that end them (their
+---kind's `ends`), and to no others: a kind no mission waits on (a trade, while nothing is to be delivered)
+---costs its reporter nothing.
 function MissionSystem:listen()
     local wanted = {}
     for _, mission in ipairs(MissionManager:active()) do
@@ -65,6 +67,8 @@ function MissionSystem:listen()
         local step = data and data:currentStep()
         local stepKind = step and MissionSteps.get(step.kind)
         for _, kind in ipairs(stepKind and stepKind.events or {}) do wanted[kind] = true end
+        local def = data and MissionDefs.get(data.kind)
+        for kind in pairs(def and def.ends or {}) do wanted[kind] = true end
     end
     for kind, unsubscribe in pairs(self.listening) do
         if not wanted[kind] then
@@ -99,6 +103,7 @@ function MissionSystem:onPreSim(e)
             local step = view.data:currentStep()
             if step then self:result(view, MissionSteps.get(step.kind).check(step, view, elapsed)) end
             if recheck and view.data:isActive() then self:recheckRoles(view) end
+            if recheck and view.data:isActive() and view.def.upkeep then view.def.upkeep(view) end
             if recheck and view.data:isActive() and view.def.range then self:checkRange(view, sinceRecheck) end
         end
     end
@@ -106,7 +111,8 @@ function MissionSystem:onPreSim(e)
     self.profiler:stop()
 end
 
----Tells the active missions whose current step listens to `kind` of an event.
+---Tells the active missions of an event of `kind`: the current step, if it listens to it, and then what of
+---the mission's kind ends with it (`ends`).
 ---@param kind string
 ---@param payload table
 function MissionSystem:heard(kind, payload)
@@ -123,17 +129,27 @@ function MissionSystem:heard(kind, payload)
                 end
             end
         end
+        local ends = view and view.def.ends and view.def.ends[kind]
+        local outcome = ends and view.data:isActive() and ends(view, payload)
+        if outcome then self:finish(view, outcome) end
     end
 end
 
 -- Steps ----------------------------------------------------------------------------------------------
 
----Acts on a step's check: moves the mission on when it is done, ends it with any other outcome.
+---Acts on a step's check: moves the mission on when it is done, or a step back, or ends it with any other
+---outcome.
 ---@param view MissionView
 ---@param result string|nil
 function MissionSystem:result(view, result)
     if result == "done" then
         self:advance(view)
+    elseif result == "back" then
+        local data = view.data
+        if data.current == 1 then return end
+        data.current = data.current - 1
+        data.steps[data.current].done = false
+        self:listen()
     elseif result then
         self:finish(view, result)
     end
@@ -162,11 +178,12 @@ function MissionSystem:advance(view)
     end
 end
 
----The roles the steps still to do need.
----@param data MissionComponent
+---The roles the steps still to do need, and those the mission needs to its end (its kind's `needs`).
+---@param view MissionView
 ---@return table<string, boolean>
-local function rolesNeeded(data)
-    local needed = {}
+local function rolesNeeded(view)
+    local needed, data = {}, view.data
+    for _, name in ipairs(view.def.needs or {}) do needed[name] = true end
     for i = data.current, #data.steps do
         local step = data.steps[i]
         for _, name in ipairs(MissionSteps.get(step.kind).roles(step)) do needed[name] = true end
@@ -177,7 +194,7 @@ end
 ---Checks the roles the steps still need: one bound again is kept, one lost ends the mission.
 ---@param view MissionView
 function MissionSystem:recheckRoles(view)
-    local needed = rolesNeeded(view.data)
+    local needed = rolesNeeded(view)
     if not next(needed) then return end
     local changes = Query.recheck(view.def.roles, view.ctx, needed)
     if #changes == 0 then return end
@@ -229,6 +246,7 @@ function MissionSystem:offered(mission)
     if not self:tracked() then self.trackedId = mission.id end
     self:listen()
     self:notify("new", view, view.def.text and MissionManager:fill(view, view.def.text) or "")
+    if view.def.upkeep then view.def.upkeep(view) end
     -- Its first step may be done already.
     local step = view.data:currentStep()
     if step then self:result(view, MissionSteps.get(step.kind).check(step, view, 0)) end
@@ -241,10 +259,13 @@ function MissionSystem:finish(view, outcome)
     self:listen()
     -- A lapsed offer goes without a card.
     if outcome ~= "lapsed" then self:notify("end", view, outcome, outcome) end
-    if self.trackedId == view.entity.id then
+    local tracked = self.trackedId == view.entity.id
+    if tracked then
         local next = MissionManager:active()[1]
         self.trackedId = next and next.id or nil
     end
+    WorldEvents:report("MissionEnded", { mission = view.entity, missionKind = view.data.kind, outcome = outcome,
+        tracked = tracked })
 end
 
 ---Gives up a mission (the player dropped it, or skipped a tutorial).

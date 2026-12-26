@@ -99,6 +99,8 @@ pub(crate) struct Sphere {
     /// the reach inside the horizon. A sphere that can't be reached is never a threat to such a
     /// course.
     reachable: bool,
+    /// Whether it is a body behind a goal that the course stops at.
+    behind_goal: bool,
 }
 
 impl Sphere {
@@ -260,6 +262,7 @@ impl Scene<'_> {
         // Relative to the sphere an agent closes in at its speed plus the sphere's.
         let travel = course_travel(speed_bound + velocity.length(), self.tuning);
         Sphere {
+            behind_goal: false,
             key: obstacle.key,
             offset,
             distance,
@@ -282,7 +285,7 @@ impl Scene<'_> {
             .filter(|(_, sphere)| sphere.reachable)
             .filter_map(|(index, sphere)| {
                 sphere
-                    .threat(velocity, self.tuning.horizon_s)
+                    .threat(velocity, self.horizon_s(sphere, velocity))
                     .map(|threat| (index, threat))
             })
             .min_by(|a, b| a.1.entry_time.total_cmp(&b.1.entry_time))
@@ -428,6 +431,9 @@ pub(crate) fn avoid(
     };
     let speed_bound = speed_bound(body, profile, wanted.velocity.length());
     probe.fill_spheres(obstacles, wanted.direction, speed_bound, spheres);
+    if let Some(goal) = goal.filter(|_| wanted.stops) {
+        goal_horizon::mark_behind_goal(spheres, body.position, &goal);
+    }
     let scene = Scene {
         spheres: spheres.as_slice(),
         ..probe
@@ -546,6 +552,7 @@ fn limit_closing_speed(
     Wanted {
         velocity,
         direction,
+        ..course
     }
 }
 
@@ -712,6 +719,7 @@ fn steer_around(
     Wanted {
         velocity,
         direction,
+        ..wanted
     }
 }
 
@@ -763,5 +771,6 @@ fn side_of(velocity: DVec3, axis: DVec3) -> DVec3 {
     axis.cross(reference).normalize()
 }
 
+mod goal_horizon;
 #[cfg(test)]
 mod tests;

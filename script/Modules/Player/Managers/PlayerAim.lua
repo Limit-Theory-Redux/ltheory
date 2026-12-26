@@ -87,8 +87,12 @@ end
 function PlayerAim:clear()
     ---@type Entity|nil the target the player picked
     self.picked = nil
-    -- The target's motion track (WeaponTrackingSystem), kept in a state of its own.
-    self.trackState = { contactTracks = {}, aimStep = 0 }
+    ---@type table|nil the target's motion track (`trackOf`)
+    self.track = nil
+    ---@type number the last frame's time, in which the bodies moved to where they are
+    self.lastDt = 0
+    ---@type WeaponBattery|nil the battery that aims
+    self.battery = nil
     self.lock = { id = nil, held = 0, locked = false }
     ---@type table|nil what the battery reads (see `update`)
     self.state = nil
@@ -209,8 +213,7 @@ end
 
 -- The tracking constants for the target's motion track (as a weapon without its own would have).
 local TRACK_CONFIG = {
-    sampleRate = 12.0, velocityResponse = 0.75, accelerationResponse = 0.35, predictionHorizon = 8.0,
-    turnRateFloor = 0.0005, turnRateLimit = 8.0, predictionDamping = 0.35, confidenceFloor = 0.05,
+    predictionHorizon = 8.0, turnRateFloor = 0.0005, turnRateLimit = 8.0, predictionDamping = 0.35,
 }
 
 ---The contact records the assist and the picking consider: the battery's hostile candidates, and the
@@ -309,16 +312,34 @@ function PlayerAim:getPicked()
     return self.picked
 end
 
----Advances the target's motion track one frame and returns it (its config attached).
-local function trackOf(self, entity, body, dt)
-    local state = self.trackState
-    local key = tostring(entity.id)
-    if state.trackedKey ~= key then
-        state.contactTracks = {}
-        state.trackedKey = key
+-- How long the target's acceleration is averaged over (seconds): a pilot's small corrections don't throw the lead
+-- about, a turn it holds counts.
+local ACCELERATION_S = 0.25
+
+---Brings the target's motion track (`WeaponTrackingSystem`'s, its config attached) up to the frame and returns it.
+---Its velocity is the body's own. Its acceleration is the change of that over the last frame's time, `moved`, in
+---which the bodies moved to where they are now: this frame's time is still to come, and another one.
+---@param entity Entity
+---@param body RigidBody
+---@param moved number seconds
+---@return table track
+function PlayerAim:trackOf(entity, body, moved)
+    local p, v, w = body:getPos(), body:getVelocity(), body:getVelocityA()
+    local track = self.track
+    if not track or track.id ~= entity.id then
+        track = { id = entity.id, config = TRACK_CONFIG, confidence = 1, velocity = Vec3f(v.x, v.y, v.z),
+            acceleration = Vec3f(0, 0, 0) }
+        self.track = track
+    elseif moved > EPS then
+        local a, last, k = track.acceleration, track.velocity, 1 - math.exp(-moved / ACCELERATION_S)
+        a.x = a.x + ((v.x - last.x) / moved - a.x) * k
+        a.y = a.y + ((v.y - last.y) / moved - a.y) * k
+        a.z = a.z + ((v.z - last.z) / moved - a.z) * k
+        last.x, last.y, last.z = v.x, v.y, v.z
     end
-    local track = WeaponTrackingSystem:updateContactTrack(state, body, key, dt, TRACK_CONFIG)
-    track.config = TRACK_CONFIG
+    track.position = Position(p.x, p.y, p.z)
+    track.rotation = body:getRot()
+    track.angularVelocity = Vec3f(w.x, w.y, w.z)
     return track
 end
 
@@ -452,7 +473,8 @@ function PlayerAim:update(player, battery, world, dt)
     local toShip = math.max(0, (shipPos.x - origin.x) * dir.x + (shipPos.y - origin.y) * dir.y
         + (shipPos.z - origin.z) * dir.z)
     self.ray = { origin = origin, dir = dir, cursor = cursor, toShip = toShip }
-    self.trackState.aimStep = self.trackState.aimStep + 1
+    local moved = self.lastDt
+    self.lastDt = dt
 
     local mining = aimMiningLaser(self, ship, shipBody, world, strength, cone)
     local armed = battery and battery:isValid()
@@ -476,7 +498,7 @@ function PlayerAim:update(player, battery, world, dt)
     local leads = {}
     local track
     if target then
-        track = trackOf(self, target.entity, target.body, dt)
+        track = self:trackOf(target.entity, target.body, moved)
         for i, group in ipairs(groups) do
             self.warm = self.warm or {}
             group.warm = self.warm[group.kind .. group.speed] or {}
@@ -522,6 +544,7 @@ function PlayerAim:update(player, battery, world, dt)
         end,
     }
     if armed then battery:setManualAim(self.state) end
+    self.battery = armed and battery or nil
 
     local tp = target and target.body:getPos()
     local health = target and target.entity:get(CoreComponents.Health)
@@ -547,6 +570,25 @@ function PlayerAim:update(player, battery, world, dt)
         lock = lockGroup and { progress = lock.progress or 0, locked = lock.locked } or nil,
         mining = mining,
     }
+end
+
+---The `aim` feed as the frame is drawn, after the bodies moved: the target where it is now, its leads as far off it
+---as they were worked out, and where the guns came to point. Drawn where they were before the move, they would
+---tremble against the ship on the screen with every uneven frame.
+---@return table|nil
+function PlayerAim:feedNow()
+    local feed, target = self.feed, self.state and self.state.target
+    if not feed then return nil end
+    if self.battery and self.battery:isValid() then feed.guns = self.battery.gunPoint end
+    if feed.target and target and alive(target.entity) then
+        local p = target.body:getPos()
+        feed.target.position = Position(p.x, p.y, p.z)
+        for _, lead in pairs(feed.leads) do
+            local o = lead.offset
+            lead.point = Position(p.x + o.x, p.y + o.y, p.z + o.z)
+        end
+    end
+    return feed
 end
 
 return PlayerAim()

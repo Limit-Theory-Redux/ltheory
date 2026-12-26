@@ -53,6 +53,7 @@ local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
+local ShipKindDefs             = require('Shared.Definitions.ShipKindDefs')
 local AsteroidFieldSystem      = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AsteroidSpinSystem       = require('Modules.CelestialObjects.Systems.AsteroidSpinSystem')
 local StationMotionSystem      = require('Modules.Constructs.Systems.StationMotionSystem')
@@ -776,6 +777,8 @@ function LimitTheoryRedux:finishStartGame()
     require('Modules.Convoys.Systems.ConvoySystem'):setGame(self)
     self:setupScenario()
     self:collectSceneSystems()
+    -- A new game's first missions; a load brings back its own.
+    if self.isNewGame then require('Modules.Missions').Guide.begin() end
 
     -- Swap the menu for the Gameplay page. Its In_Game view draws on top of
     -- the HUD and labels that the state's onRender draws.
@@ -1162,6 +1165,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.PirateRealmSystem'):clear()
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
     require('Modules.Factions.Systems.RaidSystem'):clear()
+    require('Modules.Factions.Systems.RaiderSystem'):clear()
     require('Modules.Factions.Systems.LureSystem'):clear()
     require('Modules.Factions.Systems.SurrenderSystem'):clear()
     require('Modules.Projects.Systems.RescueProjectSystem'):clear()
@@ -1404,11 +1408,23 @@ function LimitTheoryRedux:buildPlayerHull(position, shipType, hullIdx, seed, gen
     local handle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
     local ship = handle.root
     SaveArchetypes.mark(ship, "player.ship")
+    self:strengthenPlayerHull(ship)
 
     ship:add(ConstructComponents.TravelDrive())
     ship:add(ConstructComponents.ControlInput())
     ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
     return handle, config
+end
+
+--- Gives a ship of the player's own build a fighter's hull strength, damaged as much as it was. One saved
+--- with a weaker hull has it once loaded (`States/GameSave`).
+---@param ship Entity
+function LimitTheoryRedux:strengthenPlayerHull(ship)
+    local health, strength = ship:get(CoreComponents.Health), ShipKindDefs.Fighter.hullHealth
+    if not health or health:getMaxHealth() >= strength then return end
+    local share = health:getCurrentHealth() / health:getMaxHealth()
+    health:setMaxHealth(strength)
+    health:setCurrentHealth(strength * share)
 end
 
 --- Swap the player's ship for a new one in the same place (a scenario's
@@ -1511,10 +1527,12 @@ function LimitTheoryRedux:onRender(data)
         RenderCoreSystem:render(data)
         local lane = self.lane
         self:immediateUI(function()
-            -- The new system's star shines in the lens as the lane's light gives way to its own.
+            -- The new system's star shines in the lens as the lane's light gives way to its own, unless a bend of
+            -- the tunnel hides it.
             if lane.portalAt and lane.share < 1 then
+                local shown = (1 - lane.share) * lane:starSeen()
                 for _, star in ipairs(self.starEntities or {}) do
-                    LensFlareSystem:drawStar(star, self.occluders, false, 1 - lane.share)
+                    LensFlareSystem:drawStar(star, self.occluders, false, shown)
                 end
             end
             UIPageJumpTransit.drawOverlay(Window:width(), Window:height())

@@ -7,8 +7,8 @@ local QueryPredicates = require("Shared.Query.QueryPredicates")
 ---The step kinds of missions: the verbs a mission's steps are made of. Each says how it is checked
 ---(on the mission system's clock, `check`, and at once on the world events it listens to, `heard`),
 ---which roles it needs, what it marks on the HUD and the map, and its line. A check gives nil while
----the step is not done, "done" when it is, or the outcome its mission ends with ("cold", "failed",
----"dropped", "closed").
+---the step is not done, "done" when it is, "back" when the step before it is to be done again, or the
+---outcome its mission ends with ("cold", "failed", "dropped", "closed").
 ---
 ---Distances are metres (`within`, `area`), measured in the star system's scale.
 ---@class MissionSteps
@@ -105,6 +105,11 @@ local function isPlayer(view, entity)
     return ship ~= nil and entity ~= nil and QueryPredicates.same(entity, ship)
 end
 
+---Whether an entity is the player, the ship they fly, or one of their fleet's.
+local function isPlayers(entity)
+    return entity ~= nil and require("Modules.Factions.Managers.Reputation"):isPlayers(entity)
+end
+
 local function isRole(view, name, entity)
     local thing = MissionSteps.thing(view, name)
     return thing ~= nil and entity ~= nil and QueryPredicates.same(entity, thing)
@@ -130,6 +135,26 @@ local function soldAt(view, name, seller)
     return warehouse ~= nil and seller ~= nil and QueryPredicates.same(seller, warehouse)
 end
 
+---What the capture of a role's ship ends a mission with: complete when the player's fleet took it over, cold
+---when another ship did; nil for any other ship's.
+---@param view MissionView
+---@param name string The role
+---@param e table A `Captured` event
+---@return string|nil outcome
+function MissionSteps.capturedAs(view, name, e)
+    if not isRole(view, name, e.ship) then return nil end
+    return isPlayers(e.by) and "complete" or "cold"
+end
+
+---Whether the player sold something, at any station: out of their ship, or out of a warehouse of theirs.
+---@param view MissionView
+---@param e table A `Traded` event
+---@return boolean
+function MissionSteps.soldByPlayer(view, e)
+    return isPlayer(view, e.seller)
+        or e.seller ~= nil and require("Modules.Player.Managers.PlayerWarehouse"):isWarehouse(e.seller)
+end
+
 local function markRole(step, view)
     local position = MissionSteps.positionOf(view, step.role)
     return position and { entity = MissionSteps.thing(view, step.role), position = position } or nil
@@ -138,8 +163,15 @@ end
 -- The built-in step kinds ---------------------------------------------------------------------------
 
 -- The player within `within` metres (10 km by default) of a role, or `withinUnits` game units (a
--- contract's region); with `undocked`, in flight there.
+-- contract's region); with `undocked`, in flight there. A step with `endsOnCapture` (a bounty's target)
+-- ends its mission instead when the role is taken over on the way: complete when the player's fleet took
+-- it, cold when another ship did. Other Reach steps (a wreck lead's raider) keep looking for another ship
+-- of the faction.
 MissionSteps.register("Reach", {
+    events = { "Captured" },
+    heard = function(step, view, _, e)
+        return step.endsOnCapture and MissionSteps.capturedAs(view, step.role, e) or nil
+    end,
     check = function(step, view)
         if step.undocked and require("Modules.Player.Systems.PlayerDockingSystem"):isDocked() then return nil end
         local at, here = MissionSteps.positionOf(view, step.role), playerPosition(view)
@@ -148,6 +180,34 @@ MissionSteps.register("Reach", {
     end,
     mark = markRole,
     text = "Go to {role}",
+})
+
+-- The player flew `by` metres (1 km by default) nearer to a role than where the step began, or is within
+-- `within` metres (10 km by default) of it.
+MissionSteps.register("Approach", {
+    check = function(step, view)
+        local at, here = MissionSteps.positionOf(view, step.role), playerPosition(view)
+        if not at or not here then return nil end
+        local distance = here:distance(at)
+        step.from = step.from or distance
+        local nearer = step.from - distance >= metres(step.by or 1e3)
+        return (nearer or distance <= metres(step.within or 10e3)) and "done" or nil
+    end,
+    mark = markRole,
+    text = "Fly toward {role}",
+})
+
+-- The player's travel drive runs (or charges), or the player is within `within` metres (10 km by default)
+-- of a role already.
+MissionSteps.register("Drive", {
+    check = function(step, view)
+        local ship = player(view)
+        local drive = ship and ship:get(require("Modules.Constructs.Components").TravelDrive)
+        if drive and (drive:getState() == "charging" or drive:getState() == "active") then return "done" end
+        return near(view, MissionSteps.positionOf(view, step.role), step.within or 10e3) and "done" or nil
+    end,
+    mark = markRole,
+    text = "Engage the travel drive",
 })
 
 -- The player examined a role (a wreck reached and looked at).
@@ -200,19 +260,27 @@ MissionSteps.register("Deliver", {
     text = "Deliver {units} {item} to {role}",
 })
 
--- A role lost: done when the player's ship hit it last (a station: when it is lost), cold when someone
--- else got it.
+-- A role lost or taken over: done when the player's ship hit it last, or their fleet took it over
+-- (a station: when it is lost), cold when someone else got it. With `within` (metres), back to the step
+-- before once it is farther than that.
 MissionSteps.register("Destroy", {
-    events = { "ShipLost", "StationLost" },
+    events = { "ShipLost", "StationLost", "Captured" },
+    check = function(step, view)
+        local at = step.within and MissionSteps.positionOf(view, step.role)
+        return at and not near(view, at, step.within) and "back" or nil
+    end,
     heard = function(step, view, kind, e)
         if kind == "ShipLost" and isRole(view, step.role, e.ship) then
             return e.record and isPlayer(view, e.record.killer) and "done" or "cold"
+        elseif kind == "Captured" and isRole(view, step.role, e.ship) then
+            return isPlayers(e.by) and "done" or "cold"
         elseif kind == "StationLost" and isRole(view, step.role, e.station) then
             return "done"
         end
         return nil
     end,
-    -- Its role goes when it is done: the step's own event decides, not the role's re-check.
+    -- Its role goes when it is done: the step's own event decides, not the role's re-check. A role that can go
+    -- without one (the player leaves its system) is the mission kind's to need (`needs`).
     roles = function() return {} end,
     mark = markRole,
     text = "Destroy {role}",

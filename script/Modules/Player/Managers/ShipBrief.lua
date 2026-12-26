@@ -46,7 +46,7 @@ local function fightWords(combat, player)
     if FIGHT_WORDS[combat.activity] then return FIGHT_WORDS[combat.activity] end
     local raids = combat.task == Enums.CombatTask.Raid
     local target = nameOf(combat.target, player)
-    if target then return (raids and "Hunting " or "Engaging ") .. target end
+    if target then return (raids and not combat.fights and "Hunting " or "Engaging ") .. target end
     if raids then return "Looking for prey" end
     local ward = nameOf(combat.ward, player)
     if ward then return "Escorting " .. ward end

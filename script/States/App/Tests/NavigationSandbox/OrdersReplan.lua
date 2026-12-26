@@ -18,6 +18,7 @@ local COST_CHANGE_AFTER_S = 1
 return NavigationSandbox.ScenarioApp {
     name = "OrdersReplan",
     timeLimit = 60,
+    speedScaled = true,
     zones = {
         -- 1: crossed by ship 3's way
         { position = { 200000, 0, 0 }, radius = 12000, pathCost = CHEAP_COST,

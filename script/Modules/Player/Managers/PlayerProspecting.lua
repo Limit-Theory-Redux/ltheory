@@ -47,7 +47,6 @@ function PlayerProspecting:pulse(ship)
     local rb = bodyOf(ship)
     if not rb or self.sweepAt or now() < self.readyAt then return false end
     self.sweepAt, self.sweepFrom = now(), rb:getPos()
-    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "prospect" })
     return true
 end
 
@@ -65,8 +64,12 @@ function PlayerProspecting:update(ship)
     if self.sweepAt and t - self.sweepAt >= cfg.sweepS then
         self:survey(self.sweepFrom)
         self.sweepAt, self.readyAt = nil, t + cfg.cooldownS
-        -- Finds show as marks; without one there is nothing to see of the pulse.
-        if #self.found == 0 then require("UI.HmGui.Views.Gameplay.InGame"):notice("No ore within reach") end
+        -- Finds show as marks; without one there is nothing to see of the pulse, and it was of no use.
+        if #self.found == 0 then
+            require("UI.HmGui.Views.Gameplay.InGame"):notice("No ore within reach")
+        else
+            require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "prospect" })
+        end
     end
     if self.foundAt and t - self.foundAt > cfg.holdS then
         self.found, self.foundAt = {}, nil

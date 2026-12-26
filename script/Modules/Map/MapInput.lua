@@ -457,10 +457,15 @@ return function(MapView)
                 if self.filter.searching then self:endSearch(false) end
                 local target = self.hovered
                 local now = self.time
-                if target and sameTarget(target, self.lastClick.target) and now - self.lastClick.time < DOUBLE_CLICK_SECONDS then
+                local again = target and sameTarget(target, self.lastClick.target)
+                    and now - self.lastClick.time < DOUBLE_CLICK_SECONDS
+                if target and again then
                     self:flyTo(target)
                 end
                 self:select(target)
+                -- With Ctrl the view also moves to it (after `select`, which would cut that flight short).
+                local ctrl = kb:isDown(KeyboardButton.ControlLeft) or kb:isDown(KeyboardButton.ControlRight)
+                if ctrl and not again and target and target.entry then self:centerOn(target.entry) end
                 if command and target then self:pickClick(target, shift) end
                 self.lastClick.time, self.lastClick.target = now, target
             end

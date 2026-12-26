@@ -603,7 +603,8 @@ local function face(dormant, body, nx, ny, nz)
         f = Vec3f(nx, ny, nz)
         dormant.facing = f
     end
-    body:setRot(Quat.FromLook(f, Vec3f(0, 1, 0)))
+    -- Straight up or down, the y axis is no "up" to turn by.
+    body:setRot(Quat.FromLook(f, math.abs(ny) > 0.99 and Vec3f(0, 0, 1) or Vec3f(0, 1, 0)))
 end
 
 ---Decides a virtual ship's leg: along its head order (a MoveTo) toward the order's goal, done on

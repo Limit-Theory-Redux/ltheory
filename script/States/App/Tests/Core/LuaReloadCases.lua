@@ -378,6 +378,92 @@ cases[9] = { "a file that writes to another module", function(self)
     equal("its local", count, 2)
 end }
 
+cases[#cases + 1] = { "a function that made something and changed", function(self)
+    local text = [[
+        local Label = {}
+        function Label.make(name)
+            local width = 18
+            return function() return name .. width end
+        end
+        return Label
+    ]]
+    self:write("ReloadScratch/Label.lua", text)
+    local Label = require("ReloadScratch.Label")
+    LuaReloadCases.label = Label.make("a")
+    text = text:gsub("return name %.%. width", 'return "<" .. name .. width')
+    local report = self:edit("ReloadScratch/Label.lua", text)
+    equal("what only draws goes in, without a note", LuaReloadCases.label() .. #report.notes, "<a180")
+    text = text:gsub("width = 18", "width = 40")
+    report = self:edit("ReloadScratch/Label.lua", text)
+    equal("a value it was made with stays", LuaReloadCases.label(), "<a18")
+    equal("the log says so", noted(report, "Label.make changed; what it made before keeps"), true)
+    equal("one made now takes it", Label.make("b")(), "<b40")
+    LuaReloadCases.label = nil
+end }
+
+cases[#cases + 1] = { "a HUD element's size and default place", function(self)
+    local HudElement = require("UI.HmGui.Components.Hud.HudElement")
+    local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
+    local text = [[
+        local HOME = { 200, 858 }
+        require("UI.HmGui.Components.Hud.HudElement").define {
+            id = "reload.line", name = "Line", kind = "status", anchor = "bl", home = HOME,
+            new = function()
+                local element, line = {}, { size = 18 }
+                function element:update() self.updates = (self.updates or 0) + 1 end
+                function element:draw() return line.size end
+                return element
+            end,
+        }
+    ]]
+    self:write("ReloadScratch/HudLine.lua", text)
+    require("ReloadScratch.HudLine")
+    local item = { element = "reload.line", show = "always", anchor = "bl", x = 200, y = 858, size = 1, text = 1,
+        opacity = 1 }
+    local chosen = { element = "reload.line", show = "always", anchor = "bl", x = 300, y = 858, size = 1, text = 1,
+        opacity = 1 }
+    local modes = HudProfile.current().modes
+    modes.reload_a, modes.reload_b = { items = { item } }, { items = { chosen } }
+    local element, other = HudElement.create("reload.line"), HudElement.create("reload.line")
+    local a, b = { element }, { other }
+    HudProfile.keep(a, "reload_a")
+    HudProfile.keep(b, "reload_b")
+    element.shown = 0.5
+    element:update()
+
+    local report = self:edit("ReloadScratch/HudLine.lua", (text:gsub("return line%.size", "return -line.size")))
+    equal("what it draws goes in", element:draw(), -18)
+    equal("it isn't made again for that", element.updates, 1)
+    equal("nothing is left out", #report.notes, 0)
+
+    report = self:edit("ReloadScratch/HudLine.lua", (text:gsub("size = 18", "size = 40")))
+    HudProfile.keep(a, "reload_a")
+    HudProfile.keep(b, "reload_b")
+    equal("a size its constructor gives it", element:draw() .. " " .. other:draw(), "40 40")
+    equal("nothing is left out", #report.notes, 0)
+    equal("it shows as before", element.shown, 0.5)
+
+    report = self:edit("ReloadScratch/HudLine.lua", (text:gsub("size = 18 }", "size = 40 }; local by = 2")
+        :gsub("return line%.size", "return line.size * by")))
+    HudProfile.keep(a, "reload_a")
+    HudProfile.keep(b, "reload_b")
+    equal("a new variable its drawing uses", element:draw() .. " " .. other:draw(), "80 80")
+    equal("no note of old code, as it was made again", noted(report, "keep"), false)
+    equal("the place the player chose", other.state.x(), 300)
+
+    self:edit("ReloadScratch/HudLine.lua", (text:gsub("200, 858", "600, 758")))
+    HudProfile.keep(a, "reload_a")
+    HudProfile.keep(b, "reload_b")
+    equal("its new default place", element.state.x() .. " " .. element.state.y(), "600 758")
+    equal("it draws where that is", HudElement.viewOf(element, 1).dx, 0)
+    equal("the place the player chose stays", other.state.x(), 300)
+
+    self:edit("ReloadScratch/HudLine.lua", (text:gsub("local element, line", "error('broken') local element, line")))
+    equal("the old one stays when the new one can't be made", element:draw(), 18)
+    HudElement.undefine("reload.line")
+    modes.reload_a, modes.reload_b = nil, nil
+end }
+
 ---Runs every case.
 ---@param dir string A folder of its own, ending in "script/"
 ---@return integer passed

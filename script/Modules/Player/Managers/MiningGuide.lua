@@ -13,6 +13,7 @@ local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ShipActions = require("Input.ActionBindings.ShipActions")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md (Mining)
 
@@ -47,18 +48,11 @@ function MiningGuide.bestBuyer(itemId)
     return best
 end
 
----@param entity Entity
----@return string
-local function nameOf(entity)
-    local name = entity:get(require("Modules.Core.Components").Name)
-    return name and name:getName() or "a station"
-end
-
 ---What a buyer pays, as the player reads it.
 ---@param buyer MiningBuyer
 ---@return string
 function MiningGuide.buyerText(buyer)
-    return string.format("%s buys at %d", nameOf(buyer.station), buyer.price)
+    return string.format("%s buys at %d", EntityName.of(buyer.station, "a station"), buyer.price)
 end
 
 ---The hold's fill, 0..1.

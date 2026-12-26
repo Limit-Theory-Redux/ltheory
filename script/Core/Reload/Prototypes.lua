@@ -23,6 +23,7 @@ local IS_LOCAL = 0x8000
 ---@field last integer
 ---@field params integer
 ---@field code string Its code and that of the functions inside it, without line numbers and names
+---@field own string Its own code alone; not what it only takes from around it for the functions inside it
 ---@field from integer Where its piece of the dump starts ...
 ---@field to integer ... and ends
 ---@field upvalues integer[]
@@ -107,11 +108,14 @@ local function readFunctions(s)
                 p.last = p.line + lines
             end
         end
+        p.instructions = i
         i = i + instructions * 4
+        p.upvaluesAt = i
         for n = 1, upvalues do
             p.upvalues[n] = byte(s, i) + byte(s, i + 1) * 256
             i = i + 2
         end
+        p.constantsAt = i
         for _ = 1, constants do
             local kind
             kind, i = uleb(s, i)
@@ -174,6 +178,8 @@ function Prototypes.read(chunk)
         end
         prototype.codeFrom = codeFrom
         prototype.code = plainCode(bare, codeFrom, stripped[n].stop, stripped)
+        local q = stripped[n]
+        prototype.own = bare:sub(q.instructions, q.upvaluesAt - 1) .. bare:sub(q.constantsAt, q.stop)
         open[#open + 1], all[n] = prototype, prototype
     end
     return { root = open[1], all = all, dump = dump, header = dump:sub(1, (readHeader(dump)) - 1) }

@@ -90,7 +90,12 @@ end
 ---@field changed string[] What takes the new text's value, for the log
 ---@field functions string[] The functions whose code changed
 ---@field notes string[] What can't be swapped
+---@field makers Maker[] The changed functions whose objects exist and stay as they were made
 ---@field live table<table, table> A table the new text made -> the live one it stands for
+
+---@class Maker A function whose own code changed after it made something the game still has
+---@field name string
+---@field f function
 
 ---Compares and decides.
 ---@param source ScriptSource
@@ -100,10 +105,12 @@ end
 ---@return MergePlan
 function Merge.plan(source, old, new, walk)
     local plan = {
-        path = source.path, changed = {}, functions = {}, notes = {}, old = old, new = new, walk = walk,
+        path = source.path, changed = {}, functions = {}, notes = {}, makers = {}, kept = {}, old = old, new = new,
+        walk = walk,
         live = {}, -- new table -> live table
         liveFn = {}, -- new function of another file's code (a class's `new`) -> the live one, which stays
         newOf = {}, -- live function -> new function
+        nameOf = {}, -- new function -> what the log calls it
         oldOf = {}, -- new object -> the old text's
         cells = {}, -- new local (upvalue id) -> { f, i, value }
         cellOf = {}, -- live local (upvalue id) -> { f, i } of the new one
@@ -152,7 +159,7 @@ function Merge.plan(source, old, new, walk)
         plan.oldOf[n] = b
         if own(n) then
             if plan.newOf[l] then return n end
-            plan.newOf[l] = n
+            plan.newOf[l], plan.nameOf[n] = n, label
             if codeOf(b) ~= codeOf(n) then plan.functions[#plan.functions + 1] = label end
             enqueue("function", l, b, n, label)
             return n
@@ -706,12 +713,12 @@ end
 local function swapClosures(plan, closures)
     local old, new = Prototypes.read(plan.old.chunk), Prototypes.read(plan.new.chunk)
     -- The functions known by their names.
-    local known = {}
+    local known, named = {}, {}
     for made, was in next, plan.oldOf do
         if rawtype(made) == "function" and rawtype(was) == "function" and whereIs(made) == plan.path
             and whereIs(was) == plan.path then
             local p, q = Prototypes.find(old, was), Prototypes.find(new, made)
-            if p and q then known[p] = q end
+            if p and q then known[p], named[p] = q, made end
         end
     end
     local newOf = Prototypes.pair(old, new, known)
@@ -771,30 +778,32 @@ local function swapClosures(plan, closures)
         return setfenv(made, getfenv(f))
     end
 
-    local swapped, kept, lines = 0, 0, {}
+    local swapped, told = 0, {}
     for _, f in ipairs(closures) do
         local p = Prototypes.find(old, f)
         local q = p and newOf[p]
+        -- The functions round it ran when it was made: what else they did then is done.
+        local maker, makers = p and p.parent, {}
+        while maker do
+            local made = named[maker]
+            if made then makers[made] = true end
+            if made and plan.nameOf[made] and not told[made] and newOf[maker].own ~= maker.own then
+                told[made] = true
+                plan.makers[#plan.makers + 1] = { name = plan.nameOf[made], f = made }
+            end
+            maker = maker.parent
+        end
         if not q or q.code ~= p.code then
             local made = q and remake(f, q)
             if made then
                 replaceHeld(plan.walk, f, made)
                 swapped = swapped + 1
             else
-                kept = kept + 1
-                lines[select(2, whereIs(f))] = true
+                plan.kept[#plan.kept + 1] = { line = select(2, whereIs(f)), makers = makers }
             end
         end
     end
     if swapped > 0 then plan.functions[#plan.functions + 1] = format("%d closures made while running", swapped) end
-    if kept > 0 then
-        local list = {}
-        for line in next, lines do list[#list + 1] = line end
-        table.sort(list)
-        plan.notes[#plan.notes + 1] = format("%d closure%s made while running keep%s the old code until made again"
-            .. " (old line%s %s)", kept, kept == 1 and "" or "s", kept == 1 and "s" or "", #list == 1 and "" or "s",
-            table.concat(list, ", ", 1, math.min(#list, 8)))
-    end
 end
 
 ---Writes a plan's changes into the game.

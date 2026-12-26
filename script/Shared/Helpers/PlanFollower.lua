@@ -80,6 +80,10 @@ end
 ---@return Position
 local function toPosition(v) return Position(v.x, v.y, v.z) end
 
+-- The angle, in radians, within which the ship's velocity counts as settled onto its course.
+local SETTLED_ANGLE = 0.05
+local SETTLED_COS = math.cos(SETTLED_ANGLE)
+
 ---Starts flying the corners of a plan, and sends the ship to the first.
 ---@param spec { nav: NavWorld, agent: integer, rb: RigidBody, frames: PlanFrame[], points: PlanWaypoint[], goal: PlanWaypoint, standOff: gameunit|nil, start: table, passRadius: number, accel: number, drag: number }
 ---@return PlanFollower
@@ -112,6 +116,33 @@ function PlanFollower:pointPlanned(waypoint)
     if not waypoint.frame then return offset end
     local centre = self.frames[waypoint.frame].positionAt(waypoint.time)
     return Position(centre.x + offset.x, centre.y + offset.y, centre.z + offset.z)
+end
+
+---How far the ship lies from the plan's last leg, the line from the corner before the last point to the
+---last point, that leg's length, and whether the ship's velocity has settled onto the course to the
+---point it is sent to (within `SETTLED_ANGLE`: a drive's turn takes several time constants, and
+---until then the ship's path is a curve, not a line). Nil unless the ship is flying to the last point
+---and a corner has been flown before it.
+---@return gameunit|nil offset
+---@return gameunit|nil length
+---@return boolean|nil settled
+function PlanFollower:lastLegOffset()
+    local count = #self.points
+    if self.finished or count < 2 or self.index ~= count then return nil end
+    local a, b = self:pointNow(self.points[count - 1]), self:pointNow(self.points[count])
+    local abx, aby, abz = b.x - a.x, b.y - a.y, b.z - a.z
+    local length = math.sqrt(abx * abx + aby * aby + abz * abz)
+    if length <= 0 then return nil end
+    local ship = self.rb:getPos()
+    local px, py, pz = ship.x - a.x, ship.y - a.y, ship.z - a.z
+    local cx, cy, cz = aby * pz - abz * py, abz * px - abx * pz, abx * py - aby * px
+    local offset = math.sqrt(cx * cx + cy * cy + cz * cz) / length
+    local velocity, to = self.rb:getVelocity(), self.target
+    local dx, dy, dz = to.x - ship.x, to.y - ship.y, to.z - ship.z
+    local speed, distance = velocity:length(), math.sqrt(dx * dx + dy * dy + dz * dz)
+    local settled = speed > 0 and distance > 0
+        and (velocity.x * dx + velocity.y * dy + velocity.z * dz) / (speed * distance) >= SETTLED_COS
+    return offset, length, settled
 end
 
 ---The arc of the corner the ship is flying to. The corner is where it is now; its neighbours (the

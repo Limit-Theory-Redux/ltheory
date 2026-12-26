@@ -125,11 +125,11 @@ end
 
 ---Flies to a target: an entity, which the ship stops at the approach of (its kind's own when none
 ---is named), or a point.
----@param spec { target: NavTarget, approach: ApproachSpecId|ApproachSpecConstructor|ApproachSpec|nil, frame: Entity|nil, facing: NavFacing|nil, priority: NavOrderPriorityId|nil } `approach`: for an entity target only; `frame`: for a point target only, an entity with a rigid body that the point keeps its offset from (as a place on a belt that goes round a planet); `priority`: an `Nav.Priority` level, `Routine` when nil. Every order takes `priority`
+---@param spec { target: NavTarget, approach: ApproachSpecId|ApproachSpecConstructor|ApproachSpec|nil, frame: Entity|nil, facing: NavFacing|nil, arriveFacing: NavArrivalFacing|nil, priority: NavOrderPriorityId|nil } `approach`: for an entity target only; `frame`: for a point target only, an entity with a rigid body that the point keeps its offset from (as a place on a belt that goes round a planet); `arriveFacing`: where the nose turns once the ship has arrived, before the order ends (not used with `facing`); `priority`: an `Nav.Priority` level, `Routine` when nil. Every order takes `priority`
 ---@return table
 function Nav.Orders.MoveTo(spec)
     return { kind = Kind.MoveTo, target = spec.target, approach = spec.approach, frame = spec.frame,
-        facing = spec.facing, priority = spec.priority }
+        facing = spec.facing, arriveFacing = spec.arriveFacing, priority = spec.priority }
 end
 
 ---Flies through points in turn.
@@ -300,7 +300,8 @@ end
 ---@param order Entity
 ---@param target NavTarget
 ---@param frame Entity|nil As the MoveTo spec's `frame`: a point target only
-function Nav.retarget(order, target, frame)
+---@param arriveFacing NavArrivalFacing|nil As the MoveTo spec's: it replaces the old one, nil removes it
+function Nav.retarget(order, target, frame, arriveFacing)
     local seek = order:get(Components.SeekOrder)
     if seek then
         seek:setPoint(target)
@@ -308,7 +309,7 @@ function Nav.retarget(order, target, frame)
     end
     local moveTo = order:get(Components.MoveToOrder)
     assert(moveTo, "Nav.retarget: not a MoveTo or Seek order")
-    moveTo:setTarget(target, frame)
+    moveTo:setTarget(target, frame, arriveFacing)
 end
 
 ---@param order Entity

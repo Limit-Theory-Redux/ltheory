@@ -940,7 +940,15 @@ function MapView:nearest()
     local anchor = self.camera.anchor
     local e = self.follow
     if not e or e.kind == "point" then e = anchor and anchor.entry or e end
-    local units = e and HULLED[e.kind] and math.max(e.radius * NEAREST_RADII * self:nearness(e), NEAREST_UNITS) or NEAREST_UNITS
+    return self:closestTo(e, e and self:nearness(e))
+end
+
+---The closest zoom to an entry, in the map's frame.
+---@param e table|nil
+---@param nearness number|nil `MapView:nearness`; 1 with the entry in the middle
+---@return number
+function MapView:closestTo(e, nearness)
+    local units = e and HULLED[e.kind] and math.max(e.radius * NEAREST_RADII * (nearness or 1), NEAREST_UNITS) or NEAREST_UNITS
     return units * (self.sysScale or 1)
 end
 

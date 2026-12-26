@@ -5,6 +5,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local AutoPilotPlaces     = require("Modules.Constructs.Managers.AutoPilotPlaces")
 local ControlOwnerSystem  = require("Modules.Constructs.Systems.ControlOwnerSystem")
 local Nav                 = require("Modules.Navigation")
+local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
 local NavConfig           = require("Config.Navigation.NavConfig")
 local EntityPosition      = require("Shared.Helpers.EntityPosition")
 local FrameOffset         = require("Shared.Helpers.FrameOffset")
@@ -40,6 +41,24 @@ end
 local function orderOf(shipEntity)
     local ap = shipEntity:get(ConstructComponents.AutoPilot)
     return ap and ap:getOrder() or nil, ap
+end
+
+---Where the autopilot stops at a target and how the nose is there. At a station: outside a free port
+---that takes the ship, nose to the station; with no such port, as at an asteroid.
+---@param shipEntity Entity
+---@param target NavTarget
+---@return ApproachSpecId|ApproachSpecConstructor|nil approach Nil for the target kind's own
+---@return NavArrivalFacing|nil arriveFacing
+local function arrivalAt(shipEntity, target)
+    if not (isEntity(target) and target:get(ConstructComponents.SpaceStation)) then
+        return nil, ArrivalFacing.ToTarget(target)
+    end
+    -- Docking is built on flight, so it is looked up when needed rather than required here.
+    local offsetRadii, inward = require("Modules.Docking.Systems.DockingSystem"):approachPoint(shipEntity, target)
+    if not offsetRadii then
+        return Enums.ApproachSpec.AsteroidStandOff, ArrivalFacing.ToTarget(target)
+    end
+    return { kind = Enums.ApproachKind.Point, offsetRadii = offsetRadii }, { relativeDirection = inward }
 end
 
 ---A star is not flown to as other bodies are, whose stand-off lies in its heat: the flight goes to a
@@ -79,12 +98,22 @@ function AutoPilotSystem:engage(shipEntity, target, frame)
 
     local targetEntity = isEntity(target) and target or nil
     target, frame = outsideHeat(shipEntity, target, frame)
+    local approach, arriveFacing = arrivalAt(shipEntity, target)
     local order = ap:getOrder()
+    local moveTo = order and order:get(Nav.Components.MoveToOrder)
+    -- An order's approach is set when it is made: a change of it takes a new order. So does a route's
+    -- patrol order, which takes no target.
+    if order and (approach or not moveTo or moveTo:getApproach()) then
+        Nav.cancelAndRelease(order)
+        ap:endEngagement()
+        order = nil
+    end
     if order then
-        Nav.retarget(order, target, frame)
+        Nav.retarget(order, target, frame, arriveFacing)
     else
         order = Nav.order(shipEntity, Nav.Orders.MoveTo {
-            target = target, frame = frame, priority = Nav.Priority.Urgent,
+            target = target, frame = frame, approach = approach, arriveFacing = arriveFacing,
+            priority = Nav.Priority.Urgent,
         })
         -- The order flies the ship once the player's manual input has let go of it.
         ControlOwnerSystem:setManual(shipEntity, false)

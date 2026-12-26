@@ -610,8 +610,10 @@ function AdmiralSystem:think(command)
     local WarFrontSystem = require("Modules.Factions.Systems.WarFrontSystem")
     local own, entry = FactionManager:factionOf(command.leader), entryOf(command.leader)
     if not own or not entry then return end
-    -- On the way out there is nothing more to decide.
-    if admiral.plan == "withdraw" and WarFrontSystem:homeOf(entry) then return end
+    -- On the way out there is nothing more to decide, unless a ship of their home fleet has joined them.
+    if admiral.plan == "withdraw" and WarFrontSystem:homeOf(entry) and not self:baseFor(command, entry, now) then
+        return
+    end
     local s = self:situation(command, own, entry, now)
     if not s or not Registry:alive(person) or command.person ~= person then return end
     s.base = self:baseFor(command, entry, now)
