@@ -11,6 +11,7 @@
 ---| "WreckMade"      a lost ship left its wreck; `record` is the wreck's log
 ---| "WreckGone"      a wreck left the world: "emptied" (salvaged), "broken", "aged" (too many) or "cleared" (the scene ended)
 ---| "Examined"       a ship reached a wreck and looked at it
+---| "Scanned"        the player's scan read more of a ship or a wreck than was known: `level` 3 who it is, 4 its cargo and log too (`ScanReads`)
 ---| "Salvaged"       a ship took an item out of a wreck
 ---| "DockRequested"  a ship asked a station for a port; `waits`: all are taken, and it holds outside until one is free
 ---| "Docked"         a ship came to rest in a station's port
@@ -46,6 +47,7 @@ return {
     WreckMade = { wreck = "entity", record = "table" },
     WreckGone = { wreck = "entity", why = "string" },
     Examined = { by = "entity", entity = "entity" },
+    Scanned = { by = "entity", entity = "entity", level = "number" },
     Salvaged = { by = "entity", entity = "entity", item = "item", units = "number" },
     DockRequested = { ship = "entity", station = "entity", waits = "boolean" },
     Docked = { ship = "entity", station = "entity" },

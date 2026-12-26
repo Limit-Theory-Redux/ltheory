@@ -13,6 +13,7 @@ local Atlas = require("Modules.Discovery.Managers.Atlas")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local ControlsHelp = require("Input.ControlsHelp")
 local PanelNews = require("Modules.UI.PanelNews")
+local ScanReads = require("Modules.Sensors.Managers.ScanReads")
 
 local Level = DiscoveryDefs.Level
 local C, F = MapStyle.Color, MapStyle.Font
@@ -26,7 +27,7 @@ local C, F = MapStyle.Color, MapStyle.Font
 --- - a ring round each detected thing where it may be, "Unknown signal", and a mark on each located
 ---   signal with its kind or name;
 --- - a card for each first discovery, each examined signal's log and the last entry of each of its battle's
----   captains the player flies up to.
+---   captains the player flies up to or scans.
 ---@class DiscoveryRenderSystem
 local DiscoveryRenderSystem = Class("DiscoveryRenderSystem", function(self)
     ---@type { title: string, text: string, eyebrow: string }[]
@@ -66,7 +67,10 @@ function DiscoveryRenderSystem:listen()
         self.cards[#self.cards + 1] = { eyebrow = "WAR FRONT", title = string.format("%s %s", faction and faction:getName() or "Enemy", e.wave:lower()),
             text = string.format("%d ships through the gate, attacking %s", e.ships, name and name:getName() or "a station") }
     end)
-    self.unsubscribe = function() offDiscovered() offExamined() offScanned() offWar() end
+    local offRead = WorldEvents:subscribe("Scanned", function(e)
+        if e.level >= ScanReads.Full then self:onLogRead(e.entity) end
+    end)
+    self.unsubscribe = function() offDiscovered() offExamined() offScanned() offWar() offRead() end
 end
 
 ---Forgets the cards and stops listening (the game ended).
@@ -94,14 +98,22 @@ function DiscoveryRenderSystem:onDiscovered(e)
     end
 end
 
+---A card for the last entry in the log of a ship of the history's (`WreckLogComponent.history`).
+---@param wreck Entity
+function DiscoveryRenderSystem:onLogRead(wreck)
+    local log = wreck:get(require("Modules.Salvage.Components").WreckLog)
+    if log and log.history then
+        self.cards[#self.cards + 1] = { eyebrow = "LAST ENTRY", title = log.name, text = log.history.line }
+    end
+end
+
 function DiscoveryRenderSystem:onExamined(e)
     local Discovery = require("Modules.Discovery.Components")
     local signal = e.entity and e.entity:get(Discovery.Signal)
     if not signal then
-        local log = e.entity and e.entity:get(require("Modules.Salvage.Components").WreckLog)
-        if log and log.history then
-            self.cards[#self.cards + 1] = { eyebrow = "LAST ENTRY", title = log.name, text = log.history.line }
-        end
+        -- One whose log a scan has read has had its card.
+        local record = e.entity and e.entity:get(require("Modules.Sensors.Components").ScanRecord)
+        if e.entity and not (record and record:getLevel() >= ScanReads.Full) then self:onLogRead(e.entity) end
         return
     end
     local holds = signal.holds or {}
