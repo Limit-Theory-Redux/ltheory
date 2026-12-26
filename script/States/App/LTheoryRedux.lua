@@ -62,6 +62,7 @@ require('Modules.Constructs.Systems.StationDroneSystem')
 local GeneralActions           = require('Input.ActionBindings.GeneralActions')
 local PhotoActions             = require('Input.ActionBindings.PhotoActions')
 local PhotoModeSystem          = require('Modules.Cameras.Systems.PhotoModeSystem')
+local PhotoLight               = require('Modules.Cameras.Managers.PhotoLight')
 local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirector')
 local StationViewSystem        = require('Modules.Cameras.Systems.StationViewSystem')
 local CursorManager            = require('Input.CursorManager')
@@ -1601,6 +1602,8 @@ function LimitTheoryRedux:onRender(data)
     local filming = PhotoModeSystem:isActive() or CinematicDirector:isActive()
     local covered = self:isSceneCovered(filming)
     if self.mapMode ~= 2 and not filming then self:updateStationView(covered) end
+    -- A photo's sun, for the drawing of this frame alone (`putBack` below)
+    if PhotoModeSystem:isActive() then PhotoLight.turnSun(CameraManager:getEye()) end
     CelestialLightingSystem:update(self.starEntity)
     local overlay = self:updateAutopilotOverlay()
 
@@ -1632,6 +1635,9 @@ function LimitTheoryRedux:onRender(data)
     else
         self.lastMapRender = nil
         local t = Engine:getTime()
+        -- A photo has them in its picture: under its colour table and grain, and in a hi-res shot
+        local flaresInPicture = PhotoModeSystem:isActive()
+        if flaresInPicture then RenderCoreSystem:setOverPicture(function() self:drawFlares() end) end
         if not covered or not RenderCoreSystem:renderStill() then RenderCoreSystem:render(data) end
         SubscriberProfile:mark("render: scene", t)
 
@@ -1639,10 +1645,7 @@ function LimitTheoryRedux:onRender(data)
         self:immediateUI(function()
             -- The flares go under the HUD and the pause menu
             local th = Engine:getTime()
-            for _, star in ipairs(self.starEntities or {}) do
-                LensFlareSystem:drawStar(star, self.occluders)
-            end
-            ExplosionEffectSystem:drawFlares()
+            if not flaresInPicture then self:drawFlares() end
             SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
             Gui:draw()
             -- How to leave the cinematic camera, for a moment after it starts.
@@ -1712,6 +1715,16 @@ function LimitTheoryRedux:onRender(data)
         end)
         SubscriberProfile:mark("render: hud", t)
     end
+    PhotoLight.putBack()
+end
+
+--- The lens flares of the stars and of explosions, into the open pass.
+---@private
+function LimitTheoryRedux:drawFlares()
+    for _, star in ipairs(self.starEntities or {}) do
+        LensFlareSystem:drawStar(star, self.occluders)
+    end
+    ExplosionEffectSystem:drawFlares()
 end
 
 --- The galaxy and system map of the game (`Modules/Map`), made on first use from the galaxy, its

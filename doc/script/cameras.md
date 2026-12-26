@@ -18,15 +18,30 @@ Camera controllers live in `script/Modules/Cameras/Managers/CameraControllers/`.
 The look goes through RenderCoreSystem's `photoFx` table, which the post chain reads on top of the player's settings and never saves:
 
 - **Exposure** multiplies the tonemap's exposure, in thirds of a stop (1 and 2).
-- **Depth of field** is the `filter/dof` pass on the scene before the UI is composited (G toggles it, 3 and 4 set the strength). The circle of confusion is a thin lens's: the aperture times `|1 − focus/distance|`, in screen pixels, capped. One pass gathers a golden-angle spiral, so a sharp subject keeps its edge and the background doesn't bleed over it. F, or the middle mouse button, focuses on the nearest body under the cursor by its bounding sphere (planets by their transform's scale).
+- **Depth of field** is the `filter/dof` pass on the scene before the UI is composited (G toggles it, 3 and 4 set the strength). The circle of confusion is a thin lens's: the aperture times `|1 − focus/distance|`, in screen pixels, capped. One pass gathers a golden-angle spiral, so a sharp subject keeps its edge and the background doesn't bleed over it. F, or the middle mouse button, focuses on the nearest body under the cursor by its bounding sphere (planets by their transform's scale). The **blur shape** is the lens's opening, which small lights out of focus show: round, five or six blades, an anamorphic lens's tall oval, or a mirror lens's ring. Photo mode takes more taps than the cinematic camera (`dof.photoRings`) and reads the frame at the mip they lie apart at, so a small light fills the shape. The blur is in pixels of the window, so a hi-res shot has as much of it as the screen.
 - **Look** (`.`, the game's Look key) switches the game's look under the photo's (see
   [the game's looks](post-fx.md#photo-mode)). Photo mode starts from the game's look and puts it back when it closes.
-- **Colour grade** (C) cycles through the `Enums.ColorGrades` presets, or the setting's own.
-- **Shadows, midtones and highlights** move the grade's lift, gamma and gain on every channel; **split tone** and
+- **Colour look** (C, the COLOUR section): one of the scene's colour grades (`Enums.ColorGrades`, Neutral being none) or
+  of the [colour tables](post-fx.md#colour-luts), with its strength. The section shows the picture in each
+  (`RenderCoreSystem:tablePreviews`), only in frames that show the section: one small copy of the frame's light goes
+  through each grade and the tone curve, and the game's own grade of it through each table. A click takes one.
+- **Own colour tables**: files in the `looks` folder beside the saves (`ColorTables.folder()`) are in the choice too: a
+  `.cube` (up to 65 entries a side), or a PNG strip as the game's own. The folder is read when photo mode opens. A file
+  that can't be used is left out, with a line that says why. The PNGs are read in Lua (`Shared/Helpers/PngReader`):
+  the engine ends the game over an image that it can't decode.
+- **Sun round, sun height** (the LIGHT section) turn the stars about the camera (`PhotoLight`), so the disc, the light,
+  the shadows and the flare agree. They are moved right before a frame is drawn and put back right after it: the sim,
+  the sensors, the heat and the photo commissions only ever see the real sun.
+- **Lamps**: two point lights of the renderer's own (`LightManager:addLightSource`), with a brightness in stops and a
+  colour temperature. The first time, one stands before the focus and one behind it; "Put it here" puts it where the
+  camera is. The sun is back and the lamps are gone when photo mode closes, by its key or with the scene.
+- **Halation** is film's red rim round bright light (`filter/halation`); **streaks** set the strength of the
+  anamorphic streaks. Off, neither costs anything. Both work with the bloom setting off.
+- **Shadows, midtones and highlights** move the scene grade's lift, gamma and gain on every channel; **split tone** and
   **glow** are the look's split tone and bloom glow (see [the game's looks](post-fx.md)). Their ranges are in
   `Config.render.photo`.
 - **Vignette** (X), **film grain** (N) and **letterbox** (L, 1.85 or 2.39 : 1). The grain and the bars are the `filter/film` pass at the end of the chain.
-- **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
+- **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image, with the lens flares, without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
 - **Photo commissions**: while one runs, a ring marks its subject and says whether a picture would pass or why
   not, read 4 times a second; the shutter judges the picture for every running commission, and the panel says
   how it did under the saved file's name ([photo commissions](missions.md#photo-commissions)).

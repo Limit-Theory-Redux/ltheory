@@ -8,6 +8,7 @@ local RenderComp         = require("Modules.Rendering.Components").Render
 local PointLightSystem   = require("Modules.Rendering.Systems.PointLightSystem")
 local LightManager       = require("Modules.Rendering.Managers.LightManager")
 local ExposureManager    = require("Modules.Rendering.Managers.ExposureManager")
+local ColorTables        = require("Modules.Rendering.Managers.ColorTables")
 local CameraComponent    = require("Modules.Cameras.Components.CameraDataComponent")
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
@@ -251,6 +252,11 @@ function RenderCoreSystem:registerVars()
     -- What is drawn over the lit scene in passes of its own, before its transparent things: set by a render
     -- function in the opaque pass (`setOverLit`), for that frame alone.
     self.overLit         = nil
+    -- What is drawn onto the finished picture before a photo's colour table and grain (the stars' flares): set by
+    -- the game before `render` (`setOverPicture`), for that frame alone.
+    self.overPicture     = nil
+    -- The colour looks' previews (`tablePreviews`) and the small pictures they are made of; gone with the photo look
+    self.previews        = nil
     -- The travel drive's glow round the ships under way (light/travel_volume), set every frame by
     -- whoever has them (TravelSheathSystem); at most 8 are drawn. Each: { x, y, z (world, the
     -- origin of the hull's mesh), scale (the mesh's), fx, fy, fz (forward), ux, uy, uz (up), seed,
@@ -300,8 +306,8 @@ end
 
 -- The post filters (`applyFilter`): warmed with the first frames, so the first that runs late (the
 -- travel drive's, the interference's) does not wait on its shaders.
-local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
-    "panini", "radialblur", "sharpen_cas", "streak_down", "streak_pre", "streak_up", "tonemap", "traveldrive",
+local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "halation", "interference",
+    "lut", "panini", "radialblur", "sharpen_cas", "streak_down", "streak_pre", "streak_up", "tonemap", "traveldrive",
     "vignette" }
 
 -- How many pipelines a frame sends to be made ahead (`warm`): their shaders load on this thread and
@@ -521,6 +527,13 @@ function RenderCoreSystem:setOverLit(fn)
     self.overLit = fn
 end
 
+--- Has `fn` draw onto the finished picture of the next frame, in a pass on it, before a photo's colour table and
+--- grain: a hi-res shot has it too.
+---@param fn fun()
+function RenderCoreSystem:setOverPicture(fn)
+    self.overPicture = fn
+end
+
 ---Has `fn(self)` called once this frame before the opaque pass, outside any pass, with the frame's view set (a terrain's
 ---first pass). One a frame.
 ---@param fn fun(core: RenderCoreSystem)
@@ -715,6 +728,10 @@ function RenderCoreSystem:render(data)
     self:bloom(self.postSettings.bloom.radius * self.shotScale)
     Profiler.End()
 
+    Profiler.Begin('Render.Post.Halation')
+    self:halation()
+    Profiler.End()
+
     Profiler.Begin('Render.Post.Streak')
     self:streak()
     Profiler.End()
@@ -727,12 +744,15 @@ function RenderCoreSystem:render(data)
     self:sharpen(dt)
     Profiler.End()
 
+    self:keepPreviewScene()
+
     Profiler.Begin('Render.Post.ColorGrade')
     self:colorgrade(dt)
     Profiler.End()
 
     Profiler.Begin('Render.Post.Tonemap')
     self:tonemap(dt)
+    self:drawTablePreviews()
     Profiler.End()
 
     Profiler.Begin('Render.Post.TravelDrive')
@@ -753,6 +773,12 @@ function RenderCoreSystem:render(data)
 
     Profiler.Begin('Render.Post.RadialBlur')
     self:radialBlur(dt)
+    Profiler.End()
+
+    self:drawOverPicture()
+
+    Profiler.Begin('Render.Post.ColorTable')
+    self:colorTable()
     Profiler.End()
 
     Profiler.Begin('Render.Post.Film')
@@ -2495,6 +2521,54 @@ function RenderCoreSystem:bloomBlurs()
     return blurs
 end
 
+---A photo's streaks against the setting's (`photoFx.streak`); 1 for the setting's.
+---@return number
+function RenderCoreSystem:streakShare()
+    local usual, own = self.postSettings.streak.strength, self.photoFx.active and self.photoFx.streak
+    return own and usual > 0 and own / usual or 1
+end
+
+---The frame's light at the downsampled size, into dsBuffer0: what the bloom spreads, and a film's halation.
+function RenderCoreSystem:brightExtract()
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/bloompre')
+    local target = self.buffers[Enums.BufferName.dsBuffer0]
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.bloompre', target, 0, false))
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), Samplers.LinearClamp)
+    local p = allocParams(pass, shader, 'bloompre')
+    p.size.x, p.size.y = self.resX, self.resY
+    pass:drawFullscreen()
+    pass:finish()
+end
+
+---What the tone curve will multiply the frame's light by.
+---@return number
+function RenderCoreSystem:postExposure()
+    local exposure = self.postSettings.tonemap.exposure * (self.starExposure or 1)
+    return self.photoFx.active and exposure * self.photoFx.exposure or exposure
+end
+
+---A film's halation (`photoFx.halation`): the light of bright things comes back from behind the emulsion and
+---leaves a red rim round them (filter/halation), added to the frame before the tone curve.
+function RenderCoreSystem:halation()
+    local strength = self.photoFx.active and self.photoFx.halation or 0
+    if strength <= 0 then return end
+    -- The bloom has made the extract; with the player's bloom off it is made here
+    if not self.postSettings.bloom.enable then self:brightExtract() end
+    local cfg = Config.render.photo.halation
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/halation')
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.halation', self.buffers[Enums.BufferName.buffer0],
+        self.level or 0, false))
+    pass:setPipeline(Pipelines.get(shader, FullscreenAdditive))
+    pass:setInputs(self.buffers[Enums.BufferName.dsBuffer0]:mipView(0), Samplers.LinearClamp)
+    local p = allocParams(pass, shader, 'halation')
+    p.radius.x, p.radius.y = cfg.radius, cfg.radius * self.resX / self.resY
+    p.strength, p.exposure = strength * cfg.strength, self:postExposure()
+    p.threshold, p.most = cfg.threshold, cfg.most
+    pass:drawFullscreen()
+    pass:finish()
+end
+
 function RenderCoreSystem:bloom(radius)
     if not self.postSettings.bloom.enable then return end
 
@@ -2502,17 +2576,7 @@ function RenderCoreSystem:bloom(radius)
     local A = self.buffers[Enums.BufferName.dsBuffer0]
     local B = self.buffers[Enums.BufferName.dsBuffer1]
 
-    -- Bright extract
-    do
-        local shader = Cache.Shader('fullscreen_ndc', 'filter/bloompre')
-        local pass = Renderer:beginPass(self:colorPassDesc('Post.bloompre', A, 0, false))
-        pass:setPipeline(Pipelines.get(shader, FullscreenState))
-        pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), Samplers.LinearClamp)
-        local p = allocParams(pass, shader, 'bloompre')
-        p.size.x, p.size.y = self.resX, self.resY
-        pass:drawFullscreen()
-        pass:finish()
-    end
+    self:brightExtract()
 
     -- Each round blurs the last round's blur again (wider each time), and the composite adds the three one
     -- after the other: the glow over three widths falls off with a long, soft tail
@@ -2572,11 +2636,12 @@ end
 ---to the frame before the tone curve.
 function RenderCoreSystem:streak()
     local settings = self.postSettings.streak
-    if not settings.enable or settings.strength <= 0 or not self.postSettings.bloom.enable then return end
+    local strength = settings.enable and self.postSettings.bloom.enable and settings.strength or 0
+    if self.photoFx.active and self.photoFx.streak then strength = self.photoFx.streak end
+    if strength <= 0 then return end
     local levels = self:streakLevels()
     local down, up = levels.down, levels.up
-    local exposure = self.postSettings.tonemap.exposure * (self.starExposure or 1)
-    if self.photoFx.active then exposure = exposure * self.photoFx.exposure end
+    local exposure = self:postExposure()
     local frame = self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0)
 
     self:streakPass('streak_pre', down[1], function(p)
@@ -2603,7 +2668,9 @@ function RenderCoreSystem:streak()
     pass:setInputs(wide:mipView(0), Samplers.LinearClamp)
     local p, coating = allocParams(pass, shader, 'streak'), settings.coating
     p.coating.x, p.coating.y, p.coating.z, p.coating.w = coating[1], coating[2], coating[3], coating[4]
-    p.strength, p.limit, p.exposure = settings.strength, settings.limit, exposure
+    -- A photo's stronger streaks may also shine brighter than the setting's
+    local over = settings.strength > 0 and math.max(1, strength / settings.strength) or 1
+    p.strength, p.limit, p.exposure = strength, settings.limit * math.sqrt(over), exposure
     pass:drawFullscreen()
     pass:finish()
 end
@@ -2751,66 +2818,44 @@ function RenderCoreSystem:tonemap(dt)
     self.starExposure = current + (wanted - current) * math.min(dt * STAR_ADAPT_RATE, 1)
     exposure = exposure * self.starExposure
 
-    local modeId = TONEMAPPER_IDS[settings.mode] or 0
+    self.toneExposure = exposure
+
+    local lut, lutSize = self:colorLut(settings.lut.file)
+    -- (a photo's table comes last, in a pass of its own: `colorTable`)
+    local lutStrength = lutSize > 2 and not self:photoTable() and settings.lut.strength or 0
+    self:applyFilter('tonemap', function(p) self:fillTonemap(p, lutStrength, lutSize) end, lut:view())
+end
+
+---@private
+---@param p ffi.cdata* filter/tonemap's Params
+---@param lutStrength number the colour table's (0: none)
+---@param lutSize integer
+function RenderCoreSystem:fillTonemap(p, lutStrength, lutSize)
+    local settings = self.postSettings.tonemap
     local curve = settings.limitTheory
     local grade = settings.splitTone
     local strength = grade.enable and grade.strength or 0
     if self.photoFx.active and self.photoFx.splitTone then strength = self.photoFx.splitTone end
     local vignette = self.postSettings.vignette
-    local vignetteStrength = vignette.beforeCurve and self:vignetteStrength() or 0
-    local lut, lutSize = self:colorLut(settings.lut.file)
-    local lutStrength = lutSize > 2 and settings.lut.strength or 0
-    self:applyFilter('tonemap', function(p)
-        p.mode = modeId
-        p.exposure = exposure
-        p.size.x, p.size.y = self.resX, self.resY
-        p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
-        p.ltShape.x, p.ltShape.y = curve.toe, curve.keepHue
-        p.grade.x = strength
-        p.vignette.x, p.vignette.y = vignetteStrength, vignette.hardness
-        p.lutParams.x, p.lutParams.y = lutStrength, lutSize
-        if p.grade.x > 0 then packSplitTone(p, grade, self.systemGrade) end
-    end, lut:view())
+    p.mode = TONEMAPPER_IDS[settings.mode] or 0
+    p.exposure = self.toneExposure
+    p.size.x, p.size.y = self.resX, self.resY
+    p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
+    p.ltShape.x, p.ltShape.y = curve.toe, curve.keepHue
+    p.grade.x = strength
+    p.vignette.x, p.vignette.y = vignette.beforeCurve and self:vignetteStrength() or 0, vignette.hardness
+    p.lutParams.x, p.lutParams.y = lutStrength, lutSize
+    if p.grade.x > 0 then packSplitTone(p, grade, self.systemGrade) end
 end
 
---- The colour LUT `file` names (PostFxConfig `tonemap.lut`): res/lut/<file>.png, a size^3 LUT as a strip size
---- wide and size^2 tall, slice b from the top, red across and green down, loaded into a volume once. With no
---- file, or one that won't load, a 2^3 identity (the tonemap skips it). Returns the volume and its size.
----@param file string
+--- The colour table `file` names (PostFxConfig `tonemap.lut`, `ColorTables`): its volume and its size. With no
+--- file, or one that can't be used, one that changes nothing, of size 2 (the tonemap skips it).
+---@param file string|nil
 ---@return Tex3D, integer
 function RenderCoreSystem:colorLut(file)
-    self.luts = self.luts or {}
-    local key = (file and file ~= "") and file or false
-    local cached = self.luts[key or ""]
-    if cached then return cached.tex, cached.size end
-    local entry
-    if key then
-        local ok, src = pcall(Tex2D.Load, "./res/lut/" .. key .. ".png")
-        local size = ok and src and src:getSize() or nil
-        if size and size.x >= 2 and size.y == size.x * size.x then
-            local tex = Tex3D.Create(size.x, size.x, size.x, TexFormat.RGBA8)
-            tex:setDataBytes(src:getDataBytes(PixelFormat.RGBA, DataFormat.U8), PixelFormat.RGBA, DataFormat.U8)
-            entry = { tex = tex, size = size.x }
-        else
-            Log.Warn("Colour LUT res/lut/%s.png didn't load as a size x size^2 strip: none", key)
-        end
-    end
-    if not entry then
-        entry = self.luts[""]
-        if not entry then
-            local data = ffi.new("uint8_t[32]")
-            for i = 0, 7 do
-                data[4 * i], data[4 * i + 1], data[4 * i + 2], data[4 * i + 3] =
-                    (i % 2) * 255, (math.floor(i / 2) % 2) * 255, math.floor(i / 4) * 255, 255
-            end
-            local tex = Tex3D.Create(2, 2, 2, TexFormat.RGBA8)
-            tex:setDataBytes(Bytes.FromData(data, 32), PixelFormat.RGBA, DataFormat.U8)
-            entry = { tex = tex, size = 2 }
-            self.luts[""] = entry
-        end
-    end
-    self.luts[key or ""] = entry
-    return entry.tex, entry.size
+    local entry = file and file ~= "" and ColorTables.get(file)
+    if entry then return entry.tex, entry.size end
+    return ColorTables.identity()
 end
 
 ---The star system's own mood, as the original Limit Theory gave every system (Josh Parnell, dev logs of
@@ -2875,59 +2920,220 @@ function RenderCoreSystem:colorgrade()
     local settings = self.postSettings.colorgrade
     local photo = self.photoFx.active and self.photoFx or nil
     -- A photo's grade applies even with the setting's off
-    if not settings.enable and not (photo and photo.grade) then return end
+    if not settings.enable and not (photo and (photo.grade or photo.saturation)) then return end
 
-    local mode = settings.mode
-    if photo and photo.grade then mode = photo.grade end
-    local saturation = photo and photo.saturation or settings.saturation
-    local contrast = photo and photo.contrast or settings.contrast
-    local temperature = photo and photo.temperature or settings.temperature
+    self:applyFilter('colorgrade', function(p)
+        self:fillColorgrade(p, photo and photo.grade or settings.mode, photo and photo.grade and photo.tableStrength or 1)
+    end)
+end
+
+---@private
+---@param p ffi.cdata* filter/colorgrade's Params
+---@param mode string Enums.ColorGrades
+---@param strength number how much of the mode's grade (0..1)
+function RenderCoreSystem:fillColorgrade(p, mode, strength)
+    local settings = self.postSettings.colorgrade
+    local photo = self.photoFx.active and self.photoFx or nil
     -- A photo's shadows, midtones and highlights move the setting's lift, gamma and gain on every channel
     local lift = photo and photo.shadows or 0
     local gamma = 2 ^ (photo and photo.midtones or 0)
     local gain = 1 + (photo and photo.highlights or 0)
-
-    local modeId = COLOR_GRADE_IDS[mode] or 0
-
-    self:applyFilter('colorgrade', function(p)
-        p.mode = modeId
-        p.preExposure = settings.preExposure
-        p.temperature = temperature
-        p.tint = settings.tint
-        p.saturation = saturation
-        p.contrast = contrast
-        p.brightness = settings.brightness
-        p.vibrance = settings.vibrance
-        p.lift.x, p.lift.y, p.lift.z = settings.lift[1] + lift, settings.lift[2] + lift, settings.lift[3] + lift
-        p.gamma.x, p.gamma.y, p.gamma.z =
-            settings.gamma[1] * gamma, settings.gamma[2] * gamma, settings.gamma[3] * gamma
-        p.gain.x, p.gain.y, p.gain.z = settings.gain[1] * gain, settings.gain[2] * gain, settings.gain[3] * gain
-    end)
+    p.mode = COLOR_GRADE_IDS[mode] or 0
+    p.strength = strength
+    p.preExposure = settings.preExposure
+    p.temperature = photo and photo.temperature or settings.temperature
+    p.tint = settings.tint
+    p.saturation = photo and photo.saturation or settings.saturation
+    p.contrast = photo and photo.contrast or settings.contrast
+    p.brightness = settings.brightness
+    p.vibrance = settings.vibrance
+    p.lift.x, p.lift.y, p.lift.z = settings.lift[1] + lift, settings.lift[2] + lift, settings.lift[3] + lift
+    p.gamma.x, p.gamma.y, p.gamma.z =
+        settings.gamma[1] * gamma, settings.gamma[2] * gamma, settings.gamma[3] * gamma
+    p.gain.x, p.gain.y, p.gain.z = settings.gain[1] * gain, settings.gain[2] * gain, settings.gain[3] * gain
 end
 
 --- Depth of field (`photoFx.dof`): buffer0 blurred by its distance from the
 --- focus (filter/dof), at the scene's resolution, into buffer2; the two swap.
 function RenderCoreSystem:depthOfField()
     local fx = self.photoFx
-    -- The settings are in pixels of the screen; the scene may be supersampled
-    local ss = self.ssResY / self.resY
+    local cfg = Config.render.photo.dof
+    -- The settings are in pixels of the window; the scene may be drawn larger or smaller, a hi-res shot's among them
+    local ss = self.ssResY / Window:height()
+    local rings, spread = fx.table and cfg.photoRings or cfg.rings, 0
+    if fx.table then
+        -- A photo's blur reads the frame at the mip its taps lie apart at, so a small light fills the lens's shape
+        self.buffers[Enums.BufferName.buffer0]:genMipmap()
+        spread = math.max(0, math.log(fx.maxBlur * ss / rings) / math.log(2) + 0.3)
+    end
     local target = self.buffers[Enums.BufferName.buffer2]
     local pass = Renderer:beginPass(self:colorPassDesc('Post.dof', target, 0, false))
     local shader = Cache.Shader('fullscreen_ndc', 'filter/dof')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(
-        self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.LinearClamp,
+        fx.table and self.buffers[Enums.BufferName.buffer0]:view() or self.buffers[Enums.BufferName.buffer0]:mipView(0),
+        Samplers.LinearMipClamp,
         self.buffers[Enums.BufferName.zBufferL]:mipView(0), Samplers.Point)
     local p = allocParams(pass, shader, 'dof')
+    p.rings, p.spread, p.shape = rings, spread, (fx.blurShape or 1) - 1
     p.size.x, p.size.y = self.ssResX, self.ssResY
     p.focus = fx.focus
     p.aperture = fx.aperture * ss
     p.maxRadius = fx.maxBlur * ss
-    p.nearScale = Config.render.photo.dof.nearScale
-    pass:drawFullscreen()
+    p.nearScale = cfg.nearScale
+    if self.shotFrame then
+        -- In bands: a driver may take one draw of a hi-res shot's many taps for a hang, and end it
+        local height = math.ceil(self.ssResY / cfg.shotBands)
+        for y = 0, self.ssResY - 1, height do
+            pass:setScissor(0, y, self.ssResX, math.min(height, self.ssResY - y))
+            pass:drawFullscreen()
+        end
+    else
+        pass:drawFullscreen()
+    end
     pass:finish()
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer2] =
         self.buffers[Enums.BufferName.buffer2], self.buffers[Enums.BufferName.buffer0]
+end
+
+--- What `setOverPicture` was given for this frame, onto the finished picture.
+---@private
+function RenderCoreSystem:drawOverPicture()
+    local fn = self.overPicture
+    if not fn then return end
+    self.overPicture = nil
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.over', self.buffers[Enums.BufferName.buffer0],
+        self.level or 0, false))
+    fn()
+    pass:finish()
+end
+
+--- The key of a photo's colour table (`photoFx.table`), in place of the setting's (`tonemap.lut`); nil for the
+--- setting's, which stays under a colour grade.
+---@return string|nil
+function RenderCoreSystem:photoTable()
+    local fx = self.photoFx
+    return fx.active and not fx.grade and fx.table or nil
+end
+
+---@param p ffi.cdata* filter/lut's Params
+---@param size integer the table's entries along a side
+---@param strength number
+---@param flip boolean|nil upside down
+local function fillLut(p, size, strength, flip)
+    p.strength, p.size, p.flip = strength, size, flip and 1 or 0
+end
+
+--- A photo's colour table over the finished picture (filter/lut), the flares and the darkened corners in it.
+function RenderCoreSystem:colorTable()
+    local key = self:photoTable()
+    local strength = key and self.photoFx.tableStrength or 0
+    if strength <= 0 then return end
+    local entry = ColorTables.get(key)
+    if not entry then return end
+    self:applyFilter('lut', function(p) fillLut(p, entry.size, strength) end, entry.tex:view())
+end
+
+--- The picture in every colour look side by side (`Config.render.photo.previews`), in the order of
+--- `ColorTables.list`, its first row at the top of the texture as `Gui:image` shows it; nil before the first. Drawn in
+--- the frames `photoFx.previews` is set for.
+---@return Tex2D|nil
+function RenderCoreSystem:tablePreviews()
+    return self.previews and self.previews.tex
+end
+
+---@private
+---@return boolean whether this frame draws the previews
+function RenderCoreSystem:previewsDue()
+    return self.photoFx.active and self.photoFx.previews and not self.shotFrame
+end
+
+--- One small copy of the frame's light before its colour grade, for the previews.
+---@private
+function RenderCoreSystem:keepPreviewScene()
+    if not self:previewsDue() then return end
+    local cfg = Config.render.photo.previews
+    local rows = math.ceil(#ColorTables.list() / cfg.columns)
+    local kept = self.previews
+    if not kept or kept.rows ~= rows then
+        local function small(format) return Tex2D.Create(cfg.width, cfg.height, format) end
+        kept = {
+            rows = rows,
+            tex = Tex2D.Create(cfg.columns * (cfg.width + cfg.gap) - cfg.gap, rows * (cfg.height + cfg.gap) - cfg.gap,
+                TexFormat.RGBA8),
+            scene = small(TexFormat.RGBA16F),
+            graded = small(TexFormat.RGBA16F),
+            shown = small(TexFormat.RGBA8),
+        }
+        self.previews = kept
+    end
+    -- The middle of the picture, as wide and tall as the preview's shape lets it be
+    local wide = (self.resX / self.resY) / (cfg.width / cfg.height)
+    self:previewPass('thumbnail', kept.scene, self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), nil,
+        function(p)
+            p.share.x, p.share.y = math.min(1, 1 / wide), math.min(1, wide)
+            p.texel.x, p.texel.y = 1 / cfg.width, 1 / cfg.height
+        end)
+end
+
+---@private
+---@param name string the filter
+---@param target Tex2D
+---@param src TexView
+---@param lut Tex3D|nil
+---@param fill fun(p: ffi.cdata*)
+---@param x number|nil where in the target the preview goes, texels; nil: it fills it
+---@param y number|nil
+function RenderCoreSystem:previewPass(name, target, src, lut, fill, x, y)
+    local cfg = Config.render.photo.previews
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/' .. name)
+    local pass = Renderer:beginPass(self:colorPassDesc('Preview.' .. name, target, 0, false))
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    if x then pass:setViewport(x, y, cfg.width, cfg.height) end
+    if lut then
+        pass:setInputs(src, Samplers.LinearClamp, lut:view(), Samplers.LinearClamp)
+    else
+        pass:setInputs(src, Samplers.LinearClamp)
+    end
+    fill(allocParams(pass, shader, name))
+    pass:drawFullscreen()
+    pass:finish()
+end
+
+--- The previews, of the kept copy: each colour grade as the picture's grade and tone curve would have it, the game's
+--- colour table over it; each colour table over the game's own grade.
+---@private
+function RenderCoreSystem:drawTablePreviews()
+    local kept = self.previews
+    if not (kept and self:previewsDue()) then return end
+    self.photoFx.previews = false
+    local cfg, post = Config.render.photo.previews, self.postSettings
+    local own, ownSize = self:colorLut(post.tonemap.lut.file)
+
+    -- The scene through a grade and the tone curve
+    local function show(mode, lutStrength)
+        self:previewPass('colorgrade', kept.graded, kept.scene:mipView(0), nil,
+            function(p) self:fillColorgrade(p, mode, 1) end)
+        self:previewPass('tonemap', kept.shown, kept.graded:mipView(0), own,
+            function(p) self:fillTonemap(p, lutStrength, ownSize) end)
+    end
+    local function draw(i, entry)
+        local column, row = (i - 1) % cfg.columns, math.floor((i - 1) / cfg.columns)
+        self:previewPass('lut', kept.tex, kept.shown:mipView(0), entry.tex,
+            function(p) fillLut(p, entry.size, 1, true) end,
+            column * (cfg.width + cfg.gap), row * (cfg.height + cfg.gap))
+    end
+    local tables = ColorTables.list()
+    for i, entry in ipairs(tables) do
+        if entry.grade then
+            show(entry.grade, ownSize > 2 and post.tonemap.lut.strength or 0)
+            draw(i, entry)
+        end
+    end
+    show(post.colorgrade.enable and post.colorgrade.mode or Enums.ColorGrades.Neutral, 0)
+    for i, entry in ipairs(tables) do
+        if entry.tex and not entry.grade then draw(i, entry) end
+    end
 end
 
 --- Film grain and letterbox bars (`photoFx`), last in the chain.
@@ -2962,6 +3168,10 @@ function RenderCoreSystem:resetPhotoFx()
     fx.active      = false
     fx.exposure    = 1.0   -- multiplies the tonemap's exposure
     fx.grade       = nil   -- an Enums.ColorGrades mode in place of the setting's, nil = the setting's
+    fx.table       = nil   -- a colour look's key (`ColorTables`) in place of the setting's (tonemap.lut), as the last of
+                           -- the picture's colour; nil = the setting's. A photo's (not a cinematic shot's) has one.
+    fx.tableStrength = 1   -- how much of it, or of `grade` (0..1)
+    fx.previews    = false -- draw the colour tables' previews in the next frame (`tablePreviews`)
     fx.vignette    = nil   -- the vignette's strength in place of the setting's, nil = the setting's
     fx.saturation  = nil   -- the colour grade's saturation (0..2) in place of the setting's
     fx.contrast    = nil   -- the colour grade's contrast (0..2) in place of the setting's
@@ -2976,8 +3186,12 @@ function RenderCoreSystem:resetPhotoFx()
     fx.focus       = 100   -- focus distance, world units
     fx.aperture    = 12    -- blur at infinity, pixels of the screen
     fx.maxBlur     = 16    -- the most blur, pixels of the screen
+    fx.blurShape   = 1     -- the lens's opening (index into Config.render.photo.dof.shapes)
+    fx.halation    = 0     -- film halation round bright things (0..1), 0 = none
+    fx.streak      = nil   -- the anamorphic streaks' strength in place of the setting's
     fx.grain       = 0     -- film grain strength, 0 = none
     fx.letterbox   = 0     -- the aspect ratio to crop to (wider: bars above and below, narrower: at the sides), 0 = none
+    self.previews, self.overPicture = nil, nil
 end
 
 --- Save the next frame at `scale` times the window's resolution to `path`
