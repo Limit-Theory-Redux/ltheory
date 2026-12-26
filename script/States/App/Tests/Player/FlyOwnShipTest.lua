@@ -466,29 +466,13 @@ steps[#steps + 1] = function(self)
     return true
 end
 
----A faction whose hauler may be taken without the yard's guns turning on it: not of the yard owner's
----realm, not its ally, and no marauder.
----@return table|nil entry A `SpawnerSystem:getFactions` entry
-local function strangerToYard()
-    local owner = FactionManager:factionOf(yardStation())
-    for _, entry in ipairs(SpawnerSystem:getFactions()) do
-        if owner and not FactionManager:sameRealm(entry.entity, owner) and not FactionManager:isMarauders(entry.entity)
-            and FactionManager:relation(entry.entity, owner) < Config.game.dispoFriendlyThreshold then
-            return entry
-        end
-    end
-    return nil
-end
-
--- Such a faction's hauler, spawned beside the player: the ship to take over.
+-- A hauler of a faction of its own, spawned beside the player: the ship to take over. The yard's guns turn
+-- on a ship taken from its owner's faction, and the start system may have no other.
 steps[#steps + 1] = function(self)
-    local faction = strangerToYard()
-    if not self:check(faction ~= nil, "a faction apart from the yard's has a hauler to take") then
-        return self:finish()
-    end
+    local _, leader = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Kingdom, seed = 4242 })
     local p = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
     local aside = ScaleConfig:toGameUnits(150, "starSystem")
-    self.prize = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = faction.leader,
+    self.prize = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = leader,
         position = Position(p.x + aside, p.y, p.z) })
     self.prizeName = self.prize:get(NameComponent):getName()
     self.builtBy = FactionManager:factionOf(self.prize):get(Factions.Faction):getType()
