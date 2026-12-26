@@ -36,7 +36,7 @@ local LEFT, WIDTH, INDENT = 96, 640, 60
 local SHADE_STRIPS, SHADE_TO, SHADE_DARK = 48, 0.6, 0.94
 local ROW_GAP = 26
 -- The galaxy darkens under the prompt too, from here down, as a share of the window's height.
-local FOOT_FROM, FOOT_DARK = 0.76, 0.85
+local FOOT_FROM, FOOT_DARK = 0.68, 0.85
 
 local shade = Color(0, 0, 0, 1)
 
@@ -294,7 +294,7 @@ function EnterScreen:drawStory(w, h, label, fraction)
     end
     strip = h * (1 - FOOT_FROM) / SHADE_STRIPS
     for i = 0, SHADE_STRIPS - 1 do
-        shade.a = FOOT_DARK * self.moved * ease((i + 0.5) / SHADE_STRIPS * 2)
+        shade.a = FOOT_DARK * self.moved * ease((i + 0.5) / SHADE_STRIPS * 1.4)
         local top = floor(h * FOOT_FROM + i * strip)
         DrawEx.SimpleRect(0, top, w, floor(h * FOOT_FROM + (i + 1) * strip) - top, shade)
     end

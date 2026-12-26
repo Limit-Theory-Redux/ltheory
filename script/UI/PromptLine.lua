@@ -3,7 +3,7 @@ local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 -- Its size and the room between two letters, as shares of the window's height.
 local SIZE, SPACING = 0.022, 0.0069
 -- It breathes between these strengths, a breath in so many seconds.
-local FAINT, CLEAR, BREATH = 0.45, 0.95, 4
+local FAINT, CLEAR, BREATH = 0.62, 1, 4
 
 local ink, outline, halo = Color(1, 1, 1, 1), Color(0, 0, 0, 0.6), Color(0, 0, 0, 0.6)
 

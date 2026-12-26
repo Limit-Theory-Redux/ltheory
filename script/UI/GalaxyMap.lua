@@ -18,6 +18,10 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 -- Links are coloured by kind, those between clusters brighter, unless `options.linkColor(link)` says
 -- otherwise. After a draw, `screenOf(id)` gives where a system went, for drawing overlays on the map.
 
+-- What a system that doesn't stand out (`GalaxyMapOptions.fade`) turns to: a little over the haze's own colour,
+-- as black would show as a hole in it.
+local FADED = { 0.2, 0.2, 0.28 }
+
 ---@class GalaxyMapOptions
 ---@field view string|nil "map" (default), "side", "topo" or "clusters"
 ---@field color (fun(system: GalaxySystem): number, number, number)|nil
@@ -38,7 +42,8 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field focus integer|nil A system to move the view towards (map and side views), `focusAmount` of
 --- the way from the galaxy's middle (0..1, default 1), and to zoom in on by `zoom` (default 1)
 ---@field alpha number|nil How much of the map is drawn (0..1, default 1): to fade it in or out
----@field fade (fun(systemId: integer): number)|nil How bright a system is (0..1), its ring and its links with it
+---@field fade (fun(systemId: integer): number)|nil How much a system stands out (0..1): its colour turns to the
+--- sky's, its ring and links go
 ---@field focusAt number[]|nil A point to move the view towards instead of a system: { x, y, z } in the
 --- galaxy (`focus` takes the system's own)
 ---@field focusAmount number|nil
@@ -299,7 +304,9 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
             if colorFn then cr[i], cg[i], cb[i] = colorFn(s) else cr[i], cg[i], cb[i] = self:clusterColor(s) end
             if fade then
                 local k = fade(i)
-                cr[i], cg[i], cb[i] = cr[i] * k, cg[i] * k, cb[i] * k
+                cr[i] = FADED[1] + (cr[i] - FADED[1]) * k
+                cg[i] = FADED[2] + (cg[i] - FADED[2]) * k
+                cb[i] = FADED[3] + (cb[i] - FADED[3]) * k
             end
         end
         self.colorsFrom = (colorFn or fade) and "function" or "cluster"
