@@ -14,9 +14,9 @@ local EntityName = require("Shared.Helpers.EntityName")
 ---from their account.
 ---
 ---Of the contracts, a haul or a recovery pays when the player sells the item to the station's bid
----(`PlayerTrade`), a bounty when the player's ship hit the target last before it went, and a
----patrol, sweep or escort once the player has taken it (`accept`) and served it
----(`PlayerContractSystem`).
+---(`PlayerTrade`), a bounty when the player's ship hit the target last before it went, a rescue when the
+---player drove the attacker off (`RescueProjectSystem`), and a patrol, sweep or escort once the player
+---has taken it (`accept`) and served it (`PlayerContractSystem`).
 ---@class PlayerContracts
 local PlayerContracts = Class("PlayerContracts", function(self) end)
 
@@ -32,7 +32,7 @@ local function nameOf(id)
 end
 
 ---@class PlayerContractRow
----@field kind string "haul", "bounty", "patrol", "sweep", "escort", "scout" or "recover"
+---@field kind string "haul", "bounty", "patrol", "sweep", "escort", "rescue", "scout" or "recover"
 ---@field project Entity
 ---@field owner string Who posted it
 ---@field text string One line: what, where, the pay
@@ -86,6 +86,9 @@ function PlayerContracts:open()
             elseif c.kind == "escort" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Escort %s: %d", nameOf(c.ward), c.payout)
+            elseif c.kind == "rescue" and not data.target.safe then
+                row.pay, row.playable = c.payout, true
+                row.text = string.format("Save %s from its attacker: %d", nameOf(c.ward), c.payout)
             elseif c.kind == "photo" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Photograph %s for %s: up to %d",

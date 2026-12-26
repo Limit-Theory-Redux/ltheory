@@ -8,6 +8,7 @@ return {
     StandardTrinarySolarSystem = require("Config.Gen.Rulesets.StandardTrinarySolarSystem"),
     SinglePlanetWithBelt = require("Config.Gen.Rulesets.SinglePlanetWithBelt"),
     PlanetShowcase = require("Config.Gen.Rulesets.PlanetShowcase"),
+    MenuSystem = require("Config.Gen.Rulesets.MenuSystem"),
     -- Galaxy rulesets (a `galaxy` section; `Shared/Galaxy/GalaxyGenerator`). Their systems' rulesets
     -- are the ones above, by name.
     Galaxies = {
@@ -31,6 +32,10 @@ return {
     -- What a realm's law holds, by its kind of state (`Shared/Law/LawLedger`).
     Law = {
         Standard = require("Config.Gen.Rulesets.Law.StandardLaw"),
+    },
+    -- When a beaten captain gives up, and what for (`SurrenderSystem`).
+    Combat = {
+        Surrender = require("Config.Gen.Rulesets.Combat.Surrender"),
     },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")

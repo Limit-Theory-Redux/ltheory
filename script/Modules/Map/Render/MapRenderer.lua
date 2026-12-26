@@ -4,7 +4,8 @@ local Pipelines = require("Render.Pipelines")
 -- Draws the map (doc/script/map.md): its field, the galaxy's grid, haze, links, stalks and points, and
 -- the star system's orbits and bodies, into the pass open when `draw` is called (the UI pass), all
 -- additive. Rocks large enough on screen to show their shape are drawn as their meshes, into a layer of
--- their own with depth (`addRock`, `drawRocks`), which `draw` adds to the rest. Every other layer is one instanced draw of a unit quad (or, for orbits, a strip of segments)
+-- their own with depth (`addRock`, `drawRocks`), which `draw` adds to the rest. A mode's areas are closed bodies, drawn as instances of a
+-- grid bent onto them. Every other layer is one instanced draw of a unit quad (or, for orbits, a strip of segments)
 -- whose instances read their data from a texture by their index: the galaxy's two style textures
 -- (the old style and the new, blended while a mode switch fades) and the system's texture, written
 -- every frame. The renderer knows no mode: it draws what the texels say.
@@ -16,6 +17,7 @@ local Pipelines = require("Render.Pipelines")
 --                                       | width px, flow px/s, dash px, pulse | (unused)
 --   system body i    at i*4:            position relative to the eye, radius | colour rgb, intensity
 --                                       | kind, smallest px, seed, highlight | direction to the star, unused
+--   area zone n      at n*5 (a texture of its own, written when the areas change): `vertex/map/area`
 --   system orbit k   at orbitBase+k*5:  centre relative to the eye, radius | u axis, width px
 --                                       | v axis, dash px | colour rgba | flow px/s, pulse,
 --                                       straight (1: a line along u, centre -+ radius), unused
@@ -63,6 +65,21 @@ local function makeOrbitStrip(segments)
     return mesh
 end
 
+---A grid of `along` by `round` cells, its place in the uv (0..1).
+local function makeGrid(along, round)
+    local mesh = Mesh.Create()
+    for i = 0, along do
+        for k = 0, round do mesh:addVertex(0, 0, 0, 0, 0, 1, i / along, k / round) end
+    end
+    for i = 0, along - 1 do
+        for k = 0, round - 1 do
+            local a = i * (round + 1) + k
+            mesh:addQuad(a, a + 1, a + round + 2, a + round + 1)
+        end
+    end
+    return mesh
+end
+
 ---The bytes of a float buffer, for an upload.
 local function bytesOf(buffer, floats)
     return Bytes.FromData(ffi.cast("const uint8_t*", buffer), floats * 4)
@@ -91,6 +108,7 @@ local MapRenderer = Class("MapRenderer", function(self)
         edges = Cache.Shader("fullscreen_ndc", "map/territory_edge"),
         volume = Cache.Shader("fullscreen_ndc", "map/volume"),
         sweep = Cache.Shader("fullscreen_ndc", "map/sweep"),
+        area = Cache.Shader("map/area", "map/area"),
         rock = Cache.Shader("map/rock", "map/rock"),
         rockLayer = Cache.Shader("fullscreen_ndc", "map/rock_layer"),
     }
@@ -104,6 +122,9 @@ local MapRenderer = Class("MapRenderer", function(self)
     self.galaxy = nil
     self.territory = nil
     self.system = { tex = nil, height = 0, buffer = nil, capacity = 0, groups = nil }
+    self.areas = { tex = nil, buffer = nil, capacity = 0, group = nil }
+    -- A stretch of a band is one of many, an ellipsoid stands alone and is as round from pole to pole.
+    self.areaMeshes = { band = makeGrid(8, 40), body = makeGrid(48, 96) }
     self.RockParams = self.shaders.rock:blockType("Params")
     -- The frame's rocks drawn as meshes: a list kept from frame to frame, `count` of it in use.
     self.rocks = { count = 0, list = {}, layer = nil, warmed = false, layerWarmed = false }
@@ -265,6 +286,26 @@ function MapRenderer:writeSystem(texels)
     s.tex:setDataBytes(bytesOf(s.buffer, s.capacity * 4), PixelFormat.RGBA, DataFormat.Float)
 end
 
+---The float buffer for the areas' zones, at least `count` of them; `writeAreas` uploads it.
+---@param count integer
+---@return ffi.cdata* buffer
+function MapRenderer:areaBuffer(count)
+    local a = self.areas
+    if count * 5 > a.capacity then
+        local tex, height = dataTexture(math.max(count * 5, a.capacity * 2, TEX_W))
+        a.tex, a.capacity = tex, TEX_W * height
+        a.buffer = ffi.new("float[?]", a.capacity * 4)
+        a.group = bindGroup(self.shaders.area, { areaData = tex })
+    end
+    return a.buffer
+end
+
+---Uploads the areas' buffer. Call outside a pass.
+function MapRenderer:writeAreas()
+    local a = self.areas
+    if a.tex then a.tex:setDataBytes(bytesOf(a.buffer, a.capacity * 4), PixelFormat.RGBA, DataFormat.Float) end
+end
+
 ---Starts the frame's list of rocks drawn as meshes.
 function MapRenderer:beginRocks()
     self.rocks.count = 0
@@ -403,12 +444,24 @@ end
 ---@field bodies integer Bodies in the system texture
 ---@field orbits integer Orbits in the system texture, after the bodies
 ---@field orbitBase integer The texel of the first orbit
+---@field areas MapAreaDraw[]|nil The mode's areas in the system, the first `areaCount` of the list
+---@field areaCount integer|nil
+---@field areaKey number|nil The key whose zones stay in front (nil: all)
+---@field areaHeights number|nil Heights in the system above its plane, as its bodies' (1: as they are)
 ---@field stalks boolean Draw the galaxy's stalks
 ---@field glow number|nil How strong points' halos and the haze are (1: full), against many systems adding up
 ---@field palette number|nil The hologram's palette (0: the Map's cyan, 1: Command's amber) behind the sweep
 ---@field sweepRadius number|nil The sweep's front, px from the screen's centre (nil: at rest)
 ---@field sweepWidth number|nil How far its light trails behind the front, px
 ---@field sweepStrength number|nil How bright its front is (0: none, and no sweep is drawn)
+
+---@class MapAreaDraw
+---@field shape "band"|"body" Whether its zones are stretches of a band or ellipsoids
+---@field first integer Its first zone in the areas' texture, from 0
+---@field count integer
+---@field origin number[] Its origin relative to the eye
+---@field scale number Map units a game unit
+---@field strength number
 
 local ORIGIN_ZERO = { 0, 0, 0 }
 local scratchCounts = { 0, 0, 0 }
@@ -476,6 +529,20 @@ function MapRenderer:draw(frame)
         self:submit(pass, s.point, ADDITIVE, groups.point, origin, frame.galaxyAlpha, counts)
         pass:drawInstancedIndices(self.quad, self:indicesFor(g.systems), g.systems)
         p.mapFade.z, p.mapFade.w = -1, 0
+    end
+
+    -- The mode's areas, under the system's orbits and bodies.
+    if frame.systemAlpha > 0 and (frame.areaCount or 0) > 0 then
+        local counts = scratchCounts
+        p.mapFade.z, p.mapShape.x = frame.areaKey or -1, frame.areaHeights or 1
+        for i = 1, frame.areaCount do
+            local area = frame.areas[i]
+            counts[1], counts[2], counts[3] = area.first, 0, 0
+            p.mapScale.z = area.scale
+            self:submit(pass, s.area, ADDITIVE, self.areas.group, area.origin, frame.systemAlpha * area.strength, counts)
+            pass:drawInstancedIndices(self.areaMeshes[area.shape], self:indicesFor(area.count), area.count)
+        end
+        p.mapFade.z, p.mapShape.x, p.mapScale.z = -1, frame.heightScale or 1, frame.hazeRadius
     end
 
     local sys = self.system

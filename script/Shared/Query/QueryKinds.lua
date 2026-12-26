@@ -445,7 +445,7 @@ QueryKinds.register("contract", {
             end
             local target = contractTarget(p)
             local words = { haul = "Delivery to", bounty = "Bounty on", patrol = "Patrol at", escort = "Escort of",
-                recover = "Recovery for" }
+                recover = "Recovery for", rescue = "Rescue of" }
             if words[c.kind] and target then return words[c.kind] .. " " .. (nameOf(target) or "?") end
             return c.kind == "sweep" and "Sweep of a danger spot" or c.kind == "scout" and "Scouting a region" or c.kind
         end },

@@ -447,6 +447,15 @@ function Style.beginList(id, count, rowH, rows)
     return list.scroll + 1, math.min(count, list.scroll + list.room)
 end
 
+---Scrolls a list as little as it takes for a row to show.
+---@param id string
+---@param index integer
+function Style.showRow(id, index)
+    local list = lists[id]
+    if not (list and list.room) then return end
+    list.scroll = math.max(index - list.room, math.min(index - 1, list.scroll))
+end
+
 ---Ends a list begun with `Style.beginList`. When not every row shows, a foot under it says which do,
 ---with buttons to page through them.
 ---@param id string

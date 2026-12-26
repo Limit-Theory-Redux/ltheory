@@ -778,17 +778,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: pipelines ahead", t) t = Engine:getTime()
 
     Profiler.Begin('Render.Present')
-    local win = Window:size()
-    self.presentDesc:backbuffer(win.x, win.y, LoadOp.Load, 0, 0, 0, 1)
-    do
-        local pass = Renderer:beginPass(self.presentDesc)
-        if self.settings.showBuffers then
-            self:presentAll(pass, win.x, win.y)
-        else
-            self:present(pass)
-        end
-        pass:finish()
-    end
+    self:presentFrame()
     Profiler.End()
 
     SubscriberProfile:mark("render: present", t)
@@ -812,6 +802,32 @@ function RenderCoreSystem:render(data)
     self.smoothFPS        = self.smoothFPS + (self.currentFPS - self.smoothFPS) * self.smoothFactor
 
     Profiler.End() -- RenderCore.render
+end
+
+--- Shows the picture drawn last again, in place of `render`: for a scene that is as good as covered.
+---@return boolean shown false without one of the size the scene is drawn at now, or with a hi-res shot due
+function RenderCoreSystem:renderStill()
+    local win = Window:size()
+    local rx, ry = self:renderSize(win.x, win.y)
+    if self.hiResShot or self.lastShotFrame ~= false or self.resX ~= rx or self.resY ~= ry then return false end
+    ClipRect.PushDisabled()
+    self:presentFrame()
+    ClipRect.Pop()
+    return true
+end
+
+--- The finished picture to the window, in its own backbuffer pass.
+---@private
+function RenderCoreSystem:presentFrame()
+    local win = Window:size()
+    self.presentDesc:backbuffer(win.x, win.y, LoadOp.Load, 0, 0, 0, 1)
+    local pass = Renderer:beginPass(self.presentDesc)
+    if self.settings.showBuffers then
+        self:presentAll(pass, win.x, win.y)
+    else
+        self:present(pass)
+    end
+    pass:finish()
 end
 
 function RenderCoreSystem:handleResize()

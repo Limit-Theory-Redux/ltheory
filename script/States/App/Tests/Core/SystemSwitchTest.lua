@@ -5,7 +5,8 @@
 -- system left nothing behind (`sweepSystem`: not its signals nor a fire, and the player's missions are kept); no
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
--- first visit. A ship the player bought there before the first jump waits there while they are away
+-- first visit. The cameras run in the lane, where the scene is held.
+-- A ship the player bought there before the first jump waits there while they are away
 -- (`FarAssets`) and is back on their return, where it was, with its cargo and crew;
 -- given books that earn, it pays the player while away, as time passes there and not only at the
 -- jump home (`FarAssetsSystem`, which the game runs), and its books show it when they are back. A
@@ -43,6 +44,7 @@ local NameComponent = require('Modules.Core.Components.NameComponent')
 local PlayerFinances = require('Modules.Player.Systems.PlayerFinancesSystem')
 local SimClock = require('Shared.Helpers.SimClock')
 local FireSystem = require('Modules.Salvage.Systems.FireSystem')
+local CameraSystem = require('Modules.Cameras.Systems.CameraSystem')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
@@ -67,16 +69,16 @@ scenario.knowledge = "home"
 SystemSwitchTest.autostartScenario = scenario
 SystemSwitchTest.autostartSeed = 7
 
---- The shots through the lane's portal (`LaneScene:portal`): as it opens, in the approach and in the
---- plunge: sets `shot` when one is due.
+--- The shots through the lane's portal (`LaneScene:open`): as it opens, and as the approach brings the
+--- far end up and past: sets `shot` when one is due.
 function SystemSwitchTest:portalShot()
     local lane, job = self.lane, self.jumpJob
     if not lane or not lane.portalAt then return end
     self.portalShots = self.portalShots or {}
     local due
-    if not self.portalShots[1] and lane.time - lane.portalAt >= 0.3 then due = 1
-    elseif not self.portalShots[2] and lane.approachAt and lane.time - lane.approachAt >= 1.5 then due = 2
-    elseif not self.portalShots[3] and job.exitAt and Engine:getTime() - job.exitAt >= 0.35 then due = 3
+    if not self.portalShots[1] and lane.time - lane.portalAt >= 0.6 then due = 1
+    elseif not self.portalShots[2] and lane.approachAt and lane:approach() >= 0.45 then due = 2
+    elseif not self.portalShots[3] and lane:approach() >= 0.7 then due = 3
     end
     if not due then return end
     self.portalShots[due] = true
@@ -420,8 +422,31 @@ function SystemSwitchTest:jump(to)
     self.phase, self.target, self.from = "jumping", to, self.galaxySystem
 end
 
+---The cameras' system owns its events: a lane, which holds the scene, runs only what it knows by its owner.
+function SystemSwitchTest:camerasRunInLane()
+    for _, owner in pairs(EventTunnelOwners) do
+        if rawequal(owner, CameraSystem) then return owner.runsInLane == true end
+    end
+    return false
+end
+
+---Notes in `toldOfGate` what the HUD tells of a gate from now on.
+function SystemSwitchTest:watchGateNotices()
+    local InGame = require('UI.HmGui.Views.Gameplay.InGame')
+    self.toldOfGate = nil
+    if self.watching then return end
+    self.watching = true
+    local notice = InGame.notice
+    InGame.notice = function(view, text)
+        if text:find("^Gate to ") then self.toldOfGate = text end
+        return notice(view, text)
+    end
+end
+
 function SystemSwitchTest:checkArrival()
     local job = self.jumpJob
+    self:watchGateNotices()
+    self:check(self:camerasRunInLane(), "the cameras follow the ship in the lane")
     self:check(job.ok == true, "the jump ended well (%s)", tostring(job.error))
     self:check(self.galaxySystem == self.target, "the player is in system %d (%s)", self.target, tostring(self.galaxySystem))
     self:check(self.playerShip ~= nil and self.playerShip.id == self.shipId and Registry:hasEntity(self.playerShip),
@@ -505,6 +530,10 @@ function SystemSwitchTest:onInput(data)
     self.frames = (self.frames or 0) + 1
     if SHOTS and self.phase == "away" and self.frames == 15 then self.shot = SHOTS .. "/arrival-1.png" end
     if SHOTS and self.phase == "away" and self.frames == 90 then self.shot = SHOTS .. "/arrival-2.png" end
+    -- The gate it came out of is behind it: the ship isn't told to fly through it.
+    if self.phase == "away" and self.frames == 60 then
+        self:check(not self.toldOfGate, "coming out of a gate, the ship is not told of it (%s)", tostring(self.toldOfGate))
+    end
     -- Only the first jump, when working on how it looks.
     if os.getenv('LTHEORY_SWITCH_ONE') == '1' and self.phase == "away" and self.frames == 100 then
         return self:quit(Core.ExitCode.Success)

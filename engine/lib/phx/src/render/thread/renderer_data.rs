@@ -65,8 +65,6 @@ pub struct RendererData {
     pub shader_errors: ShaderErrorQueue,
     /// File-watcher state for shader hot-reload; `None` until `ShaderWatcher::Init` runs
     pub shader_watcher: Option<ShaderWatcherInner>,
-    /// Lazily-created shader for `Mesh::compute_ao` (was `static mut SHADER`)
-    pub ao_shader: Option<Shader>,
     /// Lazily-created shader for `Mesh::compute_occlusion` (was `static mut SHADER`)
     pub occlusion_shader: Option<Shader>,
     /// Lazily-created shader for `TexCube::gen_ir_map` (was `static mut SHADER`)
@@ -113,7 +111,6 @@ impl RendererData {
             imm_batch: ImmBatcher::new(),
             shader_errors: ShaderErrorQueue::new(),
             shader_watcher: None,
-            ao_shader: None,
             occlusion_shader: None,
             irmap_shader: None,
         }

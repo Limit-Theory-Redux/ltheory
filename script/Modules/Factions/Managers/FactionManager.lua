@@ -39,6 +39,9 @@ local SUFFIXED = { [Enums.FactionType.Corporation] = true, [Enums.FactionType.Tr
 ---take the attacker as an enemy, ship by ship (`defends`), and no one else of their factions does. Whom
 ---a ship's guns take for it (`attackersOf`) differs for two: the ship the player flies picks its own
 ---targets, and an attacker fired at by the player's ships fires back, with no right to.
+---
+---**Truces** (`setTruce`, by `SurrenderSystem`): a ship that gave up is no one's enemy and has none, whatever
+---its owner's: its team is `TRUCE_TEAM`.
 ---@class FactionManager
 ---@overload fun(self: FactionManager): FactionManager class internal
 ---@overload fun(): FactionManager class external
@@ -52,6 +55,10 @@ FactionManager.PLAYER_TEAM = "player"
 FactionManager.PLAYER_FLEET_TEAM = "player-fleet"
 -- The missiles of the independent player's flown ship.
 FactionManager.PLAYER_SHOT_TEAM = "player-shot"
+-- A ship under truce.
+FactionManager.TRUCE_TEAM = "truce"
+---@type table<integer, boolean> The ids of the ships under truce
+FactionManager.truces = {}
 ---@type table<string, table<integer, boolean>> An offender's team -> the ids of the factions hunting it
 FactionManager.hunts = {}
 ---@type table<integer, table<integer, boolean>> A ship defending itself -> the ids of its attackers
@@ -207,8 +214,12 @@ end
 ---@param entityOrId Entity|integer|nil
 ---@return string|nil team The weapons' team of the entity's faction; for one owned outside the
 ---factions `INDEPENDENT_TEAM`, or the independent player's (`PLAYER_TEAM` for the ship they fly, else
----`PLAYER_FLEET_TEAM`); nil for an unowned one
+---`PLAYER_FLEET_TEAM`); nil for an unowned one; `TRUCE_TEAM` for a ship under truce
 function FactionManager:teamOf(entityOrId)
+    if entityOrId and next(self.truces) ~= nil
+        and self:inTruce(rawtype(entityOrId) == "table" and entityOrId.id or entityOrId) then
+        return FactionManager.TRUCE_TEAM
+    end
     local faction = FactionManager:factionOf(entityOrId)
     if faction then return faction:get(Factions.Faction):getTeam() end
     local entity = Registry:alive(entityOrId)
@@ -262,6 +273,7 @@ end
 ---@param other string|nil
 ---@return boolean
 function FactionManager:teamsHostile(own, other)
+    if own == FactionManager.TRUCE_TEAM or other == FactionManager.TRUCE_TEAM then return false end
     local ownId = own and tonumber(own:match("^faction:(%d+)$"))
     local otherId = other and tonumber(other:match("^faction:(%d+)$"))
     -- A realm hunting an owner, and the hunted fighting back.
@@ -353,6 +365,26 @@ function FactionManager:setDefences(defences, targets)
     FactionManager.defences, FactionManager.defenceTargets = defences, targets
 end
 
+---@param shipId integer
+---@return boolean
+function FactionManager:inTruce(shipId)
+    return self.truces[shipId] == true
+end
+
+---Puts a ship under truce, or ends it: it is a target, and its guns fire, by its team then.
+---@param shipId integer
+---@param on boolean
+function FactionManager:setTruce(shipId, on)
+    FactionManager.truces[shipId] = on or nil
+    local ship = Registry:alive(shipId)
+    if ship then self:enlist(ship) end
+end
+
+---Forgets every truce, for a new world.
+function FactionManager:clearTruces()
+    FactionManager.truces = {}
+end
+
 ---Whether a faction's ships fight an entity (`CombatAgentSystem`, `DormantShipSystem`): its side is the
 ---faction's enemy, or the faction hunts its owner. The ship the independent player flies is a target
 ---of its hunters only.
@@ -360,6 +392,7 @@ end
 ---@param other Entity
 ---@return boolean
 function FactionManager:engages(own, other)
+    if self:inTruce(other.id) then return false end
     local faction = self:factionOf(other)
     if faction then
         return self:isHostile(own, faction) or self:hunting(own, faction:get(Factions.Faction):getTeam())
