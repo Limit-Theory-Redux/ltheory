@@ -28,12 +28,17 @@ it.
 [SkyNebula](../../script/Shared/Generation/SkyNebula.lua), all in linear light, HDR:
 
 1. `gen/sky_light` works out how much of each star's light reaches into the gas, for a volume round the banks.
-2. `gen/sky_nebula` marches every direction of the sky through the gas (`include/sky_nebula`) and reads that
+2. `gen/sky_gas` marches every direction of the sky through the gas (`include/sky_nebula`) and reads that
    light. The gas glows where the light ionizes it: all of it round a star, only the skin of a dense clump. Past a
    certain density the gas falls together into clouds with a sharp edge, whose skin glows and whose inside stays
    dark. The dust takes light away, blue most, and throws the stars' light on.
-3. A second, small map holds how much light comes through the gas from behind it. The stars read it, so they are
+3. `gen/sky_nebula` puts that gas before the band of far stars, whose dust lanes are finer than the gas. That is the
+   sky.
+4. A second, small map holds how much light comes through the gas from behind it. The stars read it, so they are
    dimmed and reddened behind dust.
+
+The march is nearly all of the work, and the gas has no form finer than its steps: several texels of the finished sky.
+So its map has 1536 texels a side, a seventh of the sky's marches, and is only there while the sky is made.
 
 The light of each sky is measured on a tiny map first and levelled, so that how its gas happens to lie doesn't make
 one sky far brighter than another; `strength` in the rules says how bright a kind is.

@@ -101,8 +101,8 @@ return {
             scatter = range(0.5, 1.0), far = range(0.3, 0.6), clear = range(0.4, 1.0),
             wide = range(0.5, 1.5), lanes = range(0.5, 3.5),
             strength = range(0.35, 0.6),
-            colours = weighted({ { "sand", 2 }, { "gold", 2 }, { "steel", 2 }, { "azure", 2 }, { "ember", 1 }, { "violet", 1 },
-                { "teal", 1 } }),
+            colours = weighted({ { "sand", 2 }, { "gold", 2 }, { "steel", 2 }, { "azure", 2 }, { "ember", 1 },
+                { "violet", 1 }, { "teal", 1 } }),
         },
     },
     palettes = {

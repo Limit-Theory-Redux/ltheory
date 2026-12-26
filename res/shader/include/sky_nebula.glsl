@@ -4,7 +4,7 @@
 /* -- The gas and dust of a system's sky ---------------------------------------------------
    Banks of gas and dust far round the eye (at the origin; a bank lies about 1 away), and the
    young stars that light them. gen/sky_light works out how much of each star's light reaches
-   into the gas, gen/sky_nebula marches the sky through it.
+   into the gas, gen/sky_gas marches the sky through it.
 
    Turbulent gas has a density that varies by factors, not by sums: it is the exponential of
    noise, drawn out into threads along the ridges. A star blows and burns a hollow into the

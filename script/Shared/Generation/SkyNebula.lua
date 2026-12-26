@@ -1,6 +1,7 @@
 --- Bakes a star system's sky from its shape (`SkyShape`): how the light of its stars reaches into the gas,
---- as a volume (gen/sky_light), then the cube map of the sky marched through it (gen/sky_nebula). Run in a
---- task (`FrameScheduler`) both go over frames.
+--- as a volume (gen/sky_light), then the gas marched through it (gen/sky_gas), then the cube map of the sky, that
+--- gas before the light of the far stars (gen/sky_nebula). Run in a task (`FrameScheduler`) all of it goes over
+--- frames.
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 local Pipelines = require("Render.Pipelines")
@@ -10,6 +11,8 @@ local SkyNebula = {}
 
 -- Texels per side of the light's volume, and how many of its slices a frame bakes.
 local LIGHT_CELLS, LIGHT_SLICES_PER_FRAME = 128, 8
+-- Texels per side of a face of the gas's map: as fine as the gas's own forms, not as the finished sky.
+local GAS_RES = 1536
 -- Texels per side of the map of how much light comes through the gas: the stars behind it read it.
 local THROUGH_RES = 512
 -- The most texels per side of a face where the adapter can't hold the sky compressed: four times the memory each.
@@ -133,7 +136,9 @@ function SkyNebula.Create(shape, res, strength, sun)
     local noise = noiseVolume()
     local light = bakeLight(shape, noise)
 
+    local gasShader = Cache.Shader("fullscreen_ndc", "gen/sky_gas")
     local shader = Cache.Shader("fullscreen_ndc", "gen/sky_nebula")
+    -- Both shaders take the same block (include/sky_params).
     local p = shader:blockType("Params")()
     setGas(p, shape)
     local palette = shape.palette
@@ -142,9 +147,17 @@ function SkyNebula.Create(shape, res, strength, sun)
     setVec(p.skyEdge, palette.edge, shape.lanes)
     setVec(p.skyBand, shape.axis, shape.far)
     setVec(p.skyBack, palette.back, 1)
+    local gas = GenUtil.GenerateCube {
+        label = "Sky.gas", shader = gasShader, size = math.min(res, GAS_RES), format = TexFormat.RGBA16F, params = p,
+        inputs = {
+            { noise:view(), Samplers.LinearMipRepeat }, -- fogNoise
+            { light:view(), Samplers.LinearClamp },     -- lightVolume
+        },
+        mips = true,
+    }
     local inputs = {
         { noise:view(), Samplers.LinearMipRepeat }, -- fogNoise
-        { light:view(), Samplers.LinearClamp },     -- lightVolume
+        { gas:view(), Samplers.LinearMipClamp },    -- gas
     }
 
     local small = TexGen.Cube {
