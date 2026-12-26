@@ -1,8 +1,9 @@
 -- Checks the shared world-to-screen projection against a real camera and its matrices: a point on
 -- the view axis lands at the viewport's centre (also far from the origin and in an offset viewport),
 -- right is +x and up is -y, a point at half the field of view lands on the edge, a point behind the
--- eye gives nothing, and a rotated camera agrees with the projection by camera axes. Logs each
--- failed check and ends with a failure exit code.
+-- eye gives nothing, a rotated camera agrees with the projection by camera axes, and an offset to the
+-- field of view (`CameraManager:setFovOffset`) shows at once. Logs each failed check and ends with a
+-- failure exit code.
 
 local Application       = require("States.Application")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -105,8 +106,10 @@ function ScreenProjectionTest:checkAxes(eye, rot, what)
 end
 
 ---Points around the view axis project as the camera-axes formula says.
-function ScreenProjectionTest:checkAgainstAxes(eye, rot, what)
+---@param fovOffset number|nil degrees, set once the camera is in place
+function ScreenProjectionTest:checkAgainstAxes(eye, rot, what, fovOffset)
     self:placeCamera(eye, rot)
+    CameraManager:setFovOffset(fovOffset or 0)
     -- The plain perspective: the Panini projection (on by default) moves points off it.
     local projector = ScreenProjection.active()
     projector.panini = nil
@@ -132,6 +135,8 @@ function ScreenProjectionTest:onInit()
     self:checkAxes(FAR_EYE, identity, "far from the origin")
     self:checkAxes(FAR_EYE, tilted, "rotated, far from the origin")
     self:checkAgainstAxes(Position(10, -20, 30), tilted, "rotated")
+    self:checkAgainstAxes(Position(10, -20, 30), tilted, "wider by an offset", 8)
+    CameraManager:setFovOffset(0)
 
     CameraManager:unregisterCamera(CAMERA_NAME)
     Log.Info("UIScreenProjectionTest: %d checks passed, %d failed", self.passed, self.failed)

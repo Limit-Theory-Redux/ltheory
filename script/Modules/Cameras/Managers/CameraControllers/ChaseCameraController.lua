@@ -1,6 +1,7 @@
 local CameraController = require("Modules.Cameras.Managers").CameraController
 local PhysicsComponents = require("Modules.Physics.Components")
 local FlightProfileComponent = require("Modules.Constructs.Components").FlightProfile
+local Follow = require("Shared.Helpers.Follow")
 
 --- Chase camera — follows behind the ship, smoothly interpolating its offset from the ship.
 --- The offset stretches with the ship's speed, up to `1 + maxLag` times the rest distance.
@@ -33,12 +34,13 @@ local ChaseCameraController = Subclass("ChaseCameraController", CameraController
     assert(self.trailTopSpeedRatio and self.trailTopSpeedRatio > self.trailReferenceRatio,
         "ChaseCameraController: trailTopSpeedRatio must be above trailReferenceRatio")
 
-    -- How fast the camera's offset and turn close on the ship's, a second (the gap shrinks by
-    -- 1 - exp(-rate * dt) a frame): high enough that the view turns with the ship, not after it.
-    self.followRate = config.followRate or 30
+    -- How fast the camera's offset and turn close on the ship's, a second (`Follow`): in a steady turn
+    -- the view is 1 / rate seconds behind the ship. High enough that it turns with the ship, not after it.
+    self.followRate = config.followRate or 40
 
-    -- Smoothed offset from the ship and rotation (lerp targets)
+    -- Where the smoothed offset from the ship and rotation are going, and what they are
     self.posT   = Position(0, 0, 0)
+    self.offsetT = Vec3f(0, 0, 0)
     self.rotT   = Quat.Identity()
     self.offsetSmooth = Vec3f(0, 0, 0)
     self.rotSmooth = Quat.Identity()
@@ -166,23 +168,24 @@ function ChaseCameraController:onPreRender(dt)
         return
     end
     self.posT = Position(shipPos.x + offsetT.x, shipPos.y + offsetT.y, shipPos.z + offsetT.z)
-    self.rotT = Quat.FromLook(shipFwd, shipUp)
+    local rotFrom, offsetFrom = self.rotT, self.offsetT
+    self.rotT, self.offsetT = Quat.FromLook(shipFwd, shipUp), offsetT
 
-    -- Lerp smoothing at `followRate`. The offset from the ship is smoothed, not the world position:
-    -- a smoothed world position trails a moving ship by speed / rate.
+    -- The offset from the ship is smoothed, not the world position: a smoothed world position trails a
+    -- moving ship by speed / rate.
     if not self.initialized then
         self.offsetSmooth = offsetT
         self.rotSmooth = self.rotT
         self.initialized = true
     else
-        local lerpF = 1.0 - math.exp(-self.followRate * dt)
+        local was, from, to = Follow.shares(self.followRate, dt)
         local o = self.offsetSmooth
         self.offsetSmooth = Vec3f(
-            o.x + (offsetT.x - o.x) * lerpF,
-            o.y + (offsetT.y - o.y) * lerpF,
-            o.z + (offsetT.z - o.z) * lerpF
+            o.x * was + offsetFrom.x * from + offsetT.x * to,
+            o.y * was + offsetFrom.y * from + offsetT.y * to,
+            o.z * was + offsetFrom.z * from + offsetT.z * to
         )
-        self.rotSmooth = self.rotSmooth:slerp(self.rotT, lerpF)
+        self.rotSmooth = Follow.rotation(self.rotSmooth, rotFrom, self.rotT, self.followRate, dt)
     end
 
     -- Set camera transform directly
