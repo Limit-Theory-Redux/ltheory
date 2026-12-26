@@ -2,7 +2,7 @@
 -- starts the Galaxy scenario with a history, has a pirate realm rise in a system behind a gate, and goes
 -- there and back. Checks that:
 -- - the gate into its space asks a toll on the action line, which goes from the player to the realm, and other
---   gates are free;
+--   gates are free, and coming out of its gate the toll for going straight back is on the line too;
 -- - its live faction are marauders with a den, whose law covers its space, and it hails the player, who is
 --   offered its protection on the action line;
 -- - with LTHEORY_REALM_SHOTS=<dir>, both lines and the den are shot, and the player docks there for its
@@ -485,6 +485,10 @@ function PirateRealmTest:checkMurder()
 end
 
 function PirateRealmTest:checkHome()
+    -- Out of the realm's gate: going straight back costs the toll, so it is shown.
+    local action = GateEntrySystem:action()
+    self:check(action ~= nil and action.value == string.format("%d cr", self.toll),
+        "out of the realm's gate, the toll of going back is on the action line (%s)", tostring(action and action.value))
     local row = self:row()
     self:check(row ~= nil and LawLedger.protectedUntil(row, MarketplaceSystem:now()) ~= nil,
         "back home, the pass still runs in its books")

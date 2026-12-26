@@ -213,7 +213,8 @@ marauders that govern. `PirateRealmSystem` runs it while the player is in a syst
 
 - **Tolls.** Its gates charge by their size; all others are free. A crossing costs the dearer of the link's
   two gates (`GalaxyGates:tollOf`), so coming and leaving cost the same, and it asks the history who holds
-  each end at the time: a realm that rises while the game runs takes its toll at once. The [action line](player.md#the-action-line) says it as the ship nears the gate, and crossing pays it to
+  each end at the time: a realm that rises while the game runs takes its toll at once. The [action line](player.md#the-action-line) says it as the ship nears the gate, and as it comes out of
+  one, for going straight back; crossing pays it to
   the realm: to its leader when it is in
   the system, else into its treasury in the history. Who has less pays what they have: a gate strands no
   one. Only the ship the player flies pays; ships that follow it through and all other traffic cross free.
