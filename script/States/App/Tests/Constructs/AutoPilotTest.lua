@@ -421,12 +421,11 @@ end
 
 ---Remove a scenario's bodies from physics and destroy their entities, so the actuation systems
 ---no longer see them.
-function AutoPilotTest:despawn(ship, body, rocks)
+function AutoPilotTest:despawn(ship, body, rocks, planet)
     local things = { ship }
     if body then things[#things + 1] = body end
-    for _, rock in ipairs(rocks) do
-        things[#things + 1] = rock
-    end
+    if planet then things[#things + 1] = planet.planetBody end
+    for _, rock in ipairs(rocks) do things[#things + 1] = rock end
     FlightScene.despawn(self.world, things)
 end
 
@@ -491,7 +490,7 @@ function AutoPilotTest:captureTurn(plan, follower)
     for _, point in ipairs(follower.points) do through = through and point.through == true and point.radius == 0 end
     return {
         start = start, corner = corner, goal = goal, corners = #follower.points, through = through,
-        drag = follower.drag, maxOff = 0,
+        drag = follower.driveDrag, maxOff = 0,
         turn = angleBetween({ x = corner.x - start.x, y = corner.y - start.y, z = corner.z - start.z },
             { x = goal.x - corner.x, y = goal.y - corner.y, z = goal.z - corner.z }),
     }
@@ -729,7 +728,7 @@ function AutoPilotTest:fly(scenario, kind)
             drive:getCurrentMult()) or ""))
     if not arrived then
         flyer.finish()
-        self:despawn(ship, body, rocks)
+        self:despawn(ship, body, rocks, planet)
         if moving then self:despawnWell(moving) end
         return nil
     end
@@ -849,7 +848,7 @@ function AutoPilotTest:fly(scenario, kind)
     end
 
     flyer.finish()
-    self:despawn(ship, body, rocks)
+    self:despawn(ship, body, rocks, planet)
     if moving then self:despawnWell(moving) end
     return arrivedAt
 end

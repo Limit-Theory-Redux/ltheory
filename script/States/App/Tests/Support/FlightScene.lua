@@ -26,7 +26,9 @@ local FlightScene = {
 ---A Solo ship set up like the player's, at `start`, in `world`.
 ---@param world Physics
 ---@param start Position
----@param options { inWell: boolean|nil, autoPilot: boolean|nil, profile: FlightProfile|nil }|nil `inWell`: a gravity well component lets a zone carry the ship; `autoPilot`: the autopilot component; `profile`: the ship's flight profile, the Solo one when nil (the hull stays Solo's)
+---@param options { inWell: boolean|nil, autoPilot: boolean|nil, profile: FlightProfile|nil, radius: gameunit|nil }|nil
+---`inWell`: a gravity well component lets a zone carry the ship; `autoPilot`: the autopilot component;
+---`profile`: the ship's flight profile, the Solo one when nil; `radius`: its hull's, the Solo hull's when nil
 ---@return { entity: Entity, rb: RigidBody }
 function FlightScene.spawnShip(world, start, options)
     options = options or {}
@@ -34,7 +36,7 @@ function FlightScene.spawnShip(world, start, options)
     local entity = Registry:createEntity()
     local rbCmp = entity:add(PhysicsComponents.RigidBody())
     local rb = RigidBody.CreateSphere()
-    rb:setScale(Config.game.shipHulls.scale[HULL])
+    rb:setScale(options.radius or Config.game.shipHulls.scale[HULL])
     FlightProfileHelper.applyToRigidBody(profile, rb)
     entity:add(ConstructComponents.FlightProfile(profile))
     rbCmp:setRigidBody(rb)

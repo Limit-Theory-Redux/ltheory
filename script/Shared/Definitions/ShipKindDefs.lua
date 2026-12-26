@@ -57,7 +57,7 @@ local ShipKinds = {
     Battleship = { name = "Battleship", capacity = 400, miningLaser = false, armed = true, credits = 60000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 4000,
         armament = "Frigate", style = "Frigate", sizeClass = "large", hullHealth = 60000,
-        flightProfile = "Warship", virtualDps = 400, shield = 15000, shieldRegen = 250,
+        flightProfile = "Capital", virtualDps = 400, shield = 15000, shieldRegen = 250,
         droneBay = { kind = "Strike", capacity = 8 }, hullClass = "VeryLarge", upkeep = 10 },
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its
     -- kind's size, from a large hull, or a very large one for the biggest holds.

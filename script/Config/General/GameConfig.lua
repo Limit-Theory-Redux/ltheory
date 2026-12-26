@@ -69,8 +69,8 @@ Config.game = {
         invertPitch = false,
 
         -- How steering input becomes a share of the turn rate full steering asks for
-        -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, or under the
-        -- travel drive `driveTurnRate` (deg/s).
+        -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, under the
+        -- travel drive at most `driveTurnRate` (deg/s).
         driveTurnRate       = 30,
         -- The Throttle setting's default (Settings > Interface): true holds a set speed, false
         -- thrusts while the key is held.
@@ -96,11 +96,10 @@ Config.game = {
         -- half-screen. No turn within this share of the half-height of the centre (on both axes,
         -- the same distance on screen).
         chaseDeadZone       = 0.04,
-        -- Roll (Q/E, the triggers): full roll input asks for `rollRate` (deg/s), times the Roll
-        -- Sensitivity setting (its default here, 0.5 is 1x). It builds up at `rollSlewRate` full
-        -- rolls per second and eases off at `slewReturnRate`, so a tap rolls the ship a little and
-        -- holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
-        rollRate            = 72,
+        -- Roll (Q/E, the triggers): full roll input asks for the flight profile's `pilotRollRate`,
+        -- times the Roll Sensitivity setting (its default here, 0.5 is 1x). It builds up to that over
+        -- 1 / rollSlewRate seconds and eases off at `slewReturnRate`, so a tap rolls the ship a little
+        -- and holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
         rollSensitivity     = 0.5,
         rollSlewRate        = 2.0,
         rollDeadZone        = 0.05,
@@ -254,10 +253,14 @@ Config.game = {
         -- seconds (a snap: slow off the line, then a whip to full speed)
         rampUpSpeed     = 1 / 0.35,
         -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
-        -- goal, slow enough for the ship to keep turning onto it. With the ship's drag it sets the
-        -- braking time (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a
-        -- body (`TravelDriveMath.bodyCap`)
+        -- goal, slow enough for the ship to keep turning onto it. With `drag` it sets the braking time
+        -- (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a body
+        -- (`TravelDriveMath.bodyCap`)
         rampDownSpeed   = 2.0,
+        -- The drag (1/s) a ship's velocity follows its drive with, in place of the drag of its flight
+        -- profile: 1 / drag is the drive's response time, the same for every ship however heavy, so a
+        -- heavy ship makes a trip in about the time a light one of its top speed does
+        drag            = 1.0,
         -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
         -- in this many seconds
         snapOutS        = 0.35,

@@ -239,16 +239,19 @@ struct Drive {
     ramp_up: f64,
     ramp_down: f64,
     min_length: f64,
+    /// The drag the ship follows the drive's speed with, per second.
+    drag: f64,
 }
 
 impl Drive {
-    fn block(self) -> [f64; 5] {
+    fn block(self) -> [f64; 6] {
         [
             self.open_cap,
             self.charge,
             self.ramp_up,
             self.ramp_down,
             self.min_length,
+            self.drag,
         ]
     }
 }
@@ -1018,6 +1021,7 @@ const DRIVE: Drive = Drive {
     ramp_up: 0.3,
     ramp_down: 1.5,
     min_length: 0.0,
+    drag: SHIP.drag,
 };
 /// The multiplier the drive is released below, and the braking law's margin: the values of
 /// `TravelDriveMath`, which `the_body_cap_is_the_games` holds the kernel's to.

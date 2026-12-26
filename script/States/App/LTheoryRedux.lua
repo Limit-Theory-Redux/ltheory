@@ -53,7 +53,6 @@ local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
-local ShipKindDefs             = require('Shared.Definitions.ShipKindDefs')
 local AsteroidFieldSystem      = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AsteroidSpinSystem       = require('Modules.CelestialObjects.Systems.AsteroidSpinSystem')
 local StationMotionSystem      = require('Modules.Constructs.Systems.StationMotionSystem')
@@ -139,7 +138,6 @@ local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HistoryTimelapse = require('UI.HistoryTimelapse')
 local EnterScreen = require('UI.EnterScreen')
 local SaveGame = require('Core.Save.SaveGame')
-local SaveArchetypes = require('Core.Save.SaveArchetypes')
 local GameSave = require('States.GameSave')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local StartupWindow  = require('Shared.Tools.StartupWindow')
@@ -1348,102 +1346,6 @@ function LimitTheoryRedux:defaultShipSpawn()
     return Position(0, 0, 0)
 end
 
---- Spawn the player's ship where the scenario says, or at the default spot: a fighter in the
---- independents' hull style (`HullStyleDefs`), as the ships the player buys are built (the player
---- has no faction).
-function LimitTheoryRedux:spawnPlayerShip()
-    local spawnPos = self.scenario.spawnShip and self.scenario.spawnShip(self) or self:defaultShipSpawn()
-    local HullStyles = require('Shared.Definitions.HullStyleDefs')
-    local generation = HullStyles.generationOf(HullStyles.forFactionType(nil), "Fighter")
-    self:createPlayerShip(spawnPos, Enums.ShipType.Fighter, 1, self.rng:get31(), generation)
-end
-
---- Build a flyable ship for the player.
----@param position Position
----@param shipType integer Enums.ShipType
----@param hullIdx integer index into Config.game.shipHulls (size)
----@param seed integer
----@param generation table|nil A styled hull's generation (`HullStyleDefs.generationOf`); nil for the
----ship type's legacy hull
-function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, generation)
-    local handle, config = self:buildPlayerHull(position, shipType, hullIdx, seed, generation)
-    self.playerShipHandle = handle
-    self.playerShip = handle.root
-    -- A save rebuilds it from its seed and hull (`States/GameSave`).
-    self.playerShipHull, self.playerShipStyled = hullIdx, generation ~= nil
-
-    self.playerShip:add(ConstructComponents.AutoPilot())
-    self.playerShip:add(ConstructComponents.ShipFlightControl())
-    -- Its weapons, a fighter's for its hull, fired by the player (Fire).
-    PlayerArmament:arm(self.weaponCombat, self.constructManager, self.playerShipHandle, config, seed)
-
-    Log.Info("Player ship spawned at (%.1f, %.1f, %.1f)", position.x, position.y, position.z)
-end
-
---- A hull of the player's own build, unarmed and uncontrolled: the one they fly (`createPlayerShip`), or
---- the one they left to fly another (`PlayerShipSwap`).
----@param position Position
----@param shipType integer Enums.ShipType
----@param hullIdx integer
----@param seed integer
----@param generation table|nil
----@return table handle, table config
-function LimitTheoryRedux:buildPlayerHull(position, shipType, hullIdx, seed, generation)
-    local hullCfg = Config.game.shipHulls
-    -- A styled hull is sized as an NPC's of its kind (the Solo hull's scale).
-    local hull = generation and Enums.ShipHulls.Solo or hullIdx
-
-    local config = {
-        position = position,
-        scale = hullCfg.scale[hull],
-        isKinematic = false,
-        -- The Legacy basic and capital generators size the hull by its
-        -- index; the fighter's has its own size
-        hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
-        -- Mass, drag and thrust: Solo is the only flight profile so far
-        flightProfile = Enums.FlightProfile.Solo,
-        generation = generation, loadout = "Player", -- its modules (`Loadouts`)
-    }
-    local handle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
-    local ship = handle.root
-    SaveArchetypes.mark(ship, "player.ship")
-    self:strengthenPlayerHull(ship)
-
-    ship:add(ConstructComponents.TravelDrive())
-    ship:add(ConstructComponents.ControlInput())
-    ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
-    return handle, config
-end
-
---- Gives a ship of the player's own build a fighter's hull strength, damaged as much as it was. One saved
---- with a weaker hull has it once loaded (`States/GameSave`).
----@param ship Entity
-function LimitTheoryRedux:strengthenPlayerHull(ship)
-    local health, strength = ship:get(CoreComponents.Health), ShipKindDefs.Fighter.hullHealth
-    if not health or health:getMaxHealth() >= strength then return end
-    local share = health:getCurrentHealth() / health:getMaxHealth()
-    health:setMaxHealth(strength)
-    health:setCurrentHealth(strength * share)
-end
-
---- Swap the player's ship for a new one in the same place (a scenario's
---- showcase of hulls, say).
----@param shipType integer Enums.ShipType
----@param hullIdx integer index into Config.game.shipHulls
----@param seed integer
-function LimitTheoryRedux:replacePlayerShip(shipType, hullIdx, seed)
-    local oldBody = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
-    local position = oldBody:getPos()
-    -- The orbit camera goes back to following the ship (the new one)
-    if self.player:getOrbitTarget() == self.playerShip then
-        self.player:setOrbitTarget(nil)
-    end
-    self.constructManager:destroy(self.playerShipHandle)
-    self:createPlayerShip(Position(position.x, position.y, position.z), shipType, hullIdx, seed)
-    self.player:setShip(self.playerShip)
-    PlayerManager:setShip(self.playerShip)
-end
-
 --- Spawn stations near planets.
 function LimitTheoryRedux:spawnStations()
     self.stations = {}
@@ -2158,6 +2060,8 @@ function LimitTheoryRedux:finishRegenerate()
     self:collectSceneSystems()
 end
 
+-- The player's ship: built, and swapped for another.
+require('States.App.LTheoryRedux.PlayerShip')(LimitTheoryRedux)
 -- Saving and loading.
 require('States.App.LTheoryRedux.SaveLoad')(LimitTheoryRedux)
 -- Travelling to another star system.

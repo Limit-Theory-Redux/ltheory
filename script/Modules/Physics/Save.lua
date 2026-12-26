@@ -24,13 +24,13 @@ SaveSchema.component(Components.Density, {
     incidental = true,
 })
 
--- The well is found again by `GravityWellSystem` on its next update; the drag and the velocity it
--- carries the ship at are kept, so the ship does not jolt.
+-- The well is found again by `GravityWellSystem` on its next update; the velocity it carries the ship
+-- at is kept, so the ship does not jolt. The drag is the ship's flight profile's: its archetype gives
+-- the well the drag its rebuilt body has.
 SaveSchema.component(Components.GravityWell, {
     version = 1,
     create = function() return Components.GravityWell(0) end,
     fields = {
-        _linearDrag = "number",
         _carriedX = { type = "number", default = 0 },
         _carriedY = { type = "number", default = 0 },
         _carriedZ = { type = "number", default = 0 },

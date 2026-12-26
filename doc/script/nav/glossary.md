@@ -100,7 +100,7 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Drive run** — a chain of legs flown under one drive engagement: one charge at the start and one release before the end. [Run through a well's entry](system-planner.md#run-through-a-wells-entry).
 
-**Drive turn** — a corner of a drive run that keeps the drive: no arc, and the velocity relaxes onto the next leg over the drag's time constant. [Corners under the drive](system-planner.md#corners-under-the-drive).
+**Drive turn** — a corner of a drive run that keeps the drive: no arc, and the velocity relaxes onto the next leg over the time constant of the drive's drag. [Corners under the drive](system-planner.md#corners-under-the-drive).
 
 **Drop** — a replan that discards the old plan, and a request that is out, because the goal is another one. [Replanning](navigation.md#replanning).
 
@@ -174,7 +174,7 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 ## L
 
-**Lead** — the distance before a drive-turn corner at which the path leaves the first leg: `speed / drag`. [Corners under the drive](system-planner.md#corners-under-the-drive).
+**Lead** — the distance before a drive-turn corner at which the path leaves the first leg: `speed / drag`, with the drive's drag. [Corners under the drive](system-planner.md#corners-under-the-drive).
 
 **Layout scale** (sandbox) — the factor a scenario's authored lengths shrink by (`speedScaled`, `layoutScale`) so its flights take as long as laid out at the ship's current top speed. [Scenarios](navigation-sandbox.md#scenarios).
 

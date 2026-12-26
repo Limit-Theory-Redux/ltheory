@@ -19,6 +19,9 @@ local SNAP_OUT_MULT = 4
 --- full speed in `1 / rampUpSpeed` seconds); a lower cap (a zone, the autopilot's braking law) it
 --- approaches exponentially. Switched off from above `SNAP_OUT_MULT`, it brakes the ship to its
 --- normal top speed in `snapOutS`, hardest first.
+--- Under the drive a ship's velocity follows the nose with the drive's own drag, not the ship's, so a
+--- heavy ship answers its drive as a light one does. That drag goes on after the drive lets go until the
+--- ship is down to its normal top speed: a ship with little drag would carry the rest past its goal.
 --- Each change that matters to the eye is reported to `JumpEvents`: the spool-up (idle -> charging),
 --- the jump out (charging -> active), the arrival (active -> decelerating) and a cancelled charge.
 ---@class TravelDriveSystem
@@ -70,6 +73,50 @@ local function targetMult(input, rb, profile)
     return target
 end
 
+--- The ship's velocity less what its gravity well carries it at: the part its thrust and drag act on.
+---@param rb RigidBody
+---@param well GravityWellComponent|nil
+---@return number vx
+---@return number vy
+---@return number vz
+local function ownVelocity(rb, well)
+    local v = rb:getVelocity()
+    if not well then return v.x, v.y, v.z end
+    local cx, cy, cz = well:getCarriedVelocity()
+    return v.x - cx, v.y - cy, v.z - cz
+end
+
+--- Moves the ship's velocity toward (`wx`, `wy`, `wz`) with the drive's drag in place of its own: the
+--- force that, with the drag the body has, ends this step where a body with the drive's drag would.
+--- The body keeps its drag, which its gravity well counts on.
+---@param rb RigidBody
+---@param profile FlightProfile
+---@param well GravityWellComponent|nil
+---@param wx number
+---@param wy number
+---@param wz number
+---@param dt number
+local function follow(rb, profile, well, wx, wy, wz, dt)
+    local drag, ownDrag = Config.game.travelDrive.drag, profile.linearDrag
+    local vx, vy, vz = ownVelocity(rb, well)
+    local mass = rb:getMass() / (1 + drag * dt)
+    local push, hold = mass * drag * (1 + ownDrag * dt), mass * (drag - ownDrag)
+    rb:applyForce(Vec3f(push * wx - hold * vx, push * wy - hold * vy, push * wz - hold * vz))
+end
+
+--- Goes on slowing a ship its drive has let go with the drive's drag, for the settle time left.
+---@param dt number
+---@param drive TravelDriveComponent
+---@param rb RigidBody
+---@param profile FlightProfile
+---@param well GravityWellComponent|nil
+local function settle(dt, drive, rb, profile, well)
+    local left = drive:getSettleTime()
+    if left <= 0 then return end
+    drive:setSettleTime(math.max(0, left - dt))
+    follow(rb, profile, well, 0, 0, 0, dt)
+end
+
 --- Brakes the ship so its speed along `dir` (its velocity less what its gravity well carries) is at
 --- most `speed` at the end of this step: the force that gets there, net of what the ship's drag
 --- takes off. A ship already slower is left alone. The drop out brakes the ship with it.
@@ -80,12 +127,7 @@ end
 ---@param speed number
 ---@param dt number
 local function brakeTo(rb, profile, well, dir, speed, dt)
-    local v = rb:getVelocity()
-    local vx, vy, vz = v.x, v.y, v.z
-    if well then
-        local cx, cy, cz = well:getCarriedVelocity()
-        vx, vy, vz = vx - cx, vy - cy, vz - cz
-    end
+    local vx, vy, vz = ownVelocity(rb, well)
     local along = vx * dir.x + vy * dir.y + vz * dir.z
     -- What the drag alone leaves of it after the step.
     local coasting = along / (1 + profile.linearDrag * dt)
@@ -111,14 +153,17 @@ local function updateDrive(dt, drive, input, rb, profile, well)
     local currentMult = drive:getCurrentMult()
 
     if state == "idle" then
+        settle(dt, drive, rb, profile, well)
         currentMult = math.max(1.0, currentMult - cfg.rampDownSpeed * dt)
 
     elseif state == "charging" then
+        settle(dt, drive, rb, profile, well)
         local chargeTime = drive:getChargeTime() + dt
         drive:setChargeTime(chargeTime)
         if chargeTime >= cfg.chargeRequired then
             drive:setState("active")
             drive:setActiveTime(0)
+            drive:setSettleTime(0)
             moment = JumpEvents.Depart
         end
         currentMult = math.max(1.0, currentMult - cfg.rampDownSpeed * dt)
@@ -134,12 +179,13 @@ local function updateDrive(dt, drive, input, rb, profile, well)
             currentMult = TravelDriveMath.rise(currentMult, target, cfg.rampUpSpeed, dt)
         end
 
-        -- Apply forward thrust, and a storm's push off the line
+        -- Along the nose, with a storm's push off the line
         local fwd = rb:getRot():getForward()
-        local force = profile.thrustForward * currentMult
-        rb:applyForce(fwd:scale(force))
+        local speed = profile.maxSpeed * currentMult
+        local wx, wy, wz = fwd.x * speed, fwd.y * speed, fwd.z * speed
         local px, py, pz = WeatherSystem:deflectionAt(rb:getPos(), fwd)
-        if px then rb:applyForce(Vec3f(px * force, py * force, pz * force)) end
+        if px then wx, wy, wz = wx + px * speed, wy + py * speed, wz + pz * speed end
+        follow(rb, profile, well, wx, wy, wz, dt)
 
     elseif state == "decelerating" then
         -- The drop out: from the speed it had to the ship's own top speed, braking hardest first.
@@ -150,6 +196,13 @@ local function updateDrive(dt, drive, input, rb, profile, well)
         if t >= cfg.snapOutS or from <= SNAP_OUT_MULT then
             drive:setState("idle")
             currentMult = 1.0
+            -- A multiplier of 1 is a charge given up: the ship's speed is its own, a boost's too.
+            if from > 1 then
+                local vx, vy, vz = ownVelocity(rb, well)
+                drive:setSettleTime(TravelDriveMath.settleTime(math.sqrt(vx * vx + vy * vy + vz * vz),
+                    profile.maxSpeed, cfg.drag, profile.linearDrag))
+                settle(dt, drive, rb, profile, well)
+            end
         else
             local fwd = rb:getRot():getForward()
             brakeTo(rb, profile, well, fwd, profile.maxSpeed * mult, dt)
@@ -181,7 +234,7 @@ function TravelDriveSystem:update(dt)
         local input = shipEntity:get(ConstructComponents.ControlInput)
         -- An idle drive at rest with nothing asked of it has nothing to do (most ships, most of the time).
         local resting = drive:getState() == "idle" and drive:getCurrentMult() <= 1.0
-            and (not input or input:getDriveRequest() == none)
+            and drive:getSettleTime() <= 0 and (not input or input:getDriveRequest() == none)
         if input and not resting then
             local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
             local rb = rbCmp and rbCmp:getRigidBody()

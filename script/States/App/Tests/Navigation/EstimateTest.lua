@@ -107,11 +107,11 @@ local function lawTime(profile, length, arrival, driveUsed)
     local cfg = Config.game.travelDrive
     local openCap = cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
     local distance = length * NavConfig.estimateDetourFactor
-    local time = TravelDriveMath.travelTime(distance, arrival, profile.maxSpeed, cfg.rampDownSpeed, profile.linearDrag,
+    local time = TravelDriveMath.travelTime(distance, arrival, profile.maxSpeed, cfg.rampDownSpeed, cfg.drag,
         openCap, driveUsed)
     if not driveUsed then return time end
     -- A ship standing still with its drive idle: the jump out, charging and the climb.
-    local braking = TravelDriveMath.brakingTime(cfg.rampDownSpeed, profile.linearDrag)
+    local braking = TravelDriveMath.brakingTime(cfg.rampDownSpeed, cfg.drag)
     local wanted = TravelDriveMath.brakingMultiplier(distance, profile.maxSpeed, braking)
     local peak = TravelDriveMath.cappedMultiplier(wanted, openCap)
     return time + TravelDriveMath.jumpOutDelay(cfg.chargeRequired, cfg.rampUpSpeed, peak)
@@ -148,7 +148,7 @@ function EstimateTest:caseOpenSpace()
     -- none once it runs.
     local cfg = Config.game.travelDrive
     local lawOnly = TravelDriveMath.travelTime(FAR * NavConfig.estimateDetourFactor, arrival, profile.maxSpeed,
-        cfg.rampDownSpeed, profile.linearDrag, cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace], true)
+        cfg.rampDownSpeed, cfg.drag, cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace], true)
     local jumpOut = far.time - lawOnly
     self:check(jumpOut > cfg.chargeRequired and jumpOut < cfg.chargeRequired + 1 / cfg.rampUpSpeed + 1e-6,
         name .. "a standing start pays the jump out: the charge and the climb", tostring(jumpOut))
@@ -270,7 +270,7 @@ function EstimateTest:caseDriveZone()
     -- The planet holds the drive at least to its cap where the line passes closest (`TravelDriveMath.bodyCap`):
     -- the flight can't take longer than the whole line flown at that cap.
     local drive = Config.game.travelDrive
-    local ramp = TravelDriveMath.rampLength(drive.rampDownSpeed, profile.linearDrag, profile.maxSpeed)
+    local ramp = TravelDriveMath.rampLength(drive.rampDownSpeed, drive.drag, profile.maxSpeed)
     local closest = math.sqrt(PLANET_AT.y * PLANET_AT.y + PLANET_AT.z * PLANET_AT.z)
     local lowest = TravelDriveMath.bodyCap(drive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace],
         drive.maxSpeedByZone[Enums.GravityWellZone.Planet], PLANET_RADIUS, closest, ramp)
@@ -326,7 +326,7 @@ function EstimateTest:caseBodyInTheWay()
 end
 
 ---A ship at a star system's scale, and a body as the estimate's scene has it.
-local FAST = { maxSpeed = 0.03, linearDrag = 1, detourFactor = 1, openCap = OPEN_CAP, rampDownSpeed = 2 }
+local FAST = { maxSpeed = 0.03, detourFactor = 1, openCap = OPEN_CAP, rampDownSpeed = 2, driveDrag = 1 }
 ---@param x number
 ---@param y number
 ---@param radius number
@@ -350,7 +350,7 @@ end
 ---@param length number
 ---@return number
 local function lostBeside(off, length)
-    local braking = TravelDriveMath.brakingTime(FAST.rampDownSpeed, FAST.linearDrag)
+    local braking = TravelDriveMath.brakingTime(FAST.rampDownSpeed, FAST.driveDrag)
     local ramp, lost, steps = braking * FAST.maxSpeed, 0, 20000
     for side = -1, 1, 2 do
         local before = 0

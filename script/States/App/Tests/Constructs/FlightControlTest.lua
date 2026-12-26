@@ -1,5 +1,7 @@
 -- Checks that ships fly from their ControlInput alone: thrust, boost, torque, the travel
--- drive requests and ramps, and frame-rate independence; and that the set-speed throttle
+-- drive requests and ramps, and frame-rate independence; that each flight profile gives its
+-- response time, the turn rate an order steers at, and a drive engaged only once lined up; that
+-- every profile answers its drive, and slows down after it, alike; and that the set-speed throttle
 -- (`SetSpeed`) reaches and holds its speed, stops, boosts and answers the keys as fast as
 -- thrust held on the input. Logs each failed check and ends with a failure exit code.
 local Application           = require("States.Application")
@@ -12,6 +14,8 @@ local SetSpeed              = require("Modules.Constructs.Managers.SetSpeed")
 local FlightProfile         = require("Shared.Types.FlightProfile")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
+local NavAgentHelper        = require("Shared.Helpers.NavAgentHelper")
+local PlanFlight            = require("Shared.Helpers.PlanFlight")
 
 ---@class ConstructsFlightControlTest: Application
 local FlightControlTest = Subclass("ConstructsFlightControlTest", Application)
@@ -38,6 +42,21 @@ local MAX_DRIVE_STEPS = 10000
 -- A drive multiplier far above any cap used below.
 local HIGH_MULT       = 20000
 local LOW_CAP         = 100
+-- A multiplier a drive lets go at without a snap, as at the end of the autopilot's braking.
+local RELEASE_MULT    = 3
+-- Time constants of a drag after which a speed has settled.
+local SETTLED_TAUS    = 8
+-- Flight profiles at the size of a hull that flies them: the inertia, and so the turn, goes with it.
+local SIZED_PROFILES  = {
+    { profile = "Solo",      hull = "Solo" },
+    { profile = "Freighter", hull = "Solo" },
+    { profile = "Warship",   hull = "Medium" },
+    { profile = "Capital",   hull = "VeryLarge" },
+    { profile = "Bulk",      hull = "Large" },
+}
+-- Steps after which a turn has settled at its rate (the angular drag settles it in a few).
+local TURN_STEPS      = 60
+local TURN_TOLERANCE  = 0.03
 -- Set speed: a held speed is within this share of the top speed, and a ship at rest below it.
 local HELD            = 0.01
 -- Seconds a ship has to reach a set speed from any speed flown here.
@@ -70,13 +89,13 @@ function FlightControlTest:check(ok, what, detail)
 end
 
 ---A ship with a rigid body, a flight profile, a travel drive and a control input, set up like
----the player ship. `profileId` defaults to the Solo profile.
-function FlightControlTest:spawnShip(profileId)
+---the player ship. `profileId` defaults to the Solo profile, `hull` to the Solo hull's size.
+function FlightControlTest:spawnShip(profileId, hull)
     local profile = FlightProfileRegistry:get(profileId or SOLO)
     local entity = Registry:createEntity()
     local rbCmp = entity:add(PhysicsComponents.RigidBody())
     local rb = RigidBody.CreateSphere()
-    rb:setScale(Config.game.shipHulls.scale[HULL])
+    rb:setScale(Config.game.shipHulls.scale[hull or HULL])
     FlightProfileHelper.applyToRigidBody(profile, rb)
     entity:add(ConstructComponents.FlightProfile(profile))
     rbCmp:setRigidBody(rb)
@@ -233,6 +252,12 @@ function FlightControlTest:onInit()
     self:checkTorque()
     self:checkDriveRequests()
     self:checkDriveSpeedCap()
+    self:checkResponseTimes()
+    self:checkDriveResponse()
+    self:checkDriveRelease()
+    self:checkSteeredTurns()
+    self:checkSteeredRolls()
+    self:checkLineUp()
     self:checkSetSpeed()
 
     Log.Info("ConstructsFlightControlTest: %d checks passed, %d failed", self.passed, self.failed)
@@ -412,6 +437,132 @@ function FlightControlTest:checkDriveSpeedCap()
     local slow, fast = self:multAfter(period, 1 / 30), self:multAfter(period, 1 / 120)
     self:check(close(slow, fast, 1e-6), "the ramp does not depend on the step length",
         string.format("%.6f vs %.6f", slow, fast))
+end
+
+---Each sized profile's ship, with its profile and a name for the messages.
+function FlightControlTest:eachSizedShip(visit)
+    for _, case in ipairs(SIZED_PROFILES) do
+        local id = Enums.FlightProfile[case.profile]
+        local ship = self:spawnShip(id, Enums.ShipHulls[case.hull])
+        visit(ship, FlightProfileRegistry:get(id), case.profile)
+        self:despawn(ship)
+    end
+end
+
+---Under full thrust a ship is at 1 - 1/e of its top speed after its response time.
+function FlightControlTest:checkResponseTimes()
+    self:eachSizedShip(function(ship, profile, name)
+        ship.input:setThrustForward(1)
+        for _ = 1, math.floor(1 / profile.linearDrag / STEP + 0.5) do self:step(STEP) end
+        local share = ship.rb:getSpeed() / profile.maxSpeed
+        self:check(close(share, 1 - math.exp(-1), 2 * RELATIVE_TOLERANCE),
+            name .. ": the response time is 1 / linearDrag", string.format("%.3f of the top speed", share))
+    end)
+end
+
+---Puts the ship under its running drive at multiplier `mult`, and flies it for `seconds`.
+function FlightControlTest:flyDriven(ship, mult, seconds)
+    ship.drive:setState("active")
+    ship.drive:setCurrentMult(mult)
+    ship.input:setDriveSpeedCap(mult)
+    for _ = 1, math.floor(seconds / STEP + 0.5) do self:step(STEP) end
+end
+
+---Under the drive every ship is at 1 - 1/e of the drive's speed after the drive's response time, however
+---heavy it is.
+function FlightControlTest:checkDriveResponse()
+    self:eachSizedShip(function(ship, profile, name)
+        self:flyDriven(ship, LOW_CAP, 1 / Config.game.travelDrive.drag)
+        local share = ship.rb:getSpeed() / (LOW_CAP * profile.maxSpeed)
+        self:check(close(share, 1 - math.exp(-1), 2 * RELATIVE_TOLERANCE),
+            name .. ": the drive's response time is 1 / drag", string.format("%.3f of the drive's speed", share))
+    end)
+end
+
+---A ship its drive lets go is down to its top speed as soon as the drive's drag brings it there; from
+---then on boost takes it above that again.
+function FlightControlTest:checkDriveRelease()
+    local drag = Config.game.travelDrive.drag
+    self:eachSizedShip(function(ship, profile, name)
+        self:flyDriven(ship, RELEASE_MULT, SETTLED_TAUS / drag)
+        self:check(close(ship.rb:getSpeed(), RELEASE_MULT * profile.maxSpeed, RELATIVE_TOLERANCE),
+            name .. ": the drive settles at its multiplier", tostring(ship.rb:getSpeed() / profile.maxSpeed))
+        ship.input:setDriveRequest(Disengage)
+        for _ = 1, math.ceil(math.log(RELEASE_MULT) / drag / STEP) do self:step(STEP) end
+        local speed = ship.rb:getSpeed() / profile.maxSpeed
+        self:check(close(speed, 1, 2 * RELATIVE_TOLERANCE),
+            name .. ": the ship is down to its top speed after the drive", tostring(speed))
+
+        ship.input:setThrustForward(1)
+        ship.input:setBoost(1)
+        for _ = 1, math.floor(2 / profile.linearDrag / STEP) do self:step(STEP) end
+        speed = ship.rb:getSpeed() / profile.maxSpeed
+        self:check(speed > 2, name .. ": boost goes above the top speed after the drive", tostring(speed))
+    end)
+end
+
+---An order's full steering turns a ship at its profile's pilot turn rate. Under the travel drive it
+---keeps the full axis.
+function FlightControlTest:checkSteeredTurns()
+    local axes = ffi.new("double[?]", NavWorld.AxisCount())
+    axes[tonumber(NavAxis.Yaw)] = 1
+    self:eachSizedShip(function(ship, profile, name)
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+        for _ = 1, TURN_STEPS do self:step(STEP) end
+        local rate = math.deg(length(ship.rb:getVelocityA()))
+        self:check(close(rate, profile.pilotTurnRate, TURN_TOLERANCE),
+            name .. ": full steering turns at the pilot turn rate",
+            string.format("%.1f vs %.1f deg/s", rate, profile.pilotTurnRate))
+
+        ship.drive:setState("active")
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+        self:check(ship.input:getYaw() == 1, name .. ": full steering keeps the full axis under the drive")
+    end)
+end
+
+---An order's full roll rolls a ship at its profile's pilot roll rate, and no faster under the drive.
+function FlightControlTest:checkSteeredRolls()
+    local axes = ffi.new("double[?]", NavWorld.AxisCount())
+    local function rollRate(ship)
+        return math.deg(dot(ship.rb:getVelocityA(), ship.rb:getRot():getForward()))
+    end
+    self:eachSizedShip(function(ship, profile, name)
+        for _, side in ipairs({ -1, 1 }) do
+            axes[tonumber(NavAxis.Roll)] = side
+            NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+            for _ = 1, TURN_STEPS do self:step(STEP) end
+            local rate = rollRate(ship) * side
+            self:check(close(rate, profile.pilotRollRate, TURN_TOLERANCE),
+                string.format("%s: a full roll to side %d has the pilot roll rate", name, side),
+                string.format("%.1f vs %.1f deg/s", rate, profile.pilotRollRate))
+        end
+
+        ship.drive:setState("active")
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+        self:flyDriven(ship, LOW_CAP, TURN_STEPS * STEP)
+        local rate = rollRate(ship)
+        self:check(rate > 0 and rate <= profile.pilotRollRate * (1 + TURN_TOLERANCE),
+            name .. ": a full roll is no faster under the drive",
+            string.format("%.1f vs %.1f deg/s", rate, profile.pilotRollRate))
+    end)
+end
+
+---A flight engages the drive with the goal ahead, not with the goal behind a ship that needs longer
+---than the charge to turn round.
+function FlightControlTest:checkLineUp()
+    local ship = self:spawnShip(Enums.FlightProfile.Bulk, Enums.ShipHulls.Large)
+    local profile = FlightProfileRegistry:get(Enums.FlightProfile.Bulk)
+    local at, forward = ship.rb:getPos(), ship.rb:getRot():getForward()
+    local function engagesFor(ahead)
+        local along = ahead * 2 * PlanFlight.driveMinLength(profile)
+        local target = Position(at.x + forward.x * along, at.y + forward.y * along, at.z + forward.z * along)
+        ship.input:setDriveRequest(Enums.TravelDriveRequest.None)
+        PlanFlight.updateDrive(ship.drive, ship.input, ship.rb, { targetPos = target, safeRange = 0 }, profile, LOW_CAP)
+        return ship.input:getDriveRequest() == Engage
+    end
+    self:check(engagesFor(1), "the drive is engaged for a goal ahead")
+    self:check(not engagesFor(-1), "the drive waits for a slow ship to turn to a goal behind it")
+    self:despawn(ship)
 end
 
 return FlightControlTest

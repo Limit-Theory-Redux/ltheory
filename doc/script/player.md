@@ -80,13 +80,14 @@ key and the station's name.
   linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
   limited rate, so a flick builds the turn up over a quarter second and letting go eases it off in
   half that. It is a share of a turn rate: full steering asks for the flight profile's
-  `pilotTurnRate` (90°/s for the Solo fighter), or `driveTurnRate` under the travel drive, and
+  `pilotTurnRate` (90°/s for the Solo fighter), at most `driveTurnRate` under the travel drive, and
   `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
   (`ShipFlightSystem:maxTurnRates`). The defaults and limits are `Config.game.playerFlight`;
   `Constructs/SteeringFeelTest` checks the response and logs the fighter's turn rates.
-- **Roll** (Q/E, the triggers) is a rate too: a full roll input asks for `rollRate` (72°/s, a full
-  roll in 5 s) times the Roll Sensitivity setting. It builds up over half a second and eases off as
-  the turns do, so a tap rolls the ship a few degrees and holding the key builds the roll up.
+- **Roll** (Q/E, the triggers) is a rate too: a full roll input asks for the flight profile's
+  `pilotRollRate` (150°/s for the Solo fighter, once round in under 3 s; down to 6°/s for a
+  battleship) times the Roll Sensitivity setting. It builds up over half a second and eases off as
+  the turns do, so a tap rolls the ship a few degrees at most and holding the key builds the roll up.
 - **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
   (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
