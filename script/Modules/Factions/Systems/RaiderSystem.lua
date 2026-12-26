@@ -116,13 +116,13 @@ end
 ---Where a ship without a port waits beside its home, in the home's radii off its middle.
 ---@param ship Entity
 ---@param home Entity
----@return Vec3f offsetRadii
+---@return ApproachOffset offsetRadii
 function RaiderSystem:holdOffset(ship, home)
     local body = home:get(PhysicsComponents.RigidBody):getRigidBody()
     local radius = body:getBoundingRadius()
     local k = 1 + units(Config.holdM) / math.max(radius, 1e-9)
     local angle = (ship.id % 1024) * SPREAD
-    return Vec3f(math.cos(angle) * k, 0.2 * k, math.sin(angle) * k)
+    return { right = math.cos(angle) * k, up = 0.2 * k, forward = math.sin(angle) * k }
 end
 
 -- Places -----------------------------------------------------------------------------------------------

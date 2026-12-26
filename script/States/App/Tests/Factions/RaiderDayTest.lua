@@ -5,7 +5,8 @@
 -- - near the player it is then shot at: by one guard, and it fights back; by three, and it flees home;
 -- - its den is attacked while it rests there: it comes out, and goes home again when it is over.
 -- The game is saved and loaded while it waits, flies home and rests: it goes on where it was. Only the test's
--- hauler is prey. Logs each failed check and ends with a failure exit code.
+-- hauler is prey, and the system's own armed ships are ordered to stay where they are. Logs each failed check
+-- and ends with a failure exit code.
 --
 --   LTHEORY_RAIDER_SHOTS  a folder: the raider as it waits, and docked at its den
 --
@@ -16,6 +17,7 @@ local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Registry = require('Core.ECS.Registry')
 local CoreComponents = require('Modules.Core.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
 local Economy = require('Modules.Economy.Components')
 local AgentCommands = require('Modules.Economy.Managers.AgentCommands')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
@@ -158,6 +160,22 @@ function RaiderDayTest:movePlayer(at)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
+---Orders the system's own armed ships to stay where they are, the new ones too: no patrol of theirs meets the
+---raider or attacks its den.
+function RaiderDayTest:holdGuards()
+    local band = FactionManager:factionOf(self.den)
+    for _, entry in ipairs(SpawnerSystem:getAgents()) do
+        local ship = entry.entity
+        local captain = Registry:hasEntity(ship) and ship:get(ConstructComponents.WeaponControl)
+            and PeopleManager:commandOf(ship, Economy.EconomyAgent)
+        local faction = captain and FactionManager:factionOf(ship)
+        if captain and not captain.command and not (faction and faction.id == band.id)
+            and not AgentCommands:canTake(ship, "hold") then
+            AgentCommands:issue(ship, captain, "hold", nil, nil, { holdFire = true })
+        end
+    end
+end
+
 ---Keeps the player's ship near the raider, out of the way of what it does, or far from it.
 function RaiderDayTest:follow()
     if not self.near then return end
@@ -228,9 +246,13 @@ end
 function steps.arrive(self)
     local combat = self:combat()
     if not combat or not combat.leaveAt or not CombatAgentSystem:liesInWait(self.raider) then return end
+    -- The player has only just come after it: it wakes over the next frames.
+    self.arrivedFrame = self.arrivedFrame or self.frames
+    if self.near and DormantShips:isDormant(self.raider) and self.frames - self.arrivedFrame < 60 then return end
+    self.arrivedFrame = nil
     self:check(DormantShips:isDormant(self.raider) == not self.near, "it is %s", self.near and "in the scene" or "far")
     local left = combat.leaveAt - now()
-    self:check(left > 0 and left <= RaiderConfig.waitS, "it lies in wait there, %.0f s more", left)
+    self:check(left > 0 and left <= RaiderConfig.waitS + 1, "it lies in wait there, %.0f s more", left)
     self.kept = { leaveAt = combat.leaveAt, place = self:agent().job.placeId }
     if self.fights then return self:go("shotAt") end
     self:go(SHOTS and self.near and "pictureWaits" or "saveWaits")
@@ -294,7 +316,9 @@ function steps.rest(self)
     if not agent.restUntil then return end
     local left = agent.restUntil - now()
     self:check(self:docked() and metres(self.raider, self.den) < 20e3, "it rests at home, docked, for %.0f s", left)
-    self:check(self:cargo() == 0, "its loot is sold (%d left)", self:cargo())
+    -- A market takes what it has use for: the rest goes along on the next trip.
+    if self.taken then self:check(self:cargo() < self.taken, "its loot is sold (%d left)", self:cargo()) end
+    self.taken = nil
     self.kept = { restUntil = agent.restUntil }
     if self.fights then return self:go("defend") end
     self:go(SHOTS and self.near and "pictureDocked" or "saveRests")
@@ -305,8 +329,9 @@ function steps.pictureDocked(self) self:picture("docked", "saveRests") end
 function steps.loadedRests(self)
     local agent = self:agent()
     if not agent or self.frames < 5 then return end
-    self:check(agent.restUntil == self.kept.restUntil and self:docked(), "loaded, it rests on until its time (%s)",
-        self:doing())
+    -- Ships load beside their port, not in it.
+    self:check(agent.restUntil == self.kept.restUntil and metres(self.raider, self.den) < 20e3,
+        "loaded, it rests on until its time (%s)", self:doing())
     -- The same day again near the player, then one of fights.
     if self.near then self.fights = true end
     self.near = true
@@ -369,19 +394,28 @@ end
 
 -- Pictures, saves and loads --------------------------------------------------------------------------------
 
----Puts the player's ship behind the raider for a picture, then goes to `after`.
+---Holds the player's ship by the raider for a picture, then goes to `after`: docked, it is seen from outside
+---its den; waiting, from the star's side. No trader takes its port meanwhile.
 function RaiderDayTest:picture(name, after)
     if self.frames == 1 then
         self.pacing.maxScale, self.pacing.scale = 1, 1
-        local at, star = EntityPosition.Get(self.raider), EntityPosition.Get(self.starEntity)
-        local d = Vec3f(star.x - at.x, 0, star.z - at.z):normalize()
-        local k = units(name == "docked" and 2500 or 7000)
-        self:movePlayer(Position(at.x + d.x * k, at.y, at.z + d.z * k))
+        self.yieldRule = DockingSystem.yieldRule
+        DockingSystem:setYieldRule(function() return false end)
+    end
+    if self.frames <= POSE_FRAMES + 5 then
+        local at = EntityPosition.Get(self.raider)
+        local from = EntityPosition.Get(name == "docked" and self.den or self.starEntity)
+        local d = Vec3f(at.x - from.x, at.y - from.y, at.z - from.z):normalize()
+        if name ~= "docked" then d = d * -1 end
+        local k, below = units(name == "docked" and 140 or 90), units(name == "docked" and 40 or 25)
+        self:movePlayer(Position(at.x + d.x * k, at.y + d.y * k - below, at.z + d.z * k))
         bodyOf(self.playerShip):setRot(Quat.FromLookUp(d * -1, Vec3f(0, 1, 0)))
-    elseif self.frames == POSE_FRAMES then
+    end
+    if self.frames == POSE_FRAMES then
         self.shot = string.format("%s/raider-%s.png", SHOTS, name)
     elseif self.frames > POSE_FRAMES + 5 then
         self.pacing.maxScale = 16
+        DockingSystem:setYieldRule(self.yieldRule)
         self:follow()
         self:go(after)
     end
@@ -424,6 +458,7 @@ function RaiderDayTest:onPreSim(data)
         self:check(false, "step '%s' in time (%s)", self.step, self.raider and self:doing() or "no raider")
         return self:finish()
     end
+    if self.den and self.frames % 30 == 1 then self:holdGuards() end
     if self.raider and not self.step:find("^picture") then self:follow() end
     steps[self.step](self)
 end

@@ -161,7 +161,7 @@ port. A raider whose faction has no station goes from place to place.
 
 **An attack on the base** brings its raiders out: a hit on a home, or on a ship of its faction within `defendM` of
 it, calls out all that rest there, until `defendS` after the last hit. Then they go home again. Those out on a
-raid stay out.
+raid stay out. Over the [radio](radio.md) marauders that are hit call their own, not whoever is in range.
 
 While the [guided start](missions.md#the-guided-start) leads the player and their first fight is still to come,
 no raider picks a place with the player's ship in reach.
