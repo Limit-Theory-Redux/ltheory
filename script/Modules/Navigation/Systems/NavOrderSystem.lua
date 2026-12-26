@@ -878,7 +878,13 @@ local function finishGoal(world, head)
     end
     checkBlocked(order, flight, plan, rb:getPos(scratchShip), dist, arrived)
     local input = ship:get(ConstructComponents.ControlInput)
-    if input then NavAgentHelper.writeAxes(world:getAxes(), head.slot, ship, input, head.dt) end
+    if input then
+        -- The planner's drive turn takes a nose that follows the course at once, and the agent is
+        -- registered with the full torque: in that turn the ship's smaller share is made up for.
+        local turning = plan.follower ~= nil and plan.follower:inDriveTurn()
+        NavAgentHelper.writeAxes(world:getAxes(), head.slot, ship, input, head.dt,
+            turning and ShipFlightSystem:torqueShare(ship) or nil)
+    end
 
     order:get(Components.OrderStatus):setStatus(plan.phase == Phase.Planning and Status.Planning or Status.Active)
     local progress = order:get(Components.OrderProgress)
