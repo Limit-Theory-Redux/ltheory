@@ -154,8 +154,9 @@ function TrailMissionsTest:playScript()
     self:check(data.status == "complete", "the trail's end completes it (%s)", data.status)
     self:check(LegendTrail.onward(legends[first.id]) == nil,
         "with every place on examined, the player is sent to none again")
-    self:checkRoom()
+    -- Counted before `checkRoom`, which opens trails of its own.
     self:check(#missions(KIND) == 1, "one mission followed the whole trail, of %d legs (%d)", legs, #missions(KIND))
+    self:checkRoom()
 end
 
 return TrailMissionsTest
