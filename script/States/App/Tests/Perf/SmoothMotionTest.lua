@@ -1,16 +1,17 @@
 -- Measures how smoothly things move on the screen, in the real game with uneven frames: it plays a
 -- fixed scene and notes where chosen things are each frame, in the world and as drawn, then logs how far
--- each is off the straight line between its neighbouring frames (`MotionTrace`): median, 95th percentile
--- and worst. For what the HUD draws over a thing (the target's brackets, the aim's reticle) also how far it
--- is off the thing itself, and for all labels and marks the one farthest off its place each frame: those
--- the HUD's page draws, before the scene, and those drawn after it.
+-- each is off the smooth way through its neighbouring frames (`MotionTrace`): median, 95th percentile
+-- and worst. For what the HUD draws over a thing (the target's brackets, the aim's reticle) also how far
+-- it is off the thing itself, and for all labels and marks the one farthest off its place each frame:
+-- those the HUD's page draws, before the scene, and those drawn after it. Pixels are those of a window
+-- 1280 wide, whatever the window's size.
 --
 -- The frames take between 12 and 28 ms, by a seeded pattern, and part of each passes in PreSim, as the
 -- game's own work does. The phases:
 --   straight  the player's ship at full speed, a hauler ahead as its target, a wingman beside it, guns firing
 --   turning   the same with the ship turning hard
 --   boost     straight on, the boost pressed and let go: its kicks widen the view from one frame to the next
---   fight     two fighters after each other near the camera, their turrets turning
+--   fight     one fighter after another near the camera, their turrets turning
 --   docking   a hauler gliding into a station's port, the station's drones about it
 --   debris    the pieces of a broken hull drifting by, near and far
 --
@@ -51,12 +52,16 @@ local REPORT_ONLY = os.getenv("LTHEORY_SMOOTH_REPORT") == "1"
 local FRAME_MIN_S, FRAME_MAX_S, PRESIM_MAX_S = 0.012, 0.028, 0.002
 -- The first frames of a phase aren't measured: ships pick up speed and turn.
 local SETTLE_S = 3
--- The most a thing's 95th percentile may shake, pixels of a 1280x720 window, by its name. In a turn the
--- turn's own change of speed bends the way by a few tenths.
+-- How far ahead of the player's ship a ship sent on flies (metres): too near for its travel drive, which
+-- would take it out of the scene, and too far to arrive while it is measured.
+local AHEAD_M = 12000
+-- The width of the window pixels are given for.
+local WIDTH = 1280
+-- The most a thing's 95th percentile may shake, pixels, by its name.
 local LIMITS = {
     ["straight: the player's ship"] = 0.1,
     ["straight: the target"] = 0.1,
-    ["turning: the camera's turn"] = 0.4,
+    ["turning: the camera's turn"] = 0.1,
     ["turning: brackets on the target"] = 0.1,
     ["turning: reticle on the target"] = 0.1,
     ["debris: far debris, piece 2"] = 0.1,
@@ -171,7 +176,8 @@ function SmoothMotionTest:measureLabels()
     for _, l in ipairs(self.labels) do
         local x, y = ScreenProjection.relativeToScreen(projector, l.x - eye.x, l.y - eye.y, l.z - eye.z)
         if x and ScreenProjection.inViewport(projector, x, y) then
-            worst[l.name] = math.max(worst[l.name] or 0, math.sqrt((l.px - x) ^ 2 + (l.py - y) ^ 2))
+            local off = math.sqrt((l.px - x) ^ 2 + (l.py - y) ^ 2) * WIDTH / projector.w
+            worst[l.name] = math.max(worst[l.name] or 0, off)
         end
     end
     for name, off in pairs(worst) do
@@ -209,7 +215,7 @@ function SmoothMotionTest:measure()
     if self.phaseTime < SETTLE_S then return end
     local trace, t = self.trace, self.frameAt
     ScreenProjection.active(projector)
-    local metres = 1 / units(1)
+    local metres, pixels = 1 / units(1), WIDTH / projector.w
     for _, w in ipairs(self.watched) do
         local p = w.where()
         local from = w.from and w.from()
@@ -225,7 +231,7 @@ function SmoothMotionTest:measure()
             end
             local x, y = toScreen(projector, p)
             if x and ScreenProjection.inViewport(projector, x, y, projector.w) then
-                trace:add(w.name, "px", t, x, y)
+                trace:add(w.name, "px", t, x * pixels, y * pixels)
             else
                 trace:gap(w.name, "px")
             end
@@ -239,7 +245,7 @@ function SmoothMotionTest:measure()
     for _, mark in ipairs({ "brackets", "reticle" }) do
         local drawn, name = self.marks[mark], self.phase .. ": " .. mark .. " on the target"
         if drawn and x then
-            local dx, dy = drawn[1] - x, drawn[2] - y
+            local dx, dy = (drawn[1] - x) * pixels, (drawn[2] - y) * pixels
             trace:add(name, "px", t, dx, dy)
             local offs = self.markOff[name] or {}
             self.markOff[name] = offs
@@ -262,16 +268,16 @@ end
 
 local PHASES = {}
 
----A ship that flies on for as long as the test lasts, out ahead of the player's.
+---Sends a ship on ahead of the player's for as long as the phases that watch it last, at its normal speed.
 function SmoothMotionTest:sendAhead(ship)
     toughen(ship)
-    Nav.order(ship, Nav.Orders.MoveTo { target = self:off(0, 0, 3e6) })
+    Nav.order(ship, Nav.Orders.MoveTo { target = self:off(0, 0, AHEAD_M) })
 end
 
 PHASES[1] = { name = "straight", seconds = 9, start = function(self)
     self:place(self.quiet)
     local target = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = self.boss, economy = false,
-        position = self:off(250, 40, 1400) })
+        position = self:off(250, 40, 2400) })
     bodyOf(target):setRot(self.rotation)
     self:sendAhead(target)
     -- Unarmed: it has no fight of its own to fly off to.
@@ -322,8 +328,9 @@ PHASES[4] = { name = "fight", seconds = 14, start = function(self)
     local foe = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = self.boss, economy = false,
         position = self:off(-300, 40, 900) })
     local fighter = SpawnerSystem:spawnAgent({ kind = "Fighter", economy = false, position = self:off(200, 0, 500) })
-    toughen(foe)
+    self:sendAhead(foe)
     toughen(fighter)
+    Nav.order(fighter, Nav.Orders.Follow { target = foe, offset = Vec3d(60, 0, -300) })
     PlayerAim:pick(foe)
     self:watch("a fighter", placeOf(fighter))
     self:watchTurrets("its turret", fighter, 2)
