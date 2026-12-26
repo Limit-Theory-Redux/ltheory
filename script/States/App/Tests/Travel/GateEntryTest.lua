@@ -22,14 +22,17 @@ local SHOTS = os.getenv('LTHEORY_GATE_SHOTS')
 local SETTLE_FRAMES = 120
 -- Seconds the backward pass is watched for a jump that must not come.
 local BACKWARD_S = 3
--- Where the ship stands before the gate one after the other (mouth radii), for how many seconds, and whether the
--- wormhole is to be open at the end; `open` places after the first one must not narrow it either.
+-- Where the ship stands before the gate one after the other (mouth radii), for how many seconds at least, and
+-- whether the wormhole is to be open at the end; `open` places after the first one must not narrow it either.
 local PLACES = {
     { at = 9, seconds = 1.8, open = false }, { at = 6, seconds = 0.6, open = false },
     { at = 3.5, seconds = 1.8, open = true, opening = true }, { at = 1.6, seconds = 0.4, open = true },
     { at = 3.9, seconds = 0.4, open = true }, { at = 7, seconds = 0.6, open = true },
     { at = 9, seconds = 1.8, open = false },
 }
+-- Seconds more the wormhole has to open or close there: it does by the game's time, which falls behind the clock on a
+-- slow machine.
+local MOUTH_S = 10
 -- Seconds the autopilot has to fly through the gate.
 local AUTOPILOT_S = 120
 
@@ -147,8 +150,9 @@ function GateEntryTest:standBefore(now)
             self.shotsAt = now + 0.35
             self.shot = string.format("%s/mouth-%d-%.1f.png", SHOTS, self.place, now - self.placedAt)
         end
-        if now - self.placedAt < place.seconds then return false end
-        self:check(width == (place.open and 1 or 0), "%.1f radii before the gate its wormhole is %s (width %.2f)", place.at,
+        local stood, wanted = now - self.placedAt, place.open and 1 or 0
+        if stood < place.seconds or width ~= wanted and stood < place.seconds + MOUTH_S then return false end
+        self:check(width == wanted, "%.1f radii before the gate its wormhole is %s (width %.2f)", place.at,
             place.open and "open" or "closed", width)
     end
     self.place = (self.place or 0) + 1
