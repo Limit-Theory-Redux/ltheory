@@ -256,6 +256,7 @@ function FlightControlTest:onInit()
     self:checkDriveResponse()
     self:checkDriveRelease()
     self:checkSteeredTurns()
+    self:checkSteeredRolls()
     self:checkLineUp()
     self:checkSetSpeed()
 
@@ -516,6 +517,33 @@ function FlightControlTest:checkSteeredTurns()
         ship.drive:setState("active")
         NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
         self:check(ship.input:getYaw() == 1, name .. ": full steering keeps the full axis under the drive")
+    end)
+end
+
+---An order's full roll rolls a ship at its profile's pilot roll rate, and no faster under the drive.
+function FlightControlTest:checkSteeredRolls()
+    local axes = ffi.new("double[?]", NavWorld.AxisCount())
+    local function rollRate(ship)
+        return math.deg(dot(ship.rb:getVelocityA(), ship.rb:getRot():getForward()))
+    end
+    self:eachSizedShip(function(ship, profile, name)
+        for _, side in ipairs({ -1, 1 }) do
+            axes[tonumber(NavAxis.Roll)] = side
+            NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+            for _ = 1, TURN_STEPS do self:step(STEP) end
+            local rate = rollRate(ship) * side
+            self:check(close(rate, profile.pilotRollRate, TURN_TOLERANCE),
+                string.format("%s: a full roll to side %d has the pilot roll rate", name, side),
+                string.format("%.1f vs %.1f deg/s", rate, profile.pilotRollRate))
+        end
+
+        ship.drive:setState("active")
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+        self:flyDriven(ship, LOW_CAP, TURN_STEPS * STEP)
+        local rate = rollRate(ship)
+        self:check(rate > 0 and rate <= profile.pilotRollRate * (1 + TURN_TOLERANCE),
+            name .. ": a full roll is no faster under the drive",
+            string.format("%.1f vs %.1f deg/s", rate, profile.pilotRollRate))
     end)
 end
 
