@@ -4,6 +4,7 @@ local MaterialType = require("Shared.Types.MaterialType")
 
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SimClock = require("Shared.Helpers.SimClock")
+local RockScanLook = require("Shared.Rendering.RockScanLook")
 
 -- Every material is a `MaterialType`: the shader, the fixed-function state
 -- (the blend mode picks the scene bucket; cull and depth default to those of
@@ -57,6 +58,24 @@ MaterialType {
     perDraw = function(_, user)
         UserSettings = UserSettings or require("Shared.UserSettings")
         user[0].x = UserSettings.asteroidGround()
+    end,
+}
+
+---@class Materials
+---@field AsteroidScan MaterialType
+-- The scan view over an `AsteroidProc` rock, drawn on its mesh (`RockScanLayer` writes it from the rock's own
+-- material); as the rock, from both sides: some of its stones' faces are turned inward. Per draw: drawUser[0].x how
+-- far it has come over the rock, 0..1.
+MaterialType {
+    name     = "AsteroidScan",
+    shader   = { "wvp", "material/asteroid_scan" },
+    state    = { blend = BlendMode.Alpha },
+    textures = {
+        texNoise = { sampler = Samplers.LinearMipRepeat },
+        texVeins = { sampler = Samplers.LinearClamp },
+    },
+    perDraw  = function(entity, user)
+        user[0].x = RockScanLook.shownOn(entity)
     end,
 }
 

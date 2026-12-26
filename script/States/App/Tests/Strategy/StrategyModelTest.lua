@@ -11,6 +11,7 @@ local Application = require("States.Application")
 local History = require("Shared.History")
 local CivModel = require("Shared.History.CivModel")
 local Market = require("Shared.History.Civ.MarketProcess")
+local CivStrategy = require("Shared.History.Civ.StrategyProcess")
 local Chronicle = require("Shared.History.Chronicle")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
@@ -81,6 +82,11 @@ function StrategyModelTest:rules()
     table.sort(live, function(x, y) return x.faction < y.faction end)
     local sig = Signals()
     for _ = 1, 4 do sig:emit("combat.shipLost", a, b, system.id) end
+    -- Two solo hulls and one worth three lost to an enemy, in the history's ships (`Mind.shipRatio`).
+    sig:emit("war.shipLost", a, system.id, nil, 1)
+    sig:emit("war.shipLost", a, system.id, nil, 1)
+    sig:emit("war.shipLost", a, system.id, nil, 3)
+    local fleet, worth = model.factions[a].fleet, held[1].fleet / 10
     sig:emit("combat.stationLost", b, a, system.id)
     sig:emit("player.shipKill", a, system.id)
     sig:emit("economy.traded", a, system.id, nil, 100000)
@@ -97,6 +103,10 @@ function StrategyModelTest:rules()
         self:check(h and math.abs(h.stations - want) < 1e-9, "the live system's stations are the model's (faction %d: %.3f, want %.3f)",
             f.faction, h and h.stations or -1, want)
     end
+    local want = math.max(0, fleet - 5 * worth)
+    local left = model.factions[a].fleet
+    self:check(math.abs(left - want) < 1e-6, "ships lost at war leave the faction's fleet (%.2f, want %.2f)",
+        left, want)
     self:check(model:relation(a, b).tension > tension or model:relation(a, b).tension >= 1, "losses raise the pair's tension")
     self:check(model.factions[a].treasury > treasury, "trade earns the treasury its tax")
     local kinds = {}
@@ -198,6 +208,17 @@ function StrategyModelTest:market()
     local stepped = pcall(process.step, process, model, 0.5)
     self:check(stepped and #m.flow == m.systems and #m.traded == m.systems,
         "a market saved without its trade figures gets them and steps on")
+end
+
+---The best of a faction's officers follows a ruler without an heir, and the year is kept.
+function StrategyModelTest:succession()
+    local model = history(150, 120, 11)
+    local faction = model.factions[1]
+    local officer = model:newFigure(faction, "admiral")
+    faction.officers = { officer.id }
+    local heir = CivStrategy.successor(model, faction, model.figures[faction.ruler])
+    self:check(heir == officer and heir.role == "ruler", "the officer becomes ruler")
+    self:check(officer.rose == model.year and #faction.officers == 0, "in this year, and leaves their post")
 end
 
 function StrategyModelTest:determinism()
@@ -342,7 +363,7 @@ end
 
 function StrategyModelTest:onInit()
     self.passed, self.failed = 0, 0
-    for _, part in ipairs({ "signals", "rules", "market", "determinism", "stepping", "performance" }) do
+    for _, part in ipairs({ "signals", "rules", "market", "succession", "determinism", "stepping", "performance" }) do
         local ok, err = pcall(self[part], self)
         self:check(ok, "%s ran (%s)", part, tostring(err))
     end
