@@ -150,6 +150,8 @@ function ShieldSystem:registerVars()
     self.hits = {}
     ---@type table<integer, number> Entity id -> when its shield last absorbed damage (`time`)
     self.lastHitAt = {}
+    ---@type table<integer, number> Entity id -> when its shield last recharged (`time`), while it does
+    self.recharging = {}
     -- Simulated seconds, advanced at PreSim: the recharge delay runs with the game's time, so it
     -- stretches with time acceleration as the recharge does, and stops while the game is paused.
     self.time = 0
@@ -318,10 +320,20 @@ function ShieldSystem:onPreSim(data)
     for entity, defense in Registry:iterEntities(Constructs.Defense) do
         local recharges = defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
             and self.time - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S
-        if recharges then defense:update(dt) end
-        ShipPower.report(entity, "shield-generator", recharges and 1 or 0)
+        if recharges then
+            defense:update(dt)
+            self.recharging[entity.id] = self.time
+            ShipPower.report(entity, "shield-generator", 1)
+        elseif self.recharging[entity.id] then
+            self.recharging[entity.id] = nil
+            ShipPower.report(entity, "shield-generator", 0)
+        end
     end
-    -- A delay that has run out is forgotten, so ships that are gone leave nothing behind.
+    -- A delay that has run out is forgotten, and so is a recharge that didn't go on, so ships that are gone
+    -- leave nothing behind.
+    for id, at in pairs(self.recharging) do
+        if at ~= self.time then self.recharging[id] = nil end
+    end
     for id, at in pairs(self.lastHitAt) do
         if self.time - at >= RECHARGE_DELAY_S then self.lastHitAt[id] = nil end
     end

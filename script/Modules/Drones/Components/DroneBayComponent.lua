@@ -18,6 +18,7 @@ local Component = require("Core.ECS.Component")
 ---@field nextLaunchAt number
 ---@field quietSince number|nil
 ---@field rebuildAt number|nil
+---@field building boolean Whether it builds a lost drone
 ---@field launched integer Drones launched, ever (each one's slot and name)
 ---@field on boolean Whether it launches drones and builds lost ones
 ---@field supply number How fast it builds, as a share, by the power it gets
@@ -38,6 +39,7 @@ local DroneBayComponent = Subclass("DroneBayComponent", Component, function(self
     self.nextLaunchAt = 0
     self.quietSince = nil
     self.rebuildAt = nil
+    self.building = false
     self.launched = 0
     self.on, self.supply = spec.on ~= false, spec.supply or 1
 end)

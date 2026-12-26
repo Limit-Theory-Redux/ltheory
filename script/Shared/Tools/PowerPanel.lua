@@ -10,7 +10,7 @@ local Fitting = require("Modules.Fitting")
 local PowerPanel = { picked = 1 }
 
 local FONT, SIZE = "Unageo-Medium", 12
-local WIDTH, PAD, ROW, GAP = 460, 12, 18, 10
+local WIDTH, TOP, PAD, ROW, GAP = 460, 206, 12, 18, 10
 local NAME_W, BAR_W = 170, 120
 
 local colors = {
@@ -130,7 +130,7 @@ function PowerPanel.draw(ship)
     if not slots then return end
     local modules, groups = modulesOf(slots, power), #power:groupsNow()
     local h = 2 * PAD + (5 + groups + #modules) * ROW + 2 * GAP
-    local x0, y0 = Window:size().x - WIDTH - 14, 60
+    local x0, y0 = Window:size().x - WIDTH - 14, TOP
     Imm.Rect(x0, y0, WIDTH, h, colors.bg)
     Imm.Border(1, x0, y0, WIDTH, h, colors.border)
     local x, w = x0 + PAD, WIDTH - 2 * PAD
