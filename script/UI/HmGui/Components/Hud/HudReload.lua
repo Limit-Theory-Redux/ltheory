@@ -76,7 +76,10 @@ local function onReload(reports)
         local record = made[old]
         local ok, err = remake(old, record)
         any = true
-        if report then report.makers[elements().declaration(record.id).new] = nil end
+        if report then
+            local maker = elements().declaration(record.id).new
+            report.makers[maker], report.remade[maker] = nil, ok or nil
+        end
         if not told[record.id] then
             told[record.id] = true
             if ok then

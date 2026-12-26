@@ -52,6 +52,9 @@ local NEEDS_RESTART = {
 ---@field changed string[]
 ---@field functions string[]
 ---@field notes string[]
+---@field kept { line: integer, makers: table<function, boolean> }[] The closures that keep the old code, with their old
+---line and the functions they were made in
+---@field remade table<function, boolean> The makers whose objects a listener made again
 ---@field makers table<function, string> The changed functions whose objects exist and stay as made, with their names
 
 ---@class LuaReload
@@ -64,7 +67,8 @@ local LuaReload = {
     lastLine = nil,
     batches = 0,
     ---@type table<string, fun(reports: table<string, ReloadReport>)> Called after each batch with the reports of the
-    ---files that went in, by path. One that makes objects again takes their maker out of the report's `makers`.
+    ---files that went in, by path. One that makes objects again takes their maker out of the report's `makers`
+    ---and puts it into `remade`.
     listeners = {},
     seconds = {},
 }
@@ -219,6 +223,27 @@ local function mergeFile(source, text, walk, follow)
     return plan, nil, old, new
 end
 
+---What a report says of the closures that keep the old code, but those whose objects were made again: nil when none
+---is left.
+---@param r ReloadReport
+---@return string|nil
+local function keptNote(r)
+    local count, met, lines = 0, {}, {}
+    for _, kept in ipairs(r.kept) do
+        local gone = false
+        for maker in next, kept.makers do gone = gone or r.remade[maker] == true end
+        if not gone then
+            count = count + 1
+            if not met[kept.line] then met[kept.line], lines[#lines + 1] = true, kept.line end
+        end
+    end
+    if count == 0 then return nil end
+    table.sort(lines)
+    return format("%d closure%s made while running keep%s the old code until made again (old line%s %s)", count,
+        count == 1 and "" or "s", count == 1 and "s" or "", #lines == 1 and "" or "s",
+        table.concat(lines, ", ", 1, math.min(#lines, 8)))
+end
+
 ---Puts changed texts into the game.
 ---@param batch { source: ScriptSource, text: string }[]
 ---@return ReloadReport[]
@@ -227,7 +252,8 @@ function LuaReload:apply(batch)
     local reports, byPath = {}, {}
     local work = {}
     local function report(path, ok, err)
-        local r = { path = path, ok = ok, error = err, changed = {}, functions = {}, notes = {}, makers = {} }
+        local r = { path = path, ok = ok, error = err, changed = {}, functions = {}, notes = {}, makers = {}, kept = {},
+            remade = {} }
         reports[#reports + 1] = r
         return r
     end
@@ -280,7 +306,7 @@ function LuaReload:apply(batch)
                 if plan then
                     rejected[path], self.errors[path] = nil, nil
                     local r = report(path, true)
-                    r.changed, r.functions, r.notes = plan.changed, plan.functions, plan.notes
+                    r.changed, r.functions, r.notes, r.kept = plan.changed, plan.functions, plan.notes, plan.kept
                     for _, maker in ipairs(plan.makers) do r.makers[maker.f] = maker.name end
                     local followed = {}
                     if new.config then
@@ -322,6 +348,7 @@ function LuaReload:apply(batch)
         if not ok then Log.Warn("RELOAD listener %s failed: %s", name, tostring(err)) end
     end
     for _, r in ipairs(reports) do
+        r.notes[#r.notes + 1] = keptNote(r)
         for _, name in next, r.makers do
             r.notes[#r.notes + 1] = format("%s changed; what it made before keeps the values it was made with", name)
         end
