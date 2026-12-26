@@ -182,6 +182,17 @@ Config.game = {
         stationValue  = { Shipyard = 1.6 },
     },
 
+    -- The home fleets of the system's factions (Modules/Factions/Systems/HomeFleetSystem.lua).
+    homeFleets = {
+        tickS        = 15,   -- between looks at which ships a group is short of
+        orderS       = 1800, -- s an ordered ship may take
+        budgetFactor = 1.1,  -- of its price now, set aside for a ship
+        berthRadii   = 4,    -- of the base's radius to where its groups lie, and `berthOffM` more
+        berthOffM    = 4e3,
+        groupGapM    = 6e3,  -- m between two groups at one base
+        gapRadii     = 0.5,  -- of each hull's radius left free on either side of it
+    },
+
     -- The history's leaders and officers in the live game (Modules/Factions/Systems/OfficerSystem.lua).
     officers = {
         tickS      = 2,   -- between looks at who holds which post

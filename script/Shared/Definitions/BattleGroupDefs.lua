@@ -19,6 +19,12 @@ local BattleGroups = {
         name = "Line group",
         ships = { { kind = "Battleship", count = 1 }, { kind = "Frigate", count = 2 }, { kind = "Fighter", count = 4 } },
     },
+    -- Two frigates and a flight of fighters.
+    Squadron = {
+        id = "Squadron",
+        name = "Frigate squadron",
+        ships = { { kind = "Frigate", count = 2 }, { kind = "Fighter", count = 4 } },
+    },
 }
 
 return BattleGroups

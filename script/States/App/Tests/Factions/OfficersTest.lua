@@ -123,6 +123,17 @@ function OfficersTest:atHome()
     self:check(PeopleManager:pickFor(self.leader, "Captain") == nil, "neither is hired for a ship")
 end
 
+---In peace nobody is sent; a home fleet here has an officer of the realm's own.
+function OfficersTest:homeFleet()
+    local goals, holding = self.civ.plan.goals, self.model:holding(self.model.systems[self.civ.seat], self.civ.id)
+    local home = holding.home
+    self.civ.plan.goals, holding.home = {}, nil
+    self:check(OfficerSystem:awaited(self.leader) == nil, "in peace the history sends no officer")
+    holding.home = home or { groups = { "Line" }, ships = {}, work = 0 }
+    self:check(OfficerSystem:awaited(self.leader) == self.officer, "but one of the realm's leads its home fleet")
+    self.civ.plan.goals, holding.home, holding.admiral = goals, home, nil
+end
+
 function OfficersTest:command()
     self.ships = { self:ship("Fighter 1", { "Captain" }), self:ship("Frigate 1", { "Captain", "Mate", "Hand" }),
         self:ship("Fighter 2", { "Captain" }) }
@@ -215,6 +226,7 @@ function OfficersTest:onInit()
     self.passed, self.failed = 0, 0
     if self:setUp() then
         self:atHome()
+        self:homeFleet()
         self:command()
         self:deaths()
         self:heirs()

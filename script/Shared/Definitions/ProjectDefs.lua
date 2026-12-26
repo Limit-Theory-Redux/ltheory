@@ -43,7 +43,8 @@ local Kinds = {
     -- ordered at a shipyard, or, when none is to be had soon, the shipyard's parts for one supplied.
     BuildShip = {
         id = "BuildShip",
-        target = { "role" },
+        -- `homeGroup`: the group of the owner's home fleet it is for (`HomeFleetSystem`), if it is for one.
+        target = { "role", "homeGroup" },
         done = function() return nil end,
         methods = { "OrderAtShipyard", "SupplyParts" },
     },

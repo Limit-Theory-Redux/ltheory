@@ -514,7 +514,47 @@ function CivStrategyProcess:leaderKilled(model, faction, systemId, by, cause)
     if people then people:succeed(model, faction, ruler, event) end
 end
 
----Puts one who leads the faction's ships in a system in charge of its goal there, as one of its officers.
+---The officers of a faction who have a post: a goal, or a home fleet (`CivHolding.admiral`).
+---@param model CivModel
+---@param faction CivFaction
+---@param systemId integer A system whose posts don't count
+---@return table<integer, boolean> By their id
+local function posted(model, faction, systemId)
+    local busy = {}
+    for _, goal in ipairs(planOf(model, faction).goals) do
+        if goal.officer and goal.system ~= systemId then busy[goal.officer] = true end
+    end
+    for _, held in ipairs(model:holdingsByFaction()[faction.id] or {}) do
+        local holding = held[2]
+        if holding.home and holding.admiral and held[1].id ~= systemId then busy[holding.admiral] = true end
+    end
+    return busy
+end
+
+---The officer who leads a faction's home fleet in a system: the one who has that post, else the best of those with
+---none, who gets it. Nil without a home fleet there, or with nobody free. Only the systems the player comes to have
+---one by name.
+---@param model CivModel
+---@param faction CivFaction
+---@param systemId integer
+---@return CivFigure|nil
+function CivStrategyProcess:homeOfficer(model, faction, systemId)
+    local holding = model:holding(model.systems[systemId], faction.id)
+    if not holding or not holding.home then return nil end
+    local busy = posted(model, faction, systemId)
+    local function free(id)
+        local figure = model.figures[id]
+        return figure and not busy[id] and not figure.relieved and id ~= faction.ruler
+            and figure.faction == faction.id and model:living(figure) and figure or nil
+    end
+    if not (holding.admiral and free(holding.admiral)) then
+        holding.admiral = Careers.pick(faction.officers or {}, "Admiral", characterOf(model, faction.ruler), free)
+    end
+    return model.figures[holding.admiral]
+end
+
+---Puts one who leads the faction's ships in a system in charge of its goal there, as one of its officers, and of its
+---home fleet there. With officers enough, one without a post makes room.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param figure CivFigure
@@ -522,12 +562,14 @@ end
 function CivStrategyProcess:enlist(model, faction, figure, systemId)
     local officers = faction.officers or {}
     faction.officers = officers
-    local goal, busy = CivStrategyProcess.goalIn(faction, systemId), {}
+    local goal = CivStrategyProcess.goalIn(faction, systemId)
+    local holding = model:holding(model.systems[systemId], faction.id)
     for _, other in ipairs(planOf(model, faction).goals) do
         if other.officer == figure.id and other ~= goal then other.officer = nil end
-        if other.officer then busy[other.officer] = true end
     end
     if goal then goal.officer = figure.id end
+    if holding and holding.home then holding.admiral = figure.id end
+    local busy = posted(model, faction, systemId)
     figure.relieved = nil
     for _, id in ipairs(officers) do if id == figure.id then return end end
     if #officers >= self.officers then

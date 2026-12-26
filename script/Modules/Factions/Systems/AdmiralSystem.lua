@@ -11,6 +11,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local CombatPower = require("Shared.Combat.CombatPower")
 local HullClasses = require("Shared.Economy.HullClasses")
+local HomeFleets = require("Shared.History.HomeFleets")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local SimClock = require("Shared.Helpers.SimClock")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -357,7 +358,9 @@ local function byTheNews(entry, perHull)
     local model, here = LiveHistorySystem:model(), LiveHistorySystem.system
     local holding = model and here and entry.history and model:holding(model.systems[here], entry.history)
     if not holding then return 0 end
-    return holding.fleet / LiveHistorySystem:shipRatio(entry.history) / math.max(1, #entry.stations) * perHull
+    local home = HomeFleets.worthAt(holding)
+    local hulls = math.max(0, holding.fleet - home) / LiveHistorySystem:shipRatio(entry.history) + home
+    return hulls / math.max(1, #entry.stations) * perHull
 end
 
 ---Whether somebody of theirs looked there now.
@@ -466,6 +469,20 @@ local function boldnessOf(person)
     return math.max(-1, math.min(1, bold))
 end
 
+---Whether a home fleet (`HomeFleetSystem`) is in the fleet, with a base here to stay at.
+---@param command FleetCommand
+---@param entry SpawnedFaction
+---@return boolean
+local function atHome(command, entry)
+    local HomeFleetSystem = require("Modules.Factions.Systems.HomeFleetSystem")
+    if not HomeFleetSystem:baseOf(entry) then return false end
+    for _, id in ipairs(command.order) do
+        local ship = Registry:alive(id)
+        if ship and HomeFleetSystem:has(ship) then return true end
+    end
+    return false
+end
+
 ---An admiral looks at how things stand and decides; the orders follow (`giveOrders`).
 ---@param command FleetCommand
 function AdmiralSystem:think(command)
@@ -473,11 +490,12 @@ function AdmiralSystem:think(command)
     local WarFrontSystem = require("Modules.Factions.Systems.WarFrontSystem")
     local own, entry = FactionManager:factionOf(command.leader), entryOf(command.leader)
     if not own or not entry then return end
-    -- On the way out there is nothing more to decide.
-    if admiral.plan == "withdraw" and WarFrontSystem:homeOf(entry) then return end
+    -- On the way out there is nothing more to decide, unless a ship of their home fleet has joined them.
+    if admiral.plan == "withdraw" and WarFrontSystem:homeOf(entry) and not atHome(command, entry) then return end
     local s = self:situation(command, own, entry, now)
     if not s or not Registry:alive(person) or command.person ~= person then return end
-    s.help, s.home = WarFrontSystem:helpFor(entry) ~= nil, WarFrontSystem:homeOf(entry) ~= nil
+    s.help = WarFrontSystem:helpFor(entry) ~= nil
+    s.home = WarFrontSystem:homeOf(entry) ~= nil and not atHome(command, entry)
     s.boldness, s.plan, s.targetId = boldnessOf(person), admiral.plan, admiral.targetId
     local live = require("Modules.Strategy.Systems.LiveHistorySystem")
     local model, id = live:model(), live:historyFaction(command.leader)

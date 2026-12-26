@@ -10,6 +10,7 @@ local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
 local CivRates = require("Shared.History.CivRates")
+local HomeFleets = require("Shared.History.HomeFleets")
 local SimRandom = require("Shared.Helpers.SimRandom")
 local Seeder = require("Shared.History.Seeder")
 local NameCulture = require("Shared.History.NameCulture")
@@ -245,7 +246,9 @@ function WarFrontSystem:spareIn(entry, system)
     local there = model and model.systems[system]
     local holding = there and entry.history and model:holding(there, entry.history)
     if not holding or self:regrouping(entry) or self:arriving(entry) then return 0 end
-    local spare = holding.fleet - holding.stations * CivRates.fleetPerStation * self.garrisonShare
+    -- (Its home fleet stays where it is.)
+    local spare = holding.fleet - HomeFleets.worthAt(holding)
+        - holding.stations * CivRates.fleetPerStation * self.garrisonShare
     return math.max(0, spare) / liveHistory():shipRatio(entry.history)
 end
 
