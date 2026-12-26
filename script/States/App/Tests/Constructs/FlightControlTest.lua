@@ -42,6 +42,8 @@ local MAX_DRIVE_STEPS = 10000
 -- A drive multiplier far above any cap used below.
 local HIGH_MULT       = 20000
 local LOW_CAP         = 100
+-- Radians: how far a ship's nose is off the way it flies as its drive drops out.
+local DROP_OUT_TURN   = 0.1
 -- A multiplier a drive lets go at without a snap, as at the end of the autopilot's braking.
 local RELEASE_MULT    = 3
 -- Time constants of a drag after which a speed has settled.
@@ -105,7 +107,7 @@ function FlightControlTest:spawnShip(profileId, hull)
 
     local drive = entity:add(ConstructComponents.TravelDrive())
     local input = entity:add(ConstructComponents.ControlInput())
-    return { entity = entity, rb = rb, drive = drive, input = input }
+    return { entity = entity, rb = rb, drive = drive, input = input, profile = profile }
 end
 
 function FlightControlTest:despawn(ship)
@@ -390,14 +392,20 @@ function FlightControlTest:checkDriveRequests()
     self:check(math.abs(dot(ship.rb:getVelocity(), right)) < SINGLE_PRECISION * ship.rb:getSpeed(),
         "lateral thrust is ignored while the drive is active")
 
-    -- A fast drive takes several steps to slow down.
+    -- A fast drive takes several steps to slow down, and lets the ship go at its own top speed, also one
+    -- that has turned off the way it flies.
     ship.drive:setCurrentMult(HIGH_MULT)
+    ship.rb:setVelocity(ship.rb:getRot():getForward():scale(HIGH_MULT * ship.profile.maxSpeed), Vec3f(0, 0, 0))
+    ship.rb:setRot(ship.rb:getRot():mul(Quat.FromAxisAngle(Vec3f(0, 1, 0), DROP_OUT_TURN)))
     ship.input:setDriveRequest(Disengage)
     self:step(STEP)
     self:check(ship.drive:getState() == "decelerating", "a disengage request stops an active drive")
     self:check(self:stepUntil(function() return ship.drive:getState() == "idle" end),
         "a stopping drive ends idle")
     self:check(ship.drive:getCurrentMult() == 1.0, "an idle drive has no multiplier")
+    local left = ship.rb:getSpeed() / ship.profile.maxSpeed
+    self:check(left <= 1 + RELATIVE_TOLERANCE, "a drop-out ends at the ship's top speed",
+        string.format("%.3g times it", left))
     self:despawn(ship)
 
     -- Disengage while charging cancels the charge.

@@ -196,8 +196,16 @@ local function updateDrive(dt, drive, input, rb, profile, well)
         if t >= cfg.snapOutS or from <= SNAP_OUT_MULT then
             drive:setState("idle")
             currentMult = 1.0
-            -- A multiplier of 1 is a charge given up: the ship's speed is its own, a boost's too.
-            if from > 1 then
+            if from > SNAP_OUT_MULT then
+                -- The last of the snap: whichever way the ship still moves, it is down to its own top
+                -- speed as the drive lets go.
+                local vx, vy, vz = ownVelocity(rb, well)
+                local speed = math.sqrt(vx * vx + vy * vy + vz * vz)
+                if speed > profile.maxSpeed then
+                    brakeTo(rb, profile, well, Vec3f(vx / speed, vy / speed, vz / speed), profile.maxSpeed, dt)
+                end
+            elseif from > 1 then
+                -- (a multiplier of 1 is a charge given up: the ship's speed is its own, a boost's too)
                 local vx, vy, vz = ownVelocity(rb, well)
                 drive:setSettleTime(TravelDriveMath.settleTime(math.sqrt(vx * vx + vy * vy + vz * vz),
                     profile.maxSpeed, cfg.drag, profile.linearDrag))
