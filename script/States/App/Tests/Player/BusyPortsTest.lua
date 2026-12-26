@@ -159,7 +159,8 @@ function BusyPortsTest:checkHauler()
     self:check(agent.job == nil, "it gives the job up all the same")
 
     -- An escort's line names the ship it guards (the station stands in for one).
-    agent.job = { kind = "escort", stage = "fight", wardId = self.station.id, follow = true, payout = 0, claims = {} }
+    agent.job = { kind = "escort", stage = "fight", wardId = self.station.id, follow = true, payout = 0, duration = 600,
+        claims = {} }
     EconomyAgentSystem:beginFight(hauler, agent, nil, now)
     local name = self.station:get(require("Modules.Core.Components.NameComponent")):getName()
     self:check(agent.activity == "escorting " .. name, "an escort names its ward: '%s'", tostring(agent.activity))
