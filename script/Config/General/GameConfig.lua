@@ -72,6 +72,18 @@ Config.game = {
         -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, or under the
         -- travel drive `driveTurnRate` (deg/s).
         driveTurnRate       = 30,
+        -- The Throttle setting's default (Settings > Interface): true holds a set speed, false
+        -- thrusts while the key is held.
+        holdSpeed           = true,
+        -- Hold speed (Modules/Constructs/Managers/SetSpeed.lua). A held key moves the set speed by
+        -- `setSpeedRate` ship accelerations (top speed times linear drag, per second) away from zero,
+        -- `setSpeedBrakeRate` towards it: never slower than the ship, at 1 and 2. The thrust closes
+        -- the gap to the set speed over about `setSpeedResponseS` seconds. A stick or trigger within
+        -- `setSpeedDeadZone` of rest moves nothing.
+        setSpeedRate        = 1.0,
+        setSpeedBrakeRate   = 2.0,
+        setSpeedResponseS   = 0.2,
+        setSpeedDeadZone    = 0.15,
         -- The Steering Sensitivity and Steering Curve settings' defaults (GameState.input):
         -- 0.5 is 1x; 0 is a linear response, 1 a cube.
         steeringSensitivity = 0.5,
@@ -222,6 +234,14 @@ Config.game = {
         -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
         -- 1 km (a battleship, 800 m to 2 km long)
         scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
+    },
+
+    -- The aimed scan of every ship's sensor (`SensorDials`), whoever flies it. It reaches 3 times (the root
+    -- of its gain) as far as the sensor model's: who a 15 m ship is from 4.5 km and its cargo from 450 m,
+    -- further for a bigger one
+    sensors = {
+        scanGain    = 9,
+        scanConeDeg = 40, -- round the nose
     },
 
     travelDrive = {

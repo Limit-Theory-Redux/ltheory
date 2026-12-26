@@ -71,6 +71,8 @@ local PlayerWeaponGroups  = require("Modules.Player.Managers.PlayerWeaponGroups"
 local RadioSystem         = require("Modules.Comms.Systems.RadioSystem")
 local ShipBrief           = require("Modules.Player.Managers.ShipBrief")
 local HudPlaces           = require("Modules.UI.HudPlaces")
+local ScanReads           = require("Modules.Sensors.Managers.ScanReads")
+local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem")
 local SimClock            = require("Shared.Helpers.SimClock")
 
@@ -80,6 +82,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field boostSpeed number top speed at full boost
 ---@field travelSpeed number the speed the travel drive heads for here (its throttle, within its cap here)
 ---@field travel boolean the travel drive is active or slowing down
+---@field setSpeed number|nil the speed the ship holds, below zero backwards (nil: it holds none)
 
 ---@class HudShipFeed
 ---@field meshes Mesh[] the ship's meshes, for its hologram
@@ -189,14 +192,16 @@ local BOOST_SPEED_FACTOR = 1 + ShipFlightSystem.BOOST_GAIN
 ---@param ship Entity
 ---@param maxSpeed number its flight profile's top speed
 ---@param driveState string
+---@param setSpeed number|nil the share of the top speed the ship holds
 ---@return HudFlightFeed
-local function flightOf(ship, maxSpeed, driveState)
+local function flightOf(ship, maxSpeed, driveState, setSpeed)
     return {
         speed = ShipFlightSystem:getSpeed(ship),
         maxSpeed = maxSpeed,
         boostSpeed = maxSpeed * BOOST_SPEED_FACTOR,
         travelSpeed = maxSpeed * TravelDriveSystem:targetMultOf(ship),
         travel = driveState == "active" or driveState == "decelerating",
+        setSpeed = setSpeed and setSpeed * maxSpeed,
     }
 end
 
@@ -407,10 +412,13 @@ end
 -- Who flies the ships the player had as identified targets, and what they did when last seen, by their sensor
 -- object; and seconds of the feeds' clock between two looks at a target.
 local briefs, BRIEF_PERIOD = setmetatable({}, { __mode = "k" }), 0.5
+-- What their scans read, in lines, by sensor object too, as old at the most.
+local contents = setmetatable({}, { __mode = "k" })
 
 local function forgetSensor()
     seen.target, seen.pulseAge = nil, nil
     for o in pairs(briefs) do briefs[o] = nil end
+    for o in pairs(contents) do contents[o] = nil end
     for o in pairs(heardAt) do heardAt[o] = nil end
     for o in pairs(knownAt) do knownAt[o] = nil end
 end
@@ -554,7 +562,7 @@ function HudFeeds:update(player, dt)
     local travelCap = GravityWellSystem:getMaxDriveSpeedAt(pos, profile)
     local drive = ship:get(ConstructComponents.TravelDrive)
     local driveState = drive and drive:getState() or "idle"
-    self.flight = flightOf(ship, profile.maxSpeed, driveState)
+    self.flight = flightOf(ship, profile.maxSpeed, driveState, player:getSetSpeed())
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.view = viewOf(player)
@@ -615,19 +623,35 @@ function HudFeeds:updateFleet(dt)
 end
 
 --- Puts who flies the target and what it does (`ShipBrief`) in its scan (`brief`): looked up while the
---- sensor identifies it, and as last seen once it doesn't.
+--- sensor identifies it, and as last seen once it doesn't. One known by a scan before the feeds saw it
+--- identified (in a loaded game) tells who flies it, not what it does.
 ---@param target SensorTargetScan
 ---@param ship Entity the player's
 function HudFeeds:briefTarget(target, ship)
     local contact, o = target.contact, target.contact.object
     local known = briefs[o]
     local identified = contact.reading.tier >= 3 or (contact.reading.tier >= 1 and target.read >= 3)
-    if identified and not contact.stale and o.entity and Registry:hasEntity(o.entity)
-        and not (known and self.time - known.at < BRIEF_PERIOD) then
+    local due = not known or not contact.stale and self.time - known.at >= BRIEF_PERIOD
+    if identified and due and o.entity and Registry:hasEntity(o.entity) then
         known = { at = self.time, words = ShipBrief.of(o.entity, ship) }
+        if contact.stale and known.words then known.words.work = nil end
         briefs[o] = known
     end
     target.brief = known and known.words
+end
+
+--- Puts what the player's scans read of the target's cargo and log in its scan (`contents`).
+---@param target SensorTargetScan
+function HudFeeds:readTarget(target)
+    local o = target.contact.object
+    if target.read < ScanReads.Full or not o.entity then return end
+    local held = contents[o]
+    if not held or self.time - held.at >= BRIEF_PERIOD then
+        local read = ScanReads.known(o.entity)
+        held = { at = self.time, lines = read and ScanReads.lines(read, MarketplaceSystem:now()) }
+        contents[o] = held
+    end
+    target.contents = held.lines
 end
 
 --- Refreshes the sensor feed from the ship's sensor and notes its events: nil
@@ -643,7 +667,10 @@ function HudFeeds:updateSensor(ship)
         return
     end
     self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp())
-    if self.sensor.target then self:briefTarget(self.sensor.target, ship) end
+    if self.sensor.target then
+        self:briefTarget(self.sensor.target, ship)
+        self:readTarget(self.sensor.target)
+    end
     self:noteSensorEvents(self.sensor)
 end
 

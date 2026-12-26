@@ -7,6 +7,8 @@
 -- drive runs on through the well's entry to the stand-off point. A drive flight among rocks logs the
 -- time the update takes with and without sensing, and each scenario logs its arrival time. Taking
 -- the controls by hand cancels the order, and a new engagement while one is on gives it a new target.
+-- A click on a menu's or a map's button, still held when the screen has closed, is no shot. A star as
+-- the target is flown to outside its heat, from outside it and from inside.
 -- Logs each failed check and ends with a failure exit code.
 
 local Application           = require("States.Application")
@@ -20,11 +22,14 @@ local AutoPilotSystem       = require("Modules.Constructs.Systems.AutoPilotSyste
 local ControlOwnerSystem    = require("Modules.Constructs.Systems.ControlOwnerSystem")
 local ShipFlightSystem      = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem     = require("Modules.Constructs.Systems.TravelDriveSystem")
+local PlayerController      = require("Modules.Constructs.Systems.PlayerController")
+local ShipActions           = require("Input.ActionBindings.ShipActions")
 local Nav                   = require("Modules.Navigation")
 local PlanFlight            = require("Shared.Helpers.PlanFlight")
 local OrderGoals            = require("Shared.Helpers.OrderGoals")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
 local NoseSwing             = require("States.App.Tests.Support.NoseSwing")
+local StarHeat              = require("Modules.CelestialObjects.StarHeat")
 
 ---@class ConstructsAutoPilotTest: Application
 local AutoPilotTest = Subclass("ConstructsAutoPilotTest", Application)
@@ -52,6 +57,17 @@ local FIELD_SIDE_KINDS = 5
 -- The rocks of the field lie between these shares of the distance to the target.
 local FIELD_FIRST_ALONG = 0.05
 local FIELD_ALONG_SPAN  = 0.9
+-- The menu click's flight: how far its target is, the frames the button is still held once the screen
+-- has closed, and the longest wait for the drive to run or to stop.
+local MENU_DISTANCE     = 60000
+local MENU_HELD_FRAMES  = 6
+local MENU_DRIVE_WAIT_S = 20
+-- The flights to a star: its hull radius, the radius its heat warns within, and where the ship starts,
+-- from the star's centre: outside the heat, and inside it.
+local STAR_RADIUS = 200
+local STAR_WARN_R = 5000
+local STAR_STARTS = { { "from outside the heat: ", 30000 }, { "from inside the heat: ", 4000 } }
+local STAR_MAX_FLIGHT_S = 700
 -- The angle between the sides of consecutive rocks, around the course (the golden angle).
 local FIELD_TURN = math.pi * (3 - math.sqrt(5))
 
@@ -893,6 +909,125 @@ function AutoPilotTest:runTakeover()
     self:despawn(ship, nil, {})
 end
 
+---A press of Fire that begins while the ship doesn't have the controls (the click on a pause menu's or a
+---map's button) is no shot: the drive runs on and the autopilot flies on. A press after that one is
+---released is a shot again. The mouse button is stood in for on the Fire binding.
+function AutoPilotTest:runMenuClick()
+    local name = "menu click: "
+    local ship = self:spawnShip(Position(0, 0, 0), false, true)
+    local input = ship.entity:get(ConstructComponents.ControlInput)
+    local drive = ship.entity:get(ConstructComponents.TravelDrive)
+    local flyer = playerFlyer(ship, self.world)
+    local controller = PlayerController(ship.entity)
+    local fire, held = ShipActions.Fire, false
+    fire.readDeviceBindings = function(_, bindings)
+        return (held and bindings == fire.deviceBindings.mouse) and 1 or 0
+    end
+
+    -- Frames of the game, in its order: the controller, then the drive and the flight.
+    local function fly(frames)
+        for _ = 1, frames do
+            controller:update(STEP)
+            self:step(flyer)
+        end
+    end
+    local function driveRuns()
+        for _ = 1, math.floor(MENU_DRIVE_WAIT_S / STEP) do
+            if drive:getState() == "active" then return true end
+            fly(1)
+        end
+        return false
+    end
+    -- A click on a button of a screen that has the input: the press, then the screen closed with the
+    -- button still held for some frames.
+    local function clickAway(open, close)
+        open()
+        held = true
+        controller:update(0)
+        TravelDriveSystem:update(0)
+        close()
+        fly(MENU_HELD_FRAMES)
+        held = false
+        fly(1)
+    end
+    local function block(blocked) return function() controller:setInputBlocked(blocked) end end
+    local screens = {
+        { "the pause menu", function() GameState:Pause() end, function() GameState:Unpause() end },
+        { "the map", block(true), block(false) },
+    }
+
+    flyer.engage(nil, Position(MENU_DISTANCE, 0, 0))
+    self:check(driveRuns(), name .. "the autopilot's drive runs")
+    for _, screen in ipairs(screens) do
+        local what, open, close = unpack(screen)
+        clickAway(open, close)
+        self:check(flyer.flying(), name .. "the autopilot flies on after a click in " .. what)
+        self:check(drive:getState() == "active", name .. "its drive runs on after a click in " .. what,
+            drive:getState())
+    end
+
+    held = true
+    fly(1)
+    self:check(not flyer.flying(), name .. "a shot after that calls the autopilot off")
+    held = false
+    fly(math.floor(MENU_DRIVE_WAIT_S / STEP))
+
+    -- By hand.
+    input:setDriveRequest(Enums.TravelDriveRequest.Engage)
+    self:check(driveRuns(), name .. "the player's drive runs")
+    for _, screen in ipairs(screens) do
+        local what, open, close = unpack(screen)
+        clickAway(open, close)
+        self:check(drive:getState() == "active", name .. "the player's drive runs on after a click in " .. what,
+            drive:getState())
+    end
+    held = true
+    fly(2)
+    self:check(drive:getState() ~= "active", name .. "a shot after that stops the drive", drive:getState())
+
+    fire.readDeviceBindings = nil
+    GameState:Unpause()
+    controller:destroy()
+    flyer.finish()
+    self:despawn(ship, nil, {})
+end
+
+---A star as the target: the ship stops outside the radius its heat warns within, never entering it from
+---outside, and turns out of it from inside.
+function AutoPilotTest:runStar(where, startDistance)
+    local name = "a star, " .. where
+    local star = self:spawnBody(Position(0, 0, 0), STAR_RADIUS)
+    -- A luminosity this low has its warning's flux at `STAR_WARN_R`.
+    local au = StarHeat.radius({ flux = 1, perLuminosity = 0 }, 1)
+    local luminosity = Config.game.starHeat.warn.flux * (STAR_WARN_R / au) ^ 2
+    star.entity:add(CelestialComponents.Star())
+    star.entity:add(CelestialComponents.Luminosity(luminosity))
+    local warnR = StarHeat.radius(Config.game.starHeat.warn, luminosity)
+
+    local ship = self:spawnShip(Position(startDistance, 0, 0), false, true)
+    local flyer = playerFlyer(ship, self.world)
+    flyer.engage(star.entity, star.rb:getPos())
+    self:check(self:awaitPlan(flyer), name .. "the plan comes")
+    local closest, flownFor = math.huge, 0
+    while flyer.flying() and flownFor < STAR_MAX_FLIGHT_S do
+        self:step(flyer)
+        flownFor = flownFor + STEP
+        closest = math.min(closest, ship.rb:getPos():distance(star.rb:getPos()))
+    end
+    local stopped = ship.rb:getPos():distance(star.rb:getPos())
+    local detail = string.format("%.0f s, stopped at %.0f, closest %.0f, warning at %.0f", flownFor, stopped,
+        closest, warnR)
+    self:check(flyer.arrived(), name .. "it arrives", detail)
+    self:check(stopped > warnR, name .. "it stops outside the warning's radius", detail)
+    self:check(stopped < warnR * 1.3, name .. "it stops just outside it", detail)
+    if startDistance > warnR then
+        self:check(closest > warnR, name .. "it never enters the heat", detail)
+    end
+    Log.Info("ConstructsAutoPilotTest: %s%s", name, detail)
+    flyer.finish()
+    self:despawn(ship, star, {})
+end
+
 ---Engaging while the autopilot flies gives its order a new target, and the ship flies to it.
 function AutoPilotTest:runRetarget()
     local name = "retarget: "
@@ -951,6 +1086,8 @@ function AutoPilotTest:onInit()
     end
 
     self:runTakeover()
+    self:runMenuClick()
+    for _, start in ipairs(STAR_STARTS) do self:runStar(unpack(start)) end
     self:runRetarget()
 
     Log.Info("ConstructsAutoPilotTest: %d checks passed, %d failed", self.passed, self.failed)

@@ -143,9 +143,10 @@ end
 -- The built-in step kinds ---------------------------------------------------------------------------
 
 -- The player within `within` metres (10 km by default) of a role, or `withinUnits` game units (a
--- contract's region). A step with `endsOnCapture` (a bounty's target) ends its mission instead when
--- the role is taken over on the way: complete when the player's fleet took it, cold when another
--- ship did. Other Reach steps (a wreck lead's raider) keep looking for another ship of the faction.
+-- contract's region); with `undocked`, in flight there. A step with `endsOnCapture` (a bounty's target)
+-- ends its mission instead when the role is taken over on the way: complete when the player's fleet took
+-- it, cold when another ship did. Other Reach steps (a wreck lead's raider) keep looking for another ship
+-- of the faction.
 MissionSteps.register("Reach", {
     events = { "Captured" },
     heard = function(step, view, _, e)
@@ -153,6 +154,7 @@ MissionSteps.register("Reach", {
         return isPlayers(e.by) and "complete" or "cold"
     end,
     check = function(step, view)
+        if step.undocked and require("Modules.Player.Systems.PlayerDockingSystem"):isDocked() then return nil end
         local at, here = MissionSteps.positionOf(view, step.role), playerPosition(view)
         if step.withinUnits then return at and here and here:distance(at) <= step.withinUnits and "done" or nil end
         return near(view, at, step.within or 10e3) and "done" or nil
@@ -274,17 +276,22 @@ MissionSteps.register("Search", {
     text = "Search the area for {role}",
 })
 
+-- Whether the player's ship holds the contract of `project` (it outlasts its project).
+local function holdsContract(view, project)
+    local ship = player(view)
+    local contract = ship and ship:get(require("Modules.Player.Components").Contract)
+    return contract ~= nil and contract.projectId == project.id
+end
+
 -- A contract (a role of the `contract` kind) the player took ends: served is done, given up dropped,
 -- lapsed failed; a contract never taken whose project ends is closed.
 MissionSteps.register("Contract", {
-    events = { "ContractTaken", "ContractEnded", "ProjectEnded" },
+    events = { "ContractEnded", "ProjectEnded" },
     heard = function(step, view, kind, e)
         if not isRole(view, step.role, e.project) then return nil end
-        if kind == "ContractTaken" then
-            step.taken = true
-        elseif kind == "ContractEnded" and isPlayer(view, e.ship) then
+        if kind == "ContractEnded" and isPlayer(view, e.ship) then
             return e.why == "served" and "done" or e.why == "given up" and "dropped" or "failed"
-        elseif kind == "ProjectEnded" and not step.taken then
+        elseif kind == "ProjectEnded" and not holdsContract(view, e.project) then
             return "closed"
         end
         return nil
@@ -401,6 +408,29 @@ MissionSteps.register("SellData", {
     end,
     mark = markRole,
     text = "Sell the data at {role}",
+})
+
+-- Travel (ai/inter-system-travel.md) ----------------------------------------------------------------------
+
+-- Where each step's way out of the system the player is in begins, looked up once a second.
+local ways = setmetatable({}, { __mode = "k" })
+
+-- The player is in the galaxy's system `system` (its `name` for the line). Marks the gate the way there
+-- begins at.
+MissionSteps.register("Arrive", {
+    check = function(step)
+        return require("Modules.Discovery.Managers.Atlas").here == step.system and "done" or nil
+    end,
+    roles = function() return {} end,
+    mark = function(step)
+        local way, at = ways[step], now()
+        if not way or at < way.at or at - way.at > 1 then
+            way = { at = at, position = require("Modules.Player.Managers.FarAssets"):gateToward(step.system) }
+            ways[step] = way
+        end
+        return way.position and way or nil
+    end,
+    text = "Travel to the {name} system",
 })
 
 -- The player used `action` (a key's action or a screen, reported as `PlayerUsed`).

@@ -1,6 +1,7 @@
 local HistoryTimelapse = require("UI.HistoryTimelapse")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local Order = require("Shared.History.Civ.OrderProcess")
+local MapLeads = require("Modules.Map.MapLeads")
 
 -- What the map knows of the galaxy (doc/script/map.md), read by the map modes: the galaxy
 -- (`GalaxyGraph`), the history's model as it stood when the game began (`CivModel`: owners, holdings,
@@ -88,20 +89,27 @@ function MapData:distanceFromHere(i)
     return math.sqrt((self.px[i] - self.px[h]) ^ 2 + (self.py[i] - self.py[h]) ^ 2 + (self.pz[i] - self.pz[h]) ^ 2)
 end
 
----What the history left in system `i` that the player knows of: a charted (surveyed) system's, and
----the player's own once one of its remnants' signals is located; nil otherwise.
+---What the history left in system `i` that the player knows of (`pastKnown`); nil otherwise.
 function MapData:remnantsOf(i)
     local r = self.remnants[i]
-    if not r then return nil end
-    if self:knownLevel(i) >= DiscoveryDefs.Level.Surveyed then return r end
+    return r and self:pastKnown(i) and r or nil
+end
+
+---Whether the player knows what the past left in system `i`: a charted (surveyed) system's, one a trail
+---told them of (`MapLeads`), and their own once one of its remnants' signals is located.
+---@param i integer
+---@return boolean
+function MapData:pastKnown(i)
+    if self:knownLevel(i) >= DiscoveryDefs.Level.Surveyed then return true end
+    if MapLeads.at(self, i) then return true end
     if i == self.here then
         local Knowledge = require("Modules.Discovery.Managers.Knowledge")
         local Signal = require("Modules.Discovery.Components").Signal
         for entity, signal in require("Core.ECS.Registry"):view(Signal) do
-            if signal.year and Knowledge:levelOf("entity", entity.id) >= DiscoveryDefs.Level.Located then return r end
+            if signal.year and Knowledge:entityLevel(entity) >= DiscoveryDefs.Level.Located then return true end
         end
     end
-    return nil
+    return false
 end
 
 ---The history's record of a system, or nil.

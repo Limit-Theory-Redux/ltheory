@@ -11,12 +11,13 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---Follows the security contract the player has taken (`PlayerContractComponent`, from
 ---`PlayerContracts:accept`): every `checkS` it counts the time the player's ship is on post, as an
 ---NPC captain's job is (a patrol within `patrolRadii` of its station's radius, a sweep within
----`sweepRadius` of its hotspot, an escort within `escortRadius` of its ward), and pays it when it is
----served: a patrol or sweep after its duration on post, an escort when the ward is past the leg it
----covers with the player still by it. Pay comes out of the project's escrow, or from the project's
----owner when the project has ended first, as for a captain. A contract that lapses unserved
----(`expiresAt`), or whose station, hotspot or ward is gone, is dropped unpaid. It holds the contract's
----slot on the job board meanwhile, so captains count it as taken. Runs at PreSim.
+---`sweepRadius` of its hotspot, an escort within `escortRadius` of its ward; a docked ship is on no
+---post), and pays it when it is served: a patrol or sweep after its duration on post, an escort when
+---the ward is past the leg it covers with the player still by it. Pay comes out of the project's
+---escrow, or from the project's owner when the project has ended first, as for a captain. A contract
+---that lapses unserved (`expiresAt`), or whose station, hotspot or ward is gone, is dropped unpaid.
+---It holds the contract's slot on the job board meanwhile, so captains count it as taken. Runs at
+---PreSim.
 ---@class PlayerContractSystem
 local PlayerContractSystem = Class("PlayerContractSystem", function(self)
     self:registerVars()
@@ -84,6 +85,7 @@ function PlayerContractSystem:follow(ship, contract, dt)
     -- A ship with no body in the world (as it is torn down) is not on its post.
     local body = bodyOf(ship)
     local near = body ~= nil and body:getPos():distance(post) <= reach
+        and not require("Modules.Docking.Systems.DockingSystem"):isDocked(ship)
     if near then contract.onPost = contract.onPost + dt end
     local served
     if contract.kind == "escort" then

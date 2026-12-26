@@ -21,6 +21,7 @@ local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 local GameMenu = require("Modules.Map.GameMenu")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
+local LegendLore = require("Modules.Discovery.Managers.LegendLore")
 local MapScroll = require("Modules.Map.MapScroll")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 
@@ -177,6 +178,7 @@ function MapOverlay:drawLabels()
             local r = l.ref
             x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
         end
+        l.x, l.y = x and x + l.dx, x and y + l.dy
         if x then
             local text = l.text
             if typed < 1 then
@@ -189,6 +191,17 @@ function MapOverlay:drawLabels()
             end
         end
     end
+end
+
+---Whether the name of a body drawn by `drawLabels` this frame overlaps a box of the screen.
+---@return boolean
+function MapOverlay:bodyNameIn(x, y, w, h)
+    for _, l in ipairs(self.labelList) do
+        if l.kind == "body" and l.x and x < l.x + l.textW and x + w > l.x and y < l.y + l.h and y + h > l.y then
+            return true
+        end
+    end
+    return false
 end
 
 function MapOverlay:draw(w, h)
@@ -205,6 +218,7 @@ function MapOverlay:draw(w, h)
         for i = #self.labelList, 1, -1 do self.labelList[i] = nil end
     end
     self.ui.buttons = {}
+    MapScroll.frame()
     -- On a tab of the game menu other than the map: its screen over the dimmed map, and the bar.
     if not GameMenu.onMap() then
         self.layingOut = false
@@ -220,7 +234,6 @@ function MapOverlay:draw(w, h)
     GameMenu.drawBar(self, w)
     local railW = self:drawModeBar(w, h)
     self:drawTitle(w, h)
-    MapScroll.frame()
     local fw, fh = math.floor(300 * k), self:drawFlight(0, 0, 0, true)
     local fx, fy = w - fw - math.floor(24 * k) + slide, h - fh - math.floor(80 * k)
     local panelW = math.floor(320 * k)
@@ -234,17 +247,20 @@ function MapOverlay:draw(w, h)
         self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, math.max(panelH, overviewH) + 12 * k)
     end
     local mx, my, mw = math.floor(20 * k) + railW - slide, math.floor(96 * k), math.floor(380 * k)
-    local missionsH = MapMissions.draw(self, mx, my, mw, true)
+    local lx, lb = math.floor(20 * k) - slide, h - math.floor(44 * k)
+    local legendH = self:drawLegend(lx, lb, true)
+    -- The system's layers, over the legend, while the system shows.
+    local layersY = lb - legendH - math.floor((legendH > 0 and 40 or 30) * k)
+    -- The Missions panel stops above them, with room for the Assets button under it.
+    local missionsBottom = sysA > 0.3 and layersY or lb - legendH
+    local missionsRoom = missionsBottom - my - math.floor(50 * k)
+    local missionsH = MapMissions.draw(self, mx, my, mw, true, false, missionsRoom)
     self:place(mx - 6 * k, my - 6 * k, mw + 12 * k, missionsH + 12 * k)
     local ay = my + missionsH + math.floor(10 * k)
     local assetsH = MapAssets.draw(self, mx, ay, mw, true)
     self:place(mx - 6 * k, ay - 6 * k, mw + 12 * k, assetsH + 12 * k)
     if fh > 0 then self:place(fx - 6 * k, fy - 6 * k, fw + 12 * k, fh + 12 * k) end
-    local lx, lb = math.floor(20 * k) - slide, h - math.floor(44 * k)
-    local legendH = self:drawLegend(lx, lb, true)
     if legendH > 0 then self:place(lx - 6 * k, lb - legendH - 6 * k, 290 * k, legendH + 12 * k) end
-    -- The system's layers, over the legend, while the system shows.
-    local layersY = lb - legendH - math.floor((legendH > 0 and 40 or 30) * k)
     if sysA > 0.3 then self:place(lx - 6 * k, layersY - 6 * k, 420 * k, 36 * k) end
     if view:planeShown() then self:place(lx - 6 * k, layersY - 40 * k, 272 * k, 36 * k) end
 
@@ -261,13 +277,13 @@ function MapOverlay:draw(w, h)
     self.layingOut = false
     self:drawLabels()
     -- The autopilot's route, over the system.
-    if view.routeOverlay and sysA > 0.3 then
+    if view.routeOverlay and sysA > 0.3 and not view.away then
         RouteOverlayRenderSystem:draw(view.routeOverlay, view.worldToScreen, view)
     end
-    -- The missions' marks, in the system.
-    if sysA > 0.3 then
+    -- The missions' marks, in the player's system.
+    if sysA > 0.3 and not view.away then
         MissionRenderSystem:drawMarks(view.worldToScreen, view, sysA)
-        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected)
+        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected, view.isNamedAt)
     end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW, false, room) end
@@ -275,7 +291,7 @@ function MapOverlay:draw(w, h)
     if legendH > 0 then self:drawLegend(lx, lb) end
     if sysA > 0.3 then self:drawLayers(lx, layersY) end
     self:drawPlane(lx, layersY - math.floor(34 * k))
-    MapMissions.draw(self, mx, my, mw)
+    MapMissions.draw(self, mx, my, mw, false, false, missionsRoom)
     MapAssets.draw(self, mx, ay, mw)
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
@@ -380,12 +396,13 @@ function MapOverlay:drawTitle(w, h)
     local view = self.view
     local d, k = view.data, MapStyle.scale
     local sysA = view.sysAlpha or 1
-    local here = view.here and d.names[view.here]
+    local shown = view:localSystem()
+    local here = shown and d.names[shown]
     local title, note
     if sysA > 0.5 or d.count == 0 then
         title = here or "Star system"
         -- With discovery on: the system's things found of those the last scan counted.
-        note = Knowledge:enabled() and (DiscoveryRenderSystem:countsText() or "System · not scanned yet (H in flight)")
+        note = view:lastSeenText() or Knowledge:enabled() and (DiscoveryRenderSystem:countsText() or "System · not scanned yet (H in flight)")
             or string.format("System · %d bodies", #view.entries)
     else
         title = "Galaxy"
@@ -516,6 +533,7 @@ function MapOverlay:drawBodyLabels(alpha)
                 if self:place(lx, ly, lw, lh) or rank == 0 then
                     local c = isSel and C.Cyan or ((e.kind == "player" or e.own) and e.color) or (rank <= 2 and C.Ink or C.Ink2)
                     self:addLabel("body", e, text, size, x, y, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
+                    self.labelList[#self.labelList].textW = lw
                 end
             end
         end
@@ -633,7 +651,11 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         end
         if g.region and known then table.insert(lines, 1, { "Region", g.region }) end
         if known then lines[#lines + 1] = { "Links", tostring(#g.links) } end
-        if view.route and #view.route > 1 then lines[#lines + 1] = { "Route", string.format("%d jumps", #view.route - 1), color = C.Cyan } end
+        if view.route and #view.route > 1 then
+            lines[#lines + 1] = { "Route", string.format("%d jumps", #view.route - 1), color = C.Cyan }
+        elseif view.routeBlocked then
+            lines[#lines + 1] = { "Route", "None: gates on the way don't work", color = C.DownInk }
+        end
         accent = C.Cyan
     elseif s.entry then
         local e = s.entry
@@ -653,6 +675,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             end
             if class then lines[#lines + 1] = { "Class", tostring(class) } end
             if view.here and d.names[view.here] then lines[#lines + 1] = { "System", d.names[view.here] } end
+        elseif e.remembered then
+            lines = view:rememberedLines(e)
         elseif e.kind == "gate" then
             -- A gate: where it leads, its state and whether the link can be crossed (both its gates work).
             lines[#lines + 1] = { "Leads to", d:label(e.gateToward) }
@@ -684,7 +708,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         else
             lines[#lines + 1] = { "Known", "Located · fly close to survey" }
         end
-        if view.playerShip and not view.same(e.entity, view.playerShip) and e.wx then
+        if view.playerShip and not view.same(e.entity, view.playerShip) and e.wx and not e.remembered then
             local ship = view.playerShip:get(PhysicsComponents.RigidBody)
             ship = ship and ship:getRigidBody()
             if ship then
@@ -712,6 +736,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             lines[#lines + 1] = { "Ships here", table.concat(names, ", ") .. more, color = e.shipsHere[1].color }
         end
         if e.factionName then lines[#lines + 1] = { "Faction", (e.factionName:gsub("^the ", "")), color = e.factionColor } end
+        -- The legend of the past it is named for, once the player knows the story.
+        for _, row in ipairs(LegendLore.rowsFor(e.entity, e.fieldIndex)) do lines[#lines + 1] = row end
         -- Its colonies: a colony port's, or a surveyed planet's.
         if e.kind == "station" or (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
             for _, row in ipairs(ColonyInfo.rowsFor(e.entity)) do
@@ -729,8 +755,9 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             lines[#lines + 1] = { "Stance", (e.stance:gsub("^%l", string.upper)), color = stanceColor }
         end
         -- What the mode tells of it.
-        if mode.bodyInfo then
-            for _, l in ipairs(mode.bodyInfo(view, e) or {}) do lines[#lines + 1] = l end
+        local bodyInfo = view:systemMode().bodyInfo
+        if bodyInfo then
+            for _, l in ipairs(bodyInfo(view, e) or {}) do lines[#lines + 1] = l end
         end
     end
     local rowH = math.floor(22 * k)
@@ -800,7 +827,7 @@ end
 ---the system more than out at the galaxy.
 function MapOverlay:systemLegendShown()
     local view = self.view
-    local mode = view.modes[view.mode]
+    local mode = view:systemMode()
     return mode.systemLegend ~= nil and view.entries ~= nil and (view.data.count == 0 or view:systemAlpha() > 0.5)
 end
 

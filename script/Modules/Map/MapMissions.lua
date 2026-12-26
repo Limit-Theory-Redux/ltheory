@@ -1,5 +1,6 @@
 local DrawEx = require("UI.DrawEx")
 local MapStyle = require("Modules.Map.MapStyle")
+local MapScroll = require("Modules.Map.MapScroll")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local MissionManager = require("Modules.Missions.Managers.MissionManager")
@@ -9,16 +10,21 @@ local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 
 -- The map's Missions panel (doc/script/missions.md), at its left under the title: closed, a button
 -- with the count of active missions; open (the button; its cross closes it), every active mission with
--- its step and the buttons to track it and to drop it (a tutorial is skipped), then the missions that
--- ended, the newest first, with how they ended. The game menu's Missions screen draws it open too. Drawn immediately in the docked screens' style; its buttons go
--- into the overlay's (`MapOverlay`) list, which the map's input reads.
+-- its step and the buttons to track it and to drop it (a tutorial is skipped), the tracked one first,
+-- then the missions that ended, the newest first, with how they ended. Active missions that don't fit
+-- its room scroll (`MapScroll`). The game menu's Missions screen draws it open too. Drawn immediately
+-- in the docked screens' style; its buttons go into the overlay's (`MapOverlay`) list, which the map's
+-- input reads.
 
 local MapMissions = {}
 
 local C, F = MapStyle.Color, MapStyle.Font
 
-local MAX_ACTIVE = 6
 local MAX_ENDED = 5
+local SCROLL_ID = "missions"
+
+-- The tracked mission's id when the panel was last laid out: another one scrolls the list to its top.
+local shownTracked
 
 local function button(overlay, x, y, w, h, title, look, action)
     local mp = Input:mouse():position()
@@ -38,6 +44,21 @@ function MapMissions.setOpen(overlay, open)
     overlay.missionsOpen = open
 end
 
+---The active missions as the panel lists them: the tracked one first, the rest oldest first.
+---@return Entity[]
+function MapMissions.listed()
+    local tracked = MissionSystem:tracked()
+    local out = {}
+    for _, mission in ipairs(MissionManager:active()) do
+        if tracked and mission.id == tracked.id then
+            table.insert(out, 1, mission)
+        else
+            out[#out + 1] = mission
+        end
+    end
+    return out
+end
+
 ---The panel drawn at `x`, `y`, `w` wide, or with `measure` only its height returned.
 ---@param overlay MapOverlay
 ---@param x number
@@ -45,10 +66,11 @@ end
 ---@param w number
 ---@param measure boolean|nil
 ---@param inScreen boolean|nil Drawn as the game menu's Missions screen: no cross, and its key closes it
+---@param room number|nil The height it has: its active missions scroll past it (one at least shows)
 ---@return number
-function MapMissions.draw(overlay, x, y, w, measure, inScreen)
+function MapMissions.draw(overlay, x, y, w, measure, inScreen, room)
     local k = MapStyle.scale
-    local active = MissionManager:active()
+    local active = MapMissions.listed()
     if not overlay.missionsOpen then
         local bh = math.floor(30 * k)
         if measure then return bh end
@@ -61,9 +83,22 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen)
     table.sort(ended, function(a, b)
         return MissionManager:dataOf(a).endedAt < MissionManager:dataOf(b).endedAt
     end)
-    local nActive, nEnded = math.min(#active, MAX_ACTIVE), math.min(#ended, MAX_ENDED)
+    local nEnded = math.min(#ended, MAX_ENDED)
     local rowH, endH = 74 * k, 22 * k
-    local hgt = 40 * k + math.max(nActive, 1) * rowH + (nEnded > 0 and (26 * k + nEnded * endH) or 0) + (inScreen and 30 or 8) * k
+    local chrome = 40 * k + (nEnded > 0 and (26 * k + nEnded * endH) or 0) + (inScreen and 30 or 8) * k
+    local tracked = MissionSystem:tracked()
+    local trackedId = tracked and tracked.id
+    if trackedId ~= shownTracked then
+        shownTracked = trackedId
+        MapScroll.reset(SCROLL_ID)
+    end
+    local first, count, rowsH = 1, 0, rowH
+    if #active > 0 then
+        local heights = {}
+        for i = 1, #active do heights[i] = rowH end
+        first, count, rowsH = MapScroll.window(SCROLL_ID, heights, math.max(rowH, (room or math.huge) - chrome))
+    end
+    local hgt = chrome + rowsH
     if measure then return hgt end
 
     MapStyle.panel(x, y, w, hgt, 0.92)
@@ -77,12 +112,12 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen)
             action = function() MapMissions.setOpen(overlay, false) end }
     end
     local ix, iw = x + 14 * k, w - 28 * k
-    local tracked = MissionSystem:tracked()
+    local rowsTop = ly
     if #active == 0 then
         MapStyle.text("No missions. Examine a wreck, or take a contract at a station.", 12, ix, ly, iw, rowH * 0.5,
             C.Ink3, 1, F.Italic)
     end
-    for i = 1, nActive do
+    for i = first, first + count - 1 do
         local mission = active[i]
         local line = MissionHud.lineOf(mission)
         if line then
@@ -103,7 +138,8 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen)
         end
         ly = ly + rowH
     end
-    if #active == 0 then ly = ly + rowH end
+    if #active > 0 then MapScroll.bar(SCROLL_ID, x, rowsTop, w, rowsH, first, count, #active) end
+    ly = rowsTop + rowsH
     if nEnded > 0 then
         DrawEx.SimpleRect(x + 1, ly, w - 2, 1, MapStyle.color(C.Line3))
         MapStyle.text("ENDED", 10, ix, ly + 4 * k, iw, 18 * k, C.Ink3, 1, F.Semibold)

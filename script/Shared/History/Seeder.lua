@@ -1,5 +1,6 @@
 local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
+local Legends = require("Shared.History.Legends")
 local Order = require("Shared.History.Civ.OrderProcess")
 local Lawlessness = require("Shared.Law.Lawlessness")
 local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
@@ -232,6 +233,24 @@ function Seeder.colonies(model, system, plans, indexOf)
     end
 end
 
+---Names the first station of each faction that rose in the system, and is still here, as its founder did
+---(`Legends`). A colony's port keeps its planet's name.
+---@param model CivModel
+---@param system CivSystem
+---@param plans LayoutFaction[]
+---@param indexOf table<integer, integer>
+function Seeder.nameStations(model, system, plans, indexOf)
+    for _, legend in ipairs(Legends.at(model, system.id)) do
+        local index = legend.kind == Legends.Kind.Cradle and indexOf[legend.sides[1]]
+        for _, place in ipairs(index and plans[index].stations or {}) do
+            if place.kind ~= "Colony" then
+                place.name, place.legend = legend.name, legend.id
+                break
+            end
+        end
+    end
+end
+
 ---The share of its tax in the system that a faction spends on the system's security: only its holder
 ---does; another keeps the least.
 ---@param model CivModel
@@ -405,6 +424,7 @@ function Seeder.seed(model, layout, systemId)
     local indexOf = {}
     for i, p in ipairs(present) do indexOf[p.faction.id] = i end
     if not settled then Seeder.colonies(model, system, seeded.factions, indexOf) end
+    Seeder.nameStations(model, system, seeded.factions, indexOf)
     Seeder.raiders(model, system, seeded, stations[#stations].planet)
     -- With the ports, dens and raiders added.
     for i, plan in ipairs(seeded.factions) do

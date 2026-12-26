@@ -20,7 +20,7 @@ return function(MapView)
     function MapView:selectedRoute()
         local s = self.selected
         if not (s and s.system and self.here and self.data.graph) or s.system == self.here then return nil end
-        return GalaxyRoute.plan(self.data.graph, self.here, s.system)
+        return GalaxyRoute.journey(self.data.graph, self.here, s.system)
     end
 
     ---What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
@@ -30,11 +30,10 @@ return function(MapView)
         local entity = self:selectedEntity()
         if entity then return entity end
         local s = self.selected
-        local gate = s and s.system and self:gateToward(s.system)
-        if not gate and s and s.system then
-            local route = self:selectedRoute()
-            gate = route and self:gateToward(route[2])
-        end
+        -- The route's first gate, which is not the direct one when that link is closed and there is a
+        -- way round.
+        local route = s and s.system and self:selectedRoute()
+        local gate = route and self:gateToward(route[2]) or s and s.system and self:gateToward(s.system)
         return gate and gate.entity or nil
     end
 
@@ -43,6 +42,7 @@ return function(MapView)
     ---a mark that no longer shows.
     ---@return Position|nil
     function MapView:pilotPoint()
+        if self.away then return nil end
         local s = self.selected
         if s and s.entry and (s.entry.kind == "field" or s.entry.kind == "battle") then return s.entry.pos end
         local mark = s and s.entry and s.entry.mark
@@ -65,6 +65,8 @@ return function(MapView)
     function MapView:pilotAction()
         local pilot = self.pilot
         if not pilot then return nil end
+        local course = self:courseTo()
+        if course then return GalaxyRoute:leadsTo(course) and "cancel" or "engage" end
         if self:pilotPoint() then return "engage" end
         local active = pilot.active()
         local place = self:pilotPlace()
@@ -79,8 +81,11 @@ return function(MapView)
     ---Does what the autopilot's key or button does now (`pilotAction`).
     function MapView:runPilotAction()
         local action = self:pilotAction()
-        local point, place = self:pilotPoint(), self:pilotPlace()
-        if action == "engage" and point then
+        local point, place, course = self:pilotPoint(), self:pilotPlace(), self:courseTo()
+        if action == "engage" and course then
+            -- A thing in a system the player left: the journey there, then on to it.
+            GalaxyRoute:begin(course.path, course)
+        elseif action == "engage" and point then
             self.pilot.engagePoint(point)
         elseif action == "engage" and place then
             self.pilot.engagePlace(place)

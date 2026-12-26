@@ -1,12 +1,15 @@
 -- The Data & intel screen of the docked station screens: what the player knows of the system: each
 -- market's owner, distance from the player's ship, threat and how many items it trades (the nearest
--- first, hostile owners marked), and the danger hotspots (where ships were attacked), the most
--- dangerous first, with whom they hurt and how far they are. Data: `PlayerIntel:stations` and
+-- first, hostile owners marked), the intel the player holds and what the station's broker pays for it
+-- (`IntelBrokerPanel`), and the danger hotspots (where ships were attacked), the most dangerous first,
+-- with whom they hurt and how far they are. Data: `PlayerIntel:stations` and
 -- `:hotspots`, through the docked screens' cache (`DockedCache`; doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local PlayerIntel = require("Modules.Player.Managers.PlayerIntel")
+local ThreatSystem = require("Modules.Factions.Systems.ThreatSystem")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
+local IntelBrokerPanel = require("UI.HmGui.Views.Gameplay.Docked.IntelBrokerPanel")
 
 local C = Style.Color
 local F = Style.Font
@@ -18,6 +21,8 @@ local STATION_COLUMNS = { { "Station", nil }, { "Owner", 260 }, { "Distance", 13
 local SPOT_COLUMNS = { { "Hotspot", 110 }, { "Hurt", nil }, { "Danger", 90, AlignHorizontal.Right },
     { "Attacks", 90, AlignHorizontal.Right }, { "Distance", 130, AlignHorizontal.Right } }
 
+local SIDE_W = 800
+local SPOT_H, SPOT_ROWS = 38, 5
 
 ---@param threat number
 ---@return Color
@@ -50,7 +55,7 @@ local function drawStations(stations)
 end
 
 local function drawHotspots(spots)
-    Style.beginPanel(720, nil)
+    Style.beginPanel(SIDE_W, false)
     Style.panelHead("Danger hotspots", string.format("%d", #spots))
     if #spots == 0 then
         Gui:beginVerticalContainer()
@@ -59,12 +64,14 @@ local function drawHotspots(spots)
         Gui:endContainer()
     else
         Style.columnHeads(SPOT_COLUMNS)
-        for _, spot in ipairs(spots) do
+        local first, last = Style.beginList("hotspots", #spots, SPOT_H + 1, SPOT_ROWS)
+        for i = first, last do
+            local spot = spots[i]
             Gui:beginHorizontalContainer()
-            Gui:setFixedHeight(38)
+            Gui:setFixedHeight(SPOT_H)
             Gui:setPadding(16, 0)
             Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-            Style.cell(string.format("#%d", spot.id), 110, 13, C.Ink2, F.Number)
+            Style.cell(string.format("#%d", ThreatSystem.numberOf(spot.id)), 110, 13, C.Ink2, F.Number)
             Style.cell(spot.faction or "-", nil, 13, C.Ink, F.Regular)
             Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
             local danger = string.format("%.1f", spot.danger)
@@ -74,13 +81,13 @@ local function drawHotspots(spots)
             Gui:endContainer()
             Style.rule()
         end
+        Style.endList("hotspots")
     end
     Gui:beginVerticalContainer()
     Gui:setPadding(16, 12)
     Style.wrapped("A hotspot is where ships were attacked lately; its danger fades while it stays quiet. "
-        .. "Captains weigh it along their routes.", 12, C.Ink3, F.Regular, 660)
+        .. "Captains weigh it along their routes.", 12, C.Ink3, F.Regular, SIDE_W - 60)
     Gui:endContainer()
-    Style.fill()
     Style.endPanel()
 end
 
@@ -97,7 +104,12 @@ function DataIntel.draw(ctx)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)
     drawStations(stations)
+    Gui:beginVerticalContainer()
+    Gui:setVerticalAlignment(AlignVertical.Stretch)
+    Gui:setSpacing(16)
+    IntelBrokerPanel.draw(ctx, SIDE_W)
     drawHotspots(spots)
+    Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()
 end

@@ -74,7 +74,9 @@ function PlayerContracts:open()
                 row.text = string.format("Patrol at %s: %d a ship, %d slots", nameOf(c.station), c.payout, c.slots)
             elseif c.kind == "sweep" then
                 row.pay, row.playable = c.payout, true
-                row.text = string.format("%s at hotspot %d: %d a ship", c.defense and "Defense" or "Sweep", c.spot, c.payout)
+                local number = require("Modules.Factions.Systems.ThreatSystem").numberOf(c.spot)
+                row.text = string.format("%s at hotspot %d: %d a ship", c.defense and "Defense" or "Sweep",
+                    number, c.payout)
             elseif c.kind == "scout" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Explore the region at %.0f, %.0f, %.0f (within %.0f): %d", c.x, c.y, c.z, c.radius, c.payout)
@@ -89,6 +91,10 @@ function PlayerContracts:open()
             elseif c.kind == "rescue" and not data.target.safe then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Save %s from its attacker: %d", nameOf(c.ward), c.payout)
+            elseif c.kind == "photo" then
+                row.pay, row.playable = c.payout, true
+                row.text = string.format("Photograph %s for %s: up to %d",
+                    require("Modules.Missions.Sources.PhotoMissions").describe(c), nameOf(c.station), c.payout)
             end
             if row.text then rows[#rows + 1] = row end
         end

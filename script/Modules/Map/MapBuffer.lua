@@ -99,9 +99,17 @@ return function(MapView)
         -- The route to the selected system, over the mode's links.
         local onRoute = {}
         local sel = self.selected and self.selected.system
-        -- The route through systems the player knows (what the autopilot flies), else the shortest.
-        local path = sel and self.here and sel ~= self.here
-            and (require("Modules.Travel.Managers.GalaxyRoute").plan(d.graph, self.here, sel) or d:path(self.here, sel)) or nil
+        -- The route the autopilot flies, else the shortest; none where only closed links lead there.
+        local path, blocked
+        if sel and self.here and sel ~= self.here then
+            local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
+            path = GalaxyRoute.journey(d.graph, self.here, sel)
+            if not path then
+                blocked = GalaxyRoute.plan(d.graph, self.here, sel) ~= nil
+                path = not blocked and d:path(self.here, sel) or nil
+            end
+        end
+        self.routeBlocked = blocked
         if path then
             for k = 1, #path - 1 do onRoute[path[k] * 100003 + path[k + 1]] = 1 end
             for k = 1, #path - 1 do onRoute[path[k + 1] * 100003 + path[k]] = -1 end
@@ -178,7 +186,7 @@ return function(MapView)
     function MapView:modeMarks()
         local marks = self.markList or {}
         self.markList = marks
-        local mode = self.modes[self.mode]
+        local mode = self:systemMode()
         if self.markStamp == self.scanStamp and self.markMode == mode then return marks end
         self.markStamp, self.markMode = self.scanStamp, mode
         for i = #marks, 1, -1 do marks[i] = nil end
@@ -217,7 +225,7 @@ return function(MapView)
         local k = self.sysScale
         -- Over the rendered scene the bodies keep their real heights: the scene cannot flatten.
         local hs = math.max(self.heightScale, self:worldAlpha())
-        local mode = self.modes[self.mode]
+        local mode = self:systemMode()
         local data, out = self.data, self.out
         local worldA = self:worldAlpha()
         local view = VIEWS[self.view]
@@ -299,7 +307,7 @@ return function(MapView)
             buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, (e.kind == "field" or e.kind == "battle") and 0 or e.radius * k
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, a
             local highlight = (sel and same(sel.entity, e.entity)) and 1 or ((hov and same(hov.entity, e.entity)) and 0.6 or 0)
-            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.kind], MIN_PX[e.kind], math.abs(e.entity.id or i) % 97 / 97, highlight
+            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.look or e.kind], MIN_PX[e.kind], math.abs(e.entity.id or i) % 97 / 97, highlight
             -- Light from the system's star.
             local lx, ly, lz = origin.x - p.x, origin.y - p.y, origin.z - p.z
             local ll = math.sqrt(lx * lx + ly * ly + lz * lz)
