@@ -103,7 +103,7 @@ local function spawn(game)
                 generation = HullStyles.stationGenerationOf(style, STATION_KIND) } })
         local body = data.handle.rigidBody
         body:setScale(body:getScale() * radius / body:getBoundingRadius())
-        game:addSceneConstruct(data.handle, "Station")
+        game:addSceneConstruct(data.handle)
         local health = data.handle.root:get(CoreComponents.Health)
         health:setMaxHealth(STATION_HEALTH)
         health:setCurrentHealth(STATION_HEALTH)
@@ -127,7 +127,7 @@ local function spawn(game)
             flightProfile = Enums.FlightProfile.Solo,
         },
     })
-    game:addSceneConstruct(data.handle, kindName)
+    game:addSceneConstruct(data.handle)
     local health = data.handle.root:get(CoreComponents.Health)
     health:setMaxHealth(kind.hullHealth or 600)
     health:setCurrentHealth(kind.hullHealth or 600)

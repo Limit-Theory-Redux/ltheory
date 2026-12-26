@@ -26,6 +26,7 @@
 -- LTHEORY_ASTEROID_VIEW=grid|turntable|close|surface|ores|palette|belt,
 -- LTHEORY_ASTEROID_RADIUS=<m> every rock's radius (5000): its surface's detail follows its true size,
 -- LTHEORY_ASTEROID_ORE=<item> another ore on the close-up, LTHEORY_ASTEROID_CAM=<yaw,pitch> its camera angle,
+-- LTHEORY_ASTEROID_SCAN=<0..1> the close-up in the scan look (RockScanLook), that far over it,
 -- LTHEORY_ASTEROID_DETAIL=1..4 the Asteroid Detail setting (Off, Low, Medium, High),
 -- LTHEORY_ASTEROID_CARVE=1 every rock large with a carved cave, a close-up turned to look into its mouth.
 
@@ -46,6 +47,7 @@ local AsteroidProcMesh        = require("Core.ECS.Mesh.CelestialObjects.Asteroid
 local HullRays                = require("Shared.Helpers.HullRays")
 local AsteroidMeshPool        = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local AsteroidOre             = require("Modules.CelestialObjects.Systems.AsteroidOre")
+local RockScanLook            = require("Shared.Rendering.RockScanLook")
 local Items                   = require("Shared.Registries.Items")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
@@ -69,6 +71,7 @@ local RADIUS = ScaleConfig:toGameUnits(tonumber(os.getenv("LTHEORY_ASTEROID_RADI
 local SPACING = 3 * RADIUS  -- between rock centres in the grid and the turntable
 local FARTHEST = 200 * RADIUS -- the camera's
 local TOUR_FRAMES = 30 -- frames a tour view is shown before it is saved (exposure settles)
+local SCAN = tonumber(os.getenv("LTHEORY_ASTEROID_SCAN"))
 local CARVE = os.getenv("LTHEORY_ASTEROID_CARVE") == "1"
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
@@ -127,6 +130,7 @@ function AsteroidGalleryTestbed:buildRock(rock)
         AsteroidProcMesh.writeSurface(m:params(), spec)
         AsteroidOre.writeMaterial(m, oreOverride or ore, richness, veins)
         m:commit()
+        if SCAN and veins then RockScanLook.write(m, veins.spots) end
         return m
     end
     rock.name = string.format("%s %s-type %s", kind, spec.composition, spec.sizeClass)
@@ -302,6 +306,7 @@ function AsteroidGalleryTestbed:showClose(index, yaw, pitch)
         end
     end
     self:place(rock, Position(0, 0, 0), turn, ore)
+    if SCAN then RockScanLook.show(self.shown[1], SCAN) end
     self:standOff(RADIUS * 2.4, RADIUS * 1.05)
 end
 

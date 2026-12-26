@@ -6,10 +6,9 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local HoloGuide = require("Shared.Helpers.HoloGuide")
 
----The holographic guidance of a working gate's approach (effect/gate_guide.glsl): a funnel of light from
----its beacons into its mouth, rings where the beacons stand and fainter ones between, rails along it and
----chevrons pointing in, with bands pulsing toward the mouth. It shows the lane a ship flies, and ties
----the beacons to the mouth. In the mouth, the event horizon a ship flies through
+---The holographic guidance of a working gate's approach (effect/gate_guide.glsl): a frame of light where
+---its beacons stand and a few chevrons between them pointing in, with bands pulsing toward the mouth. It
+---shows the lane a ship flies and leaves the gate itself in sight. In the mouth, the event horizon a ship flies through
 ---(effect/gate_horizon.glsl): swirling gas, a photon ring, the far system's stars lensed through it. A
 ---gate is added as it is built (`GateManager:build`); one render entity draws them all (`HoloGuide`) in
 ---the additive pass, each as one mesh, skipping those too far to see.
@@ -28,10 +27,11 @@ end)
 local GUIDE = {
     color = { 0.35, 0.82, 1.0 },
     horizon = { 0.45, 0.7, 1.0 },
+    closeS = 3,
     strength = 1.0,
     mouthR = 1.05, farR = 1.3,
     beyond = 0.6,
-    ringW = 0.035, faintW = 0.015, railW = 0.012, chevronW = 0.02,
+    ringW = 0.03, chevronW = 0.018,
     maxDistance = 400,
 }
 
@@ -52,30 +52,19 @@ local function meshFor(rings, form)
     local key = table.concat(rings, ",") .. "|" .. tostring(form)
     if meshes[key] then return meshes[key] end
     local mesh = Mesh.Create()
-    local zEnd = (rings[#rings] or 2) + GUIDE.beyond
+    local zEnd = rings[#rings] + GUIDE.beyond
     local function radiusAt(z) return funnelAt(z, zEnd) end
-    for _, z in ipairs(rings) do HoloGuide.frame(mesh, form, z, radiusAt(z), GUIDE.ringW, 1) end
-    -- Fainter rings between, closing in on the mouth.
-    local z = 0.25
-    while z < zEnd do
-        local near = false
-        for _, rz in ipairs(rings) do if math.abs(rz - z) < 0.15 then near = true end end
-        if not near then HoloGuide.frame(mesh, form, z, radiusAt(z), GUIDE.faintW, 0.45) end
-        z = z + 0.4
-    end
-    -- Rails along the funnel.
-    for i = 0, 7 do
-        local a = (i + 0.5) / 8 * math.pi * 2
-        local reach = HoloGuide.reach(form, a)
-        HoloGuide.rail(mesh, a, 0, zEnd, function(at) return radiusAt(at) * reach end, GUIDE.railW, 0.6)
-    end
-    -- Chevrons on the wall, at the four quarters, pointing in toward the mouth.
-    for i = 0, 3 do
-        local zz = 0.6
-        while zz < zEnd - 0.3 do
-            HoloGuide.chevron(mesh, i / 4 * math.pi * 2, zz, radiusAt, GUIDE.chevronW, 0.9)
-            zz = zz + 0.5
+    for _, z in ipairs(rings) do HoloGuide.frame(mesh, form, z, radiusAt(z), GUIDE.ringW, 0.85) end
+    -- Chevrons on the wall, at the four quarters, pointing in toward the mouth: one between each two frames, and
+    -- between the first and the mouth. Nothing else joins the frames: the gate itself stays in sight.
+    local from = 0
+    for _, z in ipairs(rings) do
+        if z - from > 0.5 then
+            for i = 0, 3 do
+                HoloGuide.chevron(mesh, i / 4 * math.pi * 2, (from + z) / 2 - 0.09, radiusAt, GUIDE.chevronW, 0.7)
+            end
         end
+        from = z
     end
     meshes[key] = { mesh = mesh, zEnd = zEnd }
     return meshes[key]
@@ -135,7 +124,8 @@ local function render(_, blendMode)
                 local hm = h.mWorld
                 for i = 0, 15 do hm[i] = m[i] end
                 local hu = h.drawUser
-                hu[0], hu[1], hu[2], hu[3] = GUIDE.horizon[1], GUIDE.horizon[2], GUIDE.horizon[3], GUIDE.strength
+                hu[0], hu[1], hu[2], hu[3] = GUIDE.horizon[1], GUIDE.horizon[2], GUIDE.horizon[3],
+                    GUIDE.strength * system:horizonShown()
                 hu[4], hu[5], hu[6], hu[7] = r.x, r.y, r.z, now
                 hu[8], hu[9], hu[10], hu[11] = u[1], u[2], u[3], radius
                 hu[12], hu[13], hu[14], hu[15] = f.x, f.y, f.z, g.seed
@@ -158,9 +148,29 @@ function GateGuideSystem:add(entity, state, form)
         rings[#rings + 1] = math.floor(((slot.forward - gate.mouth.forward) / gate.mouth.radius) * 100 + 0.5) / 100
     end
     table.sort(rings)
+    -- A gate without beacons: one frame in front of its mouth.
+    if #rings == 0 then rings[1] = 1.5 end
     system = self
     -- The far sky's seed, from where the gate leads.
     self.gates[entity.id] = { entity = entity, rings = rings, seed = (gate.toward or 0) % 997 + 1, form = form }
+end
+
+---Shows the horizons in the gates' mouths at `share` of their strength while a ship is on its way through one, whose
+---mouth is open then (0: none); nil: they close again, over `GUIDE.closeS` seconds.
+---@param share number|nil
+function GateGuideSystem:showHorizons(share)
+    if not share and self.horizons then self.closedFrom, self.closedAt = self.horizons, Engine:getTime() end
+    self.horizons = share
+end
+
+---How much of a gate's horizon shows now (0..1).
+---@return number
+function GateGuideSystem:horizonShown()
+    if self.horizons then return self.horizons end
+    if not self.closedAt then return 1 end
+    local t = (Engine:getTime() - self.closedAt) / GUIDE.closeS
+    if t >= 1 then self.closedAt = nil end
+    return self.closedFrom + (1 - self.closedFrom) * Math.SmoothStep3(Math.Clamp01(t))
 end
 
 ---Forgets every gate and its render entity (the system or the game ended).

@@ -1,6 +1,7 @@
 -- The weapon groups on the HUD, left of the radar (the `weapons` feed's groups; PlayerWeaponGroups):
 -- a numbered circle a group, the picked one ringed and lit, pulsing while it fires; its weapons'
--- icons under it; and the mouse wheel that picks them on the left, lit for a moment after a pick.
+-- icons under it; the mining laser's charge as an arc round its circle while it is on, amber while it
+-- refills; and the mouse wheel that picks them on the left, lit for a moment after a pick.
 -- Drawn round the painter's anchor, the first circle's centre, in 1080p pixels.
 
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
@@ -9,9 +10,12 @@ local WeaponGroupsRow = {}
 
 local HUD, CYAN, PALE, WHITE = Style.STYLE.hud, Style.STYLE.cyan, Style.STYLE.pale, Style.STYLE.white
 -- The circles: their radius and spacing; the icons' size, their spacing and how far under the circles;
--- the wheel's place, and how long it stays lit after a pick (seconds).
-local ROW = { radius = 12, step = 40, icon = 12, iconStep = 16, iconY = 30, wheelX = -27, wheelLit = 0.35 }
+-- the wheel's place, and how long it stays lit after a pick (seconds); the charge's arc, how far outside
+-- the circle.
+local ROW = { radius = 12, step = 40, icon = 12, iconStep = 16, iconY = 30, wheelX = -27, wheelLit = 0.35,
+    chargeGap = 4 }
 WeaponGroupsRow.ROW = ROW
+local REFILLING = { 1, 0.67, 0.2 } -- the capacitor's low amber
 
 -- Each weapon icon, in a box of size z round x, y (the nose up): a bolt for a gun's shots, a ray for a
 -- beam, a missile, and a crystal with a beam into it for the mining laser.
@@ -63,6 +67,14 @@ local function drawCircle(p, x, y, n, look, time)
     p.text(tostring(n), x, y + 4.5, 12, idle and PALE or WHITE, idle and 0.6 or 1, "center")
 end
 
+--- A group's charge as an arc round its circle, from the top clockwise.
+---@param p table a HudPainter
+local function drawCharge(p, x, y, charge, recharging)
+    local r, c = ROW.radius + ROW.chargeGap, recharging and REFILLING or CYAN
+    p.arc(HUD, 0.2, 2.2, x, y, r, 0, 360)
+    if charge > 0.005 then p.arc(c, 1, 2.2, x, y, r, 0, 360 * math.min(1, charge)) end
+end
+
 --- Draws the row (see the file) from the `weapons` feed: `time` is the feeds' clock, `pickedAgo` the
 --- seconds since a group was last picked.
 ---@param p table a HudPainter, begun and anchored
@@ -76,6 +88,7 @@ function WeaponGroupsRow.render(p, weapons, time, pickedAgo)
     for i, group in ipairs(groups) do
         local look = group.firing and "firing" or i == weapons.picked and "picked" or "idle"
         drawCircle(p, (i - 1) * ROW.step, 0, i, look, time)
+        if group.charge then drawCharge(p, (i - 1) * ROW.step, 0, group.charge, group.recharging) end
     end
     local picked = groups[weapons.picked]
     if not picked then return end

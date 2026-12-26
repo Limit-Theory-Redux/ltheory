@@ -6,6 +6,8 @@ local MainMenu = UICore.Page {
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 
+local IntroView = require("UI.HmGui.Views.MainMenu.Intro")
+MainMenu:addViewToPage(IntroView)
 local TitleView = require("UI.HmGui.Views.MainMenu.Title")
 MainMenu:addViewToPage(TitleView)
 local MainView = require("UI.HmGui.Views.MainMenu.Main")
@@ -28,6 +30,7 @@ function MainMenu:onInput()
         ---@type UIView|nil
         local lastView = MainMenu:getLastView()
         local currentView = MainMenu:getCurrentView()
+        if currentView == IntroView then return end -- (it skips the intro)
 
         if lastView and lastView ~= currentView and currentView.name ~= "Main" then --todo: maybe introduce view hierarchies?
             MainMenu:setView(lastView.name)

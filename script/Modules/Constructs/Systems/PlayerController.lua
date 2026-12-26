@@ -648,10 +648,15 @@ function PlayerController:setShip(shipEntity)
     if self.ship and self.ship:isValid() then
         AutoPilotSystem:disengage(self.ship)
         ControlOwnerSystem:setManual(self.ship, false)
+        -- Left behind, it is drawn again (in first person the flown hull isn't).
+        local left = self.ship:get(RenderComp)
+        if left then left:setVisible(true) end
     end
 
     self.ship = shipEntity
     ControlOwnerSystem:setManual(shipEntity, true)
+    local boarded = shipEntity:get(RenderComp)
+    if boarded then boarded:setVisible(self.mode ~= Enums.CameraMode.FirstPerson) end
 
     local chase = self.controllers[Enums.CameraMode.Chase]
     if chase then chase:setTarget(shipEntity) end
