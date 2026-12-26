@@ -87,6 +87,7 @@ Ships, stations, asteroids and gates
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [heavy-flight](ships-stations/heavy-flight) | 1 | 2026-12-26 | 2026-12-26 | [`420b4f0f3`](https://github.com/Limit-Theory-Redux/ltheory/commit/420b4f0f3) | 0 | [#1418](https://github.com/Limit-Theory-Redux/ltheory/issues/1418) |
 | [home-fleets](ships-stations/home-fleets) | 4 | 2026-12-26 | 2026-12-26 | [`1372e9793`](https://github.com/Limit-Theory-Redux/ltheory/commit/1372e9793) | 0 | [#1280](https://github.com/Limit-Theory-Redux/ltheory/issues/1280) |
 | [station-building](ships-stations/station-building) | 3 | 2026-12-26 | 2026-12-26 | [`03b92c537`](https://github.com/Limit-Theory-Redux/ltheory/commit/03b92c537) | 1 | [#1357](https://github.com/Limit-Theory-Redux/ltheory/issues/1357) |
 | [asteroid-bases](ships-stations/asteroid-bases) | 3 | 2026-12-24 | 2026-12-24 | [`2ef6cffe0`](https://github.com/Limit-Theory-Redux/ltheory/commit/2ef6cffe0) | 29 | [#1193](https://github.com/Limit-Theory-Redux/ltheory/issues/1193) |
