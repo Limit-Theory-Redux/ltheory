@@ -16,7 +16,7 @@ FittingData.SIZES = { "sm", "m", "l", "xl" }
 local SIZE_SET = { sm = true, m = true, l = true, xl = true }
 -- The kinds of hull, each with internal slots of its own reserved (`SlotLayout`).
 local HULL_KINDS = { "ship", "station" }
-local STAT_KINDS = { number = true, flag = true, text = true, banks = true }
+local STAT_KINDS = { number = true, flag = true, text = true }
 
 ---@class ModuleType
 ---@field id string
@@ -70,51 +70,11 @@ local function isText(value) return type(value) == "string" and #value > 0 end
 
 local function isCount(value) return type(value) == "number" and value >= 0 and value == math.floor(value) end
 
--- The weapon groups a capacitor bank may name, and the weapon families a mount may take, lower case.
-local function weaponGroups()
-    local groups = {}
-    for name in pairs(Enums.Weapon.CapacitorGroup) do groups[name:lower()] = true end
-    return groups
-end
-
+-- The weapon families a mount may take.
 local function weaponFamilies()
     local families = {}
     for _, family in pairs(Enums.Weapon.Family) do families[family] = true end
     return families
-end
-
-local function checkBanks(banks, where, problems)
-    if not isList(banks) or #banks == 0 then
-        problems[#problems + 1] = where .. ": a list of one or more banks"
-        return
-    end
-    local groups, seen = weaponGroups(), {}
-    for i, bank in ipairs(banks) do
-        local at = string.format("%s[%d]", where, i)
-        if type(bank) ~= "table" then
-            problems[#problems + 1] = at .. ": a table"
-        else
-            if not isText(bank.id) then problems[#problems + 1] = at .. ".id: a name"
-            elseif seen[bank.id] then problems[#problems + 1] = at .. ".id: '" .. bank.id .. "' twice"
-            else seen[bank.id] = true end
-            if not groups[bank.group] then problems[#problems + 1] = at .. ".group: a weapon group (laser, plasma)" end
-            if not isList(bank.sizes) or #bank.sizes == 0 then
-                problems[#problems + 1] = at .. ".sizes: a list of mount sizes"
-            else
-                for _, size in ipairs(bank.sizes) do
-                    if not SIZE_SET[size] then
-                        problems[#problems + 1] = at .. ".sizes: unknown size '" .. tostring(size) .. "'"
-                    end
-                end
-            end
-            if type(bank.charge) ~= "number" or bank.charge <= 0 then
-                problems[#problems + 1] = at .. ".charge: above 0"
-            end
-            if type(bank.rate) ~= "number" or bank.rate < 0 then
-                problems[#problems + 1] = at .. ".rate: at least 0"
-            end
-        end
-    end
 end
 
 local function checkStat(spec, value, where, problems)
@@ -124,8 +84,6 @@ local function checkStat(spec, value, where, problems)
         if type(value) ~= "boolean" then problems[#problems + 1] = where .. ": true or false" end
     elseif spec.kind == "text" then
         if not isText(value) then problems[#problems + 1] = where .. ": text" end
-    elseif spec.kind == "banks" then
-        checkBanks(value, where, problems)
     end
 end
 
@@ -144,7 +102,7 @@ local function buildTypes(raw, problems)
             for stat, spec in pairs(entry.stats) do
                 if type(spec) ~= "table" or not STAT_KINDS[spec.kind] or not isText(spec.about) then
                     problems[#problems + 1] = string.format(
-                        "%s.stats.%s: a kind (number, flag, text, banks) and what it means", where, stat)
+                        "%s.stats.%s: a kind (number, flag, text) and what it means", where, stat)
                 else
                     stats[stat] = { kind = spec.kind, about = spec.about }
                 end

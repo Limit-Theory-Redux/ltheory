@@ -98,9 +98,6 @@ function FittingTest:checkData(data)
         "a module's name: " .. ShipModule.name(module))
     self:check(ShipModule.condition(ShipModule.create(shield, { health = shield.health / 4 })) == 0.25,
         "a module's condition follows its health")
-    local banks = ShipModule.create(data.designs["capacitor-sm-twin"]).stats.banks
-    self:check(#banks == 2 and banks[1].group == "laser" and banks[2].group == "plasma",
-        "a capacitor holds the banks of two weapon groups")
 end
 
 function FittingTest:checkBrokenData()
@@ -109,7 +106,7 @@ function FittingTest:checkBrokenData()
     designOf(designs, "reactor-sm").size = "huge"
     designOf(designs, "engine-sm").stats.boost = nil
     designOf(designs, "engine-m").stats.warp = 3
-    designOf(designs, "capacitor-sm-twin").stats.banks[1].group = "photon"
+    designOf(designs, "capacitor-sm").stats.recharge = -1
     designOf(designs, "cargo-sm").power = { idle = 2, full = 1 }
     designs[#designs + 1] = designOf(designs, "computer-sm")
     slots.slotTypes.missile.takes = { "torpedo" }
@@ -128,7 +125,7 @@ function FittingTest:checkBrokenData()
         "design reactor-sm: size: sm, m, l or xl",
         "design engine-sm: stats.boost: missing",
         "design engine-m: stats.warp: no stat of type engine",
-        "design capacitor-sm-twin.stats.banks[1].group: a weapon group",
+        "design capacitor-sm.stats.recharge: a number, at least 0",
         "design cargo-sm: power: idle at least 0, full at least idle",
         "id 'computer-sm' twice",
         "slotTypes.missile.takes: 'torpedo' is no module type or weapon family",

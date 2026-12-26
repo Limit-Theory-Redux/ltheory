@@ -15,14 +15,14 @@
 
 ---@type table<string, LoadoutDefinition>
 local LoadoutDefs = {
-    Player = { internal = { "capacitor-sm-twin", "sensor-sm", "computer-sm", "mining-sm" } },
-    Fighter = { internal = { "capacitor-sm-twin", "sensor-sm" } },
-    Bomber = { internal = { "shield-sm", "capacitor-sm-plasma", "sensor-sm" } },
+    Player = { internal = { "capacitor-sm", "sensor-sm", "computer-sm", "mining-sm" } },
+    Fighter = { internal = { "capacitor-sm", "sensor-sm" } },
+    Bomber = { internal = { "shield-sm", "capacitor-sm-light", "sensor-sm" } },
     Hauler = { internal = { "cargo-sm", "cargo-sm", "sensor-sm" } },
     Miner = { internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
-    Frigate = { internal = { "shield-m", "capacitor-m-twin", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
+    Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
     Battleship = { internal = {
-        "shield-l", "capacitor-m-twin", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
+        "shield-l", "capacitor-m", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
         "heatsink-m", "cargo-m", "comms-m",
     } },
 

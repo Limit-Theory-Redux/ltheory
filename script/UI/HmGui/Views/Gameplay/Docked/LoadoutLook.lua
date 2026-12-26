@@ -105,7 +105,8 @@ local STATS = {
     resolution = { "Resolution", "°" }, heatBand = { "Hears heat" }, power = { "Active power" },
     scanTime = { "Scan", "s" }, accuracy = { "Accuracy", "%" }, range = { "Range", "m" }, band = { "Masks", "%" },
     rate = { "Repairs", "/s" }, cooling = { "Cooling", "/s" }, drones = { "Drones" }, rangeM = { "Reach", "m" },
-    launchS = { "Launch", "s" }, quietS = { "Recall after", "s" }, rebuildS = { "Rebuild", "s" },
+    recharge = { "Recharge", "/s" }, launchS = { "Launch", "s" }, quietS = { "Recall after", "s" },
+    rebuildS = { "Rebuild", "s" },
 }
 
 ---A number for a player: thousands grouped, else up to three significant figures.
@@ -134,7 +135,6 @@ function LoadoutLook.stat(name, value)
     local label = entry and entry[1] or (name:gsub("(%u)", " %1"):lower():gsub("^%l", string.upper))
     local unit = entry and entry[2]
     if type(value) == "boolean" then return label, value and "yes" or "no" end
-    if type(value) == "table" then return "Banks", tostring(#value) end
     if type(value) ~= "number" then return label, tostring(value) end
     if unit == "m" then return label, distance(value) end
     if unit == "%" then return label, string.format("%d%%", math.floor(value * 100 + 0.5)) end

@@ -137,7 +137,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field mining table|nil the hand-fired mining laser while it is on: { direction, reach, lasing, onVein }
 
 ---@class HudWeaponsFeed
----@field charge number|nil the capacitor's charge over all its banks, 0 to 1; nil without a capacitor
+---@field charge number|nil the capacitor's charge, 0 to 1; nil without a capacitor
 ---@field groups HudWeaponGroup[] the weapon groups, in their order (none before they are known)
 ---@field picked integer the picked group's number
 
