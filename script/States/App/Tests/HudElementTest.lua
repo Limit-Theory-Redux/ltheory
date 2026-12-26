@@ -15,6 +15,7 @@ HudElementTest: checks HUD elements without drawing them.
   fields, an edit or another mode sets them again, a mode without an element
   hides it, and the view an element draws with reads them. These use a scratch
   file next to user.ini (`hud_element_test.toml`), removed again.
+- The sensor elements leave the target's words and arrow to the reticle only while the mode shows it.
 - A panel that shows with its news (PanelNews) comes, fades and goes by the
   popups' times, and stays while it is held.
 
@@ -230,6 +231,14 @@ function HudElementTest:onInit()
         if type(value) == "function" and changer and name ~= "setMode" then
             check(covered[name], "HudProfile." .. name .. " has a case above, so keep is known to follow it")
         end
+    end
+
+    -- the target's words and arrow are the reticle's while it shows, else the sensor elements'
+    local brackets, aimed = HudElement.create("target-brackets"), { aim = { target = { id = 7 } } }
+    for _, show in ipairs({ "always", "hidden", "always" }) do
+        HudProfile.setShow("aim-reticle", show)
+        brackets:update(aimed, 0)
+        check(brackets.ctx.framed == (show == "always" and 7 or nil), "with the reticle " .. show .. ": the target framed")
     end
 
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset
