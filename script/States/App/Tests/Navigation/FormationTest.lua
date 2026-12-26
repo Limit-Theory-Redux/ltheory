@@ -1,0 +1,257 @@
+-- Checks how ships that fly together keep out of each other's way:
+--   * ships ordered to one station take places apart from each other, fly to them without touching,
+--     and keep them while the others arrive or leave;
+--   * a ship ordered later takes a free place and moves no one;
+--   * a lone ship holds the centre; a change of target or a suspension gives the place up.
+-- The simulation is stepped by hand with `Nav.update`. Logs each failed check and ends with a failure
+-- exit code.
+
+local Application       = require("States.Application")
+local Registry          = require("Core.ECS.Registry")
+local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem")
+local ShipFlightSystem  = require("Modules.Constructs.Systems.ShipFlightSystem")
+local Nav               = require("Modules.Navigation")
+local NavConfig         = require("Config.Navigation.NavConfig")
+local ApproachPlaces    = require("Shared.Helpers.ApproachPlaces")
+local PlanFlight        = require("Shared.Helpers.PlanFlight")
+local FlightScene       = require("States.App.Tests.Support.FlightScene")
+
+---@class NavigationFormationTest: Application
+local FormationTest = Subclass("NavigationFormationTest", Application)
+
+local Status     = Enums.NavOrderStatus
+local Components = Nav.Components
+
+local STEP = 1 / 60
+local SCALE = require("States.App.Tests.Support.FlightScale").factor()
+-- A safety limit that turns a flight that never ends into a failure.
+local MAX_FLIGHT_S = 240
+-- Simulated seconds the ships fly before one is added or changed.
+local UNDER_WAY_S = 2
+-- Game units: a station far enough ahead for a flight, and short enough to fly without the drive.
+local STATION_DISTANCE, STATION_RADIUS = 40 * SCALE, 10 * SCALE
+-- Where the ships start, about one side of the station, in ship radii beside its line.
+local STARTS = { { -12, 3 }, { -4, -5 }, { 4, 5 }, { 12, -3 } }
+local ROUNDING = 1e-6
+
+function FormationTest:check(ok, what, detail)
+    if ok then
+        self.passed = self.passed + 1
+    else
+        self.failed = self.failed + 1
+        -- Warn, not Error: Error raises, and a run should list every failed check.
+        Log.Warn("NavigationFormationTest: %s failed%s", what, detail and (": " .. detail) or "")
+    end
+end
+
+function FormationTest:step()
+    Nav.update(STEP)
+    TravelDriveSystem:update(STEP)
+    ShipFlightSystem:update()
+    self.world:update(STEP)
+end
+
+---@param done fun(): boolean
+---@param seconds number
+---@param eachStep fun()|nil
+---@return boolean reached
+function FormationTest:flyUntil(done, seconds, eachStep)
+    for _ = 1, math.floor(seconds / STEP) do
+        if done() then return true end
+        self:step()
+        if eachStep then eachStep() end
+    end
+    return done()
+end
+
+---@param beside number[] Ship radii across and up from the line to the station
+function FormationTest:ship(beside)
+    local r = Config.game.shipHulls.scale[Enums.ShipHulls.Solo]
+    local ship = FlightScene.spawnShip(self.world, Position(beside[1] * r, beside[2] * r, 0))
+    self.world:update(STEP)
+    ship.radius = PlanFlight.radiusOf(ship.entity)
+    return ship
+end
+
+function FormationTest:station(x)
+    local station = FlightScene.spawnBody(self.world, Position(x, 0, STATION_DISTANCE), STATION_RADIUS)
+    self.world:update(STEP)
+    return station
+end
+
+---@return ApproachPlace|nil
+local function placeOf(order)
+    return order:get(Components.OrderFlight).place
+end
+
+---Game units between two places of one target.
+local function apart(a, b)
+    local ax, ay, az = ApproachPlaces.offset(a)
+    local bx, by, bz = ApproachPlaces.offset(b)
+    return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2 + (az - bz) ^ 2)
+end
+
+function FormationTest:checkApart(orders, ships, name)
+    for i = 1, #orders do
+        local a = placeOf(orders[i])
+        self:check(a ~= nil, name .. "each ship has a place")
+        for j = i + 1, #orders do
+            local b = placeOf(orders[j])
+            if a and b then
+                local least = NavConfig.approachSpread * math.max(ships[i].radius, ships[j].radius)
+                self:check(apart(a, b) >= least * (1 - ROUNDING), name .. "the places are apart",
+                    string.format("%.4f, at least %.4f", apart(a, b), least))
+            end
+        end
+    end
+end
+
+function FormationTest:finish(orders, things)
+    for _, order in ipairs(orders) do
+        Nav.cancelAndRelease(order)
+    end
+    for _, thing in ipairs(things) do
+        self.world:removeRigidBody(thing.rb)
+        Registry:destroyEntity(thing.entity)
+    end
+    self.world:update(STEP)
+end
+
+---Ships ordered together: places apart, no contact on the way, each ends at its own, and none
+---changes when another arrives or leaves.
+function FormationTest:caseTogether()
+    local name = "ships ordered together: "
+    local station = self:station(0)
+    local ships, orders = {}, {}
+    for i, beside in ipairs(STARTS) do
+        ships[i] = self:ship(beside)
+        orders[i] = Nav.order(ships[i].entity, Nav.Orders.MoveTo { target = station.entity })
+    end
+    Nav.update(0)
+    self:checkApart(orders, ships, name)
+    local places = {}
+    for i, order in ipairs(orders) do places[i] = placeOf(order) end
+
+    -- One leaves under way.
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    Nav.cancel(orders[1])
+
+    local moved, closest = false, math.huge
+    local reached = self:flyUntil(function()
+        for i = 2, #orders do
+            if Nav.status(orders[i]) ~= Status.Done then return false end
+        end
+        return true
+    end, MAX_FLIGHT_S, function()
+        for i = 2, #orders do
+            if Nav.status(orders[i]) ~= Status.Done and placeOf(orders[i]) ~= places[i] then moved = true end
+            for j = i + 1, #ships do
+                local gap = ships[i].rb:getPos():distance(ships[j].rb:getPos()) - ships[i].radius - ships[j].radius
+                closest = math.min(closest, gap)
+            end
+        end
+    end)
+    self:check(reached, name .. "the ships arrive")
+    self:check(not moved, name .. "a place stays while the order runs")
+    self:check(closest > 0, name .. "the ships don't touch", string.format("gap %.4f", closest))
+    self:finish(orders, { station, unpack(ships) })
+end
+
+---A ship ordered when others are under way takes a free place, and theirs stay.
+function FormationTest:caseJoiner()
+    local name = "a ship ordered later: "
+    local station = self:station(0)
+    local ships, orders = {}, {}
+    local function add(i)
+        ships[i] = self:ship(STARTS[i])
+        orders[i] = Nav.order(ships[i].entity, Nav.Orders.MoveTo { target = station.entity })
+    end
+    add(1)
+    Nav.update(0)
+    local first = placeOf(orders[1])
+    self:check(first and first.x == 0 and first.y == 0 and first.z == 0,name .. "a lone ship holds the centre")
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    add(2)
+    Nav.update(0)
+    local second = placeOf(orders[2])
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    add(3)
+    add(4)
+    Nav.update(0)
+    self:checkApart(orders, ships, name)
+    self:check(placeOf(orders[1]) == first and placeOf(orders[2]) == second, name .. "the held places stay")
+    self:finish(orders, { station, unpack(ships) })
+end
+
+---A ship that joins from another side takes a place across its own approach, not along it: along
+---it, its stop could lie where it already is.
+function FormationTest:caseJoinerFromTheSide()
+    local name = "a ship joining from the side: "
+    local at, target = Position(0, 0, 0), 1
+    local members = { { id = 1, position = Position(0, 0, 100), step = 1 } }
+    ApproachPlaces.assign(members, at, target)
+    -- From a little to -x, so that it takes that side and leaves +x, toward the third, free.
+    members[2] = { id = 2, position = Position(-1, 0, 100), step = 1 }
+    ApproachPlaces.assign(members, at, target)
+    members[3] = { id = 3, position = Position(100, 0, 0), step = 1 }
+    ApproachPlaces.assign(members, at, target)
+    local x, y, z = ApproachPlaces.offset(members[3].place)
+    self:check(math.abs(x) <= ROUNDING, name .. "the place is across its approach",
+        string.format("%.4f along it", x))
+    for i = 1, 2 do
+        local hx, hy, hz = ApproachPlaces.offset(members[i].place)
+        local gap = math.sqrt((x - hx) ^ 2 + (y - hy) ^ 2 + (z - hz) ^ 2)
+        self:check(gap >= 1 - ROUNDING, name .. "the places are apart", string.format("%.4f", gap))
+    end
+end
+
+---A place belongs to a target and to a running order.
+function FormationTest:caseGivenUp()
+    local name = "a change: "
+    local near, other = self:station(0), self:station(STATION_DISTANCE)
+    local ship = self:ship(STARTS[1])
+    local order = Nav.order(ship.entity, Nav.Orders.MoveTo { target = near.entity })
+    Nav.update(0)
+    local place = placeOf(order)
+    self:check(place and place.target == near.entity.id, name .. "the place is by the target")
+
+    Nav.retarget(order, other.entity)
+    Nav.update(0)
+    local next = placeOf(order)
+    self:check(next and next.target == other.entity.id, name .. "a new target gives a new place")
+
+    local first = Nav.order(ship.entity, Nav.Orders.Hold { priority = Enums.NavOrderPriority.Urgent })
+    Nav.update(0)
+    self:check(Nav.status(order) == Status.Suspended and placeOf(order) == nil,
+        name .. "a suspended order has no place")
+    Nav.cancel(first)
+    -- One update ends the Hold, the next gives the ship back.
+    Nav.update(0)
+    Nav.update(0)
+    self:check(placeOf(order) ~= nil, name .. "a resumed order takes a place")
+
+    Nav.retarget(order, Position(0, 0, STATION_DISTANCE))
+    Nav.update(0)
+    self:check(placeOf(order) == nil, name .. "a point has no places")
+    self:finish({ first, order }, { near, other, ship })
+end
+
+function FormationTest:onInit()
+    self.passed, self.failed = 0, 0
+
+    local tuning = Config.game.physics
+    self.world = Physics.Create()
+    self.world:setLengthUnit(tuning.lengthUnit)
+    self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
+    Nav.attach(self.world)
+
+    self:caseTogether()
+    self:caseJoiner()
+    self:caseJoinerFromTheSide()
+    self:caseGivenUp()
+
+    Log.Info("NavigationFormationTest: %d checks passed, %d failed", self.passed, self.failed)
+    self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+return FormationTest

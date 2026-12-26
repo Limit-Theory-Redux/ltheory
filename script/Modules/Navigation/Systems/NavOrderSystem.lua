@@ -19,6 +19,7 @@ local Stagger             = require("Shared.Helpers.Stagger")
 local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 local EstimateRequest     = require("Shared.Helpers.EstimateRequest")
 local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
+local ApproachPlaces      = require("Shared.Helpers.ApproachPlaces")
 
 local Phase   = PlanFlight.Phase
 local Status  = Enums.NavOrderStatus
@@ -232,6 +233,7 @@ local function suspendOrder(world, order, ship)
     dropBehaviour(world, ship, flight)
     dropPlans(flight)
     flight.begun = false
+    flight.place = nil
     order:get(Components.OrderStatus):setStatus(Status.Suspended)
     disengageDrive(ship)
     EventBus:dispatch(Event[TRANSITION_EVENTS.suspended], order.id)
@@ -533,94 +535,66 @@ local function switchTracking(world, head, spec, flight)
     return flight.tracking
 end
 
--- The ships' order across their approach, and up it (the grid's columns, and each column's rows).
-local function acrossOrder(a, b)
-    if a.spreadA ~= b.spreadA then return a.spreadA < b.spreadA end
-    return a.ship.id < b.ship.id
+---The entity a head's `MoveTo` flies to; nil for an ended order, another kind, or a point.
+---@param head OrderHead
+---@return EntityId|nil
+local function movesTo(head)
+    local moveTo = head.handler and head.order:get(Components.MoveToOrder)
+    if not moveTo or head.order:get(Components.OrderStatus):hasEnded() then return nil end
+    return moveTo:getTargetEntityId()
 end
 
-local function upOrder(a, b)
-    if a.spreadB ~= b.spreadB then return a.spreadB < b.spreadB end
-    return a.ship.id < b.ship.id
-end
-
--- The ships of one column of the grid, reused.
-local column = {}
-
----Gives the ships that fly a `MoveTo` to one entity each its own place beside the stand-off point
----(`head.spreadU`, `head.spreadV`: its column and row, centred on 0, along `head.spreadAxes`). Without
----one they all stop at the point on their line to it, and ships coming in from about the same side meet
----there. The places form a grid across their mean approach, filled in the order the ships lie across it,
----so none crosses another's path to reach its own.
+---The ships that fly to `targetId`, as `ApproachPlaces` reads them, in the ships' order. Their places
+---are `PlanFlight.placeSpacing` apart.
 ---@param heads OrderHead[]
-local function spreadApproaches(heads)
-    local groups
+---@param targetId EntityId
+local function approachMembers(heads, targetId)
+    local members = {}
     for _, head in ipairs(heads) do
-        head.spreadU, head.spreadV, head.spreadAxes = nil, nil, nil
-        local moveTo = head.handler and head.order:get(Components.MoveToOrder)
-        local targetId = moveTo and moveTo:getTargetEntityId()
-        if targetId and not head.order:get(Components.OrderStatus):hasEnded() then
-            groups = groups or {}
-            local group = groups[targetId]
-            if not group then
-                group = {}
-                groups[targetId] = group
+        if movesTo(head) == targetId then
+            local goal = head.handler.goal(head.order:get(head.handler.spec), head.ship)
+            if goal then
+                members[#members + 1] = {
+                    id = head.ship.id,
+                    position = bodyOf(head.ship):getPos(),
+                    step = PlanFlight.placeSpacing(PlanFlight.radiusOf(head.ship), goal.arrivalRadius),
+                    flight = head.order:get(Components.OrderFlight),
+                }
+                members[#members].place = members[#members].flight.place
             end
-            group[#group + 1] = head
         end
     end
-    if not groups then return end
-    for targetId, group in pairs(groups) do
-        local target = #group > 1 and Registry:getEntityById(targetId)
+    table.sort(members, function(a, b) return a.id < b.id end)
+    return members
+end
+
+---Gives each ship that flies a `MoveTo` to an entity its place there (`OrderFlight.place`, see
+---`ApproachPlaces`), which it keeps while its order runs and flies to that entity.
+---@param heads OrderHead[]
+local function placeApproaches(heads)
+    local wanting
+    for _, head in ipairs(heads) do
+        local targetId = movesTo(head)
+        local flight = head.order:get(Components.OrderFlight)
+        if flight.place and flight.place.target ~= targetId then flight.place = nil end
+        if targetId and not flight.place then
+            wanting = wanting or {}
+            wanting[targetId] = true
+        end
+    end
+    if not wanting then return end
+    for targetId in pairs(wanting) do
+        local target = Registry:getEntityById(targetId)
         if target then
-            local at = EntityPosition.Get(target)
-            -- The mean direction the ships come in from.
-            local mx, my, mz = 0, 0, 0
-            for _, head in ipairs(group) do
-                local p = bodyOf(head.ship):getPos()
-                local dx, dy, dz = p.x - at.x, p.y - at.y, p.z - at.z
-                local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-                if d > 0 then mx, my, mz = mx + dx / d, my + dy / d, mz + dz / d end
-                head.spreadAt = p
-            end
-            -- Across it: the mean crossed with up (or with x, when the ships come in along up); and the
-            -- second axis of the grid, across both.
-            local ax, ay, az = -mz, 0, mx
-            if ax * ax + az * az < 1e-6 * (mx * mx + my * my + mz * mz) then ax, ay, az = 0, mz, -my end
-            local al = math.sqrt(ax * ax + ay * ay + az * az)
-            if al > 0 then
-                ax, ay, az = ax / al, ay / al, az / al
-                local bx, by, bz = my * az - mz * ay, mz * ax - mx * az, mx * ay - my * ax
-                local bl = math.sqrt(bx * bx + by * by + bz * bz)
-                bx, by, bz = bx / bl, by / bl, bz / bl
-                for _, head in ipairs(group) do
-                    local p = head.spreadAt
-                    local dx, dy, dz = p.x - at.x, p.y - at.y, p.z - at.z
-                    head.spreadA, head.spreadB = dx * ax + dy * ay + dz * az, dx * bx + dy * by + dz * bz
-                end
-                table.sort(group, acrossOrder)
-                local n = #group
-                local columns = math.ceil(math.sqrt(n))
-                local rows = math.ceil(n / columns)
-                local axes = { ax, ay, az, bx, by, bz }
-                for c = 1, columns do
-                    for i = #column, 1, -1 do column[i] = nil end
-                    for k = (c - 1) * rows + 1, math.min(c * rows, n) do column[#column + 1] = group[k] end
-                    table.sort(column, upOrder)
-                    for r, head in ipairs(column) do
-                        head.spreadU, head.spreadV = c - (columns + 1) / 2, r - (#column + 1) / 2
-                        head.spreadAxes = axes
-                    end
-                end
-                for i = #column, 1, -1 do column[i] = nil end
-            end
-            for _, head in ipairs(group) do head.spreadAt, head.spreadA, head.spreadB = nil, nil, nil end
+            local members = approachMembers(heads, targetId)
+            ApproachPlaces.assign(members, EntityPosition.Get(target), targetId)
+            for _, member in ipairs(members) do member.flight.place = member.place end
         end
     end
 end
 
 ---Where a goal order's ship stops: the stand-off point on its line to the target, moved to its place
----beside it when it shares the target (`spreadApproaches`, `PlanFlight.placeSpacing`).
+---beside it when it holds one.
 ---@param head OrderHead
 ---@param shipPos Position
 ---@param dist gameunit
@@ -628,11 +602,10 @@ end
 local function stopOf(head, shipPos, dist)
     local goal = head.goal
     local stop = PlanFlight.standOffGoal(shipPos, goal.targetPos, dist, dist, goal.safeRange)
-    local e = head.spreadAxes
-    if not e or dist <= goal.safeRange then return stop end
-    local step = PlanFlight.placeSpacing(PlanFlight.radiusOf(head.ship), goal.arrivalRadius)
-    local u, v = head.spreadU * step, head.spreadV * step
-    return Position(stop.x + e[1] * u + e[4] * v, stop.y + e[2] * u + e[5] * v, stop.z + e[3] * u + e[6] * v)
+    local place = head.order:get(Components.OrderFlight).place
+    if not place or dist <= goal.safeRange then return stop end
+    local x, y, z = ApproachPlaces.offset(place)
+    return Position(stop.x + x, stop.y + y, stop.z + z)
 end
 
 ---Before the step of a goal order: its plan, and its goal on the world unless the plan's corners are flown.
@@ -970,6 +943,7 @@ local function collectHeads(world)
                     dropTracking(world, ship, flight)
                     dropPlans(flight)
                     flight.begun = false
+                    flight.place = nil
                 end
                 ship = nil
             end
@@ -1045,7 +1019,7 @@ function NavOrderSystem:update(dt)
     -- and an agent that tracked its old one would keep that.)
     dropLostTargets(world, heads)
     local zoneSignature = CostZones.signature()
-    spreadApproaches(heads)
+    placeApproaches(heads)
     for _, head in ipairs(heads) do
         head.zoneSignature, head.dt = zoneSignature, dt
         beginOrder(world, head)
