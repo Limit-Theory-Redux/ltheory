@@ -132,24 +132,36 @@ return function(body)
         local x = cos(a) * r * 1.42
         if x > 1e-4 then ShipParts.engine(body, x, sin(a) * r * 1.42, tail + 0.08, r * 0.34, 0.05) end
     end
-    -- Guns on the ridges of the blades, and out of their edges.
+    -- Guns on the ridges of the blades, and out of their outer edges: the heavy ones on the first blade that isn't on
+    -- the keel line, the others on the rest, or between them where there is no other.
     local guns = { heavy = {}, line = {}, ["point-defense"] = {} }
-    for i, b in ipairs(blades) do
-        if math.abs(cos(b.a)) > 0.01 then
-            for _, t in ipairs({ b.peak * 0.85, b.peak + (1 - b.peak) * 0.45, b.peak + (1 - b.peak) * 0.75 }) do
-                local _, _, along, out = middle(b, t)
-                local at = out + b.h * (0.35 + 0.65 * spread(b, t))
-                local list = guns[i == 1 and "heavy" or "line"]
-                list[#list + 1] = { cos(b.a) * at, sin(b.a) * at, along, n = { cos(b.a), sin(b.a), 0 } }
-            end
+    local function ridge(b, list, places)
+        for _, t in ipairs(places) do
+            t = t < 0 and b.peak * -t or b.peak + (1 - b.peak) * t
+            local _, _, along, out = middle(b, t)
+            local at = out + b.h * (0.35 + 0.65 * spread(b, t))
+            list[#list + 1] = { cos(b.a) * at, sin(b.a) * at, along, n = { cos(b.a), sin(b.a), 0 } }
         end
-        local _, _, along, out = middle(b, b.peak)
-        local flank = guns["point-defense"]
-        flank[#flank + 1] = { math.abs(cos(b.a) * out - sin(b.a) * b.w * 0.6), sin(b.a) * out + cos(b.a) * b.w * 0.6,
-            along + 0.1, 
-            n = { math.abs(cos(b.a) - sin(b.a) * 0.4), sin(b.a) + cos(b.a) * 0.4, 0 } }
     end
-    if #guns.line == 0 then guns.line = { guns.heavy[2] } end
+    -- (Below 0: that much of the way to where the blade is broadest; else of the way from there to its end.)
+    local first
+    for _, b in ipairs(blades) do
+        local c, u = cos(b.a), sin(b.a)
+        if math.abs(c) > 0.01 then
+            ridge(b, first and guns.line or guns.heavy, first and { -0.85, 0.45, 0.75 } or { -0.55, -0.9, 0.4, 0.75 })
+            first = first or b
+        end
+        local s = u < 0 and -1 or 1
+        for _, t in ipairs({ -0.92, 0.3 }) do
+            local at = t < 0 and b.peak * -t or b.peak + (1 - b.peak) * t
+            local _, _, along, out = middle(b, at)
+            local wide = b.w * spread(b, at) * 0.6
+            local flank = guns["point-defense"]
+            flank[#flank + 1] = { c * out + s * u * wide, u * out - s * c * wide, along,
+                n = { c + s * u * 0.4, u - s * c * 0.4, 0 } }
+        end
+    end
+    if #guns.line == 0 then ridge(first, guns.line, { -0.72, 0.18, 0.58 }) end
     for _, sites in pairs(guns) do table.sort(sites, function(a, b) return a[3] < b[3] end) end
     return { guns = guns, top = function(at, u)
         local w = core(max(at, z0))

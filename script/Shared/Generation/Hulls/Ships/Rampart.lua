@@ -196,7 +196,10 @@ return function(body)
             guns.line[#guns.line + 1] = { d.apart, -b.down, z, n = { 0, -1, 0 } }
         end
         local flank = guns["point-defense"]
-        flank[#flank + 1] = { d.apart + d.wall, (i % 2 == 0 and b.up or -b.down) * 0.4, z, n = { 1, 0, 0 } }
+        for _, s in ipairs({ -1, 1 }) do
+            flank[#flank + 1] = { d.apart + d.wall, (i % 2 == 0 and b.up or -b.down) * 0.4 * s,
+                z + s * (b.z1 - b.z0) * 0.22, n = { 1, 0, 0 } }
+        end
     end
     for _, sites in pairs(guns) do table.sort(sites, function(a, b) return a[3] < b[3] end) end
     local last = blocks[#blocks]

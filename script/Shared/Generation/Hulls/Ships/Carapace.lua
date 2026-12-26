@@ -161,9 +161,10 @@ return function(body)
         local function on(a, list)
             list[#list + 1] = { cos(a) * rx, lift(z) + sin(a) * ry, z, n = { cos(a) / rx, sin(a) / ry, 0 } }
         end
+        local low = pi / 2 - wrap * 0.92
         on(1.12, guns.heavy)
-        on(0.55, guns.line)
-        on(pi / 2 - wrap * 0.92, guns["point-defense"])
+        on((1.12 + low) / 2, guns.line)
+        on(low, guns["point-defense"])
     end
     return { guns = guns, top = function(z, u) return w(z) * u, lift(z) + h(z), w(z) end }
 end

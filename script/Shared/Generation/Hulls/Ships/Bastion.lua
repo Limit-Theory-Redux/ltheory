@@ -32,6 +32,8 @@ local HEAVY = {
 local function massesOf(body, from, to)
     local d, rng = body.d, body.rng
     local n, shares, sum = d.masses, {}, 0
+    -- (However wide its gaps, the masses keep most of its length.)
+    d.gap = min(d.gap, 0.36 / max(n - 1, 1))
     for i = 1, n do
         shares[i] = 0.7 + 0.8 * rng:getUniform()
         sum = sum + shares[i]
@@ -172,6 +174,13 @@ return function(body)
             m.w * d.roof * 0.92, m.h * d.deckHigh, n, { step = d.step,
                 roof = function(z) return m.h * high(z) end })
         m.roof = roof
+        -- (Too short for decks: on its bare roof.)
+        if #steps == 0 then
+            for _, t in ipairs({ 0.32, 0.72 }) do
+                local z = m.z0 + long * t
+                steps[#steps + 1] = { m.w * d.roof * 0.45, m.h * high(z), z, n = { 0, 1, 0 } }
+            end
+        end
         for _, site in ipairs(steps) do guns.heavy[#guns.heavy + 1] = site end
         if d.below > 0 then
             _, steps = CapitalParts.tiers(body, -m.under * 0.98, m.z0 + long * 0.24, m.z1 - long * 0.1,

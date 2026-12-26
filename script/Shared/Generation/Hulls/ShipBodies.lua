@@ -134,6 +134,8 @@ end
 
 -- How large a gun's pad on a capital ship is, by its mount's role.
 local GUN_PADS = { heavy = 0.02, line = 0.014, ["point-defense"] = 0.009 }
+-- How far off its keel line a pair stands at least: mount discovery takes no two closer than 0.05 of its radius.
+local GUN_APART = 0.03
 
 ---Where the `i`th of `n` pairs of a role stands on a hull that says where its guns go (`ShipShape.guns`): spread over
 ---the role's places, fore to aft.
@@ -156,7 +158,7 @@ local function hardpoints(body, shape, descriptors)
         local site, x, y, z = siteOf(shape, role, seen[role], many[role]), nil, nil, nil
         local n, pad = { 0, 1, 0 }, body.crewed and 0.028 or 0.04
         if site then
-            x, y, z, pad = site[1], site[2], site[3], GUN_PADS[role] or 0.018
+            x, y, z, pad = max(site[1], GUN_APART), site[2], site[3], GUN_PADS[role] or 0.018
             n = HullSkin.unit(site.n)
         elseif not m.at and shape.wing then
             x, y, z = shape.wing[1] * (1 - 0.14 * (i - 1)), shape.wing[2], shape.wing[3]
