@@ -14,6 +14,9 @@
 -- Missiles (a swarm launcher): held in the seeker cone the lock completes; a locked missile homes on
 -- the target, one fired without a lock flies straight.
 -- Mining: the hand-fired laser turns toward the cursor, within its gimbal.
+-- Into empty space, a fighter and a battleship at rest, flying and sliding: the guns fire parallel to the
+-- cursor's line with the gun pip on it, how far their shots pass off it at 1.5, 4 and 8 km, and the shots fired
+-- carry the ship's velocity.
 --
 --   LTHEORY_AIM_SHOTS   a folder: screenshots of each phase
 local Scenarios = require('Config.Scenarios')
@@ -394,6 +397,10 @@ phase {
         local v = self.path.velocity
         local dx, dy, dz = lead.offset.x, lead.offset.y, lead.offset.z
         self:check(dx * v.x + dy * v.y + dz * v.z > 0, "the lead lies ahead of the ship along its motion")
+        local state = PlayerAim.state
+        self:check(state.depth < 1e8 and PlayerAim.carryShare == 1,
+            "on the target's own hull a shot takes all of the ship's velocity, as its lead does (%.2f)",
+            PlayerAim.carryShare or -1)
         self:snap("lead")
         return true
     end,
@@ -673,6 +680,130 @@ phase {
     end,
 }
 
+-- Into empty space -----------------------------------------------------------------------------------
+
+-- The ship's velocity in its own axes (ahead, right), metres a second.
+local MOTIONS = { { "at rest", 0, 0 }, { "flying", 200, 0 }, { "sliding", 0, 150 } }
+local MOTION_S = 1.5
+
+---The angle, in degrees, between the cursor's line `u` and a shot where it is `d` from the eye: it starts `r` off
+---the eye and moves by `w` a second against it.
+local function offLine(r, w, u, d)
+    local a = w.x * w.x + w.y * w.y + w.z * w.z
+    local b = r.x * w.x + r.y * w.y + r.z * w.z
+    local c = r.x * r.x + r.y * r.y + r.z * r.z - d * d
+    local t = (-b + math.sqrt(b * b - a * c)) / a
+    local along = (r.x + w.x * t) * u.x + (r.y + w.y * t) * u.y + (r.z + w.z * t) * u.z
+    return math.deg(math.acos(Math.Clamp(along / d, -1, 1)))
+end
+
+---Gives the ship the motion `self.motion` of `MOTIONS`, held from now on.
+function AimAssistTest:setMotion(age)
+    local _, ahead, right = unpack(MOTIONS[self.motion])
+    local rot = self.heldRot or body(self.playerShip):getRot()
+    local f, r = rot:getForward(), rot:getRight()
+    ahead, right = ScaleConfig:toGameUnits(ahead, "starSystem"), ScaleConfig:toGameUnits(right, "starSystem")
+    -- A shot fired before the motion began took the motion before's velocity.
+    local shots = PlayerArmament.battery.projectiles
+    self.motionShot = shots[#shots] and shots[#shots].shotSerial or 0
+    self.shipVelocity = Vec3f(f.x * ahead + r.x * right, f.y * ahead + r.y * right, f.z * ahead + r.z * right)
+    self.motionAt = age
+end
+
+---Checks that the guns fire parallel to the cursor's line with the pip on it, logs how far the worst gun's shots
+---pass off that line, and checks that a shot fired carries the ship's velocity.
+function AimAssistTest:measureMiss(kind)
+    local state, battery = PlayerAim.state, PlayerArmament.battery
+    local motion, velocity = MOTIONS[self.motion][1], self.shipVelocity
+    local eye, u = CameraManager:getEye(), state.dir
+    local function degrees(x, y, z)
+        local l = math.sqrt(x * x + y * y + z * z)
+        return math.deg(math.acos(Math.Clamp((x * u.x + y * u.y + z * u.z) / l, -1, 1)))
+    end
+    local out, apart, guns = {}, 0, 0
+    for _, km in ipairs({ 1.5, 4, 8 }) do
+        local d = ScaleConfig:toGameUnits(km * 1000, "starSystem")
+        local worst = 0
+        guns = 0
+        for _, mount in ipairs(battery.turrets) do
+            local tracking = battery.trackingByMount and battery.trackingByMount[mount.mountId]
+            if tracking and mount.component.ready then
+                local m, f = tracking.sourcePosition, tracking.solution.fireDirection
+                local carry = tracking.solution.carry or Vec3f(0, 0, 0)
+                local s = tracking.weapon.effect.speed
+                local r = Vec3f(m.x - eye.x, m.y - eye.y, m.z - eye.z)
+                local w = Vec3f(f.x * s + carry.x - velocity.x, f.y * s + carry.y - velocity.y,
+                    f.z * s + carry.z - velocity.z)
+                worst = math.max(worst, offLine(r, w, u, d))
+                apart = math.max(apart, degrees(f.x, f.y, f.z))
+                guns = guns + 1
+            end
+        end
+        out[#out + 1] = string.format("%g km %.2f°", km, worst)
+    end
+    self:check(guns > 0 and apart < 0.1, "%s %s: its guns fire parallel to the cursor's line (%d, %.3f° off)", kind,
+        motion, guns, apart)
+    local pip = battery.gunPoint
+    local beside = pip and degrees(pip.x - eye.x, pip.y - eye.y, pip.z - eye.z)
+    self:check(beside and beside < 0.1, "%s %s: the gun pip is on the cursor (%.3f° off)", kind, motion, beside or -1)
+    local shot, off, speed = battery.projectiles[#battery.projectiles], nil, 0
+    if shot and shot.shotSerial > self.motionShot then
+        local tracking = battery.trackingByMount[shot.mountId]
+        local f, s, v = tracking.solution.fireDirection, tracking.weapon.effect.speed, shot.component.velocity
+        speed = s
+        off = math.sqrt((v.x - f.x * s - velocity.x) ^ 2 + (v.y - f.y * s - velocity.y) ^ 2
+            + (v.z - f.z * s - velocity.z) ^ 2)
+    end
+    self:check(off and off < 0.001 * speed, "%s %s: a shot fired carries the ship's velocity "
+        .. "(%.4f u/s off)", kind, motion, off or -1)
+    Log.Info("AimAssistTest: %s %s, shots off the cursor's line: %s", kind, motion, table.concat(out, ", "))
+end
+
+---A phase of the ship `kind` in each of its motions, the cursor in empty space and the trigger held.
+local function intoEmptySpace(kind, swap)
+    local def = {
+        name = "empty-space-" .. kind,
+        frame = function(self) self:cursorOn(nil, 0.25, 0.1) end,
+        done = function(self, age)
+            if age - self.motionAt < MOTION_S then return false end
+            self:measureMiss(kind)
+            self.motion = self.motion + 1
+            if MOTIONS[self.motion] then
+                self:setMotion(age)
+                return false
+            end
+            self.shipVelocity, self.fire = nil, false
+            return true
+        end,
+    }
+    local function begin(self)
+        PlayerAim:clearTarget()
+        GameState.input.aimAssist = 0
+        self:parkTarget()
+        self.motion, self.fire = 1, true
+        self:setMotion(0)
+    end
+    if swap then
+        def.start, def.layout = swap, begin
+    else
+        def.start = begin
+    end
+    phase(def)
+end
+
+-- The guns again: the phases before this one armed the ship with other weapons.
+intoEmptySpace("fighter", function(self) rearm(self, Enums.Weapon.Type.Autocannon) end)
+intoEmptySpace("battleship", function(self)
+    local HullStyles = require('Shared.Definitions.HullStyleDefs')
+    local generation = HullStyles.generationOf(HullStyles.forFactionType(nil), "Battleship")
+    local create = self.createPlayerShip
+    self.createPlayerShip = function(game, position, shipType, hullIdx, seed)
+        create(game, position, shipType, hullIdx, seed, generation)
+    end
+    self:replacePlayerShip(Enums.ShipType.Fighter, 1, TARGET_SEED)
+    self.createPlayerShip = nil
+end)
+
 ---Starts a phase: its clock starts once it has set up (a new ship takes seconds to build).
 function AimAssistTest:beginPhase(nextPhase)
     Log.Info("AimAssistTest: phase %s", nextPhase.name)
@@ -705,12 +836,12 @@ function AimAssistTest:onInput(data)
         self:beginPhase(current)
     end
     if self.target and self.target:isValid() then self:moveTarget(dt) end
-    -- The player's ship holds still, turned as the phase found it: the test moves its cursor, which
-    -- in flight would steer the ship too.
+    -- The player's ship holds still (or moves as a phase says), turned as the phase found it: the test moves its
+    -- cursor, which in flight would steer the ship too.
     local rb = body(self.playerShip)
     self.heldRot = self.heldRot or rb:getRot()
     rb:setRot(self.heldRot)
-    rb:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    rb:setVelocity(self.shipVelocity or Vec3f(0, 0, 0), Vec3f(0, 0, 0))
     if self.settling then
         self.player.cursorX, self.player.cursorY = 0, 0
         if now - self.phaseAt < SETTLE_S then return end

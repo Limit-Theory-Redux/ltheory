@@ -162,6 +162,7 @@ impl World {
             tracked: None,
             commitment: None,
             facing: None,
+            up: None,
             nose_on_course: false,
             avoidance_period: 0.0,
             next_avoidance: 0.0,
@@ -268,6 +269,13 @@ impl World {
     /// world.
     pub fn set_facing(&mut self, id: AgentId, point: Option<DVec3>) {
         self.agent_mut(id).facing = point;
+    }
+
+    /// Sets a world direction, of any length, that the agent's up is to roll toward about its
+    /// nose, or `None` (the default) to only stop its roll. It keeps until it is set again. A
+    /// direction along the nose gives no roll angle. Panics if `id` isn't an agent of this world.
+    pub fn set_up(&mut self, id: AgentId, up: Option<DVec3>) {
+        self.agent_mut(id).up = up;
     }
 
     /// Makes the agent's nose hold its course (or its facing) at all times, as an aircraft flies,
@@ -436,6 +444,7 @@ impl World {
                 &agent.profile,
                 &wanted,
                 facing,
+                agent.up,
                 agent.nose_on_course,
                 shared.gains,
             );

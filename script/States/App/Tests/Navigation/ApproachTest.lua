@@ -390,6 +390,17 @@ function ApproachTest:caseInsideSafeSphere()
         local want = blocked and PlanFlight.Phase.Plan or PlanFlight.Phase.Final
         self:check(plan ~= nil and plan.phase == want, name .. "the plan is flown",
             string.format("phase %s, want %s", tostring(plan and plan.phase), want))
+        if blocked then
+            -- A line a ship drifts onto is told from one that clears the body in the way.
+            local from = ship.rb:getPos()
+            local aside = Position(BODY_AT / 2, BODY_AT, 0)
+            self:check(PlanFlight.crossesBody(plan, from, Position(BODY_AT, 0, 0)),
+                name .. "the line through the body in the way is blocked")
+            self:check(not PlanFlight.crossesBody(plan, from, aside),
+                name .. "a line that clears the body in the way is not blocked")
+            self:check(not PlanFlight.crossesBody(plan, Position(BODY_AT / 2, 0, 0), aside),
+                name .. "a line that starts inside the body's safe sphere is not blocked by it")
+        end
 
         Nav.cancel(order)
         self:step()

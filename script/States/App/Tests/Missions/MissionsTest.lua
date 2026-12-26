@@ -6,8 +6,11 @@
 -- with the lead half done (its roles, steps, the tracked mission and the offered wreck come back);
 -- docking at the buyer and selling there complete it. The same wreck offers no second lead; notices
 -- wait while the player is in a fight; a lead whose wreck is removed goes cold; a dropped one is
--- dropped. Only the test's source offers missions. Logs each failed check and ends with a failure
--- exit code.
+-- dropped. With more missions than the Missions panel has room for, it lists the tracked one first and
+-- keeps to its room, and their waiting "new" notices are one. A bounty's Reach step ends on its target's
+-- capture (complete by the player's fleet, cold by another ship) while a plain Reach step does not, and a
+-- Destroy step is done by a capture by another of the player's ships. Only the test's source offers
+-- missions. Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MISSIONS_SEED   the universe seed (default 7)
 
@@ -34,7 +37,8 @@ local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem'
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
 local SimPacing           = require('States.App.Tests.Support.SimPacing')
 
-local MissionManager, MissionSystem, MissionSources = Missions.Manager, Missions.System, Missions.Sources
+local MissionManager, MissionSystem, MissionSources, MissionSteps =
+    Missions.Manager, Missions.System, Missions.Sources, Missions.Steps
 
 ---@class MissionsTest: LimitTheoryRedux
 local MissionsTest = Subclass("MissionsTest", Game)
@@ -190,7 +194,8 @@ function MissionsTest:onInit()
     -- Only the test's own missions: the tutorials would come with the wreck examined.
     GameState.ui.tutorials = false
     -- The test takes the notices off the queue itself: the HUD's cards leave them.
-    require('Modules.UI.Systems.MissionRenderSystem').drawCards = function() end
+    local cards = require('Modules.UI.Systems.MissionRenderSystem')
+    self.drawCards, cards.drawCards = cards.drawCards, function() end
     register()
     -- Only the test's own source: the game's (discoveries, wrecks, contracts) would offer missions of
     -- their own with the system found and the wreck examined, ahead of the test's lead.
@@ -402,7 +407,110 @@ function MissionsTest:checkCold()
     self:check(#MissionManager:all(false) == 3, "the ended missions are kept as the done list")
     -- (Other systems may listen to trades for their own ends: the live history does.)
     self:check(MissionSystem.listening.Traded == nil, "with no mission running, the missions do not listen to trades")
+    self:checkPanel()
+    self:checkToldCard()
+    self:checkLongText()
+    self:checkCaptureSteps()
     self:finish()
+end
+
+---Where there is no room for a card (over the docked screens), its heading is told, once.
+function MissionsTest:checkToldCard()
+    local cards = require('Modules.UI.Systems.MissionRenderSystem')
+    drainNotices()
+    cards.card = nil
+    MissionSystem.notices[1] = { kind = "new", title = "A lead", text = "" }
+    local told = {}
+    local function tell(text) told[#told + 1] = text end
+    self.drawCards(cards, 1920, 1080, tell)
+    self.drawCards(cards, 1920, 1080, tell)
+    self:check(#told == 1 and told[1] == "NEW MISSION: A lead", "a card is told once: %s", table.concat(told, " | "))
+    cards.card = nil
+end
+
+---Long texts stay in their boxes: broken into lines that fit, up to a limit, and the last one then ends in "…".
+function MissionsTest:checkLongText()
+    local MapStyle = require('Modules.Map.MapStyle')
+    MapStyle.setWindow(1920, 1080)
+    local face, size, width = MapStyle.Font.Regular, 13, 448
+    local font = MapStyle.font(face, size)
+    local function fits(lines)
+        for _, line in ipairs(lines) do
+            if font:getSize2(line).x > width then return false end
+        end
+        return true
+    end
+    local long = string.rep("The convoy waits for you at the far end of the belt. ", 20)
+    local all = MapStyle.wrap(long, face, size, width)
+    self:check(#all > 4 and fits(all) and table.concat(all, " ") == long:gsub("%s+$", ""),
+        "a long text is broken into lines that fit, with nothing lost (%d lines)", #all)
+    local few = MapStyle.wrap(long, face, size, width, 4)
+    self:check(#few == 4 and fits(few) and few[4]:sub(-3) == "…", "past its limit it ends in \"…\" (%s)", few[4])
+    local word = string.rep("é", 200)
+    local pieces = MapStyle.wrap(word, face, size, width)
+    self:check(#pieces > 1 and fits(pieces) and table.concat(pieces) == word, "a word wider than a line is broken (%d)",
+        #pieces)
+    self:check(#MapStyle.wrap("One\nTwo", face, size, width) == 2, "a text's own line breaks stay")
+    local cut = MapStyle.wrap("One\nTwo\nThree", face, size, width, 2)
+    self:check(#cut == 2 and cut[2]:sub(-3) == "…", "a text cut at a line break says so (%s)", cut[2])
+    self:check(MapStyle.fit("Short", face, size, width) == "Short" and fits({ MapStyle.fit(long, face, size, width) }),
+        "one line keeps to its width")
+end
+
+---Ten missions at once: the panel's order and height, and their notices.
+function MissionsTest:checkPanel()
+    local MapMissions = require('Modules.Map.MapMissions')
+    local MapStyle = require('Modules.Map.MapStyle')
+    drainNotices()
+    local wreck, offered = makeWreck("Mission List"), {}
+    for i = 1, 10 do
+        offered[i] = MissionSources:offer("Test",
+            { kind = "TestWatch", key = "test:list:" .. i, given = { wreck = wreck } })
+    end
+    self:check(#offered == 10, "ten missions are offered (%d)", #offered)
+    if #offered ~= 10 then return end
+    local notice = MissionSystem:nextNotice()
+    self:check(notice ~= nil and notice.title == "10 new missions" and MissionSystem:nextNotice() == nil,
+        "their notices are one (%s)", notice and notice.title or "none")
+
+    MissionSystem:track(offered[10])
+    local listed = MapMissions.listed()
+    self:check(#listed == 10 and listed[1] == offered[10] and listed[2] == offered[1] and listed[10] == offered[9],
+        "the panel lists the tracked mission first, the rest oldest first")
+    self:check(MissionManager:active()[1] == offered[1], "the running missions stay oldest first")
+
+    MapStyle.setWindow(1920, 1080)
+    local panel = { missionsOpen = true }
+    local all = MapMissions.draw(panel, 0, 0, 380, true)
+    local held = MapMissions.draw(panel, 0, 0, 380, true, false, 500)
+    self:check(all > 500 and held <= 500, "the panel keeps to its room (%d of %d)", held, all)
+end
+
+---A bounty's target taken over on the way ends the mission from its Reach step (`endsOnCapture`):
+---complete when another of the player's ships took it, cold when a stranger did. A plain Reach
+---step (a wreck lead's raider) hears the same capture and stays, and the Destroy step after it is
+---done by the player's fleet's capture, cold by a stranger's.
+function MissionsTest:checkCaptureSteps()
+    local at = playerPosition()
+    local target = SpawnerSystem:spawnAgent({ kind = "Fighter", position = at })
+    local fleet = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = PlayerManager:getPlayer(), position = at })
+    local stranger = SpawnerSystem:spawnAgent({ kind = "Fighter", position = at })
+    local view = { ctx = { player = PlayerManager:getShip(), roles = { target = target } } }
+    local reach = MissionSteps.get("Reach")
+    local bountyReach = { kind = "Reach", role = "target", endsOnCapture = true }
+    local plainReach = { kind = "Reach", role = "target" }
+    self:check(reach.heard(bountyReach, view, "Captured", { ship = target, by = stranger }) == "cold",
+        "a bounty target taken over on the way by another ship goes cold")
+    self:check(reach.heard(bountyReach, view, "Captured", { ship = target, by = fleet }) == "complete",
+        "a bounty target taken over on the way by the player's fleet completes it")
+    self:check(reach.heard(plainReach, view, "Captured", { ship = target, by = stranger }) == nil,
+        "a plain Reach step does not end on a capture")
+    local destroy = MissionSteps.get("Destroy")
+    local step = { kind = "Destroy", role = "target" }
+    self:check(destroy.heard(step, view, "Captured", { ship = target, by = fleet }) == "done",
+        "a target taken over by another of the player's ships is destroyed for the mission")
+    self:check(destroy.heard(step, view, "Captured", { ship = target, by = stranger }) == "cold",
+        "a target taken over by a stranger goes cold")
 end
 
 return MissionsTest

@@ -1,48 +1,56 @@
-local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
-local QuickProfiler = require("Shared.Tools.QuickProfiler")
-local Items = require("Shared.Registries.Items")
-local ApproachSpec = require("Shared.Types.ApproachSpec")
-local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
-local EntityPosition = require("Shared.Helpers.EntityPosition")
-local Nav = require("Modules.Navigation")
-local PhysicsComponents = require("Modules.Physics.Components")
-local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
-local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
-local Presence = require("Modules.Presence")
-local JobBoardSystem = require("Modules.Economy.Systems.JobBoardSystem")
-local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local Registry            = require("Core.ECS.Registry")
+local Entity              = require("Core.ECS.Entity")
+local QuickProfiler       = require("Shared.Tools.QuickProfiler")
+local Items               = require("Shared.Registries.Items")
+local ApproachSpec        = require("Shared.Types.ApproachSpec")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+local RaiderConfig        = require("Config.Economy.RaiderConfig")
+local EntityPosition      = require("Shared.Helpers.EntityPosition")
+local Nav                 = require("Modules.Navigation")
+local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
+local PhysicsComponents   = require("Modules.Physics.Components")
+local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
+local MiningSystem        = require("Modules.Economy.Systems.MiningSystem")
+local Prospecting         = require("Modules.Economy.Managers.Prospecting")
+local Presence            = require("Modules.Presence")
+local JobBoardSystem      = require("Modules.Economy.Systems.JobBoardSystem")
+local FactionManager      = require("Modules.Factions.Managers.FactionManager")
 local ConstructComponents = require("Modules.Constructs.Components")
-local Economy = require("Modules.Economy.Components")
-local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
-local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
-local OnboardRefining = require("Modules.Economy.Managers.OnboardRefining")
-local OnboardRecipes = require("Shared.Economy.OnboardRecipes")
-local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+local Economy             = require("Modules.Economy.Components")
+local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
+local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
+local OnboardRefining     = require("Modules.Economy.Managers.OnboardRefining")
+local OnboardRecipes      = require("Shared.Economy.OnboardRecipes")
+local SubscriberProfile   = require("Shared.Tools.SubscriberProfile")
 
 -- The sections' clock: read only while subscribers are profiled (which can start after this loads).
 local function clock()
     return SubscriberProfile.enabled and Engine:getTime() or 0
 end
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local DockingComponents = require("Modules.Docking.Components")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local JobPlanner = require("Shared.Economy.JobPlanner")
 local JobSnapshot = require("Modules.Economy.Managers.JobSnapshot")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
+local ConvoyMember = require("Modules.Convoys.Components").Member
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- The agent is the decision-making of a ship's commander: it lives on the person and moves with command.
 PeopleManager:registerCommandComponent(Economy.EconomyAgent)
 
 -- Design: doc/script/economy.md
 
+local function RaiderSystem() return require("Modules.Factions.Systems.RaiderSystem") end
+local function CombatAgentSystem() return require("Modules.Factions.Systems.CombatAgentSystem") end
+
 local State = Enums.EconomyAgentState
 local Phase = Enums.DockingPhase
 
 -- The states of a leg: flying, or docking at the end of a flight.
 local LEG_STATES = { [State.DockingToBuy] = true, [State.DockingToSell] = true, [State.FlyingToMine] = true,
-    [State.FlyingToSalvage] = true, [State.FlyingToHandOver] = true }
+    [State.FlyingToSalvage] = true, [State.FlyingToHandOver] = true, [State.FlyingToSearch] = true,
+    [State.FlyingHome] = true }
 
 -- The economy clock's time this update, for the states' start times.
 local currentNow = 0
@@ -78,8 +86,6 @@ function EconomyAgentSystem:registerVars()
     end)
     -- How long an escort under standing orders follows before it renews (it renews at once).
     self.followEscortS = 600
-    -- How long a battle group's ship guards its station before it looks at its post again.
-    self.groupGuardS = 300
     self.rng = require("Shared.Helpers.SimRandom").get("EconomyAgentSystem")
     -- Seconds docked before a trade is done, and before an agent without a job looks again.
     self.serviceS = 6
@@ -128,7 +134,7 @@ function EconomyAgentSystem:registerVars()
     -- off the wreck's centre (in metres: clear of its hulk).
     self.salvageRate = 0.5
     self.salvageGapM = 300
-    -- A run is planned to take about `miningRunS` at the rate miners make (`MiningSystem:expectedRate`),
+    -- A run is planned to take about `miningRunS` at the rate its lasers take (`MiningSystem:expectedRate`),
     -- so a station's demand goes to several miners at once rather than one hold that takes many minutes.
     self.miningRunS = 180
     -- An industry ship's run is longer: feeding miners have the time to reach it while it mines.
@@ -141,14 +147,14 @@ function EconomyAgentSystem:registerVars()
     self.maxLegS = 900
     -- A miner whose run took nothing leaves that rock alone for this many seconds.
     self.badRockS = 300
-    -- A raid lasts `raidS` and is reckoned worth `raidValue` while there are victims about.
-    self.raidS = 240
+    -- A raider lies in wait for `raidS`; a raid is reckoned worth `raidValue` while there are victims about.
+    self.raidS = RaiderConfig.waitS
     self.raidValue = 1500
-    self.raidPatrolRadius = ScaleConfig:toGameUnits(40e3, "starSystem")
+    self.raidPatrolRadius = ScaleConfig:toGameUnits(RaiderConfig.circleM, "starSystem")
     -- The circle a defense flies round where the attacker was seen, and a sweep round its hotspot.
     self.defenseRadius = ScaleConfig:toGameUnits(10e3, "starSystem")
     self.sweepRadius = ScaleConfig:toGameUnits(50e3, "starSystem")
-    -- An escort ends when its ward docks, or after this long.
+    -- An escort ends when its ward docks, or after this long, unless its contract runs longer.
     self.escortMaxS = 600
     ---@type table<integer, { ship: Entity, agent: EconomyAgentComponent }> Captains waiting for a thought, by ship id
     self.awaiting = {}
@@ -356,7 +362,7 @@ function EconomyAgentSystem:think(now)
     self.snapshotTask = FrameScheduler:spawn("captains' snapshot", JobSnapshot.build, ships, JobBoardSystem, self.claims or {}, {
         now = now, dockOverheadS = self.dockOverheadS, minProfit = self.minProfit, berthRate = self.berthRate,
         bulkMinMass = self.bulkMinMass, bulkFill = self.bulkFill,
-        miningRate = MiningSystem:expectedRate(), miningRunS = self.miningRunS, refineRunS = self.refineRunS,
+        miningRunS = self.miningRunS, refineRunS = self.refineRunS, mineGapM = self.mineGapM,
         salvageRate = self.salvageRate,
         maxMinersPerAsteroid = self.maxMinersPerAsteroid, raidS = self.raidS, raidValue = self.raidValue,
     })
@@ -414,9 +420,7 @@ function EconomyAgentSystem:applyThoughts(values)
         local ship, agent = entry and entry.ship, entry and entry.agent
         if ship and Registry:hasEntity(ship) and PeopleManager:commandOf(ship, Economy.EconomyAgent) == agent then
             local job = self:jobOf(values, base)
-            if self:groupPost(agent) then
-                -- Assigned to a battle group since it asked: it takes its post (`step`), not the answer.
-            elseif job and job.kind == "park" and Presence.DormantShips:isDormant(ship) then
+            if job and job.kind == "park" and not job.home and Presence.DormantShips:isDormant(ship) then
                 -- Asleep, it waits where it is.
                 if agent.state == State.Idle then self:wait(agent, now, self.idleRetryS, false) end
             elseif job and (job.kind ~= "park" or agent.state == State.Idle) then
@@ -429,8 +433,8 @@ function EconomyAgentSystem:applyThoughts(values)
                     DockingSystem:release(ship)
                     agent.job = job
                     self:startStage(ship, agent, now)
-                elseif (job.kind == "escort" or job.kind == "sweep") and agent.state == State.Fighting
-                    and agent.job and agent.job.kind == "patrol" then
+                elseif (job.kind == "escort" or job.kind == "sweep" or job.kind == "rescue")
+                    and agent.state == State.Fighting and agent.job and agent.job.kind == "patrol" then
                     -- A guard leaves its station for security work beyond it, paid for the time it guarded.
                     local guard = agent.job
                     local served = 1 - math.max(0, agent.waitUntil - now) / math.max(1, guard.duration)
@@ -440,6 +444,8 @@ function EconomyAgentSystem:applyThoughts(values)
                     self:startStage(ship, agent, now)
                 end
             elseif agent.state == State.Idle then
+                -- With no way home, it raids on from where it is.
+                agent.homeward = nil
                 self:wait(agent, now, self.idleRetryS, false)
             end
         end
@@ -472,6 +478,10 @@ function EconomyAgentSystem:jobOf(values, base)
         job.itemId, job.quantity, job.source, job.destination, job.sellPrice = item, quantity, source, destination, values[base + R.Sell]
         plan(job, claimKey("rock", source, item), quantity)
         plan(job, "miners:" .. source, 1)
+        job.rockId = source
+        -- A belt's or ring's rock is made an entity as the ship sets out for it (`holdRock`).
+        job.site = Prospecting.bandSite(source)
+        if job.site then job.source, source = nil, nil end
         -- An industry ship's run ends in the material it refines the ore into: that is what it sells.
         local ship = Registry:alive(values[base + R.Agent])
         local recipe = ship and ship:get(Economy.OnboardRefinery) and OnboardRecipes.forOre(item)
@@ -481,6 +491,12 @@ function EconomyAgentSystem:jobOf(values, base)
         else
             plan(job, claimKey("bid", destination, item), quantity)
         end
+    elseif kind == Kind.Search then
+        -- Its place is no entity: it is looked up when the flight starts.
+        job.kind, job.stage, job.itemId, job.placeId = "search", "search", item, source
+        job.site = Prospecting.bandSite(source)
+        source, destination = nil, nil
+        plan(job, "search:" .. job.placeId, 1)
     elseif kind == Kind.Salvage then
         job.kind, job.stage = "salvage", "salvage"
         job.itemId, job.quantity, job.source, job.destination, job.sellPrice = item, quantity, source, destination, values[base + R.Sell]
@@ -493,6 +509,14 @@ function EconomyAgentSystem:jobOf(values, base)
     elseif kind == Kind.Sweep and values[base + R.Item] == 2 then
         -- An escort: the source is the ship to escort.
         job.kind, job.stage, job.wardId = "escort", "fight", source
+        job.payout, job.duration = values[base + R.Payout], math.max(self.escortMaxS, values[base + R.Duration] or 0)
+        source = nil
+        plan(job, "sweep:" .. job.wardId, 1)
+    elseif kind == Kind.Sweep and values[base + R.Item] == 3 then
+        -- A rescue: the source is the ship under attack. Whoever saves it is paid by its project.
+        local contract = JobBoardSystem:securityContract("sweep:" .. source)
+        if not contract or contract.contract.kind ~= "rescue" then return nil end
+        job.kind, job.stage, job.wardId = "rescue", "fight", source
         job.payout, job.duration = values[base + R.Payout], self.escortMaxS
         source = nil
         plan(job, "sweep:" .. job.wardId, 1)
@@ -503,9 +527,17 @@ function EconomyAgentSystem:jobOf(values, base)
         source = nil
         plan(job, "sweep:" .. job.spotId, 1)
     elseif kind == Kind.Raid then
+        -- The place it lies in wait at is no source: it is looked up when the raid begins. 0: where it is.
         job.kind, job.stage, job.duration = "raid", "fight", values[base + R.Duration]
+        if source ~= 0 then
+            job.placeId = source
+            plan(job, "raid:" .. source, 1)
+        end
+        source, destination = nil, nil
     elseif kind == Kind.Park then
         job.kind, job.stage, job.destination, job.score = "park", "park", destination, 0
+        local ship, station = Registry:alive(values[base + R.Agent]), Registry:alive(destination)
+        job.home = ship ~= nil and station ~= nil and RaiderSystem():isHomeOf(station, ship)
     else
         return nil
     end
@@ -513,7 +545,7 @@ function EconomyAgentSystem:jobOf(values, base)
     -- A security job is a project's contract: it is paid out of that project's escrow, or by the
     -- project's owner once the project has ended.
     local key = job.kind == "patrol" and "patrol:" .. job.destination
-        or (job.kind == "escort" and "sweep:" .. job.wardId) or (job.kind == "sweep" and "sweep:" .. job.spotId) or nil
+        or (job.wardId and "sweep:" .. job.wardId) or (job.kind == "sweep" and "sweep:" .. job.spotId) or nil
     local contract = key and JobBoardSystem:securityContract(key)
     if contract then job.projectId, job.payerId = contract.project.id, contract.data.ownerId end
     return job
@@ -540,10 +572,7 @@ end
 ---@param entityId integer|nil
 ---@return string
 local function nameOf(entityId)
-    local entity = Registry:alive(entityId)
-    if not entity then return "?" end
-    local name = entity:get(NameComponent)
-    return name and name:getName() or tostring(entity)
+    return EntityName.within(entityId, tostring(entityId))
 end
 
 ---@param agent EconomyAgentComponent
@@ -566,6 +595,7 @@ function EconomyAgentSystem:endJob(agent)
         OnboardRefining.closeFeed(ship)
     end
     self:dropOrder(agent)
+    if ship and agent.job then self:releaseRock(ship, agent.job) end
     -- A salvage laser left on (a job ended mid-run) comes down with it.
     local job = agent.job
     if job and job.beam and Registry:hasEntity(job.beam) then Registry:destroyEntity(job.beam) end
@@ -586,9 +616,10 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     -- A virtual ship (`DormantShipSystem`) does its job as data: its legs, docking and mining go on
     -- without it in the scene.
     local stage = job.stage
+    if not self:holdRock(ship, job) then return self:endJob(agent) end
     local target = (stage == "sell" or stage == "park" or stage == "fight") and job.destination or job.source
     local targetEntity = Registry:alive(target)
-    if not targetEntity and stage ~= "fight" then return self:endJob(agent) end
+    if not targetEntity and stage ~= "fight" and stage ~= "search" then return self:endJob(agent) end
 
     local phase = DockingSystem:phaseOf(ship)
     if phase == Phase.Failed then
@@ -597,12 +628,14 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     end
     if phase then
         local docking = ship:get(DockingComponents.Docking)
-        if stage ~= "mine" and stage ~= "fight" and stage ~= "salvage" and phase == Phase.Docked and docking:getStation() == target then
+        local inSpace = stage == "mine" or stage == "fight" or stage == "salvage" or stage == "search"
+        if not inSpace and phase == Phase.Docked and docking:getStation() == target then
             agent.waitUntil = now + self.serviceS + self:handlingS(ship, job, stage)
             -- An industry ship sells its material once the batch that makes it is done.
             local doneAt = stage == "sell" and OnboardRefining.doneAt(ship)
             if doneAt then agent.waitUntil = math.max(agent.waitUntil, doneAt) end
             if stage == "park" then
+                if job.home then return self:rest(agent, now) end
                 agent.job = nil
                 return self:wait(agent, now, self.idleRetryS, false)
             elseif stage == "buy" then
@@ -619,6 +652,16 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     end
 
     if stage == "fight" then return self:beginFight(ship, agent, targetEntity, now) end
+
+    if stage == "search" then
+        local place = targetEntity or Prospecting.fieldPlace(job.placeId)
+        if not place then return self:endJob(agent) end
+        agent.order = Nav.order(ship, Nav.Orders.MoveTo(targetEntity
+            and { target = targetEntity, approach = ApproachSpec.Of { kind = Enums.ApproachKind.StandOff, gapM = self.mineGapM } }
+            or { target = place.pos }))
+        enter(agent, State.FlyingToSearch, "flying to look for " .. itemName(job.itemId))
+        return
+    end
 
     if stage == "salvage" then
         -- To where the wreck drifts now (it is data unless someone sees it).
@@ -639,6 +682,7 @@ function EconomyAgentSystem:startStage(ship, agent, now)
         agent.order = Nav.order(ship, Nav.Orders.MoveTo {
             target = targetEntity,
             approach = ApproachSpec.Of { kind = Enums.ApproachKind.StandOff, gapM = self.mineGapM },
+            arriveFacing = ArrivalFacing.ToTarget(targetEntity),
         })
         enter(agent, State.FlyingToMine, "flying to mine " .. itemName(job.itemId))
         return
@@ -657,6 +701,7 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     -- A ship that comes to trade may send one that only waits there out of its port; one that comes
     -- to wait may not.
     if not DockingSystem:requestDock(ship, targetEntity, stage ~= "park") then
+        if job.home then return self:flyHome(ship, agent, targetEntity) end
         if not DockingSystem:canTake(ship, targetEntity) then
             -- No port of the station takes a ship this size (a big one at a base's cave berths).
             Log.Debug("[EconomyAgent] %s fits no port of %s", tostring(ship), nameOf(target))
@@ -664,15 +709,134 @@ function EconomyAgentSystem:startStage(ship, agent, now)
             return self:wait(agent, now, self.idleRetryS, false)
         end
         -- Every port is taken: try again shortly, keeping the job.
+        job.setback = "no free port at " .. nameOf(target)
         return self:wait(agent, now, self.idleRetryS * 0.5, true)
     end
     if stage == "buy" then
         enter(agent, State.DockingToBuy, "flying to buy " .. itemName(job.itemId) .. " at " .. nameOf(target))
     elseif stage == "park" then
-        enter(agent, State.DockingToSell, "docking at " .. nameOf(target) .. " to wait")
+        enter(agent, State.DockingToSell, job.home and "flying home to " .. nameOf(target)
+            or "docking at " .. nameOf(target) .. " to wait")
     else
         enter(agent, State.DockingToSell, "flying to sell " .. itemName(job.itemId) .. " at " .. nameOf(target))
     end
+end
+
+-- Raiders at home --------------------------------------------------------------------------------
+
+---Flies a raider to where it waits beside its home, whose ports are taken or don't take it.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param home Entity
+function EconomyAgentSystem:flyHome(ship, agent, home)
+    local beside = ApproachSpec.Of { kind = Enums.ApproachKind.Point,
+        offsetRadii = RaiderSystem():holdOffset(ship, home) }
+    agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = home, approach = beside })
+    enter(agent, State.FlyingHome, "flying home to " .. nameOf(home.id))
+end
+
+---A raider is home, in port or beside it: it rests there, then looks for its next raid.
+---@param agent EconomyAgentComponent
+---@param now number
+function EconomyAgentSystem:rest(agent, now)
+    local home = agent.job and agent.job.destination
+    agent.homeward, agent.job = nil, nil
+    self:wait(agent, now, RaiderConfig.restS, false)
+    agent.restUntil = agent.waitUntil
+    agent.activity = home and "resting at " .. nameOf(home) or "resting"
+end
+
+---Sends a raider that rests at home out to defend it (`RaiderSystem:callOut`), until `seconds` from now; one
+---that is out for it already stays that much longer. Not one that is about something else.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param home Entity
+---@param now number
+---@param seconds number
+---@return boolean defends
+function EconomyAgentSystem:defend(ship, agent, home, now, seconds)
+    local job = agent.job
+    if job and job.defends and job.destination == home.id then
+        if agent.state == State.Fighting then agent.waitUntil = now + seconds end
+        return true
+    end
+    if job and job.kind ~= "park" then return false end
+    if agent.state == State.DockingToSell and DockingSystem:phaseOf(ship) == Phase.Approaching then
+        DockingSystem:release(ship)
+    elseif agent.state ~= State.Waiting and agent.state ~= State.Idle and agent.state ~= State.FlyingHome then
+        return false
+    end
+    self.awaiting[ship.id] = nil
+    self:dropOrder(agent)
+    agent.restUntil = nil
+    agent.job = { kind = "patrol", stage = "fight", destination = home.id, defends = true, payout = 0,
+        duration = seconds, claims = {}, score = 0, fee = 0 }
+    self:startStage(ship, agent, now)
+    return true
+end
+
+---A raider's raid as it goes on: its time runs from when it reaches the place it lies in wait at, and is over
+---once it took cargo, fled, or its time is up and it is after nobody; then it goes home, if it has one.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param now number
+function EconomyAgentSystem:raidOn(ship, agent, now)
+    local combat = ship:get(require("Modules.Factions.Components").CombatAgent)
+    if combat and not combat.leaveAt and CombatAgentSystem():atPlace(ship, combat) then
+        combat.leaveAt = now + agent.job.duration
+        agent.waitUntil = combat.leaveAt
+    end
+    local chases = combat and combat.target and now < agent.waitUntil + RaiderConfig.chaseS
+    if combat and not combat.over and (now < agent.waitUntil or chases) then return end
+    agent.homeward = RaiderSystem():homeOf(ship) ~= nil or nil
+    local robbed = combat and combat.over == "robbed"
+    self:endFight(ship, agent)
+    -- One with no home to go to rests where it is, or it would rob the same ship again at once.
+    if robbed and not agent.homeward then self:rest(agent, now) end
+end
+
+---Takes a raid up again that was under way when the game was saved: its place and its time left are the
+---`CombatAgent`'s.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param combat CombatAgentComponent
+---@param now number
+function EconomyAgentSystem:resumeRaid(ship, agent, combat, now)
+    local at = combat.patrol[1]
+    local place = at and RaiderSystem():placeAt(at)
+    agent.job = { kind = "raid", stage = "fight", duration = self.raidS, placeId = place and place.id, claims = {},
+        score = 0, fee = 0 }
+    if place then claim(agent.job, "raid:" .. place.id, 1) end
+    self:beginFight(ship, agent, nil, now)
+    agent.waitUntil = combat.leaveAt or agent.waitUntil
+end
+
+---What a raider with no job does before it looks for one: it rests at home, or takes up what it was at when
+---the game was saved, its rest or its raid; one that was out to defend its home goes back there.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param now number
+---@return boolean busy
+function EconomyAgentSystem:raiderIdles(ship, agent, now)
+    if agent.restUntil and now < agent.restUntil then
+        agent.waitUntil = agent.restUntil
+        enter(agent, State.Waiting, "resting")
+        return true
+    end
+    agent.restUntil = nil
+    if agent.homeward and RaiderSystem():inHomePort(ship) then
+        self:rest(agent, now)
+        return true
+    end
+    local combat = ship:get(require("Modules.Factions.Components").CombatAgent)
+    if not combat or not RaiderSystem():isRaider(ship) then return false end
+    if combat.task == Enums.CombatTask.Raid then
+        self:resumeRaid(ship, agent, combat, now)
+        return true
+    end
+    CombatAgentSystem():release(ship)
+    agent.homeward = RaiderSystem():homeOf(ship) ~= nil or nil
+    return false
 end
 
 ---Seconds the station's drones take to move the stage's cargo, for a ship held at a large berth (0 at
@@ -700,27 +864,33 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
     local state = agent.state
     local inventory = ship:get(Economy.Inventory)
 
-    if LEG_STATES[state] and now - (agent.stateSince or now) > self.maxLegS then
-        Log.Debug("[EconomyAgent] %s gave up %s after %.0f s", tostring(ship), agent.activity, now - agent.stateSince)
-        if DockingSystem:phaseOf(ship) then DockingSystem:release(ship) end
-        self:endJob(agent)
-        return self:wait(agent, now, self.idleRetryS, false)
+    -- A leg's time runs from its first try, through its waits for a port and its retries: a ship that
+    -- can't make it gives the job up.
+    local job = agent.job
+    if job and (LEG_STATES[state] or (state == State.Waiting and agent.resume)) then
+        job.legSince = job.legSince or now
+        if now - job.legSince > self.maxLegS then
+            local docking = ship:get(DockingComponents.Docking)
+            Log.Debug("[EconomyAgent] %s gave up %s after %.0f s: %s (docking phase %s, %s order)", tostring(ship),
+                agent.activity, now - job.legSince, job.setback or "it never arrived",
+                tostring(docking and docking:getPhase() or "none"), docking and docking.order and "with an" or "no")
+            if DockingSystem:phaseOf(ship) then DockingSystem:release(ship) end
+            self:endJob(agent)
+            return self:wait(agent, now, self.idleRetryS, false)
+        end
+    elseif job then
+        job.legSince, job.setback = nil, nil
     end
 
+    if state == State.Idle and self:raiderIdles(ship, agent, now) then return end
     if state == State.Idle then
         -- Under "escort" orders it escorts its owner's ship (`escortWardId`) for as long as the orders
         -- stand and it isn't assigned to a project, paid nothing; else its captain thinks with the
         -- others (`think`): the answer sets the ship off, or, when nothing pays, a ship out in space
-        -- docks to wait and a docked one waits. A ship of a battle group guards the group's station
-        -- before all that, with no thought of other work.
+        -- docks to wait and a docked one waits.
         local ward = self:standingWard(agent)
-        local post = self:groupPost(agent)
         local armed = ship:get(require("Modules.Constructs.Components").WeaponControl) ~= nil
-        if post and armed then
-            agent.job = { kind = "patrol", stage = "fight", destination = post.station, group = post.project,
-                payout = 0, duration = self.groupGuardS, claims = {}, score = 0, fee = 0, projectId = post.project }
-            self:startStage(ship, agent, now)
-        elseif ward and armed then
+        if ward and armed then
             agent.job = { kind = "escort", stage = "fight", wardId = ward.id, follow = true, payout = 0,
                 duration = self.followEscortS, claims = {}, score = 0, fee = 0 }
             self:startStage(ship, agent, now)
@@ -731,7 +901,11 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         if now >= agent.waitUntil then
             -- A ship asleep (`DormantShipSystem`) has no port to wait in: it looks for work instead.
             local asleep = Presence.DormantShips:isDormant(ship)
-            if agent.resume and agent.job and not (asleep and agent.job.kind == "park") then
+            if agent.restUntil then
+                agent.restUntil = nil
+                require("Modules.Factions.Systems.CombatTacticsSystem"):patch(ship, RaiderConfig.restS)
+            end
+            if agent.resume and agent.job and not (asleep and agent.job.kind == "park" and not agent.job.home) then
                 self:startStage(ship, agent, now)
             else
                 self:endJob(agent)
@@ -752,9 +926,20 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         if phase == Phase.Docked then
             self:startStage(ship, agent, now)
         elseif phase == Phase.Failed or phase == nil then
+            -- Why the flight to the port failed is in the docking's own log line.
+            if agent.job then agent.job.setback = phase and "its docking failed" or "its docking ended" end
             DockingSystem:release(ship)
             self:wait(agent, now, self.idleRetryS * 0.5, true)
         end
+    elseif state == State.FlyingHome then
+        local status = agent.order and Nav.status(agent.order)
+        if not status or status == Enums.NavOrderStatus.Done or status == Enums.NavOrderStatus.Failed
+            or status == Enums.NavOrderStatus.Cancelled then
+            self:dropOrder(agent)
+            self:rest(agent, now)
+        end
+    elseif state == State.Fighting and agent.job and agent.job.kind == "raid" then
+        self:raidOn(ship, agent, now)
     elseif state == State.Fighting then
         local job = agent.job
         local guarded = job and job.kind == "patrol" and Registry:alive(job.destination)
@@ -764,15 +949,10 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         local escortOver = job and job.kind == "escort" and (not ward
             or (job.follow and (self:standingWard(agent) or {}).id ~= job.wardId)
             or (not job.follow and not self:escortable(ward)))
-        -- A battle group's ship keeps its post while the group stands there.
-        local post = job and job.group and self:groupPost(agent)
-        if post and post.station == job.destination and now >= agent.waitUntil then
-            agent.waitUntil = now + job.duration
-        end
-        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded) or escortOver
-            or (job and job.group and not post) then
+        if job and job.kind == "rescue" then escortOver = not self:rescueOpen(job) end
+        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded) or escortOver then
             self:endFight(ship, agent)
-        elseif guarded and not job.group and now >= (agent.nextLookAt or 0) and not self.awaiting[ship.id] then
+        elseif guarded and not job.defends and now >= (agent.nextLookAt or 0) and not self.awaiting[ship.id] then
             local combat = ship:get(require("Modules.Factions.Components").CombatAgent)
             agent.nextLookAt = now + self.guardRethinkS
             if combat and not combat.target then self:awaitThought(ship, agent) end
@@ -781,6 +961,10 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         if now >= agent.waitUntil then self:buy(ship, agent, now) end
     elseif state == State.Selling then
         if now >= agent.waitUntil then self:sell(ship, agent) end
+    elseif state == State.FlyingToSearch then
+        self:flyToSearch(ship, agent, now)
+    elseif state == State.Searching then
+        if now >= agent.waitUntil then self:endJob(agent) end
     elseif state == State.FlyingToMine then
         self:flyToMine(ship, agent, now)
     elseif state == State.Mining then
@@ -819,14 +1003,17 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     local job = agent.job
     local CombatAgent = require("Modules.Factions.Components").CombatAgent
     local centre, radius, task, postId, points = nil, nil, nil, nil, 4
-    if job.kind == "escort" then
-        local ward = Registry:alive(job.wardId)
-        if not ward or (not job.follow and not self:escortable(ward)) then return self:endJob(agent) end
+    if job.kind == "escort" or job.kind == "rescue" then
+        local ward, rescue = Registry:alive(job.wardId), job.kind == "rescue"
+        if not ward then return self:endJob(agent) end
+        if rescue and not self:rescueOpen(job) then return self:endJob(agent) end
+        if not rescue and not job.follow and not self:escortable(ward) then return self:endJob(agent) end
         -- Its escort follows it in the scene.
         Presence.DormantShips:wake(ward)
         centre, radius, task, points = EntityPosition.Get(ward), self.defenseRadius, Enums.CombatTask.Escort, 4
-        agent.activity = "escorting " .. tostring(ward)
-        Log.Debug("[EconomyAgent] %s took an escort of %s for %d", tostring(ship), tostring(ward), job.payout)
+        agent.activity = (rescue and "answering the call of " or "escorting ") .. nameOf(job.wardId)
+        Log.Debug("[EconomyAgent] %s took %s %s for %d", tostring(ship), rescue and "a rescue of" or "an escort of",
+            tostring(ward), job.payout)
     elseif job.kind == "sweep" then
         local threats = require("Modules.Factions.Systems.ThreatSystem")
         local spot = threats:getHotspot(job.spotId)
@@ -846,31 +1033,37 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
         centre, radius, task = body:getPos(), body:getBoundingRadius() * 8, Enums.CombatTask.Patrol
         -- The guards of a station fly its route as a wing: many points, so its turns are gentle.
         postId, points = station.id, 16
-        agent.activity = "patrolling at " .. nameOf(station.id)
+        agent.activity = (job.defends and "defending " or "patrolling at ") .. nameOf(station.id)
     else
-        centre, radius, task = EntityPosition.Get(ship), self.raidPatrolRadius, Enums.CombatTask.Raid
+        -- Where it lies in wait: at its place, beside another raider there, else where it is.
+        local place = RaiderSystem():place(job.placeId)
+        local at = place or EntityPosition.Get(ship)
+        centre = Position(at.x, at.y, at.z)
+        if place then
+            local angle, aside = (ship.id % 1024) * 2.4, self.raidPatrolRadius
+            centre.x, centre.z = centre.x + math.cos(angle) * aside, centre.z + math.sin(angle) * aside
+        end
+        radius, task = self.raidPatrolRadius, Enums.CombatTask.Raid
         agent.activity = "raiding"
     end
     if not ship:get(CombatAgent) then
         local combat = CombatAgent(task, circleRound(centre, radius, points), postId)
-        combat.ward = job.kind == "escort" and job.wardId or nil
-        -- A battle group flies as its own wing, not with the station's other guards.
-        combat.wingKey = job.group and ("group:" .. job.group) or nil
+        combat.ward = job.wardId
+        combat.armedOnly = combat.armedOnly or job.defends == true
         ship:add(combat)
     end
-    agent.waitUntil = now + job.duration
+    -- A raid's time runs from when it reaches its place (`raidOn`), which takes no longer than any leg.
+    agent.waitUntil = now + (job.kind == "raid" and self.maxLegS or job.duration)
     enter(agent, State.Fighting, agent.activity)
 end
 
----The post of a ship whose captain is assigned to an open battle group (`BattleGroup` project): the
----station it guards and the project, or nil.
----@param agent EconomyAgentComponent
----@return { station: integer, project: integer }|nil
-function EconomyAgentSystem:groupPost(agent)
-    local project = Registry:alive(agent.projectId)
+---Whether the call for help a rescue answers still stands: its project is open.
+---@param job EconomyJob
+---@return boolean
+function EconomyAgentSystem:rescueOpen(job)
+    local project = Registry:alive(job.projectId)
     local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
-    if not (data and data.kind == "BattleGroup" and data:isOpen() and Registry:alive(data.target.station)) then return nil end
-    return { station = data.target.station, project = project.id }
+    return data ~= nil and data:isOpen() and Registry:alive(job.wardId) ~= nil
 end
 
 ---The ship the agent escorts under standing "escort" orders (`escortWardId`), or nil: none while it
@@ -895,6 +1088,9 @@ function EconomyAgentSystem:escortable(ward, wardAgent)
     wardAgent = wardAgent or PeopleManager:commandOf(ward, Economy.EconomyAgent)
     -- A ship with no captain's job (the player's) is escorted while its Escort project lasts.
     if not wardAgent and ward:get(require("Modules.Constructs.Components").ControlInput) then return true end
+    -- A convoy's ship is escorted until the convoy is where it was to bring it (`ConvoySystem`).
+    local convoy = ward:get(ConvoyMember)
+    if convoy then return convoy.underWay end
     local job = wardAgent and wardAgent.job
     if not job then return false end
     local state = wardAgent.state
@@ -913,6 +1109,8 @@ end
 function EconomyAgentSystem:wardArrived(ward)
     local wardAgent = PeopleManager:commandOf(ward, Economy.EconomyAgent)
     if not wardAgent then return true end
+    local convoy = ward:get(ConvoyMember)
+    if convoy then return convoy.arrived end
     if wardAgent.state == State.Selling then return true end
     local phase = DockingSystem:phaseOf(ward)
     return wardAgent.state == State.DockingToSell and (phase == Phase.Entering or phase == Phase.Docked)
@@ -920,7 +1118,8 @@ end
 
 ---Ends the fighting job: the ship leaves `CombatAgentSystem`, and a security job is paid: out of its
 ---project's escrow while the project is open, else by the project's owner (a patrol's station, a
----hotspot's payer, an escorted ship).
+---hotspot's payer, an escorted ship). A rescue pays whoever saved the ship, when it is saved
+---(`RescueProjectSystem`), not here.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:endFight(ship, agent)
@@ -933,7 +1132,7 @@ function EconomyAgentSystem:endFight(ship, agent)
     end
     -- An escort earns its pay when its ward made it to its buyer with the escort near: within the
     -- defense radius, twice over for the ward's approach to the port.
-    local earned = true
+    local earned = job ~= nil and job.kind ~= "rescue"
     if job and job.kind == "escort" then
         local ward = Registry:alive(job.wardId)
         local near = ward and EntityPosition.Get(ward):distance(EntityPosition.Get(ship)) <= 2 * self.defenseRadius
@@ -953,6 +1152,7 @@ function EconomyAgentSystem:endFight(ship, agent)
         agent:addEarnings("patrol", paid)
         PeopleManager:reportEarnings(ship, "patrol", paid)
     end
+    if job and job.defends then agent.homeward = true end
     agent:finishTrip()
     self:endJob(agent)
 end
@@ -1004,74 +1204,6 @@ function EconomyAgentSystem:sell(ship, agent)
     end
     -- Whatever didn't sell is sold elsewhere by the next job; the agent stays docked till then.
     self:endJob(agent)
-end
-
----@param ship Entity
----@param agent EconomyAgentComponent
----@param now number
-function EconomyAgentSystem:flyToMine(ship, agent, now)
-    local rock = Registry:alive(agent.job.source)
-    if not rock then return self:endJob(agent) end
-    local status = agent.order and Nav.status(agent.order)
-    if status == Enums.NavOrderStatus.Done then
-        self:dropOrder(agent)
-        local room = InventoryManager:getRoomFor(ship:get(Economy.Inventory), agent.job.itemId)
-        if not MiningSystem:begin(ship, rock, math.min(agent.job.quantity, room), self.maxMiningS, now) then
-            return self:endJob(agent)
-        end
-        enter(agent, State.Mining, "mining " .. itemName(agent.job.itemId))
-        -- An industry ship takes the ore from feeding miners while it mines.
-        if agent.job.refine then OnboardRefining.openFeed(ship, agent.job.itemId, self:feedPriceOf(agent.job)) end
-    elseif not status or status == Enums.NavOrderStatus.Failed or status == Enums.NavOrderStatus.Cancelled then
-        self:endJob(agent)
-    end
-end
-
----Waits for the mining run to end, then sells what it took.
----@param ship Entity
----@param agent EconomyAgentComponent
----@param now number
-function EconomyAgentSystem:mine(ship, agent, now)
-    local run = MiningSystem:runOf(ship)
-    if run and not run:isDone() then return end
-    local taken = MiningSystem:finish(ship)
-    local job = agent.job
-    if taken <= 0 then
-        agent.badRocks = agent.badRocks or {}
-        agent.badRocks[job.source] = now + self.badRockS
-    end
-    dropClaims(job, "rock:")
-    dropClaims(job, "miners:")
-    -- An industry ship refines all the ore it holds (its own and what it was fed) as it flies to its
-    -- buyer, and sells the material.
-    if job.refine then
-        local batch = OnboardRefining.start(ship, job.itemId, now)
-        if not batch then return self:endJob(agent) end
-        Log.Debug("[EconomyAgent] %s refines %d %s into %d %s, done in %.0f s", tostring(ship), batch.oreCount,
-            itemName(batch.ore), batch.outCount, itemName(batch.output), batch.doneAt - now)
-        job.itemId, job.quantity = batch.output, batch.outCount
-        job.stage = "sell"
-        return self:startStage(ship, agent, now)
-    end
-    local held = InventoryManager:count(ship:get(Economy.Inventory), job.itemId)
-    if held <= 0 then return self:endJob(agent) end
-    job.quantity = held
-    job.stage = "sell"
-    self:startStage(ship, agent, now)
-end
-
----What an industry ship pays feeding miners for a unit of its run's ore: `feedShare` of the ore's worth
----refined, at the price its material sells for on the run, and at least the best station bid for the ore.
----@param job EconomyJob
----@return number
-function EconomyAgentSystem:feedPriceOf(job)
-    local recipe = job.refine
-    if not recipe then return 0 end
-    local floorPrice = 0
-    for _, bid in ipairs(JobBoardSystem:getBids(job.itemId)) do
-        if not bid.feed then floorPrice = math.max(floorPrice, bid.price) end
-    end
-    return math.max(floorPrice, math.floor(self.feedShare * job.sellPrice * recipe.ratio))
 end
 
 ---Flies a feeding miner to the industry ship it sells its ore to, and hands it over there. The job ends
@@ -1150,5 +1282,9 @@ function EconomyAgentSystem:salvage(ship, agent, now, dt)
     job.stage = "sell"
     self:startStage(ship, agent, now)
 end
+
+-- Looking for ore and mining it.
+require("Modules.Economy.Systems.EconomyAgentMining")(EconomyAgentSystem,
+    { enter = enter, itemName = itemName, dropClaims = dropClaims })
 
 return EconomyAgentSystem()

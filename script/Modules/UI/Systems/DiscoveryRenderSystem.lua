@@ -7,11 +7,14 @@ local MapStyle = require("Modules.Map.MapStyle")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+local NamedPlaces = require("Modules.Discovery.Managers.NamedPlaces")
 local DiscoverySystem = require("Modules.Discovery.Systems.DiscoverySystem")
 local Atlas = require("Modules.Discovery.Managers.Atlas")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local ControlsHelp = require("Input.ControlsHelp")
 local PanelNews = require("Modules.UI.PanelNews")
+local ScanReads = require("Modules.Sensors.Managers.ScanReads")
+local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 
 local Level = DiscoveryDefs.Level
 local C, F = MapStyle.Color, MapStyle.Font
@@ -24,7 +27,8 @@ local C, F = MapStyle.Color, MapStyle.Font
 ---   explored (`Atlas`);
 --- - a ring round each detected thing where it may be, "Unknown signal", and a mark on each located
 ---   signal with its kind or name;
---- - a card for each first discovery and each examined signal's log.
+--- - a card for each first discovery, each examined signal's log and the last entry of each of its battle's
+---   captains the player flies up to or scans.
 ---@class DiscoveryRenderSystem
 local DiscoveryRenderSystem = Class("DiscoveryRenderSystem", function(self)
     ---@type { title: string, text: string, eyebrow: string }[]
@@ -35,7 +39,13 @@ local DiscoveryRenderSystem = Class("DiscoveryRenderSystem", function(self)
     self.news = PanelNews()
 end)
 
-local CARD_S, FADE_IN, FADE_OUT = 5, 0.25, 0.6
+-- A card shows for this long, and longer for each line of its text past the first.
+local CARD_S, LINE_S, FADE_IN, FADE_OUT = 5, 2.5, 0.25, 0.6
+local CARD_W, CARD_TEXT, LINE_H = 440, 12, 18
+-- The most lines of a card's title and text; past them it ends in "…".
+local TITLE_LINES, TEXT_LINES = 2, 6
+-- About how wide "Unknown signal" is.
+local UNKNOWN_W = 90
 local RING_SEGMENTS = 48
 -- The signal's colour: a pale cyan, apart from the missions' violet.
 local SIGNAL = { 0.55, 0.9, 0.95 }
@@ -60,7 +70,10 @@ function DiscoveryRenderSystem:listen()
         self.cards[#self.cards + 1] = { eyebrow = "WAR FRONT", title = string.format("%s %s", faction and faction:getName() or "Enemy", e.wave:lower()),
             text = string.format("%d ships through the gate, attacking %s", e.ships, name and name:getName() or "a station") }
     end)
-    self.unsubscribe = function() offDiscovered() offExamined() offScanned() offWar() end
+    local offRead = WorldEvents:subscribe("Scanned", function(e)
+        if e.level >= ScanReads.Full then self:onLogRead(e.entity) end
+    end)
+    self.unsubscribe = function() offDiscovered() offExamined() offScanned() offWar() offRead() end
 end
 
 ---Forgets the cards and stops listening (the game ended).
@@ -72,7 +85,7 @@ end
 
 ---An entity's own name, or nil.
 local function nameOfEvent(e)
-    return DiscoveryThings.fullName(e.what, e.entity)
+    return e.space == "field" and NamedPlaces.fieldName(e.key) or DiscoveryThings.fullName(e.what, e.entity)
 end
 
 function DiscoveryRenderSystem:onDiscovered(e)
@@ -88,10 +101,24 @@ function DiscoveryRenderSystem:onDiscovered(e)
     end
 end
 
+---A card for the last entry in the log of a ship of the history's (`WreckLogComponent.history`).
+---@param wreck Entity
+function DiscoveryRenderSystem:onLogRead(wreck)
+    local log = wreck:get(require("Modules.Salvage.Components").WreckLog)
+    if log and log.history then
+        self.cards[#self.cards + 1] = { eyebrow = "LAST ENTRY", title = log.name, text = log.history.line }
+    end
+end
+
 function DiscoveryRenderSystem:onExamined(e)
     local Discovery = require("Modules.Discovery.Components")
     local signal = e.entity and e.entity:get(Discovery.Signal)
-    if not signal then return end
+    if not signal then
+        -- One whose log a scan has read has had its card.
+        local record = e.entity and e.entity:get(require("Modules.Sensors.Components").ScanRecord)
+        if e.entity and not (record and record:getLevel() >= ScanReads.Full) then self:onLogRead(e.entity) end
+        return
+    end
     local holds = signal.holds or {}
     local text = holds.log or ""
     if (holds.credits or 0) > 0 then text = string.format("%s  +%d cr", text, holds.credits) end
@@ -188,7 +215,9 @@ end
 ---@param ctx any
 ---@param alpha number|nil
 ---@param isSelected (fun(ctx: any, thing: DiscoveryThing): boolean)|nil
-function DiscoveryRenderSystem:drawMarks(toScreen, ctx, alpha, isSelected)
+---@param isNamed (fun(ctx: any, x: number, y: number, w: number, h: number): boolean)|nil Whether a name stands in a
+---box of the screen: an unknown signal there goes without its label, unless it is selected or being resolved
+function DiscoveryRenderSystem:drawMarks(toScreen, ctx, alpha, isSelected, isNamed)
     if not Knowledge:enabled() then return end
     alpha = alpha or 1
     local ship = PlayerManager:getShip()
@@ -220,8 +249,12 @@ function DiscoveryRenderSystem:drawMarks(toScreen, ctx, alpha, isSelected)
                 local ex, ey = toScreen(ctx, Position(pos.x + fuzz.r, pos.y, pos.z))
                 if ex and ex > x then lx, ly = ex, ey end
             end
-            MapStyle.text(text, 11, lx + 10 * k, ly - 14 * k, 260 * k, 14 * k, C.Ink, a, F.Semibold)
-            if here then
+            local hidden = fuzz and isNamed and not (active or selected)
+                and isNamed(ctx, lx + 10 * k, ly - 14 * k, UNKNOWN_W * k, 26 * k)
+            if not hidden then
+                MapStyle.text(text, 11, lx + 10 * k, ly - 14 * k, 260 * k, 14 * k, C.Ink, a, F.Semibold)
+            end
+            if here and not hidden then
                 MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(pos)), 10, lx + 10 * k, ly, 260 * k,
                     12 * k, C.Ink3, a, F.Number)
             end
@@ -239,15 +272,20 @@ end
 ---Draws the strip at the bottom left of a `w` x `h` screen while it has news (`PanelNews`: another count, the
 ---scan ready again, another thing being surveyed), a scan charges or a signal is resolved, or with `hold`. A
 ---survey goes on by itself while the ship flies, so its progress alone doesn't keep the strip. Returns its box
----in window pixels (nil while it doesn't show).
+---in window pixels (nil while it doesn't show). Where the box given lies over that corner (your ship's panel),
+---the strip goes above it.
 ---@param w number
 ---@param h number
 ---@param hold boolean|nil
+---@param left number|nil The box to keep off, in window pixels
+---@param top number|nil
+---@param right number|nil
+---@param bottom number|nil
 ---@return number|nil x
 ---@return number|nil y
 ---@return number|nil width
 ---@return number|nil height
-function DiscoveryRenderSystem:drawStrip(w, h, hold)
+function DiscoveryRenderSystem:drawStrip(w, h, hold, left, top, right, bottom)
     if not Knowledge:enabled() then return end
     local charge, cooldown = DiscoverySystem:scanState()
     local thing, f, level = DiscoverySystem:surveyState()
@@ -269,6 +307,7 @@ function DiscoveryRenderSystem:drawStrip(w, h, hold)
     local k = MapStyle.scale
     local sw, sh = math.floor(380 * k), math.floor(98 * k)
     local x, y = math.floor(24 * k), h - sh - math.floor(120 * k)
+    y = HudElement.keptOff(x, y, sw, sh, math.floor(8 * k), left, top, right, bottom)
     MapStyle.panel(x, y, sw, sh, 0.8 * alpha)
     DrawEx.SimpleRect(x + 1, y + 12 * k, 2, sh - 24 * k, color(SIGNAL, alpha))
     local ix, iw = x + 16 * k, sw - 30 * k
@@ -278,12 +317,15 @@ function DiscoveryRenderSystem:drawStrip(w, h, hold)
     MapStyle.text("EXPLORATION", 10, ix, y + 8 * k, iw, 14 * k, C.Ink3, alpha, F.Semibold)
     MapStyle.text(head, 10, ix, y + 8 * k, iw, 14 * k, SIGNAL, alpha, F.Number, 1)
     if charge then bar(ix, y + 24 * k, iw, 2 * k, charge, alpha) end
-    MapStyle.text(counts or "Scan to count the system's bodies and signals", 12, ix, y + 28 * k, iw, 16 * k,
-        C.Ink2, alpha, F.Medium)
+    MapStyle.text(MapStyle.fit(counts or "Scan to count the system's bodies and signals", F.Medium, 12, iw), 12, ix,
+        y + 28 * k, iw, 16 * k, C.Ink2, alpha, F.Medium)
     if thing then
         local name = thing.entity and DiscoveryThings.shownName(thing.entity, DiscoveryThings.fullName(thing.what, thing.entity))
+            -- A field's own name is known once it is surveyed.
+            or thing.space == "field" and level == Level.Mapped and NamedPlaces.fieldName(thing.key)
             or DiscoveryThings.kindName(thing.what)
-        MapStyle.text(string.format("%s  %s", what, name or "Unknown signal"), 11, ix, y + 48 * k, iw, 14 * k, C.Ink, alpha, F.Semibold)
+        MapStyle.text(MapStyle.fit(string.format("%s  %s", what, name or "Unknown signal"), F.Semibold, 11, iw), 11, ix,
+            y + 48 * k, iw, 14 * k, C.Ink, alpha, F.Semibold)
         bar(ix, y + 64 * k, iw * 0.7, 3 * k, f, alpha)
     else
         MapStyle.text("Point at a signal to resolve it · fly close to survey", 11, ix, y + 50 * k, iw, 14 * k, C.Ink3, alpha,
@@ -318,28 +360,34 @@ end
 function DiscoveryRenderSystem:drawCards(w, h)
     local now = Engine:getTime()
     local card = self.card
-    if card and now - self.cardAt > CARD_S then card = nil end
+    if card and now - self.cardAt > card.seconds then card = nil end
     if not card and #self.cards > 0 then
         card = table.remove(self.cards, 1)
         self.cardAt = now
+        MapStyle.setWindow(w, h)
+        local room = (CARD_W - 32) * MapStyle.scale
+        card.titleLines = MapStyle.wrap(card.title, F.Semibold, 17, room, TITLE_LINES)
+        card.lines = MapStyle.wrap(card.text, F.Regular, CARD_TEXT, room, TEXT_LINES)
+        card.seconds = CARD_S + math.max(0, #card.lines - 1) * LINE_S
     end
     self.card = card
     if not card then return end
     local age = now - self.cardAt
-    local alpha = math.max(0, math.min(1, age / FADE_IN, (CARD_S - age) / FADE_OUT))
+    local alpha = math.max(0, math.min(1, age / FADE_IN, (card.seconds - age) / FADE_OUT))
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
-    local cw, ch = math.floor(440 * k), math.floor((card.text ~= "" and 80 or 58) * k)
+    local more = math.max(0, #card.titleLines - 1) * 21
+    local cw = math.floor(CARD_W * k)
+    local ch = math.floor((more + (#card.lines > 0 and 62 + #card.lines * LINE_H or 58)) * k)
     local x, y = math.floor((w - cw) * 0.5), h - ch - math.floor(200 * k)
     local first = card.eyebrow == "FIRST DISCOVERY"
     local accent = first and C.Gold or SIGNAL
     MapStyle.panel(x, y, cw, ch, 0.9 * alpha)
     DrawEx.SimpleRect(x + 1, y + 1, cw - 2, 2 * k, color(accent, alpha))
     MapStyle.text(card.eyebrow, 11, x, y + 10 * k, cw, 14 * k, accent, alpha, F.Semibold, 0.5)
-    MapStyle.text(card.title, 17, x, y + 26 * k, cw, 22 * k, first and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
-    if card.text ~= "" then
-        MapStyle.text(card.text, 12, x + 16 * k, y + 52 * k, cw - 32 * k, 18 * k, C.Ink2, alpha, F.Regular, 0.5)
-    end
+    MapStyle.lines(card.titleLines, 17, x, y + 26 * k, cw, 21 * k, first and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
+    MapStyle.lines(card.lines, CARD_TEXT, x + 16 * k, y + (52 + more) * k, cw - 32 * k, LINE_H * k, C.Ink2, alpha,
+        F.Regular, 0.5)
 end
 
 return DiscoveryRenderSystem()

@@ -3,6 +3,7 @@ local PaniniProjection = require("Shared.Helpers.PaniniProjection")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
+local ContactNames = require("Modules.Sensors.ContactNames")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
@@ -15,7 +16,10 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---How the player aims the ship's weapons by hand. Each frame (`update`, after the player controller):
 ---- **The aim ray**: from the camera's eye through the flight's cursor (chase and first person), else
 ---  along the ship's nose. The guns converge on the point of the ray at the target's depth, else on
----  what the ray meets (a rock, a hull), else at `freeConvergenceM`.
+---  what the ray meets (a rock, a hull); over empty space they fire parallel to it.
+---- **The ship's motion**: over empty space a shot carries the ship's velocity, so that the stream runs to
+---  the cursor however the ship moves; with something solid under the cursor it carries none, and hits
+---  that point (`state.carry`, what the shots take of the velocity).
 ---- **The target**: the one the player picked (`targetNearestReticle`, `pick`, `clearTarget`), else the hostile
 ---  contact whose lead point lies nearest the aim ray within the assist cone.
 ---- **The lead**: for each kind of weapon in the picked weapon group (`PlayerWeaponGroups`), where its
@@ -86,13 +90,21 @@ end
 function PlayerAim:clear()
     ---@type Entity|nil the target the player picked
     self.picked = nil
-    -- The target's motion track (WeaponTrackingSystem), kept in a state of its own.
-    self.trackState = { contactTracks = {}, aimStep = 0 }
+    ---@type table|nil the target's motion track (`trackOf`)
+    self.track = nil
+    ---@type number the last frame's time, in which the bodies moved to where they are
+    self.lastDt = 0
+    ---@type WeaponBattery|nil the battery that aims
+    self.battery = nil
     self.lock = { id = nil, held = 0, locked = false }
     ---@type table|nil what the battery reads (see `update`)
     self.state = nil
     ---@type table|nil the `aim` HUD feed
     self.feed = nil
+    ---@type number|nil one over the depth the guns converge at, as eased (`convergeDepth`)
+    self.inverseDepth = nil
+    ---@type number|nil the share of the ship's velocity the shots take (`carryOf`)
+    self.carryShare = nil
     self.cycle = {}
 end
 
@@ -105,11 +117,6 @@ local function alive(entity)
     if not entity or not entity:isValid() then return false end
     local health = entity:get(CoreComponents.Health)
     return not (health and health:isDestroyed())
-end
-
-local function nameOf(entity)
-    local name = entity:get(CoreComponents.Name)
-    return name and name:getName() or nil
 end
 
 local function normalized(x, y, z)
@@ -191,8 +198,9 @@ local function leadGroups(battery, firing)
     return groups
 end
 
----Where a group's shot meets the target, from the ship: the intercept on the target's track, the
----target itself for a beam; nil when no shot can catch it.
+---Where the cursor is put for a group's shot to meet the target, from the ship: the intercept on the
+---target's track of a shot that moves with the ship (`originVelocity`), less what the ship's motion
+---carries the shot; the target itself for a beam; nil when no shot can catch it.
 ---@param group table
 ---@param track table
 ---@param origin Position
@@ -208,13 +216,13 @@ local function leadOf(group, track, origin, originVelocity, targetBody)
     local solution = WeaponTrackingSystem:solveIntercept(origin, originVelocity, track, Vec3f(0, 0, 0),
         targetBody.getScale and targetBody:getScale() or 1, group.speed, cfg, group.range, group.warm)
     if not solution then return nil, 0 end
-    return solution.position, solution.time
+    local at, t, v = solution.position, solution.time, originVelocity
+    return Position(at.x - v.x * t, at.y - v.y * t, at.z - v.z * t), t
 end
 
 -- The tracking constants for the target's motion track (as a weapon without its own would have).
 local TRACK_CONFIG = {
-    sampleRate = 12.0, velocityResponse = 0.75, accelerationResponse = 0.35, predictionHorizon = 8.0,
-    turnRateFloor = 0.0005, turnRateLimit = 8.0, predictionDamping = 0.35, confidenceFloor = 0.05,
+    predictionHorizon = 8.0, turnRateFloor = 0.0005, turnRateLimit = 8.0, predictionDamping = 0.35,
 }
 
 ---The contact records the assist and the picking consider: the battery's hostile candidates, and the
@@ -313,16 +321,34 @@ function PlayerAim:getPicked()
     return self.picked
 end
 
----Advances the target's motion track one frame and returns it (its config attached).
-local function trackOf(self, entity, body, dt)
-    local state = self.trackState
-    local key = tostring(entity.id)
-    if state.trackedKey ~= key then
-        state.contactTracks = {}
-        state.trackedKey = key
+-- How long the target's acceleration is averaged over (seconds): a pilot's small corrections don't throw the lead
+-- about, a turn it holds counts.
+local ACCELERATION_S = 0.25
+
+---Brings the target's motion track (`WeaponTrackingSystem`'s, its config attached) up to the frame and returns it.
+---Its velocity is the body's own. Its acceleration is the change of that over the last frame's time, `moved`, in
+---which the bodies moved to where they are now: this frame's time is still to come, and another one.
+---@param entity Entity
+---@param body RigidBody
+---@param moved number seconds
+---@return table track
+function PlayerAim:trackOf(entity, body, moved)
+    local p, v, w = body:getPos(), body:getVelocity(), body:getVelocityA()
+    local track = self.track
+    if not track or track.id ~= entity.id then
+        track = { id = entity.id, config = TRACK_CONFIG, confidence = 1, velocity = Vec3f(v.x, v.y, v.z),
+            acceleration = Vec3f(0, 0, 0) }
+        self.track = track
+    elseif moved > EPS then
+        local a, last, k = track.acceleration, track.velocity, 1 - math.exp(-moved / ACCELERATION_S)
+        a.x = a.x + ((v.x - last.x) / moved - a.x) * k
+        a.y = a.y + ((v.y - last.y) / moved - a.y) * k
+        a.z = a.z + ((v.z - last.z) / moved - a.z) * k
+        last.x, last.y, last.z = v.x, v.y, v.z
     end
-    local track = WeaponTrackingSystem:updateContactTrack(state, body, key, dt, TRACK_CONFIG)
-    track.config = TRACK_CONFIG
+    track.position = Position(p.x, p.y, p.z)
+    track.rotation = body:getRot()
+    track.angularVelocity = Vec3f(w.x, w.y, w.z)
     return track
 end
 
@@ -350,12 +376,41 @@ local function assistCandidate(self, battery, groups, origin, velocity, cone)
     return best, bestAngle
 end
 
----Where the aim ray meets something solid within `reach` of the ship (the ship itself left out), or nil.
+---Where the aim ray meets something solid within `reach` of the ship (the ship itself left out), and its
+---body; nil without.
 local function rayHit(world, origin, dir, reach, shipBody)
     if not world then return nil end
     local to = Position(origin.x + dir.x * reach, origin.y + dir.y * reach, origin.z + dir.z * reach)
     local hit = RaycastHelper:castSegment(world, origin, to, { ignoreBody = shipBody })
-    return hit and hit.position or nil
+    if not hit then return nil end
+    return hit.position, hit.body
+end
+
+-- The depth that stands for an endless one: guns a few hundred metres apart are parallel to each other at it.
+local ENDLESS = 1e9
+
+---The depth from the eye the guns converge at this frame: `hit`'s, else endless. Eased in inverse depth, in
+---which the guns' angle changes evenly, so that they don't snap as the cursor slides onto a thing or off it.
+---@param hit number|nil
+local function convergeDepth(self, hit, dt)
+    local want = hit and 1 / math.max(hit, 1) or 0
+    local inverse = self.inverseDepth or want
+    self.inverseDepth = inverse + (want - inverse) * (1 - math.exp(-3 * dt / config().carryBlendS))
+    return 1 / math.max(self.inverseDepth, 1 / ENDLESS)
+end
+
+---What a hand-fired shot takes of the ship's velocity (its turning apart): none with something solid under the
+---cursor, all of it over empty space, going from the one to the other over `carryBlendS`. The target's own
+---hull is not solid here: its lead is worked out for a shot that takes all of it.
+---@param velocity Vec3f
+---@param solid boolean
+---@return Vec3f
+local function carryOf(self, velocity, solid, dt)
+    local want = solid and 0 or 1
+    local share, step = self.carryShare or want, dt / config().carryBlendS
+    share = share < want and math.min(want, share + step) or math.max(want, share - step)
+    self.carryShare = share
+    return Vec3f(velocity.x * share, velocity.y * share, velocity.z * share)
 end
 
 ---The missile lock: kept while the target stays within the seeker cone round the aim ray, complete
@@ -431,7 +486,8 @@ local function aimMiningLaser(self, ship, shipBody, world, strength, cone)
         end
     end
     mining.aimDirection = dir
-    return { direction = dir, reach = reach, lasing = mining.lasing == true }
+    local lasing = mining.lasing == true
+    return { direction = dir, reach = reach, lasing = lasing, onVein = lasing and (mining.share or 0) >= cfg.onVeinShare }
 end
 
 ---The aim this frame: call each frame after the player controller has moved the cursor (PreSim).
@@ -455,7 +511,8 @@ function PlayerAim:update(player, battery, world, dt)
     local toShip = math.max(0, (shipPos.x - origin.x) * dir.x + (shipPos.y - origin.y) * dir.y
         + (shipPos.z - origin.z) * dir.z)
     self.ray = { origin = origin, dir = dir, cursor = cursor, toShip = toShip }
-    self.trackState.aimStep = self.trackState.aimStep + 1
+    local moved = self.lastDt
+    self.lastDt = dt
 
     local mining = aimMiningLaser(self, ship, shipBody, world, strength, cone)
     local armed = battery and battery:isValid()
@@ -479,7 +536,7 @@ function PlayerAim:update(player, battery, world, dt)
     local leads = {}
     local track
     if target then
-        track = trackOf(self, target.entity, target.body, dt)
+        track = self:trackOf(target.entity, target.body, moved)
         for i, group in ipairs(groups) do
             self.warm = self.warm or {}
             group.warm = self.warm[group.kind .. group.speed] or {}
@@ -505,18 +562,17 @@ function PlayerAim:update(player, battery, world, dt)
     local lock = updateLock(self, lockGroup, target, target and angleTo(origin, dir, target.body:getPos()) or math.huge,
         dt)
 
-    -- The depth the guns converge at without a target: what the ray meets, else the free distance.
-    local free = ScaleConfig:toGameUnits(cfg.freeConvergenceM, "starSystem")
+    -- The depth the guns converge at without a target: what the ray meets within their range, else none.
     local reach = 0
     for _, group in ipairs(groups) do reach = math.max(reach, group.range) end
-    local hit = armed and rayHit(world, origin, dir, toShip + math.max(reach, free), shipBody)
-    local depth = toShip + free
-    if hit then
-        depth = math.sqrt((hit.x - origin.x) ^ 2 + (hit.y - origin.y) ^ 2 + (hit.z - origin.z) ^ 2)
-    end
+    local hit, hitBody
+    if armed then hit, hitBody = rayHit(world, origin, dir, toShip + reach, shipBody) end
+    local solid = hit ~= nil and not (target and hitBody == target.body)
+    local depth = convergeDepth(self, hit
+        and math.sqrt((hit.x - origin.x) ^ 2 + (hit.y - origin.y) ^ 2 + (hit.z - origin.z) ^ 2) or nil, dt)
 
     self.state = {
-        origin = origin, dir = dir, depth = depth,
+        origin = origin, dir = dir, depth = depth, carry = carryOf(self, velocity, solid, dt),
         target = target, track = track, leads = leads, groups = groups, firing = firing,
         strength = strength, cone = cone, lock = lock,
         -- How much the assist pulls a weapon of `kind` to its lead `point` (seen from the aim ray).
@@ -525,6 +581,7 @@ function PlayerAim:update(player, battery, world, dt)
         end,
     }
     if armed then battery:setManualAim(self.state) end
+    self.battery = armed and battery or nil
 
     local tp = target and target.body:getPos()
     local health = target and target.entity:get(CoreComponents.Health)
@@ -537,7 +594,7 @@ function PlayerAim:update(player, battery, world, dt)
         guns = armed and battery.gunPoint or nil,
         target = target and {
             id = target.id, picked = target.picked == true, assisted = assisted == true,
-            name = nameOf(target.entity),
+            name = ContactNames.of(target.entity),
             position = Position(tp.x, tp.y, tp.z), radius = target.body:getBoundingRadius(),
             distance = math.sqrt((tp.x - shipPos.x) ^ 2 + (tp.y - shipPos.y) ^ 2 + (tp.z - shipPos.z) ^ 2),
             hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or nil,
@@ -550,6 +607,25 @@ function PlayerAim:update(player, battery, world, dt)
         lock = lockGroup and { progress = lock.progress or 0, locked = lock.locked } or nil,
         mining = mining,
     }
+end
+
+---The `aim` feed as the frame is drawn, after the bodies moved: the target where it is now, its leads as far off it
+---as they were worked out, and where the guns came to point. Drawn where they were before the move, they would
+---tremble against the ship on the screen with every uneven frame.
+---@return table|nil
+function PlayerAim:feedNow()
+    local feed, target = self.feed, self.state and self.state.target
+    if not feed then return nil end
+    if self.battery and self.battery:isValid() then feed.guns = self.battery.gunPoint end
+    if feed.target and target and alive(target.entity) then
+        local p = target.body:getPos()
+        feed.target.position = Position(p.x, p.y, p.z)
+        for _, lead in pairs(feed.leads) do
+            local o = lead.offset
+            lead.point = Position(p.x + o.x, p.y + o.y, p.z + o.z)
+        end
+    end
+    return feed
 end
 
 return PlayerAim()

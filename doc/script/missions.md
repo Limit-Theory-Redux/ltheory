@@ -41,16 +41,27 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 |---|---|---|
 | `ShipLost` | `ship`, `record` (its loss record, below) | `SpawnerSystem:removeShip` |
 | `StationLost` | `station`, `faction` | `SpawnerSystem:loseStation` |
+| `SiteLost` | `station` | `SpawnerSystem:loseStation` and `removeSite`: an unfinished station |
+| `Scanned` | `by`, `entity`, `level` | `PlayerScan`, when a scan read more of a ship or a wreck than was known |
+| `StationBuilt` | `station`, `extension` | `ConstructionSites.finish` |
 | `WreckMade` | `wreck`, `record` | `WreckSystem:wreck` |
 | `WreckGone` | `wreck`, `why` ("emptied", "broken", "aged") | `WreckSystem:update` |
 | `Examined` | `by`, `entity` (a wreck reached and looked at) | `PlayerSalvageSystem` |
 | `Salvaged` | `by`, `entity`, `item`, `units` | `PlayerSalvageSystem` |
 | `Docked`, `Undocked` | `ship`, `station` | `DockingSystem` phase changes |
+| `DockRequested` | `ship`, `station`, `waits` (no port is free yet) | `DockingSystem:requestDock` |
+| `Retreating` | `ship`, `from` (whom it fought) | `CombatTacticsSystem` |
+| `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`) | `RaidSystem` |
+| `HelpCalled` | `ship` (unarmed, now under attack), `by` | `SelfDefenceSystem` |
+| `Surrendered` | `ship`, `by` (to whom), `what` ("cargo", "credits", "ship") | `SurrenderSystem:giveUp` |
+| `Captured` | `ship`, `by` (the ship that took it over) | `SurrenderSystem:capture` |
 | `Traded` | `buyer`, `seller`, `item`, `units`, `price` | `MarketplaceSystem:onSettle` |
 | `ContractTaken`, `ContractEnded` | `ship`, `project`, `kind`, `why` | `PlayerContracts` |
 | `ProjectEnded` | `project`, `status` | `ProjectManager:finish` |
+| `PhotoTaken` | `mission`, `score` (0 to 1), `path` | `PhotoMissions.judgeShot`, when a picture passes a commission |
 | `ZoneEntered`, `ZoneLeft` | `ship`, `zone` | `NavZoneSystem` |
-| `PlayerUsed` | `action` (a tutorial's key or screen) | the input and screen code |
+| `MissionEnded` | `mission`, `missionKind`, `outcome`, `tracked` | `MissionSystem:finish` |
+| `PlayerUsed` | `action` (a tutorial's key or screen; `mined` once the laser took ore) | the input and screen code |
 
 Each kind is a row in `WorldEventKinds` with the fields its payload has, so a listener and a test
 can check a payload. Reporting with no listeners does nothing beyond the payload the reporter built,
@@ -71,10 +82,11 @@ not mission data: the salvage screen and the AI can read it too.
 The heart of emergent missions: finding the right things in any world. A mission kind describes what
 it needs as **roles** filled by **selectors**; the query layer binds them against the live world.
 
-**Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `wreck`, `field` (an
-ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
+**Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `depot` (a station or a
+building site, with a station's properties: where a haul goes), `wreck`, `field` (an ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
 `faction`, `body` (a star, planet or moon), `contract` (a project with a job board contract), `signal`
-(something out in the open to find: `doc/script/discovery.md`). Each says
+(something out in the open to find: `doc/script/discovery.md`), `legend` (what the history remembers:
+[History](history.md)). Each says
 how to list its candidates cheaply (a registry view, `WreckSystem:getWrecks()`,
 `ThreatSystem:getHotspots()`), how to key one and find it again by its key (an entity by its id, a
 field by its index, a hotspot by its id: what a saved mission keeps), and which **properties** it
@@ -82,16 +94,17 @@ has, each a typed getter with a cost (cheap tests run first):
 
 | Kind | Properties |
 |---|---|
-| `ship` | `position`, `name`, `faction`, `kind`, `armed`, `miner`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `cargo`, `cargoValue`, `cargoTop`, `laden`, `hostileToPlayer` |
-| `station` | `position`, `name`, `faction`, `kind`, `threat`, `hostileToPlayer`, `buys(item)`, `sells(item)` |
+| `ship` | `position`, `name`, `faction`, `kind`, `armed`, `miner`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `cargo`, `cargoValue`, `cargoTop`, `laden`, `hostileToPlayer`, `pirate`, `intact`, `inWait`, `hostilesNear(range)` |
+| `station` | `position`, `name`, `faction`, `realm`, `kind`, `threat`, `funds`, `hostileToPlayer`, `buys(item)`, `buysHeld`, `sells(item)` |
 | `wreck` | `position`, `name`, `cargo`, `cargoValue`, `cargoTop`, `hasLog`, and from its log `shipName`, `victimFaction`, `killer`, `killerName`, `killerFaction`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `lostCargo`, `carried`, `carriedTop`, `age` |
-| `field` | `position`, `item`, `rocks` |
+| `field` | `position`, `item`, `rocks`, `wanted` |
 | `zone` | `position`, `radius`, `name`, `carrier`, `pathCost`, `storm`, `severity`, `holdsPlayer` |
 | `hotspot` | `position`, `danger`, `faction`, `incidents` |
 | `faction` | `name`, `isMarauders`, `hostileToPlayer` |
 | `contract` | `contractKind`, `name`, `open`, `owner`, `pay`, `item`, `target`, `wreck`, `units`, `radius`, `position` |
-| `body` | `position`, `name`, `type` |
-| `signal` | `position`, `name`, `type`, `radius`, `strength`, `transient`, `examined`, `timeLeft` |
+| `body` | `position`, `name`, `type`, `planetType`, `starType`, `ringed` |
+| `signal` | `position`, `name`, `type`, `radius`, `strength`, `transient`, `examined`, `timeLeft`, `legend` |
+| `legend` | `id`, `name`, `type`, `system`, `systemName`, `year` |
 
 With discovery on, a station's, body's or signal's `name` is what the player knows of it ("an unknown
 planet" until it is surveyed), so a mission's text never names what the player has not found.
@@ -132,7 +145,8 @@ their steps out. A bound role keeps its selector, so the mission can **re-check*
 is gone or no longer matches (the wreck was emptied, the station changed hands), the step that needs
 it goes cold, or the role is bound again when the kind says it may (another station that buys the
 cargo). A role marked `keep` is only checked for being gone: a wreck stays the lead's wreck after the
-player empties it. Only the roles the steps still to do need are re-checked.
+player empties it. One marked `tells` has the mission tell the player of its thing as it is offered: a
+station then has a name for them and shows on the map. Only the roles the steps still to do need are re-checked.
 
 **Cost**: candidates come from views and the systems' own lists, filtered by the cheapest predicates
 first and by distance when there is a `within`; nothing scans the world per frame, and binding runs
@@ -160,7 +174,7 @@ are saved and remapped with the game:
 | `causes` | For a lead: what made it (a loss record, a shortage, a bounty), each shown on the map |
 | `keyId`, `keyName` | What it came from (a wreck, a contract, a tutorial id), so one thing makes one mission |
 | `startedAt`, `endedAt` | Game clock |
-| `title` | Its title when it ended (an ended mission lets its roles go) |
+| `title` | Its title as it last read while the things it names were there; it reads so once one is gone, and when it ended |
 
 A loaded mission whose kind, or one of whose step kinds, the running build does not register ends
 as `closed` when it loads: it could be neither run nor dropped.
@@ -170,6 +184,18 @@ steps they make from them, their text (with the roles' names filled in) and, for
 its steps stay hidden until the one before is done. A kind can add steps when one ends (a log read
 names the raiders; a recovered black box names where they went), so leads branch on what the world
 holds, not on a script.
+
+A role that is gone ends the mission, unless the kind goes on without it (`roleLost`: it puts other steps in
+place of those that need the role, `MissionManager:replaceSteps`). It is a role a step still to do needs, or one
+the kind `needs` to its end: a hunt's target goes with its system when the player leaves, and no event tells of it.
+
+A kind may also say which world events end it whatever its step (`ends`: a hunt's target taken over by another
+ship), and keep in place what it promises (`upkeep`, called as it is offered and with each check of its roles: the
+bounty on a pirate).
+
+A step may be left out as the mission is made: when a role it is about did not bind, or when its `unless`
+holds (a player who is there already is not told to go there). A line may name the player's keys:
+`{key.Mine}` reads as whatever that action is bound to now.
 
 A kind may give a **range**, `{ role, offer, graceS }`: while the player has not taken the mission
 (tracked it or done a step), a mission whose role stays farther from the player's ship than `offer`
@@ -182,11 +208,13 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | Step | Done when | Marks |
 |---|---|---|
 | `Reach` | the player is within a distance of a role | the role |
+| `Approach` | the player flew some way nearer to a role than where the step began, or is there | the role |
+| `Drive` | the player's travel drive runs, or the player is at a role already | the role |
 | `Examine` | the player examined a role (a wreck reached and looked at) | the role |
 | `Dock` | docked at a role | the role |
 | `Collect` | the player's hold has an item (from a role, or any) | the source |
 | `Deliver` | sold an item at a role, out of the ship docked there or the player's warehouse there | the role |
-| `Destroy` | a role is gone, the player's hit last | the role |
+| `Destroy` | a role is gone or taken over, the player's hit last or their fleet's capture; with `within`, a role farther off than that takes the mission back to the step before | the role |
 | `Escort` | a role arrives, or a time on post passes, the player near it | the role |
 | `Search` | a role inside an area is found (reached) | a dashed area, not the role |
 | `Contract` | a taken contract ends (paid, lapsed, given up) | its own target |
@@ -195,6 +223,14 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Scan` | the player scanned the system since the step began | none |
 | `Resolve` | the player located a count of signals since the step began | none |
 | `SellData` | the player sold exploration data (at a role, or anywhere) | the role |
+| `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or the nearest storm that can be pictured |
+| `HandIn` | docked at a role with the picture, which pays it | the role |
+| `Arrive` | the player is in a system of the galaxy (`system`, its id; `name` for the line) | the gate the player's journey there would start with; where every way they know is closed, nothing, and the line says so |
+
+A bounty's `Reach` step is the one exception to its line above: with `endsOnCapture`, its target
+taken over on the way ends the mission at once — complete when the player's fleet took it (the
+bounty is paid to them), cold when another ship did. A wreck lead's `Reach` has no such flag: its
+raider taken over, it looks for another ship of the killer's faction instead.
 
 A step is checked on the mission system's slow clock and at once on the events it listens to. A
 step whose role went cold ends its mission cold (a lead) or failed (a contract); a mission the player
@@ -207,10 +243,14 @@ whether what happened concerns the player, binds a kind's roles and offers the m
 |---|---|---|
 | `Contracts` | `ContractTaken`, the Contracts screen's Track | the contract as a mission |
 | `Wrecks` | `Examined` | a lead from the wreck's log |
+| `Guide` | what shows that one of its missions was done | the first missions of a new game, one at a time |
 | `Tutorials` | `Docked`, `Examined`, `ContractTaken` (the first of each) | the tutorial for what the player just met |
 | `Discoveries` | `Discovered` | charting the system (the first find), a signal to investigate, a body to survey, a place told by a find, a distress call to answer |
+| `Trails` | `Examined` | a war's trail, when it goes on in another system |
 
-Each source keeps the keys it has offered (saved), so a wreck gives its lead once.
+Each source keeps the keys it has offered (saved), so a wreck gives its lead once: its key is its log's
+(the ship's name and when it was lost), as a wreck is another entity after the player has left its system
+and come back. A lead that ended because they left is offered again there.
 
 ### The mission system
 
@@ -234,6 +274,8 @@ their outcome.
    that faction is hostile to the player). Each part is left out when the world has nothing for it;
    the steps after the first stay hidden until the one before is done. The lead names the loss as
    its cause.
+   A log locked in the ship's black box gives no lead by itself: the player follows it once the box is
+   decrypted, and selling the intel closes its lead ([intel](intel.md)).
 3. **Escort a miner.** A miner of a friendly faction flying to its field or mining there is
    escortable; the danger of its run is the worse of its legs (to the rock, and on to its buyer).
    Its Escort project posts a contract as laden haulers' do.
@@ -251,10 +293,107 @@ their outcome.
    system after the first find (scan, then locate two signals), investigate a heard signal (pinpoint,
    then survey it), survey a located body (and sell the data at a known station's cartographic
    agency), find a place a find told of, answer a distress call before it fades. At most three run at
-   once; each lapses when the player leaves it behind untaken (`range`).
+   once, not counting trails being followed; each lapses when the player leaves it behind untaken (`range`). A distress call can be a
+   marauders' [lure](factions.md#lures): the mission then goes cold as the trap springs.
+7. **Save a ship** (`ContractRescue`). A ship under attack pays for help ([rescues](factions.md#rescues)):
+   the player answers its call, or tracks the contract. Reach it, then drive its attacker off. Complete
+   when the player saved it, closed when someone else did, failed when it was robbed or lost.
+8. **Follow a trail** (`TrailMissions`, [Battle sites of the past](discovery.md)). Examining a place whose
+   trail goes on in another system offers `FollowTrail`: arrive in that system, find the place told of,
+   survey it; each survey adds the next leg, and the trail's end completes it. A place the player examined
+   already is passed over. The legend it leads to and
+   its place are roles, bound again leg by leg. Leaving a system before its place is surveyed puts the
+   arrival back; it never lapses. Places on its way are not offered as *Find it* as well.
+9. **The guided start** (`GuideMissions`). The first missions of a new game, [below](#the-guided-start).
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.
+
+## The guided start
+
+A new game gives its player five short missions near the start, one at a time (`GuideMissions` runs them,
+`FirstMissions` says what they are). They are ordinary missions, with ordinary steps, bound in whatever
+system the game starts in.
+
+| Mission | Steps | Pay |
+|---|---|---|
+| **First flight** | fly toward the nearest ore field, engage the travel drive, reach the field | none |
+| **What is out there** | scan the system; point the nose at a signal, when one is near enough | none |
+| **Ore for a station** | send a pulse, mine 20 units of the field's ore | none |
+| **Bring it in** | fly to a station that buys the ore, dock, sell | its market price |
+| **A pirate nearby** | undock, find a pirate that flies alone, destroy it | a bounty |
+
+The ore field to mine is the nearest whose ore a station of the system bids for, which may be another than
+the first one flown to. The player is told of that station if they did not know it.
+
+The bounty is a contract like any other (`SecurityProjectSystem:postBounty`), paid from the account of the
+station's owner. It runs out like any other, and is posted again as long as the mission goes on. The pirate is
+one the world made: a fighter, whole, that lies in wait at its [place](factions.md#raiders)
+(`CombatAgentSystem:liesInWait`), with no other enemy within 30 km as it is picked. One after its prey or on its
+way is faster than a new ship can follow, so it is never picked. If somebody else shoots the pirate down or
+takes it over, the player is sent after another. One that gets away is to be found again. A player who leaves
+the system during the hunt, or before the ore is mined, gets the mission anew where they are, once there is a
+pirate or a field for it.
+
+Selling anything at any station does for **Bring it in**, wherever the ore was meant to go.
+
+**Nothing is forced.** The player may fly off, and the missions wait. One is done when its steps are, when the
+player skips it, or when they did what it teaches on their own (they docked, they mined); a done one is not
+given. One whose things the system lacks is passed over. SKIP on the Missions panel drops one, END GUIDE all
+of them. Settings > Interface > Tutorials off takes the guide back, on again gives it back.
+
+**While it leads, it leads alone** (`GuideMissions.isLeading`). `Discoveries` offers nothing, and the first
+docking hands no tutorial. What answers something the player did still comes: a wreck's lead, a trail, a
+contract taken or tracked, a call answered.
+
+**It ends in the game.** The best paid contract on the board that asks for no fight is tracked
+(`ContractMissions.trackBest`). Without one, it is the nearest signal the player has heard.
+
+**The fight can come later** (`waits`). Without a pirate that lies in wait alone, the guide hands the player
+on all the same and leads no more. It looks again whenever the player docks, uses one of the ship's systems or
+ends a mission, and offers the fight beside their other missions once there is a pirate for it.
+
+What it remembers (`begun`, `handedOn`, `ended`, `done:<kind>`) are keys its source has offered, so it is
+saved with them. A save without them has no guide.
+
+## Photo commissions
+
+A station pays for a picture. `PhotoProjectSystem` opens a `Photo` project for it ([projects](projects.md)),
+whose contract is on the job board; tracked from the Contracts screen it is a `PhotoCommission` mission:
+`Photograph`, `Dock` at the client, `HandIn`. Only the player takes one; NPC planners know no `photo`
+contract. A picture changes nothing in the world but the commission.
+
+**Subjects** are data (`Shared/Definitions/PhotoSubjectDefs.lua`): a planet of each type (rarer types pay
+more, by the rulesets' weights), a ringed giant, a black hole, a rare star, a station, an ion storm and a
+battle of 20 ships or more. A body or station is one thing the player has located; a storm or a battle is any
+that comes while the commission is open.
+
+**Judging** has one code path, so the panel and the shutter cannot disagree: `PhotoScene` reads the camera
+and the world and `PhotoJudge` judges a commission's subject. The shutter asks `PhotoMissions.judgeShot`, which
+judges every running commission. While photo mode is open with one, `PhotoMissions.aim` judges the tracked
+commission (else the oldest) 4 times a second, and the photo view rings its subject, green once a picture
+would pass, with the share of the picture it takes up or why it would fail. The ring hides with the panel.
+Sizes and places are measured on the screen the picture is taken from (`ScreenProjection`, so through the
+Panini projection when it is on), cut to the letterbox crop. A picture fails with its reason:
+
+| Check | Fails when | It says |
+|---|---|---|
+| Frame | none of the subject's outline is inside the crop | not in the frame |
+| Frame | less than half of it is, and it covers under 30% of the picture | cut off by the frame's edge |
+| Size | it takes up less than the subject's `minFill` of the picture | too small |
+| Hidden | under 60% of five lines of sight to it are open (worlds and stars, then every hull and rock) | hidden |
+| Light | a world or station shows under a quarter of its lit side, or stands in a world's shadow | in shadow |
+| Storm | the camera is inside it, or no storm has 30% of its severity | you are inside it, there is no storm |
+| Battle | no ship fired or was hit in the last 5 simulated seconds (`BattleWatch`) | there is no battle |
+| Battle | under 20 of its ships are in the frame, wider than 0.4% of its height, or in sight | too few ships, more than dots, hidden |
+
+Ships within 5 km of one that fights are in its battle, and fights in reach of each other are one. Frozen
+photo mode stops simulated time, so a battle frozen mid-fight stays one.
+
+The score is fill x clear x light, each 0 to 1, the fill counted whole from the subject's `goodFill` up. The
+best passing picture is kept in the mission (and saved with it) until it is handed in: taking another
+replaces it only when it scores higher. A picture pays half the commission's fee and up to all of it by its
+score. Once a picture is taken the commission no longer lapses with time, only with its client.
 
 ## HUD and map
 
@@ -265,17 +404,24 @@ As Gemberkoekje's mock, drawn immediately in the docked screens' style (`Mission
   done bit by bit, how many steps are still hidden, and the key to the Missions panel. Settings >
   Interface > Mission Tracker turns it and the flight marker off. It shows while it has news (another
   mission or step, a bar that moved on) and the HUD's popup time after, then fades (`PanelNews`); a tutorial's
-  stays, and freeing the cursor brings it back.
+  stays, and freeing the cursor brings it back. It is not drawn while docked: the station view's menu has
+  the tracked mission's step as a line of its own.
 - **The mark** (violet), in space and on the map: a diamond with the thing's name and distance, a
   flag on the screen's edge pointing at a mark off the screen, a dashed ring round an area to
   search. The map shows every active mission's mark, the tracked one brightest.
 - **Cards**, top centre: a new mission, a step done and an end in the holo blue, like the ship's
   hologram and the HUD's other boxes; the end in gold when complete (another outcome names
-  itself). One at a time, held while the player is in a fight; shown over the docked screens and
-  the map too.
+  itself). One at a time, held while the player is in a fight; shown over the map too. Over the
+  docked screens a card would cover their heads, so its heading is told in their top strip instead, with the step to do
+  next.
+  New missions waiting their turn share one card ("3 new missions").
+  A long title or text goes on over more lines, up to a limit, and then ends in "…" (`MapStyle.wrap`): a box grows by
+  a few lines, never over the view. The tracker and the Missions panel do the same with the step.
 - **The Missions panel** (`MapMissions`), on the map at its left: Y opens the map with it (and
   closes it), or its button. Each active mission with its step, TRACK and DROP (SKIP for a
-  tutorial), then the missions that ended, newest first, with their outcome.
+  tutorial), the tracked one first, the rest oldest first, then the missions that ended, newest
+  first, with their outcome. A mission of the guided start has END GUIDE too. It stops above
+  the legend; active missions past that scroll.
 
 The tracker becomes a HUD element once the HUD rework's elements are in: it reads the mission
 through `MissionHud`, which knows nothing of how it is drawn.
@@ -286,9 +432,18 @@ through `MissionHud`, which knows nothing of how it is drawn.
 - `Missions/MissionsTest`: a mission driven through its steps, a save and load, its ends.
 - `Discovery/DiscoveryMissionsTest`: the `known` gate, the signal kind, the offers a find makes, an
   untaken offer that lapses out of range, a distress call that goes cold.
+- `Discovery/TrailMissionsTest`: a trail offered, followed across systems and through saves to its end; no
+  second mission for its places.
+- `Missions/GuideTest`: the guided start of a new game played through, saved and loaded on the way; a
+  pirate lost to another ship, a skipped mission, one done early, the Tutorials setting, END GUIDE, and a
+  save without a guide.
 - `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
   mission (its search, its pay a unit); examining the wreck hands a lead and the wreck tutorial;
   the tutorials setting; skipping.
+- `Missions/RescueTest`: a call for help answered, paid and thanked for; one answered by a guard; one that
+  comes too late; a lure and its tells; a save and load with a rescue and a lure under way.
+- `Cameras/PhotoCommissionTest`: each way a picture passes or fails; commissions posted, tracked and
+  photographed (a planet, a station, a staged battle, a storm); a save and load; the hand-in and a lapse.
 - `Testbeds/Missions`: the default scenario with keys that make what missions come from (F4 a laden
   ship lost nearby, F7 the nearest wreck examined, Page Up the best contract tracked or taken, R
   the ship moved to the tracked mark), for watching the HUD, the map and the panel. Not in New Game.
@@ -296,5 +451,5 @@ through `MissionHud`, which knows nothing of how it is drawn.
 ## Not now
 
 Mods adding kinds, properties or mission kinds; written story missions; smuggling (needs contraband
-rules), espionage and information as goods, building stations; missions in other star systems (only
-one is live).
+rules), espionage, building stations; missions that watch other star systems (only
+one is live; `Arrive` leads to another).

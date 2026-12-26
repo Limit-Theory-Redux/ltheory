@@ -3,12 +3,16 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ScreenProjection = require("Shared.Helpers.ScreenProjection")
 local QueryKinds = require("Shared.Query.QueryKinds")
 local MapStyle = require("Modules.Map.MapStyle")
+local NameComponent = require("Modules.Core.Components.NameComponent")
+local RaidSystem = require("Modules.Factions.Systems.RaidSystem")
+local RadioSystem = require("Modules.Comms.Systems.RadioSystem")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local MissionManager = require("Modules.Missions.Managers.MissionManager")
 local MissionHud = require("Modules.Missions.Managers.MissionHud")
 local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
 local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
 local PanelNews = require("Modules.UI.PanelNews")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/missions.md
 
@@ -32,9 +36,14 @@ local C, F = MapStyle.Color, MapStyle.Font
 local DIAMOND_HALF = 8
 local EDGE_MARGIN = 36
 local RING_SEGMENTS = 72
+local MAX_CALLS = 2
 -- Seconds a card stays, by its notice's kind, and its fades.
 local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5, charter = 5, independence = 5, levy = 3, war = 5, wanted = 6 }
 local FADE_IN, FADE_OUT = 0.25, 0.6
+-- A longer text goes on over more lines, up to these; past them it ends in "…", so that a box never grows over
+-- the view. Each line past a text's first keeps its card for longer.
+local CARD_TITLE_LINES, CARD_TEXT_LINES, LINE_SECONDS = 2, 4, 1.5
+local TRACKER_TITLE_LINES, TRACKER_STEP_LINES = 2, 3
 
 -- The eyebrow of an end card, by the mission's outcome.
 local OUTCOMES = {
@@ -95,18 +104,18 @@ end
 
 ---A mark's label: its name, and its distance from the player's ship under it; right of the mark, or
 ---left of it near the window's right edge.
-local function label(x, y, text, distance, alpha)
+local function label(x, y, text, distance, alpha, color)
     local k = MapStyle.scale
     local w, gap = 320 * k, (DIAMOND_HALF + 6) * k
     local left = x + gap + w > Window:width()
     local lx, ax = left and (x - gap - w) or (x + gap), left and 1 or 0
-    MapStyle.text(text, 12, lx, y - 15 * k, w, 16 * k, C.Mission, alpha, F.Semibold, ax)
+    MapStyle.text(text, 12, lx, y - 15 * k, w, 16 * k, color, alpha, F.Semibold, ax)
     if distance then MapStyle.text(distance, 11, lx, y + 1 * k, w, 14 * k, C.Ink2, alpha, F.Number, ax) end
 end
 
 ---Draws a step's mark through `toScreen(ctx, pos)` (a pixel, or nil when it can't be shown). In the
 ---flight view `projector` puts a mark off the screen on its edge; on the map a hidden mark is left out.
----@param mark MissionMark
+---@param mark MissionMark|{ position: Position, color: Color|nil }
 ---@param text string
 ---@param toScreen fun(ctx: any, pos: Position): number|nil, number|nil
 ---@param ctx any
@@ -116,6 +125,7 @@ function MissionRenderSystem:drawMark(mark, text, toScreen, ctx, alpha, projecto
     local pos = mark.position
     if not pos then return end
     alpha = alpha or 1
+    local color = mark.color or C.Mission
     local here = playerPosition()
     local distance = here and UniverseScaleConfig:formatDistance(here:distance(pos)) or nil
     if mark.radius then dashedRing(toScreen, ctx, pos, mark.radius, 0.7 * alpha) end
@@ -124,19 +134,19 @@ function MissionRenderSystem:drawMark(mark, text, toScreen, ctx, alpha, projecto
     local k = MapStyle.scale
     if onScreen then
         local h = DIAMOND_HALF * k
-        diamond(x, y, h * 0.5, MapStyle.color(C.Mission, alpha))
-        diamondOutline(x, y, h, MapStyle.color(C.Mission, 0.9 * alpha))
-        label(x, y, mark.radius and ("Search  " .. text) or text, distance, alpha)
+        diamond(x, y, h * 0.5, MapStyle.color(color, alpha))
+        diamondOutline(x, y, h, MapStyle.color(color, 0.9 * alpha))
+        label(x, y, mark.radius and ("Search  " .. text) or text, distance, alpha, color)
     elseif projector then
         local ex, ey, angle = ScreenProjection.edgeOf(projector, pos, EDGE_MARGIN * k)
         local h = DIAMOND_HALF * k
         local cx, cy = math.cos(angle), math.sin(angle)
         -- A flag pointing out of the screen, the mark's distance beside it.
         DrawEx.SimpleTri(ex + cx * h * 1.6, ey + cy * h * 1.6, ex - cy * h, ey + cx * h, ex + cy * h, ey - cx * h,
-            MapStyle.color(C.Mission, 0.9 * alpha))
+            MapStyle.color(color, 0.9 * alpha))
         local tx = ex - cx * 30 * k - 60 * k
         local ty = ey - cy * 22 * k - 8 * k
-        MapStyle.text(distance or text, 11, tx, ty, 120 * k, 16 * k, C.Mission, alpha, F.Number, 0.5)
+        MapStyle.text(distance or text, 11, tx, ty, 120 * k, 16 * k, color, alpha, F.Number, 0.5)
     end
 end
 
@@ -148,6 +158,31 @@ function MissionRenderSystem:drawFlight(projector)
     if not (line and line.mark) then return end
     MapStyle.setWindow(projector.w, projector.h)
     self:drawMark(line.mark, line.label or "", ScreenProjection.toScreen, projector, 1, projector)
+end
+
+---Draws a mark on the ships that called for help from a raider and that the player hears (`RaidSystem`,
+---`RadioSystem`), the nearest `MAX_CALLS`, in the flight view.
+---@param projector ScreenProjector
+function MissionRenderSystem:drawCalls(projector)
+    if not next(RaidSystem.raids) then return end
+    local here, calls = playerPosition(), {}
+    if not here then return end
+    for _, raid in pairs(RaidSystem.raids) do
+        if RadioSystem:hears(raid.victim, "distress") then
+            local at = QueryKinds.positionOf(raid.victim)
+            calls[#calls + 1] = { ship = raid.victim, at = at, d = here:distance(at) }
+        end
+    end
+    table.sort(calls, function(a, b)
+        if a.d ~= b.d then return a.d < b.d end
+        return a.ship.id < b.ship.id
+    end)
+    MapStyle.setWindow(projector.w, projector.h)
+    for i = 1, math.min(#calls, MAX_CALLS) do
+        local name = EntityName.within(calls[i].ship, "a ship")
+        self:drawMark({ position = calls[i].at, color = C.Warn }, "Raid on " .. name,
+            ScreenProjection.toScreen, projector, 1, projector)
+    end
 end
 
 ---Draws every active mission's mark through `toScreen(ctx, pos)` (the map), the tracked one brighter.
@@ -194,21 +229,25 @@ function MissionRenderSystem:drawTracker(w, h, hold)
     local k = MapStyle.scale
     local tw = math.floor(360 * k)
     local x, y = w - tw - math.floor(24 * k), math.floor(96 * k)
-    local th = 92 * k + (line.progress and 10 * k or 0) + (line.hidden > 0 and 18 * k or 0)
+    local ix, iw = x + 16 * k, tw - 30 * k
+    local title = MapStyle.wrap(line.title, F.Semibold, 16, iw, TRACKER_TITLE_LINES)
+    local step = line.step and MapStyle.wrap(line.step, F.Medium, 13, iw - 14 * k, TRACKER_STEP_LINES) or {}
+    local more = (math.max(0, #title - 1) * 20 + math.max(0, #step - 1) * 18) * k
+    local th = 92 * k + more + (line.progress and 10 * k or 0) + (line.hidden > 0 and 18 * k or 0)
     MapStyle.panel(x, y, tw, th, 0.85 * alpha)
     DrawEx.SimpleRect(x + 1, y + 14 * k, 2, th - 28 * k, MapStyle.color(C.Holo, alpha))
-    local ix, iw = x + 16 * k, tw - 30 * k
     MapStyle.text("MISSION  ·  " .. MissionRenderSystem.sourceName(line.source), 10, ix, y + 8 * k, iw, 14 * k,
         C.Holo, alpha, F.Semibold)
     -- The step being done of all of them, the hidden ones counted (the tracker tells how many there are).
     local total = line.shown + line.hidden
     MapStyle.text(string.format("%d / %d", math.min(line.done + 1, total), total), 10, ix, y + 8 * k, iw,
         14 * k, C.Ink3, alpha, F.Number, 1)
-    MapStyle.text(line.title, 16, ix, y + 24 * k, iw, 22 * k, C.Ink, alpha, F.Semibold)
-    local ly = y + 50 * k
+    MapStyle.lines(title, 16, ix, y + 25 * k, iw, 20 * k, C.Ink, alpha, F.Semibold)
+    local ly = y + (50 + math.max(0, #title - 1) * 20) * k
     if line.step then
         diamond(ix + 4 * k, ly + 9 * k, 4 * k, MapStyle.color(C.Mission, alpha))
-        MapStyle.text(line.step, 13, ix + 14 * k, ly, iw - 14 * k, 18 * k, C.Ink2, alpha, F.Medium)
+        MapStyle.lines(step, 13, ix + 14 * k, ly, iw - 14 * k, 18 * k, C.Ink2, alpha, F.Medium)
+        ly = ly + math.max(0, #step - 1) * 18 * k
         local here = playerPosition()
         if line.mark and line.mark.position and here then
             MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(line.mark.position)), 11, ix, ly + 18 * k,
@@ -226,7 +265,8 @@ function MissionRenderSystem:drawTracker(w, h, hold)
         MapStyle.text(string.format("+ %d step%s not yet known", line.hidden, line.hidden == 1 and "" or "s"), 11,
             ix, ly + 4 * k, iw, 16 * k, C.Ink3, alpha, F.Italic)
     end
-    MapStyle.text("Y  MISSIONS", 10, ix, y + th - 20 * k, iw, 14 * k, C.Ink3, alpha, F.Number, 1)
+    -- At the left: the step's distance ends at the right, in the line above or level with it.
+    MapStyle.text("Y  MISSIONS", 10, ix, y + th - 20 * k, iw, 14 * k, C.Ink3, alpha, F.Number)
     -- What sits under it moves up as it goes.
     return (y + th * alpha) / k - 16 * (1 - alpha), x, y, tw, th
 end
@@ -235,39 +275,54 @@ end
 
 ---Draws the card of the notice on the screen, taking the next one when it is done: a mission's (none
 ---while the player is in a fight: the mission system holds them), else one of the player's faction
----(`PlayerFaction`, its own eyebrow). A card is in the holo blue, a completed mission's in gold.
+---(`PlayerFaction`, its own eyebrow). A card is in the holo blue, a completed mission's in gold. With
+---`tell`, the card is not drawn: its heading is told there, once, with the step to do next.
 ---@param w number
 ---@param h number
-function MissionRenderSystem:drawCards(w, h)
+---@param tell fun(text: string)|nil
+function MissionRenderSystem:drawCards(w, h, tell)
     local now = Engine:getTime()
     local card = self.card
-    if card and now - self.cardAt > (CARD_SECONDS[card.kind] or 4) then card = nil end
+    if card and now - self.cardAt > (card.seconds or CARD_SECONDS[card.kind] or 4) then card = nil end
     if not card then
         card = MissionSystem:nextNotice() or PlayerFaction:nextNotice()
         self.cardAt = now
     end
     self.card = card
     if not card then return end
-    local age, span = now - self.cardAt, CARD_SECONDS[card.kind] or 4
-    local alpha = math.max(0, math.min(1, age / FADE_IN, (span - age) / FADE_OUT))
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
+    local cw = math.floor(480 * k)
+    if card.scale ~= k then
+        card.scale = k
+        card.titleLines = MapStyle.wrap(card.title, F.Semibold, 18, cw - 32 * k, CARD_TITLE_LINES)
+        card.lines = MapStyle.wrap(card.kind ~= "end" and card.text or "", F.Regular, 13, cw - 32 * k, CARD_TEXT_LINES)
+        card.seconds = (CARD_SECONDS[card.kind] or 4) + math.max(0, #card.lines - 1) * LINE_SECONDS
+    end
+    local age = now - self.cardAt
+    local alpha = math.max(0, math.min(1, age / FADE_IN, (card.seconds - age) / FADE_OUT))
     local done = card.kind == "end" and card.outcome == "complete"
     local accent = done and C.Gold or C.Holo
     local eyebrow = card.eyebrow or card.kind == "new" and "NEW MISSION" or card.kind == "step" and "STEP DONE"
         or MissionRenderSystem.outcomeName(card.outcome)
-    local text = card.kind ~= "end" and card.text or nil
-    local cw = math.floor(480 * k)
-    local ch = (text and text ~= "" and 84 or 62) * k
+    if tell then
+        if not card.told then
+            card.told = true
+            local line = card.kind ~= "end" and card.mission and MissionHud.lineOf(card.mission)
+            tell(eyebrow .. ": " .. card.title .. (line and line.step and ". Next: " .. line.step or ""))
+        end
+        return
+    end
+    local titleH = 24 + math.max(0, #card.titleLines - 1) * 22
+    local ch = (#card.lines > 0 and titleH + 42 + #card.lines * 18 or titleH + 38) * k
     local x, y = math.floor((w - cw) * 0.5), math.floor(110 * k)
     MapStyle.panel(x, y, cw, ch, 0.92 * alpha)
     if done then DrawEx.SimpleBorder(1, x, y, cw, ch, MapStyle.color(C.Gold, 0.8 * alpha)) end
     DrawEx.SimpleRect(x + 1, y + 1, cw - 2, 2 * k, MapStyle.color(accent, alpha))
     MapStyle.text(eyebrow, 11, x, y + 10 * k, cw, 14 * k, accent, alpha, F.Semibold, 0.5)
-    MapStyle.text(card.title, 18, x, y + 26 * k, cw, 24 * k, done and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
-    if text and text ~= "" then
-        MapStyle.text(text, 13, x + 16 * k, y + 54 * k, cw - 32 * k, 20 * k, C.Ink2, alpha, F.Regular, 0.5)
-    end
+    MapStyle.lines(card.titleLines, 18, x, y + 27 * k, cw, 22 * k, done and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
+    MapStyle.lines(card.lines, 13, x + 16 * k, y + (31 + titleH) * k, cw - 32 * k, 18 * k, C.Ink2, alpha,
+        F.Regular, 0.5)
 end
 
 ---Forgets the card on the screen (the game ended).

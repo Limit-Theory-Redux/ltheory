@@ -12,7 +12,9 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field faction integer
 ---@field stations number Production capacity, in stations (fractional while one is being built)
 ---@field pop number Population, millions
----@field fleet number Ships present
+---@field fleet number Ships present, the home fleet's among them
+---@field home CivHomeFleet|nil The battle groups its faction keeps there (`CivHomeFleetProcess`)
+---@field admiral integer|nil The officer who leads them (`CivStrategyProcess:homeOfficer`)
 
 ---@class CivSystem
 ---@field id integer
@@ -122,6 +124,10 @@ local CivModel = Class("CivModel", function(self, options)
     -- Remnants by a key of kind, system, faction and cause, to add to one (lookups only), and by system.
     self.remnantIndex = {}
     self.remnantsAt = {}
+    ---@type CivLegend[]|nil What of it is remembered by name (`Shared/History/Legends`), once it has run
+    self.legends = nil
+    ---@type LiveFight[]|nil The running game's fights under way (`Shared/History/LiveLegends`)
+    self.fights = nil
     -- With `profile`, the CPU seconds each process took, by name.
     ---@type table<string, number>|nil
     self.timings = options.profile and {} or nil
@@ -253,6 +259,8 @@ CivModel.Kind = {
     Battle = "battle", StationLost = "stationLost", Deed = "deed",
     -- Order and piracy (`CivOrderProcess`): a system falling into lawlessness and cleared again, and a
     -- pirate haven rising in one, becoming a pirate realm, or falling (`outcome` rose, realm or fell).
+    -- A leader or a known officer killed in war (`CivStrategyProcess`; outcome "leader" for a leader).
+    Fallen = "fallen",
     Lawless = "lawless", Cleared = "cleared", Haven = "haven",
 }
 
@@ -272,6 +280,10 @@ CivModel.Kind = {
 ---@field deeds integer[] Their events' ids
 ---@field fame number The magnitudes of their deeds, summed
 ---@field fate string|nil How they ended
+---@field experience table<string, number>|nil What they did, by field (`Careers`)
+---@field trust number|nil How the goals they were given ended (`Careers.settle`)
+---@field relieved number|nil The year they lost their post
+---@field rose number|nil The year an admiral became their faction's ruler
 
 ---@class CivEvent
 ---@field id integer Its index in `events`
@@ -363,6 +375,25 @@ function CivModel:figureFor(faction, role)
     local figure = self:newFigure(faction, role)
     faction.byRole[role] = figure.id
     return figure
+end
+
+---Who led the faction's ships in a system: the officer whose goal it is, the one of its home fleet there, else
+---its admiral.
+---@param faction CivFaction
+---@param systemId integer
+---@return CivFigure
+function CivModel:admiralAt(faction, systemId)
+    for _, goal in ipairs(faction.plan and faction.plan.goals or {}) do
+        local officer = goal.system == systemId and goal.officer and self.figures[goal.officer]
+        if officer and self:living(officer) then return officer end
+    end
+    local holding = self.systems[systemId] and self:holding(self.systems[systemId], faction.id)
+    local admiral = holding and holding.admiral and self.figures[holding.admiral]
+    if admiral and self:living(admiral) and admiral.faction == faction.id then return admiral end
+    for _, id in ipairs(faction.officers or {}) do
+        if self:living(self.figures[id]) then return self.figures[id] end
+    end
+    return self:figureFor(faction, "admiral")
 end
 
 ---@param figure CivFigure|nil
@@ -829,6 +860,8 @@ CivModel.Remnant = {
 ---@field year number When it began
 ---@field last number When it last grew
 ---@field amount number Stations (ruins, wreckage) or ships (a battlefield)
+---@field lostA number|nil A battlefield: the ships of `faction` in `amount`
+---@field lostB number|nil And of `other`
 ---@field cause integer|nil The event that left it (a war, a collapse)
 ---@field resettled number|nil Ruins: the year someone settled among them
 
@@ -840,12 +873,13 @@ CivModel.Remnant = {
 ---@param amount number
 ---@param cause integer|nil
 ---@param other integer|nil
+---@return CivRemnant
 function CivModel:remnant(kind, system, faction, amount, cause, other)
     local key = kind .. ":" .. system.id .. ":" .. faction .. ":" .. (cause or 0)
     local r = self.remnantIndex[key]
     if r and not r.resettled then
         r.amount, r.last = r.amount + amount, self.year
-        return
+        return r
     end
     r = { id = #self.remnants + 1, kind = kind, system = system.id, faction = faction, other = other, year = self.year,
         last = self.year, amount = amount, cause = cause }
@@ -853,6 +887,7 @@ function CivModel:remnant(kind, system, faction, amount, cause, other)
     self.remnantIndex[key] = r
     self.remnantsAt[system.id] = self.remnantsAt[system.id] or {}
     table.insert(self.remnantsAt[system.id], r)
+    return r
 end
 
 -- Holdings this small are gone: a fraction of a station with no ships.

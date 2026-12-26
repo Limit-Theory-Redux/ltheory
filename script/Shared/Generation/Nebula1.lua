@@ -1,5 +1,6 @@
 local Generator = require('Shared.Generation.Generator')
 local ColorLUT = require('Shared.Generation.ColorLUT')
+local GenUtil = require('Core.ECS.Mesh.Util.GenUtil')
 
 -- The noise's iterations (gen/nebula `kIterations`), and the size its values are drawn at.
 local ITERATIONS, NOISE_SIZE = 22, 32
@@ -19,7 +20,6 @@ local function setNoise(p)
 end
 
 local function generateNebulaIFS(rng, res, starDir)
-    Profiler.Begin('Nebula.Generate.IFS')
     local shader = Cache.Shader('fullscreen_ndc', 'gen/nebula')
     local P = shader:blockType('Params')
     local p = P()
@@ -60,14 +60,14 @@ local function generateNebulaIFS(rng, res, starDir)
     }
     -- The nearer half of the samples, at half the resolution: smooth there (gen/nebula `kNear`)
     p.nearOnly = 1
-    local near = TexGen.Cube {
+    local near = GenUtil.GenerateCube {
         label = 'Nebula.Near', shader = shader, size = math.max(1, math.floor(res / 2)), format = TexFormat.RGBA16F,
         params = p, inputs = inputs,
     }
     p.nearOnly = 0
     inputs[4] = { near:view(), Samplers.LinearClamp }
 
-    local self = TexGen.Cube {
+    local self = GenUtil.GenerateCube {
         label  = 'Nebula.IFS',
         shader = shader,
         size   = res,
@@ -78,7 +78,6 @@ local function generateNebulaIFS(rng, res, starDir)
         mips   = true,
     }
 
-    Profiler.End()
     return self
 end
 

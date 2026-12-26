@@ -1,6 +1,7 @@
 local Registry           = require("Core.ECS.Registry")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local QuickProfiler      = require("Shared.Tools.QuickProfiler")
+local FrameRateMeter     = require("Shared.Tools.FrameRateMeter")
 local CameraManager      = require("Modules.Cameras.Managers.CameraManager")
 local SimClock           = require("Shared.Helpers.SimClock")
 local RenderComp         = require("Modules.Rendering.Components").Render
@@ -285,13 +286,7 @@ function RenderCoreSystem:registerVars()
     self.level = 0
 
     -- FPS tracking
-    self.frameTimes = {}          -- table storing recent frame times
-    self.frameHistoryLength = 100 -- track last 100 frames
-    self.currentFPS = 0
-    self.currentFrameTime = 0
-    self.smoothFPS = 0
-    self.smoothFrameTime = 0
-    self.smoothFactor = 0.035 -- smaller = smoother, slower to react
+    self.frameRate = FrameRateMeter()
 
     -- For injection
     self.currentPass = nil
@@ -543,14 +538,7 @@ end
 ---@param data EventData
 function RenderCoreSystem:render(data)
     Profiler.Begin('RenderCore.render')
-    -- Track frame time
-    local dt = data:deltaTime() -- already in your code
-    table.insert(self.frameTimes, dt)
-
-    -- Keep only last N frames
-    if #self.frameTimes > self.frameHistoryLength then
-        table.remove(self.frameTimes, 1)
-    end
+    local dt = data:deltaTime()
 
     local t = Engine:getTime()
     self:handleResize()
@@ -574,7 +562,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
-    self:buildPassLists(dt)
+    self:buildPassLists(self:fadeTime(dt))
     SubscriberProfile:mark("render: pass lists", t) t = Engine:getTime()
     -- What this frame sends to be made ahead (`warm`).
     self.warmLeft = WARM_PER_FRAME
@@ -778,17 +766,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: pipelines ahead", t) t = Engine:getTime()
 
     Profiler.Begin('Render.Present')
-    local win = Window:size()
-    self.presentDesc:backbuffer(win.x, win.y, LoadOp.Load, 0, 0, 0, 1)
-    do
-        local pass = Renderer:beginPass(self.presentDesc)
-        if self.settings.showBuffers then
-            self:presentAll(pass, win.x, win.y)
-        else
-            self:present(pass)
-        end
-        pass:finish()
-    end
+    self:presentFrame()
     Profiler.End()
 
     SubscriberProfile:mark("render: present", t)
@@ -799,19 +777,36 @@ function RenderCoreSystem:render(data)
 
     self.currentPass = nil
 
-    -- Compute average frametime and FPS
-    local sum = 0
-    for _, t in ipairs(self.frameTimes) do
-        sum = sum + t
-    end
-    self.currentFrameTime = sum / #self.frameTimes
-    self.currentFPS       = math.floor(1 / self.currentFrameTime)
-
-    -- Smooth with exponential moving average
-    self.smoothFrameTime  = self.smoothFrameTime + (self.currentFrameTime - self.smoothFrameTime) * self.smoothFactor
-    self.smoothFPS        = self.smoothFPS + (self.currentFPS - self.smoothFPS) * self.smoothFactor
+    -- Wall-clock frame time: `dt` is zero while paused and scaled by time acceleration.
+    self.frameRate:frame(Engine:getTime())
 
     Profiler.End() -- RenderCore.render
+end
+
+--- Shows the picture drawn last again, in place of `render`: for a scene that is as good as covered.
+---@return boolean shown false without one of the size the scene is drawn at now, or with a hi-res shot due
+function RenderCoreSystem:renderStill()
+    local win = Window:size()
+    local rx, ry = self:renderSize(win.x, win.y)
+    if self.hiResShot or self.lastShotFrame ~= false or self.resX ~= rx or self.resY ~= ry then return false end
+    ClipRect.PushDisabled()
+    self:presentFrame()
+    ClipRect.Pop()
+    return true
+end
+
+--- The finished picture to the window, in its own backbuffer pass.
+---@private
+function RenderCoreSystem:presentFrame()
+    local win = Window:size()
+    self.presentDesc:backbuffer(win.x, win.y, LoadOp.Load, 0, 0, 0, 1)
+    local pass = Renderer:beginPass(self.presentDesc)
+    if self.settings.showBuffers then
+        self:presentAll(pass, win.x, win.y)
+    else
+        self:present(pass)
+    end
+    pass:finish()
 end
 
 function RenderCoreSystem:handleResize()
@@ -953,12 +948,23 @@ local function boundOf(meshes)
     return bound
 end
 
+--- How long a frame counts for the fades: its simulated time, or the clock's while the game is paused or
+--- in slow motion (photo mode), where a body come near would stay a flat dot of its own size.
+---@param dt number The frame's simulated time
+---@return number
+function RenderCoreSystem:fadeTime(dt)
+    local now = Engine:getTime()
+    local real = math.min(now - (self.fadedAt or now), 0.1)
+    self.fadedAt = now
+    return (GameState.paused or GameState.timeScale < 1) and real or dt
+end
+
 --- Collect what the scene passes draw, once per frame (the passes run 3x and
 --- each submits its own bucket). One transform per mesh entity, written in
 --- place by the rigid body, and one item per mesh. An entity wholly behind the
 --- eye is left out before its transform is made; the frustum culling, sorting
 --- and per-draw values happen in `SceneList:submit`.
----@param dt number|nil The frame's time, for fades (`Config.render.fade`)
+---@param dt number|nil The frame's time for the fades (`fadeTime`, `Config.render.fade`)
 function RenderCoreSystem:buildPassLists(dt)
     local scene = self.scene
     local passRenderFns = self.passRenderFns
@@ -1201,6 +1207,13 @@ end
 function RenderCoreSystem:swap()
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] =
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
+end
+
+---The scene's depth of the frame drawn last: each pixel's distance from the eye, 0 where nothing was drawn.
+---@return TextureView|nil
+function RenderCoreSystem:sceneDepth()
+    local depth = self.buffers and self.buffers[Enums.BufferName.zBufferL]
+    return depth and depth:mipView(0)
 end
 
 --- Pass descriptor for rendering into mip `level` of `tex`, cached per
@@ -3067,29 +3080,29 @@ function RenderCoreSystem:presentAll(pass, sx, sy)
 end
 
 function RenderCoreSystem:getFPS()
-    return self.currentFPS
+    return self.frameRate.currentFPS
 end
 
 ---@param inMs boolean
 function RenderCoreSystem:getFrameTime(inMs)
     if inMs then
-        return self.currentFrameTime * 1000
+        return self.frameRate.currentFrameTime * 1000
     else
-        return self.currentFrameTime
+        return self.frameRate.currentFrameTime
     end
 end
 
 ---@param inMs boolean
 function RenderCoreSystem:getSmoothFrameTime(inMs)
     if inMs then
-        return self.smoothFrameTime * 1000
+        return self.frameRate.smoothFrameTime * 1000
     else
-        return self.smoothFrameTime
+        return self.frameRate.smoothFrameTime
     end
 end
 
 function RenderCoreSystem:getSmoothFPS()
-    return self.smoothFPS
+    return self.frameRate.smoothFPS
 end
 
 return RenderCoreSystem()

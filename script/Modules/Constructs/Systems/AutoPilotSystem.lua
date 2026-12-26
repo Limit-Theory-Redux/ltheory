@@ -1,10 +1,16 @@
 local Registry            = require("Core.ECS.Registry")
+local CelestialComponents = require("Modules.CelestialObjects.Components")
+local StarHeat            = require("Modules.CelestialObjects.StarHeat")
 local ConstructComponents = require("Modules.Constructs.Components")
 local AutoPilotPlaces     = require("Modules.Constructs.Managers.AutoPilotPlaces")
 local ControlOwnerSystem  = require("Modules.Constructs.Systems.ControlOwnerSystem")
 local Nav                 = require("Modules.Navigation")
+local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
+local NavConfig           = require("Config.Navigation.NavConfig")
 local EntityPosition      = require("Shared.Helpers.EntityPosition")
 local FrameOffset         = require("Shared.Helpers.FrameOffset")
+local OrderGoals          = require("Shared.Helpers.OrderGoals")
+local PlanFlight          = require("Shared.Helpers.PlanFlight")
 
 local Status = Enums.NavOrderStatus
 
@@ -37,8 +43,101 @@ local function orderOf(shipEntity)
     return ap and ap:getOrder() or nil, ap
 end
 
---- Engage the autopilot: fly to an entity (to its stand-off), or to a point. An engagement while
---- the autopilot flies gives the order the new target.
+---Where the autopilot stops at a target and how the nose is there. At a station: outside a free port
+---that takes the ship, nose to the station; with no such port, as at an asteroid.
+---@param shipEntity Entity
+---@param target NavTarget
+---@return ApproachSpecId|ApproachSpecConstructor|nil approach Nil for the target kind's own
+---@return NavArrivalFacing|nil arriveFacing
+local function arrivalAt(shipEntity, target)
+    if not (isEntity(target) and target:get(ConstructComponents.SpaceStation)) then
+        return nil, ArrivalFacing.ToTarget(target)
+    end
+    -- Docking is built on flight, so it is looked up when needed rather than required here.
+    local offsetRadii, inward = require("Modules.Docking.Systems.DockingSystem"):approachPoint(shipEntity, target)
+    if not offsetRadii then
+        return Enums.ApproachSpec.AsteroidStandOff, ArrivalFacing.ToTarget(target)
+    end
+    return { kind = Enums.ApproachKind.Point, offsetRadii = offsetRadii }, { relativeDirection = inward }
+end
+
+---How far from a star's centre the autopilot stops: outside the radius its heat warns within, and off
+---the star itself (a giant's warning radius may lie within it).
+---@param star Entity
+---@param luminosity LuminosityComponent
+---@return number
+local function starStandOff(star, luminosity)
+    local cfg = NavConfig.starStandOff
+    return math.max(StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity()) * cfg.warnRadii,
+        PlanFlight.radiusOf(star) * cfg.radii)
+end
+
+---The direction from `centre` in which a stop `distance` out is `keep` or more from `other`, nearest to
+---the direction given: it is turned about the centre, away from the other. Where no direction is far
+---enough, the one straight away from it.
+---@param x number The direction from the centre, of unit length
+---@param y number
+---@param z number
+---@param centre Position
+---@param distance number
+---@param other Position
+---@param keep number
+---@return number x
+---@return number y
+---@return number z
+local function turnedClear(x, y, z, centre, distance, other, keep)
+    local ux, uy, uz = other.x - centre.x, other.y - centre.y, other.z - centre.z
+    local apart = math.sqrt(ux * ux + uy * uy + uz * uz)
+    if apart <= 0 then return x, y, z end
+    ux, uy, uz = ux / apart, uy / apart, uz / apart
+    -- The cosine of the angle from the other's direction at which the stop is just `keep` from it.
+    local limit = (distance * distance + apart * apart - keep * keep) / (2 * distance * apart)
+    local along = x * ux + y * uy + z * uz
+    if along <= limit then return x, y, z end
+    if limit <= -1 then return -ux, -uy, -uz end
+    local vx, vy, vz = x - along * ux, y - along * uy, z - along * uz
+    local across = math.sqrt(vx * vx + vy * vy + vz * vz)
+    if across < 1e-6 then
+        -- Straight behind the other: every side is as near, so any direction across is taken.
+        if math.abs(ux) < 0.9 then vx, vy, vz = 0, uz, -uy else vx, vy, vz = -uz, 0, ux end
+        across = math.sqrt(vx * vx + vy * vy + vz * vz)
+    end
+    local side = math.sqrt(1 - limit * limit) / across
+    return ux * limit + vx * side, uy * limit + vy * side, uz * limit + vz * side
+end
+
+---A star is not flown to as other bodies are, whose stand-off lies in its heat: the flight goes to a
+---point outside the heat's warning radius, on the line out from the star to the ship. From outside the
+---ship stops short of the heat, from inside it turns out. Where that point is in the heat of another
+---star, it is turned about the target to the nearest place outside. Any other target is returned as it
+---is.
+---@param shipEntity Entity
+---@param target NavTarget
+---@param frame Entity|nil
+---@return NavTarget target
+---@return Entity|nil frame
+local function outsideHeat(shipEntity, target, frame)
+    local luminosity = isEntity(target) and target:get(CelestialComponents.Star)
+        and target:get(CelestialComponents.Luminosity)
+    if not luminosity then return target, frame end
+    local star, ship = EntityPosition.Get(target), EntityPosition.Get(shipEntity)
+    local distance = starStandOff(target, luminosity)
+    local x, y, z = ship.x - star.x, ship.y - star.y, ship.z - star.z
+    local length = math.sqrt(x * x + y * y + z * z)
+    if length <= 0 then x, length = 1, 1 end
+    x, y, z = x / length, y / length, z / length
+    for other in Registry:view(CelestialComponents.Star) do
+        local heat = other ~= target and other:get(CelestialComponents.Luminosity)
+        if heat then
+            x, y, z = turnedClear(x, y, z, star, distance, EntityPosition.Get(other), starStandOff(other, heat))
+        end
+    end
+    return Position(star.x + x * distance, star.y + y * distance, star.z + z * distance),
+        OrderGoals.bodyOf(target) and target or nil
+end
+
+--- Engage the autopilot: fly to an entity (to its stand-off; a star's is outside its heat), or to a
+--- point. An engagement while the autopilot flies gives the order the new target.
 ---@param shipEntity Entity The player's ship, with an `AutoPilotComponent`
 ---@param target NavTarget
 ---@param frame Entity|nil For a point: an entity with a rigid body that the point keeps its offset from
@@ -48,12 +147,23 @@ function AutoPilotSystem:engage(shipEntity, target, frame)
     settle(shipEntity, ap)
 
     local targetEntity = isEntity(target) and target or nil
+    target, frame = outsideHeat(shipEntity, target, frame)
+    local approach, arriveFacing = arrivalAt(shipEntity, target)
     local order = ap:getOrder()
+    local moveTo = order and order:get(Nav.Components.MoveToOrder)
+    -- An order's approach is set when it is made: a change of it takes a new order. So does a route's
+    -- patrol order, which takes no target.
+    if order and (approach or not moveTo or moveTo:getApproach()) then
+        Nav.cancelAndRelease(order)
+        ap:endEngagement()
+        order = nil
+    end
     if order then
-        Nav.retarget(order, target, frame)
+        Nav.retarget(order, target, frame, arriveFacing)
     else
         order = Nav.order(shipEntity, Nav.Orders.MoveTo {
-            target = target, frame = frame, priority = Nav.Priority.Urgent,
+            target = target, frame = frame, approach = approach, arriveFacing = arriveFacing,
+            priority = Nav.Priority.Urgent,
         })
         -- The order flies the ship once the player's manual input has let go of it.
         ControlOwnerSystem:setManual(shipEntity, false)

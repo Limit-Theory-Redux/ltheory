@@ -17,6 +17,7 @@ local NavRateSystem       = require("Modules.Navigation.Systems.NavRateSystem")
 local Stagger             = require("Shared.Helpers.Stagger")
 local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 local EstimateRequest     = require("Shared.Helpers.EstimateRequest")
+local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
 
 local Phase   = PlanFlight.Phase
 local Status  = Enums.NavOrderStatus
@@ -53,6 +54,7 @@ local FLIGHT_EVENTS = {
 ---@field handler OrderHandler|nil Nil for a Hold or a Seek
 ---@field goal OrderGoal|nil
 ---@field facing FacingGoalComponent|nil What the nose is to face, when the order says
+---@field arrival MoveToOrderComponent|nil The order, when it has an arrival facing that applies
 ---@field zoneSignature integer `CostZones.signature` of this frame
 ---@field drift integer|nil The handler's drift key of this frame; nil for a goal that does not move
 
@@ -125,18 +127,25 @@ local function dropPlans(flight)
     flight.legsBefore = 0
 end
 
----Takes the behaviour a tracking order (Orbit, Follow) gave the ship's agent off it: the agent
----outlasts the order, and a behaviour left on it would go on reading the order's target (a panic in
----the world's step once that target's body has left).
+---Takes the behaviour an order gave the ship's agent off it: the agent outlasts the order, and a behaviour
+---left on it would go on reading the body it rides on or tracks (a panic in the world's step once that body
+---has left).
 ---@param world NavWorldComponent
 ---@param ship Entity|nil
 ---@param flight OrderFlightComponent
-local function dropTracking(world, ship, flight)
-    if not flight.tracking then return end
+local function dropBehaviour(world, ship, flight)
     flight.tracking = false
     local agent = ship and ship:get(Components.NavAgent)
     local slot = agent and agent:getSlot()
     if slot then world:getNav():clearBehaviour(slot) end
+end
+
+---Ends the tracking of an order that keeps its target's place (Orbit, Follow), if it is at that.
+---@param world NavWorldComponent
+---@param ship Entity|nil
+---@param flight OrderFlightComponent
+local function dropTracking(world, ship, flight)
+    if flight.tracking then dropBehaviour(world, ship, flight) end
 end
 
 ---Ends an order: its status, its plan, its place in the ship's queue, the ship's agent if the queue
@@ -151,7 +160,8 @@ local function endOrder(world, order, ship, status, failure)
     orderStatus:setStatus(status)
     if failure then orderStatus:setFailure(failure) end
     local flight = order:get(Components.OrderFlight)
-    dropTracking(world, ship, flight)
+    -- (One that waited behind another gave the agent nothing.)
+    if flight.begun then dropBehaviour(world, ship, flight) end
     dropPlans(flight)
 
     if ship then
@@ -214,7 +224,7 @@ end
 ---@param ship Entity
 local function suspendOrder(world, order, ship)
     local flight = order:get(Components.OrderFlight)
-    dropTracking(world, ship, flight)
+    dropBehaviour(world, ship, flight)
     dropPlans(flight)
     flight.begun = false
     order:get(Components.OrderStatus):setStatus(Status.Suspended)
@@ -258,6 +268,7 @@ local function beginOrder(world, head)
         flight.watch = ProgressWatch.new(0)
         flight.watchedLeg = nil
         flight.advanced = false
+        flight.turnRevision = nil
     end
     -- The agent outlasts an order, so a facing left by the order before is not this order's.
     world:getNav():clearFacing(head.slot)
@@ -300,14 +311,36 @@ local function driveIdle(ship)
     return not drive or drive:getState() == "idle"
 end
 
+---Has the ship's agent fly nose on course while the travel drive is active or it flies a corner's arc,
+---or when the ship always does (`NoseOnCourseComponent`). The drive moves the ship along its nose with
+---the thrusters off, so a nose turned to the acceleration would brake nothing: at a corner over a right
+---angle it would turn to face backwards first. On an arc the acceleration stays near the size at which
+---the nose changes over to it, so the nose would swing between the two.
+---@param world NavWorldComponent
+---@param head OrderHead
+local function aimNose(world, head)
+    local drive = head.ship:get(ConstructComponents.TravelDrive)
+    local driven = drive ~= nil and drive:isActive()
+    local plan = head.order:get(Components.OrderFlight).plan
+    local onArc = plan ~= nil and plan.follower ~= nil and plan.follower.arc ~= nil
+    world:getNav():setNoseOnCourse(head.slot,
+        driven or onArc or head.ship:get(Components.NoseOnCourse) ~= nil)
+end
+
 ---Asks the planner for the path to the order's goal from where the ship is.
 ---@param head OrderHead
 ---@return PlanFlightState
 local function beginPlan(head)
-    local goal = head.goal
+    local goal, rb, arrival = head.goal, bodyOf(head.ship), head.arrival
+    local axis
+    if arrival then
+        local x, y, z = ArrivalFacing.DirectionFrom(arrival:getArrivalFacing(), goal.targetPos,
+            rb:getBoundingRadius(), arrival:getTargetEntityId())
+        axis = x and { x = x, y = y, z = z }
+    end
     -- The travel drive thrusts along the nose, which a facing holds elsewhere: the path has no drive leg.
-    return PlanFlight.begin(head.ship, bodyOf(head.ship), goal.targetPos, goal.safeRange,
-        goal.arrivalRadius, goal.frameEntity, head.facing ~= nil)
+    return PlanFlight.begin(head.ship, rb, goal.targetPos, goal.safeRange,
+        goal.arrivalRadius, goal.frameEntity, head.facing ~= nil, axis)
 end
 
 ---Notes what the plan being asked for is made under, and when the timer asks next. `delay` is the
@@ -331,8 +364,8 @@ end
 ---@param announce boolean
 local function startPlan(world, head, key, announce)
     local flight = head.order:get(Components.OrderFlight)
-    -- An arc holds the agent to the corner's speed, which only the follower of that plan lifts.
-    if PlanFlight.onArc(flight.plan) then NavSpeedCaps.cap(world:getNav(), head.slot, math.huge) end
+    -- A plan, of this order or of the agent's last one, may hold the agent to a corner's speed.
+    NavSpeedCaps.cap(world:getNav(), head.slot, math.huge)
     dropPlans(flight)
     flight.plan = beginPlan(head)
     -- The ship's course changes: the detour held for the old goal is not for this one.
@@ -357,6 +390,36 @@ local function requestRefresh(head, flight, announce)
     -- With the ship in range of the goal there is nothing to plan.
     if not fresh.taskId then return end
     flight.pending = { plan = fresh, announce = announce, legs = flight.plan.legs }
+end
+
+---Whether the line the ship flies now, to the corner it is sent to or, past the last, to the goal,
+---passes through a body's safe sphere.
+---@param head OrderHead
+---@param plan PlanFlightState
+---@param shipPos Position
+---@return boolean
+local function leavesClearPath(head, plan, shipPos)
+    local to = plan.phase == Phase.Plan and plan.follower.target
+        or plan.phase == Phase.Final and head.goal.targetPos
+    return to and PlanFlight.crossesBody(plan, shipPos, to) or false
+end
+
+---Whether a refresh is out and still to be waited for. One asked under what has changed since is
+---dropped, and a replan that fell due meanwhile is announced by the one that is out.
+---@param flight OrderFlightComponent
+---@param changed boolean Whether what the plan is made under has changed
+---@return boolean
+local function awaitingRefresh(flight, changed)
+    local pending = flight.pending
+    if not pending then return false end
+    if changed then
+        flight.replanDue = flight.replanDue or pending.announce
+        PlanFlight.drop(pending.plan)
+        flight.pending = nil
+        return false
+    end
+    if flight.replanDue then pending.announce, flight.replanDue = true, false end
+    return true
 end
 
 ---Gives the order its plan: a new one when there is none or the goal is another one (the old is
@@ -389,22 +452,21 @@ local function ensurePlan(world, head, spec)
         if changed then startPlan(world, head, key, true) end
         return
     end
-    local pending = flight.pending
-    if pending and changed then
-        -- The request that is out was made under what has changed since.
-        flight.replanDue = flight.replanDue or pending.announce
-        PlanFlight.drop(pending.plan)
-        flight.pending = nil
-        pending = nil
-    end
-    if pending then
-        if flight.replanDue then pending.announce, flight.replanDue = true, false end
-        return
-    end
+    if awaitingRefresh(flight, changed) then return end
     -- The planner times a path from a ship at rest, with the drive still to charge: a plan asked for under
     -- a drive run would place the corners' bodies late and cut the run short. Whatever is due waits.
-    if PlanFlight.onArc(plan) or not driveIdle(head.ship) then return end
+    if PlanFlight.onArc(plan) then return end
+    if not driveIdle(head.ship) then
+        -- A ship under the drive may have left the path the planner cleared (a drive's turn ends off it)
+        -- and fly at a body: a plan with late corners is better than none. The turn also leaves the
+        -- ship off the plan's last leg, which a new plan from where it is then shows as it is flown.
+        if leavesClearPath(head, plan, shipPos) or PlanFlight.leftLastLeg(plan) then
+            requestRefresh(head, flight, true)
+        end
+        return
+    end
     local announce = changed or flight.plannedDrift ~= head.drift or flight.replanDue
+    if not announce and PlanFlight.runningIn(plan, shipPos) then return end
     local corner = plan.phase == Phase.Plan and plan.legs > flight.refreshedLegs
     local period = plan.phase ~= Phase.Direct and flight.elapsed >= flight.nextRefresh
     if announce or corner or period then requestRefresh(head, flight, announce) end
@@ -428,6 +490,8 @@ local function adoptPending(world, head, flight)
     end
     if PlanFlight.onArc(old) then return end
     flight.pending = nil
+    -- Asked for before the run-in began, and flown from there it would spoil it.
+    if not pending.announce and PlanFlight.runningIn(old, bodyOf(head.ship):getPos()) then return end
     PlanFlight.fly(fresh, {
         nav = world:getNav(), agent = head.slot, rb = bodyOf(head.ship),
         profile = ConstructComponents.FlightProfile.ProfileOf(head.ship),
@@ -449,6 +513,7 @@ local function beginTracking(world, head, spec)
     local flight = head.order:get(Components.OrderFlight)
     dropPlans(flight)
     flight.tracking = true
+    NavSpeedCaps.cap(world:getNav(), head.slot, math.huge)
     head.handler.track.start(world, head, spec)
     EventBus:dispatch(Event[FLIGHT_EVENTS.arrived], head.order.id)
 end
@@ -584,6 +649,17 @@ local function aimGoal(world, head, dt)
         return
     end
     local flight = head.order:get(Components.OrderFlight)
+    if flight.turnRevision then
+        local arrival = head.arrival
+        if arrival and arrival:getRevision() == flight.turnRevision then
+            ArrivalFacing.Aim(world:getNav(), head.slot, arrival:getArrivalFacing(), bodyOf(head.ship),
+                arrival:getTargetEntityId())
+            return
+        end
+        -- The target changed during the turn: the ship flies again.
+        flight.turnRevision = nil
+        world:getNav():clearFacing(head.slot)
+    end
     if head.handler.track and switchTracking(world, head, spec, flight) then return end
     ensurePlan(world, head, spec)
     adoptPending(world, head, flight)
@@ -627,10 +703,10 @@ end
 -- The ETA the player reads (the HUD's and the route overlay's, of a ship with an autopilot) on the way
 -- to the goal: estimated along the line to the stop, through every drive zone it crosses and with the
 -- jump out still to come (`EstimateRequest.flight`), every `ETA_REFRESH_S` of the order's flight and
--- counted down between; the scene of bodies is taken again every `ETA_SCENE_S`. Other ships' ETAs,
--- which nobody reads, take the zone they are in.
+-- counted down between; the flight takes the scene of bodies when it starts and again every
+-- `ETA_SCENE_S` of its own time, so a scene never outlives its flight or depends on the wall clock.
+-- Other ships' ETAs, which nobody reads, take the zone they are in.
 local ETA_REFRESH_S, ETA_SCENE_S = 0.5, 2
-local etaScene, etaSceneAt = nil, -math.huge
 
 ---The ETA of a ship with an autopilot to its goal along the way, through the zones it will cross.
 ---@param head OrderHead
@@ -642,18 +718,17 @@ local etaScene, etaSceneAt = nil, -math.huge
 ---@return number eta Seconds
 local function playerEta(head, flight, profile, dist, driven, fallback)
     local goal = head.goal
-    if flight.etaAt and flight.etaGoal == goal and flight.elapsed - flight.etaAt < ETA_REFRESH_S then
+    if flight.etaAt and flight.etaGoalKey == flight.plannedGoalKey and flight.elapsed - flight.etaAt < ETA_REFRESH_S then
         return math.max(0, flight.eta - (flight.elapsed - flight.etaAt))
     end
-    local now = os.clock()
-    if now - etaSceneAt >= ETA_SCENE_S or not etaScene then
-        etaScene, etaSceneAt = EstimateRequest.scene(), now
+    if not flight.etaScene or flight.elapsed - flight.etaSceneAt >= ETA_SCENE_S then
+        flight.etaScene, flight.etaSceneAt = EstimateRequest.scene(), flight.elapsed
     end
     local start = EntityPosition.Get(head.ship)
     local stop = PlanFlight.standOffGoal(start, goal.targetPos, dist, dist, goal.safeRange)
-    local estimate = EstimateRequest.flight(etaScene, head.ship, profile, stop, goal.arrivalRadius, driven)
+    local estimate = EstimateRequest.flight(flight.etaScene, head.ship, profile, stop, goal.arrivalRadius, driven)
     flight.eta = estimate.reachable and estimate.time or fallback
-    flight.etaAt, flight.etaGoal = flight.elapsed, goal
+    flight.etaAt, flight.etaGoalKey = flight.elapsed, flight.plannedGoalKey
     return flight.eta
 end
 
@@ -707,6 +782,49 @@ local function checkBlocked(order, flight, plan, shipPos, goalDist)
     end
 end
 
+---After the step of a Hold: the axes, with the drive released.
+---@param world NavWorldComponent
+---@param head OrderHead
+local function finishHold(world, head)
+    local input = head.ship:get(ConstructComponents.ControlInput)
+    if not input then return end
+    NavAgentHelper.writeAxes(world:getAxes(), head.slot, input)
+    local drive = head.ship:get(ConstructComponents.TravelDrive)
+    if drive and drive:getState() ~= "idle" then
+        input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
+    end
+end
+
+---After the step of a ship that has arrived: whether it still turns to its arrival facing, in which
+---case the order goes on.
+---@param world NavWorldComponent
+---@param head OrderHead
+---@param flight OrderFlightComponent
+---@return boolean
+local function turnOnArrival(world, head, flight)
+    local arrival = head.arrival
+    if not arrival or ArrivalFacing.IsSettled(arrival:getArrivalFacing(), bodyOf(head.ship),
+        arrival:getTargetEntityId()) then
+        flight.turnRevision = nil
+        return false
+    end
+    -- Under the drive the ship's speed is not one its thrusters brake from: it first drops out.
+    local drive = head.ship:get(ConstructComponents.TravelDrive)
+    local driven = drive and drive:getState() ~= "idle"
+    if flight.turnRevision ~= arrival:getRevision() and not driven then
+        flight.turnRevision = arrival:getRevision()
+        -- The ship stops and turns, on a point fixed as of now. One that went on following the ship,
+        -- or one far off, would keep it creeping, its nose on the thrust instead of the facing.
+        PlanFlight.setGoal(world:getNav(), head.slot, head.goal.frameBody,
+            ArrivalFacing.StopPoint(head.ship, head.goal.frameBody), head.goal.arrivalRadius)
+    end
+    finishHold(world, head)
+    local progress = head.order:get(Components.OrderProgress)
+    progress.distanceLeft, progress.eta = 0, 0
+    head.order:get(Components.OrderStatus):setStatus(Status.Active)
+    return true
+end
+
 ---After the step of a goal order: arrival, the corners or the approach, the axes, and the progress.
 ---@param world NavWorldComponent
 ---@param head OrderHead
@@ -723,7 +841,8 @@ local function finishGoal(world, head)
     local zoneMax = GravityWellSystem:getMaxDriveSpeedAt(rb:getPos(), ConstructComponents.FlightProfile.ProfileOf(ship))
     local atCorners = plan.phase == Phase.Plan
 
-    if not atCorners and arrived then
+    if not atCorners and (arrived or flight.turnRevision) then
+        if turnOnArrival(world, head, flight) then return end
         local spec = order:get(head.handler.spec)
         if head.handler.track then
             beginTracking(world, head, spec)
@@ -755,19 +874,6 @@ local function finishGoal(world, head)
     progress.nextWaypoint = plan.phase == Phase.Plan and plan.follower.target or goal.targetPos
     local patrol = order:get(Components.PatrolOrder)
     if patrol then progress.waypointIndex = patrol:getIndex() end
-end
-
----After the step of a Hold: the axes, with the drive released.
----@param world NavWorldComponent
----@param head OrderHead
-local function finishHold(world, head)
-    local input = head.ship:get(ConstructComponents.ControlInput)
-    if not input then return end
-    NavAgentHelper.writeAxes(world:getAxes(), head.slot, input)
-    local drive = head.ship:get(ConstructComponents.TravelDrive)
-    if drive and drive:getState() ~= "idle" then
-        input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
-    end
 end
 
 ---After the step of a tracking order: the axes of the world's behaviour, with the drive released, and
@@ -857,6 +963,8 @@ local function collectHeads(world)
                 end
                 head.order, head.ship = order, ship
                 head.handler, head.facing = OrderHandlers[navOrder:getKind()], order:get(Components.FacingGoal)
+                local moveTo = not head.facing and order:get(Components.MoveToOrder)
+                head.arrival = moveTo and moveTo:getArrivalFacing() and moveTo or nil
                 head.slot, head.goal, head.drift, head.zoneSignature = nil, nil, nil, nil
                 n = n + 1
                 heads[n] = head
@@ -882,6 +990,18 @@ local function trackedInScene(order)
         and bodyOf(target) ~= nil
 end
 
+---Lets go of the tracked targets whose body has left the physics world (gone, or gone virtual): the world
+---would read it in its step. The order plans again, and tracks it again (bringing it back into the scene) when
+---it comes near.
+---@param world NavWorldComponent
+---@param list OrderHead[]
+local function dropLostTargets(world, list)
+    for _, head in ipairs(list) do
+        local flight = head.order:get(Components.OrderFlight)
+        if flight.tracking and not trackedInScene(head.order) then dropTracking(world, head.ship, flight) end
+    end
+end
+
 ---Steps the world and copies what it computed.
 ---@param world NavWorldComponent
 ---@param dt number Seconds
@@ -900,24 +1020,22 @@ function NavOrderSystem:update(dt)
 
     local heads = collectHeads(world)
     self:releaseEnded()
+    -- (Before any order begins: one that starts to track a virtual leader brings it back with a new body,
+    -- and an agent that tracked its old one would keep that.)
+    dropLostTargets(world, heads)
     local zoneSignature = CostZones.signature()
     spreadApproaches(heads)
     for _, head in ipairs(heads) do
         head.zoneSignature = zoneSignature
         beginOrder(world, head)
         NavAgentHelper.setFrameFromWell(world:getNav(), head.slot, head.ship)
+        aimNose(world, head)
         if head.facing then aimFacing(world, head) end
         local seek = not head.handler and head.order:get(Components.SeekOrder)
         if seek and not head.order:get(Components.OrderStatus):hasEnded() then aimSeek(world, head, seek) end
         if head.handler and not head.order:get(Components.OrderStatus):hasEnded() then aimGoal(world, head, dt) end
     end
-    -- A tracked target whose body has left the physics world since (gone, or gone virtual) is let go:
-    -- the world would read it in its step. The order plans again, and tracks it again (bringing it
-    -- back into the scene) when it comes near.
-    for _, head in ipairs(heads) do
-        local flight = head.order:get(Components.OrderFlight)
-        if flight.tracking and not trackedInScene(head.order) then dropTracking(world, head.ship, flight) end
-    end
+    dropLostTargets(world, heads)
     local changed = self.zones:update()
     self.rates:update(world, dt, heads, changed)
     if not world:hasAgents() then return end

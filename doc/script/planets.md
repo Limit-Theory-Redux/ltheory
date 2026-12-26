@@ -342,11 +342,20 @@ Its air, clouds and shading stay the same material's.
   where the eye is closer than a few patch sizes. A patch behind the horizon or outside the view
   is not drawn and its children not made. The patches in view are drawn nearest first.
 - **Seen, then shaded.** The patches are drawn before the scene with no more than which patch each pixel shows and how
-  far off it is (`PlanetTerrain.see`, `material/planet_terrain_seen`). `material/planet_terrain` then shades every pixel
-  of the ground once, over the whole view: a pixel's place is its ray's at that distance, and its patch's values lie in
+  far off it is (`PlanetTerrain.see`, `material/planet_terrain_seen`). `material/planet_terrain` then shades the ground
+  over the whole view: a pixel's place is its ray's at that distance, and its patch's values lie in
   a texture, a row a patch. Shaded as they are drawn, triangles about a pixel large run the ground's shader several
-  times a pixel, as a GPU shades two by two pixels for every triangle that touches one of them. Rocks, grass and trees
-  are drawn after it, against the depth it writes.
+  times a pixel, as a GPU shades two by two pixels for every triangle that touches one of them.
+- **A quarter a frame.** The ground's shading is most of what a planet that fills the view costs, so a frame shades
+  one pixel of every two by two, each of the four in turn (`PlanetTerrain:shade`, before the scene).
+  `material/planet_terrain_kept` puts the whole picture together: the pixels shaded now, and the others from the last
+  picture, where the same place was (found by its distance and the last view). A view that stands still shows after four
+  frames exactly what shading every pixel would. A place that was not in the last picture (it lay behind a hill or
+  outside the view) takes the mean of the pixels shaded round it until its own turn, within three frames, and while the
+  view moves a pixel kept stays within the light of those round it. When the view
+  cuts (the first frame, a new size, a turn or a move too large to follow: `isCut`), all four turns are shaded at once.
+  `material/planet_terrain_shown` then copies the picture into the scene with its depth, which rocks, grass and trees
+  are drawn after and against.
 - **Coarser grids.** A patch is drawn with every fourth or every second vertex of its grid where that moves its
   ground by less than about a pixel (`PlanetTerrain.errorPx`). Seen at a low angle, quads a few pixels wide are
   a fraction of a pixel high, and triangles that small cost more than they show. How far off each

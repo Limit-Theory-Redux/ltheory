@@ -15,6 +15,7 @@ local CombatTactics = require("Modules.Factions.Components.CombatTacticsComponen
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/battle-ai.md
 
@@ -126,12 +127,18 @@ end
 
 -- Conditions and actions ------------------------------------------------------------------------
 
+---The share of its hull a captain breaks off at: the doctrine's, raised by caution and low morale, lowered by
+---aggression.
+---@param doctrine CombatDoctrine
+---@return number 0..1
+local function breakOffShare(doctrine, caution, aggression, morale)
+    local share = doctrine.retreatHull * (0.6 + caution * 0.8 - aggression * 0.4 + (0.6 - morale))
+    return math.max(0.05, math.min(0.6, share))
+end
+
 local conditions = {
-    -- The hull share a captain breaks off at: the doctrine's, raised by caution and low morale,
-    -- lowered by aggression.
     hullLow = function(c)
-        local share = c.doctrine.retreatHull * (0.6 + c.caution * 0.8 - c.aggression * 0.4 + (0.6 - c.morale))
-        share = math.max(0.05, math.min(0.6, share))
+        local share = breakOffShare(c.doctrine, c.caution, c.aggression, c.morale)
         -- A ship that broke off stays out until its damage control has patched it well past that.
         if c.tactics.brokeOff then share = math.min(REPAIR_CAP, share * RETURN_FACTOR) end
         return c.hull < share
@@ -404,6 +411,38 @@ function CombatTacticsSystem:fly(ship, agent, tactics, c, point, facesTarget)
     end
 end
 
+---What a captain is like, or the middle of each trait without one.
+---@param ship Entity
+---@return number aggression, number caution, number morale, PersonComponent|nil person
+local function temperOf(ship)
+    local commander = PeopleManager:commanderOf(ship)
+    local person = commander and commander:get(People.Person)
+    return person and person:getTrait("aggression") or 0.5, person and person:getTrait("caution") or 0.5,
+        person and person:getMorale() or 0.6, person
+end
+
+---Whether a ship is damaged so badly that its captain breaks off, by its doctrine, in the scene or virtual.
+---@param ship Entity
+---@return boolean
+function CombatTacticsSystem:isSpent(ship)
+    local health, doctrine = ship:get(CoreComponents.Health), Doctrines[self:doctrineOf(ship)]
+    if not health or not doctrine or health:getMaxHealth() <= 0 then return false end
+    local aggression, caution, morale = temperOf(ship)
+    return health:getCurrentHealth() / health:getMaxHealth() < breakOffShare(doctrine, caution, aggression, morale)
+end
+
+---Damage control on a ship out of a fight for `seconds`: its crew patches its hull, up to `REPAIR_CAP` of its
+---maximum.
+---@param ship Entity
+---@param seconds number
+function CombatTacticsSystem:patch(ship, seconds)
+    local health = ship:get(CoreComponents.Health)
+    if not health or health:isDestroyed() or health:getMaxHealth() <= 0 then return end
+    local max, current = health:getMaxHealth(), health:getCurrentHealth()
+    if current >= max * REPAIR_CAP then return end
+    health:setCurrentHealth(math.min(max * REPAIR_CAP, current + max * REPAIR_RATE * seconds))
+end
+
 function CombatTacticsSystem:update()
     self.profiler:start()
     local now = MarketplaceSystem:now()
@@ -445,11 +484,7 @@ function CombatTacticsSystem:repair(ship, tactics, now)
     local since = tactics.repairedAt or now
     tactics.repairedAt = now
     if not tactics.brokeOff or now - (tactics.hitAt or -math.huge) < REPAIR_QUIET_S then return end
-    local health = ship:get(CoreComponents.Health)
-    if not health or health:isDestroyed() or health:getMaxHealth() <= 0 then return end
-    local max, current = health:getMaxHealth(), health:getCurrentHealth()
-    if current >= max * REPAIR_CAP then return end
-    health:setCurrentHealth(math.min(max * REPAIR_CAP, current + max * REPAIR_RATE * (now - since)))
+    self:patch(ship, now - since)
 end
 
 ---A wingman's lead while both fly; the pair is undone when either is gone.
@@ -581,6 +616,7 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     if (want == "bracket" or want == "formUp") and not c.lead then want = "turnIn" end
     -- Broken off until patched up: it stays out, and returns once its hull allows.
     if want == "retreat" then
+        if not tactics.brokeOff then WorldEvents:report("Retreating", { ship = ship, from = c.target }) end
         tactics.brokeOff = true
     elseif tactics.brokeOff then
         tactics.brokeOff, tactics.returnedAt = false, now

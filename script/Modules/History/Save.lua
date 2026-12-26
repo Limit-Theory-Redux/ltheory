@@ -1,15 +1,25 @@
 local SaveGame = require("Core.Save.SaveGame")
+local SaveSchema = require("Core.Save.SaveSchema")
+local Components = require("Modules.History.Components")
 
 -- What the History module saves: the universe's history as it stood when the game began (the
 -- civilization model, `Shared/History/CivModel`) and what the game's star system took from it, so
 -- a loaded game tells the same past without running thousands of years again. The model is plain
 -- data but for its generator (saved by state), its factions' naming cultures (classes, restored)
--- and its indexes (rebuilt). The processes are made again; a timelapse's frames are not kept.
+-- and its indexes (rebuilt); and what is named for a legend of it.
+-- The processes are made again; a timelapse's frames are not kept.
 -- Rules: doc/script/savegame.md
 
+SaveSchema.component(Components.NamedFor, {
+    version = 1,
+    create = function() return Components.NamedFor() end,
+    fields = { legend = "number" },
+})
+
 local MODEL_FIELDS = {
-    "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "nextFactionId",
-    "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
+    "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "legends", "fights",
+    "nextFactionId", "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
+    "homeFleets",
 }
 
 SaveGame.section {
@@ -29,9 +39,10 @@ SaveGame.section {
             for i, entry in ipairs(t.factions) do
                 factions[i] = { faction = entry.faction.id, stations = entry.stations, haulers = entry.haulers,
                     miners = entry.miners, fighters = entry.fighters, bigShips = entry.bigShips,
-                    heldStations = entry.heldStations, heldFleet = entry.heldFleet }
+                    warships = entry.warships, heldStations = entry.heldStations, heldFleet = entry.heldFleet }
             end
-            taken = { system = t.system.id, faction = t.faction and t.faction.id, factions = factions, settled = t.settled,
+            taken = { shipsPerShip = t.shipsPerShip,
+                system = t.system.id, faction = t.faction and t.faction.id, factions = factions, settled = t.settled,
                 scale = t.scale, relations = t.relations, factionSystems = t.factionSystems }
         end
         return { years = last.years, seconds = last.seconds, model = data, taken = taken }
@@ -57,6 +68,8 @@ SaveGame.section {
         model.cache = {}
         -- A model saved before colonies gets them as settling would have given them.
         model:ensureColonies()
+        -- And one saved before legends the ones its history left.
+        History.Legends.ensure(model)
 
         local taken = nil
         local t = data.taken
@@ -65,12 +78,15 @@ SaveGame.section {
             for i, entry in ipairs(t.factions or {}) do
                 factions[i] = { faction = model.factions[entry.faction], stations = entry.stations, haulers = entry.haulers,
                     miners = entry.miners, fighters = entry.fighters, bigShips = entry.bigShips,
-                    heldStations = entry.heldStations, heldFleet = entry.heldFleet }
+                    warships = entry.warships, heldStations = entry.heldStations, heldFleet = entry.heldFleet }
             end
-            taken = { system = model.systems[t.system], faction = t.faction and model.factions[t.faction],
+            taken = { shipsPerShip = t.shipsPerShip,
+                system = model.systems[t.system], faction = t.faction and model.factions[t.faction],
                 factions = factions, settled = t.settled, scale = t.scale, relations = t.relations,
                 factionSystems = t.factionSystems }
         end
+        -- One saved before home fleets gets them now: in the system it was saved in once the player has left it.
+        model:process("homefleet"):begin(model, t and t.system)
         require("Modules.History.Managers.Genesis").last = { years = data.years, seconds = data.seconds,
             events = model.events, model = model, taken = taken }
     end,

@@ -1,6 +1,7 @@
 local MissionDefs = require("Shared.Definitions.MissionDefs")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local MissionSources = require("Modules.Missions.Managers.MissionSources")
+local TrailMissions = require("Modules.Missions.Sources.TrailMissions")
 
 -- Design: doc/script/discovery.md, doc/script/missions.md
 
@@ -12,7 +13,8 @@ local MissionSources = require("Modules.Missions.Managers.MissionSources")
 --- - A place told (a ruin's records, a beacon) offers to find it in the area named.
 --- - A distress call offers to reach it before it fades; it goes cold when the call ends.
 ---Every role binds only what the player knows (`known`), and an offer the player does not take
----lapses once its thing has stayed out of range a while (`range`).
+---lapses once its thing has stayed out of range a while (`range`). While the guided start leads the
+---player (`GuideMissions`) nothing is offered.
 ---@class DiscoveryMissions
 local DiscoveryMissions = {}
 
@@ -86,30 +88,48 @@ MissionDefs.register({
 
 -- A body's knowledge that offers a survey: located by the player's own flying or scanning.
 local FOUND = { passive = true, scan = true, resolve = true }
--- At most this many discovery missions run at once: a scan that hears many things offers a few.
+-- At most this many discovery missions run at once: a scan that hears many things offers a few. A trail
+-- being followed lasts until its end and takes none of these places.
 local MAX_ACTIVE = 3
 
-local function room()
+---Whether another discovery mission may be offered.
+---@return boolean
+function DiscoveryMissions.room()
     local MissionManager = require("Modules.Missions.Managers.MissionManager")
     local n = 0
     for _, mission in ipairs(MissionManager:active()) do
         local data = MissionManager:dataOf(mission)
-        if data and data.source == "discovery" then n = n + 1 end
+        if data and data.source == "discovery" and data.kind ~= "FollowTrail" then n = n + 1 end
     end
     return n < MAX_ACTIVE
+end
+
+---Offers to investigate the nearest signal the player has heard and not examined.
+---@return Entity|nil mission
+function DiscoveryMissions.offerNearest()
+    local Query = require("Shared.Query.Query")
+    local ctx = Query.context({ player = require("Modules.Player.Managers.PlayerManager"):getShip() })
+    local role = MissionDefs.get("InvestigateSignal").roles[1].select
+    local signal = Query.select({ kind = role.kind, known = role.known, where = role.where,
+        near = "player", order = "nearest" }, ctx)[1]
+    return signal and MissionSources:offer(SOURCE,
+        { kind = "InvestigateSignal", key = signal, given = { signal = signal } }) or nil
 end
 
 MissionSources:register(SOURCE, {
     events = { "Discovered" },
     heard = function(sources, _, e)
-        if e.how == "start" then return end
-        if not room() then return end
+        -- A story heard is nothing to go to.
+        if e.how == "start" or e.space == "legend" then return end
+        if require("Modules.Missions.Sources.GuideMissions").isLeading() then return end
+        if not DiscoveryMissions.room() then return end
         sources:offer(SOURCE, { kind = "ChartSystem", key = "chart" })
         local entity = e.entity
-        if not entity or not room() then return end
+        if not entity or not DiscoveryMissions.room() then return end
         if e.what == "signal" then
             local signal = entity:get(require("Modules.Discovery.Components").Signal)
-            if not signal then return end
+            -- A place on a trail being followed is that mission's (`TrailMissions`).
+            if not signal or TrailMissions.leadsTo(signal.legend) then return end
             if signal.kind == "distress" then
                 sources:offer(SOURCE, { kind = "AnswerDistress", key = entity, given = { signal = entity } })
             elseif e.how == "told" then

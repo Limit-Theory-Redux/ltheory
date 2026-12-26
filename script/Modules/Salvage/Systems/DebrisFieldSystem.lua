@@ -37,8 +37,9 @@ local PIECES_MIN, PIECES_PER_M, PIECES_MAX = 6, 12, 22
 local SPREAD_MIN, SPREAD_MAX, SPREAD_DRAG = 0.5, 1.4, 0.3
 -- Tumble: a slow spin for good (rad/s), plus a kick that dies away over `KICK_S`.
 local SPIN_MIN, SPIN_MAX, KICK_MAX, KICK_S = 0.03, 0.35, 1.6, 4
--- Fields farther than this from the camera (metres) move every `FAR_EVERY`th frame only.
-local FAR_M, FAR_EVERY = 6000, 4
+-- Fields farther than this from the camera (metres) move every `FAR_EVERY`th frame only, unless one drifts
+-- so fast that such a move would show: by more than `FAR_STEP` of its distance (radians across the view).
+local FAR_M, FAR_EVERY, FAR_STEP = 6000, 4, 0.0004
 local farSq = (require("Config.Gen.UniverseScaleConfig"):toGameUnits(FAR_M, "starSystem")) ^ 2
 
 function DebrisFieldSystem:registerVars()
@@ -122,11 +123,29 @@ function DebrisFieldSystem:breakUp(body, mesh, material, seed, brokeAt)
     local field = Entity.Create("DebrisField", Salvage.DebrisField({
         pieces = pieces, motions = motions, material = material, scale = scale, rotation = rotation,
         origin = Position(p.x, p.y, p.z), velocity = Vec3d(v.x, v.y, v.z), brokeAt = brokeAt,
+        seed = seed,
     }))
     self.fields[#self.fields + 1] = field
     self:build(field)
     Log.Debug("[DebrisField] a hull broke into %d pieces (%d built in all)", #pieces, self.chunkCount)
     return field
+end
+
+---A stand-in for a body that is not built: what `breakUp` asks of one.
+---@param position Position
+---@param rotation Quat
+---@param scale number Game units per mesh unit
+---@param radius number Game units
+---@return table
+function DebrisFieldSystem.pose(position, rotation, scale, radius)
+    local still = Vec3f(0, 0, 0)
+    return {
+        getPos = function() return position end,
+        getRot = function() return rotation end,
+        getScale = function() return scale end,
+        getBoundingRadius = function() return radius end,
+        getVelocity = function() return still end,
+    }
 end
 
 ---Gives a field to its wreck: from now its middle is the wreck's virtual body.
@@ -494,12 +513,17 @@ end
 
 ---@param data DebrisFieldComponent
 ---@param eye Position|nil
----@return boolean Whether the field is beyond `FAR_M` of the camera
-local function far(data, eye)
+---@param dt number The frame's length, seconds
+---@return boolean Whether the field is beyond `FAR_M` of the camera, and drifts too slowly to be seen moving in steps
+local function far(data, eye, dt)
     if not eye then return false end
     local x, y, z = middle(data)
     local dx, dy, dz = x - eye.x, y - eye.y, z - eye.z
-    return dx * dx + dy * dy + dz * dz > farSq
+    local distanceSq = dx * dx + dy * dy + dz * dz
+    if distanceSq <= farSq then return false end
+    local vx, vy, vz = middleVelocity(data)
+    local step = FAR_EVERY * dt
+    return (vx * vx + vy * vy + vz * vz) * step * step < FAR_STEP * FAR_STEP * distanceSq
 end
 
 function DebrisFieldSystem:onPreRender(e)
@@ -510,7 +534,8 @@ function DebrisFieldSystem:onPreRender(e)
     local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
     -- Now and then, the built fields short of pieces (trimmed for nearer ones) get them back,
     -- nearest first, as the camera moves.
-    self.untilTopUp = self.untilTopUp - (e and e:deltaTime() or 0)
+    local dt = e and e:deltaTime() or 0
+    self.untilTopUp = self.untilTopUp - dt
     if self.untilTopUp <= 0 then
         self.untilTopUp = self.topUpS
         self:topUp()
@@ -522,10 +547,10 @@ function DebrisFieldSystem:onPreRender(e)
             self:remove(field)
         elseif data then
             -- Far from the camera, a field moves every `FAR_EVERY`th frame (in turn): its pieces
-            -- drift slowly, and are small on screen. Its largest piece moves every frame: it is its
-            -- wreck's body, which presence puts back at the field's middle each step.
+            -- are small on screen, and drift too slowly for its steps to show. Its largest piece moves every
+            -- frame: it is its wreck's body, which presence puts back at the field's middle each step.
             if data:isBuilt() then
-                local all = far(data, eye) == false or (frame + #kept) % FAR_EVERY == 0
+                local all = not far(data, eye, dt) or (frame + #kept) % FAR_EVERY == 0
                 self:place(data, not all and 1 or nil)
             end
             kept[#kept + 1] = field

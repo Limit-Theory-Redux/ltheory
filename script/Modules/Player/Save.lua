@@ -6,7 +6,7 @@ local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, the fleet groups and weapon groups of the
 -- player's ships, the player's warehouses, who the player and the player's ship are and the course
--- plotted while docked, the player's finances and project reports, and what the player owns in the
+-- plotted while docked, the key hints they have learned, the player's finances and project reports, and what the player owns in the
 -- systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
@@ -84,18 +84,27 @@ SaveGame.section {
             player = ctx:refOf(PlayerManager.player.id),
             ship = PlayerManager.ship and ctx:refOf(PlayerManager.ship.id),
             course = course and ctx:refOf(course.id),
+            -- How often each action was done: the key hints learned (`PlayerActions`).
+            actions = require("Modules.Player.Managers.PlayerActions").used,
         }
     end,
     load = function(data, ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         PlayerManager.player = ctx:entityOf(data.player)
-        PlayerManager.ship = ctx:entityOf(data.ship)
+        -- As at any other change of ships, so that it is labelled as the one flown.
+        PlayerManager.ship = nil
+        PlayerManager:setShip(ctx:entityOf(data.ship))
         -- The player's ships load before anyone knows whose they are: their teams, as targets and as
         -- shooters, follow from the player and the ship they fly.
         if PlayerManager.player then
             require("Modules.Factions.Managers.FactionManager"):enlistAll(PlayerManager.player)
         end
         require("Modules.Player.Systems.PlayerDockingSystem"):setCourse(ctx:entityOf(data.course))
+        local used = {}
+        for id, count in pairs(type(data.actions) == "table" and data.actions or {}) do
+            if type(id) == "string" and type(count) == "number" then used[id] = count end
+        end
+        require("Modules.Player.Managers.PlayerActions").used = used
     end,
 }
 

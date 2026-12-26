@@ -20,8 +20,8 @@ local HudPresets = {}
 
 --- The HUD's elements, in the order Settings > HUD lists them: flying and aiming, then the sensor.
 HudPresets.ELEMENTS = { "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label",
-    "aim-reticle", "capacitor", "weapon-groups", "heat-warning", "missile-warning", "fleet-strip", "radar",
-    "target-panel", "edge-glow", "contacts-in-view", "target-brackets", "edge-markers" }
+    "aim-reticle", "action-line", "capacitor", "weapon-groups", "heat-warning", "missile-warning", "fleet-strip",
+    "comms-log", "radar", "target-panel", "edge-glow", "places-in-view", "contacts-in-view", "target-brackets", "edge-markers" }
 HudPresets.IDS = { "off", "limited", "full" }
 HudPresets.DEFAULT = "limited"
 
@@ -61,9 +61,10 @@ local PRESETS = {
             ["speed-tape"] = "papah", ["ship-panel"] = "phhap", ["travel-drive"] = "pahhh", ["travel-info"] = "pahhh",
             ["zone-line"] = "pahhp",
             ["camera-label"] = "aaaaa", ["aim-reticle"] = "aaaaa", capacitor = "phaah", ["weapon-groups"] = "phaah",
-            ["heat-warning"] = "ppppp", ["missile-warning"] = "aaaaa", ["fleet-strip"] = "pppap",
-            radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa", ["contacts-in-view"] = "phaah",
-            ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
+            ["action-line"] = "aaaaa", ["heat-warning"] = "ppppp", ["missile-warning"] = "aaaaa", ["fleet-strip"] = "pppap",
+            ["comms-log"] = "aaaaa",
+            radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa", ["places-in-view"] = "aaahh",
+            ["contacts-in-view"] = "ahaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
         },
         rules = {
             { when = "docking", mode = "docking" },
@@ -74,6 +75,21 @@ local PRESETS = {
     },
     full = { name = "Full", modes = { { id = "full", name = "Full", icon = "full" } }, shows = every("a", 1) },
 }
+
+-- What a preset had in a mode before its default changed, by preset, mode and element: a hud.toml of version 1 that
+-- still has it takes the preset's own instead (`formerShow`).
+local FORMER = { limited = { roaming = { ["contacts-in-view"] = "popup" }, docking = { ["speed-tape"] = "always" } } }
+
+--- Whether `show` is what preset `id` had for `element` in mode `modeId` before its default changed.
+---@param id string
+---@param modeId string
+---@param element string
+---@param show any
+---@return boolean
+function HudPresets.formerShow(id, modeId, element, show)
+    local mode = FORMER[id] and FORMER[id][modeId]
+    return show ~= nil and mode ~= nil and mode[element] == show
+end
 
 --- Whether `id` is a preset.
 ---@param id any

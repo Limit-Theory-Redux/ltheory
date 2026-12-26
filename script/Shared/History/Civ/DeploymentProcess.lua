@@ -1,39 +1,57 @@
+local HomeFleets = require("Shared.History.HomeFleets")
+
 -- Design: doc/script/history.md
 
----Where the civilization model's fleets are (`CivModel`), a year at a time: a faction at peace keeps
+---Where the civilization model's fleets are (`CivModel`), a step at a time. A realm's home fleets are at their bases
+---(`CivHomeFleetProcess`); what follows is about its other ships. A faction at peace keeps
 ---its ships in its systems, each holding a share by its stations. At war, `warShare` of its fleet goes
----to the front, at most `targets` systems: first its own systems where an enemy fleet was last year
----(the largest first), then the enemy systems next to its own (or that it already holds a part of),
----the least defended first, so that a war makes its border systems contested.
----The rest garrisons its holdings, twice as many where an enemy is present or next door. A fleet in a
+---to the goals its leader set (`CivStrategyProcess`), by the share each was given, with what the officer in
+---charge adds to it (`CivHolding.edge`). The rest garrisons its holdings, twice as many where an enemy is
+---present or next door; where the leader lives there are half as many again. A fleet in a
 ---system where its faction has no stations is a holding of ships alone, which the battles there
 ---(`ConflictProcess`) may turn into stations taken.
 ---@class CivDeploymentProcess
 local CivDeploymentProcess = Class("CivDeploymentProcess", function(self)
     self.name = "deployment"
     self.warShare = 0.6
-    self.targets = 2
     -- A border holding's weight in the garrison, against an inner one's.
     self.borderWeight = 2
+    -- That of the leader's seat, against another's.
+    self.seatWeight = 1.5
 end)
 
 ---@param model CivModel
 ---@param years number
 function CivDeploymentProcess:step(model, years)
     for _, s in ipairs(model.systems) do
-        for _, h in ipairs(s.holdings) do h.lastFleet, h.fleet = h.fleet, 0 end
+        for _, h in ipairs(s.holdings) do h.fleet, h.edge = 0, nil end
     end
     local byFaction = model:holdingsByFaction()
     for _, faction in ipairs(model.factions) do
         local held = byFaction[faction.id]
         if held and faction.alive and faction.fleet > 0 then
+            local fleet = faction.fleet - self:atHome(faction, held)
             if faction.wars > 0 then
-                self:deploy(model, faction, held)
+                self:deploy(model, faction, held, fleet)
             else
-                self:garrison(faction, held)
+                self:garrison(held, fleet)
             end
         end
     end
+end
+
+---Leaves the home fleets where they are, as far as the faction's fleet goes.
+---@param faction CivFaction
+---@param held { [1]: CivSystem, [2]: CivHolding }[]
+---@return number ships In them
+function CivDeploymentProcess:atHome(faction, held)
+    local ships = 0
+    for _, entry in ipairs(held) do
+        local h = entry[2]
+        local there = math.min(HomeFleets.worthAt(h), faction.fleet - ships)
+        if there > 0 then h.fleet, ships = h.fleet + there, ships + there end
+    end
+    return ships
 end
 
 ---Whether the system has an enemy of the faction present, or is next to an enemy's system.
@@ -48,75 +66,34 @@ local function frontier(model, s, factionId)
     return false
 end
 
----The enemy stations in the system, and the enemy ships there last year, against the faction.
-local function enemyIn(model, s, factionId)
-    local stations, ships = 0, 0
-    for _, o in ipairs(s.holdings) do
-        if model:atWar(factionId, o.faction) then stations, ships = stations + o.stations, ships + (o.lastFleet or 0) end
-    end
-    return stations, ships
-end
-
 ---At peace: the fleet spread over its holdings by their stations.
----@param faction CivFaction
 ---@param held { [1]: CivSystem, [2]: CivHolding }[]
-function CivDeploymentProcess:garrison(faction, held)
+---@param fleet number
+function CivDeploymentProcess:garrison(held, fleet)
     local total = 0
     for _, entry in ipairs(held) do total = total + entry[2].stations end
     if total <= 0 then return end
-    local each = faction.fleet / total
+    local each = fleet / total
     for _, entry in ipairs(held) do
         local h = entry[2]
         h.fleet = h.fleet + h.stations * each
     end
 end
 
----At war: `warShare` to the fronts, the rest garrisoned, twice as many on its borders.
+---At war: `warShare` to the leader's goals, the rest garrisoned, twice as many on its borders.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param held { [1]: CivSystem, [2]: CivHolding }[]
-function CivDeploymentProcess:deploy(model, faction, held)
-    local fleet = faction.fleet
-    local targets = {}
-    do
-        -- Its systems an enemy fleet came into, the largest fleet first; then enemy systems it can
-        -- reach (where it already is, and those next to its stations), the least defended (fewest enemy
-        -- stations, less what it already holds there) first.
-        local seen = {}
-        local function consider(s)
-            if seen[s.id] then return end
-            seen[s.id] = true
-            local stations, ships = enemyIn(model, s, faction.id)
-            local own = model:holding(s, faction.id)
-            local mine = own and own.stations or 0
-            if mine > 0 and ships > 0 and mine >= stations then
-                targets[#targets + 1] = { s, -1e6 - ships }
-            elseif stations > 0 then
-                targets[#targets + 1] = { s, stations - 2 * mine }
-            end
-        end
-        for _, entry in ipairs(held) do
-            local s = entry[1]
-            consider(s)
-            if entry[2].stations > 0 then
-                for _, id in ipairs(s.links) do consider(model.systems[id]) end
-            end
-        end
-        table.sort(targets, function(a, b)
-            if a[2] ~= b[2] then return a[2] < b[2] end
-            return a[1].id < b[1].id
-        end)
-        while #targets > self.targets do targets[#targets] = nil end
-    end
+---@param fleet number
+function CivDeploymentProcess:deploy(model, faction, held, fleet)
     local sent = 0
-    if #targets > 0 then
-        local each = fleet * self.warShare / #targets
-        for _, t in ipairs(targets) do
-            local h = model:hold(t[1], faction.id)
-            if h then
-                h.fleet = h.fleet + each
-                sent = sent + each
-            end
+    local strategy = model:process("strategy")
+    for _, goal in ipairs(faction.plan and faction.plan.goals or {}) do
+        local h = model:hold(model.systems[goal.system], faction.id)
+        if h then
+            local ships = fleet * self.warShare * goal.share
+            h.fleet, h.edge = h.fleet + ships, strategy and strategy:edgeOf(model, goal) or nil
+            sent = sent + ships
         end
     end
     -- The rest garrisons its stations.
@@ -126,6 +103,7 @@ function CivDeploymentProcess:deploy(model, faction, held)
         local w = 0
         if h.stations > 0 then
             w = h.stations * (frontier(model, entry[1], faction.id) and self.borderWeight or 1)
+                * (entry[1].id == faction.seat and self.seatWeight or 1)
         end
         weights[i], total = w, total + w
     end

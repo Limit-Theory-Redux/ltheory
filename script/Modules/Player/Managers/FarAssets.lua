@@ -84,6 +84,8 @@ end)
 ---@field hazard number Summed loss hazard since the player left
 ---@field threshold number The hazard at which it is lost (-log of a uniform draw)
 ---@field lost boolean|nil
+---@field moored boolean|nil Left docked while the player flies another of theirs: no risk of loss (`PlayerShipSwap`)
+---@field unmoored boolean|nil Sent off since: it arrives without the mark
 
 -- A ship is judged by its own books after this many economy seconds of work; a younger one by the
 -- others of its kind in the system.
@@ -214,12 +216,12 @@ end
 ---@param ship Entity
 ---@return number
 local function keepOf(ship)
-    local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
     local keep = 1
     if Config.game.people.wages then
         for _, member in ipairs(PeopleManager:membersOf(ship)) do
-            local role = CrewRoles[member.role]
-            if role and role.share and PeopleManager:employerOf(member.person) then keep = keep - role.share end
+            if PeopleManager:employerOf(member.person) then
+                keep = keep - PeopleManager:shareOf(member.person, member.role)
+            end
         end
     end
     return math.max(0, keep)
@@ -246,7 +248,7 @@ function FarAssets:rateOf(ship, now)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if not agent then return 0, 1 end
     local keep = keepOf(ship)
-    if agent.orders == "escort" then return 0, keep end
+    if agent.orders == "escort" or agent.moored then return 0, keep end
     local own = ownRate(agent, keep, now)
     if own then return own, keep end
     local sum, n = 0, 0
@@ -309,7 +311,8 @@ end
 function FarAssets:risk(system, record, dt, now)
     local hazard = self.lossPerS * (system and self:danger(system) or 1) * dt
     for _, w in ipairs(record.work or {}) do
-        if not w.lost and w.threshold then
+        -- A moored ship sits in its port.
+        if not w.lost and w.threshold and not w.moored then
             w.hazard = w.hazard + hazard
             if w.hazard >= w.threshold then
                 w.lost = true
@@ -366,7 +369,7 @@ function FarAssets:write(systemId, root, only, now)
     for _, s in ipairs(list) do sections[s.id] = { version = s.version, data = s.data } end
     local NameComponent = require("Modules.Core.Components.NameComponent")
     local name = root:get(NameComponent)
-    name = name and name:getName() or tostring(root)
+    name = name and name:getTrueName() or tostring(root)
     local record = { sections = sections, ships = 0, stations = 0, names = { name }, work = {}, rate = 0, earned = 0,
         paidTo = now, lost = 0, root = ctx.indexOf[root.id] }
     if root:get(ConstructComponents.SpaceStation) then
@@ -378,8 +381,9 @@ function FarAssets:write(systemId, root, only, now)
         if index then
             local r, keep = self:rateOf(root, now)
             local u = uniform(systemId * 7919 + root.id * 104729 + now * 1000)
+            local agent = commander:get(Economy.EconomyAgent)
             record.work[1] = { index = index, name = name, rate = r, keep = keep, earned = 0, hazard = 0,
-                threshold = -math.log(u) }
+                threshold = -math.log(u), moored = agent and agent.moored or nil }
             record.rate = r
         end
     end
@@ -446,6 +450,7 @@ function FarAssets:load(record)
     for _, w in ipairs(record.work or {}) do
         local commander = not w.lost and entities[w.index]
         local agent = commander and Registry:hasEntity(commander) and commander:get(Economy.EconomyAgent)
+        if agent and w.unmoored then agent.moored = nil end
         if agent and w.earned ~= 0 then
             if w.earned > 0 then
                 agent:addEarnings("away", w.keep > 0 and w.earned / w.keep or w.earned)
@@ -571,6 +576,9 @@ function FarAssets:advance(now)
                 local path = self:route(system, order.to)
                 if path then
                     table.remove(records, i)
+                    for _, w in ipairs(record.work or {}) do
+                        if w.moored then w.moored, w.unmoored = nil, true end
+                    end
                     self.travelling[#self.travelling + 1] = { record = record, from = system, to = order.to, path = path,
                         arriveAt = now + self.jumpS * (#path - 1) }
                     self.notices[#self.notices + 1] = format("%s left %s for %s", record.names[1], self:systemName(system),
@@ -628,6 +636,20 @@ local function removeLive(root, only)
     if Registry:hasEntity(root) then Registry:destroyEntity(root, Enums.Registry.EntityDestroyMode.DestroyChildren) end
 end
 
+---Where the player's own journey to system `to` begins: the point at the gate its first jump takes
+---(`GalaxyRoute.journey`, which leaves out the links they know to be closed). Nil with no such journey,
+---`cut` then telling that the routes they know are all closed.
+---@param to integer|nil
+---@return Position|nil point, boolean cut
+function FarAssets:journeyToward(to)
+    local game = self.game
+    local here = game and game.galaxySystem
+    if not to or not here or to == here or not game.galaxy then return nil, false end
+    local path = require("Modules.Travel.Managers.GalaxyRoute").journey(game.galaxy, here, to)
+    if not path then return nil, self:route(here, to) ~= nil end
+    return (self:departure(path[2])), false
+end
+
 ---The point a ship flies to on its way to system `to` (in front of the gate toward the next system on
 ---the route, else the system's edge that way) and how near it counts as there; nil when there is no
 ---route from the system the player is in.
@@ -637,9 +659,19 @@ function FarAssets:gateToward(to)
     local game = self.game
     local here = game and game.galaxySystem
     if not to or not here or to == here then return nil, 0 end
-    local path = self:route(here, to)
-    local next = path and path[2]
+    -- Next door there is a gate to: no route the player knows is needed.
+    local path = not (game.gates and game.gates[to]) and self:route(here, to)
+    local next = path and path[2] or game.gates and game.gates[to] and to
     if not next then return nil, 0 end
+    return self:departure(next)
+end
+
+---The point a ship flies to on its way out to the linked system `next` (in front of the gate there, else
+---the system's edge that way) and how near it counts as there.
+---@param next integer
+---@return Position point, number reach
+function FarAssets:departure(next)
+    local game = self.game
     local gate = game.gates and game.gates[next]
     if gate and Registry:hasEntity(gate) then
         local GateManager = require("Modules.Travel.Managers.GateManager")
@@ -653,7 +685,7 @@ function FarAssets:gateToward(to)
     return edge, require("Config.Gen.UniverseScaleConfig"):toGameUnits(5000, "starSystem")
 end
 
----A ship of the player's on a jump order reached the gate: it goes on as a record at the next step of
+---A ship on a jump order reached the gate: it goes on at the next step of
 ---`FarAssetsSystem` (`departQueued`), not inside the economy's step that saw it there.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
@@ -664,13 +696,20 @@ function FarAssets:queueDeparture(ship, agent, to)
     agent.activity = "at the gate"
 end
 
----The ships that reached their gate (`queueDeparture`) go on as records in transit (`depart`).
+---The ships that reached their gate (`queueDeparture`) go on: the player's as records in transit (`depart`), a
+---faction's into the history (`WarFrontSystem:departed`; one that has to wait is queued again by its order).
 function FarAssets:departQueued()
     local list = self.departing
     self.departing = {}
     for _, d in ipairs(list) do
         if Registry:hasEntity(d.ship) and d.agent.command == "jump" and d.agent.commandSystem == d.to then
-            self:depart(d.ship, d.agent, d.to)
+            local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+            local ownership = d.ship:get(require("Modules.Economy.Components").Ownership)
+            if player and ownership and ownership:getOwner() == player.id then
+                self:depart(d.ship, d.agent, d.to)
+            else
+                require("Modules.Factions.Systems.WarFrontSystem"):departed(d.ship, d.to)
+            end
         end
     end
 end

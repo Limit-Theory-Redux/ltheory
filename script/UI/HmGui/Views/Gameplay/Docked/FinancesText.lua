@@ -14,7 +14,7 @@ local NAMES = {
     provisions = "Provisions", defense = "Defense", exploration = "Exploration data", charter = "Charter fee",
     levy = "Levy", equipment = "Equipment", ["far fleet"] = "Fleets elsewhere", war = "War chest",
     contract = "Contract pay", bounty = "Bounties", contractors = "Paid to contractors",
-    fines = "Fines and bounties",
+    fines = "Fines and bounties", tribute = "Paid to be let go", protection = "Protection", toll = "Gate tolls",
 }
 
 ---@param category string
@@ -32,7 +32,7 @@ function FinancesText.describe(move)
     if item and move.category == "purchases" then return string.format("Bought %d %s", move.quantity or 0, item) end
     local text = FinancesText.nameOf(move.category)
     if move.category == "ships" then text = move.amount < 0 and "Ship bought" or "Ship sold" end
-    local party = move.party and EntityName.of(move.party, nil)
+    local party = move.party and EntityName.within(move.party, nil)
     return party and (text .. ", " .. party) or text
 end
 
@@ -50,7 +50,7 @@ end
 ---@param faction integer|nil
 ---@return string
 local function who(party, faction)
-    local name = party and EntityName.of(party, nil)
+    local name = party and EntityName.within(party, nil)
     local factionName = FinancesText.factionName(faction)
     if name and factionName and name ~= factionName then return string.format("%s (%s)", name, factionName) end
     return name or factionName or "someone unknown"
@@ -87,7 +87,7 @@ local PAID_WORDS = {
 ---@param entry PlayerReportEntry
 ---@return string
 local function moneyWords(entry)
-    local party = entry.party and EntityName.of(entry.party, nil)
+    local party = entry.party and EntityName.within(entry.party, nil)
     local item, verb = entry.item and PlayerTrade:itemName(entry.item), TRADE_WORDS[entry.category]
     local at = party and (" at " .. party) or ""
     if item and verb then return string.format("%s %d %s%s", verb, entry.quantity or 0, item, at) end

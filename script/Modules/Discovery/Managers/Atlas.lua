@@ -10,7 +10,7 @@ local Level = DiscoveryDefs.Level
 ---its generation gives them again:
 --- - a body by its kind and the order it was made in ("planet#3");
 --- - a station by its kind and its generation seed ("station:Trade:12345"; a den by its kind alone);
---- - a lasting signal by the order it was placed in ("signal#2");
+--- - a lasting signal by its key ("signal#cache:1", `SignalComponent.key`);
 --- - an ore field by its index ("field#1");
 --- - a generated zone by the order it was made in ("zone#1").
 ---
@@ -36,7 +36,10 @@ end)
 ---@field chartHow string|nil How the chart was had ("bought", "found")
 ---@field keys string[] The keys of its lasting things, as last seen there (sorted)
 ---@field things table<string, KnowledgeRecord> What is known of them, by key
----@field examined table<integer, boolean> The signals examined there, by placement index
+---@field examined table<string|integer, boolean> The signals examined there, by key
+---@field seen SeenSystem|nil The system as the player last left it (`SystemMemory`)
+---@field leads table<integer, integer> The legends whose places there a trail told of and the player has yet
+---to examine: by legend id, the system it was told in
 
 ---@alias AtlasState "unvisited"|"visited"|"scanned"|"surveyed"
 
@@ -75,7 +78,8 @@ function Atlas:systemOf(id, create)
     if id == nil then return nil end
     local s = self.systems[id]
     if not s and create then
-        s = { visits = 0, scanned = false, charted = false, keys = {}, things = {}, examined = {}, sites = {} }
+        s = { visits = 0, scanned = false, charted = false, keys = {}, things = {}, examined = {}, sites = {},
+            leads = {} }
         self.systems[id] = s
     end
     return s
@@ -139,7 +143,8 @@ function Atlas:keyOf(space, key)
     if k then return k end
     local entity = require("Core.ECS.Entity")(key)
     local signal = Registry:hasEntity(entity) and entity:get(require("Modules.Discovery.Components").Signal)
-    return signal and signal.place and ("signal#" .. signal.place) or nil
+    local named = signal and (signal.key or signal.place)
+    return named and ("signal#" .. named) or nil
 end
 
 ---What a key names: "planet", "station", "signal", ...
@@ -231,39 +236,104 @@ function Atlas:noteScanned()
     end
 end
 
----Notes that the signal placed `place`-th in system `id` was examined: what it holds is given once.
+---Notes that the signal `key` of system `id` was examined: what it holds is given once.
 ---@param id integer|nil
----@param place integer|nil
-function Atlas:noteExamined(id, place)
-    local s = place and self:systemOf(id, true)
-    if s then s.examined[place] = true end
+---@param key string|integer|nil `SignalComponent.key`, or the placement index of one without
+function Atlas:noteExamined(id, key)
+    local s = key and self:systemOf(id, true)
+    if s then s.examined[key] = true end
 end
 
----The record of the site of the signal placed `place`-th in system `id` (`SiteSystem`): what is left
----of each of its pieces, by their index (`gone`; `scrap` and `left`, each cargo slot's units, of one
----salvaged from). Made when `create` asks.
+---The record of the site of the signal `key` of system `id` (`SiteSystem`): what is left of each of its
+---pieces, by their index (`gone`; `scrap` and `left`, each cargo slot's units, of one salvaged from).
+---Made when `create` asks.
 ---@param id integer|nil
----@param place integer|nil
+---@param key string|integer|nil
 ---@param create boolean|nil
 ---@return { pieces: table<integer, { gone: boolean|nil, scrap: integer|nil, left: integer[]|nil }> }|nil
-function Atlas:siteOf(id, place, create)
-    local s = place and self:systemOf(id, create)
+function Atlas:siteOf(id, key, create)
+    local s = key and self:systemOf(id, create)
     if not s then return nil end
-    local site = s.sites[place]
+    local site = s.sites[key]
     if not site and create then
         site = { pieces = {} }
-        s.sites[place] = site
+        s.sites[key] = site
     end
     return site
 end
 
----Whether the signal placed `place`-th in system `id` was examined.
+---Whether the signal `key` of system `id` was examined.
 ---@param id integer|nil
----@param place integer|nil
+---@param key string|integer|nil
 ---@return boolean
-function Atlas:wasExamined(id, place)
-    local s = place and self:systemOf(id)
-    return s ~= nil and s.examined[place] == true
+function Atlas:wasExamined(id, key)
+    local s = key and self:systemOf(id)
+    return s ~= nil and s.examined[key] == true
+end
+
+---As `wasExamined`, for a signal being placed: what a save kept of it by its placement index `place`
+---(examined, its site, what is known of it) moves to its key.
+---@param id integer|nil
+---@param key string
+---@param place integer
+---@return boolean examined
+function Atlas:recall(id, key, place)
+    local s = self:systemOf(id)
+    if not s then return false end
+    if s.examined[place] then s.examined[key] = true end
+    if s.sites[place] then s.sites[key] = s.sites[place] end
+    local old, new = "signal#" .. place, "signal#" .. key
+    if s.things[old] then
+        s.things[new] = s.things[new] or s.things[old]
+        s.things[old] = nil
+    end
+    for i, thing in ipairs(s.keys) do
+        if thing == old then s.keys[i] = new end
+    end
+    return s.examined[key] == true
+end
+
+---Drops what is still kept by a placement index in system `id`: its signals have all been placed, and
+---another may get the number on a later visit.
+---@param id integer|nil
+function Atlas:forgetPlaces(id)
+    local s = self:systemOf(id)
+    if not s then return end
+    for _, kept in ipairs({ s.examined, s.sites }) do
+        local numbers = {}
+        for key in pairs(kept) do
+            if type(key) == "number" then numbers[#numbers + 1] = key end
+        end
+        for _, key in ipairs(numbers) do kept[key] = nil end
+    end
+end
+
+---Notes that a trail told in system `from` leads to the place of legend `legend` in system `id`.
+---@param id integer
+---@param legend integer
+---@param from integer
+function Atlas:lead(id, legend, from)
+    self:systemOf(id, true).leads[legend] = from
+    self:touch()
+end
+
+---The leads to places in system `id`, or nil without any.
+---@param id integer|nil
+---@return table<integer, integer>|nil
+function Atlas:leadsOf(id)
+    local s = self:systemOf(id)
+    return s and next(s.leads) and s.leads or nil
+end
+
+---Forgets a lead: its place was examined.
+---@param id integer|nil
+---@param legend integer
+function Atlas:endLead(id, legend)
+    local s = self:systemOf(id)
+    if s and s.leads[legend] then
+        s.leads[legend] = nil
+        self:touch()
+    end
 end
 
 ---Gives the player a star chart of system `id`: where it lies, and on arriving its bodies and stations
@@ -375,7 +445,11 @@ end
 local function sortedKeys(t)
     local keys = {}
     for k in pairs(t) do keys[#keys + 1] = k end
-    table.sort(keys)
+    -- Signals' keys are names; a save may still hold placement indices beside them.
+    table.sort(keys, function(a, b)
+        if type(a) ~= type(b) then return type(a) == "number" end
+        return a < b
+    end)
     return keys
 end
 
@@ -392,6 +466,15 @@ local function sitesData(sites)
         end
         out[#out + 1] = { place = place, pieces = pieces }
     end
+    return #out > 0 and out or nil
+end
+
+---Its leads as saved, by legend.
+---@param leads table<integer, integer>
+---@return { legend: integer, from: integer }[]|nil
+local function leadsData(leads)
+    local out = {}
+    for _, legend in ipairs(sortedKeys(leads)) do out[#out + 1] = { legend = legend, from = leads[legend] } end
     return #out > 0 and out or nil
 end
 
@@ -413,6 +496,7 @@ function Atlas:data(recordData)
             id = id, visits = s.visits, firstAt = s.firstAt, lastAt = s.lastAt, scanned = s.scanned,
             charted = s.charted, chartHow = s.chartHow, keys = s.keys, things = things,
             examined = sortedKeys(s.examined), sites = sitesData(s.sites),
+            leads = leadsData(s.leads), seen = s.seen,
         }
     end
     return out
@@ -434,9 +518,16 @@ function Atlas:load(data, record)
                 if r then s.things[t.key] = r end
             end
             for _, place in ipairs(d.examined or {}) do s.examined[place] = true end
+            -- As last seen (`SystemMemory`): none in a save from before it.
+            local seen = type(d.seen) == "table" and d.seen or nil
+            if seen and seen.things and seen.belts and seen.reach and seen.at then s.seen = seen end
+            -- Leads (`lead`): none in a save from before them.
+            for _, lead in ipairs(type(d.leads) == "table" and d.leads or {}) do
+                if type(lead.legend) == "number" then s.leads[lead.legend] = lead.from or d.id end
+            end
             -- Sites (`siteOf`): none in a save from before them.
             for _, site in ipairs(type(d.sites) == "table" and d.sites or {}) do
-                if type(site.place) == "number" then
+                if type(site.place) == "number" or type(site.place) == "string" then
                     local pieces = {}
                     for _, p in ipairs(site.pieces or {}) do
                         if type(p.index) == "number" then

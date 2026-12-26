@@ -21,7 +21,8 @@ maps hard to use:
   stalk down to the galactic plane, the plane has a grid that fades out with distance, far things are
   dimmer than near ones, and points keep a minimum size so nothing vanishes.
 - **Labels never pile up.** Labels are placed by priority (selection, hover, the player's system,
-  capitals, the largest systems), each only where it doesn't overlap a label already placed.
+  capitals, the largest systems), each only where it doesn't overlap a label already placed. An unknown
+  signal under a body's or a field's name shows its mark alone, unless it is selected.
 - **Modes are data.** A mode is a definition that colours systems and links; the renderer does not
   know any mode. Switching modes cross-fades between the two colourings.
 - **Space is owned, not just dotted.** As strategy maps draw it, a faction's space is a territory on
@@ -46,7 +47,8 @@ at the deepest zoom while the galaxy is a thousand light years across.
 The map first opens centred on the player's ship; opened again, it shows what it did when it was closed.
 What the view looks at is `Modules/Map/MapFocus.lua`'s:
 a selected body or ship is followed from where the view is, without a jump, until a pan or another
-selection lets it go. The wheel closes on the selection and draws it to the middle, wherever the cursor
+selection lets it go. A Ctrl + click also brings it to the middle, at the zoom the view has but no
+nearer than the body's closest. The wheel closes on the selection and draws it to the middle, wherever the cursor
 is. A body, ship or mark gives way to another system pointed at in the galaxy, which the wheel then closes
 on. With nothing selected it closes on the mark under the cursor, else on the point under the cursor
 (on the active plane, the ecliptic or the galaxy's middle plane), which keep their place on the screen
@@ -104,9 +106,10 @@ box can start on it.
 Everything is drawn into the UI pass, additively (light over a dark field), so draw order does not
 matter and no depth buffer is needed. The rocks of belts and rings seen up close are the exception:
 their meshes are drawn into a layer of their own that has depth (`MapRenderer:drawRocks`, before the UI
-pass), which is then added like the rest. For all else there is one mesh, a unit quad, drawn instanced
-(`pass:drawInstancedIndices`): an instance's index picks its data from a data texture
-(`RGBA32F`, read with `texelFetch`).
+pass), which is then added like the rest. A mode's areas are instances of a grid bent onto closed bodies
+("Areas" below), and the orbits a strip of segments. For all else there is one mesh, a unit quad. All of
+them are drawn instanced (`pass:drawInstancedIndices`): an instance's index picks its data from a data
+texture (`RGBA32F`, read with `texelFetch`).
 
 | Layer | Instances | Shader | Data |
 |---|---|---|---|
@@ -176,9 +179,9 @@ The modes:
 | Physical | by region, brightness by density, binary and trinary stars | by kind (tree, extra, wild) | planets by kind (rocky, desert, icy, gas giant) |
 | Factions | light over their owner's territory, capitals marked, contested ringed in the rival's colour | faint, war fronts red | stations and ships in their faction's colour |
 | Economy | wealth (stations, people, credits) as size and heat | trade lanes by a gravity model of the two ends' wealth over the link's length, flowing | stations by market, haulers and miners |
-| Security | safe green to lawless red, from danger, contest, war and the holder's fleet | war fronts pulsing | hostile ships red, friendly green |
+| Security | safe green to lawless red, from order, lawlessness and war | war fronts pulsing | hostile ships red, friendly green |
 | Resources | the richest resource's colour, richness as size | dim | ore fields by ore |
-| History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | dim |
+| History | ruins, battlefields and fallen capitals the history left (`model.remnants`), where the player knows of them; systems a trail leads to ringed (`MapLeads`) | the way a trail leads | dim |
 | Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
 | Stars | its first star's colour and class, sized by type; protostars, Wolf-Rayet stars, pulsars, magnetars and black holes ringed, pulsars and magnetars pulsing | dim | its stars in their colours, the rest dim; the legend its stars by type |
 | Realms | each realm (a liege with the factions sworn to it, theirs in turn) a territory in its head's colour; a sub-faction's systems dimmer, ringed in its own colour by its loyalty, pulsing when it wavers; the legend the realms, with how many sub-factions | inside a realm in its colour, between realms faint | stations and ships in their faction's colour |
@@ -200,10 +203,45 @@ afar, or a radius in pixels (`px`) where it only marks a thing. The marks are ma
 | Factions | each station's guard range (`CombatAgentSystem.guardRange`), brighter with its faction's ships in it; dashed and pulsing while an enemy is inside | the factions present, by stations | own ships and enemies in its guard range |
 | Economy | each working ship's leg now (to its job's source or destination) flowing, the leg after it faint; patrols ring the station they guard | ships by job | a station's cheapest offer and best bid; a ship's job, goods and margin |
 | Security | hostile ships' weapon reach, friendly stations' guard range, the danger hotspots of lately attacked ships (`ThreatSystem`) pulsing by danger | ships and stations by stance, danger zones | a hostile ship's weapon reach, a station's threat |
-| Resources | each ore field ringed in its ore's colour, a ring inside it as large as the share of its ore left | the ores, with what is left of each | the ore left in its rocks |
+| Resources | see-through zones in the ores' colours where the belts, rings and ore fields are, as sharp as the player knows them ("Resource areas") | the ores, with how many places hold them, "likely" while none is sure; a picked one lists its best places and its buyer | what is known of a field's ore |
 | History | the sites the history left that the player knows (lasting discovery signals), wrecks of ships lost lately fading as they cool | sites by kind | |
 | Exploration | a dashed ring on what is located but not surveyed, the circle where a detected signal may be, what is being surveyed now | things by what is known, the survey under way | what is known of it and what to do next |
 | Realms | a ring round each planet governed apart from the system, in its governor's colour (`TerritoryManager`) | who governs the system and its planets | a planet's or station's governor, its levy and its liege |
+
+#### Areas
+
+A mode can fill volumes of the system with see-through zones (`areas`, `Modules/Map/MapAreas.lua`), closed
+bodies drawn as a hologram: an even fill, and a thin bright line along the outline. An area is a list of
+zones, stretches of a band (a tube with an elliptic section, bent round the area's origin) or ellipsoids, in
+game units from that origin, which goes along with a belt or ring or stands at a point. The zones are
+uploaded into a texture of their own only when a mode hands over other ones than before (so a mode keeps its
+lists while nothing changed), and each area is one instanced draw of a grid bent onto them, under the orbits
+and bodies (`map/area` shaders). Lines are as wide in pixels at any zoom; a soft zone has none, and its fill
+runs out towards its outline. An area fades as the eye comes into it, and keeps a smallest size on screen, so
+that an ore field, a speck in its system, still tells of itself from afar and takes its true shape as the view
+closes in. A zone has a key: while the legend's filter holds another, it steps back.
+
+#### Resource areas
+
+The Resources mode shows where ore lies with such areas (`Modes/ResourceAreas.lua`), as sharp as the
+player knows it:
+
+| Stage | When | Zones |
+|---|---|---|
+| Rocks | the belt, ring or field is located | a faint grey outline: rocks, their ore unknown |
+| Likely | the system scan ran, or a pulse read rocks there | soft, a little wider than the rocks, in the likely ore's colour, a belt or ring in twenty parts; fuller for richer ones, in steps of a third |
+| Known | the ring's planet, the belt's star or the field is surveyed | a hard outline round the rocks, a belt or ring in sixty stretches (`BandOre`) each in the colour of the ore it holds most of, fuller the richer, with a line where another ore begins; a field dims as it is mined out |
+
+A likely ore comes from the player's own records of rocks in that part (`RockKnowledge`), else from
+`Prospecting.likelyOre`: right most of the time, and the same however often the player scans. Amounts show
+only once known. A field that is only detected shows no area: that it is a field isn't known yet.
+
+Picking an ore in the legend dims the rest and lists its places in the panel (`systemKeyInfo`), at most
+five: the known ones first, by what they hold for how far they are, then the likely ones, the nearest first;
+above them the known station that pays the most for it. A click on a place selects it and has the autopilot
+fly there; a belt's or ring's is in the stretch that holds the most for how far it is: its largest rock of
+that ore once surveyed, before that its largest rock, whatever that turns out to hold. When a picked ore
+leaves the legend (its last likely place holds another), the filter goes with it.
 
 ## What the player knows
 
@@ -231,6 +269,29 @@ there:
 
 The map scans its bodies again when the player's knowledge changes (`Knowledge.version`).
 
+## A system you left
+
+A system the player has been to opens on the map as they last saw it (`MapRemembered`, from
+`SystemMemory` and `LeftWrecks`; [discovery.md](discovery.md), *A system as last seen*): double click
+it, press F on it, or close in on it with the wheel. It takes the place of the player's own system
+(`MapView.away`), and the title says how long ago it was last seen.
+
+- **Shown**: the star, planets and moons with their orbits, belts, gates, and the stations, ore fields,
+  located signals and wrecks the player knew. The bodies are where they are now: a system the player
+  is not in does not run. The rest may have changed since, so it is dimmed.
+- **Not shown**: ships, what a station trades, what a field's rocks still hold, colonies, traffic, the
+  mode's layers, mission marks. The view is a hologram whatever the view button says: there is no scene.
+- **Its things are no entities.** Each entry carries `remembered` (its system) and a stand-in `Entity`
+  id that nothing lives under. `selectedEntity`, `pilotPoint` and the like return nil for them.
+- **The course.** The selection's button, N or its menu flies there (`MapView:courseTo`, a
+  `GalaxyCourse`): through the gates of the systems on the way, then on to the thing itself. A station
+  or body is found again by its atlas key and flown to as it is now; one that is gone is told on
+  arrival, and the autopilot stays off. To a field, a signal or a wreck it flies to where it was. A
+  gate has no course: select the system behind it. Set while docked, the course starts once the ship
+  has undocked.
+
+Command gives orders in the player's system and shows no other.
+
 ## Asteroids, assets and layers
 
 - **Ore fields** (`SpawnerSystem.fields`) are entries of their own: a scatter-of-rocks glyph at the
@@ -240,8 +301,8 @@ The map scans its bodies again when the player's knowledge changes (`Knowledge.v
 - **Belts and rings** are soft bands round their parents, tilted as their rocks lie, and shown once
   the planet they go round is known. Closing in on one brings its **single rocks** (`MapRocks`), the
   large ones first and all of them close by. A rock can be hovered, selected, followed (F) and flown
-  to. Its panel names it and tells its radius, and its ore only while the player's prospecting marks
-  it. The wheel over a band closes on the band, and the view then goes along with it.
+  to. Its panel names it and tells its radius, and its ore as far as the player knows it (`RockKnowledge`).
+  The wheel over a band closes on the band, and the view then goes along with it.
   The rocks are drawn and picked from the field's data (`AsteroidBeltDataComponent`): the map makes no
   entities, and those near the player's ship (`AsteroidFieldSystem`) do not depend on where the map
   looks. Each frame looks at no more than `MapView.ROCKS_LOOKED` rocks, however many a field holds: of
@@ -257,6 +318,8 @@ The map scans its bodies again when the player's knowledge changes (`Knowledge.v
   named where there is room and shown wherever they are. Their panel adds what they do, their
   orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
   (`MapAssets`) under Missions lists them all (`doc/script/player.md`).
+- **Battles** the player knows of are entries of kind "battle" (`MapBattles`): crossed swords in every mode,
+  fainter as the report gets old; see [battles.md](battles.md).
 - **Layers**: three toggles over the legend (bottom left) show or hide the asteroids (fields and
   belts), the player's assets and everyone else's ships (`MapView:toggleLayer`).
 
@@ -297,9 +360,10 @@ opens the Assets panel, and leaving it gives back the view and the panel as they
 | Logistics | the fleet's legs by job, the stations it works with, each asset's ring as bright as its hold is full | the fleet by job | job, goods, margin, hold, earnings | Economy's |
 
 The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`) for stand-in
-inputs (`Command/CommandMarks.lua`): no ship carries a live sensor in play yet, so a sensor is its
-hull's preset by size, a power draw its hull's, and a ship's heat steps up while its travel drive or
-weapons are on or it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
+inputs (`Command/CommandMarks.lua`): in play only the ship the player flies carries a live sensor
+([sensors.md](sensors.md)), which these modes don't read. So every asset's sensor is its hull's preset
+by size, a power draw its hull's, and a ship's heat steps up while its travel drive or weapons are on or
+it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
 
 #### Cameras and the active plane
 
@@ -324,10 +388,10 @@ venting it destroys it, and venting all of an item asks for a second click.
 ## Panels
 
 The selection panel and the system's overview at the right reach down to the flight strip (or the
-scale) at most. Rows that do not fit scroll under the panel's title (`MapScroll`): the wheel over
-them scrolls them a row at a time instead of zooming the map, and a bar at the panel's edge shows
-where they are. Rows scroll whole, so none is cut; the selection panel's footer (its autopilot
-button) stays.
+scale) at most, the Missions panel at the left down to the legend and its layers. Rows that do not
+fit scroll under the panel's title (`MapScroll`): the wheel over them scrolls them a row at a time
+instead of zooming the map, and a bar at the panel's edge shows where they are. Rows scroll whole,
+so none is cut; the selection panel's footer (its autopilot button) stays.
 
 ## The system's overview
 
@@ -359,7 +423,8 @@ again when the map scans its bodies, not every frame.
 | right drag | turn and tilt |
 | middle drag, WASD | pan (the view no longer follows the selection) |
 | F | fly to the selection, else to what is under the cursor, else to your ship |
-| left click | select, and follow it from where the view is; double click flies to it (into the system if it is the player's; to a planet or moon with what orbits it in view) |
+| left click | select, and follow it from where the view is; double click flies to it (into the system if it is the player's or one they left; to a planet or moon with what orbits it in view) |
+| Ctrl + left click | select, and move the view to it at the zoom it has |
 | 1–8, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
@@ -371,7 +436,7 @@ again when the map scans its bodies, not every frame.
 | Home | the whole galaxy |
 | right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
 | the Assets button | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
-| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md) |
+| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know and over no link you know to be closed (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
 
 To a belt's or ring's rock, or a wreck, the autopilot flies to a point beside it
@@ -410,6 +475,9 @@ along with a selected ship, and F and the map's opening centre the player's ship
 looks at and that a large one is drawn as the game's own mesh of it, selects single ones and flies the
 ship to them with the autopilot while the planet moves:
 one far from the ship, one near it, one mined empty, one cleared on the way; and to a wreck.
+
+`Travel/RememberedSystemTest` opens a system left two jumps ago and flies the course back to a station
+in it ([discovery.md](discovery.md), *Tests and the testbed*).
 
 `Map/RealmsMapTest` opens the map in the Realms mode in a Galaxy game with its history, in a system
 with planets governed apart, and checks the realms' legend, filters, rings and panels, and the

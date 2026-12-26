@@ -3,7 +3,8 @@
 --
 -- Following: the focus moves with the followed thing, wherever that is on the screen; a flight to it
 -- (`MapView:flyTo`) puts it in the middle, and zooming in draws it there. Selecting a body or ship
--- follows it from where the view is; panning lets it go.
+-- follows it from where the view is, and `MapView:centerOn` also brings it to the middle; panning lets
+-- it go.
 --
 -- The wheel closes on the selection; with nothing selected on the mark under the cursor, else on the
 -- point under the cursor, and those keep their place on the screen (`MapCamera:hold`). Zooming out keeps
@@ -59,6 +60,15 @@ return function(MapView)
         -- From where it is now: a ring goes along with its planet tens of units a frame.
         local x, y, z = self:toMap(posOf(e))
         self.follow, self.followAt = e, { id = e.entity.id, x, y, z }
+    end
+
+    ---Moves the view's focus to an entry at the zoom it has (no nearer than its closest), and goes
+    ---along with it if it is something to follow.
+    ---@param e table a map entry
+    function MapView:centerOn(e)
+        local x, y, z = self:toMap(posOf(e))
+        self.camera:moveTo(x, y, z, self:closestTo(e))
+        if canFollow(e) then self:followEntry(e) else self:letGo() end
     end
 
     ---Stops going along with anything; the view stays where it is.
@@ -181,7 +191,7 @@ return function(MapView)
         if s.entry then
             local system = self.hovered and self.hovered.system
             if system then
-                self.zoomedAway = system ~= self.here
+                self.zoomedAway = system ~= self:localSystem()
             elseif self:systemAlpha() < 0.5 then
                 self.zoomedAway = nil
             end

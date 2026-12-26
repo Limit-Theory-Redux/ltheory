@@ -18,11 +18,15 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Aligned entry** — the point a ship steers at to cross a goal well's entry sphere when the entry is the plan's last corner: where the line from the ship to the target's centre first meets the sphere. [Consumers](system-planner.md#consumers).
 
+**Approach gate** — the point back from a stop, against the wanted nose direction, where a path rounds its last corner, so that it ends straight along that direction. [Approach gate](system-planner.md#approach-gate).
+
 **Approach radii** (`approachRadii`) — target radii by kind of target at which a ship stops, or, for a station, how far ahead of its nose; a flight profile can have its own. [Approach specs](navigation.md#approach-specs).
 
 **Approach spec** (`ApproachSpec`) — data that says where a ship stops at an entity: a `StandOff` or a `Point`. [Approach specs](navigation.md#approach-specs).
 
 **Arc** — the circle segment that rounds a corner of a plan, tangent to both legs and flown at a speed the ship can hold. A corner that cannot get one stays sharp. [Corners](system-planner.md#corners).
+
+**Arrival facing** (`arriveFacing`) — how a MoveTo leaves the ship where it ends: a direction for its nose, and optionally for its up. The path brings the nose there where it can, else the ship turns after it arrives. [Arrival facing](navigation.md#arrival-facing).
 
 **Arrival radius** — the distance from a goal at which the agent counts as arrived (the planner uses it to cut the goal's time). The engine floors it at two of the agent's own radii. [Behaviours](../../engine/nav.md#behaviours), [`Out.T`](system-planner.md#input).
 
@@ -171,6 +175,8 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 ## L
 
 **Lead** — the distance before a drive-turn corner at which the path leaves the first leg: `speed / drag`. [Corners under the drive](system-planner.md#corners-under-the-drive).
+
+**Layout scale** (sandbox) — the factor a scenario's authored lengths shrink by (`speedScaled`, `layoutScale`) so its flights take as long as laid out at the ship's current top speed. [Scenarios](navigation-sandbox.md#scenarios).
 
 **Leader** — the ship of a demo scenario that the others follow or chase; it never swaps. [Swaps](guide.md#swaps).
 

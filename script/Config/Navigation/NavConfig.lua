@@ -11,6 +11,9 @@ local NavConfig = {
     -- a planet's, a moon's or an asteroid's centre at which a ship stops, and how far ahead of a
     -- station's nose its approach point is.
     approachRadii = { planet = 1.5, moon = 1.5, asteroid = 1.5, station = 1.5 },
+    -- Where the autopilot stops at a star: `warnRadii` times the radius its heat warns within
+    -- (`Config.game.starHeat`), and no nearer its centre than `radii` times its own.
+    starStandOff = { warnRadii = 1.1, radii = 1.5 },
     -- Target radii from the centre: the circle of an orbit with no altitude about a target of none of
     -- those kinds.
     genericOrbitRadii = 1.5,
@@ -59,6 +62,14 @@ local NavConfig = {
     -- More than 1: a tracking follower goes back to planning when its slot is farther than this many
     -- join ranges.
     followLeaveFactor = 2,
+    -- s at the ship's top speed: `approachGateS`, the length of the straight leg on which a ship comes
+    -- to a stop it must face a given way at, and `approachTurnS`, the largest radius of the corner onto
+    -- that leg.
+    approachGateS = 3.5,
+    approachTurnS = 1,
+    -- Share of the ship's top speed: the least speed of that corner. A leg that points straight back
+    -- leaves no room for an arc, and a ship held to the zero speed of such a corner never arrives.
+    approachMinSpeedShare = 0.25,
 }
 
 ---How close to a point a ship counts as arrived.

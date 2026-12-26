@@ -188,16 +188,18 @@ end
 function FormationSystem:assignSlots(component, leader)
     component.dirty = false
     local shape = FormationDefs[component.shape]
-    local largest, slowest = 0, math.huge
+    local largest, second, slowest = 0, 0, math.huge
     for _, id in ipairs(component.members) do
         local ship = Registry:alive(id)
         local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
-        largest = math.max(largest, body:getBoundingRadius())
+        local radius = body:getBoundingRadius()
+        if radius > largest then largest, second = radius, largest elseif radius > second then second = radius end
         local profile = FlightProfile.ProfileOf(ship)
         if profile then slowest = math.min(slowest, profile.maxSpeed) end
     end
     local metresPerUnit = 1 / ScaleConfig:toGameUnits(1, "starSystem")
-    local spacingM = largest * component.spacingRadii * metresPerUnit
+    -- A third for its largest ship, the rest for the next: small escorts keep closer to a large leader.
+    local spacingM = (largest + 2 * second) / 3 * component.spacingRadii * metresPerUnit
 
     for i = 2, #component.members do
         local ship = Registry:alive(component.members[i])

@@ -3,6 +3,10 @@ local CoreEntities = require("Modules.Core.Entities")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local NameComponent = require("Modules.Core.Components.NameComponent")
+
+-- What the ship flown is called wherever a player reads its name.
+local FLOWN_LABEL = "You"
 
 -- Design: doc/script/player.md
 
@@ -18,6 +22,16 @@ local PlayerManager = Class("PlayerManager", function(self)
     ---@type Entity|nil
     self.ship = nil
 end)
+
+---The ship flown is labelled so, and the one left is called by its own name again.
+---@param old Entity|nil
+---@param new Entity|nil
+local function relabel(old, new)
+    local name = old and Registry:hasEntity(old) and old:get(NameComponent)
+    if name then name:setLabel(nil) end
+    name = new and new:get(NameComponent)
+    if name then name:setLabel(FLOWN_LABEL) end
+end
 
 ---Makes the player for a new game and gives them the ship: the ship is owned by the player, and its
 ---hold is `holdCapacity`. A player made before is destroyed first.
@@ -35,12 +49,14 @@ function PlayerManager:begin(ship, spec)
     return player
 end
 
----Gives the player a ship (a new one after a swap): the player owns it, and it has a hold.
+---Gives the player a ship (a new one after a swap): the player owns it, and it has a hold, its own
+---size. A ship with none yet gets a new player's (`Config.game.player.holdCapacity`).
 ---@param ship Entity
----@param holdCapacity number|nil
+---@param holdCapacity number|nil The hold's size, instead of the ship's own
 function PlayerManager:setShip(ship, holdCapacity)
     local old = self.ship
     self.ship = ship
+    relabel(old, ship)
     if not self.player or not ship then return end
     -- The player's ships under standing "escort" orders escort the ship the player flies now.
     if old and old ~= ship then
@@ -56,7 +72,9 @@ function PlayerManager:setShip(ship, holdCapacity)
     FactionManager:enlist(ship)
     if old and old ~= ship and Registry:hasEntity(old) then FactionManager:enlist(old) end
     local inventory = ship:get(Economy.Inventory) or ship:add(Economy.Inventory())
-    inventory:setCapacity(holdCapacity or Config.game.player.holdCapacity)
+    if holdCapacity or not inventory:getCapacity() then
+        inventory:setCapacity(holdCapacity or Config.game.player.holdCapacity)
+    end
 end
 
 ---Forgets the player (the game ended); the player entity is destroyed, and its warehouses with it.
@@ -64,7 +82,9 @@ function PlayerManager:clear()
     if self.player and Registry:hasEntity(self.player) then
         Registry:destroyEntity(self.player, Enums.Registry.EntityDestroyMode.DestroyChildren)
     end
+    relabel(self.ship, nil)
     self.player, self.ship = nil, nil
+    require("Modules.Player.Managers.PlayerShipSwap"):clear()
 end
 
 ---@return Entity|nil

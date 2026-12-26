@@ -174,6 +174,10 @@ function SaveRoundTripTest:onInit()
     Log.Info("SaveRoundTripTest: saved %.2f MB (%.2f MB raw): collect %.0f ms, encode %.0f ms, compress %.0f ms, write %.0f ms; %d dangling references",
         stats.fileBytes / 1e6, stats.rawBytes / 1e6, stats.collectMs, stats.encodeMs, stats.compressMs, stats.writeMs,
         stats.dangling)
+    -- A coroutine of the caller's own (a test's script) is no save spread over frames: the world is not held.
+    local script = coroutine.create(function() SaveGame.save(path, { seed = "18446744073709551557", info = { name = "round trip" } }) end)
+    local resumed, saveError = coroutine.resume(script)
+    self:check(resumed and coroutine.status(script) == "dead", "a save at once does not pause in a coroutine (%s)", tostring(saveError))
     self:check(stats.dangling > 0, "references to destroyed generated bodies are counted as dangling")
     local expected = {}
     for i = 1, 5 do expected[i] = tostring(rng:get64()) end

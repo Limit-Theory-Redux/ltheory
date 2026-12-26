@@ -14,19 +14,16 @@ local FleetGroupKeys      = require("Modules.Player.Managers.FleetGroupKeys")
 local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements        = require("UI.HmGui.Components.Hud.Elements.TextElements")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
-local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
-local PlayerMining = require("Modules.Player.Managers.PlayerMining")
-local PlayerManager = require("Modules.Player.Managers.PlayerManager")
-local Economy = require("Modules.Economy.Components")
 local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
+local StationMenu         = require("UI.HmGui.Views.Gameplay.Docked.StationMenu")
+local StationViewSystem   = require("Modules.Cameras.Systems.StationViewSystem")
 require("UI.HmGui.Components.Hud.Elements.FlightElements") -- defines the speed tape and the ship panel
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
 -- LimitTheoryRedux:onInput and the PlayerController; the In_Game view reads
 -- only the HUD's own key, the quick switcher's. Its flight HUD is HUD elements
 -- (Components/Hud/HudElement), each drawing from the HUD feeds alone, which
--- HudFeeds refreshes each frame; the docking line and the docked screens come
--- from PlayerDockingSystem (the line falls back to PlayerSalvageSystem's),
+-- HudFeeds refreshes each frame; the docked screens come from PlayerDockingSystem,
 -- notices from `InGame:notice` (while docked they show in the docked screens' top strip).
 
 -- Set by LimitTheoryRedux: the player's controller (ship and camera mode), and
@@ -46,27 +43,13 @@ local NO_LINES = {}
 --- The scenario's text this frame; filled in by onUpdate, read by its component.
 local overlayLines = NO_LINES
 
---- The docking line this frame (the dock prompt, or the docking's phase; else
---- the salvage prompt near a wreck, or what the salvage laser cuts; else the
---- mining prompt), and whether the ship is docked: the docked station screens
---- replace the flight HUD.
-local dockText, docked = "", false
+--- Whether the ship is docked: the docked station screens replace the flight HUD.
+local docked = false
 
 --- A passing notice (`InGame:notice`) and how much it shows, 0 to 1.
 local noticeText, noticeAlpha = "", 0
 
--- The keys the docking line names (the Dock, Undock, Salvage and Mine bindings' keyboard keys).
-local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY = "F", "J", "V", "R"
-
-local function updateDocking()
-    -- The dock prompt or the docking, the salvage, and the mining prompt, in that order; while the
-    -- mining laser is on, the mining panel says what it does (MiningRenderSystem).
-    local ship = PlayerManager:getShip()
-    local mining = PlayerMining:status(ship, MINE_KEY)
-    local laserOn = ship and ship:get(Economy.Mining) ~= nil
-    dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
-    if dockText == "" then dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
-    if dockText == "" and not laserOn then dockText = mining end
+local function updateDocked()
     docked = PlayerDockingSystem:isDocked()
     DockedScreen.update(docked and PlayerDockingSystem:station() or nil)
 end
@@ -75,9 +58,15 @@ local function hudVisible()
     return InGame.hudShown and InGame.player ~= nil
 end
 
---- The flight HUD: shown with the HUD, except while docked, where the docked screens fill the window.
+--- The flight HUD: shown with the HUD, except while docked, where the docked screens fill the window or
+--- the station's menu stands beside it, and while the station view's camera glides there and back.
 local function flightHudVisible()
-    return hudVisible() and not docked
+    return hudVisible() and not docked and not StationViewSystem:isActive()
+end
+
+--- Your ship's panel: with the flight HUD, and with the docked screens.
+local function shipPanelVisible()
+    return flightHudVisible() or (hudVisible() and docked and DockedScreen.isOpen())
 end
 
 ------------------------------------------------------------------------------
@@ -85,9 +74,9 @@ end
 -- bottom left, the travel drive's bar under your ship, the autopilot's line at
 -- the top centre, the zone at the top left, the camera label at the top, the aiming reticle
 -- (the flight's cursor, the gun pip, the target and its leads), a star's heat,
--- the weapons' capacitor right of the reticle, the missile warning under it and
--- the weapon groups left of the radar. Each is a component of this view, shown
--- with the flight HUD; the HUD profile's mode sets when it shows (always, as a
+-- the weapons' capacitor right of the reticle, the missile warning under it,
+-- the weapon groups left of the radar, the known places in your view and what the player can do
+-- now beside the reticle. Each is a component of this view, shown with the flight HUD; the HUD profile's mode sets when it shows (always, as a
 -- popup or hidden), its place and its opacity (HudProfile.keep, hud.toml).
 -- Settings > HUD picks the profile's preset, when each element shows, and the
 -- popup time.
@@ -102,16 +91,17 @@ local function speedTapeVisible()
     return view ~= nil and view.onShip
 end
 
--- When an element may show, when not with the flight HUD: your ship's panel shows while docked too.
-local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible }
+-- When an element may show, when not with the flight HUD: your ship's panel shows with the docked screens too.
+local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = shipPanelVisible }
 
 local elements = {}
 for i, id in ipairs({ "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label",
-    "aim-reticle", "heat-warning", "fleet-strip", "capacitor", "missile-warning", "weapon-groups" }) do
+    "aim-reticle", "heat-warning", "fleet-strip", "capacitor", "missile-warning", "weapon-groups",
+    "comms-log", "places-in-view", "action-line" }) do
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
 local speedTape, shipPanel, travelDrive, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip,
-    capacitor, missileWarning, weaponGroups = unpack(elements)
+    capacitor, missileWarning, weaponGroups, commsLog, placesInView, actionLine = unpack(elements)
 -- The sensor's elements, with the flight HUD while the sensor feed is filled: the radar, the target
 -- panel and what marks contacts in your view (UIComponent.SensorHud)
 local sensorHud = UIComponent.SensorHud { scale = elementScale, visible = flightHudVisible }
@@ -128,6 +118,14 @@ local fleetWheel = FleetOrderWheel.new { scale = elementScale, visible = flightH
 FleetGroupKeys:setWheel(fleetWheel)
 
 ------------------------------------------------------------------------------
+
+--- The box your ship's panel covers while it shows, in window pixels; nil while it doesn't.
+---@return number|nil left, number top, number right, number bottom
+function InGame:shipPanelBox()
+    if not shipPanel.state.visible() then return nil end
+    return HudElement.boxOf(HudElement.declarationOf(shipPanel), HudElement.placeOf(shipPanel), elementScale(),
+        Window:width(), Window:height())
+end
 
 --- The player whose ship the HUD shows; nil = none. The HUD feeds follow the
 --- same player.
@@ -154,7 +152,8 @@ local NOTICE_HOLD, NOTICE_FADE = 2.5, 1.0
 local noticeLeft = 0
 
 ---Shows a short line (a save written, a load that failed) under the camera line for a few seconds;
----while docked, where a screen's title is, as a message in the docked screens' top strip.
+---while docked, where a screen's title is, as a message in the docked screens' top strip (or by the
+---station's menu).
 ---@param text string
 function InGame:notice(text)
     if docked then return DockedScreen.notify(text) end
@@ -171,22 +170,6 @@ end
 ---@param shown boolean
 function InGame:setHudShown(shown)
     self.hudShown = shown
-end
-
--- The overlay text's place on screen, roughly: from the window's top-left corner, as wide as its
--- longest line (in average glyph widths) and as tall as its lines under the zone line.
-local OVERLAY_TOP_PX, OVERLAY_LINE_PX, OVERLAY_GLYPH_PX, OVERLAY_LEFT_PX = 60, 24, 8.5, 40
-
----Where the scenario's overlay text covers the screen, for what draws over the HUD to keep clear of
----(world labels); nil while none shows.
----@return { x: number, y: number, w: number, h: number }|nil
-function InGame:overlayRect()
-    local lines = overlayLines
-    if not lines or #lines == 0 then return nil end
-    local longest = 0
-    for _, line in ipairs(lines) do longest = math.max(longest, #line) end
-    return { x = 0, y = 0, w = OVERLAY_LEFT_PX + longest * OVERLAY_GLYPH_PX,
-        h = OVERLAY_TOP_PX + #lines * OVERLAY_LINE_PX }
 end
 
 ---@param lines (fun(): string[]|nil)|nil the scenario's text, a list of lines; nil = none
@@ -232,10 +215,12 @@ function InGame:onUpdate()
         element:update(HudFeeds, dt)
         HudElement.presence(element, element.state.show(), HudFeeds, popupTime, feedDt)
     end
+    local free = HudFeeds.aim and HudFeeds.aim.free
+    HudElement.presence(placesInView, HudProfile.showing("places-in-view", free), HudFeeds, popupTime, 0)
     sensorHud:update(HudFeeds.sensor, dt)
     modElements:update(HudFeeds, dt, popupTime, feedDt)
     overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
-    updateDocking()
+    updateDocked()
     noticeLeft = math.max(0, noticeLeft - dt)
     noticeAlpha = math.min(1, noticeLeft / NOTICE_FADE)
     if noticeLeft == 0 then noticeText = "" end
@@ -253,7 +238,7 @@ function InGame:onViewClose(isPageClose)
 end
 
 ------------------------------------------------------------------------------
--- The scenario's text, the docking line, notices, the saving line and the
+-- The scenario's text, notices, the saving line and the
 -- pause text: screen-filling containers that place their text with alignment
 -- and padding, outlined like the HUD's text.
 
@@ -285,27 +270,6 @@ local scenarioText = UIComponent.Container {
     scale = hudScale,
     padding = { 40, 80 },
     contents = overlayTexts,
-}
-
--- The docking line, low in the middle: the dock prompt near a station, or the docking's phase; else
--- the salvage prompt near a wreck, or what the salvage laser cuts.
-local DOCK_COLOR = Color(0.51, 0.92, 1.00, 1.0) -- the autopilot line's colour
-local dockLine = UIComponent.Container {
-    visible = function() return flightHudVisible() and dockText ~= "" end,
-    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
-    layoutType = GuiLayoutType.Vertical,
-    childrenAlign = { AlignHorizontal.Center, AlignVertical.Bottom },
-    scale = hudScale,
-    padding = { 0, 150 },
-    contents = {
-        UIComponent.Text {
-            text = function() return dockText end,
-            font = "Unageo-Medium",
-            size = 24,
-            color = DOCK_COLOR,
-            outline = true,
-        },
-    },
 }
 
 -- A passing notice (a save written, a load that failed), high in the middle.
@@ -373,10 +337,17 @@ local savingLabel = UIComponent.Container {
     },
 }
 
--- The docked station screens, over the whole window while docked (Views/Gameplay/Docked).
+-- The docked station screens, over the whole window while docked, or the station's menu in the station
+-- view (Views/Gameplay/Docked).
 local dockedScreens = UIComponent.RawInput {
     fn = function()
-        if hudVisible() and docked then DockedScreen.draw() end
+        if not hudVisible() then return StationMenu.hide() end
+        if docked and DockedScreen.isOpen() then
+            StationMenu.hide()
+            DockedScreen.draw()
+        elseif docked or StationMenu.isGoing() then
+            StationMenu.draw()
+        end
     end,
 }
 
@@ -413,6 +384,7 @@ function scenarioHud:render()
     end
 end
 
+InGame:addContent(placesInView) -- under the others
 InGame:addContent(aimReticle)
 InGame:addContent(speedTape)
 InGame:addContent(capacitor)
@@ -420,7 +392,7 @@ InGame:addContent(weaponGroups)
 InGame:addContent(shipPanel)
 InGame:addContent(sensorHud)
 InGame:addContent(scenarioHud)
-InGame:addContent(dockLine)
+InGame:addContent(actionLine)
 InGame:addContent(travelDrive)
 InGame:addContent(travelInfo)
 InGame:addContent(zoneLine)
@@ -429,6 +401,7 @@ InGame:addContent(cameraLabel)
 InGame:addContent(heatWarning)
 InGame:addContent(missileWarning)
 InGame:addContent(fleetStrip)
+InGame:addContent(commsLog)
 InGame:addContent(modElements)
 InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)

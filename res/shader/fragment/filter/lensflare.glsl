@@ -13,25 +13,13 @@
 // - an arc of split colours across from the light; a glow round it; veiling glare over the frame.
 // Every point of a disc makes a streak and a starburst of its own: a small light's are sharp, a large disc's lie
 // side by side and melt into the glow round it.
-// What lies before the light under a planet's clouds (include/cloud_screen) dims all of it alike.
-#group 2
-layout(std140) uniform Params {
-  vec2 lightPos;      // uv, y down
-  vec2 screenSize;    // pixels
-  vec3 lightColor;    // linear
-  float intensity;    // 0..~2
-  vec3 streakColor;   // the streak's far from the light, linear
-  float ghosts;       // 0..1
-  float halo;         // 0..1 the arc
-  float streak;       // 0..1 the streak's length and brightness
-  float spikes;       // 0..1 the starburst
-  float size;         // the light's apparent radius, screen heights
-  float veil;         // 0..1
-  float streakLight;  // the streak's own `intensity`
-  float behind;       // 1 for a light beyond the clouds in `cloudScreen`
-};
+// What lies before the light dims all of it alike: a planet's clouds (include/cloud_screen), and whatever the
+// scene has drawn over its disc (the vertex stage's `sunShare`).
+#include lensflare_params
 #group 3
 uniform sampler2D cloudScreen;
+
+flat in float sunShare;
 
 // The share of the light the clouds before it let through, over its disc and a little round it, so it fades as a
 // cloud's edge crosses it; none where the ground stands before it.
@@ -80,7 +68,7 @@ float spike(vec2 d, vec2 axis, float stretch) {
 }
 
 void main() {
-  float open = behind > 0.5 ? throughClouds() : 1.0;
+  float open = (behind > 0.5 ? throughClouds() : 1.0) * sunShare;
   if (open <= 0.0) {
     outColor = vec4(0.0, 0.0, 0.0, 1.0);
     return;

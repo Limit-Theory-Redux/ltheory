@@ -12,7 +12,8 @@ with two modes:
   all-round pulse finds whatever echoes back strongly enough, for a while, and
   every ship and station in earshot hears where you are. A bigger object
   echoes more, by (size / 20 m)², so a scan reads a 150 m ship from 7.5 times
-  as far as a 20 m one, and an 8 m fighter only from 0.4 times as far.
+  as far as a 20 m one, and an 8 m fighter only from 0.4 times as far. A scan
+  that is let go falls back as fast as it came.
 
 Every object comes down to three facts: what it gives off (EM from its power
 draw, and heat), what it reflects (light, and a share of a scan or pulse) and
@@ -22,8 +23,8 @@ capital ship. Planets, asteroids, a star's glare, nebulae, debris fields and
 radiation belts block or smear signals.
 
 The code is in `script/Modules/Sensors/`. In a normal game the player's ship
-has a sensor, but nothing has a signature yet, so it hears nothing; the Sensor
-Testbed shows the model at work.
+has a sensor, and the ships and stations near it have signatures, so the HUD
+shows them by itself; the Sensor Testbed shows the whole model at work.
 
 ## In the game
 
@@ -35,9 +36,10 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
 - The player's ship gets a sensor whenever it has none: a new game, a load
   (sensors aren't saved, see `Save.lua`), a regenerate, a new ship.
   `SensorSystem:dialsFor(ship)` picks its dials: the frigate's preset, whatever
-  the hull.
-- That sensor targets what you target (Tab, or a click: `PlayerAim`), and lets
-  go when you drop the target or it is gone. A sensor's target is an entity
+  the hull, with the game's own values from `Config.game.sensors` (below).
+- That sensor targets what you target (Tab, or a click: `PlayerAim`), else the
+  wreck you selected (`PlayerScan:target`), and lets go when you drop the
+  target or it is gone. A sensor's target is an entity
   (`SensorComponent:setTargetEntity`): its object once the sensor has one, and
   until then it reads as no contact. A scenario can set the target itself
   instead (`picksSensorTarget`), as the Sensor Testbed does.
@@ -50,17 +52,74 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
   (`Enums.SensorSignatureKind`): star, planet, moon, station, ship and belt
   rock (belt rocks once they are spawned near the ship). An entry is a
   signature's arguments, or a function that makes them for each entity
-  (`SensorSignatures.lua`). The game's table lists no kind, so nothing in a
-  normal game has a signature. A scenario can bring its own (`signatures`, see
-  `script/Config/Scenarios/__init__.lua`).
+  (`SensorSignatures.lua`). The game's table lists no kind. A scenario can
+  bring its own (`signatures`, see `script/Config/Scenarios/__init__.lua`),
+  and then only what it lists has a signature.
+- With the game's table, `NearbySignatures` gives the ships and stations near
+  the player's ship theirs: the nearest 64 ships and 16 stations within
+  100 km, found again once a second, and takes it from those that left. A
+  sensor compares every signature with every other, so a system's thousand
+  ships never have one at once. Its power draw goes by a ship's hull size
+  (30 MW for a Solo hull to 500 for a VeryLarge one) and is 500 MW for any
+  station: a stand-in until signatures come from the fitted modules. Its
+  standing is the player's stance to it (`PlayerStance`, which the map's
+  colours use too), and hostile for a faction that hunts the player. A docked
+  ship has none. Drones, rocks and natural bodies have none either, so
+  a planet hides nothing behind it, and a wreck has one only while it is
+  selected.
 - The HUD feeds refresh the sensor picture with their other feeds (see
   [HUD feeds](hud-feeds.md)), and the game's HUD draws the sensor's elements
-  (below). With nothing signed, that is an empty radar with your own heard ring
-  and heat arc.
+  (below).
 
-There are no sensor keys in normal play: the sensor's target is the one you
-pick to aim at, and scanning, pulses and focusing the radar are the Sensor
-Testbed's.
+Pulses and focusing the radar are the Sensor Testbed's; normal play has one
+sensor key, the scan's.
+
+### Scanning ships and wrecks
+
+Hold Z (`ShipActions.ScanView`) with a ship targeted or a wreck selected, or
+with the free cursor on one, which picks it first. `PlayerScan` follows the key
+and aims the sensor's scan:
+
+- From afar it reads who it is: name, faction, hull, who flies it and what it
+  does. From close by it goes on to the cargo, item by item, and a wreck's log:
+  when it was lost, who it flew for, its job and who hit it. A log read is the
+  player's to sell ([intel](intel.md)); one locked in the wreck's black box
+  (`WreckLogs.isLocked`) shows as "black box, encrypted" and no more.
+- The scan fills while the target is within `scanConeDeg` of the ship's nose
+  with nothing in between (a broken-up wreck's own pieces don't count), and
+  falls back while it is not. How far it reaches
+  goes by the target's size and `scanGain`:
+
+  | Hull | Who it is | Cargo and log |
+  |---|---|---|
+  | Solo (15 m) | 4.5 km | 450 m |
+  | Medium (90 m) | 27 km | 2.7 km |
+
+- What it read stays known: a `ScanRecord` on the ship or wreck, saved with the
+  game, for as long as the thing is there. The target panel shows it without
+  another scan. The cargo is as it was at the last read; one read in full is
+  read again once a second while it is targeted within reach.
+- The target hears a scan as it does in the model (ripples over the contact).
+  Nothing reacts to it.
+
+`ScanReads` gives what a scan reads, for the panel and any other code:
+
+```lua
+local ScanReads = require("Modules.Sensors.Managers.ScanReads")
+
+local read = ScanReads.read(ship, ScanReads.Full)  -- what a scan would read now
+local known = ScanReads.known(ship)                -- what the player's scans have read, or nil
+-- known.level, known.who { name, kind, hull, faction, captain, work },
+-- known.cargo { { item, units }, ... } the dearest first, known.log (a wreck's WreckLog, nil when
+-- known.locked: it is encrypted in its black box), known.at
+```
+
+A read reports the world event `Scanned { by, entity, level }`.
+`PlayerScan:action(ship)` is what the [action line](player.md#the-action-line)
+shows of it. The key is the scan's while a scan can read something new of the
+target. With a target out of reach it says so, unless a rock ahead has ore to
+show; else a press turns the
+[ore view](player.md#mining) on or off (`PlayerScanView`).
 
 ## Trying it: the Sensor Testbed
 
@@ -138,25 +197,35 @@ say it: a target's name and distance, and what a full scan read.
   its contacts show as their icons. A small button right of the rim shows the
   key that does it (`focusKey` when the HUD is made), lit while it's focused.
 - **Your view**: each contact's icon where it is on the screen (except
-  planets and stars, and anything already big on screen), and the target in
-  brackets with its icon, its distance under them and, once it's identified,
-  its name over them. Off screen, the screen's edge glows toward contacts that
-  are unknown (yellow, faintly) or hostile (red, brighter, with a quicker
-  pulse): a thin line along the edge with a short glow into the screen. Glows
-  that overlap don't add up past their colour. A chevron with its icon points
-  to every classed contact, and a white arrow with its distance points to the
-  target.
+  planets and stars, and anything already big on screen). The four nearest
+  classed ones have a word or two under them, small and faint: their class
+  ("Medium hull"), or their name once they're identified. Near the middle of the
+  view, where you look, the words are clear and the class stands under the name.
+  They stay when the ship itself has grown too big for an icon. The target is in brackets with its icon, its
+  distance under them and, once it's identified, its name over them. Off
+  screen, the screen's edge glows toward contacts that are unknown (yellow,
+  faintly) or hostile (red, brighter, with a quicker pulse): a thin line along
+  the edge with a short glow into the screen. Glows that overlap don't add up
+  past their colour. A chevron with its icon points to every classed contact,
+  and a white arrow with its distance points to the target.
 - **The target panel**, at the bottom right: a hologram circle that fills in
   as the sensor learns more about the target. The circle is the target's
   health: no icon or standing colour inside it before T3. Static without a
   contact, a yellow blob at T1, fainter static at T2, and from T3 its
   hologram (see [HUD holograms](hud-holograms.md)) with its power draw
   (bars), what it's doing (an icon) and its shields (the ring's lit arc),
-  brighter at T4 with what the full scan read beside it. Above the panel:
+  brighter at T4 with what the full scan read beside it (its cargo and a
+  wreck's log). Above the panel:
   the distance from T1; from T2 its icon in its standing colour and its class
   (a ship's hull, "MEDIUM HULL", else its kind), with its standing and the
   distance under them; from T3 its name, with its class moving down beside
-  the standing. Under the panel from T3, a ship's or a station's shield and
+  the standing (a ship's faction in place of the standing word, in its
+  colour), and under that who flies a ship and what it is doing ("Capt.
+  Mira Voss · Steel to Aurora Colony"), over it for the leading ship of a
+  battle group what it leads ("Line group: 1 Battleship, 2 Frigates,
+  4 Fighters"). Those are looked up twice a second
+  while the sensor identifies the ship and stay as last seen after that. Under
+  the panel from T3, a ship's or a station's shield and
   hull as numbers, as on your ship's panel: the hull in its hologram's
   colour, blinking below 25 %. A ship shows side on, nose up, until a
   full scan (T4) reads how it lies; then it turns to show that relative to
@@ -165,7 +234,8 @@ say it: a target's name and distance, and what a full scan read.
   without a mesh yet, shows a wireframe of its kind instead. A scan's
   progress runs round the rim, and its echo fills a meter under the panel
   with a notch where it reads T3 and one for T4; chevrons mean the echo is
-  too weak to read more from here.
+  too weak to read more from here, and the progress is fainter while it falls
+  back.
 
 How a contact looks:
 
@@ -236,9 +306,9 @@ Each of its parts is a HUD element (see [HUD elements](hud-elements.md)) and
 shows as the [HUD profile](hud-profile.md) says, at the place it gives. The
 target panel has nothing to show without a target, and doesn't draw then. In
 the Full preset they always show. In the Limited preset the radar shows in Scanning
-and Combat; in Roaming the radar, the target panel and the contacts in view pop
-up with news (something heard or known better, a new target, a scan, a pulse),
-and the radar shows while it's focused. A scenario with keys of its own for it
+and Combat; in Roaming the contacts in view always show, the radar and the
+target panel pop up with news (something heard or known better, a new target, a
+scan, a pulse), and the radar shows while it's focused. A scenario with keys of its own for it
 gets it from the view (`InGame:sensorHud()`): the Sensor Testbed focuses the
 radar with the key above Tab, and names that key on the radar's button
 (`setFocusKey`).
@@ -264,10 +334,17 @@ with the game's HUD while the scenario runs.
   kind, size (the entity's bounding radius unless given), power draw,
   activity, standing (the HUD shows it from T2), and what a T3 read (name,
   shields) and a T4 read show.
+- `Components/ScanRecordComponent.lua`: on a ship or a wreck the player
+  scanned: how much was read, its cargo then, and when.
+- `Managers/ScanReads.lua`: what a scan reads of a ship or a wreck, and what
+  is known of it.
+- `Modules/Player/Managers/PlayerScan.lua`: the player's scan key.
 - `Components/SensorComponent.lua`: on a ship: the dials, the entity it
   targets and the sensor's state (scan target and progress, reads, pulse
   echoes, its own heat), the last readings, and how often it works the model
   out.
+- `NearbySignatures.lua`: the signatures of the ships and stations near the
+  player's ship in a normal game.
 - `SensorSignatures.lua`: the signature table by kind, and `sign`, which gives
   every entity of a kind the table lists its signature.
 - `Systems/SensorSystem.lua`: runs in the game (see [In the game](#in-the-game)).
@@ -321,7 +398,9 @@ the top of `SensorModel.lua`. They are tuned so a frigate against a 20 m ship
 drawing 50 MW, in open space, hears it at 50 km (T1), classes it at 10 km (T2),
 sees who it is at 2 km (T3) and reads it with a scan at 2 km (T3) and 200 m
 (T4); a scan's distances grow in step with the target's size. The other values
-are placeholders.
+are placeholders. In a game every ship's scan (`SensorSystem:dialsFor`) is `scanGain` (9) times as
+strong, whoever flies it, so it reaches 3 times as far: without it, a scan would tell who a ship
+is only where it can already be seen.
 
 `SensorModelTest` checks the model against those distances (and a scan's for
 other sizes) and against reference readings of a fixed scene for every hull
@@ -340,6 +419,29 @@ scenario its own target, and that the target panel draws only while there is a t
 
 ```sh
 cargo run -p ltr -- SensorTargetTest
+```
+
+`ShipBriefTest` checks, in a bare world without a game, what the target panel tells of who flies a ship and
+what it does (`ShipBrief`): a hauler, a miner, a salvager, a patrol, an escort and a pirate, and that it stays
+as last seen once the ship is no longer identified:
+
+```sh
+cargo run -p ltr -- ShipBriefTest
+```
+
+`SensorNearbyTest` checks, in a game, that ships and stations near the player's ship are heard, classed
+and identified by their distance with their name, hull size and stance, and that only the nearest have a
+signature:
+
+```sh
+cargo run -p ltr -- SensorNearbyTest
+```
+
+`ShipScanTest` scans, in a game, a hauler from afar and from close by, turns away half way and has a
+ship come in between, scans a wreck, and saves and loads:
+
+```sh
+cargo run -p ltr -- Tests/Player/ShipScanTest
 ```
 
 `SensorSetupsTest` goes through every setup of the testbed with every hull and

@@ -17,4 +17,7 @@ Enums.EconomyAgentState = {
     Salvaging = 12,    -- at the wreck, cutting scrap into its hold
     Commanded = 13,    -- flying its owner's direct order (`AgentCommands`), not thinking of work
     FlyingToHandOver = 14, -- flying to an industry ship to hand it the ore it mined
+    FlyingToSearch = 15, -- flying to a place over an ore field to look for ore from
+    Searching = 16,    -- there, listening to its prospect pulse
+    FlyingHome = 17,   -- a raider flying to where it waits beside its home, whose ports are taken
 }

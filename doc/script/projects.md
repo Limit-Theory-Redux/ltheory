@@ -58,8 +58,12 @@ reach it, each with what it needs and what it costs. The first set:
 | **Battle group** | a station and a group (`BattleGroupDefs`) | never by itself: it keeps the group (standing) | muster: assign the owner's free ships of its kinds, Build ship for the rest, one at a time |
 | **Secure** | an area (a station or a hotspot) | its danger below a level for a while | own fighters (assign), hire (post a sweep / defense contract) |
 | **Escort** | a ship and its route | the ship arrives (a ship with no captain's job, the player's: a set time) | own fighter, hire (escort contract) |
-| **Destroy** | a ship or a station | it is gone | own fighters, hire (a destroy contract with an escrowed bounty) |
+| **Rescue** | a ship under attack | nobody attacks it any more | hire (a rescue contract, paid to whoever saved it) |
+| **Destroy** | a ship or a station | it is gone, or taken over ([surrender](surrender.md)) | own fighters, hire (a destroy contract with an escrowed bounty) |
 | **Explore** | a region | it has been seen | own scout, hire |
+| **Build station** | the station's site | it is a working station | build with drones: Supply its goods, the owner's drones build ([construction](construction.md)) |
+| **Expand station** | a station and a recipe | the module is a size larger, or added | as Build station, the goods gathered beside the station |
+| **Photo** | station, subject (`PhotoSubjectDefs`), the thing when it is one | a picture is handed in | post a photo contract |
 
 Steal (raid for cargo) is a method of Acquire open only to owners whose character allows it (the
 marauders, and captains with low lawfulness, once traits have it).
@@ -89,7 +93,7 @@ Watches conditions and runs consequences, so nothing polls by hand:
 
 - A **condition** is a data predicate over the world (`ProjectConditions`): `StockAtLeast(station,
   item, n)`, `Exists(entity)`, `Gone(entity)`, `After(time)`, `Calm(station or spot, level, forS)`,
-  `Seen(target)`, `Escortable(entity)`, combined with `All`, `Any` and `Not`.
+  `Seen(target)`, `Escortable(entity)`, `Saved(target)`, combined with `All`, `Any` and `Not`.
 - A **consequence** runs when a condition turns: release escrow to whoever earned it, refund the rest
   to the owner, mark the project done or failed, wake its parent, start its `next`.
 - Events the world already sends (a ship destroyed, docked, a sale) can turn conditions at once
@@ -113,13 +117,20 @@ Watches conditions and runs consequences, so nothing polls by hand:
 - **The player** (later, with BFett's Projects screen): the same kinds, chosen from drop-down lists
   (kind, target, condition, method, next), the player's ships assigned or work posted as contracts.
 
+**Photo** projects come from `PhotoProjectSystem`: 30 s after the player's ship appears and every 10
+minutes then, one station the player knows that is not hostile commissions a picture, at most two open a
+station and no subject twice. The fee is 400 times the subject's rarity, at most a fifth of the station's
+money (none under 100). It lapses after an hour, or when its client or subject is gone. See
+[photo commissions](missions.md#photo-commissions).
+
 ## Steps
 
 1. `ProjectDefs` (the kinds above as data), `ProjectComponent`, and `ProjectSystem` with conditions,
    consequences, escrow and `next`; a debug listing of projects in the economy sim summary. Done
    (`Economy/ProjectsTest` checks the manager).
 2. Decomposition for **Supply** (a haul contract on the job board: a fee a unit delivered to the
-   station's bid, out of the escrow, at most `ProjectMethods.feeShare` of the item's start price, for
+   station's bid, out of the escrow, at most `ProjectMethods.feeCap` (a share of the item's start price,
+   more at a lawless station), for
    the captains `takers` allows) and **Build ship** (order at a shipyard out of the escrow, through the
    spawner's shipyard hook; when no hull is to be had within `orderWaitS`, a Supply sub-project for
    each part a hull takes at the shipyard, ended once a hull is on hand and the hull bought). Done.
@@ -150,37 +161,39 @@ over 0.5) tries the hiring methods first (`ProjectMethods.ordered`).
 ### Battle groups
 
 A battle group is a logical fleet: ships of several hull sizes that work together, assigned to one
-standing **BattleGroup** project (`ProjectDefs`) that keeps them at a station. Its makeup is data
+standing **BattleGroup** project (`ProjectDefs`) with a station as its base. Its makeup is data
 (`Shared/Definitions/BattleGroupDefs.lua`); the line group is a battleship, two frigates and four
 fighters. Its one method, **MusterGroup**, at the project's pace:
 
 - counts the group's ships by kind: the owner's ships whose captains are assigned to the project
   (`EconomyAgentComponent.projectId`);
-- assigns the owner's free ships (assigned to no open project) of the kinds it is short of;
+- assigns the owner's free ships (assigned to no open project, in no admiral's fleet) of the kinds it is
+  short of;
+- puts its ships in the fleet of the owner's [admiral](factions.md#admirals);
 - orders one ship at a time of the first kind still short (a Build ship sub-project funded by the
   owner); a ship bought for it starts assigned to it (`keepsShips`).
 
-It posts no contract. A captain assigned to an open group takes no job from the planner: when idle,
-it guards the group's station (a patrol with no pay, renewed while the group stands), and the
-group's ships fly one wing of their own, the largest hull leading
-([Factions](factions.md)). The project fails when its station is gone; when it ends, its captains
-are free and think again. One project, a few counts each step, and no planning per ship keep it
+It posts no contract, and doesn't move the ships: the admiral orders them, at anchor by the station or on
+patrol [in peace](factions.md#in-peace), as one wing of their own, the largest hull leading. The project fails
+when its station is gone; when it ends, its ships leave the admiral's fleet, and their captains are free and
+think again (`ProjectMethods.disband`). One project, a few counts each step, and no planning per ship keep it
 cheap at any number of ships.
 
 Larger hulls take more of the shipyard: a ship kind is built from a hull of its class (`hullClass`: a
 frigate a medium hull, a battleship a very large one, the light kinds a solo hull), each made by its own
 drydock and priced at the shipyard's ask. A kind's defense `upkeep` is in fighters' (a battleship
 10, a frigate 4). A faction keeps a battle group (`SpawnerSystem:keepBattleGroup`, the kind in
-`battleGroup`) at its best earning station while its defense budget pays the group's upkeep (22
-fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives the
-group up when the budget falls under half of that. A young economy's factions earn far less (a
-fraction of a fighter to a few), so in peace groups come only with the wealth of a large economy. A
-faction at war on a [front](factions.md#war-fronts) in the system keeps one whatever it earns (its
-war footing), and a one-time war chest pays for the group's ships.
+`battleGroup`) at its naval base (its shipyard, else its largest station) while its defense budget pays the
+group's upkeep (22 fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives
+the group up when the budget falls under half of that. A young economy's factions earn far less (a
+fraction of a fighter to a few), so in peace groups come only with the wealth of a large economy. In a game
+with a history the rich realms' groups are their [home fleets](history.md#home-fleets), paid for by the realm;
+a faction with one here keeps no other. A faction at war on a [front](factions.md#war-fronts) in the system keeps
+one whatever it earns (its war footing), and a one-time war chest pays for the group's ships.
 
 `Testbeds/BattleGroup` has a faction keep a line group (its budget taken as paying for it, the
-shipyard kept stocked), checks that the group musters and flies as one wing the battleship leads,
-and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
+shipyard kept stocked), checks that the group musters, lies at anchor and goes on patrol as one wing the
+battleship leads, and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
 
 4. **Secure**, **Guard**, **Escort** and **Destroy** on the same structure, taking over the security
    jobs' posting (`SecurityProjectSystem` opens them, the job board lists their contracts). Done:
@@ -192,7 +205,10 @@ and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
    - each faction keeps a standing Guard project at its best earning station, its guards posted while
      no Secure project covers the station, its escrow topped up from the station;
    - a laden unarmed ship heading through danger opens an Escort project, funded by the ship, done
-     once it is past the leg an escort covers; any captain not hostile may take it;
+     once it is past the leg an escort covers; any captain not hostile may take it. A trade convoy opens
+     one for its cargo ships ([convoys](convoys.md)), for as long as its target's `duration`;
+   - an unarmed ship under attack opens a Rescue project (`RescueProjectSystem`, [factions](factions.md#rescues)),
+     paid to whoever saves it, not for the time served;
    - an attacker seen at a hotspot gets a Destroy project from whom it hurt: a bounty paid, when the
      attacker is gone, to the ships that hit it in its last minute, split by their damage
      (`DamageEvents`), as far as `takers` allows;
@@ -206,6 +222,9 @@ and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
    [docked station screens](docked-screens.md#projects)), each step a project of the player's.
    Independent captains set their own Build ship projects (`CaptainProjectSystem`, see "Who makes
    projects").
+
+A module that brings project kinds of its own adds their methods from its own files
+(`ProjectMethods.register`), under the names the kinds list.
 
 ## Not now
 

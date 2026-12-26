@@ -6,19 +6,30 @@
 --
 --   LTHEORY_NEWGAME_SEED     the universe seed (default 7)
 --   LTHEORY_NEWGAME_FRAMES   frames to run the game after it started (default 120)
+--   LTHEORY_NEWGAME_YEARS    years of history with the timelapse (default 1000)
+--   LTHEORY_NEWGAME_SIZE     the galaxy's size (`GalaxySettings.sizes`), LTHEORY_NEWGAME_DIMS its
+--                            dimensions (2 or 3); New Game's settings by default
 --   LTHEORY_NEWGAME_TIMELAPSE=1  keep the history's timelapse, the loading screen: it must play while
---                            the star system is still generated, wait at the present once the world
---                            is built, and skipping it must begin the game without a stalled frame
+--                            the star system is still generated, and be skipped once the world is built
 --   LTHEORY_NEWGAME_TIMELAPSE=early  the timelapse, skipped as soon as it shows (the history still
---                            being made): the game must begin once the history and the world are made,
---                            without the timelapse played
---   LTHEORY_NEWGAME_SHOTS    a folder: with the timelapse, a screenshot while the system is generated
---                            and one at the present
+--                            being made)
+--   Both must end on the screen the player enters the game from (`UI/EnterScreen`): it tells who holds
+--   the start system, its neighbours and what happened there, each as the history has it, and waits
+--   there, the prompt only once the world is built; then one press begins the game, and a long frame of
+--   its start stays behind the black.
+--   LTHEORY_NEWGAME_TIMELAPSE=alone  as early, in a run nobody watches: the game must begin without a press
+--   LTHEORY_NEWGAME_SHOTS    a folder: with the timelapse, a screenshot while the system is generated,
+--                            and the last screen's at its first line, complete and as the game comes up
+--   LTHEORY_NEWGAME_WINDOWS  with the shots, window sizes ("1920x1080,960x540") to show the complete last
+--                            screen in as well
 local Scenarios = require('Config.Scenarios')
 local SaveGame  = require('Core.Save.SaveGame')
 local Game      = require('States.App.LTheoryRedux')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local LoadingGame = require('UI.HmGui.Pages.LoadingGame')
+local EnterScreen = require('UI.EnterScreen')
+local LocalHistory = require('Shared.History.LocalHistory')
+local StoryChecks = require('States.App.Tests.Support.StoryChecks')
 local CinematicDirector = require('Modules.Cameras.Systems.CinematicDirector')
 local PhotoModeSystem = require('Modules.Cameras.Systems.PhotoModeSystem')
 
@@ -27,9 +38,22 @@ local NewGameTest = Subclass("NewGameTest", Game)
 
 local SEED = tonumber(os.getenv('LTHEORY_NEWGAME_SEED')) or 7
 local FRAMES = tonumber(os.getenv('LTHEORY_NEWGAME_FRAMES')) or 120
-local EARLY_SKIP = os.getenv('LTHEORY_NEWGAME_TIMELAPSE') == 'early'
-local TIMELAPSE = os.getenv('LTHEORY_NEWGAME_TIMELAPSE') == '1' or EARLY_SKIP
+local MODE = os.getenv('LTHEORY_NEWGAME_TIMELAPSE')
+local ALONE = MODE == 'alone'
+local EARLY_SKIP = MODE == 'early' or ALONE
+local TIMELAPSE = MODE == '1' or EARLY_SKIP
+local YEARS = tonumber(os.getenv('LTHEORY_NEWGAME_YEARS')) or 1000
+local SIZE, DIMS = os.getenv('LTHEORY_NEWGAME_SIZE'), tonumber(os.getenv('LTHEORY_NEWGAME_DIMS'))
+-- Seconds until the prompt has come up, and the frames after it that it must wait unanswered.
+local PROMPT_SHOWN = 1
+local WAIT_FRAMES = 60
+-- The longest frame while the game comes up out of the black that may show, in milliseconds, and how much
+-- of the black must cover a longer one.
+local SEEN_FRAME_MS, COVERED = 150, 0.98
 local SHOTS = os.getenv('LTHEORY_NEWGAME_SHOTS')
+-- The last screen's other window sizes, and the frames each is given before its picture.
+local WINDOWS, SETTLE_FRAMES = {}, 20
+for size in (SHOTS and os.getenv('LTHEORY_NEWGAME_WINDOWS') or ''):gmatch("[^,]+") do WINDOWS[#WINDOWS + 1] = size end
 -- Frames of the menu before New Game is pressed.
 local MENU_FRAMES = 10
 -- The longest a frame of the generation may take, in milliseconds. A load's frames stay under a
@@ -43,10 +67,17 @@ local LONG_FRAME_MS = 250
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
 scenario.economyDensity = 1
-scenario.historyYears = TIMELAPSE and 1000 or 100
+scenario.historyYears = TIMELAPSE and YEARS or 100
+if SIZE or DIMS then
+    scenario.galaxySettings = DeepClone(Config.gen.galaxy)
+    scenario.galaxySettings.size = SIZE or scenario.galaxySettings.size
+    scenario.galaxySettings.dimensions = DIMS or scenario.galaxySettings.dimensions
+end
 
 function NewGameTest:onInit()
     Game.onInit(self)
+    -- The test presses the key itself, but in the run nobody watches.
+    self.unattended = ALONE
     if SHOTS and TIMELAPSE then self.captureMode = true end
 end
 
@@ -55,11 +86,13 @@ function NewGameTest:captureTick()
     local path = self.shot
     self.shot = nil
     self:captureSave(path)
+    -- The time the picture takes is not the frame's.
+    self.lastFrame = nil
     Log.Info("NewGameTest: saved %s", path)
 end
 
 ---The timelapse as the loading screen: it plays while the system is generated; once the world is built
----it waits, then is skipped to the present and begun.
+---it is skipped to the present.
 function NewGameTest:watchTimelapse(job, timelapse)
     if EARLY_SKIP then
         if not self.skippedEarly and not timelapse.complete then
@@ -85,16 +118,72 @@ function NewGameTest:watchTimelapse(job, timelapse)
     if self.readyFrames == 1 then
         Log.Info("NewGameTest: the world was built %.1f s into the timelapse (%d of %d frames made, complete %s)",
             timelapse.elapsed, #timelapse.frames, timelapse.total, tostring(timelapse.complete))
-        self:check(#SpawnerSystem:getStations() > 0, "the stations are built while the timelapse waits (%d)", #SpawnerSystem:getStations())
-        self:check(not timelapse.done and self.player == nil, "the game waits for the timelapse")
-    elseif self.readyFrames == 5 then
+        self:check(#SpawnerSystem:getStations() > 0, "the stations are built while the timelapse waits (%d)",
+            #SpawnerSystem:getStations())
+        self:check(self.player == nil, "the game waits for the timelapse")
+    elseif self.readyFrames == 5 and not job.enter then
         timelapse:skip()
         self:check(timelapse:atPresent(), "a skip goes to the present")
-    elseif self.readyFrames == 70 then
-        if SHOTS then self.shot = string.format("%s/newgame-present.png", SHOTS) end
-    elseif self.readyFrames == 80 then
-        timelapse:skip()
-        self:check(timelapse.done, "a second skip begins the game")
+    end
+end
+
+---What the last screen tells is what the history has.
+function NewGameTest:checkStory(timelapse, enter)
+    local story = enter.story
+    self:check(story.system == self.galaxySystem, "the story is the start system's (%s)", tostring(story.system))
+    self:check(#story.neighbours > 0, "it names the neighbours")
+    self:check(#story.events > 0, "it tells of a local event")
+    StoryChecks(timelapse.model, timelapse.frames, story, function(...) self:check(...) end)
+    for _, line in ipairs(enter.lines) do
+        self:check(not (line.text or ""):find("nil"), "a line has all its words (%s)", tostring(line.text))
+        Log.Info("NewGameTest: the screen tells: %s%s%s", line.year and line.year .. "  " or "",
+            line.name and line.name .. " (" .. line.systems .. " systems)  " or "", line.text or "")
+    end
+end
+
+---The last screen: it waits for the key, the prompt only on a built world, and one press enters.
+function NewGameTest:watchEnter(job, timelapse, enter)
+    self.enterFrames = (self.enterFrames or 0) + 1
+    if self.enterFrames == 1 then
+        Log.Info("NewGameTest: the last screen came with the world %s (%.0f%%)",
+            job.ready and "built" or "still being built", job.fraction * 100)
+        local clock = TimeStamp.Now()
+        LocalHistory.of(timelapse.model, timelapse.annals, timelapse.frames, enter.system)
+        Log.Info("NewGameTest: the story takes %.1f ms", clock:getElapsed() * 1000)
+        self:checkStory(timelapse, enter)
+    end
+    if SHOTS and not self.firstShot and enter.age > enter.lines[2].at then
+        self.firstShot = true
+        self.shot = string.format("%s/enter-first-line.png", SHOTS)
+    end
+    self:check(self.player == nil or enter:isDone(), "the game waits behind the last screen")
+    if enter.prompted and not job.ready then self:check(false, "the prompt waits for the world") end
+    if not enter.prompted then return end
+    if ALONE or enter.prompted < PROMPT_SHOWN then return end
+    self.promptFrames = (self.promptFrames or 0) + 1
+    if self.promptFrames == WAIT_FRAMES then
+        self:check(not enter.leaving and not enter:isDone(), "the screen waits for the key")
+        self:check(self:maxFps() == Config.render.general.menuFps,
+            "while it waits for the key the frames are limited (%d)", self:maxFps())
+        if SHOTS then self.shot = string.format("%s/enter-complete.png", SHOTS) end
+        self.windowWas = { Window:width(), Window:height() }
+        return
+    end
+    -- Then in each other window size, and back in its own the press.
+    local after = self.promptFrames - WAIT_FRAMES
+    local index = math.floor(after / SETTLE_FRAMES)
+    if after <= 0 then return end
+    if after % SETTLE_FRAMES == 0 and index <= #WINDOWS then
+        local x, y = WINDOWS[index]:match("(%d+)x(%d+)")
+        Window:setSize(tonumber(x), tonumber(y))
+    elseif after % SETTLE_FRAMES == SETTLE_FRAMES - 1 and index >= 1 and index <= #WINDOWS then
+        self.shot = string.format("%s/enter-complete-%s.png", SHOTS, WINDOWS[index])
+    elseif after == SETTLE_FRAMES * (#WINDOWS + 1) then
+        if #WINDOWS > 0 then Window:setSize(self.windowWas[1], self.windowWas[2]) end
+    elseif after == SETTLE_FRAMES * (#WINDOWS + 2) then
+        enter:press()
+        self.pressed = true
+        self:check(enter.leaving ~= nil, "one press enters the game")
     end
 end
 
@@ -132,6 +221,16 @@ function NewGameTest:onInput(data)
         end
         if job and job.backdrop then self.sawBackdrop = true end
         if job and job.timelapse then self:watchTimelapse(job, job.timelapse) end
+        if job and job.enter then self:watchEnter(job, job.timelapse, job.enter) end
+    elseif self.phase == "playing" then
+        -- The frame before this one was drawn under `lastCover`.
+        self.longestStart = math.max(self.longestStart or 0, frameMs)
+        if (self.lastCover or 1) < COVERED then self.longestSeen = math.max(self.longestSeen or 0, frameMs) end
+        if SHOTS and not self.arrivalShot and EnterScreen.cover() > 0 and EnterScreen.cover() < 0.5 then
+            self.arrivalShot = true
+            self.shot = string.format("%s/enter-arrival.png", SHOTS)
+        end
+        self.lastCover = EnterScreen.cover()
     end
     Game.onInput(self, data)
 
@@ -146,14 +245,17 @@ function NewGameTest:onInput(data)
         self:check(self.loadJob ~= nil and self.loadJob.kind == "new", "New Game runs as a task")
         self:check(self.playerShip == nil, "New Game returns before the world is built")
     elseif self.phase == "generating" and not self.loadJob then
+        if TIMELAPSE then
+            self:check(self.enterFrames ~= nil, "the loading ended on the last screen")
+            self:check(ALONE or self.pressed == true, "the game began with the press")
+            self:check(self.historyTimelapse == nil and not GameState.paused, "the timelapse is gone, the game runs")
+            self:check(EnterScreen.cover() == 1, "the game starts behind the black")
+        end
         if EARLY_SKIP then
             self:check(self.skippedEarly == true, "the timelapse was skipped while the history was made")
-            self:check(self.historyTimelapse == nil and not GameState.paused, "the early skip began the game")
         elseif TIMELAPSE then
             self:check((self.playedWhileLoading or 0) > 30, "the timelapse played while the system was generated (%d frames)",
                 self.playedWhileLoading or 0)
-            self:check(self.readyFrames ~= nil and self.readyFrames >= 80, "the game began once the timelapse was skipped")
-            self:check(self.historyTimelapse == nil and not GameState.paused, "the timelapse is gone and the game runs")
         end
         Log.Info("NewGameTest: generated in %.0f ms over %d frames; the longest frame took %.0f ms (after '%s'); %d progress labels",
             self.clock:getElapsed() * 1000, self.generationFrames, self.longest, tostring(self.longestLabel), self.labels)
@@ -176,7 +278,15 @@ function NewGameTest:onInput(data)
         if not self.playerShip then self:finish() end
     elseif self.phase == "playing" then
         self.framesAfter = self.framesAfter + 1
-        if self.framesAfter >= FRAMES then self:finish() end
+        if self.framesAfter >= FRAMES and EnterScreen.cover() == 0 then
+            if TIMELAPSE then
+                Log.Info("NewGameTest: the longest frame of the game's start took %.0f ms, the longest seen %.0f ms",
+                    self.longestStart or 0, self.longestSeen or 0)
+                self:check((self.longestSeen or 0) < SEEN_FRAME_MS,
+                    "no long frame shows as the game comes up (%.0f ms)", self.longestSeen or 0)
+            end
+            self:finish()
+        end
     end
 end
 

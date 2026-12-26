@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local Economy = require("Modules.Economy.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
+local CoreComponents = require("Modules.Core.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -31,6 +32,8 @@ end)
 PlayerFleet.GROUPS = 10
 -- The most characters a ship's name has.
 PlayerFleet.NAME_LENGTH = 24
+-- An assault is flown in wings of so many ships.
+PlayerFleet.WING_SIZE = 8
 
 ---@return table Spawner (`SpawnerSystem`)
 local function spawner()
@@ -94,10 +97,10 @@ end
 ---@param agent EconomyAgentComponent|nil
 local function addDetail(row, agent)
     local ship = row.ship
-    local defense = ship:get(ConstructComponents.Defense)
+    local health = ship:get(CoreComponents.Health)
     row.hull = HullClasses:sizeOf(row.kind)
-    row.health = defense and defense:getCurrentHealth() or nil
-    row.maxHealth = defense and defense:getMaxHealth() or nil
+    row.health = health and health:getCurrentHealth() or nil
+    row.maxHealth = health and health:getMaxHealth() or nil
     row.cargoMass, row.cargoCapacity, row.cargoWhat = holdOf(ship:get(Economy.Inventory))
     row.payouts = agent and agent.payouts or {}
     row.state, row.command = agent and agent.state, agent and agent.command
@@ -361,11 +364,13 @@ end
 
 -- Each direct order: what its slot on the order wheel says, what the lead ship answers when it is
 -- taken, and what the HUD's group strip says the ships are doing (`%s`: the target's name).
-local COMMAND_NAMES = { follow = "Follow me", hold = "Hold", attack = "Attack", guard = "Guard", dock = "Dock",
-    jump = "Jump", resume = "Resume" }
-local ACK = { follow = "forming on you", hold = "holding here", attack = "engaging %s", guard = "guarding %s",
+local COMMAND_NAMES = { follow = "Follow me", hold = "Hold", attack = "Attack", assault = "Assault", guard = "Guard",
+    dock = "Dock", jump = "Jump", resume = "Resume" }
+local ACK = { follow = "forming on you", hold = "holding here", attack = "engaging %s", assault = "assaulting %s",
+    guard = "guarding %s",
     dock = "docking at %s", jump = "jumping to %s", resume = "back to standing orders" }
-local DOING = { follow = "following you", hold = "holding", attack = "attacking %s", guard = "guarding %s",
+local DOING = { follow = "following you", hold = "holding", attack = "attacking %s", assault = "assaulting %s",
+    guard = "guarding %s",
     dock = "docking at %s", jump = "jumping to %s" }
 -- The order wheel's slots, clockwise from the top.
 PlayerFleet.WHEEL = { "attack", "guard", "dock", "resume", "hold", "follow" }
@@ -375,12 +380,11 @@ PlayerFleet.ACK_S = 6
 ---@param entity Entity|nil
 ---@return string
 local function nameOf(entity)
-    local name = entity and entity:get(NameComponent)
-    return name and name:getName() or tostring(entity)
+    return EntityName.within(entity, tostring(entity))
 end
 
 ---The target an order goes to when the caller names none: the player's ship for "follow"; the
----player's target for "attack"; for "guard" the player's target when it isn't hostile, else the
+---player's target for "attack" and "assault"; for "guard" the player's target when it isn't hostile, else the
 ---player's ship; for "dock" the player's target when it is a station (else the nearest that will have
 ---them).
 ---@param kind string
@@ -389,7 +393,7 @@ function PlayerFleet:targetFor(kind)
     local own = PlayerManager:getShip()
     local picked = require("Modules.Player.Managers.PlayerAim"):getPicked()
     if kind == "follow" then return own end
-    if kind == "attack" then return picked end
+    if kind == "attack" or kind == "assault" then return picked end
     if kind == "guard" then
         local FactionManager = require("Modules.Factions.Managers.FactionManager")
         local friendly = picked and not FactionManager:isHostile(FactionManager:factionOf(PlayerManager:getPlayer()),
@@ -402,41 +406,58 @@ function PlayerFleet:targetFor(kind)
     return nil
 end
 
+---What an order to attack or assault `target` costs besides: the end of the pass the player holds from
+---its realm (`PirateRealmSystem:endPlayerPass`), in words. Nil when it costs none.
+---@param kind string
+---@param target Entity|integer|nil
+---@return string|nil
+function PlayerFleet:passNote(kind, target)
+    if kind ~= "attack" and kind ~= "assault" then return nil end
+    local realm = require("Modules.Factions.Systems.PirateRealmSystem"):passAgainst(target)
+    return realm and string.format("ends your pass with %s", realm) or nil
+end
+
 ---Gives the player's ships a direct order (`AgentCommands`): "follow" the player's ship, "hold" where
----they are, "attack" a target (the player's, by default) until it dies, "guard" a ship or station,
+---they are, "attack" a target (the player's, by default) until it dies, "assault" one and what defends it,
+---"guard" a ship or station,
 ---"dock" at a station, or "resume" their standing orders. Each ordered ship ends its job first; a
 ---contract job is given up, and the player is told. A ship that can't take the order (an unarmed
----one told to attack or guard) is skipped and says why. Ships not the player's are skipped.
+---one told to attack or guard) is skipped and says why. Ships not the player's are skipped. An attack on
+---a realm the player holds a pass of ends the pass, when a ship takes the order (`passNote`).
 ---@param ships Entity[]
----@param kind string "follow", "hold", "attack", "guard", "dock" or "resume"
+---@param kind string "follow", "hold", "attack", "assault", "guard", "dock", "jump" or "resume"
 ---@param target Entity|nil What the order is about (`targetFor` when nil)
 ---@param label string|nil What the ships are called in the acknowledgement ("Group 2"), if anything
 ---@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[],
 ---ack: string }
 function PlayerFleet:command(ships, kind, target, label)
-    local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
-    local result = { ordered = {}, gaveUp = {}, cant = {} }
-    if not COMMAND_NAMES[kind] then return result end
+    local FleetOrders = require("Modules.Economy.Managers.FleetOrders")
+    local player = PlayerManager:getPlayer()
+    if not COMMAND_NAMES[kind] or not player then return { ordered = {}, gaveUp = {}, cant = {} } end
     target = target or self:targetFor(kind)
+    local own = {}
     for _, ship in ipairs(ships) do
-        local agent = self:owns(ship) and agentOf(ship)
-        if agent and kind == "resume" then
-            if agent.command then
-                AgentCommands:lift(ship, agent)
-                result.ordered[#result.ordered + 1] = ship
-            end
-        elseif agent then
-            local why = AgentCommands:canTake(ship, kind, target)
-            if why then
-                result.cant[#result.cant + 1] = { ship = ship, why = why }
-            else
-                local what = AgentCommands:issue(ship, agent, kind, target)
-                result.ordered[#result.ordered + 1] = ship
-                if what then result.gaveUp[#result.gaveUp + 1] = { ship = ship, what = what } end
+        if self:owns(ship) then own[#own + 1] = ship end
+    end
+    local note = self:passNote(kind, target)
+    if note then
+        -- The pass goes first, so that the order is taken and both sides fire at once.
+        local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
+        local taken = false
+        for _, ship in ipairs(own) do
+            if FleetOrders.captainOf(player, ship) then
+                local why = AgentCommands:canTake(ship, kind, target)
+                taken = taken or why == nil or why == "at truce"
             end
         end
+        if taken then
+            require("Modules.Factions.Systems.PirateRealmSystem"):endPlayerPass()
+        else
+            note = nil
+        end
     end
-    result.ack = self:acknowledge(kind, target, result, label)
+    local result = FleetOrders.give(player, own, kind, target, kind == "assault" and PlayerFleet.WING_SIZE or nil)
+    result.ack = self:acknowledge(kind, target, result, label, note)
     -- What these ships fly now is the player's doing: no line when the strip sees it next.
     if self.watched then
         for _, ship in ipairs(result.ordered) do self.watched[ship.id] = nil end
@@ -479,8 +500,9 @@ end
 ---@param target Entity|nil
 ---@param result { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[] }
 ---@param label string|nil
+---@param note string|nil What the order costs besides (`passNote`)
 ---@return string|nil
-function PlayerFleet:acknowledge(kind, target, result, label)
+function PlayerFleet:acknowledge(kind, target, result, label, note)
     local n = #result.ordered
     local parts = {}
     if n > 0 then
@@ -489,6 +511,7 @@ function PlayerFleet:acknowledge(kind, target, result, label)
         local line = string.format("%s: %s", who, phrase(ACK, kind, target))
         if n > 1 then line = line .. string.format(" (%s)", shipsText(n)) end
         parts[1] = line
+        parts[2] = note
     elseif #result.cant > 0 or #result.gaveUp > 0 then
         parts[1] = string.format("%s: no ship can %s", label or "Order", string.lower(COMMAND_NAMES[kind] or kind))
     else
@@ -523,6 +546,7 @@ function PlayerFleet:orderSlots(ships)
     for i, kind in ipairs(self.WHEEL) do
         local enabled, why = false, nil
         local target = kind ~= "resume" and self:targetFor(kind) or nil
+        local note = self:passNote(kind, target)
         for _, ship in ipairs(ships) do
             local agent = self:owns(ship) and agentOf(ship)
             if agent then
@@ -530,6 +554,8 @@ function PlayerFleet:orderSlots(ships)
                     if agent.command then enabled = true end
                 else
                     local cant = AgentCommands:canTake(ship, kind, target)
+                    -- The order ends the pass that holds the truce.
+                    if cant == "at truce" and note then cant = nil end
                     if cant then why = why or cant else enabled = true end
                 end
             end
@@ -537,9 +563,10 @@ function PlayerFleet:orderSlots(ships)
         local hint
         if not enabled then
             hint = kind == "resume" and "No order stands" or (why and (why:sub(1, 1):upper() .. why:sub(2)))
-        elseif kind == "dock" or kind == "attack" or kind == "guard" then
+        elseif kind == "dock" or kind == "attack" or kind == "assault" or kind == "guard" then
             hint = phrase(ACK, kind, target)
             hint = hint:sub(1, 1):upper() .. hint:sub(2)
+            if note then hint = hint .. ", " .. note end
         end
         slots[i] = { kind = kind, name = COMMAND_NAMES[kind], hint = hint, enabled = enabled }
     end
@@ -602,7 +629,7 @@ function PlayerFleet:watchOrders(own)
         end
         local was, is = last[ship.id], now[ship.id]
         local key
-        if was and not is and (was.kind == "attack" or was.kind == "guard")
+        if was and not is and (was.kind == "attack" or was.kind == "assault" or was.kind == "guard")
             and require("Modules.Economy.Managers.AgentCommands").targetGone(was.targetId) then
             key = was.kind .. ":" .. tostring(was.targetId)
         elseif is and is.docked and was and not was.docked then

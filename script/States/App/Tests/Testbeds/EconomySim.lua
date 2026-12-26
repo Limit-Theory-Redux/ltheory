@@ -14,6 +14,8 @@
 --   LTHEORY_ECONOMY_SAMPLE simulated seconds between samples (default 60)
 --   LTHEORY_ECONOMY_DESTROY a station's hull destroyed at a simulated time, as "<name>@<seconds>"
 --                          (e.g. "Foundry 1@3600"), to see the economy go on without it
+--   LTHEORY_ECONOMY_FAST   1: at the end, runs the same plan in the fast simulation (`Shared/Sim/SystemSim`)
+--                          and logs both side by side
 -- Design: doc/script/economy-sim.md
 
 local Registry          = require('Core.ECS.Registry')
@@ -53,7 +55,7 @@ local STATE_COLORS = {
     DockingToBuy = Color(0.3, 0.9, 0.4, 1), Buying = Color(0.3, 0.9, 0.4, 1),
     DockingToSell = Color(0.6, 1, 0.5, 1), Selling = Color(0.6, 1, 0.5, 1),
     FlyingToMine = Color(1, 0.65, 0.2, 1), Mining = Color(1, 0.55, 0.1, 1), Fighting = Color(1, 0.25, 0.2, 1),
-    FlyingToHandOver = Color(1, 0.65, 0.2, 1),
+    FlyingToHandOver = Color(1, 0.65, 0.2, 1), FlyingHome = Color(0.5, 0.5, 0.5, 1),
 }
 -- Line colours for chart series, in turn.
 local SERIES_COLORS = {
@@ -121,8 +123,38 @@ function EconomySim:onPreSim(data)
         Log.Info("EconomySim: %d industry ships, %d batches refined into %d units, %d hand-overs of %d ore for %d",
             industry, r.batches, r.made, r.handOvers, r.fedOre, r.fedPaid)
         self.sampler:finish()
+        if os.getenv('LTHEORY_ECONOMY_FAST') == "1" then self:compareFast(HOURS) end
         self:quit()
     end
+end
+
+---Runs the system's plan for as many hours in the fast simulation, from a few seeds, and logs what came of it next
+---to what the game came to.
+---@param hours number
+function EconomySim:compareFast(hours)
+    local SystemSim = require('Shared.Sim.SystemSim')
+    local layout = nil
+    for _, cmp in Registry:view(require('Modules.Spawning.Components').EconomyLayout) do layout = cmp:getLayout() end
+    if not layout then return end
+    local fast = { trips = 0, running = 0, haulers = 0, miners = 0, stations = 0, treasury = 0 }
+    local clock, seeds = os.clock(), 8
+    for seed = 1, seeds do
+        local s = SystemSim(SystemSim.specOf(layout, seed)):run(hours * 3600):summary()
+        fast.trips, fast.running = fast.trips + s.trips / seeds, fast.running + s.running / seeds
+        fast.haulers = fast.haulers + (s.ships.Hauler or 0) / seeds
+        fast.miners = fast.miners + (s.ships.Miner or 0) / seeds
+        fast.stations, fast.treasury = fast.stations + s.stationCredits / seeds, fast.treasury + s.treasury / seeds
+    end
+    local ms = (os.clock() - clock) * 1000 / seeds
+    local live = self.sampler.last
+    local time = live.productionTime
+    local all = time.running + time.stocked + time.starved + time.blocked
+    Log.Info("EconomySim: game | trips %d, running %.1f%%, haulers %d, miners %d, stations %.0f, treasury %.0f",
+        live.trips, all > 0 and 100 * time.running / all or 0, live.kinds.Hauler or 0, live.kinds.Miner or 0,
+        live.stationCredits, live.treasuries)
+    Log.Info("EconomySim: fast | trips %.0f, running %.1f%%, haulers %.1f, miners %.1f, stations %.0f, treasury %.0f "
+        .. "(%d seeds, %.0f ms each)", fast.trips, 100 * fast.running, fast.haulers, fast.miners, fast.stations,
+        fast.treasury, seeds, ms)
 end
 
 local DESTROY_NAME, DESTROY_AT = (os.getenv('LTHEORY_ECONOMY_DESTROY') or ""):match("^(.-)@(%d+)$")

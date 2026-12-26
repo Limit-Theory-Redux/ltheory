@@ -177,6 +177,13 @@ flat circles' overlap), so its flare fades as the limb crosses it; a star smalle
 taken as that large, so the fade still takes a few pixels. Low over a world with clouds, those before the star and the
 ground hide it too (`PlanetClouds.screen`).
 
+Everything else hides it by the scene's depth: hulls (the player's own too), stations, rocks and gates. The flare's
+vertex stage reads 64 points over the star's disc (at least three texels in radius) from the depth of the frame just
+drawn, in the view before any lens projection, with no readback; a point is covered where something stands nearer than
+the star's surface, and one off the screen counts as open. The share shown is the smaller of this and the planets' and
+moons' exact cover, and the veiling glare follows it. An explosion's flash is hidden the same way, but not by what lies
+within its own size.
+
 ## Heat
 
 Close to a star its light burns (`StarHeatSystem`, `Config.game.starHeat`). The flux, L / d² in solar
@@ -191,7 +198,8 @@ its own and a share per luminosity. A bright star's thresholds rise with it, so 
   its hull.
 
 Ships are checked a few times a second, each check dealing the damage of the time since the last. Each
-star carries a cost zone of the warning's radius, so navigation plans round its heat.
+star carries a cost zone of the warning's radius, so navigation plans round its heat. The autopilot,
+given a star as its target, stops outside that radius ([navigation](nav/navigation.md#the-players-autopilot)).
 
 For a Sun-like star the warning starts at about 0.09 AU (20 of its radii) and the damage at about 0.07
 AU (15 radii). Past four suns' luminosity both lie at 0.18 and 0.14 AU at every luminosity. A large cool

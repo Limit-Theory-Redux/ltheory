@@ -1,12 +1,11 @@
+use std::collections::BTreeMap;
 use std::env::VarError;
 use std::fmt::Write as FmtWrite;
-use std::fs::File;
-use std::io::Write as IoWrite;
 use std::path::PathBuf;
-
-use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
 
 use crate::IDENT;
+use crate::output_file::write_if_changed;
 
 const LUAJIT_FFI_GEN_DIR_ENV: &str = "LUAJIT_FFI_GEN_DIR";
 const LUAJIT_FFI_GEN_DIR: &str = "../phx/script/ffi_gen";
@@ -14,7 +13,7 @@ const LUAJIT_FFI_META_DIR_ENV: &str = "LUAJIT_FFI_META_DIR";
 const LUAJIT_FFI_META_DIR: &str = "../phx/script/meta";
 
 /// FFI type declaration type.
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone)]
 pub enum TypeDecl {
     /// Simple type. Used for manual type aliases declared in libphx.lua.
     #[default]
@@ -37,7 +36,7 @@ impl TypeDecl {
 }
 
 /// Lua FFI module generator. Used also to transfer information between `enum`` (and potentially `struct``) and `impl` attribute usages.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct FFIGenerator {
     module_name: String,
     type_decl: TypeDecl,
@@ -124,59 +123,34 @@ impl FFIGenerator {
     }
 }
 
-/// Serialization and deserialization
+/// Hand-off of an enum's half to its `impl` block.
+///
+/// Held in the memory of the process that expands the macros, not in a file: a file path is shared
+/// by every compilation in the checkout, and overlapping ones (a library and its test build, or an
+/// editor's checker) would consume each other's half. An entry is kept after the `impl` block
+/// reads it, so a long-lived macro server that expands the `impl` block again still finds it.
+static ENUM_HALVES: Mutex<BTreeMap<String, FFIGenerator>> = Mutex::new(BTreeMap::new());
+
+/// Hand-off between the `enum` and `impl` blocks of one type
 impl FFIGenerator {
-    /// Deserialize generator from the `json` file in the `target/ffi` folder
-    /// or create default one if file doesn't exist.
+    /// Returns the generator the `enum` block stored for the module, or a new one if it stored none.
     pub fn load(module_name: &str) -> Self {
-        let target_ffi_file = Self::ffi_file(module_name);
+        let halves = ENUM_HALVES
+            .lock()
+            .expect("the hand-off store is not poisoned");
 
-        if !target_ffi_file.exists() {
-            return Self::new(module_name);
-        }
-
-        let data = std::fs::read_to_string(&target_ffi_file).unwrap_or_else(|err| {
-            panic!("Cannot load {target_ffi_file:?} FFI data file. Error: {err}")
-        });
-
-        let res: Self = serde_json::from_str(&data).unwrap_or_else(|err| {
-            panic!("Cannot parse {target_ffi_file:?} FFI data file. Error: {err}")
-        });
-
-        std::fs::remove_file(&target_ffi_file).unwrap_or_else(|err| {
-            panic!("Cannot remove {target_ffi_file:?} FFI data file. Error: {err}")
-        });
-
-        assert_eq!(res.module_name, module_name);
-
-        res
+        halves
+            .get(module_name)
+            .cloned()
+            .unwrap_or_else(|| Self::new(module_name))
     }
 
-    /// Serialize generator into the `json` file in the `target/ffi` folder.
+    /// Stores the generator for the module's `impl` block, replacing an earlier one.
     pub fn save(&self) {
-        let data = serde_json::to_string(self).unwrap_or_else(|err| {
-            panic!("Cannot serialize {} data. Error: {err}", self.module_name)
-        });
-
-        let target_ffi_dir = Self::ffi_dir();
-
-        std::fs::create_dir_all(&target_ffi_dir)
-            .unwrap_or_else(|err| panic!("Cannot create {target_ffi_dir:?} folder. Error: {err}"));
-
-        let target_ffi_file = Self::ffi_file(&self.module_name);
-
-        std::fs::write(&target_ffi_file, data).unwrap_or_else(|err| {
-            panic!("Cannot save {target_ffi_file:?} FFI data file. Error: {err}")
-        });
-    }
-
-    fn ffi_dir() -> PathBuf {
-        // TODO: env!("OUT_DIR") doesn't work
-        PathBuf::from("target").join("ffi")
-    }
-
-    fn ffi_file(module_name: &str) -> PathBuf {
-        Self::ffi_dir().join(format!("{module_name}.json"))
+        ENUM_HALVES
+            .lock()
+            .expect("the hand-off store is not poisoned")
+            .insert(self.module_name.clone(), self.clone());
     }
 }
 
@@ -211,13 +185,6 @@ impl FFIGenerator {
         );
 
         let ffi_module_path = ffi_gen_dir_path.join(format!("{}.lua", self.module_name));
-        let mut module_file = File::create(&ffi_module_path).unwrap_or_else(|err| {
-            panic!(
-                "Cannot create file: {ffi_module_path:?}\nCurrent folder: {:?}\nError: {err}",
-                std::env::current_dir()
-            )
-        });
-
         let mut module = String::new();
 
         // Header
@@ -401,7 +368,12 @@ impl FFIGenerator {
             module = module.replace('\n', "\r\n");
         }
 
-        module_file.write_all(module.as_bytes()).unwrap();
+        write_if_changed(&ffi_module_path, &module, &staging_dir()).unwrap_or_else(|err| {
+            panic!(
+                "Cannot write file: {ffi_module_path:?}\nCurrent folder: {:?}\nError: {err}",
+                std::env::current_dir()
+            )
+        });
 
         if !self.class_definitions.is_empty() {
             let ffi_meta_dir =
@@ -420,13 +392,6 @@ impl FFIGenerator {
             );
 
             let ffi_meta_def_path = ffi_meta_dir_path.join(format!("{}.lua", self.module_name));
-            let mut meta_def_file = File::create(&ffi_meta_def_path).unwrap_or_else(|err| {
-                panic!(
-                    "Cannot create file: {ffi_meta_def_path:?}\nCurrent folder: {:?}\nError: {err}",
-                    std::env::current_dir()
-                )
-            });
-
             let mut meta_def = String::new();
 
             // Class declaration
@@ -442,9 +407,23 @@ impl FFIGenerator {
                 meta_def = meta_def.replace('\n', "\r\n");
             }
 
-            meta_def_file.write_all(meta_def.as_bytes()).unwrap();
+            write_if_changed(&ffi_meta_def_path, &meta_def, &staging_dir()).unwrap_or_else(|err| {
+                panic!(
+                    "Cannot write file: {ffi_meta_def_path:?}\nCurrent folder: {:?}\nError: {err}",
+                    std::env::current_dir()
+                )
+            });
         }
     }
+}
+
+/// Build folder where generated files are staged before they are renamed into place, so the
+/// source tree never holds a temporary file. The compiler runs in the workspace folder, so the
+/// default is the workspace's `target`; it must be on the filesystem of the output folders.
+fn staging_dir() -> PathBuf {
+    let target = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
+
+    PathBuf::from(target).join("ffi-staging")
 }
 
 fn from_env_or_default(env_var: &str, def_value: &str) -> String {
@@ -464,5 +443,45 @@ fn from_env_or_default(env_var: &str, def_value: &str) -> String {
 
             def_value.into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn impl_block_reads_the_enum_half_and_can_read_it_again() {
+        let mut enum_half = FFIGenerator::new("HandOffRoundTrip");
+        enum_half.add_class_definition("---@class HandOffRoundTrip");
+        enum_half.save();
+
+        // A second read, as a macro server does when it expands the `impl` block again.
+        for _ in 0..2 {
+            assert!(FFIGenerator::load("HandOffRoundTrip").has_class_definitions());
+        }
+    }
+
+    #[test]
+    fn missing_enum_half_gives_an_empty_generator() {
+        assert!(!FFIGenerator::load("HandOffNeverSaved").has_class_definitions());
+    }
+
+    #[test]
+    fn concurrent_hand_offs_keep_their_own_modules() {
+        std::thread::scope(|scope| {
+            for i in 0..8 {
+                scope.spawn(move || {
+                    let name = format!("HandOffConcurrent{i}");
+                    let mut half = FFIGenerator::new(&name);
+                    half.add_class_definition(format!("---@class {name}"));
+                    half.save();
+
+                    let loaded = FFIGenerator::load(&name);
+                    assert_eq!(loaded.module_name, name);
+                    assert!(loaded.has_class_definitions());
+                });
+            }
+        });
     }
 }

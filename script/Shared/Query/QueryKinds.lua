@@ -174,6 +174,24 @@ local function marketOf(station)
     return station:get(M("Modules.Economy.Components").Marketplace)
 end
 
+---How many ships and stations hostile to the player are within `range` metres of `entity`, itself not counted.
+local function hostilesNear(entity, range, ctx)
+    local SpawnerSystem = M("Modules.Spawning.Systems.SpawnerSystem")
+    local at = QueryKinds.positionOf(entity)
+    local reach = M("Config.Gen.UniverseScaleConfig"):toGameUnits(range, "starSystem")
+    local n = 0
+    for _, list in ipairs({ SpawnerSystem:getAgents(), SpawnerSystem:getStations() }) do
+        for _, other in ipairs(list) do
+            local e = alive(other.entity)
+            if e and e.id ~= entity.id and hostileToPlayer(factionOf(e), ctx)
+                and QueryKinds.positionOf(e):distance(at) <= reach then
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
 ---The best price `station`'s market bids (`side` "bids") or asks ("asks") for `item`, nil for none.
 local function bestPrice(station, item, side)
     local market = marketOf(station)
@@ -225,6 +243,22 @@ QueryKinds.register("ship", {
         cargoTop = { type = "item", cost = 2, get = function(e) return topOf(cargoOfInventory(e)) end },
         laden = { type = "boolean", cost = 2, get = function(e) return next(cargoOfInventory(e)) ~= nil end },
         hostileToPlayer = { type = "boolean", get = function(e, ctx) return hostileToPlayer(factionOf(e), ctx) end },
+        -- A marauder's, not a hostile realm's.
+        pirate = { type = "boolean", get = function(e)
+            local faction = factionOf(e)
+            return faction ~= nil and M("Modules.Factions.Managers.FactionManager"):isMarauders(faction)
+        end },
+        -- A raider that stays where it is, for want of prey (`CombatAgentSystem:liesInWait`).
+        inWait = { type = "boolean", get = function(e)
+            return M("Modules.Factions.Systems.CombatAgentSystem"):liesInWait(e)
+        end },
+        -- Not shot down: a destroyed ship is still listed while it dies.
+        intact = { type = "boolean", get = function(e)
+            local health = e:get(M("Modules.Core.Components").Health)
+            return not (health and health:isDestroyed())
+        end },
+        hostilesNear = { type = "number", cost = 3, params = { "range" },
+            get = function(e, ctx, args) return hostilesNear(e, args.range, ctx) end },
     },
 })
 
@@ -254,6 +288,20 @@ QueryKinds.register("station", {
         kind = { type = "string", get = stationKindOf },
         threat = { type = "number", get = function(e) return M("Modules.Factions.Systems.ThreatSystem"):threatOf(e) end },
         hostileToPlayer = { type = "boolean", get = function(e, ctx) return hostileToPlayer(factionOf(e), ctx) end },
+        -- The name of the faction it belongs to, nil for an independent's.
+        realm = { type = "string", get = function(e) return nameOf(factionOf(e)) end },
+        -- The credits of whoever pays its bills.
+        funds = { type = "number", get = function(e)
+            return M("Modules.Economy.Managers.AccountManager"):balanceOf(e)
+        end },
+        -- Of what the player's ship carries, the most valuable item it bids for, nil for none.
+        buysHeld = { type = "item", cost = 3, get = function(e, ctx)
+            local wanted = {}
+            for itemId, units in pairs(ctx.player and cargoOfInventory(ctx.player) or {}) do
+                if (bestPrice(e, itemId, "bids") or 0) >= 1 then wanted[itemId] = units end
+            end
+            return topOf(wanted)
+        end },
         -- The best price it bids for an item (what it pays), nil when it bids none.
         buys = { type = "number", cost = 3, params = { "item" },
             get = function(e, _, args) return bestPrice(e, args.item, "bids") end },
@@ -261,6 +309,21 @@ QueryKinds.register("station", {
         sells = { type = "number", cost = 3, params = { "item" },
             get = function(e, _, args) return bestPrice(e, args.item, "asks") end },
     },
+})
+
+-- Where goods are hauled to: the stations, and the building sites that buy their material. It reads as a
+-- station does.
+QueryKinds.register("depot", {
+    list = function()
+        local spawner, out = M("Modules.Spawning.Systems.SpawnerSystem"), {}
+        for _, list in ipairs({ spawner:getStations(), spawner.sites }) do
+            for _, station in ipairs(list) do
+                if alive(station.entity) and marketOf(station.entity) then out[#out + 1] = station.entity end
+            end
+        end
+        return out
+    end,
+    props = kinds.station.props,
 })
 
 QueryKinds.register("wreck", {
@@ -338,8 +401,23 @@ QueryKinds.register("field", {
     end,
     props = {
         position = { type = "position", get = function(f) local c = f.spec.centre return Position(c[1], c[2], c[3]) end },
+        -- As the player knows it: the name it has (`NamedPlaces`) once surveyed.
+        name = { type = "string", get = function(f)
+            local known = QueryKinds.knownLevel("field", f) >= M("Shared.Definitions.DiscoveryDefs").Level.Surveyed
+            return known and f.spec.name or "an ore field"
+        end },
         item = { type = "item", get = function(f) return f.spec.item end },
         rocks = { type = "number", get = function(f) return f.spec.count end },
+        -- Whether a station that is not hostile to the player bids for its ore.
+        wanted = { type = "boolean", cost = 4, get = function(f, ctx)
+            for _, station in ipairs(M("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
+                local e = alive(station.entity)
+                if e and (bestPrice(e, f.spec.item, "bids") or 0) >= 1 and not hostileToPlayer(factionOf(e), ctx) then
+                    return true
+                end
+            end
+            return false
+        end },
     },
 })
 
@@ -440,10 +518,15 @@ QueryKinds.register("contract", {
         name = { type = "string", get = function(p)
             local c = contractOf(p)
             if not c then return nil end
+            if c.kind == "photo" then
+                return "Photo of " .. M("Modules.Missions.Sources.PhotoMissions").describe(c)
+            end
             local target = contractTarget(p)
             local words = { haul = "Delivery to", bounty = "Bounty on", patrol = "Patrol at", escort = "Escort of",
-                recover = "Recovery for" }
-            if words[c.kind] and target then return words[c.kind] .. " " .. (nameOf(target) or "?") end
+                recover = "Recovery for", rescue = "Rescue of" }
+            if words[c.kind] and target then
+                return words[c.kind] .. " " .. M("Shared.Helpers.EntityName").within(target, "?")
+            end
             return c.kind == "sweep" and "Sweep of a danger spot" or c.kind == "scout" and "Scouting a region" or c.kind
         end },
         open = { type = "boolean", get = function(p) local c, data = contractOf(p) return c ~= nil and data:isOpen() end },
@@ -493,6 +576,17 @@ function QueryKinds.knownLevel(kindName, candidate)
     return Knowledge:levelOf(space, kinds[kindName].key(candidate))
 end
 
+---Tells the player of `candidate` of `kindName`: known as if surveyed from now on, if it is a kind of
+---thing there is something to know of.
+---@param kindName string
+---@param candidate any
+function QueryKinds.tell(kindName, candidate)
+    local space = KNOWN_SPACE[kindName]
+    if not space or candidate == nil then return end
+    M("Modules.Discovery.Managers.Knowledge"):learn(space, kinds[kindName].key(candidate),
+        M("Shared.Definitions.DiscoveryDefs").Level.Surveyed, "told", kindName)
+end
+
 QueryKinds.register("signal", {
     list = function()
         local out = {}
@@ -505,17 +599,54 @@ QueryKinds.register("signal", {
         name = { type = "string", get = function(e)
             return knownNameOf("an unknown signal")(e)
         end },
-        -- "ruins", "wreckage", "battlefield", "cache", "beacon", "cradle" or "distress".
+        -- "ruins", "wreckage", "battlefield", "cache", "beacon", "cradle", "capital", "fleet" or "distress".
         type = { type = "string", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).kind end },
         radius = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).radius end },
         strength = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).strength end },
         transient = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).endsAt ~= nil end },
+        -- The legend of the past it is the place of (its id), nil for any other.
+        legend = { type = "number", get = function(e)
+            return e:get(M("Modules.Discovery.Components").Signal).legend
+        end },
         examined = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).examined end },
         -- Seconds until a transient signal ends (nil for a lasting one).
         timeLeft = { type = "number", get = function(e)
             local endsAt = e:get(M("Modules.Discovery.Components").Signal).endsAt
             return endsAt and (endsAt - M("Modules.Economy.Systems.MarketplaceSystem"):now()) or nil
         end },
+    },
+})
+
+local function subtypeOf(entity)
+    local kind = entity:get(M("Modules.Core.Components").Type)
+    return kind and kind:getSubtype() or nil
+end
+
+-- What the history remembers (`Shared.History.Legends`): a battle, or what a war left.
+local function pastModel()
+    local last = M("Modules.History").Genesis.last
+    return last and last.model
+end
+
+QueryKinds.register("legend", {
+    list = function()
+        local out, model = {}, pastModel()
+        for i, legend in ipairs(model and model.legends or {}) do out[i] = legend end
+        return out
+    end,
+    key = function(l) return l.id end,
+    exists = function(l) return M("Modules.Discovery.Managers.LegendTrail").legendOf(l.id) ~= nil end,
+    find = function(id) return M("Modules.Discovery.Managers.LegendTrail").legendOf(id) end,
+    props = {
+        id = { type = "number", get = function(l) return l.id end },
+        name = { type = "string", get = function(l) return M("Shared.History.Legends").title(l) end },
+        -- "battle", "capital", "fleet" or "cache".
+        type = { type = "string", get = function(l) return l.kind end },
+        system = { type = "number", get = function(l) return l.system end },
+        systemName = { type = "string", get = function(l)
+            return M("Shared.History.Narrator").systemName(pastModel(), l.system)
+        end },
+        year = { type = "number", get = function(l) return l.year end },
     },
 })
 
@@ -536,6 +667,23 @@ QueryKinds.register("body", {
             if e:get(Celestial.Star) then return "star" end
             if e:get(Celestial.Planet) then return "planet" end
             return "moon"
+        end },
+        -- A planet's type (`Enums.Gen.PlanetTypes`), a star's (`Enums.Gen.StarTypes`); nil for another body.
+        planetType = { type = "string", get = function(e)
+            return e:get(M("Modules.CelestialObjects.Components").Planet) and subtypeOf(e) or nil
+        end },
+        starType = { type = "string", get = function(e)
+            return e:get(M("Modules.CelestialObjects.Components").Star) and subtypeOf(e) or nil
+        end },
+        ringed = { type = "boolean", cost = 2, get = function(e)
+            local Celestial = M("Modules.CelestialObjects.Components")
+            local Parent = M("Modules.Core.Components").Parent
+            for ring in Registry:view(Celestial.AsteroidRing) do
+                local parent = ring:get(Parent)
+                local planet = parent and parent:getParent()
+                if planet and planet.id == e.id then return true end
+            end
+            return false
         end },
     },
 })

@@ -14,9 +14,9 @@ local EntityName = require("Shared.Helpers.EntityName")
 ---from their account.
 ---
 ---Of the contracts, a haul or a recovery pays when the player sells the item to the station's bid
----(`PlayerTrade`), a bounty when the player's ship hit the target last before it went, and a
----patrol, sweep or escort once the player has taken it (`accept`) and served it
----(`PlayerContractSystem`).
+---(`PlayerTrade`), a bounty when the player's ship hit the target last before it went, a rescue when the
+---player drove the attacker off (`RescueProjectSystem`), and a patrol, sweep or escort once the player
+---has taken it (`accept`) and served it (`PlayerContractSystem`).
 ---@class PlayerContracts
 local PlayerContracts = Class("PlayerContracts", function(self) end)
 
@@ -24,7 +24,8 @@ local PlayerContracts = Class("PlayerContracts", function(self) end)
 ---@return string
 local function nameOf(id)
     local entity = id and Entity(id)
-    local own = EntityName.of(entity, tostring(id))
+    local own = EntityName.within(entity, tostring(id))
+    if own == "you" then return own end
     -- A place as the player knows it: a station not yet found is "an unknown station".
     local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
     if not entity or not Registry:hasEntity(entity) then return own end
@@ -32,7 +33,7 @@ local function nameOf(id)
 end
 
 ---@class PlayerContractRow
----@field kind string "haul", "bounty", "patrol", "sweep", "escort", "scout" or "recover"
+---@field kind string "haul", "bounty", "patrol", "sweep", "escort", "rescue", "scout" or "recover"
 ---@field project Entity
 ---@field owner string Who posted it
 ---@field text string One line: what, where, the pay
@@ -74,7 +75,9 @@ function PlayerContracts:open()
                 row.text = string.format("Patrol at %s: %d a ship, %d slots", nameOf(c.station), c.payout, c.slots)
             elseif c.kind == "sweep" then
                 row.pay, row.playable = c.payout, true
-                row.text = string.format("%s at hotspot %d: %d a ship", c.defense and "Defense" or "Sweep", c.spot, c.payout)
+                local number = require("Modules.Factions.Systems.ThreatSystem").numberOf(c.spot)
+                row.text = string.format("%s at hotspot %d: %d a ship", c.defense and "Defense" or "Sweep",
+                    number, c.payout)
             elseif c.kind == "scout" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Explore the region at %.0f, %.0f, %.0f (within %.0f): %d", c.x, c.y, c.z, c.radius, c.payout)
@@ -86,6 +89,13 @@ function PlayerContracts:open()
             elseif c.kind == "escort" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Escort %s: %d", nameOf(c.ward), c.payout)
+            elseif c.kind == "rescue" and not data.target.safe then
+                row.pay, row.playable = c.payout, true
+                row.text = string.format("Save %s from its attacker: %d", nameOf(c.ward), c.payout)
+            elseif c.kind == "photo" then
+                row.pay, row.playable = c.payout, true
+                row.text = string.format("Photograph %s for %s: up to %d",
+                    require("Modules.Missions.Sources.PhotoMissions").describe(c), nameOf(c.station), c.payout)
             end
             if row.text then rows[#rows + 1] = row end
         end

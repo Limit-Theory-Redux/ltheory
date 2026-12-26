@@ -10,6 +10,7 @@ local Scenarios = require('Config.Scenarios')
 local SaveGame = require('Core.Save.SaveGame')
 local GameSave = require('States.GameSave')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
+local EnterScreen = require('UI.EnterScreen')
 
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
@@ -186,9 +187,10 @@ return function(LimitTheoryRedux)
     --- game's world a frame's budget at a time (each body's surface a slice at a time) behind the loading
     --- screen (`loadJob`), the new galaxy turning behind it once it is generated. The history's timelapse,
     --- when New Game's settings ask for one, is the loading screen: the history runs beside the star
-    --- system's bodies and plays as it is made, and the game begins when both the world and the
-    --- timelapse are done (or the timelapse is skipped). Returns at once; false when a save or a load
-    --- is under way.
+    --- system's bodies and plays as it is made, and ends, played or skipped, on the screen the player
+    --- enters the game from (`UI/EnterScreen`), which asks for the key once the world is built; without
+    --- a timelapse the game begins as soon as it is. Returns at once; false when a save or a load is
+    --- under way.
     ---@param seed integer|nil
     ---@param scenario table|nil
     ---@return boolean ok
@@ -197,7 +199,8 @@ return function(LimitTheoryRedux)
         scenario = scenario or Scenarios.default
         local job = { kind = "new", title = "NEW GAME", name = scenario.galaxy and "A new galaxy" or scenario.name or "",
             label = "Generating the galaxy",
-            fraction = 0, done = false, started = true, holding = true, budget = FrameScheduler.budgetMs }
+            fraction = 0, done = false, started = true, holding = true, budget = FrameScheduler.budgetMs,
+            unattended = self.unattended }
         self.loadJob = job
         SaveGame.loading = job
         GameState:HoldSim("load")
@@ -220,15 +223,16 @@ return function(LimitTheoryRedux)
             local ok, err = xpcall(function()
                 FrameScheduler:nextFrame()
                 self:startGame(seed, scenario, { newGame = true, timelapse = true })
-                -- The world is built; the timelapse plays on to the present, or until it is skipped.
+                -- The world is built: the timelapse's last screen (`job.enter`) may ask for the key. The
+                -- rest of the start is made behind the black it leaves, which the game comes up out of.
                 local timelapse = self.historyTimelapse
                 if timelapse then
-                    job.timelapse, job.fraction, job.label = timelapse, 1, "Ready"
-                    while not timelapse.done do FrameScheduler:nextFrame() end
+                    job.timelapse, job.fraction, job.label, job.ready = timelapse, 1, "Ready", true
+                    while not (job.enter and job.enter:isDone()) do FrameScheduler:nextFrame() end
                     self.historyTimelapse = nil
-                    job.timelapse = nil
                     self:finishStartGame()
                     GameState:Unpause()
+                    EnterScreen.arrive()
                 end
             end, debug.traceback)
             SolarSystemVisualizer.onProgress = nil
@@ -265,6 +269,8 @@ return function(LimitTheoryRedux)
         local clock = TimeStamp.Now()
         self.lastLoad = SaveGame.restore(save, onProgress)
         self.playerShip = PlayerManager:getShip()
+        -- One taken from the fleet loaded as the fleet's: the player takes it again.
+        require("Modules.Player.Managers.PlayerShipSwap"):resume(self)
         for _, entry in ipairs(SpawnerSystem:getStations()) do table.insert(self.stations, entry.entity) end
         -- The warehouses here whose station the save didn't bring back.
         PlayerWarehouse:enter(self.galaxySystem)

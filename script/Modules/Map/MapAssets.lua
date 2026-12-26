@@ -113,6 +113,7 @@ end
 ---@param view MapView
 ---@param entity Entity
 local function focus(view, entity)
+    view:showSystem(view.here)
     view:scanBodies()
     view:selectEntity(entity)
     if view.selected then view:flyTo(view.selected) end

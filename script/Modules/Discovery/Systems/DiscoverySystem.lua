@@ -210,11 +210,12 @@ function DiscoverySystem:tick(ship, dt)
                 -- The nearest located thing still to survey or map that the ship is close enough to.
                 local def = Things[thing.what]
                 local goal = level < Level.Surveyed and def.surveyS or (level < Level.Mapped and def.mapS) or nil
-                local close = math.max(def.survey * thing.radius, 0.002 * self.reach)
+                local close = math.max(def.survey * thing.radius, thing.nearOnly and 0 or 0.002 * self.reach)
                 if goal and d - thing.radius <= close and (not nearestD or d < nearestD) then nearest, nearestD = thing, d end
             end
         end
     end
+    require("Modules.Salvage.Systems.WreckSystem"):noteSeen(here, DiscoveryDefs.ContactRange * self.reach)
     self:advanceSurvey(nearest, dt)
     self:advanceResolve(ship, here, dt)
 end
@@ -341,6 +342,22 @@ function DiscoverySystem:scan(ship)
     Atlas:noteScanned()
     Log.Info("[Discovery] system scan: %d things in the system, %d newly found", #self.things, found)
     WorldEvents:report("SystemScanned", { found = found })
+end
+
+---Whether a detected thing of a kind (`what`) is near enough to the player's ship to be resolved.
+---@param what string
+---@return boolean
+function DiscoverySystem:canResolve(what)
+    local ship = PlayerManager:getShip()
+    local here = ship and QueryKinds.positionOf(ship)
+    if not here then return false end
+    for _, thing in ipairs(self.things) do
+        if thing.what == what and Knowledge:levelOf(thing.space, thing.key) == Level.Detected then
+            local pos = DiscoveryThings.positionOf(thing)
+            if pos and pos:distance(here) <= Resolve.range * self.reach then return true end
+        end
+    end
+    return false
 end
 
 ---The survey under way, for the HUD: the thing, how far (0..1) and the level it will reach.

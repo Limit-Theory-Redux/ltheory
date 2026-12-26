@@ -15,6 +15,8 @@ HudElementTest: checks HUD elements without drawing them.
   fields, an edit or another mode sets them again, a mode without an element
   hides it, and the view an element draws with reads them. These use a scratch
   file next to user.ini (`hud_element_test.toml`), removed again.
+- The sensor elements leave the target's words and arrow to the reticle only while the mode shows it.
+- A panel in your ship's panel's corner is kept off its box.
 - A panel that shows with its news (PanelNews) comes, fades and goes by the
   popups' times, and stays while it is held.
 
@@ -38,8 +40,8 @@ local HudElementTest = Subclass("HudElementTest", Application)
 
 local BUILT_IN = {
     "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label", "heat-warning",
-    "aim-reticle", "capacitor", "weapon-groups", "missile-warning", "fleet-strip", "radar", "target-panel", "edge-glow",
-    "contacts-in-view", "target-brackets", "edge-markers",
+    "aim-reticle", "action-line", "capacitor", "weapon-groups", "missile-warning", "fleet-strip", "comms-log", "radar",
+    "target-panel", "edge-glow", "places-in-view", "contacts-in-view", "target-brackets", "edge-markers",
 }
 
 function HudElementTest:onInit()
@@ -230,6 +232,28 @@ function HudElementTest:onInit()
         if type(value) == "function" and changer and name ~= "setMode" then
             check(covered[name], "HudProfile." .. name .. " has a case above, so keep is known to follow it")
         end
+    end
+
+    -- the target's words and arrow are the reticle's while it shows, else the sensor elements'
+    local brackets, aimed = HudElement.create("target-brackets"), { aim = { target = { id = 7 } } }
+    for _, show in ipairs({ "always", "hidden", "always" }) do
+        HudProfile.setShow("aim-reticle", show)
+        brackets:update(aimed, 0)
+        check(brackets.ctx.framed == (show == "always" and 7 or nil),
+            "with the reticle " .. show .. ": the target framed")
+    end
+
+    -- a panel in the ship panel's corner goes above it, at 720p as at 1440p; one clear of it stays
+    local ship = HudElement.declaration("ship-panel")
+    for _, size in ipairs({ { 1280, 720 }, { 2560, 1440 } }) do
+        local W, H, k = size[1], size[2], size[2] / 1080
+        local left, top, right, bottom = HudElement.boxOf(ship, HudElement.defaultPlace(ship), k, W, H)
+        local x, w, h = 24 * k, 380 * k, 98 * k
+        local y = H - h - 120 * k
+        check(y < bottom and y + h > top and x < right and x + w > left, "the corner lies under the ship panel")
+        check(HudElement.keptOff(x, y, w, h, 8, left, top, right, bottom) + h <= top, "it goes above the panel")
+        check(HudElement.keptOff(right + 1, y, w, h, 8, left, top, right, bottom) == y, "one beside it stays")
+        check(HudElement.keptOff(x, y, w, h, 8) == y, "with no panel it stays")
     end
 
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset
