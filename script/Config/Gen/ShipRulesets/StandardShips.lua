@@ -117,6 +117,9 @@ local Ruleset = {
             litShare = { type = Rule.Range, min = 0.15, max = 0.45 },
             decks = { type = Rule.Count, min = 1, max = 3 },
         },
+        Corvette = { windows = chance(0.8), litShare = range(0.15, 0.4), decks = count(1, 2) },
+        Destroyer = { windows = fixed(true), litShare = range(0.15, 0.4), decks = count(2, 3) },
+        Cruiser = { windows = fixed(true), litShare = range(0.2, 0.45), decks = count(2, 4) },
         -- A town's crew each: always lit somewhere, though most of a hull is armour.
         Battleship = { windows = fixed(true), litShare = range(0.2, 0.45), decks = count(2, 5) },
         Dreadnought = { windows = fixed(true), litShare = range(0.2, 0.45), decks = count(4, 8) },

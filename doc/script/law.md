@@ -306,7 +306,7 @@ A bounty is money on an offender's head, paid to those who destroy the ship it f
 - **Hunters** (`HunterSystem`). A realm that hunts the player keeps a record of its hunt: in the
   history's books (`model.player.hunts`, saved with them), or the system's for a realm the history
   doesn't know.
-  - A wave (`HunterWaveDefs`: two fighters, then a frigate with fighters, every third a heavier wing)
+  - A wave (`HunterWaveDefs`: two fighters, then a frigate with a corvette, every third a heavier wing)
     musters at the realm's capital for `musterS`. Then it travels toward where the player was last seen,
     `jumpS` a jump.
   - In the player's system it comes out of the gate it came through, as one wing of the realm's own

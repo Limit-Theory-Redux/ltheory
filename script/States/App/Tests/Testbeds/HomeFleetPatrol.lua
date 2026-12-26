@@ -92,7 +92,7 @@ function PatrolTest:checkAnchor(entry, base)
     self:check(off < 3500, "each keeps its berth (%.0f m off at most)", off)
     local lead = Registry:alive(group.ids[1])
     local brief = ShipBrief.of(lead, nil)
-    self:check(brief.group == "Line group: 1 Battleship, 2 Frigates, 4 Fighters",
+    self:check(brief.group == "Line group: 1 Battleship, 1 Destroyer, 1 Frigate, 2 Fighters",
         "its flagship tells of the group (%s)", tostring(brief.group))
     self:check(brief.work:find("At anchor at ", 1, true) == 1, "and what it does (%s)", tostring(brief.work))
     self:check(brief.rank == "Adm.", "with its admiral aboard (%s %s, of %s)", brief.rank, brief.captain, brief.faction)

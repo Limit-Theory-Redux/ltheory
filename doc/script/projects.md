@@ -160,10 +160,10 @@ over 0.5) tries the hiring methods first (`ProjectMethods.ordered`).
 
 ### Battle groups
 
-A battle group is a logical fleet: ships of several hull sizes that work together, assigned to one
-standing **BattleGroup** project (`ProjectDefs`) with a station as its base. Its makeup is data
-(`Shared/Definitions/BattleGroupDefs.lua`); the line group is a battleship, two frigates and four
-fighters. Its one method, **MusterGroup**, at the project's pace:
+A battle group is a logical fleet: ships of several hull sizes that work together, assigned to one standing
+**BattleGroup** project (`ProjectDefs`) with a station as its base. Its makeup is data
+(`Shared/Definitions/BattleGroupDefs.lua`); the line group is a battleship, a destroyer, a frigate and two fighters,
+the cruiser group a cruiser, a corvette and a fighter. Its one method, **MusterGroup**, at the project's pace:
 
 - counts the group's ships by kind: the owner's ships whose captains are assigned to the project
   (`EconomyAgentComponent.projectId`);
@@ -179,17 +179,19 @@ when its station is gone; when it ends, its ships leave the admiral's fleet, and
 think again (`ProjectMethods.disband`). One project, a few counts each step, and no planning per ship keep it
 cheap at any number of ships.
 
-Larger hulls take more of the shipyard: a ship kind is built from a hull of its class (`hullClass`: a
-frigate a medium hull, a battleship and a dreadnought a very large one, the light kinds a solo hull), each
-made by its own drydock and priced at the shipyard's ask. A kind's defense `upkeep` is in fighters' (a battleship
-10, a dreadnought 25, a frigate 4). A faction keeps a battle group (`SpawnerSystem:keepBattleGroup`, the kind in
-`battleGroup`) at its naval base (its shipyard, else its largest station) while its defense budget pays the
-group's upkeep (22 fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives
-the group up when the budget falls under half of that. A young economy's factions earn far less (a
-fraction of a fighter to a few), so in peace groups come only with the wealth of a large economy. In a game
-with a history the rich realms' groups are their [home fleets](history.md#home-fleets), paid for by the realm;
-a faction with one here keeps no other. A faction at war on a [front](factions.md#war-fronts) in the system keeps
-one whatever it earns (its war footing), and a one-time war chest pays for the group's ships.
+Larger hulls take more of the shipyard: a ship kind is built from a hull of its class (`hullClass`: a corvette a
+compact hull, a frigate a medium one, a destroyer a large one, a cruiser a heavy one, a battleship and a dreadnought a
+very large one, the light kinds a solo hull), each made by its own drydock and priced at the shipyard's ask. A kind's
+defense `upkeep` is in fighters' (a corvette 2, a frigate 4, a destroyer 6, a cruiser 8, a battleship 10, a
+dreadnought 25). A faction keeps a battle group (`SpawnerSystem:keepBattleGroup`, the largest of `battleGroups` it can
+pay for) at its naval base (its shipyard, else its largest station) while its defense budget pays the group's upkeep
+(22 fighters' for the line group, 11 for the cruiser group); the rest of the budget keeps [patrols](spawning.md)
+beside it. It gives the group up when the budget falls under half of that, and a cruiser group for a line group once
+it can pay for one. A young economy's factions earn far less (a fraction of a fighter to a few), so in peace groups
+come only with the wealth of a large economy. In a game with a history the rich realms' groups are their [home
+fleets](history.md#home-fleets), paid for by the realm; a faction with one here keeps no other. A faction at war on a
+[front](factions.md#war-fronts) in the system keeps one whatever it earns (its war footing), and a one-time war chest
+pays for the group's ships.
 
 `Testbeds/BattleGroup` has a faction keep a line group (its budget taken as paying for it, the
 shipyard kept stocked), checks that the group musters, lies at anchor and goes on patrol as one wing the

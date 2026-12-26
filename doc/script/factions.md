@@ -269,9 +269,10 @@ are in the scene (`materializeGates`), and fights them live:
   in the system; otherwise it is made as a **visitor** (`SpawnedFaction.visiting`) that keeps no fleet
   of its own here. Its relations to the factions here are the history's (`Seeder.disposition`), so
   war is hostility and the weapons, `CombatAgentSystem` and the threat board need nothing more.
-- **Every ship is one of the history's.** The war fleet a faction has in the system (its ships past what its
-  stations need, `Seeder`) is there whole: battleships, frigates, bombers and fighters by their share of its
-  worth (`WarFleetDefs`). There is no limit to its size.
+- **Every ship is one of the history's.** The war fleet a faction has in the system (its ships past what its stations
+  need, `Seeder`) is there whole: every kind of warship from the battleship down, bombers and fighters by their share
+  of its worth (`WarFleetDefs`), a share too small for a ship going to the next smaller kind. There is no limit to its
+  size.
 - **Each fleet has an [admiral](#admirals)**, who decides where it fights. One without a station here stands
   `fleetRange` from its enemy's nearest when the player comes in (`deploy`); the others are at home.
 - An enemy next door **with no fleet here** strikes through the gate on its own (`sendWave`), with ships it has

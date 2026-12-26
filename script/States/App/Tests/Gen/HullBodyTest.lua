@@ -32,15 +32,17 @@ local FORMS = { "industrial", "crystalline", "organic", "ancient" }
 local STYLES = { "Industrial", "Crystalline", "Alien", "Ancient" }
 local SEEDS = { 11, 4242, 987654, 77 }
 -- The seeds each armed kind is armed over: more of them, for a mount is lost on a hull's own shape.
-local ARMED = { Drone = 24, Fighter = 24, Bomber = 24, Frigate = 24, Battleship = 6, Dreadnought = 6 }
+local ARMED = { Drone = 24, Fighter = 24, Bomber = 24, Frigate = 24, Corvette = 12, Destroyer = 6, Cruiser = 6,
+    Battleship = 6, Dreadnought = 6 }
 -- The least share of a hull's mounts that must be found, for a kind whose hull may take the view of one (1 for others).
-local LEAST_ARMED = { Battleship = 0.75, Dreadnought = 0.75 }
+local LEAST_ARMED = { Destroyer = 0.75, Cruiser = 0.75, Battleship = 0.75, Dreadnought = 0.75 }
 local STATES = { "active", "building", "damaged", "derelict", "closed" }
 -- The most triangles a hull may hold, and its coarsest level.
-local MOST = { ship = 90000, capital = 260000, gate = 150000 }
-local MOST_FAR = { ship = 9000, capital = 30000, gate = 22000 }
-local CLASS = { Battleship = "capital", Dreadnought = "capital" }
--- How many of the seeds a capital ship is built from, whose hull takes long.
+local MOST = { ship = 90000, warship = 180000, capital = 260000, gate = 150000 }
+local MOST_FAR = { ship = 9000, warship = 22000, capital = 30000, gate = 22000 }
+local CLASS = { Corvette = "warship", Destroyer = "warship", Cruiser = "warship", Battleship = "capital",
+    Dreadnought = "capital" }
+-- How many of the seeds a larger warship is built from, whose hull takes long.
 local CAPITAL_SEEDS = 3
 -- The least two seeds of a kind may differ on average (`MeshSilhouette.apart`), the least any two kinds of one seed
 -- may, and the cells across a silhouette.

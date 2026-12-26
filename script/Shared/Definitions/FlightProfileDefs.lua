@@ -99,3 +99,8 @@ heavier(Enums.FlightProfile.Bulk, "Bulk", 200000, 120, 0.5, 8)
 -- A dreadnought, four kilometres long: the heaviest and the slowest, half a minute and more to turn a quarter
 -- round. (Its torque has all of that length to move.)
 heavier(Enums.FlightProfile.Dreadnought, "Dreadnought", 800000, 100, 60, 2.5)
+-- The warships between them, each slower to turn than the smaller one. (Their torque grows with the square of their
+-- length, for the rate a player's steering asks for.)
+heavier(Enums.FlightProfile.Corvette, "Corvette", 25000, 260, 0.8, 40)
+heavier(Enums.FlightProfile.Destroyer, "Destroyer", 90000, 180, 3, 15)
+heavier(Enums.FlightProfile.Cruiser, "Cruiser", 160000, 160, 8.5, 10)

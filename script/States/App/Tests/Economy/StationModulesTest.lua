@@ -48,7 +48,8 @@ local KINDS_BEFORE = {
     OreWorks = { "SilicateRefinery", "AluminumRefinery", "BerylRefinery" },
     Fabricator = { "GlassironWorks", "TransparentAluminumWorks", "CircuitryWorks", "AlloyFoundry" },
     PartsFactory = { "ShipComputerAssembly", "ShipSensorAssembly", "ThrusterAssembly" },
-    Shipyard = { "SoloHullDrydock", "MediumHullDrydock", "LargeHullDrydock", "VeryLargeHullDrydock" },
+    Shipyard = { "SoloHullDrydock", "MediumHullDrydock", "LargeHullDrydock", "VeryLargeHullDrydock",
+        "CompactHullDrydock", "HeavyHullDrydock" },
     Outpost = { "OutpostUpkeep" },
     Colony = { "Colony", "Hydroponics", "ColonyWiring" },
 }
@@ -319,6 +320,19 @@ function StationModulesTest:checkSaves()
     SaveSchema.apply(schema, h, SaveMigrations.migrate(schema.id, 3, 4, { lines = { { module = "Smelter", size = 1,
         recipe = "IronRefinery", time = {} } } }, SaveContext("load")), SaveContext("load"))
     self:check(#h:getLines() == 1, "a version-3 refinery keeps its modules as they were")
+
+    -- A version-4 one gains the compact and heavy hull drydocks (v5), and one it has already it keeps as it is.
+    local older = { lines = { { module = "Drydock", size = 2, recipe = "SoloHullDrydock", time = {} },
+        { module = "Drydock", size = 1, recipe = "HeavyHullDrydock", cycles = 3, time = {} } } }
+    self:check(SaveMigrations.canMigrate(schema.id, 4, 5), "a version-4 production save migrates")
+    local c = Economy.Production()
+    older = SaveMigrations.migrate(schema.id, 4, 5, older, SaveContext("load"))
+    SaveSchema.apply(schema, c, older, SaveContext("load"))
+    local cl = c:getLines()
+    self:check(#cl == 3 and cl[2].recipe == Recipes.HeavyHullDrydock and cl[2].size == 1 and cl[2].cycles == 3,
+        "a version-4 shipyard keeps the drydock it has (%d lines)", #cl)
+    self:check(cl[3] and cl[3].recipe == Recipes.CompactHullDrydock and cl[3].size == 2,
+        "and gains the one it lacks at its solo drydock's size")
 
     -- A renamed module type loads through its alias.
     SaveContent.alias("productionModule", "OreSmelter", "Smelter")

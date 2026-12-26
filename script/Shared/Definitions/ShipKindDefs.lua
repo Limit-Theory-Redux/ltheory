@@ -54,8 +54,25 @@ local ShipKinds = {
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
         armament = "Frigate", sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship", virtualDps = 120,
         shield = 3000, shieldRegen = 75, droneBay = { kind = "Strike", capacity = 4 }, hullClass = "Medium", upkeep = 4 },
-    -- Capital ships: very large hulls of families of their own (`ShipBodies`), slow and heavily armed, that lead
-    -- a battle group (`BattleGroupDefs`) rather than work on their own.
+    -- A fast hunter and escort: it catches what a frigate can't and outlasts the fighters it flies with, with no
+    -- heavy gun and no drones.
+    Corvette = { name = "Corvette", capacity = 200, miningLaser = false, armed = true, credits = 6000,
+        crew = { "Captain", "Mate", "Hand" }, scrap = 75, wreckIntegrity = 500, armament = "Capital",
+        sizeClass = "small", hullHealth = 3000, flightProfile = "Corvette", virtualDps = 60,
+        shield = 1000, shieldRegen = 40, hullClass = "Compact", upkeep = 2 },
+    -- A guard for big ships: point defence all round against fighters, bombers and missiles, one pair of heavy guns.
+    Destroyer = { name = "Destroyer", capacity = 350, miningLaser = false, armed = true, credits = 30000,
+        crew = { "Captain", "Mate", "Mate", "Hand", "Hand" }, scrap = 280, wreckIntegrity = 1900,
+        armament = "Capital", sizeClass = "large", hullHealth = 22000, flightProfile = "Destroyer", virtualDps = 200,
+        shield = 6500, shieldRegen = 120, hullClass = "Large", upkeep = 6 },
+    -- Leads a group where there is no battleship: as many heavy guns, two thirds of the hull, drones of its own.
+    Cruiser = { name = "Cruiser", capacity = 380, miningLaser = false, armed = true, credits = 45000,
+        crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 420, wreckIntegrity = 2800,
+        armament = "Capital", sizeClass = "large", hullHealth = 38000, flightProfile = "Cruiser", virtualDps = 300,
+        shield = 10000, shieldRegen = 180, droneBay = { kind = "Strike", capacity = 6 }, hullClass = "Heavy",
+        upkeep = 8 },
+    -- Capital ships: very large hulls, slow and heavily armed, that lead a battle group (`BattleGroupDefs`) rather
+    -- than work on their own.
     Battleship = { name = "Battleship", capacity = 400, miningLaser = false, armed = true, credits = 60000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 4000,
         armament = "Capital", sizeClass = "large", hullHealth = 60000,

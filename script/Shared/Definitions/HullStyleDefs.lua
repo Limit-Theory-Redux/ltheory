@@ -78,16 +78,21 @@ local function capitalGuns(heavy, line, pointDefense)
     return guns
 end
 
--- The capital ships' sizes (as the big working ships'): a battleship is about 2 km long, a dreadnought about 4.
+-- The larger warships' sizes (as the big working ships'): a corvette is about 100 m long, a destroyer 350, a cruiser
+-- 750, a battleship 2 km, a dreadnought 4.
 -- Their plumes are shorter for their wide nozzles (`plumeLength`, a share of the style's): not longer than the ship.
 local CAPITAL_KINDS = {
+    Corvette = { radiusM = { 47, 53 }, plumeLength = 0.9 },
+    Destroyer = { radiusM = { 167, 183 }, plumeLength = 0.7 },
+    Cruiser = { radiusM = { 355, 395 }, plumeLength = 0.55 },
     Battleship = { radiusM = { 920, 990 }, plumeLength = 0.4 },
     Dreadnought = { radiusM = { 1950, 2100 }, plumeLength = 0.25 },
 }
 
 -- The other kinds, drones to dreadnoughts, and the mounts each has.
 local HARDPOINTS = { Drone = DRONE_GUNS, Fighter = FIGHTER_GUNS, Bomber = BOMBER_LAUNCHERS, Hauler = {}, Miner = {},
-    Frigate = FRIGATE_DECKS, Battleship = capitalGuns(2, 2, 3), Dreadnought = capitalGuns(4, 3, 4) }
+    Frigate = FRIGATE_DECKS, Corvette = capitalGuns(0, 1, 1), Destroyer = capitalGuns(1, 2, 4),
+    Cruiser = capitalGuns(2, 2, 2), Battleship = capitalGuns(2, 2, 3), Dreadnought = capitalGuns(4, 3, 4) }
 
 ---@class HullStyle
 ---@field name string
@@ -170,6 +175,9 @@ local HullStyles = {
         -- Ion drives; its warships fire pulse drives.
         plumes = { default = { type = Enums.PlumeType.Ion, length = 1.8, width = 0.75, color = { 0.45, 0.9, 1.0 } },
             Frigate = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } },
+            Corvette = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } },
+            Destroyer = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } },
+            Cruiser = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } },
             Battleship = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } },
             Dreadnought = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.

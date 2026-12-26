@@ -245,12 +245,12 @@ Config.game = {
     end)(),
 
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
-    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
+    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6, Heavy=7
     shipHulls = {
         -- A hull's radius, by a ship kind's hull class: Solo 15 m (the light ships, a fighter some
-        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
-        -- 1 km; a kind whose generator sets its size (`radiusM`) has that one instead
-        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
+        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m, VeryLarge
+        -- 1 km and Heavy, the last, 700 m; a kind whose generator sets its size (`radiusM`) has that one instead
+        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000), metres(700) },
     },
 
     -- The aimed scan of every ship's sensor (`SensorDials`), whoever flies it. It reaches 3 times (the root

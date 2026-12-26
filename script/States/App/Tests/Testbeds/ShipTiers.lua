@@ -1,5 +1,5 @@
--- The ships' sizes side by side and a dreadnought at work: starts the default scenario with its economy and lines up a
--- fighter, a frigate, a battleship and a dreadnought before a shipyard. The player then boards the dreadnought, seen by
+-- The ships' sizes side by side and a dreadnought at work: starts the default scenario with its economy and lines
+-- up the warships, a fighter to a dreadnought, before a shipyard. The player then boards the dreadnought, seen by
 -- the chase and the orbit camera, and flies it to a point off its bow by the autopilot; back in a fighter, the player
 -- targets it and flies into its flank. Checks each ship's length against its size tier, that the orbit camera stands
 -- off a ship by its size and a fighter's stays as it was, that the dreadnought turns and gets where it is sent, and
@@ -36,8 +36,11 @@ local SETTLE = 90
 local LINE = {
     { kind = "Dreadnought", right = 2500, up = 900 },
     { kind = "Battleship", right = 1100, up = -500 },
-    { kind = "Frigate", right = 2300, up = -500 },
-    { kind = "Fighter", right = 2480, up = -500 },
+    { kind = "Cruiser", right = 2900, up = -500 },
+    { kind = "Destroyer", right = 3600, up = -500 },
+    { kind = "Frigate", right = 3990, up = -500 },
+    { kind = "Corvette", right = 4210, up = -500 },
+    { kind = "Fighter", right = 4320, up = -500 },
 }
 -- Where the dreadnought is sent (metres ahead and to its right), how near it has to come (its radii), and the sim
 -- seconds it may take.
@@ -170,7 +173,7 @@ function steps.line(self)
             self:check(ShipTierDefs.ofLength(length) == tier, "a %s is %.0f m long, T%d", spec.kind, length, tier)
         end
         self.hudHidden = true
-        self:setOrbitFocus(self.ships.Battleship, self:orbitDistances(metres(hull + 2600) * 0.42))
+        self:setOrbitFocus(self.ships.Battleship, self:orbitDistances(metres(hull + 3400) * 0.5))
         self.player:setOrbitAngles(self.yaw, self.pitch)
     end
     if self:picture("sizes") then self:go("small") end
@@ -178,7 +181,7 @@ end
 
 function steps.small(self)
     if self.frames == 1 then
-        self:setOrbitFocus(self.ships.Frigate, self:orbitDistances(metres(420)))
+        self:setOrbitFocus(self.ships.Frigate, self:orbitDistances(metres(620)))
         self.player:setOrbitAngles(self.yaw + 0.25, self.pitch)
     end
     if self:picture("sizes-small") then self:go("close") end

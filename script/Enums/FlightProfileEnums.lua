@@ -7,4 +7,7 @@ Enums.FlightProfile = {
     Drone = 4,
     Bulk = 5,
     Dreadnought = 6,
+    Corvette = 7,
+    Destroyer = 8,
+    Cruiser = 9,
 }
