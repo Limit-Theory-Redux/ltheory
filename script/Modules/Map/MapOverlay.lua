@@ -274,11 +274,11 @@ function MapOverlay:draw(w, h)
     self.layingOut = false
     self:drawLabels()
     -- The autopilot's route, over the system.
-    if view.routeOverlay and sysA > 0.3 then
+    if view.routeOverlay and sysA > 0.3 and not view.away then
         RouteOverlayRenderSystem:draw(view.routeOverlay, view.worldToScreen, view)
     end
-    -- The missions' marks, in the system.
-    if sysA > 0.3 then
+    -- The missions' marks, in the player's system.
+    if sysA > 0.3 and not view.away then
         MissionRenderSystem:drawMarks(view.worldToScreen, view, sysA)
         DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected, view.isNamedAt)
     end
@@ -393,12 +393,13 @@ function MapOverlay:drawTitle(w, h)
     local view = self.view
     local d, k = view.data, MapStyle.scale
     local sysA = view.sysAlpha or 1
-    local here = view.here and d.names[view.here]
+    local shown = view:localSystem()
+    local here = shown and d.names[shown]
     local title, note
     if sysA > 0.5 or d.count == 0 then
         title = here or "Star system"
         -- With discovery on: the system's things found of those the last scan counted.
-        note = Knowledge:enabled() and (DiscoveryRenderSystem:countsText() or "System · not scanned yet (H in flight)")
+        note = view:lastSeenText() or Knowledge:enabled() and (DiscoveryRenderSystem:countsText() or "System · not scanned yet (H in flight)")
             or string.format("System · %d bodies", #view.entries)
     else
         title = "Galaxy"
@@ -667,6 +668,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             end
             if class then lines[#lines + 1] = { "Class", tostring(class) } end
             if view.here and d.names[view.here] then lines[#lines + 1] = { "System", d.names[view.here] } end
+        elseif e.remembered then
+            lines = view:rememberedLines(e)
         elseif e.kind == "gate" then
             -- A gate: where it leads, its state and whether the link can be crossed (both its gates work).
             lines[#lines + 1] = { "Leads to", d:label(e.gateToward) }
@@ -698,7 +701,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         else
             lines[#lines + 1] = { "Known", "Located · fly close to survey" }
         end
-        if view.playerShip and not view.same(e.entity, view.playerShip) and e.wx then
+        if view.playerShip and not view.same(e.entity, view.playerShip) and e.wx and not e.remembered then
             local ship = view.playerShip:get(PhysicsComponents.RigidBody)
             ship = ship and ship:getRigidBody()
             if ship then
@@ -745,8 +748,9 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             lines[#lines + 1] = { "Stance", (e.stance:gsub("^%l", string.upper)), color = stanceColor }
         end
         -- What the mode tells of it.
-        if mode.bodyInfo then
-            for _, l in ipairs(mode.bodyInfo(view, e) or {}) do lines[#lines + 1] = l end
+        local bodyInfo = view:systemMode().bodyInfo
+        if bodyInfo then
+            for _, l in ipairs(bodyInfo(view, e) or {}) do lines[#lines + 1] = l end
         end
     end
     local rowH = math.floor(22 * k)
@@ -816,7 +820,7 @@ end
 ---the system more than out at the galaxy.
 function MapOverlay:systemLegendShown()
     local view = self.view
-    local mode = view.modes[view.mode]
+    local mode = view:systemMode()
     return mode.systemLegend ~= nil and view.entries ~= nil and (view.data.count == 0 or view:systemAlpha() > 0.5)
 end
 

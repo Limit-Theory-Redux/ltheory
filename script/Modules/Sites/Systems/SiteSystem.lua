@@ -210,18 +210,6 @@ local function styleOf(name)
     return HullStyleDefs.styles[name] or HullStyleDefs.forFactionType(nil)
 end
 
----A stand-in for a body that is not built: what `DebrisFieldSystem:breakUp` asks of one.
-local function pose(position, rotation, scale, radius)
-    local still = Vec3f(0, 0, 0)
-    return {
-        getPos = function() return position end,
-        getRot = function() return rotation end,
-        getScale = function() return scale end,
-        getBoundingRadius = function() return radius end,
-        getVelocity = function() return still end,
-    }
-end
-
 ---A station generation dark and worn: its lights out, weathered as a derelict gate is.
 local function derelict(generation)
     local copy = {}
@@ -240,8 +228,8 @@ local function breakUp(piece, mesh, material, position, rotation, scale, age)
     local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
     -- Broken long ago: built cold (its pieces' embers and cut faces cool from when it broke).
     local brokeAt = SimClock:now() - math.max(age, 1) * AGE_S
-    local field = DebrisFieldSystem:breakUp(pose(position, rotation, scale, mesh:getRadius() * scale), mesh, material,
-        piece.seed, brokeAt)
+    local field = DebrisFieldSystem:breakUp(DebrisFieldSystem.pose(position, rotation, scale,
+        mesh:getRadius() * scale), mesh, material, piece.seed, brokeAt)
     local data = field:get(Salvage.DebrisField)
     -- Drifted as far apart as it asks; a piece that barely drifted barely turns.
     local spread = piece.spread or 1

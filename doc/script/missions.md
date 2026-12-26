@@ -227,7 +227,9 @@ whether what happened concerns the player, binds a kind's roles and offers the m
 | `Discoveries` | `Discovered` | charting the system (the first find), a signal to investigate, a body to survey, a place told by a find, a distress call to answer |
 | `Trails` | `Examined` | a war's trail, when it goes on in another system |
 
-Each source keeps the keys it has offered (saved), so a wreck gives its lead once.
+Each source keeps the keys it has offered (saved), so a wreck gives its lead once: its key is its log's
+(the ship's name and when it was lost), as a wreck is another entity after the player has left its system
+and come back. A lead that ended because they left is offered again there.
 
 ### The mission system
 

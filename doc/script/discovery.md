@@ -120,6 +120,21 @@ and stations, located (`bought`).
 hovered and the selected system; the flight HUD's discovery strip ends in the live system's tag, how
 many of its things are known and a bar.
 
+## A system as last seen
+
+As the player leaves a system, `SystemMemory` writes down how it looked to them (`capture`) into its
+atlas entry (`seen`): the time, and of each thing they had located or own its key, name, place, size,
+level and kind (a body's type and orbit, a surveyed station's faction, a gate's far end and state), and
+the belts. What they had only detected, zones and passing signals are left out. With discovery off it is
+all there. Every visit writes it anew. The map shows it ([map.md](map.md), *A system you left*).
+
+`SystemMemory:find` finds a thing of it again in the live system, by its atlas key; a station built
+while the player was there has no key and is found by its name.
+
+A wreck counts as seen once it was within contact range of the player's ship (`WreckSystem:noteSeen`).
+All the wrecks of a system are kept up to a limit ([presence.md](presence.md), *Wrecks left behind*);
+the map shows the seen ones.
+
 ## Signals
 
 A signal (`Signal` component) is something to find in the open, with a kind, a place, a radius and
@@ -205,8 +220,9 @@ The module's `Save.lua` saves the signals as entities (with their placement inde
 knowledge as the `discovery` section: the mode, the records (an entity by save reference, a field by
 index, a system by id), the last scan, whether the signals were placed, and the atlas (each system's
 visits, scan, chart, counted keys, records by key, examined signals, and, as optional fields, what is
-left of the signals' sites and the leads to places there). A save without the section
-loads with discovery off. A record of something the load does not bring back (a storm) is dropped.
+left of the signals' sites, the leads to places there and how it was last seen). In a save from before
+the memory, a system the player left opens on the map only once they have been there again. A save
+without the section loads with discovery off. A record of something the load does not bring back (a storm) is dropped.
 A save from before the atlas takes the live system's records into it as the game starts, and counts
 the systems it arrived in as visited.
 
@@ -219,6 +235,10 @@ the systems it arrived in as visited.
   star charts are bought; back home, the knowledge is on the new entities, the signal is still
   examined and pays nothing again, the progress is the same; and all of it through a save and load.
   `LTHEORY_ATLAS_SHOTS=<dir>` saves the flight HUD and the map's Exploration mode (rings, tags).
+- `Travel/RememberedSystemTest`: two jumps from home, the map opens it with its bodies, a station and
+  a wreck where they were, before and after a save and load; an atlas without the memory opens nothing;
+  a course through both gates ends at the station; the wreck is there with its log and cargo; a station
+  that is gone is told. It logs what the memory and the wrecks take in the save.
 - `Discovery/BattleSiteTest`: in a Galaxy new game with a history, the systems with a remembered battle
   have its named signal and the others none; its log, strength, site and captains' entries tell the
   battle; flying up to a wreck and mapping the signal show their cards; and all of it through a save and

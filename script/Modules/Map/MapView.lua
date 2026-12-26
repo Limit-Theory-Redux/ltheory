@@ -286,12 +286,15 @@ function MapView:useModeSet(name)
         self.viewOutside, self.assetsOutside = nil, nil
     end
     if self.data.count > 0 then self.stylesDirty = "fade" end
+    -- Command's orders are for the player's system.
+    if self.away and name == "command" then self:flyTo({ system = self.here }) end
 end
 
----How much of the rendered scene shows under the map now (0: none, the hologram alone).
+---How much of the rendered scene shows under the map now (0: none, the hologram alone). The scene is of
+---the player's system: a remembered one is a hologram in every view.
 ---@return number
 function MapView:worldAlpha()
-    if not self.isOpen or not VIEWS[self.view].world then return 0 end
+    if not self.isOpen or self.away or not VIEWS[self.view].world then return 0 end
     return smoothstep(0.05, 0.5, self.sysAlpha or 0)
 end
 
@@ -324,10 +327,10 @@ end
 
 -- The star system ---------------------------------------------------------------------------------
 
----Where the player's system sits in the map's frame (its galaxy position, or the origin).
+---Where the shown system sits in the map's frame (its galaxy position, or the origin).
 function MapView:systemCenter()
-    local d = self.data
-    if self.here and d.count > 0 then return d.px[self.here], d.py[self.here], d.pz[self.here] end
+    local d, id = self.data, self:localSystem()
+    if id and d.count > 0 then return d.px[id], d.py[id], d.pz[id] end
     return 0, 0, 0
 end
 
@@ -364,8 +367,10 @@ local function entryOf(entity, kind, label)
     return { entity = entity, kind = kind, label = label, transform = transform, rb = rb, radius = radius }
 end
 
----Finds the system's bodies, stations and ships, their orbits and their factions.
+---Finds the system's bodies, stations and ships, their orbits and their factions; of a system the
+---player left, what they remember (`MapRemembered`).
 function MapView:scanBodies()
+    if self.away then return self:scanRemembered() end
     local entries, orbits = {}, {}
     local stars, planets = 0, 0
     local playerFaction = self.playerShip and FactionManager:factionOf(self.playerShip)
@@ -803,9 +808,10 @@ function MapView:refreshSelection()
     self.selected = mark and { entry = self:markEntry(mark) } or nil
 end
 
----The selected body or ship, or nil (a galaxy system or nothing selected).
+---The selected body or ship, or nil (a galaxy system, a remembered thing or nothing selected).
 ---@return Entity|nil
 function MapView:selectedEntity()
+    if self.away then return nil end
     local s = self.selected
     if s and s.entry and (s.entry.mark or s.entry.kind == "field" or s.entry.kind == "battle") then return nil end
     -- A rock: its entity while it is one (near the player's ship).
@@ -884,7 +890,8 @@ function MapView:reachAround(e)
     return around
 end
 
----Flies to a target: into the system for the player's system, near another, close to a body.
+---Flies to a target: into the system for the player's system and one they left, near another, close to a
+---body.
 function MapView:flyTo(target)
     local cam, d = self.camera, self.data
     if not target then return end
@@ -893,7 +900,9 @@ function MapView:flyTo(target)
         self:letGo()
         self.toPlane = true
         local id = target.system
-        if id == self.here then
+        if id == self.here or self:canOpen(id) then
+            self:showSystem(id)
+            self.flownToSystem = true
             local x, y, z = self:systemCenter()
             cam:flyTo(x, y, z, self.sysRadius * 3.2, 1.6)
         else
@@ -1002,6 +1011,7 @@ function MapView:prepare(dt)
         self.rescanIn = 0
         self.stylesDirty = self.stylesDirty or "fade"
     end
+    self:trackSystem()
     if self.rescanIn <= 0 then self:scanBodies() end
     if self.stylesDirty then self:writeStyles(self.stylesDirty == "fade") end
     r:advance(dt)
@@ -1137,7 +1147,7 @@ function MapView:draw(w, h)
     frame.galaxyAlpha = d.count > 0 and (1 - 0.55 * sysA) or 0
     -- Many systems on screen add up: their glow and haze weaken with the galaxy's size.
     frame.glow = Math.Clamp(math.sqrt(150 / math.max(d.count, 1)), 0.3, 1)
-    frame.hiddenSystem = self.here
+    frame.hiddenSystem = self:localSystem()
     frame.hiddenAlpha = smoothstep(0.15, 0.7, sysA)
     frame.systemAlpha = sysA
     frame.bodies, frame.orbits, frame.orbitBase = self.frameBodies or 0, self.frameOrbits or 0, self.frameOrbitBase or 0
@@ -1180,6 +1190,8 @@ MapView.VIEWS = VIEWS
 MapView.LAYERS = LAYERS
 MapView.MIN_PX = MIN_PX
 MapView.NATURAL = NATURAL
+MapView.OWN = OWN
+MapView.NEAREST_UNITS = NEAREST_UNITS
 MapView.same = same
 MapView.sameTarget = sameTarget
 MapView.posOf = posOf
@@ -1194,5 +1206,6 @@ require("Modules.Map.MapFilter")(MapView)
 require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
 require("Modules.Map.MapTactical")(MapView)
+require("Modules.Map.MapRemembered")(MapView)
 
 return MapView

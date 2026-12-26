@@ -32,7 +32,8 @@ key and the station's name.
   [docked station screens](docked-screens.md); with the Station view setting off they show at once.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
   A course plotted while docked (`setCourse`, the Global market's course buttons) is flown instead: the
-  autopilot takes the ship there once it is clear of the port.
+  autopilot takes the ship there once it is clear of the port. So is a journey to another system set on
+  the map meanwhile (`GalaxyRoute`); the later of the two counts.
 
 ## Flying
 
