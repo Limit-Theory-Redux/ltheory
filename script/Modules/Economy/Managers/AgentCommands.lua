@@ -121,7 +121,7 @@ function AgentCommands:stopWork(ship, agent)
 end
 
 ---Whether the ship can take the order: nil when it can, else why not ("unarmed", "no target",
----"not hostile").
+---"not hostile", "at truce").
 ---@param ship Entity
 ---@param kind string
 ---@param target Entity|nil
@@ -133,6 +133,9 @@ function AgentCommands:canTake(ship, kind, target)
     if (kind == "attack" or kind == "assault")
         and not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then
         return "not hostile"
+    end
+    if (kind == "attack" or kind == "assault") and FactionManager:atPeace(FactionManager:factionOf(ship), target) then
+        return "at truce"
     end
     if wants == "system" then
         if type(target) ~= "number" then return "no system" end

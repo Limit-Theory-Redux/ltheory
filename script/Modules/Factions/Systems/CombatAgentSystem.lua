@@ -344,7 +344,8 @@ function CombatAgentSystem:strengthNear(ship, pos, own)
         local faction = FactionManager:factionOf(other)
         if own and faction and faction.id == own.id then
             mates = mates + 1
-        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid) and FactionManager:isHostile(own, faction) then
+        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid) and FactionManager:isHostile(own, faction)
+            and not FactionManager:atPeace(own, other) then
             foes = foes + 1
             if d2 < nearestD2 or (d2 == nearestD2 and other.id < guard.id) then guard, nearestD2 = other, d2 end
         end

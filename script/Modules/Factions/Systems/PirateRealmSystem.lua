@@ -38,6 +38,7 @@ function PirateRealmSystem:clear()
     self.hailedAt = nil
     ---@type number|nil
     self.lastTick = nil
+    FactionManager:setPeace({})
 end
 
 local function law() return require("Modules.Factions.Systems.LawSystem") end
@@ -72,6 +73,7 @@ function PirateRealmSystem:refresh()
     local key = governor and FactionManager:isMarauders(governor) and liveHistory().factionOf[governor.id] or 0
     if key == 0 then
         self.realm, self.key, self.passes = nil, nil, {}
+        FactionManager:setPeace({})
         return
     end
     self.realm, self.key = governor.id, key
@@ -84,6 +86,29 @@ function PirateRealmSystem:refresh()
         end
     end
     self.passes = passes
+    self:keepPeace()
+end
+
+---The realm and the sides that hold its pass hold their fire at each other, guns and all
+---(`FactionManager:setPeace`): a faction's ships, or the player's own, flown and fleet.
+function PirateRealmSystem:keepPeace()
+    local peace, realm, now = {}, Registry:alive(self.realm), clock()
+    local own = realm and realm:get(Factions.Faction):getTeam()
+    local function between(team)
+        peace[own], peace[team] = peace[own] or {}, peace[team] or {}
+        peace[own][team], peace[team][own] = true, true
+    end
+    for id, till in pairs(own and self.passes or {}) do
+        local holder = now < till and Registry:alive(id)
+        local faction = holder and holder:get(Factions.Faction)
+        if faction then
+            between(faction:getTeam())
+        elseif holder and holder == player() then
+            between(FactionManager.PLAYER_TEAM)
+            between(FactionManager.PLAYER_FLEET_TEAM)
+        end
+    end
+    FactionManager:setPeace(peace)
 end
 
 ---The ids a pass of an offender's key covers here: a faction's, and the player's own.
@@ -99,17 +124,25 @@ function PirateRealmSystem:holdersOf(owner)
     return { live and live.entity and live.entity.id }
 end
 
+---Whether a side holds a pass from faction `own`: it is the realm's, in its own space.
+---@param own Entity|nil
+---@param holder integer|nil A faction's id, or an owner's without one
+---@return boolean
+function PirateRealmSystem:passHeld(own, holder)
+    if not self.realm or not own or own.id ~= self.realm then return false end
+    local till = holder and self.passes[holder]
+    return till ~= nil and clock() < till
+end
+
 ---Whether a raider of faction `own` leaves a ship alone: it is the realm's, in its own space, and the
 ---ship's side holds a pass.
 ---@param own Entity|nil
 ---@param ship Entity
 ---@return boolean
 function PirateRealmSystem:spares(own, ship)
-    if not self.realm or not own or own.id ~= self.realm then return false end
+    if not self.realm then return false end
     local faction, ownership = FactionManager:factionOf(ship), ship:get(Economy.Ownership)
-    local holder = faction and faction.id or ownership and ownership:getOwner()
-    local till = holder and self.passes[holder]
-    return till ~= nil and clock() < till
+    return self:passHeld(own, faction and faction.id or ownership and ownership:getOwner())
 end
 
 ---Whether attacking a ship or a station of `victims` breaks the realm's peace: they are the realm's, in

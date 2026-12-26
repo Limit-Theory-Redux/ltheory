@@ -11,7 +11,8 @@
 -- - its raider robs a hauler of the player's that has no pass;
 -- - once the player has paid at its den, the raider leaves the hauler alone and may demand nothing of it, also
 --   after a save and a load;
--- - a faction here buys a pass when raids would cost it more;
+-- - while a pass runs, the realm's guns hold their fire on the player's ships, and take them again after;
+-- - a faction here buys a pass when raids would cost it more, and its convoys are left alone;
 -- - a murder of one of its ships in its space makes the player wanted there;
 -- - back home, the pass still runs in its books, and spares no one outside its space.
 -- Logs each failed check and ends with a failure exit code.
@@ -33,6 +34,7 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local LawSystem = require('Modules.Factions.Systems.LawSystem')
 local PirateRealmSystem = require('Modules.Factions.Systems.PirateRealmSystem')
+local ConvoyRaiders = require('Modules.Convoys.Managers.ConvoyRaiders')
 local SurrenderSystem = require('Modules.Factions.Systems.SurrenderSystem')
 local PlayerActions = require('Modules.Player.Managers.PlayerActions')
 local PlayerCalls = require('Modules.Player.Managers.PlayerCalls')
@@ -129,6 +131,14 @@ local function credits() return AccountManager:balanceOf(PlayerManager:getPlayer
 
 ---The player's row in the pirate realm's books.
 function PirateRealmTest:row() return LawSystem:rowOf("player", self.realm) end
+
+---Whether the realm's guns and ships would go for a ship of the player's now.
+---@param ship Entity
+function PirateRealmTest:targets(ship)
+    local realm = LawSystem:realmEntry(self.realm).entity
+    local team = realm:get(Factions.Faction):getTeam()
+    return FactionManager:teamsHostile(team, FactionManager:teamOf(ship)) and FactionManager:engages(realm, ship)
+end
 
 ---@param entity Entity
 ---@return RigidBody
@@ -354,11 +364,19 @@ end
 function PirateRealmTest:pay()
     self:check(PirateRealmSystem:offerAt(self.den) ~= nil and PirateRealmSystem:offerAt(self.den).left == nil,
         "its den offers protection")
+    self:check(self:targets(self.hauler), "without a pass its guns take the player's ships")
     local before = credits()
     local till, why = PirateRealmSystem:buyPass(self.den)
     self:check(till ~= nil and before - credits() == PirateRealmConfig.passFee, "the player pays %d cr for it (%s)",
         before - credits(), tostring(why))
     self:check(self:row() ~= nil and self:row().flags.protectedUntil == till, "the pass is in its books")
+    self:check(not self:targets(self.hauler), "with it they hold their fire")
+    -- A pass that has run out leaves the ship a target again.
+    self:row().flags.protectedUntil = MarketplaceSystem:now() - 1
+    PirateRealmSystem:refresh()
+    self:check(self:targets(self.hauler), "once it has run out they take it again")
+    self:row().flags.protectedUntil = till
+    PirateRealmSystem:refresh()
     self:fillHold()
     self.next = "save"
     self:go("spared")
@@ -383,6 +401,11 @@ function PirateRealmTest:factionsPay()
     PirateRealmSystem:sellToFactions()
     self:check((PirateRealmSystem.passes[entry.entity.id] or 0) > MarketplaceSystem:now(),
         "a faction with trade to lose pays for its own")
+    local raided = false
+    for _, band in ipairs(ConvoyRaiders.bands(entry.entity)) do
+        raided = raided or band.faction == LawSystem:realmEntry(self.realm).entity
+    end
+    self:check(not raided, "and the realm sends no raiders after its convoys")
 end
 
 ---The player destroys one of its ships beside another, which tells.
