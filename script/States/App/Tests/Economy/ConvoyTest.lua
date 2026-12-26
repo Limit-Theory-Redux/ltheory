@@ -3,7 +3,8 @@
 -- history moves its stock, price and credits, and no more than it has of either; a cargo plan keeps to what
 -- is offered, wanted, carried and paid for, and its shares give each ship one station; a convoy's record
 -- flies out, sells, loads for the way home and ends there with the credits and goods it had, none made
--- and none lost; and the convoys are saved and loaded as they were. Logs each failed check and ends with a
+-- and none lost; the convoys are saved and loaded as they were; and a captain's escort job lasts as long as
+-- the contract a convoy posts. Logs each failed check and ends with a
 -- failure exit code.
 --
 -- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/ConvoyTest
@@ -14,6 +15,8 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local CivMarket = require("Shared.History.Civ.MarketProcess")
 local TradeGoods = require("Shared.Definitions.TradeGoodDefs")
 local Items = require("Shared.Registries.Items")
+local JobPlanner = require("Shared.Economy.JobPlanner")
+local EconomyAgentSystem = require("Modules.Economy.Systems.EconomyAgentSystem")
 local LiveHistory = require("Modules.Strategy.Systems.LiveHistorySystem")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ConvoyMarkets = require("Modules.Convoys.Managers.ConvoyMarkets")
@@ -67,6 +70,7 @@ function ConvoyTest:onInit()
     self:checkPlan()
     self:checkRecord()
     self:checkSave()
+    self:checkEscortJob()
     Log.Info("EconomyConvoyTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
@@ -219,6 +223,22 @@ function ConvoyTest:checkSave()
         and convoy.ships[1].cargo[1].count == 2, "a loaded one is as it was saved")
     self:check(ConvoySystem.nextAt == 500 and ConvoySystem.made == 1, "and the next sets off when it would have")
     ConvoySystem:clear()
+end
+
+---The job a captain makes of a planned escort whose contract runs for `duration`.
+local function escortJob(duration)
+    local R, values = JobPlanner.Layout.Result, {}
+    for _, at in pairs(R) do values[at + 1] = 0 end
+    values[R.Kind + 1], values[R.Item + 1], values[R.Source + 1] = JobPlanner.Kind.Sweep, 2, 1
+    values[R.Duration + 1] = duration
+    return EconomyAgentSystem:jobOf(values, 1)
+end
+
+function ConvoyTest:checkEscortJob()
+    local job = escortJob(ConvoyConfig.hireS)
+    self:check(job.kind == "escort" and job.duration == ConvoyConfig.hireS,
+        "an escort of a convoy lasts its contract (%s)", tostring(job.duration))
+    self:check(escortJob(120).duration == EconomyAgentSystem.escortMaxS, "and any other as long as it did")
 end
 
 return ConvoyTest

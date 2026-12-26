@@ -150,7 +150,7 @@ function EconomyAgentSystem:registerVars()
     -- The circle a defense flies round where the attacker was seen, and a sweep round its hotspot.
     self.defenseRadius = ScaleConfig:toGameUnits(10e3, "starSystem")
     self.sweepRadius = ScaleConfig:toGameUnits(50e3, "starSystem")
-    -- An escort ends when its ward docks, or after this long.
+    -- An escort ends when its ward docks, or after this long, unless its contract runs longer.
     self.escortMaxS = 600
     ---@type table<integer, { ship: Entity, agent: EconomyAgentComponent }> Captains waiting for a thought, by ship id
     self.awaiting = {}
@@ -505,7 +505,7 @@ function EconomyAgentSystem:jobOf(values, base)
     elseif kind == Kind.Sweep and values[base + R.Item] == 2 then
         -- An escort: the source is the ship to escort.
         job.kind, job.stage, job.wardId = "escort", "fight", source
-        job.payout, job.duration = values[base + R.Payout], self.escortMaxS
+        job.payout, job.duration = values[base + R.Payout], math.max(self.escortMaxS, values[base + R.Duration] or 0)
         source = nil
         plan(job, "sweep:" .. job.wardId, 1)
     elseif kind == Kind.Sweep and values[base + R.Item] == 3 then
