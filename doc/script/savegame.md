@@ -208,6 +208,9 @@ Recipes are versioned and migrated like components (kind id `archetype.<name>`).
 for a station built into a rock (`doc/script/asteroid-bases.md`), and its migration from version 1
 keeps the recipe as it was, a station that is no base.
 
+What a build needs of the loaded components goes into `finish`: a station's turrets and drones are its
+owner's, so they are given to it there (`SpawnerSystem:defendStation`, which a new station gets them from too).
+
 ## Upgrade rules
 
 Saves outlive the game that made them. These rules hold for every change, and the tests below hold

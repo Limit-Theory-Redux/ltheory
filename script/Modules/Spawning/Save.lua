@@ -5,6 +5,7 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local Spawning = require("Modules.Spawning.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -132,6 +133,16 @@ SaveArchetypes.define("spawner.station", {
         s:announce(handle.root, recipe.name, "station")
         return handle.root
     end,
+    finish = function(station, recipe)
+        -- Its drones and turrets, for its owner's team, known once its components are loaded.
+        local entry = entryOf(spawner().stations, station)
+        local ownership = entry and station:get(Economy.Ownership)
+        local owner = ownership and ownership:getOwner()
+        if not owner then return end
+        entry.battery = spawner():defendStation(entry.handle, { seed = recipe.seed, kind = entry.kind,
+            style = HullStyles.forFactionType(recipe.factionType), name = recipe.name, owner = owner,
+            radius = entry.handle.rigidBody:getBoundingRadius() })
+    end,
 })
 -- v1 -> v2: `base` added; a station saved before bases is none.
 SaveMigrations.register("archetype.spawner.station", 1, function(recipe) return recipe end)
@@ -214,6 +225,8 @@ SaveArchetypes.define("spawner.ship", {
         if not ship:get(PhysicsComponents.GravityWell) then
             ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
         end
+        -- A carrier's drones, aboard again.
+        if kind.droneBay then ship:add(Drones.DroneBay(kind.droneBay)) end
         SavedBody.apply(ship, recipe.body)
         s.agents[#s.agents + 1] = { entity = ship, handle = handle, name = recipe.name, kind = kindName,
             battery = battery, seed = recipe.seed, generation = config.generation, hull = config.hull }
