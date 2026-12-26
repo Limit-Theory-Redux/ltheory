@@ -209,10 +209,10 @@ SettingsRows.interface = {
     }),
     setting("ui", "tutorials", {
         kind = "toggle", label = "Tutorials",
-        help = "Short missions on what you meet first: a dock, a wreck, a contract, each handed the first time it "
-            .. "becomes relevant.",
+        help = "The first missions of a new game, and short ones on what you meet first: a dock, a wreck, a "
+            .. "contract.",
         get = function() return GameState.ui.tutorials ~= false end,
-    }),
+    }, function() require("Modules.Missions.Sources.GuideMissions").refresh() end),
     choiceOf("ui", "hudRadio", { "all", "important", "off" }, {
         label = "Radio calls",
         help = "What ships and stations near you say, in flight: every call, only those from fights and calls for "

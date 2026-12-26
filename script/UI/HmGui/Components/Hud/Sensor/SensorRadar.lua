@@ -410,4 +410,7 @@ function SensorRadar.render(ctx)
     if ctx.focus.key then drawFocusButton(ctx) end
 end
 
+--- The compact radar's centre, which goes to the element's place.
+SensorRadar.MIDDLE = { RADAR.compact.x, RADAR.compact.y }
+
 return SensorRadar

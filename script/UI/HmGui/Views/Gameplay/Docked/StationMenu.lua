@@ -9,6 +9,8 @@
 local Docking = require("Modules.Docking.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local StationInfo = require("Modules.Player.Managers.StationInfo")
+local MissionHud = require("Modules.Missions.Managers.MissionHud")
+local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local DockedScreen = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
@@ -68,12 +70,23 @@ end
 
 local function undock() PlayerDockingSystem:undock() end
 
----Reads what the menu shows of the station.
+---The tracked mission's step, for the player to see while docked: the tracker is not drawn over the menu.
+---Nil with the tracker off (Settings > Interface > Mission Tracker).
+---@return string|nil
+local function missionStep()
+    local mission = GameState.ui.hudMissions ~= "off" and MissionSystem:tracked()
+    local line = mission and MissionHud.lineOf(mission)
+    return line and line.step
+end
+
+---Reads what the menu shows of the station, and the tracked mission's step.
 ---@param station Entity
 ---@param name string
 local function read(station, name)
     about = StationInfo.describe(station, name)
     facts = StationInfo.facts(station)
+    local step = missionStep()
+    if step then facts[#facts + 1] = { label = "Mission", text = step } end
     local kind
     stance, kind = StationInfo.stance(station)
     stanceColor = kind and STANCE_COLORS[kind]

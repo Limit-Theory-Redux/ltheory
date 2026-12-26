@@ -1,7 +1,8 @@
 -- In the view: the places of the star system the player knows, however far (the `places` feed): planets, moons,
 -- stations and gates, each with its map icon where it is on the screen. What the sensor marks itself is left to
--- its marks. Quiet: the nearest few have their name in faint words, and a place near the middle of the view,
--- where the pilot looks, its name and distance in clear ones.
+-- its marks while they show. The nearest few have their name in faint words, and a place near the middle of the
+-- view, where the pilot looks, its name and distance in clear ones. While the cursor is free, all that shows is clear:
+-- it is there to be pointed at.
 
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local HudViewSpace = require("UI.HmGui.Components.Hud.Sensor.HudViewSpace")
@@ -22,7 +23,8 @@ local KINDS = {
 local ICON_FADE_FROM, ICON_GONE = 12, 24
 -- Marks closer than this are one: the first in order shows
 local APART = 26
-local FAINT, CLEAR = 0.4, 0.9
+-- How clearly the words show, and an icon: away from the middle of the view, and there
+local FAINT, ICON_FAINT, CLEAR = 0.4, 0.7, 0.9
 -- The words, like those of a contact in the view (SensorViewMarkers): `faint` is how many have them without
 -- being looked at
 local WORDS = {
@@ -32,15 +34,19 @@ local WORDS = {
 
 local PlacesInView = {}
 
----The places to mark of `list`, each with where it is on the screen: those in view that the sensor doesn't mark,
----none on top of another. In the order they win in.
+---The places to mark of `list`, each with where it is on the screen: those in view that the sensor's own marks
+---(`shown`) don't show, none on top of another. In the order they win in.
 ---@param view table `HudViewSpace.camera`
 ---@param list HudKnownPlace[]
+---@param shown { contacts: boolean, target: boolean }|nil which of the sensor's marks show (default: both)
 ---@return table[] marks
-function PlacesInView.marksOf(view, list)
+function PlacesInView.marksOf(view, list, shown)
+    local contacts, target = not shown or shown.contacts, not shown or shown.target
     local seen = {}
     for _, place in ipairs(list) do
-        if not place.sensed then
+        local theirs = target
+        if not place.targeted then theirs = contacts end
+        if not (place.sensed and theirs) then
             local m = HudViewSpace.project(view, place.position, place.radius)
             if m.onScreen and m.size < WORDS.gone then
                 m.place, m.kind = place, KINDS[place.kind]
@@ -72,14 +78,16 @@ function PlacesInView.marksOf(view, list)
 end
 
 ---The marks of `marks` that have words, the ones looked at first: those, and the nearest few whose name is known.
----None for those the free cursor names itself.
+---None for those the free cursor names itself, and for the one the aim's reticle frames with its name and distance.
 ---@param marks table[]
 ---@param pointed table<integer, boolean>|nil by entity id
+---@param framed integer|nil its entity's id
 ---@return table[]
-function PlacesInView.wordsOf(marks, pointed)
+function PlacesInView.wordsOf(marks, pointed, framed)
     local list = {}
     for _, m in ipairs(marks) do
-        if not (pointed and pointed[m.place.entity.id]) then list[#list + 1] = m end
+        local id = m.place.entity.id
+        if not (pointed and pointed[id]) and id ~= framed then list[#list + 1] = m end
     end
     table.sort(list, function(a, b)
         if a.looked ~= b.looked then return a.looked > b.looked end
@@ -99,22 +107,24 @@ function PlacesInView.wordsOf(marks, pointed)
 end
 
 ---Draws the places of `ctx.picture` (the `places` feed) for `ctx`, as SensorViewMarkers draws contacts; without
----their words when `ctx.names` is false.
+---their words when `ctx.names` is false, all clear while the cursor is free (`ctx.free`).
 function PlacesInView.render(ctx)
     local view = HudViewSpace.camera(ctx)
     if not view then return end
     local P, pale = ctx.painter, ctx.style.pale
     P.anchor(0, 0) -- places below are window pixels / s
-    local marks = PlacesInView.marksOf(view, ctx.picture)
+    local faint, iconFaint = ctx.free and CLEAR or FAINT, ctx.free and CLEAR or ICON_FAINT
+    local marks = PlacesInView.marksOf(view, ctx.picture, ctx.shown)
     for _, m in ipairs(marks) do
         local shown = clamp((ICON_GONE - m.size) / (ICON_GONE - ICON_FADE_FROM), 0, 1)
         if shown > 0 then
-            P.mapIcon(m.kind.icon, m.px, m.py, m.kind.size, pale, (FAINT + (CLEAR - FAINT) * m.looked) * shown, 0)
+            P.mapIcon(m.kind.icon, m.px, m.py, m.kind.size, pale,
+                (iconFaint + (CLEAR - iconFaint) * m.looked) * shown, 0)
         end
     end
     if not ctx.names then return end
     local drawn = {}
-    for _, m in ipairs(PlacesInView.wordsOf(marks, ctx.pointed)) do
+    for _, m in ipairs(PlacesInView.wordsOf(marks, ctx.pointed, ctx.framed)) do
         local name = m.place.name
         local distance = UniverseScaleConfig:formatDistance(m.place.distance)
         local half = math.max(P.textWidth(name, WORDS.size), P.textWidth(distance, WORDS.size)) / 2
@@ -128,7 +138,7 @@ function PlacesInView.render(ctx)
         if free then
             drawn[#drawn + 1] = { px = m.px, y = y, half = half }
             local near = clamp((WORDS.gone - m.size) / (WORDS.gone - WORDS.fade), 0, 1)
-            P.text(name, m.px, y, WORDS.size, pale, (FAINT + (CLEAR - FAINT) * m.looked) * near, "center")
+            P.text(name, m.px, y, WORDS.size, pale, (faint + (CLEAR - faint) * m.looked) * near, "center")
             if m.looked > 0 then
                 P.text(distance, m.px, y + WORDS.line, WORDS.size, pale, 0.65 * m.looked * near, "center")
             end

@@ -18,15 +18,17 @@ local NONE = {}
 --- Defines a sensor element. `def` is its declaration with `draw(ctx, element)`,
 --- and optionally `setup(element, options)`, `tick(element, dt)` and
 --- `exists(picture)`, whether the picture has what it shows (default: it
---- does), and `feed`, the feed it draws (default `sensor`).
+--- does), `feed`, the feed it draws (default `sensor`), and for one with a place
+--- `middle`, the 1080p point it draws round, which goes to its place.
 ---
 --- Every element has a painter of its own and a clock, and draws the
 --- picture its feed held at its last update, in a full-window layer:
 --- its parts place themselves in window pixels.
 local function defineSensorElement(def)
     local draw, setup, tick, exists, feed = def.draw, def.setup, def.tick, def.exists, def.feed or "sensor"
+    local middle = def.middle
     def.reads = { feed, "view", "aim" }
-    def.draw, def.setup, def.tick, def.exists, def.feed = nil, nil, nil, nil, nil
+    def.draw, def.setup, def.tick, def.exists, def.feed, def.middle = nil, nil, nil, nil, nil, nil
     def.new = function(options)
         local element = { clock = 0 }
         local painter = HudPainter.new()
@@ -38,6 +40,7 @@ local function defineSensorElement(def)
             picture = feeds[feed]
             ctx.names = not feeds.view or feeds.view.names
             ctx.pointed = feeds.view and feeds.view.pointed or NONE
+            ctx.free = feeds.aim and feeds.aim.free
             ctx.framed = feeds.aim and feeds.aim.target and feeds.aim.target.id
             self.clock = self.clock + (dt or 0)
             if tick then tick(self, dt or 0) end
@@ -51,8 +54,8 @@ local function defineSensorElement(def)
             ctx.picture, ctx.clock = picture, self.clock
             ctx.target = picture.target
             ctx.targetObject = ctx.target and ctx.target.contact.object
-            if view.x then -- 1080p 0, 0 such that its home lands on its place
-                ctx.ax, ctx.ay = view.x - def.home[1] * s, view.y - def.home[2] * s
+            if view.x then -- 1080p 0, 0 such that its middle lands on its place
+                ctx.ax, ctx.ay = view.x - middle[1] * s, view.y - middle[2] * s
             end
             Gui:beginStackContainer()
             Gui:setClipping(false)
@@ -71,7 +74,7 @@ end
 defineSensorElement {
     id = "radar", name = "Tilted radar", kind = "radar",
     about = "What your sensor hears around you, on a tilted disc, bottom centre.",
-    anchor = "bc", home = { 960, 978 },
+    anchor = "bc", home = { 960, 978 }, middle = SensorRadar.MIDDLE,
     box = { -117, -48, 132, 72 },
     text = true,
     news = { "contact", "tier", "scan", "pulse" }, -- and while it's focused: you asked for it
@@ -108,7 +111,7 @@ defineSensorElement {
 defineSensorElement {
     id = "target-panel", name = "Target panel", kind = "target",
     about = "What your sensor knows of your target, bottom right.",
-    anchor = "br", home = { 1720, 858 },
+    anchor = "br", home = { 1720, 858 }, middle = SensorTargetPanel.MIDDLE,
     box = { -140, -212, 140, 187 }, -- from its name over the panel to the shield and hull numbers under it
     text = true,
     news = { "target", "tier", "scan" },
@@ -122,7 +125,13 @@ defineSensorElement {
     anchor = "world",
     text = true,
     news = { "zone", "drive" },
-    draw = function(ctx) PlacesInView.render(ctx) end,
+    marks = true,
+    draw = function(ctx)
+        local HudProfile = require("UI.HmGui.Components.Hud.HudProfile") -- it needs these elements itself
+        ctx.shown = { contacts = HudProfile.showing("contacts-in-view", ctx.free) == "always",
+            target = HudProfile.showing("target-brackets", ctx.free) == "always" }
+        PlacesInView.render(ctx)
+    end,
 }
 
 --- A layer of the markers in your view: they follow what they mark.
@@ -133,6 +142,7 @@ local function defineViewLayer(id, name, kind, about, layer, text, news)
         anchor = "world",
         text = text,
         news = news,
+        marks = layer == "markers" or layer == "brackets",
         draw = function(ctx)
             ctx.layers = layers
             SensorViewMarkers.render(ctx)
