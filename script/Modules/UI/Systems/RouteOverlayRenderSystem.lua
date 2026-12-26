@@ -9,6 +9,9 @@ local RouteOverlayRenderSystem = {}
 
 -- A route leg shorter than this on screen is not drawn.
 local MIN_LEG_PIXELS = 5
+-- What each end of a drawn leg is cut back by. The glow of a line has round ends and adds up where
+-- lines meet, so uncut pieces of a curve show a bright dot at every joint.
+local JOINT_TRIM_PIXELS = 0.9
 -- A point projected farther than this from the origin of the screen (a point just in front of the eye)
 -- is dropped, so a line never gets a coordinate that breaks the batcher.
 local MAX_COORD_PIXELS = 1e5
@@ -42,8 +45,12 @@ end
 --- Draws a line from `(fromX, fromY)` to `(toX, toY)` unless it is shorter than `MIN_LEG_PIXELS`.
 --- Returns whether it drew.
 local function drawLeg(fromX, fromY, toX, toY, color)
-    if (toX - fromX) ^ 2 + (toY - fromY) ^ 2 <= MIN_LEG_PIXELS ^ 2 then return false end
-    DrawEx.Line(fromX, fromY, toX, toY, color)
+    local dx, dy = toX - fromX, toY - fromY
+    local lengthSquared = dx ^ 2 + dy ^ 2
+    if lengthSquared <= MIN_LEG_PIXELS ^ 2 then return false end
+    local trim = JOINT_TRIM_PIXELS / math.sqrt(lengthSquared)
+    local tx, ty = dx * trim, dy * trim
+    DrawEx.Line(fromX + tx, fromY + ty, toX - tx, toY - ty, color)
     return true
 end
 
