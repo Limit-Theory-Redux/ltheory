@@ -796,7 +796,10 @@ function EconomyAgentSystem:raidOn(ship, agent, now)
     local chases = combat and combat.target and now < agent.waitUntil + RaiderConfig.chaseS
     if combat and not combat.over and (now < agent.waitUntil or chases) then return end
     agent.homeward = RaiderSystem():homeOf(ship) ~= nil or nil
+    local robbed = combat and combat.over == "robbed"
     self:endFight(ship, agent)
+    -- One with no home to go to rests where it is, or it would rob the same ship again at once.
+    if robbed and not agent.homeward then self:rest(agent, now) end
 end
 
 ---Takes a raid up again that was under way when the game was saved: its place and its time left are the

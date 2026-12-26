@@ -147,7 +147,7 @@ goes home.
 **Home** is the nearest station of its own faction: a den, or a pirate realm's stations. It sells its loot there
 like any trader, docks if a port is free, and else waits `holdM` off the hull. It rests about `restS`, while its
 crew patches the hull, then looks for its next raid. A ship that comes to trade still gets a resting raider's
-port. A raider whose faction has no station goes from place to place.
+port. A raider whose faction has no station goes from place to place, and rests where it is after a robbery.
 
 **Fights.**
 
