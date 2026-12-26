@@ -22,6 +22,8 @@ local MapMissions = {}
 local C, F = MapStyle.Color, MapStyle.Font
 
 local MAX_ENDED = 5
+-- A long step goes on over more lines, this many at most (`STEP_H` high each).
+local STEP_LINES, STEP_H = 4, 16
 local SCROLL_ID = "missions"
 
 -- The tracked mission's id when the panel was last laid out: another one scrolls the list to its top.
@@ -86,6 +88,7 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen, room)
     end)
     local nEnded = math.min(#ended, MAX_ENDED)
     local rowH, endH = 74 * k, 22 * k
+    local ix, iw = x + 14 * k, w - 28 * k
     local chrome = 40 * k + (nEnded > 0 and (26 * k + nEnded * endH) or 0) + (inScreen and 30 or 8) * k
     local tracked = MissionSystem:tracked()
     local trackedId = tracked and tracked.id
@@ -94,10 +97,15 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen, room)
         MapScroll.reset(SCROLL_ID)
     end
     local first, count, rowsH = 1, 0, rowH
+    local heights, steps, tallest = {}, {}, rowH
     if #active > 0 then
-        local heights = {}
-        for i = 1, #active do heights[i] = rowH end
-        first, count, rowsH = MapScroll.window(SCROLL_ID, heights, math.max(rowH, (room or math.huge) - chrome))
+        for i, mission in ipairs(active) do
+            local line = MissionHud.lineOf(mission)
+            steps[i] = MapStyle.wrap(line and line.step or "", F.Regular, 12, iw - 14 * k, STEP_LINES)
+            heights[i] = rowH + math.max(0, #steps[i] - 1) * STEP_H * k
+            tallest = math.max(tallest, heights[i])
+        end
+        first, count, rowsH = MapScroll.window(SCROLL_ID, heights, math.max(tallest, (room or math.huge) - chrome))
     end
     local hgt = chrome + rowsH
     if measure then return hgt end
@@ -112,7 +120,6 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen, room)
         overlay.ui.buttons[#overlay.ui.buttons + 1] = { x = cx, y = cy, w = s, h = s, close = "missions",
             action = function() MapMissions.setOpen(overlay, false) end }
     end
-    local ix, iw = x + 14 * k, w - 28 * k
     local rowsTop = ly
     if #active == 0 then
         MapStyle.text("No missions. Examine a wreck, or take a contract at a station.", 12, ix, ly, iw, rowH * 0.5,
@@ -126,10 +133,11 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen, room)
             local accent = isTracked and C.Mission or C.Ink
             DrawEx.SimpleTri(ix + 4 * k, ly + 4 * k, ix + 8 * k, ly + 9 * k, ix + 4 * k, ly + 14 * k,
                 MapStyle.color(isTracked and C.Mission or C.Ink3))
-            MapStyle.text(line.title, 14, ix + 14 * k, ly, iw - 90 * k, 18 * k, accent, 1, F.Semibold)
+            MapStyle.text(MapStyle.fit(line.title, F.Semibold, 14, iw - 100 * k), 14, ix + 14 * k, ly, iw - 90 * k,
+                18 * k, accent, 1, F.Semibold)
             MapStyle.text(MissionRenderSystem.sourceName(line.source), 10, ix, ly, iw, 18 * k, C.Ink3, 1, F.Number, 1)
-            MapStyle.text(line.step or "", 12, ix + 14 * k, ly + 20 * k, iw - 14 * k, 16 * k, C.Ink2, 1, F.Regular)
-            local by, bw, bh = ly + 42 * k, math.floor(92 * k), math.floor(22 * k)
+            MapStyle.lines(steps[i], 12, ix + 14 * k, ly + 20 * k, iw - 14 * k, STEP_H * k, C.Ink2, 1, F.Regular)
+            local by, bw, bh = ly + heights[i] - 32 * k, math.floor(92 * k), math.floor(22 * k)
             button(overlay, ix + 14 * k, by, bw, bh, isTracked and "TRACKED" or "TRACK",
                 isTracked and MapStyle.Button.Selected or MapStyle.Button.Plain,
                 function() MissionSystem:track(mission) end)
@@ -141,7 +149,7 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen, room)
                     GuideMissions.stop)
             end
         end
-        ly = ly + rowH
+        ly = ly + heights[i]
     end
     if #active > 0 then MapScroll.bar(SCROLL_ID, x, rowsTop, w, rowsH, first, count, #active) end
     ly = rowsTop + rowsH
@@ -153,7 +161,8 @@ function MapMissions.draw(overlay, x, y, w, measure, inScreen, room)
             local line = MissionHud.lineOf(ended[i])
             if line then
                 local complete = line.status == "complete"
-                MapStyle.text(line.title, 12, ix, ly, iw * 0.6, endH, C.Ink2, 1, F.Regular)
+                MapStyle.text(MapStyle.fit(line.title, F.Regular, 12, iw * 0.6), 12, ix, ly, iw * 0.6, endH, C.Ink2, 1,
+                    F.Regular)
                 local outcome = MissionRenderSystem.outcomeName(line.status):gsub("^MISSION ", "")
                 MapStyle.text(outcome, 10, ix, ly, iw, endH, complete and C.Gold or C.Ink3, 1, F.Number, 1)
             end
