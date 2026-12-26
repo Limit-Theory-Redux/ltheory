@@ -1,10 +1,10 @@
 ---How a ship flies with the modules and the cargo it has now. Its class's flight profile
----(`FlightProfileDefs`) is the ship as it is built: its default loadout sound, its hold empty. From there
----the engines move its forward thrust and top speed, the maneuvering thrusters its reverse, sideways and
----vertical thrust and its turning, each by what they give against what the built ones gave; no ship falls
----below what a bare hull still has (`BareHullDefs`). Its mass is its hull's, its modules' and its cargo's:
----the drag, a force of the hull's shape, slows a heavier ship less, so it takes longer to reach the same
----top speed, slides further and turns more slowly.
+---(`FlightProfileDefs`) is the ship with its default loadout of the starting designs, sound, and an empty
+---hold. From there the engines move its forward thrust and top speed, the maneuvering thrusters its
+---reverse, sideways and vertical thrust and its turning, each by what they give against that loadout's; no
+---ship falls below what a bare hull still has (`BareHullDefs`). Its mass is its hull's, its modules' and
+---its cargo's: the drag, a force of the hull's shape, slows a heavier ship less, so it takes longer to
+---reach the same top speed, slides further and turns more slowly.
 ---Design: doc/script/fitting.md
 
 local BareHull = require("Shared.Definitions.BareHullDefs")
@@ -56,7 +56,7 @@ end
 
 ---The profile a ship flies by: its class's own while it flies as built, else `own`, filled in.
 ---@param class FlightProfile The profile of the ship as built
----@param built FittedStats The fold of the modules it was built with
+---@param built FittedStats What its class stands for (`Loadouts.classStats`)
 ---@param stats FittedStats The fold of the modules it has
 ---@param cargo number kg in its hold
 ---@param own table The ship's own profile, kept from change to change

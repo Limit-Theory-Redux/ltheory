@@ -31,7 +31,6 @@ local FittingComponents     = require("Modules.Fitting.Components")
 local SlotLayout            = require("Modules.Fitting.SlotLayout")
 local Loadouts              = require("Modules.Fitting.Loadouts")
 local ShipFit               = require("Modules.Fitting.ShipFit")
-local StatFold              = require("Modules.Fitting.StatFold")
 -- Keeps the ships' mass by their cargo; it runs from its first `require` on.
 require("Modules.Fitting.Systems.ShipLoadSystem")
 
@@ -189,7 +188,7 @@ end
 local function slotsOf(mesh, generated, config)
     local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship", config.loadout))
     Loadouts.fit(slots, config.loadout)
-    if config.loadout then slots:setBuilt(StatFold.of(slots)) end
+    if config.loadout then slots:setBuilt(Loadouts.classStats(slots, config.loadout)) end
     return slots
 end
 

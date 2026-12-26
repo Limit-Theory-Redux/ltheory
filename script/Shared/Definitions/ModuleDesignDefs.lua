@@ -1,5 +1,6 @@
----The module designs: what modules are built from. A design gives every number a module built from it
----starts with: a module copies them (`ShipModule.create`), and from then on its numbers are its own.
+---The module designs every game starts with: what modules are built from. A game copies them and from then
+---on has its own, which its save holds (`ModuleDesigns`). A design gives every number a module built from
+---it starts with: a module copies them (`ShipModule.create`), and from then on its numbers are its own.
 ---`FittingData` checks each against its module type (`ModuleTypeDefs`) and keeps them in this order,
 ---the catalogue's: a slot's default design is the first of its type at its size. A machine's thrust and
 ---torque are what the whole ship gets with one in every slot for it, however many those are; a flight

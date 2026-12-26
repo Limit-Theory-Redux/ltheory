@@ -194,6 +194,11 @@ For a subsystem's state that is not in components. `order` below 0 loads before 
 the entities' data is relative to, or what rebuilds keyed entities), at or above 0 after them.
 Section ids starting with `ecs.` belong to the entities.
 
+State kept outside the entities outlives its game: the next one, new or loaded, would find it. Set it
+back to what a new game starts with in `SaveGame.onBegin(id, reset)`, which runs whenever a game begins
+(`SaveGame.begin`, not a jump to another system). Register it where the state is kept, not in `Save.lua`:
+the save declarations are only loaded with the first save or load.
+
 ### An archetype
 
 ```lua
@@ -403,7 +408,7 @@ changing a schema, a migration, an archetype or the serializer.
   schemas, loaded into today's.
 - `Save/SaveCompatibilityTest`: a save that needs what this game lacks is refused before anything
   changes; a newer game's optional data is skipped and reported, and this game's next save leaves it
-  out; renamed and removed content.
+  out; renamed and removed content; the module designs of one game after another.
 - `Save/SaveFixturesTest`: every game fixture in `res/test/save/` loaded through the game and run.
 - `Save/AsteroidBaseSaveTest`: asteroid bases spawned into the real game, saved and loaded through its
   own path: a base keeps its type, its rock, its ports and its place; a version 1 station recipe loads
