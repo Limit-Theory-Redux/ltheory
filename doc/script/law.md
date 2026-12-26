@@ -229,7 +229,8 @@ marauders that govern. `PirateRealmSystem` runs it while the player is in a syst
 - **Its law.** Every side is its enemy, yet in its own space it keeps the peace: attacks on its ships by
   independents and the player are crimes there (`keepsPeaceWith`), as are those on independents, with fines,
   bounties and hunters like any realm's. The states at odds with it are at war, and commit none. It keeps no
-  books on its own raiders. It bans no goods.
+  books on its own raiders. It bans no goods. A ship its raiders or guns hit first may fire back, armed or
+  not ([self-defence](factions.md#self-defence)), and that fire is no crime.
 
 `Factions/PirateRealmTest` checks it over a gate there and back, a save and a load.
 

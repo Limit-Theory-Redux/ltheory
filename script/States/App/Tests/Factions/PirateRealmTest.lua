@@ -7,6 +7,7 @@
 --   offered its protection on the action line;
 -- - with LTHEORY_REALM_SHOTS=<dir>, both lines and the den are shot, and the player docks there for its
 --   Factions screen;
+-- - an armed ship of the player's that a raider shoots first fires back without a crime;
 -- - its raider robs a hauler of the player's that has no pass;
 -- - once the player has paid at its den, the raider leaves the hauler alone and may demand nothing of it, also
 --   after a save and a load;
@@ -290,8 +291,26 @@ function PirateRealmTest:dockAndShoot()
     end
 end
 
+---A raider shoots an armed ship of the player's first: its fire back is no crime, one at a ship of the
+---realm's that did nothing still is. The ships are made far from where the raid is staged, and destroyed.
+function PirateRealmTest:defend()
+    local entry = LawSystem:realmEntry(self.realm)
+    local person = PlayerManager:getPlayer()
+    local function fighter(owner, m)
+        return SpawnerSystem:spawnAgent({ kind = "Fighter", owner = owner, economy = false,
+            position = self:beside(m, 10 * RAID_M) })
+    end
+    local guard, shooter, other = fighter(person, 2000), fighter(entry.leader, 2500), fighter(entry.leader, 3000)
+    DamageEvents:report(guard.id, shooter, 5)
+    self:check(FactionManager:defends(guard, shooter) and not LawSystem:isCrime(guard, shooter),
+        "an armed ship a raider shot first may fire back: no crime")
+    self:check(LawSystem:isCrime(guard, other), "a shot at one that did nothing is")
+    for _, ship in ipairs({ guard, shooter, other }) do ship:get(CoreComponents.Health):setCurrentHealth(0) end
+end
+
 ---Sets the raid, off from the player's ship.
 function PirateRealmTest:setRaid()
+    self:defend()
     local entry = LawSystem:realmEntry(self.realm)
     -- A hauler of the player's with cargo, and a raider of the realm's near it.
     self.hauler = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = PlayerManager:getPlayer(),
@@ -408,7 +427,7 @@ function PirateRealmTest:loaded()
         local ship = agent.entity
         if Registry:hasEntity(ship) then
             local owner = ship:get(Economy.Ownership):getOwner()
-            if owner == PlayerManager:getPlayer().id then self.hauler = ship end
+            if owner == PlayerManager:getPlayer().id and agent.kind == "Hauler" then self.hauler = ship end
             if owner == entry.leader.id and ship:get(Factions.CombatAgent)
                 and ship:get(Factions.CombatAgent):getTask() == Enums.CombatTask.Raid then
                 self.raider = self.raider or ship
