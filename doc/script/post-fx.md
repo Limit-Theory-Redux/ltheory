@@ -84,31 +84,36 @@ LUTs but the grade pass's own (`filter/colorgrade`), on the scene's light before
 LUT over them. Photo mode opens with the game look's own grade.
 
 The grades are a few numbers each in `tools/lut/make_lut.py` (tints, saturation per band, contrast, a power on
-lightness, a lifted black point, all in Oklab), baked by running it:
+lightness, a lifted black point, all in Oklab), baked by running it. As in a cinema's chain, where the grade lies over
+a film stock, all but `violetdust` and `deepspace` start from a real film: a preset of
+[t3mujinpack](https://github.com/t3mujin/t3mujinpack) (MIT, `res/lut/LICENSE.txt`), whose curves in CIE Lab are in
+`tools/lut/films.json` and applied by `tools/lut/film.py`. The black and white film's preset mixes X, Y and Z first.
 
-| LUT | What it does |
-|---|---|
-| `violetdust` | Muted colour, the blacks lifted into a violet-grey mist, soft contrast: the Limit Theory look's |
-| `limittheory` | Violet shadows against golden light |
-| `tealhaze` | Green-teal shadows and mid-tones, pale light, a little mist |
-| `ember` | The cinematic split: teal shadows, orange light, more contrast |
-| `bleach` | Steel, a bleach bypass: most colour gone, hard contrast, cold |
-| `fadedfilm` | An old print gone yellow: bleached colour, the blacks a dull green-grey |
-| `deepspace` | Sunk mid-tones, a blue-black void, clean white light: the Deep Space look's |
-| `voidviolet` | `violetdust` gone dark: violet blacks crushed, violet-red mid-tones sunk |
-| `abyss` | Near black and near monochrome, steel blue, only the brightest light survives |
-| `grim` | A dirty war: brown greys, hard contrast, sunk mid-tones |
-| `softportrait` | A colour negative for faces: low contrast, open shadows, a rosy warmth, gently muted |
-| `vividslide` | A landscape reversal film: deep blacks, hard contrast, the strongest colour, violet in the dark |
-| `blueslide` | A cold reversal film: blue shade far into the mid-tones, clean cool whites |
-| `silver` | Black and white, warm light bright and blue dark |
-| `twocolour` | The early process of two dyes: everything between orange-red and blue-green |
-| `sungold` | A ship close to its star: blinding gold light, cold and nearly colourless shade |
-| `whitestation` | Clean and clinical: bright, even, cool white, what colour there is faint |
-| `oldfreighter` | A worn working ship: green dark that stays readable, dull yellow-green lamps |
+| LUT | What it does | Film |
+|---|---|---|
+| `violetdust` | Muted colour, the blacks lifted into a violet-grey mist, soft contrast: the Limit Theory look's | – |
+| `limittheory` | Violet shadows against golden light | Kodak Portra 400 VC |
+| `tealhaze` | Green-teal shadows and mid-tones, pale light, a little mist | Fuji Pro 400H |
+| `ember` | The cinematic split: teal shadows, orange light, more contrast | CineStill 50D |
+| `bleach` | Steel, a bleach bypass: most colour gone, hard contrast, cold | Kodak Ektachrome 100 GX |
+| `fadedfilm` | An old print gone yellow: bleached colour, the blacks a dull green-grey | Agfa Vista 200 |
+| `deepspace` | Sunk mid-tones, a blue-black void, clean white light: the Deep Space look's | – |
+| `voidviolet` | `violetdust` gone dark: violet blacks crushed, violet-red mid-tones sunk | Fuji Velvia 100 |
+| `abyss` | Near black and near monochrome, steel blue, only the brightest light survives | Kodak Elite Chrome 400 |
+| `grim` | A dirty war: brown greys, hard contrast, sunk mid-tones | Kodak Kodachrome 64 |
+| `softportrait` | A film for faces: low contrast, open shadows, a rosy warmth, gently muted | Kodak Portra 400 |
+| `vividslide` | A landscape reversal film: deep blacks, hard contrast, the strongest colour, violet in the dark | Fuji Velvia 50 |
+| `blueslide` | A cold reversal film: blue shade far into the mid-tones, clean cool whites | Kodak Ektachrome 100 G |
+| `silver` | The reporters' black and white film, a trace of a warm print | Kodak Tri-X 400 |
+| `twocolour` | The early process of two dyes: everything between orange-red and blue-green | Kodak Kodachrome 25 |
+| `sungold` | A ship close to its star: blinding gold light, cold and nearly colourless shade | Kodak Gold 200 |
+| `whitestation` | Clean and clinical: bright, even, cool white, what colour there is faint | Fuji Astia 100F |
+| `oldfreighter` | A worn working ship: green dark that stays readable, dull yellow-green lamps | CineStill 800T |
+| `cinemanight` | Cinema film for lamp light, as it is | CineStill 800T |
+| `oldslide` | The magazines' slide film, as it is | Kodak Kodachrome 200 |
 
-The looks after films follow what the makers' data sheets and the films' makers say of each; the tints and the black
-levels are not published and are set by eye.
+What a look adds to its film, its tints above all, is set by eye. A film's preset is a photographer's match of it, not
+its maker's own data.
 
 A grade made in another tool on a capture can replace one: run its LUT over `identity.png` and save the result under
 the LUT's name.

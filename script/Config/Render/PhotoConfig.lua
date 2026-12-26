@@ -28,7 +28,8 @@ Config.render.photo = {
     -- own files follow them (`ColorTables`).
     tables = {
         { "softportrait", "Soft portrait" }, { "vividslide", "Vivid slide" }, { "blueslide", "Blue slide" },
-        { "fadedfilm", "Faded film" }, { "silver", "Silver" }, { "twocolour", "Two-colour" },
+        { "oldslide", "Old slide" }, { "fadedfilm", "Faded film" }, { "silver", "Silver" },
+        { "twocolour", "Two-colour" }, { "cinemanight", "Cinema night" },
         { "bleach", "Steel" }, { "ember", "Ember" }, { "tealhaze", "Teal haze" },
         { "sungold", "Sun gold" }, { "whitestation", "White station" }, { "oldfreighter", "Old freighter" },
         { "grim", "Grim" }, { "limittheory", "Violet and gold" }, { "violetdust", "Violet dust" },
