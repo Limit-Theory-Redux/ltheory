@@ -44,6 +44,7 @@ local ArmamentRecipes = require('Shared.Definitions.ArmamentRecipeDefs')
 local TurretLoadoutGenerator = require('Modules.Constructs.Managers.Generators.TurretLoadoutGenerator')
 local WeaponSystem = require('Modules.Constructs.Systems.WeaponSystem')
 local HullRays = require('Shared.Helpers.HullRays')
+local ShipFit = require('Modules.Fitting.ShipFit')
 
 ---@class StationCombatTest: LimitTheoryRedux
 local StationCombatTest = Subclass("StationCombatTest", Game)
@@ -483,6 +484,7 @@ phase {
         if health then
             self.playerStruck = self.playerStruck + (health:getMaxHealth() - health:getCurrentHealth())
             health:setCurrentHealth(health:getMaxHealth())
+            ShipFit.repairModules(self.playerShip, 1)
         end
         local shield = self.playerShip:get(ConstructComponents.Defense)
         if shield then
@@ -529,9 +531,10 @@ phase {
         local since = self.shieldShotAt and Engine:getTime() - self.shieldShotAt
         if since and since > 0.3 and self:firstTime("shield-2") then self:snap("shield-2") end
         if since and since > 0.7 and self:firstTime("shield-3") then self:snap("shield-3") end
-        -- The player's ship lives through it.
+        -- The player's ship lives through it, and its guns keep working.
         local health = self.playerShip:get(CoreComponents.Health)
         if health then health:setCurrentHealth(health:getMaxHealth()) end
+        ShipFit.repairModules(self.playerShip, 1)
     end,
     done = function(self, age)
         if age < FIGHT_S then return false end

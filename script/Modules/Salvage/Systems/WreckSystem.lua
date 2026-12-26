@@ -130,7 +130,7 @@ function WreckSystem:wreck(spec)
             burnUntil = spec.burnUntil, field = spec.field,
             brokeSeed = broke and broke.seed or nil,
             name = name, scrap = spec.maxScrap or kind.scrap, lostAt = spec.lostAt,
-            cargo = cargo, integrity = kind.wreckIntegrity }),
+            cargo = cargo, integrity = kind.wreckIntegrity, modules = spec.record and spec.record.modules }),
         Presence.Components.VirtualBody(spec.position, spec.velocity, spec.rotation, self.drag),
         Presence.Components.Presence("wreck", "virtual"))
     if spec.record then

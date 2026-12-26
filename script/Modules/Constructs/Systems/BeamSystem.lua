@@ -250,6 +250,19 @@ end
 -- every beam was a large share of a battle. The hit point is not kept: it follows the target.
 local VALIDATE_PERIOD_S = 0.1
 
+---Where a beam strikes its target's hull: where its last ray check met it, carried along with the target.
+---@param beam table
+---@param targetBody RigidBody|nil
+---@param met Position|nil Where a new ray check met the hull
+---@return Position|nil
+local function struckPoint(beam, targetBody, met)
+    if not targetBody then return met end
+    local c = targetBody:getPos()
+    if met then beam.struck = { x = met.x - c.x, y = met.y - c.y, z = met.z - c.z } end
+    local o = beam.struck
+    return o and Position(c.x + o.x, c.y + o.y, c.z + o.z)
+end
+
 ---A free beam's line this step (one fired at nothing, `beam.free`): from its mount along where the
 ---mount points (`beam.freeDirLocal`, in the mount's frame) for its reach, up to the first Targetable
 ---contact it crosses (`ProjectileSystem`'s contacts, its own ship left out). Returns its end, and the
@@ -346,6 +359,7 @@ function BeamSystem:update(state, dt)
         beam.validation = beam.validation or TimedRayCheck(VALIDATE_PERIOD_S)
         local fresh, hitValidated, hitReason, hitPosition = beam.validation:get(targetBody, swayTime, validateBeam,
             state, sourceBody, targetBody, sourcePosition, baseTargetPoint or targetPoint)
+        local struckAt = struckPoint(beam, targetBody, fresh and hitPosition or nil)
         -- A kept hit follows the target: it strikes where the beam points now.
         if not fresh and hitValidated then hitPosition = baseTargetPoint or targetPoint end
         -- A shield up stops the beam at its bubble: the beam ends there, and strikes there.
@@ -372,7 +386,7 @@ function BeamSystem:update(state, dt)
         then
             -- Only a shield the beam crossed takes its share.
             local rawDamage = component.damagePerSecond * damageDuration
-            local absorbed = DamageChain.deal(target, rawDamage, not onShield)
+            local absorbed = DamageChain.deal(target, rawDamage, not onShield, nil, nil, struckAt)
             -- Who hit whom (`DamageEvents`), once a damage tick: what the beam did since the last one.
             beam.unreported = (beam.unreported or 0) + rawDamage
             local tick = component.effect and component.effect.tickInterval or 0.25
@@ -451,7 +465,7 @@ function BeamSystem:updateFreeBeam(state, beam, index, dt, duration, destroyedTa
     local damageDuration = getDamageDuration(component, duration)
     if targetHealth and not targetHealth:isDestroyed() and damageDuration > 0 then
         local rawDamage = component.damagePerSecond * damageDuration
-        local absorbed = DamageChain.deal(target, rawDamage)
+        local absorbed = DamageChain.deal(target, rawDamage, nil, nil, nil, hitPosition)
         beam.unreported = (beam.unreported or 0) + rawDamage
         local tick = component.effect and component.effect.tickInterval or 0.25
         beam.reportIn = (beam.reportIn or 0) - damageDuration

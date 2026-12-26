@@ -97,7 +97,8 @@ jobs end, its weapons and construct go, its crew lose their post (`CrewSystem`: 
 free for another). It leaves a wreck (`Modules/Salvage`): a `WreckComponent` with the kind and hull
 design it was (or the debris field it broke into), the scrap its hull yields (`ShipKindDefs`
 `scrap`), the cargo it carried with the ship parts that came through (a computer, sensor or
-thruster, more often from a hull left whole) and its integrity (`wreckIntegrity`). Its virtual body
+thruster, more often from a hull left whole), its modules with the health they had left
+([Wear and repair](fitting.md#wear-and-repair)) and its integrity (`wreckIntegrity`). Its virtual body
 drifts on from the ship's last motion, slowed by `WreckSystem.drag`.
 
 Seen, a wreck is materialized as a hulk: the ship's hull without weapons or crew, kinematic, out of

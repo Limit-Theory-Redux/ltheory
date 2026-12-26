@@ -175,7 +175,8 @@ turning, and what can be seen by eye.
 ```lua
 ShipFit.fit(ship, "internal.3", module)          -- false and why when it doesn't fit
 ShipFit.unfit(ship, "internal.3")                -- the module that was in it
-ShipFit.setHealth(ship, "engine.1", 0)           -- damage or repair
+ShipFit.setHealth(ship, "engine.1", 0)           -- to a health of its own
+ShipFit.repairModules(ship, 0.2)                 -- a fifth of its whole health back for each module
 ShipFit.switch(ship, "internal.3", false)        -- off, or on again
 ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every mining slot
 ```
@@ -188,6 +189,36 @@ starts its order over when a flight limit moves by more than 2% ([navigation](na
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
+
+## Wear and repair
+
+What reaches a ship's hull, past its shield and its armor ([What a hit does](weapons.md#what-a-hit-does)),
+wears one of its modules as well (`ModuleDamage.strike`):
+
+- the working module **nearest to where it strikes**. The places are those of the slots, so a hit at the
+  stern wears an engine or what lies next to it;
+- a **random** one, the larger the likelier, for what strikes nowhere in particular: a star's heat, and the
+  fights of virtual ships.
+
+A hit that costs the hull a tenth of its strength costs that module a twentieth of what all the ship's modules
+have together (`share`, 0.5). So a small module breaks from a few hits at the same place, and a ship is
+destroyed about when half its modules are. A broken one is passed by: the next hit there wears the one beside
+it. What is left of the hit that breaks one is lost. The numbers are in `ModuleDamageDefs`.
+
+A worn module gives [less by its health](#what-a-ship-gets-from-its-modules). At 0 it is **offline**: it gives
+nothing and draws no power, but still weighs what it did. The ship is folded a moment after a hit (`foldS`), so
+a beam held on it doesn't fold it every step, and at the next step when a module breaks
+(`ModuleHealthSystem`).
+
+`ShipFit.repairModules(ship, share)` is the one way modules are mended, broken ones too. It leaves the hull and
+the armor alone, and returns the health the modules got back and what they have when whole, so that a price can
+be put on it. Ships that lie docked get theirs mended with it, 1% each second and for nothing (`mendPerS`).
+
+Where a ship goes, its modules' health goes with it: into a save (below), through a gate with its convoy
+(`ShipFit.wearOf` and `setWear`), and to its wreck when it is destroyed (`WreckComponent:getModules`: each
+slot's module as a save has it).
+
+Ships without a loadout have no modules to wear, and neither have stations yet.
 
 ## A ship's modules in a save
 
@@ -234,6 +265,9 @@ is its own, so a load barely changes how long a trip takes.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
+- `Fitting/ModuleDamageTest` hits a ship from all sides, with a shot and with a beam, and checks which module
+  wears and by how much, what half a module and a broken one still give, that docked ships' modules mend, and
+  that the wear goes through a convoy's jump, to a wreck and through a save.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's
