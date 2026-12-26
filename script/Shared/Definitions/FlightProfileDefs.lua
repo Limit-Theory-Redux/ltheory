@@ -1,5 +1,6 @@
----Flight profile definitions: one per ship class. A profile is a ship as it is built, the modules of its
----loadout sound: what it is fitted with moves it from there (`FittedFlight`).
+---Flight profile definitions: one per ship class. A profile is a ship as it is built: the modules of its
+---loadout sound and its hold empty. What it is fitted and loaded with moves it from there
+---(`FittedFlight`), so a class's mass has to be more than its ships' modules weigh.
 ---Speeds are authored in real m/s and compressed to game units once, here.
 ---Thrust is derived so that forward thrust settles at the maximum speed against
 ---linear drag. Registers into FlightProfileRegistry.

@@ -12,6 +12,7 @@ local Component = require("Core.ECS.Component")
 ---@field private _modules table<string, ShipModule> Slot id -> the module in it
 ---@field private _built FittedStats|nil
 ---@field private _stats FittedStats|nil
+---@field private _cargoMass number
 ---@overload fun(self: SlotsComponent, layout: HullSlotLayout): SlotsComponent subclass internal
 ---@overload fun(layout: HullSlotLayout): SlotsComponent subclass external
 local SlotsComponent = Subclass("SlotsComponent", Component, function(self, layout)
@@ -22,6 +23,7 @@ local SlotsComponent = Subclass("SlotsComponent", Component, function(self, layo
     self._byId = {}
     for _, slot in ipairs(layout.slots) do self._byId[slot.id] = slot end
     self._modules = {}
+    self._cargoMass = 0
 end)
 
 ---@return integer
@@ -65,5 +67,12 @@ function SlotsComponent:getStats() return self._stats end
 
 ---@param stats FittedStats
 function SlotsComponent:setStats(stats) self._stats = stats end
+
+---The cargo its ship's mass counts, kg.
+---@return number
+function SlotsComponent:getCargoMass() return self._cargoMass end
+
+---@param mass number kg
+function SlotsComponent:setCargoMass(mass) self._cargoMass = mass end
 
 return SlotsComponent

@@ -1,8 +1,8 @@
----A ship's fit: changes the modules in its slots and gives the ship what they come to (`StatFold`): how it
----flies, its shield, the capacitor its weapons draw on, its hold, its drone bay, its sensor's dials and its
----mining lasers. A ship is built with its loadout's modules, and what it has then is what the rest of the
----game gives a ship of its kind (its flight profile, its hold's size); from there the fold moves each
----number by what changed. Run on every change of a module, never each frame. A ship built without a
+---A ship's fit: changes the modules in its slots and gives the ship what they come to (`StatFold`): its
+---mass and how it flies, its shield, the capacitor its weapons draw on, its hold, its drone bay, its sensor's dials and
+---its mining lasers. A ship is built with its loadout's modules, and what it has then is what the rest of
+---the game gives a ship of its kind (its flight profile, its hold's size); from there the fold moves
+---each number by what changed. Run on every change of a module, never each frame. A ship built without a
 ---loadout (a drone, a test's hull) is left as it is.
 ---Design: doc/script/fitting.md
 
@@ -23,6 +23,9 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 local ShipFit = {}
 
 local LASER = "mining-laser"
+-- Cargo that changes a ship's mass by less than this share of it waits for more: a hold filling unit by
+-- unit is no new flight profile each time.
+local LOAD_STEP = 0.001
 
 ---The ship's slots when it was built with a loadout, which the fold needs to measure against.
 ---@param ship Entity
@@ -32,20 +35,32 @@ local function slotsOf(ship)
     return slots and slots:getBuilt() and slots or nil
 end
 
+---The mass of what the ship's hold carries: an item's mass is in kilograms.
+---@param ship Entity
+---@return number kg
+local function cargoOf(ship)
+    local inventory = ship:get(Economy.Inventory)
+    if not inventory then return 0 end
+    return require("Modules.Economy.Managers.InventoryManager"):getMass(inventory)
+end
+
 ---@param ship Entity
 ---@param slots SlotsComponent
 ---@param stats FittedStats
 local function applyFlight(ship, slots, stats)
     local flight = ship:get(Constructs.FlightProfile)
     if not flight then return end
-    local before = flight:getProfile()
-    local profile = FittedFlight.profileOf(flight:getClass(), slots:getBuilt(), stats, flight:getOwn())
+    local before, cargo = flight:getProfile(), cargoOf(ship)
+    slots:setCargoMass(cargo)
+    local profile = FittedFlight.profileOf(flight:getClass(), slots:getBuilt(), stats, cargo, flight:getOwn())
     flight:setProfile(profile)
     -- Its class's profile is on its body from the start.
     if profile == before and profile == flight:getClass() then return end
     local rbCmp = ship:get(Physics.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
     if rb then FlightProfileHelper.applyToRigidBody(profile, rb) end
+    local well = ship:get(Physics.GravityWell)
+    if well then well:setLinearDrag(profile.linearDrag) end
 end
 
 ---A new ship's shield is full; one that changes keeps its charge, up to what it holds now.
@@ -142,6 +157,19 @@ function ShipFit.refresh(ship)
     applyLasers(ship, stats, was)
     local sensor = was and ship:get(Sensors.Sensor)
     if sensor then sensor:setDials(require("Modules.Sensors.Systems.SensorSystem"):dialsFor(ship)) end
+end
+
+---Gives the ship the mass of the cargo it carries now. Call it when its hold has changed.
+---@param ship Entity
+function ShipFit.refreshLoad(ship)
+    local slots = slotsOf(ship)
+    local stats = slots and slots:getStats()
+    local flight = stats and ship:get(Constructs.FlightProfile)
+    if not flight then return end
+    local cargo, before = cargoOf(ship), slots:getCargoMass()
+    if cargo == before then return end
+    if cargo > 0 and math.abs(cargo - before) < LOAD_STEP * flight:getProfile().mass then return end
+    applyFlight(ship, slots, stats)
 end
 
 ---Fits `module` into the ship's slot `id`, in place of what is in it.

@@ -17,6 +17,7 @@ local StatFold = {}
 ---@field rebuildS number
 
 ---@class FittedStats
+---@field mass number kg of its modules, whatever their health
 ---@field thrust number N: forward, what an engine in every engine slot gives
 ---@field boost number The thrust full boost adds, as a share of `thrust`
 ---@field reverse number N, from the thrusters, as are the next five
@@ -54,7 +55,7 @@ local MEANS = {
 
 ---@return table
 local function empty()
-    local stats = { boost = 0, lasers = 0, scanTime = BareHull.scanTime }
+    local stats = { mass = 0, boost = 0, lasers = 0, scanTime = BareHull.scanTime }
     for _, names in pairs(SUMS) do
         for _, name in pairs(names) do stats[name] = 0 end
     end
@@ -141,6 +142,7 @@ function StatFold.of(slots)
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
         local condition = module and ShipModule.condition(module) or 0
+        if module then stats.mass = stats.mass + module.mass end
         if module and condition > 0 then
             add(stats, module, condition, slotCount)
             addOther(stats, module, condition, working)

@@ -32,6 +32,8 @@ local SlotLayout            = require("Modules.Fitting.SlotLayout")
 local Loadouts              = require("Modules.Fitting.Loadouts")
 local ShipFit               = require("Modules.Fitting.ShipFit")
 local StatFold              = require("Modules.Fitting.StatFold")
+-- Keeps the ships' mass by their cargo; it runs from its first `require` on.
+require("Modules.Fitting.Systems.ShipLoadSystem")
 
 -- The hulls made so far, by design, while a ship still uses one (weak: a mesh goes with its last
 -- ship), and what each mesh came with (its sockets and generator record).

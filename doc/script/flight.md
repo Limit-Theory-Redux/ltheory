@@ -70,7 +70,7 @@ The Ship Sizes scenario (`script/Config/Scenarios/ShipSizes.lua`) flies them by 
 
 A ship gets its profile by passing `flightProfile` in the config of `ShipGenerator` (and so of `ConstructManager:createShip`): the generator adds the component and applies the profile to the rigid body through `FlightProfileHelper.applyToRigidBody`. That sets the mass, the drag, no friction, no sleeping and the soft-CCD distance (one frame of travel at `maxSpeed`). Hull size stays in `Config.game.shipHulls`.
 
-A profile in `FlightProfileDefs` is a ship as it is built, with sound modules. What it is fitted with now moves its limits from there ([Ship modules](fitting.md#what-a-ship-gets-from-its-modules)): `FlightProfileComponent:getProfile` then gives a profile of the ship's own, in place of its class's (`getClass`). An autopilot plans with the weaker of forward and reverse thrust (`FlightProfileHelper.steeredThrust`), since it brakes with what it speeds up with.
+A profile in `FlightProfileDefs` is a ship as it is built, with sound modules and an empty hold. What it is fitted and loaded with now moves its limits from there ([Ship modules](fitting.md#what-a-ship-gets-from-its-modules)): `FlightProfileComponent:getProfile` then gives a profile of the ship's own, in place of its class's (`getClass`). An autopilot plans with the weaker of forward and reverse thrust (`FlightProfileHelper.steeredThrust`), since it brakes with what it speeds up with.
 
 ## Writers
 
