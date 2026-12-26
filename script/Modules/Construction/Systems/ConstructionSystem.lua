@@ -4,6 +4,7 @@ local ConstructionConfig = require("Config.Economy.ConstructionConfig")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
+local Contractors = require("Modules.Construction.Managers.Contractors")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -15,8 +16,9 @@ local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 
 ---Runs what is being built, each site every `stepS` simulated seconds: its bids for the goods it misses are posted
 ---again at the price of the day, goods nobody in the system makes are bought from outside, and the drones aboard
----its owner's bays in reach, or of a hired crew, build the goods on hand into it. A site with everything built in is finished; one whose
----project has ended is given up (`ConstructionSites`). Runs at PreSim; with no site it only looks for one a step.
+---its owner's bays in reach, or of a construction ship it hired, build the goods on hand into it. A site with
+---everything built in is finished; one whose project has ended is given up (`ConstructionSites`). It moves the hired
+---ships on too (`Contractors`). Runs at PreSim; with no site and no hired ship it only looks for them a step.
 ---@class ConstructionSystem
 ---@overload fun(self: ConstructionSystem): ConstructionSystem class internal
 ---@overload fun(): ConstructionSystem class external
@@ -41,6 +43,7 @@ end
 ---Moves every site on by `dt` simulated seconds.
 ---@param dt number
 function ConstructionSystem:step(dt)
+    Contractors.step()
     local sites = {}
     for site in Registry:view(Construction.ConstructionSite) do sites[#sites + 1] = site end
     if #sites == 0 then return end
@@ -66,19 +69,23 @@ function ConstructionSystem:stepSite(site, dt, made)
     local now = MarketplaceSystem:now()
     if state.delivered > (data.delivered or 0) then data.progressAt = now end
     data.delivered = state.delivered
-    data.drones = self:dronesFor(site, market)
-    local built = math.min(state.delivered, data.built + data.drones * ConstructionConfig.drone.massPerS * dt)
-    if built > data.built then data.built, data.progressAt = built, now end
+    local drones, bays, hired = self:dronesFor(site, market)
+    if hired > 0 and not ConstructionSites.payShip(site) then hired = 0 end
+    data.drones = drones + hired
+    if ConstructionSites.build(site, drones, dt, hired, dt) then data.progressAt = now end
     if #state.missing == 0 and data.built >= state.total then return ConstructionSites.finish(site) end
-    self:mindCrew(site, data, state, now)
+    self:mindShip(site, data, state, now, bays)
 end
 
----Hires a building crew for a site whose goods nobody has built for a while: its owner's drones are gone.
+---Keeps a site's hired ship coming (`ConstructionSites.sendShip`), and hires one for a site whose goods nobody has
+---built for a while: its owner's drones are gone.
 ---@param site Entity
 ---@param data ConstructionSiteComponent
----@param state table `ConstructionSites.stateOf`'s
+---@param state table `ConstructionSites.stateOf`'s, before this step
 ---@param now number
-function ConstructionSystem:mindCrew(site, data, state, now)
+---@param bays integer Its owner's bays in reach
+function ConstructionSystem:mindShip(site, data, state, now, bays)
+    if data.hires then return ConstructionSites.sendShip(site, bays) end
     if data.drones > 0 or data.built >= state.delivered then
         data.idleSince = nil
         return
@@ -87,10 +94,12 @@ function ConstructionSystem:mindCrew(site, data, state, now)
     if now - data.idleSince < ConstructionConfig.crew.afterS then return end
     data.idleSince = now
     local owner = Registry:alive(site:get(Economy.Ownership):getOwner())
-    local project, pay = Registry:alive(data.projectId), ConstructionSites.crewPayOf(data.goods)
-    if not owner or AccountManager:balanceOf(owner) < pay then return end
-    ProjectManager:fund(project, pay)
-    ConstructionSites.hireCrew(site, project, pay)
+    local pay = ConstructionSites.crewPayOf(data.goods)
+    -- For what is left to build.
+    local rest = math.ceil(pay * (1 - ConstructionSites.share(site)))
+    if not owner or AccountManager:balanceOf(owner) < rest then return end
+    ProjectManager:fund(Registry:alive(data.projectId), rest)
+    ConstructionSites.hireShip(site, pay)
 end
 
 ---Orders the goods a site misses: a bid for each the system makes, the rest from outside at once. Prices that rose
@@ -132,13 +141,12 @@ function ConstructionSystem:order(site, data, market, made)
     end
 end
 
----The drones that build at a site: those aboard its owner's bays in reach, and its hired crew's.
+---The drones that build at a site: those aboard its owner's bays in reach, and those of the ship it hired.
 ---@param site Entity
 ---@param at Entity Where it stands: itself, or the station it extends
----@return integer
+---@return integer drones, integer bays, integer hired
 function ConstructionSystem:dronesFor(site, at)
-    local drones = ConstructionSites.dronesNear(site:get(Economy.Ownership):getOwner(), EntityPosition.Get(at))
-    return drones + (site:get(Construction.ConstructionSite).crew or 0)
+    return ConstructionSites.dronesNear(site:get(Economy.Ownership):getOwner(), EntityPosition.Get(at))
 end
 
 return ConstructionSystem()

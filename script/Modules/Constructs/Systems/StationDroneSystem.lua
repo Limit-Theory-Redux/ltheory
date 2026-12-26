@@ -21,7 +21,8 @@ local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 --- or from a ship at a large berth (`DockingSystem:startTransfer`), `BERTH_DRONES` of its drones fly
 --- between its nearest bay and the ship's side instead, carrying a crate each way the cargo goes.
 --- At a station being built (`ConstructionSite`) its builders carry crates from the bays to points on its
---- hull and come back empty; none fly while no drone builds there.
+--- hull and come back empty; none fly while no drone builds there. A construction ship hired for it
+--- (`Contractors`), or for a station's extension, sends its own drones from where it is parked.
 ---@class StationDroneSystem
 ---@overload fun(): StationDroneSystem
 local StationDroneSystem = Class("StationDroneSystem", function(self)
@@ -37,13 +38,18 @@ end)
 local NEAR_M, MAX_DRONES, PER_STATION = 6000, 32, 16
 -- A drone's half-length (metres), speed (m/s), and its wait in a bay (seconds).
 local HALF_M, SPEED_M, WAIT_S = 3, 45, 6
--- The builders' routes at a site, and how much larger than a bay drone a builder is.
+-- The builders' routes at a site (from its bays, and from a hired ship), and how much larger than a bay drone a
+-- builder is.
 local BUILD_ROUTES, BUILDER_SCALE = 8, 3
 -- Seconds between choices of the stations served.
 local PICK_S = 0.5
 -- Drones a ship at a berth gets while cargo moves, how far off its axis they meet its side (a share of
 -- its radius), and how much larger than a bay drone they are: a big ship's cargo comes in pods.
 local BERTH_DRONES, SIDE_SHARE, CARGO_SCALE = 6, 0.18, 4
+
+-- A hired ship's routes are laid again once it has moved this far (metres); they begin this share of its
+-- radius inside its near side.
+local SHIP_MOVED_M, SHIP_INSIDE = 30, 0.4
 
 local droneMesh
 ---A drone's mesh, made once: a body, a sensor bar, and a light at its back (the hull's glow).
@@ -158,6 +164,14 @@ local function cargoRoutesOf(station, ports, radius, now)
     return list
 end
 
+---The `i`th of the points on a hull's bulk that builders fly to.
+---@param i integer
+---@return table
+local function hullPoint(i)
+    local u = (i * 0.618034) % 1
+    return { theta = i * 2.39996, rho = 0.25 + 0.25 * u, h = 1.2 * ((i * 0.754878) % 1) - 0.6 }
+end
+
 ---The builders' routes at a site: from each bay to a point on the hull's bulk, a different one each.
 ---@param ports DockingPort[]
 ---@return table[]
@@ -165,11 +179,44 @@ local function buildRoutesOf(ports)
     local bays, reach = baysOf(ports)
     local routes = {}
     for i = 1, #bays > 0 and BUILD_ROUTES or 0 do
-        local u = (i * 0.618034) % 1
-        local point = { theta = i * 2.39996, rho = 0.25 + 0.25 * u, h = 1.2 * ((i * 0.754878) % 1) - 0.6 }
-        routes[i] = routeOf(bays[(i - 1) % #bays + 1], point, reach * 1.05)
+        routes[i] = routeOf(bays[(i - 1) % #bays + 1], hullPoint(i), reach * 1.05)
     end
     return routes
+end
+
+---The builders a hired ship at work at a station or site has out now, and their routes from it to points on the
+---hull; nil with none.
+---@param station Entity
+---@param ports DockingPort[]
+---@param old table|nil What it returned last time
+---@return { count: integer, routes: table[], ship: integer, at: Position }|nil
+local function shipCrewOf(station, ports, old)
+    local Contractors = require("Modules.Construction.Managers.Contractors")
+    local ship, contract = Contractors.at(station)
+    local work = contract and Registry:alive(contract.work)
+    local site = work and work:get(Construction.ConstructionSite)
+    local rigid, body = ship and ship:get(Physics.RigidBody), station:get(Physics.RigidBody):getRigidBody()
+    local hull = rigid and rigid:getRigidBody()
+    local count = site and math.min(Contractors.dronesOf(ship), site.drones) or 0
+    if count == 0 or not hull then return nil end
+    local at = hull:getPos()
+    if old and old.ship == ship.id and old.at:distance(at) < ScaleConfig:toGameUnits(SHIP_MOVED_M, "starSystem") then
+        old.count = count
+        return old
+    end
+    local pos, rot, radius = body:getPos(), body:getRot(), body:getBoundingRadius()
+    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
+    local dx, dy, dz = at.x - pos.x, at.y - pos.y, at.z - pos.z
+    local far = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local k = math.max(0, 1 - SHIP_INSIDE * rigid:getRadius() / math.max(far, 1e-9)) / radius
+    local x = (dx * right.x + dy * right.y + dz * right.z) * k
+    local y = (dx * up.x + dy * up.y + dz * up.z) * k
+    local from = { theta = math.atan2(y, x), rho = math.sqrt(x * x + y * y),
+        h = (dx * forward.x + dy * forward.y + dz * forward.z) * k }
+    local _, reach = baysOf(ports)
+    local routes = {}
+    for i = 1, BUILD_ROUTES do routes[i] = routeOf(from, hullPoint(i), reach * 1.05) end
+    return { count = count, routes = routes, ship = ship.id, at = Position(at.x, at.y, at.z) }
 end
 
 ---A point on a route at `s` (0 its first bay, 1 its second), in the station's radii (right, up, forward).
@@ -233,17 +280,21 @@ function StationDroneSystem:pick(eye)
     local kept, used = {}, 0
     for _, f in ipairs(found) do
         local site = f.entity:get(Construction.ConstructionSite)
-        local count = math.min(PER_STATION, MAX_DRONES - used, site and site.drones * 2 or PER_STATION)
         if used >= MAX_DRONES then break end
+        local old
+        for _, s in ipairs(self.stations) do
+            if s.entity == f.entity and s.building == (site ~= nil) then old = s end
+        end
+        local crew = shipCrewOf(f.entity, f.ports:getPorts(), old and old.crew)
+        local hired = crew and crew.count or 0
+        -- Two bodies for each of an owner's own drones that builds there, one for each of a ship's.
+        local own = site and math.max(0, site.drones - hired) * 2 or PER_STATION
+        local count = math.min(PER_STATION, MAX_DRONES - used, hired + own)
         if count > 0 then
-            local old
-            for _, s in ipairs(self.stations) do
-                if s.entity == f.entity and s.building == (site ~= nil) then old = s end
-            end
             local body = bodyOf(f.entity)
             kept[#kept + 1] = { entity = f.entity, first = used + 1, count = count,
                 routes = old and old.routes or (site and buildRoutesOf or routesOf)(f.ports:getPorts()),
-                building = site ~= nil,
+                building = site ~= nil, crew = crew,
                 cargo = cargoRoutesOf(f.entity, f.ports, body:getBoundingRadius(), SimClock:now()) }
             used = used + count
         end
@@ -292,16 +343,20 @@ function StationDroneSystem:onPreRender(e)
     for _, s in ipairs(self.stations) do
         local body = bodyOf(s.entity)
         local meshes = body and s.entity:isValid() and s.entity:get(Rendering.Render):getMeshes()
-        if meshes and (#s.routes > 0 or #s.cargo > 0) then
+        if meshes and (#s.routes > 0 or #s.cargo > 0 or s.crew) then
             local pos, rot, radius = body:getPos(), body:getRot(), body:getBoundingRadius()
             local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
             local scale = ScaleConfig:toGameUnits(HALF_M, "starSystem")
-            -- The first drones serve the berths' cargo, the rest fly between bays.
-            local cargoDrones = math.min(s.count, #s.cargo * BERTH_DRONES)
+            -- The first drones are a hired ship's, the next serve the berths' cargo, the rest fly between bays.
+            local crewDrones = math.min(s.count, s.crew and s.crew.count or 0)
+            local cargoDrones = math.min(s.count, crewDrones + #s.cargo * BERTH_DRONES)
             for k = 1, s.count do
                 local x, y, z, ax, ay, az, back, crate
                 local size = scale
-                if k <= cargoDrones then
+                if k <= crewDrones then
+                    x, y, z, ax, ay, az, back = placeOn(s.crew.routes[(k - 1) % #s.crew.routes + 1], k, t, radius)
+                    size, crate = scale * BUILDER_SCALE, not back
+                elseif k <= cargoDrones then
                     size = scale * CARGO_SCALE
                     local c = s.cargo[(k - 1) % #s.cargo + 1]
                     x, y, z, ax, ay, az, back = placeOn(c.route, k, t, radius)

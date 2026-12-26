@@ -34,8 +34,8 @@ end
 
 -- BuildStation, ExpandStation: the site's account gets what its goods cost and bids for them
 -- (`ConstructionSystem`); each one it misses is a Supply sub-project, whose haul contract pays whoever brings it;
--- the drones of the owner's stations nearby build. The project fails once nothing has come or been built for
--- `giveUpS`. Its working capital goes to the station when it opens.
+-- the drones of the owner's stations and ships nearby build, or a hired ship's. The project fails once nothing has
+-- come or been built for `giveUpS`. Its working capital goes to the station when it opens.
 ProjectMethods.register("BuildWithDrones", {
     usable = function(data) return siteOf(data) ~= nil end,
     start = function(project, data)
@@ -65,10 +65,11 @@ ProjectMethods.register("BuildWithDrones", {
                     failIf = { "After", time = now + ConstructionConfig.supplyGiveUpS } })
             end
         end
-        data.note = string.format("%d %% built, %d %% of its goods there, %d drones%s",
+        local ship = ConstructionSites.shipNote(site)
+        data.note = string.format("%d %% built, %d %% of its goods there, %d drones%s%s",
             math.floor(100 * state.built / math.max(1, state.total)),
             math.floor(100 * state.delivered / math.max(1, state.total)), building.drones,
-            waiting and ", waiting for " .. waiting or "")
+            waiting and ", waiting for " .. waiting or "", ship and "; " .. ship or "")
     end,
     -- The new station opens with its working capital; what its goods left over counts toward it, or goes back.
     done = function(project, data)

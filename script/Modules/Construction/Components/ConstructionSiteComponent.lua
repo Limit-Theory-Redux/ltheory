@@ -21,7 +21,11 @@ local Component = require("Core.ECS.Component")
 ---@field delivered number|nil The mass of goods on hand at its last step
 ---@field drones integer The drones that build it now
 ---@field projectId integer|nil The project it is built for
----@field crew integer|nil The drones of the building crew hired for it
+---@field hires boolean|nil Whether a hired construction ship builds it
+---@field ship integer|nil That ship (entity id), once it is in the system
+---@field hireAt number|nil When the next comes, one having been lost, simulated seconds
+---@field crewPay number|nil What such ships get for the whole site
+---@field crewDue number|nil What they have earned and not been paid yet
 ---@field idleSince number|nil Since when goods lie at it that no drone builds, simulated seconds
 ---@field kept boolean|nil Its system is being left, and it is written down (`FarAssets`): its credits go with it
 ---@overload fun(self: ConstructionSiteComponent, spec: table): ConstructionSiteComponent subclass internal
@@ -39,7 +43,8 @@ local ConstructionSiteComponent = Subclass("ConstructionSiteComponent", Componen
     self.delivered = nil
     self.drones = 0
     self.projectId = nil
-    self.crew = nil
+    self.hires, self.ship, self.hireAt = nil, nil, nil
+    self.crewPay, self.crewDue = nil, nil
     self.idleSince = nil
     self.kept = nil
     self.nextStepAt = nil

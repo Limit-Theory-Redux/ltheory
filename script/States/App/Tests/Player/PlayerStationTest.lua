@@ -1,7 +1,9 @@
 -- The player's own station (doc/script/construction.md): starts the Galaxy scenario with its history and
 -- economy and has the player build an outpost from the Projects screen's library (`PlayerOperations`).
 -- Checks that a realm lets them build in its space only once they are Friendly with it, that the site costs
--- what was quoted, the permit included, and that a hired crew builds it. Then the player leaves the system
+-- what was quoted, the permit included, and that a hired construction ship flies in and builds it: the first is
+-- lost on its way and costs nothing, the next is paid for what it builds, is on no list of the player's ships, and
+-- leaves when the work is done. A faction far from its own drones hires one too. Then the player leaves the system
 -- and comes back, and saves and loads: the site has at least the goods and the share built that it had, its
 -- money adds up, and the run follows it again. An unfinished station of a faction's is kept too, and one
 -- that had the time is a working station on the return. In the end the outpost works, and is the player's:
@@ -12,7 +14,8 @@
 --   LTHEORY_STATION_S      simulated seconds the outpost may take (default 5400)
 --   LTHEORY_STATION_EARN_S simulated seconds it may take to earn something (default 3600)
 --   LTHEORY_STATION_SHOTS  a directory: screenshots there of the building site, the finished outpost, its page
---                          (the station's menu) and the Finances and Projects screens with it
+--                          (the station's menu), the hired ship at the site with its drones, and the Finances and
+--                          Projects screens with it
 --
 -- Run: LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr.exe Player/PlayerStationTest
 local Registry          = require('Core.ECS.Registry')
@@ -29,11 +32,15 @@ local FactionManager    = require('Modules.Factions.Managers.FactionManager')
 local Reputation        = require('Modules.Factions.Managers.Reputation')
 local ProjectManager    = require('Modules.Projects.Managers.ProjectManager')
 local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
+local Contractors       = require('Modules.Construction.Managers.Contractors')
 local Construction      = require('Modules.Construction.Components')
 local Economy           = require('Modules.Economy.Components')
 local Physics           = require('Modules.Physics.Components')
 local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerOperations  = require('Modules.Player.Managers.PlayerOperations')
+local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
+local CoreComponents    = require('Modules.Core.Components')
+local NameComponent     = require('Modules.Core.Components.NameComponent')
 local PlayerStations    = require('Modules.Player.Managers.PlayerStations')
 local PlayerFinances    = require('Modules.Player.Systems.PlayerFinancesSystem')
 local StationInfo       = require('Modules.Player.Managers.StationInfo')
@@ -103,9 +110,15 @@ local function ownSite()
     return ConstructionSites.openOf(PlayerManager:getPlayer())[1]
 end
 
+---@param ship Entity
+---@return string
+local function nameOf(ship)
+    return ship:get(NameComponent):getName()
+end
+
 ---How far a site is, and the credits it and its project hold.
 ---@param site Entity
----@return { built: number, delivered: number, total: number, credits: number }
+---@return { built: number, delivered: number, total: number, credits: number, ship: string|nil }
 local function measure(site)
     local state = ConstructionSites.stateOf(site)
     local project = ProjectManager:dataOf(Registry:alive(site:get(Construction.ConstructionSite).projectId))
@@ -118,7 +131,8 @@ local function measure(site)
         local child = ProjectManager:dataOf(Registry:alive(id))
         fees = fees + (child and child.escrow or 0)
     end
-    return { built = state.built, delivered = state.delivered, total = state.total,
+    local ship = Contractors.of(site)
+    return { built = state.built, delivered = state.delivered, total = state.total, ship = ship and nameOf(ship),
         credits = AccountManager:balanceOf(site) + held + fees }
 end
 
@@ -134,17 +148,31 @@ function PlayerStationTest:checkKept(site, before, when)
         now.total, before.delivered, now.built, before.built)
     self:check(now.credits <= before.credits + 1 and now.credits > 0.5 * before.credits,
         "%s, its credits are there, and none from nowhere (%.0f, was %.0f)", when, now.credits, before.credits)
-    self:check(site:get(Construction.ConstructionSite).crew == ConstructionConfig.crew.drones, "%s, so is its crew", when)
+    local ship, contract = Contractors.of(site)
+    self:check(ship ~= nil and nameOf(ship) == before.ship and contract.state == "working",
+        "%s, so is its construction ship, at work (%s, was %s)", when, tostring(now.ship), tostring(before.ship))
 end
 
----A faction's station under way beside one of its own: the factions' sites are kept as well.
+---A faction's station under way out of its own drones' reach, which takes a hired ship: the factions' sites are kept
+---as well.
 function PlayerStationTest:foundTheirs()
     for _, faction in ipairs(SpawnerSystem:getFactions()) do
         if not FactionManager:isMarauders(faction.entity) and #faction.stations > 0 and (faction.history or 0) > 0 then
             AccountManager:deposit(AccountManager:accountOf(faction.leader), 1e6, "test")
-            local site = ConstructionSites.found({ kind = KIND, beside = faction.stations[1], owner = faction.leader })
+            local beside, spec = faction.stations[1], nil
+            local at = EntityPosition.Get(beside)
+            for i = 2, 6 do
+                local out = ScaleConfig:toGameUnits(i * ConstructionConfig.drone.reachM, "starSystem")
+                for _, side in ipairs({ 1, -1 }) do
+                    local try = { kind = KIND, beside = beside, owner = faction.leader,
+                        position = Position(at.x + side * out, at.y, at.z) }
+                    local quote = ConstructionSites.quote(try)
+                    if not spec and not quote.why and quote.crew > 0 then spec = try end
+                end
+            end
+            local site = spec and ConstructionSites.found(spec)
             if site then
-                self.theirs = { history = faction.history, stations = #faction.stations }
+                self.theirs = { history = faction.history, stations = #faction.stations, site = site }
                 return
             end
         end
@@ -180,8 +208,8 @@ function PlayerStationTest:found()
         self:check(quote.permit == ConstructionConfig.permit.fee, "its permit costs %d", quote.permit)
     end
     self:check(quote.why == nil, "Friendly, the player may build (%s)", tostring(quote.why))
-    self:check(quote.crew > 0, "with no drones near, a crew is hired (%d)", quote.crew)
-    Log.Info("PlayerStationTest: %s, %d credits: goods %d, haulage %d, crew %d, permit %d, opening money %d",
+    self:check(quote.crew > 0, "with no drones near, a construction ship is hired (%d)", quote.crew)
+    Log.Info("PlayerStationTest: %s, %d credits: goods %d, haulage %d, ship %d, permit %d, opening money %d",
         PlayerOperations:taskName(task), quote.total, quote.purchases, quote.fees, quote.crew, quote.permit, quote.capital)
     self.task, self.quote, self.before = task, quote, PlayerManager:credits()
     self.run = PlayerOperations:start(PlayerOperations:newOperation(task))
@@ -202,20 +230,62 @@ function PlayerStationTest:founding()
     local paid = self.before - PlayerManager:credits()
     self:check(math.abs(paid - self.quote.total) <= 1, "it costs what was quoted (%d of %d)", paid, self.quote.total)
     self:check(PlayerOperations:quoteOf(self.task).why == "building already", "one building at a time")
-    self.foundedAt, self.logAt, self.phase = MarketplaceSystem:now(), 0, "supplying"
-    self:lookAt(site)
+    self.foundedAt, self.logAt, self.phase = MarketplaceSystem:now(), 0, "hiring"
+    self:lookAt(site, 5)
+    -- What the ship is paid goes to nobody here: it is from outside.
+    self.paidShip = 0
+    ProjectManager:onPaid(function(project, payee, amount)
+        if project == self.run.project and not payee then self.paidShip = self.paidShip + amount end
+    end)
+end
+
+---The first ship that comes is lost on its way: it costs nothing, and another comes.
+function PlayerStationTest:hiring()
+    local site = ownSite()
+    if not site then
+        self:check(false, "the site stands while its ship comes")
+        return self:finish()
+    end
+    local elapsed = self:follow(site)
+    local ship, contract = Contractors.of(site)
+    if self.theirs and Registry:hasEntity(self.theirs.site) and Contractors.of(self.theirs.site) then
+        self.theirs.hired = true
+    end
+    if not self.lost then
+        if ship and contract.state == "coming" then
+            for _, row in ipairs(PlayerFleet:ships()) do
+                if row.ship == ship then self:check(false, "the hired ship is none of the player's fleet") end
+            end
+            self:check(EntityPosition.Get(ship):distance(EntityPosition.Get(site))
+                > ScaleConfig:toGameUnits(ConstructionConfig.hired.arriveM, "starSystem"), "%s flies in after %.0f s",
+                nameOf(ship), elapsed)
+            self.lost = nameOf(ship)
+            ship:get(CoreComponents.Health):setCurrentHealth(0)
+        end
+    elseif ship and nameOf(ship) ~= self.lost then
+        local data = site:get(Construction.ConstructionSite)
+        self:check(data.built == 0 and (data.crewDue or 0) == 0, "lost on its way, it costs nothing; %s comes after %.0f s",
+            nameOf(ship), elapsed)
+        self.phase = "supplying"
+    end
+    if elapsed > BUILD_S / 4 then
+        self:check(false, "a construction ship comes, and another when it is lost (%s)", tostring(self.lost))
+        return self:finish()
+    end
 end
 
 ---Turns the camera on a station, for the pictures.
 ---@param station Entity
-function PlayerStationTest:lookAt(station)
+---@param radii number|nil How many of its radii away
+---@param yaw number|nil
+function PlayerStationTest:lookAt(station, radii, yaw)
     if not SHOTS then return end
     local at, back = EntityPosition.Get(station), ScaleConfig:toGameUnits(6000, "starSystem")
     self.playerShip:get(Physics.RigidBody):getRigidBody():setPos(Position(at.x, at.y + back * 0.3, at.z + back))
     local r = station:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
-    self.player:setOrbitTarget(station, { distance = r * 2.6, minDistance = r, maxDistance = r * 10 })
+    self.player:setOrbitTarget(station, { distance = r * (radii or 2.6), minDistance = r, maxDistance = r * 10 })
     self.player:setMode(Enums.CameraMode.Orbit)
-    self.player:setOrbitAngles(0.9, 0.35)
+    self.player:setOrbitAngles(yaw or 0.9, 0.35)
     self.hudHidden = true
 end
 
@@ -242,12 +312,25 @@ function PlayerStationTest:supplying()
     end
     local elapsed, m = self:follow(site), measure(site)
     if m.built < 0.2 * m.total and elapsed < BUILD_S / 2 then return end
-    self:check(m.built > 0, "the crew builds (%.0f %% after %.0f s)", 100 * m.built / m.total, elapsed)
-    if SHOTS and not self.shotSite then
-        self.shotSite, self.shot, self.shotFrames = true, "site", 0
-        return
+    if not self.checkedShip then
+        self.checkedShip = true
+        local ship, contract = Contractors.of(site)
+        local data = site:get(Construction.ConstructionSite)
+        local earned, due = (data.crewPay or 0) * m.built / m.total, data.crewDue or 0
+        self:check(m.built > 0 and ship ~= nil and contract.state == "working" and data.drones == Contractors.dronesOf(ship),
+            "the ship's %d drones build (%.0f %% after %.0f s)", data.drones, 100 * m.built / m.total, elapsed)
+        self:check(self.paidShip > 0 and math.abs(self.paidShip + due - earned) < 1,
+            "it is paid as it builds (%d paid, %.0f due, of %d in all)", self.paidShip, due, data.crewPay or 0)
+        self:check(self.theirs ~= nil and self.theirs.hired == true, "the faction has hired one as well")
     end
-    if SHOTS and self.shotFrames < 5 then self.shotFrames = self.shotFrames + 1 return end
+    -- The site and the ship at it, from two sides.
+    if SHOTS then
+        self.shotFrames = (self.shotFrames or 0) + 1
+        if self.shotFrames == 5 then self.shot = "site" end
+        if self.shotFrames == 10 then self:lookAt(site, 5, 0.9 + math.pi / 2) end
+        if self.shotFrames == 60 then self.shot = "ship" end
+        if self.shotFrames < 65 then return end
+    end
     self.kept = measure(site)
     self:jump(self.galaxy.systems[self.home].links[1])
 end
@@ -427,6 +510,10 @@ function PlayerStationTest:extending()
     local elapsed = MarketplaceSystem:now() - self.extendedAt
     if self.work.status == "running" and elapsed < BUILD_S then return end
     if self.work.status ~= "running" and self.earned == 0 and elapsed < EARN_S then return end
+    local hired = 0
+    for _ in Registry:view(Construction.Contractor) do hired = hired + 1 end
+    if hired > 0 and elapsed < ConstructionConfig.hired.leaveMostS + 60 then return end
+    self:check(hired == 0, "the hired ships have left (%d are here)", hired)
     self:check(self.work.status == "done" and self:sizeOf(station) == self.sizes + 1, "it is extended by a module (%s, %.0f s)",
         self.work.status, elapsed)
     self:check(self.earned > 0, "it earns (%.0f credits an hour at most)", self.earned * 3600)

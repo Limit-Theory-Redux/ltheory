@@ -776,7 +776,7 @@ local function drawCost(task)
         Style.money(quote.total, 15, C.Ink)
         local parts = { string.format("goods %s", Style.thousands(quote.purchases)),
             string.format("haulage %s", Style.thousands(quote.fees)) }
-        if quote.crew > 0 then parts[#parts + 1] = string.format("a hired crew %s", Style.thousands(quote.crew)) end
+        if quote.crew > 0 then parts[#parts + 1] = string.format("a construction ship %s", Style.thousands(quote.crew)) end
         if quote.permit > 0 then
             parts[#parts + 1] = string.format("a permit from %s %s", EntityName.of(quote.holder, "the realm"),
                 Style.thousands(quote.permit))
