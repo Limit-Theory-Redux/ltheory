@@ -133,7 +133,8 @@ function AutoExposure:onRender()
     end
     -- A planet's ground (include/deferred: Material_NoShade, `setGroundWhite`)
     local normalMat = rc.buffers[Enums.BufferName.buffer1]
-    normalMat:clear(0, 0, 2 + (ph.white or 0), 0.375)
+    local white = ph.white or 0
+    normalMat:clear(0, 0, white < 0 and 3 - white or 2 + white, 0.375)
     if ph.surface ~= false and ph.ground ~= false then ExposureManager:groundInView(ph.ground) end
     ExposureManager:meterWhite(normalMat:mipView(0), w, h)
     if self.phaseFrame == 1 then

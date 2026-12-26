@@ -25,7 +25,7 @@ void main() {
         for (int i = 0; i < 4; i++) {
             vec2 p = (cell + (vec2(i, j) + 0.5) / 4.0) / grid;
             vec4 g = texelFetch(normalMat, clamp(ivec2(p * vec2(size)), ivec2(0), size - 1), 0);
-            if (g.w == kNoShade) white += clamp(g.z - 2.0, -1.0, 1.0);
+            if (g.w == kNoShade) white += g.z > 3.0 ? max(3.0 - g.z, -1.0) : clamp(g.z - 2.0, 0.0, 1.0);
         }
     }
     outColor = vec4(white / 16.0);
