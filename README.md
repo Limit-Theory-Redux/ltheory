@@ -103,6 +103,7 @@ Map, menus, HUD
 |---|---|---|---|---|---|---|
 | [enter-screen](interface/enter-screen) | 4 | 2026-12-26 | 2026-12-26 | [`30a7773f9`](https://github.com/Limit-Theory-Redux/ltheory/commit/30a7773f9) | 1 | [#661](https://github.com/Limit-Theory-Redux/ltheory/issues/661) |
 | [history-legends](interface/history-legends) | 4 | 2026-12-26 | 2026-12-26 | [`9c601f5df`](https://github.com/Limit-Theory-Redux/ltheory/commit/9c601f5df) | 8 | [#1338](https://github.com/Limit-Theory-Redux/ltheory/issues/1338) |
+| [intel-broker](interface/intel-broker) | 3 | 2026-12-26 | 2026-12-26 | [`8dc1da90d`](https://github.com/Limit-Theory-Redux/ltheory/commit/8dc1da90d) | 0 | [#1365](https://github.com/Limit-Theory-Redux/ltheory/issues/1365) |
 | [remembered-systems](interface/remembered-systems) | 1 | 2026-12-26 | 2026-12-26 | [`445e40b79`](https://github.com/Limit-Theory-Redux/ltheory/commit/445e40b79) | 5 | [#1359](https://github.com/Limit-Theory-Redux/ltheory/issues/1359) |
 | [set-speed](interface/set-speed) | 3 | 2026-12-26 | 2026-12-26 | [`8c7fb011a`](https://github.com/Limit-Theory-Redux/ltheory/commit/8c7fb011a) | 4 | [#1362](https://github.com/Limit-Theory-Redux/ltheory/issues/1362) |
 | [ship-scan](interface/ship-scan) | 4 | 2026-12-26 | 2026-12-26 | [`4351a6498`](https://github.com/Limit-Theory-Redux/ltheory/commit/4351a6498) | 0 | [#1055](https://github.com/Limit-Theory-Redux/ltheory/issues/1055) |
