@@ -73,8 +73,8 @@ stations have docks for large ships apart from their pads.
   well off the axis, but outside the ring. It goes straight to the axis at the ring, then along it into the
   berth: inside the ring the ship stays in the hologram.
 - **Holograms.** `BerthGuideSystem` draws the berths in thin lines (`HoloLines`, `vertex/guide_line.glsl` and
-  `effect/berth_guide.glsl`), which keep a clean width at any distance. What a berth shows depends on the player's
-  ship:
+  `effect/berth_guide.glsl`), which keep a clean width at any distance, and its lights a pixel's length, so they
+  don't flicker. What a berth shows depends on the player's ship:
   - The berth it's on its way into: the whole guide, in green. A frame at the ship's stern and one at its bow with
     the edges between them and a mark each 100 m, then only the frame's corners every 300 m along the approach,
     wider and fainter outward, and a light running in toward the hull. The lane is fitted to the ship (`fit`): its

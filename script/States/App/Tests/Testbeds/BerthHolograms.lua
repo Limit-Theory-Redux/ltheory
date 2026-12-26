@@ -2,9 +2,11 @@
 -- default scenario with its economy and, at its first station, gives the player a freighter, then an industry ship,
 -- out past a berth. Each takes pictures of the free berths, asks to dock and takes them again on its way in, with the
 -- station view off: with it on, the pilot sees the guide up to where the approach starts. Last, the player's own small
--- ship passes the free upper berth.
+-- ship passes the free upper berth, near it and further and further off: a few pictures at each distance, a little
+-- apart, in which its lights hold still.
 --
 --   LTHEORY_HOLO_SHOTS=<folder> LTHEORY_BACKGROUND=1 ./bin/ltr Testbeds/BerthHolograms
+--   LTHEORY_HOLO_SMALL=1   only the small ship
 -- Design: doc/script/docking.md
 
 local Registry        = require('Core.ECS.Registry')
@@ -24,11 +26,13 @@ local BerthHolograms = Subclass("BerthHologramsTestbed", Game)
 local SHOTS = os.getenv('LTHEORY_HOLO_SHOTS')
 -- Sim seconds a ship's way in may take, and frames a view settles before its picture.
 local STEP_LIMIT_S, SETTLE = 400, 90
-local SHIPS = { "Freighter", "IndustryShip" }
+local SHIPS = os.getenv('LTHEORY_HOLO_SMALL') and {} or { "Freighter", "IndustryShip" }
 -- Where a ship starts: metres past the approach's start, and to the side of it.
 local START = { out = 3500, side = 2200 }
 -- How far a ship still is from its place in the berth at each picture of the way in, metres.
 local LOOKS = { 3000, 1500, 700 }
+-- How far off the small ship passes the berth, metres, and how far it moves between the pictures there.
+local PASSES, PASS_STEP, PASS_SHOTS = { 1000, 2000, 4000, 8000 }, 23, 4
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -111,6 +115,27 @@ function BerthHolograms:nextShip()
     self:go("built")
 end
 
+---Shows the small ship the berth from each distance in turn, then ends the test bed.
+function BerthHolograms:pass()
+    local n = self.passed or 0
+    local away = PASSES[math.floor(n / PASS_SHOTS) + 1]
+    if not away then
+        self.done = true
+        return self:quit(Core.ExitCode.Success)
+    end
+    local i = n % PASS_SHOTS
+    if self.frames == 1 then
+        local top = self:hullEnd(1)
+        -- Its nose below the berth and beside it: the chase camera sees past the ship.
+        local x = i * PASS_STEP
+        self:place(self.own, { x, top + 250 + away * 0.3, away * 0.95 }, { x + away * 0.35, top + 250 - away * 0.12, 0 })
+    elseif self.frames == SETTLE then
+        self.shot = string.format("small-%dm-%d", away, i + 1)
+    elseif self.frames >= SETTLE + 5 then
+        self.passed, self.frames = n + 1, 0
+    end
+end
+
 ---@param data EventData
 function BerthHolograms:onPreSim(data)
     Game.onPreSim(self, data)
@@ -163,9 +188,9 @@ function BerthHolograms:onPreSim(data)
         end
     elseif step == "small" then
         if self.frames == SETTLE then self.shot = "small-ship-passing" end
-        if self.frames < SETTLE + 10 then return end
-        self.done = true
-        self:quit(Core.ExitCode.Success)
+        if self.frames >= SETTLE + 10 then self:go("pass") end
+    elseif step == "pass" then
+        self:pass()
     end
 end
 

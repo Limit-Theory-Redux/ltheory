@@ -140,7 +140,7 @@ function BerthGuideSystem.lightMesh(form)
         local mesh, half = Mesh.Create(), { GUIDE.markerM, GUIDE.markerM }
         for _, a in ipairs(HoloLines.corners(form)) do
             local p, s = HoloLines.at(form, half, a, 0), GUIDE.lightM
-            HoloLines.line(mesh, { p, { p[1] - math.sin(a) * s, p[2] + math.cos(a) * s, s } }, s, 1)
+            HoloLines.light(mesh, p, { p[1] - math.sin(a) * s, p[2] + math.cos(a) * s, s }, s, 1)
         end
         meshes[key] = mesh
     end
