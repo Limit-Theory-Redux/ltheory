@@ -53,8 +53,8 @@ local FADED = { 0.2, 0.2, 0.28 }
 ---@field glow boolean|nil A soft halo round each dot, brighter where the galaxy is dense
 ---@field tintLinks boolean|nil Links in their ends' colours, fainter, instead of white by kind
 ---@field backdrop boolean|nil Deep space behind the galaxy, filling the box: a dark gradient towards
---- the edges, a few faint distant nebulae and a field of tiny stars (from the galaxy's seed) that
---- shift a little as the galaxy turns
+--- the edges and a few faint distant nebulae (from the galaxy's seed). No stars of its own: the only
+--- stars in the box are the systems
 
 
 -- Distinct cluster colours.
@@ -256,7 +256,7 @@ end
 
 function GalaxyMap:drawInBox(x0, y0, w, h, options)
     local view = options.view or "map"
-    if options.backdrop then self:drawBackdrop(x0, y0, w, h, options.yaw or 0) end
+    if options.backdrop then self:drawBackdrop(x0, y0, w, h) end
     if view == "clusters" then return self:drawClusters(x0, y0, w, h) end
     local graph = self.graph
     local n = #graph.systems
@@ -620,48 +620,27 @@ function GalaxyMap:cloudMesh(clouds)
     return mesh
 end
 
----Deep space filling the box: its stars and nebulae are made once, from the galaxy's seed, in box
----units (0..1), and drawn each frame shifted a little with the turn.
-function GalaxyMap:drawBackdrop(x0, y0, w, h, yaw)
+---Deep space filling the box: its nebulae are made once, from the galaxy's seed, in box units (0..1).
+function GalaxyMap:drawBackdrop(x0, y0, w, h)
     if not self.backdrop then
         local rng = RNG.Create((self.graph.seed or 1) + 7919)
-        local stars, nebulae = {}, {}
-        for i = 1, 320 do
-            -- Most faint, a few bright; a few bigger.
-            local b = rng:getUniform() ^ 3
-            stars[i] = { rng:getUniform(), rng:getUniform(), 0.15 + 0.85 * b, rng:getUniform() < 0.06 and 2 or 1,
-                0.6 + 0.4 * rng:getUniform() }
-        end
-        -- Three broad clouds round the middle, behind the galaxy, each its own tint.
+        -- A dim blue light in the middle (darker towards the edges), and three broad clouds round it behind
+        -- the galaxy, each its own tint: one mesh.
+        local clouds = { { 0.5, 0.5, 0.55, { 0.1, 0.13, 0.26 }, 0.28 } }
         local first = rng:getInt(1, #NEBULA_TINTS)
         for i = 1, 3 do
             local t = NEBULA_TINTS[(first + i - 2) % #NEBULA_TINTS + 1]
-            nebulae[i] = { 0.5 + rng:getUniformRange(-0.24, 0.24), 0.5 + rng:getUniformRange(-0.2, 0.2),
+            clouds[#clouds + 1] = { 0.5 + rng:getUniformRange(-0.24, 0.24), 0.5 + rng:getUniformRange(-0.2, 0.2),
                 0.28 + 0.14 * rng:getUniform(), t, 0.14 + 0.06 * rng:getUniform() }
         end
-        self.backdrop = { stars = stars, nebulae = nebulae }
+        self.backdrop = self:cloudMesh(clouds)
     end
-    local ink = self.ink
-    Imm.Rect(x0, y0, w, h, paint(ink, 0.008, 0.01, 0.022, 1))
-    -- The clouds: a dim blue light in the middle (darker towards the edges) and the nebulae, one mesh.
-    if not self.backdrop.clouds then
-        local clouds = { { 0.5, 0.5, 0.55, { 0.1, 0.13, 0.26 }, 0.28 } }
-        for _, n in ipairs(self.backdrop.nebulae) do clouds[#clouds + 1] = n end
-        self.backdrop.clouds = self:cloudMesh(clouds)
-    end
+    Imm.Rect(x0, y0, w, h, paint(self.ink, 0.008, 0.01, 0.022, 1))
     local pass = Renderer:currentPass()
     local shader = Cache.Shader('galaxymap', 'ui/galaxymap_flat')
     pass:setPipeline(Pipelines.get(shader, MESH_STATES.dots))
     meshParams(pass, shader, CLOUD_PARAMS, { x0, y0, w, h }, 3, 1)
-    pass:drawMesh(self.backdrop.clouds)
-    -- Far stars drift a little with the turn (their depth), each wrapping round the box.
-    local shift = yaw / (2 * math.pi) * 0.08
-    for _, st in ipairs(self.backdrop.stars) do
-        local u = (st[1] + shift * st[5]) % 1
-        local px, py = x0 + u * w, y0 + st[2] * h
-        local a = st[3]
-        Imm.Rect(px, py, st[4], st[4], paint(ink, 0.8 + 0.2 * st[5], 0.85, 1, a))
-    end
+    pass:drawMesh(self.backdrop)
 end
 
 ---Draws the cluster graph into the box.
