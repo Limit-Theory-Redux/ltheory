@@ -505,10 +505,10 @@ the player has left it (`awaited`), so that no fleet appears beside them.
 
 **In the live system** `HomeFleetSystem` has their ships, each marked with its group (`HomeFleetComponent`). They are built
 with the system, ship for ship, by the faction's naval base (its shipyard, else its largest station), and its
-admiral has them lie at anchor there and patrol ([factions](factions.md#in-peace)). The game says which there
-are: a tick writes their count into the history, apart from the faction's other ships, which stand for the
-history's by a ratio. A ship a group is short of is ordered at the shipyard, one at a time, with money of the
-realm's.
+admiral has them lie at anchor there and patrol ([factions](factions.md#in-peace)): one of the realm's officers
+without another post, the same each time the player comes (`CivHolding.admiral`). The game says which there are: a
+tick writes their count into the history, apart from the faction's other ships, which stand for the history's by a
+ratio. A ship a group is short of is ordered at the shipyard, one at a time, with money of the realm's.
 
 Cost: a pass over the factions and their holdings a step. `History/HomeFleetsHistoryTest` checks the model's side,
 `Testbeds/HomeFleet` the game's.

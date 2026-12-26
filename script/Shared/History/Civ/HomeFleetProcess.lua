@@ -185,7 +185,8 @@ function CivHomeFleetProcess:build(home, years)
     home.work = 0
 end
 
----The player left a system: the groups set up there meanwhile are there when they come again.
+---The player left a system: the groups set up there meanwhile are there when they come again, and what its live
+---factions held for a ship on order is gone with them.
 ---@param model CivModel
 ---@param systemId integer
 function CivHomeFleetProcess:left(model, systemId)
@@ -193,6 +194,7 @@ function CivHomeFleetProcess:left(model, systemId)
     for _, holding in ipairs(system and system.holdings or {}) do
         local home = holding.home
         if home and home.awaited then home.ships, home.awaited = HomeFleets.shipsOf(home.groups), nil end
+        if home then home.chest = nil end
     end
 end
 
