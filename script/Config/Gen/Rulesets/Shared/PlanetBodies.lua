@@ -243,7 +243,7 @@ return {
             -- Ash clouds; thin air under a little rust-coloured haze (its scattering red and yellow, little blue),
             -- the black crust seen through it.
             rocks = fixed(0.1), rocksRough = fixed(0.4),
-            beds = fixed(0.7), pebbles = fixed(0.55),
+            beds = fixed(0.15), pebbles = fixed(0.55),
             rainy = fixed(0), dusty = fixed(0.5), misty = fixed(0),
             clouds = range(0, 0.15), cloudColor = fixed({ 0.1, 0.09, 0.08 }),
             air = range(0.1, 0.35), sky = fixed({ 1.0, 0.45, 0.17 }), haze = range(0.15, 0.35),

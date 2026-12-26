@@ -63,7 +63,7 @@ const vec3 kSeaIce = vec3(0.52, 0.59, 0.64);
 const float kCityGlow = 1.4;
 
 // How bright the hottest lava glows over the crust lit by the full star (the bloom carries it).
-const float kLavaGlow = 4.5;
+const float kLavaGlow = 8.0;
 const float kLavaEdge = 950.0;   // the lava's temperature at its edge (K)
 
 // How far `x` moves over a pixel of the screen (the including material's own, where it draws fewer than those).
@@ -708,7 +708,7 @@ void main() {
                 plateSlope = crust.slope;
                 skinTone = crust.tone;
             }
-            float open = light.share * smoothstep(0.6, 0.85, light.hot);
+            float open = light.share * smoothstep(0.6, 0.8, light.hot);
             float covered = molten - open;
 
             // Cooling joints across the crust at two scales: dark seams, glowing where the crust is young. From afar
@@ -765,8 +765,8 @@ void main() {
             float dull = 0.75 * kLavaEdge, warm = 0.85 * kLavaEdge;
             emission = kLavaGlow * (pow(hottest / kLavaBright, 4.0) * blackbody(hottest * light.hot)
                                     * lavaBrightness(light) * churn
-                                    + blackbody(dull) * pow(dull / kLavaBright, 4.0) * cooling
-                                    + blackbody(warm) * pow(warm / kLavaBright, 4.0)
+                                    + 0.5 * blackbody(1.6 * dull) * pow(dull / kLavaBright, 4.0) * cooling
+                                    + 0.6 * blackbody(1.6 * warm) * pow(warm / kLavaBright, 4.0)
                                     * (0.6 * jointGlow + 0.25 * under));
             // What the vents breathe out settles in patches a way off them, past the young crust at their edge.
             float fall = exp(-max(sd, 0.0) / 0.028) * smoothstep(0.0005, 0.006, sd)

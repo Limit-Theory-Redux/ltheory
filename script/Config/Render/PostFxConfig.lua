@@ -107,7 +107,7 @@ Config.render.postFx = {
                                 -- keep their ripples and drifts
         -- Black ground (a lava world's crust, albedo about 0.05) is brightened this many EV less than the mid-grey the
         -- meter takes it for asks: log2(0.28 / 0.05) is 2.5, short of it so that its relief still reads
-        blackDrop      = 1.8,
+        blackDrop      = 1.4,
         lowCut         = 0.05,  -- the darkest share of the histogram the mean leaves out
         highCut        = 0.03,  -- the brightest share it leaves out
         highlightShare = 0.08,  -- the brightest share of the view (backdrop and all) that caps the exposure..

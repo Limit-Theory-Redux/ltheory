@@ -88,14 +88,14 @@ LavaCrust lavaCrust(PlanetPoint p, vec3 so, float t, float foot, float facing, v
 
   // Unresolved, a skin stands at its mean.
   LavaLight seams = LavaLight(0.0, 1.0);
-  float strength = 0.35 + 0.65 * busy, coarser = 2.0 * busy - 1.0;
+  float strength = 0.7 + 1.0 * busy, coarser = 2.0 * busy - 1.0;
   freq = 42.0;
   for (int i = 0; i < scales; ++i) {
     float skin = 0.6 * (i + 2 < scales ? mix(0.45, lavaSkin(borders[i + 2]), shown[i + 2]) : 0.45)
                + 0.4 * (i + 3 < scales ? mix(0.45, lavaSkin(borders[i + 3]), shown[i + 3]) : 0.45);
     // Its seams stand open in some stretches and are shut in others, by the next finer scale's noise.
     float gape = i + 1 < scales ? mix(0.0, noises[i + 1].x, shown[i + 1]) : 0.0;
-    float opens = smoothstep(-0.3, 0.35, gape + 0.5 * noises[i].x + 0.35 * busy - 0.1);
+    float opens = smoothstep(-0.3, 0.35, gape + 0.5 * noises[i].x + 0.4 * busy);
     LavaLight seam = lavaSeam(borders[i].x, foot * freq, pixels[i], opens * smoothstep(-0.5, 0.9, coarser),
                               strength * mix(0.04, 1.0, opens), skin);
     seam.share *= shown[i];
@@ -119,7 +119,8 @@ LavaCrust lavaCrust(PlanetPoint p, vec3 so, float t, float foot, float facing, v
   seams = lavaBrighter(seams, LavaLight(unseen * strength * (0.004 + 0.03 * busy * busy), 0.92));
   dark = mix(away, dark, smoothstep(0.03, 0.2, known));
   o.broken = 1.0 - smoothstep(0.55, 1.0, away);
-  o.light = lavaBrighter(seams, LavaLight(1.0, mix(0.6, 1.0 - skinned - 0.1 * away - 0.36 * dark, o.broken)));
+  // (Wide open lava skins over at once; only a narrow seam shows it as hot as it wells up.)
+  o.light = lavaBrighter(seams, LavaLight(1.0, mix(0.6, 0.9 - skinned - 0.1 * away - 0.36 * dark, o.broken)));
   return o;
 }
 
