@@ -38,6 +38,7 @@ local SkyShape = {}
 ---@field lanes number how much dust lies in it
 ---@field scatter number
 ---@field strength number how bright its kind is
+---@field floor number the light over the whole sky, its darkest parts too (luminance)
 ---@field brightness number|nil what every light of the shape is times in the sky's map (linear), once that is made
 
 -- As include/sky_nebula's SKY_BANKS and SKY_STARS.
@@ -157,6 +158,7 @@ function SkyShape.Create(rng, kind, colours)
     }
     shape.banks, shape.axis = drawBanks(rng, form)
     shape.stars = drawStars(rng, form, shape.banks, palette.star)
+    shape.floor = draw("floor")
     return shape
 end
 

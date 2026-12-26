@@ -2,8 +2,8 @@
 -- (`RuleEvaluator`), so the same system has the same sky in every run.
 --
 -- A sky is banks of gas and dust far round the system, lit by young stars standing in them
--- (include/sky_nebula). It keeps to one family of colours and leaves most of itself dark: it is the
--- quiet ground that ships, clouds and storms are seen before.
+-- (include/sky_nebula). It keeps to one family of colours and leaves most of itself dark, but not
+-- black: it is the quiet ground that ships, clouds and storms are seen before.
 -- Lengths are in the sky's own unit: a bank lies about 1 to 1.5 away.
 --
 -- - `kind`: `open` space with little but stars, the usual one; thin veils over a `quiet` sky; `dark` clouds
@@ -18,7 +18,8 @@
 --   the gas itself; `contrast` how strongly the gas's density varies; `threads` how much it is drawn into
 --   threads (0..1); `dust` how much of it there is; `glow` how bright the gas is; `scatter` how much light
 --   the dust throws on; `far` how bright the band of far stars behind it all is, `wide` how wide it is and
---   `lanes` how much dust lies in it; `strength` how bright the whole sky is.
+--   `lanes` how much dust lies in it; `strength` how bright the whole sky is; `floor` the light that lies over
+--   all of it, in its own deep colour, so that its darkest parts are not black.
 -- - `colours`: which of `palettes` it is in (`kinds` may weigh them its own way): `hot` gas near a star,
 --   `body` further off, `edge` where the light runs out, `star` its stars' light, `back` the light behind
 --   it all (linear).
@@ -46,7 +47,7 @@ return {
             contrast = range(3.4, 4.6), threads = range(0.5, 0.9), dust = range(0.5, 0.95), glow = range(1.8, 2.6),
             scatter = range(0.3, 0.6), far = range(0.08, 0.2), clear = range(0.9, 1.0),
             wide = range(0.6, 1.3), lanes = range(1.0, 3.0),
-            strength = range(0.45, 0.75),
+            strength = range(0.45, 0.75), floor = range(0.11, 0.16),
             colours = weighted({ { "ember", 3 }, { "gold", 2 }, { "crimson", 2 }, { "magenta", 2 }, { "violet", 1 },
                 { "teal", 1 }, { "azure", 1 } }),
         },
@@ -57,7 +58,7 @@ return {
             contrast = range(3.0, 4.2), threads = range(0.7, 1.0), dust = range(0.6, 1.0), glow = range(0.6, 1.0),
             scatter = range(1.8, 2.8), far = range(0.06, 0.15), clear = range(0.0, 0.3),
             wide = range(0.6, 1.3), lanes = range(1.0, 3.0),
-            strength = range(0.42, 0.68),
+            strength = range(0.42, 0.68), floor = range(0.12, 0.18),
             colours = weighted({ { "azure", 5 }, { "steel", 2 }, { "teal", 1 }, { "violet", 1 }, { "sand", 1 } }),
         },
         dark = {
@@ -67,7 +68,7 @@ return {
             contrast = range(4.0, 5.2), threads = range(0.4, 0.8), dust = range(0.7, 1.2), glow = range(1.8, 2.6),
             scatter = range(0.5, 0.9), far = range(0.7, 1.2), clear = range(0.7, 1.0),
             wide = range(0.7, 1.6), lanes = range(0.0, 2.0),
-            strength = range(0.55, 0.85),
+            strength = range(0.55, 0.85), floor = range(0.075, 0.1),
             colours = weighted({ { "ember", 2 }, { "gold", 3 }, { "sand", 2 }, { "crimson", 2 },
                 { "steel", 1 }, { "teal", 1 },
                 { "magenta", 1 } }),
@@ -79,7 +80,7 @@ return {
             contrast = range(4.4, 5.6), threads = range(0.95, 1.0), dust = range(0.2, 0.4), glow = range(2.6, 3.8),
             scatter = range(0.1, 0.3), far = range(0.06, 0.15), clear = range(0.95, 1.0),
             wide = range(0.5, 1.2), lanes = range(1.0, 3.0),
-            strength = range(0.4, 0.65),
+            strength = range(0.4, 0.65), floor = range(0.09, 0.14),
             colours = weighted({ { "teal", 3 }, { "azure", 2 }, { "crimson", 2 }, { "violet", 1 }, { "gold", 1 } }),
         },
         open = {
@@ -89,7 +90,7 @@ return {
             contrast = range(3.4, 4.6), threads = range(0.5, 0.9), dust = range(0.15, 0.6), glow = range(1.2, 2.0),
             scatter = range(0.6, 1.4), far = range(0.04, 0.8), clear = range(0.4, 1.0),
             wide = range(0.4, 1.9), lanes = range(0.3, 4.0),
-            strength = range(0.3, 0.55),
+            strength = range(0.3, 0.55), floor = range(0.1, 0.16),
             colours = weighted({ { "sand", 2 }, { "gold", 2 }, { "ember", 1.5 }, { "azure", 2 }, { "steel", 1.5 },
                 { "crimson", 1 }, { "violet", 1 }, { "magenta", 1 }, { "teal", 0.7 } }),
         },
@@ -100,7 +101,7 @@ return {
             contrast = range(2.8, 4.0), threads = range(0.4, 0.9), dust = range(0.4, 0.8), glow = range(0.9, 1.5),
             scatter = range(0.5, 1.0), far = range(0.3, 0.6), clear = range(0.4, 1.0),
             wide = range(0.5, 1.5), lanes = range(0.5, 3.5),
-            strength = range(0.35, 0.6),
+            strength = range(0.35, 0.6), floor = range(0.09, 0.15),
             colours = weighted({ { "sand", 2 }, { "gold", 2 }, { "steel", 2 }, { "azure", 2 }, { "ember", 1 },
                 { "violet", 1 }, { "teal", 1 } }),
         },

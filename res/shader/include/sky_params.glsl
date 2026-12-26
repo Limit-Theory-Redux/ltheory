@@ -22,6 +22,7 @@ layout(std140) uniform Params {
     vec4 skyBack;   // rgb the light behind it all, w how bright the whole sky is
     vec4 skySun;    // xyz the way to the system's own star, w how bright it is in the sky (0: drawn elsewhere)
     float onlyThrough; // 1: writes how much light comes through the gas from behind it, 0: the sky
+    float skyFloor;    // the light that lies over the whole sky (its luminance), its darkest parts too
 };
 #define skyClear skyHot.w
 

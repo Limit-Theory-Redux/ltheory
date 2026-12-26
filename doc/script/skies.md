@@ -26,9 +26,9 @@ rarely dark clouds, glowing gas, blue dust or a remnant), its one family of colo
 to four young stars that light them. Everything is plain numbers, so a sky can be drawn and checked without making
 it.
 
-The rules keep to four things: one family of colours a sky, most of it dark, stars to be seen in all of it, and calm
-enough that ships and the interface stay readable before it. The bold kinds are the rare ones, and no brighter for
-it.
+The rules keep to four things: one family of colours a sky, most of it dark but none of it black, stars to be seen
+in all of it, and calm enough that ships and the interface stay readable before it. The bold kinds are the rare
+ones, and no brighter for it.
 
 ## How it is made
 
@@ -41,6 +41,8 @@ it.
    dark. The dust takes light away, blue most, and throws the stars' light on.
 3. `gen/sky_nebula` puts that gas before the band of far stars, whose dust lanes are finer than the gas. That is the
    sky.
+   Under all of it lies the sky's `floor`: a little light in its own deep colour, which drifts slowly over the sky.
+   So hulls and rocks show as dark shapes before it, and the haze and the shadows take that colour too.
 4. A second, small map holds how much light comes through the gas from behind it. The stars read it, so they are
    dimmed and reddened behind dust.
 
