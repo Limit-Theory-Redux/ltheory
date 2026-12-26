@@ -670,7 +670,8 @@ function DockedScreensTest:showScreens()
             self:checkFits(SCREENS[self.screenIndex])
             if SCREENS[self.screenIndex] == "Data & intel" then
                 local told = DockedScreen.message(0)
-                self:check(told == "NEW MISSION: A lead", "a new mission is told in the top strip (" .. tostring(told) .. ")")
+                self:check(told == "NEW MISSION: A lead",
+                    "a new mission is told in the top strip (" .. tostring(told) .. ")")
             end
         end
         return
