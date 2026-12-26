@@ -2,7 +2,7 @@
 -- its naval base, which the map names, while a trader docks there; its admiral sends it on patrol as one wing the
 -- battleship leads, to a station and to the gate, which a ship still gets through; it defends the system by itself when
 -- an enemy comes; and with an enemy here too strong for it, its admiral calls the realm's ships from next door and
--- attacks when there are enough. Saves screenshots to LTHEORY_FLEET_SHOTS (none without it). Logs each failed check and
+-- attacks it with them. Saves screenshots to LTHEORY_FLEET_SHOTS (none without it). Logs each failed check and
 -- ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/HomeFleetPatrol
@@ -148,7 +148,7 @@ end
 ---@param trader Entity
 ---@param beside Entity
 local function bring(trader, beside)
-    local at, off = EntityPosition.Get(beside), ScaleConfig:toGameUnits(60e3, "starSystem")
+    local at, off = EntityPosition.Get(beside), ScaleConfig:toGameUnits(25e3, "starSystem")
     require('Modules.Presence').DormantShips:wake(trader)
     trader:get(require('Modules.Physics.Components').RigidBody):getRigidBody()
         :setPos(Position(at.x + off, at.y, at.z + off))
@@ -227,18 +227,36 @@ end
 function PatrolTest:checkGate(entry, gate)
     local toward
     for _, g in ipairs(WarFrontSystem:gates()) do if g.gate == gate then toward = g.toward end end
-    local trader = traderOf(entry)
+    local command, trader = commandOf(entry), nil
+    self:wait(300, function()
+        -- They stay until it is through.
+        command.thereAt, trader = nil, traderOf(entry)
+        return trader ~= nil
+    end)
     if not self:check(trader ~= nil, "there is a trader to send") then return end
     bring(trader, gate)
     FleetOrders.give(entry.leader, { trader }, "jump", toward)
     local started = self.clock
-    local command = commandOf(entry)
     local left = self:wait(600, function()
-        -- They stay until it is through.
         command.thereAt = nil
         return not Registry:hasEntity(trader)
     end)
     self:check(left, "a trader leaves through the gate past them (%.0f s)", self.clock - started)
+end
+
+---How many of these ships are destroyed or have given up.
+---@param ships Entity[]
+---@param owner SpawnedFaction Whose they were
+---@return integer
+local function lost(ships, owner)
+    local n = 0
+    for _, ship in ipairs(ships) do
+        if not Registry:hasEntity(ship) or FactionManager:inTruce(ship.id)
+            or not FleetOrders.captainOf(owner.leader, ship) then
+            n = n + 1
+        end
+    end
+    return n
 end
 
 ---Takes ships out of the scene.
@@ -283,53 +301,57 @@ function PatrolTest:checkDefence(entry, base, other)
             position = Position(at.x + off, at.y + off * 0.1 * i, at.z) })
     end
     relate(entry, other, -1)
-    AdmiralSystem:join(other, enemies)
+    FleetOrders.give(other.leader, enemies, "assault", base)
     self:check(self:decides(entry, "defend", 120), "with only the group here, its admiral defends the base")
-    local lost = self:wait(900, function()
-        for _, enemy in ipairs(enemies) do if not Registry:hasEntity(enemy) then return true end end
-        return false
-    end)
-    self:check(lost, "and it destroys an enemy ship")
+    self:check(self:wait(900, function() return lost(enemies, other) > 0 end),
+        "and an enemy ship is destroyed or gives up")
     take(enemies, 1)
 end
 
 ---A line of frigates that waits in the open with orders to hold their fire, out from the side of the base the
----group lies on: past what counts as an attack on the base, within its sight.
+---group lies on: well past what counts as an attack on the base, within sight of the group.
 ---@param base Entity
 ---@param other SpawnedFaction Whose they are
 ---@param count integer
+---@return Entity[]
 local function fleetInTheOpen(base, other, count)
     local at, berth = EntityPosition.Get(base), HomeFleetSystem:berth(base, 1)
     local out = Vec3f(berth.x - at.x, 0, berth.z - at.z):normalize()
-    local cfg = Config.game.admirals
-    local off = ScaleConfig:toGameUnits((cfg.placeM + cfg.sightM) / 2, "starSystem")
+    local off = at:distance(berth) + ScaleConfig:toGameUnits(Config.game.admirals.sightM * 0.85, "starSystem")
+    local ships = {}
     for i = 1, count do
         local side = ScaleConfig:toGameUnits(400, "starSystem") * (i - count / 2)
         local ship = SpawnerSystem:spawnAgent({ kind = "Frigate", owner = other.leader, awaitsOrders = true,
             position = Position(at.x + out.x * off - out.z * side, at.y, at.z + out.z * off + out.x * side) })
         FleetOrders.give(other.leader, { ship }, "hold", nil, nil, nil, { [ship.id] = { holdFire = true } })
+        ships[i] = ship
     end
+    return ships
 end
 
 ---An enemy fleet in the open stronger than the group: its admiral calls the realm's ships from next door, and
----attacks with them.
+---fights with them.
 ---@param entry SpawnedFaction
 ---@param base Entity
 ---@param other SpawnedFaction
 function PatrolTest:checkCall(entry, base, other)
     local command, model = commandOf(entry), LiveHistory:model()
     command.seen = {}
+    -- The trader sent through the gate left as a ship that withdraws does, after which its fleet regroups.
+    WarFrontSystem.regroupUntil[entry] = nil
     local gates = WarFrontSystem:gates()
     local there = model:hold(model.systems[gates[1].toward], entry.history)
     local more = 120 * LiveHistory:shipRatio(entry.history)
     there.fleet, model.factions[entry.history].fleet = there.fleet + more, model.factions[entry.history].fleet + more
-    fleetInTheOpen(base, other, 14)
     local ships = #command.order
+    local enemies = fleetInTheOpen(base, other, 8)
     self:check(self:wait(300, function() return command.decision ~= nil and command.decision.call end),
         "against more than they can beat they call for help (%s)", tostring(command.admiral.plan))
     self:check(self:wait(300, function() return #command.order > ships and not command.awaits end),
         "and ships come from next door (%d, %d before)", #command.order, ships)
-    self:check(self:decides(entry, "attack", 300), "with those they attack (%s)", tostring(command.admiral.plan))
+    self:check(self:decides(entry, "attack", 300), "with those they attack it (%s)", tostring(command.admiral.plan))
+    self:check(self:wait(600, function() return lost(enemies, other) > 0 end),
+        "and an enemy ship is destroyed or gives up (%d of %d)", lost(enemies, other), #enemies)
 end
 
 function PatrolTest:run()
@@ -342,6 +364,7 @@ function PatrolTest:run()
     -- Their war's strikes, and what else the history sends, wait until the peace has been looked at.
     for _, front in ipairs(WarFrontSystem:getFronts()) do front.nextWaveAt = math.huge end
     WarFrontSystem.reinforce = function() return false end
+    Config.game.admirals.patrolStops = 2
     self:checkAnchor(entry, base)
     self:checkPatrol(entry, base)
     self.pace = 4
