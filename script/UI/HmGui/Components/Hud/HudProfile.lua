@@ -8,7 +8,7 @@
 -- HudModeRules); the file never gets theirs.
 --
 --   format = "ltr-hud-profile"
---   version = 1
+--   version = 2
 --   name = "Limited"
 --   preset = "limited"
 --   changed = false
@@ -65,7 +65,8 @@
 -- starts the profile over from it. A missing hud.toml means the picked preset;
 -- a broken one (not TOML, another format, no usable mode) is logged and
 -- replaced by the picked preset, its text kept in hud_backup.toml. A file that
--- can't be read as text, or that a newer game made, is never replaced.
+-- can't be read as text, or that a newer game made, is never replaced. A file
+-- of version 1 takes a preset's changed default where it has the former one.
 -- Elements the game doesn't know are left out with a warning; the elements a
 -- mode doesn't list join it as its preset has them. The file's modes are kept
 -- as they are, up to MAX_MODES of them, MAX_SWITCHER on the quick switcher.
@@ -610,6 +611,17 @@ function HudProfile.show(id, modeId)
     return item and item.show or "hidden"
 end
 
+--- When element `id` shows now, as the game draws it: as the mode in use has it, but always while the cursor is
+--- `free` for an element that marks what the cursor picks (its declaration's `marks`), unless the HUD is off.
+---@param id string
+---@param free boolean|nil
+---@return string
+function HudProfile.showing(id, free)
+    local def = free and HudElement.declaration(id)
+    if def and def.marks and HudProfile.current().preset ~= "off" then return "always" end
+    return HudProfile.show(id)
+end
+
 --- Sets when element `id` shows in mode `modeId` (default: the mode in use):
 --- the profile is changed from its preset, and hud.toml is written at the next
 --- save.
@@ -792,6 +804,23 @@ function HudProfile.keep(elements, modeId)
     end
     for _, problem in ipairs(ComponentTree.apply(elements, values)) do
         Log.Warn("%s: mode %s: %s", FILE_NAME, id, problem)
+    end
+end
+
+--- Takes default places that changed while the game runs (Lua hot reloading): in every mode, an item that sits
+--- at the old one moves to the new one. The elements get their fields again at the next `keep`.
+---@param moved table<string, { from: HudPlace, to: HudPlace }> by element id
+function HudProfile.defaultsMoved(moved)
+    edits = edits + 1
+    if not current then return end
+    for _, mode in pairs(current.modes) do
+        for _, item in ipairs(mode.items) do
+            local move = moved[item.element]
+            if move and item.anchor == move.from.anchor and item.x == move.from.x and item.y == move.from.y then
+                item.anchor, item.x, item.y = move.to.anchor, move.to.x, move.to.y
+                dirty = true
+            end
+        end
     end
 end
 

@@ -8,6 +8,12 @@ Config.render.photo = {
         maxBlur   = 18,  -- the most blur, pixels of the screen
         nearScale = 1.0, -- in front of the focus: the lens's own (1)
         apertureMax = 40,
+        -- The lens's opening, which a blurred light shows (filter/dof), and how many rings of taps the blur
+        -- takes in photo mode and in the cinematic camera (6 in the first, 6 more in each after it)
+        shapes    = { "Round", "Five", "Six", "Oval", "Ring" },
+        photoRings = 8,
+        shotBands = 24, -- a hi-res shot's blur is drawn in so many bands, one below the other
+        rings     = 4,
         -- The focus slider's range, metres (its far end focuses at infinity)
         focusMin = 1,
         focusMax = 1e8,
@@ -16,8 +22,33 @@ Config.render.photo = {
     -- Frames to crop to, aspect ratios (width / height; 0 = the screen's), with their names
     letterboxes = { 0, 1.85, 2.39, 1.0, 0.8 },
     letterboxNames = { "Full", "1.85", "2.39", "1:1", "4:5" },
-    -- Colour grades to choose from (Enums.ColorGrades)
+    -- The colour looks to choose from: first the colour grades (Enums.ColorGrades), Neutral being none..
     grades = { "Neutral", "Cinematic", "Space", "Warm", "Cool", "Vibrant", "Bleach" },
+    -- ..then the colour tables: the file in res/lut (tools/lut/make_lut.py) and the name in the panel. The player's
+    -- own files follow them (`ColorTables`).
+    tables = {
+        { "softportrait", "Soft portrait" }, { "vividslide", "Vivid slide" }, { "blueslide", "Blue slide" },
+        { "oldslide", "Old slide" }, { "fadedfilm", "Faded film" }, { "silver", "Silver" },
+        { "twocolour", "Two-colour" }, { "cinemanight", "Cinema night" },
+        { "bleach", "Steel" }, { "ember", "Ember" }, { "tealhaze", "Teal haze" },
+        { "sungold", "Sun gold" }, { "whitestation", "White station" }, { "oldfreighter", "Old freighter" },
+        { "grim", "Grim" }, { "limittheory", "Violet and gold" }, { "violetdust", "Violet dust" },
+        { "voidviolet", "Void violet" }, { "deepspace", "Deep space" }, { "abyss", "Abyss" },
+    },
+    -- The previews of them: so many side by side, a preview's size and the gap between two, texels
+    previews = { columns = 4, width = 184, height = 104, gap = 8 },
+    -- The lamps of a picture (`PhotoLight`)
+    lamps = {
+        level = 1.2,       -- the light on what a lamp is set for, at 0 stops (the sun's is about 1.5)
+        stops = 4,         -- the brightness slider's reach, stops either way
+        kelvinMin = 1800, kelvinMax = 14000,
+        -- Where each stands when it is first switched on: to the right of the camera, above it and on past it toward
+        -- the focus, in shares of the focus's distance; and its colour. One in front of the subject, one behind it.
+        start = {
+            { right = -0.7, up = 0.45, ahead = 0.25, kelvin = 4300 },
+            { right = 0.8, up = 0.5, ahead = 1.55, kelvin = 9000 },
+        },
+    },
     -- What the look's keys step through (the panel's sliders take any value in between)
     vignettes = { 0, 0.35, 0.6, 0.9 },
     grains = { 0, 0.02, 0.045, 0.08 },
@@ -25,9 +56,18 @@ Config.render.photo = {
     exposureEv = 4,        -- stops either way
     grainMax = 0.12,
     glowMax = 1,           -- the bloom's HDR glow (the Limit Theory look's is 0.25)
+    streakMax = 1,         -- the strength of the anamorphic streaks (PostFxConfig `streak`)
     shadowsRange = 0.03,   -- added to the colour grade's lift, either way (it works on the HDR scene)
     midtonesRange = 1,     -- stops of the colour grade's gamma, either way
     highlightsRange = 0.5, -- of the colour grade's gain, either way
+    -- Film halation (filter/halation): light that goes through the film, comes back from its base and marks the
+    -- red-sensitive layer round bright things
+    halation = {
+        radius    = 0.007, -- how far it spreads, of the picture's width
+        threshold = 0.7,   -- exposed light from which it shows
+        most      = 6,     -- the most light it takes from one place, exposed
+        strength  = 0.55,  -- at the slider's end
+    },
     -- The sim's speed in photo mode (0 = frozen), and the names the panel gives them
     timeScales = { 0, 0.1, 0.25, 1 },
     timeNames = { "Frozen", "1/10", "1/4", "Live" },
