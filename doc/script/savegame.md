@@ -415,6 +415,8 @@ changing a schema, a migration, an archetype or the serializer.
   as a station that is no base; no field rock within a base's clearance; a ship in a cave loads
   outside the rock; a den located only within its stealth's share of a station's range; then its
   collision's contact cost, its frame time with traffic, and its death as a dark hulk.
+- `Save/FittingSaveTest`: ships' modules and the game's module designs through a save, older saves, and
+  modules that can't come back ([Ship modules](fitting.md#a-ships-modules-in-a-save)).
 - `Save/GameSaveTest`: the real game (the Galaxy scenario with its history and economy) saved and
   loaded through its own path; every section the same after the load (the same bytes, but for
   rigid bodies' rotations, which the physics engine normalizes and may give back a float's last digit
