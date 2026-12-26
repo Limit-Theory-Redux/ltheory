@@ -207,7 +207,7 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Scan` | the player scanned the system since the step began | none |
 | `Resolve` | the player located a count of signals since the step began | none |
 | `SellData` | the player sold exploration data (at a role, or anywhere) | the role |
-| `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or a storm |
+| `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or the nearest storm that can be pictured |
 | `HandIn` | docked at a role with the picture, which pays it | the role |
 | `Arrive` | the player is in a system of the galaxy (`system`, its id; `name` for the line) | the gate the way there begins at |
 

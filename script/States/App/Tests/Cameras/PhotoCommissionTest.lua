@@ -12,8 +12,11 @@
 --
 --   LTHEORY_PHOTO_SEED    the universe seed (default 7)
 --   LTHEORY_PHOTO_SHOTS   a folder: saves a picture of the screen, panel and ring, for each case
+--   LTHEORY_PHOTO_FIRST=1 instead, a new game in a galaxy (LTHEORY_GALAXY, as "Small,3") waits for the
+--                         first commission the stations post by themselves, logs it and ends
 
 local Scenarios           = require('Config.Scenarios')
+local GalaxySettings      = require('Config.Gen.Rulesets.Galaxy.GalaxySettings')
 local Game                = require('States.App.LTheoryRedux')
 local GameSave            = require('States.GameSave')
 local Registry            = require('Core.ECS.Registry')
@@ -55,9 +58,16 @@ local MissionManager = Missions.Manager
 ---@class PhotoCommissionTest: LimitTheoryRedux
 local PhotoCommissionTest = Subclass("PhotoCommissionTest", Game)
 
+local FIRST = os.getenv('LTHEORY_PHOTO_FIRST') == "1"
+
 local scenario = {}
-for key, value in pairs(Scenarios.default) do scenario[key] = value end
-scenario.economyDensity = 1
+for key, value in pairs(FIRST and Scenarios.find("Galaxy") or Scenarios.default) do scenario[key] = value end
+if FIRST then
+    scenario.galaxySettings = GalaxySettings.fromText(os.getenv('LTHEORY_GALAXY'))
+    PhotoCommissionTest.autostartNewGame = true
+else
+    scenario.economyDensity = 1
+end
 PhotoCommissionTest.autostartScenario = scenario
 PhotoCommissionTest.autostartSeed = tonumber(os.getenv('LTHEORY_PHOTO_SEED')) or 7
 
@@ -128,7 +138,30 @@ function PhotoCommissionTest:onInput(data)
     end
 end
 
+---What the stations of a new game ask for first, and what could be pictured then.
+function PhotoCommissionTest:firstCommission()
+    -- A new game's history is made first, behind its loading screen.
+    waitUntil("the player's ship", 400, function() return PlayerManager:getShip() ~= nil end)
+    local first
+    waitUntil("the first commission", 200, function()
+        for _, project in ipairs(ProjectManager:all()) do
+            local data = ProjectManager:dataOf(project)
+            if data.kind == "Photo" and data:isOpen() and data.contract then first = first or data end
+        end
+        return first ~= nil
+    end)
+    local station = Registry:alive(first.contract.station)
+    Log.Info("PhotoCommissionTest: first commission: %s for %s, up to %d; a storm to picture: %s, battles: %d",
+        PhotoMissions.describe(first.contract), QueryKinds.get("station").props.name.get(station),
+        first.contract.payout, PhotoScene.nearestStorm() and "yes" or "no", #PhotoScene.battles())
+    self:check(first.contract.payout > 0, "the stations post a commission in a new game")
+end
+
 function PhotoCommissionTest:run()
+    if FIRST then
+        self:firstCommission()
+        return self:finish()
+    end
     wait(SETTLE_FRAMES)
     waitUntil("the player's ship", 60, function() return PlayerManager:getShip() ~= nil end)
     self:judgeChecks()
@@ -598,9 +631,21 @@ function PhotoCommissionTest:stormPicture()
     local radius = metres(20e3)
     local centre = Position(here.x, here.y - metres(200e3), here.z)
     WeatherSystem:clear()
-    WeatherSystem:formStorm(centre.x, centre.y, centre.z, radius, 1, 1e6)
-    local storm = WeatherSystem:getStorms()[1].storm
-    storm.age, storm.strength = Config.game.weather.rampS, 1
+    -- Two more the marker passes over: one too weak to picture, close by, and one far off.
+    local function form(x, strength)
+        WeatherSystem:formStorm(x, centre.y, centre.z, radius, 1, 1e6)
+        local formed = WeatherSystem:getStorms()
+        local storm = formed[#formed].storm
+        storm.age, storm.strength = Config.game.weather.rampS, strength
+    end
+    form(here.x, 0.1)
+    form(centre.x + metres(2000e3), 1)
+    form(centre.x, 1)
+    local mark = MissionHud.lineOf(mission).mark
+    self:check(mark ~= nil and math.abs(mark.position.x - centre.x) < 1 and math.abs(mark.position.y - centre.y) < 1,
+        "the mission marks the nearest storm that can be pictured")
+    WeatherSystem:endStorm(2)
+    WeatherSystem:endStorm(1)
     local function case(name, reason, what)
         local verdict = verdictOf("storm")
         self:expect(verdict, reason, what)

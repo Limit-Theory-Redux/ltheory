@@ -209,7 +209,9 @@ MissionSteps.register("Photograph", {
         if not contract then return nil end
         local def = PhotoSubjectDefs.get(contract.subject)
         if def and def.form == "storm" then
-            local storm = require("Modules.Weather.Systems.WeatherSystem"):getStorms()[1]
+            local ship = require("Modules.Player.Managers.PlayerManager"):getShip()
+            local here = ship and require("Shared.Query.QueryKinds").positionOf(ship)
+            local storm = require("Modules.Cameras.Managers.PhotoScene").nearestStorm(here)
             return storm and { position = Position(storm.x, storm.y, storm.z), radius = storm.storm.radius } or nil
         end
         local entity = contract.entity and Registry:alive(contract.entity)

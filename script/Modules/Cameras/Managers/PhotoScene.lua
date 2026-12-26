@@ -185,10 +185,30 @@ function PhotoScene.sphereOf(def, entity)
     return { x = p.x, y = p.y, z = p.z, radius = radius, body = body }
 end
 
+---Whether a storm (`WeatherSystem:getStorms`) is one to picture: there, and strong enough.
+local function worthPicturing(s)
+    return Registry:hasEntity(s.entity) and s.storm.strength >= MIN_STORM_STRENGTH
+end
+
+---The nearest storm to `pos` that can be pictured (any of them without a `pos`).
+---@param pos Position|nil
+---@return table|nil storm One of `WeatherSystem:getStorms`
+function PhotoScene.nearestStorm(pos)
+    local best, nearest = nil, math.huge
+    for _, s in ipairs(require("Modules.Weather.Systems.WeatherSystem"):getStorms()) do
+        if worthPicturing(s) then
+            local d = 0
+            if pos then d = (s.x - pos.x) ^ 2 + (s.y - pos.y) ^ 2 + (s.z - pos.z) ^ 2 end
+            if d < nearest then best, nearest = s, d end
+        end
+    end
+    return best
+end
+
 local function judgeStorm(shot, def)
     local best
     for _, s in ipairs(require("Modules.Weather.Systems.WeatherSystem"):getStorms()) do
-        if Registry:hasEntity(s.entity) and s.storm.strength >= MIN_STORM_STRENGTH then
+        if worthPicturing(s) then
             local sphere = { x = s.x, y = s.y, z = s.z, radius = s.storm.radius }
             local verdict = PhotoJudge.judge(shot, subjectOf(def, "sphere", sphere))
             if better(verdict, best) then best = verdict end
