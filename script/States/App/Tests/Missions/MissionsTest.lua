@@ -7,8 +7,8 @@
 -- docking at the buyer and selling there complete it. The same wreck offers no second lead; notices
 -- wait while the player is in a fight; a lead whose wreck is removed goes cold; a dropped one is
 -- dropped. With more missions than the Missions panel has room for, it lists the tracked one first and
--- keeps to its room, and their waiting "new" notices are one. Only the test's source offers missions. Logs each failed check and ends with a failure
--- exit code.
+-- keeps to its room, and their waiting "new" notices are one. Only the test's source offers missions. Logs each
+-- failed check and ends with a failure exit code.
 --
 --   LTHEORY_MISSIONS_SEED   the universe seed (default 7)
 
@@ -430,7 +430,8 @@ function MissionsTest:checkPanel()
     drainNotices()
     local wreck, offered = makeWreck("Mission List"), {}
     for i = 1, 10 do
-        offered[i] = MissionSources:offer("Test", { kind = "TestWatch", key = "test:list:" .. i, given = { wreck = wreck } })
+        offered[i] = MissionSources:offer("Test",
+            { kind = "TestWatch", key = "test:list:" .. i, given = { wreck = wreck } })
     end
     self:check(#offered == 10, "ten missions are offered (%d)", #offered)
     if #offered ~= 10 then return end
