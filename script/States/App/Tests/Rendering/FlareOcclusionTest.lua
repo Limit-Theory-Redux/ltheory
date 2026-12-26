@@ -64,7 +64,8 @@ local views = {
     { name = "open", anchor = "ship", back = 6, aside = 12 },
     { name = "hull", anchor = "ship", back = 6, aside = 0 },
     { name = "edge", anchor = "ship", back = 6, search = true },
-    { name = "station", anchor = "station", back = 3, aside = 0 },
+    -- A station has gaps: each of these places aside of its middle is tried until most of the star is covered.
+    { name = "station", anchor = "station", back = 3, aside = 0, tries = { 0.15, -0.15, 0.35, -0.35, 0.55 } },
 }
 
 ---Puts the camera on the far side of the view's anchor from the star, looking at the star past it.
@@ -79,7 +80,7 @@ function FlareOcclusionTest:pose(view)
     -- The ship shows the camera its stern, at rest.
     local ship = bodyOf(self.playerShip)
     ship:setRot(Quat.FromLookUp(dir, up))
-    ship:setVelocity(Vec3f(0, 0, 0))
+    ship:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
     local back, aside = view.back * radius, (self.aside or view.aside or 0) * radius
     local camera = self.player.controllers[Enums.CameraMode.Free]
     camera:setPosition(Position(at.x - dir.x * back + side.x * aside, at.y - dir.y * back + side.y * aside,
@@ -146,6 +147,11 @@ end
 function FlareOcclusionTest:measure(view)
     local share = self:shownShare()
     if view.search and not self:search(share) then return false end
+    if view.tries and share >= 0.5 then
+        self.tried = (self.tried or 0) + 1
+        self.aside = view.tries[self.tried]
+        if self.aside then return false end
+    end
     if view.name == "open" then
         self:check(share > 0.98, "in the open the flare shows as without the depth test (%.3f)", share)
     elseif view.name == "hull" then
@@ -184,7 +190,12 @@ function FlareOcclusionTest:onInput(data)
     end
     if self.frames < 90 then return end
     if not self.view then
-        for _, station in ipairs(SpawnerSystem:getStations()) do self.station = self.station or station.entity end
+        -- The station nearest the player's ship.
+        local here, nearest = bodyOf(self.playerShip):getPos(), math.huge
+        for _, station in ipairs(SpawnerSystem:getStations()) do
+            local away = bodyOf(station.entity):getPos():distance(here)
+            if away < nearest then self.station, nearest = station.entity, away end
+        end
         if not self:check(self.station ~= nil and self.starEntity ~= nil, "a station and a star") then
             return self:finish()
         end
