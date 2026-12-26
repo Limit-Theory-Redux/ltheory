@@ -156,7 +156,7 @@ GuideMissions.add({
     steps = {
         { kind = "Use", action = "undock", unless = function() return not isDocked() end,
             text = "Undock ({key.Undock})" },
-        { kind = "Reach", role = "pirate", within = AT_PIRATE, text = "Find {pirate}" },
+        { kind = "Reach", role = "pirate", within = AT_PIRATE, endsOnCapture = true, text = "Find {pirate}" },
         -- One that gets away is to be found again.
         { kind = "Destroy", role = "pirate", within = LOST_PIRATE,
             text = "Target it ({key.LockTarget}), fire ({key.Fire})" },
