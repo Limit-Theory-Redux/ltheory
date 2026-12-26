@@ -20,7 +20,7 @@
 --     between two of its checkpoints runs past a 60 Hz frame (`SLICE_FAIL_MS`), and each past
 --     `SLICE_WARN_MS` is warned of with where it ran. Engine calls are logged on their own: the rock's
 --     meshing (a volume read back, a surface, its occlusion; single calls of hundreds of milliseconds,
---     #942), its kit's occlusion job's steps (`GenUtil.STEP_SECONDS` each) and its trimeshes (the rays' and
+--     #942), looks at its kit's occlusion job, and its trimeshes (the rays' and
 --     the body's, one call each). Each frame's most and the whole build are logged. Its timings are taken
 --     on whatever machine runs it, often loaded by other work: a stretch of a few milliseconds there can
 --     be far shorter on an idle one.
@@ -633,7 +633,7 @@ function AsteroidBaseSaveTest:watchScheduler()
             probe.rockSum = probe.rockSum + ms
             if ms > 1000 / 60 then probe.rockLong = probe.rockLong + 1 end
         elseif to:find("GenUtil", 1, true) then
-            -- A step of an occlusion job (`GenUtil.ComputeAO`), as long as `GenUtil.STEP_SECONDS` allows.
+            -- A look at an occlusion job (`GenUtil.ComputeAO`): its threads bake, the frame only stores.
             probe.ao = math.max(probe.ao, ms)
         elseif fn == "trimeshOf" then
             -- A trimesh (the rays' in `AsteroidBaseGenerator`, the body's in `AsteroidBaseConstruct`): one

@@ -1,7 +1,7 @@
 # Discovery and exploration
 
 The player starts knowing little, and what they know grows as they fly, scan, survey, examine and
-buy data. The map, the flight HUD, the world labels, the docked screens and the missions show only
+buy data. The map, the flight HUD, the docked screens and the missions show only
 what is known. Exploration is a loop the player can work at and be paid for: arrive, scan the
 system, pinpoint what was heard, fly close to survey it, sell the data at a cartographic agency.
 
@@ -19,6 +19,7 @@ keys it:
 | `entity` | the entity's id | the live system's stars, planets, moons, stations, zones without a carrier, signals |
 | `field` | the ore field's index | ore fields |
 | `system` | the galaxy system's id | star systems of the galaxy |
+| `legend` | the legend's id | the stories of the history's legends the player has heard ([History](history.md)) |
 
 Ships are not discovered for good: they are contacts, shown within contact range of the player's
 ship (`ContactRange`, a fraction of the system's reach).
@@ -126,20 +127,51 @@ strength, and what it holds (credits, a log, the place of another). `SignalSyste
 per game, from the seed and the history:
 
 - **Remnants** the history left in the live system: ruins near a planet, wreckage and battlefields
-  in the open, with credits and a log;
+  in the open, with credits and a log. The more was lost the more credits, fewer the older it is; a
+  battlefield pays `battlefieldCredits` at most (the legends' ruleset), so that a trail's end pays more;
 - **a founding site**, where the history began, when it began here;
 - **hidden caches**, some of which a ruin's log points at;
 - **a beacon**, most of the time.
 
 A ship lost in the system calls for help: a **distress** signal that ends after a while
-(`DISTRESS_S`). Mapping a signal examines it: its credits are paid, its log is read and the place it
-points at is told. Reports `Examined`. The lasting signals are placed again on every visit, in the
+(`DISTRESS_S`). Marauders send false ones (`lure`, [factions](factions.md#lures)). Mapping a signal
+examines it: its credits are paid, its log is read and the place it points at is told. Reports `Examined`. The lasting signals are placed again on every visit, in the
 same order; the atlas keeps which were examined.
 
 A remnant, a founding site or a cache is also a place: what it describes is there to fly to and
 salvage (the wrecks of a battle, a station's wreckage or ruins, sealed canisters). Its signal carries
 the site's spec (`Signal.site`: its age, how much was lost and who lost it), and `SiteSystem` makes it
 as the player comes near: [Signal sites](sites.md).
+
+### Battle sites of the past
+
+A battlefield is a plain signal, except where the history remembers the battle (its *legends*,
+[History](history.md)). `LegendSignals` then makes the signal the battle's:
+
+- it is called what the legend is, "The Fall of Vuweis Prime, 2311", and carries the legend's id
+  (`Signal.legend`, saved, optional);
+- its log tells the war, the battle, the losses, who led and where the trail goes on, in the losing side's
+  voice, a line each; the card that shows it grows with its lines and stays longer;
+- its strength fades with the years, toward `leastStrength` (the legends' ruleset);
+- its [site](sites.md) has the wrecks of both sides in the share each lost. Flying up to one reads its
+  captain's last entry.
+
+**The trail.** A war's remembered battles point on to each other, and the last to what the war left to
+find: an **old capital** (`capital`: a dead colony), a **lost fleet** (`fleet`: one side's hulls in their
+column) or a **cache** of the losers', each with its own log, credits and site. `LegendTrail` follows it:
+
+- in the same system, the place points at the next one (`holds.pointsAt`), which is told at once;
+- in another, examining the place leaves a **lead** in the atlas (`Atlas:lead`: by system and legend, and the
+  system it was told in; saved, optional) and teaches where that system lies (Located, `told`). On arrival
+  the place it leads to is told (Detected). *Follow the trail* ([Missions](missions.md)) leads from system
+  to system, and a place told of off its way is offered as *Find it*. The lead goes once the place is
+  examined;
+- the map's History mode shows what the past left only in systems the player knows, or has a lead to
+  ([Map](map.md)).
+
+A battle takes the place its battlefield had among the system's signals, so the placement indices of the other
+signals, and of older saves, stay as they are. The trails' ends are placed after all others, in the order of
+their legends, each with its legend's own RNG. A save's own signals stay until the system is entered again.
 
 ## Selling data: the Cartographic Agency
 
@@ -172,8 +204,8 @@ away from stops offering itself.
 The module's `Save.lua` saves the signals as entities (with their placement index) and the
 knowledge as the `discovery` section: the mode, the records (an entity by save reference, a field by
 index, a system by id), the last scan, whether the signals were placed, and the atlas (each system's
-visits, scan, chart, counted keys, records by key, examined signals and what is left of the signals'
-sites, an optional field). A save without the section
+visits, scan, chart, counted keys, records by key, examined signals, and, as optional fields, what is
+left of the signals' sites and the leads to places there). A save without the section
 loads with discovery off. A record of something the load does not bring back (a storm) is dropped.
 A save from before the atlas takes the live system's records into it as the game starts, and counts
 the systems it arrived in as visited.
@@ -187,6 +219,16 @@ the systems it arrived in as visited.
   star charts are bought; back home, the knowledge is on the new entities, the signal is still
   examined and pays nothing again, the progress is the same; and all of it through a save and load.
   `LTHEORY_ATLAS_SHOTS=<dir>` saves the flight HUD and the map's Exploration mode (rings, tags).
+- `Discovery/BattleSiteTest`: in a Galaxy new game with a history, the systems with a remembered battle
+  have its named signal and the others none; its log, strength, site and captains' entries tell the
+  battle; flying up to a wreck and mapping the signal show their cards; and all of it through a save and
+  load. `LTHEORY_BATTLESITE_SHOTS=<dir>` saves the site and both cards.
+- `Discovery/BattleTrailTest`: a battlefield is examined, its lead noted and shown on the map, saved and
+  loaded; in the system it leads to the place is told and offered; the trail is followed to its end, whose
+  log, credits and site are there; and a trail that stays in one system is told at once.
+  `LTHEORY_TRAIL_SHOTS=<dir>` saves the map and the ends.
+- `Discovery/TrailMissionsTest`: examining offers to follow the trail; the mission goes on across jumps, away
+  and back, through saves, to the trail's end.
 - `Discovery/DiscoveryMissionsTest`: the query's gate and signal kind, the offers a find makes, an
   untaken offer lapsing out of range, a distress call going cold.
 - `Testbeds/Discovery`: the default scenario knowing only home, with F4 (a ship lost nearby: a

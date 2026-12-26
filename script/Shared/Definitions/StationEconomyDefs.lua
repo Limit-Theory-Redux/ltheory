@@ -27,6 +27,8 @@ end
 ---@field modules StationModule[]
 ---@field credits number
 ---@field stock { item: ItemDefinition, count: integer }[]
+---@field about string|nil What it is in a line, for a kind that what it makes doesn't say
+---@field makes string|nil What it makes in words, for a kind whose goods are too many to name
 ---@field fence boolean|nil A black market (`FenceComponent`) instead of a producer's market
 ---@field stockCapCycles number|nil Cycles' worth of output it holds before a line idles (16 without
 ---one); few for slow, dear goods, whose buyers take one now and then
@@ -40,6 +42,7 @@ local StationEconomies = {
     Den = {
         radiusM = { 500, 900 },
         name = "Den",
+        about = "A hideout with a black market",
         modules = {},
         credits = 30000,
         stock = {},
@@ -100,6 +103,7 @@ local StationEconomies = {
     Shipyard = {
         radiusM = { 2500, 4000 },
         name = "Shipyard",
+        makes = "ship hulls of every class",
         -- A drydock for each hull class a ship kind takes (`ShipKindDefs`' `hullClass`).
         modules = { M("Drydock", "SoloHullDrydock"), M("Drydock", "MediumHullDrydock"), M("Drydock", "LargeHullDrydock"),
             M("Drydock", "VeryLargeHullDrydock") },
@@ -113,6 +117,7 @@ local StationEconomies = {
     Outpost = {
         radiusM = { 400, 700 },
         name = "Outpost",
+        about = "A small crewed outpost",
         modules = { M("Settlement", "OutpostUpkeep") },
         credits = 20000,
         stock = { { item = Items.Miscellaneous.EnergyCell, count = 6 } },
@@ -120,6 +125,7 @@ local StationEconomies = {
     Colony = {
         radiusM = { 1500, 2500 },
         name = "Colony",
+        about = "The port of a settled world",
         -- (Its hydroponics feed the crews: rations from water ice.)
         modules = { M("Settlement", "Colony"), M("Hydroponics", "Hydroponics"), M("Settlement", "ColonyWiring") },
         credits = 60000,

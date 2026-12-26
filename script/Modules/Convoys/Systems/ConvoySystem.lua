@@ -519,7 +519,7 @@ function ConvoySystem:callAtStations(convoy, cargo, trade)
         local wanted = Registry:alive(member.station)
         if not member.done and not wanted then member.done = true end
         if member.done then
-            ConvoyShips.order(ship, "move", placeAt(convoy, i))
+            ConvoyShips.send(ship, placeAt(convoy, i))
         elseif agent then
             done = false
             local docking = ship:get(require("Modules.Docking.Components").Docking)
@@ -553,7 +553,7 @@ end
 ---@param place Position
 local function flyTo(cargo, place)
     local lead = cargo[1].ship
-    ConvoyShips.order(lead, "move", place)
+    ConvoyShips.send(lead, place)
     -- After its order, which takes a ship out of the wing it is in.
     local leader = FormationSystem:leaderOf(lead)
     if not leader or leader.id ~= lead.id then FormationSystem:create("Column", { lead }, { paceShare = 0 }) end
@@ -590,7 +590,7 @@ end
 
 function STAGES.gather(self, convoy, cargo, guards, entry, now)
     guard(cargo, guards)
-    for i, m in ipairs(cargo) do ConvoyShips.order(m.ship, "move", placeAt(convoy, i)) end
+    for i, m in ipairs(cargo) do ConvoyShips.send(m.ship, placeAt(convoy, i)) end
     local reach = Config.gatheredM + Config.placeM * #cargo
     if not allNear(cargo, placeAt(convoy, 1), reach) and now - convoy.since < Config.gatherMostS then return end
     -- What it carries now, at the start prices: what raiders see. With nothing aboard there is no convoy.

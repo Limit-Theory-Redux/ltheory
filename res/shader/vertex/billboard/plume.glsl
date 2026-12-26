@@ -5,8 +5,8 @@
    The instance's matrix and colour carry the plume, not a transform:
      column 0  xyz the nozzle, camera-relative; w the drive's type (`Enums.PlumeType`)
      column 1  xyz the unit direction the gas leaves in; w the plume's length
-     column 2  x the gas's half width at its tip, y the ship's seed, z throttle (0 .. 1), w samples
-     column 3  x its half width at the nozzle, as a share of the tip's
+     column 2  x the gas's half width at its tip, y the ship's seed, z its brightness (0 .. 1), w samples
+     column 3  x its half width at the nozzle, as a share of the tip's, y the boost (0 .. 1)
      colour    rgb the engine's colour
 ----------------------------------------------------------------------------- */
 
@@ -25,6 +25,7 @@ flat out vec4 vLook;
 flat out vec4 vColor;
 flat out vec3 vAcross;
 flat out float vRoot;
+flat out float vBoost;
 out float vFog;
 
 void main() {
@@ -39,6 +40,7 @@ void main() {
   float len = instance_matrix_col1.w;
   float width = instance_matrix_col2.x;
   vRoot = clamp(instance_matrix_col3.x, 0.0, 1.0);
+  vBoost = instance_matrix_col3.y;
   vec3 b = a + back * len;
 
   vNozzle = vec4(a, instance_matrix_col0.w);

@@ -325,6 +325,20 @@ function FlightPointer:update(player, actions, dt)
     end
 end
 
+---The entities whose names `draw` shows: the one under the pointer, the selected one and the menu's. The HUD's
+---marks leave their own words at these out, so a name shows once.
+---@param player PlayerController
+---@return table<integer, boolean> named by entity id
+function FlightPointer:named(player)
+    local free, named = player:isCursorFree(), {}
+    local function name(object)
+        if object and object.entity then named[object.entity.id] = true end
+    end
+    name(self.selected)
+    if free then name(self.menu or self.hover) end
+    return named
+end
+
 -- Drawing --------------------------------------------------------------------------------------------
 
 local function line(x0, y0, x1, y1, alpha, width)

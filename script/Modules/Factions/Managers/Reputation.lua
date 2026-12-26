@@ -173,13 +173,27 @@ end
 ---@param payer Entity|nil The project's owner
 ---@param credits number
 function Reputation:credit(payer, credits)
-    if self:isPlayersOwn(payer) then return end
-    local _, history = self:realmOf(payer)
+    if credits <= 0 then return end
+    self:raise(payer, math.min(StandingDefs.gainMax, StandingDefs.gainStep * credits / StandingDefs.gainPer))
+end
+
+---Raises the player's standing with the realm of a ship they saved from a raider, by `rescueGain`.
+---@param ship Entity
+function Reputation:rescued(ship)
+    self:raise(ship, StandingDefs.rescueGain)
+end
+
+---Raises the player's standing with an entity's realm by `gain`, and with the realm's liege by half of
+---it. Nothing for the player's own, or for a realm the history doesn't know.
+---@param entity Entity|nil
+---@param gain number
+function Reputation:raise(entity, gain)
+    if self:isPlayersOwn(entity) then return end
+    local _, history = self:realmOf(entity)
     local model = history and liveHistory():model()
-    if not model or not model.factions[history] or credits <= 0 then return end
+    if not model or not model.factions[history] then return end
     model.player = model.player or { standing = {} }
     local standing = model.player.standing
-    local gain = math.min(StandingDefs.gainMax, StandingDefs.gainStep * credits / StandingDefs.gainPer)
     standing[history] = math.min(1, (standing[history] or 0) + gain)
     local liege = model.factions[history].liege
     if liege and model.factions[liege] then standing[liege] = math.min(1, (standing[liege] or 0) + gain * 0.5) end

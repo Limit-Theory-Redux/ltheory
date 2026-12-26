@@ -50,7 +50,7 @@ function ConvoyRaiders.gather(convoy, faction, guards, ambush)
     local count = math.min(#free, Config.raidersMost, guards + 2)
     for i = 1, count do
         free[i]:add(Convoys.Member(convoy.key, "raider", i))
-        ConvoyShips.order(free[i], "move", ambush)
+        ConvoyShips.send(free[i], ambush)
     end
     Log.Info("[Convoys] %d raiders gather for convoy %s (worth %d, %d guards)", count, convoy.key,
         math.floor(convoy.value), guards)

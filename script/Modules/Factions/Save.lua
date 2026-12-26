@@ -37,6 +37,14 @@ SaveSchema.component(Factions.CombatAgent, {
     },
 })
 
+-- The fleet and the plan are kept; what the admiral knows of the enemy they find out again.
+SaveSchema.component(Factions.Admiral, {
+    version = 1,
+    fields = {
+        leaderId = "entityId", ships = { idMap = "number" }, plan = "string", targetId = "entityId", since = "number",
+    },
+})
+
 -- The doctrine is kept; the manoeuvre in progress is chosen again.
 SaveSchema.component(Factions.CombatTactics, {
     version = 1,
@@ -60,6 +68,20 @@ SaveGame.section {
         local Threat = require("Modules.Factions.Systems.ThreatSystem")
         Threat.threat = SaveTypes.resolve({ idMap = "number" }).load(data.threat or {}, ctx, Threat.threat) or {}
         Threat.lastHotspotId = data.lastHotspotId or Threat.lastHotspotId
+    end,
+}
+
+-- The system whose danger the player's visit started with: a load brings none of it back. The levels are
+-- reckoned again from what the history and the threat, both saved, hold.
+SaveGame.section {
+    id = "factions.lawlessness",
+    version = 1,
+    optional = true,
+    save = function()
+        return { seeded = require("Modules.Factions.Systems.LawlessnessSystem").seeded }
+    end,
+    load = function(data)
+        require("Modules.Factions.Systems.LawlessnessSystem").seeded = data.seeded
     end,
 }
 
@@ -100,6 +122,45 @@ SaveGame.section {
     end,
 }
 
+-- The marauders' lure under way and when each system last had one (`LureSystem`): the orders its ships
+-- fly are their captains' own, and saved with them.
+local lureData = SaveTypes.plainWith({ "bait", "ship", "signal" })
+SaveGame.section {
+    id = "factions.lure",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local Lures = require("Modules.Factions.Systems.LureSystem")
+        local lastAt = {}
+        for system, at in pairs(Lures.lastAt) do lastAt[#lastAt + 1] = { system = system, at = at } end
+        table.sort(lastAt, function(a, b) return a.system < b.system end)
+        return { lastAt = lastAt, lure = Lures.lure and lureData.save(Lures.lure, ctx) or nil }
+    end,
+    load = function(data, ctx)
+        local Lures = require("Modules.Factions.Systems.LureSystem")
+        Lures:forget()
+        for _, entry in ipairs(data.lastAt or {}) do Lures.lastAt[entry.system] = entry.at end
+        local lure = data.lure and lureData.load(data.lure, ctx)
+        if lure and lure.bait then Lures.lure = lure end
+    end,
+}
+
+-- The ships that gave up, and whose truce was broken by whom (`SurrenderSystem`); a demand not answered yet lapses.
+local surrenderData = SaveTypes.plainWith({ "ship", "victor", "owner" })
+SaveGame.section {
+    id = "factions.surrender",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        return surrenderData.save(require("Modules.Factions.Systems.SurrenderSystem"):toData(), ctx)
+    end,
+    load = function(data, ctx)
+        require("Modules.Factions.Systems.SurrenderSystem"):fromData(surrenderData.load(data, ctx) or {})
+    end,
+}
+
+SaveGame.rng("factions.lure", function() return require("Modules.Factions.Systems.LureSystem").rng end)
+SaveGame.rng("factions.officers", function() return require("Modules.Factions.Systems.OfficerSystem").rng end)
 SaveGame.rng("factions.tactics", function() return require("Modules.Factions.Systems.CombatTacticsSystem").rng end)
 
 return true

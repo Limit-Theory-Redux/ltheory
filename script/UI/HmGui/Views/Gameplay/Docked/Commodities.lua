@@ -41,9 +41,11 @@ local GROUPS_W, ITEMS_W, GAP = 212, 640, 16
 local LINE_TRADES = 30
 local CHART_TRADES = 120
 local VOLUME_BUCKETS = 40
+-- The chosen item's panel over the order form: as much as the form's tallest leaves of a 1080 high screen.
+local DETAIL_H = 380
 -- The chart's height, its padding, its volume bars' height and the gap above them; the price line
 -- takes the rest.
-local CHART_H, CHART_PAD, VOLUME_H, VOLUME_GAP = 250, 10, 44, 6
+local CHART_H, CHART_PAD, VOLUME_H, VOLUME_GAP = 210, 10, 44, 6
 local CHART_LINE_H = CHART_H - 2 * CHART_PAD - VOLUME_H - VOLUME_GAP
 
 ---The item groups in their definitions' order, without the virtual one (credits).
@@ -522,7 +524,7 @@ end
 ---@param row PlayerTradeRow
 ---@param detail PlayerTradeDetail
 local function drawDetail(row, detail)
-    Style.beginPanel(nil, 452)
+    Style.beginPanel(nil, DETAIL_H)
     -- Name and price.
     Gui:beginHorizontalContainer()
     Gui:setPadding(22, 14)

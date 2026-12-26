@@ -74,20 +74,22 @@ end
 ---Gives a ship's captain a direct order, unless it is on it. A ship that can't take it keeps what it does.
 ---@param ship Entity
 ---@param kind string A key of `AgentCommands.Kinds`
----@param target Entity|Position|nil
+---@param target Entity|nil
 function ConvoyShips.order(ship, kind, target)
     local agent = ConvoyShips.agentOf(ship)
-    if not agent then return end
-    if agent.command == kind then
-        if kind == "move" then
-            -- The same place, give or take: a ship on its way there keeps its plan.
-            local at = agent.commandAt
-            if at and ConvoyShips.metres(Position(at.x, at.y, at.z), target) <= SAME_PLACE_M then return end
-        elseif agent.commandTargetId == (target and target.id or nil) then
-            return
-        end
-    end
+    if not agent or (agent.command == kind and agent.commandTargetId == (target and target.id or nil)) then return end
     if not AgentCommands:canTake(ship, kind, target) then AgentCommands:issue(ship, agent, kind, target) end
+end
+
+---Sends a ship to a place, to hold there, unless it is on its way there already.
+---@param ship Entity
+---@param place Position
+function ConvoyShips.send(ship, place)
+    local agent = ConvoyShips.agentOf(ship)
+    if not agent then return end
+    local at = agent.command == "hold" and agent.commandAt
+    if at and ConvoyShips.metres(Position(at.x, at.y, at.z), place) <= SAME_PLACE_M then return end
+    AgentCommands:issue(ship, agent, "hold", nil, nil, { at = place })
 end
 
 ---Lets a ship go: its captain is on standing orders again.

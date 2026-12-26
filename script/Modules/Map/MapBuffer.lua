@@ -1,10 +1,11 @@
 -- Writing the map's buffers: the galaxy's per-system and per-link styles, the territory's claims,
 -- and the player's system's bodies, footprints and orbits.
 
+local MapBattles = require("Modules.Map.MapBattles")
 local MapStyle = require("Modules.Map.MapStyle")
 
 -- Body kinds as the body shader draws them.
-local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8, asteroid = 9, wreck = 10, cargo = 11 }
+local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8, asteroid = 9, wreck = 10, cargo = 11, battle = 12 }
 local ZERO3 = { 0, 0, 0 }
 local ORBIT_COLOR = {
     planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 },
@@ -177,10 +178,10 @@ return function(MapView)
     function MapView:modeMarks()
         local marks = self.markList or {}
         self.markList = marks
-        if self.markStamp == self.scanStamp and self.markMode == self.mode then return marks end
-        self.markStamp, self.markMode = self.scanStamp, self.mode
-        for i = #marks, 1, -1 do marks[i] = nil end
         local mode = self.modes[self.mode]
+        if self.markStamp == self.scanStamp and self.markMode == mode then return marks end
+        self.markStamp, self.markMode = self.scanStamp, mode
+        for i = #marks, 1, -1 do marks[i] = nil end
         if mode.zones or mode.lanes then
             local add = self.addMark or function(m) marks[#marks + 1] = m end
             self.addMark = add
@@ -250,9 +251,11 @@ return function(MapView)
                 width = Math.Clamp((o.width or 0) * k * cpx / depth, 2.5, 28)
                 -- Up close its single rocks (`MapRocks`) show where it is.
                 dash, a = 0, a * 0.45 * (1 - 0.85 * (self.rocksShown and self.rocksShown[o.entity.id] or 0))
+                -- A mode's zones (`MapAreas`) fill it: it would dull their colours.
+                if mode.areas then a = a * 0.15 end
             elseif o.kind == "field" then
                 -- An ore field's extent: a thin dashed ring, shown from a few pixels across.
-                width, dash, a = 1.1, 8, c[4] * smoothstep(3, 10, radiusPx)
+                width, dash, a = 1.1, 8, c[4] * smoothstep(3, 10, radiusPx) * (mode.areas and 0.15 or 1)
             end
             if o.body and sel and same(sel.entity, o.body.entity) then a, width = math.min(0.75, a * 1.5), width + 0.5 end
             if o.kind == "moon" and o.body then o.body.fade = smoothstep(5, 18, radiusPx) end
@@ -276,11 +279,15 @@ return function(MapView)
                 out.a = out.a * 0.25
             end
             if e.kind == "moon" and e.fade then out.a = out.a * e.fade end
+            if e.kind == "battle" then
+                -- In every mode its own colour, fainter as the report of it gets old.
+                out.r, out.g, out.b, out.a = c[1], c[2], c[3], MapBattles.strengthOf(e)
+            end
             e.shown = out.a
             -- Over the rendered scene the bodies are the scene's; stations, ships and gates keep a glyph,
             -- until the scene shows them larger than a glyph grows (24 pixels, in the body shader).
             local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player" or e.kind == "gate" or e.kind == "field"
-                or e.kind == "wreck" or e.kind == "cargo"
+                or e.kind == "wreck" or e.kind == "cargo" or e.kind == "battle"
             local strength = glyph and view.glyphs or view.bodies
             local a = out.a * (1 + (strength - 1) * worldA)
             if glyph and worldA > 0 then
@@ -288,8 +295,8 @@ return function(MapView)
                 a = a * (1 - worldA * smoothstep(24, 60, e.radius * k * cpx / depth))
             end
             local f = (i - 1) * 16
-            -- An ore field's mark keeps its glyph's size: its extent is its dashed ring.
-            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, e.kind == "field" and 0 or e.radius * k
+            -- An ore field's and a battle's mark keep their glyph's size.
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, (e.kind == "field" or e.kind == "battle") and 0 or e.radius * k
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, a
             local highlight = (sel and same(sel.entity, e.entity)) and 1 or ((hov and same(hov.entity, e.entity)) and 0.6 or 0)
             buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.kind], MIN_PX[e.kind], math.abs(e.entity.id or i) % 97 / 97, highlight
