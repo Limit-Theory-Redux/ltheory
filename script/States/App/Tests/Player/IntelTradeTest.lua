@@ -63,7 +63,7 @@ local SETTLE_FRAMES = 30
 -- Simulated seconds a phase may take.
 local PHASE_S = 120
 -- Real seconds the broker's screen is shown before it is saved: the cards over it have gone by then.
-local SHOT_S = 12
+local SHOT_S = 20
 
 function IntelTradeTest:check(ok, what, ...)
     if ok then
@@ -299,13 +299,19 @@ function IntelTradeTest:on_fleet()
     if not self.fleet then return end
     self:check(self.fleet.ships >= IntelDefs.Sighting.fleetMin and self.fleet.how == "sighting",
         "the enemy's fleet is sighted (%d)", self.fleet.ships)
+    -- What the two did meanwhile may have changed how they stand.
+    FactionManager:setRelation(self.buyer, self.enemy.entity, -1)
     self:spawn(self.buyerLeader, IntelDefs.Sighting.battleMin, 4.6e3)
     ThreatSystem:addDanger(off(self.seenAt, 800, 4.3e3), 2 * IntelDefs.Sighting.danger, self.buyer)
     self:go("battle")
 end
 
 function IntelTradeTest:on_battle()
-    self.battle = piecesOf("battle")[1]
+    -- The system's own ships fight battles too.
+    local own = nameOf(self.buyer)
+    for _, piece in ipairs(piecesOf("battle")) do
+        if piece.faction == own or piece.other == own then self.battle = piece end
+    end
     if not self.battle then return end
     self:check(#piecesOf("fleet") <= 2, "seen again, a fleet is the same piece (%d)", #piecesOf("fleet"))
     self:check(Broker.careOf(self.battle, self.buyer) == 0, "a side of a battle does not buy it")
