@@ -38,6 +38,7 @@ local ConstructManager        = require("Modules.Constructs.Managers.ConstructMa
 local HullGenerators          = require("Modules.Constructs.Managers.Generators.HullGenerators")
 local HullStyles              = require("Shared.Definitions.HullStyleDefs")
 local HullClasses             = require("Shared.Economy.HullClasses")
+local SpawnerSystem           = require("Modules.Spawning.Systems.SpawnerSystem")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local StationMotionSystem     = require("Modules.Constructs.Systems.StationMotionSystem")
@@ -180,7 +181,7 @@ function ShipGeneratorsTestbed:onInit()
         end
     end
     -- The big working ships instead: a row per style and big kind, each design at its own size (drawn by
-    -- its seed), under a row of the style's frigates for scale.
+    -- its seed), under a row of the style's frigates and battleships for scale.
     if os.getenv("LTHEORY_GALLERY_BIG") == "1" then
         local metres = function(m) return ScaleConfig:toGameUnits(m, "starSystem") end
         local styleNames = {}
@@ -189,11 +190,16 @@ function ShipGeneratorsTestbed:onInit()
         for _, styleName in ipairs(styleNames) do
             local style = HullStyles.styles[styleName]
             local frigate = HullStyles.generationOf(style, "Frigate")
-            if frigate and style.kinds.Freighter then
-                self.rows[#self.rows + 1] = { label = styleName .. " Frigate (for scale)",
-                    generation = function() return frigate end,
-                    scale = Config.game.shipHulls.scale[Enums.ShipHulls.Large],
-                    scaleOf = function() return Config.game.shipHulls.scale[Enums.ShipHulls.Medium] end }
+            local battleship = HullStyles.generationOf(style, "Battleship")
+            if frigate and battleship and style.kinds.Freighter then
+                -- Frigates in the odd columns, battleships in the even ones.
+                self.rows[#self.rows + 1] = { label = styleName .. " Frigate and Battleship (for scale)",
+                    generation = function(column) return column % 2 == 1 and frigate or battleship end,
+                    scale = metres(battleship.params.radiusM[2]),
+                    scaleOf = function(seed, column)
+                        local generation = column % 2 == 1 and frigate or battleship
+                        return SpawnerSystem.scaleOf({ hull = Enums.ShipHulls.Medium, generation = generation }, seed)
+                    end }
             end
             for _, kind in ipairs(HullStyles.BIG_KIND_ORDER) do
                 local generation = HullStyles.generationOf(style, kind)

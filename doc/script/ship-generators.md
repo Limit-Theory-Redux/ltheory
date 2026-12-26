@@ -355,7 +355,8 @@ vanishes while it is still several pixels tall.
   turns only while mining and stays where it stopped;
 - the same seed builds the same hull, and it matches a golden digest.
 
-`LTHEORY_GALLERY_BIG=1` shows the big ships at their true sizes, under the style's frigates.
+`LTHEORY_GALLERY_BIG=1` shows the big ships at their true sizes, under the style's frigates and
+battleships.
 
 ## Phases
 
