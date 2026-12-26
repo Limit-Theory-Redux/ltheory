@@ -382,7 +382,8 @@ local function drawEchoMeter(ctx)
 end
 
 --- While scanning: chevrons asking to get closer when the echo is too weak
---- to read what's left, and ripples when the target hears the scan.
+--- to read what's left, and ripples on the right, clear of the title and of
+--- what was read, when the target hears the scan.
 local function drawScanCues(ctx, seen)
     local P, style, target, clock = ctx.painter, ctx.style, ctx.target, ctx.clock
     if not ctx.picture.scanning then return end
@@ -393,7 +394,7 @@ local function drawScanCues(ctx, seen)
     if seen.tier >= 1 and (seen.o.kind == "ship" or seen.o.kind == "station") then
         for k = 0, 1 do
             local ph = (clock * 0.8 + k * 0.5) % 1
-            P.arc(style.white, 0.5 * (1 - ph), 1.2, x, y, R + 22 + ph * 26, -54, 108)
+            P.arc(style.white, 0.5 * (1 - ph), 1.2, x, y, R + 22 + ph * 26, 54, 72)
         end
     end
 end

@@ -159,8 +159,10 @@ function steps.start(self)
     self:put(self.playerShip, self.at, self.heading)
 
     self.faction = faction
-    local hauler = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = faction.leader, position = self:off(FAR_M) })
-    hauler:get(NameComponent):setName(HAULER)
+    -- With no work of its own, which would have it fly off
+    local hauler = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = faction.leader, economy = false, name = HAULER,
+        position = self:off(FAR_M) })
+    if not hauler:get(Economy.Inventory) then hauler:add(Economy.Inventory()) end
     local hold = hauler:get(Economy.Inventory)
     InventoryManager:add(hold, Items.RawMaterials.IronOre.id, 12)
     InventoryManager:add(hold, Items.Waste.Scrap.id, 5)
