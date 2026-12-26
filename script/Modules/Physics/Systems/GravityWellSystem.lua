@@ -5,6 +5,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local SpatialComponents   = require("Modules.Spatial.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local OrbitalSystem       = require("Modules.CelestialObjects.Systems.OrbitalSystem")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
@@ -274,7 +275,7 @@ end
 function GravityWellSystem:getMaxDriveSpeedAt(position, profile)
     local drive = Config.game.travelDrive
     local cfg = drive.maxSpeedByZone
-    local openCap = cfg[Enums.GravityWellZone.OpenSpace]
+    local openCap = FlightProfileHelper.driveOpenCap(profile)
     local rampLength = TravelDriveMath.rampLength(drive.rampDownSpeed, drive.drag, profile.maxSpeed)
     local multiplier = openCap
 

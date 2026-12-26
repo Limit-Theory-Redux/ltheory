@@ -29,9 +29,11 @@ local STEP = 1 / 60
 -- A bound that turns a flight that never ends into a failure.
 local MAX_FLIGHT_S = 300
 
--- Metres: a station's radius, the distance from its approach point within which the ship's braking is
--- watched, and the speed (a second) it may regain there.
-local STATION_M, BRAKING_M, REGAINED_M = 3000, 500, 10
+-- Metres: a station's radius, and the speed (a second) a braking ship may regain.
+local STATION_M, REGAINED_M = 3000, 10
+-- Seconds at its top speed: the way to its approach point on which the ship's braking is watched. It
+-- begins after the corner onto the last leg (`NavConfig.approachGateS`), out of which the ship picks up speed.
+local BRAKING_S = 5 / 3
 -- Station radii from the centre to the stop in front of a port.
 local PORT_RADII = 1.6
 -- In station radii: how far from its place a ship may stop.
@@ -186,11 +188,12 @@ function ArrivalFacingTest:caseBrakesOnce()
         Nav.Orders.MoveTo { target = body.entity, arriveFacing = { lookAt = body.entity } })
     -- The station's approach point: ahead of its nose, which is -z.
     local goal = Position(0, 0, -NavConfig.approachRadii.station * radius)
+    local watched = BRAKING_S * ConstructComponents.FlightProfile.ProfileOf(ship.entity).maxSpeed
     local slowest, regained = math.huge, 0
     for _ = 1, math.floor(MAX_FLIGHT_S / STEP) do
         if Nav.status(order) == Status.Done then break end
         self:step()
-        if ship.rb:getPos():distance(goal) < metres(BRAKING_M) then
+        if ship.rb:getPos():distance(goal) < watched then
             local speed = ship.rb:getVelocity():length()
             slowest = math.min(slowest, speed)
             regained = math.max(regained, speed - slowest)

@@ -42,6 +42,8 @@ local MAX_DRIVE_STEPS = 10000
 -- A drive multiplier far above any cap used below.
 local HIGH_MULT       = 20000
 local LOW_CAP         = 100
+-- Radians: how far a ship's nose is off the way it flies as its drive drops out.
+local DROP_OUT_TURN   = 0.1
 -- A multiplier a drive lets go at without a snap, as at the end of the autopilot's braking.
 local RELEASE_MULT    = 3
 -- Time constants of a drag after which a speed has settled.
@@ -54,7 +56,7 @@ local SIZED_PROFILES  = {
     { profile = "Capital",   hull = "VeryLarge" },
     { profile = "Bulk",      hull = "Large" },
 }
--- Steps after which a turn has settled at its rate (the angular drag settles it in a few).
+-- Steps after which a turn that has built up has settled at its rate (the angular drag settles it in a few).
 local TURN_STEPS      = 60
 local TURN_TOLERANCE  = 0.03
 -- Set speed: a held speed is within this share of the top speed, and a ship at rest below it.
@@ -105,7 +107,7 @@ function FlightControlTest:spawnShip(profileId, hull)
 
     local drive = entity:add(ConstructComponents.TravelDrive())
     local input = entity:add(ConstructComponents.ControlInput())
-    return { entity = entity, rb = rb, drive = drive, input = input }
+    return { entity = entity, rb = rb, drive = drive, input = input, profile = profile }
 end
 
 function FlightControlTest:despawn(ship)
@@ -338,8 +340,8 @@ function FlightControlTest:checkThrust()
     self:check(flying.rb:getSpeed() > 0, "a ship with forward input moves")
     self:check(dot(velocity, forward) > 0.999 * length(velocity), "forward input thrusts along the nose")
     self:check(idle.rb:getSpeed() == 0, "a ship without input stays still")
-    self:check(close(boosted.rb:getSpeed() / flying.rb:getSpeed(), 3, RELATIVE_TOLERANCE),
-        "full boost triples forward thrust", tostring(boosted.rb:getSpeed() / flying.rb:getSpeed()))
+    self:check(close(boosted.rb:getSpeed() / flying.rb:getSpeed(), 2, RELATIVE_TOLERANCE),
+        "full boost doubles forward thrust", tostring(boosted.rb:getSpeed() / flying.rb:getSpeed()))
     self:check(close(over.rb:getSpeed(), flying.rb:getSpeed(), RELATIVE_TOLERANCE),
         "axes are clamped to 1")
 
@@ -390,14 +392,20 @@ function FlightControlTest:checkDriveRequests()
     self:check(math.abs(dot(ship.rb:getVelocity(), right)) < SINGLE_PRECISION * ship.rb:getSpeed(),
         "lateral thrust is ignored while the drive is active")
 
-    -- A fast drive takes several steps to slow down.
+    -- A fast drive takes several steps to slow down, and lets the ship go at its own top speed, also one
+    -- that has turned off the way it flies.
     ship.drive:setCurrentMult(HIGH_MULT)
+    ship.rb:setVelocity(ship.rb:getRot():getForward():scale(HIGH_MULT * ship.profile.maxSpeed), Vec3f(0, 0, 0))
+    ship.rb:setRot(ship.rb:getRot():mul(Quat.FromAxisAngle(Vec3f(0, 1, 0), DROP_OUT_TURN)))
     ship.input:setDriveRequest(Disengage)
     self:step(STEP)
     self:check(ship.drive:getState() == "decelerating", "a disengage request stops an active drive")
     self:check(self:stepUntil(function() return ship.drive:getState() == "idle" end),
         "a stopping drive ends idle")
     self:check(ship.drive:getCurrentMult() == 1.0, "an idle drive has no multiplier")
+    local left = ship.rb:getSpeed() / ship.profile.maxSpeed
+    self:check(left <= 1 + RELATIVE_TOLERANCE, "a drop-out ends at the ship's top speed",
+        string.format("%.3g times it", left))
     self:despawn(ship)
 
     -- Disengage while charging cancels the charge.
@@ -497,8 +505,16 @@ function FlightControlTest:checkDriveRelease()
         ship.input:setBoost(1)
         for _ = 1, math.floor(2 / profile.linearDrag / STEP) do self:step(STEP) end
         speed = ship.rb:getSpeed() / profile.maxSpeed
-        self:check(speed > 2, name .. ": boost goes above the top speed after the drive", tostring(speed))
+        self:check(speed > 1 + 0.8 * profile.boostGain, name .. ": boost goes above the top speed after the drive", tostring(speed))
     end)
+end
+
+---Steers a ship as an order does, each step, until a turn that builds up over `seconds` has settled.
+function FlightControlTest:steer(ship, axes, seconds)
+    for _ = 1, math.ceil(seconds / STEP) + TURN_STEPS do
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input, STEP)
+        self:step(STEP)
+    end
 end
 
 ---An order's full steering turns a ship at its profile's pilot turn rate. Under the travel drive it
@@ -507,15 +523,14 @@ function FlightControlTest:checkSteeredTurns()
     local axes = ffi.new("double[?]", NavWorld.AxisCount())
     axes[tonumber(NavAxis.Yaw)] = 1
     self:eachSizedShip(function(ship, profile, name)
-        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
-        for _ = 1, TURN_STEPS do self:step(STEP) end
+        self:steer(ship, axes, profile.turnBuildS)
         local rate = math.deg(length(ship.rb:getVelocityA()))
         self:check(close(rate, profile.pilotTurnRate, TURN_TOLERANCE),
             name .. ": full steering turns at the pilot turn rate",
             string.format("%.1f vs %.1f deg/s", rate, profile.pilotTurnRate))
 
         ship.drive:setState("active")
-        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input, STEP)
         self:check(ship.input:getYaw() == 1, name .. ": full steering keeps the full axis under the drive")
     end)
 end
@@ -529,8 +544,7 @@ function FlightControlTest:checkSteeredRolls()
     self:eachSizedShip(function(ship, profile, name)
         for _, side in ipairs({ -1, 1 }) do
             axes[tonumber(NavAxis.Roll)] = side
-            NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
-            for _ = 1, TURN_STEPS do self:step(STEP) end
+            self:steer(ship, axes, profile.rollBuildS + profile.turnEaseS)
             local rate = rollRate(ship) * side
             self:check(close(rate, profile.pilotRollRate, TURN_TOLERANCE),
                 string.format("%s: a full roll to side %d has the pilot roll rate", name, side),
@@ -538,7 +552,7 @@ function FlightControlTest:checkSteeredRolls()
         end
 
         ship.drive:setState("active")
-        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input)
+        NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input, STEP)
         self:flyDriven(ship, LOW_CAP, TURN_STEPS * STEP)
         local rate = rollRate(ship)
         self:check(rate > 0 and rate <= profile.pilotRollRate * (1 + TURN_TOLERANCE),

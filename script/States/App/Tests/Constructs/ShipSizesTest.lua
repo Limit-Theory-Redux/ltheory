@@ -2,6 +2,7 @@
 -- - Each ship is its kind's: its flight profile, its mass, its hull at its size, its weapons if it has any.
 -- - Its hull can turn and roll at its profile's rates.
 -- - It takes the last one's place, faces the same way, and lies still there: nothing pushes it off.
+-- - The arrow keys make it turn quicker, and as its profile says again.
 -- - The player flies it, and in first person its hull isn't drawn.
 -- - After the last ship the first comes again.
 -- - A battleship called for beside a station, where its hull has no room, backs off to where it has.
@@ -116,7 +117,21 @@ function ShipSizesTest:nextShip(kindName)
     end
     local facing = body:getRot():getForward():dot(ahead)
     self:check(facing > 0.9999, "%s faces the way the last ship did (%.5f)", kindName, facing)
+    self:checkQuickness(kindName, profile)
     self.case = { name = kindName, started = SimClock:now(), at = body:getPos() }
+end
+
+---Makes the ship turn a step quicker, and back.
+---@param kindName string
+---@param profile FlightProfile The one it came with
+function ShipSizesTest:checkQuickness(kindName, profile)
+    local flight = self.playerShip:get(ConstructComponents.FlightProfile)
+    scenario.changeQuickness(self, 1)
+    local quicker = flight:getProfile()
+    self:check(quicker.pilotTurnRate > profile.pilotTurnRate and quicker.turnBuildS < profile.turnBuildS,
+        "%s turns quicker (%.3g deg/s, in %.2g s)", kindName, quicker.pilotTurnRate, quicker.turnBuildS)
+    scenario.changeQuickness(self, -1)
+    self:check(flight:getProfile() == profile, "%s turns as defined again", kindName)
 end
 
 ---The ship that came, a while later: where it was, and still.

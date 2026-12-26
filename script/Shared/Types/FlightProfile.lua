@@ -30,6 +30,12 @@ local NavConfig             = require("Config.Navigation.NavConfig")
 ---@field pilotTurnRate number deg/s: the pitch and yaw rate of full steering, by a player or an order
 ---(within what the torque can give, see ShipFlightSystem:maxTurnRates)
 ---@field pilotRollRate number deg/s: the roll rate of a player's full roll input (within the torque too)
+---@field turnBuildS number Seconds a turn takes to build up, from rest to 90% of the rate asked for
+---@field turnEaseS number Seconds a turn or a roll takes to ease out, until 10% of its rate is left
+---@field rollBuildS number Seconds a roll takes to build up, as `turnBuildS`
+---@field boostGain number Full boost adds this share of the forward thrust, and so of the top speed
+---@field driveSpeed number gameunits/s: the speed the travel drive's open-space cap multiplies, so that a
+---ship's trips don't depend on its top speed without the drive
 ---@field approachGapRadii number Ship radii: the least distance between the hulls at a stop given in target radii
 ---@field approachRadii ApproachRadii|nil Used in place of `NavConfig.approachRadii`, for the kinds it has
 
@@ -43,6 +49,7 @@ local POSITIVE_FIELDS = {
     "torquePitch", "torqueYaw", "torqueRoll",
     "maxSpeed", "pilotTurnRate", "pilotRollRate",
     "approachGapRadii",
+    "turnBuildS", "turnEaseS", "rollBuildS", "boostGain", "driveSpeed",
 }
 
 ---@param name string The profile's, for the message

@@ -39,7 +39,7 @@ it, glides in, stays with the station while docked, and glides out again.
   ends, and it asks again later. The player's requests preempt.
 - **Timing.** The system runs at `PreSim`, before the frame's physics step. A glide takes its path's
   length at `glideSpeed`, within `minGlideS` and `maxGlideS`, eased in and out, and the turn round in a port
-  on top: `glideSpeed` is the
+  on top: `glideSpeed` (the ship's own top speed, for a slower ship) is the
   glide's average speed, and its peak is 1.5 times that (more when `maxGlideS` cuts a long path
   short). A held or gliding ship's kinematic target leads the station by its velocity over the
   step, so it keeps its place on a moving station.
@@ -121,7 +121,7 @@ code path is unchanged.
   the glide leaves the holding level, on a straight line in to the gate; `exitRadii` is past it, where
   a launch ends. Glides in and out are one smooth curve through these points (`Shared/Helpers/DockPath.lua`:
   a centripetal Catmull-Rom spline, which neither overshoots nor loops), sampled by arc length.
-- **Speed.** Each sample has a speed limit: `caveSpeedM.outside` out on the line, `crawl` from
+- **Speed.** Each sample has a speed limit: `caveSpeedM.outside` out on the line (never more than the ship's own top speed), `crawl` from
   `crawlLeadM` before the gate to the first point past the mouth, `tunnel` inside (crawl for a dent),
   and a limit that eases the ship into its berth and out of it at `berthAccelM`. The ship speeds up and
   slows down at `caveAccelM` at most between them; a launch leaves its exit at `exit` speed and flies on

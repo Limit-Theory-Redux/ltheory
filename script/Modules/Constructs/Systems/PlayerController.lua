@@ -504,17 +504,18 @@ function PlayerController:writeAxes(dt, input)
     local yaw, pitch, roll = 0, 0, 0
     local flightCtrl = self.ship:get(ConstructComponents.ShipFlightControl)
     if flightCtrl then
-        -- The steering, as shares of the turn rate full steering asks for, follows its target at a
-        -- limited rate, so the turn builds up over a moment.
-        local cfg = Config.game.playerFlight
-        local rate, returnRate = cfg.slewRate, cfg.slewReturnRate
+        -- The steering, as shares of the turn rate full steering asks for, swings after its target in
+        -- the ship's own time.
+        local profile = ConstructComponents.FlightProfile.ProfileOf(self.ship)
+        local buildS, easeS = profile.turnBuildS, profile.turnEaseS
         local targetYaw, targetPitch = self:steeringTargets(dt, flightCtrl)
-        local yawShare = SteeringResponse.slew(flightCtrl:getYaw(), targetYaw, rate, returnRate, dt)
-        local pitchShare = SteeringResponse.slew(flightCtrl:getPitch(), targetPitch, rate, returnRate, dt)
-        -- Roll builds up slower, so a tap of a roll key rolls the ship only a little.
         local rollTarget = SteeringResponse.rollTarget(ShipActions.Roll:get())
-        local rollShare = SteeringResponse.slew(flightCtrl:getRoll(), rollTarget, cfg.rollSlewRate,
-            returnRate, dt)
+        local yawSpeed, pitchSpeed, rollSpeed = flightCtrl:getSpeeds()
+        local yawShare, pitchShare, rollShare
+        yawShare, yawSpeed = SteeringResponse.follow(flightCtrl:getYaw(), yawSpeed, targetYaw, buildS, easeS, dt)
+        pitchShare, pitchSpeed = SteeringResponse.follow(flightCtrl:getPitch(), pitchSpeed, targetPitch, buildS, easeS, dt)
+        rollShare, rollSpeed = SteeringResponse.follow(flightCtrl:getRoll(), rollSpeed, rollTarget, profile.rollBuildS, easeS, dt)
+        flightCtrl:setSpeeds(yawSpeed, pitchSpeed, rollSpeed)
         flightCtrl:setYaw(yawShare)
         flightCtrl:setPitch(pitchShare)
         flightCtrl:setRoll(rollShare)

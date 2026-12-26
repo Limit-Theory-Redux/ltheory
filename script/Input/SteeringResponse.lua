@@ -10,7 +10,8 @@ Every piloting mode goes through the same steps:
    reaches a full turn at full deflection.
 3. The Steering Sensitivity setting scales the result (50% is 1x): the turn
    rate full steering asks for, and every turn short of it.
-4. The steering the ship gets follows that target at a limited rate (`slew`), so a
+4. The steering the ship gets swings after that target in the ship's own time (`follow`, with the
+   flight profile's `turnBuildS` and `turnEaseS`), a small turn as slowly as a full one, so a
    flick of the mouse builds the turn up over a moment instead of snapping it;
    letting go eases it back quicker, so the ship stops where it is aimed.
 
@@ -19,6 +20,11 @@ The defaults and the limits are in `Config.game.playerFlight`; the settings in
 ]]
 
 local SteeringResponse = {}
+
+-- A critically damped follow has covered 90% of a step once this many of its time constants have passed.
+local TIME_CONSTANTS_TO_90 = 3.8897
+-- Shares of a full turn (and per second) within which the steering has reached its target.
+local REACHED = 1e-4
 
 ---A sensitivity setting's gain (50% is 1x), within the Settings sliders' range: a hand-edited 0 in
 ---user.ini would otherwise stop the ship turning, with nothing to say why.
@@ -60,6 +66,27 @@ end
 function SteeringResponse.target(x, deadZone)
     local shaped = SteeringResponse.shape(Math.Clamp(x, -1, 1), deadZone, GameState.input.steeringCurve)
     return shaped * gain(GameState.input.steeringSensitivity)
+end
+
+---Swings the steering `current` toward `target`: it starts gently, and ends gently without running past
+---a target that stays, whatever the size of the change. Exact for any step length.
+---@param current number
+---@param speed number How fast the steering changes now, per second (0 from rest)
+---@param target number
+---@param buildS number Seconds to 90% of a change away from centre
+---@param easeS number Seconds to 90% of a change back toward centre
+---@param dt number Seconds
+---@return number current
+---@return number speed To give back at the next step
+function SteeringResponse.follow(current, speed, target, buildS, easeS, dt)
+    local easing = math.abs(target) < math.abs(current) or target * current < 0
+    local rate = TIME_CONSTANTS_TO_90 / (easing and easeS or buildS)
+    local off = current - target
+    local swing = speed + rate * off
+    local decay = math.exp(-rate * dt)
+    off, speed = (off + swing * dt) * decay, (speed - rate * swing * dt) * decay
+    if math.abs(off) < REACHED and math.abs(speed) < REACHED then return target, 0 end
+    return target + off, speed
 end
 
 ---Move the steering `current` toward `target` by at most `rate * dt`, or by `returnRate * dt` while

@@ -56,6 +56,7 @@ local FLIGHT_EVENTS = {
 ---@field facing FacingGoalComponent|nil What the nose is to face, when the order says
 ---@field arrival MoveToOrderComponent|nil The order, when it has an arrival facing that applies
 ---@field zoneSignature integer `CostZones.signature` of this frame
+---@field dt number The frame's length in seconds
 ---@field drift integer|nil The handler's drift key of this frame; nil for a goal that does not move
 
 local bodyOf = OrderGoals.bodyOf
@@ -778,7 +779,7 @@ end
 local function finishHold(world, head)
     local input = head.ship:get(ConstructComponents.ControlInput)
     if not input then return end
-    NavAgentHelper.writeAxes(world:getAxes(), head.slot, head.ship, input)
+    NavAgentHelper.writeAxes(world:getAxes(), head.slot, head.ship, input, head.dt)
     local drive = head.ship:get(ConstructComponents.TravelDrive)
     if drive and drive:getState() ~= "idle" then
         input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
@@ -793,8 +794,9 @@ end
 ---@return boolean
 local function turnOnArrival(world, head, flight)
     local arrival = head.arrival
+    -- (a turn it made ends once the ship rests, not as it swings through its facing)
     if not arrival or ArrivalFacing.IsSettled(arrival:getArrivalFacing(), bodyOf(head.ship),
-        arrival:getTargetEntityId()) then
+        arrival:getTargetEntityId()) and (not flight.turnRevision or NavAgentHelper.turnOver(head.ship)) then
         flight.turnRevision = nil
         return false
     end
@@ -829,7 +831,7 @@ local function finishArrival(world, head, flight)
         return true
     end
     -- An order that is over at its goal is not over in the middle of the turn to its facing.
-    if not NavAgentHelper.onFacing(bodyOf(head.ship), head.facing) then return false end
+    if not NavAgentHelper.onFacing(head.ship, bodyOf(head.ship), head.facing) then return false end
     EventBus:dispatch(Event[FLIGHT_EVENTS.arrived], head.order.id)
     if head.handler.arrive(spec) then
         endOrder(world, head.order, head.ship, Status.Done)
@@ -864,7 +866,7 @@ local function finishGoal(world, head)
     end
     checkBlocked(order, flight, plan, rb:getPos(), dist, arrived)
     local input = ship:get(ConstructComponents.ControlInput)
-    if input then NavAgentHelper.writeAxes(world:getAxes(), head.slot, ship, input) end
+    if input then NavAgentHelper.writeAxes(world:getAxes(), head.slot, ship, input, head.dt) end
 
     order:get(Components.OrderStatus):setStatus(plan.phase == Phase.Planning and Status.Planning or Status.Active)
     local progress = order:get(Components.OrderProgress)
@@ -1011,7 +1013,7 @@ function NavOrderSystem:update(dt)
     local zoneSignature = CostZones.signature()
     spreadApproaches(heads)
     for _, head in ipairs(heads) do
-        head.zoneSignature = zoneSignature
+        head.zoneSignature, head.dt = zoneSignature, dt
         beginOrder(world, head)
         NavAgentHelper.setFrameFromWell(world:getNav(), head.slot, head.ship)
         aimNose(world, head)

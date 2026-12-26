@@ -147,7 +147,7 @@ SettingsRows.interface = {
             .. "and map cameras."),
     slider("input", "steeringSensitivity", "Steering sensitivity", HALF,
         "How fast the ship turns, in every flight view: at 50% the cursor at the screen's edge turns a fighter "
-            .. "90° a second; 100% doubles every turn."),
+            .. "45° a second; 100% doubles every turn."),
     slider("input", "steeringCurve", "Steering curve", { 0, 1, 0.05 },
         "How gentle the steering is near the centre, for fine aiming. 0% turns in proportion to the cursor's "
             .. "distance; higher keeps small movements slow and still turns fully at the edge."),

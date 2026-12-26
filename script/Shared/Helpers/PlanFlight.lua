@@ -6,6 +6,7 @@
 
 local ApproachGate         = require("Shared.Helpers.ApproachGate")
 local ConstructComponents  = require("Modules.Constructs.Components")
+local FlightProfileHelper  = require("Shared.Helpers.FlightProfileHelper")
 local NavigationComponents = require("Modules.Navigation.Components")
 local NavSpeedCaps         = require("Shared.Helpers.NavSpeedCaps")
 local PhysicsComponents    = require("Modules.Physics.Components")
@@ -190,6 +191,17 @@ function PlanFlight.driveWillRun(drive, profile, goalDist)
     return drive:isActive() or goalDist > PlanFlight.driveMinLength(profile)
 end
 
+---The angle a ship turns through in its last `seconds` of a turn: easing out, and at its full rate
+---before that.
+---@param profile FlightProfile
+---@param seconds number
+---@return number deg
+local function turnLeftIn(profile, seconds)
+    local rate, easeS = profile.pilotTurnRate, profile.turnEaseS
+    if seconds < easeS then return rate / easeS * seconds * seconds / 2 end
+    return rate * (seconds - easeS / 2)
+end
+
 ---Whether a ship's nose is on its way to `point` closely enough for the drive: the rest of the turn
 ---takes no longer than the drive charges. The drive thrusts along the nose and steers with a share of
 ---the torque, so a ship that jumps out with its nose off the course flies off to the side.
@@ -198,7 +210,7 @@ end
 ---@param profile FlightProfile
 ---@return boolean
 function PlanFlight.linedUp(rb, point, profile)
-    return NavAgentHelper.noseOff(rb, point) <= profile.pilotTurnRate * Config.game.travelDrive.chargeRequired
+    return NavAgentHelper.noseOff(rb, point) <= turnLeftIn(profile, Config.game.travelDrive.chargeRequired)
 end
 
 ---Drive the travel drive from the braking law: the cap follows the distance to the goal, and the
@@ -256,14 +268,15 @@ end
 
 ---The travel-drive block of a request: the drive's numbers and the shortest leg it is used on.
 ---@param shipEntity Entity
+---@param profile FlightProfile
 ---@param minLength gameunit
 ---@return number[]|nil block Nil when the ship has no drive or the drive is switched off
-local function driveBlock(shipEntity, minLength)
+local function driveBlock(shipEntity, profile, minLength)
     local cfg = Config.game.autoPilot
     if not shipEntity:get(ConstructComponents.TravelDrive) or cfg.enableTravelDrive == false then return nil end
     local drive = Config.game.travelDrive
     local block = {}
-    block[Drive.OpenCap + 1] = drive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
+    block[Drive.OpenCap + 1] = FlightProfileHelper.driveOpenCap(profile)
     block[Drive.Charge + 1] = drive.chargeRequired
     block[Drive.RampUp + 1] = drive.rampUpSpeed
     block[Drive.RampDown + 1] = drive.rampDownSpeed
@@ -302,7 +315,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
         drag = profile.linearDrag,
         depth = PlanClient.DEPTH_LIMIT,
         capacity = PlanClient.CAPACITY,
-        drive = driveMinLength and driveBlock(shipEntity, driveMinLength) or nil,
+        drive = driveMinLength and driveBlock(shipEntity, profile, driveMinLength) or nil,
         arrivalRadius = arrivalRadius,
         standOff = standOff,
         zones = snapshot.zones,
