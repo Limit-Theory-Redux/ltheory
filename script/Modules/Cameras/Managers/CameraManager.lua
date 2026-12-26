@@ -50,6 +50,8 @@ function CameraManager:registerVars()
     self.shake = CameraShake()
     ---@type Quat|nil the active camera's rotation with the shake, as last drawn
     self.viewRot = nil
+    ---@type { yaw: number, pitch: number, roll: number }|nil the shake's turn this frame (`beginFrame`)
+    self.shaken = nil
     -- A field of view that replaces the setting and the offset (photo mode,
     -- the cinematic camera's lens), nil = none.
     ---@type number|nil degrees
@@ -98,9 +100,13 @@ function CameraManager:setSteady(steady)
     self.steady = steady
 end
 
+---Adds to the field of view setting. The projection follows at once: what marks things on the screen
+---before the scene is drawn has the scene's.
 ---@param degrees number added to the field of view setting (0: none)
 function CameraManager:setFovOffset(degrees)
+    if degrees == self.fovOffset then return end
     self.fovOffset = degrees
+    self:updateProjectionMatrix(self.aspect, 1)
 end
 
 ---@return number degrees
@@ -405,7 +411,20 @@ function CameraManager:beginDraw()
     Renderer:setCamera(camData:getView(), camData:getProjection(), self.starDir)
 end
 
----Update the view matrix from the active camera's transform
+---Starts the frame's view, once the active camera is where the frame is drawn from: the shake's turn for
+---this frame, and the view and projection by it. What marks things on the screen before the scene is
+---drawn then has the same view the scene is drawn with.
+---@param resX number Screen width in pixels
+---@param resY number Screen height in pixels
+function CameraManager:beginFrame(resX, resY)
+    local yaw, pitch, roll = self.shake:sample(Engine:getTime())
+    self.shaken = self.shaken or {}
+    self.shaken.yaw, self.shaken.pitch, self.shaken.roll = yaw, pitch, roll
+    self:updateViewMatrix()
+    self:updateProjectionMatrix(resX, resY)
+end
+
+---Update the view matrix from the active camera's transform, with the frame's shake
 function CameraManager:updateViewMatrix()
     if not self.activeCameraData or not self.activeCameraTransform then
         return
@@ -418,7 +437,8 @@ function CameraManager:updateViewMatrix()
     -- camera turns itself: yaw about its up, pitch about its right, roll about
     -- its forward.
     local yaw, pitch, roll = 0, 0, 0
-    if not self.steady then yaw, pitch, roll = self.shake:sample(Engine:getTime()) end
+    local shaken = self.shaken
+    if shaken and not self.steady then yaw, pitch, roll = shaken.yaw, shaken.pitch, shaken.roll end
     if yaw ~= 0 or pitch ~= 0 or roll ~= 0 then
         local up, right, forward = rot:getUp(), rot:getRight(), rot:getForward()
         rot = Quat.FromAxisAngle(up, yaw):mul(rot)
