@@ -53,8 +53,9 @@ local FlyOwnShipTest = Subclass("FlyOwnShipTest", Game)
 
 local SHOTS = os.getenv('LTHEORY_OWNSHIPS_SHOTS')
 local SLOT = "test-fly-own-ship"
--- Frames any one step may wait for something (a crew, a docking, a save) before it counts as failed.
-local STEP_LIMIT = 7200
+-- Simulated seconds any one step may wait for something (a crew, a docking, a save) before it counts as
+-- failed: frames would give a fast machine less time than the flights take.
+local STEP_S = 400
 -- Frames a screen is up before its screenshot.
 local SHOT_FRAMES = 20
 -- Units of ore put in each hold: what tells the two holds apart.
@@ -465,10 +466,26 @@ steps[#steps + 1] = function(self)
     return true
 end
 
--- A faction's hauler, spawned beside the player: the ship to take over.
+---A faction whose hauler may be taken without the yard's guns turning on it: not of the yard owner's
+---realm, not its ally, and no marauder.
+---@return table|nil entry A `SpawnerSystem:getFactions` entry
+local function strangerToYard()
+    local owner = FactionManager:factionOf(yardStation())
+    for _, entry in ipairs(SpawnerSystem:getFactions()) do
+        if owner and not FactionManager:sameRealm(entry.entity, owner) and not FactionManager:isMarauders(entry.entity)
+            and FactionManager:relation(entry.entity, owner) < Config.game.dispoFriendlyThreshold then
+            return entry
+        end
+    end
+    return nil
+end
+
+-- Such a faction's hauler, spawned beside the player: the ship to take over.
 steps[#steps + 1] = function(self)
-    local faction = SpawnerSystem:getFactions()[1]
-    if not faction then return end
+    local faction = strangerToYard()
+    if not self:check(faction ~= nil, "a faction apart from the yard's has a hauler to take") then
+        return self:finish()
+    end
     local p = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
     local aside = ScaleConfig:toGameUnits(150, "starSystem")
     self.prize = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = faction.leader,
@@ -503,6 +520,10 @@ steps[#steps + 1] = function(self)
             if PlayerDockingSystem.inReach == yard then PlayerDockingSystem:dock() else self:beside(yard) end
         end
         return
+    end
+    if not Registry:hasEntity(self.prize) then
+        self:check(false, "the captured hauler lives to dock")
+        return self:finish()
     end
     if not DockingSystem:isDocked(self.prize) then return end
     EventBus:setTimeScale(1)
@@ -575,14 +596,14 @@ function FlyOwnShipTest:onInput(data)
     -- A loading screen draws thousands of frames a second: they don't count against a step.
     if self.loadJob and not self.loadJob.done then return end
     self.frames = (self.frames or 0) + 1
-    self.stepFrames = (self.stepFrames or 0) + 1
     if self.frames < 60 then return end
     self.step = self.step or 1
     local step = steps[self.step]
     if not step then return end
+    self.stepStart = self.stepStart or MarketplaceSystem:now()
     if step(self) then
-        self.step, self.stepFrames = self.step + 1, 0
-    elseif self.stepFrames > STEP_LIMIT then
+        self.step, self.stepStart = self.step + 1, nil
+    elseif not self.done and MarketplaceSystem:now() - self.stepStart > STEP_S then
         self:check(false, "step %d in time", self.step)
         self:finish()
     end

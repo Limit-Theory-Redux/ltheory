@@ -1,6 +1,7 @@
 -- A ship left docked, across the player's jumps (doc/script/player.md, "Flying another of your ships"):
--- starts the game into the Galaxy scenario with its economy, buys a hauler, docks both at the shipyard and
--- takes the hauler, which leaves the ship New Game built docked. Jumps to a linked system: the hauler comes
+-- starts the game into the Galaxy scenario with its economy, buys a hauler at a shipyard (one is placed when
+-- the start system has none), docks both at a station of the system and takes the hauler, which leaves
+-- the ship New Game built docked. Jumps to a linked system: the hauler comes
 -- along as the player's ship, and the other stays as a record that makes nothing and runs no risk of loss
 -- until an order sends it off. Jumps back: the ship left is where it was, moored, docks at the same station
 -- within about a minute, stays there for another and has earned nothing, and the player flies it again. Logs
@@ -181,10 +182,24 @@ end
 
 local steps = {}
 
--- Waits for the yard, buys a hauler by it.
+---The first of the system's own stations with a port.
+---@return Entity|nil
+local function portStation()
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        if station.entity:get(DockingComponents.DockingPorts) then return station.entity end
+    end
+    return nil
+end
+
+-- Waits for the stations, buys a hauler at a shipyard, which it places beside one when the system has
+-- none. The ships dock at a station the system makes itself: a placed one is gone after a jump.
 function steps.place(self)
-    local yard = yardNear(nil)
-    if not yard then return end
+    local port = portStation()
+    local faction = SpawnerSystem:getFactions()[1]
+    if not port or not faction then return end
+    local yard = yardNear(nil) or SpawnerSystem:spawnStation({ kind = "Shipyard", owner = faction.leader,
+        position = SpawnerSystem:besideStation(port, 90), seed = 4242 })
+    if not self:check(yard ~= nil, "there is a shipyard to buy the hauler at") then return self:finish() end
     PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1000000)
     local body = bodyOf(yard)
     local p, r = body:getPos(), body:getBoundingRadius()
@@ -192,7 +207,7 @@ function steps.place(self)
     InventoryManager:add(yard:get(Economy.Inventory), Items.Constructs["ShipHull,Solo"].id, 1)
     self.hauler = PlayerFleet:buy(yard, "Hauler")
     if not self:check(self.hauler ~= nil, "a hauler is bought") then return self:finish() end
-    self.yard = yard
+    self.yard = port
     self:go("crewed")
 end
 
