@@ -18,7 +18,7 @@ Four definition tables under `script/Shared/Definitions/`, checked once:
 - `ModuleDesignDefs` (`FittingData`): the **designs** modules are built from, every number a module
   starts with, in catalogue order.
 - `SlotDefs` (`FittingData`): the **slot types** (what each takes), the slot type of each weapon
-  mount role, and the rules for a hull's size class, internal slot count and slot sizes.
+  mount role, and the rules for a hull's length step, internal slot count and slot sizes.
 - `LoadoutDefs` (`Loadouts`): the **default loadouts**, below.
 
 A new design is one more entry in `ModuleDesignDefs`:
@@ -57,13 +57,15 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
   larger. A weapon fits a mount whose type takes its family (laser, plasma or missile).
 - **Mount types.** A weapon mount's slot type comes from its role: missile mounts are `missile`,
   the rest `energy`. `ballistic` takes nothing yet.
-- **Size class.** 0 for a hull about 20 m long, one more for each doubling of its length:
+- **Length step** (`sizeClass`; not a ship's [size tier](ship-generators.md#sizes)). 0 for a hull
+  about 20 m long, one more for each doubling of its length:
   `max(0, round(log2(length / 20 m)))`. Its length is its bounding sphere's diameter. Fighters and
-  drones (30–36 m) are size 1, bombers and haulers (50 m) 1, frigates (180 m) 3, capital ships 5 to 7.
-- **Internal slots.** The slots reserved on its kind of hull, then two internal slots for each size
-  class, and at least three in all. A ship reserves a reactor slot and a maneuvering thruster slot, so
-  a size 1 ship has 4 and a frigate 8. A station reserves only a reactor slot, for its power.
-- **Slot sizes.** A hull's engine and internal slots are `sm` at size 0 and 1, `m` at 2 and 3, `l`
+  drones (30–36 m) are at step 1, bombers and haulers (50 m) at 1, frigates (180 m) at 3, battleships (1.5 km) at 6,
+  dreadnoughts (4 km) at 8.
+- **Internal slots.** The slots reserved on its kind of hull, then two internal slots for each
+  step, and at least three in all. A ship reserves a reactor slot and a maneuvering thruster slot, so
+  a ship at step 1 has 4 and a frigate 8. A station reserves only a reactor slot, for its power.
+- **Slot sizes.** A hull's engine and internal slots are `sm` at step 0 and 1, `m` at 2 and 3, `l`
   at 4 and 5, `xl` from 6.
 
 ## Slots on a hull
@@ -116,6 +118,6 @@ loaded.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's
-  size class, length and slot counts: mounts as squares, engines as triangles (hollow without a
+  length step, length and slot counts: mounts as squares, engines as triangles (hollow without a
   nozzle), internal slots as diamonds (the reactor's red, the thrusters' green). With
   `LTHEORY_GALLERY_STYLES=1`, each ship kind shows at its size in the game.

@@ -328,8 +328,8 @@ refineries, ore works and power plants.
   offer's `Project`), besides selling what it carries and parking; its standing orders, an escort's
   too, wait until the project ends. An independent's armed ship (the player's fighters too) takes
   the security contracts open to it as a faction's does.
-- **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo; its hull
-  (`Enums.ShipHulls`, its kind's hull class) and hull health, its hold by mass and what it holds most of, what its last
+- **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo; its size
+  tier (`HullClasses:tierOf`) and hull health, its hold by mass and what it holds most of, what its last
   jobs earned (`EconomyAgentComponent.payouts`), its captain's state, job and direct order, and what
   it carries for its orders (a mining laser, weapons). Docked, the Shipyard screen shows the
   offers and what the yard pays for each ship, and the Fleets screen the fleet (`docked-screens.md`).

@@ -1,8 +1,8 @@
 -- Sensor HUD: what a ship's sensor shows, with words only where nothing else
 -- can say it (a target's name, its distance, what a full scan reads).
 --
--- Colours: a contact is yellow while it's only heard (T1: unknown, possibly a
--- threat), and from T2 on, when it's classed, its standing: green owned, cyan
+-- Colours: a contact is yellow while it's only heard (L1: unknown, possibly a
+-- threat), and from L2 on, when it's classed, its standing: green owned, cyan
 -- friendly, grey neutral (and wrecks), red hostile. White is yours: your scan
 -- and pulse, the ring on your target, the arrow toward it. The HUD itself is
 -- blue. Contacts show as the game map icons (fighter, corvette, capital
@@ -14,8 +14,8 @@
 -- contact's foot sits on the disc at its bearing, on a stick up to it above
 -- the ship's plane or a dashed one down below it; it shows as a dot (a ship's
 -- as big as its class; a station a ring with a dot, a planet a ring), a
--- yellow blob at T1. Dashed rings show where the target would turn T2, T3 and
--- T4 in open space; a ring round the disc bulges where signals come from. How
+-- yellow blob at L1. Dashed rings show where the target would turn L2, L3 and
+-- L4 in open space; a ring round the disc bulges where signals come from. How
 -- far the ship is heard is a dashed ring (a white one further out while it
 -- scans or pulses); its heat an arc round it; ripples over a contact mean it
 -- heard the last pulse. What the sensor knew of a contact stays: while it
@@ -35,13 +35,13 @@
 --
 -- The target panel, at the bottom right: a hologram circle that fills in as
 -- the sensor learns more, like the HUD vision's target panel. Static without a
--- contact, a yellow blob at T1, its icon at T2, its hologram (Render/Hologram)
--- with its shields (the ring's lit arc), power and activity at T3: a ship
--- side on, nose up, a station from the front right. Brighter at T4 with what
+-- contact, a yellow blob at L1, its icon at L2, its hologram (Render/Hologram)
+-- with its shields (the ring's lit arc), power and activity at L3: a ship
+-- side on, nose up, a station from the front right. Brighter at L4 with what
 -- the full scan read beside it, a ship turned to show how it lies relative to
 -- you. Anything without a hologram (not a ship or a station, or no mesh yet)
 -- shows a wireframe of its kind. A scan's progress runs round the rim; the
--- echo fills a meter under it with a notch for T3 and one for T4; chevrons ask
+-- echo fills a meter under it with a notch for L3 and one for L4; chevrons ask
 -- to get closer when it's too weak to read more; ripples show the target hears
 -- the scan.
 --

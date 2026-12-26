@@ -5,7 +5,7 @@ local Hologram = require("Render.Hologram")
 local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 
 -- The target panel's hologram (Render/Hologram), after the HUD modes mock: a
--- ship side on, nose up, until a full scan (T4) reads how it lies, when it
+-- ship side on, nose up, until a full scan (L4) reads how it lies, when it
 -- turns to show that relative to your ship; a station from the front right,
 -- a little from above. Its colour is its hull's (HologramStyle); a wreck's and
 -- a memory's are grey.

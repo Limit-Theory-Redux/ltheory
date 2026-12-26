@@ -416,8 +416,8 @@ end
 function DockedScreensTest:checkFleets()
     local hauler, fighter = PlayerFleet:ships()[1], PlayerFleet:ships()[2]
     if not (hauler and fighter) then return end
-    self:check(hauler.hull == HullClasses:sizeOf("Hauler") and fighter.armed and not hauler.armed and not hauler.mines,
-        "the fleet reads each ship's hull and what it carries")
+    self:check(hauler.sizeTier == HullClasses:tierOf("Hauler") and fighter.armed and not hauler.armed
+        and not hauler.mines, "the fleet reads each ship's hull and what it carries")
     local onMine = setmetatable({ orders = "mine", command = nil }, { __index = hauler })
     self:check(not FleetsLook.can(hauler, FleetsLook.order("mine")) and FleetsLook.doing(onMine).icon
         == FleetsLook.GLYPH.warn, "the fleet warns of a hauler on Mine orders without a mining laser")
@@ -432,9 +432,9 @@ function DockedScreensTest:checkFleets()
     for _ = 1, Economy.EconomyAgent.PAYOUTS do agent:finishTrip() end
     self:check(first and #agent.payouts == Economy.EconomyAgent.PAYOUTS and agent.trips == 2 + agent.PAYOUTS,
         "an agent keeps what each of its last jobs earned")
-    local large = Enums.ShipHulls.Large
-    self:check(HullIconDefs.of(large).count == 5 and SensorHudStyle.hullIcon({ kind = "ship", hull = large })
-        == HullIconDefs.byHull[large], "the HUD and the docked screens share the hull icons")
+    local large = HullClasses:tierOf("Freighter")
+    self:check(HullIconDefs.of(large).count == large and SensorHudStyle.hullIcon({ kind = "ship", sizeTier = large })
+        == HullIconDefs.byTier[large], "the HUD and the docked screens share the hull icons")
 end
 
 function DockedScreensTest:finishTest()

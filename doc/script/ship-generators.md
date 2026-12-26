@@ -355,8 +355,7 @@ vanishes while it is still several pixels tall.
   turns only while mining and stays where it stopped;
 - the same seed builds the same hull, and it matches a golden digest.
 
-`LTHEORY_GALLERY_BIG=1` shows the big ships at their true sizes, under the style's frigates and
-battleships.
+`LTHEORY_GALLERY_BIG=1` shows the big ships at their true sizes, under the style's frigates.
 
 ## Phases
 
@@ -370,10 +369,25 @@ battleships.
 
 ## Sizes
 
-A hull's radius is `Config.game.shipHulls.scale`, by hull class, authored in metres and converted to game units:
-Solo 15 m (the player's ship and fighters, some 30 m long), Small 25 m (haulers, miners, bombers),
-Compact 45 m, Medium 90 m (frigates), Large 400 m and VeryLarge 1 km (capital ships, 800 m to 2 km
-long). A station's radius comes from its kind's `radiusM` range (`StationEconomyDefs`), drawn by its
+A ship's length puts it in one of seven **size tiers** (`ShipTierDefs`), each known by the warship of that size:
+
+| Tier | Length | Warship | Others |
+|---|---|---|---|
+| T1 | up to 60 m | Fighter | the player's first ship, hauler, miner, bomber |
+| T2 | 60 to 150 m | Corvette (none yet) | |
+| T3 | 150 to 250 m | Frigate | |
+| T4 | 250 to 500 m | Destroyer (none yet) | freighter, tanker, mining barge |
+| T5 | 500 m to 1 km | Cruiser (none yet) | bulk freighter, container ship, industry ship, constructor |
+| T6 | 1 to 3 km | Battleship, about 1.5 km | |
+| T7 | over 3 km | Dreadnought, about 4 km | |
+
+A length on a border counts to the tier above it, except 1 km, which is still T5. A tier is a size and nothing else: a
+ship that isn't a warship shows its own kind with it ("Tanker, T4"). `HullClasses:tierOf` reads a kind's tier from its
+own definition, so a new kind needs no code: a kind whose generator sets its size (`radiusM` in `HullStyleDefs`: the
+battleship, the dreadnought and the big working ships) has that one, and its seed draws a size from the range; the
+others have their hull class's radius (`Config.game.shipHulls.scale`, authored in metres and converted to game units):
+Solo 15 m, Small 25 m, Compact 45 m, Medium 90 m, Large 400 m and VeryLarge 1 km. `SpawnerSystem.scaleOf` gives a
+ship's radius either way. The hull class is the hull a shipyard sells, not the ship's size. A station's radius comes from its kind's `radiusM` range (`StationEconomyDefs`), drawn by its
 seed (`SpawnerSystem:stationRadiusM`): outposts 400–700 m, factories about 1 km, colonies and power
 plants up to 2.5 km, shipyards, which build capital ships, 2.5–4 km. `Tests/Core/ScaleProbe` logs the
 sizes of a running game.

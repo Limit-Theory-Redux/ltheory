@@ -1,7 +1,7 @@
 -- The sensor HUD's colours, looks and map icons, and the helpers its parts share.
 --
--- Colours: a contact is yellow while it's only heard (T1: unknown, possibly a
--- threat), and from T2 on, when it's classed, its standing: green owned, cyan
+-- Colours: a contact is yellow while it's only heard (L1: unknown, possibly a
+-- threat), and from L2 on, when it's classed, its standing: green owned, cyan
 -- friendly, grey neutral (and wrecks), red hostile. White is yours: your scan
 -- and pulse, the ring on your target, the arrow toward it. The HUD itself is
 -- blue. Ships and wrecks show as their hull's size icon (`hullIcon`), the rest
@@ -9,6 +9,7 @@
 
 local SensorModel = require("Modules.Sensors.SensorModel")
 local HullIconDefs = require("Shared.Definitions.HullIconDefs")
+local ShipTierDefs = require("Shared.Definitions.ShipTierDefs")
 
 local DEG = math.pi / 180
 local STALE_FULL = 120 -- seconds until a remembered contact's age arc closes
@@ -90,33 +91,40 @@ local function iconName(o)
 end
 
 -- The hull size icons (`HullIconDefs`), which the docked screens draw too.
-local HULLS = Enums.ShipHulls
-local HULL_ICONS = HullIconDefs.byHull
--- A ship or wreck whose signature has no hull: the smallest hull of its size class (SensorModel.shipClass).
-local CLASS_ICONS = { HULL_ICONS[HULLS.Solo], HULL_ICONS[HULLS.Compact], HULL_ICONS[HULLS.Large] }
+local HULL_ICONS = HullIconDefs.byTier
+-- A ship or wreck whose signature has no size tier: the smallest of its size class (SensorModel.shipClass).
+local CLASS_ICONS = { HULL_ICONS[1], HULL_ICONS[2], HULL_ICONS[4] }
 
 --- A ship's or wreck's hull size icon ({ count, group }); nil for anything else.
 ---@param o SensorObject
 ---@return HullIcon|nil
 local function hullIcon(o)
     if o.kind ~= "ship" and o.kind ~= "wreck" then return nil end
-    return HULL_ICONS[o.hull] or CLASS_ICONS[SensorModel.shipClass(o)] or CLASS_ICONS[1]
+    return HULL_ICONS[o.sizeTier] or CLASS_ICONS[SensorModel.shipClass(o)] or CLASS_ICONS[1]
 end
 
---- A hull size icon's class, as words: "Medium hull", "Very large hull".
-local CLASS_NAMES = {}
-for name, hull in pairs(Enums.ShipHulls) do
-    local words = name:gsub("(%l)(%u)", "%1 %2"):lower()
-    CLASS_NAMES[HullIconDefs.byHull[hull]] = words:sub(1, 1):upper() .. words:sub(2) .. " hull"
+-- A ship's kind as words ("BulkFreighter": "Bulk freighter"), made once each.
+local KIND_WORDS = {}
+local function kindWords(name)
+    local words = KIND_WORDS[name]
+    if not words then
+        words = name:gsub("(%l)(%u)", function(a, b) return a .. " " .. b:lower() end)
+        KIND_WORDS[name] = words
+    end
+    return words
 end
 
---- What it is, in words: a ship's hull class ("Medium hull"), else its kind
---- ("Station", "Wreck").
+--- What it is, in words: a ship's size tier ("T4 ship"), with its kind once
+--- it is known ("Tanker, T4"), else its kind ("Station", "Wreck").
 ---@param o SensorObject
 ---@param icon HullIcon|nil its hull icon (`hullIcon`)
+---@param known boolean|nil what kind of ship it is has been read
 ---@return string
-local function classOf(o, icon)
-    if o.kind == "ship" and icon and CLASS_NAMES[icon] then return CLASS_NAMES[icon] end
+local function classOf(o, icon, known)
+    if o.kind == "ship" and icon then
+        local tier = ShipTierDefs.label(icon.count)
+        return known and o.shipKind and kindWords(o.shipKind) .. ", " .. tier or tier .. " ship"
+    end
     local kind = SensorModel.kinds[o.kind]
     return kind and kind.name or o.kind
 end

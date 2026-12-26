@@ -97,7 +97,7 @@ end
 local function addDetail(row, agent)
     local ship = row.ship
     local defense = ship:get(ConstructComponents.Defense)
-    row.hull = HullClasses:sizeOf(row.kind)
+    row.sizeTier = HullClasses:tierOf(row.kind)
     row.health = defense and defense:getCurrentHealth() or nil
     row.maxHealth = defense and defense:getMaxHealth() or nil
     row.cargoMass, row.cargoCapacity, row.cargoWhat = holdOf(ship:get(Economy.Inventory))

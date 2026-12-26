@@ -1,18 +1,18 @@
 -- The target panel, at the bottom right: a hologram circle that fills in as
 -- the sensor learns more, like the HUD vision's target panel. The panel is the
--- target's health: icons and standing colours stay out of it until T3 brings
--- the hologram. Static without a contact, a yellow blob at T1, faint static at
--- T2, its hologram (Render/Hologram) with its shields (the ring's lit arc),
--- power and activity at T3: a ship side on, nose up, a station from the front
--- right. Brighter at T4 with what the full scan read beside it, a ship turned
+-- target's health: icons and standing colours stay out of it until L3 brings
+-- the hologram. Static without a contact, a yellow blob at L1, faint static at
+-- L2, its hologram (Render/Hologram) with its shields (the ring's lit arc),
+-- power and activity at L3: a ship side on, nose up, a station from the front
+-- right. Brighter at L4 with what the full scan read beside it, a ship turned
 -- to show how it lies relative to you. Anything without a hologram (not a
 -- ship or a station, or no mesh yet) shows a wireframe of its kind. Above the
--- panel: the distance from T1; from T2 its icon in its standing colour, its
--- class, and its standing; from T3 its name, and a ship's faction, captain and
--- what it does. Under it from T3, a ship's or a station's shield and hull as numbers,
+-- panel: the distance from L1; from L2 its icon in its standing colour, its
+-- class, and its standing; from L3 its name, and a ship's faction, captain and
+-- what it does. Under it from L3, a ship's or a station's shield and hull as numbers,
 -- as on your ship's panel. A scan's
 -- progress runs round the rim; the echo fills a meter under it with a notch
--- for T3 and one for T4; chevrons ask to get closer when it's too weak to read
+-- for L3 and one for L4; chevrons ask to get closer when it's too weak to read
 -- more; ripples show the target hears the scan.
 
 local SensorModel = require("Modules.Sensors.SensorModel")
@@ -121,7 +121,7 @@ local function seenOf(target)
     }
 end
 
---- A tier's look for the echo meter's notches: T3 a filled triangle, T4 one
+--- A tier's look for the echo meter's notches: L3 a filled triangle, L4 one
 --- with a bright core.
 local function tierIcon(ctx, tier, x, y)
     ctx.painter.shape({ { 0, -1 }, { 0.92, 0.7 }, { -0.92, 0.7 } }, x, y, 5, ctx.style.pale, 0.95, 1.3, 0.8)
@@ -187,7 +187,7 @@ local function drawSilhouette(P, sil, x, y, size, c, bright)
 end
 
 --- No hologram (not a ship or a station, or no mesh yet): a wireframe of
---- what it is, in its colour, brighter at T4.
+--- what it is, in its colour, brighter at L4.
 local function drawWireframe(ctx, seen, col)
     local style, o, ghost, stale, read = ctx.style, seen.o, seen.ghost, seen.stale, seen.read
     local class = "class" .. (seen.icon and seen.icon.group or 1)
@@ -197,9 +197,9 @@ local function drawWireframe(ctx, seen, col)
     if read >= 4 and not stale then ctx.painter.round("circle", style.core, 0.9, PANEL.x, PANEL.y, 5, true) end
 end
 
---- What it is, as far as it's known: static and a yellow blob at T1 (bigger
---- for several merged), fainter static at T2 (what it is shows over the
---- panel), its hologram at T3 or else its wireframe.
+--- What it is, as far as it's known: static and a yellow blob at L1 (bigger
+--- for several merged), fainter static at L2 (what it is shows over the
+--- panel), its hologram at L3 or else its wireframe.
 local function drawFigure(ctx, seen, col)
     local P, x, y, R, clock = ctx.painter, PANEL.x, PANEL.y, PANEL.r, ctx.clock
     local ghost, stale = seen.ghost, seen.stale
@@ -275,9 +275,9 @@ local function crewLines(P, brief)
     return { captain, work }
 end
 
---- Over the panel, where the HUD vision's panel has its title. At T1 the
---- distance. From T2 its icon in its colour and its class, and under them its
---- standing and the distance; from T3 its name instead, with its class moved
+--- Over the panel, where the HUD vision's panel has its title. At L1 the
+--- distance. From L2 its icon in its colour and its class, and under them its
+--- standing and the distance; from L3 its name instead, with its class moved
 --- to the line under it and a ship's faction in place of the standing (its
 --- icon's colour), and under that a ship's captain and what it does.
 local function drawTitle(ctx, seen, col)
@@ -287,8 +287,8 @@ local function drawTitle(ctx, seen, col)
         P.text(distance, x, top - TITLE.last, TITLE.small, style.pale, 0.8, "center")
         return
     end
-    local alpha, class = seen.ghost and 0.6 or 0.95, classOf(o, seen.icon)
     local named = seen.read >= 3 and o.name
+    local alpha, class = seen.ghost and 0.6 or 0.95, classOf(o, seen.icon, seen.read >= 3)
     local first = named and o.name or class:upper()
     local crew = named and crewLines(P, ctx.target.brief) or {}
     for i, words in ipairs(crew) do
@@ -362,7 +362,7 @@ local function drawReadouts(ctx, seen)
 end
 
 --- The scan: its progress round the rim, and the echo in a meter under the
---- panel, with a notch for T3 and one for T4.
+--- panel, with a notch for L3 and one for L4.
 local function drawEchoMeter(ctx)
     local P, style, target, x, y = ctx.painter, ctx.style, ctx.target, PANEL.x, PANEL.y
     if target.reading or target.progress > 0 then -- fainter while it falls back
@@ -373,7 +373,7 @@ local function drawEchoMeter(ctx)
     P.arc(style.white, 0.14, 4, x, y, MR, m.from, m.sweep)
     local fillFrom = at(target.echo.snr)
     P.arc(style.white, target.echo.level > 0 and 0.9 or 0.55, 4, x, y, MR, fillFrom, m.from + m.sweep - fillFrom)
-    for _, notch in ipairs({ { SensorModel.constants.scanT3Snr, 3 }, { SensorModel.constants.scanT4Snr, 4 } }) do
+    for _, notch in ipairs({ { SensorModel.constants.scanL3Snr, 3 }, { SensorModel.constants.scanL4Snr, 4 } }) do
         local a = at(notch[1]) * DEG
         local sa, ca = math.sin(a), -math.cos(a)
         P.line(style.pale, 0.8, 1.4, x + sa * (MR - 6), y + ca * (MR - 6), x + sa * (MR + 6), y + ca * (MR + 6))

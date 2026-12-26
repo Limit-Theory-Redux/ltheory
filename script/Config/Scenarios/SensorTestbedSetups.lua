@@ -9,7 +9,7 @@
 --   objects             what it places around the ship (below)
 --
 -- An object has its sensor values (kind, label, radius in metres, mw,
--- activity, hot, and what a T3 and a T4 read show: name, details, shield,
+-- activity, hot, and what an L3 and an L4 read show: name, details, shield,
 -- standing, contents),
 -- what builds its mesh (`mesh`: "ship" with `shipType` and `hull`, an index
 -- into Config.game.shipHulls; "station"; "asteroid"), and where it goes:
@@ -108,22 +108,23 @@ local function listeners()
     return objects
 end
 
--- One ship of each hull size, smallest on the left: each further off as it is bigger, so each is small
--- on the screen and shows its size icon (one diamond more per size)
+-- One ship of each size tier, smallest on the left: each further off as it is bigger, so each is small
+-- on the screen and shows its size icon (one diamond more per tier)
 local function classes()
     local objects = {}
     local sizes = {
-        { hull = "Solo", radius = 8, mw = 8, km = 2, standing = "hostile" },
-        { hull = "Small", radius = 12, mw = 20, km = 2.5, standing = "friendly" },
-        { hull = "Compact", radius = 20, mw = 50, km = 3 },
-        { hull = "Medium", radius = 40, mw = 120, km = 4.5, standing = "hostile" },
-        { hull = "Large", radius = 90, mw = 300, km = 7, standing = "owned" },
-        { hull = "VeryLarge", radius = 150, mw = 500, km = 10 },
+        { radius = 8, mw = 8, km = 2, standing = "hostile" },
+        { radius = 12, mw = 20, km = 2.5, standing = "friendly" },
+        { radius = 20, mw = 50, km = 3 },
+        { radius = 40, mw = 120, km = 4.5, standing = "hostile" },
+        { radius = 90, mw = 300, km = 7, standing = "owned" },
+        { radius = 150, mw = 500, km = 10 },
+        { radius = 220, mw = 800, km = 14 },
     }
     for i, size in ipairs(sizes) do
         objects[i] = like(i == 1 and FIGHTER or FREIGHTER, {
-            label = size.hull .. " hull", hull = Enums.ShipHulls[size.hull], radius = size.radius, mw = size.mw,
-            dist = size.km * 1000, bearing = -45 + (i - 1) * 18, standing = size.standing or "neutral",
+            label = "T" .. i .. " ship", sizeTier = i, radius = size.radius, mw = size.mw,
+            dist = size.km * 1000, bearing = -45 + (i - 1) * 15, standing = size.standing or "neutral",
         })
     end
     return objects
@@ -160,10 +161,10 @@ return {
     {
         id = "classes",
         name = "Hull classes",
-        hint = "A ship of each hull size, Solo to VeryLarge, left to right: one diamond more for each size, "
-            .. "one to six. The key above Tab focuses the radar.",
+        hint = "A ship of each size tier, T1 to T7, left to right: one diamond more for each tier, "
+            .. "one to seven. The key above Tab focuses the radar.",
         hull = "frigate",
-        target = "Medium hull",
+        target = "T4 ship",
         objects = classes(),
     },
     {

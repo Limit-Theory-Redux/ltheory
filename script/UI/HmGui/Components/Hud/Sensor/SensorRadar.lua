@@ -4,8 +4,8 @@
 -- contact's foot sits on the disc at its bearing, on a stick up to it above
 -- the ship's plane or a dashed one down below it; it shows as a dot (a ship's
 -- as big as its class; a station a ring with a dot, a planet a ring), a
--- yellow blob at T1. Dashed rings show where the target would turn T2, T3 and
--- T4 in open space; a ring round the disc bulges where signals come from. How
+-- yellow blob at L1. Dashed rings show where the target would turn L2, L3 and
+-- L4 in open space; a ring round the disc bulges where signals come from. How
 -- far the ship is heard is a dashed ring (a white one further out while it
 -- scans or pulses); its heat an arc round it; ripples over a contact mean it
 -- heard the last pulse. What the sensor knew of a contact stays: while it
@@ -198,7 +198,7 @@ local function drawDisc(ctx)
     P.triangle(style.pale, 0.95, nx, ny, rx, ry, lx, ly)
 end
 
---- Where the target would turn T2, T3 and T4 in open space (T1: the signal
+--- Where the target would turn L2, L3 and L4 in open space (L1: the signal
 --- ring): a dashed ring each, brighter toward the middle.
 local function drawTierRings(ctx)
     local g = ctx.target.ranges
@@ -274,7 +274,7 @@ local function contactPlace(c)
     return fx, fy, x, y, h
 end
 
---- A contact only heard (T1): a yellow blob, bigger for several merged;
+--- A contact only heard (L1): a yellow blob, bigger for several merged;
 --- full while it's heard, fading over its last seconds when only a pulse
 --- echo shows it.
 local function drawBlob(ctx, c, x, y)

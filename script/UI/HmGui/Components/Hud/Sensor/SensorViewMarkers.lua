@@ -175,7 +175,7 @@ local function drawLabels(ctx, view, marks)
     local drawn = {}
     for _, m in ipairs(marks) do
         if #drawn >= LABEL.max then return end
-        local class, name = classOf(m.o, m.icon), m.shown >= 3 and m.o.name or nil
+        local class, name = classOf(m.o, m.icon, m.shown >= 3), m.shown >= 3 and m.o.name or nil
         local half = math.max(P.textWidth(class, LABEL.size), name and P.textWidth(name, LABEL.size) or 0) / 2
         local free, y = true, m.py + math.max(LABEL.below, m.size + LABEL.under)
         m.wordsY, m.wordsHalf = y, half

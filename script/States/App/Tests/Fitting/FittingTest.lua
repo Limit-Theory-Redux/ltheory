@@ -33,6 +33,7 @@ local StationGenerator = require("Modules.Constructs.Managers.Generators.Station
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local HullClasses = require("Shared.Economy.HullClasses")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local DroneKinds = require("Shared.Definitions.DroneKindDefs")
 local ModuleTypeDefs = require("Shared.Definitions.ModuleTypeDefs")
 local ModuleDesignDefs = require("Shared.Definitions.ModuleDesignDefs")
@@ -42,12 +43,10 @@ local SlotDefs = require("Shared.Definitions.SlotDefs")
 local FittingTest = Subclass("FittingTest", Application)
 
 local SEED = 5791
--- A ship kind's size class by its hull (`Config.game.shipHulls.scale`, a radius): Solo 30 m long and
--- Small 50 m are 1, Medium 180 m is 3, Large 800 m is 5. A Strike drone (scale 0.0018) is 36 m: 1.
-local SIZE_CLASS_BY_HULL = {
-    [Enums.ShipHulls.Solo] = 1, [Enums.ShipHulls.Small] = 1, [Enums.ShipHulls.Compact] = 2,
-    [Enums.ShipHulls.Medium] = 3, [Enums.ShipHulls.Large] = 5, [Enums.ShipHulls.VeryLarge] = 7,
-}
+-- The slots' own size class of a ship kind at its middle size, by its size tier (`HullClasses:tierOf`): a T1 ship 30 m
+-- long is 1, a T3 one of 180 m 3, a T6 one of 1.5 km 6. A dreadnought's shape makes it 7 or 8 (not checked). A Strike
+-- drone (scale 0.0018) is 36 m: 1.
+local SLOT_CLASS_BY_TIER = { [1] = 1, [3] = 3, [4] = 4, [5] = 5, [6] = 6 }
 
 function FittingTest:check(ok, what)
     if ok then
@@ -320,9 +319,9 @@ function FittingTest:checkHulls(data)
         for kindName, kind in pairs(ShipKinds) do
             local generation = HullStyles.generationOf(style, kind.style or kindName)
             if generation then
-                local hull = HullClasses:sizeOf(kindName)
-                self:checkShip(styleName .. " " .. kindName, generation, hull, Config.game.shipHulls.scale[hull],
-                    SIZE_CLASS_BY_HULL[hull], data, kind.name)
+                local scale = ScaleConfig:toGameUnits(HullClasses:lengthOf(kindName) / 2, "starSystem")
+                self:checkShip(styleName .. " " .. kindName, generation, HullClasses:sizeOf(kindName), scale,
+                    SLOT_CLASS_BY_TIER[HullClasses:tierOf(kindName)], data, kind.name)
             end
         end
         local droneGeneration = HullStyles.generationOf(style, "Drone")

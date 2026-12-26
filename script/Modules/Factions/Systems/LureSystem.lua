@@ -38,7 +38,7 @@ local function Signals() return require("Modules.Discovery.Systems.SignalSystem"
 --- - never in the first `graceS` of a game, nor twice within `everyS` in the same star system;
 --- - only at a danger spot (`minDanger`) with no patrol within `patrolM`;
 --- - always with its tells: its own radio lines name a port that is on no map, and the player's sensors are
----   not fooled: a ship they have classed (T2) shows as the hostile it is, also on the radio.
+---   not fooled: a ship they have classed (L2) shows as the hostile it is, also on the radio.
 ---
 ---One lure at a time; it costs nothing but a look every `tickS`, and every `lookS` for a place for one.
 ---@class LureSystem
@@ -290,7 +290,7 @@ local function enter(lure, stage, now)
     lure.stage, lure.since = stage, now
 end
 
----Whether the player's sensors have classed a ship (T2): they see what it is, whatever it says.
+---Whether the player's sensors have classed a ship (L2): they see what it is, whatever it says.
 ---@param player Entity
 ---@param ship Entity
 ---@return boolean

@@ -11,6 +11,7 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerShipSwap = require("Modules.Player.Managers.PlayerShipSwap")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local ShipTierDefs = require("Shared.Definitions.ShipTierDefs")
 local Items = require("Shared.Registries.Items")
 local Constructs = require("Modules.Constructs.Components")
 local Registry = require("Core.ECS.Registry")
@@ -27,10 +28,6 @@ local CHART_H = 70
 local TILE_H = 92
 
 local shipName = ShipName.new({ size = 18, width = 290, height = 30 })
-
--- A hull's name, by `Enums.ShipHulls`.
-local HULL_NAMES = {}
-for name, value in pairs(Enums.ShipHulls) do HULL_NAMES[value] = name end
 
 ---A section's head: its name in small capitals, something on its right, and a rule after it.
 ---@param title string
@@ -72,12 +69,12 @@ local function head(ctx, row)
     Gui:setPadding(PAD, 16)
     Gui:setSpacing(14)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    FleetsLook.hullIcon(row.hull, 40, C.Ink)
+    FleetsLook.hullIcon(row.sizeTier, 40, C.Ink)
     Gui:beginVerticalContainer()
     Gui:setSpacing(4)
     shipName:draw(ctx, row.ship, row.name)
-    Style.text(string.format("%s \u{00b7} %s hull \u{00b7} %s profile", kind and kind.name or row.kind,
-        HULL_NAMES[row.hull] or "?", profile and profile.name or "?"), 11, C.Ink3, F.Regular)
+    Style.text(string.format("%s, %s \u{00b7} %s profile", kind and kind.name or row.kind,
+        ShipTierDefs.label(row.sizeTier), profile and profile.name or "?"), 11, C.Ink3, F.Regular)
     Gui:endContainer()
     Style.fill()
     for _, role in ipairs(kind and kind.crew or {}) do

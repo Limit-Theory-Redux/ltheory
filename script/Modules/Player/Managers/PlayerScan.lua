@@ -7,6 +7,7 @@ local NameComponent    = require("Modules.Core.Components.NameComponent")
 local Salvage          = require("Modules.Salvage.Components")
 local SensorComponents = require("Modules.Sensors.Components")
 local SensorModel      = require("Modules.Sensors.SensorModel")
+local HullClasses      = require("Shared.Economy.HullClasses")
 local ScanReads        = require("Modules.Sensors.Managers.ScanReads")
 local ScaleConfig      = require("Config.Gen.UniverseScaleConfig")
 local WorldEvents      = require("Shared.Helpers.WorldEvents")
@@ -95,9 +96,9 @@ function PlayerScan:signWreck(target)
     if not wreck or self.wreck then return end
     self.wreck = wreck
     if wreck:get(SensorComponents.SensorSignature) then return end
-    local name, hull = wreck:get(NameComponent), data:getHull() or Enums.ShipHulls.Solo
+    local name = wreck:get(NameComponent)
     wreck:add(SensorComponents.SensorSignature({ kind = "wreck", label = "Wreck", name = name and name:getName(),
-        hull = hull, radius = Config.game.shipHulls.scale[hull] / ScaleConfig.globalScale }))
+        sizeTier = HullClasses:tierOf(data:getKind()), radius = data:getScale() / ScaleConfig.globalScale }))
 end
 
 ---Keeps what the sensor's scan has read of the target.

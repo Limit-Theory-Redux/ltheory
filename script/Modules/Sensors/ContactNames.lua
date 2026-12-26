@@ -16,7 +16,7 @@ local function contactOf(entity)
 end
 
 ---Its name: a place's as discovery gives it, one of the player's own ships' always, any other's once the sensor
----has identified it; its class once that is known ("Medium hull"); nil before.
+---has identified it; its class once that is known ("T3 ship"); nil before.
 ---@param entity Entity
 ---@return string|nil
 function ContactNames.of(entity)
@@ -33,7 +33,7 @@ function ContactNames.of(entity)
     if known >= 3 and contact.object.name then return contact.object.name end
     if known < 2 then return nil end
     local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
-    return Style.classOf(contact.object, Style.hullIcon(contact.object))
+    return Style.classOf(contact.object, Style.hullIcon(contact.object), known >= 3)
 end
 
 return ContactNames

@@ -30,6 +30,7 @@ local Scenarios = require('Config.Scenarios')
 local Setups = require('Config.Scenarios.SensorTestbedSetups')
 local SensorComponents = require('Modules.Sensors.Components')
 local SensorModel = require('Modules.Sensors.SensorModel')
+local ShipTierDefs = require('Shared.Definitions.ShipTierDefs')
 
 Game.autostartScenario = Scenarios.find('SensorTestbed')
 Game.autostartSeed = 1
@@ -192,7 +193,7 @@ local function checkExpectations(game, setup, hull)
                 bg = string.format("%s, x%.2f, SNR %.2f, %.0f m", why ~= "" and why or "none", p.backgroundFactor,
                     p.snr, p.distance)
             end
-            check(r.tier == wantTier, "%s, %s: %s is T%d (%s; background: %s), expected T%d", setup.name, hull, label,
+            check(r.tier == wantTier, "%s, %s: %s is L%d (%s; background: %s), expected L%d", setup.name, hull, label,
                 r.tier, r.why, bg, wantTier)
             check(not wantWhy or r.why == wantWhy, "%s, %s: %s is '%s', expected '%s'", setup.name, hull, label, r.why,
                 tostring(wantWhy))
@@ -228,7 +229,7 @@ for index, setup in ipairs(Setups) do
         step(SETTLE_FRAMES, function(game) game.playerShip:get(SensorComponents.Sensor):requestPulse() end)
         step(SETTLE_FRAMES, function(game)
             local r = readingsByLabel(game)["Wreck"]
-            check(r and r.tier >= 1, "%s: after a pulse the wreck is T%s (%s)", setup.name, r and r.tier, r and r.why)
+            check(r and r.tier >= 1, "%s: after a pulse the wreck is L%s (%s)", setup.name, r and r.tier, r and r.why)
             local sensor = game.playerShip:get(SensorComponents.Sensor)
             sensor:setTarget(viewOf(game, "Freighter"))
             scanHeld = true
@@ -240,7 +241,7 @@ for index, setup in ipairs(Setups) do
             data.scanFrames = data.scanFrames + 1
             local read = sensor:getState().reads[viewOf(game, "Freighter")] or 0
             if read >= 3 or data.scanFrames > SCAN_FRAME_LIMIT then
-                check(read >= 3, "%s: scanning the freighter read T%d in %d frames", setup.name, read, data.scanFrames)
+                check(read >= 3, "%s: scanning the freighter read L%d in %d frames", setup.name, read, data.scanFrames)
                 scanHeld = false
                 return true
             end
@@ -252,10 +253,10 @@ for index, setup in ipairs(Setups) do
         step(0, function(game) setHull(game, "frigate") end)
         step(SETTLE_FRAMES, function(game)
             local readings = readingsByLabel(game)
-            for name, hull in pairs(Enums.ShipHulls) do
-                local r = readings[name .. " hull"]
-                check(r and r.tier >= 2 and r.object.hull == hull, "%s: the %s hull is T%s with hull %s", setup.name,
-                    name, r and r.tier, r and tostring(r.object.hull))
+            for sizeTier = 1, #ShipTierDefs.tiers do
+                local r = readings["T" .. sizeTier .. " ship"]
+                check(r and r.tier >= 2 and r.object.sizeTier == sizeTier, "%s: the T%d ship is L%s with size tier %s",
+                    setup.name, sizeTier, r and r.tier, r and tostring(r.object.sizeTier))
             end
         end)
     end

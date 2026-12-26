@@ -1,14 +1,17 @@
 local Items = require("Shared.Registries.Items")
 
 ---The shipyard hull a ship kind is built from: the item `ShipHull,<class>` of its `hullClass` (`ShipKindDefs`,
----"Solo" by default), made by that class's drydock recipe. A kind's class is its one hull value: it also
----sets the hull size its ships are built at and shown by (`sizeOf`). A class's `weight` is its hull's start
+---"Solo" by default), made by that class's drydock recipe. It also sets the hull size its ships are built at
+---(`sizeOf`), for a kind with no size of its own (`HullStyleDefs.radiusOf`); how long they are is the kind's size
+---tier (`tierOf`), which its icon shows. A class's `weight` is its hull's start
 ---price in solo hulls, rounded: what a ship of the kind costs where there is no shipyard (in solo hulls'
 ---prices) and what it counts for in the history's fleets.
 ---@class HullClasses
 local HullClasses = Class("HullClasses", function(self)
     ---@type table<string, RecipeDefinition|false> Class -> its drydock recipe, once looked up
     self.recipes = {}
+    ---@type table<string, integer> Kind -> its size tier, once looked up
+    self.tiers = {}
 end)
 
 ---@param kind string|nil A `ShipKindDefs` key
@@ -18,11 +21,32 @@ function HullClasses:classOf(kind)
     return def and def.hullClass or "Solo"
 end
 
----The hull size a ship of the kind is built at and its icon shows (`Enums.ShipHulls`): its class's.
+---The hull size of the kind (`Enums.ShipHulls`): its class's.
 ---@param kind string|nil
 ---@return integer
 function HullClasses:sizeOf(kind)
     return Enums.ShipHulls[self:classOf(kind)] or Enums.ShipHulls.Solo
+end
+
+---How long a ship of the kind is, in metres: the middle of its kind's own sizes, else its hull class's size.
+---@param kind string|nil
+---@return number
+function HullClasses:lengthOf(kind)
+    local radiusM = kind and require("Shared.Definitions.HullStyleDefs").radiusOf(kind)
+    if radiusM then return radiusM[1] + radiusM[2] end
+    local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+    return 2 * Config.game.shipHulls.scale[self:sizeOf(kind)] / ScaleConfig:toGameUnits(1, "starSystem")
+end
+
+---The size tier of the kind's ships (`ShipTierDefs`), 1 to 7.
+---@param kind string|nil
+---@return integer
+function HullClasses:tierOf(kind)
+    kind = kind or ""
+    if not self.tiers[kind] then
+        self.tiers[kind] = require("Shared.Definitions.ShipTierDefs").ofLength(self:lengthOf(kind))
+    end
+    return self.tiers[kind]
 end
 
 ---The hull item a ship of the kind is built from.
