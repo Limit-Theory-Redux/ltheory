@@ -19,6 +19,8 @@ local PlayerArmament  = require('Modules.Player.Managers.PlayerArmament')
 local PlayerManager   = require('Modules.Player.Managers.PlayerManager')
 local PlayerShipSwap  = require('Modules.Player.Managers.PlayerShipSwap')
 local SpawnerSystem   = require('Modules.Spawning.Systems.SpawnerSystem')
+local DrawEx          = require('UI.DrawEx')
+local HudViewSpace    = require('UI.HmGui.Components.Hud.Sensor.HudViewSpace')
 local HullClasses     = require('Shared.Economy.HullClasses')
 local ShipTierDefs    = require('Shared.Definitions.ShipTierDefs')
 local ScaleConfig     = require('Config.Gen.UniverseScaleConfig')
@@ -42,6 +44,17 @@ local LINE = {
     { kind = "Corvette", right = 4210, up = -500 },
     { kind = "Fighter", right = 4320, up = -500 },
 }
+-- The line-up nearer: the ship in the middle of the picture, how far off (metres) and the picture's name.
+local NEARER = {
+    { kind = "Cruiser", fromM = 3900, name = "sizes-cruiser" },
+    { kind = "Frigate", fromM = 1450, name = "sizes-destroyer" },
+    { kind = "Corvette", fromM = 520, name = "sizes-corvette" },
+}
+-- The ships shown one by one from the bow.
+local ALONE = { "Corvette", "Destroyer", "Cruiser" }
+-- The names: their size (of the picture's height), how far under a ship's middle they stand (of its size on the
+-- screen), and on how many lines, by turns, as the small ships lie close together.
+local LABEL = { font = "Unageo-Semibold", size = 1 / 55, under = 0.4, lines = 3 }
 -- Where the dreadnought is sent (metres ahead and to its right), how near it has to come (its radii), and the sim
 -- seconds it may take.
 local TRIP, ARRIVED, TRIP_LIMIT_S = { ahead = 9000, right = 9000 }, 2.2, 900
@@ -98,6 +111,27 @@ function ShipTiers:captureTick()
     self.shot = nil
     self:captureSave(path)
     Log.Info("ShipTiers: saved %s", path)
+end
+
+---Each ship's name and length under it, in the pictures of the line-up.
+---@param dt number
+function ShipTiers:drawOverlays(dt)
+    Game.drawOverlays(self, dt)
+    local view = self.named and HudViewSpace.camera({ W = Window:width(), H = Window:height(), s = 1 })
+    if not view then return end
+    self:immediateUI(function()
+        local size = math.floor(2 * view.cy * LABEL.size)
+        for i, spec in ipairs(LINE) do
+            local rb = body(self.ships[spec.kind])
+            local radius = rb:getBoundingRadius()
+            local at = HudViewSpace.project(view, rb:getPos(), radius)
+            if at.onScreen then
+                local y = at.py + at.size * LABEL.under + size * (1.5 + 1.4 * (i % LABEL.lines))
+                DrawEx.TextAlpha(LABEL.font, string.format("%s, %.0f m", spec.kind, 2 * radius / metres(1)), size,
+                    at.px - view.cx, y, 2 * view.cx, size, 1, 1, 1, 0.9, 0.5, 0.5)
+            end
+        end
+    end)
 end
 
 ---The picture `name`, once the view has settled; whether it is time to go on.
@@ -172,19 +206,34 @@ function steps.line(self)
             local tier = HullClasses:tierOf(spec.kind)
             self:check(ShipTierDefs.ofLength(length) == tier, "a %s is %.0f m long, T%d", spec.kind, length, tier)
         end
-        self.hudHidden = true
+        self.hudHidden, self.named = true, true
         self:setOrbitFocus(self.ships.Battleship, self:orbitDistances(metres(hull + 3400) * 0.5))
         self.player:setOrbitAngles(self.yaw, self.pitch)
     end
-    if self:picture("sizes") then self:go("small") end
+    if self:picture("sizes") then self:go("nearer") end
 end
 
-function steps.small(self)
+function steps.nearer(self)
+    local view = NEARER[self.view or 1]
     if self.frames == 1 then
-        self:setOrbitFocus(self.ships.Frigate, self:orbitDistances(metres(620)))
-        self.player:setOrbitAngles(self.yaw + 0.25, self.pitch)
+        self:setOrbitFocus(self.ships[view.kind], self:orbitDistances(metres(view.fromM) / 3))
+        self.player:setOrbitAngles(self.yaw + 0.2, self.pitch)
     end
-    if self:picture("sizes-small") then self:go("close") end
+    if not self:picture(view.name) then return end
+    self.view = (self.view or 1) + 1
+    self:go(NEARER[self.view] and "nearer" or "alone")
+end
+
+function steps.alone(self)
+    local kind = ALONE[self.shown or 1]
+    if self.frames == 1 then
+        self.named = false
+        self:setOrbitFocus(self.ships[kind], self:orbitDistances(body(self.ships[kind]):getBoundingRadius() * 0.8))
+        self.player:setOrbitAngles(self.yaw - 0.7, 0.3)
+    end
+    if not self:picture(kind:lower()) then return end
+    self.shown = (self.shown or 1) + 1
+    self:go(ALONE[self.shown] and "alone" or "close")
 end
 
 function steps.close(self)
