@@ -5,7 +5,8 @@
 -- - a save and a load on the way keep the convoy, its ships' parts in it, its cargo and the contract;
 -- - marauders gather in front of the gate, set on its guards, and are let go once it is through or its
 --   guards are gone;
--- - at the gate the player, who flew with it, is paid, and the ships go through as records with their cargo;
+-- - its cargo ships get to the gate within LAG_S of each other;
+-- - there the player, who flew with it, is paid, and the ships go through as records with their cargo;
 -- - it trades in the other system out of and into that system's stock, comes back out of the gate, sells what
 --   it brought, and its ships are its faction's again;
 -- - a neighbour's convoy comes out of the gate; its leading ship gives up to the player and is out of it, and
@@ -41,6 +42,8 @@ local ConvoySceneTest = Subclass("ConvoySceneTest", Game)
 
 local SLOT = "test-convoy"
 local TIME_SCALE, LOG_S = 16, 60
+-- Seconds the last cargo ship may be behind the leading one at the gate.
+local LAG_S = 60
 -- Simulated seconds a step may take before it counts as failed; the ones with a flight between stations or to
 -- a gate, more.
 local STEP_S, FLIGHT_S = 900, 2600
@@ -343,22 +346,21 @@ function STEPS.outbound(self)
         -- With no guard left they are let go at once.
         self:check(fighting > 0 or #self:members("guard") == 0, "the raiders set on its guards (%d)", fighting)
     end
-    -- How far its cargo ships are from each other half way there.
-    local cargo = self:members("cargo")
+    -- How long its last cargo ship is behind the leading one at the gate.
     local place = convoy.to and ConvoySystem:gatePoint(convoy.to)
-    if not self.spread and convoy.stage == "outbound" and #cargo > 1 and place then
-        local off = ConvoyShips.metres(ConvoyShips.at(cargo[1].ship), place)
-        self.wayM = self.wayM or off
-        if off < self.wayM / 2 then
-            self.spread = ConvoyShips.metres(ConvoyShips.at(cargo[1].ship), ConvoyShips.at(cargo[#cargo].ship))
-            self:check(self.spread < self.wayM * 0.02, "they fly together (%.0f of %.0f km apart half way)",
-                self.spread / 1000, self.wayM / 1000)
+    if convoy.atGate and place and not self.lagS then
+        local all = true
+        for _, m in ipairs(self:members("cargo")) do
+            all = all and ConvoyShips.metres(ConvoyShips.at(m.ship), place) <= ConvoyConfig.atGateM
         end
+        if all then self.lagS = MarketplaceSystem:now() - convoy.atGate end
     end
     if convoy.stage == "outbound" then
         ContractSystem.lastResult = nil
         return
     end
+    self:check(self.lagS ~= nil and self.lagS <= LAG_S, "its last cargo ship is at the gate %.0f s after the first",
+        self.lagS or -1)
     self:check(self.gathered >= ConvoyConfig.raidersLeast, "raiders gathered for it (%d)", self.gathered)
     self:check(self.struck == true, "and struck")
     self:go("crossing")

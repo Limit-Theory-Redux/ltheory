@@ -566,8 +566,9 @@ local function guard(cargo, guards)
     end
 end
 
----Flies the convoy to a place, each ship to its own there, side by side: they set off together and keep together
----under the travel drive, which a ship that follows another's speed falls behind in.
+---Flies the convoy to a place, each ship to its own there, side by side: they set off together. Under the travel drive a
+---ship that follows another falls far behind, one with a goal of its own a little (a virtual ship flies at an estimate
+---of its speed): the first there waits for the others.
 ---@param cargo { ship: Entity }[]
 ---@param placeOf fun(slot: integer): Position
 local function flyTo(cargo, placeOf)
