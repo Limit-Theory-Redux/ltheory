@@ -1491,12 +1491,16 @@ end
 
 --- The menus, the pause and the screens over a docked ship are drawn at a modest rate: they would keep the GPU at its
 --- limit for nothing. Work spread over frames (a load, a jump, whatever is being made) goes on as fast as it can.
+--- A new game whose world is built waits for the player's key, a screen like the menus.
 ---@return number
 function LimitTheoryRedux:maxFps()
-    if self.captureMode or self.loadJob or FrameScheduler:count() > 0 then return 0 end
+    local job = self.loadJob
+    local waiting = job and job.ready and not (job.enter and job.enter:isDone())
+    -- While it waits, the one task left is the new game's own.
+    if self.captureMode or (job and not waiting) or FrameScheduler:count() > (waiting and 1 or 0) then return 0 end
     local state = GameState:GetCurrentState()
-    local menu = state == Enums.GameStates.MainMenu or state == Enums.GameStates.Splashscreen or GameState.paused
-        or self.mapMode == 2 or self.dockedView
+    local menu = waiting or state == Enums.GameStates.MainMenu or state == Enums.GameStates.Splashscreen
+        or GameState.paused or self.mapMode == 2 or self.dockedView
     return menu and Config.render.general.menuFps or 0
 end
 
