@@ -373,6 +373,15 @@ function SpawnerSystem:offerShipyard()
                     n = n + 1
                 end
             end
+            -- And those away with a convoy from here.
+            local leader = Registry:getEntityById(ownerId)
+            local entry = leader and spawner:factionEntryOf(leader)
+            if entry and entry.history then
+                local ConvoySystem = require("Modules.Convoys.Systems.ConvoySystem")
+                for _, away in ipairs(ConvoySystem:shipsAway(ConvoySystem:here())) do
+                    if away.faction == entry.history and away.kind == role then n = n + 1 end
+                end
+            end
             return n
         end,
         order = function(project, data)
@@ -652,6 +661,7 @@ end
 function SpawnerSystem:removeSite(entity)
     local site = self:takeSite(entity)
     if not site then return end
+    WorldEvents:report("SiteLost", { station = entity })
     self:vacateStation(entity)
     self.constructs:destroy(site.handle)
 end
@@ -1154,6 +1164,7 @@ function SpawnerSystem:loseStation(station)
         -- Its goods burn with it; the credits set aside for them go back to its owner. No station is lost yet.
         Construction.Managers.ConstructionSites.refund(entity)
         entity:remove(Site)
+        WorldEvents:report("SiteLost", { station = entity })
     else
         WorldEvents:report("StationLost", { station = entity, faction = FactionManager:factionOf(entity) })
     end

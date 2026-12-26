@@ -1029,6 +1029,39 @@ function AutoPilotTest:runStar(where, startDistance)
 end
 
 ---Engaging while the autopilot flies gives its order a new target, and the ship flies to it.
+---A star with a second one beyond it, the ship behind that one: the stop is in neither's heat.
+function AutoPilotTest:runStarBehindStar()
+    local name = "a star behind another: "
+    local au = StarHeat.radius({ flux = 1, perLuminosity = 0 }, 1)
+    local luminosity = Config.game.starHeat.warn.flux * (STAR_WARN_R / au) ^ 2
+    local stars = {}
+    for i, x in ipairs({ 0, STAR_WARN_R * 1.4 }) do
+        stars[i] = self:spawnBody(Position(x, 0, 0), STAR_RADIUS)
+        stars[i].entity:add(CelestialComponents.Star())
+        stars[i].entity:add(CelestialComponents.Luminosity(luminosity))
+    end
+    local warnR = StarHeat.radius(Config.game.starHeat.warn, luminosity)
+
+    local ship = self:spawnShip(Position(30000, 0, 0), false, true)
+    local flyer = playerFlyer(ship, self.world)
+    flyer.engage(stars[1].entity, stars[1].rb:getPos())
+    self:check(self:awaitPlan(flyer), name .. "the plan comes")
+    local flownFor = 0
+    while flyer.flying() and flownFor < STAR_MAX_FLIGHT_S do
+        self:step(flyer)
+        flownFor = flownFor + STEP
+    end
+    local near, far = ship.rb:getPos():distance(stars[1].rb:getPos()), ship.rb:getPos():distance(stars[2].rb:getPos())
+    local detail = string.format("%.0f s, %.0f from the target, %.0f from the other, warning at %.0f", flownFor, near,
+        far, warnR)
+    self:check(flyer.arrived(), name .. "it arrives", detail)
+    self:check(near > warnR and near < warnR * 1.3, name .. "it stops just outside the target's heat", detail)
+    self:check(far > warnR, name .. "it stops outside the other star's heat", detail)
+    Log.Info("ConstructsAutoPilotTest: %s%s", name, detail)
+    flyer.finish()
+    self:despawn(ship, stars[1], { stars[2] })
+end
+
 function AutoPilotTest:runRetarget()
     local name = "retarget: "
     local ship = self:spawnShip(Position(0, 0, 0), false, true)
@@ -1106,6 +1139,7 @@ function AutoPilotTest:onInit()
     self:runTakeover()
     self:runMenuClick()
     for _, start in ipairs(STAR_STARTS) do self:runStar(unpack(start)) end
+    self:runStarBehindStar()
     self:runRetarget()
     self:runRouteRetarget()
 

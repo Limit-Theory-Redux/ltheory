@@ -119,6 +119,14 @@ FleetGroupKeys:setWheel(fleetWheel)
 
 ------------------------------------------------------------------------------
 
+--- The box your ship's panel covers while it shows, in window pixels; nil while it doesn't.
+---@return number|nil left, number top, number right, number bottom
+function InGame:shipPanelBox()
+    if not shipPanel.state.visible() then return nil end
+    return HudElement.boxOf(HudElement.declarationOf(shipPanel), HudElement.placeOf(shipPanel), elementScale(),
+        Window:width(), Window:height())
+end
+
 --- The player whose ship the HUD shows; nil = none. The HUD feeds follow the
 --- same player.
 ---@param player PlayerController|nil

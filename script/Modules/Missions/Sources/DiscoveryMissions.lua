@@ -88,15 +88,18 @@ MissionDefs.register({
 
 -- A body's knowledge that offers a survey: located by the player's own flying or scanning.
 local FOUND = { passive = true, scan = true, resolve = true }
--- At most this many discovery missions run at once: a scan that hears many things offers a few.
+-- At most this many discovery missions run at once: a scan that hears many things offers a few. A trail
+-- being followed lasts until its end and takes none of these places.
 local MAX_ACTIVE = 3
 
-local function room()
+---Whether another discovery mission may be offered.
+---@return boolean
+function DiscoveryMissions.room()
     local MissionManager = require("Modules.Missions.Managers.MissionManager")
     local n = 0
     for _, mission in ipairs(MissionManager:active()) do
         local data = MissionManager:dataOf(mission)
-        if data and data.source == "discovery" then n = n + 1 end
+        if data and data.source == "discovery" and data.kind ~= "FollowTrail" then n = n + 1 end
     end
     return n < MAX_ACTIVE
 end
@@ -119,10 +122,10 @@ MissionSources:register(SOURCE, {
         -- A story heard is nothing to go to.
         if e.how == "start" or e.space == "legend" then return end
         if require("Modules.Missions.Sources.GuideMissions").isLeading() then return end
-        if not room() then return end
+        if not DiscoveryMissions.room() then return end
         sources:offer(SOURCE, { kind = "ChartSystem", key = "chart" })
         local entity = e.entity
-        if not entity or not room() then return end
+        if not entity or not DiscoveryMissions.room() then return end
         if e.what == "signal" then
             local signal = entity:get(require("Modules.Discovery.Components").Signal)
             -- A place on a trail being followed is that mission's (`TrailMissions`).

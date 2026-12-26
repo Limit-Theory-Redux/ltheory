@@ -19,6 +19,7 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 -- Design: doc/script/factions.md (self-defence)
 
 local function LawSystem() return require("Modules.Factions.Systems.LawSystem") end
+local function PirateRealm() return require("Modules.Factions.Systems.PirateRealmSystem") end
 local function PlayerManager() return require("Modules.Player.Managers.PlayerManager") end
 
 ---Ships under fire defend themselves, whatever the factions' relations. Hits on a ship by one that is
@@ -32,6 +33,9 @@ local function PlayerManager() return require("Modules.Player.Managers.PlayerMan
 ---
 ---An attacker that the player's ships fire back at fires at them in turn, until `calmS` after their last
 ---hit on it: strays may have started the fight. It began it, so its fire stays a crime.
+---
+---Armed enemies fight without any of this, except where a pirate realm keeps its peace: there the one
+---hit first defends itself, so that only the other side's fire is a crime.
 ---
 ---An unarmed ship runs, and calls for help: the nearest `maxHelpers` patrols of its faction within
 ---`helpM` join its defenders. It runs from an enemy's fire too, at the first hit. A ship on its way into
@@ -122,6 +126,16 @@ local function launcherOf(entity)
 end
 SelfDefenceSystem.launcherOf = launcherOf
 
+---Whether it matters who began a fight between two enemies: a pirate realm in its own space keeps its
+---peace with those not at war with it (`keepsPeaceWith`), on whichever side of the fight its ship is.
+---@param a Entity|nil A side's faction
+---@param b Entity|nil
+---@return boolean
+local function underPeace(a, b)
+    local realm = PirateRealm()
+    return realm:keepsPeaceWith(a, b) or realm:keepsPeaceWith(b, a)
+end
+
 ---@param victim Entity
 ---@param source Entity|nil The ship or drone whose weapon hit it
 function SelfDefenceSystem:onHit(victim, source)
@@ -149,8 +163,9 @@ function SelfDefenceSystem:onHit(victim, source)
 
     local faction = FactionManager:factionOf(ship)
     if FactionManager:engages(faction, attacker) then
-        -- Enemies fight as they are; only the unarmed has something to do about it.
-        if isArmed(ship) then return end
+        -- Enemies fight as they are; only the unarmed has something to do about it, and the armed where
+        -- the law asks who began.
+        if isArmed(ship) and not underPeace(faction, FactionManager:factionOf(attacker)) then return end
     elseif not FactionManager:isMarauders(faction) then
         local _, law = LawSystem():realmOf(ship)
         if not LawLedger.hit(self.watch, law, attacker.id, ship.id, now) then return end
