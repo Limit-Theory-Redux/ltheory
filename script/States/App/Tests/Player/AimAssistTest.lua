@@ -740,7 +740,7 @@ function AimAssistTest:measureMiss(kind)
     self:check(beside and beside < 0.1, "%s %s: the gun pip is on the cursor (%.3f° off)", kind, motion, beside or -1)
     local shot, off, speed = battery.projectiles[#battery.projectiles], nil, 0
     if shot then
-        local tracking = battery.trackingByMount[shot.component.mountId]
+        local tracking = battery.trackingByMount[shot.mountId]
         local f, s, v = tracking.solution.fireDirection, tracking.weapon.effect.speed, shot.component.velocity
         speed = s
         off = math.sqrt((v.x - f.x * s - velocity.x) ^ 2 + (v.y - f.y * s - velocity.y) ^ 2
