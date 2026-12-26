@@ -6,7 +6,7 @@ local Atlas = require("Modules.Discovery.Managers.Atlas")
 
 -- What the Discovery module saves: its signals (entities, with what they hold), and what the player
 -- knows (`Knowledge`): the mode, a record per known thing (an entity by reference, a field by index,
--- a galaxy system by id), the last system scan, whether the signals were placed, and the atlas
+-- a galaxy system or a legend by id), the last system scan, whether the signals were placed, and the atlas
 -- (`Atlas`: each system's visits, scan, chart, things by their atlas keys and examined signals). A
 -- save without this section loads with discovery off; one without the atlas takes the live system's
 -- records into it as the game starts, and counts the systems it arrived in as visited. Rules:
@@ -18,7 +18,8 @@ SaveSchema.component(Discovery.Signal, {
     fields = {
         kind = "string", x = "number", y = "number", z = "number", radius = "number", strength = "number",
         endsAt = "number", year = "number", faction = "string", holds = SaveTypes.plainWith({ "pointsAt" }, { "item" }),
-        examined = "boolean", sourceId = "entityId", place = "number", site = SaveTypes.plainWith({}),
+        examined = "boolean", sourceId = "entityId", place = "number", legend = "number",
+        site = SaveTypes.plainWith({}),
         lure = "boolean",
     },
 })
@@ -63,7 +64,14 @@ SaveGame.section {
             data.id = id
             systems[#systems + 1] = data
         end
+        local legends = {}
+        for _, id in ipairs(sortedKeys(Knowledge:all("legend"))) do
+            local data = recordData(Knowledge:all("legend")[id])
+            data.id = id
+            legends[#legends + 1] = data
+        end
         return {
+            legends = #legends > 0 and legends or nil,
             mode = Knowledge.mode, entities = entities, fields = fields, systems = systems, scan = Knowledge.scan,
             signalsPlaced = Knowledge.signalsPlaced, atlas = Atlas:data(recordData),
         }
@@ -86,6 +94,7 @@ SaveGame.section {
         for _, d in ipairs(data.entities or {}) do put("entity", d.ref ~= nil and ctx:idOf(d.ref) or nil, d) end
         for _, d in ipairs(data.fields or {}) do put("field", d.index, d) end
         for _, d in ipairs(data.systems or {}) do put("system", d.id, d) end
+        for _, d in ipairs(data.legends or {}) do put("legend", d.id, d) end
         Knowledge.scan = data.scan
         Knowledge.signalsPlaced = data.signalsPlaced == true
         -- The live system's records meet their atlas entries as the game starts (`Atlas:enter`).

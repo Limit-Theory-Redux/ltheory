@@ -81,7 +81,8 @@ it needs as **roles** filled by **selectors**; the query layer binds them agains
 **Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `wreck`, `field` (an
 ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
 `faction`, `body` (a star, planet or moon), `contract` (a project with a job board contract), `signal`
-(something out in the open to find: `doc/script/discovery.md`). Each says
+(something out in the open to find: `doc/script/discovery.md`), `legend` (what the history remembers:
+[History](history.md)). Each says
 how to list its candidates cheaply (a registry view, `WreckSystem:getWrecks()`,
 `ThreatSystem:getHotspots()`), how to key one and find it again by its key (an entity by its id, a
 field by its index, a hotspot by its id: what a saved mission keeps), and which **properties** it
@@ -98,7 +99,8 @@ has, each a typed getter with a cost (cheap tests run first):
 | `faction` | `name`, `isMarauders`, `hostileToPlayer` |
 | `contract` | `contractKind`, `name`, `open`, `owner`, `pay`, `item`, `target`, `wreck`, `units`, `radius`, `position` |
 | `body` | `position`, `name`, `type`, `planetType`, `starType`, `ringed` |
-| `signal` | `position`, `name`, `type`, `radius`, `strength`, `transient`, `examined`, `timeLeft` |
+| `signal` | `position`, `name`, `type`, `radius`, `strength`, `transient`, `examined`, `timeLeft`, `legend` |
+| `legend` | `id`, `name`, `type`, `system`, `systemName`, `year` |
 
 With discovery on, a station's, body's or signal's `name` is what the player knows of it ("an unknown
 planet" until it is surveyed), so a mission's text never names what the player has not found.
@@ -167,7 +169,7 @@ are saved and remapped with the game:
 | `causes` | For a lead: what made it (a loss record, a shortage, a bounty), each shown on the map |
 | `keyId`, `keyName` | What it came from (a wreck, a contract, a tutorial id), so one thing makes one mission |
 | `startedAt`, `endedAt` | Game clock |
-| `title` | Its title when it ended (an ended mission lets its roles go) |
+| `title` | Its title as it last read while the things it names were there; it reads so once one is gone, and when it ended |
 
 A loaded mission whose kind, or one of whose step kinds, the running build does not register ends
 as `closed` when it loads: it could be neither run nor dropped.
@@ -177,6 +179,9 @@ steps they make from them, their text (with the roles' names filled in) and, for
 its steps stay hidden until the one before is done. A kind can add steps when one ends (a log read
 names the raiders; a recovered black box names where they went), so leads branch on what the world
 holds, not on a script.
+
+A role that is gone ends the mission, unless the kind goes on without it (`roleLost`: it puts other steps in
+place of those that need the role, `MissionManager:replaceSteps`).
 
 A kind may give a **range**, `{ role, offer, graceS }`: while the player has not taken the mission
 (tracked it or done a step), a mission whose role stays farther from the player's ship than `offer`
@@ -204,6 +209,7 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `SellData` | the player sold exploration data (at a role, or anywhere) | the role |
 | `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or a storm |
 | `HandIn` | docked at a role with the picture, which pays it | the role |
+| `Arrive` | the player is in a system of the galaxy (`system`, its id; `name` for the line) | the gate the way there begins at |
 
 A step is checked on the mission system's slow clock and at once on the events it listens to. A
 step whose role went cold ends its mission cold (a lead) or failed (a contract); a mission the player
@@ -218,6 +224,7 @@ whether what happened concerns the player, binds a kind's roles and offers the m
 | `Wrecks` | `Examined` | a lead from the wreck's log |
 | `Tutorials` | `Docked`, `Examined`, `ContractTaken` (the first of each) | the tutorial for what the player just met |
 | `Discoveries` | `Discovered` | charting the system (the first find), a signal to investigate, a body to survey, a place told by a find, a distress call to answer |
+| `Trails` | `Examined` | a war's trail, when it goes on in another system |
 
 Each source keeps the keys it has offered (saved), so a wreck gives its lead once.
 
@@ -265,6 +272,11 @@ their outcome.
 7. **Save a ship** (`ContractRescue`). A ship under attack pays for help ([rescues](factions.md#rescues)):
    the player answers its call, or tracks the contract. Reach it, then drive its attacker off. Complete
    when the player saved it, closed when someone else did, failed when it was robbed or lost.
+8. **Follow a trail** (`TrailMissions`, [Battle sites of the past](discovery.md)). Examining a place whose
+   trail goes on in another system offers `FollowTrail`: arrive in that system, find the place told of,
+   survey it; each survey adds the next leg, and the trail's end completes it. The legend it leads to and
+   its place are roles, bound again leg by leg. Leaving a system before its place is surveyed puts the
+   arrival back; it never lapses. Places on its way are not offered as *Find it* as well.
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.
@@ -338,6 +350,8 @@ through `MissionHud`, which knows nothing of how it is drawn.
 - `Missions/MissionsTest`: a mission driven through its steps, a save and load, its ends.
 - `Discovery/DiscoveryMissionsTest`: the `known` gate, the signal kind, the offers a find makes, an
   untaken offer that lapses out of range, a distress call that goes cold.
+- `Discovery/TrailMissionsTest`: a trail offered, followed across systems and through saves to its end; no
+  second mission for its places.
 - `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
   mission (its search, its pay a unit); examining the wreck hands a lead and the wreck tutorial;
   the tutorials setting; skipping.
@@ -352,5 +366,5 @@ through `MissionHud`, which knows nothing of how it is drawn.
 ## Not now
 
 Mods adding kinds, properties or mission kinds; written story missions; smuggling (needs contraband
-rules), espionage and information as goods, building stations; missions in other star systems (only
-one is live).
+rules), espionage and information as goods, building stations; missions that watch other star systems (only
+one is live; `Arrive` leads to another).

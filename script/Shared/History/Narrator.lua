@@ -302,6 +302,9 @@ local VOICES = {
 
 local function capitalise(text) return text:sub(1, 1):upper() .. text:sub(2) end
 
+---A faction, a system and a figure (with their title) as lines name them.
+Narrator.factionName, Narrator.systemName, Narrator.figureName = factionName, systemName, figureName
+
 ---The event as a line: "Year 1243: the Varn Compact goes to war with the Ithuan League". Told by
 ---`teller` (a faction id), it is in that faction's voice, and from its side when it took part.
 ---@param model CivModel

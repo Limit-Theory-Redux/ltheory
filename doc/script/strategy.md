@@ -62,7 +62,9 @@ faction's stations and ships in the system, the folded signals, and the model ye
    units (a live station stands for what the faction held there when the system was seeded, over
    the stations it was seeded with). Ships lost raise their factions' tension and weariness; a
    battle (`battleLosses` or more in a tick) and every lost station go into the chronicle, and so
-   do the player's kills, which cost their standing with the victim (`model.player`). Trade pays its
+   do the player's kills, which cost their standing with the victim (`model.player`). A fight that cost
+   ships enough becomes a legend, the player's after them ([history.md](history.md), "The player's
+   deeds"). Trade pays its
    tax into the treasuries, and takes tension off the two factions that trade. Raids, crimes and
    cleared raiders move the system's `order` and `piracy` (`raidOrder`, `clearedPiracy` and so on): each
    closes a share of the gap, whatever the tick's length, so leaving at once counts them too. Ships lost to
@@ -131,6 +133,7 @@ changes it within a session does not hang on the year's length:
 
 ## Tests
 
+- `Strategy/PlayerLegendTest`: a win of the player's in a Galaxy game becomes a named site there.
 - `Strategy/StrategyModelTest` (no game): signals, a tick's rules, a year's decisions, the market's
   prices and trade, determinism, and the cost of a tick and a year at 500, 2,000 and 5,000 systems.
 - `Strategy/NeedsTest` (no game): what factions need and covet, trade's ties, wars over goods, and how
