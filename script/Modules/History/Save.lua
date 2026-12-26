@@ -19,6 +19,7 @@ SaveSchema.component(Components.NamedFor, {
 local MODEL_FIELDS = {
     "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "legends", "fights",
     "nextFactionId", "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
+    "homeFleets",
 }
 
 SaveGame.section {
@@ -84,6 +85,8 @@ SaveGame.section {
                 factions = factions, settled = t.settled, scale = t.scale, relations = t.relations,
                 factionSystems = t.factionSystems }
         end
+        -- One saved before home fleets gets them now: in the system it was saved in once the player has left it.
+        model:process("homefleet"):begin(model, t and t.system)
         require("Modules.History.Managers.Genesis").last = { years = data.years, seconds = data.seconds,
             events = model.events, model = model, taken = taken }
     end,

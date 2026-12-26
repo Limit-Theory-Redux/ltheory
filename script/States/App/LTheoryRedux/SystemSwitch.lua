@@ -36,6 +36,7 @@ local WeatherSystem = require('Modules.Weather.Systems.WeatherSystem')
 local PlanetTerrainSystem = require('Modules.CelestialObjects.Systems.PlanetTerrainSystem')
 local MissionComponent = require('Modules.Missions').Components.Mission
 local Discovery = require('Modules.Discovery')
+local HomeFleetSystem = require('Modules.Factions.Systems.HomeFleetSystem')
 local WarFrontSystem = require('Modules.Factions.Systems.WarFrontSystem')
 local LiveHistorySystem = require('Modules.Strategy.Systems.LiveHistorySystem')
 local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
@@ -626,6 +627,8 @@ return function(LimitTheoryRedux)
             local last = require("Modules.History").Genesis.last
             self.gates = GateManager:materialize(self, self.galaxySystem, last and last.model)
         end
+        -- (The home fleets are the first of their admirals' wings.)
+        HomeFleetSystem:enter()
         WarFrontSystem:enter(self)
         -- The system's live factions, linked to the history's (`LiveHistorySystem`).
         LiveHistorySystem:enter(self)

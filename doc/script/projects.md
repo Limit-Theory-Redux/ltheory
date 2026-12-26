@@ -160,37 +160,39 @@ over 0.5) tries the hiring methods first (`ProjectMethods.ordered`).
 ### Battle groups
 
 A battle group is a logical fleet: ships of several hull sizes that work together, assigned to one
-standing **BattleGroup** project (`ProjectDefs`) that keeps them at a station. Its makeup is data
+standing **BattleGroup** project (`ProjectDefs`) with a station as its base. Its makeup is data
 (`Shared/Definitions/BattleGroupDefs.lua`); the line group is a battleship, two frigates and four
 fighters. Its one method, **MusterGroup**, at the project's pace:
 
 - counts the group's ships by kind: the owner's ships whose captains are assigned to the project
   (`EconomyAgentComponent.projectId`);
-- assigns the owner's free ships (assigned to no open project) of the kinds it is short of;
+- assigns the owner's free ships (assigned to no open project, in no admiral's fleet) of the kinds it is
+  short of;
+- puts its ships in the fleet of the owner's [admiral](factions.md#admirals);
 - orders one ship at a time of the first kind still short (a Build ship sub-project funded by the
   owner); a ship bought for it starts assigned to it (`keepsShips`).
 
-It posts no contract. A captain assigned to an open group takes no job from the planner: when idle,
-it guards the group's station (a patrol with no pay, renewed while the group stands), and the
-group's ships fly one wing of their own, the largest hull leading
-([Factions](factions.md)). The project fails when its station is gone; when it ends, its captains
-are free and think again. One project, a few counts each step, and no planning per ship keep it
+It posts no contract, and doesn't move the ships: the admiral orders them, at anchor by the station or on
+patrol [in peace](factions.md#in-peace), as one wing of their own, the largest hull leading. The project fails
+when its station is gone; when it ends, its ships leave the admiral's fleet, and their captains are free and
+think again (`ProjectMethods.disband`). One project, a few counts each step, and no planning per ship keep it
 cheap at any number of ships.
 
 Larger hulls take more of the shipyard: a ship kind is built from a hull of its class (`hullClass`: a
 frigate a medium hull, a battleship a very large one, the light kinds a solo hull), each made by its own
 drydock and priced at the shipyard's ask. A kind's defense `upkeep` is in fighters' (a battleship
 10, a frigate 4). A faction keeps a battle group (`SpawnerSystem:keepBattleGroup`, the kind in
-`battleGroup`) at its best earning station while its defense budget pays the group's upkeep (22
-fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives the
-group up when the budget falls under half of that. A young economy's factions earn far less (a
-fraction of a fighter to a few), so in peace groups come only with the wealth of a large economy. A
-faction at war on a [front](factions.md#war-fronts) in the system keeps one whatever it earns (its
-war footing), and a one-time war chest pays for the group's ships.
+`battleGroup`) at its naval base (its shipyard, else its largest station) while its defense budget pays the
+group's upkeep (22 fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives
+the group up when the budget falls under half of that. A young economy's factions earn far less (a
+fraction of a fighter to a few), so in peace groups come only with the wealth of a large economy. In a game
+with a history the rich realms' groups are their [home fleets](history.md#home-fleets), paid for by the realm;
+a faction with one here keeps no other. A faction at war on a [front](factions.md#war-fronts) in the system keeps
+one whatever it earns (its war footing), and a one-time war chest pays for the group's ships.
 
 `Testbeds/BattleGroup` has a faction keep a line group (its budget taken as paying for it, the
-shipyard kept stocked), checks that the group musters and flies as one wing the battleship leads,
-and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
+shipyard kept stocked), checks that the group musters, lies at anchor and goes on patrol as one wing the
+battleship leads, and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
 
 4. **Secure**, **Guard**, **Escort** and **Destroy** on the same structure, taking over the security
    jobs' posting (`SecurityProjectSystem` opens them, the job board lists their contracts). Done:
