@@ -26,12 +26,10 @@ SIZE = 32
 
 GRADES = {
     "identity": {},
-    # The Limit Theory look's colour (LookConfig): violet-blue shadows and warm light, colour kept in the highlights
-    # (the original's highlight chroma is twice ours) and a little taken from the mid-tones, which its curve already
-    # saturates, a gentle S-curve. Fitted by eye and by measure to the original's shots (#899).
+    # Violet and gold: violet shadows against golden light (#899)
     "limittheory": {
-        "tint_shadows": (0.006, -0.022), "tint_highlights": (0.004, 0.016),
-        "sat_shadows": 1.0, "sat_mids": 0.9, "sat_highlights": 1.25, "contrast": 0.12,
+        "tint_shadows": (0.026, -0.058), "tint_mids": (0.014, -0.012), "tint_highlights": (0.012, 0.062),
+        "sat_shadows": 1.0, "sat_mids": 0.9, "sat_highlights": 1.25, "contrast": 0.15,
     },
     # Dreamy violet dust: muted colour, blacks lifted into a violet-grey mist, soft contrast, pale cool light
     "violetdust": {
@@ -39,21 +37,21 @@ GRADES = {
         "sat_shadows": 0.8, "sat_mids": 0.65, "sat_highlights": 0.8, "contrast": -0.05,
         "fade": 0.05, "fade_tint": (0.012, -0.022),
     },
-    # Teal haze: green-teal shadows and mid-tones, warm white light, a little contrast
+    # Teal haze: green-teal shadows and mid-tones, pale light, a little mist
     "tealhaze": {
-        "tint_shadows": (-0.028, -0.010), "tint_mids": (-0.014, 0.002), "tint_highlights": (0.006, 0.012),
-        "sat_shadows": 0.95, "sat_mids": 0.85, "sat_highlights": 1.0, "contrast": 0.1,
-        "fade": 0.02, "fade_tint": (-0.015, -0.004),
+        "tint_shadows": (-0.050, -0.018), "tint_mids": (-0.050, -0.010), "tint_highlights": (-0.022, 0.004),
+        "sat_shadows": 0.8, "sat_mids": 0.7, "sat_highlights": 0.8, "contrast": 0.05,
+        "fade": 0.04, "fade_tint": (-0.020, -0.006),
     },
     # Ember: the cinematic split of teal shadows and orange light, more contrast
     "ember": {
-        "tint_shadows": (-0.020, -0.024), "tint_highlights": (0.016, 0.034),
-        "sat_shadows": 1.0, "sat_mids": 0.95, "sat_highlights": 1.2, "contrast": 0.2,
+        "tint_shadows": (-0.040, -0.036), "tint_mids": (0.014, 0.022), "tint_highlights": (0.036, 0.070),
+        "sat_shadows": 1.0, "sat_mids": 0.95, "sat_highlights": 1.2, "contrast": 0.22,
     },
-    # Bleach bypass: gritty, most colour gone, hard contrast, cold steel
+    # Steel, a bleach bypass: gritty, most colour gone, hard contrast, cold
     "bleach": {
-        "tint_shadows": (-0.004, -0.010), "tint_highlights": (0.0, 0.004),
-        "sat_shadows": 0.55, "sat_mids": 0.45, "sat_highlights": 0.5, "contrast": 0.35,
+        "tint_shadows": (-0.008, -0.034), "tint_mids": (-0.012, -0.030), "tint_highlights": (-0.006, -0.012),
+        "sat_shadows": 0.4, "sat_mids": 0.28, "sat_highlights": 0.35, "contrast": 0.42,
     },
     # Deep space: low key and cold, mid-tones sunk, the blacks a blue-black void, light kept clean and white
     "deepspace": {
@@ -62,54 +60,45 @@ GRADES = {
     },
     # Abyss: near black and near monochrome, steel blue, only the brightest light survives
     "abyss": {
-        "tint_shadows": (-0.008, -0.018), "tint_mids": (-0.004, -0.010),
-        "sat_shadows": 0.45, "sat_mids": 0.35, "sat_highlights": 0.5, "contrast": 0.3, "gamma": 1.6,
+        "tint_shadows": (-0.012, -0.034), "tint_mids": (-0.014, -0.036), "tint_highlights": (-0.008, -0.014),
+        "sat_shadows": 0.4, "sat_mids": 0.25, "sat_highlights": 0.4, "contrast": 0.3,
+        "gamma": 1.6,
     },
-    # Grim: a dirty war, olive-brown greys, hard contrast, sunk mid-tones
+    # Grim: a dirty war, brown greys, hard contrast, sunk mid-tones
     "grim": {
-        "tint_shadows": (-0.004, 0.010), "tint_mids": (0.002, 0.014), "tint_highlights": (0.004, 0.012),
-        "sat_shadows": 0.5, "sat_mids": 0.45, "sat_highlights": 0.55, "contrast": 0.3, "gamma": 1.3,
+        "tint_shadows": (0.006, 0.016), "tint_mids": (0.012, 0.034), "tint_highlights": (0.010, 0.030),
+        "sat_shadows": 0.4, "sat_mids": 0.32, "sat_highlights": 0.4, "contrast": 0.3,
+        "gamma": 1.25,
     },
-    # Void violet: violetdust gone dark, violet blacks crushed instead of lifted, the mid-tones sunk
+    # Void violet: violetdust gone dark: violet blacks crushed instead of lifted, violet-red mid-tones sunk
     "voidviolet": {
-        "tint_shadows": (0.016, -0.030), "tint_highlights": (-0.004, -0.006),
-        "sat_shadows": 0.85, "sat_mids": 0.65, "sat_highlights": 0.8, "contrast": 0.15, "gamma": 1.4,
+        "tint_shadows": (0.038, -0.052), "tint_mids": (0.046, -0.040), "tint_highlights": (0.020, -0.012),
+        "sat_shadows": 0.8, "sat_mids": 0.6, "sat_highlights": 0.75, "contrast": 0.18,
+        "gamma": 1.25,
     },
-    # Faded film: an old print, warm and soft, the blacks never quite black
+    # Faded film: an old print gone yellow, its colour bleached, the blacks a dull green-grey
     "fadedfilm": {
-        "tint_shadows": (0.004, -0.008), "tint_mids": (0.004, 0.010), "tint_highlights": (0.002, 0.018),
-        "sat_shadows": 0.8, "sat_mids": 0.8, "sat_highlights": 0.85, "contrast": 0.08,
-        "fade": 0.07, "fade_tint": (0.004, 0.006),
+        "tint_shadows": (-0.006, 0.010), "tint_mids": (-0.004, 0.036), "tint_highlights": (0.000, 0.040),
+        "sat_shadows": 0.5, "sat_mids": 0.5, "sat_highlights": 0.55, "contrast": -0.05,
+        "fade": 0.13, "fade_tint": (-0.008, 0.010),
     },
-    # The three below are photo mode's plain grades: a white balance either way, and more colour
-    "warm": {
-        "mix": ((1.12, 0.0, 0.0), (0.0, 1.02, 0.0), (0.0, 0.0, 0.82)),
-        "tint_highlights": (0.004, 0.010), "sat_shadows": 1.05, "sat_mids": 1.1, "sat_highlights": 1.1,
-    },
-    "cool": {
-        "mix": ((0.86, 0.0, 0.0), (0.0, 0.97, 0.0), (0.0, 0.0, 1.14)),
-        "tint_shadows": (-0.002, -0.008), "sat_shadows": 1.05, "sat_mids": 1.05, "sat_highlights": 1.0,
-    },
-    "vibrant": {
-        "sat_shadows": 1.2, "sat_mids": 1.4, "sat_highlights": 1.3, "contrast": 0.1, "gamma": 0.95,
-    },
-    # After film stocks. Their makers publish curves and dye sensitivities, not a look: these follow what the data
-    # sheets say of each (contrast, saturation, grey balance), set by eye.
-    # Soft portrait: a colour negative for faces: low contrast, open shadows, warm and gently muted
+    # Soft portrait: a colour negative for faces: low contrast, open shadows, a rosy warmth, gently muted
     "softportrait": {
-        "tint_shadows": (-0.003, 0.004), "tint_mids": (0.005, 0.010), "tint_highlights": (0.004, 0.012),
-        "sat_shadows": 0.8, "sat_mids": 0.88, "sat_highlights": 0.9, "contrast": -0.12, "gamma": 0.9,
-        "fade": 0.025, "fade_tint": (0.002, 0.003),
+        "tint_shadows": (0.012, 0.000), "tint_mids": (0.030, 0.016), "tint_highlights": (0.020, 0.016),
+        "sat_shadows": 0.75, "sat_mids": 0.8, "sat_highlights": 0.8, "contrast": -0.15,
+        "gamma": 0.82, "fade": 0.03, "fade_tint": (0.008, 0.002),
     },
     # Vivid slide: a landscape reversal film: deep blacks, hard contrast, the strongest colour, violet in the dark
     "vividslide": {
-        "tint_shadows": (0.010, -0.012), "tint_highlights": (0.004, 0.004),
-        "sat_shadows": 1.25, "sat_mids": 1.5, "sat_highlights": 1.35, "contrast": 0.32, "gamma": 1.12,
+        "tint_shadows": (0.012, -0.018), "tint_mids": (0.006, -0.004), "tint_highlights": (0.004, 0.006),
+        "sat_shadows": 1.15, "sat_mids": 1.4, "sat_highlights": 1.4, "contrast": 0.42,
+        "gamma": 1.12,
     },
-    # Blue slide: a neutral reversal film: clean whites, blue shade, clear contrast
+    # Blue slide: a cold reversal film: blue shade far into the mid-tones, clean cool whites, clear contrast
     "blueslide": {
-        "tint_shadows": (-0.004, -0.024), "tint_mids": (-0.003, -0.012), "tint_highlights": (-0.001, -0.002),
-        "sat_shadows": 1.05, "sat_mids": 1.1, "sat_highlights": 1.0, "contrast": 0.2, "gamma": 1.02,
+        "tint_shadows": (-0.008, -0.062), "tint_mids": (-0.016, -0.052), "tint_highlights": (-0.010, -0.016),
+        "sat_shadows": 0.9, "sat_mids": 0.85, "sat_highlights": 0.8, "contrast": 0.25,
+        "gamma": 0.98,
     },
     # Silver: black and white, panchromatic film behind a yellow filter: blue skies dark, warm light bright
     "silver": {
@@ -118,25 +107,28 @@ GRADES = {
     },
     # Two-colour: the early process of two dyes: everything between orange-red and blue-green, no true blue or yellow
     "twocolour": {
-        "mix": ((0.94, 0.06, 0.0), (0.06, 0.52, 0.42), (0.04, 0.50, 0.46)),
-        "tint_mids": (0.006, 0.010), "tint_highlights": (0.004, 0.016),
-        "sat_shadows": 1.0, "sat_mids": 1.15, "sat_highlights": 1.0, "contrast": 0.12, "fade": 0.02,
+        "mix": ((0.98, 0.02, 0.0), (0.04, 0.50, 0.46), (0.02, 0.50, 0.48)),
+        "tint_shadows": (-0.014, -0.004), "tint_mids": (0.006, 0.010), "tint_highlights": (0.010, 0.020),
+        "sat_shadows": 1.2, "sat_mids": 1.2, "sat_highlights": 1.2, "contrast": 0.15,
+        "fade": 0.02,
     },
-    # After space films, by what their makers tell of them
     # Sun gold: a ship close to its star: blinding gold light against cold, nearly colourless shade
     "sungold": {
-        "tint_shadows": (-0.006, -0.012), "tint_mids": (0.012, 0.034), "tint_highlights": (0.012, 0.075),
-        "sat_shadows": 0.45, "sat_mids": 0.7, "sat_highlights": 0.9, "contrast": 0.24, "gamma": 1.05,
+        "tint_shadows": (0.000, -0.004), "tint_mids": (0.016, 0.066), "tint_highlights": (0.012, 0.110),
+        "sat_shadows": 0.4, "sat_mids": 0.6, "sat_highlights": 0.8, "contrast": 0.26,
+        "gamma": 0.98,
     },
-    # White station: clean and clinical: even, cool white, the colours few and pure
+    # White station: clean and clinical: bright, even, cool white, what colour there is faint
     "whitestation": {
-        "tint_shadows": (-0.003, -0.008), "tint_mids": (-0.003, -0.004), "tint_highlights": (-0.002, -0.003),
-        "sat_shadows": 0.6, "sat_mids": 0.8, "sat_highlights": 0.75, "contrast": 0.08, "gamma": 0.82,
+        "tint_shadows": (-0.006, -0.012), "tint_mids": (-0.010, -0.010), "tint_highlights": (-0.006, -0.006),
+        "sat_shadows": 0.35, "sat_mids": 0.45, "sat_highlights": 0.4, "contrast": 0.05,
+        "gamma": 0.62,
     },
-    # Old freighter: a worn working ship: green-brown dark, dull lamps, low light
+    # Old freighter: a worn working ship: green dark that stays readable, dull yellow-green lamps
     "oldfreighter": {
-        "tint_shadows": (-0.016, 0.008), "tint_mids": (-0.010, 0.016), "tint_highlights": (0.002, 0.022),
-        "sat_shadows": 0.6, "sat_mids": 0.65, "sat_highlights": 0.8, "contrast": 0.22, "gamma": 1.28,
+        "tint_shadows": (-0.030, 0.016), "tint_mids": (-0.042, 0.034), "tint_highlights": (-0.016, 0.046),
+        "sat_shadows": 0.55, "sat_mids": 0.55, "sat_highlights": 0.7, "contrast": 0.15,
+        "gamma": 1.0, "fade": 0.03, "fade_tint": (-0.014, 0.008),
     },
 }
 

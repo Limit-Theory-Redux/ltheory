@@ -94,14 +94,13 @@ local LOOK_FIELDS = { "table", "tableStrength", "streak", "saturation", "contras
 ---@return table
 function PhotoModeSystem:defaultLook()
     local post = RenderCoreSystem.postSettings
-    local grade, lut = post.colorgrade, post.tonemap.lut
-    local hasTable = lut.file ~= "" and lut.strength > 0
+    local grade = post.colorgrade
     return {
         gameLook    = Looks.current(), -- the game's look it started from
         lookIndex   = Looks.index(Looks.current()), -- into Config.render.looks.order
         exposure    = 0, -- stops
-        table       = hasTable and lut.file or ColorTables.NONE, -- a `ColorTable`'s key
-        tableStrength = hasTable and lut.strength or 1,
+        table       = ColorTables.gradeKey(grade.mode), -- a `ColorTable`'s key: the game look's own grade
+        tableStrength = 1,
         saturation  = grade.saturation,
         contrast    = grade.contrast,
         temperature = grade.temperature,
@@ -118,7 +117,7 @@ function PhotoModeSystem:defaultLook()
         aperture    = Config.render.photo.dof.aperture,
         blurShape   = 1, -- into Config.render.photo.dof.shapes
         halation    = 0,
-        streak      = post.streak.enable and post.bloom.enable and post.streak.strength or 0,
+        streak      = nil, -- the game's, until it is set
     }
 end
 
@@ -152,7 +151,7 @@ function PhotoModeSystem:enter(subject)
     self.look = self.look or self:defaultLook()
     -- The player's folder as it is now: a file mended or added since is in, one taken out is not
     ColorTables.refresh()
-    if not ColorTables.index(self.look.table) then self.look.table = ColorTables.NONE end
+    if not ColorTables.index(self.look.table) then self.look.table = self:defaultLook().table end
     PhotoLight.reset()
     local picked = Config.render.looks.order[self.look.lookIndex]
     if picked and picked ~= self.gameLook then Looks.apply(picked) end
@@ -226,7 +225,8 @@ function PhotoModeSystem:applyLook()
     local fx = RenderCoreSystem:getPhotoFx()
     local photo, look = Config.render.photo, self.look
     fx.exposure = 2 ^ look.exposure
-    fx.table = look.table
+    local entry = ColorTables.get(look.table)
+    fx.table, fx.grade = look.table, entry and entry.grade
     fx.tableStrength = look.tableStrength
     fx.blurShape = look.blurShape
     fx.halation = look.halation
@@ -498,6 +498,10 @@ function PhotoModeSystem:get(name)
         return fx.focus / perMetre()
     elseif name == "aperture" then return look.aperture
     elseif name == "look" then return look.lookIndex
+    elseif name == "streak" then
+        if look.streak then return look.streak end
+        local post = RenderCoreSystem.postSettings
+        return post.streak.enable and post.bloom.enable and post.streak.strength or 0
     elseif name == "sunTurn" then return PhotoLight.turn
     elseif name == "sunHeight" then return PhotoLight.height
     elseif LAMP_SETTINGS[name] then
@@ -571,7 +575,7 @@ function PhotoModeSystem:set(name, value)
             for _, field in ipairs(LOOK_FIELDS) do look[field] = own[field] end
         end
     elseif name == "table" then
-        if value ~= ColorTables.NONE and not ColorTables.get(value) then
+        if not ColorTables.get(value) then
             local broken = ColorTables.drop(value)
             if broken then self:showNote(broken.file .. " " .. broken.problem) end
             return false

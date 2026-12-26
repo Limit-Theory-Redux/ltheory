@@ -11,16 +11,17 @@ local ColorTables = {}
 ---@field key string the name of its file in res/lut, or "own:" and the player's file's
 ---@field name string what a menu calls it
 ---@field file string its file's name
+---@field grade string|nil the grade it is (Enums.ColorGrades), when it is no table
 ---@field path string
 ---@field tex Tex3D|nil its entries, once loaded
 ---@field size integer|nil entries along a side
 ---@field problem string|nil why it can't be used
 
--- The choice of no table
-ColorTables.NONE = "none"
+local GRADE = "grade:"
 local OWN = "own:"
 local MAX_SIZE = 65 -- entries along a side: the largest the tools that make tables write
 local MAX_BYTES = 16 * 1024 * 1024
+local NOT_DISPLAY = "is not for colours from 0 to 1"
 
 ---@type table<string, ColorTable>
 local byKey = {}
@@ -84,8 +85,11 @@ local function readCube(data)
         elseif line:match("^%s*DOMAIN_M") then
             local want = line:match("DOMAIN_MIN") and 0 or 1
             for v in line:gmatch("%s([%d%.eE+-]+)") do
-                if tonumber(v) ~= want then return nil, "is not for colours from 0 to 1" end
+                if tonumber(v) ~= want then return nil, NOT_DISPLAY end
             end
+        elseif line:match("^%s*LUT_3D_INPUT_RANGE") then
+            local from, to = line:match("LUT_3D_INPUT_RANGE%s+(%S+)%s+(%S+)")
+            if tonumber(from) ~= 0 or tonumber(to) ~= 1 then return nil, NOT_DISPLAY end
         end
     end
     if not size then return nil, "is no .cube table" end
@@ -93,11 +97,22 @@ local function readCube(data)
     return bytes, size
 end
 
+---What is in the file at `path`, read by the engine: on Windows `io.open` can't open a path with an accent in it.
+---@param path string
+---@return string|nil
+local function read(path)
+    local bytes = File.Exists(path) and File.ReadBytes(path) or nil
+    if bytes == nil then return nil end -- (NULL, too)
+    local size = bytes:getSize()
+    if size > MAX_BYTES then return nil end
+    local data = ffi.new("uint8_t[?]", size)
+    bytes:read(data, size)
+    return ffi.string(data, size)
+end
+
 ---@param entry ColorTable
 local function load(entry)
-    local file = io.open(entry.path, "rb")
-    local data = file and file:read(MAX_BYTES)
-    if file then file:close() end
+    local data = read(entry.path)
     local bytes, size
     if data then
         bytes, size = (entry.path:lower():match("%.cube$") and readCube or readStrip)(data)
@@ -119,7 +134,7 @@ end
 local function entryOf(key, name, path)
     local entry = byKey[key]
     if not entry then
-        entry = { key = key, name = name, path = path, file = path:match("[^/]+$") }
+        entry = { key = key, name = name, path = path, file = path:match("[^/]*$") }
         byKey[key] = entry
     end
     return entry
@@ -142,12 +157,26 @@ function ColorTables.identity()
     return identity, 2
 end
 
----The tables to choose from: none (`NONE`), the game's (`Config.render.photo.tables`), then the player's.
+---The key of a colour grade (Enums.ColorGrades) in the choice.
+---@param mode string
+---@return string
+function ColorTables.gradeKey(mode)
+    return GRADE .. mode
+end
+
+---The looks to choose from: the colour grades (`Config.render.photo.grades`), the game's tables
+---(`Config.render.photo.tables`), then the player's. A grade is no table: the grade pass has it (filter/colorgrade),
+---before the tone curve, and its entry's volume changes nothing.
 ---@return ColorTable[]
 function ColorTables.list()
     if not list then
-        local tex, size = ColorTables.identity()
-        list = { { key = ColorTables.NONE, name = "None", file = "", path = "", tex = tex, size = size } }
+        list = {}
+        for _, mode in ipairs(Config.render.photo.grades) do
+            local entry = entryOf(ColorTables.gradeKey(mode), mode, "")
+            entry.grade = mode
+            entry.tex, entry.size = ColorTables.identity()
+            list[#list + 1] = entry
+        end
         for _, t in ipairs(Config.render.photo.tables) do
             list[#list + 1] = entryOf(t[1], t[2], "./res/lut/" .. t[1] .. ".png")
         end

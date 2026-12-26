@@ -420,7 +420,7 @@ end
 begin("COLOUR", false)
 slider {
     label = "Strength", min = 0, max = 1, increment = 0.01, get = get("tableStrength"), set = set("tableStrength"),
-    format = percent, shortcut = PhotoActions.Grade, enabled = function() return PhotoModeSystem:get("table") ~= ColorTables.NONE end,
+    format = percent, shortcut = PhotoActions.Grade,
     toolTip = function()
         return "How much of the colour look chosen below. " .. keys(PhotoActions.Grade)
             .. " takes the next one. Your own (.cube, or a PNG strip) go in " .. ColorTables.folder()
@@ -439,11 +439,11 @@ begin("LIGHT", false)
 local function degrees(v) return string.format("%+.0f\194\176", v) end
 slider {
     label = "Sun round", min = -180, max = 180, increment = 1, get = get("sunTurn"), set = set("sunTurn"),
-    format = degrees, toolTip = "Moves the sun round you, for the picture only: it is back when photo mode closes.",
+    format = degrees, toolTip = "Moves the sun round you, for the picture only: it is back when photo mode closes. A photo commission goes by the real sun.",
 }
 slider {
     label = "Sun height", min = -90, max = 90, increment = 1, get = get("sunHeight"), set = set("sunHeight"),
-    format = degrees, toolTip = "Moves the sun up or down, for the picture only.",
+    format = degrees, toolTip = "Moves the sun up or down, for the picture only. A photo commission goes by the real sun.",
 }
 for i = 1, #photo.lamps.start do
     local name = "lamp" .. i

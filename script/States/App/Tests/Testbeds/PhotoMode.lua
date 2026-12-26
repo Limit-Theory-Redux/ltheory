@@ -162,7 +162,7 @@ function PhotoModeTest:sunInPlace()
     return pos:distance(self.sun0) == 0 and body:distance(self.sunBody0) == 0
 end
 
--- The files the test puts into the player's folder, and takes out again: two good ones, three that are broken
+-- The files the test puts into the player's folder, and takes out again: two good ones, four that are broken
 local function ownFiles()
     local folder = ColorTables.folder()
     Directory.Create(folder:sub(1, -2))
@@ -178,6 +178,7 @@ local function ownFiles()
         [folder .. "test strip.png"] = strip, [folder .. "test warm.cube"] = table.concat(cube, "\n"),
         [folder .. "test cut.png"] = strip:sub(1, 900), [folder .. "test photo.png"] = photo,
         [folder .. "test short.cube"] = table.concat(cube, "\n", 1, 6),
+        [folder .. "test range.cube"] = "LUT_3D_INPUT_RANGE 0.0 4.0\n" .. table.concat(cube, "\n"),
     }
 end
 
@@ -473,14 +474,14 @@ local STEPS = {
     { wait = 0.2, run = function(self)
         release()
         self:check(near(fx().tableStrength, 0.4, 0.03), string.format("its strength slider sets it (%.2f)", fx().tableStrength))
-        -- The player's folder: a strip and a .cube are in the choice, the three broken files are not
+        -- The player's folder: a strip and a .cube are in the choice, the four broken files are not
         local seen = {}
         for _, entry in ipairs(ColorTables.list()) do seen[entry.file] = entry end
         self:check(seen["test strip.png"] and seen["test strip.png"].tex ~= nil, "the player's own PNG strip is in the choice")
         self:check(seen["test warm.cube"] and seen["test warm.cube"].tex ~= nil, "the player's own .cube is in the choice")
-        self:check(not (seen["test cut.png"] or seen["test short.cube"] or seen["test photo.png"]),
+        self:check(not (seen["test cut.png"] or seen["test short.cube"] or seen["test photo.png"] or seen["test range.cube"]),
             "the player's broken files are left out")
-        self:check(#self.notes >= 3, string.format("each broken file gives a line (%d: %s)", #self.notes, table.concat(self.notes, "; ")))
+        self:check(#self.notes >= 4, string.format("each broken file gives a line (%d: %s)", #self.notes, table.concat(self.notes, "; ")))
         -- Every colour look on the picture, a few frames each
         self.lookAt = 0
     end },
@@ -496,7 +497,16 @@ local STEPS = {
     { wait = 0.1, run = function(self)
         self:check(self.looksOk == #ColorTables.list(), string.format("every colour look can be taken (%d of %d)",
             self.looksOk, #ColorTables.list()))
-        PhotoModeSystem:set("table", ColorTables.NONE)
+        PhotoModeSystem:set("table", ColorTables.gradeKey("Cinematic"))
+        self:check(fx().grade == "Cinematic", "a colour grade reaches the grade pass")
+        PhotoModeSystem:set("table", "ember")
+        self:check(fx().grade == nil, "a colour table leaves the grade to the game's look")
+        PhotoModeSystem:resetLook()
+        self:check(PhotoModeSystem:get("table") == ColorTables.gradeKey(RenderCoreSystem.postSettings.colorgrade.mode),
+            "Reset look goes back to the game look's own grade")
+        for _, name in ipairs({ "Neutral", "Cinematic", "Space", "Warm", "Cool", "Vibrant", "Bleach" }) do
+            self:check(ColorTables.index(ColorTables.gradeKey(name)) ~= nil, "the grade " .. name .. " is in the choice")
+        end
         -- The sun: turned while a frame is drawn, where it was between two
         self.sun0 = self.starEntity:get(PhysicsComponents.Transform):getPos()
         self.sunBody0 = self.starEntity:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
@@ -652,8 +662,12 @@ local STEPS = {
         self:check(CameraManager:getActiveCameraName() ~= "PhotoCamera",
             string.format("the flight camera is back (%s)", tostring(CameraManager:getActiveCameraName())))
         self:check(not fx().active and fx().saturation == nil and fx().table == nil, "the photo look is off and reset")
-        self:check(PhotoLight.turn == 0 and PhotoLight.height == 0 and not PhotoLight.lamps[1].on and self:sunInPlace(),
-            "the sun is back and the lamps are gone")
+        self:check(PhotoLight.turn == 0 and PhotoLight.height == 0 and self:sunInPlace(), "the sun is back")
+        local lamps, lit = 0, {}
+        PhotoLight:appendLights(lit, function() lamps = lamps + 1 end)
+        for _, lamp in ipairs(PhotoLight.lamps) do if lamp.on or lamp.pos then lamps = lamps + 1 end end
+        self:check(lamps == 0, "the lamps are gone, and where they were")
+        self:check(RenderCoreSystem:tablePreviews() == nil and fx().grade == nil, "the previews are gone")
         self:check(viewName() == "In_Game", string.format("the HUD is back (%s)", tostring(viewName())))
         -- From the cockpit: photo mode shows the ship all the same
         self.player:setMode(Enums.CameraMode.FirstPerson)

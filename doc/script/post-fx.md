@@ -62,9 +62,9 @@ if it wants a short name).
 ### Photo mode
 
 Photo mode's look (RenderCoreSystem's `photoFx`, see [cameras](cameras.md#photo-mode)) goes on top of the game's. It
-starts from the game's look: its colour LUT, saturation, contrast, temperature, vignette, aberration, split tone and
+starts from the game's look: its colour grade and LUT, saturation, contrast, temperature, vignette, aberration, split tone and
 glow are the look's, and its shadows, midtones and highlights move the look's lift, gamma and gain. Its Look row (and
-the Look key while it is open) switches the game's look under it; the LUT and those sliders then start from the new
+the Look key while it is open) switches the game's look under it; the grade and those sliders then start from the new
 look. When photo mode closes, the game's own look is back.
 
 ## Colour LUTs
@@ -79,6 +79,9 @@ texture; a file that is missing, damaged or the wrong shape logs a warning and g
 
 In photo mode the LUT is a pass of its own (`filter/lut`) instead, after the darkened corners and the lens flares and
 before the film grain, and may be any of the choice (`Config.render.photo.tables`, then the player's own files).
+The choice starts with the scene's colour grades (`Config.render.photo.grades`, `Enums.ColorGrades`): these are no
+LUTs but the grade pass's own (`filter/colorgrade`), on the scene's light before the curve, and leave the game look's
+LUT over them. Photo mode opens with the game look's own grade.
 
 The grades are a few numbers each in `tools/lut/make_lut.py` (tints, saturation per band, contrast, a power on
 lightness, a lifted black point, all in Oklab), baked by running it:
@@ -86,25 +89,23 @@ lightness, a lifted black point, all in Oklab), baked by running it:
 | LUT | What it does |
 |---|---|
 | `violetdust` | Muted colour, the blacks lifted into a violet-grey mist, soft contrast: the Limit Theory look's |
-| `limittheory` | Violet-blue shadows, warm light, colour kept in the highlights |
-| `tealhaze` | Green-teal shadows and mid-tones, warm white light |
+| `limittheory` | Violet shadows against golden light |
+| `tealhaze` | Green-teal shadows and mid-tones, pale light, a little mist |
 | `ember` | The cinematic split: teal shadows, orange light, more contrast |
-| `bleach` | Bleach bypass: most colour gone, hard contrast, cold steel |
-| `fadedfilm` | An old print, warm and soft, the blacks never quite black |
+| `bleach` | Steel, a bleach bypass: most colour gone, hard contrast, cold |
+| `fadedfilm` | An old print gone yellow: bleached colour, the blacks a dull green-grey |
 | `deepspace` | Sunk mid-tones, a blue-black void, clean white light: the Deep Space look's |
-| `voidviolet` | `violetdust` gone dark: violet blacks crushed, mid-tones sunk |
+| `voidviolet` | `violetdust` gone dark: violet blacks crushed, violet-red mid-tones sunk |
 | `abyss` | Near black and near monochrome, steel blue, only the brightest light survives |
-| `grim` | A dirty war: olive-brown greys, hard contrast, sunk mid-tones |
-| `warm`, `cool` | The white balance either way |
-| `vibrant` | More colour, a little more contrast |
-| `softportrait` | A colour negative for faces: low contrast, open shadows, warm and gently muted |
-| `vividslide` | A landscape reversal film: deep blacks, hard contrast, the strongest colour |
-| `blueslide` | A neutral reversal film: clean whites, blue shade |
+| `grim` | A dirty war: brown greys, hard contrast, sunk mid-tones |
+| `softportrait` | A colour negative for faces: low contrast, open shadows, a rosy warmth, gently muted |
+| `vividslide` | A landscape reversal film: deep blacks, hard contrast, the strongest colour, violet in the dark |
+| `blueslide` | A cold reversal film: blue shade far into the mid-tones, clean cool whites |
 | `silver` | Black and white, warm light bright and blue dark |
 | `twocolour` | The early process of two dyes: everything between orange-red and blue-green |
 | `sungold` | A ship close to its star: blinding gold light, cold and nearly colourless shade |
-| `whitestation` | Clean and clinical: even, cool white, few and pure colours |
-| `oldfreighter` | A worn working ship: green-brown dark, dull lamps |
+| `whitestation` | Clean and clinical: bright, even, cool white, what colour there is faint |
+| `oldfreighter` | A worn working ship: green dark that stays readable, dull yellow-green lamps |
 
 The looks after films follow what the makers' data sheets and the films' makers say of each; the tints and the black
 levels are not published and are set by eye.

@@ -12,6 +12,7 @@ Config.render.photo = {
         -- takes in photo mode and in the cinematic camera (6 in the first, 6 more in each after it)
         shapes    = { "Round", "Five", "Six", "Oval", "Ring" },
         photoRings = 8,
+        shotBands = 24, -- a hi-res shot's blur is drawn in so many bands, one below the other
         rings     = 4,
         -- The focus slider's range, metres (its far end focuses at infinity)
         focusMin = 1,
@@ -21,13 +22,14 @@ Config.render.photo = {
     -- Frames to crop to, aspect ratios (width / height; 0 = the screen's), with their names
     letterboxes = { 0, 1.85, 2.39, 1.0, 0.8 },
     letterboxNames = { "Full", "1.85", "2.39", "1:1", "4:5" },
-    -- The colour tables to choose from: the file in res/lut (tools/lut/make_lut.py) and the name in the panel, after
-    -- "None". The player's own files follow them (`ColorTables`).
+    -- The colour looks to choose from: first the colour grades (Enums.ColorGrades), Neutral being none..
+    grades = { "Neutral", "Cinematic", "Space", "Warm", "Cool", "Vibrant", "Bleach" },
+    -- ..then the colour tables: the file in res/lut (tools/lut/make_lut.py) and the name in the panel. The player's
+    -- own files follow them (`ColorTables`).
     tables = {
-        { "warm", "Warm" }, { "cool", "Cool" }, { "vibrant", "Vibrant" },
         { "softportrait", "Soft portrait" }, { "vividslide", "Vivid slide" }, { "blueslide", "Blue slide" },
         { "fadedfilm", "Faded film" }, { "silver", "Silver" }, { "twocolour", "Two-colour" },
-        { "bleach", "Bleach" }, { "ember", "Ember" }, { "tealhaze", "Teal haze" },
+        { "bleach", "Steel" }, { "ember", "Ember" }, { "tealhaze", "Teal haze" },
         { "sungold", "Sun gold" }, { "whitestation", "White station" }, { "oldfreighter", "Old freighter" },
         { "grim", "Grim" }, { "limittheory", "Violet and gold" }, { "violetdust", "Violet dust" },
         { "voidviolet", "Void violet" }, { "deepspace", "Deep space" }, { "abyss", "Abyss" },
