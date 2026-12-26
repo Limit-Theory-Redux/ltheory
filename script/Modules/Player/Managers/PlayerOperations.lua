@@ -19,7 +19,7 @@ local EntityName = require("Shared.Helpers.EntityName")
 ---@param id integer|nil
 ---@return string
 local function nameOf(id)
-    return EntityName.of(id, "?")
+    return EntityName.within(id, "?")
 end
 
 ---@param itemId integer|nil
@@ -401,7 +401,7 @@ function PlayerOperations:describeCondition(condition)
         if k ~= 1 and not HIDDEN_FIELDS[k] then
             local text
             if ENTITY_FIELDS[k] then
-                text = nameOf(v)
+                text = EntityName.of(v, "?")
             elseif k == "item" then
                 text = itemName(v)
             elseif type(v) == "number" then
@@ -1152,7 +1152,7 @@ end
 ---@return integer
 function PlayerOperations:haulFeeFor(task)
     if not task.item or task.amount < 1 then return 0 end
-    local cap = MarketplaceSystem:getStartPrice(task.item) * ProjectMethods.feeShare
+    local cap = ProjectMethods.feeCap(task.item, task.station)
     return math.floor(math.min(cap, task.budget / task.amount))
 end
 

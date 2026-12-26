@@ -61,7 +61,7 @@ end
 
 local function nameOf(entity)
     local name = entity:get(NameComponent)
-    return name and name:getName() or nil
+    return name and name:getTrueName() or nil
 end
 
 ---What an asteroid base was built from, for its recipe: its type and its rock (the rest is its station's

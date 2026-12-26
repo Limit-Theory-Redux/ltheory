@@ -11,6 +11,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local CombatPower = require("Shared.Combat.CombatPower")
 local HullClasses = require("Shared.Economy.HullClasses")
+local HomeFleets = require("Shared.History.HomeFleets")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local SimClock = require("Shared.Helpers.SimClock")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -26,6 +27,10 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 ---enemy's numbers, decide by it and by their character (`AdmiralPlan`), and give the fleet's captains the
 ---orders a player gives (`FleetOrders`): assault, guard, hold, jump. They call ships from next door through
 ---`WarFrontSystem`.
+---
+---One whose fleet has battle groups at home here (`HomeFleetSystem`) keeps them at anchor by the naval base, or on
+---patrol round the faction's stations and to its gate, while there is no enemy. Each group flies as a wing of its
+---own; with two, the first stays when the other goes.
 ---
 ---The officer the history has for the system leads, or whoever has fought best (`choose`): experience of war (`CareerComponent`) comes from kills, so a fighter
 ---pilot can rise to admiral. An admiral who loses their ship loses the fleet to the next captain, if not
@@ -49,6 +54,8 @@ end)
 ---@field admiral AdmiralComponent Passed from admiral to admiral
 ---@field person Entity|nil Who has the command now
 ---@field order integer[] The fleet's ship ids in the order they came: their place in it, and so their wing
+---@field wings { ids: integer[], group: integer|nil }[]|nil Its wings (`wingsOf`), until its ships change
+---@field thereAt number|nil Since when the group on patrol has been where it was sent
 ---@field given table<integer, integer> Ship id -> the number of the last orders it got
 ---@field number integer The number of the orders that stand
 ---@field at { x: number, y: number, z: number }|nil Where their target was when they were given
@@ -129,7 +136,7 @@ function AdmiralSystem:join(entry, ships, more)
         end
     end
     -- With more ships they think again at once.
-    command.awaits, command.thinkAt = more, 0
+    command.wings, command.awaits, command.thinkAt = nil, more, 0
 end
 
 ---The last ship of a wing is here: the admiral of its fleet decides again.
@@ -137,6 +144,20 @@ end
 function AdmiralSystem:complete(entry)
     local command = self:commandOf(entry.leader.id)
     if command then command.awaits, command.thinkAt = nil, 0 end
+end
+
+---A ship leaves its faction's fleet: its captain has no order of the admiral's any more.
+---@param ship Entity
+function AdmiralSystem:leave(ship)
+    for _, command in ipairs(self.commands) do
+        if command.admiral.ships[ship.id] then
+            command.admiral.ships[ship.id], command.given[ship.id], command.wings = nil, nil, nil
+            for i, id in ipairs(command.order) do
+                if id == ship.id then table.remove(command.order, i) break end
+            end
+            FleetOrders.give(command.leader, { ship }, "resume")
+        end
+    end
 end
 
 ---The live faction whose leader this is, or nil.
@@ -160,7 +181,74 @@ local function muster(command)
             ships[id], command.given[id] = nil, nil
         end
     end
-    command.order = kept
+    command.order, command.wings = kept, nil
+end
+
+---The fleet's wings: each battle group (`HomeFleetSystem:groupOf`) is one, by its number, then the rest by `wingSize`.
+---@param command FleetCommand
+---@param wingSize integer
+---@return { ids: integer[], group: integer|nil }[]
+local function wingsOf(command, wingSize)
+    if command.wings then return command.wings end
+    local HomeFleetSystem = require("Modules.Factions.Systems.HomeFleetSystem")
+    local wings, groups, most, rest = {}, {}, 0, {}
+    for _, id in ipairs(command.order) do
+        local ship = Registry:alive(id)
+        local group = ship and HomeFleetSystem:groupOf(ship)
+        if group then
+            groups[group], most = groups[group] or {}, math.max(most, group)
+            table.insert(groups[group], id)
+        else
+            rest[#rest + 1] = id
+        end
+    end
+    -- A group's largest ship leads it.
+    local worth = command.admiral.ships
+    for group = 1, most do
+        local ids = groups[group]
+        if ids then
+            table.sort(ids, function(a, b)
+                if worth[a] ~= worth[b] then return worth[a] > worth[b] end
+                return a < b
+            end)
+            wings[#wings + 1] = { ids = ids, group = group }
+        end
+    end
+    for first = 1, #rest, wingSize do
+        local ids = {}
+        for i = first, math.min(first + wingSize - 1, #rest) do ids[#ids + 1] = rest[i] end
+        wings[#wings + 1] = { ids = ids }
+    end
+    command.wings = wings
+    return wings
+end
+
+---The battle group that goes on patrol: the last. Nil without any here.
+---@param command FleetCommand
+---@param wingSize integer
+---@return { ids: integer[], group: integer|nil }|nil
+local function patrolOf(command, wingSize)
+    local last = nil
+    for _, wing in ipairs(wingsOf(command, wingSize)) do
+        if wing.group then last = wing end
+    end
+    return last
+end
+
+---The battle groups of a faction's fleet here, by their number: their ships, the leading one first, and whether they
+---lie at their base, are on patrol from it, or see to an enemy.
+---@param entry SpawnedFaction
+---@return { group: integer, ids: integer[], work: "anchor"|"patrol"|"battle" }[]
+function AdmiralSystem:groupsOf(entry)
+    local command, groups = self:commandOf(entry.leader.id), {}
+    if not command then return groups end
+    local plan, patrol = command.admiral.plan, patrolOf(command, self.config.wingSize)
+    for _, wing in ipairs(wingsOf(command, self.config.wingSize)) do
+        local work = plan == "patrol" and (wing == patrol and "patrol" or "anchor")
+            or plan == "anchor" and "anchor" or "battle"
+        if wing.group then groups[#groups + 1] = { group = wing.group, ids = wing.ids, work = work } end
+    end
+    return groups
 end
 
 ---The captain to lead the fleet. One that comes in is led by the officer the history gave the system to, on its
@@ -357,7 +445,9 @@ local function byTheNews(entry, perHull)
     local model, here = LiveHistorySystem:model(), LiveHistorySystem.system
     local holding = model and here and entry.history and model:holding(model.systems[here], entry.history)
     if not holding then return 0 end
-    return holding.fleet / LiveHistorySystem:shipRatio(entry.history) / math.max(1, #entry.stations) * perHull
+    local home = HomeFleets.worthAt(holding)
+    local hulls = math.max(0, holding.fleet - home) / LiveHistorySystem:shipRatio(entry.history) + home
+    return hulls / math.max(1, #entry.stations) * perHull
 end
 
 ---Whether somebody of theirs looked there now.
@@ -466,6 +556,53 @@ local function boldnessOf(person)
     return math.max(-1, math.min(1, bold))
 end
 
+---The naval base of a fleet with battle groups at home here, and what a patrol from it calls at: the faction's
+---stations by their distance, one of several close together, the nearest gate, and the base again. Nil without any
+---groups.
+---@param command FleetCommand
+---@param entry SpawnedFaction
+---@param now number
+---@return AdmiralBase|nil
+function AdmiralSystem:baseFor(command, entry, now)
+    local cfg, admiral = self.config, command.admiral
+    local patrol = patrolOf(command, cfg.wingSize)
+    local base = patrol and require("Modules.Factions.Systems.HomeFleetSystem"):baseOf(entry)
+    if not patrol or not base then return nil end
+    local from, stops = EntityPosition.Get(base), {}
+    local places = {}
+    for _, station in ipairs(entry.stations) do
+        if Registry:hasEntity(station) and station.id ~= base.id then
+            places[#places + 1] = { id = station.id, at = EntityPosition.Get(station) }
+        end
+    end
+    for _, place in ipairs(places) do place.off = metres(from, place.at) end
+    table.sort(places, function(a, b) return a.off < b.off or (a.off == b.off and a.id < b.id) end)
+    local seen = { from }
+    for _, place in ipairs(places) do
+        local near = false
+        for _, at in ipairs(seen) do near = near or metres(at, place.at) < cfg.stopsApartM end
+        if not near and #stops < cfg.patrolStops then stops[#stops + 1], seen[#seen + 1] = place.id, place.at end
+    end
+    local gate, least = nil, math.huge
+    for _, g in ipairs(require("Modules.Factions.Systems.WarFrontSystem"):gates()) do
+        local off = metres(from, EntityPosition.Get(g.gate))
+        if off < least then gate, least = g.gate, off end
+    end
+    if gate then stops[#stops + 1] = gate.id end
+    -- Together to the base again, before each ship goes to its berth.
+    if #stops > 0 then stops[#stops + 1] = base.id end
+
+    local since, there = admiral.since, false
+    if admiral.plan == "patrol" then
+        local target, lead = Registry:alive(admiral.targetId), Registry:alive(patrol.ids[1])
+        there = target ~= nil and lead ~= nil
+            and metres(EntityPosition.Get(target), EntityPosition.Get(lead)) < cfg.placeM
+        command.thereAt = there and (command.thereAt or now) or nil
+        since = command.thereAt or now
+    end
+    return { id = base.id, stops = stops, there = there, sinceS = math.max(0, now - since) }
+end
+
 ---An admiral looks at how things stand and decides; the orders follow (`giveOrders`).
 ---@param command FleetCommand
 function AdmiralSystem:think(command)
@@ -473,10 +610,13 @@ function AdmiralSystem:think(command)
     local WarFrontSystem = require("Modules.Factions.Systems.WarFrontSystem")
     local own, entry = FactionManager:factionOf(command.leader), entryOf(command.leader)
     if not own or not entry then return end
-    -- On the way out there is nothing more to decide.
-    if admiral.plan == "withdraw" and WarFrontSystem:homeOf(entry) then return end
+    -- On the way out there is nothing more to decide, unless a ship of their home fleet has joined them.
+    if admiral.plan == "withdraw" and WarFrontSystem:homeOf(entry) and not self:baseFor(command, entry, now) then
+        return
+    end
     local s = self:situation(command, own, entry, now)
     if not s or not Registry:alive(person) or command.person ~= person then return end
+    s.base = self:baseFor(command, entry, now)
     s.help, s.home = WarFrontSystem:helpFor(entry) ~= nil, WarFrontSystem:homeOf(entry) ~= nil
     s.boldness, s.plan, s.targetId = boldnessOf(person), admiral.plan, admiral.targetId
     local live = require("Modules.Strategy.Systems.LiveHistorySystem")
@@ -499,7 +639,7 @@ function AdmiralSystem:think(command)
     local moved = at and command.at and decision.plan == "attack" and metres(at, command.at) > self.config.fightM / 3
     if decision.plan == admiral.plan and target == admiral.targetId and not moved then return end
     if not moved then admiral.since = now end
-    admiral.plan, admiral.targetId = decision.plan, target
+    admiral.plan, admiral.targetId, command.thereAt = decision.plan, target, nil
     command.at = at and { x = at.x, y = at.y, z = at.z } or nil
     command.number = command.number + 1
     Log.Info("[Admiral] %s: %s %s with %d ships (odds %.2f)", person:get(People.Person):getFullName(), decision.plan,
@@ -508,12 +648,23 @@ end
 
 -- What they order ----------------------------------------------------------------------------------
 
----The order the plan is for a captain: what a player would give (`FleetOrders`).
+---The order the plan is for the captains of a wing: what a player would give (`FleetOrders`).
 ---@param command FleetCommand
+---@param wing { ids: integer[], group: integer|nil }
+---@param wingSize integer
 ---@return string kind, Entity|integer|nil target
-local function orderOf(command)
+---@return table<integer, { at: Position, by: Entity, holdFire: boolean }>|nil holds Where each ship holds, by its id
+local function orderOf(command, wing, wingSize)
     local admiral = command.admiral
     local target = Registry:alive(admiral.targetId)
+    local stays = admiral.plan == "anchor" or (admiral.plan == "patrol" and wing ~= patrolOf(command, wingSize))
+    if stays then
+        local entry = entryOf(command.leader)
+        local HomeFleetSystem = require("Modules.Factions.Systems.HomeFleetSystem")
+        local base = entry and HomeFleetSystem:baseOf(entry)
+        if base and wing.group then return "hold", nil, HomeFleetSystem:berths(base, wing.group, wing.ids) end
+        if base then return "guard", base end
+    end
     if admiral.plan == "withdraw" then
         local entry = entryOf(command.leader)
         local home = entry and require("Modules.Factions.Systems.WarFrontSystem"):homeOf(entry)
@@ -531,25 +682,30 @@ end
 ---@return boolean gave
 function AdmiralSystem:giveOrders(command)
     local wingSize = self.config.wingSize
-    local kind, target
-    for first = 1, #command.order, wingSize do
-        local due = {}
-        for i = first, math.min(first + wingSize - 1, #command.order) do
-            local id = command.order[i]
+    for n, wing in ipairs(wingsOf(command, wingSize)) do
+        local due = nil
+        for _, id in ipairs(wing.ids) do
             local ship = Registry:alive(id)
             local agent = ship and FleetOrders.captainOf(command.leader, ship)
             -- One whose order ended by itself (its target is gone) gets it again.
-            if agent and (command.given[id] ~= command.number or not agent.command) then due[#due + 1] = ship end
+            if agent and (command.given[id] ~= command.number or not agent.command) then
+                due = due or {}
+                due[#due + 1] = ship
+            end
         end
-        if #due > 0 then
-            if not kind then kind, target = orderOf(command) end
-            local wing = math.floor((first - 1) / wingSize)
-            local result = FleetOrders.give(command.leader, due, kind, target, wingSize, wing)
-            -- What can't be done any more (the way out gone, a peace made) is waited out until the next decision.
+        if due then
+            local kind, target, holds = orderOf(command, wing, wingSize)
             local waiting = {}
+            -- Each one's berth is by who lies next to it: they all get theirs anew.
+            if holds then
+                due = {}
+                for _, id in ipairs(wing.ids) do due[#due + 1] = Registry:alive(id) end
+            end
+            local result = FleetOrders.give(command.leader, due, kind, target, wingSize, n - 1, holds)
+            -- What can't be done any more (the way out gone, a peace made) is waited out until the next decision.
             for _, cant in ipairs(result.cant) do waiting[#waiting + 1] = cant.ship end
             FleetOrders.give(command.leader, waiting, "hold")
-            for _, ship in ipairs(due) do command.given[ship.id] = command.number end
+            for _, id in ipairs(wing.ids) do command.given[id] = command.number end
             return true
         end
     end

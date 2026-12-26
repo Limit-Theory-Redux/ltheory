@@ -19,6 +19,7 @@ local ShipBrief = {}
 ---@field rank string What goes before it: "Capt.", "Adm." for one who leads a fleet, a station's "Leader" or "Governor"
 ---@field work string|nil What it does
 ---@field faction string|nil The faction it flies for
+---@field group string|nil The battle group it leads: its name and its ships
 
 ---@param id integer|nil
 ---@param player Entity|nil The ship the player flies, called "you"
@@ -45,7 +46,7 @@ local function fightWords(combat, player)
     if FIGHT_WORDS[combat.activity] then return FIGHT_WORDS[combat.activity] end
     local raids = combat.task == Enums.CombatTask.Raid
     local target = nameOf(combat.target, player)
-    if target then return (raids and "Hunting " or "Engaging ") .. target end
+    if target then return (raids and not combat.fights and "Hunting " or "Engaging ") .. target end
     if raids then return "Looking for prey" end
     local ward = nameOf(combat.ward, player)
     if ward then return "Escorting " .. ward end
@@ -98,7 +99,11 @@ function ShipBrief.of(ship, player)
         return office and { captain = person:getFullName(), rank = office } or nil
     end
     local faction = FactionManager:factionOf(ship)
-    return { captain = person and person:getFullName() or nil, work = workWords(ship, player),
+    local HomeFleetSystem = require("Modules.Factions.Systems.HomeFleetSystem")
+    local group, entry, work = HomeFleetSystem:briefOf(ship)
+    local base = entry and work == "anchor" and not ship:get(Factions.CombatAgent) and HomeFleetSystem:baseOf(entry)
+    return { captain = person and person:getFullName() or nil, group = group,
+        work = base and "At anchor at " .. (nameOf(base.id) or "its base") or workWords(ship, player),
         rank = commander and commander:get(Factions.Admiral) and "Adm." or "Capt.",
         faction = faction and nameOf(faction.id) or nil }
 end
