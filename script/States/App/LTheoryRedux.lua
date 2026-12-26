@@ -53,6 +53,7 @@ local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
+local ShipKindDefs             = require('Shared.Definitions.ShipKindDefs')
 local AsteroidFieldSystem      = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AsteroidSpinSystem       = require('Modules.CelestialObjects.Systems.AsteroidSpinSystem')
 local StationMotionSystem      = require('Modules.Constructs.Systems.StationMotionSystem')
@@ -61,6 +62,7 @@ require('Modules.Constructs.Systems.StationDroneSystem')
 local GeneralActions           = require('Input.ActionBindings.GeneralActions')
 local PhotoActions             = require('Input.ActionBindings.PhotoActions')
 local PhotoModeSystem          = require('Modules.Cameras.Systems.PhotoModeSystem')
+local PhotoLight               = require('Modules.Cameras.Managers.PhotoLight')
 local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirector')
 local StationViewSystem        = require('Modules.Cameras.Systems.StationViewSystem')
 local CursorManager            = require('Input.CursorManager')
@@ -1156,6 +1158,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.ThreatSystem'):clear()
     require('Modules.Factions.Systems.WarFrontSystem'):clear()
     require('Modules.Factions.Systems.AdmiralSystem'):clear()
+    require('Modules.Factions.Systems.HomeFleetSystem'):clear()
     require('Modules.Factions.Systems.OfficerSystem'):clear(keepShip)
     -- The system's offences and its own ledger (the history's keeps the lasting rows)
     require('Modules.Factions.Systems.LawSystem'):clear()
@@ -1163,6 +1166,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.PirateRealmSystem'):clear()
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
     require('Modules.Factions.Systems.RaidSystem'):clear()
+    require('Modules.Factions.Systems.RaiderSystem'):clear()
     require('Modules.Factions.Systems.LureSystem'):clear()
     require('Modules.Factions.Systems.SurrenderSystem'):clear()
     require('Modules.Projects.Systems.RescueProjectSystem'):clear()
@@ -1405,11 +1409,23 @@ function LimitTheoryRedux:buildPlayerHull(position, shipType, hullIdx, seed, gen
     local handle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
     local ship = handle.root
     SaveArchetypes.mark(ship, "player.ship")
+    self:strengthenPlayerHull(ship)
 
     ship:add(ConstructComponents.TravelDrive())
     ship:add(ConstructComponents.ControlInput())
     ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
     return handle, config
+end
+
+--- Gives a ship of the player's own build a fighter's hull strength, damaged as much as it was. One saved
+--- with a weaker hull has it once loaded (`States/GameSave`).
+---@param ship Entity
+function LimitTheoryRedux:strengthenPlayerHull(ship)
+    local health, strength = ship:get(CoreComponents.Health), ShipKindDefs.Fighter.hullHealth
+    if not health or health:getMaxHealth() >= strength then return end
+    local share = health:getCurrentHealth() / health:getMaxHealth()
+    health:setMaxHealth(strength)
+    health:setCurrentHealth(strength * share)
 end
 
 --- Swap the player's ship for a new one in the same place (a scenario's
@@ -1491,12 +1507,16 @@ end
 
 --- The menus, the pause and the screens over a docked ship are drawn at a modest rate: they would keep the GPU at its
 --- limit for nothing. Work spread over frames (a load, a jump, whatever is being made) goes on as fast as it can.
+--- A new game whose world is built waits for the player's key, a screen like the menus.
 ---@return number
 function LimitTheoryRedux:maxFps()
-    if self.captureMode or self.loadJob or FrameScheduler:count() > 0 then return 0 end
+    local job = self.loadJob
+    local waiting = job and job.ready and not (job.enter and job.enter:isDone())
+    -- While it waits, the one task left is the new game's own.
+    if self.captureMode or (job and not waiting) or FrameScheduler:count() > (waiting and 1 or 0) then return 0 end
     local state = GameState:GetCurrentState()
-    local menu = state == Enums.GameStates.MainMenu or state == Enums.GameStates.Splashscreen or GameState.paused
-        or self.mapMode == 2 or self.dockedView
+    local menu = waiting or state == Enums.GameStates.MainMenu or state == Enums.GameStates.Splashscreen
+        or GameState.paused or self.mapMode == 2 or self.dockedView
     return menu and Config.render.general.menuFps or 0
 end
 
@@ -1576,6 +1596,8 @@ function LimitTheoryRedux:onRender(data)
     local filming = PhotoModeSystem:isActive() or CinematicDirector:isActive()
     local covered = self:isSceneCovered(filming)
     if self.mapMode ~= 2 and not filming then self:updateStationView(covered) end
+    -- A photo's sun, for the drawing of this frame alone (`putBack` below)
+    if PhotoModeSystem:isActive() then PhotoLight.turnSun(CameraManager:getEye()) end
     CelestialLightingSystem:update(self.starEntity)
     local overlay = self:updateAutopilotOverlay()
 
@@ -1607,6 +1629,9 @@ function LimitTheoryRedux:onRender(data)
     else
         self.lastMapRender = nil
         local t = Engine:getTime()
+        -- A photo has them in its picture: under its colour table and grain, and in a hi-res shot
+        local flaresInPicture = PhotoModeSystem:isActive()
+        if flaresInPicture then RenderCoreSystem:setOverPicture(function() self:drawFlares() end) end
         if not covered or not RenderCoreSystem:renderStill() then RenderCoreSystem:render(data) end
         SubscriberProfile:mark("render: scene", t)
 
@@ -1614,10 +1639,7 @@ function LimitTheoryRedux:onRender(data)
         self:immediateUI(function()
             -- The flares go under the HUD and the pause menu
             local th = Engine:getTime()
-            for _, star in ipairs(self.starEntities or {}) do
-                LensFlareSystem:drawStar(star, self.occluders)
-            end
-            ExplosionEffectSystem:drawFlares()
+            if not flaresInPicture then self:drawFlares() end
             SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
             Gui:draw()
             -- How to leave the cinematic camera, for a moment after it starts.
@@ -1656,7 +1678,8 @@ function LimitTheoryRedux:onRender(data)
             if self.mapMode == 0 and showHud then
                 local projector = ScreenProjection.active(flightProjector)
                 DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
-                local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height(), holdPanels)
+                local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height(), holdPanels,
+                    UIViewInGame:shipPanelBox())
                 if x then FlightPointer:spot(x, y, w, h, "scan") end
                 -- Mining: the prospected rocks' marks, the pulse's ring and, with a full hold, the ore's buyer.
                 MiningRenderSystem:drawMarks(projector)
@@ -1686,6 +1709,16 @@ function LimitTheoryRedux:onRender(data)
         end)
         SubscriberProfile:mark("render: hud", t)
     end
+    PhotoLight.putBack()
+end
+
+--- The lens flares of the stars and of explosions, into the open pass.
+---@private
+function LimitTheoryRedux:drawFlares()
+    for _, star in ipairs(self.starEntities or {}) do
+        LensFlareSystem:drawStar(star, self.occluders)
+    end
+    ExplosionEffectSystem:drawFlares()
 end
 
 --- The galaxy and system map of the game (`Modules/Map`), made on first use from the galaxy, its

@@ -6,7 +6,6 @@ local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local FactionManager      = require("Modules.Factions.Managers.FactionManager")
 local ShipBrief           = require("Modules.Player.Managers.ShipBrief")
 local Salvage             = require("Modules.Salvage.Components")
-local WreckLogs           = require("Modules.Salvage.Managers.WreckLogs")
 local SensorComponents    = require("Modules.Sensors.Components")
 local StartPrices         = require("Shared.Economy.StartPrices")
 local Items               = require("Shared.Registries.Items")
@@ -38,7 +37,7 @@ ScanReads.Who, ScanReads.Full = 3, 4
 ---@field who ScanWho
 ---@field cargo ScanCargo[]|nil What it carries, the dearest first; a full scan's
 ---@field log WreckLogComponent|nil How a wreck's ship was lost, for one whose log is open; a full scan's
----@field locked boolean|nil The wreck's log is locked in its black box (`WreckLogs.isLocked`); a full scan's
+---@field locked boolean|nil The wreck's log is still shut (`IntelSources.stillLocked`); a full scan's
 ---@field at number|nil When it was read, for what is known of it (`known`)
 
 ---Whether a scan can read a thing: a ship, or a wreck (not its hulk).
@@ -101,7 +100,7 @@ end
 ---@return ScanRead
 local function readOf(entity, level, cargo)
     local full = level >= ScanReads.Full
-    local locked = full and WreckLogs.isLocked(entity) or nil
+    local locked = full and require("Modules.Intel.Managers.IntelSources").stillLocked(entity) or nil
     return { level = level, who = whoOf(entity), cargo = full and dearestFirst(cargo or {}) or nil,
         log = full and not locked and entity:get(Salvage.WreckLog) or nil, locked = locked }
 end
@@ -191,7 +190,7 @@ end
 local function addLog(lines, log, now)
     -- One of the history's was lost at no time of the economy's: its last entry tells when (on a card).
     lines[#lines + 1] = log.history and "LOG: Its captain's last entry" or "LOG: Lost " .. agoOf(now - log.lostAt)
-    local faction, killer = nameOf(log.faction), log.killerName or nameOf(log.killer)
+    local faction, killer = nameOf(log.faction), NameComponent.plain(log.killerName) or nameOf(log.killer)
     if faction then lines[#lines + 1] = "Flew for " .. faction end
     lines[#lines + 1] = jobWords(log)
     if killer then

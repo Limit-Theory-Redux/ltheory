@@ -16,7 +16,10 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---How the player aims the ship's weapons by hand. Each frame (`update`, after the player controller):
 ---- **The aim ray**: from the camera's eye through the flight's cursor (chase and first person), else
 ---  along the ship's nose. The guns converge on the point of the ray at the target's depth, else on
----  what the ray meets (a rock, a hull), else at `freeConvergenceM`.
+---  what the ray meets (a rock, a hull); over empty space they fire parallel to it.
+---- **The ship's motion**: over empty space a shot carries the ship's velocity, so that the stream runs to
+---  the cursor however the ship moves; with something solid under the cursor it carries none, and hits
+---  that point (`state.carry`, what the shots take of the velocity).
 ---- **The target**: the one the player picked (`targetNearestReticle`, `pick`, `clearTarget`), else the hostile
 ---  contact whose lead point lies nearest the aim ray within the assist cone.
 ---- **The lead**: for each kind of weapon in the picked weapon group (`PlayerWeaponGroups`), where its
@@ -98,6 +101,10 @@ function PlayerAim:clear()
     self.state = nil
     ---@type table|nil the `aim` HUD feed
     self.feed = nil
+    ---@type number|nil one over the depth the guns converge at, as eased (`convergeDepth`)
+    self.inverseDepth = nil
+    ---@type number|nil the share of the ship's velocity the shots take (`carryOf`)
+    self.carryShare = nil
     self.cycle = {}
 end
 
@@ -191,8 +198,9 @@ local function leadGroups(battery, firing)
     return groups
 end
 
----Where a group's shot meets the target, from the ship: the intercept on the target's track, the
----target itself for a beam; nil when no shot can catch it.
+---Where the cursor is put for a group's shot to meet the target, from the ship: the intercept on the
+---target's track of a shot that moves with the ship (`originVelocity`), less what the ship's motion
+---carries the shot; the target itself for a beam; nil when no shot can catch it.
 ---@param group table
 ---@param track table
 ---@param origin Position
@@ -208,7 +216,8 @@ local function leadOf(group, track, origin, originVelocity, targetBody)
     local solution = WeaponTrackingSystem:solveIntercept(origin, originVelocity, track, Vec3f(0, 0, 0),
         targetBody.getScale and targetBody:getScale() or 1, group.speed, cfg, group.range, group.warm)
     if not solution then return nil, 0 end
-    return solution.position, solution.time
+    local at, t, v = solution.position, solution.time, originVelocity
+    return Position(at.x - v.x * t, at.y - v.y * t, at.z - v.z * t), t
 end
 
 -- The tracking constants for the target's motion track (as a weapon without its own would have).
@@ -367,12 +376,41 @@ local function assistCandidate(self, battery, groups, origin, velocity, cone)
     return best, bestAngle
 end
 
----Where the aim ray meets something solid within `reach` of the ship (the ship itself left out), or nil.
+---Where the aim ray meets something solid within `reach` of the ship (the ship itself left out), and its
+---body; nil without.
 local function rayHit(world, origin, dir, reach, shipBody)
     if not world then return nil end
     local to = Position(origin.x + dir.x * reach, origin.y + dir.y * reach, origin.z + dir.z * reach)
     local hit = RaycastHelper:castSegment(world, origin, to, { ignoreBody = shipBody })
-    return hit and hit.position or nil
+    if not hit then return nil end
+    return hit.position, hit.body
+end
+
+-- The depth that stands for an endless one: guns a few hundred metres apart are parallel to each other at it.
+local ENDLESS = 1e9
+
+---The depth from the eye the guns converge at this frame: `hit`'s, else endless. Eased in inverse depth, in
+---which the guns' angle changes evenly, so that they don't snap as the cursor slides onto a thing or off it.
+---@param hit number|nil
+local function convergeDepth(self, hit, dt)
+    local want = hit and 1 / math.max(hit, 1) or 0
+    local inverse = self.inverseDepth or want
+    self.inverseDepth = inverse + (want - inverse) * (1 - math.exp(-3 * dt / config().carryBlendS))
+    return 1 / math.max(self.inverseDepth, 1 / ENDLESS)
+end
+
+---What a hand-fired shot takes of the ship's velocity (its turning apart): none with something solid under the
+---cursor, all of it over empty space, going from the one to the other over `carryBlendS`. The target's own
+---hull is not solid here: its lead is worked out for a shot that takes all of it.
+---@param velocity Vec3f
+---@param solid boolean
+---@return Vec3f
+local function carryOf(self, velocity, solid, dt)
+    local want = solid and 0 or 1
+    local share, step = self.carryShare or want, dt / config().carryBlendS
+    share = share < want and math.min(want, share + step) or math.max(want, share - step)
+    self.carryShare = share
+    return Vec3f(velocity.x * share, velocity.y * share, velocity.z * share)
 end
 
 ---The missile lock: kept while the target stays within the seeker cone round the aim ray, complete
@@ -524,18 +562,17 @@ function PlayerAim:update(player, battery, world, dt)
     local lock = updateLock(self, lockGroup, target, target and angleTo(origin, dir, target.body:getPos()) or math.huge,
         dt)
 
-    -- The depth the guns converge at without a target: what the ray meets, else the free distance.
-    local free = ScaleConfig:toGameUnits(cfg.freeConvergenceM, "starSystem")
+    -- The depth the guns converge at without a target: what the ray meets within their range, else none.
     local reach = 0
     for _, group in ipairs(groups) do reach = math.max(reach, group.range) end
-    local hit = armed and rayHit(world, origin, dir, toShip + math.max(reach, free), shipBody)
-    local depth = toShip + free
-    if hit then
-        depth = math.sqrt((hit.x - origin.x) ^ 2 + (hit.y - origin.y) ^ 2 + (hit.z - origin.z) ^ 2)
-    end
+    local hit, hitBody
+    if armed then hit, hitBody = rayHit(world, origin, dir, toShip + reach, shipBody) end
+    local solid = hit ~= nil and not (target and hitBody == target.body)
+    local depth = convergeDepth(self, hit
+        and math.sqrt((hit.x - origin.x) ^ 2 + (hit.y - origin.y) ^ 2 + (hit.z - origin.z) ^ 2) or nil, dt)
 
     self.state = {
-        origin = origin, dir = dir, depth = depth,
+        origin = origin, dir = dir, depth = depth, carry = carryOf(self, velocity, solid, dt),
         target = target, track = track, leads = leads, groups = groups, firing = firing,
         strength = strength, cone = cone, lock = lock,
         -- How much the assist pulls a weapon of `kind` to its lead `point` (seen from the aim ray).

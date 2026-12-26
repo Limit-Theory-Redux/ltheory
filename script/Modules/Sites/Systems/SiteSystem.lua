@@ -56,13 +56,14 @@ local SiteSystem = Class("SiteSystem", function(self)
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
 end)
 
----A site's key: its system and its signal's placement (the atlas keeps it by these), or its signal's
----entity for one not placed (its record lasts while the signal does).
+---A site's key: its system and its signal's key (the atlas keeps it by these), or its signal's entity
+---for one not placed (its record lasts while the signal does).
 ---@param entity Entity
 ---@param signal SignalComponent
 ---@return string key, boolean lasting
 local function keyOf(entity, signal)
-    if signal.place then return string.format("%s:%d", tostring(Atlas.here or 0), signal.place), true end
+    local named = signal.key or signal.place
+    if named then return string.format("%s:%s", tostring(Atlas.here or 0), tostring(named)), true end
     return "entity:" .. tostring(entity.id), false
 end
 
@@ -118,7 +119,8 @@ function SiteSystem:update()
             seen[key] = true
             local site = self.sites[key]
             if not site then
-                site = { key = key, lasting = lasting, place = signal.place, system = Atlas.here, built = {}, round = 0 }
+                site = { key = key, lasting = lasting, place = signal.key or signal.place, system = Atlas.here,
+                    built = {}, round = 0 }
                 self.sites[key] = site
             end
             site.signal = entity

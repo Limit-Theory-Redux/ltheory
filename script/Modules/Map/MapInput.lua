@@ -198,8 +198,11 @@ return function(MapView)
             items[#items + 1] = { "Hold position" .. suffix, function() PlayerFleet:command(ordered, "hold") end }
             local target = PlayerFleet:targetFor("attack")
             if target then
-                items[#items + 1] = { "Attack your target" .. suffix, function() PlayerFleet:command(ordered, "attack") end }
-                items[#items + 1] = { "Assault it and its defenders" .. suffix,
+                local note = PlayerFleet:passNote("attack", target)
+                local ends = suffix .. (note and " (" .. note .. ")" or "")
+                items[#items + 1] = { "Attack your target" .. ends,
+                    function() PlayerFleet:command(ordered, "attack") end }
+                items[#items + 1] = { "Assault it and its defenders" .. ends,
                     function() PlayerFleet:command(ordered, "assault") end }
             end
             items[#items + 1] = { "Guard" .. suffix, function() PlayerFleet:command(ordered, "guard") end }

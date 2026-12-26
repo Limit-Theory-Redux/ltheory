@@ -14,6 +14,7 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 local ControlsHelp = require("Input.ControlsHelp")
 local PanelNews = require("Modules.UI.PanelNews")
 local ScanReads = require("Modules.Sensors.Managers.ScanReads")
+local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 
 local Level = DiscoveryDefs.Level
 local C, F = MapStyle.Color, MapStyle.Font
@@ -271,15 +272,20 @@ end
 ---Draws the strip at the bottom left of a `w` x `h` screen while it has news (`PanelNews`: another count, the
 ---scan ready again, another thing being surveyed), a scan charges or a signal is resolved, or with `hold`. A
 ---survey goes on by itself while the ship flies, so its progress alone doesn't keep the strip. Returns its box
----in window pixels (nil while it doesn't show).
+---in window pixels (nil while it doesn't show). Where the box given lies over that corner (your ship's panel),
+---the strip goes above it.
 ---@param w number
 ---@param h number
 ---@param hold boolean|nil
+---@param left number|nil The box to keep off, in window pixels
+---@param top number|nil
+---@param right number|nil
+---@param bottom number|nil
 ---@return number|nil x
 ---@return number|nil y
 ---@return number|nil width
 ---@return number|nil height
-function DiscoveryRenderSystem:drawStrip(w, h, hold)
+function DiscoveryRenderSystem:drawStrip(w, h, hold, left, top, right, bottom)
     if not Knowledge:enabled() then return end
     local charge, cooldown = DiscoverySystem:scanState()
     local thing, f, level = DiscoverySystem:surveyState()
@@ -301,6 +307,7 @@ function DiscoveryRenderSystem:drawStrip(w, h, hold)
     local k = MapStyle.scale
     local sw, sh = math.floor(380 * k), math.floor(98 * k)
     local x, y = math.floor(24 * k), h - sh - math.floor(120 * k)
+    y = HudElement.keptOff(x, y, sw, sh, math.floor(8 * k), left, top, right, bottom)
     MapStyle.panel(x, y, sw, sh, 0.8 * alpha)
     DrawEx.SimpleRect(x + 1, y + 12 * k, 2, sh - 24 * k, color(SIGNAL, alpha))
     local ix, iw = x + 16 * k, sw - 30 * k

@@ -6,7 +6,7 @@ Camera controllers live in `script/Modules/Cameras/Managers/CameraControllers/`.
 
 `ChaseCameraController` sits behind and above its target ship, at an offset given in the ship's local axes (`posRel`). The offset scales with the ship's bounding radius and the zoom (`radius`), so ships of every size fill the view alike.
 
-- **Smoothing.** The camera smooths its offset from the ship, not its world position, with a factor of `1 - exp(-followRate·dt)` (`followRate` 30 a second, so the view turns with the ship rather than about 100 ms after it); its rotation is smoothed the same way. A smoothed world position would trail a ship moving at speed `v` by `v / followRate`, without bound, so a ship at travel-drive speed would run out of view. Smoothing the offset keeps the lag on turns and on changes of the trail, and none from the speed itself.
+- **Smoothing.** The camera smooths its offset from the ship, not its world position, at `followRate` (40 a second, so in a steady turn the view is 1/40 s behind the ship); its rotation is smoothed the same way. The step (`Shared/Helpers/Follow.lua`) takes the ship as turning evenly through the frame. The plain step, a factor of `1 - exp(-followRate·dt)` towards where the ship is now, has a lag that depends on the frame's length, so with uneven frames the view shakes in every turn. A smoothed world position would trail a ship moving at speed `v` by `v / followRate`, without bound, so a ship at travel-drive speed would run out of view. Smoothing the offset keeps the lag on turns and on changes of the trail, and none from the speed itself.
 - **Speed trail.** The offset grows with the ship's speed `v` by the share `maxLag · min(1, ln(1 + v/vRef) / ln(1 + vTop/vRef))` of the rest distance. `vRef` and `vTop` are `trailReferenceRatio` and `trailTopSpeedRatio` times the ship's flight-profile max speed, and the player's camera sets `vTop` to the travel drive's top speed. Speeds span several decades, from normal flight to the full drive, so a linear trail would either stop growing during normal flight or never show during it. The log curve keeps each decade visible: with the player's settings (`maxLag` 1.5, `vRef` a tenth of max speed, `vTop` 40,000 times it), normal flight at full speed adds about 9 % to the distance, a drive at 200 times about 30 %, and the full drive 50 %. The trail grows with the ship's speed, so it follows the ship's acceleration and the drive's ramps.
 - The speed is the ship's world speed, so a ship carried by a gravity well trails by its speed with the well's body included.
 - **Framing.** The camera looks along the ship's heading, so the heading is the screen's middle: where the reticle is, and where the mouse steering rests (the ship flies toward what is under the reticle). The camera sits above the ship by as much as puts the ship `shipBelow` (0.2) of half the screen's height below the middle, as a chase view frames it, and more of what lies ahead shows above it. The height follows the camera's distance and the field of view, so the ship sits there at every zoom, speed and setting. A camera that looked at a point above the ship instead would put the heading above the middle, and the player would have to steer what they chase onto a mark off the reticle.
@@ -18,15 +18,30 @@ Camera controllers live in `script/Modules/Cameras/Managers/CameraControllers/`.
 The look goes through RenderCoreSystem's `photoFx` table, which the post chain reads on top of the player's settings and never saves:
 
 - **Exposure** multiplies the tonemap's exposure, in thirds of a stop (1 and 2).
-- **Depth of field** is the `filter/dof` pass on the scene before the UI is composited (G toggles it, 3 and 4 set the strength). The circle of confusion is a thin lens's: the aperture times `|1 − focus/distance|`, in screen pixels, capped. One pass gathers a golden-angle spiral, so a sharp subject keeps its edge and the background doesn't bleed over it. F, or the middle mouse button, focuses on the nearest body under the cursor by its bounding sphere (planets by their transform's scale).
+- **Depth of field** is the `filter/dof` pass on the scene before the UI is composited (G toggles it, 3 and 4 set the strength). The circle of confusion is a thin lens's: the aperture times `|1 − focus/distance|`, in screen pixels, capped. One pass gathers a golden-angle spiral, so a sharp subject keeps its edge and the background doesn't bleed over it. F, or the middle mouse button, focuses on the nearest body under the cursor by its bounding sphere (planets by their transform's scale). The **blur shape** is the lens's opening, which small lights out of focus show: round, five or six blades, an anamorphic lens's tall oval, or a mirror lens's ring. Photo mode takes more taps than the cinematic camera (`dof.photoRings`) and reads the frame at the mip they lie apart at, so a small light fills the shape. The blur is in pixels of the window, so a hi-res shot has as much of it as the screen.
 - **Look** (`.`, the game's Look key) switches the game's look under the photo's (see
   [the game's looks](post-fx.md#photo-mode)). Photo mode starts from the game's look and puts it back when it closes.
-- **Colour grade** (C) cycles through the `Enums.ColorGrades` presets, or the setting's own.
-- **Shadows, midtones and highlights** move the grade's lift, gamma and gain on every channel; **split tone** and
+- **Colour look** (C, the COLOUR section): one of the scene's colour grades (`Enums.ColorGrades`, Neutral being none) or
+  of the [colour tables](post-fx.md#colour-luts), with its strength. The section shows the picture in each
+  (`RenderCoreSystem:tablePreviews`), only in frames that show the section: one small copy of the frame's light goes
+  through each grade and the tone curve, and the game's own grade of it through each table. A click takes one.
+- **Own colour tables**: files in the `looks` folder beside the saves (`ColorTables.folder()`) are in the choice too: a
+  `.cube` (up to 65 entries a side), or a PNG strip as the game's own. The folder is read when photo mode opens. A file
+  that can't be used is left out, with a line that says why. The PNGs are read in Lua (`Shared/Helpers/PngReader`):
+  the engine ends the game over an image that it can't decode.
+- **Sun round, sun height** (the LIGHT section) turn the stars about the camera (`PhotoLight`), so the disc, the light,
+  the shadows and the flare agree. They are moved right before a frame is drawn and put back right after it: the sim,
+  the sensors, the heat and the photo commissions only ever see the real sun.
+- **Lamps**: two point lights of the renderer's own (`LightManager:addLightSource`), with a brightness in stops and a
+  colour temperature. The first time, one stands before the focus and one behind it; "Put it here" puts it where the
+  camera is. The sun is back and the lamps are gone when photo mode closes, by its key or with the scene.
+- **Halation** is film's red rim round bright light (`filter/halation`); **streaks** set the strength of the
+  anamorphic streaks. Off, neither costs anything. Both work with the bloom setting off.
+- **Shadows, midtones and highlights** move the scene grade's lift, gamma and gain on every channel; **split tone** and
   **glow** are the look's split tone and bloom glow (see [the game's looks](post-fx.md)). Their ranges are in
   `Config.render.photo`.
 - **Vignette** (X), **film grain** (N) and **letterbox** (L, 1.85 or 2.39 : 1). The grain and the bars are the `filter/film` pass at the end of the chain.
-- **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
+- **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image, with the lens flares, without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
 - **Photo commissions**: while one runs, a ring marks its subject and says whether a picture would pass or why
   not, read 4 times a second; the shutter judges the picture for every running commission, and the panel says
   how it did under the saved file's name ([photo commissions](missions.md#photo-commissions)).
@@ -73,7 +88,7 @@ The world runs on under it, and the docked screens open over it. While they cove
 
 ## Field of view
 
-The field of view setting (`Config.render.camera.fov`, Settings → Picture) is horizontal, in degrees: how much of the scene shows from side to side. The projection takes a vertical angle, and `CameraManager:getFov` gives the one that spans the setting across the screen's width (`verticalFov`), so a wider window shows more at the sides and the same at the top and bottom, and things show the same size whatever the window's shape. The speed effects' offset (`setFovOffset`) is added to the setting, so it is horizontal too. An override (`setFovOverride`: photo mode's lens, a cinematic shot, the travel lane) is vertical. Every camera mode draws with the same field of view: first person shows things as large as the chase camera does from the same distance (`Tests/Cameras/ViewSizeProbe`).
+The field of view setting (`Config.render.camera.fov`, Settings → Picture) is horizontal, in degrees: how much of the scene shows from side to side. The projection takes a vertical angle, and `CameraManager:getFov` gives the one that spans the setting across the screen's width (`verticalFov`), so a wider window shows more at the sides and the same at the top and bottom, and things show the same size whatever the window's shape. The speed effects' offset (`setFovOffset`) is added to the setting, so it is horizontal too; the projection follows it at once, so what the HUD draws before the scene is placed by the scene's field of view. An override (`setFovOverride`: photo mode's lens, a cinematic shot, the travel lane) is vertical. Every camera mode draws with the same field of view: first person shows things as large as the chase camera does from the same distance (`Tests/Cameras/ViewSizeProbe`).
 
 ## Wide-angle correction (Panini projection)
 

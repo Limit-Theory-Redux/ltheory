@@ -69,7 +69,7 @@ end
 ---@return string
 local function nameOf(entity)
     local name = entity:get(NameComponent)
-    return name and name:getName() or tostring(entity)
+    return name and name:getTrueName() or tostring(entity)
 end
 
 ---@param ship Entity

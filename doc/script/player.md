@@ -90,9 +90,13 @@ key and the station's name.
 - **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
   (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
-  raw motion too. The Mouse Sensitivity setting scales the aim's movement (not the chase cursor's
-  steering, which the Steering settings shape). The orbit and free cameras' sensitivities are
-  radians a point of motion (the free camera's times the Mouse Sensitivity setting).
+  raw motion too. Steering counts it in full steerings (`SteeringResponse.mouseMovement`): 960
+  across and 540 down from the centre to a full turn, the same in every window and on every screen,
+  so neither resolution nor scale changes how the ship steers. The unit is the platform's: the
+  mouse's own counts on Windows and Linux, points after the system's pointer speed on macOS. The
+  Mouse Sensitivity setting scales it, for a mouse with a high DPI down to a tenth. The orbit and
+  free cameras' sensitivities are radians a point of motion (the free camera's times the Mouse
+  Sensitivity setting).
 
 ## Aiming
 
@@ -103,15 +107,21 @@ group (see [Weapon groups](#weapon-groups)) whenever the trigger is held, at a t
 
 - **The aim ray** runs from the camera's eye through the flight's cursor (chase and first person),
   else along the nose. The guns converge on its point at the target's depth; with no target, on
-  what the ray meets (a rock, a hull), else `freeConvergenceM` ahead. Each turret turns toward that
+  what the ray meets within their range (a rock, a hull); over empty space they fire parallel to the
+  ray, so their shots run toward the cursor and never cross its line. Each turret turns toward that
   point at its own traverse rate within its arcs, and fires along where it points once it is
   within `fireToleranceDeg` of it (`WeaponTrackingSystem:updateManual`): the reticle's gun pip
-  shows where that is.
+  shows where that is. A turret whose arcs keep it further off than that holds its fire; a launcher
+  with a locked missile still launches.
+- **The ship's motion**: over empty space a hand-fired shot carries the ship's velocity (its turning
+  apart), so the stream runs to the cursor however the ship flies or slides. With something solid
+  under the cursor it carries none, and hits that point. The change takes `carryBlendS`. Beams and
+  homing missiles are not affected. The AI's shots carry none of their ship's velocity.
 - **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
   one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
   whose lead lies nearest the aim ray within its cone.
-- **The lead**: for each kind of weapon in the picked group, where its shot meets the target, on the target's
-  motion track (`WeaponTrackingSystem:solveIntercept`, the AI's intercept solver). A projectile's
+- **The lead**: for each kind of weapon in the picked group, where the cursor is put for its shot to meet the
+  target, on the target's motion track (`WeaponTrackingSystem:solveIntercept`, the AI's intercept solver). A projectile's
   lead depends on its speed; a beam's is the target itself; a missile's is its launch intercept.
 - **Aim Assist** (Settings > Interface): its strength (0 off .. 1 full) and its cone. Within the
   cone a gun's aim is pulled from the ray's point to its lead (`PlayerAim.weightOf`): at full
@@ -218,6 +228,8 @@ is made when the first goods go in and is gone once it is empty and paid for. It
   one that lets the player dock. A warehouse whose station a load doesn't bring back goes the same way.
   The player is told. A station destroyed while the player is in its system takes the goods with it, as
   does one that is gone with no other to take them.
+- **A building site that goes.** One given up by its builders, or destroyed before it is finished, is no
+  station yet: the goods stored there move to another station the same way (`onSiteLost`), at once.
 - **When the station turns the player away** (doc/script/law.md, "Docking"), the goods stay and the fee
   goes on: the player gets at them once it lets them dock again.
 - **Saving.** The warehouse is saved with the player's entity: its goods, its station and what is owed.
@@ -339,6 +351,11 @@ refineries, ore works and power plants.
   whatever names the ship (reports, the ledger, the map, its label) has the new name from then on;
   a line a report's log already holds keeps the old one. Its hull looks as worn as before: that comes
   from the ship's first name (`NameComponent:getFirstName`).
+- **"You"**: `PlayerManager` labels the ship flown (`NameComponent:setLabel`), so `getName` gives "You" for it
+  in lists, markers, reports and orders ("you" inside a sentence, `EntityName.within`), and its own name again
+  once the player flies another. Its own screens show its given name, else "Your ship". The label is never
+  saved. What is kept or passed on (a save, a loss or law record, a report's log) takes the name or the kind in
+  plain words (`getTrueName`).
 - **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
   0 to 9, the classic way (`FleetGroupKeys`, the `ShipActions.FleetGroup0`-`9` bindings). Ctrl+digit
   makes group n the ships picked now (none picked: it empties the group), a digit picks group n, and

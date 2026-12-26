@@ -12,7 +12,9 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field faction integer
 ---@field stations number Production capacity, in stations (fractional while one is being built)
 ---@field pop number Population, millions
----@field fleet number Ships present
+---@field fleet number Ships present, the home fleet's among them
+---@field home CivHomeFleet|nil The battle groups its faction keeps there (`CivHomeFleetProcess`)
+---@field admiral integer|nil The officer who leads them (`CivStrategyProcess:homeOfficer`)
 
 ---@class CivSystem
 ---@field id integer
@@ -375,7 +377,8 @@ function CivModel:figureFor(faction, role)
     return figure
 end
 
----Who led the faction's ships in a system: the officer whose goal it is, else its admiral.
+---Who led the faction's ships in a system: the officer whose goal it is, the one of its home fleet there, else
+---its admiral.
 ---@param faction CivFaction
 ---@param systemId integer
 ---@return CivFigure
@@ -384,6 +387,9 @@ function CivModel:admiralAt(faction, systemId)
         local officer = goal.system == systemId and goal.officer and self.figures[goal.officer]
         if officer and self:living(officer) then return officer end
     end
+    local holding = self.systems[systemId] and self:holding(self.systems[systemId], faction.id)
+    local admiral = holding and holding.admiral and self.figures[holding.admiral]
+    if admiral and self:living(admiral) and admiral.faction == faction.id then return admiral end
     for _, id in ipairs(faction.officers or {}) do
         if self:living(self.figures[id]) then return self.figures[id] end
     end

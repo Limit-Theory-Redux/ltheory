@@ -20,6 +20,12 @@ local ConstructionSites = require('Modules.Construction.Managers.ConstructionSit
 local Construction      = require('Modules.Construction.Components')
 local Economy           = require('Modules.Economy.Components')
 local Physics           = require('Modules.Physics.Components')
+local CoreComponents    = require('Modules.Core.Components')
+local InventoryManager  = require('Modules.Economy.Managers.InventoryManager')
+local PlayerWarehouse   = require('Modules.Player.Managers.PlayerWarehouse')
+local Items             = require('Shared.Registries.Items')
+local Projects          = require('Modules.Projects.Components')
+local ContractMissions  = require('Modules.Missions.Sources.ContractMissions')
 local EntityPosition    = require('Shared.Helpers.EntityPosition')
 local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
@@ -72,6 +78,42 @@ function ConstructionSceneTest:shot()
     if SHOTS then self.doScreenshot = true end
 end
 
+---The player's goods in a warehouse at a building site move to another station when it is given up or
+---destroyed.
+---@param faction SpawnedFaction
+function ConstructionSceneTest:warehouseAtSite(faction)
+    local hold, iron = self.playerShip:get(Economy.Inventory), Items.RefinedMaterials.Iron.id
+    for _, how in ipairs({ "given up", "destroyed" }) do
+        local position = ConstructionSites.placeBeside(faction.stations[1], KIND)
+        local site = position and ConstructionSites.found({ kind = KIND, position = position, owner = faction.leader })
+        if not self:check(site ~= nil, "a site to be %s is founded", how) then return end
+        InventoryManager:add(hold, iron, 1)
+        self:check(PlayerWarehouse:store(site, iron, 1) == 1, "the player stores goods at it")
+        local warehouse = PlayerWarehouse:at(site)
+        if how == "given up" then
+            ConstructionSites.abandon(site)
+        else
+            site:get(CoreComponents.Health):setCurrentHealth(0)
+            SpawnerSystem:loseStations()
+        end
+        self:check(PlayerWarehouse:at(site) == nil and Registry:hasEntity(warehouse)
+            and PlayerWarehouse:unitsOf(warehouse) == 1, "%s, the goods are at another station", how)
+        -- Put away again, for the next site's check.
+        PlayerWarehouse:close(warehouse)
+    end
+end
+
+---A haul contract of the site's can be tracked from the board.
+function ConstructionSceneTest:trackHaul()
+    for project, data in Registry:view(Projects.Project) do
+        local contract = data.contract
+        if contract and contract.kind == "haul" and data:isOpen() and contract.station == self.site.id then
+            self.hauled = true
+            return self:check(ContractMissions.track(project, "haul") ~= nil, "a haul to the site can be tracked")
+        end
+    end
+end
+
 ---The site, founded by the faction with the most stations that is no marauder, with the credits for it.
 function ConstructionSceneTest:found()
     local best = nil
@@ -83,6 +125,7 @@ function ConstructionSceneTest:found()
     end
     if not self:check(best ~= nil, "a faction with a station") then return self:finish() end
     AccountManager:deposit(AccountManager:accountOf(best.leader), 1e6, "test")
+    self:warehouseAtSite(best)
     local position = ConstructionSites.placeBeside(best.stations[1], KIND)
     local site, why
     if position then site, why = ConstructionSites.found({ kind = KIND, position = position, owner = best.leader }) end
@@ -125,6 +168,7 @@ function ConstructionSceneTest:onInput(data)
     end
     local building = self.site:get(Construction.ConstructionSite)
     if building then
+        if not self.hauled then self:trackHaul() end
         local state = ConstructionSites.stateOf(self.site)
         local share = state.built / state.total
         if elapsed >= self.logAt then
@@ -146,6 +190,7 @@ function ConstructionSceneTest:onInput(data)
         self:check(self.brought > 0 and sellers > 0, "ships brought it goods (%d units, %d sellers)",
             self.brought, sellers)
         self:check(self.site:get(Economy.MarketMaker) ~= nil, "it is a station after %.0f s", elapsed)
+        self:check(self.hauled, "it asked for hauls while it was built")
         return
     end
     -- A power plant's solar arrays need nothing: it makes energy cells at once.

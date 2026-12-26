@@ -2,6 +2,7 @@ local Registry = require("Core.ECS.Registry")
 local DeltaTimer = require("Shared.Tools.DeltaTimer")
 
 local Camera = require("Modules.Cameras.Components")
+local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 
 ---@class CameraSystem
 local CameraSystem = Class("CameraSystem", function(self)
@@ -61,6 +62,7 @@ function CameraSystem:onPreRender(e)
         end
         ::continue::
     end
+    CameraManager:beginFrame(Window:width(), Window:height())
 end
 
 return CameraSystem()

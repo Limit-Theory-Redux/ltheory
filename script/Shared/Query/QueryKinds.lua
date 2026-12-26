@@ -311,6 +311,21 @@ QueryKinds.register("station", {
     },
 })
 
+-- Where goods are hauled to: the stations, and the building sites that buy their material. It reads as a
+-- station does.
+QueryKinds.register("depot", {
+    list = function()
+        local spawner, out = M("Modules.Spawning.Systems.SpawnerSystem"), {}
+        for _, list in ipairs({ spawner:getStations(), spawner.sites }) do
+            for _, station in ipairs(list) do
+                if alive(station.entity) and marketOf(station.entity) then out[#out + 1] = station.entity end
+            end
+        end
+        return out
+    end,
+    props = kinds.station.props,
+})
+
 QueryKinds.register("wreck", {
     list = function()
         local out = {}
@@ -509,7 +524,9 @@ QueryKinds.register("contract", {
             local target = contractTarget(p)
             local words = { haul = "Delivery to", bounty = "Bounty on", patrol = "Patrol at", escort = "Escort of",
                 recover = "Recovery for", rescue = "Rescue of" }
-            if words[c.kind] and target then return words[c.kind] .. " " .. (nameOf(target) or "?") end
+            if words[c.kind] and target then
+                return words[c.kind] .. " " .. M("Shared.Helpers.EntityName").within(target, "?")
+            end
             return c.kind == "sweep" and "Sweep of a danger spot" or c.kind == "scout" and "Scouting a region" or c.kind
         end },
         open = { type = "boolean", get = function(p) local c, data = contractOf(p) return c ~= nil and data:isOpen() end },

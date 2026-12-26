@@ -41,6 +41,7 @@ history and the counters start again.
 | `economy.between` | seller's faction, buyer's faction (value: credits) | a `Traded` between two factions |
 | `economy.raided` | system (value: its cargo's worth) | a `ShipLost` to the marauders |
 | `war.shipLost` | faction, system | a `ShipLost` to an enemy at war or to the player, with its hull's worth: it leaves the faction's fleet |
+| `war.homeShipLost` | faction, system | the same of a ship of its [home fleet](history.md#home-fleets), which stands for itself |
 | `player.shipKill` | faction, system | a `ShipLost` the player's ship killed |
 | `player.stationKill` | faction, system | a `StationLost` the player's ship last hit |
 

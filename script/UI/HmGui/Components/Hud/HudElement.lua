@@ -404,6 +404,20 @@ function HudElement.boxOf(declaration, place, s, W, H, drawS)
     return x + box[1] * k, y + box[2] * k, x + box[3] * k, y + box[4] * k
 end
 
+--- The top for a panel of window pixels (`x`, `y`, `w`, `h`) that must not lie over the box of an element:
+--- `y` while they are apart, else `gap` above the box, or below it where there is no room above.
+---@param gap number
+---@param left number|nil The box; nil when there is none to keep off
+---@param top number|nil
+---@param right number|nil
+---@param bottom number|nil
+---@return number y
+function HudElement.keptOff(x, y, w, h, gap, left, top, right, bottom)
+    if not left or x >= right or x + w <= left or y >= bottom or y + h <= top then return y end
+    local above = math.floor(top - h - gap)
+    return above >= 0 and above or math.floor(bottom + gap)
+end
+
 --- What an element at `place` draws with this frame (see `HudView`).
 ---@param declaration HudElementDeclaration
 ---@param place HudPlace|nil nil: its default place

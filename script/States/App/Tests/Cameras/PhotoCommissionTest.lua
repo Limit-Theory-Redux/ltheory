@@ -172,6 +172,7 @@ function PhotoCommissionTest:run()
     self:battlePictures()
     self:stormPicture()
     self:saveAndLoad()
+    self:giveUp()
     self:handIn()
     self:lapse()
     self:finish()
@@ -507,6 +508,12 @@ function PhotoCommissionTest:planetPictures()
     self:aim(dark, p)
     case("02-shadow", "in shadow", "its night side")
     self:aim(far, p)
+    -- Where the picture is taken from: a failure here is the camera's place, or what the judge makes of it.
+    local eye = CameraManager:getEye()
+    Log.Info("PhotoCommissionTest: far off, %.1f radii from the planet (%.1f from where the camera was put), fov "
+        .. "%.1f, radius x%.2f, %.3f %% of the picture", eye:distance(t:getPos()) / t:getScale(),
+        eye:distance(far) / radius, CameraManager:getFov(), t:getScale() / radius,
+        verdictOf(self.planetSubject, self.planet).fill * 100)
     case("03-too-small", "too small", "the planet from far off")
     self:check(self:shutter():find("too small", 1, true) ~= nil, "the shutter tells why")
     self:picture("04-shutter-too-small")
@@ -727,6 +734,35 @@ function PhotoCommissionTest:saveAndLoad()
         "the planet commission still asks for its planet (%s)", tostring(planetName))
 end
 
+---A commission given up after its picture passed has its time limit again.
+function PhotoCommissionTest:giveUp()
+    local function photograph(mission)
+        for _, step in ipairs(MissionManager:dataOf(mission).steps) do
+            if step.kind == "Photograph" then return step end
+        end
+    end
+    local limit = photograph(self.loaded.planet.mission).timeLimit
+    self:check(limit ~= nil and limit[1] == "Any", "a kept picture notes the time limit it ends, through a save")
+    local named, contract = {}, self.loaded.planet.data.contract
+    for _, part in ipairs(limit or {}) do
+        if rawtype(part) == "table" and part[1] == "Gone" then named[#named + 1] = part.entity end
+    end
+    self:check(named[1] == contract.station and named[2] == contract.entity,
+        "which names the client and the subject as they are after the load (%s, %s)", tostring(named[1]),
+        tostring(named[2]))
+    -- As `keep` leaves it, the storm one having no picture to keep yet.
+    local storm = self.loaded.storm
+    local step = photograph(storm.mission)
+    step.photo, step.timeLimit = { score = 0.5, path = "", at = 0 }, storm.data.failIf
+    storm.data.failIf = { "Gone", entity = storm.data.contract.station }
+    MissionSystem:drop(storm.mission)
+    self:check(storm.data:isOpen() and storm.data.failIf[1] == "Any",
+        "a commission given up with a picture taken has its time limit again (%s)", tostring(storm.data.failIf[1]))
+    storm.mission = ContractMissions.track(storm.project, "photo")
+    self:check(storm.mission ~= nil, "and can be tracked again")
+    if not storm.mission then error("no mission to lapse") end
+end
+
 function PhotoCommissionTest:handIn()
     local client = MissionManager:viewOf(self.loaded.planet.mission).ctx.roles.station
     local due = 0
@@ -735,6 +771,9 @@ function PhotoCommissionTest:handIn()
         local record = PhotoMissions.recordOf(entry.mission)
         due = due + ProjectMethods.photoPay(entry.data, record and record.score or 0)
     end
+    -- The harbour takes its fees out of the same account, whenever its pass falls.
+    local harbour = require('Modules.Economy.Systems.HarbourSystem')
+    harbour.dockingFee, harbour.berthPerHour = 0, 0
     local before = PlayerManager:credits()
     local body = bodyOf(client)
     local p, r = body:getPos(), body:getBoundingRadius()

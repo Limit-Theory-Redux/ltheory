@@ -4,6 +4,8 @@
 --   its asks by more than its bids;
 -- - the trade panel's estimate names the premium that is in the price (with LTHEORY_RISK_SHOTS=<dir>, a
 --   screenshot of the panel);
+-- - the same shortage pays a hauler more at a lawless station than at a safe one, and the project screen
+--   names that fee;
 -- - crew hired in a lawless system are paid a larger share than those hired in a safe one, for good;
 -- - a faction whose stations are lawless keeps more fighters than the 3 % of its earnings pay for, and
 --   one whose stations are safe spends the least;
@@ -20,6 +22,10 @@ local CoreComponents = require('Modules.Core.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local Economy = require('Modules.Economy.Components')
 local AccountManager = require('Modules.Economy.Managers.AccountManager')
+local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
+local Items = require('Shared.Registries.Items')
+local ProjectMethods = require('Modules.Projects.Managers.ProjectMethods')
+local PlayerOperations = require('Modules.Player.Managers.PlayerOperations')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local MarketMakerSystem = require('Modules.Economy.Systems.MarketMakerSystem')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -156,6 +162,23 @@ function RiskPricingTest:prices()
     self:check(bidUp > 0 and bidDown == 0, "and %d of %d wanted goods are bid higher, %d lower", bidUp, bids, bidDown)
     local askRise, bidRise = askSum / math.max(1, asks), bidSum / math.max(1, bids)
     self:check(askRise > bidRise, "the spread widens: asks up %.1f %%, bids %.1f %%", askRise * 100, bidRise * 100)
+end
+
+---The same shortage, with money enough behind it, pays a hauler more where the station is lawless.
+function RiskPricingTest:haul()
+    local station = makers()[1]
+    local item = Items.RefinedMaterials.Steel.id
+    local have = InventoryManager:count(station:get(Economy.Inventory), item)
+    local data = { target = { station = station.id, item = item, quantity = have + 100 }, escrow = 1e9 }
+    local task = { item = item, station = station.id, amount = 100, budget = 1e9 }
+    local function fee(level)
+        LawlessnessSystem.levels[station.id] = level
+        return ProjectMethods.haulFee(data), PlayerOperations:haulFeeFor(task)
+    end
+    local safe, safeShown = fee(0)
+    local wild, wildShown = fee(1)
+    self:check(safe > 0 and wild > safe, "lawless, a haul pays more a unit (%d cr, %d cr safe)", wild, safe)
+    self:check(safeShown == safe and wildShown == wild, "the project screen names the same fees")
 end
 
 ---The estimate the trade panel draws names the premium.
@@ -329,6 +352,7 @@ function RiskPricingTest:onPreSim(data)
     if not self.phase then
         if now - self.startedAt < SETTLE_S then return end
         self:prices()
+        self:haul()
         self:panel()
         self:hazard()
         self:defense()

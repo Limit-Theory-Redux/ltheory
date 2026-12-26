@@ -61,9 +61,56 @@ local function arrivalAt(shipEntity, target)
     return { kind = Enums.ApproachKind.Point, offsetRadii = offsetRadii }, { relativeDirection = inward }
 end
 
+---How far from a star's centre the autopilot stops: outside the radius its heat warns within, and off
+---the star itself (a giant's warning radius may lie within it).
+---@param star Entity
+---@param luminosity LuminosityComponent
+---@return number
+local function starStandOff(star, luminosity)
+    local cfg = NavConfig.starStandOff
+    return math.max(StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity()) * cfg.warnRadii,
+        PlanFlight.radiusOf(star) * cfg.radii)
+end
+
+---The direction from `centre` in which a stop `distance` out is `keep` or more from `other`, nearest to
+---the direction given: it is turned about the centre, away from the other. Where no direction is far
+---enough, the one straight away from it.
+---@param x number The direction from the centre, of unit length
+---@param y number
+---@param z number
+---@param centre Position
+---@param distance number
+---@param other Position
+---@param keep number
+---@return number x
+---@return number y
+---@return number z
+local function turnedClear(x, y, z, centre, distance, other, keep)
+    local ux, uy, uz = other.x - centre.x, other.y - centre.y, other.z - centre.z
+    local apart = math.sqrt(ux * ux + uy * uy + uz * uz)
+    if apart <= 0 then return x, y, z end
+    ux, uy, uz = ux / apart, uy / apart, uz / apart
+    -- The cosine of the angle from the other's direction at which the stop is just `keep` from it.
+    local limit = (distance * distance + apart * apart - keep * keep) / (2 * distance * apart)
+    local along = x * ux + y * uy + z * uz
+    if along <= limit then return x, y, z end
+    if limit <= -1 then return -ux, -uy, -uz end
+    local vx, vy, vz = x - along * ux, y - along * uy, z - along * uz
+    local across = math.sqrt(vx * vx + vy * vy + vz * vz)
+    if across < 1e-6 then
+        -- Straight behind the other: every side is as near, so any direction across is taken.
+        if math.abs(ux) < 0.9 then vx, vy, vz = 0, uz, -uy else vx, vy, vz = -uz, 0, ux end
+        across = math.sqrt(vx * vx + vy * vy + vz * vz)
+    end
+    local side = math.sqrt(1 - limit * limit) / across
+    return ux * limit + vx * side, uy * limit + vy * side, uz * limit + vz * side
+end
+
 ---A star is not flown to as other bodies are, whose stand-off lies in its heat: the flight goes to a
 ---point outside the heat's warning radius, on the line out from the star to the ship. From outside the
----ship stops short of the heat, from inside it turns out. Any other target is returned as it is.
+---ship stops short of the heat, from inside it turns out. Where that point is in the heat of another
+---star, it is turned about the target to the nearest place outside. Any other target is returned as it
+---is.
 ---@param shipEntity Entity
 ---@param target NavTarget
 ---@param frame Entity|nil
@@ -74,15 +121,18 @@ local function outsideHeat(shipEntity, target, frame)
         and target:get(CelestialComponents.Luminosity)
     if not luminosity then return target, frame end
     local star, ship = EntityPosition.Get(target), EntityPosition.Get(shipEntity)
-    local cfg = NavConfig.starStandOff
-    -- A giant's warning radius may lie within it.
-    local distance = math.max(StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity())
-        * cfg.warnRadii, PlanFlight.radiusOf(target) * cfg.radii)
+    local distance = starStandOff(target, luminosity)
     local x, y, z = ship.x - star.x, ship.y - star.y, ship.z - star.z
     local length = math.sqrt(x * x + y * y + z * z)
     if length <= 0 then x, length = 1, 1 end
-    local scale = distance / length
-    return Position(star.x + x * scale, star.y + y * scale, star.z + z * scale),
+    x, y, z = x / length, y / length, z / length
+    for other in Registry:view(CelestialComponents.Star) do
+        local heat = other ~= target and other:get(CelestialComponents.Luminosity)
+        if heat then
+            x, y, z = turnedClear(x, y, z, star, distance, EntityPosition.Get(other), starStandOff(other, heat))
+        end
+    end
+    return Position(star.x + x * distance, star.y + y * distance, star.z + z * distance),
         OrderGoals.bodyOf(target) and target or nil
 end
 

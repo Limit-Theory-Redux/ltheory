@@ -83,7 +83,7 @@ out of it until the attacker is an enemy or wanted (law.md).
   and a player's direct order stands.
 - **What a defender does.** `FactionManager:attackersOf(ship)` names whom it fights: the weapons take
   the attacker as a target (`WeaponCombatSystem.setDefence`), `CombatAgentSystem` engages it, a carrier's
-  drones too. A raider only turns its guns on it. An armed ship on other work fires as it flies.
+  drones too. An armed ship on other work fires as it flies. A raider goes by its own rules ([Raiders](#raiders)).
 - **No crime.** A defender's fire is none (`FactionManager:defends`, `LawSystem:isCrime`), sours no
   factions and starts no second fight: a fight has one side that started it. The player's own return fire
   counts as a defender's.
@@ -92,6 +92,10 @@ out of it until the attacker is an enemy or wanted (law.md).
   fire stays a crime. Between other ships the attacker does not answer.
 - **The end.** `calmS` after the attacker's last hit on any of the defenders, or once it is `giveUpM` from
   all of them. Fights are not saved.
+
+- **Enemies** fight without any of this; only the unarmed one defends itself. A pirate realm in its own
+  space keeps its peace with those not at war with it ([law](law.md#pirate-realms-l10)), so there the ship hit
+  first defends itself, armed or not.
 
 A station does not defend itself this way: an attack on one makes the attacker wanted.
 
@@ -106,7 +110,7 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
 | Outcome | What happened |
 |---|---|
 | `robbed` | the raider stayed close for `raidS` and has the cargo |
-| `drivenOff` | a guard came within twice the `raidRange` of the raider, which leaves its prey alone for `pirateCooldownS` |
+| `drivenOff` | a guard came within twice the `raidRange` of the raider, which leaves its prey alone for `pirateCooldownS`, or the raider was shot at |
 | `destroyed` | the raider is gone |
 | `escaped` | the raider hasn't been near its prey for `lostS` |
 | `lost` | the prey is gone |
@@ -128,6 +132,48 @@ close, or a guard drives it off.
 
 `Factions/RaidTest` checks the three ends that matter: nobody comes and the cargo is lost, a patrol comes, and
 the player does.
+
+## Raiders
+
+`RaiderSystem` says where marauders' raiders live and where they wait; the numbers are `RaiderConfig`'s. A
+raider's day is a round trip: from home to a place, a wait there, and home again.
+
+**Places.** Nothing stops a ship under its travel drive, so a raider waits where ships come out of it: over an
+ore field, on a gate's axis, or `laneEndM` off a station, where its guards do not reach. One list serves all
+raiders and is made again every `placesS`. A place is worth the ships at work round it, less for the guards near
+it. A captain that looks for a raid takes the place with the most going on for the time the way there costs, and
+no more than `perPlace` go to one (`JobPlanner`).
+
+**The wait.** The raider circles its place for up to `waitS`, from when it gets there, and goes for unarmed ships
+within `reachM` of it, laden ones first. Once it has taken cargo, or its time is up and it is after nobody, it
+goes home.
+
+**Home** is the nearest station of its own faction: a den, or a pirate realm's stations. It sells its loot there
+like any trader, docks if a port is free, and else waits `holdM` off the hull. It rests about `restS`, while its
+crew patches the hull, then looks for its next raid. A ship that comes to trade still gets a resting raider's
+port. A raider whose faction has no station goes from place to place, and rests where it is after a robbery.
+
+**Fights.**
+
+| What happens | What the raider does |
+|---|---|
+| a guard, or the player in an armed ship, comes near | leaves its prey alone for `pirateCooldownS` |
+| one ship shoots at it | fights back (`CombatAgentSystem:raidTarget`) |
+| two or more enemies are near, and more than its own side has there | flees home |
+| its hull is below the share its doctrine and its captain's character break off at | flees home |
+| a station shoots at it | flees home |
+
+**An attack on the base** brings its raiders out: a hit on a home, or on a ship of its faction within `defendM` of
+it, calls out all that rest there, until `defendS` after the last hit. Then they go home again. Those out on a
+raid stay out. Over the [radio](radio.md) marauders that are hit call their own, not whoever is in range.
+
+While the [guided start](missions.md#the-guided-start) leads the player and their first fight is still to come,
+no raider picks a place with the player's ship in reach.
+
+Far from the player all this goes on as data, with the same jobs. A save keeps where a raider waits and until
+when, that it is on its way home, and its rest.
+
+`Factions/RaiderDayTest` follows one raider through its day, far and near, over a save and a load in each part.
 
 ## Rescues
 
@@ -189,10 +235,10 @@ system had its last are saved.
   [economy](economy.md#agents)). While it is on one, `CombatAgentSystem` flies it:
   - **Patrol**: round its station; a ship of a hostile faction within `guardRange` is followed close,
     and the weapons do the rest.
-  - **Raid**: the nearest unarmed agent of a hostile faction out of port, a laden one first, is
-    followed; staying within `raidRange` for `raidS` takes `raidShare` of its cargo into the raider's
-    hold, raises the threat at the victim's stations and sends the raider off for `pirateCooldownS`.
-    See [Raids](#raids). The raider sells the loot at its faction's
+  - **Raid**: at the place it lies in wait at, the nearest unarmed agent of a hostile faction out of
+    port, a laden one first, is followed; staying within `raidRange` for `raidS` takes `raidShare` of its
+    cargo into the raider's hold, raises the threat at the victim's stations and sends the raider home.
+    See [Raids](#raids) and [Raiders](#raiders). The raider sells the loot at its faction's
     **den**, a black market by the marauders' gathering place (`SpawnerSystem`), as any trade: the
     den's fence (`FenceComponent`, `FenceSystem`) bids for each item traded on the system's markets
     at a share of its start price, out of part of its balance and up to a stock cap, and asks for
@@ -201,10 +247,9 @@ system had its last are saved.
 - The ships patrolling one station fly its route as a **wing** ([Formations](formations.md)): the
   largest hull leads (a capital ship before a frigate before a fighter), and among hulls of one size
   the ship whose captain is most senior (patrol experience counting double); it flies the route of
-  16 points, and later guards take the first slot behind a smaller hull or a less senior captain. A
-  [battle group](projects.md#battle-groups) flies as a wing of its own. An engagement is a Combat
-  order, which takes a wingman out of its slot; it takes its slot again when the fight ends. A
-  wingman whose leader leaves leads in its place.
+  16 points, and later guards take the first slot behind a smaller hull or a less senior captain. An engagement
+  is a Combat order, which takes a wingman out of its slot; it takes its slot again when the fight ends.
+  A wingman whose leader leaves leads in its place.
 
 So raids make threat, threat makes paid security work, and the factions buy fighters for it.
 
@@ -237,6 +282,7 @@ are in the scene (`materializeGates`), and fights them live:
 - **A wing comes ship by ship** (`arriveEveryS` apart), so that no frame makes them all. Each ship moves in the
   history and in the scene at once: when the player saves or jumps meanwhile, those still to come are next door.
   The admiral decides, and the strike is told of, when the last one is here.
+- A fleet's [battle groups](#in-peace) at home next door stay there: they are none of the ships to spare.
 - One **with a fleet here** sends more when its admiral calls (`callHelp`), from the system next door with the
   most to spare, through its gate; a call is heard once in the same interval. Defenders can call too.
 - When the history sends more ships to a fleet here, they come through the front's gate (`reinforce`).
@@ -248,7 +294,7 @@ are in the scene (`materializeGates`), and fights them live:
 - The defenders answer as to any attack: hits make hotspots and threat, and the Secure, Guard and
   Destroy projects send their ships. They also go on a **war footing** (`SpawnedFaction.warFooting`):
   their [battle group](projects.md#battle-groups) needs no defense budget, and a one-time war chest
-  pays for its ships.
+  pays for its ships. One with a [home fleet](history.md#home-fleets) here has its groups.
 - The enemy's sub-factions that joined its war on a defender (`relation.joined` in the history) strike in
   turn with it, each while it has ships to spare and no fleet here.
 - Each wave is a `WarStrike` world event; the HUD shows it as a card.
@@ -280,15 +326,36 @@ allows.
 
 | Plan | When | Order |
 |---|---|---|
-| withdraw | the fight they are in is worse than `quitOdds` and there is a system to go to; or no enemy is left and they have no station here | jump |
+| withdraw | the fight they are in is worse than `quitOdds` and there is a system to go to; or no enemy is left and they have no station here. Never from the naval base of theirs | jump |
 | defend | an enemy is near a station of theirs: the most valuable such | guard |
 | attack | the enemy station, or fleet in the open, of the most worth for its odds and distance, at `acceptOdds` or better | assault |
 | hold | else: at their most valuable station, or the gate they came through | guard |
+| anchor, patrol | with battle groups at home here and no enemy ([in peace](#in-peace)) | hold in their berths, guard |
 
 - When they lack the strength for what they want, they call for help.
 - **Character**: a bold admiral (aggression over caution, high morale) takes worse odds and stays longer. The
   longer one holds, the less they ask for, so a stand-off ends.
 - Marauders are not their business: security ships see to those.
+
+#### In peace
+
+The battle groups at home in the system (`HomeFleetSystem`: a realm's [home fleet](history.md#home-fleets), or
+the [group](projects.md#battle-groups) a faction's defense budget pays for) are in the fleet of the same admiral,
+each a wing of its own that its largest ship leads. While no enemy is known of (`AdmiralBase`):
+
+- They lie **at anchor** by the naval base, the faction's shipyard here or else its largest station: in open space
+  beside it, each in its berth, which moves with the base on its orbit, holding their fire. When an enemy comes the
+  admiral decides as in any war.
+- After `anchorS` the last group goes **on patrol** (a bold admiral sends it sooner, a careful one later): to the
+  faction's stations by their distance, one of several close together and `patrolStops` at most, to the nearest gate,
+  and home. It stays `lookS` at each. Where there are two groups the first stays at anchor.
+- An admiral keeps their post when a war begins: the history gives them its goal here (`CivStrategyProcess:enlist`), and
+  remembers who leads a home fleet (`CivHolding.admiral`), who is there again when the player comes back.
+
+The map names the naval base and says what its groups do; the target panel tells of a group's leading ship which one it
+leads. `Testbeds/HomeFleetPatrol` checks all of it.
+
+#### Cost
 
 An admiral thinks as a task spread over frames, one admiral at a time, and orders go out a wing a frame. The
 command (its ships, plan and target) is saved; what they have seen is found again. The admirals are of the

@@ -91,7 +91,9 @@ SaveGame.section {
     load = function(data, ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         PlayerManager.player = ctx:entityOf(data.player)
-        PlayerManager.ship = ctx:entityOf(data.ship)
+        -- As at any other change of ships, so that it is labelled as the one flown.
+        PlayerManager.ship = nil
+        PlayerManager:setShip(ctx:entityOf(data.ship))
         -- The player's ships load before anyone knows whose they are: their teams, as targets and as
         -- shooters, follow from the player and the ship they fly.
         if PlayerManager.player then

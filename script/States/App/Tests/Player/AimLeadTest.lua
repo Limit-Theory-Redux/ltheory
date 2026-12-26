@@ -4,12 +4,14 @@
 -- - it lies where a shot would meet the target;
 -- - flying straight, the target has no acceleration, whatever the frames do;
 -- - another target starts a new track.
+-- And that a gun aimed by hand fires only where its arcs reach (`WeaponTrackingSystem:updateManual`).
 --
 --   ./bin/ltr Tests/Player/AimLeadTest
 
 local Application = require('States.Application')
 local PlayerAim = require('Modules.Player.Managers.PlayerAim')
 local WeaponTrackingSystem = require('Modules.Constructs.Systems.WeaponTrackingSystem')
+local ConstructComponents = require('Modules.Constructs.Components')
 
 ---@class AimLeadTest: Application
 local AimLeadTest = Subclass("AimLeadTest", Application)
@@ -62,6 +64,41 @@ local function fly(id, body)
     return jump, miss, track
 end
 
+---A turret at the origin looking along -z, its barrel held to `pitchMin` below.
+local function mountOf(id, pitchMin)
+    local turret = ConstructComponents.Turret(id, Position(0, 0, 0),
+        { weaponId = Enums.Weapon.Type.Autocannon, pitchMin = pitchMin })
+    local body = { getPos = function() return Position(0, 0, 0) end, setRot = function() end }
+    return { mountId = id, component = turret, body = body }
+end
+
+---Aims `mounts` by hand at the point `below` degrees under straight ahead until they have turned there.
+---@return table state
+local function aimBelow(mounts, below)
+    local a = math.rad(below)
+    local state = { turrets = mounts, weaponTrackingComponent = {},
+        manualAim = { origin = Position(0, 0, 0), dir = Vec3f(0, -math.sin(a), -math.cos(a)), depth = 1000 } }
+    for _ = 1, 4 do WeaponTrackingSystem:updateManual(state, 1) end
+    return state
+end
+
+function AimLeadTest:checkArcs()
+    local tolerance = Config.game.playerAim.fireToleranceDeg
+    local low, high = mountOf("low", math.rad(-60)), mountOf("high", math.rad(-10))
+    aimBelow({ high }, 0)
+    self:check(high.component.ready, "a gun fires at what lies ahead")
+    aimBelow({ high }, 10 + tolerance * 0.5)
+    self:check(high.component.ready, "and at a point just past its arc, within the fire tolerance")
+    local state = aimBelow({ high }, 30)
+    self:check(not high.component.ready, "not beside a point its arc keeps it from")
+    self:check(state.gunPoint ~= nil and math.abs(math.deg(math.asin(-state.gunPoint.y / 1000)) - 10) < 0.1,
+        "the gun pip stays at the arc's edge")
+    state = aimBelow({ low, high }, 30)
+    self:check(low.component.ready and not high.component.ready, "of two guns the one that reaches fires")
+    self:check(math.abs(math.deg(math.asin(-state.gunPoint.y / 1000)) - 30) < 0.1,
+        "and the pip is where its shots go")
+end
+
 function AimLeadTest:onInit()
     PlayerAim:clear()
     local jump, miss = fly(1, flier(TURN))
@@ -76,6 +113,7 @@ function AimLeadTest:onInit()
         track.acceleration:length())
     self:check(straightJump < 1 and straightMiss < 1, "and the lead is still: %.2f, %.2f", straightJump, straightMiss)
     PlayerAim:clear()
+    self:checkArcs()
     Log.Info("AimLeadTest: %d checks passed, %d failed (turning: %.2f a frame, %.1f off)", self.passed or 0,
         self.failed or 0, jump, miss)
     if self.failed then error("AimLeadTest failed") end

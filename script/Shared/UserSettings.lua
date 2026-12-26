@@ -287,7 +287,7 @@ end
 -- INPUT
 
 ---The multiplier the Mouse Sensitivity setting puts on mouse look and on the
----mouse movement that aims the ship (first person, the travel drive): 50% (the
+---mouse movement that steers the ship (`SteeringResponse.mouseMovement`): 50% (the
 ---default) is 1x, 100% is 2x, 5% is 0.1x. How hard the ship turns for its aim
 ---is the Steering settings' (Input/SteeringResponse.lua).
 ---@return number

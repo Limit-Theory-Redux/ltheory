@@ -13,8 +13,8 @@
 --      Tutorials setting takes the guide back and gives it again, a sale at another station completes the
 --      docking mission, END GUIDE ends it for good;
 --   7. a save without a guide in it loads without one.
--- The ship is put near each goal rather than flown there. Raiders hunt only what is near them here, so that
--- they lie in wait, and lone ones are added where the system has fewer than the test shoots down.
+-- The ship is put near each goal rather than flown there. Lone pirates are added where the system has fewer
+-- than the test shoots down.
 --
 --   LTHEORY_GUIDE_SEED   the universe seed (default 7)
 --   LTHEORY_GUIDE_SHOTS  a folder: each mission's first line as the player sees it
@@ -36,6 +36,7 @@ local CoreComponents      = require('Modules.Core.Components')
 local PhysicsComponents   = require('Modules.Physics.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local Economy             = require('Modules.Economy.Components')
+local Factions            = require('Modules.Factions.Components')
 local AccountManager      = require('Modules.Economy.Managers.AccountManager')
 local InventoryManager    = require('Modules.Economy.Managers.InventoryManager')
 local MarketplaceSystem   = require('Modules.Economy.Systems.MarketplaceSystem')
@@ -66,12 +67,11 @@ GuideTest.autostartNewGame = true
 
 local SHOTS = os.getenv('LTHEORY_GUIDE_SHOTS')
 local TIME_SCALE = 3
--- How far raiders look for prey, in metres.
-local HUNT_M = 20e3
 -- Frames before the guide is looked at: the spawner's ships become agents once physics has stepped.
 local SETTLE_FRAMES = 60
--- How long added pirates get to take up a raid.
+-- How long added pirates get to take up a raid, and how long they stay (simulated seconds).
 local WAIT_FRAMES = 1800
+local RAID_S = 3600
 -- Frames a line has been up when its picture is taken: the card is in, the tracker shows.
 local SHOT_FRAMES = 45
 -- Simulated seconds a phase may take.
@@ -159,14 +159,19 @@ local function lonePirates()
     return Query.select({ kind = role.kind, where = role.where, near = "player", order = "nearest", pick = 100 }, ctx)
 end
 
----Adds `count` marauders' fighters far from everything and each other. Each is a band of its own, without
----the credits to buy more ships: one band's fighters would join up.
+---Adds `count` marauders' fighters far from everything and each other, each at a spot of its own where it lies in
+---wait, as a loaded one does. Each is a band of its own, without the credits to buy more ships: one band's
+---fighters would join up.
 local function addPirates(count)
     local here = playerPosition()
     for i = 1, count do
         local _, boss = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, credits = 0 })
-        SpawnerSystem:spawnAgent({ kind = "Fighter", owner = boss,
-            position = Position(here.x + units(400e3) * i, here.y + units(300e3), here.z) })
+        local at = Position(here.x + units(400e3) * i, here.y + units(1000e3), here.z)
+        local ship = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = boss, position = at })
+        local combat = Factions.CombatAgent(Enums.CombatTask.Raid,
+            { Position(at.x + units(500), at.y, at.z), Position(at.x - units(500), at.y, at.z) })
+        combat.leaveAt = MarketplaceSystem:now() + RAID_S
+        ship:add(combat)
     end
 end
 
@@ -202,7 +207,6 @@ function GuideTest:onInit()
     self.passed, self.failed, self.frames = 0, 0, 0
     WorldEvents.checking = true
     GameState.ui.tutorials = true
-    require('Modules.Factions.Systems.CombatAgentSystem').huntRange = units(HUNT_M)
     self.pacing = SimPacing(TIME_SCALE)
     self.pacing:start()
     Game.onInit(self)
@@ -489,7 +493,7 @@ function GuideTest:on_sell()
     if self.lone == 0 and not self.addedAt then self:handedOn() end
     if not self.addedAt then
         -- The first fight needs a pirate, and the next one another.
-        addPirates(math.max(0, 2 - self.lone))
+        if self.lone < 2 then addPirates(2) end
         self.addedAt = self.frames
     elseif #lonePirates() >= 2 or self.frames - self.addedAt > WAIT_FRAMES then
         local lone = #lonePirates()
