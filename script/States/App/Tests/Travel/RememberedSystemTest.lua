@@ -363,8 +363,9 @@ function RememberedSystemTest:checkWreckCourse()
     local place = arrive("Wreck of " .. name)
     if self:check(place ~= nil and place.key == "wreck:" .. tostring(wreck.id), "a course ends at the wreck") then
         local stop = require('Modules.Constructs.Managers.AutoPilotPlaces').stop(place, ship)
-        self:check(stop:distance(at) > place.radius() and place.radius() > 0,
-            "the ship stops beside it (%.3f off a hull of %.3f)", stop:distance(at), place.radius())
+        -- Out of sight the hulk is not built and its size reads 0: the stop gap keeps the ship off the wreck.
+        self:check(stop:distance(at) >= place.stopGap and stop:distance(at) > place.radius(),
+            "the ship stops beside it (%.3f off its middle, hull %.3f)", stop:distance(at), place.radius())
     end
     self:check(arrive("Wreck of No Ship") == nil, "a course to a wreck that is gone ends here")
     AutoPilotSystem:disengage(ship)
