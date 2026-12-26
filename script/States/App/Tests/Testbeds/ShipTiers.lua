@@ -254,11 +254,12 @@ function steps.target(self)
         still(self.own, off(rb:getPos(), rot:getRight(), 7000, rot:getForward(), 3000),
             Vec3f(-rot:getRight().x, -rot:getRight().y, -rot:getRight().z), rot:getUp())
         self.player:setMode(Enums.CameraMode.Chase)
-        PlayerAim:pick(ship)
         local distances = self.player.controllers[Enums.CameraMode.Orbit]:getDistances()
         self:check(distances.distance == self.fighterDistances.distance
             and distances.minDistance == self.fighterDistances.minDistance, "back in a fighter it stands as before")
     end
+    -- (Just before the picture: the target panel shows for a while.)
+    if self.frames == SETTLE - 40 then PlayerAim:pick(ship) end
     if self:picture("dreadnought-target") then self:go("ram") end
 end
 

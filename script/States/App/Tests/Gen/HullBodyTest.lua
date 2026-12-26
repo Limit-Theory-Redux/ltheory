@@ -122,9 +122,10 @@ local function apart(meshes)
 end
 
 ---Whether a hull of a kind, at the size the game gives it, is as large as its kind's size tier says: by its longest
----side, which is a flying wing's span.
+---side. Only for a kind with sizes of its own (`HullStyleDefs.radiusOf`): one built at its hull class's size has
+---that as its radius, and its shape says how long it is (an organic frigate's wing is 120 m long, and T3 as all are).
 function HullBodyTest:checkLength(kind, generation, seed, mesh)
-    if not ShipKinds[kind] then return end
+    if not ShipKinds[kind] or not HullStyleDefs.radiusOf(kind) then return end
     local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
     for i = 0, mesh:getVertexCount() - 1 do
         local v = mesh:getVertex(i)
