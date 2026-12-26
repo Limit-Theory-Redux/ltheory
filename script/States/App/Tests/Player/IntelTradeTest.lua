@@ -477,13 +477,15 @@ function IntelTradeTest:checkStations()
     local IntelSources = require('Modules.Intel.Managers.IntelSources')
     local station = self.enemy.stations[1]
     if not self:check(station ~= nil and Registry:hasEntity(station), "the enemy has a station") then return end
-    FactionManager:setRelation(FactionManager:factionOf(ship()), self.enemy.entity, -1)
+    -- A station that turns the player away is an enemy's to them.
+    local refusal = Reputation.refusal
+    Reputation.refusal = function() return "turned away" end
     local here, found = Atlas.here, {}
     for i = 1, 2 do
         Atlas.here = here + i
         found[i] = IntelSources.fromStation(station, ship())
     end
-    Atlas.here = here
+    Atlas.here, Reputation.refusal = here, refusal
     if not self:check(found[1] ~= nil and found[2] ~= nil, "one of a name in each of two systems is learned") then
         return
     end
