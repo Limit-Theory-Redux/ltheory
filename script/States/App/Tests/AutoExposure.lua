@@ -52,7 +52,8 @@ local function phases()
         { name = 'cloud', lum = 1.5, surface = true, white = 0, frames = 30, reset = true },
         { name = 'space snow', lum = 1.5, surface = true, white = 1, ground = false, frames = 30, reset = true },
         { name = 'patches', lum = 1.5, surface = true, white = 0.5, frames = 30, reset = true },
-        -- Black ground under the key, and as much over it
+        -- Ground under the key, black ground in the same light, and black ground over the key
+        { name = 'dim ground', lum = -2.5, surface = true, white = 0, frames = 30, reset = true },
         { name = 'lava', lum = -2.5, surface = true, white = -1, frames = 30, reset = true },
         { name = 'lit lava', lum = 1.5, surface = true, white = -1, frames = 30, reset = true },
         -- Over photopicLuminance: a dusk
@@ -183,8 +184,7 @@ function AutoExposure:eventLoop()
         { 'none is looked for without ground', near(r['space snow'].ev, -1.5, 0.05) },
         { 'cloud tops do not', near(r.cloud.ev, -1.5, 0.05) },
         { 'half as white, half as much', near(r.patches.ev, 0.5 * cfg.whiteLift - 1.5, 0.05) },
-        -- (the highlights' level falls a little over the mean in its histogram bin, as for the dusk)
-        { 'black ground stays black', near(r.lava.ev, 2.5 - cfg.blackDrop, 0.3) },
+        { 'black ground stays black', near(r['dim ground'].ev - r.lava.ev, cfg.blackDrop, 0.05) },
         { 'none is darkened for it', near(r['lit lava'].ev, -1.5, 0.05) },
         { 'dark stops at evMax', near(r.dark.ev, cfg.evMax, 0.05) },
         { 'dark is night', r.dark.night > 0.99 },
