@@ -179,6 +179,7 @@ ShipFit.fit(ship, "internal.3", module)          -- false and why when it doesn'
 ShipFit.unfit(ship, "internal.3")                -- the module that was in it
 ShipFit.setHealth(ship, "engine.1", 0)           -- to a health of its own
 ShipFit.repairModules(ship, 0.2)                 -- a fifth of its whole health back for each module
+ShipFit.repairModules(ship, 0.2, 0.8)            -- the same, but none past 80%
 ShipFit.switch(ship, "internal.3", false)        -- off, or on again
 ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every mining slot
 ```
@@ -212,9 +213,14 @@ nothing and draws no power, but still weighs what it did. The ship is folded a m
 a beam held on it doesn't fold it every step, and at the next step when a module breaks
 (`ModuleHealthSystem`).
 
-`ShipFit.repairModules(ship, share)` is the one way modules are mended, broken ones too. It leaves the hull and
-the armor alone, and returns the health the modules got back and what they have when whole, so that a price can
-be put on it. Ships that lie docked get theirs mended with it, 1% each second and for nothing (`mendPerS`).
+`ShipFit.repairModules(ship, share, most)` is the one way modules are mended, broken ones too. It leaves the hull
+and the armor alone, and returns the health the modules got back and what they have when whole, so that a price
+can be put on it. Two things call it:
+
+- **A dock** makes modules whole. Ships that lie docked get theirs mended 1% each second, for nothing (`mendPerS`).
+- **A crew** patches them along with the hull, 3% each second and up to 80%, while its ship keeps out of a fight it
+  broke off, or rests at a raider's camp (`CombatTacticsSystem:patch`). The ship goes back in once its hull is well
+  enough, so its modules may have less than 80% by then. A ship that never breaks off patches nothing.
 
 Where a ship goes, its modules' health goes with it: into a save (below), through a gate with its convoy
 (`ShipFit.wearOf` and `setWear`), and to its wreck when it is destroyed (`WreckComponent:getModules`: each
@@ -270,8 +276,8 @@ is its own, so a load barely changes how long a trip takes.
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
 - `Fitting/ModuleDamageTest` hits a ship from all sides, with a shot and with a beam, and checks which module
   wears and by how much, what half a module and a broken one still give, that a mended drone bay builds its lost
-  drones again, that docked ships' modules mend, and that the wear goes through a convoy's jump, to a wreck and
-  through a save.
+  drones again, that a crew patches modules to 80% and a dock makes them whole, and that the wear goes through a
+  convoy's jump, to a wreck and through a save.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's

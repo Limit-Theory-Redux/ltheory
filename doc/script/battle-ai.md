@@ -10,7 +10,7 @@ doctrine, `CombatTacticsSystem` flies it. Every 0.35 s (the ships staggered) the
 behaviour tree picks a maneuver, flown as a Seek order through the maneuver's point. Armed small
 hulls dogfight, free dogfighters form wings of up to four, bombers make runs on larger ships, and
 armed medium and larger hulls hold range as gunships. A captain's traits and morale shift how each
-fights, and a ship that broke off patches its hull out of fire and comes back. A ship's turrets aim
+fights, and a ship that broke off patches its hull and modules out of fire and comes back. A ship's turrets aim
 and fire on their own, on the captain's target first (`WeaponCombatSystem`). Phases 1–5 below are built;
 the Capital and Evader doctrines, choosing a doctrine by weapon role, and running the tactics on a
 worker are still open.

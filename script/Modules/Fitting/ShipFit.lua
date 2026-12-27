@@ -220,19 +220,20 @@ function ShipFit.setHealth(ship, id, health)
     ShipFit.refresh(ship)
 end
 
----Mends the ship's modules, broken ones too: each gets `share` of its whole health back, up to whole. Its hull
----and armor are left as they are.
+---Mends the ship's modules, broken ones too: each gets `share` of its whole health back, up to `most` of it. One
+---that has more than that keeps it. The ship's hull and armor are left as they are.
 ---@param ship Entity
 ---@param share number 0 to 1
+---@param most number|nil 0 to 1; whole when nil
 ---@return number restored The health its modules got back, together
 ---@return number whole And what they have when whole
-function ShipFit.repairModules(ship, share)
+function ShipFit.repairModules(ship, share, most)
     local slots, restored, whole = slotsOf(ship), 0, 0
     for _, slot in ipairs(slots and slots:getSlots() or {}) do
         local module = slots:getModule(slot.id)
         local health = module and module.health
         if health then
-            local gain = math.max(0, math.min(health.max - health.current, health.max * share))
+            local gain = math.max(0, math.min(health.max * (most or 1) - health.current, health.max * share))
             health.current = health.current + gain
             restored, whole = restored + gain, whole + health.max
         end

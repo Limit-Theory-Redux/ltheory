@@ -7,7 +7,9 @@
 --   nothing and gives nothing.
 -- - What strikes nowhere in particular wears them all in time, and a hull with nothing left to break takes hits.
 -- - A worn drone bay loses drones, and builds them again once it is mended, also one whose drones don't fight.
--- - A docked ship's modules mend, a flying one's don't; its hull and armor are left as they are.
+-- - A crew patches worn modules with the hull, to 80% at most: a broken one works again, one that has more keeps it.
+-- - A docked ship's modules mend, a flying one's don't, also those a crew has patched; its hull and armor are left
+--   as they are.
 -- - A convoy's ship comes out of a jump with the modules it went in with.
 -- - The wreck of a destroyed ship knows its modules' health.
 -- - The game's save keeps the wear of the player's ship, and what the wreck knows.
@@ -31,6 +33,7 @@ local Docking = require('Modules.Docking.Components')
 local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local Drones = require('Modules.Drones.Components')
 local Economy = require('Modules.Economy.Components')
+local CombatTacticsSystem = require('Modules.Factions.Systems.CombatTacticsSystem')
 local Fitting = require('Modules.Fitting')
 local Physics = require('Modules.Physics.Components')
 local Salvage = require('Modules.Salvage.Components')
@@ -70,6 +73,8 @@ local SIDES, NOWHERE = 200, 600
 -- How long a wreck may take to be left, how long a ship lies docked, and how soon a bay has its drones again when
 -- it builds one each half second (simulated seconds).
 local LOST_WITHIN_S, DOCKED_S, BUILT_WITHIN_S = 90, 6, 10
+-- How far a crew patches its ship, and seconds of rest that are enough for all of that.
+local PATCHED, LONG_REST_S = 0.8, 60
 
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 
@@ -374,6 +379,34 @@ function ModuleDamageTest:testNowhere()
         "mended, it flies again")
 end
 
+---What a crew does for its ship between fights.
+function ModuleDamageTest:testRest()
+    local ship = self.frigate.root
+    self:renew()
+    local health, power = ship:get(CoreComponents.Health), ShipPower.of(ship)
+    local shield, shieldModule = slotOf(ship, "shield")
+    local sensor, sensorModule = slotOf(ship, "sensor")
+    health:setCurrentHealth(0.3 * health:getMaxHealth())
+    ShipFit.setHealth(ship, shield, 0)
+    ShipFit.setHealth(ship, sensor, 0.9 * sensorModule.health.max)
+    local offline = power:stateOf(shield) == "offline"
+    CombatTacticsSystem:patch(ship, 1)
+    local first = ShipModule.condition(shieldModule)
+    self:check(first > 0 and first < PATCHED, "a second of rest patches a broken module (%.2f)", first)
+    wait(PowerDefs.resetS + 1)
+    self:check(offline and power:stateOf(shield) ~= "offline" and ship:get(Constructs.Defense):getMaxShield() > 0,
+        "it was offline and works again (%s)", tostring(power:stateOf(shield)))
+    CombatTacticsSystem:patch(ship, LONG_REST_S)
+    self:check(near(ShipModule.condition(shieldModule), PATCHED) and near(health:getCurrentHealth(), PATCHED
+        * health:getMaxHealth()), "a long rest patches it and the hull to %.2f", ShipModule.condition(shieldModule))
+    local ids = worn(ship)
+    self:check(near(ShipModule.condition(sensorModule), 0.9) and #ids == #shield + 1 + #sensor,
+        "a module that has more keeps it, and whole ones stay whole (%s)", ids)
+    ShipFit.setHealth(ship, shield, 0.5 * shieldModule.health.max)
+    CombatTacticsSystem:patch(ship, LONG_REST_S)
+    self:check(near(ShipModule.condition(shieldModule), PATCHED), "modules are patched under a hull that needs none")
+end
+
 ---A frigate's strike drones, and the builders of an industry ship, which never leave their bay.
 function ModuleDamageTest:testDrones()
     for _, kindName in ipairs({ "Frigate", "IndustryShip" }) do
@@ -425,9 +458,13 @@ function ModuleDamageTest:testDock()
     self:check(DockingSystem:isDocked(ship) and mended > 0.6 * want and mended < 1.4 * want,
         "docked for %d s, its engine is at %.3f", DOCKED_S, mended)
     self:check(ShipModule.condition(select(2, slotOf(flying, "engine"))) == 0, "a flying ship's isn't")
+    CombatTacticsSystem:patch(ship, LONG_REST_S)
+    self:check(near(ShipModule.condition(slotsOf(ship):getModule(engine)), PATCHED), "its crew gets it to %.2f",
+        ShipModule.condition(slotsOf(ship):getModule(engine)))
+    health:setCurrentHealth(health:getMaxHealth() / 2)
     Fitting.Systems.ModuleHealth:mend(1 / DamageDefs.mendPerS)
     self:check(ShipFit.wearOf(ship) == nil and near(ship:get(Economy.Inventory):getCapacity(), hold),
-        "in time all is whole, and the hold as big")
+        "in time the dock makes all whole, and the hold as big")
     self:check(health:getCurrentHealth() == health:getMaxHealth() / 2 and defense:getArmor() == 40,
         "its hull and armor are as they were")
     local restored, most = ShipFit.repairModules(ship, 1)
@@ -522,6 +559,7 @@ function ModuleDamageTest:run()
     self:testStats()
     self:testNowhere()
     self:testWeapons()
+    self:testRest()
     self:testDrones()
     local ship, owner = self:testDock()
     ship = self:testConvoy(ship, owner)
