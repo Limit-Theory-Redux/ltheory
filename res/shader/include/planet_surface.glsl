@@ -204,10 +204,10 @@ void main() {
     // buried behind it.
     vec3 place = drawUser[3].xyz + mat3(mWorld) * vertPos;
     float altitude;  // how high the ground stands (radii)
-    vec3 here;       // how hollow it is, how deep under water, and the sky's share it sees (include/terrain_slope)
+    vec4 here;       // how hollow it is, how deep under water, the sky's share it sees (include/terrain_slope)
     vec3 N = normalize(mat3(mWorldIT) * terrainNormal(vertNormal.yz, place, altitude, here));
 #else
-    const vec3 here = vec3(0.0, -1.0, 1.0);
+    const vec4 here = vec4(0.0, -1.0, 1.0, 0.0);
     vec3 place = pos;
     vec3 N = normalize(normal);
 #endif
@@ -310,8 +310,10 @@ void main() {
             // The sea where the ground lies below its level (the sea's depth from its tile: exact, where the
             // mesh's own altitude is good to tens of centimetres on a far patch), its own coastline, a pixel wide or
             // more. Lakes alike.
-            float deepM = here.y * terrainRadiusM, shoreM = max(0.5 * pixelWidth(deepM), 0.05);
-            sea = smoothstep(-shoreM, shoreM, deepM - 0.05);
+            // The ground just over the water, as a dried lake's floor, is dry however wide a pixel.
+            float deepM = here.y * terrainRadiusM, shoreM = 0.5 * pixelWidth(deepM);
+            if (here.w > 0.0) shoreM = 0.5 * foot * here.w * terrainRadiusM;
+            sea = smoothstep(0.0, 2.0 * max(shoreM, 0.05), deepM);
         }
         // A lava world's seas and lakes are molten rock, not water (below).
         if (lava > 0.0) sea = 0.0;
@@ -561,11 +563,13 @@ void main() {
         if (sulphur > 0.0) {
             vec3 bare = ground;
             vec3 q = n0 * 4.3 + planetSeedOffset(seed);
-            float field = gradNoise(q, 5160u) + 0.5 * gradNoise(q * 2.7 + 0.4 * flowAge, 5161u) + 0.25 * shade;
+            float field = gradNoise(q, 5160u) + 0.5 * gradNoise(q * 2.7 + 0.4 * flowAge, 5161u) + 0.35 * shade;
+            // Most of the young flows lie together, in the countries that pour them out.
+            float pours = smoothstep(-0.05, 0.3, gradNoise(q * 0.6 + 31.7, 5162u));
             ground = mix(ground, colorPeak * (1.0 + 0.1 * shade),
-                         0.65 * sulphur * smoothstep(0.05, 0.35, field) * smoothstep(-0.3, 0.1, flowAge));
+                         0.6 * sulphur * smoothstep(0.0, 0.6, field) * smoothstep(-0.3, 0.1, flowAge));
             ground = mix(ground, colorLow * vec3(0.55, 0.5, 0.6),
-                         0.75 * sulphur * smoothstep(0.28, 0.42, -flowAge - 0.3 * field));
+                         sulphur * mix(0.12, 0.7, pours) * smoothstep(0.2, 0.5, -flowAge - 0.3 * field + 0.15 * shade));
             laid = ground / max(bare, vec3(1e-3));
         }
         // The lines across an icy crust: ridges, darker, reddish ground along them.

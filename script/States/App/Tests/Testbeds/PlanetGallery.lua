@@ -88,6 +88,7 @@ local STAR_SIZE, STAR_SPACING = 1.0, 2.7 -- the same for the stars side by side
 local GRID_COLUMNS = 5
 local GRID_RES, CLOSE_RES = 512, 1024 -- surface map face sizes
 local TOUR_FRAMES = 20  -- frames a tour view is shown before it is saved
+local GROUND_FRAMES = 8 -- frames its ground lies still before that (a pixel of it is shaded every fourth)
 local MOTION_FRAMES = 6 -- frames between two pictures of a star as it moves
 local TOUR_CLIMATE_FRAMES = 1200 -- frames it waits at most for its worlds' climate maps
 local TOUR_SEEDS = { 1, 2, 3 }
@@ -729,7 +730,9 @@ function PlanetGalleryTestbed:onPostRender(data)
     end
     -- Saved once its worlds' climate maps (`PlanetClimate`) and the ground they are seen close enough for have come, or
     -- after a while without them.
-    local waiting = (PlanetClimate.busy() or StarGasVolumes:busy() or groundComing())
+    if self.tourFrame == 1 or groundComing() then self.groundFrame = self.tourFrame end
+    local waiting = (PlanetClimate.busy() or StarGasVolumes:busy()
+            or self.tourFrame - self.groundFrame < GROUND_FRAMES)
         and self.tourFrame < TOUR_CLIMATE_FRAMES
     -- Each view is a still, not a flight: its exposure is the one the eye settles on for it
     if self.tourFrame < TOUR_FRAMES or waiting then ExposureManager:reset() end
