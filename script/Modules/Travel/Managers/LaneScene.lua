@@ -493,7 +493,7 @@ function LaneScene:releaseEnvironment()
     local maps = newSky and Registry:hasEntity(newSky) and newSky:get(CoreComponents.Empty)
     if maps and maps.envMap then Renderer:setEnvironment(maps.envMap, maps.irMap) end
     if self.heldSky and Registry:hasEntity(self.heldSky) then
-        Registry:destroyEntity(self.heldSky, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        require("Shared.Generation.Skybox").Destroy(self.heldSky)
     end
     self.heldSky, self.newSky = nil, nil
 end

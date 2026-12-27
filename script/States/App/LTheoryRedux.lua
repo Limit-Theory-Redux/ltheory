@@ -439,7 +439,7 @@ function LimitTheoryRedux:cleanupMenuBackground()
 
     -- The skybox entity is standalone (not attached to the universe).
     if self.skybox then
-        Registry:destroyEntity(self.skybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        Skybox.Destroy(self.skybox)
         self.skybox = nil
     end
     CameraManager:destroyCamera("MenuCamera")
@@ -570,7 +570,7 @@ function LimitTheoryRedux:endGame()
     RenderCoreSystem:setDebugPhysics(nil)
     -- The menu makes a skybox of its own
     if self.skybox then
-        Registry:destroyEntity(self.skybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        Skybox.Destroy(self.skybox)
         self.skybox = nil
     end
 
