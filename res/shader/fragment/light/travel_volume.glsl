@@ -213,9 +213,11 @@ float smoke(Place g, float row, float seed, float torn, float stream, out float 
 float arcs(vec3 p, float seed) {
   float jump = floor(time * 14.0);
   vec4 n = noise4(p * vec3(1.7, 1.7, 0.9) + seed * 5.0 + jump * vec3(3.7, 5.3, 7.9));
-  float thread = 1.0 - smoothstep(0.0, 0.07, abs(n.x - 0.5));
+  // Jagged: the threads kink on a finer noise. A thin bright core in a faint glow.
+  float off = abs(n.x - 0.5 + 0.16 * (noise4(p * 6.0 + jump * 2.3).x - 0.5));
+  float thread = exp(-off * off / 0.00012) + 0.12 * exp(-off * off / 0.002);
   // Only some of them at a time.
-  return thread * smoothstep(0.5, 0.72, n.y);
+  return thread * smoothstep(0.5, 0.62, n.y);
 }
 
 // Volume k's gas between two steps of the march, `q` (its place `f`) and `p` (its place `g`), eye-relative: how
@@ -277,10 +279,11 @@ float hullGas(int k, vec3 q, Place f, vec3 p, Place g, vec4 cyl, float rad, out 
   float heat = mix(0.56 + 0.28 * exp(-c.down * 3.5), 0.95, max(struck, 0.8 * skin)) * (1.0 - 0.62 * dissolve) - 0.05 * row;
   col = driveGas(clamp(heat, 0.0, 1.0), driveKind(volumeShape[k].z, hue)) * volumeLook[k].x;
   if (volumeShake[k].x > 0.0) {
-    // Sparks where the front of it lies, white-blue.
-    float spark = volumeShake[k].x * arcs(vec3(c.across, c.along), seed) * min(2.0 * all + haze, 1.0) * (1.0 - c.wake)
+    // Sparks in a thin skin where its front lies, white-blue: deeper, a ray would cross many and see only their haze.
+    float shell = 0.5 * (veilIntegral(f.height - 0.8, between - 0.8, 0.12, 0.12) + veilIntegral(between - 0.8, g.height - 0.8, 0.12, 0.12));
+    float spark = volumeShake[k].x * arcs(vec3(c.across, c.along), seed) * shell * (1.0 - c.wake)
                 * (1.0 - dissolve);
-    col = (col * amount + vec3(1.6, 2.3, 3.4) * spark) / max(amount + spark, 1e-5);
+    col = (col * amount + vec3(5.0, 7.5, 11.0) * spark) / max(amount + spark, 1e-5);
     amount += spark;
   }
   if (airWay[k].w > 0.0) {
@@ -477,7 +480,7 @@ vec3 ownGas(vec3 V, float dist, out float through) {
     light += through * a * strength * driveGas(clamp(heat, 0.0, 1.0), driveKind(ownShape.z, hue));
     if (ownShape.w > 0.0 && i < 2)
       light += through * ownShape.w * arcs(vec3(g.across, ahead * t), seed + fi) * clear * step(t * ownUp.w, dist) * (1.0 - dissolve)
-             * strength * vec3(0.5, 0.75, 1.1);
+             * strength * vec3(0.9, 1.35, 2.0);
     through *= 1.0 - 0.35 * a * strength;
   }
   return light;

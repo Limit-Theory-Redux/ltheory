@@ -24,7 +24,7 @@
 --                             (LTHEORY_JUMP_STORM_AT: its distance from the storm's centre, in storm
 --                             radii, 2 by default; under 1 is inside), then flies into it
 --
--- LTHEORY_JUMP_HITS=<share> hits the player shot's ship twice a second, each time for that share of its hull:
+-- LTHEORY_JUMP_HITS=<share> hits the ship that jumps out twice a second, each time for that share of its hull:
 -- its drive loses charge, and its gas flickers and sparks.
 -- LTHEORY_JUMP_CLEAN=1 hides the HUD and this testbed's own line, for clips to share.
 -- LTHEORY_JUMP_VIEW=first watches the player shot from the cockpit instead.
@@ -56,7 +56,7 @@ local JumpDrive = Subclass("JumpDriveTestbed", Game)
 local SHOT = os.getenv('LTHEORY_JUMP_SHOT') or 'depart'
 local CLEAN = os.getenv('LTHEORY_JUMP_CLEAN') == '1'
 local FIRST_PERSON = os.getenv('LTHEORY_JUMP_VIEW') == 'first'
--- The share of the hull each hit on the player shot's ship takes, and the seconds between them.
+-- The share of the hull each hit on the ship that jumps out takes, and the seconds between them.
 local HITS, HIT_EVERY_S = tonumber(os.getenv('LTHEORY_JUMP_HITS')) or 0, 0.5
 -- Seconds after the setup at which the shot's drive is started.
 local START_S = 2.0
@@ -314,10 +314,10 @@ scenario.update = function(game, dt)
     if SHOT == 'player' and before < drop and data.t >= drop then
         game.playerShip:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Disengage)
     end
-    if SHOT == 'player' and HITS > 0 and math.floor(before / HIT_EVERY_S) < math.floor(data.t / HIT_EVERY_S) then
+    if data.jumper and HITS > 0 and math.floor(before / HIT_EVERY_S) < math.floor(data.t / HIT_EVERY_S) then
         -- Only told, not dealt: the ship stays whole.
-        local health = game.playerShip:get(CoreComponents.Health)
-        DamageEvents:report(game.playerShip.id, nil, health:getMaxHealth() * HITS, 0, false)
+        local health = data.jumper:get(CoreComponents.Health)
+        DamageEvents:report(data.jumper.id, nil, health:getMaxHealth() * HITS, 0, false)
     end
     if data.watch then watchPush(data, dt) end
     if data.approacher and Registry:hasEntity(data.approacher) then flyApproach(game, data) end
