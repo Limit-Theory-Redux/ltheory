@@ -47,7 +47,7 @@ vec3 mapShaped(vec3 p) {
 
 /* Brightness by distance: things farther than the focus dim, never below `floor`. */
 float mapDepthFade(float dist, float floorValue) {
-  float k = dist / max(mapScale.x, 1e-12);
+  float k = dist / max(mapScale.x, 1e-20);
   return clamp(1.15 - 0.32 * log2(max(k, 1.0)), floorValue, 1.0);
 }
 

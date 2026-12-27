@@ -107,7 +107,7 @@ add(function(self, _, s)
     self:check(map.follow ~= nil and map.follow.entity.id == ship.entity.id, "it goes along with the player's ship")
     local x, y = cam:project(map:toMap(map.posOf(ship)))
     self:check(x and math.abs(x - cam.w * 0.5) < 2 and math.abs(y - cam.h * 0.5) < 2, "which is in the middle")
-    self:check(cam.dist / map.sysScale <= ship.radius * 46, "close to it (%.3g radii)", cam.dist / map.sysScale / ship.radius)
+    self:check(cam.dist / map.sysScale <= ship.radius * 61, "close to it (%.3g radii)", cam.dist / map.sysScale / ship.radius)
     self:check(math.abs(map:planeHeight() - (map.posOf(ship).y - map.originPos.y)) < 1e-6 * math.max(1, math.abs(map:planeHeight())),
         "the active plane is at its height")
     self:check(map:strengthOf("backdrop") == 0 and map:strengthOf("grid") == 0, "the hologram's field gives way")

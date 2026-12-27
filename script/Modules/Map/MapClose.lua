@@ -21,16 +21,21 @@ local function km(x) return ScaleConfig:toGameUnits(x * 1e3, "starSystem") end
 local FULL, NONE = km(120), km(400)
 -- How fast the look comes in or goes, a second.
 local CHANGE = 3
--- What the look opens on: the lead and the ships of its side and against it within `GATHER`, from between `OPEN_NEAR`
--- and `OPEN_FAR` of the lead's radii, where its hull is still a hull; tilted down by `OPEN_PITCH`. The tilt can be
--- changed between the last two.
-local GATHER, OPEN_NEAR, OPEN_FAR = km(20), 14, 45
+-- What the look opens on: the ships picked with the lead and the hostile ones, those within `GATHER` of it, from between
+-- `OPEN_NEAR` and `OPEN_FAR` of the lead's radii, where its hull is still a hull; tilted down by `OPEN_PITCH`. The tilt
+-- can be changed between the last two.
+local GATHER, OPEN_NEAR, OPEN_FAR = km(5), 10, 60
 local OPEN_PITCH, MIN_PITCH, MAX_PITCH = 0.5, -1.2, 1.4
 -- Seconds between looks at what a ship in view flies to or attacks.
 local GOAL_SECONDS = 0.5
 -- The marks reach this many of the camera's distances from its focus, and this far at least: a fight's ships shoot
 -- from tens of kilometres.
 local REACH, REACH_LEAST = 6, km(60)
+-- Pixels a ship must be over or under the plane for its height line to show, and how many of the camera's distances a
+-- line to a goal reaches at most.
+local HEIGHT_PX, LINE_REACH = 6, 3000
+-- Ships in view from which on their height lines grow fainter.
+local CROWD = 12
 -- The ships of no side in view that are marked, at most: the player's and hostile ones always are.
 local MAX_OTHERS = 160
 local SPOKES = 12
@@ -46,7 +51,7 @@ local ATTACK = { 1.0, 0.36, 0.38, 0.85 }
 local SIDES = { own = CommandMarks.ACCENT, hostile = { 1.0, 0.51, 0.533 }, other = CommandMarks.OTHER }
 
 -- How strong the hologram's pieces are over the close scene (the map's `VIEWS`, by the same names).
-local LOOK = { backdrop = 0, grid = 0, bodies = 0, glyphs = 1, orbits = 0.25 }
+local LOOK = { backdrop = 0, grid = 0, bodies = 0, glyphs = 1, orbits = 0.12 }
 
 return function(MapView)
     local VIEWS, posOf, smoothstep = MapView.VIEWS, MapView.posOf, MapView.smoothstep
@@ -148,7 +153,7 @@ return function(MapView)
         local c, cam = stateOf(self), self.camera
         local p, spread = posOf(e), 0
         for _, other in ipairs(self.entries) do
-            if other.kind == "ship" and (other.stance == "hostile" or other.own) then
+            if other.kind == "ship" and (other.stance == "hostile" or PlayerFleet:isPicked(other.entity)) then
                 local q = posOf(other)
                 local d = math.sqrt((p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2)
                 if d < GATHER then spread = math.max(spread, d) end
@@ -242,7 +247,10 @@ return function(MapView)
         local combat, weapons = entity:get(Factions.CombatAgent), entity:get(Constructs.WeaponControl)
         local target = byId[combat and combat.target or weapons and weapons:getFocusTarget() or -1]
         local own = e.side == "own"
-        if target and target ~= e and (not own or target.stance == "hostile") then return target, true end
+        -- Of the others' fights only what goes against the player shows.
+        if target and target ~= e and (own and target.stance == "hostile" or not own and sideOf(target) == "own") then
+            return target, true
+        end
         if e.kind ~= "ship" or not own then return nil end
         local agent = PeopleManager:commandOf(entity, Economy.EconomyAgent)
         if not agent then return nil end
@@ -267,7 +275,7 @@ return function(MapView)
         c.count = c.count + 1
         local m = c.marks[c.count]
         if not m then
-            m = { foot = Position(0, 0, 0) }
+            m = { point = Position(0, 0, 0) }
             c.marks[c.count] = m
         end
         m.at, m.from, m.to, m.radius, m.px, m.minPx, m.key = nil, nil, nil, nil, nil, nil, nil
@@ -319,6 +327,7 @@ return function(MapView)
         local lead = alpha > 0.01 and self:closeLead()
         if not lead then return c.marks, 0 end
         local cam, k = self.camera, self.sysScale
+        local crowd = math.sqrt(math.min(1, CROWD / math.max(c.inView or 0, 1)))
         local p, planeY = posOf(lead), self.originPos.y + self:planeHeight()
         c.centre.x, c.centre.y, c.centre.z = p.x, planeY, p.z
         addRings(self, c, alpha)
@@ -331,8 +340,8 @@ return function(MapView)
                 local q = posOf(e)
                 local x, y, z = self:toMap(q)
                 local off = math.sqrt((x - f[1]) ^ 2 + (y - f[2]) ^ 2 + (z - f[3]) ^ 2)
-                local sx, sy = nil, nil
-                if off < reach then sx, sy = cam:project(x, y, z) end
+                local sx, sy, depth = nil, nil, nil
+                if off < reach then sx, sy, depth = cam:project(x, y, z) end
                 if sx and sx > -mx and sx < cam.w + mx and sy > -my and sy < cam.h + my then
                     e.side = sideOf(e)
                     if e.side == "other" then others = others + 1 end
@@ -341,21 +350,33 @@ return function(MapView)
                         c.shipCount = c.shipCount + 1
                         c.ships[c.shipCount], e.closeFade = e, fade
                         local color = SIDES[e.side]
-                        local line = nextMark(c, color, fade * (e.side == "other" and 0.35 or 0.6), 1)
-                        line.foot.x, line.foot.y, line.foot.z = q.x, planeY, q.z
-                        line.from, line.to = e, line.foot
-                        local foot = nextMark(c, color, fade * 0.7, 1.2)
-                        foot.at, foot.px = line.foot, 5
+                        if cam:pixels(math.abs(q.y - planeY) * k, depth) > HEIGHT_PX then
+                            local line = nextMark(c, color, fade * crowd * (e.side == "other" and 0.3 or 0.6), 1)
+                            line.point.x, line.point.y, line.point.z = q.x, planeY, q.z
+                            line.from, line.to = e, line.point
+                            local foot = nextMark(c, color, fade * crowd * 0.7, 1.2)
+                            foot.at, foot.px = line.point, 5
+                        end
                         if ship then
                             if not e.goalAt or self.time - e.goalAt > GOAL_SECONDS then
                                 e.goalAt = self.time
                                 e.goal, e.attacks = goalOf(self, e)
                                 local wing = e.own and PlayerFleet:groupsOf(e.entity)[1]
                                 e.wingText = wing and tostring(wing) or nil
+                                e.picked = PlayerFleet:isPicked(e.entity)
                             end
                             if e.goal then
-                                local way = nextMark(c, e.attacks and ATTACK or MOVE, fade * (e.side == "own" and 1 or 0.6), 1.4)
+                                local way = nextMark(c, e.attacks and ATTACK or MOVE, fade * (e.picked and 1 or 0.45), 1.4)
                                 way.from, way.to = e, e.goal
+                                -- A goal very far off: only its direction shows, so the line stops short of it, which
+                                -- keeps its near end exact in the shader's numbers.
+                                local g = type(e.goal) == "table" and posOf(e.goal) or e.goal
+                                local gx, gy, gz = g.x - q.x, g.y - q.y, g.z - q.z
+                                local cut = cam.dist / k * LINE_REACH / math.sqrt(gx * gx + gy * gy + gz * gz + 1e-12)
+                                if cut < 1 then
+                                    way.point.x, way.point.y, way.point.z = q.x + gx * cut, q.y + gy * cut, q.z + gz * cut
+                                    way.to = way.point
+                                end
                                 if type(e.goal) ~= "table" then
                                     local there = nextMark(c, MOVE, fade, 1.4)
                                     there.at, there.px = e.goal, 9
@@ -366,8 +387,16 @@ return function(MapView)
                 end
             end
         end
+        c.inView = c.shipCount
         for i = c.shipCount + 1, #c.ships do c.ships[i] = nil end
         return c.marks, c.count
+    end
+
+    ---Whether the reach of a ship's weapons shows in the close look: that of the ships picked and the lead.
+    ---@param e table
+    ---@return boolean
+    function MapView:closeReach(e)
+        return e == self:closeLead() or PlayerFleet:isPicked(e.entity)
     end
 
     ---The ships in view and the rings of the last `closeMarks`.

@@ -430,18 +430,20 @@ itself there with what a fight needs to be read over it (`Modules/Map/MapClose.l
 |---|---|
 | amber rings and spokes | distances from the lead ship on the active plane, which goes along at the lead's height until it is stepped (Shift + wheel) |
 | a line from a ship or station with a small ring at its foot | how high it is over that plane, in its side's colour |
-| a bar over a ship | its hull, red below 35 %; ships of no side have one once they are hurt |
+| two bars over a ship | its shield, and under it its hull, in the colours of the Command list; ships of no side have them once they are hit |
 | a number in a box | its wing |
 | corners | the ships picked |
 | a red diamond | a hostile ship still too small to see |
 | a green line | where a ship of the player's goes: its order's target or place, else its job's next stop |
-| a red line | what a ship attacks |
+| a red line | what a ship of the player's attacks, or who attacks one of theirs; brighter for the ships picked |
+| a dotted ring | how far the weapons of the ships picked and of the lead reach |
 
 The lead is the player's ship or asset the view went along with last. A right drag also tilts this view. Zooming out
 fades it into the hologram of the whole system, over camera distances of 120 to 400 km; another camera goes back out to
 where the view was. It works in both of Command's views; the Map tab's tactical camera has no close look.
 
-Only ships in view are marked, those of no side up to a number, and the lists are kept from frame to frame. The
+A ship's glyph and the ring round it give way once its hull can be made out, and height lines grow fainter with many
+ships in view. Only ships in view are marked, those of no side up to a number, and the lists are kept from frame to frame. The
 marks in space are written with the mode's (`MapBuffer`), so they cost no draw call of their own.
 
 While the map's camera looks at the scene, in this look and in the views that show it:

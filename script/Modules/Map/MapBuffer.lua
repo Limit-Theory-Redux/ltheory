@@ -355,7 +355,8 @@ return function(MapView)
             end
             e.shown = out.a
             -- Over the rendered scene the bodies are the scene's; stations, ships and gates keep a glyph,
-            -- until the scene shows them larger than a glyph grows (24 pixels, in the body shader).
+            -- until the scene shows them larger than a glyph grows (24 pixels, in the body shader); a ship in the close
+            -- look until its hull can be made out.
             local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player" or e.kind == "gate" or e.kind == "field"
                 or e.kind == "wreck" or e.kind == "cargo" or e.kind == "battle"
             local a = out.a * (glyph and glyphStrength or bodyStrength)
@@ -368,7 +369,9 @@ return function(MapView)
             end
             if glyph and worldA > 0 then
                 local depth = math.max(math.sqrt((e.mx - ex) ^ 2 + (e.my - ey) ^ 2 + (e.mz - ez) ^ 2), 1e-30)
-                a = a * (1 - worldA * smoothstep(24, 60, e.radius * k * cpx / depth))
+                local px, shipA = e.radius * k * cpx / depth, (e.kind == "ship" or e.kind == "player") and closeA or 0
+                e.hullSeen = shipA * smoothstep(8, 16, px)
+                a = a * (1 - worldA * smoothstep(24, 60, px)) * (1 - e.hullSeen)
             end
             local f = (i - 1) * 16
             -- An ore field's and a battle's mark keep their glyph's size.
@@ -412,6 +415,8 @@ return function(MapView)
             local c = mark.color
             local a = (c[4] or 1) * (mark.fade or markStrength)
             if mark.farOnly then a = a * (1 - closeA) end
+            if mark.reach and closeA > 0 and not self:closeReach(mark.at) then a = a * (1 - closeA) end
+            if mark.roundGlyph then a = a * (1 - closeA * (mark.at.hullSeen or 0)) end
             if key ~= nil and mark.key ~= nil and mark.key ~= key then a = a * 0.2 end
             if mark.from then
                 local ax, ay, az = mapPoint(mark.from)

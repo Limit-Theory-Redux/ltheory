@@ -32,6 +32,8 @@
 --                            same, color, width, dash, flow (px a second from `from` to `to`), pulse,
 --                            key }); a mark with a key steps back while the filter holds another, and one with
 --                            `farOnly` gives way to the close look's own (`MapClose`)
+--                            and one with `roundGlyph` goes with its ship's glyph there, once the hull can be made out;
+--                            one with `reach` shows there round the ships picked and the lead only
 --   legs                     (a flag) its lanes show the ships' jobs in every look: the close one adds none
 --   areas(view, add)         see-through zones that fill a volume, once a body scan: add({ field = a belt or
 --                            ring (they go along with it), else at = a Position; reach (game units: how

@@ -1,18 +1,18 @@
 local DrawEx = require("UI.DrawEx")
+local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
+local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
 local Registry = require("Core.ECS.Registry")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local MapStyle = require("Modules.Map.MapStyle")
 
 -- What the close look of the tactical camera (`MapClose`) draws on the screen: over each ship in view a bar for its
--- hull with its wing's number beside it, corners round the ships picked, red diamonds on hostile ships still too
+-- shield, one for its hull under it, and its wing's number beside them, corners round the ships picked, red diamonds on hostile ships still too
 -- small to see, and the distances of the rings. Only the ships `MapView:closeMarks` found in view are looked at.
 
 local MapCloseMarks = {}
 
 local C, F = MapStyle.Color, MapStyle.Font
--- A hull below this share is red.
-local LOW = 0.35
 -- A hull this large on the screen, pixels in radius, is seen for itself.
 local SEEN_FROM, SEEN = 7, 14
 
@@ -47,6 +47,21 @@ local function hullOf(entity)
     return most > 0 and Math.Clamp(health:getCurrentHealth() / most, 0, 1) or nil
 end
 
+---The share of a ship's shield that is left, or nil for one without.
+---@param entity Entity
+---@return number|nil
+local function shieldOf(entity)
+    local defense = Registry:hasEntity(entity) and entity:get(ConstructComponents.Defense)
+    local most = defense and defense:getMaxShield() or 0
+    return most > 0 and Math.Clamp(defense:getCurrentShield() / most, 0, 1) or nil
+end
+
+---A bar `w` by `h`, filled to `share`.
+local function bar(x, y, w, h, share, color, alpha)
+    DrawEx.SimpleRect(x - 1, y - 1, w + 2, h + 2, MapStyle.color(C.Void, 0.7 * alpha))
+    DrawEx.SimpleRect(x, y, w * share, h, MapStyle.color(color, alpha))
+end
+
 ---Draws the look's marks on the screen.
 ---@param view MapView
 function MapCloseMarks.draw(view)
@@ -65,14 +80,14 @@ function MapCloseMarks.draw(view)
             end
             local r = math.max(px, 9 * k)
             if e.own and PlayerFleet:isPicked(e.entity) then corners(x, y, r + 5 * k, MapStyle.color(color, a), 1.6) end
-            -- The bar: every ship's of the player and against them, others' once they are hurt.
-            local hull = hullOf(e.entity)
+            -- The bars: those of every ship of the player and against them, others' once they are hit.
+            local hull, shield = hullOf(e.entity), shieldOf(e.entity)
             local top = y - r - 12 * k
             local bw = Math.Clamp(px * 2, 26 * k, 240 * k)
-            if hull and (e.side ~= "other" or hull < 1) then
+            if e.side ~= "other" or (hull or 1) < 1 or (shield or 1) < 1 then
                 local bh = math.max(2, 3 * k)
-                DrawEx.SimpleRect(x - bw * 0.5 - 1, top - 1, bw + 2, bh + 2, MapStyle.color(C.Void, 0.7 * a))
-                DrawEx.SimpleRect(x - bw * 0.5, top, bw * hull, bh, MapStyle.color(hull < LOW and C.Down or C.UpInk, a))
+                if hull then bar(x - bw * 0.5, top, bw, bh, hull, AssetsRenderSystem.hullColor(hull), a) end
+                if shield then bar(x - bw * 0.5, top - bh - 2, bw, bh, shield, C.Holo, a) end
             end
             if e.wingText then
                 local s = 15 * k

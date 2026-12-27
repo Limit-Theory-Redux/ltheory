@@ -59,11 +59,11 @@ return MapMode {
     zones = function(view, add)
         for _, e in ipairs(CommandMarks.assets(view)) do
             local flagship = e.kind == "player"
-            add({ at = e, px = flagship and 18 or 13, color = { A[1], A[2], A[3], 0.9 }, width = flagship and 2 or 1.4,
+            add({ at = e, roundGlyph = true, px = flagship and 18 or 13, color = { A[1], A[2], A[3], 0.9 }, width = flagship and 2 or 1.4,
                 dash = flagship and 0 or 6, flow = 8, pulse = flagship and 0.25 or 0, key = keys(view)[e] })
             local reach = e.kind ~= "station" and SystemMarks.weaponRange(e.entity) or 0
             if reach > 0 then
-                add({ at = e, radius = reach, minPx = 6, color = { A[1], A[2], A[3], 0.35 }, width = 1, dash = 4, key = keys(view)[e] })
+                add({ at = e, reach = true, radius = reach, minPx = 6, color = { A[1], A[2], A[3], 0.35 }, width = 1, dash = 4, key = keys(view)[e] })
             end
         end
     end,

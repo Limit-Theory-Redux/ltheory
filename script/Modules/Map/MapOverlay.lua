@@ -850,6 +850,11 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             if asset.orders and view.modeSet ~= "command" then
                 lines[#lines + 1] = { "Orders", AssetsRenderSystem.OrderNames[asset.orders] or asset.orders, color = C.UpInk }
             end
+            local defense = e.entity:get(ConstructsComponents.Defense)
+            if defense and defense:getMaxShield() > 0 then
+                lines[#lines + 1] = { "Shield", string.format("%d%%",
+                    math.floor(defense:getCurrentShield() / defense:getMaxShield() * 100 + 0.5)), color = C.Holo }
+            end
             lines[#lines + 1] = { "Hull", string.format("%d%%", math.floor(asset.hull * 100 + 0.5)),
                 color = AssetsRenderSystem.hullColor(asset.hull) }
         end
@@ -1250,6 +1255,8 @@ end
 function MapOverlay:drawPlane(onControl)
     local view = self.view
     if not view:planeShown() then return end
+    -- The close look's rings show the plane while it goes along with the lead ship.
+    if view.planeRides and view:closeAlpha() > 0.5 then return end
     local k, cam = MapStyle.scale, view.camera
     local accent = GameMenu.accent()
     -- The patch, while the cursor is over the map and not over a control (`view.planeProbe`: a fixed
