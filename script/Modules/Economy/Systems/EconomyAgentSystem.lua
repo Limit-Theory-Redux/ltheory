@@ -10,6 +10,7 @@ local Nav                 = require("Modules.Navigation")
 local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
+local ShipRepair          = require("Modules.Docking.Managers.ShipRepair")
 local MiningSystem        = require("Modules.Economy.Systems.MiningSystem")
 local Prospecting         = require("Modules.Economy.Managers.Prospecting")
 local Presence            = require("Modules.Presence")
@@ -84,6 +85,7 @@ function EconomyAgentSystem:registerVars()
     DockingSystem:setYieldRule(function(ship)
         local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
         return agent ~= nil and agent.job == nil and not AgentCommands:keepsPort(ship, agent)
+            and not ShipRepair:isMending(ship)
     end)
     -- How long an escort under standing orders follows before it renews (it renews at once).
     self.followEscortS = 600
@@ -679,6 +681,12 @@ function EconomyAgentSystem:startStage(ship, agent, now)
                 enter(agent, State.Selling, "selling " .. itemName(job.itemId) .. " at " .. nameOf(target))
             end
             return
+        end
+        -- Its captain stays for a repair (`ShipRepair`).
+        local mendS = ShipRepair:secondsLeft(ship)
+        if phase == Phase.Docked and mendS > 0 then
+            agent.activity = "under repair at " .. nameOf(docking:getStation())
+            return self:wait(agent, now, mendS, true)
         end
         DockingSystem:undock(ship)
         agent.resume = true

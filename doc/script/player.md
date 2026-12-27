@@ -340,6 +340,8 @@ refineries, ore works and power plants.
   on its own. The ship is crewed by the player's employees,
   owned by the player, and joins the economy as an AI captain's: what it earns goes to the player's
   account.
+- **Repairs**: any station mends a docked ship when the player asks for it, theirs or another of the fleet
+  ([docking](docking.md#repairs)).
 - **Flying another ship** (`PlayerShipSwap`: `blocker`, `fly`): see "Flying another of your ships".
 - **Selling** (`PlayerShipSales`: `saleOf`, `blocker`, `sell`): a shipyard buys any ship of the fleet
   that is docked there, but not the one the player flies. It pays what the ship would cost new at

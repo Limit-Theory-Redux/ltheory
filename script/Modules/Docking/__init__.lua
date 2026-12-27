@@ -3,4 +3,5 @@
 return {
     Components = require("Modules.Docking.Components"),
     System = require("Modules.Docking.Systems.DockingSystem"),
+    Repair = require("Modules.Docking.Managers.ShipRepair"),
 }
