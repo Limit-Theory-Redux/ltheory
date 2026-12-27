@@ -461,7 +461,7 @@ function ProjectileRenderSystem:onPreRender()
     self.trails, self.trailOf, self.flashes = {}, {}, {}
     self.drawer = Entity.Create("ProjectileRenderer", Rendering.Render(function(_, blendMode)
         self:render(blendMode)
-    end))
+    end, { BlendMode.Additive, BlendMode.Alpha }))
 end
 
 return ProjectileRenderSystem()

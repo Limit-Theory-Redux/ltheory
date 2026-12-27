@@ -229,7 +229,7 @@ function EngineExhaustSystem:onPreRender(e)
     if not GameState.paused then self.time = self.time + e:deltaTime() end
     if self.drawer and Registry:hasEntity(self.drawer) then return end
     system = self
-    self.drawer = Entity.Create("EngineExhausts", Rendering.Render(render))
+    self.drawer = Entity.Create("EngineExhausts", Rendering.Render(render, { BlendMode.Alpha }))
 end
 
 return EngineExhaustSystem()

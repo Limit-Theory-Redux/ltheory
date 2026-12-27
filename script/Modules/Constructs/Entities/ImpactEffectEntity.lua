@@ -89,7 +89,7 @@ local function drawFlash(effect, dx, dy, dz, distance, burstSize, brightness)
         FLASH * kind.flash * left * math.sqrt(size / shown) * brightness, 0, 0)
 end
 
----Render callback, run by RenderCoreSystem in every scene pass: the flash, what the hit throws off
+---Render callback, run by RenderCoreSystem in the see-through passes: the flash, what the hit throws off
 ---(`VacuumBlast`), and an ion bolt's arcs.
 local spec = {}
 local function render(entity, blendMode)
@@ -167,7 +167,7 @@ return function(seed, config)
             life,
             duration,
             "transient"),
-        Rendering.Render(render))
+        Rendering.Render(render, { BlendMode.Additive, BlendMode.Alpha }))
 
     -- The hit's look rides on its lifetime component (an entity is only a handle).
     local effect = entity:get(Rendering.LightEffect)

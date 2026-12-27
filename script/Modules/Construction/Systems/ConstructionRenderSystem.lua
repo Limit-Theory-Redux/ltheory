@@ -188,7 +188,7 @@ function ConstructionRenderSystem:onPreRender(e)
         self:look()
     end
     if next(self.shown) == nil or (self.drawer and Registry:hasEntity(self.drawer)) then return end
-    self.drawer = Entity.Create("ConstructionSites", Rendering.Render(render))
+    self.drawer = Entity.Create("ConstructionSites", Rendering.Render(render, { BlendMode.Alpha }))
 end
 
 ---Forgets the sites shown and the render entity (the system or the game ended).

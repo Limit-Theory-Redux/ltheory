@@ -80,6 +80,9 @@ local PIECES_FROM_PX = 5
 -- How far its gas is seen, in sizes: what its quality on screen goes by.
 local REACH = 1.4
 
+-- The camera's up, for one draw.
+local cameraUp = Vec3f()
+
 local gasMesh, gasShader, GasBlock, pieceShader, PieceBlock
 local pieceMeshes = {}
 
@@ -157,7 +160,7 @@ function VacuumBlast.draw(blendMode, spec)
     user[4], user[5], user[6], user[7] = dx, dy, dz, spec.size
     local camera = CameraManager:getActiveCameraEntity()
     local transform = camera and camera:get(Physics.Transform)
-    local up = transform and transform:getRot():getUp()
+    local up = transform and transform:getRot():getUp(cameraUp)
     user[8], user[9], user[10] = up and up.x or 0, up and up.y or 1, up and up.z or 0
     user[11] = level.detail and 1 or 0
     user[12], user[13], user[14] = kind.heat, kind.dust, kind.fingers

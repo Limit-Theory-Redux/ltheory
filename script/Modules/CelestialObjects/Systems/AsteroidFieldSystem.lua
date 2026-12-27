@@ -1052,7 +1052,7 @@ function AsteroidFieldSystem:clearSphere(beltEntity, centre, radius, redraw)
         if render and render:getRenderFn() then
             local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
             local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, beltCmp:getLodMesh())
-            render:setRenderFn(renderFn)
+            render:setRenderFn(renderFn, { BlendMode.Disabled })
             render:setShadowFn(shadowFn)
         end
     end

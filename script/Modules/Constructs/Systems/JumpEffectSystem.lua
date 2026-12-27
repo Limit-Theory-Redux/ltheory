@@ -152,7 +152,8 @@ end
 function JumpEffectSystem:onPreRender(e)
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
         -- A new scene's registry starts without it, and without the ships spooling up.
-        self.drawer = Entity.Create("JumpEffects", Rendering.Render(function(_, blendMode) self:render(blendMode) end))
+        self.drawer = Entity.Create("JumpEffects",
+            Rendering.Render(function(_, blendMode) self:render(blendMode) end, { BlendMode.Additive }))
         self.charging, self.live = {}, 0
     end
     if not GameState.paused then self:age(e:deltaTime()) end

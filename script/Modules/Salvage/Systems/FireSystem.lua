@@ -173,7 +173,8 @@ end
 function FireSystem:onPreRender()
     if #self.fires == 0 then return end
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
-        self.drawer = Entity.Create("Fires", Rendering.Render(function(_, blendMode) render(self.fires, blendMode) end))
+        self.drawer = Entity.Create("Fires",
+            Rendering.Render(function(_, blendMode) render(self.fires, blendMode) end, { BlendMode.Alpha }))
     end
     local now = SimClock:now()
     local kept = {}

@@ -10,14 +10,15 @@ local Component = require("Core.ECS.Component")
 ---made on its first draw (a hull's wear, `HullMaterials.wearOf`); goes with the entity
 ---@field emitterTint number[]|nil {r, g, b, brightness}: the colour its hull material's emitters (its
 ---inlays) glow in, in place of the accent (a laser turret's, `TurretLoadoutGenerator:emitterTintOf`)
----@overload fun(self: RenderComponent, meshesOrRenderFn: MeshWithMaterial[]|function): RenderComponent subclass internal
----@overload fun(meshesOrRenderFn: MeshWithMaterial[]|function): RenderComponent subclass external
-local RenderComponent = Subclass("RenderComponent", Component, function(self, meshesOrRenderFn)
+---@field passes table<integer, true>|nil the blend modes of the scene passes its render function draws in; nil: all
+---@overload fun(self: RenderComponent, meshesOrRenderFn: MeshWithMaterial[]|function, blendModes: BlendMode[]|nil): RenderComponent subclass internal
+---@overload fun(meshesOrRenderFn: MeshWithMaterial[]|function, blendModes: BlendMode[]|nil): RenderComponent subclass external
+local RenderComponent = Subclass("RenderComponent", Component, function(self, meshesOrRenderFn, blendModes)
     self:setComponentName("RenderComponent")
 
     if rawtype(meshesOrRenderFn) == 'function' then
         ---@cast meshesOrRenderFn function
-        self:setRenderFn(meshesOrRenderFn)
+        self:setRenderFn(meshesOrRenderFn, blendModes)
     else
         ---@cast meshesOrRenderFn MeshWithMaterial[]
         self:setMeshes(meshesOrRenderFn)
@@ -35,9 +36,14 @@ function RenderComponent:getMeshes()
     return self.meshes
 end
 
----@param renderFn function
-function RenderComponent:setRenderFn(renderFn)
+---@param renderFn function `renderFn(entity, blendMode)`, called in each scene pass it draws in
+---@param blendModes BlendMode[]|nil The blend modes of the passes it draws in; every pass when nil
+function RenderComponent:setRenderFn(renderFn, blendModes)
     self.renderFn = renderFn
+    self.passes = nil
+    if not blendModes then return end
+    self.passes = {}
+    for _, blendMode in ipairs(blendModes) do self.passes[blendMode] = true end
 end
 
 ---@return function|nil

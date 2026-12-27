@@ -128,7 +128,8 @@ end
 function TravelSheathSystem:onPreRender(e)
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
         -- A new scene's registry starts without it, and without the ships under way.
-        self.drawer = Entity.Create("TravelSheaths", Rendering.Render(function(_, blendMode) self:render(blendMode) end))
+        self.drawer = Entity.Create("TravelSheaths",
+            Rendering.Render(function(_, blendMode) self:render(blendMode) end, { BlendMode.Alpha }))
         self:forgetSheaths()
         DriveTraceSystem:clear()
         AirBurnSystem:clear()

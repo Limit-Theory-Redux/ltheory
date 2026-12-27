@@ -962,8 +962,8 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
         self:drawFarDots()
     end
 
-    -- Custom render fns are called in every pass (their blend mode isn't
-    -- queryable); they set their own pipeline. Mesh entities are in the scene
+    -- Custom render fns are called in the passes they say they draw in (every
+    -- one if they don't say); they set their own pipeline. Mesh entities are in the scene
     -- list, so `submit` only touches the meshes that draw in this pass. In the
     -- alpha pass the fns come after the meshes: their volumes (explosions) cover
     -- what they are in front of, which translucent meshes drawn after them (an
@@ -987,7 +987,8 @@ function RenderCoreSystem:renderFns(blendMode)
     Profiler.Begin('Render.Fns')
     for fi = 1, fns.n do
         local fnEntry = fns[fi]
-        fnEntry.fn(fnEntry.entity, blendMode)
+        local passes = fnEntry.passes
+        if not passes or passes[blendMode] then fnEntry.fn(fnEntry.entity, blendMode) end
     end
     Profiler.End()
 end
@@ -1064,7 +1065,7 @@ function RenderCoreSystem:buildPassLists(dt)
                 fnEntry = {}
                 passRenderFns[n] = fnEntry
             end
-            fnEntry.fn = rend:getRenderFn()
+            fnEntry.fn, fnEntry.passes = rend:getRenderFn(), rend.passes
             fnEntry.entity = entity
             local shadowFn = collectCasters and rend:getShadowFn()
             if shadowFn then

@@ -9,7 +9,7 @@ local ExplosionEffectComponent =
 local VacuumBlast = require("Shared.Helpers.VacuumBlast")
 local CombatEvents = require("Shared.Helpers.CombatEvents")
 
----Render callback, run by RenderCoreSystem in every scene pass: its gas in the alpha pass, its pieces
+---Render callback, run by RenderCoreSystem in the see-through passes: its gas in the alpha pass, its pieces
 ---in the additive one.
 local spec = {}
 local function render(entity, blendMode)
@@ -54,7 +54,7 @@ return function(seed, config)
             lightRadius = config.lightRadius,
             velocity = config.velocity,
         }),
-        Rendering.Render(render))
+        Rendering.Render(render, { BlendMode.Additive, BlendMode.Alpha }))
 
     local transform = entity:get(Physics.Transform)
     transform:setPos(config.position or Position())

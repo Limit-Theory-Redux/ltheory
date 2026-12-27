@@ -415,7 +415,7 @@ end
 ---Keeps the render entity that draws the bubbles.
 function ShieldSystem:onPreRender()
     if self.drawer and Registry:hasEntity(self.drawer) then return end
-    self.drawer = Entity.Create("ShieldBubbles", Rendering.Render(render))
+    self.drawer = Entity.Create("ShieldBubbles", Rendering.Render(render, { BlendMode.Additive }))
 end
 
 return ShieldSystem()

@@ -82,7 +82,8 @@ function AsteroidDebrisSystem:enable(game)
     end
     if not self.entity then
         local debris = CelestialComponents.AsteroidDebris()
-        local render = Rendering.Render(function(_, blendMode) self:render(debris, blendMode) end)
+        local render = Rendering.Render(function(_, blendMode) self:render(debris, blendMode) end,
+            { BlendMode.Disabled, BlendMode.Additive })
         render:setShadowFn(function(_, pass, cascade) self:drawShadows(debris, pass, cascade) end)
         self.entity = Entity.Create("AsteroidDebris", debris, render)
     end
