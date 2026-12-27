@@ -215,8 +215,8 @@ operation's log.
   mount and engine, and the HUD's side view small in its corner (`LoadoutStage.plan`); its condition
   as segmented bars (hull, shield or none fitted, the capacitor with its charge and rate, and the
   afterburner's fuel); and four tiles: top speed, mass (its modules and cargo included), travel
-  drive, and power (what the fitted modules draw at full work against the reactors' output, a block a
-  module in its group's colour, amber when they draw more). **The hold**: how full it is by mass, a
+  drive, and power (what the fitted modules draw at full work against the reactors' output, with the Loadout
+  screen's bar, `LoadoutTiles.powerBar`; amber when they draw more). **The hold**: how full it is by mass, a
   bar split by good in its item group's colour, and a row a good with its share of the hold and this
   station's bid, green when it is the best bid the player knows (`PlayerIntel:market`), amber with the
   better bid and where; the foot adds up what the hold sells for here and at the best bids known, and
@@ -224,14 +224,32 @@ operation's log.
   them (`Loadout.rows`): each weapon with the weapon group that fires it and a line for the groups,
   each module with its maker, health and size, the capacitor with its charge, the travel drive and the
   hold; Refit opens Loadout. A loadout row and its pin light together.
-- **Loadout** (`Loadout`, `LoadoutStage`, `LoadoutCard`): the ship's name, kind and size with its
-  shields, hull and armor; the ship from above as the HUD's hologram on a faint grid, with a pin on
-  each weapon mount and engine; and over its left side every slot by section, hardpoints (the mounts,
-  with the weapon on each, and the mining laser), engines and systems, each with its module, size
-  pips and health ([Ship modules and slots](fitting.md)). A row or pin clicked shows its card: a
-  module's maker, revision, year, health, power, heat, mass, space and stats; a weapon's mount; an
-  empty slot's size and what it takes; for the mining laser, the models it can be refitted with
-  here (`PlayerMining:fit`). Read only otherwise: modules and weapons can't be changed yet.
+- **Loadout** (`Loadout`, with a file for each part): the slots of the ship the player flies, or of
+  another of theirs docked here, and what is in them ([Ship modules and slots](fitting.md)). The
+  other ships are read only; of the ship flown, only the mining laser can be changed yet.
+  - The **switcher** (`LoadoutShips`): the ship's hull size icon, name, kind and size, with arrows that
+    step through the player's ships docked here and a list of them under it. A visit starts with the
+    ship flown, and goes back to it when the ship shown leaves. Beside it, the ship's shields, hull and
+    armor.
+  - The **stage** (`LoadoutStage`): the ship from above as the HUD's hologram on a faint grid, the
+    HUD's side view of it small in the corner, and over the left side every slot by section: hardpoints
+    (the mounts, with the weapon on each, and the mining laser), engines and systems, each with its
+    module, size pips and health. The list scrolls when a ship has more slots than it has room for.
+    Each weapon mount and engine has a **pin** on the hologram (`LoadoutPins`). Pins that crowd are pushed
+    apart, each with a line back to its slot, and a ship with more than eight gets smaller ones. The
+    row under the mouse, or else the selected one, has a line to its pin.
+  - The **tiles** (`LoadoutTiles`), which read the ship's `PlayerShipSummary`. **Power**: a bar of what
+    the modules draw at full work, a block a module in its group's colour, with a white mark at the
+    reactors' output, a dotted one at what they draw idle, and red past the output. **Mass**: what the
+    ship weighs, with bars of its thrust (m/s²) and its turning (°/s) at that mass, a full bar a third
+    past the nimblest kinds of ship (`PlayerShipInfo:nimblest`). Another tile is an entry in the file's
+    `TILES`.
+  - The **card** (`LoadoutCard`): a module's maker, revision, year, health, power, heat, mass, space and
+    stats; a weapon's mount; an empty slot's size. Under them what its kind does, and what the ship
+    can't do without one (`about` and `without` in `ModuleTypeDefs`, and in `SlotDefs` for a weapon
+    mount), or, for an empty slot of several kinds, what it takes. For the mining laser of the ship
+    flown, the models it can be refitted with here (`PlayerMining:fit`): the station's, and the old ones
+    the player found (`LaserDesigns`).
 - **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`): the factions as realms, each
   sub-faction under its liege with its loyalty, each with its kind, stations, ships, what it governs
   here and its levy, its stance toward the player (or the player's faction), the player's standing

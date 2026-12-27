@@ -2,7 +2,7 @@
 ---stat has a kind (`number`, at least 0; `flag`, true or false; `text`) and says what it means. Every
 ---design of a type (`ModuleDesignDefs`) gives each of its stats. What a ship gets from them all together is
 ---the fold's (`StatFold`). Ids are stable: designs, slot types, saves and mods name them. `FittingData`
----checks them.
+---checks them. `about` and `without` tell the player what a type does, on the Loadout screen's card.
 ---Design: doc/script/fitting.md
 
 ---@class ModuleStatSpec
@@ -11,74 +11,158 @@
 
 ---@class ModuleTypeDefinition
 ---@field name string
+---@field about string What it does for its ship: a sentence or two
+---@field without string What the ship can't do without one, as it reads after "Without one:"
+---@field planned boolean|nil Whether it does nothing for its ship yet: the card says so
 ---@field stats table<string, ModuleStatSpec>
 
 ---@type table<string, ModuleTypeDefinition>
 local ModuleTypes = {
-    reactor = { name = "Reactor", stats = {
-        output = { kind = "number", about = "MW it supplies" },
-    } },
-    engine = { name = "Engine", stats = {
-        thrust = { kind = "number", about = "Forward thrust of a ship with one in every engine slot, N" },
-        boost = { kind = "number", about = "Thrust added at full boost, as a share of its thrust" },
-    } },
-    ["maneuvering-thrusters"] = { name = "Maneuvering thrusters", stats = {
-        strafe = { kind = "number", about = "Sideways thrust, N" },
-        lift = { kind = "number", about = "Vertical thrust, N" },
-        reverse = { kind = "number", about = "Reverse thrust, N" },
-        pitch = { kind = "number", about = "Pitch torque, in flight profile torque units" },
-        yaw = { kind = "number", about = "Yaw torque, in flight profile torque units" },
-        roll = { kind = "number", about = "Roll torque, in flight profile torque units" },
-    } },
-    ["shield-generator"] = { name = "Shield generator", stats = {
-        maxShield = { kind = "number", about = "Shield it holds" },
-        regen = { kind = "number", about = "Shield it recharges a second" },
-    } },
-    ["armor-plating"] = { name = "Armor plating", stats = {
-        armor = { kind = "number", about = "Armor it adds" },
-    } },
-    capacitor = { name = "Capacitor", stats = {
-        capacity = { kind = "number", about = "Charge it adds to the ship's one pool, which its weapons draw on" },
-        recharge = { kind = "number", about = "Charge the pool regains a second" },
-    } },
-    ["sensor-array"] = { name = "Sensor array", stats = {
-        sensitivity = { kind = "number", about = "How faint a signal it still hears (x4 hears twice as far)" },
-        resolution = { kind = "number", about = "Degrees per resolution cell" },
-        heatBand = { kind = "flag", about = "Hears heat as well as power draw" },
-        power = { kind = "number", about = "How hard its active modes shout" },
-    } },
-    computer = { name = "Computer", stats = {
-        scanTime = { kind = "number", about = "Seconds to read one tier of a contact" },
-        locks = { kind = "number", about = "Targets it can lock at once" },
-        accuracy = { kind = "number", about = "How finely it identifies, 0 to 1" },
-    } },
-    ["comms-relay"] = { name = "Comms relay", stats = {
-        range = { kind = "number", about = "How far it reaches, m" },
-    } },
-    cloak = { name = "Cloak", stats = {
-        band = { kind = "number", about = "Share of the frequency axis it masks, 0 to 1" },
-    } },
-    ["repair-module"] = { name = "Repair module", stats = {
-        rate = { kind = "number", about = "Module health it restores a second" },
-    } },
-    ["heat-sink"] = { name = "Heat sink", stats = {
-        capacity = { kind = "number", about = "Heat it holds" },
-        cooling = { kind = "number", about = "Heat it sheds a second" },
-    } },
-    ["cargo-pod"] = { name = "Cargo pod", stats = {
-        capacity = { kind = "number", about = "Cargo mass it holds" },
-    } },
-    ["drone-bay"] = { name = "Drone bay", stats = {
-        drones = { kind = "text", about = "The kind of drone it carries (DroneKindDefs)" },
-        capacity = { kind = "number", about = "Drones it carries" },
-        rangeM = { kind = "number", about = "How far from its ship it sends them, m" },
-        launchS = { kind = "number", about = "Seconds between launches" },
-        quietS = { kind = "number", about = "Seconds without a target before it recalls them" },
-        rebuildS = { kind = "number", about = "Seconds to build a lost drone" },
-    } },
-    ["mining-laser"] = { name = "Mining laser", stats = {
-        model = { kind = "text", about = "Its model in `Config.game.mining.lasers`: its reach, rate and charge" },
-    } },
+    reactor = {
+        name = "Reactor",
+        about = "Makes the ship's power: its output is what every other module draws from.",
+        without = "nothing powered works: no engines, shield, sensors or weapons.",
+        planned = true,
+        stats = {
+            output = { kind = "number", about = "MW it supplies" },
+        },
+    },
+    engine = {
+        name = "Engine",
+        about = "Pushes the ship forward and gives it boost. A hull flies on all its nozzles together.",
+        without = "that nozzle gives no thrust; with none working, the ship can only limp home.",
+        stats = {
+            thrust = { kind = "number", about = "Forward thrust of a ship with one in every engine slot, N" },
+            boost = { kind = "number", about = "Thrust added at full boost, as a share of its thrust" },
+        },
+    },
+    ["maneuvering-thrusters"] = {
+        name = "Maneuvering thrusters",
+        about = "Turn the ship, slide it sideways and brake it. The heavier the ship, the slower it answers.",
+        without = "the ship can barely turn or stop.",
+        stats = {
+            strafe = { kind = "number", about = "Sideways thrust, N" },
+            lift = { kind = "number", about = "Vertical thrust, N" },
+            reverse = { kind = "number", about = "Reverse thrust, N" },
+            pitch = { kind = "number", about = "Pitch torque, in flight profile torque units" },
+            yaw = { kind = "number", about = "Yaw torque, in flight profile torque units" },
+            roll = { kind = "number", about = "Roll torque, in flight profile torque units" },
+        },
+    },
+    ["shield-generator"] = {
+        name = "Shield generator",
+        about = "Puts up a shield that takes hits before the hull does, and recharges it.",
+        without = "every hit lands on the hull.",
+        stats = {
+            maxShield = { kind = "number", about = "Shield it holds" },
+            regen = { kind = "number", about = "Shield it recharges a second" },
+        },
+    },
+    ["armor-plating"] = {
+        name = "Armor plating",
+        about = "Plating that takes damage after the shield and before the hull. It adds mass.",
+        without = "what gets past the shield goes straight to the hull.",
+        planned = true,
+        stats = {
+            armor = { kind = "number", about = "Armor it adds" },
+        },
+    },
+    capacitor = {
+        name = "Capacitor",
+        about = "Holds the charge the ship's weapons fire on, in one pool, and refills it.",
+        without = "the weapons have nothing to fire on.",
+        stats = {
+            capacity = { kind = "number", about = "Charge it adds to the ship's one pool, which its weapons draw on" },
+            recharge = { kind = "number", about = "Charge the pool regains a second" },
+        },
+    },
+    ["sensor-array"] = {
+        name = "Sensor array",
+        about = "Hears what ships, stations and wrecks give off, far past what the eye can see, and scans them.",
+        without = "the ship makes out only what is close enough to see by eye.",
+        stats = {
+            sensitivity = { kind = "number", about = "How faint a signal it still hears (x4 hears twice as far)" },
+            resolution = { kind = "number", about = "Degrees per resolution cell" },
+            heatBand = { kind = "flag", about = "Hears heat as well as power draw" },
+            power = { kind = "number", about = "How hard its active modes shout" },
+        },
+    },
+    computer = {
+        name = "Computer",
+        about = "Reads what the sensors hear, scan by scan: what a contact is and whose it is.",
+        without = "every scan takes longer.",
+        stats = {
+            scanTime = { kind = "number", about = "Seconds to read one tier of a contact" },
+            locks = { kind = "number", about = "Targets it can lock at once" },
+            accuracy = { kind = "number", about = "How finely it identifies, 0 to 1" },
+        },
+    },
+    ["comms-relay"] = {
+        name = "Comms relay",
+        about = "Carries the ship's hails, docking requests and fleet orders, as far as it reaches.",
+        without = "the ship can only talk to what is close by.",
+        planned = true,
+        stats = {
+            range = { kind = "number", about = "How far it reaches, m" },
+        },
+    },
+    cloak = {
+        name = "Cloak",
+        about = "Masks a part of the ship's spectrum: a sensor listening there doesn't hear it.",
+        without = "the ship can only go quiet by switching its systems off.",
+        planned = true,
+        stats = {
+            band = { kind = "number", about = "Share of the frequency axis it masks, 0 to 1" },
+        },
+    },
+    ["repair-module"] = {
+        name = "Repair module",
+        about = "Repairs the ship's damaged modules on the way.",
+        without = "damage stays until the ship reaches a station.",
+        planned = true,
+        stats = {
+            rate = { kind = "number", about = "Module health it restores a second" },
+        },
+    },
+    ["heat-sink"] = {
+        name = "Heat sink",
+        about = "Soaks up heat and sheds it, so the ship can work hard for longer and glows less.",
+        without = "only the hull sheds heat, so a ship working hard overheats sooner.",
+        planned = true,
+        stats = {
+            capacity = { kind = "number", about = "Heat it holds" },
+            cooling = { kind = "number", about = "Heat it sheds a second" },
+        },
+    },
+    ["cargo-pod"] = {
+        name = "Cargo pod",
+        about = "Adds room to the hold, for cargo, ore and salvage.",
+        without = "the hold is that much smaller.",
+        stats = {
+            capacity = { kind = "number", about = "Cargo mass it holds" },
+        },
+    },
+    ["drone-bay"] = {
+        name = "Drone bay",
+        about = "Launches drones at the ship's target, calls them back and builds the lost ones again.",
+        without = "the ship has no drones to send.",
+        stats = {
+            drones = { kind = "text", about = "The kind of drone it carries (DroneKindDefs)" },
+            capacity = { kind = "number", about = "Drones it carries" },
+            rangeM = { kind = "number", about = "How far from its ship it sends them, m" },
+            launchS = { kind = "number", about = "Seconds between launches" },
+            quietS = { kind = "number", about = "Seconds without a target before it recalls them" },
+            rebuildS = { kind = "number", about = "Seconds to build a lost drone" },
+        },
+    },
+    ["mining-laser"] = {
+        name = "Mining laser",
+        about = "Cuts ore from an asteroid's veins into the hold, in bursts, on a charge of its own.",
+        without = "the ship can't mine.",
+        stats = {
+            model = { kind = "text", about = "Its model in `Config.game.mining.lasers`: its reach, rate and charge" },
+        },
+    },
 }
 
 return ModuleTypes

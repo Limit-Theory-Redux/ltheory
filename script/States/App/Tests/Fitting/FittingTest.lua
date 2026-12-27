@@ -3,6 +3,8 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 
 - The module catalogue and the slot rules (`ModuleTypeDefs`, `ModuleDesignDefs`, `SlotDefs`) check, and a
   module copies its design's numbers.
+- Every module type and weapon mount says what it does and what a ship can't do without it, for the
+  Loadout screen's card.
 - Broken data is refused, each problem named.
 - A game's designs are its own: one added or changed is there until another game begins, and moves no
   slot's default; one that doesn't check, or is of another type or size than the one of its id, is refused.
@@ -102,6 +104,20 @@ function FittingTest:checkData(data)
         "a module's name: " .. ShipModule.name(module))
     self:check(ShipModule.condition(ShipModule.create(shield, { health = shield.health / 4 })) == 0.25,
         "a module's condition follows its health")
+end
+
+---What a player reads of a kind of module or mount: a sentence, and the end of "Without one: ...".
+function FittingTest:checkTexts()
+    local missing = {}
+    local function read(where, entry)
+        local ok = type(entry.about) == "string" and entry.about:find("%.$")
+            and type(entry.without) == "string" and entry.without:find("^%l") and entry.without:find("%.$")
+        if not ok then missing[#missing + 1] = where end
+    end
+    for id, entry in pairs(ModuleTypeDefs) do read(id, entry) end
+    for _, id in ipairs({ "energy", "ballistic", "missile" }) do read(id, SlotDefs.slotTypes[id]) end
+    self:check(#missing == 0, "every kind of module and mount says what it does and what a ship lacks without it "
+        .. table.concat(missing, ", "))
 end
 
 function FittingTest:checkBrokenData()
@@ -419,6 +435,7 @@ function FittingTest:onInit()
     self.passed, self.failures = 0, {}
     local data = FittingData.get()
     self:checkData(data)
+    self:checkTexts()
     self:checkGameDesigns(data)
     self:checkBrokenData()
     self:checkRules(data)
