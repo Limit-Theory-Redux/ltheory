@@ -103,9 +103,19 @@ local function owned(kind)
     return count
 end
 
----The design the player's next ship of `kind` is built on: they take the kind's designs in turn
----(`SpawnerSystem:designsOf`). Its hull is made over frames (`prepareDesigns`); until then the view has
----only its seed, unless `now` makes the hull at once.
+---Which of the player's designs of `kind` their next ship of it is built on: they take them in turn
+---(`SpawnerSystem:designsOf`). Makes no hull.
+---@param kind string
+---@return integer index
+---@return integer[] seeds
+---@return Mesh[]|nil hulls Of the designs, once asked for
+function PlayerShipyard.nextDesign(kind)
+    local seeds, held = spawner():designsOf(PlayerManager:getPlayer(), ShipKinds[kind])
+    return owned(kind) % #seeds + 1, seeds, held
+end
+
+---The design the player's next ship of `kind` is built on (`nextDesign`). Its hull is made over frames
+---(`prepareDesigns`); until then the view has only its seed, unless `now` makes the hull at once.
 ---@param kind string
 ---@param now boolean|nil
 ---@return ShipDesignView|nil
@@ -113,8 +123,7 @@ function PlayerShipyard.designOf(kind, now)
     local s, def, player = spawner(), ShipKinds[kind], PlayerManager:getPlayer()
     if not def or not player then return nil end
     if designsFor ~= player.id then designs, designsFor = {}, player.id end
-    local seeds, held = s:designsOf(player, def)
-    local index = owned(kind) % #seeds + 1
+    local index, seeds, held = PlayerShipyard.nextDesign(kind)
     local seed = seeds[index]
     local key = kind .. ":" .. seed
     if designs[key] then return designs[key] end

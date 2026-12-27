@@ -10,6 +10,7 @@ The menu's screens are full pages over the scene, in the look of the docked stat
 | Settings | `Views/MainMenu/Settings.lua`, its rows in `SettingsRows.lua` |
 | Credits | `Views/MainMenu/Credits.lua` |
 | Pause menu | `Views/Gameplay/Paused.lua` |
+| Debug, with the [developer tools](dev-tools.md) on | `Views/Gameplay/Debug.lua`, its rows in `DebugRows.lua` |
 
 (Under `script/UI/HmGui`.)
 
