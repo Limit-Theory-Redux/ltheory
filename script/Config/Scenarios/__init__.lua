@@ -86,6 +86,7 @@ local ids = {
     "DestructionShowcase",
     "SensorTestbed",
     "SpeedFeelTest",
+    "ShipSizes",
     "ShipShowcase",
     "StationShowcase",
     "MoonShowcase",

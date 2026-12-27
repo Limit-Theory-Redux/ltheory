@@ -2,8 +2,8 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
 local PlayerWeaponGroups = require("Modules.Player.Managers.PlayerWeaponGroups")
 
----The player's ship's weapons: a fighter's armament for its hull and style (`ArmamentRecipeDefs`),
----built onto the hull (`ArmedShipBuilder`), and a battery in the game's weapon system with its AI
+---The player's ship's weapons: an armament for its hull and style (`ArmamentRecipeDefs`), built onto
+---the hull (`ArmedShipBuilder`), and a battery in the game's weapon system with its AI
 ---off, aimed by hand (`PlayerAim`, `WeaponBattery:setManualAim`), whose trigger the player holds
 ---(`setTrigger`): the picked weapon group fires where the aim points, at a target or at nothing
 ---(`PlayerWeaponGroups`; the mining laser's group holds the laser on instead). A star system's
@@ -16,8 +16,8 @@ local PlayerArmament = Class("PlayerArmament", function(self)
     self:clear()
 end)
 
--- The recipe the player's ship is armed with.
-local RECIPE = "Fighter"
+-- The armament of the player's own build (`LimitTheoryRedux:buildPlayerHull`): a fighter's.
+PlayerArmament.OWN_BUILD = "Fighter"
 
 ---Forgets the armament (the game ended, or the ship was replaced).
 function PlayerArmament:clear()
@@ -37,23 +37,25 @@ end
 ---@param handle table The ship's `ConstructManager` handle
 ---@param config table The config the hull was built with
 ---@param seed integer
-function PlayerArmament:arm(weaponCombat, constructManager, handle, config, seed)
+---@param recipe string The armament's entry in `ArmamentRecipeDefs`
+function PlayerArmament:arm(weaponCombat, constructManager, handle, config, seed, recipe)
     self:clear()
     if not weaponCombat then return end
-    self:adopt(weaponCombat, PlayerArmament.build(constructManager, handle, config, seed))
+    self:adopt(weaponCombat, PlayerArmament.build(constructManager, handle, config, seed, recipe))
 end
 
----The weapons of a hull the player's own build (`handle`, its `config` and `seed`), built onto it; nil,
----and logged, for one whose mounts don't build.
+---The weapons of a hull (`handle`, its `config` and `seed`), built onto it; nil, and logged, for one whose
+---mounts don't build.
 ---@param constructManager ConstructManager
 ---@param handle table
 ---@param config table
 ---@param seed integer
+---@param recipe string The armament's entry in `ArmamentRecipeDefs`
 ---@return ArmedShipConstruction|nil
-function PlayerArmament.build(constructManager, handle, config, seed)
+function PlayerArmament.build(constructManager, handle, config, seed, recipe)
     local ok, construction = pcall(function()
         local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
-        return ArmedShipBuilder:build(ArmamentRecipes[RECIPE](seed, config),
+        return ArmedShipBuilder:build(ArmamentRecipes[recipe](seed, config),
             { constructManager = constructManager, shipConfig = config, shipHandle = handle })
     end)
     if not ok then

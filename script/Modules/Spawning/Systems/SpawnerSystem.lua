@@ -1771,10 +1771,10 @@ end
 ---kinds the faction has fewer than `maxFleetPerKind` of, when it can pay: a hull from the system's
 ---shipyard at its asking price when one is built (`buyHull`), else a ship from outside at `shipCost`.
 ---Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice as much prey
----as their fighters; they don't buy from shipyards. Lost ships are replaced the same way. A faction's
----defense fleet is a standing Fleet project kept at what its defense budget pays for and its unarmed
----ships call for (`defenseFleetOf`, `keepPatrols`), which orders the fighters and corvettes; the faction pays
----their upkeep here.
+---as their raiders are worth in fighters; they don't buy from shipyards. Lost ships are replaced the same
+---way. A faction's defense fleet is a standing Fleet project kept at what its defense budget pays for and
+---its unarmed ships call for (`defenseFleetOf`, `keepPatrols`), which orders the fighters and corvettes; the
+---faction pays their upkeep here.
 function SpawnerSystem:upkeepFleets()
     if #self.factions == 0 then return end
     local now = EconomySystems.Marketplace:now()
@@ -1830,10 +1830,12 @@ function SpawnerSystem:upkeepFleets()
             self:keepPatrols(entry.leader, worth, group)
         end
         if marauders then
-            -- Marauders buy a raider only out of loot to spare, while there is prey for more of them.
+            -- Marauders buy a raider only out of loot to spare, while there is prey for more of them (a corvette
+            -- is as many fighters as its upkeep is).
+            local raiders = (fleet.Fighter or 0) + (fleet.Corvette or 0) * (ShipKinds.Corvette.upkeep or 1)
             local prey = board:countRaidTargets(entry.entity)
             local balance = AccountManager:balanceOf(entry.leader)
-            if prey >= 2 * ((fleet.Fighter or 0) + 1) and balance >= 2 * self.shipCost then work = "patrol" end
+            if prey >= 2 * (raiders + 1) and balance >= 2 * self.shipCost then work = "patrol" end
         else
             -- The work most over its threshold, of a kind the faction has fewer than `maxFleetPerKind` of.
             local best, capped = 1, false
