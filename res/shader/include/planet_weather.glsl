@@ -159,18 +159,42 @@ struct CloudPlace {
   float field;
   float drawn;  // `Cyclones`
   float hold;   // `Cyclones`
+  float map;    // the field of the map alone, without the cyclones
 };
+
+// The map's own cloud field at `p` (turned with the first layer), both its layers turned as far as `turn`.
+float cloudMap(vec3 p, float lod, vec4 turn) {
+  vec3 back = turned(p, vec2(turn.x, -turn.y));
+  return 0.7 * textureLod(surface, p, lod).z + 0.3 * textureLod(surface, turned(back.yzx, turn.zw), lod).z;
+}
+
+float cloudMapLod(float footprint) {
+  return max(log2(max(footprint, 1e-9) * float(textureSize(surface, 0).x) / 1.6), 0.0);
+}
+
+// How many times farther off than `apart` a texture of texels `texel` wide is read for its rise over `apart` (the same
+// unit). Between texels it is a straight line, so its rise over less than one jumps at every texel's edge, and light
+// taken from it shows their grid; over one and a half of them it is smooth.
+float smoothReach(float apart, float texel) {
+  return max(1.5 * texel / max(apart, 1e-9), 1.0);
+}
 
 // The place whose cyclones are `storms`, its field as fine as `footprint` (radians; 0: as fine as its map is) shows it,
 // the layers turned as far as `turn` (`weatherTurn`).
 CloudPlace cloudPlace(Cyclones storms, float footprint, vec4 turn) {
-  vec3 p = storms.p, back = turned(p, vec2(turn.x, -turn.y));
-  float lod = max(log2(max(footprint, 1e-9) * float(textureSize(surface, 0).x) / 1.6), 0.0);
-  float a = textureLod(surface, p, lod).z;
-  float b = textureLod(surface, turned(back.yzx, turn.zw), lod).z;
+  float map = cloudMap(storms.p, cloudMapLod(footprint), turn);
   // Where a cyclone holds the weather its own band shows, with less of what lay there before.
-  float field = mix(0.7 * a + 0.3 * b, 0.5, 0.5 * storms.hold) + storms.cloud;
-  return CloudPlace(p, field, storms.drawn, storms.hold);
+  return CloudPlace(storms.p, mix(map, 0.5, 0.5 * storms.hold) + storms.cloud, storms.drawn, storms.hold, map);
+}
+
+// The place of `n`, a little way from `at`: its field for its rise from there (`smoothReach`).
+CloudPlace cloudPlaceBeside(CloudPlace at, vec3 n, float footprint) {
+  Cyclones storms = cyclones(turned(n, weatherTurn.xy));
+  vec3 apart = storms.p - at.p;
+  float lod = cloudMapLod(footprint);
+  float reach = smoothReach(length(apart), 2.0 * exp2(lod) / float(textureSize(surface, 0).x));
+  float map = at.map + (cloudMap(at.p + reach * apart, lod, weatherTurn) - at.map) / reach;
+  return CloudPlace(storms.p, mix(map, 0.5, 0.5 * storms.hold) + storms.cloud, storms.drawn, storms.hold, map);
 }
 
 // The place of `n`.
@@ -197,6 +221,10 @@ const float kPaintSweep[7] = float[7](0.35, 0.24, 0.08, 0.025, 0.008, 0.003, 0.0
 // And in the still air of a high: its decks' great shapes are weaker, their cells (10 to 100 km wide) stronger.
 const float kPaintStill[7] = float[7](0.8, 0.7, 1.1, 1.5, 1.2, 1.0, 1.0);
 const float kPaintPuffs[7] = float[7](0.0, 0.15, 0.5, 0.85, 1.0, 1.0, 1.0);
+// And seen from high up, where whole weather systems lie in view: each size is as much weaker than the last as clouds'
+// brightness is from space (its spectrum falls as the wavenumber's -5/3 power, so a size's strength as the cube root of
+// it). As strong as one another, they would break a system up into even blotches.
+const float kPaintAfar[7] = float[7](1.2, 1.05, 0.8, 0.6, 0.45, 0.35, 0.25);
 const float kPaintDrawn = 1.6;
 // The means and deviations of the volume's billows and of its smooth noise.
 const float kPaintMean = 0.669;
@@ -259,25 +287,9 @@ struct CloudPaint {
   float deep;   // how far into the clouds it lies: below 0 outside them, about 0.35 in their thickest
 };
 
-// The clouds at `at` where `amount` of the sky is covered, seen as fine as `footprint` (radians). `winds` are those
-// there (`cloudWinds`), worked out here where none are given (w below 0) and there are clouds.
-CloudPaint cloudPaint(CloudPlace at, float amount, float footprint, inout vec4 winds) {
-  float d = at.field - cloudLevel(1.0 - amount);
-  if (d < -0.3 || amount <= 0.0) return CloudPaint(0.0, min(d, -0.3));
-  if (winds.w < 0.0) winds = cloudWinds(at.p);
-  float still = (1.0 - winds.w) * (1.0 - at.hold);
-  footprint *= at.drawn;
-  float own = 0.0;
-  for (int k = 0; k < kPaintSizes; ++k) {
-    // (A pixel nearly as wide as all its billows sees their mean.)
-    if (footprint > 0.4 * kPaintTile[k]) break;
-    float puffs = mix(kPaintPuffs[k], 1.0, k > 1 ? still : 0.0);
-    vec3 q = (at.p + kPaintSweep[k] * winds.xyz) * vec3(1.0, mix(kPaintDrawn, 1.0, puffs), 1.0);
-    vec4 v = paintVolume(q, kPaintTile[k], footprint);
-    // (A cyclone's band is its great structure: the two greatest sizes give way to it.)
-    own += kPaintDeep[k] * (k < 2 ? 1.0 - 0.5 * at.hold : 1.0) * mix(1.0, kPaintStill[k], still)
-         * mix((v.w - kSmoothMean) / kSmoothSpread, (v.x - kPaintMean) / kPaintSpread, puffs);
-  }
+// The clouds where the field stands `d` over the level they begin at and their own structure adds `own`, `still` the
+// air there, `amount` of the sky covered.
+CloudPaint cloudPainted(float d, float own, float still, float amount) {
   // In still air the clouds are a deck soon after they begin, its cells' borders thin rather than open.
   float deck = still * smoothstep(-0.02, 0.05, d);
   own = (own < 0.0 ? 1.0 - 0.65 * deck : 1.0) * own + 0.05 * deck - 0.012 * (1.0 - deck);
@@ -287,9 +299,43 @@ CloudPaint cloudPaint(CloudPlace at, float amount, float footprint, inout vec4 w
   return CloudPaint(smoothstep(-0.05, 0.11, deep) * smoothstep(0.0, 0.05, amount), deep);
 }
 
+// The clouds at `at` where `amount` of the sky is covered, seen as fine as `footprint` (radians), and those `beside`
+// them at `to` (`cloudPlaceBeside`), where that lies elsewhere.
+CloudPaint cloudPaint(CloudPlace at, CloudPlace to, float amount, float footprint, out CloudPaint beside) {
+  float level = cloudLevel(1.0 - amount), d = at.field - level, dTo = to.field - level;
+  beside = CloudPaint(0.0, min(dTo, -0.3));
+  if (max(d, dTo) < -0.3 || amount <= 0.0) return CloudPaint(0.0, min(d, -0.3));
+  vec4 winds = cloudWinds(at.p);
+  float still = (1.0 - winds.w) * (1.0 - at.hold);
+  float afar = smoothstep(2e-5, 1.5e-4, footprint);
+  footprint *= at.drawn;
+  vec3 step = to.p - at.p;
+  float apart = length(step), own = 0.0, ownTo = 0.0;
+  for (int k = 0; k < kPaintSizes; ++k) {
+    // (A pixel nearly as wide as all its billows sees their mean.)
+    if (footprint > 0.4 * kPaintTile[k]) break;
+    float puffs = mix(kPaintPuffs[k], 1.0, k > 1 ? still : 0.0);
+    vec3 drawn = vec3(1.0, mix(kPaintDrawn, 1.0, puffs), 1.0), q = at.p + kPaintSweep[k] * winds.xyz;
+    vec4 v = paintVolume(q * drawn, kPaintTile[k], footprint);
+    // (A cyclone's band is its great structure: the two greatest sizes give way to it.)
+    float share = kPaintDeep[k] * (k < 2 ? 1.0 - 0.5 * at.hold : 1.0) * mix(1.0, kPaintStill[k], still)
+                * mix(1.0, kPaintAfar[k], afar);
+    float high = share * mix((v.w - kSmoothMean) / kSmoothSpread, (v.x - kPaintMean) / kPaintSpread, puffs);
+    own += high;
+    ownTo += high;
+    if (apart > 0.0) {
+      float reach = smoothReach(apart, max(kPaintTile[k] / kCloudTexels, footprint));
+      vec4 w = paintVolume((q + reach * step) * drawn, kPaintTile[k], footprint) - v;
+      ownTo += share * mix(w.w / kSmoothSpread, w.x / kPaintSpread, puffs) / reach;
+    }
+  }
+  beside = cloudPainted(dTo, ownTo, still, amount);
+  return cloudPainted(d, own, still, amount);
+}
+
 CloudPaint cloudPaint(CloudPlace at, float amount, float footprint) {
-  vec4 winds = vec4(-1.0);
-  return cloudPaint(at, amount, footprint, winds);
+  CloudPaint beside;
+  return cloudPaint(at, at, amount, footprint, beside);
 }
 
 // A closed deck's billows: how high each size stands and how far it is swept, up the slopes, so it gathers into swirls.
@@ -303,18 +349,22 @@ const float kDeckSweep[7] = float[7](0.3, 0.4, 0.42, 0.18, 0.12, 0.06, 0.03);
 vec2 deckTops(vec3 n, vec3 star, float drawn, float footprint) {
   vec3 along = vec3(1.0, drawn, 1.0);
   vec3 p = n * along;
-  vec3 ahead = normalize(n + star * max(0.003, 1.5 * footprint)) * along;
+  vec3 ahead = normalize(n + star * max(0.003, 1.5 * footprint)) - n;
+  float apart = length(ahead);
   vec3 sweep = cloudSlopes(p, 0.07);
-  float here = 0.0, there = 0.0, share = 1.0;
+  float here = 0.0, rise = 0.0, share = 1.0;
   for (int k = 0; k < kPaintSizes; ++k) {
     if (footprint > kPaintTile[k]) break;
     vec3 swept = kDeckSweep[k] * sweep;
-    here += share * kDeckDeep[k] * paintNoise(p + swept, kPaintTile[k], footprint);
-    there += share * kDeckDeep[k] * paintNoise(ahead + swept, kPaintTile[k], footprint);
+    float reach = smoothReach(apart, max(kPaintTile[k] / kCloudTexels, footprint));
+    float high = paintNoise(p + swept, kPaintTile[k], footprint);
+    here += share * kDeckDeep[k] * high;
+    rise += share * kDeckDeep[k] / reach
+          * (paintNoise(p + reach * ahead * along + swept, kPaintTile[k], footprint) - high);
     share *= 0.7;  // a deck's great swirls stand out of its billows
   }
   float scale = 8.0 / kPaintSpread;
-  return vec2(clamp(scale * here, -1.0, 1.0), clamp(1.0 + 0.5 * scale * (here - there), 0.7, 1.2));
+  return vec2(clamp(scale * here, -1.0, 1.0), clamp(1.0 - 0.5 * scale * rise, 0.7, 1.2));
 }
 
 // A giant's bright high clouds at `n`, where they cover `amount` of it, as fine as `footprint` (radians): soft threads

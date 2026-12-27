@@ -165,7 +165,7 @@ Each texel holds:
   finer swirl.
 - **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
   sixtieth parallels, less at the thirtieth. For a body with ray craters (and so no clouds), the rays.
-- **w**: crack lines across an icy crust. On a world with drainage, the share of the texel under its lakes and
+- **w**: on a world with drainage, the share of the texel under its lakes and
   rivers, just over 0 along a dry bed and below 0 on a playa. On a world with lava, the signed distance (hundredths of
   a radian) to its molten lava, below 0 within it (`lavaPlace` and
   `lavaSea`, in `include/lava_field`):
@@ -406,6 +406,18 @@ Its air, clouds and shading stay the same material's.
   the ground's forms read from space, easing to the mesh's own as the eye comes down from about a
   third of the planet's radius over the ground to a fiftieth. The far body and the mesh shade alike
   at any height, so the ground does not jump when the mesh takes over.
+  Only the great forms are overstated: those as wide as the surface map's texels at its lowest
+  quality (`kBroadForm`) and the craters, and in ranges the finer relief with them. The hills on the
+  plains turn the light less from high up than they would by their slopes (`kPlainRelief`). Each octave
+  of them is steeper than the last, so what a pixel just shows of them would otherwise cover a plain
+  with one even pattern, like leather.
+- **Shades.** The map's variation ends a few texels wide. From afar `groundShade` carries it on down to
+  the pixel, every octave as strong as the last, each fading as a pixel grows past it. It breaks up the
+  edges of snow, plants and maria too, and shows snow of many ages. It gives way where the ground's own
+  materials show (from 300 m a pixel to 20 m).
+- **Lines on ice.** An icy crust's cracks are found by the pixel (`include/ice_lines`), after Europa's
+  lineae: great arcs up to a thousand kilometres long, each of one width, tapering at its ends, the
+  narrower the more of them, with a pair of ridges and darker, reddish ground along them.
 - **Pressure.** When the atlas fills, the split distance shrinks a little each frame until it fits,
   and grows back when there is room.
 - **Colliders.** Ground for colliders is read back at the level that puts about one vertex every
@@ -575,7 +587,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
     without breaking. The winds have three wavelengths of their own, each strong in some regions and still in others,
     so no wave repeats over a world. In still air the clouds close to decks of cells tens of kilometres wide, as the
     low cloud under a sea's highs does. Each size shows as far as a pixel resolves it, and they close up deep in a
-    weather system.
+    weather system. From high up each size is weaker than the last (`kPaintAfar`), as clouds are from space: their
+    brightness has a spectrum of the wavenumber's -5/3 power. Their light is the rise of this structure toward the star,
+    taken over one and a half texels of each size's volume at least (`smoothReach`): over less, a texture read between
+    its texels rises in steps, which show as a grid.
   - Fourteen cyclones a world (`cyclones`), placed by its seed along a storm track in each hemisphere, gather the
     field into one broad spiral band each, with a slot of dry air beside it: against the clock in the north, with it
     in the south. The band's shape is the mean of 200 Atlantic storms' (Dacre et al. 2012). Their winds turn the

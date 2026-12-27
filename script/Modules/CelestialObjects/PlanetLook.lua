@@ -145,14 +145,14 @@ local function surfaceShader(look)
     local drainage, carve = require("Modules.CelestialObjects.PlanetChannelMap").of(look)
     return {
         seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
-        storms = look.storms, ocean = look.ocean, cracks = look.cracks,
+        storms = look.storms, ocean = look.ocean,
         maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
         lowlands = look.lowlands or 0, earthRadii = look.earthRadii or 1, carve = carve,
     }, { { drainage:view(), Samplers.Point } }
 end
 
----The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and crack
----lines (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
+---The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and the
+---share of water (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
 ---once its map is solved (`PlanetChannelMap`).
 ---@param look PlanetLookValues
 ---@param res integer|nil face size (default `PlanetLook.mapSize`)
