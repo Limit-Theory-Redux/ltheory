@@ -22,9 +22,12 @@ local HomeFleets = {
     upkeepPerHour = 1500,
     -- Solo hulls an hour a system builds of a group's missing ships while the player is elsewhere.
     hullsPerHour = 6,
-    -- The groups a large realm keeps, and the one it keeps with what is left or when it can't pay for a large one.
+    -- The groups a large realm keeps; the one a middling realm keeps that can't pay for a large one, once its budget
+    -- is `middleFrom` times what that costs; and the one it keeps with what is left, or with less.
     large = "Line",
+    middle = "Cruiser",
     small = "Squadron",
+    middleFrom = 1.3,
 }
 
 HomeFleets.hoursPerYear = 365.25 * 24
@@ -40,7 +43,7 @@ end
 function HomeFleets.kinds()
     if not HomeFleets.kindList then
         local seen, list = {}, {}
-        for _, id in ipairs({ HomeFleets.large, HomeFleets.small }) do
+        for _, id in ipairs({ HomeFleets.large, HomeFleets.middle, HomeFleets.small }) do
             for _, ships in ipairs(BattleGroups[id].ships) do
                 if not seen[ships.kind] then
                     seen[ships.kind] = true
@@ -127,16 +130,16 @@ function HomeFleets.income(model, faction, held)
     return tax * rates.eraOutput ^ (faction.era - 1) * (1 - (faction.levyShare or 0)) + (faction.levyIn or 0)
 end
 
----How many groups a realm keeps, large ones first, by its income, its treasury and its fleet. One it has it
----keeps through a somewhat leaner time (`keepFactor`).
+---How many groups a realm keeps, large ones first, by its income, its treasury and its fleet, and the lesser one it
+---keeps beside them or alone. One it has it keeps through a somewhat leaner time (`keepFactor`), and a lesser one it
+---has stays the kind it is.
 ---@param income number Credits a year
 ---@param treasury number
 ---@param fleet number The realm's ships, in solo hulls
----@param has { large: integer, small: integer } The groups it keeps now
----@return integer large, integer small
+---@param has { large: integer, middle: integer, small: integer } The groups it keeps now
+---@return integer large, string|nil lesser A `BattleGroupDefs` key
 function HomeFleets.afford(income, treasury, fleet, has)
     local largeWorth, largeCost = HomeFleets.groupOf(HomeFleets.large)
-    local smallWorth, smallCost = HomeFleets.groupOf(HomeFleets.small)
     local fund = treasury / HomeFleets.fundYears
     local budget = math.min(fund, income * HomeFleets.incomeShare)
     local most = math.min(fund, income * HomeFleets.incomeShare * HomeFleets.keepFactor)
@@ -144,12 +147,16 @@ function HomeFleets.afford(income, treasury, fleet, has)
     local large = math.min(math.floor(budget / largeCost), math.floor(room / largeWorth))
     -- (What it has may be twice that share of a fleet that shrank.)
     large = math.max(0, large, math.min(has.large, math.floor(most / largeCost), math.floor(2 * room / largeWorth)))
-    local small = 0
-    if budget - large * largeCost >= smallCost and room - large * largeWorth >= smallWorth then small = 1 end
-    if has.small > 0 and most - large * largeCost >= smallCost and 2 * room - large * largeWorth >= smallWorth then
-        small = 1
+    ---Whether what the large ones leave of the budget and of the fleet is enough for a lesser group.
+    local function fits(id, credits, ships, factor)
+        local worth, cost = HomeFleets.groupOf(id)
+        return credits - large * largeCost >= cost * (factor or 1) and ships - large * largeWorth >= worth
     end
-    return large, small
+    local middle, small = HomeFleets.middle, HomeFleets.small
+    if has.middle > 0 and fits(middle, most, 2 * room) then return large, middle end
+    if has.small > 0 and fits(small, most, 2 * room) then return large, small end
+    if large == 0 and fits(middle, budget, room, HomeFleets.middleFrom) then return large, middle end
+    return large, fits(small, budget, room) and small or nil
 end
 
 ---A holding lost ships in battle: its home fleet its share of them (`CivHomeFleetProcess` takes them off it).

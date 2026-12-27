@@ -13,9 +13,25 @@ local CombatPower = {}
 ---What a ship brings to a fight.
 ---@class Combatant
 ---@field rate number Damage a second its weapons deal when every shot hits
----@field staying number Damage it can still take: hull, shield, and what the shield recharges in a fight
+---@field light number|nil The part of `rate` from its light guns, which count only against what they take on
+---@field lightGun LightGun|nil One of its light guns
+---@field staying number Damage it can still take: hull, armor, shield, and what the shield recharges in a fight
+---@field hull number|nil Its hull and armor now (nil: `staying`)
+---@field shield number|nil Its shield now
 ---@field size string Its size as a target (`Enums.Target.SizeClass`)
+---@field hit number|nil The share of the shots at it that hit (`hitOn`), when not its size's
 
+---A gun that takes on only what it can bring down in reasonable time (`LightGuns`).
+---@class LightGun
+---@field rate number Its damage a second when every shot hits
+---@field shieldRate number The same against a shield
+---@field hullRate number And against armor and a hull
+---@field toLarge number The share of it a large target takes (`SizeDamage`)
+---@field mostS number The most seconds it may need alone
+
+-- The size classes (`Enums.Target.SizeClass`) that light guns do less to.
+local LARGE = { large = true, capital = true }
+CombatPower.LARGE = LARGE
 -- A shield's recharge counts for this many seconds: about as long as a ship is under fire at a time.
 local RECHARGE_S = 20
 -- Makes a sound fighter about 10.
@@ -39,23 +55,58 @@ end
 ---@param hull number
 ---@param shield number|nil
 ---@param recharge number|nil Shield a second
+---@param armor number|nil
 ---@return number
-function CombatPower.staying(hull, shield, recharge)
-    return math.max(0, hull) + math.max(0, shield or 0) + math.max(0, recharge or 0) * RECHARGE_S
+function CombatPower.staying(hull, shield, recharge, armor)
+    return math.max(0, hull) + math.max(0, armor or 0) + math.max(0, shield or 0)
+        + math.max(0, recharge or 0) * RECHARGE_S
+end
+
+---Whether a light gun can bring a target down alone within its time.
+---@param gun LightGun
+---@param size string|nil The target's size class
+---@param hull number What is left of its hull and its armor, which it hits as hard
+---@param shield number|nil And of its shield
+---@return boolean
+function CombatPower.canKill(gun, size, hull, shield)
+    local share = LARGE[size] and gun.toLarge or 1
+    return (shield or 0) / gun.shieldRate + hull / gun.hullRate <= gun.mostS * share
+end
+
+---The share of the shots at a target that hit: its size class's, and less for a large one with a narrow hull, which
+---part of the shots from far off pass by.
+---@param size string|nil The target's size class
+---@param radiusM number|nil Its hull's radius in metres
+---@param hitBySize table<string, number> The share at each size class
+---@param narrow { share: number, radiusM: number, fullM: number } The part of it at a large hull of `radiusM` or
+---less, rising to all of it at `fullM`
+---@return number
+function CombatPower.hitOn(size, radiusM, hitBySize, narrow)
+    local hit = hitBySize[size] or 1
+    if not (LARGE[size] and radiusM) then return hit end
+    local wide = math.max(0, math.min(1, (radiusM - narrow.radiusM) / (narrow.fullM - narrow.radiusM)))
+    return hit * (narrow.share + (1 - narrow.share) * wide)
 end
 
 ---The share of its shots a side lands, by the sizes of those it shoots at, each weighted by how much of
----the fire it soaks up.
+---the fire it soaks up. With a light gun, that of its damage: only on the targets it takes on.
 ---@param targets Combatant[]
 ---@param hitBySize table<string, number> The share of the shots at a target of each size that hit
----@return number
-function CombatPower.hitShare(targets, hitBySize)
+---@param gun LightGun|nil
+---@return number share
+function CombatPower.hitShare(targets, hitBySize, gun)
     local total, hits = 0, 0
     for _, t in ipairs(targets) do
+        local hit = t.staying * (t.hit or hitBySize[t.size] or 1)
         total = total + t.staying
-        hits = hits + t.staying * (hitBySize[t.size] or 1)
+        if not gun then
+            hits = hits + hit
+        elseif CombatPower.canKill(gun, t.size, t.hull or t.staying, t.shield) then
+            hits = hits + hit * (LARGE[t.size] and gun.toLarge or 1)
+        end
     end
-    return total > 0 and hits / total or 1
+    if total <= 0 then return 1 end
+    return hits / total
 end
 
 ---A side's strength against its enemies: a number that grows evenly with its ships and falls as they are
@@ -65,9 +116,18 @@ end
 ---@param hitBySize table<string, number>
 ---@return number
 function CombatPower.strength(side, enemies, hitBySize)
-    local rate, staying = 0, 0
-    for _, c in ipairs(side) do rate, staying = rate + c.rate, staying + c.staying end
-    return math.sqrt(rate * CombatPower.hitShare(enemies, hitBySize) * staying) * SCALE
+    local landed, staying, share = 0, 0, CombatPower.hitShare(enemies, hitBySize)
+    -- The light guns of one rate land the same share: reckoned once while the ships that follow have the same.
+    local lightRate, lightShare = nil, 0
+    for _, c in ipairs(side) do
+        local light, gun = c.light or 0, c.lightGun
+        if gun and gun.rate ~= lightRate then
+            lightRate, lightShare = gun.rate, CombatPower.hitShare(enemies, hitBySize, gun)
+        end
+        landed = landed + (c.rate - light) * share + (gun and light * lightShare or 0)
+        staying = staying + c.staying
+    end
+    return math.sqrt(landed * staying) * SCALE
 end
 
 -- By how much of a fight's balance (0.5: even) a side leads, and leads clearly.

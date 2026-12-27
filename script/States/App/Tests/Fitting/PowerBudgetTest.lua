@@ -17,6 +17,7 @@ drawing.
 - A ship that leaves the scene is left under way, and costs nothing more.
 - A drone bay switched off keeps its drones, and its builders build nothing; a mining laser switched off is
   gone until it is on again.
+- A mining laser the player found draws power as one from the catalogue, and none when it is broken.
 
 It logs what each default loadout draws, idle and at full work, and what its reactor gives.
 
@@ -38,6 +39,7 @@ local ShipFlightSystem = require("Modules.Constructs.Systems.ShipFlightSystem")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
 local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local PowerDefs = require("Shared.Definitions.PowerDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 
@@ -401,6 +403,27 @@ function PowerBudgetTest:checkBuilders(style)
     destroy(ship)
 end
 
+function PowerBudgetTest:checkFoundLaser(style)
+    local ship, model = build("Miner", style), "found:power"
+    local power, work, id, first = ShipPower.of(ship), { ["mining-laser"] = 1 }, slotOf(ship, "mining-laser")
+    fly(ship, work, 0.3)
+    local draw, idle = power:drawOf(id), power:getLoad() - power:drawOf(id)
+    self:check(near(draw, first.power.full), "a mining laser that fires draws its full power (%.1f MW)", draw)
+    LaserDesigns.clear()
+    LaserDesigns.add({ model = model, name = "Rockbiter", year = 60, price = 0, rangeM = 1200, rate = 2, burnS = 14,
+        rechargeS = 5 })
+    ShipFit.swapLasers(ship, model)
+    fly(ship, work, 0.3)
+    self:check(ship:get(Economy.MiningLaser):getModel() == model and near(power:drawOf(id), draw)
+        and power:stateOf(id) == "working", "a found one draws the same (%.1f MW)", power:drawOf(id))
+    ShipFit.setHealth(ship, id, 0)
+    fly(ship, work, 0.3)
+    self:check(ship:get(Economy.MiningLaser) == nil and power:drawOf(id) == 0 and power:stateOf(id) == "offline"
+        and near(power:getLoad(), idle), "broken, it stops and draws nothing")
+    LaserDesigns.clear()
+    destroy(ship)
+end
+
 ---Logs what a kind's default loadout draws; `nozzles` counts its engine slots in each style.
 local function logLoadout(kindName, slots, nozzles)
     local power, sum = ShipPower(slots, kindName), 0
@@ -457,6 +480,7 @@ function PowerBudgetTest:onInit()
     self:checkOwnOrder(styled)
     self:checkLeaving(styled)
     self:checkBays(styled)
+    self:checkFoundLaser(styled)
     self:logLoadouts(loadouts, nozzles)
 
     Log.Info("PowerBudgetTest: %d checks passed, %d failed", self.passed, #self.failures)

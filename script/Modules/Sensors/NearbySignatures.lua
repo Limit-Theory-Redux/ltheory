@@ -81,9 +81,9 @@ local function argsOf(record, isStation)
     if isStation then
         return { kind = "station", label = "Station", name = name and name:getName(), fitted = fitted }
     end
-    local def, hull = ShipKindDefs[record.kind], HullClasses:sizeOf(record.kind)
-    return { kind = "ship", label = def and def.name or "Ship", name = name and name:getName(), hull = hull,
-        fitted = fitted }
+    local def, tier = ShipKindDefs[record.kind], HullClasses:tierOf(record.kind)
+    return { kind = "ship", label = def and def.name or "Ship", name = name and name:getName(), sizeTier = tier,
+        shipKind = def and def.name, fitted = fitted }
 end
 
 ---Brings what a signature says of its entity up to date.

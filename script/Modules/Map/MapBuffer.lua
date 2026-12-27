@@ -173,7 +173,7 @@ return function(MapView)
                 out.width, out.dash, out.flow, out.pulse, out.gradient = 2.6, 18, 40 * dir, 0, 0
             end
             local f = (self.linkBase + (j - 1) * 4) * 4
-            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = l.a - 1, l.b - 1, 0, out.gradient
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = l.a - 1, l.b - 1, dir and 1 or 0, out.gradient
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, out.a
             buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = out.width, out.flow, out.dash, out.pulse
             buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = 0, 0, 0, 0

@@ -87,7 +87,8 @@ end
 ---@param normal number[]|nil {x, y, z}, up by default
 ---@param footprint number The pad's radius
 ---@param onTag integer|nil The part (`HullBuilder.Tag`) the sockets are snapped onto; any by default
-function HullCommon:socketPair(builder, descriptor, x, y, z, normal, footprint, onTag)
+---@param plinth boolean|nil Whether the hull models what the guns stand on: no pad is built (`HullBuilder:finish`)
+function HullCommon:socketPair(builder, descriptor, x, y, z, normal, footprint, onTag, plinth)
     local Weapon = Enums.Weapon
     normal = normal or { 0, 1, 0 }
     for _, side in ipairs({ Weapon.MountSide.Port, Weapon.MountSide.Starboard }) do
@@ -108,6 +109,7 @@ function HullCommon:socketPair(builder, descriptor, x, y, z, normal, footprint, 
             forwardClearance = footprint * 4,
             clearanceHeight = footprint * 0.5,
             onTag = onTag,
+            plinth = plinth,
             -- Its other places, starboard (`HullBuilder:finish` takes the first in the open).
             alternatives = descriptor.alternatives,
         })

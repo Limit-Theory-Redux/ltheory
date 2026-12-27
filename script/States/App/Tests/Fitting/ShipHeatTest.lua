@@ -35,6 +35,7 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorSystem = require("Modules.Sensors.Systems.SensorSystem")
 local ShipFlightSystem = require("Modules.Constructs.Systems.ShipFlightSystem")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local Spectrum = require("Modules.Sensors.Spectrum")
 local StarLight = require("Modules.Sensors.StarLight")
 local HullClasses = require("Shared.Economy.HullClasses")
@@ -53,6 +54,9 @@ local FIGHTER_M, STATION_M = 15, 1000 -- a fighter's radius and a station's, met
 local FIRST = Spectrum.binOf(12.2) -- the bins the glow lies in, up to where light begins
 local SIGHT = Spectrum.binOf(14)
 local ROUNDS = 2000              -- of the timed loops
+-- The ship kinds whose ranges are logged.
+local HEARD = { "Fighter", "Hauler", "Freighter", "Corvette", "Frigate", "Destroyer", "Cruiser", "Battleship",
+    "Dreadnought" }
 
 -- What a ship's modules are asked for, by what it does.
 local FLYING = { engine = 1, ["maneuvering-thrusters"] = 1 }
@@ -69,19 +73,24 @@ end
 
 local function near(a, b, share) return math.abs(a - b) <= (share or 1e-9) * math.max(math.abs(b), 1e-9) end
 
+---What a ship kind's hull is built from, at the kind's own size.
+local function configOf(kindName)
+    local config = { hull = HullClasses:sizeOf(kindName), loadout = kindName,
+        generation = HullStyles.generationOf(HullStyles.forFactionType(nil), ShipKinds[kindName].style or kindName) }
+    config.scale = SpawnerSystem.scaleOf(config, SEED)
+    return config
+end
+
 ---A ship kind's slots with its loadout, in its own hull.
 local function slotsOf(kindName)
-    local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
-    local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, {
-        generation = HullStyles.generationOf(HullStyles.forFactionType(nil), kind.style or kindName), hull = hull,
-        scale = Config.game.shipHulls.scale[hull], loadout = kindName })
+    local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, configOf(kindName))
     slots:getPower():measure()
     return slots
 end
 
 ---A ship kind's radius, in metres.
 local function radiusOf(kindName)
-    return ScaleConfig:toRealMeters(Config.game.shipHulls.scale[HullClasses:sizeOf(kindName)], "starSystem")
+    return ScaleConfig:toRealMeters(configOf(kindName).scale, "starSystem")
 end
 
 ---The ship kinds that have a hull to be built in, by name.
@@ -216,7 +225,7 @@ function ShipHeatTest:checkGlow()
         self:check(light < 1e-3, "no glow is light: %.5f at level %.1f", light, level)
     end
 
-    for _, name in ipairs({ "Fighter", "Frigate", "Battleship" }) do
+    for _, name in ipairs({ "Fighter", "Frigate", "Battleship", "Dreadnought" }) do
         local slots = slotsOf(name)
         local idle, idlePeak = glowOf(seen(slots, radiusOf(name), {}))
         local flying, flyingPeak = glowOf(seen(slots, radiusOf(name), FLYING))
@@ -409,7 +418,7 @@ end
 
 local function logRanges()
     local listener = SensorModel.newState(SensorModel.hulls.frigate)
-    for _, name in ipairs({ "Fighter", "Hauler", "Frigate", "Freighter", "Battleship" }) do
+    for _, name in ipairs(HEARD) do
         local slots, parts = slotsOf(name), {}
         for i, state in ipairs({ { "idle", {} }, { "flying", FLYING }, { "boosting", BOOSTING } }) do
             local object = seen(slots, radiusOf(name), state[2])
@@ -417,7 +426,7 @@ local function logRanges()
                 SensorModel.heardAt(HullGlow.strength(object.hot, object.radius)) / 1000,
                 SensorModel.ranges(listener, object).detect / 1000)
         end
-        Log.Info("ShipHeatTest: HEARD %-10s %s", name, table.concat(parts, "; "))
+        Log.Info("ShipHeatTest: HEARD %-11s %s", name, table.concat(parts, "; "))
     end
 end
 

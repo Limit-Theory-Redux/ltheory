@@ -3,11 +3,11 @@
 A ship's sensor system: what it makes of the objects around it. One system
 with two modes:
 
-- **Passive**: all round, always on, costs nothing. An object is heard (T1)
-  once its loudest stretch of the axis beats the noise there, classed (T2) once it fills one
-  resolution cell, and identified by sight (T3) once it fills five cells and
+- **Passive**: all round, always on, costs nothing. An object is heard (L1)
+  once its loudest stretch of the axis beats the noise there, classed (L2) once it fills one
+  resolution cell, and identified by sight (L3) once it fills five cells and
   its reflected light alone beats the noise.
-- **Active**: the aimed scan reads T3 and then T4 from its echo (it takes the
+- **Active**: the aimed scan reads L3 and then L4 from its echo (it takes the
   scan time per tier, the ship runs hotter by it and the target hears it); the
   all-round pulse finds whatever echoes back strongly enough, for a while, and
   every ship and station in earshot hears where you are. A bigger object
@@ -59,8 +59,12 @@ What is in the way takes a part of the axis:
 | a star's glare (within 8 degrees of it) | below 10¹² |
 | a nebula | below 10¹⁴ |
 
+A planet, a moon or an asteroid hides only what it covers: it has to look at least as large as what is
+behind it. So a rock doesn't hide a ship 4 km long that shows all round it, nor a moon the planet it passes.
+And the glare hides only what lies wholly in it, not a ship so near that it fills more of the sky.
+
 A scan and a pulse are at 10⁹, so only a planet or an asteroid stops them. What
-is heard from 10¹⁴ up is light, which identifying something by sight (T3) takes.
+is heard from 10¹⁴ up is light, which identifying something by sight (L3) takes.
 
 ### Natural bodies
 
@@ -81,7 +85,7 @@ star, and its heat with it. A frigate's sensor hears an Earth from some 1.2
 million km, a moon like ours from 350,000 km, and a rock of 50 m in a belt at
 2.5 AU from 4 km. The heat of a rock is most of it, so a sensor that is deaf to
 heat hears it from a third as far. Far out in a system a planet reflects little:
-at Neptune's distance from a Sun, its light alone identifies it (T3) from three
+at Neptune's distance from a Sun, its light alone identifies it (L3) from three
 and a half of its radii, and a scan does from farther away.
 
 A star's strength is not physical. The faintest of them, a brown dwarf, gives a
@@ -140,9 +144,13 @@ About 85% of what a hull draws is in the stretch it is heard by
 |---|---|---|---|
 | Fighter | 1.9 MW, 9 km | 7.2 MW, 18 km | 10 MW, 21 km |
 | Hauler | 1.7 MW, 9 km | 8.5 MW, 19 km | |
-| Frigate | 11 MW, 22 km | 27 MW, 34 km | 55 MW, 48 km |
 | Freighter | 12 MW, 23 km | 76 MW, 57 km | |
-| Battleship | 75 MW, 57 km | 330 MW, 119 km | 465 MW, 141 km |
+| Corvette | 7.1 MW, 17 km | 26 MW, 33 km | 42 MW, 42 km |
+| Frigate | 11 MW, 22 km | 27 MW, 34 km | 55 MW, 48 km |
+| Destroyer | 35 MW, 38 km | 81 MW, 59 km | 152 MW, 81 km |
+| Cruiser | 44 MW, 44 km | 115 MW, 70 km | 213 MW, 96 km |
+| Battleship | 76 MW, 57 km | 331 MW, 118 km | 479 MW, 143 km |
+| Dreadnought | 129 MW, 75 km | 447 MW, 138 km | 924 MW, 200 km |
 
 `FittedSignature:update` looks at what the modules draw and adds up again only when
 a part has moved by more than 1%. `SensorSignatureComponent` has it look once a
@@ -167,7 +175,7 @@ The modules of a ship or a station give off [heat](power.md#heat) as they work, 
 - **How strong it glows** goes with the level in a straight line, up to 2 for a radius of 15 m, and more by
   the root of the radius. So of two hulls with the same heat the bigger one glows less.
 - **Where it glows** climbs with the level from 10^12.5 to 10^13.4: a ship at rest glows at the low end, one
-  that boosts nearer the high end. None of it reaches 10¹⁴, so a glow never identifies a ship (T3).
+  that boosts nearer the high end. None of it reaches 10¹⁴, so a glow never identifies a ship (L3).
 - **It follows** what the modules do over some 3 s, so a throttle or a trigger that comes and goes doesn't
   make it flicker. That is only how it is seen: the ship keeps no heat.
 
@@ -179,6 +187,12 @@ louder there. A small ship at work is heard by its glow, a big one, whose hum is
 | Fighter, by its glow | 8 km | 20 km | 25 km |
 | Frigate, by its glow | 14 km | 27 km | 33 km |
 | Frigate, by all of it | 22 km | 34 km | 40 km |
+| Battleship, by its glow | 27 km | 69 km | 88 km |
+| Dreadnought, by its glow | 30 km | 70 km | 88 km |
+| Dreadnought, by all of it | 74 km | 136 km | 165 km |
+
+A dreadnought gives off more heat than a battleship, from a hull of twice the size: it runs cooler, and its glow
+carries as far.
 
 With a star behind it a ship's glow is lost in the glare, and its hum is what is left. A sensor that is deaf
 from 10¹² to 10¹⁴ hears no glow at all.
@@ -237,10 +251,10 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
   100 km, found again once a second, and takes it from those that left. A
   sensor compares every signature with every other, so a system's thousand
   ships never have one at once. What it gives off is what
-  [its modules do](#ships-and-stations). Its standing is the player's stance to it (`PlayerStance`, which the map's
-  colours use too), and hostile for a faction that hunts the player. A docked
-  ship has none. Drones have none either, and a wreck has one only while it is
-  selected.
+  [its modules do](#ships-and-stations). Its standing is the player's stance to
+  it (`PlayerStance`, which the map's colours use too), and hostile for a
+  faction that hunts the player. A docked ship has none. Drones have none
+  either, and a wreck has one only while it is selected.
 - The HUD feeds refresh the sensor picture with their other feeds (see
   [HUD feeds](hud-feeds.md)), and the game's HUD draws the sensor's elements
   (below).
@@ -325,7 +339,7 @@ turns; a ship whose activity you change with 5 glows more or less over a few sec
 |---|---|
 | Reference scene | The sensor mock's scene: a station, a freighter, a fighter parked next to an asteroid, a second asteroid and a cold wreck. |
 | Fighter, frigate, capital ship | The same ships (class I, II, III and a station) at 1, 3, 10, 30 and 100 km: how far each hull hears, classes and identifies them. |
-| Hull classes | A ship of each hull size, Solo to VeryLarge, each further off as it is bigger: their size icons. |
+| Hull classes | A ship of each size tier, T1 to T7, each further off as it is bigger: their size icons. |
 | Hiding | Fighters in the open, next to a rock, behind one, cloaked, running cold, firing (in the open and in the star's glare), in front of the planet and behind it. The tuning panel says why one is no contact. |
 | Running hot | The same fighter at rest, flying and boosting, one that does each in turn, and a frigate and a capital ship that boost: a hull glows more, and further up the axis, the hotter it runs. The tuning panel shows it. |
 | Passive against active | A nebula: listening only classes ships by their power draw, a scan identifies them, a pulse finds the cold wreck. |
@@ -383,7 +397,7 @@ say it: a target's name and distance, and what a full scan read.
   heard or not (Places in view, [HUD profile](hud-profile.md)), and rocks not at
   all, unless one is the target. The four nearest
   classed ones have a word or two under them, small and faint: their class
-  ("Medium hull"), or their name once they're identified. Near the middle of the
+  ("T3 ship"), or their name once they're identified. Near the middle of the
   view, where you look, the words are clear and the class stands under the name.
   They stay when the ship itself has grown too big for an icon. The target is in brackets with its icon, its
   distance under them and, once it's identified, its name over them. Off
@@ -394,30 +408,30 @@ say it: a target's name and distance, and what a full scan read.
   classed contact, and a white arrow with its distance points to the target.
 - **The target panel**, at the bottom right: a hologram circle that fills in
   as the sensor learns more about the target. The circle is the target's
-  health: no icon or standing colour inside it before T3. Static without a
-  contact, a yellow blob at T1, fainter static at T2, and from T3 its
+  health: no icon or standing colour inside it before L3. Static without a
+  contact, a yellow blob at L1, fainter static at L2, and from L3 its
   hologram (see [HUD holograms](hud-holograms.md)) with its power draw
   (bars), what it's doing (an icon) and its shields (the ring's lit arc),
-  brighter at T4 with what the full scan read beside it (its cargo and a
+  brighter at L4 with what the full scan read beside it (its cargo and a
   wreck's log). Above the panel:
-  the distance from T1; from T2 its icon in its standing colour and its class
-  (a ship's hull, "MEDIUM HULL", else its kind), with its standing and the
-  distance under them; from T3 its name, with its class moving down beside
+  the distance from L1; from L2 its icon in its standing colour and its class
+  (a ship's size tier, "T3 SHIP", from L3 on with what it is, "TANKER, T4"; else its kind), with its standing and the
+  distance under them; from L3 its name, with its class moving down beside
   the standing (a ship's faction in place of the standing word, in its
   colour), and under that who flies a ship and what it is doing ("Capt.
   Mira Voss · Steel to Aurora Colony"), over it for the leading ship of a
-  battle group what it leads ("Line group: 1 Battleship, 2 Frigates,
-  4 Fighters"). Those are looked up twice a second
+  battle group what it leads ("Cruiser group: 1 Cruiser, 1 Corvette,
+  1 Fighter"). Those are looked up twice a second
   while the sensor identifies the ship and stay as last seen after that. Under
-  the panel from T3, a ship's or a station's shield and
+  the panel from L3, a ship's or a station's shield and
   hull as numbers, as on your ship's panel: the hull in its hologram's
   colour, blinking below 25 %. A ship shows side on, nose up, until a
-  full scan (T4) reads how it lies; then it turns to show that relative to
+  full scan (L4) reads how it lies; then it turns to show that relative to
   your ship, and holds it while what the sensor knows ages. A station shows
   from the front right, a little from above. Anything else, or an object
   without a mesh yet, shows a wireframe of its kind instead. A scan's
   progress runs round the rim, and its echo fills a meter under the panel
-  with a notch where it reads T3 and one for T4; chevrons mean the echo is
+  with a notch where it reads L3 and one for L4; chevrons mean the echo is
   too weak to read more from here, and the progress is fainter while it falls
   back.
 
@@ -426,11 +440,11 @@ How a contact looks:
 | | |
 |---|---|
 | Icon: what it is | a ship or wreck its hull's size icon (below); the rest the game map icons (`res/tex2d/map-icon`): a station, an asteroid, a planet, a star |
-| Colour: whose side | yellow while it's only heard (T1: unknown, possibly a threat); from T2 on, when it's classed, its standing: green owned, cyan friendly, grey neutral and wrecks, red hostile |
+| Colour: whose side | yellow while it's only heard (L1: unknown, possibly a threat); from L2 on, when it's classed, its standing: green owned, cyan friendly, grey neutral and wrecks, red hostile |
 
 White is yours: your scan and pulse, the ring round your target on the radar,
 the arrow toward it, your heat once you run hot. The HUD itself is blue. On the radar,
-dashed rings show where the target would turn T2, T3 and T4 in open space (T1
+dashed rings show where the target would turn L2, L3 and L4 in open space (L1
 is as far as the signal ring hears), and the ring round the disc bulges where
 signals come from. A dashed ring shows how far your power draw is heard (a
 white one further out while you scan or just after a pulse), an arc round your
@@ -438,25 +452,25 @@ ship how hot it runs ([How a hull glows](#how-a-hull-glows)), longer as it runs
 hotter and pulsing white from 60%, and ripples over a contact that it heard your
 last pulse.
 
-**Hull size icons** (BFett's and IllustrisJack's, from the Discord HUD
-thread): a cluster of diamonds, one per hull size, so the bigger the ship,
+**Size icons** (BFett's and IllustrisJack's, from the Discord HUD
+thread): a cluster of diamonds, one per [size tier](ship-generators.md#sizes), so the bigger the ship,
 the more diamonds. They are packed edge to edge on a grid turned 45 degrees,
 with a thin gap between them (at least two pixels, except on the smallest
 icons, where a diamond keeps at least two pixels instead). The icon is the hull, not its
-role: a scan tells what a ship does. The hull size comes from the signature's
-`hull` (`Enums.ShipHulls`); a ship without one gets the smallest hull of its
-size class. The hulls fall in three size groups (Solo and Small, Compact and
-Medium, Large and VeryLarge), which size the radar's dots and icons and pick
-the target panel's wireframe.
+role: a scan tells what a ship does. The tier comes from the signature's
+`sizeTier`; a ship without one gets the smallest tier of its
+size class. The tiers fall in three size groups, which size the radar's dots and icons and pick
+the target panel's wireframe. How much the sensor knows of a contact is its level, L1 to L4.
 
-| Hull size | Icon | Size group |
+| Size tier | Icon | Size group |
 |---|---|---|
-| Solo | one diamond | small |
-| Small | a pair | small |
-| Compact | three, a chevron | medium |
-| Medium | four, a diamond of four | medium |
-| Large | five, a ring without its bottom one | large |
-| VeryLarge | six, a ring | large |
+| T1 | one diamond | small |
+| T2 | a pair | medium |
+| T3 | three, a chevron | medium |
+| T4 | four, a diamond of four | large |
+| T5 | five, a ring without its bottom one | large |
+| T6 | six, a ring | large |
+| T7 | seven, a ring with one in its middle | large |
 
 The icons live in `HullIconDefs` (`Shared/Definitions`), which the docked Fleets screen draws too.
 `SensorHudStyle.hullIcon` gives a contact's diamond count and size group, and
@@ -536,8 +550,8 @@ with the game's HUD while the scenario runs.
   scan, and how far the ship and its pulse are heard.
 - `Components/SensorSignatureComponent.lua`: on anything that can be sensed:
   kind, size (the entity's bounding radius unless given), its fitted signature,
-  its spectrum or the power draw its stand-in goes by, activity, standing (the HUD shows it from T2), and what a T3 read (name,
-  shields) and a T4 read show.
+  its spectrum or the power draw its stand-in goes by, activity, standing (the
+  HUD shows it from L2), and what an L3 read (name, shields) and an L4 read show.
 - `Components/ScanRecordComponent.lua`: on a ship or a wreck the player
   scanned: how much was read, its cargo then, and when.
 - `Managers/ScanReads.lua`: what a scan reads of a ship or a wreck, and what
@@ -566,7 +580,7 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 
 station:add(SensorComponents.SensorSignature { kind = "station", label = "Station", mw = 500 })
 freighter:add(SensorComponents.SensorSignature { kind = "ship", label = "Freighter", mw = 50,
-    hull = Enums.ShipHulls.Compact })
+    sizeTier = 2 })
 ship:add(SensorComponents.Sensor(SensorModel.hulls.frigate))
 
 -- the sensor system updates them after every simulation step
@@ -589,9 +603,9 @@ It is a developer's view of the numbers behind the target's reading:
   SNR there.
 - Noise: how much the background in the target's cell raises it, and what the
   background is (with the "dim" rule: how much of the signal counts).
-- Cells: how many resolution cells the target fills, against the T2 and T3
+- Cells: how many resolution cells the target fills, against the L2 and L3
   marks.
-- Scan and pulse: the echo a scan would get, against the T3 and T4 marks, and
+- Scan and pulse: the echo a scan would get, against the L3 and L4 marks, and
   a pulse's echo against "found" (SNR 1).
 - The tiers the target has reached, and why.
 
@@ -605,16 +619,16 @@ key or setup.
 The constants (`SensorModel.constants`) and hull presets are at the top of
 `SensorModel.lua`; those of the spectra are at the top of `BodySpectra.lua`,
 `HullGlow.lua` and `PlaceholderSpectra.lua`. They are tuned so a frigate against a 20 m ship
-drawing 50 MW, in open space, hears it at 50 km (T1), classes it at 10 km (T2),
-sees who it is at 2 km (T3) and reads it with a scan at 2 km (T3) and 200 m
-(T4); a scan's distances grow in step with the target's size. The other values
+drawing 50 MW, in open space, hears it at 50 km (L1), classes it at 10 km (L2),
+sees who it is at 2 km (L3) and reads it with a scan at 2 km (L3) and 200 m
+(L4); a scan's distances grow in step with the target's size. The other values
 are placeholders. In a game every ship's scan (`SensorSystem:dialsFor`) is `scanGain` (9) times as
 strong, whoever flies it, so it reaches 3 times as far: without it, a scan would tell who a ship
 is only where it can already be seen.
 
 `SensorModelTest` checks the model against those distances (and a scan's for
 other sizes), against reference readings of a fixed scene for every hull
-and surrounding, and the spectra of natural bodies: how far the faintest star is
+and surrounding, what hides an object and what doesn't, and the spectra of natural bodies: how far the faintest star is
 heard, how a planet's light falls with its distance from the star, and its
 magnetic field at the low end:
 
@@ -659,7 +673,7 @@ cargo run -p ltr -- ShipBriefTest
 ```
 
 `SensorNearbyTest` checks, in a game, that ships and stations near the player's ship are heard, classed
-and identified by their distance with their name, hull size and stance, that they give off what their modules
+and identified by their distance with their name, size tier and stance, that they give off what their modules
 draw, and that only the nearest have a signature:
 
 ```sh
@@ -685,7 +699,7 @@ cargo run -p ltr -- Tests/Player/ShipScanTest
 
 `SensorSetupsTest` goes through every setup of the testbed with every hull and
 checks the readings that make each one's point (and a pulse, a scan, who hears
-you, and that a frigate classes every hull size and knows it):
+you, and that a frigate classes every size tier and knows it):
 
 ```sh
 cargo run -p ltr -- SensorSetupsTest

@@ -3,10 +3,10 @@ Sensor model test: checks Modules/Sensors/SensorModel against the numbers it
 is tuned to and against reference readings of a fixed scene.
 
 - The hull table: for a 20 m ship drawing 50 MW in open space, the distances
-  at which each hull hears it (T1), classes it (T2), sees who it is (T3), reads
-  it with a scan (T3, T4) and finds it with a pulse, and how far the hull's
-  pulse is heard. The frigate gives the 1.0 spec's
-  sensor table (T1 50 km, T2 10 km, T3 2 km, T4 200 m).
+  at which each hull hears it (L1), classes it (L2), sees who it is (L3), reads
+  it with a scan (L3, L4) and finds it with a pulse, and how far the hull's
+  pulse is heard. The frigate gives the 1.0 spec's sensor table (L1 50 km,
+  L2 10 km, L3 2 km, L4 200 m).
 - Scans by size: each hull's scan reads a 150 m ship at 7.5 times the 20 m
   ship's distances and an 8 m one at 0.4 times.
 - The reference scene (a star, a planet, a station, a freighter, a fighter
@@ -19,6 +19,8 @@ is tuned to and against reference readings of a fixed scene.
   square of its distance from the star, its own heat is what a sensor deaf to
   heat misses, and its magnetic field is heard at the low end of the axis;
   their humps are where their temperatures put them.
+- What hides an object: a body in the way only if it covers it, a star's glare
+  only what lies wholly in it.
 - The background noise of space: what is fainter, no sensitivity hears.
 - The tuning panel's strip (SensorTuning.strip): in the stretch an object is
   heard by, what it shows over the noise it shows is the SNR of the reading.
@@ -47,7 +49,7 @@ local SensorModelTest = Subclass("SensorModelTest", Application)
 
 local DEG = math.pi / 180
 
--- Reference distances: hears it, class, sees who, scan T3, scan T4, pulse
+-- Reference distances: hears it, class, sees who, scan L3, scan L4, pulse
 -- finds it, pulse heard.
 local HULL_TABLE = {
     fighter = { "35 km", "2.3 km", "458 m", "632 m", "63 m", "28 km", "100 km" },
@@ -251,7 +253,7 @@ local function checkScene()
             local o = state.objects[i]
             local r = results[o]
             check(o.label == label, "%s: object %d is %s, expected %s", name, i, o.label, tostring(label))
-            check(r.tier == tonumber(tier), "%s, %s: T%d, expected T%s", name, label, r.tier, tier)
+            check(r.tier == tonumber(tier), "%s, %s: L%d, expected L%s", name, label, r.tier, tier)
             check(r.count == (tonumber(count) or 1), "%s, %s: %d signals, expected %s", name, label, r.count, count)
             check(r.why == why, "%s, %s: '%s', expected '%s'", name, label, r.why, why)
             check(close(r.passive.snr, tonumber(snr)), "%s, %s: SNR %g, expected %s", name, label, r.passive.snr, snr)
@@ -325,7 +327,7 @@ local function checkPlanets()
     local frigate = SensorModel.hulls.frigate
     local near, out = readingOf(planetIn(1), far, frigate), readingOf(planetIn(0.25), far, frigate)
     check(near.tier >= 1 and near.passive.at > 13 and near.passive.at < 13.6,
-        "a planet at 1 AU: T%d, loudest at 10^%.2f", near.tier, near.passive.at)
+        "a planet at 1 AU: L%d, loudest at 10^%.2f", near.tier, near.passive.at)
     check(close(near.passive.lightSnr / out.passive.lightSnr, 4),
         "a planet twice as far from its star reflects %g times less", near.passive.lightSnr / out.passive.lightSnr)
     check(readingOf(planetIn(1), 0.2 * AU, frigate).tier == 0, "a planet is heard 0.2 AU away")
@@ -344,6 +346,50 @@ local function checkPlanets()
         without.passive.snr)
 end
 
+-- The reading of an object `distance` metres ahead, with `other` in the sky too.
+local function readingWith(object, distance, other, dials)
+    object.pos = { x = 0, y = 0, z = distance }
+    local state = SensorModel.newState(dials)
+    state.merge = false
+    state.objects = { object, other }
+    return SensorModel.evaluate(state)[object]
+end
+
+local function shipOf(radius)
+    return { kind = "ship", label = "Ship", radius = radius, mw = 100, activity = "idle", hot = 0 }
+end
+
+local function starAt(angle)
+    return { kind = "star", label = "Star", radius = 7e8, spectrum = BodySpectra.star(1, 5772),
+        pos = { x = AU * math.sin(angle * DEG), y = 0, z = AU * math.cos(angle * DEG) } }
+end
+
+local function checkHiding()
+    local frigate = SensorModel.hulls.frigate
+    -- In front of the object: a rock before a ship, a moon before its planet, a planet before the star
+    local function hidden(object, distance, kind, radius, nearer)
+        local body = { kind = kind, label = "Body", radius = radius, spectrum = Spectrum.new(),
+            pos = { x = 0, y = 0, z = nearer } }
+        local e = readingWith(object, distance, body, frigate).passive.surroundings
+        return e.by ~= "" and e.pings == 0
+    end
+    check(hidden(shipOf(20), 1e4, "asteroid", 50, 9e3), "a rock doesn't hide a small ship behind it")
+    check(not hidden(shipOf(2000), 1e4, "asteroid", 50, 5e3), "a 50 m rock hides a ship 4 km long")
+    check(hidden(shipOf(2000), 1e4, "asteroid", 1500, 5e3), "a rock that covers a ship 4 km long doesn't hide it")
+    check(hidden(shipOf(2000), 1e8, "planet", 6.4e6, 5e7), "a planet doesn't hide a ship 4 km long")
+    check(not hidden(planetIn(1), 1e9, "planet", 1.7e6, 9e8), "a moon that crosses its planet hides it")
+    check(not hidden(starAt(0), AU, "planet", 6.4e6, 0.3 * AU), "a planet that crosses the star hides it")
+
+    -- In the star's glare, 5 degrees from it: what fills more of the sky than the glare isn't lost in it
+    local glare = readingWith(shipOf(20), 2500, starAt(5), frigate)
+    check(glare.tier < 3 and glare.passive.surroundings.by ~= "", "a small ship isn't lost in the star's glare")
+    local big = readingWith(shipOf(2000), 2500, starAt(5), frigate)
+    check(big.tier == 3, "a ship 4 km long, 500 m off, is L%d (%s) in front of the star, expected L3", big.tier,
+        big.why)
+    big = readingWith(shipOf(2000), 1e5, starAt(5), frigate)
+    check(big.passive.surroundings.by ~= "", "a ship 4 km long isn't lost in the star's glare from 100 km")
+end
+
 local function checkFloor()
     local floor = SensorModel.constants.floor
     -- No hull hears it, so each hears a ship from exactly as far as its own noise allows
@@ -352,7 +398,7 @@ local function checkFloor()
         local edge = SensorModel.constants.reference * math.sqrt(loudest / SensorModel.constants.noise)
         for _, case in ipairs({ { 1 - 1e-9, 1 }, { 1 + 1e-9, 0 } }) do
             local r = readingOf({ kind = "ship", label = "Edge", radius = 20, mw = 50 }, edge * case[1], dials)
-            check(r.tier == case[2], "a %s at the edge of hearing a ship, %g km: T%d, expected T%d", name, edge / 1e3,
+            check(r.tier == case[2], "a %s at the edge of hearing a ship, %g km: L%d, expected L%d", name, edge / 1e3,
                 r.tier, case[2])
         end
     end
@@ -360,7 +406,7 @@ local function checkFloor()
         local row = PlaceholderSpectra.row(case[1], 0, 0)
         local r = readingOf({ kind = "ship", label = "Whisper", radius = 1, spectrum = row }, 1e4,
             frigateWith({ sensitivity = 1e9 }))
-        check(r.tier == case[2], "a signal %g times the background: T%d for the most sensitive ear, expected T%d",
+        check(r.tier == case[2], "a signal %g times the background: L%d for the most sensitive ear, expected L%d",
             case[1] / floor, r.tier, case[2])
     end
 end
@@ -386,14 +432,14 @@ local function checkOverTime()
     check(SensorModel.evaluate(state)[wreck].tier == 0, "nebula: the wreck shows before a pulse")
     SensorModel.firePulse(state)
     local r = SensorModel.evaluate(state)[wreck]
-    check(r.tier == 2 and r.why == "pulse echo, 37 cells", "nebula: after a pulse the wreck is T%d '%s', expected T2 'pulse echo, 37 cells'", r.tier, r.why)
+    check(r.tier == 2 and r.why == "pulse echo, 37 cells", "nebula: after a pulse the wreck is L%d '%s', expected L2 'pulse echo, 37 cells'", r.tier, r.why)
     check(state.pulseHeardBy == 3, "nebula: %d ships and stations heard the pulse, expected 3", state.pulseHeardBy)
     -- The echo fades after its time
     local steps = math.ceil(SensorModel.constants.pulseEchoTime / 0.5) + 1
     for _ = 1, steps do SensorModel.step(state, SensorModel.evaluate(state), 0.5) end
     check(SensorModel.evaluate(state)[wreck].tier == 0, "nebula: the pulse echo didn't fade")
 
-    -- The capital ship's scan reads the wreck's T4 after one scan time
+    -- The capital ship's scan reads the wreck's L4 after one scan time
     state = newState("capital")
     wreck = state.objects[8]
     state.target, state.scanning = wreck, true
@@ -404,10 +450,10 @@ local function checkOverTime()
         SensorModel.stepScan(state, results, dt)
         t = t + dt
     end
-    check(state.reads[wreck] == 4, "scan: read T%d, expected T4", state.reads[wreck] or 0)
+    check(state.reads[wreck] == 4, "scan: read L%d, expected L4", state.reads[wreck] or 0)
     check(math.abs(t - state.dials.scanTime) < 2 * dt, "scan: took %.1f s, expected %.1f s", t, state.dials.scanTime)
     r = SensorModel.evaluate(state)[wreck]
-    check(r.tier == 4 and r.why == "full scan read", "scan: the wreck shows T%d '%s'", r.tier, r.why)
+    check(r.tier == 4 and r.why == "full scan read", "scan: the wreck shows L%d '%s'", r.tier, r.why)
 
     -- A scan that is let go, or whose target is out of view, falls back as fast as it came
     state = newState("capital")
@@ -434,7 +480,7 @@ local function checkOverTime()
     dials.scanGain = 9
     state = newState("frigate")
     local plain, strong = SensorModel.ranges(state, wreck), SensorModel.ranges(state, wreck, dials)
-    check(math.abs(strong.scan4 / plain.scan4 - 3) < 0.05, "scan gain 9: T4 from %.0f m, %.0f m without", strong.scan4,
+    check(math.abs(strong.scan4 / plain.scan4 - 3) < 0.05, "scan gain 9: L4 from %.0f m, %.0f m without", strong.scan4,
         plain.scan4)
 end
 
@@ -445,6 +491,7 @@ function SensorModelTest:onInit()
     checkEchoes()
     checkStars()
     checkPlanets()
+    checkHiding()
     checkFloor()
     checkStrip()
     checkOverTime()

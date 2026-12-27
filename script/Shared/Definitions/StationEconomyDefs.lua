@@ -106,7 +106,8 @@ local StationEconomies = {
         makes = "ship hulls of every class",
         -- A drydock for each hull class a ship kind takes (`ShipKindDefs`' `hullClass`).
         modules = { M("Drydock", "SoloHullDrydock"), M("Drydock", "MediumHullDrydock"), M("Drydock", "LargeHullDrydock"),
-            M("Drydock", "VeryLargeHullDrydock") },
+            M("Drydock", "VeryLargeHullDrydock"), M("Drydock", "CompactHullDrydock"),
+            M("Drydock", "HeavyHullDrydock") },
         credits = 120000,
         stockCapCycles = 2,
         stock = { { item = Items.Equipment.ShipComputer, count = 1 }, { item = Items.Equipment.ShipSensor, count = 1 },
