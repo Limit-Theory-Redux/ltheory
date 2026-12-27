@@ -22,11 +22,13 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 
 -- How far its sites spread, in metres, by kind, for a signal whose spec does not say.
 local SIZE_M = { battlefield = 6000, wreckage = 3000, ruins = 2500, cradle = 2000, cache = 800,
-    capital = 3000, fleet = 6000 }
+    capital = 3000, fleet = 6000, haven = 2500 }
 -- The ships a side lost, by kind of site, for a side whose spec does not say.
 local SHIPS = { battlefield = { "Fighter", "Fighter", "Bomber", "Frigate" }, wreckage = { "Fighter", "Frigate" },
     ruins = { "Hauler" }, cradle = { "Hauler" }, cache = { "Hauler" }, capital = { "Hauler" },
-    fleet = { "Frigate", "Fighter", "Bomber", "Fighter" } }
+    fleet = { "Frigate", "Fighter", "Bomber", "Fighter" }, haven = { "Fighter", "Frigate" } }
+-- The kinds of site whose station was shot to pieces, not left.
+local WRECKED = { wreckage = true, haven = true }
 -- Seconds in a year of a site's age, for how long ago its pieces broke and burnt (they are cold long
 -- before a year is out: a day will do).
 local AGE_S = 86400
@@ -81,8 +83,14 @@ function SiteSystem:specOf(entity, signal)
         for i = 1, #key do seed = (seed * 31 + key:byte(i)) % 2147483647 end
     end
     local sides = {}
-    for i, side in ipairs(given.sides or {}) do
-        sides[i] = { style = side.style or "Industrial", name = side.name, amount = side.amount,
+    if signal.kind == "haven" then
+        -- A den's own side is no faction of the history, whose sides are those that broke it: pirates, in
+        -- the style and the ships marauders have.
+        sides[1] = { style = HullStyleDefs.forFactionType(Enums.FactionType.Marauders).name, name = "a pirate",
+            ships = { "Fighter" } }
+    end
+    for _, side in ipairs(given.sides or {}) do
+        sides[#sides + 1] = { style = side.style or "Industrial", name = side.name, amount = side.amount,
             ships = side.ships or SHIPS[signal.kind] or { "Hauler" } }
     end
     if #sides == 0 then
@@ -299,7 +307,7 @@ function SiteSystem:makePiece(site, i, piece, state, middle)
         end
         if field then require("Modules.Salvage.Systems.DebrisFieldSystem"):setShown(field, data:getShareLeft()) end
         if piece.what == "station" then
-            local name = string.format("%s of %s", site.spec.kind == "wreckage" and "Wreckage" or "Ruins", piece.name)
+            local name = string.format("%s of %s", WRECKED[site.spec.kind] and "Wreckage" or "Ruins", piece.name)
             data.name = name
             entity:get(NameComponent):setName(name)
         end

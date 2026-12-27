@@ -47,6 +47,7 @@ return {
             Refinery = { 600, 900 },
             Foundry = { 600, 900 },
             Colony = { 700, 1000 },
+            Den = { 500, 900 },
         },
     },
 
@@ -120,6 +121,32 @@ return {
             ownShips = { type = Rule.Count, min = 1, max = 3 },
             otherShips = { type = Rule.Count, min = 1, max = 2 },
             broken = { type = Rule.Chance, value = 0.7 },
+        },
+
+        -- A pirates' den, broken up as a wrecked station is, the ships lost with it round it.
+        haven = {
+            station = { type = Rule.Fixed, value = "Den" },
+            left = {
+                type = Rule.Range, min = 0.35, max = 0.5,
+                condition = byAge {
+                    { max = 100, from = 0.5, to = 0.65 },
+                    { max = 300, from = 0.42, to = 0.57 },
+                },
+            },
+            -- The pirates' ships, more of them where the history had more stations live beside the den.
+            ownShips = {
+                type = Rule.Count, min = 3, max = 4,
+                condition = {
+                    type = Condition.Context, key = "amount",
+                    ranges = {
+                        { max = 1.5, from = 1, to = 2 },
+                        { max = 3, from = 2, to = 3 },
+                    },
+                },
+            },
+            -- Those of who broke it.
+            otherShips = { type = Rule.Count, min = 0, max = 1 },
+            broken = { type = Rule.Chance, value = 0.5 },
         },
 
         ruins = ruins,

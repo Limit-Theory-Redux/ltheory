@@ -1,8 +1,9 @@
 -- Checks signals' sites (`SiteSystem`, doc/script/sites.md) in a game with discovery on: a signal of
--- each kind with a site (a battlefield, a station's wreckage, ruins, a cache) is put far apart from the
+-- each kind with a site (a battlefield, a station's wreckage, ruins, a cache, a pirates' den) is put far apart from the
 -- others, and the player's ship is put at each in turn:
 -- - its site is made over frames, no frame's site work over `FRAME_MS`, with the pieces its kind has
---   (wrecks of both sides; a broken station and ships; a station barely drifted apart; canisters);
+--   (wrecks of both sides; a broken station and ships; a station barely drifted apart; canisters;
+--   a den's station and ships the pirates' own);
 -- - a wreck of it salvaged empty and a canister partly taken stay so: the ship goes away (its pieces
 --   are taken down) and comes back (made again where they were, the salvaged one not);
 -- - the record of what is left saves and loads the same (`Atlas:data`, `Atlas:load`);
@@ -57,6 +58,9 @@ local KINDS = {
         { name = "Test Empire", style = "Ancient" }, { name = "Test Union", style = "Alien" } } } },
     { kind = "ruins", wrecks = 1, station = true, site = { age = 200, sides = { { name = "Test Old Ones", style = "Ancient" } } } },
     { kind = "cache", wrecks = 1, canisters = 2 },
+    -- Its side in the history is who broke it.
+    { kind = "haven", wrecks = 3, most = 5, station = true, own = "a pirate", site = { age = 40, amount = 2, sides = {
+        { name = "Test Empire", style = "Ancient" } } } },
 }
 -- The most frames a site may take to be made, and to be taken down; the most a frame's site work may
 -- take (ms).
@@ -219,7 +223,7 @@ end
 ---The pieces a site of its kind has.
 function SiteTest:checkSite(k, signal)
     local layout = layoutOf(signal)
-    local wrecks, canisters, stations = 0, 0, 0
+    local wrecks, canisters, stations, own = 0, 0, 0, 0
     for _, piece in pairs(layout) do
         if piece.canister then canisters = canisters + 1 else wrecks = wrecks + 1 end
         local wreck = piece.entity:get(Salvage.Wreck)
@@ -227,6 +231,7 @@ function SiteTest:checkSite(k, signal)
         if name:find("^Ruins of") or name:find("^Wreckage of") then
             stations = stations + 1
         end
+        if k.own and name:find(k.own, 1, true) then own = own + 1 end
         self:check(piece.entity:get(Sites.Components.SitePiece) ~= nil, "%s: each piece is marked a site's", k.kind)
     end
     local s = signal:get(Discovery.Components.Signal)
@@ -237,6 +242,10 @@ function SiteTest:checkSite(k, signal)
     Log.Info("SiteTest: %s: %d wrecks (%d of a station), %d canisters, within %.0f m", k.kind, wrecks, stations,
         canisters, reach)
     self:check(wrecks >= k.wrecks, "%s: at least %d wrecks (%d)", k.kind, k.wrecks, wrecks)
+    self:check(wrecks <= (k.most or wrecks), "%s: at most %d wrecks (%d)", k.kind, k.most or 0, wrecks)
+    -- The den's station and all its ships but one of who broke it.
+    self:check(not k.own or own >= math.max(3, wrecks - 1), "%s: %d of %d wrecks are %s's", k.kind, own, wrecks,
+        k.own or "")
     self:check(canisters >= (k.canisters or 0), "%s: at least %d canisters (%d)", k.kind, k.canisters or 0, canisters)
     self:check(not k.station or stations == 1, "%s: one station broken up (%d)", k.kind, stations)
     -- A site of one piece has it at its middle.

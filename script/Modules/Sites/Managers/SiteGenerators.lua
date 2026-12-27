@@ -13,7 +13,7 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---A site's spec (`SignalComponent.site`): what the spawner reads.
 ---@class SiteSpec
 ---@field kind string The signal's kind ("battlefield", "wreckage", "ruins", "cache", "cradle",
----"capital", "fleet")
+---"capital", "fleet", "haven")
 ---@field seed integer
 ---@field sizeM number How far its pieces spread from its middle (metres)
 ---@field age number Years since it was left
@@ -201,7 +201,7 @@ end)
 
 -- A station wrecked in a war: broken up and scattered, most of it gone, its defenders' and attackers'
 -- ships round it.
-SiteGenerators.register("wreckage", function(spec, rng, rules)
+local function wreckage(spec, rng, rules)
     local w = weathering(spec.age)
     local own = spec.sides[1]
     local pieces = { brokenStation(rng, rules, own, spec, 1.2 + w, string.format("%s station", own.name or "a lost")) }
@@ -212,7 +212,10 @@ SiteGenerators.register("wreckage", function(spec, rng, rules)
         end
     end
     return pieces
-end)
+end
+SiteGenerators.register("wreckage", wreckage)
+-- A pirates' den that was broken: their station and their ships, wrecked as in a war.
+SiteGenerators.register("haven", wreckage)
 
 -- A station left behind: whole in its shape but dark, its pieces barely drifted apart and some of them
 -- gone; a hauler or two left at it.
