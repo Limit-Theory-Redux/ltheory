@@ -211,6 +211,35 @@ function FormationTest:caseJoinerFromTheSide()
     end
 end
 
+---Ships of unlike sizes keep the larger step between them, ordered together or joining.
+function FormationTest:caseUnlikeSizes()
+    local name = "ships of unlike sizes: "
+    local at, target = Position(0, 0, 0), 1
+    local large, small = 20, 1
+    local function check(members, stage)
+        ApproachPlaces.assign(members, at, target)
+        for i = 1, #members do
+            for j = i + 1, #members do
+                local a, b = members[i], members[j]
+                local least = math.max(a.step, b.step)
+                local gap = apart(a.place, b.place)
+                self:check(gap >= least * (1 - ROUNDING), name .. stage,
+                    string.format("%.4f, at least %.4f", gap, least))
+            end
+        end
+    end
+    local members = {}
+    for i = 1, 9 do
+        members[i] = { id = i, position = Position((i - 1) % 3, math.floor((i - 1) / 3), 100),
+            step = i == 5 and large or small }
+    end
+    check(members, "together")
+    members[10] = { id = 10, position = Position(-1, 0, 100), step = small }
+    check(members, "a small one joins")
+    members[11] = { id = 11, position = Position(1, 0, 100), step = 2 * large }
+    check(members, "a large one joins")
+end
+
 ---A place belongs to a target and to a running order.
 function FormationTest:caseGivenUp()
     local name = "a change: "
@@ -299,6 +328,7 @@ function FormationTest:onInit()
     self:caseTogether()
     self:caseJoiner()
     self:caseJoinerFromTheSide()
+    self:caseUnlikeSizes()
     self:caseGivenUp()
     self:caseBodyBack()
     self:caseFollowerBodyBack()

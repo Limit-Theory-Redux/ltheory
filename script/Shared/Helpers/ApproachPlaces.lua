@@ -63,7 +63,8 @@ local function placeAt(target, axes, u, v, step)
 end
 
 ---Ships that all need a place, with none held: a grid across their mean approach, filled in the order
----they lie across it, so none crosses another's path to reach its own.
+---they lie across it, so none crosses another's path to reach its own. The grid is as wide as the
+---largest step, so a large ship doesn't overlap a small neighbour.
 ---@param members ApproachMember[]
 ---@param at Position
 ---@param target EntityId
@@ -88,13 +89,16 @@ local function fillGrid(members, at, target)
     local columns = math.ceil(math.sqrt(n))
     local rows = math.ceil(n / columns)
     local byUp = by("b")
+    local widest = 0
+    for _, member in ipairs(members) do widest = math.max(widest, member.step) end
     for c = 1, columns do
         local column = {}
         for k = (c - 1) * rows + 1, math.min(c * rows, n) do column[#column + 1] = sorted[k] end
         table.sort(column, byUp)
         for r, entry in ipairs(column) do
-            entry.member.place = placeAt(target, axes, c - (columns + 1) / 2, r - (#column + 1) / 2,
-                entry.member.step)
+            local place = placeAt(target, axes, c - (columns + 1) / 2, r - (#column + 1) / 2, widest)
+            place.step = entry.member.step
+            entry.member.place = place
         end
     end
 end
@@ -124,18 +128,20 @@ end
 local function join(members, joiner, at, target, hx, hy, hz)
     local axes = axesAcross(meanApproach({ joiner }, at))
     if not axes then return end
-    -- Wide enough for a point to be free however large the held places' steps are.
+    -- The points are the widest step apart, so each held place rules out only a few and one is free
+    -- within as many points as there are ships, however unlike their sizes.
     local widest = joiner.step
     for _, member in ipairs(members) do
         if member.place then widest = math.max(widest, member.place.step) end
     end
-    local reach = math.ceil(#members * widest / joiner.step)
+    local reach = #members
     local best, bestNear, bestSide = nil, math.huge, -math.huge
     for u = -reach, reach do
         for v = -reach, reach do
             local near = u * u + v * v
             if near <= bestNear then
-                local place = placeAt(target, axes, u, v, joiner.step)
+                local place = placeAt(target, axes, u, v, widest)
+                place.step = joiner.step
                 local side = -(place.x * hx + place.y * hy + place.z * hz)
                 if (near < bestNear or side > bestSide) and isFree(members, place) then
                     best, bestNear, bestSide = place, near, side
