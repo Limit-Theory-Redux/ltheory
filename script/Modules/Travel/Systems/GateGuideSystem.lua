@@ -101,7 +101,34 @@ local function disc()
     return discMesh
 end
 
----The openings seen from behind: opaque, before what is additive.
+---Draws an opening from behind, in the opaque pass (effect/gate_back); nothing where the eye is before it.
+---@param c { x: number, y: number, z: number } Its middle, from the eye
+---@param radius number
+---@param f Vec3f Its axis, out of its front
+---@param r Vec3f Its right axis
+---@param open number How wide it stands open (0..1)
+---@param seed number Its mist's
+function GateGuideSystem.drawBack(c, radius, f, r, open, seed)
+    if c.x * f.x + c.y * f.y + c.z * f.z <= 0 then return end
+    if not backShader then
+        backShader = Cache.Shader("wvp", "effect/gate_back")
+        BackBlock = backShader:blockType("DrawBlock")
+    end
+    local pass = Renderer:currentPass()
+    pass:setPipeline(Pipelines.get(backShader, BackState))
+    local b = pass:alloc(BackBlock)
+    local ux, uy, uz = f.y * r.z - f.z * r.y, f.z * r.x - f.x * r.z, f.x * r.y - f.y * r.x
+    local m, user = b.mWorld, b.drawUser
+    m[0], m[1], m[2], m[3] = r.x * radius, r.y * radius, r.z * radius, 0
+    m[4], m[5], m[6], m[7] = ux * radius, uy * radius, uz * radius, 0
+    m[8], m[9], m[10], m[11] = f.x * radius, f.y * radius, f.z * radius, 0
+    m[12], m[13], m[14], m[15] = c.x, c.y, c.z, 1
+    user[0], user[1], user[2] = open, Engine:getTime() % 1000, seed % 61
+    user[4], user[5], user[6], user[7] = c.x, c.y, c.z, radius
+    pass:drawMesh(disc())
+end
+
+---The gates' openings seen from behind: opaque, before what is additive.
 local function renderBacks()
     local GateManager = require("Modules.Travel.Managers.GateManager")
     local eye = CameraManager:getEye()
@@ -110,25 +137,8 @@ local function renderBacks()
         if open > 0.002 and GateManager:isGate(g.entity) then
             local mouth, _, ring = GateManager:mouthOf(g.entity)
             local _, _, f, r = GateManager:frameOf(g.entity)
-            local cx, cy, cz = mouth.x - eye.x, mouth.y - eye.y, mouth.z - eye.z
-            if cx * f.x + cy * f.y + cz * f.z > 0 then
-                if not backShader then
-                    backShader = Cache.Shader("wvp", "effect/gate_back")
-                    BackBlock = backShader:blockType("DrawBlock")
-                end
-                local pass = Renderer:currentPass()
-                pass:setPipeline(Pipelines.get(backShader, BackState))
-                local b = pass:alloc(BackBlock)
-                local u = { f.y * r.z - f.z * r.y, f.z * r.x - f.x * r.z, f.x * r.y - f.y * r.x }
-                local m, user = b.mWorld, b.drawUser
-                m[0], m[1], m[2], m[3] = r.x * ring, r.y * ring, r.z * ring, 0
-                m[4], m[5], m[6], m[7] = u[1] * ring, u[2] * ring, u[3] * ring, 0
-                m[8], m[9], m[10], m[11] = f.x * ring, f.y * ring, f.z * ring, 0
-                m[12], m[13], m[14], m[15] = cx, cy, cz, 1
-                user[0], user[1], user[2] = open, Engine:getTime() % 1000, g.seed % 61
-                user[4], user[5], user[6], user[7] = cx, cy, cz, ring
-                pass:drawMesh(disc())
-            end
+            local c = { x = mouth.x - eye.x, y = mouth.y - eye.y, z = mouth.z - eye.z }
+            GateGuideSystem.drawBack(c, ring, f, r, open, g.seed)
         end
     end
 end

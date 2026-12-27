@@ -250,9 +250,9 @@ function RenderCoreSystem:registerVars()
     self.shotFrame       = false
     self.shotScale       = 1
 
-    -- What is drawn over the lit scene in passes of its own, before its transparent things: set by a render
-    -- function in the opaque pass (`setOverLit`), for that frame alone.
-    self.overLit         = nil
+    -- What is drawn over the lit scene in passes of its own, before its transparent things: asked for by
+    -- render functions in the opaque pass (`addOverLit`), for that frame alone.
+    self.overLit         = {}
     -- What is drawn onto the finished picture before a photo's colour table and grain (the stars' flares): set by
     -- the game before `render` (`setOverPicture`), for that frame alone.
     self.overPicture     = nil
@@ -521,11 +521,11 @@ function RenderCoreSystem:scenePassDesc(spec)
 end
 
 ---Has `fn` called once this frame between the lighting and the transparent things, outside any pass: what it
----draws covers the ground and the ships, and lies behind every effect (a planet's clouds). One a frame: the
----last to ask, in the opaque pass.
+---draws covers the ground and the ships, and lies behind every effect (a planet's clouds, a wormhole's gas). Asked for
+---in the opaque pass, drawn in the order they asked.
 ---@param fn fun()
-function RenderCoreSystem:setOverLit(fn)
-    self.overLit = fn
+function RenderCoreSystem:addOverLit(fn)
+    self.overLit[#self.overLit + 1] = fn
 end
 
 --- Has `fn` draw onto the finished picture of the next frame, in a pass on it, before a photo's colour table and
@@ -621,10 +621,12 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: lighting", t) t = Engine:getTime()
 
     local overLit = self.overLit
-    if overLit then
-        self.overLit = nil
+    if overLit[1] then
         Profiler.Begin('Render.OverLit')
-        overLit()
+        for i = 1, #overLit do
+            overLit[i]()
+            overLit[i] = nil
+        end
         Profiler.End()
         SubscriberProfile:mark("render: over the lit scene", t) t = Engine:getTime()
     end

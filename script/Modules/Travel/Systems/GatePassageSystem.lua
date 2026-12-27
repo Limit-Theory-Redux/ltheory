@@ -6,6 +6,7 @@ local Rendering = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local GateManager = require("Modules.Travel.Managers.GateManager")
 local HullCut = require("Shared.Rendering.HullCut")
+local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 -- Design: doc/script/travel-and-weather.md
 
@@ -17,9 +18,11 @@ local HullCut = require("Shared.Rendering.HullCut")
 ---
 ---`leave` takes a ship out and calls back once it is wholly through; `come` brings one that has just been put into
 ---the system out of the mouth, to the place it was put. Neither does anything for a gate too far from the eye to
----see, a ship too large for the mouth, or in a run without a camera: the ship is simply gone, or there. Ships that go
----through together take different lanes through the mouth and follow each other in each. Runs at PostSim, after the
----physics moved the hulls; a handful of ships at a time.
+---see, a ship too large for the mouth, or in a run without a camera: the ship is simply gone, or there. A wormhole a
+---ship holds open by itself (`OwnWormhole`) is gone through as a gate is, under the travel drive: its gas gathers
+---round the ship on its way in, and it leaps through. Ships that go through together take different lanes through the
+---mouth and follow each other in each. Runs at PostSim, after the physics moved the hulls; a handful of ships at a
+---time.
 ---@class GatePassageSystem
 ---@overload fun(self: GatePassageSystem): GatePassageSystem class internal
 ---@overload fun(): GatePassageSystem class external
@@ -30,7 +33,7 @@ end)
 
 ---@class GatePassage
 ---@field ship Entity
----@field gate Entity
+---@field gate GatePassageDoor
 ---@field way string "leave" or "come"
 ---@field ids integer[] The entities its hull is drawn as (itself, its turrets and moving parts)
 ---@field half number Half its length (game units)
@@ -47,6 +50,9 @@ end)
 ---@field isCut boolean
 ---@field wanted fun(): boolean Whether it still is to leave
 ---@field through fun() Called each step once it is through, until it is gone
+
+---What ships go through: a gate, or a wormhole a ship holds open.
+---@alias GatePassageDoor Entity|OwnWormhole
 
 ---@class GatePassageFrame
 ---@field mouth Position
@@ -73,6 +79,12 @@ local GLIDE_LEAST, GLIDE_MOST, GLIDE_STRETCH = 1.6, 9, 2.4
 local AHEAD, ASIDE, CONE, FASTEST = 0.5, 0.4, 0.6, 4
 -- A ship that found no way in for so long goes as it would unseen.
 local PATIENCE_S = 60
+-- Through a wormhole of its own: at least so many of its radii a second, and no more seconds from bow to stern than
+-- this.
+local LEAP_RADII, LEAP_S = 0.9, 6
+-- When on the glide the ship bursts out of the gas its drive gathered round it (the share of the glide), and how long
+-- before the plane that gas begins to go (seconds).
+local LEAPS_AT, LETS_GO_S = 0.62, 0.25
 -- Seconds the wormhole takes to stand open for a ship that comes, and between two ships through one gate.
 local OPENS_S, APART_S = 1.4, 0.4
 -- The line of gas along the cut, in the ship's lengths.
@@ -118,9 +130,32 @@ local function isSeen(frame)
     return frame.radius * frame.radius >= SEEN * SEEN * d
 end
 
----@param gate Entity
+---@param door GatePassageDoor|nil
+---@return boolean
+local function isOwn(door)
+    return door ~= nil and door.standsOpen ~= nil
+end
+
+---Whether ships can go through it.
+---@param door GatePassageDoor|nil
+---@return boolean
+local function isDoor(door)
+    if isOwn(door) then return door:standsOpen() end
+    return GateManager:isGate(door)
+end
+
+---Whether it is still there.
+---@param door GatePassageDoor
+---@return boolean
+local function isThere(door)
+    if isOwn(door) then return door:standsOpen() end
+    return Registry:hasEntity(door)
+end
+
+---@param gate GatePassageDoor
 ---@return GatePassageFrame
 local function frameOf(gate)
+    if isOwn(gate) then return gate.frame end
     local mouth, radius, f, r = GateManager:frameOf(gate)
     local u = Vec3f(f.y * r.z - f.z * r.y, f.z * r.x - f.x * r.z, f.x * r.y - f.y * r.x)
     return { mouth = mouth, radius = radius, f = f, r = r, u = u }
@@ -166,15 +201,29 @@ end
 ---@param ship Entity
 ---@param body RigidBody
 ---@return number|nil half
----@return number width
+---@return number width To its corners
+---@return number side To its sides
 local function sizeOf(ship, body)
     local render = ship:get(Rendering.Render)
     local meshes = render and render:getMeshes()
-    if not meshes or not meshes[1] then return nil, 0 end
+    if not meshes or not meshes[1] then return nil, 0, 0 end
     local box, scale = meshes[1].mesh:getBound(), body:getScale()
     local across = math.max(-box.lowerx, box.upperx)
     local up = math.max(-box.lowery, box.uppery)
-    return math.max(-box.lowerz, box.upperz) * scale, math.sqrt(across * across + up * up) * scale
+    return math.max(-box.lowerz, box.upperz) * scale, math.sqrt(across * across + up * up) * scale,
+        across * scale
+end
+
+---Half a ship's length, and how far it reaches from its axis, to its corners and to its sides (game units); nil for
+---one that isn't drawn.
+---@param ship Entity
+---@return number|nil half
+---@return number width
+---@return number side
+function GatePassageSystem:sizeOf(ship)
+    local body = Registry:hasEntity(ship) and bodyOf(ship)
+    if not body then return nil, 0, 0 end
+    return sizeOf(ship, body)
 end
 
 ---The lane a ship takes through the gate, the one that is free first; a wide ship takes all of them.
@@ -198,15 +247,15 @@ end
 
 ---What a passage of `ship` through `gate` starts with; nil when there is nothing to see of it, or no room for it.
 ---@param ship Entity
----@param gate Entity|nil
+---@param gate GatePassageDoor|nil
 ---@return GatePassage|nil passage
 ---@return RigidBody|nil body
 ---@return boolean isWide
 function GatePassageSystem:begin(ship, gate)
-    if not GateManager:isGate(gate) or not Registry:hasEntity(ship) then return nil, nil, false end
+    if not isDoor(gate) or not Registry:hasEntity(ship) then return nil, nil, false end
     -- One asleep is far off, and out of the physics world.
     if require("Modules.Presence").DormantShips:isDormant(ship) then return nil, nil, false end
-    ---@cast gate Entity
+    ---@cast gate GatePassageDoor
     local frame = frameOf(gate)
     if not isSeen(frame) then return nil, nil, false end
     local body = bodyOf(ship)
@@ -214,6 +263,7 @@ function GatePassageSystem:begin(ship, gate)
     if body then half, width = sizeOf(ship, body) end
     if not half or width > FITS * frame.radius then return nil, nil, false end
     local speed = math.max(LENGTHS * 2 * half, RADII * frame.radius)
+    if isOwn(gate) then speed = math.max(2.2 * half / LEAP_S, LEAP_RADII * frame.radius) end
     local cut = { at = frame.mouth, normal = frame.f, width = LINE * 2 * half, gone = 0 }
     return { ship = ship, gate = gate, frame = frame, half = half, speed = speed, ids = drawnAs(ship), isCut = false,
         cut = cut }, body, width > WIDE * frame.radius
@@ -251,11 +301,37 @@ local function glideFor(from, v, x, y, z, speed)
     return math.max(math.min(seconds, GLIDE_STRETCH * way / math.max(own, speed)), 0.05)
 end
 
+---The travel drive of a ship that goes through a wormhole of its own: it charges on the way in, so that the ship bursts
+---out of its gas and into the opening, and lets go as the bow meets the plane.
+---@param passage GatePassage
+function GatePassageSystem:drive(passage)
+    if passage.way ~= "leave" or not isOwn(passage.gate) then return end
+    local ship, at = passage.ship, passage.at
+    local drive = ship:get(Constructs.TravelDrive)
+    if not drive then return end
+    local TravelSheathSystem = require("Modules.Constructs.Systems.TravelSheathSystem")
+    if not passage.leaps then
+        if drive:getState() ~= "idle" then return end
+        passage.leaps = "charges"
+        drive:setState("charging")
+        drive:setChargeTime(math.max(0, Config.game.travelDrive.chargeRequired - LEAPS_AT * passage.glide))
+        local body = bodyOf(ship)
+        JumpEvents:report(JumpEvents.Spool, ship, body:getPos(), body:getRot():getForward())
+    elseif passage.leaps == "charges" and at > passage.glide - LETS_GO_S then
+        passage.leaps = "through"
+        drive:setState("idle")
+        local gas = TravelSheathSystem.sheaths[ship.id]
+        if gas and not gas.charging then gas.out = 0 else TravelSheathSystem:forget(ship.id) end
+    end
+    -- This flies it, not its drive.
+    drive:setCurrentMult(1)
+end
+
 ---Flies a ship out through `gate`: from where it is into the wormhole and through it. `through` is called each step
 ---once it is wholly past the plane, until the ship is gone. Once `wanted` says no it stops, or comes back out when it
 ---had begun to sink in.
 ---@param ship Entity
----@param gate Entity|nil
+---@param gate GatePassageDoor|nil
 ---@param wanted fun(): boolean
 ---@param through fun()
 ---@return boolean flies True while it is on its way
@@ -264,7 +340,7 @@ function GatePassageSystem:leave(ship, gate, wanted, through)
     if self.passages[ship.id] then return true, false end
     local passage, body, isWide = self:begin(ship, gate)
     if not passage or not body then return false, false end
-    ---@cast gate Entity
+    ---@cast gate GatePassageDoor
     local frame = passage.frame
     local from, v = toFrame(frame, body:getPos()), turnToFrame(frame, body:getVelocity())
     local radius, half = frame.radius, passage.half
@@ -295,14 +371,14 @@ end
 ---Brings a ship that was just put into the system out of `gate`, to the place it was put (or `to`), where it is let go
 ---at `v`.
 ---@param ship Entity
----@param gate Entity|nil
+---@param gate GatePassageDoor|nil
 ---@param to Position|nil
 ---@param v Vec3f|nil
 ---@return boolean comes False when it stays where it is
 function GatePassageSystem:come(ship, gate, to, v)
     local passage, body, isWide = self:begin(ship, gate)
     if not passage or not body then return false end
-    ---@cast gate Entity
+    ---@cast gate GatePassageDoor
     self:sendOut(passage, isWide, toFrame(passage.frame, to or body:getPos()),
         v and turnToFrame(passage.frame, v) or { x = 0, y = 0, z = 0 }, OPENS_S)
     -- It fades in nowhere: it comes out of the wormhole.
@@ -407,6 +483,13 @@ end
 function GatePassageSystem:finish(passage)
     self:cut(passage, false)
     self.passages[passage.ship.id] = nil
+    if passage.leaps and Registry:hasEntity(passage.ship) then
+        local drive = passage.ship:get(Constructs.TravelDrive)
+        if drive and passage.leaps == "charges" then
+            drive:setState("idle")
+            JumpEvents:report(JumpEvents.Abort, passage.ship, passage.frame.mouth, passage.frame.f)
+        end
+    end
 end
 
 ---Moves a passage on by `dt` seconds.
@@ -414,7 +497,7 @@ end
 ---@param dt number
 function GatePassageSystem:step(passage, dt)
     local ship = passage.ship
-    local body = Registry:hasEntity(ship) and Registry:hasEntity(passage.gate) and bodyOf(ship)
+    local body = Registry:hasEntity(ship) and isThere(passage.gate) and bodyOf(ship)
     if not body then return self:finish(passage) end
     passage.at = passage.at + dt
     if passage.way == "leave" and not passage.wanted() then
@@ -428,6 +511,7 @@ function GatePassageSystem:step(passage, dt)
     end
     local input = ship:get(Constructs.ControlInput)
     if input then input:setThrustForward(passage.at < 0 and 0 or THRUST) end
+    self:drive(passage)
     if not self:place(passage, body) then return end
     if passage.way == "come" then return self:finish(passage) end
     passage.through()
@@ -441,6 +525,16 @@ function GatePassageSystem:onPostSim(e)
     for _, passage in pairs(self.passages) do self:step(passage, dt) end
 end
 
+---Whether a ship is half through `door`, or about to be: too late to turn away.
+---@param door GatePassageDoor
+---@return boolean
+function GatePassageSystem:isInUse(door)
+    for _, passage in pairs(self.passages) do
+        if passage.gate == door and (passage.isCut or passage.at > 0.5 * passage.glide) then return true end
+    end
+    return false
+end
+
 ---The gate nearest to the eye that ships go through now, or nil.
 ---@return Entity|nil
 function GatePassageSystem:gateInUse()
@@ -449,7 +543,9 @@ function GatePassageSystem:gateInUse()
     for _, passage in pairs(self.passages) do
         local m = passage.frame.mouth
         local d = (m.x - eye.x) ^ 2 + (m.y - eye.y) ^ 2 + (m.z - eye.z) ^ 2
-        if d < nearest and Registry:hasEntity(passage.gate) then best, nearest = passage.gate, d end
+        if d < nearest and not isOwn(passage.gate) and Registry:hasEntity(passage.gate) then
+            best, nearest = passage.gate, d
+        end
     end
     return best
 end

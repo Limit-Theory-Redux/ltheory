@@ -140,7 +140,7 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
         if blendMode ~= BlendMode.Disabled then return end
         body.terrain:draw()
         if body.cloudsNear and body.terrain.drawFrame then
-            RenderCoreSystem:setOverLit(body.drawClouds)
+            RenderCoreSystem:addOverLit(body.drawClouds)
         end
     end))
     -- Its ground casts the star's shadow (the patches drawn this frame, into each cascade).
