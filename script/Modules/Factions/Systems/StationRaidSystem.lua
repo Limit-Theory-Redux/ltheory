@@ -18,6 +18,7 @@ local SelfDefenceSystem = require("Modules.Factions.Systems.SelfDefenceSystem")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
+local QuickProfiler = require("Shared.Tools.QuickProfiler")
 
 -- Design: doc/script/factions.md ("Raids on stations")
 
