@@ -50,7 +50,7 @@ local NOTE_INDEPENDENT = "You fly as an independent: the factions are neutral to
     .. " Charter a faction of your own to join a realm."
 local NOTE_SERVING = "You serve %s: its enemies are yours, and marauders attack you."
     .. " Charter a faction of your own and it swears to that realm."
-local NOTE_CHARTER = "Chartered here, your faction swears to the governor: its markets charge you the domestic tax,"
+local NOTE_CHARTER = "Chartered here, your faction swears to %s: its markets charge you the domestic tax,"
     .. " it takes your side when you are attacked, and it takes its levy of what you earn."
 local NOTE_WAR = "Declaring independence now means war: you have %s here against its %d."
 local NOTE_SPLIT = "Declaring independence now is a cold split: with %s here against its %d, it lets you go,"
@@ -463,13 +463,16 @@ local function drawYours(ctx, own)
         local governor = TerritoryManager:governorOf(ctx.station)
         line("Charter fee", Style.thousands(PlayerFaction.charterFee) .. " cr")
         line("Governor here", governor and nameOf(governor) or "no one")
-        -- One swears to no pirate realm: it is everyone's enemy.
-        local liege = governor and not FactionManager:isMarauders(governor) and governor or nil
+        -- One in a realm's service swears to that realm, wherever they charter. One swears to no pirate
+        -- realm: it is everyone's enemy.
+        local served = FactionManager:served()
+        local liege = served or governor and not FactionManager:isMarauders(governor) and governor or nil
         if liege then
-            line("Its levy of your earnings", percent(TerritoryManager:levyOf(liege)))
+            line(served and "Your realm's levy of your earnings" or "Its levy of your earnings",
+                percent(TerritoryManager:levyOf(liege)))
         end
-        Style.wrapped(liege and NOTE_CHARTER or "Chartered here, your faction stands alone.", 12, C.Ink2, F.Regular,
-            470)
+        Style.wrapped(liege and string.format(NOTE_CHARTER, served and nameOf(served) or "the governor")
+            or "Chartered here, your faction stands alone.", 12, C.Ink2, F.Regular, 470)
         local why = PlayerFaction:whyNot(ctx.station)
         local look = why and Style.Button.Off or Style.Button.Primary
         if Style.button("CHARTER A FACTION", 220, 34, look, 13) and not why then
