@@ -181,8 +181,8 @@ function GateManager:light(entity, state)
     entity:add(light)
 end
 
----The world position of a gate's mouth, its radius (the clear way through) and its ring's (the middle
----of the ring round it), in game units.
+---The world position of a gate's mouth, its radius (the clear way through) and its ring's (inside the solid
+---ring round it, where a wormhole's rim lies), in game units.
 ---@param entity Entity A gate
 ---@return Position centre, number radius, number ring
 function GateManager:mouthOf(entity)
