@@ -1,6 +1,7 @@
 -- Ships and stations near the player's ship show on its sensor by themselves in a normal game
 -- (`NearbySignatures`, doc/script/sensors.md): starts the Galaxy scenario with a history and, out in
--- space where the star shines as the Sun does at 1 AU, spawns ships ahead of the player's:
+-- space where the star shines as the Sun does at 1 AU, spawns ships ahead of the player's, with neither a
+-- planet nor the star behind them:
 -- - close by, a fighter is identified, a hauler farther off classed, a fighter far off only heard, and a
 --   freighter identified from even farther away; each has its name, size tier and stance, and gives off
 --   what its modules draw; one past the range has no signature;
@@ -86,6 +87,21 @@ local function inGoodLight(pos)
     return Position(at.x + (pos.x - at.x) * share, at.y + (pos.y - at.y) * share, at.z + (pos.z - at.z) * share)
 end
 
+---Turns the player's ship square to the nearest planet and the star: a planet behind a ship drowns it, and a
+---star near it hides it in its glare.
+function SensorNearbyTest:faceOpenSpace()
+    local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    local here = body:getPos()
+    local planet
+    for _, entity in ipairs(self.planets) do
+        local at = EntityPosition.Get(entity)
+        if not planet or at:distance(here) < planet:distance(here) then planet = at end
+    end
+    local p, s = planet:relativeTo(here), EntityPosition.Get(self.starEntity):relativeTo(here)
+    p, s = Vec3f(p.x, p.y, p.z):normalize(), Vec3f(s.x, s.y, s.z):normalize()
+    body:setRot(Quat.FromLookUp(p:cross(s):normalize(), p))
+end
+
 ---A ship without work to do; it still flies and fights when a fight comes near.
 function SensorNearbyTest:spawn(kind, owner, ahead, aside)
     local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = owner, economy = false,
@@ -165,6 +181,7 @@ function steps.start(self)
     self.neutral, self.station = neutral, neutral.stations[1]
     local here = inGoodLight(EntityPosition.Get(self.playerShip))
     self:movePlayer(Position(here.x, here.y + ScaleConfig:toGameUnits(3e6, "starSystem"), here.z))
+    self:faceOpenSpace()
     self:go("ships")
 end
 
