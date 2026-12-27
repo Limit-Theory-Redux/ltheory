@@ -4,6 +4,7 @@ use kira::track::{MainTrackBuilder, SpatialTrackBuilder, SpatialTrackDistances};
 use kira::{AudioManager, AudioManagerSettings, Tween};
 use tracing::warn;
 
+use super::bank;
 use super::convert::{amplitude_to_decibels, linear_tween};
 use super::limiter::Limiter;
 use super::mixer::{MixGroup, Mixer};
@@ -76,11 +77,11 @@ impl Audio {
     /// Without a device that opens, logs a warning and gives an `Audio` on which every sound is silent.
     #[bind(name = "Create")]
     pub fn new() -> Self {
-        Self::with_output(
-            Output::open()
-                .inspect_err(|err| warn!("The game stays silent. {err}"))
-                .ok(),
-        )
+        let output = Output::open()
+            .inspect_err(|err| warn!("The game stays silent. {err}"))
+            .ok();
+        bank::set_device(output.is_some());
+        Self::with_output(output)
     }
 
     /// Whether there is an output device, so that anything can be heard.

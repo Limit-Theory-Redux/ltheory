@@ -10,7 +10,8 @@
 //! ```
 //!
 //! With `LTHEORY_MUTE` or `LTHEORY_BACKGROUND` set, `cook` checks the recipes and gives their ids, but
-//! computes nothing: nobody would hear it.
+//! computes nothing: nobody would hear it. The same goes for a computer on which `Audio` found no output device.
+//! `progress` then counts all sounds as done.
 
 use std::fmt::Display;
 

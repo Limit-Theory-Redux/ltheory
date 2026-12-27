@@ -1,7 +1,7 @@
 //! The game's computed sounds: cooked from their recipes by a few threads in the background and kept in
 //! memory from then on.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Instant;
 
@@ -47,7 +47,7 @@ pub(crate) struct Bank {
 }
 
 impl Bank {
-    /// Takes that are done, and all there are.
+    /// Takes that are done, and all there are. A take nobody will hear is done without being made.
     pub fn progress(&self) -> (usize, usize) {
         (self.cooked.load(Ordering::Acquire), self.total)
     }
@@ -130,20 +130,34 @@ pub(crate) fn current() -> Arc<Bank> {
         .unwrap_or_default()
 }
 
-/// Whether nobody listens to this run.
-fn unheard() -> bool {
-    ["LTHEORY_MUTE", "LTHEORY_BACKGROUND"]
-        .iter()
-        .any(|name| std::env::var_os(name).is_some())
+static DEVICE: AtomicBool = AtomicBool::new(true);
+
+/// Tells whether there is an output device. Without one, [`fill`] cooks nothing.
+pub(crate) fn set_device(there: bool) {
+    DEVICE.store(there, Ordering::Relaxed);
+}
+
+/// Whether somebody may listen to this run.
+fn heard() -> bool {
+    DEVICE.load(Ordering::Relaxed)
+        && ["LTHEORY_MUTE", "LTHEORY_BACKGROUND"]
+            .iter()
+            .all(|name| std::env::var_os(name).is_none())
 }
 
 /// Puts these sounds in place of the ones there were, and starts to cook them.
 pub(crate) fn fill(recipes: Vec<(String, Recipe)>) {
+    let bank = start(recipes, heard());
+    *CURRENT.write().unwrap_or_else(|err| err.into_inner()) = Some(bank);
+}
+
+/// A bank that is being cooked; or one that stays silent, if nobody listens.
+fn start(recipes: Vec<(String, Recipe)>, heard: bool) -> Arc<Bank> {
     let (bank, jobs) = Bank::empty(recipes);
     let bank = Arc::new(bank);
-    *CURRENT.write().unwrap_or_else(|err| err.into_inner()) = Some(bank.clone());
-    if jobs.is_empty() || unheard() {
-        return;
+    if !heard {
+        bank.cooked.store(bank.total, Ordering::Release);
+        return bank;
     }
 
     let started = Instant::now();
@@ -170,5 +184,39 @@ pub(crate) fn fill(recipes: Vec<(String, Recipe)>) {
         {
             error!("Cannot start a thread to make sounds: {err}");
         }
+    }
+    bank
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    fn recipes() -> Vec<(String, Recipe)> {
+        let recipe = "{ seconds = 0.05, takes = 3, layers = { { source = 'noise' } } }";
+        let lua = mlua::Lua::new();
+        let table = lua.load(recipe).eval().expect("valid Lua");
+        let recipe = super::super::recipe_from_lua("test", table).expect("a valid recipe");
+        vec![("one".into(), recipe.clone()), ("two".into(), recipe)]
+    }
+
+    #[test]
+    fn sounds_nobody_hears_are_done_without_being_made() {
+        let bank = start(recipes(), false);
+        assert_eq!(bank.progress(), (6, 6));
+        assert!(bank.sounds.iter().all(|sound| sound.take(0, 0).is_none()));
+    }
+
+    #[test]
+    fn sounds_are_made_in_the_background() {
+        let bank = start(recipes(), true);
+        let started = Instant::now();
+        while bank.progress().0 < 6 && started.elapsed() < Duration::from_secs(30) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(bank.progress(), (6, 6));
+        assert!(bank.sounds.iter().all(|sound| sound.take(0, 0).is_some()));
     }
 }
