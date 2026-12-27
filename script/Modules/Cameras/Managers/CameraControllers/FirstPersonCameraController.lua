@@ -1,6 +1,10 @@
 local CameraController = require("Modules.Cameras.Managers").CameraController
 local PhysicsComponents = require("Modules.Physics.Components")
 
+-- Seconds the eye takes to the ship's axis and back, how long one call of `toAxis` holds, and the most of it a slow
+-- frame moves the eye by.
+local AXIS_S, ASKED_S, FRAME_MOST_S = 3, 0.5, 0.05
+
 ---@class FirstPersonCameraController : CameraController
 ---@field target Entity|nil The entity to attach to
 ---@field eyeOffset Vec3f Offset from target position (eye height)
@@ -17,6 +21,8 @@ local PhysicsComponents = require("Modules.Physics.Components")
 ---@field justCaptured boolean Whether the mouse was just captured this frame
 ---@field wasCapturedLastFrame boolean Whether the mouse was captured last frame
 ---@field followRotation boolean Whether to follow target's rotation
+---@field onAxis number How far the eye is on its way from its place to the ship's axis (0..1)
+---@field axisUntil number Until when it heads there (`Engine:getTime`)
 ---@overload fun(self: FirstPersonCameraController, entity: Entity, config?: table): FirstPersonCameraController
 ---@overload fun(entity: Entity, config?: table): FirstPersonCameraController
 local FirstPersonCameraController = Subclass("FirstPersonCameraController", CameraController, function(self, entity, config)
@@ -55,6 +61,9 @@ local FirstPersonCameraController = Subclass("FirstPersonCameraController", Came
     self.lastMousePos = nil
     self.justCaptured = false
     self.wasCapturedLastFrame = false
+
+    -- How far the eye is on its way to the ship's axis (0..1), and until when it heads there.
+    self.onAxis, self.axisUntil = 0, 0
 end)
 
 ---Set the target entity to attach to
@@ -74,6 +83,17 @@ end
 ---@param follow boolean Whether to follow target rotation
 function FirstPersonCameraController:setFollowRotation(follow)
     self.followRotation = follow
+end
+
+---Has the eye come down to the ship's axis, and stay there as long as this is asked again: through an opening hardly
+---wider than the ship it would pass over the edge.
+function FirstPersonCameraController:toAxis()
+    self.axisUntil = Engine:getTime() + ASKED_S
+end
+
+---Puts the eye where it belongs now at once, for a view that begins.
+function FirstPersonCameraController:placeEye()
+    self.onAxis = Engine:getTime() < self.axisUntil and 1 or 0
 end
 
 ---@param dt number
@@ -109,7 +129,10 @@ function FirstPersonCameraController:updateCameraPosition(dt)
     local fwd = targetRot:getForward()
     local up  = targetRot:getUp()
     local rt  = targetRot:getRight()
-    local ox, oy, oz = self.eyeOffset.x * shipRadius, self.eyeOffset.y * shipRadius, self.eyeOffset.z * shipRadius
+    local step = math.min(dt, FRAME_MOST_S) / AXIS_S
+    self.onAxis = Math.Clamp01(self.onAxis + (Engine:getTime() < self.axisUntil and step or -step))
+    local off = (1 - Math.SmoothStep3(self.onAxis)) * shipRadius
+    local ox, oy, oz = self.eyeOffset.x * off, self.eyeOffset.y * off, self.eyeOffset.z * shipRadius
     local rotatedOffset = Vec3f(
         rt.x * ox + up.x * oy + fwd.x * oz,
         rt.y * ox + up.y * oy + fwd.y * oz,

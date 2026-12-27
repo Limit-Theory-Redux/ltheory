@@ -12,6 +12,7 @@ local HullCut = {}
 ---@field normal Vec3f Unit length, toward the side that shows
 ---@field width number How wide the line of gas along the cut is (game units)
 ---@field gone number How far the ship has gone through (0..1)
+---@field inside number|nil The radius of the opening round `at` through which what is past the plane shows too
 
 ---@type table<integer, HullCutPlane>
 local cuts = {}
@@ -57,6 +58,21 @@ function HullCut.distance(plane, eye)
     return (p.x - eye.x) * n.x + (p.y - eye.y) * n.y + (p.z - eye.z) * n.z
 end
 
+---An axis across the plane's normal, as the shader makes it (include/hull_cut `cutAxis`).
+---@param n Vec3f
+---@return number, number, number
+local function axisOf(n)
+    if math.abs(n.y) < 0.9 then
+        local l = math.sqrt(n.x * n.x + n.z * n.z)
+        return -n.z / l, 0, n.x / l
+    end
+    local l = math.sqrt(n.y * n.y + n.z * n.z)
+    return 0, n.z / l, -n.y / l
+end
+
+-- With a part that shows past the plane, the line's width goes by the opening (its radii), and stands for it.
+local INSIDE_LINE = 0.05
+
 ---Fills the values the hull's shader cuts by (`drawUser[5]`, `drawUser[6]`).
 ---@param entity Entity
 ---@param user ffi.cdata* A `Vec4f[7]`
@@ -66,10 +82,17 @@ function HullCut.write(entity, user)
         user[6].w = 0
         return
     end
-    local n = plane.normal
-    user[5].x, user[5].y, user[5].z = n.x, n.y, n.z
-    user[5].w = HullCut.distance(plane, CameraManager:getEye())
+    local n, eye = plane.normal, CameraManager:getEye()
+    local off = HullCut.distance(plane, eye)
+    user[5].x, user[5].y, user[5].z, user[5].w = n.x, n.y, n.z, off
     user[6].x, user[6].w = plane.gone, plane.width
+    if not plane.inside then return end
+    -- The opening's middle, from the foot of the eye on the plane, along the axes `cutAxis` makes there.
+    local ax, ay, az = axisOf(n)
+    local bx, by, bz = n.y * az - n.z * ay, n.z * ax - n.x * az, n.x * ay - n.y * ax
+    local dx, dy, dz = plane.at.x - eye.x - n.x * off, plane.at.y - eye.y - n.y * off, plane.at.z - eye.z - n.z * off
+    user[6].y, user[6].z = dx * ax + dy * ay + dz * az, dx * bx + dy * by + dz * bz
+    user[6].w = -INSIDE_LINE * plane.inside
 end
 
 return HullCut
