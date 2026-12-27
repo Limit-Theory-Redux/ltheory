@@ -51,6 +51,7 @@ function Loader.defineType()
             void  HmGui_Line                           (HmGui*, Color const* color, float x1, float y1, float x2, float y2, bool glow);
             void  HmGui_SetShapeFade                   (HmGui const*, float centre, float visible, float gone);
             void  HmGui_StrokeBetween                  (HmGui*, Color const* color, float x1, float y1, float x2, float y2, float bend, float thickness);
+            void  HmGui_StrokePlaced                   (HmGui*, Color const* color, float left, float top, float width, float height, float x1, float y1, float x2, float y2, float bend, float thickness, cstr look);
             void  HmGui_StrokeBent                     (HmGui*, Color const* color, float x, float y, float direction, float length, float bend, float thickness);
             void  HmGui_Arc                            (HmGui*, Color const* color, float thickness, float start, float sweep);
             void  HmGui_SetStrokeDash                  (HmGui const*, float dash, float gap, float phase);
@@ -164,6 +165,7 @@ function Loader.defineType()
                 line                           = libphx.HmGui_Line,
                 setShapeFade                   = libphx.HmGui_SetShapeFade,
                 strokeBetween                  = libphx.HmGui_StrokeBetween,
+                strokePlaced                   = libphx.HmGui_StrokePlaced,
                 strokeBent                     = libphx.HmGui_StrokeBent,
                 arc                            = libphx.HmGui_Arc,
                 setStrokeDash                  = libphx.HmGui_SetStrokeDash,

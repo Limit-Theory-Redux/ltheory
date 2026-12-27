@@ -1,4 +1,6 @@
 local Registry          = require("Core.ECS.Registry")
+local CoreComponents    = require("Modules.Core.Components")
+local PhysicsComponents = require("Modules.Physics.Components")
 local SpatialComponents = require("Modules.Spatial.Components")
 local Components        = require("Modules.Navigation.Components")
 local OrderGoals        = require("Shared.Helpers.OrderGoals")
@@ -6,9 +8,24 @@ local ZoneSphere        = require("Shared.Helpers.ZoneSphere")
 
 local ZONE_EVENTS = { entered = "NavZoneEntered", left = "NavZoneLeft" }
 
--- Every zone entity in id order, so that events come in the same order for the same scene, and the state of the
--- zones' store it was made for (`Registry:changesOf`).
-local everyZone, zoneStore, zoneChanges = {}, nil, nil
+---A zone, with the components its sphere is read from.
+---@class NavZoneMember
+---@field zone Entity
+---@field shape SpatialShapeComponent|nil
+---@field parent ParentComponent|nil
+---@field carrier Entity|nil What it rode on when it was listed
+---@field body RigidBodyComponent|nil Its carrier's
+
+-- Every zone in id order, so that events come in the same order for the same scene, and the states of the stores
+-- they were listed from (`Registry:changesOf`).
+local LISTED_FROM = { SpatialComponents.Zone, SpatialComponents.Shape, CoreComponents.Parent,
+    PhysicsComponents.RigidBody }
+---@type NavZoneMember[]
+local members = {}
+local stores, counts = {}, {}
+-- The bodies the zones ride on, read in one call (made with the first read).
+---@type BodyList|nil
+local carriers
 
 ---The zones that are spheres, as they are now: read once an update, as every ship is tested against them and no
 ---body moves meanwhile.
@@ -19,28 +36,63 @@ local everyZone, zoneStore, zoneChanges = {}, nil, nil
 ---@field live table<EntityId, true> The same ids
 local spheres = { n = 0, ids = {}, at = {}, live = {} }
 
--- Where a zone and the ship under test are.
-local scratchZone, scratchShip = Position(), Position()
+-- Where the ship under test is.
+local scratchShip = Position()
 
-local function byId(a, b) return a.id < b.id end
+local function byId(a, b) return a.zone.id < b.zone.id end
+
+---Lists the zones again when a zone, or one of the components they are read from, came or went.
+local function refreshMembers()
+    local same = true
+    for i = 1, #LISTED_FROM do
+        local store, changes = Registry:changesOf(LISTED_FROM[i])
+        store = store or false
+        if stores[i] ~= store or counts[i] ~= changes then stores[i], counts[i], same = store, changes, false end
+    end
+    if same then return end
+    local listed = {}
+    for zone in Registry:view(SpatialComponents.Zone) do
+        local parent = zone:get(CoreComponents.Parent)
+        local carrier = parent and parent:getParent() or nil
+        listed[#listed + 1] = { zone = zone, shape = zone:get(SpatialComponents.Shape), parent = parent,
+            carrier = carrier, body = carrier and carrier:get(PhysicsComponents.RigidBody) }
+    end
+    table.sort(listed, byId)
+    members = listed
+end
 
 ---@return NavZoneSpheres spheres The same table each time, good until the next call
 local function sphereZones()
-    local store, changes = Registry:changesOf(SpatialComponents.Zone)
-    if store ~= zoneStore or changes ~= zoneChanges then
-        zoneStore, zoneChanges, everyZone = store, changes, {}
-        for zone in Registry:view(SpatialComponents.Zone) do everyZone[#everyZone + 1] = zone end
-        table.sort(everyZone, byId)
-    end
-    local ids, at, n, others = spheres.ids, spheres.at, 0, false
-    for i = 1, #everyZone do
-        local zone = everyZone[i]
-        local radius = ZoneSphere.radius(zone)
+    refreshMembers()
+    carriers = carriers or RigidBody.List()
+    carriers:reserve(#members)
+    local bodies, ids, at, n, others = carriers.bodies, spheres.ids, spheres.at, 0, false
+    for i = 1, #members do
+        local member = members[i]
+        local radius = ZoneSphere.radiusOf(member.shape)
         if radius then
-            local centre, k = ZoneSphere.centreInto(zone, scratchZone), 4 * n
-            at[k + 1], at[k + 2], at[k + 3], at[k + 4] = centre.x, centre.y, centre.z, radius * radius
+            local parent = member.parent
+            if parent and parent:getParent() ~= member.carrier then
+                member.carrier = parent:getParent()
+                member.body = member.carrier and member.carrier:get(PhysicsComponents.RigidBody)
+            end
+            local body = member.body and member.body:getRigidBody() or nil
+            bodies[n] = body
+            local x, y, z = 0, 0, 0
+            if not body then
+                local centre = ZoneSphere.centre(member.zone)
+                x, y, z = centre.x, centre.y, centre.z
+            end
+            at[4 * n + 1], at[4 * n + 2], at[4 * n + 3], at[4 * n + 4] = x, y, z, radius * radius
             n = n + 1
-            if ids[n] ~= zone.id then ids[n], others = zone.id, true end
+            local id = member.zone.id
+            if ids[n] ~= id then ids[n], others = id, true end
+        end
+    end
+    local read = carriers:readPositions(n)
+    for i = 0, n - 1 do
+        if bodies[i] ~= nil then
+            at[4 * i + 1], at[4 * i + 2], at[4 * i + 3] = read[3 * i], read[3 * i + 1], read[3 * i + 2]
         end
     end
     if others or n ~= spheres.n then

@@ -15,7 +15,13 @@ local ZoneSphere = {}
 ---@param zone Entity
 ---@return gameunit|nil
 function ZoneSphere.radius(zone)
-    local shape = zone:get(SpatialComponents.Shape)
+    return ZoneSphere.radiusOf(zone:get(SpatialComponents.Shape))
+end
+
+---As `radius`, of a zone's shape.
+---@param shape SpatialShapeComponent|nil
+---@return gameunit|nil
+function ZoneSphere.radiusOf(shape)
     if not shape or shape:getShape() ~= Enums.ZoneShape.Sphere then return nil end
     local radius = shape:getRadius()
     return type(radius) == "number" and radius > 0 and radius or nil
@@ -47,17 +53,6 @@ function ZoneSphere.centre(zone)
     local carrier = ZoneSphere.carrier(zone)
     if carrier and carrier:get(PhysicsComponents.RigidBody) then return EntityPosition.Get(carrier) end
     return ZoneSphere.point(zone)
-end
-
----Where the zone's centre is now, as `centre` tells it, without a new position for a zone that rides on a body.
----@param zone Entity
----@param into Position Written when the zone rides on a body
----@return Position
-function ZoneSphere.centreInto(zone, into)
-    local carrier = ZoneSphere.carrier(zone)
-    local rbCmp = carrier and carrier:get(PhysicsComponents.RigidBody)
-    local rb = rbCmp and rbCmp:getRigidBody()
-    return rb and rb:getPos(into) or ZoneSphere.centre(zone)
 end
 
 return ZoneSphere

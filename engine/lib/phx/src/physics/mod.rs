@@ -1,4 +1,5 @@
 mod aim_field;
+mod body_reads;
 mod collision_shape_type;
 mod gun_batteries;
 mod physics;
@@ -9,6 +10,7 @@ mod trigger;
 mod wrappers;
 
 pub use aim_field::*;
+pub use body_reads::*;
 pub use collision_shape_type::*;
 pub use gun_batteries::*;
 pub use physics::*;

@@ -22,7 +22,9 @@ step (`Physics.StepsTaken`) or a `Targetable` added or removed (`Registry:change
 reader between two steps sees the same rows, and a step's rows are read only once, however many
 systems ask. A list or row the index has handed out stays as it was when the index reads again in the
 same step or the next one. After that the index refills it, so a battle's contacts are read without
-making new tables each frame. Readers do not change the lists and rows, and do not keep them: what a
+making new tables each frame. The bodies' positions, velocities and radii come in one engine call
+(`RigidBody.List`, see [Writing Lua the JIT can compile](luajit.md)). Readers do
+not change the lists and rows, and do not keep them: what a
 reader needs for longer, it copies or takes from the row's entity.
 
 A `Targetable` turned on or off, or given another team, is seen after the next step. A system that

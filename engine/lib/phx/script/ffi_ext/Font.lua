@@ -10,12 +10,16 @@ function onDef_Font(t, mt)
 end
 
 -- The sizes `getSize2` told lately, by font and text: `recent`, and the ones before them, dropped when `recent` is
--- full. (LuaJIT compiles no call that returns a struct.)
+-- full.
 local KEPT = 1024
 local recent, before, count = setmetatable({}, { __mode = "k" }), nil, 0
 
 local function measure(font, text)
-    local size = before and before[font] and before[font][text] or libphx.Font_GetSize2(font, Renderer, text)
+    local size = before and before[font] and before[font][text]
+    if not size then
+        size = Vec2i()
+        libphx.Font_GetSize2(font, Renderer, text, size)
+    end
     if count >= KEPT then recent, before, count = setmetatable({}, { __mode = "k" }), recent, 0 end
     local sizes = recent[font]
     if not sizes then

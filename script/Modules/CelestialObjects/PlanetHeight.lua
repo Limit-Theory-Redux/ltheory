@@ -1,3 +1,4 @@
+local ffi = require("ffi")
 local Pipelines = require("Render.Pipelines")
 local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
 
@@ -144,12 +145,13 @@ end
 ---@return { heights: number[], base: number[], variation: number[], water: number[], n: integer }
 local function unpack(bytes, n)
     local out = { heights = {}, base = {}, variation = {}, water = {}, n = n }
+    local heights, base, variation, water = out.heights, out.base, out.variation, out.water
+    local texels = ffi.new("float[?]", 4 * n * n)
     bytes:rewind()
+    bytes:readFloats(texels, 4 * n * n)
     for i = 1, n * n do
-        out.heights[i] = bytes:readF32()
-        out.base[i] = bytes:readF32()
-        out.variation[i] = bytes:readF32()
-        out.water[i] = bytes:readF32()
+        local k = 4 * (i - 1)
+        heights[i], base[i], variation[i], water[i] = texels[k], texels[k + 1], texels[k + 2], texels[k + 3]
     end
     return out
 end

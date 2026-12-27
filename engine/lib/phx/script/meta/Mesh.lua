@@ -102,6 +102,21 @@ function Mesh:getIndexCount() end
 ---@return integer
 function Mesh:getIndex(index) end
 
+-- Copies the first indices into `out`, as many as fit and there are: `get_index` for all of
+-- them in one call.
+---@param out integer[]
+---@param out_size integer
+function Mesh:copyIndices(out, out_size) end
+
+-- Scales every vertex's first texture coordinate, a hull's occlusion and albedo, by `factor`.
+---@param factor number
+function Mesh:scaleShade(factor) end
+
+-- The mean of the first texture coordinate over the surface, each face weighing by its area and
+-- by its own shade (so one that others cover, which is dark, hardly counts). 1 without any.
+---@return number
+function Mesh:meanShade() end
+
 ---@param f fun(arg1: integer[]): nil
 function Mesh:lockIndexData(f) end
 

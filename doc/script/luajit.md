@@ -72,6 +72,22 @@ Aborts like "leaving loop in root trace", "inner loop in root trace" and "loop u
 in moderation. LuaJIT then starts its trace at the loop instead. They matter when they repeat at one function
 thousands of times.
 
+## Many bodies in one call
+
+A system that asks the same of every body it knows keeps a list of their components, made again only when
+`Registry:changesOf` says that one came or went, and reads the bodies together:
+
+```lua
+list:reserve(count)                      -- RigidBody.List(), kept by the system
+for i = 1, count do list.bodies[i - 1] = members[i].rigidBody:getRigidBody() end
+local motions = list:readMotions(count)  -- x, y, z, vx, vy, vz, radius; or readPositions for the places alone
+```
+
+Finding the components costs more than the calls it saves, so a list that is made each frame gains little. The
+list holds plain pointers: fill it right before each read, and never read it again later. `ContactIndex`,
+`GravityWellSystem` and `NavZoneSystem` read this way; `SceneList:addBodies` and `AimField.AimGuns` do the same for
+drawing and for guns.
+
 ## Finding what doesn't compile
 
 `LTHEORY_JITV=<file>` logs every trace LuaJIT compiles or aborts (`jit.v`). Group the aborts by reason and place:

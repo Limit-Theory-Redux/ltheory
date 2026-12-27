@@ -76,11 +76,8 @@ function HudPainter.new()
         local left, top = X(math.min(x0, x1) - pad), Y(math.min(y0, y1) - pad)
         local w = (math.abs(x1 - x0) + 2 * pad) * s
         local h = (math.abs(y1 - y0) + 2 * pad) * s
-        Gui:strokeBetween(color(c, alpha), (X(x0) - left) / w, (Y(y0) - top) / h, (X(x1) - left) / w,
-            (Y(y1) - top) / h, bend or 0, width * s)
-        Gui:setFixedSize(w, h)
-        Gui:setPosition(left, top)
-        Gui:setStrokeLook(lookNames[look or "line"])
+        Gui:strokePlaced(color(c, alpha), left, top, w, h, (X(x0) - left) / w, (Y(y0) - top) / h,
+            (X(x1) - left) / w, (Y(y1) - top) / h, bend or 0, width * s, lookNames[look or "line"])
         if dash then
             Gui:setStrokeDash(dash[1] * s, dash[2] * s, (dash[3] or 0) * s)
         else

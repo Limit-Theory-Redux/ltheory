@@ -36,6 +36,9 @@ local ContactIndex = Class("ContactIndex", function(self)
     ---@type ContactMember[]
     self.members, self.memberCount = {}, 0
     self.memberStores, self.memberChanges = {}, {}
+    -- Their bodies, read in one call (made with the first read).
+    ---@type BodyList|nil
+    self.bodies = nil
     -- The tables of the last two steps' reads (`takeRead`): this step's, and the step's before.
     ---@type ContactRead[]
     self.reads, self.used, self.readsStep = {}, 0, -1
@@ -184,12 +187,20 @@ function ContactIndex:build(step)
     self.rows, self.byId, self.cells = rows, byId, cells
     local n, listCount = 0, 0
     self:refreshMembers()
-    local members = self.members
-    for i = 1, self.memberCount do
+    local members, count = self.members, self.memberCount
+    self.bodies = self.bodies or RigidBody.List()
+    self.bodies:reserve(count)
+    local bodies = self.bodies.bodies
+    for i = 1, count do
+        local rbComponent = members[i].rigidBody
+        bodies[i - 1] = rbComponent and rbComponent:getRigidBody() or nil
+    end
+    local motions = self.bodies:readMotions(count)
+    for i = 1, count do
         local member = members[i]
         local entity, targetable, rbComponent = member.entity, member.targetable, member.rigidBody
         local body = rbComponent and rbComponent:getRigidBody()
-        local source, vx, vy, vz, fieldBody
+        local source, vx, vy, vz, fieldBody, radius
         local row = pool[n + 1]
         if not row then
             row = { position = Position() }
@@ -199,9 +210,9 @@ function ContactIndex:build(step)
         local position = row.position
         if body then
             source = "body"
-            body:getPos(position)
-            local v = body:getVelocity(scratchVel)
-            vx, vy, vz = v.x, v.y, v.z
+            local motion = motions[i - 1]
+            position.x, position.y, position.z = motion.x, motion.y, motion.z
+            vx, vy, vz, radius = motion.vx, motion.vy, motion.vz, motion.radius
         else
             local virtual = member.virtual
             if virtual then
@@ -228,7 +239,8 @@ function ContactIndex:build(step)
             row.enabled = targetable:isEnabled()
             row.source, row.body = source, body
             row.x, row.y, row.z, row.vx, row.vy, row.vz = position.x, position.y, position.z, vx, vy, vz
-            row.radius = rbComponent and rbComponent:getRadius() or (fieldBody and fieldBody:getRadius()) or 0
+            row.radius = radius or rbComponent and rbComponent:getRadius()
+                or (fieldBody and fieldBody:getRadius()) or 0
             row.health, row.destroyed = health, health ~= nil and health:isDestroyed()
             byId[entity.id] = row
             local k = key(math.floor(position.x / CELL), math.floor(position.y / CELL), math.floor(position.z / CELL))

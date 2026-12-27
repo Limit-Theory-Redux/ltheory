@@ -60,5 +60,5 @@ function Font:getSize(r, text, out) end
 -- baseline is `ascent()` below the top of the box.
 ---@param r Renderer
 ---@param text string
----@return Vec2i
-function Font:getSize2(r, text) end
+---@param result Vec2i [out]
+function Font:getSize2(r, text, result) end
