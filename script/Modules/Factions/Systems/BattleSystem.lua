@@ -496,11 +496,19 @@ function BattleSystem:rest(battle, fighting, now)
     end
     table.sort(resting)
     for _, id in ipairs(resting) do
-        local ship = self:look(Registry:alive(id))
-        local side = ship and sideOf(battle, ship.team)
-        local near = ship and (ship.x - battle.x) ^ 2 + (ship.y - battle.y) ^ 2 + (ship.z - battle.z) ^ 2
-            <= (battle.radius + self.joinRange) ^ 2
-        if side and near then side.ships[#side.ships + 1] = ship else self.known[id] = nil end
+        local entity = Registry:alive(id)
+        local health = entity and entity:get(CoreComponents.Health)
+        if health and health:isDestroyed() then
+            -- A destroyed hull stays while its death effects play: its loss is counted now, as it leaves the
+            -- battle, since `ShipLost` finds it no more.
+            self:onLost(entity)
+        else
+            local ship = self:look(entity)
+            local side = ship and sideOf(battle, ship.team)
+            local near = ship and (ship.x - battle.x) ^ 2 + (ship.y - battle.y) ^ 2 + (ship.z - battle.z) ^ 2
+                <= (battle.radius + self.joinRange) ^ 2
+            if side and near then side.ships[#side.ships + 1] = ship else self.known[id] = nil end
+        end
     end
 end
 
