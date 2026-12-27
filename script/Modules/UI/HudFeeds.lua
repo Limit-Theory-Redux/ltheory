@@ -122,8 +122,8 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field count integer how many mounts carry the weapon
 
 ---@class HudAimFeed
----@field marker table|nil { x, y, kind, deadZone }: the flight's cursor in window pixels ("cursor") or the
----travel drive's aim target ("stick"), and the dead zone's radius; nil while the player doesn't steer by hand
+---@field marker table|nil { x, y, kind, deadZone }: the flight's cursor in window pixels ("cursor") and the
+---dead zone's radius; nil while the player doesn't steer by hand
 ---@field nose table { position, forward }: the ship's place and where its nose points
 ---@field free boolean the cursor is free of the steering (`FlightPointer`): no marker, the nose shows
 ---@field armed boolean the ship carries weapons

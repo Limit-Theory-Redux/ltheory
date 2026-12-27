@@ -236,6 +236,8 @@ return function(LimitTheoryRedux)
                     while not (job.enter and job.enter:isDone()) do FrameScheduler:nextFrame() end
                     self.historyTimelapse = nil
                     self:finishStartGame()
+                    -- The place it named is the player's to look for.
+                    require('Modules.Missions').NamedPlace.keep(job.enter.story.place)
                     GameState:Unpause()
                     EnterScreen.arrive()
                 end

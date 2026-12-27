@@ -166,10 +166,6 @@ function BattleTestbed:onInit()
         end
     end
 
-    ---@type table<string, { steps: integer, short: integer, load: number, most: number }> By ship kind
-    self.power = {}
-    -- How often an autopilot had to plan anew for a ship's changed limits, the ships' first ones not counted.
-    self.replans, self.limits = 0, {}
     self.hits, self.damage = 0, 0
     self.unsubscribeDamage = DamageEvents:subscribe(function(_, _, amount)
         self.hits = self.hits + 1
@@ -196,6 +192,10 @@ end
 ---The scene without the fleets: physics, the skybox and its star, navigation, the constructs, weapon
 ---combat and the spawner (a testbed built on this one makes its own ships in it).
 function BattleTestbed:createScene()
+    ---@type table<string, { steps: integer, short: integer, load: number, most: number }> By ship kind
+    self.power = {}
+    -- How often an autopilot had to plan anew for a ship's changed limits, the ships' first ones not counted.
+    self.replans, self.limits = 0, {}
     local tuning = Config.game.physics
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
@@ -399,13 +399,11 @@ end
 ---@return string
 function BattleTestbed:powerLine()
     local parts = {}
-    for _, kind in ipairs({ "Fighter", "Bomber", "Frigate" }) do
-        local count = self.power[kind]
-        if count then
-            parts[#parts + 1] = string.format("%s load %.0f%% of output, %.0f%% at most, short %.1f%% of the time",
-                kind, 100 * count.load / count.steps, 100 * count.most, 100 * count.short / count.steps)
-        end
+    for kind, count in pairs(self.power) do
+        parts[#parts + 1] = string.format("%s load %.0f%% of output, %.0f%% at most, short %.1f%% of the time",
+            kind, 100 * count.load / count.steps, 100 * count.most, 100 * count.short / count.steps)
     end
+    table.sort(parts)
     return string.format("power: %s | limits changed %d times", table.concat(parts, "; "), self.replans)
 end
 

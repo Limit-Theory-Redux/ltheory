@@ -70,8 +70,7 @@ Config.game = {
 
         -- How steering input becomes a share of the turn rate full steering asks for
         -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, under the
-        -- travel drive at most `driveTurnRate` (deg/s).
-        driveTurnRate       = 30,
+        -- travel drive `travelDrive.turnShare` of it.
         -- The Throttle setting's default (Settings > Interface): true holds a set speed, false
         -- thrusts while the key is held.
         holdSpeed           = true,
@@ -98,14 +97,6 @@ Config.game = {
         -- little and holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
         rollSensitivity     = 0.5,
         rollDeadZone        = 0.05,
-        -- First person, and the travel drive in every camera mode: mouse movement, in full
-        -- steerings (`SteeringResponse.mouseMovement`) times `aimSensitivity`, moves an aim
-        -- target within -1..1 that the ship turns by. It drifts back to centre at `aimDecay` per
-        -- second, so a steady mouse movement holds a steady turn. No turn within `aimDeadZone` of
-        -- centre.
-        aimSensitivity      = 1.0,
-        aimDecay            = 3.0,
-        aimDeadZone         = 0.02,
     },
 
     -- Aiming the weapons by hand (Modules/Player/Managers/PlayerAim.lua). The Aim Assist settings
@@ -122,6 +113,8 @@ Config.game = {
         carryBlendS        = 0.2,
         pickConeDeg        = 25,   -- Target nearest the reticle: within this of the aim ray
         pickRangeM         = 30000,
+        lockConeDeg        = 4,    -- Lock what you look at: within this of the middle of the view, or of the cursor
+        stepHoldS          = 0.5,  -- a controller's lock button held this long steps on through the targets
         missile            = { lockS = 1.2, seekerConeDeg = 10 },
         -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's;
         -- and the share of its rate from which the reticle shows it on a vein.
@@ -142,6 +135,14 @@ Config.game = {
         trendS      = 60,   -- s the balance's change is taken over
         -- The share of the shots at a target of each size that hit (as `DormantShipSystem.hitBySize`).
         hitBySize   = { small = 0.6, medium = 1, large = 1 },
+        -- And the part of it at a large hull this narrow (a destroyer's), up to all of it at a radius of `fullM`:
+        -- heavy bolts scatter wider than its shield from the range large ships fight at.
+        hitNarrow   = { share = 0.6, radiusM = 180, fullM = 370 },
+        -- The damage a second a pair of a ship's guns deals in a fight far from the camera when every shot hits: what
+        -- of a pair its hull lets bear, about the same over the four styles. `heavyAndLine` against ships of any
+        -- size, `pointDefense` against all but large ones. A frigate has a pair of each: 120, the rate its far
+        -- fights were calibrated with (`Testbeds/Battle`, its twin mode).
+        farPairs    = { heavyAndLine = 32, pointDefense = 56 },
         -- What the player is told: a witness reports again after `reportS`; a report is forgotten after
         -- `forgetS`; a guess is off by up to `guess` of the strength either way.
         reportS     = 30,
@@ -239,12 +240,12 @@ Config.game = {
     end)(),
 
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
-    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
+    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6, Heavy=7
     shipHulls = {
         -- A hull's radius, by a ship kind's hull class: Solo 15 m (the light ships, a fighter some
-        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
-        -- 1 km (a battleship, 800 m to 2 km long)
-        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
+        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m, VeryLarge
+        -- 1 km and Heavy, the last, 700 m; a kind whose generator sets its size (`radiusM`) has that one instead
+        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000), metres(700) },
     },
 
     -- The aimed scan of every ship's sensor (`SensorDials`), whoever flies it. It reaches 3 times (the root
@@ -257,6 +258,9 @@ Config.game = {
 
     travelDrive = {
         chargeRequired  = 3.0,     -- seconds holding T to activate
+        -- The share of its turn rate a ship steered by hand keeps while the drive runs: a bit harder to
+        -- steer, every ship alike (`PlayerController:driveTurnShare`)
+        turnShare       = 0.7,
         -- The traces a drive leaves where a ship jumps out or drops out (DriveTraceSystem): gone in
         -- `lifeS`, at most `max` kept (the oldest give way). A trace has a point wherever the ship's way
         -- bent by `bendDeg`, at most `maxPoints` (the oldest go)

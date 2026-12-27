@@ -22,6 +22,8 @@ local ConstructEntities = require("Modules.Constructs.Entities")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+local CombatPower = require("Shared.Combat.CombatPower")
+local LightGuns = require("Shared.Combat.LightGuns")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Rendering = require("Modules.Rendering.Components")
 
@@ -118,6 +120,24 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     for _, loadout in ipairs(construction.loadout or {}) do
         if loadout.mountId and loadout.weapon then
             self.weaponRoleByMount[loadout.mountId] = loadout.weapon.combatRole
+        end
+    end
+
+    -- Its light guns (`LightGuns`) by mount, those of one weapon together: `gun`, and `pool`, the candidates it takes
+    -- on (`findLightTargets`).
+    self.lightGuns, self.lightGroups = {}, {}
+    local groupOf = {}
+    for _, turret in ipairs(self.turrets) do
+        local weapon = WeaponSystem:resolveWeapon(turret.component)
+        local gun = weapon and LightGuns.gunOf(weapon, turret.mountRole)
+        if gun then
+            local group = groupOf[weapon]
+            if not group then
+                group = { gun = gun, pool = {} }
+                groupOf[weapon] = group
+                self.lightGroups[#self.lightGroups + 1] = group
+            end
+            self.lightGuns[turret.mountId] = group
         end
     end
 
@@ -272,8 +292,27 @@ local function resolveTargetShape(candidate)
     candidate.shapeResolved = true
 end
 
+---Finds what each of the battery's light guns takes on: the candidates it can bring down in reasonable time
+---(`CombatPower.canKill`), judged once for all mounts with the same weapon.
+function WeaponBattery:findLightTargets()
+    for _, group in ipairs(self.lightGroups) do
+        local pool, n = group.pool, 0
+        for _, candidate in ipairs(self.targetCandidates) do
+            local health = candidate.health
+            local defense = candidate.entity:get(ConstructComponents.Defense)
+            local hull = (health and health:getCurrentHealth() or 0) + (defense and defense:getArmor() or 0)
+            if CombatPower.canKill(group.gun, candidate.sizeClass, hull, defense and defense:getCurrentShield()) then
+                n = n + 1
+                pool[n] = candidate
+            end
+        end
+        for i = #pool, n + 1, -1 do pool[i] = nil end
+    end
+end
+
 ---Spread the mounts over the contacts (each mount picks the best contact for
----its role, in range, else the nearest one), and choose the focus target
+---its role, in range, else the nearest one; under AI a light gun picks from
+---what it can bring down, not the commander's choice), and choose the focus target
 ---while the AI is off. Runs before the physics step; the AI picks its own
 ---focus after it.
 function WeaponBattery:assignTargets()
@@ -325,20 +364,23 @@ function WeaponBattery:assignTargets()
     local mountSurfaces = {}
     local mountTargetPointSeeds = {}
     local range = (self.weapon and self.weapon.range or self.longestRange) * 0.9
+    if aiActive then self:findLightTargets() end
     for _, mountId in ipairs(self.mountIds) do
         local mount = self.turretsById[mountId]
         if mount and mount.body then
             local origin = mount.body:getPos()
+            local light = aiActive and self.lightGuns[mountId]
+            local pool = light and light.pool or candidates
             local chosen = WeaponSystem:chooseBestTarget(
                 mount,
-                candidates,
+                pool,
                 origin,
                 range,
                 self.weaponRoleByMount[mountId],
-                self.focusTargetEntity)
+                not light and self.focusTargetEntity or nil)
                 -- Nothing in range: track the nearest so the turret stays ready (of the contacts
                 -- its role engages)
-                or WeaponSystem:selectNearestTarget(origin, candidates, math.huge, self.weaponRoleByMount[mountId])
+                or WeaponSystem:selectNearestTarget(origin, pool, math.huge, self.weaponRoleByMount[mountId])
             if chosen then
                 resolveTargetShape(chosen)
                 mountTargetByMount[mountId] = chosen.body
@@ -432,6 +474,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         targetPoint = beamTargetPoint,
         targetPointLocal = solution.targetPointLocal,
         mountId = mount.mountId,
+        mountRole = mount.mountRole,
         shotSerial = shotSerial,
         lightColor = presentation.lightColor,
         lightRadius = presentation.lightRadius,
@@ -499,6 +542,7 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
         shieldMultiplier = projectile.shieldMultiplier,
         hullMultiplier = projectile.hullMultiplier,
+        mountRole = mount.mountRole,
         mountId = mount.mountId,
         shotSerial = shotSerial,
     })

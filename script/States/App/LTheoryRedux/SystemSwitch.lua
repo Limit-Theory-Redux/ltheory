@@ -66,7 +66,7 @@ local ARRIVAL_FADE = 0.7
 local SPOOL_SECONDS = 2.0
 -- How long a crossing lasts at least, in seconds: a base and so much a light year of the link, within
 -- its bounds (the next system usually takes longer to build; the crossing then cruises on).
-local TRANSIT = { base = 4, perLy = 1.5, min = 6, max = 16 }
+local TRANSIT = { base = 2.6, perLy = 1.5, min = 4.6, max = 14.6 }
 
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
@@ -186,6 +186,11 @@ return function(LimitTheoryRedux)
             until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
         end
 
+        -- The map closes first, a pause menu opened from it staying closed: its camera is the scene's, which
+        -- goes with the system.
+        self.pausedFromMap = nil
+        if self.mapMode ~= 0 then self:setMapMode(0) end
+
         -- Into the lane: the world holds still, the lane is drawn alone in the same sky.
         job.started, job.holdingSim, job.holdingScene = true, true, true
         GameState:HoldSim("jump")
@@ -250,12 +255,13 @@ return function(LimitTheoryRedux)
         job.charted = { star = UIPageJumpTransit.starClass(temperature and temperature:getTemperature(),
             starType and starType:getSubtype()),
             planets = #(self.planets or {}), belts = #(self.beltEntities or {}) }
-        -- The tunnel's far end opens onto the new system, through its arrival gate, once the system has been
-        -- drawn once behind the lane; the scene runs again (the world still holds still).
-        self:openPortal(job)
+        -- The ship stands before its arrival gate, and the system is drawn once behind the lane; the scene runs
+        -- again (the world still holds still).
+        self:readyPortal(job)
         repeat FrameScheduler:nextFrame() until Engine:getTime() - job.laneAt >= job.transitS
 
-        -- The approach: the opening comes up and passes, the overlay fades out first.
+        -- The approach: only now the tunnel's end comes in sight, onto the new system through its arrival gate,
+        -- comes up and passes; the overlay fades out first.
         job.label = "Entering " .. job.name
         self.lane:startApproach()
         job.exitAt = Engine:getTime()
@@ -283,12 +289,12 @@ return function(LimitTheoryRedux)
         end
     end
 
-    --- Opens the lane's far end onto the new system at the gate that leads back to where the ship came
-    --- from: the scene runs again, the ship is set there and the system is drawn once behind the lane
-    --- (`LaneScene:arrive`, over frames), then the mist in it clears (`LaneScene:open`). Without
-    --- such a gate the mist stays and the ship comes out at the system's edge.
+    --- Readies the lane's far end at the gate that leads back to where the ship came from: the scene runs
+    --- again, the ship is set there and the system is drawn once behind the lane (`LaneScene:arrive`, over
+    --- frames), for the approach to open onto it (`LaneScene:startApproach`). Without such a gate the end
+    --- holds mist and the ship comes out at the system's edge.
     ---@param job table
-    function LimitTheoryRedux:openPortal(job)
+    function LimitTheoryRedux:readyPortal(job)
         local gate = self.gates and self.gates[job.from]
         if not self.lane or not gate or not GateManager:isGate(gate) then return end
         local mouth, radius, ring = GateManager:mouthOf(gate)
@@ -306,9 +312,7 @@ return function(LimitTheoryRedux)
         self:faceLane(dx, dy, dz)
         local clock = TimeStamp.Now()
         repeat FrameScheduler:nextFrame() until not self.lane or self.lane:warmed()
-        if not self.lane then return end
         Log.Info("Jump: the new system drawn once in %.0f ms", clock:getElapsed() * 1000)
-        self.lane:open()
     end
 
     --- The star of the system the player is in, as the lane's opening shows it: where it is, its radius and its
@@ -493,6 +497,8 @@ return function(LimitTheoryRedux)
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
+        -- Truces end with the system, before the player's ships are written down: each keeps its own team.
+        require('Modules.Factions.Managers.FactionManager'):clearTruces()
         -- Their ships that follow them near enough go through the jump with them (`FarAssets:carry`).
         FarAssets:setGame(self)
         local carried = FarAssets:carry(self.playerShip)
@@ -504,6 +510,8 @@ return function(LimitTheoryRedux)
         require('Modules.Factions.Systems.HunterSystem'):leave(self.galaxySystem, self.loadJob and self.loadJob.to)
         -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
         FarAssets:leave(self.galaxySystem, self, carried)
+        -- Their projects that aren't kept with a building end here and pay back (`PlayerOperations`).
+        require('Modules.Player.Managers.PlayerOperations'):callOffLeftBehind()
         -- Their warehouses stay with them, and let go of the stations they are at.
         PlayerWarehouse:leave(self.galaxySystem)
         -- How the system looked, for the map, and its wrecks, for the next visit.

@@ -405,8 +405,9 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
   less, by its share of the surfaces, so it stays black and its lava keeps its colour.
 - A meter takes snow for grey ground under more light. White ground (snow, ice, salt) in view adds up to `whiteLift` EV,
   by its share of the surfaces, as a photographer overexposes snow, until the highlights are `whiteHeadroom` EV over the
-  key: past that sunlit slopes lose their shapes. The ground says how white it is in the G-buffer (`setGroundWhite`,
-  `include/deferred.glsl`), so clouds, sand and hulls are exposed as before.
+  key: past that sunlit slopes lose their shapes. The ground says how white or black it is in the G-buffer
+  (`include/ground_white.glsl`, which the terrain's kept picture holds in 8 bits), so clouds, sand and hulls are
+  exposed as before.
 - The brightest `highlightShare` of everything in view, backdrop included, caps it at `headroom` EV over the key. A
   day side next to the night side, or a twilight sky over dark ground, is exposed for the bright part; the dark part
   stays dark, as in a photo from orbit. A brightening takes them to the key at most: it makes a dark view

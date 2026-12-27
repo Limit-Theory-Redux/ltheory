@@ -1,6 +1,6 @@
 -- The player's mining laser fired by hand (`PlayerMining`, `MiningSystem:beginManual`), in a running
 -- game: starts the Galaxy scenario and, with the player's ship pointed at a rock with ore,
---   1. the HUD's line offers to mine it (its ore by name);
+--   1. the HUD's line offers to mine it (its ore by name), once no scan is under way;
 --   2. the mine key turns the laser on; the ship stays the player's (its controls manual), and the
 --      laser takes ore into the hold, faster on a vein than off one;
 --   3. an empty capacitor stops the laser until it has refilled;
@@ -176,6 +176,11 @@ function PlayerMiningTest:onPreSim(data)
         self:pointAt(self.rock, self.offVein)
         -- Read by a close scan (`RockKnowledgeTest` checks that).
         RockKnowledge:learn(RockKnowledge.Player, RockKnowledge.keyOf(self.rock), Prospecting.reading(self.rock))
+        self:go("scanned")
+    elseif step == "scanned" then
+        -- A scan under way, of a rock the ship pointed at by itself, has the action line until it ends.
+        self:pointAt(self.rock, self.offVein)
+        if PlayerProspecting:scanning() then return end
         local action = PlayerActions:current(ship) or {}
         local name = require('Shared.Registries.Items'):displayName(self.rock:get(Economy.Item):getItem())
         self:check(action.text == name and action.verb == "mine" and action.key ~= nil,

@@ -23,7 +23,7 @@ Five definition tables under `script/Shared/Definitions/`; the first four are ch
   starts with, in catalogue order. They are the ones a new game starts with; from then on
   [each game has its own](#a-games-designs).
 - `SlotDefs` (`FittingData`): the **slot types** (what each takes), the slot type of each weapon
-  mount role, each blueprint's internal slots, and the rules for a hull's size class and slot sizes.
+  mount role, each blueprint's internal slots, and the rules for a hull's length step and slot sizes.
 - `LoadoutDefs` (`Loadouts`): the **default loadouts**, below.
 - `BareHullDefs`: what a hull can do without a working module for it.
 
@@ -98,15 +98,18 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
   are a station's own; no module type goes in them yet.
 - **Mount types.** A weapon mount's slot type comes from its role: missile mounts are `missile`,
   the rest `energy`. `ballistic` takes nothing yet.
-- **Size class.** 0 for a hull about 20 m long, one more for each doubling of its length:
+- **Length step** (`sizeClass`; not a ship's [size tier](ship-generators.md#sizes)). 0 for a hull
+  about 20 m long, one more for each doubling of its length:
   `max(0, round(log2(length / 20 m)))`. Its length is its bounding sphere's diameter. Fighters and
-  drones (30–36 m) are size 1, bombers and haulers (50 m) 1, frigates (180 m) 3, capital ships 5 to 7.
+  drones (30–36 m) are at step 1, bombers and haulers (50 m) at 1, corvettes (100 m) at 2, frigates (180 m) at 3,
+  destroyers (350 m) at 4, cruisers (750 m) at 5, battleships (2 km) at 7,
+  dreadnoughts (4 km) at 8.
 - **Internal slots.** The slots reserved on its kind of hull (a ship's reactor and maneuvering
   thrusters, a station's reactor), then the ones its **blueprint** has (`internal.byBlueprint`, by ship
   kind, or `Player`): one for each module of its default loadout, and a free one. A hull without a
-  blueprint there (a station, a drone, a test's hull) has two for each size class instead, and at least
+  blueprint there (a station, a drone, a test's hull) has two for each step instead, and at least
   three in all, of its kind of hull's `further` types in turn. A slot may be empty.
-- **Slot sizes.** A hull's engine and internal slots are `sm` at size 0 and 1, `m` at 2 and 3, `l`
+- **Slot sizes.** A hull's engine and internal slots are `sm` at step 0 and 1, `m` at 2 and 3, `l`
   at 4 and 5, `xl` from 6.
 
 ## Slots on a hull
@@ -185,14 +188,17 @@ ShipFit.switch(ship, "internal.3", false)        -- off, or on again
 ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every mining slot
 ```
 
+`swapLasers` takes any model of `LaserDesigns`, so also a laser the player found. That one has no design of its own
+in the catalogue: it is built as the first mining laser there, with its own maker, name, year and model.
+
 `ShipFit.try(ship, id, module)` works out what such a change would come to, power included, on a copy of the
 ship's slots: the ship stays as it is.
 
 Each of them folds the ship again, as does a change of the power its modules get, so nothing is worked out per
-frame. Only what changed since the last
-fold is written, so a number set by hand (a test's shield) stays until its own modules change. A shield
-or a capacitor that changes keeps its charge, up to what it holds now. An autopilot already under way
-starts its order over when a flight limit moves by more than 2% ([navigation](nav/navigation.md)).
+frame. Only what changed since the last fold is written, so a number set by hand (a test's shield) stays until
+its own modules change. A shield or a capacitor that changes keeps its charge, up to what it holds now. An
+autopilot already under way starts its order over when a flight limit moves by more than 2%
+([navigation](nav/navigation.md)).
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
@@ -241,7 +247,7 @@ is its own, so a load barely changes how long a trip takes.
   other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
   and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
-  damage, a module taken out and cargo do to a ship.
+  damage, a module taken out, cargo and a found mining laser do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
@@ -249,6 +255,6 @@ is its own, so a load barely changes how long a trip takes.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's
-  size class, length and slot counts: mounts as squares, engines as triangles (hollow without a
+  length step, length and slot counts: mounts as squares, engines as triangles (hollow without a
   nozzle), internal slots as diamonds (the reactor's red, the thrusters' green). With
   `LTHEORY_GALLERY_STYLES=1`, each ship kind shows at its size in the game.

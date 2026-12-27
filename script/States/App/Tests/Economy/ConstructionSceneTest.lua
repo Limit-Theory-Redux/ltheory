@@ -105,9 +105,11 @@ end
 
 ---A haul contract of the site's can be tracked from the board.
 function ConstructionSceneTest:trackHaul()
+    local market = ConstructionSites.marketOf(self.site)
+    if not market then return end
     for project, data in Registry:view(Projects.Project) do
         local contract = data.contract
-        if contract and contract.kind == "haul" and data:isOpen() and contract.station == self.site.id then
+        if contract and contract.kind == "haul" and data:isOpen() and contract.station == market.id then
             self.hauled = true
             return self:check(ContractMissions.track(project, "haul") ~= nil, "a haul to the site can be tracked")
         end
