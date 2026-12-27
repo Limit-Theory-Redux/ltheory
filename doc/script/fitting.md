@@ -252,7 +252,7 @@ slot's module as a save has it). What a station pays for a module that is taken 
 ([Refitting](player.md#refitting)), as does what a shipyard pays for the modules of a used ship, and a laser the
 player found stays as worn as it comes out ([Mining](player.md#mining)).
 
-Ships without a loadout have no modules to wear, and neither have stations yet.
+Only the modules of a ship built with a loadout wear: hits on a drone or a station wear none.
 
 ## A ship's modules in a save
 
