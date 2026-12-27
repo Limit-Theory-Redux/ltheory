@@ -236,10 +236,13 @@ end
 ---Whether a body `radius` large at `at` keeps its distance to the stations, sites, planets and ore fields.
 ---@param at Position
 ---@param radius number Game units
+---@param gapM number|nil That distance in metres, `clearM` by default
+---@param beside Entity|nil One it may be nearer
 ---@return boolean
-function ConstructionSites.isClear(at, radius)
-    local gap = ScaleConfig:toGameUnits(ConstructionConfig.clearM, "starSystem")
+function ConstructionSites.isClear(at, radius, gapM, beside)
+    local gap = ScaleConfig:toGameUnits(gapM or ConstructionConfig.clearM, "starSystem")
     local function near(entity)
+        if beside and entity.id == beside.id then return false end
         local rigid = entity:get(Physics.RigidBody)
         local body = rigid and rigid:getRigidBody()
         if not body then return false end

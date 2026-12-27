@@ -3,6 +3,7 @@ local ConstructionConfig = require("Config.Economy.ConstructionConfig")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
+local ParkingSpot = require("Modules.Construction.Managers.ParkingSpot")
 local CoreComponents = require("Modules.Core.Components")
 local Docking = require("Modules.Docking.Components")
 local Drones = require("Modules.Drones.Components")
@@ -152,18 +153,28 @@ local function arrivalOf(employer, beside)
     return gateNear(at) or Position(at.x + units(ConstructionConfig.hired.leaveM), at.y, at.z)
 end
 
----The directions a spot is looked for in: the 26 to the faces, edges and corners of a cube.
-local DIRECTIONS = {}
-for x = -1, 1 do
-    for y = -1, 1 do
-        for z = -1, 1 do
-            local l = math.sqrt(x * x + y * y + z * z)
-            if l > 0 then DIRECTIONS[#DIRECTIONS + 1] = { x / l, y / l, z / l } end
+---Whether nothing but `beside` is where a ship would park: no other hull, nor another hired ship's spot.
+---@param at Position
+---@param radius number The ship's
+---@param beside Entity
+---@param ship Entity
+---@return boolean
+local function isFree(at, radius, beside, ship)
+    local gapM = ConstructionConfig.hired.gapM
+    -- Required here, not at the top: it requires this module.
+    local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
+    if not ConstructionSites.isClear(at, radius, gapM, beside) then return false end
+    for other, contract in Registry:view(Construction.Contractor) do
+        local spot, body = contract.spot, bodyOf(other)
+        if other.id ~= ship.id and contract.state ~= "leaving" and spot and body
+            and at:distance(Position(spot.x, spot.y, spot.z)) < radius + body:getBoundingRadius() + units(gapM) then
+            return false
         end
     end
+    return true
 end
 
----Where a ship parks at a station or site: off its hull, on the side farthest from the ways in to its ports.
+---Where a ship parks at a station or site (`ParkingSpot`): off its hull, on the side it comes from.
 ---@param beside Entity
 ---@param ship Entity
 ---@return Position
@@ -171,25 +182,24 @@ local function spotAt(beside, ship)
     local body = bodyOf(beside)
     local at = EntityPosition.Get(beside)
     if not body then return at end
+    local rot = body:getRot()
+    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
     local ports, lanes = beside:get(Docking.DockingPorts), {}
     for _, port in ipairs(ports and ports:getPorts() or {}) do
         local a = port.approachRadii
         local l = a and math.sqrt(a.right * a.right + a.up * a.up + a.forward * a.forward) or 0
-        if l > 0 then lanes[#lanes + 1] = { a.right / l, a.up / l, a.forward / l } end
+        if l > 0 then
+            lanes[#lanes + 1] = { (right.x * a.right + up.x * a.up + forward.x * a.forward) / l,
+                (right.y * a.right + up.y * a.up + forward.y * a.forward) / l,
+                (right.z * a.right + up.z * a.up + forward.z * a.forward) / l }
+        end
     end
-    local best, least = DIRECTIONS[1], math.huge
-    for _, d in ipairs(DIRECTIONS) do
-        local most = -1
-        for _, lane in ipairs(lanes) do most = math.max(most, d[1] * lane[1] + d[2] * lane[2] + d[3] * lane[3]) end
-        if most < least - 1e-6 then best, least = d, most end
-    end
-    local out = body:getBoundingRadius() + (ship:get(Physics.RigidBody):getRadius() or 0)
-        + units(ConstructionConfig.hired.gapM)
-    local rot = body:getRot()
-    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
-    return Position(at.x + (right.x * best[1] + up.x * best[2] + forward.x * best[3]) * out,
-        at.y + (right.y * best[1] + up.y * best[2] + forward.y * best[3]) * out,
-        at.z + (right.z * best[1] + up.z * best[2] + forward.z * best[3]) * out)
+    local from, radius = EntityPosition.Get(ship), ship:get(Physics.RigidBody):getRadius()
+    local x, y, z = ParkingSpot.find(body:getBoundingRadius(), radius, units(ConstructionConfig.hired.gapM),
+        { from.x - at.x, from.y - at.y, from.z - at.z }, lanes, function(dx, dy, dz)
+            return isFree(Position(at.x + dx, at.y + dy, at.z + dz), radius, beside, ship)
+        end)
+    return Position(at.x + x, at.y + y, at.z + z)
 end
 
 ---Hires the ship of a `HireShip` project: it comes into the system and flies to where it is needed. Nil while its

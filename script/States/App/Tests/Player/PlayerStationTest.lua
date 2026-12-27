@@ -367,6 +367,10 @@ function PlayerStationTest:supplying()
         self:check(hire ~= nil and hire.parentId == data.projectId, "its hire is a project under the station's")
         self:check(m.built > 0 and ship ~= nil and contract.state == "working" and data.drones == Contractors.dronesOf(ship),
             "the ship's %d drones build (%.0f %% after %.0f s)", data.drones, 100 * m.built / m.total, elapsed)
+        -- From bounding sphere to bounding sphere; a ship may stop short of its spot, never past it.
+        local gapM = ship and ScaleConfig:toRealMeters(EntityPosition.Get(ship):distance(EntityPosition.Get(site))
+            - ship:get(Physics.RigidBody):getRadius() - site:get(Physics.RigidBody):getRadius(), "starSystem") or 0
+        self:check(gapM >= 0.9 * ConstructionConfig.hired.gapM, "it stands off the hull (%.0f m between them)", gapM)
         self:check(self.paidShip > 0 and math.abs(self.paidShip + due - pay * m.built / m.total) < 1,
             "it is paid as it builds (%d paid, %.0f due, of %d in all)", self.paidShip, due, pay)
         self:check(self.theirs ~= nil and self.theirs.hired == true, "the faction has hired one as well")
