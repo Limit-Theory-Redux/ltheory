@@ -76,7 +76,7 @@ local PLANET_COURSE = { x = 12000, y = 0, z = 9000 }
 local PLANET_ALONG  = 0.5
 local PLANET_RADIUS = 500
 local PLANET_ORBIT_SPEEDUP = 0.01
-local PLANET_COURSE_S = 140
+local PLANET_COURSE_S = 160
 -- A body far enough that the default stand-off is a flight (its distance in legs and its radius), and
 -- the radii an inline spec asks for, which stop the ship farther out than the default.
 local FAR_BODY_LEGS   = 3.5

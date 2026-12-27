@@ -22,9 +22,9 @@ local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 ---@field openCap number|nil The drive multiplier in open space; nil for a ship with no drive
 ---@field rampDownSpeed number|nil The drive multiplier's fall rate, per second
 ---@field driveDrag number|nil The drag rate the ship's velocity follows the drive with, per second
----@field rampUpSpeed number|nil The drive multiplier's climb rate (`TravelDriveMath.rise`); nil when the
----drive is already running, so the flight pays no jump out
----@field charge number|nil Seconds of charging left before the drive engages
+---@field climbRate number|nil The drive multiplier's climb rate (`TravelDriveMath.climbRate`), for a ship with a drive
+---@field charge number|nil Seconds of charging left before the drive engages (none when nil)
+---@field startMult number|nil The multiplier the drive climbs from (1 when nil); a running drive's own
 ---@field detourFactor number Path length over straight distance, 1 or more
 
 ---@class NavEstimateResult
@@ -207,11 +207,11 @@ end
 ---@field at number Along the line
 ---@field samples integer The steps each side of it is integrated at
 
----Where the line is nearest the bodies that hold the drive low: those in the way, and those it passes by
----(`CLOSE_PASS`, `WIDE_PASS`).
+---Where the line is nearest the bodies that hold the drive low: those in the way, those it passes by, and its
+---start for those it leaves behind (`CLOSE_PASS`, `WIDE_PASS`).
 ---@return NavEstimateMark[] marks In the line's order
 local function marksOf(scene, detours, ax, ay, az, ux, uy, uz, length)
-    local bodies, marks = scene.bodies, {}
+    local bodies, marks, leaves = scene.bodies, {}, false
     for i = 0, scene.bodyCount - 1 do
         local base = i * BODY_STRIDE + 1
         local wx, wy, wz = bodies[base + BODY_X] - ax, bodies[base + BODY_Y] - ay, bodies[base + BODY_Z] - az
@@ -224,8 +224,12 @@ local function marksOf(scene, detours, ax, ay, az, ux, uy, uz, length)
             elseif zoned and off2 < (WIDE_PASS * clear) ^ 2 then
                 marks[#marks + 1] = { at = along, samples = WIDE_SAMPLES }
             end
+        elseif along <= 0 and bodies[base + BODY_ZONE_RADIUS] > 0
+            and wx * wx + wy * wy + wz * wz < (CLOSE_PASS * bodies[base + BODY_SAFE]) ^ 2 then
+            leaves = true
         end
     end
+    if leaves then marks[#marks + 1] = { at = 0, samples = ZONE_SAMPLES } end
     table.sort(marks, function(a, b) return a.at < b.at end)
     return marks
 end
@@ -235,19 +239,19 @@ end
 ---@field far number The other, either way along the line
 ---@field samples integer
 
----The interval's parts, two for each mark in it (`marksOf`); none without one.
+---The interval's parts, two for each mark in it (`marksOf`), one for a mark at its start; none without one.
 ---@param interval number[]
 ---@param marks NavEstimateMark[]
 ---@return NavEstimatePart[]
 local function partsAt(interval, marks)
     local parts, from, last = {}, interval[1], nil
     for _, mark in ipairs(marks) do
-        if mark.at > interval[1] and mark.at < interval[2] then
+        if mark.at >= interval[1] and mark.at < interval[2] then
             if last then
                 from = (last.at + mark.at) * 0.5
                 parts[#parts].far = from
             end
-            parts[#parts + 1] = { near = mark.at, far = from, samples = mark.samples }
+            if mark.at > from then parts[#parts + 1] = { near = mark.at, far = from, samples = mark.samples } end
             parts[#parts + 1] = { near = mark.at, far = interval[2], samples = mark.samples }
             last = mark
         end
@@ -255,11 +259,13 @@ local function partsAt(interval, marks)
     return parts
 end
 
----The time lost on `step` of the line about `s`: at the zones' multiplier instead of the one the braking law gives in
----open space, where the drive is on (the law wants the hand-over multiplier or more).
+---The time lost on `step` of the line about `s`: at the zones' multiplier instead of the one the braking law and the
+---climb out of the start give in open space, where the drive is on (they allow the hand-over multiplier or more).
 local function lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, s, step)
     local free = TravelDriveMath.cappedMultiplier(
         TravelDriveMath.brakingMultiplier((length - s) * ship.detourFactor, ship.maxSpeed, braking), ship.openCap)
+    free = min(free, TravelDriveMath.climbLimit(s * ship.detourFactor, ship.charge or 0, ship.startMult or 1,
+        ship.climbRate, ship.maxSpeed))
     if free < TravelDriveMath.HANDOVER_MULT then return 0 end
     local zone, stretch = zoneMultiplier(scene, detours, ax + ux * s, ay + uy * s, az + uz * s, s, ship.openCap,
         braking * ship.maxSpeed) -- `TravelDriveMath.rampLength`
@@ -324,13 +330,9 @@ local function estimateOne(scene, ship, start, goals, index)
         ship.rampDownSpeed or 1, ship.driveDrag or 1, ship.openCap or 1, driveUsed)
     if driveUsed then
         time = time + zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
-        if ship.rampUpSpeed then
-            -- The jump out: charging, then the climb to what the braking law wants at the start.
-            local braking = TravelDriveMath.brakingTime(ship.rampDownSpeed, ship.driveDrag)
-            local peak = TravelDriveMath.cappedMultiplier(
-                TravelDriveMath.brakingMultiplier(distance, ship.maxSpeed, braking), ship.openCap)
-            time = time + TravelDriveMath.jumpOutDelay(ship.charge or 0, ship.rampUpSpeed, peak)
-        end
+        -- The jump out: charging, then the climb to where the braking law holds the ship.
+        time = time + TravelDriveMath.jumpOutDelay(ship.charge or 0, ship.startMult or 1, ship.climbRate, distance,
+            ship.maxSpeed, ship.rampDownSpeed, ship.driveDrag, ship.openCap)
     end
     return { reachable = true, time = time, distance = distance, risk = riskAlong(scene, ax, ay, az, ux, uy, uz, length) }
 end

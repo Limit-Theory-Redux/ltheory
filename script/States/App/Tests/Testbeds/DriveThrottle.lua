@@ -23,6 +23,8 @@ local DriveThrottleTest = Subclass("DriveThrottleTestbed", Game)
 local SHOTS = os.getenv('LTHEORY_THROTTLE_SHOTS') or '.'
 -- Wall-clock seconds the drive gets to settle at a throttle before its speed is read.
 local SETTLE_S = 4
+-- And how long it gets to charge and to build up its full speed.
+local BUILD_UP_S = 25
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -71,7 +73,7 @@ local STEPS = {
             "the wheel leaves the throttle alone while the drive is off")
         self.player:toggleDrive()
     end },
-    { wait = 3.5 + SETTLE_S, run = function(self)
+    { wait = BUILD_UP_S, run = function(self)
         self:check(self:driveState() == "active", "the drive runs")
         self.fullSpeed = ShipFlightSystem:getSpeed(self.playerShip)
         self:check(self.player.controllers[Enums.CameraMode.Chase].wheelTaken == true,
