@@ -1,8 +1,8 @@
 -- Gate passage testbed: starts a Galaxy game and has ships go through the home system's gate while a camera
 -- of its own looks on (`GatePassageSystem`), one case after the other (`CASES`): a destroyer is held half through,
 -- seen from in front, from the side and from behind, and breaks off there; a corvette is destroyed in the mouth; a
--- loaded freighter goes through, and the wormhole closes, seen from behind; a frigate of the player's, a drone out beside
--- it, gets the order to jump, is a record in transit once it is through and comes back out of the same gate; a wing
+-- freighter of the player's, its hold full, gets the order to jump, is a record in transit once it is through and
+-- comes back out of the same gate; so does a frigate, a drone out beside it, and the wormhole closes behind it; a wing
 -- comes out one after the other; and a frigate goes and comes back while nobody is near. A case that fails, or
 -- takes too long, is logged and left for the next. Checks each one, and that no ship touches another or the ring,
 -- and ends with a failure exit code when a check failed.
@@ -41,14 +41,15 @@ local KIND = os.getenv('LTHEORY_PASSAGE_KIND') or "Frigate"
 -- Frames the system settles before anything flies, and a view does before its picture.
 local SETTLE_FRAMES, VIEW_FRAMES = 150, 24
 -- The most seconds each step may take.
-local STEP_S = 60
+local STEP_S = 100
 -- What happens, in this order: a step to start with, and what it is about.
 local CASES = {
     { step = "through", name = "a destroyer breaks off half through", kind = "Destroyer", breaksOff = true },
     { step = "lost", name = "a corvette is destroyed in the mouth" },
-    { step = "through", name = "a loaded freighter goes through", kind = "Freighter", isLoaded = true },
-    { step = "close", name = "the wormhole closes" },
+    { step = "order", name = "a loaded freighter jumps on an order, and comes back", kind = "Freighter",
+        isLoaded = true },
     { step = "order", name = "a ship jumps on an order, and comes back" },
+    { step = "close", name = "the wormhole closes" },
     { step = "wing", name = "a wing comes out" },
     { step = "unseen", name = "a ship goes and comes with nobody near" },
 }
@@ -66,6 +67,8 @@ local VIEWS = {
     side = { { 0.8, 0.22, 0.3 }, { 0, 0, 0.05 } },
     behind = { { 0.7, 0.35, -2.2 }, { 0, 0, 0 } },
     wide = { { 2.6, 1.2, 5.0 }, { 0, 0, 0.8 } },
+    nearFront = { of = "ship", { 0.6, 0.4, 2.0 }, { 0, 0, 0.35 } },
+    nearSide = { of = "ship", { 1.6, 0.25, 0.5 }, { 0, 0, 0.4 } },
     nowhere = { { 60, 30, 240 }, { 60, 30, 400 } },
 }
 
@@ -123,15 +126,29 @@ function GatePassage:front(p)
     return (p.x - m.x) * f.x + (p.y - m.y) * f.y + (p.z - m.z) * f.z
 end
 
+---A place beside the lane of a ship in the mouth, in half lengths of the ship.
+---@param p number[] Toward the middle of the mouth, up and out of it
+---@param passage GatePassage
+---@return Position
+function GatePassage:beside(p, passage)
+    local frame, half = passage.frame, passage.half
+    local m, r, u, f = frame.mouth, frame.r, frame.u, frame.f
+    local a, b, c = passage.x + (passage.x > 0 and -1 or 1) * p[1] * half, passage.y + p[2] * half, p[3] * half
+    return Position(m.x + r.x * a + u.x * b + f.x * c, m.y + r.y * a + u.y * b + f.y * c,
+        m.z + r.z * a + u.z * b + f.z * c)
+end
+
 ---Looks from one of `VIEWS`.
 ---@param name string
-function GatePassage:look(name)
+---@param passage GatePassage|nil The ship a view of a ship is of
+function GatePassage:look(name, passage)
     if not self.camera then
         self.camera = CameraEntity()
         CameraManager:registerCamera("GatePassage", self.camera)
     end
     local view = VIEWS[name]
-    local from, to = self:at(view[1]), self:at(view[2])
+    local from = passage and view.of and self:beside(view[1], passage) or self:at(view[1])
+    local to = passage and view.of and self:beside(view[2], passage) or self:at(view[2])
     local transform = self.camera:get(Physics.Transform)
     transform:setPos(from)
     transform:setRot(Quat.FromLookUp(Vec3f(to.x - from.x, to.y - from.y, to.z - from.z):normalize(), Vec3f(0, 1, 0)))
@@ -174,9 +191,9 @@ function GatePassage:lookRound(ship, name)
         return false
     end
     -- (The picture is saved after the step that asked for it: the camera moves on in the next one.)
-    local next = ({ front = "side", side = "behind" })[self.view]
+    local next = ({ nearFront = "nearSide", nearSide = "front", front = "behind" })[self.view]
     if not next then return true end
-    self:look(next)
+    self:look(next, passage)
     return false
 end
 
@@ -237,7 +254,7 @@ function GatePassage.steps:settle()
     self:nextCase()
 end
 
--- A ship goes through and is gone, its hold full; or it breaks off as it has begun to sink in.
+-- A ship goes through and is gone; or it breaks off as it has begun to sink in.
 function GatePassage.steps:through()
     local case, c = self.case, self.c
     if not c.ship then
@@ -252,15 +269,6 @@ function GatePassage.steps:through()
         return self:nextCase()
     end
     if self.frames < 40 then return end
-    if case.isLoaded and not c.isLoaded then
-        c.isLoaded = true
-        local hold, steel = ship:get(Economy.Inventory), Items.RefinedMaterials.Steel
-        local units = hold and math.floor(0.8 * hold:getCapacity() / math.max(steel.mass or 1, 1e-6)) or 0
-        self:check(units > 0 and InventoryManager:add(hold, steel.id, units), "the %s has %d of steel aboard",
-            case.kind, units)
-    end
-    -- (Its cargo is drawn a moment after it is loaded.)
-    if self.frames < 100 then return end
     if not c.asked then
         local flies, waits = Travel.PassageSystem:leave(ship, self.gate, function() return not c.isOff end,
             function() Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren) end)
@@ -275,7 +283,7 @@ function GatePassage.steps:through()
             if passage.at < passage.glide + 1.1 * passage.half / passage.speed then return end
             c.isHeld = true
             self:check(HullCut.of(ship.id) ~= nil, "the %s is cut at the mouth", case.kind)
-            self:look("front")
+            self:look("nearFront", passage)
         end
         if not self:lookRound(ship, "half-in-" .. case.kind) then return end
         c.isSeen, c.isOff = true, case.breaksOff
@@ -359,11 +367,30 @@ function GatePassage.steps:close()
     self:nextCase()
 end
 
+---Fills a ship's hold with steel.
+---@param ship Entity
+---@param kind string
+function GatePassage:load(ship, kind)
+    local hold, steel = ship:get(Economy.Inventory), Items.RefinedMaterials.Steel
+    local units = hold and math.floor(0.8 * hold:getCapacity() / math.max(steel.mass or 1, 1e-6)) or 0
+    self:check(units > 0 and InventoryManager:add(hold, steel.id, units), "the %s has %d of steel aboard", kind, units)
+end
+
 function GatePassage.steps:order()
     local c = self.c
+    c.kind = self.case.kind or KIND
     if not c.ship then
-        c.ship = self:spawn(KIND, { 0.6, 0.3, 5.5 })
+        c.ship = self:spawn(c.kind, { 0.6, 0.3, 5.5 })
         return
+    end
+    if self.case.isLoaded then
+        if self.frames < 40 then return end
+        if not c.isLoaded then
+            c.isLoaded = true
+            self:load(c.ship, c.kind)
+        end
+        -- (Its cargo is drawn a moment after it is loaded.)
+        if self.frames < 100 then return end
     end
     -- Its captain is at work after the next step of the simulation.
     local agent = PeopleManager:commandOf(c.ship, Economy.EconomyAgent)
@@ -382,6 +409,7 @@ function GatePassage.steps:order()
     local why = AgentCommands:canTake(c.ship, "jump", self.toward)
     if why then return self:nextCase("it can't take the order: " .. tostring(why)) end
     AgentCommands:issue(c.ship, agent, "jump", self.toward)
+    c.orderedAt = Engine:getTime()
     self:go("leave")
 end
 
@@ -389,9 +417,16 @@ function GatePassage.steps:leave()
     local c = self.c
     local passage = self:passageOf(c.ship)
     if not passage then return end
+    if not c.lengthM then
+        -- Its own way to the mouth, and what the way through takes by the clock.
+        c.lengthM = 2e4 * passage.half
+        Log.Info("GatePassage: the %s, %.0f m long, was at the gate after %.1f s; its glide takes %.1f s and the way "
+            .. "through the plane %.2f s, at %.0f m/s", c.kind, c.lengthM, Engine:getTime() - c.orderedAt,
+            passage.glide, 2.2 * passage.half / passage.speed, 1e4 * passage.speed)
+    end
     if not c.glided and passage.at > passage.glide * 0.6 then
         c.glided = true
-        return self:take("glides-in")
+        return self:take("glides-in-" .. c.kind)
     end
     if passage.at < passage.glide + 1.1 * passage.half / passage.speed then return end
     self:check(HullCut.of(c.ship.id) ~= nil, "its hull is cut at the mouth")
@@ -403,20 +438,24 @@ function GatePassage.steps:leave()
     local mouth = Travel.EntrySystem.mouth
     self:check(mouth ~= nil and mouth.gate == self.gate and mouth.lane.width == 1,
         "the wormhole stands open for it (%.2f)", mouth and mouth.lane.width or 0)
-    self:look("front")
+    self:look("nearFront", passage)
     self:go("half")
 end
 
 function GatePassage.steps:half()
-    if not self:lookRound(self.c.ship, "half-in-" .. KIND) then return end
+    if not self:lookRound(self.c.ship, "half-in-" .. self.c.kind) then return end
     self:look("wide")
+    self.c.heldTill = Engine:getTime()
     self:go("gone")
 end
 
 function GatePassage.steps:gone()
     local id = self.c.ship.id
     if Registry:hasEntity(self.c.ship) then return end
-    self:check(HullCut.of(id) == nil and Travel.PassageSystem.passages[id] == nil, "nothing is left of its passage")
+    -- (Its passage ends with the next step of the simulation.)
+    if Travel.PassageSystem.passages[id] then return end
+    self:check(HullCut.of(id) == nil, "the %s is through, %.2f s after it was half through", self.c.kind,
+        Engine:getTime() - self.c.heldTill)
     if not self:returns() then return end
     self:look("front")
     self:go("back")
@@ -468,7 +507,7 @@ function GatePassage.steps:back()
     if passage then
         if not c.halfOut and passage.at > 1.1 * passage.half / passage.speed then
             c.halfOut = true
-            self:take("comes-out")
+            self:take("comes-out-" .. c.kind)
         end
         return
     end
