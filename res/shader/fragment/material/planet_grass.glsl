@@ -47,7 +47,7 @@ void main() {
   vec3 N = normalize(normal);
   if (dot(N, V) > 0.0) N = -N;
   float along = uv.x;
-  float root = 1.0 - smoothstep(0.0, 0.45, along);
+  float root = 1.0 - smoothstep(0.0, 0.2, along);
   float tint = saturate(uv.y);
 
   float tall = length(vertNormal);

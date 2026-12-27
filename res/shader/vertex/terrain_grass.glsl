@@ -58,8 +58,8 @@ vec3 bladeHash(vec3 p) {
 
 // How far (0..1) a tuft whose hash is `h` has given way to the mesh its patch is drawn with from `from` metres on.
 float givenWay(float from, float h) {
-  float own = from * mix(0.85, 1.0, h);
-  return smoothstep(0.9 * own, own, patchM);
+  float own = from * mix(0.93, 1.0, h);
+  return smoothstep(0.96 * own, own, patchM);
 }
 
 void main() {
@@ -92,7 +92,7 @@ void main() {
     tall *= 1.0 - givenWay(stepFrom.y, leaves);
     reach = 0.33;
   }
-  float widen = (1.0 + smoothstep(0.77, 1.0, patchM / stepFrom.x)) * (1.0 + smoothstep(0.77, 1.0, patchM / stepFrom.y));
+  float widen = (1.0 + smoothstep(0.89, 1.0, patchM / stepFrom.x)) * (1.0 + smoothstep(0.89, 1.0, patchM / stepFrom.y));
   if (tall <= 0.002) {
     // No blade: all its vertices in one point.
     pos = footEye;
@@ -147,8 +147,8 @@ void main() {
   // The ground's normal (world) for the light its root and the tuft round it lie in, as long as the blade is high
   // (metres).
   vertNormal = normalize(mat3(mWorldIT) * ground) * max(height, 1e-3);
-  // Its root has the ground's own tint, and toward its tip one of its own.
-  uv = vec2(along, tint + 0.25 * (h1.y - 0.5) * along);
+  // Its root has the ground's own tint, and the rest of it one of its own.
+  uv = vec2(along, tint + 0.25 * (h1.y - 0.5) * min(4.0 * along, 1.0));
   vertPos = vec3(seen / 31.0, wood / 15.0, snowed);
   gl_Position = mProj * (mView * vec4(pos, 1.0));
   VS_END
