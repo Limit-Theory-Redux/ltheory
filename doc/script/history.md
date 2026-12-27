@@ -480,13 +480,15 @@ year's cost on a history of 3,000 years of 1,000 systems. What the live game mak
 ### Home fleets
 
 A realm rich enough keeps battle groups (`BattleGroupDefs`) at home, part of its fleet that never goes to its
-wars' fronts: a battleship, two frigates and four fighters (`Line`), or without the battleship (`Squadron`).
+wars' fronts: a battleship with a destroyer, a frigate and two fighters (`Line`), a cruiser with a corvette
+and a fighter (`Cruiser`), or two frigates and four fighters (`Squadron`).
 They are what the player sees of its power in times of peace.
 
-- **How many** is a matter of money: a quarter of what the realm takes in a year of peace pays for whole line
-  groups, what is left for one squadron at most (`HomeFleets.afford`). A realm of middling size keeps a
-  squadron, a small one none; pirate realms never do. They are at most 30 % of its fleet when they are set
-  up, and a realm keeps those it has through a somewhat leaner time.
+- **How many** is a matter of money: a quarter of what the realm takes in a year of peace pays for whole line groups,
+  what is left for one squadron at most (`HomeFleets.afford`). A realm that can't pay for a line group keeps a cruiser
+  group when it has `middleFrom` times what that costs, a poorer one a squadron, a small one none; pirate realms never
+  do. They are at most 30 % of its fleet when they are set up, and a realm keeps those it has through a somewhat
+  leaner time. A squadron it has stays one.
 - **Where:** the first where its leader lives, the next where it has the most stations, one a system and a second
   only at the first. Only the faction that governs a system keeps one there.
 - **What they cost:** a fighter's upkeep of the live game for each ship by its `upkeep` in fighters', out of the

@@ -6,6 +6,8 @@
 -- - the seeding builds them ship for ship, apart from the rest of a faction's ships;
 -- - their upkeep comes out of the treasury and no realm that keeps them goes broke of it;
 -- - a battle costs them their share of the ships, and what is lost is built again at its pace, the largest first;
+-- - what a realm can pay for: nothing, a frigate squadron, a cruiser group, then a battleship's; one it has it keeps
+--   as it is;
 -- - in the system the player is in they change through the live game only (`Mind.tick`), and an older game's there
 --   come when the player has left;
 -- - an officer without another post leads each, the same one at every visit, and no visit costs a realm an officer;
@@ -162,6 +164,27 @@ function HomeFleetsTest:upkeep()
     end
 end
 
+---The groups a realm keeps by its income, with a fleet and a treasury for any.
+function HomeFleetsTest:sizes()
+    local none = { large = 0, middle = 0, small = 0 }
+    local _, large = HomeFleets.groupOf(HomeFleets.large)
+    local _, middle = HomeFleets.groupOf(HomeFleets.middle)
+    local _, small = HomeFleets.groupOf(HomeFleets.small)
+    local function keeps(budget, has)
+        local n, lesser = HomeFleets.afford(budget / HomeFleets.incomeShare, 1e15, 1e6, has or none)
+        return string.format("%d %s", n, tostring(lesser))
+    end
+    self:check(keeps(math.min(middle, small) * 0.9) == "0 nil", "a poor realm keeps none")
+    self:check(keeps(small * 1.05) == "0 Squadron", "one a little richer a squadron (%s)", keeps(small * 1.05))
+    local middling = middle * HomeFleets.middleFrom * 1.05
+    self:check(middling < large and keeps(middling) == "0 Cruiser", "a middling one a cruiser's (%s)", keeps(middling))
+    self:check(keeps(large * 1.05) == "1 nil", "a rich one a battleship's (%s)", keeps(large * 1.05))
+    self:check(keeps(large + small * 1.05) == "1 Squadron", "and a squadron with what is left")
+    self:check(keeps(middling, { large = 0, middle = 0, small = 1 }) == "0 Squadron", "a squadron stays a squadron")
+    self:check(keeps(middle * 0.9, { large = 0, middle = 1, small = 0 }) == "0 Cruiser",
+        "and a cruiser's stays through a leaner time")
+end
+
 function HomeFleetsTest:losses()
     local model = history(true)
     local process = model:process("homefleet")
@@ -277,7 +300,7 @@ end
 
 function HomeFleetsTest:onInit()
     self.passed, self.failed = 0, 0
-    for _, part in ipairs({ "beginning", "seeding", "upkeep", "losses", "liveSystem", "officers", "cost" }) do
+    for _, part in ipairs({ "beginning", "seeding", "upkeep", "sizes", "losses", "liveSystem", "officers", "cost" }) do
         local ok, err = pcall(self[part], self)
         self:check(ok, "%s ran (%s)", part, tostring(err))
     end

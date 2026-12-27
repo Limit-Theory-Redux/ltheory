@@ -147,9 +147,23 @@ local Recipes = {
         -- (Its parts dear and its bulk light: one foundry's steel keeps it building.)
         duration = 400,
     },
-    -- The larger hull classes (`ShipKindDefs`' `hullClass`): a frigate's, a freighter's and a capital ship's
-    -- hull, each about three, five and nine times a solo hull's bill, mostly in bulk (alloy, steel, glassiron).
+    -- The larger hull classes (`ShipKindDefs`' `hullClass`): a corvette's, a frigate's, a freighter's or destroyer's,
+    -- a cruiser's and a capital ship's hull, each about two, three, five, seven and nine times a solo hull's bill,
+    -- mostly in bulk (alloy, steel, glassiron).
     -- Sidelines of the shipyard: built from what its solo hulls, which every light ship takes, leave.
+    CompactHullDrydock = {
+        name = "Compact Hull Drydock",
+        inputs = { { item = Items.Equipment.ShipComputer, count = 2 }, { item = Items.Equipment.ShipSensor, count = 2 },
+            { item = Items.Equipment["ShipEngine,Thruster"], count = 2 },
+            { item = Items.Intermediates.StructuralAlloy, count = 32 },
+            { item = Items.RefinedMaterials.Steel, count = 20 },
+            { item = Items.RefinedMaterials.Glassiron, count = 32 },
+            { item = Items.RefinedMaterials.TransparentAluminum, count = 16 },
+            { item = Items.Miscellaneous.EnergyCell, count = 48 } },
+        outputs = { { item = Items.Constructs["ShipHull,Compact"], count = 1 } },
+        optional = true,
+        duration = 700,
+    },
     MediumHullDrydock = {
         name = "Medium Hull Drydock",
         inputs = { { item = Items.Equipment.ShipComputer, count = 2 }, { item = Items.Equipment.ShipSensor, count = 2 },
@@ -169,6 +183,19 @@ local Recipes = {
         outputs = { { item = Items.Constructs["ShipHull,Large"], count = 1 } },
         optional = true,
         duration = 1600,
+    },
+    HeavyHullDrydock = {
+        name = "Heavy Hull Drydock",
+        inputs = { { item = Items.Equipment.ShipComputer, count = 4 }, { item = Items.Equipment.ShipSensor, count = 4 },
+            { item = Items.Equipment["ShipEngine,Thruster"], count = 7 },
+            { item = Items.Intermediates.StructuralAlloy, count = 112 },
+            { item = Items.RefinedMaterials.Steel, count = 70 },
+            { item = Items.RefinedMaterials.Glassiron, count = 112 },
+            { item = Items.RefinedMaterials.TransparentAluminum, count = 56 },
+            { item = Items.Miscellaneous.EnergyCell, count = 168 } },
+        outputs = { { item = Items.Constructs["ShipHull,Heavy"], count = 1 } },
+        optional = true,
+        duration = 2200,
     },
     VeryLargeHullDrydock = {
         name = "Very Large Hull Drydock",

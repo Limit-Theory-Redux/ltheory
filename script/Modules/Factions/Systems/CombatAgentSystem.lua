@@ -18,6 +18,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSystem")
 local People = require("Modules.People.Components")
+local ShipTierDefs = require("Shared.Definitions.ShipTierDefs")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityName = require("Shared.Helpers.EntityName")
 
@@ -194,15 +195,14 @@ local function seniority(ship)
     return career:getExperience("patrol") * 2 + career:getExperience("trade") + career:getExperience("mining")
 end
 
--- How a size class ranks in a wing: the larger hull leads.
-local SIZE_RANK = { small = 1, medium = 2, large = 3, capital = 4 }
-
----A ship's size class's rank (`SIZE_RANK`).
+---How a ship ranks in a wing by its size, where the larger hull leads: its tier (`ShipTierDefs`), as size classes
+---are too wide (a destroyer and a battleship are both large).
 ---@param ship Entity
 ---@return integer
 local function sizeRank(ship)
-    local targetable = ship:get(require("Modules.Constructs.Components").Targetable)
-    return SIZE_RANK[targetable and targetable:getSizeClass() or "small"] or 1
+    local rb = ship:get(PhysicsComponents.RigidBody)
+    local body = rb and rb:getRigidBody()
+    return body and ShipTierDefs.ofLength(2 * ScaleConfig:toRealMeters(body:getBoundingRadius(), "starSystem")) or 1
 end
 
 ---Puts a patrolling ship in its wing (the station's it guards, or its battle group's, `wingKey`): it
