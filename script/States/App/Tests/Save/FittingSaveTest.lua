@@ -8,6 +8,8 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
   taken out has none.
 - A module whose design is gone, or that its slot no longer takes, falls back to what the ship's loadout puts
   there; one whose slot is gone is left out. Each is reported, and the ship's shield, hold and lasers follow.
+- A battleship whose hull has an engine more or less than the one it was saved with flies like a new one.
+- An old mining laser the player found stays that one, also broken, or from an older save.
 - A save from before ships' modules were saved has them with their default loadouts, and the mining laser
   they had.
 - A save from before a loadout got other designs: its ships keep the modules and the hold they had, and the
@@ -28,6 +30,7 @@ local SaveArchetypes = require("Core.Save.SaveArchetypes")
 local Constructs = require("Modules.Constructs.Components")
 local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local Fitting = require("Modules.Fitting")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
 local HullClasses = require("Shared.Economy.HullClasses")
@@ -255,6 +258,71 @@ function FittingSaveTest:fallsBack()
         stateOf(ships.Hauler), built.Hauler)
 end
 
+---A battleship saved with an engine more, or one less, than the hull its design has now.
+function FittingSaveTest:fitsAnotherHull()
+    begin()
+    local battleship = make("Battleship")
+    local built, engines = stateOf(battleship), 0
+    for _, slot in ipairs(slotsOf(battleship):getSlots()) do
+        if slot.type == "engine" then engines = engines + 1 end
+    end
+    self:save("battleship")
+    for change = -1, 1, 2 do
+        local ctx = self:load("battleship", function(sections)
+            local engine, modules = savedModule(sections, "engine.1")
+            local gone = change < 0 and "engine." .. engines or nil
+            if gone then modules[gone] = nil else modules["engine." .. engines + 1] = DeepClone(engine) end
+        end)
+        local lines = table.concat(ctx:reportLines(), "; ")
+        self:check(#ctx:reportLines() == math.max(0, change), "%d engines saved for %d: a spare one is reported (%s)",
+            engines + change, engines, lines)
+        self:check(stateOf(ships.Battleship) == built, "and it is as a new one: %s, not %s",
+            stateOf(ships.Battleship), built)
+        local last = moduleIn(ships.Battleship, "engine", engines)
+        self:check(last ~= nil and last.blueprint == moduleIn(ships.Battleship, "engine").blueprint,
+            "with an engine in every slot")
+    end
+end
+
+---An old laser the player found: a module of the catalogue's first laser with a name, a year and a model of its own.
+function FittingSaveTest:keepsAFoundLaser()
+    begin()
+    local model = "found:test"
+    LaserDesigns.clear()
+    LaserDesigns.add({ model = model, name = "Orrin Dynamics Rockbiter", maker = "Orrin Dynamics",
+        archetype = "Rockbiter", revision = 1, year = 60, price = 0, rangeM = 1200, rate = 2, burnS = 14,
+        rechargeS = 5 })
+    local miner = make("Miner")
+    ShipFit.swapLasers(miner, model)
+    LaserDesigns.swapped("MkI", model)
+    local working = stateOf(miner)
+    self:save("found")
+    ShipFit.setHealth(miner, slotOf(miner, "mining"), 0)
+    self:save("found-broken")
+
+    local function isFound(what)
+        local module = moduleIn(ships.Miner, "mining")
+        self:check(module.stats.model == model and module.maker == "Orrin Dynamics"
+            and module.archetype == "Rockbiter" and module.year == 60, "%s, the miner has the laser found (%s, %d)",
+            what, ShipModule.name(module), module.year)
+        self:check(LaserDesigns.get(model).state == "fitted" and not LaserDesigns.waitsFor(ships.Miner),
+            "%s, it doesn't wait to be fitted", what)
+    end
+    LaserDesigns.clear()
+    self:load("found-broken")
+    isFound("saved broken")
+    self:check(not ships.Miner:get(Economy.MiningLaser), "and can't mine")
+    ShipFit.setHealth(ships.Miner, slotOf(ships.Miner, "mining"), moduleIn(ships.Miner, "mining").health.max)
+    self:check(stateOf(ships.Miner) == working, "repaired, it mines with it again: %s, not %s", stateOf(ships.Miner),
+        working)
+    self:load("found", function(sections)
+        sections[SLOTS_SECTION], sections[DESIGNS_SECTION] = nil, nil
+    end)
+    isFound("from an older save")
+    self:check(stateOf(ships.Miner) == working, "and mines with it: %s, not %s", stateOf(ships.Miner), working)
+    LaserDesigns.clear()
+end
+
 function FittingSaveTest:loadsOlderSaves()
     begin()
     local built = { Frigate = stateOf(make("Frigate")), Miner = "" }
@@ -382,6 +450,8 @@ function FittingSaveTest:onInit()
     self:keepsAChangedFit()
     self:keepsLasers()
     self:fallsBack()
+    self:fitsAnotherHull()
+    self:keepsAFoundLaser()
     self:loadsOlderSaves()
     self:keepsOlderLoadouts()
     self:keepsGamesApart()
