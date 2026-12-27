@@ -145,12 +145,13 @@ add(function(self, n, s)
     return s > 1
 end)
 -- Two ships far above the system's plane, out of the sensors' reach: they go virtual, and nobody has found them.
+-- The one found by nobody trades: later it is the player's, and only a trading ship has a hold for the fleet's list.
 add(function(self, n, s)
     local map = self:map()
     if n == 1 then
         local p = bodyOf(self.playerShip):getPos()
         for i, name in ipairs({ "hidden", "near" }) do
-            local ship = SpawnerSystem:spawnAgent({ kind = "Hauler", economy = false, credits = 0,
+            local ship = SpawnerSystem:spawnAgent({ kind = "Hauler", economy = name == "hidden",
                 position = Position(p.x + ScaleConfig:toGameUnits(200e3 * i, "starSystem"), p.y + 0.3 * map.systemReach, p.z) })
             Presence.DormantShips:allow(ship)
             self[name] = ship
