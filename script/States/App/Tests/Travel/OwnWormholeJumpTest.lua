@@ -245,19 +245,21 @@ function Test:shootWayIn()
     end
 end
 
----Logs what is drawn near a wormhole: each thing, where it is in the wormhole's frame (metres to its right, up and
----out of it), how large it is, and whether the opening cuts it.
+---Logs what is drawn near a wormhole, or large in the view: each thing, where it is in the wormhole's frame (metres to
+---its right, up and out of it), how large it is, and whether the opening cuts it; and what is drawn without a body.
 ---@param wormhole OwnWormhole
 function Test:logDrawn(wormhole)
     local frame = wormhole.frame
-    local m, r, u, f = frame.mouth, frame.r, frame.u, frame.f
-    for entity in Registry:view(RenderingComponents.Render) do
+    local m, r, u, f, eye = frame.mouth, frame.r, frame.u, frame.f, CameraManager:getEye()
+    local bodiless = {}
+    for entity, render in Registry:view(RenderingComponents.Render) do
         local component = entity:get(PhysicsComponents.RigidBody)
         local body = component and component:getRigidBody()
         local p = body and body:getPos()
         local x, y, z = p and p.x - m.x, p and p.y - m.y, p and p.z - m.z
         local off = p and math.sqrt(x * x + y * y + z * z)
-        if off and off < units(80000) then
+        if not p and render:isVisible() then bodiless[#bodiless + 1] = tostring(entity) end
+        if off and (off < units(80000) or body:getBoundingRadius() > 0.004 * p:distance(eye)) then
             local cut = HullCut.of(entity.id)
             Log.Info("OwnWormholeJumpTest: drawn %s, %.0f %.0f %.0f m, radius %.0f m, %s", tostring(entity),
                 metres(x * r.x + y * r.y + z * r.z), metres(x * u.x + y * u.y + z * u.z),
@@ -265,6 +267,7 @@ function Test:logDrawn(wormhole)
                 cut and (cut.inside and "cut, seen inside" or "cut") or "whole")
         end
     end
+    Log.Info("OwnWormholeJumpTest: drawn without a body: %s", table.concat(bodiless, ", "))
 end
 
 ---Follows the ships that wait while the way out stands open: the least gap to the player's ship (from its box to the
@@ -622,7 +625,10 @@ function steps.captain(self)
     if wormhole.phase == "gather" and wormhole.at > 50 then self:shoot("7-captain-gather") end
     if wormhole:standsOpen() then
         self:shoot("7-captain")
-        if gone > 0.45 then self:shoot("7-captain-half") end
+        if gone > 0.45 and not self.shots["7-captain-half"] then
+            self:shoot("7-captain-half")
+            if self.shots["7-captain-half"] then self:logDrawn(wormhole) end
+        end
     end
 end
 
