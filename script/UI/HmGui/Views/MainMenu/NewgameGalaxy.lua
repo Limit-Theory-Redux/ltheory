@@ -1,4 +1,4 @@
--- New Game's galaxy step (for a galaxy scenario): the galaxy's settings, and a live 3D preview of the
+-- New Game's galaxy step (for a galaxy scenario): the galaxy's and its history's settings, and a live 3D preview of the
 -- galaxy the game will generate from the Universe Seed and these settings, regenerated as they change,
 -- over frames (a `FrameScheduler` task), the last preview shown meanwhile. The preview is a galaxy map (`UI/GalaxyMap`): systems as small glowing
 -- dots in their cluster's colour, the links between them, the galaxy's haze, deep space behind, the
@@ -134,6 +134,11 @@ local function names(list)
     return out
 end
 
+---Whether the game runs a history: without an economy it has none.
+local function hasHistory()
+    return (GameState.gen.economyDensity or 0) > 0
+end
+
 local list = MenuRows("menu-galaxy")
 
 function NewgameGalaxyView:onInput() end
@@ -235,6 +240,22 @@ local rows = {
         kind = "choice", label = "Clustering",
         help = "How the galaxy groups into clusters: Low makes few large ones, High many small ones.",
         options = names(GalaxySettings.clusterings),
+    },
+    { kind = "section", label = "History", visible = hasHistory },
+    {
+        kind = "slider", label = "Years of history", visible = hasHistory,
+        help = "How long civilizations grow before the game starts. A longer history takes longer to make.",
+        min = 250, max = 5000, step = 250, default = Config.gen.historyYears,
+        get = function() return GameState.gen.historyYears end,
+        set = function(years) GameState.gen.historyYears = years end,
+    },
+    {
+        kind = "slider", label = "Spreading is hard", visible = hasHistory,
+        help = "How hard new systems are to settle: more leaves more of the galaxy empty, less settles more of it.",
+        min = 50, max = 200, step = 10, default = math.floor(Config.gen.historySettleDifficulty * 100 + 0.5),
+        format = function(percent) return string.format("%d %%", percent) end,
+        get = function() return math.floor(GameState.gen.historySettleDifficulty * 100 + 0.5) end,
+        set = function(percent) GameState.gen.historySettleDifficulty = percent / 100 end,
     },
     { kind = "section", label = "Preview" },
     {
