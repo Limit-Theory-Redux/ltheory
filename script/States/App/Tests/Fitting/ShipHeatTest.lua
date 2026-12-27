@@ -299,7 +299,7 @@ local function placed(name, x, z, ...)
     return Entity.Create(name, transform, ...)
 end
 
----A listener and two fighters 25 km off, one at rest and one boosting, in a bare world.
+---A listener and two fighters 20 km off, one at rest and one boosting, in a bare world.
 function ShipHeatTest:checkHeard()
     Registry:clear()
     local function fighter(name, x, z, work)
@@ -311,14 +311,14 @@ function ShipHeatTest:checkHeard()
     local own = slotsOf("Fighter")
     ask(own, BOOSTING)
     local listener = placed("Listener", 0, 0, SensorComponents.Sensor(SensorModel.hulls.frigate), own)
-    fighter("Idle", 25000, 0, {})
-    fighter("Boosting", 0, 25000, BOOSTING)
+    fighter("Idle", 20000, 0, {})
+    fighter("Boosting", 0, 20000, BOOSTING)
     SensorSystem:update(1.5)
     local sensor, tiers = listener:get(SensorComponents.Sensor), {}
     for object, reading in pairs(sensor:getReadings()) do tiers[object.label] = { reading.tier, reading.passive.at } end
     local boosting, idle = tiers.Boosting or {}, tiers.Idle or {}
     self:check(boosting[1] == 1 and boosting[2] > 12.5 and boosting[2] < 14,
-        "a boosting fighter is heard from 25 km by its glow: T%s at 10^%.1f", tostring(boosting[1]), boosting[2] or 0)
+        "a boosting fighter is heard from 20 km by its glow: T%s at 10^%.1f", tostring(boosting[1]), boosting[2] or 0)
     self:check(idle[1] == 0, "an idle one isn't: T%s", tostring(idle[1]))
     local hot = seen(own, FIGHTER_M, BOOSTING).hot
     self:check(near(sensor:getState().heat, HullGlow.follow(0, hot, 1.5), 1e-6),

@@ -167,7 +167,7 @@ The modules of a ship or a station give off [heat](power.md#heat) as they work, 
 - **How strong it glows** goes with the level in a straight line, up to 2 for a radius of 15 m, and more by
   the root of the radius. So of two hulls with the same heat the bigger one glows less.
 - **Where it glows** climbs with the level from 10^12.5 to 10^13.4: a ship at rest glows at the low end, one
-  that boosts at the high end. None of it reaches 10¹⁴, so a glow never identifies a ship (T3).
+  that boosts nearer the high end. None of it reaches 10¹⁴, so a glow never identifies a ship (T3).
 - **It follows** what the modules do over some 3 s, so a throttle or a trigger that comes and goes doesn't
   make it flicker. That is only how it is seen: the ship keeps no heat.
 
@@ -176,9 +176,9 @@ louder there. A small ship at work is heard by its glow, a big one, whose hum is
 
 | Heard by a frigate's sensor | at rest | flying flat out | boosting |
 |---|---|---|---|
-| Fighter, by its glow | 8 km | 20 km | 29 km |
-| Frigate, by its glow | 14 km | 27 km | 39 km |
-| Frigate, by all of it | 22 km | 34 km | 45 km |
+| Fighter, by its glow | 8 km | 20 km | 25 km |
+| Frigate, by its glow | 14 km | 27 km | 33 km |
+| Frigate, by all of it | 22 km | 34 km | 40 km |
 
 With a star behind it a ship's glow is lost in the glare, and its hum is what is left. A sensor that is deaf
 from 10¹² to 10¹⁴ hears no glow at all.
