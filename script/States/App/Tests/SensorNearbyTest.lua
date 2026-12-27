@@ -1,6 +1,6 @@
 -- Ships and stations near the player's ship show on its sensor by themselves in a normal game
 -- (`NearbySignatures`, doc/script/sensors.md): starts the Galaxy scenario with a history and, out in
--- space, spawns ships ahead of the player's:
+-- space where the star shines as the Sun does at 1 AU, spawns ships ahead of the player's:
 -- - close by, a fighter is identified, one farther off classed, one far off only heard, and a freighter
 --   classed from much farther away; each has its name, hull size and stance, and gives off what its
 --   modules draw; one past the range has no signature;
@@ -14,10 +14,12 @@
 local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
 local NameComponent = require('Modules.Core.Components.NameComponent')
+local CelestialComponents = require('Modules.CelestialObjects.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local SensorComponents = require('Modules.Sensors.Components')
 local HullSignatures = require('Modules.Sensors.HullSignatures')
 local Nearby = require('Modules.Sensors.NearbySignatures')
+local StarLight = require('Modules.Sensors.StarLight')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -70,6 +72,16 @@ function SensorNearbyTest:movePlayer(at)
     local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
     body:setPos(at)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+end
+
+---The place on the line from the star through `pos` where its light is the Sun's at 1 AU.
+---@param pos Position
+---@return Position
+local function inGoodLight(pos)
+    local nextStar, state = Registry:view(CelestialComponents.Star)
+    local at, _, flux = EntityPosition.Get(nextStar(state)), StarLight.at(pos)
+    local share = math.sqrt(flux)
+    return Position(at.x + (pos.x - at.x) * share, at.y + (pos.y - at.y) * share, at.z + (pos.z - at.z) * share)
 end
 
 ---A ship that stays where it is.
@@ -126,7 +138,7 @@ function steps.start(self)
     self:check(neutral ~= nil, "a faction with a station is here")
     if not neutral then return self:finish() end
     self.neutral, self.station = neutral, neutral.stations[1]
-    local here = EntityPosition.Get(self.playerShip)
+    local here = inGoodLight(EntityPosition.Get(self.playerShip))
     self:movePlayer(Position(here.x, here.y + ScaleConfig:toGameUnits(3e6, "starSystem"), here.z))
     self:go("ships")
 end
@@ -135,7 +147,7 @@ function steps.ships(self)
     local owner = self.neutral.leader
     self.close = self:spawn("Fighter", owner, 900, 250)
     self.mid = self:spawn("Hauler", owner, 4000, -900)
-    self.far = self:spawn("Hauler", owner, 7000, 2700)
+    self.far = self:spawn("Fighter", owner, 7700, 2820)
     self.freighter = self:spawn("Freighter", owner, 17300, -5000)
     self.beyond = self:spawn("Hauler", owner, 130000, 0)
     self.own = self:spawn("Hauler", PlayerManager:getPlayer(), 4000, 2200)
@@ -150,9 +162,11 @@ end
 function steps.reads(self)
     if self:elapsed() < SETTLE_S then return end
     local Hulls = Enums.ShipHulls
+    local _, flux = StarLight.at(EntityPosition.Get(self.playerShip))
+    self:check(math.abs(flux - 1) < 0.05, "the player is in good starlight: %.2f", flux)
     self:checkReads("a fighter close by", self.close, 3, Hulls.Solo, "neutral")
     self:checkReads("a hauler at 4 km", self.mid, 2, Hulls.Solo, "neutral")
-    self:checkReads("a hauler at 7.5 km", self.far, 1, Hulls.Solo, "neutral")
+    self:checkReads("a fighter at 8.2 km", self.far, 1, Hulls.Solo, "neutral")
     self:checkReads("a freighter at 18 km", self.freighter, 2, Hulls.Large, "neutral")
     self:checkReads("a marauder", self.pirate, 2, Hulls.Solo, "hostile")
     self:checkReads("the player's own", self.own, 2, Hulls.Solo, "owned")
