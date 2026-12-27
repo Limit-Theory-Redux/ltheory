@@ -36,6 +36,8 @@ local STATION_M, BRAKING_M, REGAINED_M = 3000, 500, 10
 local PORT_RADII = 1.6
 -- In station radii: how far from its place a ship may stop.
 local PORT_REACH = 0.1
+-- Seconds: the longest flight to a stop whose direction points back at the ship. It takes about 40.
+local REVERSED_S = 60
 
 ---@return gameunit
 local function metres(n) return ScaleConfig:toGameUnits(n, "starSystem") end
@@ -92,6 +94,7 @@ end
 ---Flies the orders until all have ended.
 ---@param orders Entity[]
 ---@return boolean done Whether every order is done
+---@return number seconds How long they flew
 function ArrivalFacingTest:fly(orders)
     local steps = 0
     for _ = 1, math.floor(MAX_FLIGHT_S / STEP) do
@@ -107,7 +110,7 @@ function ArrivalFacingTest:fly(orders)
     Log.Info("NavigationArrivalFacingTest: flown %.0f s", steps * STEP)
     local done = true
     for _, order in ipairs(orders) do done = done and Nav.status(order) == Status.Done end
-    return done
+    return done, steps * STEP
 end
 
 ---@return number degrees The angle between the ship's nose and the direction (dx, dy, dz)
@@ -235,13 +238,16 @@ function ArrivalFacingTest:casePort(name, start)
     self:despawn({ ship, body })
 end
 
----A stop whose direction points back at the ship: it goes past and comes straight back along the line.
+---A stop whose direction points back at the ship: it stops and turns round there, without a detour.
 function ArrivalFacingTest:caseReversed()
     local ship = self:ship(SIDE)
     local order = Nav.order(ship.entity, Nav.Orders.MoveTo {
         target = Position(BODY_AT, 0, 0), arriveFacing = { direction = Vec3d(-1, 0, 0) },
     })
-    self:check(self:fly({ order }), "a direction back at the ship: the order is done")
+    local done, seconds = self:fly({ order })
+    self:check(done, "a direction back at the ship: the order is done")
+    self:check(seconds <= REVERSED_S, "a direction back at the ship: it does not linger",
+        string.format("%.0f s", seconds))
     self:checkAligned("a direction back at the ship", noseAngle(ship, -1, 0, 0))
     Nav.release(order)
     self:despawn({ ship })
