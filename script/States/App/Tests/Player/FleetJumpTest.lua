@@ -7,8 +7,9 @@
 -- again when their time is up, on their standing orders. A Supply run started just before the first jump
 -- ends with it: its project pays back what it held, and a notice says so. The player's ship and one of the
 -- three jump under a truce and come out on their own teams. The jump is made with the map open in its
--- Overlay view, and the game has a camera on the other side. Logs each failed check and ends with a failure
--- exit code.
+-- Overlay view, and the game has a camera on the other side. At the end the player docks, picks a station
+-- on the map and undocks: the autopilot is off while docked, and flies there once out. Logs each failed
+-- check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/FleetJumpTest
 
@@ -33,6 +34,9 @@ local FarAssets         = require('Modules.Player.Managers.FarAssets')
 local GameSave          = require('States.GameSave')
 local Game              = require('States.App.LTheoryRedux')
 local CameraManager     = require('Modules.Cameras.Managers.CameraManager')
+local AutoPilotSystem   = require('Modules.Constructs.Systems.AutoPilotSystem')
+local ControlOwnerSystem = require('Modules.Constructs.Systems.ControlOwnerSystem')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 
 ---@class FleetJumpTest: LimitTheoryRedux
 local FleetJumpTest = Subclass("FleetJumpTest", Game)
@@ -116,6 +120,65 @@ end
 
 function FleetJumpTest:jumping()
     return self.loadJob ~= nil and not self.loadJob.done
+end
+
+---Puts the player by a shipyard and asks to dock there once it is in reach.
+function FleetJumpTest:stepPort()
+    if not self.placed then
+        self.yard = nil
+        for _, station in ipairs(SpawnerSystem:getStations()) do
+            if station.kind == "Shipyard" then self.yard = station.entity
+            else self.aim = self.aim or station.entity end
+        end
+        if not (self.yard and self.aim) then
+            self:check(false, "there is a shipyard to dock at, and a station to fly to")
+            return self:finish()
+        end
+        local body = self.yard:get(PhysicsComponents.RigidBody):getRigidBody()
+        local p, r = body:getPos(), body:getBoundingRadius()
+        local mine = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+        mine:setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+        mine:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+        self.placed = true
+    end
+    if PlayerDockingSystem.inReach ~= self.yard then return end
+    PlayerDockingSystem:dock()
+    self:go("docking")
+end
+
+---In port: picks a mark and calls it off, then picks a station, and undocks.
+function FleetJumpTest:stepDocking()
+    if not PlayerDockingSystem:isDocked() then return end
+    local pilot = self:mapPilot()
+    pilot.engagePoint(EntityPosition.Get(self.aim))
+    self:check(not AutoPilotSystem:isActive(self.playerShip) and pilot.waiting(),
+        "docked, a picked point is a course that waits, the autopilot off")
+    pilot.cancel()
+    self:check(not pilot.waiting() and PlayerDockingSystem:plotted() == nil, "and it is called off")
+    pilot.engage(self.aim)
+    self:check(not AutoPilotSystem:isActive(self.playerShip) and pilot.waiting() and pilot.target() == self.aim,
+        "docked, a picked station waits, the autopilot off")
+    PlayerDockingSystem:undock()
+    self:go("leaving")
+end
+
+function FleetJumpTest:stepLeaving()
+    if PlayerDockingSystem:isInPort() then return end
+    -- A second for the docking system and the order to take over.
+    self.outAt = self.outAt or self:elapsed()
+    if self:elapsed() - self.outAt < 1 then return end
+    local owner = ControlOwnerSystem:ownerOf(self.playerShip)
+    self:check(AutoPilotSystem:isActive(self.playerShip) and owner == Enums.ControlOwner.Orders,
+        "out of the port, the autopilot is on and flies the ship (control %s)", tostring(owner))
+    self.farAt = distance(self.playerShip, self.aim)
+    self:go("flying")
+end
+
+function FleetJumpTest:stepFlying()
+    local far = distance(self.playerShip, self.aim)
+    if far > self.farAt - 100 and self:elapsed() < 60 then return end
+    self:check(far <= self.farAt - 100, "and the ship closes on the station (%.0f m, was %.0f m)", far, self.farAt)
+    return self:finish()
 end
 
 function FleetJumpTest:onPreSim(data)
@@ -284,7 +347,15 @@ function FleetJumpTest:onPreSim(data)
             if PlayerFleet:commandOf(ship) == nil then standing = standing + 1 end
         end
         self:check(standing == live, "on their standing orders (%d of %d)", standing, live)
-        return self:finish()
+        self:go("port")
+    elseif step == "port" then
+        return self:stepPort()
+    elseif step == "docking" then
+        return self:stepDocking()
+    elseif step == "leaving" then
+        return self:stepLeaving()
+    elseif step == "flying" then
+        return self:stepFlying()
     end
 end
 
