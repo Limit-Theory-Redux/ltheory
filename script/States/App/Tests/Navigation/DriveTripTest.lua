@@ -162,6 +162,8 @@ function DriveTripTest:flyBetweenStations(case)
         wasNear, wasActive = near, state == "active"
     end
     local arrived = Nav.status(order) == Status.Done
+    -- What is left inside a hull larger than the arrival distance, near the station at top speed.
+    seconds = seconds + math.max(0, radius - NavConfig.pointArrival()) / profile.maxSpeed
     Log.Info("NavigationDriveTripTest: %s%.1f s (estimated %.1f s), %d jumps, fastest near a station %.2f of its top speed",
         name, seconds, estimated, starts, fastest / profile.maxSpeed)
     self:check(arrived, name .. "the ship arrives", string.format("status %s", tostring(Nav.status(order))))
