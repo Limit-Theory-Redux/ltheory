@@ -1672,6 +1672,15 @@ function LimitTheoryRedux:map()
         map = MapView({
             galaxy = self.galaxy, model = model, here = self.galaxySystem, playerShip = self.playerShip,
             pilot = self:mapPilot(),
+            openScreen = function(name)
+                local DockedScreen = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
+                if not DockedScreen.place() then return false end
+                if name then
+                    self:setMapMode(0)
+                    DockedScreen.open(name)
+                end
+                return true
+            end,
         })
         map.routeOverlay = self.routeOverlay
         self.gameMap = map

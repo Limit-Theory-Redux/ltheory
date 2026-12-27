@@ -388,6 +388,11 @@ leaving it gives back the view as it was.
 - **Orders for a target**: with ships picked, a right click on something else offers what they can do with
   it (`MapView:sendRows`). A thin line goes from each picked ship to what its direct order is about.
 
+- **Build here** (`MapBuild`): in the player's system, a right click on a free spot, where the cursor meets the active
+  plane, offers it. It lists the kinds of station, each with its price there or what is in the way; the one picked
+  starts as a *Build station* project, or waits on the Projects screen to be changed first
+  ([construction.md](construction.md#who-builds)).
+
 | Mode | In the player's system | Legend | Panel | At the galaxy |
 |---|---|---|---|---|
 | Assets | the player's ship, fleet and stations in amber, the rest stepped back; each asset ringed, an armed one with its weapons' reach, a working one with its leg now | assets by standing orders | orders, what it does, hull, cargo, earnings | the system the player is in |
@@ -474,7 +479,7 @@ again when the map scans its bodies, not every frame.
 | (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
-| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
+| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it; on Command over a free spot, Build here |
 | the Assets button (Map) | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
 | N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know and over no link you know to be closed (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
@@ -504,7 +509,7 @@ the assets HUD, the Assets panel, the own ships and ore fields on the map, the o
 layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
 
 `Map/CommandListTest` buys three ships and works Command's list through the map's input: a wing made, named,
-filled by dragging, renumbered, joined and ended, the menus, Expand, pins and folds, a save and a load
+filled by dragging, renumbered, joined and ended, the menus, Build here, Expand, pins and folds, a save and a load
 (`LTHEORY_COMMAND_LIST_SHOTS` for screenshots). `Map/CommandTest` steps through Command's modes and cameras.
 
 `Map/MapPickTest` double-clicks a planet with stations and ore fields beside it, from far off and close by,
