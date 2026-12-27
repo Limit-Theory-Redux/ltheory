@@ -361,6 +361,7 @@ function PlanetCollisionTest:onInit()
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
     self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
+    Nav.attach(self.world)
     self.flights = coroutine.create(function() self:run() end)
 end
 
