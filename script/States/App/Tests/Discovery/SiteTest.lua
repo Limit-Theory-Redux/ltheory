@@ -1,6 +1,6 @@
 -- Checks signals' sites (`SiteSystem`, doc/script/sites.md) in a game with discovery on: a signal of
--- each kind with a site (a battlefield, a station's wreckage, ruins, a cache, a pirates' den) is put far apart from the
--- others, and the player's ship is put at each in turn:
+-- each kind with a site (a battlefield, a station's wreckage, ruins, a cache, a pirates' den, a game's
+-- first find) is put far apart from the others, and the player's ship is put at each in turn:
 -- - its site is made over frames, no frame's site work over `FRAME_MS`, with the pieces its kind has
 --   (wrecks of both sides; a broken station and ships; a station barely drifted apart; canisters;
 --   a den's station and ships the pirates' own);
@@ -10,7 +10,7 @@
 -- - far from every site the check costs only its distances.
 --
 --   LTHEORY_SITE_SHOTS   a folder: a screenshot of each site, and one from nearer past the ship
---   LTHEORY_SITE_KIND    only this kind of site
+--   LTHEORY_SITE_KIND    only these sites ("haven,first")
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr Discovery/SiteTest
 --
@@ -27,6 +27,8 @@ local Salvage           = require('Modules.Salvage.Components')
 local Sites             = require('Modules.Sites')
 local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
 local FrameScheduler    = require('Shared.Tools.FrameScheduler')
+local Rulesets          = require('Config.Gen.Rulesets')
+local RuleEvaluator     = require('Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator')
 
 local SiteSystem, Atlas = Sites.System, Discovery.Atlas
 
@@ -54,6 +56,7 @@ local APART_KM, NEAR_KM = 400, 3
 local CLOSE_KM, CLOSE_BELOW, CLOSE_FRAMES = 1.8, 0.3, 60
 -- Their places among the live system's signals: past the placed ones'.
 local PLACE = 900
+local firstFind = Rulesets.Finds.Standard.first
 local KINDS = {
     { kind = "battlefield", wrecks = 6, site = { age = 30, amount = 2, sides = {
         { name = "Test Guild", style = "Industrial" }, { name = "Test Raiders", style = "Crystalline" } } } },
@@ -64,11 +67,17 @@ local KINDS = {
     -- Its side in the history is who broke it.
     { kind = "haven", wrecks = 3, most = 5, station = true, own = "a pirate", site = { age = 40, amount = 2, sides = {
         { name = "Test Empire", style = "Ancient" } } } },
+    -- A game's first find: a cache whose hauler still shows what it was, looked at from nearer.
+    { kind = "cache", name = "first", wrecks = 1, canisters = 2, nearKm = 0.7, closeKm = 0.3, site = { age = 150,
+        sizeM = RuleEvaluator.evaluate(RNG.Create(1), firstFind.sizeM, {}),
+        hull = RuleEvaluator.evaluateAll(RNG.Create(1), firstFind.hull) } },
 }
 local ONLY = os.getenv('LTHEORY_SITE_KIND')
 if ONLY then
     for i = #KINDS, 1, -1 do
-        if KINDS[i].kind ~= ONLY then table.remove(KINDS, i) end
+        if not (',' .. ONLY .. ','):find(',' .. (KINDS[i].name or KINDS[i].kind) .. ',', 1, true) then
+            table.remove(KINDS, i)
+        end
     end
 end
 -- The most frames a site may take to be made, and to be taken down; the most a frame's site work may
@@ -208,7 +217,7 @@ end
 ---Puts the ship at site `i` and waits for it to be made.
 function SiteTest:visit(i)
     self.index = i
-    putShip(self.signals[i], NEAR_KM)
+    putShip(self.signals[i], KINDS[i].nearKm or NEAR_KM)
     self.worstMs, self.measuring = 0, true
     self:goTo(self.waitMade)
 end
@@ -222,7 +231,7 @@ function SiteTest:waitMade()
         self:check(self.worstMs <= FRAME_MS, "%s: its worst frame's site work %.1f ms (at most %d)", k.kind,
             self.worstMs, FRAME_MS)
         self:checkSite(k, signal)
-        if SHOTS then self.shot = string.format("%s/site-%s.png", SHOTS, k.kind) end
+        if SHOTS then self.shot = string.format("%s/site-%s.png", SHOTS, k.name or k.kind) end
         self:goTo(SHOTS and self.nearer or self.salvage)
     elseif self.stepFrames > MAKE_FRAMES then
         self:check(false, "%s: made within %d frames", k.kind, MAKE_FRAMES)
@@ -234,9 +243,9 @@ end
 function SiteTest:nearer()
     if self.shot then return end
     if self.stepFrames <= CLOSE_FRAMES then
-        putShip(self.signals[self.index], CLOSE_KM, CLOSE_BELOW)
+        putShip(self.signals[self.index], KINDS[self.index].closeKm or CLOSE_KM, CLOSE_BELOW)
         if self.stepFrames == CLOSE_FRAMES then
-            self.shot = string.format("%s/site-%s-close.png", SHOTS, KINDS[self.index].kind)
+            self.shot = string.format("%s/site-%s-close.png", SHOTS, KINDS[self.index].name or KINDS[self.index].kind)
         end
         return
     end

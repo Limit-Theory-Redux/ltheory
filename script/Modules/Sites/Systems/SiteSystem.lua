@@ -101,7 +101,7 @@ function SiteSystem:specOf(entity, signal)
     end
     return {
         kind = signal.kind, seed = seed, sizeM = given.sizeM or SIZE_M[signal.kind] or 2000,
-        age = given.age or 0, sides = sides, amount = given.amount, legend = signal.legend,
+        age = given.age or 0, sides = sides, amount = given.amount, legend = signal.legend, hull = given.hull,
     }
 end
 
@@ -278,7 +278,7 @@ function SiteSystem:makePiece(site, i, piece, state, middle)
         local WreckSystem = require("Modules.Salvage.Systems.WreckSystem")
         local kindName = piece.ship or "Hauler"
         local kind = ShipKinds[kindName] or ShipKinds.Hauler
-        local hull = HullClasses:sizeOf(kind.name)
+        local hull = piece.hull and Enums.ShipHulls[piece.hull] or HullClasses:sizeOf(kind.name)
         local generation = piece.ship and HullStyleDefs.generationOf(styleOf(piece.style), kind.style or kind.name) or nil
         local field
         if piece.what == "broken" then
