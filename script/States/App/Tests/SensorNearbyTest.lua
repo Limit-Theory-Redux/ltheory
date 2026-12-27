@@ -98,11 +98,13 @@ function SensorNearbyTest:checkReads(what, entity, tier, hull, standing)
     self:checkDraws(what, o)
 end
 
----Checks that an object gives off what its modules draw, as they did at its signature's last look.
+---Checks that an object gives off what its modules draw, as they did at its signature's last look, and
+---glows with their heat.
 function SensorNearbyTest:checkDraws(what, o)
     local mw = HullSignatures.drawOf(o.entity)
     self:check(o.mw > 0 and o.spectrum ~= nil and math.abs(o.mw - mw) < 0.5 * mw, "%s: gives off %.1f MW (draws %.1f)",
         what, o.mw, mw)
+    self:check(o.hot > 0 and o.hot <= 1, "%s: runs hot by %.2f", what, o.hot)
 end
 
 local steps = {}

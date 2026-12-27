@@ -16,10 +16,15 @@ local SensorTestbedFits = {}
 
 -- The size class of the hull each loadout is made for.
 local SIZE_CLASS = { Fighter = 1, Frigate = 3, Freighter = 4, MiningBarge = 5, Battleship = 6, Station = 7 }
--- What is asked of a ship's modules by what it does (`SensorModel.activities`); a cloaked one coasts.
+-- What a ship can be told to do, and its name.
+SensorTestbedFits.activities = { "idle", "thrust", "boost", "firing", "cloak" }
+SensorTestbedFits.activityNames = {
+    idle = "Idle", thrust = "Thrusting", boost = "Boosting", firing = "Firing", cloak = "Cloaked",
+}
+-- What that asks of its modules; a cloaked one coasts.
 local FLIES = { engine = 1, ["maneuvering-thrusters"] = 1 }
 local WORK = {
-    idle = {}, thrust = FLIES, cloak = { cloak = 1 },
+    idle = {}, thrust = FLIES, boost = FLIES, cloak = { cloak = 1 },
     firing = { engine = 1, ["maneuvering-thrusters"] = 1, capacitor = 1 },
 }
 -- What always works, whatever else its hull does, by loadout.
@@ -63,13 +68,14 @@ end
 
 ---Has a fit do what a ship with this activity does.
 ---@param fit SensorTestbedFit
----@param activity string
+---@param activity string One of `SensorTestbedFits.activities`
 function SensorTestbedFits.work(fit, activity)
     fit.activity = activity
     fit.power:clearAsks()
     for _, moduleType in ipairs(ALWAYS[fit.loadout] or {}) do fit.power:ask(moduleType, 1) end
     for moduleType, level in pairs(WORK[activity]) do fit.power:ask(moduleType, level) end
     fit.power:ask("shield-generator", fit.recharges and 1 or 0)
+    fit.power:askBoost(activity == "boost" and 1 or 0)
     fit.power:balance(0)
 end
 

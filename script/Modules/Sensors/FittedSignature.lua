@@ -147,7 +147,7 @@ end
 
 ---What a ship does, to who looks on, by what its modules do.
 ---@param levels table<string, number>
----@return string activity One of `SensorModel.activities`
+---@return string activity idle, thrust, firing or cloak
 local function activityOf(levels)
     if (levels.cloak or 0) > 0 then return "cloak" end
     if (levels.capacitor or 0) > 0 then return "firing" end

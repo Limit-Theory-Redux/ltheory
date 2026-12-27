@@ -303,16 +303,18 @@ local STATES = {
 }
 
 ---Logs what a hull draws and how far off a frigate's sensor hears it, in each state, and checks that against
----what its power alone says.
+---what its power or its glow alone says, whichever is louder.
 function ModuleSpectraTest:checkHull(name, slots, object)
     local signature, frigate = FittedSignature(slots), SensorModel.newState(SensorModel.hulls.frigate)
     local parts = {}
     for i, state in ipairs(STATES) do
         ask(slots, state[2])
         signature:update(object, StarLight.SUN)
-        local heard, said = SensorModel.ranges(frigate, object).detect, SensorModel.hullHeardWithin(object.mw)
-        self:check(near(said, heard, 0.05), "%s, %s: heard at %.1f km, by its power at %.1f", name, state[1],
-            heard / 1000, said / 1000)
+        local heard, power = SensorModel.ranges(frigate, object).detect, SensorModel.hullHeardWithin(object.mw)
+        local glow = SensorModel.heardAt(HullGlow.strength(object.hot, object.radius))
+        self:check(near(math.max(power, glow), heard, 0.05),
+            "%s, %s: heard at %.1f km, by its power at %.1f, its glow at %.1f", name, state[1], heard / 1000,
+            power / 1000, glow / 1000)
         parts[i] = string.format("%s %.1f MW, heard at %.0f km", state[1], object.mw, heard / 1000)
     end
     Log.Info("ModuleSpectraTest: HULL %-13s %s", name, table.concat(parts, "; "))

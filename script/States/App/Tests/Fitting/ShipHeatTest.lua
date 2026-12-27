@@ -9,7 +9,8 @@ but a sensor goes by it, without drawing.
   further up, than an idle one; a bigger hull less, and lower down, for the same heat. None of it is light.
 - What is seen follows a change over a few seconds, so a throttle that comes and goes shows only in part.
 - A station glows more while it produces.
-- A sensor hears a boosting fighter by its glow from where it can't hear an idle one; a star's glare hides it.
+- A sensor hears a boosting fighter by its glow from where it can't hear an idle one; a star's glare hides it. It
+  knows how hot its own ship runs too.
 - Two ships that do the same work, one of them giving off fifty times the heat, fly, recharge and draw power alike.
 
 It logs how hot each ship kind and a station run and how far off a frigate's sensor hears them, and what working
@@ -48,7 +49,7 @@ local ShipHeatTest = Subclass("ShipHeatTest", Application)
 local ShipHeat = Fitting.ShipHeat
 local SEED, STEP_S = 5791, 0.1
 local DARK = {}                  -- no star's light
-local STATION_M = 1000           -- a station's radius, metres
+local FIGHTER_M, STATION_M = 15, 1000 -- a fighter's radius and a station's, metres
 local FIRST = Spectrum.binOf(12.2) -- the bins the glow lies in, up to where light begins
 local SIGHT = Spectrum.binOf(14)
 local ROUNDS = 2000              -- of the timed loops
@@ -292,6 +293,7 @@ end
 local function placed(name, x, z, ...)
     local transform = Physics.Transform()
     transform:setPos(Position(x * ScaleConfig.globalScale, 0, z * ScaleConfig.globalScale))
+    transform:setScale(FIGHTER_M * ScaleConfig.globalScale)
     return Entity.Create(name, transform, ...)
 end
 
@@ -301,10 +303,12 @@ function ShipHeatTest:checkHeard()
     local function fighter(name, x, z, work)
         local slots = slotsOf("Fighter")
         ask(slots, work)
-        return placed(name, x, z, SensorComponents.SensorSignature({ kind = "ship", label = name, radius = 15,
+        return placed(name, x, z, SensorComponents.SensorSignature({ kind = "ship", label = name, radius = FIGHTER_M,
             fitted = FittedSignature(slots), lights = DARK }))
     end
-    local listener = placed("Listener", 0, 0, SensorComponents.Sensor(SensorModel.hulls.frigate))
+    local own = slotsOf("Fighter")
+    ask(own, BOOSTING)
+    local listener = placed("Listener", 0, 0, SensorComponents.Sensor(SensorModel.hulls.frigate), own)
     fighter("Idle", 25000, 0, {})
     fighter("Boosting", 0, 25000, BOOSTING)
     SensorSystem:update(1.5)
@@ -314,6 +318,9 @@ function ShipHeatTest:checkHeard()
     self:check(boosting[1] == 1 and boosting[2] > 12.5 and boosting[2] < 14,
         "a boosting fighter is heard from 25 km by its glow: T%s at 10^%.1f", tostring(boosting[1]), boosting[2] or 0)
     self:check(idle[1] == 0, "an idle one isn't: T%s", tostring(idle[1]))
+    local hot = seen(own, FIGHTER_M, BOOSTING).hot
+    self:check(near(sensor:getState().heat, HullGlow.follow(0, hot, 1.5), 1e-6),
+        "and its own ship's heat shows: %.2f on the way to %.2f", sensor:getState().heat, hot)
     Registry:clear()
 
     local state = SensorModel.newState(SensorModel.hulls.frigate)

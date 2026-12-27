@@ -8,7 +8,7 @@ with two modes:
   resolution cell, and identified by sight (T3) once it fills five cells and
   its reflected light alone beats the noise.
 - **Active**: the aimed scan reads T3 and then T4 from its echo (it takes the
-  scan time per tier, heats the ship up and the target hears it); the
+  scan time per tier, the ship runs hotter by it and the target hears it); the
   all-round pulse finds whatever echoes back strongly enough, for a while, and
   every ship and station in earshot hears where you are. A bigger object
   echoes more, by (size / 20 m)², so a scan reads a 150 m ship from 7.5 times
@@ -153,6 +153,7 @@ local HullSignatures = require("Modules.Sensors.HullSignatures")
 ship:add(SensorComponents.SensorSignature { kind = "ship", label = "Frigate",
     fitted = HullSignatures.of(ship) }) -- nil for a hull built without modules
 HullSignatures.drawOf(ship)             -- MW its modules draw now
+HullSignatures.levelOf(ship, 15)        -- how hot it runs now, 0 to 1, with a radius of 15 m
 ```
 
 ### How a hull glows
@@ -300,7 +301,7 @@ cargo run -p ltr -- Testbeds/Sensor
 ```
 
 or pick **Sensor Testbed** under New Game. The player's ship carries a sensor
-and a signature of its own (its modules', louder and hotter while it scans),
+and a signature of its own (its modules', louder while it scans),
 and takes its hull's size: 8 m for the fighter, 30 m for the frigate, 150 m
 for the capital ship. Its inertia is set with its mass when the ship is built,
 and resizing leaves it as it is, so it turns at every size as in the normal
@@ -316,8 +317,8 @@ The ships and stations in it have the game's loadouts, at work
 (`SensorTestbedFits.lua`): a flying fighter draws about 8 MW, a frigate (the
 setups' freighter) whose shield recharges 50, a battleship (their capital ship)
 580 and a station that produces 540. They reflect the Sun's light as at 1 AU, and
-keep the heat their setup gives them, so a setup reads the same however long you
-look; a ship whose activity you change with 5 heats up and cools down from then on.
+do the same for as long as you look, but for the ship of "Running hot" that takes
+turns; a ship whose activity you change with 5 glows more or less over a few seconds.
 
 | Setup | What it shows |
 |---|---|
@@ -325,6 +326,7 @@ look; a ship whose activity you change with 5 heats up and cools down from then 
 | Fighter, frigate, capital ship | The same ships (class I, II, III and a station) at 1, 3, 10, 30 and 100 km: how far each hull hears, classes and identifies them. |
 | Hull classes | A ship of each hull size, Solo to VeryLarge, each further off as it is bigger: their size icons. |
 | Hiding | Fighters in the open, next to a rock, behind one, cloaked, running cold, firing (in the open and in the star's glare), in front of the planet and behind it. The tuning panel says why one is no contact. |
+| Running hot | The same fighter at rest, flying and boosting, one that does each in turn, and a frigate and a capital ship that boost: a hull glows more, and further up the axis, the hotter it runs. The tuning panel shows it. |
 | Passive against active | A nebula: listening only classes ships by their power draw, a scan identifies them, a pulse finds the cold wreck. |
 | Resolution and merging | Five fighters 60 m apart at 15 km: one blob for a fighter's sensor, five for a frigate's, five classed for a capital ship's. |
 | Being heard | Five frigates with sensors of their own, 20 to 400 km away; the text says which hear you, while you listen, scan or pulse. |
@@ -337,7 +339,7 @@ look; a ship whose activity you change with 5 heats up and cools down from then 
 | ` (above Tab) | Focus the radar (below), or put it back |
 | 1 2 3 | Hull: fighter, frigate, capital ship |
 | 4 | Surroundings: open space, nebula, debris field, radiation belt |
-| 5 | The target's activity, if it is a ship: idle, thrusting, firing, cloaked |
+| 5 | The target's activity, if it is a ship: idle, thrusting, boosting, firing, cloaked |
 | 6 | Resolution rule: background in the cell, dims the target |
 | 7 | Merge unresolved signals in one cell on or off |
 | B | Next setup (rebuilt around the ship; clears what the sensor learned) |
@@ -426,12 +428,14 @@ How a contact looks:
 | Colour: whose side | yellow while it's only heard (T1: unknown, possibly a threat); from T2 on, when it's classed, its standing: green owned, cyan friendly, grey neutral and wrecks, red hostile |
 
 White is yours: your scan and pulse, the ring round your target on the radar,
-the arrow toward it, your thermal bloom. The HUD itself is blue. On the radar,
+the arrow toward it, your heat once you run hot. The HUD itself is blue. On the radar,
 dashed rings show where the target would turn T2, T3 and T4 in open space (T1
 is as far as the signal ring hears), and the ring round the disc bulges where
 signals come from. A dashed ring shows how far your power draw is heard (a
 white one further out while you scan or just after a pulse), an arc round your
-ship your heat, and ripples over a contact that it heard your last pulse.
+ship how hot it runs ([How a hull glows](#how-a-hull-glows)), longer as it runs
+hotter and pulsing white from 60%, and ripples over a contact that it heard your
+last pulse.
 
 **Hull size icons** (BFett's and IllustrisJack's, from the Discord HUD
 thread): a cluster of diamonds, one per hull size, so the bigger the ship,
@@ -512,7 +516,8 @@ with the game's HUD while the scenario runs.
   modules, its production, its glow and its light.
 - `ModuleSpectra.lua`: the shape of each module's spectrum, from
   `Shared/Definitions/ModuleSpectrumDefs.lua`.
-- `HullSignatures.lua`: the fitted signature and the power draw of an entity.
+- `HullSignatures.lua`: the fitted signature of an entity, the power it draws and
+  how hot it runs.
 - `StarLight.lua`: the light of the stars at a place.
 - `HullGlow.lua`: how a hull glows with the heat its modules give off.
 - `PlaceholderSpectra.lua`: the stand-in spectra.
@@ -539,7 +544,7 @@ with the game's HUD while the scenario runs.
 - `Modules/Player/Managers/PlayerScan.lua`: the player's scan key.
 - `Components/SensorComponent.lua`: on a ship: the dials, the entity it
   targets and the sensor's state (scan target and progress, reads, pulse
-  echoes, its own heat), the last readings, and how often it works the model
+  echoes, the power its ship draws and how hot it runs), the last readings, and how often it works the model
   out.
 - `NearbySignatures.lua`: the signatures of the ships and stations near the
   player's ship in a normal game.
@@ -549,7 +554,8 @@ with the game's HUD while the scenario runs.
   `SensorSystem:update(dt)` places every signature relative to every sensor (in
   real metres), points each sensor's target at its target entity's object, and
   keeps where each contact was last seen; when a sensor is due, it fires a
-  requested pulse, evaluates the model and moves the sensor's state on.
+  requested pulse, evaluates the model and moves the sensor's state on. It also
+  keeps what others hear of the sensor's own ship: its power draw and its heat.
 
 Giving an entity a signature and a ship a sensor:
 

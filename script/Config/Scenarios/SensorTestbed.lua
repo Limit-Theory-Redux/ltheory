@@ -49,6 +49,7 @@ local HULL_RADIUS = { fighter = 8, frigate = 30, capital = 150 }
 -- And its loadout (SensorTestbedFits)
 local HULL_LOADOUT = { fighter = "Fighter", frigate = "Frigate", capital = "Battleship" }
 local PULSE_HEARD_TIME = 4 -- seconds the text says who heard a pulse
+local TURN_S = 8           -- seconds a ship that takes turns does each thing
 local HINT_CHARS = 110     -- the setup's hint wraps at about this many characters
 -- Holding left or right on the tuning panel steps its dial again after this
 -- long, then this often (seconds)
@@ -276,7 +277,7 @@ local function buildSetup(game, index)
     for _, spec in ipairs(setup.objects) do
         local position, dist = placeObject(game, spec, pos, forward, right, up)
         local entity, handle, marker = newObject(game, spec, position, dist)
-        local fit = spec.loadout and Fits.new(spec.loadout, spec.activity, spec.shield)
+        local fit = spec.loadout and Fits.new(spec.loadout, spec.turns and spec.turns[1] or spec.activity, spec.shield)
         local signature = SensorComponents.SensorSignature {
             kind = spec.kind, label = spec.label, radius = spec.radius, hull = spec.hull,
             fitted = fit and fit.signature, lights = StarLight.SUN, lookEvery = 0,
@@ -289,6 +290,21 @@ local function buildSetup(game, index)
         end
         data.objects[#data.objects + 1] = { entity = entity, handle = handle, marker = marker, spec = spec, fit = fit }
         if spec.label == setup.target and not data.wantTarget then data.wantTarget = entity end
+    end
+end
+
+--- Has the ships that take turns move on to the next thing they do, each
+--- `TURN_S` seconds; one that was told to do something else (5) stays with it.
+local function takeTurns(game, dt)
+    for _, object in ipairs(game.scenarioData.objects) do
+        local turns = object.spec.turns
+        if turns and object.fit.activity == turns[object.turn or 1] then
+            object.turnS = (object.turnS or 0) + dt
+            if object.turnS >= TURN_S then
+                object.turn, object.turnS = (object.turn or 1) % #turns + 1, 0
+                Fits.work(object.fit, turns[object.turn])
+            end
+        end
     end
 end
 
@@ -411,20 +427,26 @@ local function hullInput(game, sensor)
     end
 end
 
--- The target's next activity, if it is a ship.
-local function nextActivity(game, sensor)
+--- The loadout of the target and what it is told to do, if it is a ship.
+---@return SensorTestbedFit|nil
+local function targetFit(game, sensor)
     local target = sensor:getTarget()
-    if not (target and target.kind == "ship") then return end
+    if not (target and target.kind == "ship") then return nil end
     for _, object in ipairs(game.scenarioData.objects) do
-        if object.fit and object.entity.id == target.entity.id then
-            Fits.work(object.fit, nextOf(SensorModel.activities, object.fit.activity))
-        end
+        if object.entity.id == target.entity.id then return object.fit end
     end
+    return nil
+end
+
+--- Has the target do the next thing, if it is a ship.
+local function nextActivity(game, sensor)
+    local fit = targetFit(game, sensor)
+    if fit then Fits.work(fit, nextOf(Fits.activities, fit.activity)) end
 end
 
 return {
     name = "Sensor Testbed",
-    description = "Passive and active sensors on your ship, in six setups (B for the next); X scans, Z pulses.",
+    description = "Passive and active sensors on your ship, in eight setups (B for the next); X scans, Z pulses.",
 
     -- Halfway between the first planet's surface and the belt rock nearest to
     -- it (where the game starts the ship otherwise): clear of the belt, so the
@@ -455,11 +477,12 @@ return {
         tuningPanel:update(nil)
     end,
 
-    update = function(game)
+    update = function(game, dt)
         local data = game.scenarioData
         local sensor = sensorOf(game)
         if not sensor then return end
         growModels(game)
+        takeTurns(game, dt)
         updateOwnSignature(game, sensor)
         -- The target is an object of the sensor's: pick the wanted entity's
         -- once the sensor has seen it
@@ -516,7 +539,7 @@ return {
             action = "Focus the radar: bigger, near top-down, contacts as icons; again to put it back" },
         { keys = "1 2 3", action = "Hull: fighter, frigate, capital ship" },
         { keys = "4", action = "Surroundings: open space, nebula, debris field, radiation belt" },
-        { keys = "5", action = "The target's activity, if it is a ship: idle, thrusting, firing, cloaked" },
+        { keys = "5", action = "The target's activity, if it is a ship: idle, thrusting, boosting, firing, cloaked" },
         { keys = "6", action = "Resolution rule: background in the cell, dims the target" },
         { keys = "7", action = "Merge signals in one cell on / off" },
         { keys = "B", action = "Next setup (rebuilt around the ship; clears the sensor)" },
@@ -531,7 +554,7 @@ return {
         local data = game.scenarioData
         local sensor = sensorOf(game)
         if not sensor then return { "Sensor Testbed" } end
-        local target = sensor:getTarget()
+        local fit = targetFit(game, sensor)
         local setup = currentSetup(game)
         local lines = {
             string.format("SETUP %d / %d · %s", data.setupIndex, #Setups, string.upper(setup.name)),
@@ -544,8 +567,8 @@ return {
                 string.upper(SensorModel.surroundingsNames[sensor:getSurroundings()]),
                 string.upper(sensor:getResolutionRule()),
                 sensor:isMerging() and "ON" or "OFF",
-                target and target.kind == "ship" and target.activity and target.activity ~= "idle"
-                    and " · TARGET " .. string.upper(SensorModel.activityNames[target.activity]) or ""),
+                fit and fit.activity ~= "idle"
+                    and " · TARGET " .. string.upper(Fits.activityNames[fit.activity]) or ""),
             "X scan (hold) · Z pulse · Tab target · ` focus radar · 1 2 3 hull · 4 surroundings"
                 .. " · 5 activity · 6 rule · 7 merge · 8 tuning · B next setup · R again",
         }) do lines[#lines + 1] = line end
