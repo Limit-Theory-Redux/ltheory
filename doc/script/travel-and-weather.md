@@ -410,5 +410,6 @@ premium pays them for the risk.
   some of it again on the lowest Volumetric Quality. Checks each step.
 - `Travel/OwnWormholeJumpTest` (`LTHEORY_JUMP_SHOTS`): the player flies a dreadnought with a small fleet: refused by a
   station, a hit on the charge, breaking off, a save while it charges, then the jump, the fleet first. After that its
-  captain takes it back on a jump order, with a frigate, and both come out of a wormhole there.
+  captain takes it back on a jump order, with a frigate that is astern as the wormhole opens, and both come out of a
+  wormhole there.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.
