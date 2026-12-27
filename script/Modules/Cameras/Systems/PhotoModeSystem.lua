@@ -735,6 +735,8 @@ function PhotoModeSystem:takeHiResShot()
     if verdict then Log.Info("PhotoModeSystem: %s", verdict) end
     RenderCoreSystem:requestHiResShot(path, Config.render.photo.shotScale, function(saved, w, h)
         self:showNote(string.format("Saved %dx%d: %s", w, h, saved))
+        -- Saving can hold the game up for longer than the verdict shows: its time starts now.
+        self.verdictUntil = Engine:getTime() + VERDICT_SECONDS
     end)
 end
 
