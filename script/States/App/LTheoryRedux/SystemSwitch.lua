@@ -186,6 +186,11 @@ return function(LimitTheoryRedux)
             until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
         end
 
+        -- The map closes first, a pause menu opened from it staying closed: its camera is the scene's, which
+        -- goes with the system.
+        self.pausedFromMap = nil
+        if self.mapMode ~= 0 then self:setMapMode(0) end
+
         -- Into the lane: the world holds still, the lane is drawn alone in the same sky.
         job.started, job.holdingSim, job.holdingScene = true, true, true
         GameState:HoldSim("jump")

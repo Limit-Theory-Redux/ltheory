@@ -6,7 +6,8 @@
 -- that a save and a load mid-transit keep them, and that once the player is back there they are live
 -- again when their time is up, on their standing orders. A Supply run started just before the first jump
 -- ends with it: its project pays back what it held, and a notice says so. The player's ship and one of the
--- three jump under a truce and come out on their own teams. Logs each failed check and ends with a failure
+-- three jump under a truce and come out on their own teams. The jump is made with the map open in its
+-- Overlay view, and the game has a camera on the other side. Logs each failed check and ends with a failure
 -- exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/FleetJumpTest
@@ -31,6 +32,7 @@ local ProjectManager    = require('Modules.Projects.Managers.ProjectManager')
 local FarAssets         = require('Modules.Player.Managers.FarAssets')
 local GameSave          = require('States.GameSave')
 local Game              = require('States.App.LTheoryRedux')
+local CameraManager     = require('Modules.Cameras.Managers.CameraManager')
 
 ---@class FleetJumpTest: LimitTheoryRedux
 local FleetJumpTest = Subclass("FleetJumpTest", Game)
@@ -158,6 +160,15 @@ function FleetJumpTest:onPreSim(data)
         local far = self:spread()
         if far > FORMED_M and self:elapsed() < FORM_S then return end
         self:check(far <= FORMED_M, "they form on the player before the jump (farthest %.0f m)", far)
+        self:setMapMode(2)
+        for i, mode in ipairs(self.gameMap.modes) do
+            if mode.name == "Overlay" then self.gameMap:setMode(i) end
+        end
+        self:go("map")
+    elseif step == "map" then
+        if CameraManager:getActiveCameraName() ~= "Map" and self:elapsed() < 30 then return end
+        self:check(CameraManager:getActiveCameraName() == "Map", "the open map has the camera (%s)",
+            tostring(CameraManager:getActiveCameraName()))
         local here = self.galaxy.systems[self.galaxySystem]
         self.home, self.away = self.galaxySystem, here.links[1]
         local ok, why = false, "no link"
@@ -174,6 +185,10 @@ function FleetJumpTest:onPreSim(data)
         self:go("landed")
     elseif step == "landed" then
         self:check(self.galaxySystem == self.away, "the player is in system %d (%s)", self.away, tostring(self.galaxySystem))
+        local camera = CameraManager:getActiveCameraName()
+        local eye = CameraManager:getActiveCameraEntity()
+        self:check(self.mapMode == 0 and camera ~= "Map" and eye ~= nil,
+            "the map is closed and the game has its camera (%s)", tostring(camera))
         local far, count = self:spread()
         self:check(count == 3, "the three came through the jump with the player (%d)", count)
         self:check(count > 0 and far <= LAND_M, "they come out beside the player (farthest %.0f m)", far)
