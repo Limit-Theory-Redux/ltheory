@@ -19,6 +19,7 @@ local CombatPower = {}
 ---@field hull number|nil Its hull now (nil: `staying`)
 ---@field shield number|nil Its shield now
 ---@field size string Its size as a target (`Enums.Target.SizeClass`)
+---@field hit number|nil The share of the shots at it that hit (`hitOn`), when not its size's
 
 ---A gun that takes on only what it can bring down in reasonable time (`LightGuns`).
 ---@class LightGun
@@ -70,6 +71,21 @@ function CombatPower.canKill(gun, size, hull, shield)
     return (shield or 0) / gun.shieldRate + hull / gun.hullRate <= gun.mostS * share
 end
 
+---The share of the shots at a target that hit: its size class's, and less for a large one with a narrow hull, which
+---part of the shots from far off pass by.
+---@param size string|nil The target's size class
+---@param radiusM number|nil Its hull's radius in metres
+---@param hitBySize table<string, number> The share at each size class
+---@param narrow { share: number, radiusM: number, fullM: number } The part of it at a large hull of `radiusM` or
+---less, rising to all of it at `fullM`
+---@return number
+function CombatPower.hitOn(size, radiusM, hitBySize, narrow)
+    local hit = hitBySize[size] or 1
+    if not (LARGE[size] and radiusM) then return hit end
+    local wide = math.max(0, math.min(1, (radiusM - narrow.radiusM) / (narrow.fullM - narrow.radiusM)))
+    return hit * (narrow.share + (1 - narrow.share) * wide)
+end
+
 ---The share of its shots a side lands, by the sizes of those it shoots at, each weighted by how much of
 ---the fire it soaks up. With a light gun, that of its damage: only on the targets it takes on.
 ---@param targets Combatant[]
@@ -79,7 +95,7 @@ end
 function CombatPower.hitShare(targets, hitBySize, gun)
     local total, hits = 0, 0
     for _, t in ipairs(targets) do
-        local hit = t.staying * (hitBySize[t.size] or 1)
+        local hit = t.staying * (t.hit or hitBySize[t.size] or 1)
         total = total + t.staying
         if not gun then
             hits = hits + hit

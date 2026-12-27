@@ -177,6 +177,17 @@ function BattleSystem.stayingOf(entity)
     return CombatPower.staying(hull, shield, defense and defense:getShieldRegen()), hull, shield
 end
 
+---The share of the shots at an entity that hit it (`CombatPower.hitOn`).
+---@param entity Entity
+---@param size string Its size class
+---@return number
+function BattleSystem.hitOn(entity, size)
+    local cfg, rb = Config.game.battles, entity:get(PhysicsComponents.RigidBody)
+    local body = rb and rb:getRigidBody()
+    return CombatPower.hitOn(size, body and ScaleConfig:toRealMeters(body:getBoundingRadius(), "starSystem"),
+        cfg.hitBySize, cfg.hitNarrow)
+end
+
 ---What is known of an armed ship in a fight, its state as of now; nil for one that can't fight.
 ---@param entity Entity|nil
 ---@return table|nil
@@ -191,6 +202,7 @@ function BattleSystem:look(entity)
         local rate, light, lightGun = BattleSystem.weaponRate(entity)
         known = { id = entity.id, entity = entity, rate = rate, light = light, lightGun = lightGun, strength = 0,
             size = targetable and targetable:getSizeClass() or "small" }
+        known.hit = BattleSystem.hitOn(entity, known.size)
         self.known[entity.id] = known
     end
     if known.lookedAt == self.stamp then return known end

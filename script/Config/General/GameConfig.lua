@@ -147,6 +147,9 @@ Config.game = {
         trendS      = 60,   -- s the balance's change is taken over
         -- The share of the shots at a target of each size that hit (as `DormantShipSystem.hitBySize`).
         hitBySize   = { small = 0.6, medium = 1, large = 1 },
+        -- And the part of it at a large hull this narrow (a destroyer's), up to all of it at a radius of `fullM`:
+        -- heavy bolts scatter wider than its shield from the range large ships fight at.
+        hitNarrow   = { share = 0.6, radiusM = 180, fullM = 370 },
         -- What the player is told: a witness reports again after `reportS`; a report is forgotten after
         -- `forgetS`; a guess is off by up to `guess` of the strength either way.
         reportS     = 30,

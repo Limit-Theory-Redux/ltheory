@@ -74,7 +74,7 @@ end)
 function AdmiralSystem:clear()
     ---@type FleetCommand[]
     self.commands = {}
-    ---@type table<integer, number> Ship or station id -> its weapons' damage a second
+    ---@type table<integer, table> Ship or station id -> its `BattleSystem.weaponRate`, and `hit`, its `hitOn`
     self.rates = {}
     self.untilTick = 0
     self.next = 0
@@ -344,14 +344,17 @@ function AdmiralSystem:measure(entity)
     if not entity or not entity:get(ConstructComponents.WeaponControl) then return nil end
     local staying, hull, shield = BattleSystem.stayingOf(entity)
     if not staying then return nil end
+    local targetable = entity:get(ConstructComponents.Targetable)
+    local size = targetable and targetable:getSizeClass() or "small"
     local rates = self.rates[entity.id]
     if not rates then
         rates = { BattleSystem.weaponRate(entity) }
+        rates.hit = BattleSystem.hitOn(entity, size)
         self.rates[entity.id] = rates
     end
-    local at, targetable = EntityPosition.Get(entity), entity:get(ConstructComponents.Targetable)
+    local at = EntityPosition.Get(entity)
     return { rate = rates[1], light = rates[2], lightGun = rates[3], staying = staying, hull = hull, shield = shield,
-        size = targetable and targetable:getSizeClass() or "small", x = at.x, y = at.y, z = at.z }
+        size = size, hit = rates.hit, x = at.x, y = at.y, z = at.z }
 end
 
 ---A station in a fight: its guns, and the part of its hull they last for.

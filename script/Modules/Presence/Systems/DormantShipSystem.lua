@@ -10,6 +10,7 @@ local Economy = require("Modules.Economy.Components")
 local PresenceComponents = require("Modules.Presence.Components")
 local Rendering = require("Modules.Rendering.Components")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
+local CombatPower = require("Shared.Combat.CombatPower")
 
 -- Design: doc/script/presence.md
 
@@ -91,7 +92,7 @@ function DormantShipSystem:registerVars()
     self.followGap = ScaleConfig:toGameUnits(1500, "starSystem")
     -- Armed virtual ships fight a hostile target within this (the tactics range), by their kind's rate.
     self.fightRange = ScaleConfig:toGameUnits(50e3, "starSystem")
-    -- A virtual armed ship's damage a second is its kind's `virtualDps` times this, by the target's
+    -- A virtual armed ship's damage a second is its kind's rate times this, by the target's
     -- size class (a big target is easier to hit), calibrated against fights in the scene
     -- (`Testbeds/Battle`, LTHEORY_BATTLE_TWIN).
     self.hitBySize = { small = 0.6, medium = 1, large = 1 }
@@ -777,11 +778,12 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
 end
 
 ---A virtual armed ship fights its target by rates: while the target is hostile, armed (a raid's prey
----is held up, not shot) and within `fightRange`, it deals the ship's kind's `virtualDps` a second,
----times `hitBySize` for the target's size class, its luck and the decision's burst. As a shot in the scene does, the damage takes the
----target's shield down first (holding off its recharge, `ShieldSystem:absorbed`) and the rest its
----hull, reported as hits are (`DamageEvents`), so the target is destroyed and its wreck left as a
----shot-down ship's.
+---is held up, not shot) and within `fightRange`, it deals the ship's kind's `virtualDps` a second
+---(`virtualDpsLarge` to a large ship, whom its point defence does little to), times the share of the
+---shots that hit such a target (`CombatPower.hitOn`), its luck and the decision's burst. As a shot in
+---the scene does, the damage takes the target's shield down first (holding off its recharge,
+---`ShieldSystem:absorbed`) and the rest its hull, reported as hits are (`DamageEvents`), so the target
+---is destroyed and its wreck left as a shot-down ship's.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param dt number
@@ -796,13 +798,16 @@ function DormantShipSystem:fight(ship, dormant, dt)
     if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
     if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
     if not dormant.luck then dormant.luck = 1 + (2 * self.rng:getUniform() - 1) * self.luckSpread end
-    local dps = dormant.kindDef and dormant.kindDef.virtualDps or 0
-    local health = target:get(require("Modules.Core.Components").Health)
-    if dps <= 0 or not health or health:isDestroyed() then return end
     local targetable = target:get(ConstructComponents.Targetable)
     local size = targetable and targetable:getSizeClass() or "small"
+    local kindDef = dormant.kindDef
+    local dps = kindDef and (CombatPower.LARGE[size] and kindDef.virtualDpsLarge or kindDef.virtualDps) or 0
+    local health = target:get(require("Modules.Core.Components").Health)
+    if dps <= 0 or not health or health:isDestroyed() then return end
     local burst = 1 + (2 * self.rng:getUniform() - 1) * self.burstSpread
-    local damage = dps * (self.hitBySize[size] or 1) * dormant.luck * burst * dt
+    local radiusM = ScaleConfig:toRealMeters(b:getBoundingRadius(), "starSystem")
+    local hit = CombatPower.hitOn(size, radiusM, self.hitBySize, Config.game.battles.hitNarrow)
+    local damage = dps * hit * dormant.luck * burst * dt
     local defense = target:get(ConstructComponents.Defense)
     local shield = defense and defense:getCurrentShield() or 0
     if shield > 0 then
