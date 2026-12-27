@@ -6,6 +6,7 @@ local Rendering = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local GateManager = require("Modules.Travel.Managers.GateManager")
 local HullCut = require("Shared.Rendering.HullCut")
+local EntityName = require("Shared.Helpers.EntityName")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 -- Design: doc/script/travel-and-weather.md
@@ -404,6 +405,9 @@ function GatePassageSystem:leave(ship, gate, wanted, through)
     waits.asked = self.time
     if self.time - waits.since > PATIENCE_S then
         self.waiting[ship.id] = nil
+        Log.Warn("[GatePassage] %s found no way in for %d s and goes on unseen (%.1f radii off, %.1f aside)",
+            EntityName.within(ship, tostring(ship)), PATIENCE_S, from.z / radius,
+            math.sqrt(from.x * from.x + from.y * from.y) / radius)
         return false, false
     end
     local aside, own = math.sqrt(from.x * from.x + from.y * from.y), math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)

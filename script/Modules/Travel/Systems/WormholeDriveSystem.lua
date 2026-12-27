@@ -505,6 +505,9 @@ function WormholeDriveSystem:step(ship, drive, dt)
     end
     if wormhole.phase == "tear" or GatePassageSystem:isPassing(ship) then return end
     -- The ship flew off, or came back out: what is left of it falls shut, and the next one takes a full charge again.
+    if not isPlayers(ship) then
+        Log.Warn("[WormholeDrive] %s's wormhole falls shut without it", EntityName.within(ship, tostring(ship)))
+    end
     OwnWormholeSystem:close(wormhole)
     self:dismiss(ship, drive)
     if isPlayers(ship) then

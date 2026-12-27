@@ -600,6 +600,8 @@ function steps.captain(self)
     end
     if not Registry:hasEntity(self.capital) then
         self:check(own == 2, "both are on their way through the wormhole, not the gate (%d of 2)", own)
+        local most = self.mostGone or 0
+        self:check(most > 0.5, "the dreadnought flew into it itself (%.2f of it seen go through)", most)
         self:lookBack()
         for i, t in ipairs(FarAssets.travelling) do
             -- One after the other, as they went in.
@@ -620,6 +622,7 @@ function steps.captain(self)
     local wormhole = drive.wormhole
     if not wormhole then return end
     local gone = Travel.PassageSystem:goneOf(self.capital)
+    self.mostGone = math.max(self.mostGone or 0, gone)
     -- From outside as soon as its gas shows, so the view has settled before the first picture.
     self:look(gone > 0 and "half" or "whole", wormhole, wormhole.half)
     if wormhole.phase == "gather" and wormhole.at > 50 then self:shoot("7-captain-gather") end
