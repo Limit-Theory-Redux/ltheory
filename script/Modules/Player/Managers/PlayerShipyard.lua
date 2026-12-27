@@ -192,14 +192,15 @@ end
 ---@return ShipOffer[]
 function PlayerShipyard:offers(station)
     if not station or not Registry:hasEntity(station) then return {} end
-    local offers = {}
+    local offers, offered = {}, {}
     for _, kind in ipairs(PlayerShipyard.Kinds) do
         local offer = PlayerShipyard.offerOf(station, kind)
         if not offer then return {} end
-        offers[#offers + 1] = offer
+        offers[#offers + 1], offered[kind] = offer, true
     end
+    -- One the yard sells to anyone is not offered twice.
     for _, kind in ipairs(PlayerShipyard.rankKindsAt(station)) do
-        offers[#offers + 1] = PlayerShipyard.offerOf(station, kind)
+        if not offered[kind] then offers[#offers + 1] = PlayerShipyard.offerOf(station, kind) end
     end
     return offers
 end

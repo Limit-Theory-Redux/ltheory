@@ -141,6 +141,13 @@ function PlayerCommission:offerAt(station)
     return entry, nil
 end
 
+---The player's own faction, when joining a realm has it swear to that realm: it is sworn to no one yet.
+---@return Entity|nil
+function PlayerCommission:toSwear()
+    local own = PlayerFaction:get()
+    return own and not own:get(Factions.Allegiance) and own or nil
+end
+
 ---Joins the service of the realm that holds a station. The player's own faction swears to it, if to no one yet.
 ---@param station Entity
 ---@return string|nil realm Its name, or nil
@@ -149,8 +156,7 @@ function PlayerCommission:join(station)
     local entry, why = self:offerAt(station)
     if not entry then return nil, "no realm to serve here" end
     if why then return nil, why end
-    local own = PlayerFaction:get()
-    if own and not own:get(Factions.Allegiance) then PlayerFaction:swear(entry.entity) end
+    if self:toSwear() then PlayerFaction:swear(entry.entity) end
     self.realm, self.name, self.rank, self.due = entry.history, factionName(entry.entity), "Pilot", 0
     self:serve(entry)
     tell("charter", "COMMISSIONED", self.name, "Its enemies are yours now")

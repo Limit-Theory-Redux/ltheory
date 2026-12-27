@@ -415,9 +415,15 @@ local function drawService(ctx)
     local name = nameOf(entry.entity)
     if why then
         Style.cutText(string.format("Service with %s: %s", name, why), 12, C.Ink3, F.Regular)
-    elseif actionLine("Service with " .. name, C.Ink2, "TAKE A COMMISSION") then
+        return
+    end
+    -- A line of its own: a long name may cut the next one short.
+    local own = PlayerCommission:toSwear()
+    if own then Style.cutText("Joining, your faction swears to them", 12, C.Warn, F.Regular) end
+    if actionLine("Service with " .. name, C.Ink2, "TAKE A COMMISSION") then
         local joined, reason = PlayerCommission:join(ctx.station)
-        ctx.notify(joined and ("You serve " .. name) or ("Can't join: " .. tostring(reason)))
+        ctx.notify(joined and ("You serve " .. name .. (own and ", and so does your faction" or ""))
+            or ("Can't join: " .. tostring(reason)))
     end
 end
 

@@ -100,8 +100,8 @@ resigns or is discharged, so what they are owed is paid from the realm's own acc
   sends elsewhere (`CivFigure.player`).
 - **Ships.** A realm's shipyard sells a wing leader frigates and its admiral battleships as well
   (`PlayerShipyard.RankKinds`).
-- **A faction of their own** swears to the realm as the player joins, if it is sworn to no one; one sworn to another
-  realm can't. Declaring independence ends the service and costs trust.
+- **A faction of their own** swears to the realm as the player joins, if it is sworn to no one (the screen says so
+  above the button); one sworn to another realm can't. Declaring independence ends the service and costs trust.
 - **Other systems.** The service goes on wherever the player is. Where the realm has no fleet they are on leave. On
   leaving, the lent ships and the fleet's command stay behind, and the player has them again when they are back; an
   order against the enemy they fly away from has failed.
