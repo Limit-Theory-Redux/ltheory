@@ -74,6 +74,11 @@ local system -- the instance, for the render callback
 local quadMesh, plumeShader, flareShader
 local plumeList, flareList = InstanceList(), InstanceList()
 
+-- A ship's place, its turn, the way out of its nozzles, and a nozzle's place on the hull and from the ship's middle
+-- in the world, for one ship at a time.
+local shipPos, shipRot, back, onHull, offset = Position(), Quat(), Vec3f(), Vec3f(), Vec3f()
+local AFT = Vec3f(0, 0, 1)
+
 ---How hard a ship's engines burn now: its forward thrust and the boost on it (`ShipFlightSystem`), followed
 ---within moments, so a plume grows and dies down rather than jumps.
 ---@param ship Entity
@@ -134,7 +139,7 @@ local function render(_, blendMode)
         local rbc = exhausts and #exhausts > 0 and not ship:get(Salvage.Burnt) and ship:get(Physics.RigidBody)
         local body = rbc and rbc:getRigidBody()
         -- A ship whose largest nozzle is too small to see from here shows none: checked before anything else.
-        local pos = body and body:getPos()
+        local pos = body and body:getPos(shipPos)
         local scale = body and body:getScale()
         local dx, dy, dz, distance
         if pos then
@@ -147,20 +152,24 @@ local function render(_, blendMode)
             local power, boost = system:burnOf(ship, input, now)
             local lengthNow = LENGTH_IDLE + (LENGTH_FULL - LENGTH_IDLE) * power + (LENGTH_BOOST - LENGTH_FULL) * boost
             local bright = BRIGHT_IDLE + (BRIGHT_FULL - BRIGHT_IDLE) * power + (BRIGHT_BOOST - BRIGHT_FULL) * boost
-            local rot = body:getRot()
-            local back = rot:mulV(Vec3f(0, 0, 1))
-            local color = DEFAULT_COLOR
             local plume = meta.plume or DEFAULT_PLUME
             local lengthScale, widthScale = plume.length or 1, plume.width or 1
+            -- Behind the eye, with its longest plume and its flares.
+            local reach = largestRadius(meta) * scale
+                * (lengthNow * lengthScale * (1 + (OPENING[plume.type] or 0.2) * widthScale) + 2 * FLARE_STREAK)
+            if CameraManager:isBehind(dx, dy, dz, 1.5 * body:getBoundingRadius() + reach) then goto continue end
+            local rot = body:getRot(shipRot)
+            rot:mulV(AFT, back)
+            local red, green, blue = DEFAULT_COLOR[1], DEFAULT_COLOR[2], DEFAULT_COLOR[3]
             local shipSeed = (tonumber(ship.id) or 0) * 0.618034 % 1 * 97
             local renderCmp = ship:get(Rendering.Render)
             local meshes = renderCmp and renderCmp:getMeshes()
             local material = meshes and meshes[1] and meshes[1].material
             if plume.color then
-                color = plume.color
+                red, green, blue = plume.color[1], plume.color[2], plume.color[3]
             elseif material and material.type and material.type.name == "ShipHull" then
                 local e = material:params().engine
-                color = { e.x, e.y, e.z }
+                red, green, blue = e.x, e.y, e.z
             end
             -- How far the eye stands behind the ship: a nozzle's glow is seen from there.
             local behind = -(dx * back.x + dy * back.y + dz * back.z) / math.max(distance, 1e-9)
@@ -172,7 +181,11 @@ local function render(_, blendMode)
             for _, e in ipairs(exhausts) do
                 local radius = e.radius * scale
                 local angular = radius / math.max(distance, 1e-9)
-                local o = angular >= MIN_ANGULAR_SIZE and rot:mulV(Vec3f(e.x * scale, e.y * scale, e.z * scale))
+                local o = nil
+                if angular >= MIN_ANGULAR_SIZE then
+                    onHull.x, onHull.y, onHull.z = e.x * scale, e.y * scale, e.z * scale
+                    o = rot:mulV(onHull, offset)
+                end
                 -- How far in front of the plane the nozzle is.
                 local before = o and cut and (dx + o.x) * cut.normal.x + (dy + o.y) * cut.normal.y
                     + (dz + o.z) * cut.normal.z - plane or math.huge
@@ -190,18 +203,19 @@ local function render(_, blendMode)
                     m[8], m[9], m[10] = width, shipSeed, bright
                     m[11] = math.min(MAX_SAMPLES, math.ceil(MIN_SAMPLES + span * 12))
                     m[12], m[13] = nozzle / width, boost
-                    tint[0], tint[1], tint[2] = color[1], color[2], color[3]
+                    tint[0], tint[1], tint[2] = red, green, blue
                     local shown = flare * math.min(1, angular / FLARE_ANGULAR_SIZE - 1)
                     if shown > 0.02 then
                         -- vertex/billboard/engine_flare: the nozzle and glow, the streak and brightness.
                         local f, fTint = flareList:add()
                         f[0], f[1], f[2], f[3] = x, y, z, radius * FLARE_RADIUS
                         f[4], f[5] = radius * FLARE_STREAK, shown * FLARE_BRIGHT
-                        fTint[0], fTint[1], fTint[2] = color[1], color[2], color[3]
+                        fTint[0], fTint[1], fTint[2] = red, green, blue
                     end
                 end
             end
         end
+        ::continue::
     end
     if plumeList.count == 0 then return end
     local pass = Renderer:currentPass()

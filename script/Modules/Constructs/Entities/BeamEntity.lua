@@ -51,6 +51,8 @@ end
 
 -- A beam's least half width on screen, as a share of the distance, along all of it (about a pixel at 1080p).
 local MIN_ANGULAR_WIDTH = 0.0005
+-- More than that share, and than the pixels it is drawn wide at least on a small screen.
+local LEAST_SHARE = 0.02
 
 -- Where the beam being drawn starts and ends.
 local startAt, endAt = Position(), Position()
@@ -80,6 +82,15 @@ local function render(entity, blendMode)
 
     local eye = CameraManager:getEye()
     local visual = beam:getVisual()
+    local halfWidth = (visual.beamWidth or 0.0005) * GunSize.beam(beam:getGunScale())
+    local sx, sy, sz = startPosition.x - eye.x, startPosition.y - eye.y, startPosition.z - eye.z
+    -- Both its ends behind the eye, by more than it is wide there (on screen a pixel or two at least).
+    local far = math.sqrt(sx * sx + sy * sy + sz * sz) + length
+    local margin = 2 * halfWidth + far * LEAST_SHARE
+    if CameraManager:isBehind(sx, sy, sz, margin)
+        and CameraManager:isBehind(sx + ax, sy + ay, sz + az, margin) then
+        return
+    end
     local color = visual.bodyColor
     local entry = shaderOf(visual.style)
 
@@ -90,11 +101,11 @@ local function render(entity, blendMode)
     local d = pass:alloc(entry.DrawBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
-    m[12], m[13], m[14] = startPosition.x - eye.x, startPosition.y - eye.y, startPosition.z - eye.z
+    m[12], m[13], m[14] = sx, sy, sz
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = color.r, color.g, color.b, 1.0 -- color, alpha
     -- Size, seed (each beam its own), seconds (wrapped: the beams' looks move).
-    user[4], user[5] = (visual.beamWidth or 0.0005) * GunSize.beam(beam:getGunScale()), length
+    user[4], user[5] = halfWidth, length
     user[6], user[7] = (tonumber(entity.id) or 0) % 97, SimClock:now() % 1000
     user[8], user[9], user[10], user[11] = ax / length, ay / length, az / length, MIN_ANGULAR_WIDTH
     pass:drawMesh(beamMesh)

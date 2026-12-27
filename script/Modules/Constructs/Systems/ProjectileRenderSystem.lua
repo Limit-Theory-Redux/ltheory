@@ -411,6 +411,11 @@ function ProjectileRenderSystem:addTrail(trail, eye, now)
     local goesOut, comesIn = math.max(whole * SMOKE_GOES_OUT, 1e-9), base * SMOKE_COMES_IN
     local seed = trail.seed * 7.0
     local a = points[1]
+    -- Behind the eye with all its smoke (its pieces grow a little wider than its length alone says).
+    local reach = whole + 2 * base * (1 + SMOKE_SPREAD)
+    local toA = math.sqrt((a.x - ex) ^ 2 + (a.y - ey) ^ 2 + (a.z - ez) ^ 2)
+    reach = reach + (toA + whole) * MIN_TAIL_ANGLE * 2
+    if CameraManager:isBehind(a.x - ex, a.y - ey, a.z - ez, reach) then return end
     -- The trail's direction at its older end, toward older smoke.
     local ax, ay, az = 0, 0, 1
     if count > 1 then

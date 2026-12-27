@@ -105,12 +105,16 @@ local function render(entity, blendMode)
     local radius = light:getRadius() > 0 and light:getRadius() or ScaleConfig:toGameUnits(40, "starSystem")
     local burstSize = radius * SIZE_PER_RADIUS * effect.impactScale
     local halfSize = math.max(burstSize, distance * MIN_ANGULAR_SIZE)
+    local kind = effect.impactKind
+    local size = halfSize * FIRE_SIZE * (kind.wide or 1)
+    -- (Its flash is a square: its corners reach further than its half size.)
+    local flashReach = 1.5 * math.max(burstSize * FLASH_SIZE, distance * FLASH_MIN_ANGULAR)
+    if CameraManager:isBehind(dx, dy, dz, math.max(size * VacuumBlast.FARTHEST, flashReach)) then return end
     -- Dimmer the more of the screen it covers (`ImpactGlare`), and a hit on the camera's own ship dimmer.
     local brightness = effect.impactAlpha * effect:getLeft() * ImpactGlare.burstDim(halfSize, distance)
-    local kind = effect.impactKind
     spec.kind, spec.pos = VacuumBlast.Kind[kind.blast], pos
     spec.age, spec.life = effect.duration - effect.remaining, effect:getWholeDuration()
-    spec.size, spec.seed, spec.way = halfSize * FIRE_SIZE * (kind.wide or 1), effect.impactSeed, effect.impactWay
+    spec.size, spec.seed, spec.way = size, effect.impactSeed, effect.impactWay
     spec.brightness, spec.color = brightness, kind.tinted and effect.impactColor or nil
     VacuumBlast.draw(blendMode, spec)
     if blendMode == BlendMode.Alpha then return end

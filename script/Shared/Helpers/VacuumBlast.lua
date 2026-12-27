@@ -79,6 +79,9 @@ local COOLING_PER_S, COOLING_WIDTH_M = 0.7, 1
 local PIECES_FROM_PX = 5
 -- How far its gas is seen, in sizes: what its quality on screen goes by.
 local REACH = 1.4
+-- How far anything of it can have flown, in sizes: the fastest pieces at the end of its life
+-- (res/shader/vertex/billboard/blast_pieces.glsl), which are ahead of all its gas.
+VacuumBlast.FARTHEST = 4.8
 
 -- The camera's up, for one draw.
 local cameraUp = Vec3f()
@@ -129,6 +132,7 @@ function VacuumBlast.draw(blendMode, spec)
     local eye = CameraManager:getEye()
     local pos = spec.pos
     local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+    if CameraManager:isBehind(dx, dy, dz, spec.size * VacuumBlast.FARTHEST) then return end
     local distance = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-6)
     local halfHeight = math.tan(math.rad(CameraManager:getFov()) * 0.5)
     local sizePx = spec.size / distance / halfHeight * (GameState.render.resY or 720) * 0.5

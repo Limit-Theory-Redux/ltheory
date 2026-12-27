@@ -984,6 +984,7 @@ end
 ---@param blendMode BlendMode
 function RenderCoreSystem:renderFns(blendMode)
     local fns = self.passRenderFns
+    local t = SubscriberProfile:clock()
     Profiler.Begin('Render.Fns')
     for fi = 1, fns.n do
         local fnEntry = fns[fi]
@@ -991,6 +992,8 @@ function RenderCoreSystem:renderFns(blendMode)
         if not passes or passes[blendMode] then fnEntry.fn(fnEntry.entity, blendMode) end
     end
     Profiler.End()
+    -- (A part of the passes' own sections.)
+    SubscriberProfile:mark("render: entity functions", t)
 end
 
 local scratchCenter = Vec3f()
