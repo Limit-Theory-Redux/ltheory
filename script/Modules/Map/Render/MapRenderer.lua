@@ -1,5 +1,6 @@
 local ffi = require("ffi")
 local Pipelines = require("Render.Pipelines")
+local Territory = require("Modules.Map.Render.Territory")
 
 -- Draws the map (doc/script/map.md): its field, the galaxy's grid, haze, links, stalks and points, and
 -- the star system's orbits and bodies, into the pass open when `draw` is called (the UI pass), all
@@ -20,20 +21,21 @@ local Pipelines = require("Render.Pipelines")
 --   area zone n      at n*5 (a texture of its own, written when the areas change): `vertex/map/area`
 --   system orbit k   at orbitBase+k*5:  centre relative to the eye, radius | u axis, width px
 --                                       | v axis, dash px | colour rgba | flow px/s, pulse,
---                                       straight (1: a line along u, centre -+ radius), unused
+--                                       straight (1: a line along u, centre -+ radius; below 0: seen
+--                                       close up, `vertex/map/orbit`), the near point's angle
 
 local TEX_W = 1024
 local ORBIT_SEGMENTS = 160
 
 -- Pipeline states: light added to light, no depth; the field is opaque.
 local ADDITIVE = { blend = BlendMode.Additive }
--- Territory claims: the nearest claim takes each texel (its depth is the distance to its system).
-local CLAIM = { blend = BlendMode.Disabled, depthTest = true, depthWrite = true, depthFunc = CompareFn.Less }
-local EDGES = { blend = BlendMode.Disabled, vertex = VertexLayout.Fullscreen }
+-- The volumes' texture: the territories' cells as they are, their borders blended over them.
+local CELLS = { blend = BlendMode.Disabled }
+local WALLS = { blend = BlendMode.Alpha }
 local VOLUME = { blend = BlendMode.Additive, vertex = VertexLayout.Fullscreen }
 -- The rocks' meshes, in their own layer: each hides its far side and what is behind it.
 local ROCK = { blend = BlendMode.Disabled, depthTest = true, depthWrite = true }
--- The territory texture's side, texels.
+-- The volumes' territory texture's side, texels.
 local TERRITORY_SIZE = 2048
 
 -- The field covers what is under it in the measure of its alpha (all of it in the hologram view).
@@ -103,9 +105,9 @@ local MapRenderer = Class("MapRenderer", function(self)
         orbit = Cache.Shader("map/orbit", "map/line"),
         body = Cache.Shader("map/body", "map/body"),
         stalk = Cache.Shader("map/stalk", "map/line"),
-        claim = Cache.Shader("map/claim", "map/claim"),
-        territory = Cache.Shader("map/grid", "map/territory"),
-        edges = Cache.Shader("fullscreen_ndc", "map/territory_edge"),
+        territory = Cache.Shader("map/territory", "map/territory"),
+        territoryLine = Cache.Shader("map/territory_line", "map/line"),
+        territoryWall = Cache.Shader("map/territory_line", "map/territory_wall"),
         volume = Cache.Shader("fullscreen_ndc", "map/volume"),
         sweep = Cache.Shader("fullscreen_ndc", "map/sweep"),
         area = Cache.Shader("map/area", "map/area"),
@@ -178,57 +180,68 @@ function MapRenderer:setGalaxy(systems, links)
     return g.buffer, linkBase
 end
 
----Makes the territory's textures for `systems` systems on a plane `extent` light years each way from
+---Makes the territory's buffers for `systems` systems on a plane `extent` light years each way from
 ---the galaxy's centre; returns the claims buffer (per system: x, z, radius, claims; r, g, b, a), which
----`drawTerritory` renders. Call outside a pass.
+---`drawTerritory` makes the territory from. Call outside a pass.
 ---@return ffi.cdata* buffer
 function MapRenderer:setTerritory(systems, extent)
-    local texels = systems * 2
-    local claimData, h = dataTexture(texels)
-    -- The claims (colour, how far inside), and from them the edges the floor and volumes read.
-    local claims = Tex2D.Create(TERRITORY_SIZE, TERRITORY_SIZE, TexFormat.RGBA8)
-    local depth = Tex2D.Create(TERRITORY_SIZE, TERRITORY_SIZE, TexFormat.Depth32F)
+    -- The volumes' texture: the floor itself is drawn from the shapes.
     local edges = Tex2D.Create(TERRITORY_SIZE, TERRITORY_SIZE, TexFormat.RGBA8)
-    local claimPass = RenderPassDesc.Create("Map.claims")
-    claimPass:color(0, claims:view(), LoadOp.Clear, 0, 0, 0, 0)
-    claimPass:depth(depth:view(), LoadOp.Clear, 1.0)
     local edgePass = RenderPassDesc.Create("Map.territory")
     edgePass:color(0, edges:view(), LoadOp.Clear, 0, 0, 0, 0)
-    local floorGroup = BindGroupDesc.Create(self.shaders.territory, 2)
-    floorGroup:texture("territory", edges:view(), Samplers.LinearClamp)
     local volumeGroup = BindGroupDesc.Create(self.shaders.volume, 2)
     volumeGroup:texture("territory", edges:view(), Samplers.LinearClamp)
     self.territory = {
-        systems = systems, extent = extent, claimData = claimData, floats = TEX_W * h * 4,
-        buffer = ffi.new("float[?]", TEX_W * h * 4), claims = claims, depth = depth, edges = edges,
-        claimPass = claimPass, edgePass = edgePass,
-        claimGroup = bindGroup(self.shaders.claim, { claimData = claimData }),
-        floorGroup = Renderer:createBindGroup(floorGroup), volumeGroup = Renderer:createBindGroup(volumeGroup),
-        drawn = false,
+        systems = systems, extent = extent, floats = systems * 8, buffer = ffi.new("float[?]", systems * 8),
+        edges = edges, edgePass = edgePass, volumeGroup = Renderer:createBindGroup(volumeGroup),
+        cells = { count = 0, capacity = 0 }, borders = { count = 0, capacity = 0 }, claimed = nil, drawn = false,
     }
     return self.territory.buffer
 end
 
----Renders the claims buffer into the territory's textures, or with `shown` false hides the territory.
----Call outside a pass.
+---Uploads `values` (`texels` RGBA texels an instance) into an instance list's data texture, made larger
+---when needed, with a bind group for each of `shaders` (the key to keep it under, by shader).
+local function fillList(list, values, texels, name, shaders)
+    list.count = #values / (texels * 4)
+    if list.count == 0 then return end
+    local need = list.count * texels
+    if need > list.capacity then
+        local tex, h = dataTexture(math.max(need, list.capacity * 2))
+        list.tex, list.capacity = tex, TEX_W * h
+        list.buffer = ffi.new("float[?]", list.capacity * 4)
+        for key, shader in pairs(shaders) do list[key] = bindGroup(shader, { [name] = tex }) end
+    end
+    for i = 1, #values do list.buffer[i - 1] = values[i] end
+    list.tex:setDataBytes(bytesOf(list.buffer, list.capacity * 4), PixelFormat.RGBA, DataFormat.Float)
+end
+
+---Makes the territory's shapes from the claims buffer and draws the volumes' texture from them, or with
+---`shown` false hides the territory. Unchanged claims keep what was made. Call outside a pass.
 ---@param shown boolean
 function MapRenderer:drawTerritory(shown)
     local t = self.territory
     if not t then return end
     t.drawn = shown
     if not shown then return end
-    t.claimData:setDataBytes(bytesOf(t.buffer, t.floats), PixelFormat.RGBA, DataFormat.Float)
-    local pass = Renderer:beginPass(t.claimPass)
-    pass:setPipeline(Pipelines.get(self.shaders.claim, CLAIM))
-    pass:setBindGroup(2, t.claimGroup)
-    local block = pass:alloc(self.ParamsType)
-    block.mapScale.w = t.extent
-    pass:drawInstancedIndices(self.quad, self:indicesFor(t.systems), t.systems)
-    pass:finish()
-    pass = Renderer:beginPass(t.edgePass)
-    pass:setPipeline(Pipelines.get(self.shaders.edges, EDGES))
-    pass:setInputs(t.claims:view(), Samplers.Point)
-    pass:drawFullscreen()
+    local claimed = ffi.string(t.buffer, t.floats * 4)
+    if claimed == t.claimed then return end
+    t.claimed = claimed
+    local s = self.shaders
+    local triangles, lines = Territory.build(t.buffer, t.systems)
+    fillList(t.cells, triangles, 3, "cells", { group = s.territory })
+    fillList(t.borders, lines, 2, "borders", { group = s.territoryLine, wallGroup = s.territoryWall })
+    local pass = Renderer:beginPass(t.edgePass)
+    local function into(shader, state, group, count)
+        if count == 0 then return end
+        pass:setPipeline(Pipelines.get(shader, state))
+        pass:setBindGroup(2, group)
+        local block = pass:alloc(self.ParamsType)
+        ffi.fill(block, self.paramsSize)
+        block.mapScale.w, block.mapShape.w = t.extent, 1
+        pass:drawInstancedIndices(self.quad, self:indicesFor(count), count)
+    end
+    into(s.territory, CELLS, t.cells.group, t.cells.count)
+    into(s.territoryWall, WALLS, t.borders.wallGroup, t.borders.count)
     pass:finish()
 end
 
@@ -502,8 +515,13 @@ function MapRenderer:draw(frame)
         local origin = frame.galaxyOrigin
         p.mapCenter.x, p.mapCenter.y, p.mapCenter.z = origin[1], floorGrid[2], origin[3]
         p.mapScale.w, p.mapGrid.z = t.extent, frame.territoryAlpha
-        self:submit(pass, s.territory, ADDITIVE, t.floorGroup, ORIGIN_ZERO, 1, nil)
-        pass:drawMesh(self.quad)
+        for _, layer in ipairs({ { s.territory, t.cells }, { s.territoryLine, t.borders } }) do
+            local shader, list = layer[1], layer[2]
+            if list.count > 0 then
+                self:submit(pass, shader, ADDITIVE, list.group, ORIGIN_ZERO, 1, nil)
+                pass:drawInstancedIndices(self.quad, self:indicesFor(list.count), list.count)
+            end
+        end
         -- And raised through the galaxy's slab, as volumes.
         if (frame.volumeAlpha or 0) > 0.001 then
             p.mapShape.y, p.mapShape.z = frame.volumeAlpha, frame.volumeThickness

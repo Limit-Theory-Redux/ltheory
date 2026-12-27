@@ -114,16 +114,16 @@ texture (`RGBA32F`, read with `texelFetch`).
 | Layer | Instances | Shader | Data |
 |---|---|---|---|
 | backdrop | one full-screen quad | `map/backdrop` | a vignetted deep field, faint scan lines |
-| grid | one plane quad | `map/grid` | rings and spokes round the grid's centre, decade spacing blended by zoom, faded by distance |
+| grid | one plane quad | `map/grid` | rings and spokes round the grid's centre, decade spacing blended by zoom, faded by distance; zoomed in, the quad lies under the focus and the pattern's phase there is worked out in doubles |
 | haze | per system | `map/haze` | a wide soft glow in the mode's colour: territory, wealth or danger as clouds |
 | links | per link | `map/line` | quads expanded in screen space between two systems, with a glow, flow dashes and pulses |
 | stalks | per system | `map/line` | from a system down to the plane, with a tick where it lands |
 | points | per system | `map/point` | a core, a halo and a ring (capital, contested, selected), sized in pixels, dimmed with distance |
-| territory | per system, once a style change | `map/claim`, `map/territory_edge` | into a top-down texture of the plane: a disc per claiming system whose depth is its distance, so the nearest system takes each texel (rounded where claims run out, split where they meet); then its borders |
-| territory floor | one plane quad | `map/territory` | the territory texture: a muted fill, bright borders |
-| territory volumes | one full-screen quad | `map/volume` | a short march through the galaxy's slab reading the same texture: tinted glass, brighter walls |
+| territory | per system, once a change of claims | `map/territory`, `map/territory_line` | each claiming system's cell as a polygon (`Render/Territory`: its claim's disc, cut where another system is nearer), and its borders; drawn into a top-down texture for the volumes |
+| territory floor | one instance per triangle and per border | `map/territory`, `map/line` | a muted fill, borders as lines as wide in pixels at every zoom |
+| territory volumes | one full-screen quad | `map/volume` | a short march through the galaxy's slab reading the territory texture: tinted glass, brighter walls |
 | drop lines | per body | `map/stalk` | from a body down to its system's plane |
-| orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines |
+| orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines; close up, built from the point nearest the focus, worked out in doubles |
 | bodies | per body | `map/body` | stars with a corona, planets as hologram spheres (lit side, rim, latitude lines), stations and ships as glyphs |
 | rocks up close | per rock, at most 32 a frame | `map/rock`, then `map/rock_layer` | the rock's own mesh and turning (`AsteroidFieldSystem.rockShape`): lit from the star, a bright rim, level lines once it is large; the layer is made when rocks first come into view |
 
