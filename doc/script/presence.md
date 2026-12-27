@@ -227,8 +227,11 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   for, as when a leader has left its wing behind, and within a moment's flight of the goal the ship is
   put there (`Presence/VirtualWingTest`). A virtual
   raider holds up virtual prey as data (the raid is data already). An armed virtual ship fights a
-  hostile armed target within `fightRange` by rates: its kind's `virtualDps` (`ShipKindDefs`) times
-  `hitBySize` for the target's size class (small targets are harder to hit), times its luck (drawn once)
+  hostile armed target within `fightRange` by rates: its pairs of guns
+  (`Config.game.battles.farPairs`), point defence only against ships that aren't large, or its kind's
+  `virtualDps` (`ShipKindDefs`) when it has no point defence,
+  times the share of the shots that hit such a target (`CombatPower.hitOn`: small ones are harder to hit, and so
+  is a large ship with a narrow hull), times its luck (drawn once)
   and a draw each decision, so a fleet's losses spread over the fight as they do in the scene. The
   damage takes the target's shield down first, holding off its recharge, then its armor and its hull
   ([what a hit does](weapons.md#what-a-hit-does)), reported as hits are (`DamageEvents`), so the target

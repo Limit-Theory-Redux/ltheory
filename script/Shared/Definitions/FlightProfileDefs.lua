@@ -152,3 +152,14 @@ heavier(Enums.FlightProfile.Bulk, "Bulk",
 heavier(Enums.FlightProfile.Dreadnought, "Dreadnought",
     { mass = 800000, maxSpeed = 50, driveSpeed = 100, responseS = 13, turn = 60, pilotTurnRate = 2, pilotRollRate = 3,
         buildS = 8, easeS = 6.5 })
+-- The warships between them, and the corvette, a hunter: each slower to pick up speed and to turn than the smaller one.
+-- (Their torque grows with the square of their length.)
+heavier(Enums.FlightProfile.Corvette, "Corvette",
+    { mass = 25000, maxSpeed = 170, driveSpeed = 260, responseS = 2.5, turn = 0.8, pilotTurnRate = 22,
+        pilotRollRate = 35, buildS = 1.7, easeS = 1.4 })
+heavier(Enums.FlightProfile.Destroyer, "Destroyer",
+    { mass = 90000, maxSpeed = 100, driveSpeed = 180, responseS = 5, turn = 3, pilotTurnRate = 10, pilotRollRate = 16,
+        buildS = 3.1, easeS = 2.6 })
+heavier(Enums.FlightProfile.Cruiser, "Cruiser",
+    { mass = 160000, maxSpeed = 80, driveSpeed = 160, responseS = 7, turn = 8.5, pilotTurnRate = 6, pilotRollRate = 10,
+        buildS = 4.1, easeS = 3.4 })

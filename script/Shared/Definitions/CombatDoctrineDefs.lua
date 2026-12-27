@@ -6,7 +6,8 @@
 ---flown leg by leg to their end. Maneuvers: `attack` flies through a point past the target with the nose on it; `extend` flies out
 ---ahead, away from the target, to come back for another run; `turnIn` comes round toward the target;
 ---`evade` jinks off the current path for a moment; `retreat` flies away from the fight; `holdRange`
----circles the target at the doctrine's range, its guns on it; `backOff` opens to that range, guns on it;
+---circles the target at the doctrine's range, nose or side to it, whichever has more guns on it;
+---`backOff` opens to that range, guns on it;
 ---`bombRun` flies straight at the target, nose on it; `egress` flies straight out away from it;
 ---`bracket` runs at the lead's target from the side opposite the lead; `formUp` holds a wingman's slot.
 

@@ -5,6 +5,7 @@
 local Rule = Enums.Gen.Rule
 
 local function range(min, max) return { type = Rule.Range, min = min, max = max } end
+local function fixed(value) return { type = Rule.Fixed, value = value } end
 local function count(min, max) return { type = Rule.Count, min = min, max = max } end
 local function chance(value) return { type = Rule.Chance, value = value } end
 local function weighted(pairsOf)
@@ -16,8 +17,10 @@ end
 return {
     -- What a kind is: `long` its length in the metres its detail is made for (`HullSkin`), `crewed` large enough for
     -- decks of windows, how many drives, its families by weight, the chance of each part laid on (`extras`), and how
-    -- much of a family's settings it has (`build`): a bomber is stockier than a fighter of its family. `cargo` is
-    -- what one that hauls carries in plain sight, whatever its family.
+    -- much of a family's settings it has (`build`): a bomber is stockier than a fighter of its family. `shapes` are
+    -- its own rules for a family, over the family's and the form's. `guns`: how much larger against its hull the
+    -- plinths of its guns are than a battleship's. `cargo` is what one that hauls carries in plain sight, whatever its
+    -- family.
     kinds = {
         Drone = { long = 340, engines = count(1, 2), families = { Pod = 4, Manta = 2, Claw = 1, Blades = 1 },
             extras = {} },
@@ -35,7 +38,63 @@ return {
         Frigate = { long = 2300, crewed = true, engines = count(3, 6),
             families = { Lance = 6, Blades = 1, Twin = 1, Manta = 1, Claw = 0.4 },
             extras = { spear = 0.2, halo = 0.12, hood = 0.12, dish = 0.4 } },
-        -- The capital ships: families of their own, each faction's one it builds most.
+        -- The larger warships: families of their own, each faction's one it builds most.
+        -- A corvette is a hunter: a short lean hull that is mostly drives, no hangar, few decks.
+        Corvette = { long = 1500, crewed = true, engines = count(2, 4), guns = 1.8,
+            families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {},
+            shapes = {
+                Bastion = { masses = weighted({ { 1, 3 }, { 2, 4 } }), width = range(0.12, 0.23),
+                    height = range(0.08, 0.15), tiers = fixed(1), below = fixed(0), side = weighted({ { 0, 2 },
+                    { 0.35, 1 }, { 0.6, 1 } }), keel = fixed(0), pod = weighted({ { 0, 1 }, { 0.42, 1 }, { 0.62, 2 },
+                    { 0.85, 1 } }), bowLong = range(0.2, 0.6), front = range(0.35, 0.7),
+                    heavy = weighted({ { "aft", 2 }, { "fore", 1 } }), tower = range(0.3, 0.45),
+                    deckHigh = range(0.16, 0.26) },
+                Rampart = { blocks = count(2, 3), apart = range(0.06, 0.09), height = range(0.08, 0.16),
+                    prow = range(0.3, 0.62), prowHigh = range(0.3, 1), arches = count(0, 2), keep = count(1, 2),
+                    keepAt = range(0.45, 0.8), counter = fixed(0), pylon = range(0.4, 1.2),
+                    transept = weighted({ { 0, 1 }, { 0.2, 1 }, { 0.34, 2 } }), transeptAft = range(-0.25, 0.12) },
+                Talon = { width = weighted({ { 0.13, 2 }, { 0.19, 2 } }), reach = range(0.09, 0.15),
+                    thick = range(0.03, 0.045), angles = weighted({ { { 24, -40 }, 2 }, { { 0, 90 }, 1 },
+                    { { 90, -22 }, 2 }, { { -28, 48 }, 2 }, { { 0 }, 1 } }), fins = weighted({ { 0.34, 1 },
+                    { 0.5, 2 }, { 0.62, 1 } }), gun = range(0.18, 0.3), rings = count(3, 6), core = range(0.07, 0.1) },
+                Carapace = { shells = count(3, 4), width = weighted({ { 0.17, 1 }, { 0.24, 2 } }),
+                    waist = range(0.62, 0.95), jaws = weighted({ { 2, 2 }, { 3, 1 } }), jaw = range(0.24, 0.5),
+                    ribs = count(0, 2), fins = count(1, 2), fin = weighted({ { 0.36, 1 }, { 0.5, 2 } }),
+                    comb = fixed(0) },
+            } },
+        -- A destroyer is a gun line: long and narrow, its sides in plain sight of its turrets, no hangar.
+        Destroyer = { long = 2600, crewed = true, engines = count(3, 5), guns = 1.3,
+            families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {},
+            shapes = {
+                Bastion = { masses = weighted({ { 2, 1 }, { 3, 2 }, { 4, 1 } }), width = range(0.11, 0.18),
+                    height = range(0.09, 0.17), keel = fixed(0), side = weighted({ { 0, 1 }, { 0.45, 2 }, { 0.75, 1 },
+                    { 1, 1 } }), tiers = count(1, 2), pod = weighted({ { 0, 1 }, { 0.5, 1 }, { 0.8, 1 } }),
+                    bowLong = range(0.18, 0.5), front = range(0.4, 0.85) },
+                Rampart = { blocks = count(3, 6), height = range(0.1, 0.2), apart = range(0.06, 0.105),
+                    prow = range(0.24, 0.56), prowHigh = range(0.3, 1), keep = count(1, 4), keepAt = range(0.3, 0.8),
+                    transept = weighted({ { 0, 2 }, { 0.14, 1 }, { 0.24, 2 } }), transeptAft = range(-0.3, 0.12),
+                    pylon = range(0.4, 1.4) },
+                Talon = { width = weighted({ { 0.08, 2 }, { 0.12, 2 } }), reach = range(0.1, 0.17),
+                    fins = weighted({ { 0, 2 }, { 0.3, 2 }, { 0.5, 1 } }), gape = range(0.6, 0.95) },
+                Carapace = { width = weighted({ { 0.13, 2 }, { 0.18, 2 } }), height = range(0.1, 0.15),
+                    shells = count(5, 6), ribs = count(0, 4), fin = weighted({ { 0.24, 2 }, { 0.44, 1 } }),
+                    jaw = range(0.2, 0.45) },
+            } },
+        -- A cruiser is a small capital: broad, a hangar in its keel, a high command deck.
+        Cruiser = { long = 3000, crewed = true, engines = count(3, 6), guns = 1.15,
+            families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {},
+            shapes = {
+                Bastion = { masses = weighted({ { 2, 3 }, { 3, 2 } }), width = range(0.19, 0.27),
+                    keel = weighted({ { 0.5, 1 }, { 0.8, 1 } }), tower = range(0.3, 0.46),
+                    side = weighted({ { 0, 3 }, { 0.3, 1 } }) },
+                Rampart = { blocks = count(3, 4), prow = range(0.24, 0.42), keep = count(2, 4),
+                    keepAt = range(0.3, 0.6), transept = weighted({ { 0, 1 }, { 0.2, 1 }, { 0.32, 2 } }) },
+                Talon = { width = weighted({ { 0.14, 2 }, { 0.21, 2 } }), reach = range(0.15, 0.24),
+                    fins = weighted({ { 0.3, 1 }, { 0.5, 2 }, { 0.72, 1 } }) },
+                Carapace = { width = weighted({ { 0.22, 2 }, { 0.31, 2 } }), shells = count(4, 6),
+                    second = range(0.8, 1.1), fins = count(1, 3) },
+            } },
+        -- The capital ships.
         Battleship = { long = 3400, crewed = true, engines = count(3, 6),
             families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {} },
         -- A dreadnought's `reactors` stand in the open, in what its family has room for (`CapitalParts.reactor`).
