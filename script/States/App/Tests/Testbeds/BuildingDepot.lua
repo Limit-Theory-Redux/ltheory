@@ -8,6 +8,8 @@
 
 local Physics            = require('Modules.Physics.Components')
 local Rendering          = require('Modules.Rendering.Components')
+local CelestialObjects   = require('Modules.CelestialObjects.Components')
+local Registry           = require('Core.ECS.Registry')
 local Construction       = require('Modules.Construction.Components')
 local ConstructionConfig = require('Config.Economy.ConstructionConfig')
 local ConstructionSites  = require('Modules.Construction.Managers.ConstructionSites')
@@ -22,7 +24,6 @@ local Economy            = require('Modules.Economy.Components')
 local FactionManager     = require('Modules.Factions.Managers.FactionManager')
 local SpawnerSystem      = require('Modules.Spawning.Systems.SpawnerSystem')
 local WeatherSystem      = require('Modules.Weather.Systems.WeatherSystem')
-local CameraManager      = require('Modules.Cameras.Managers.CameraManager')
 local ScaleConfig        = require('Config.Gen.UniverseScaleConfig')
 local Scenarios          = require('Config.Scenarios')
 local SimPacing          = require('States.App.Tests.Support.SimPacing')
@@ -100,22 +101,41 @@ local function found()
     return nil
 end
 
----Turns the camera on the depot.
+---The way from a place to the nearest star, whose light falls on what is there.
+---@param at Position
+---@return Vec3f
+local function starward(at)
+    local best, least = Vec3f(0, 0, 1), math.huge
+    for star in Registry:view(CelestialObjects.Star) do
+        local p = star:get(Physics.Transform):getPos()
+        local d = p:distance(at)
+        if d < least then best, least = Vec3f((p.x - at.x) / d, (p.y - at.y) / d, (p.z - at.z) / d), d end
+    end
+    return best
+end
+
+---Turns the camera on the depot, from the side a hauler is docked at.
 ---@param metres number How far away
 ---@param lit boolean From the star's side
 ---@param across boolean|nil Square to the large berths, else to the line to the site
 function BuildingDepot:look(metres, lit, across)
-    local hull, sun = bodyOf(self.depot), CameraManager:getStarDir() or Vec3f(0, 0, 1)
+    local hull = bodyOf(self.depot)
     local at, there, up = hull:getPos(), bodyOf(self.site):getPos(), hull:getRot():getUp()
+    local sun, high = starward(at), up
+    if self.hauler and not across then
+        local p = bodyOf(self.hauler):getPos()
+        high = Vec3f(p.x - at.x, p.y - at.y, p.z - at.z):normalize()
+    end
     local site = Vec3f(there.x - at.x, there.y - at.y, there.z - at.z):normalize()
     local axis = across and up or site
-    local along = sun:dot(axis)
+    -- From far, square to the axis, so that neither hull stands before the other; from near, as the light falls.
+    local r = units(metres)
+    local along = sun:dot(axis) * ((across or r > at:distance(there)) and 1 or 0.3)
     local side = Vec3f(sun.x - axis.x * along, sun.y - axis.y * along, sun.z - axis.z * along)
     side = side:length() > 0.1 and side:normalize() or hull:getRot():getForward()
     local sign = lit and 1 or -1
-    local dir = Vec3f(side.x * sign + up.x * 0.35 - site.x * 0.3, side.y * sign + up.y * 0.35 - site.y * 0.3,
-        side.z * sign + up.z * 0.35 - site.z * 0.3):normalize()
-    local r = units(metres)
+    local dir = Vec3f(side.x * sign + high.x * 0.4, side.y * sign + high.y * 0.4, side.z * sign + high.z * 0.4)
+        :normalize()
     self.player:setOrbitTarget(self.depot, { distance = r, minDistance = r * 0.5, maxDistance = r * 2 })
     self.player:setMode(Enums.CameraMode.Orbit)
     self.player:setOrbitAngles(math.atan2(dir.x, dir.z), math.asin(dir.y))
