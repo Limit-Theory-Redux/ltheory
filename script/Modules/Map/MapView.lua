@@ -393,7 +393,7 @@ function MapView:scanBodies()
         if e then e.color = planetColor(entity) or NATURAL.planet end
     end
     for entity in Registry:view(CelestialComponents.Moon) do
-        local e = add(entryOf(entity, "moon", "Moon"))
+        local e = add(entryOf(entity, "moon", nameOf(entity) or "Moon"))
         if e then e.color = planetColor(entity, true) or NATURAL.moon end
     end
     for entity in Registry:view(ConstructsComponents.SpaceStation) do
