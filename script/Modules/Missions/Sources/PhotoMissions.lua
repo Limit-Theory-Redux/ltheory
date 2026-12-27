@@ -179,9 +179,9 @@ function PhotoMissions.judgeShot(path)
     for _, c in ipairs(commissions()) do
         shot = shot or require("Modules.Cameras.Managers.PhotoScene").shot()
         local verdict = judge(shot, c)
-        local subject = capitalised(PhotoMissions.describe(c.contract))
+        local subject = PhotoMissions.describe(c.contract)
         if not verdict.ok then
-            failed[#failed + 1] = subject .. ": " .. verdict.reason
+            failed[#failed + 1] = capitalised(subject) .. ": " .. verdict.reason
         else
             local percent = verdict.score * 100
             if keep(c.view, c.project, c.contract, verdict, path) then

@@ -477,11 +477,12 @@ function PhotoCommissionTest:twoCommissions()
     s = Position(s.x, s.y, s.z)
     local atPlanet = { along(p, starward(p), 3 * radius), p }
     local atStation = { along(s, starward(s), 3 * size), s }
-    local function subjectOf(mission)
+    ---What a mission's commission asks for, in the words it is told in.
+    local function wordsOf(mission)
         local project = MissionManager:viewOf(mission).ctx.roles.contract
-        local words = PhotoMissions.describe(ProjectManager:dataOf(project).contract)
-        return (words:gsub("^%l", string.upper))
+        return PhotoMissions.describe(ProjectManager:dataOf(project).contract)
     end
+    local function subjectOf(mission) return (wordsOf(mission):gsub("^%l", string.upper)) end
     local function case(what, tracked, view, mission, ok, other)
         self:aim(view[1], view[2])
         MissionSystem.trackedId = tracked and tracked.id or nil
@@ -519,7 +520,7 @@ function PhotoCommissionTest:twoCommissions()
         MissionSystem:track(station)
         local text = self:shutter()
         self:check(PhotoMissions.recordOf(planet) ~= nil and PhotoMissions.recordOf(station) == nil
-            and text:find("For " .. subjectOf(planet), 1, true) == 1,
+            and text:find("For " .. wordsOf(planet), 1, true) == 1,
             "a picture of the one not tracked counts for it, and says so (%s)", text)
         self:picture("two-shutter")
     end
