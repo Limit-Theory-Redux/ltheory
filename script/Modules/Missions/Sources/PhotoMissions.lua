@@ -191,7 +191,7 @@ function PhotoMissions.aim()
 end
 
 ---Judges the picture being taken for every running commission and keeps what passes.
----@param path string The file it is saved to
+---@param path string The file it is saved to, "" if it isn't
 ---@return string|nil text A line a commission, to show; nil without one
 function PhotoMissions.judgeShot(path)
     local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
@@ -307,8 +307,9 @@ MissionSteps.register("HandIn", {
 
 MissionDefs.register({
     id = KIND, source = "contract", title = "{contract}", lost = "closed",
-    text = "Photo mode ({key.PhotoToggle}) lists what the picture still needs. Take it ({key.PhotoHiResShot}), then "
-        .. "dock at {station} to be paid: half the pay for any that passes, up to all of it for a better one.",
+    text = "Photo mode ({key.PhotoToggle}) lists what the picture still needs. Take it "
+        .. "({key.PhotoContractShot}, or {key.PhotoHiResShot} to save a file too), then dock at "
+        .. "{station} to be paid: half the pay for any that passes, up to all of it for a better one.",
     roles = {
         { name = "contract", keep = true,
             select = { kind = "contract", where = { { "contractKind", oneOf = { "photo" } } } } },

@@ -14,6 +14,8 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
 - A hauler saved before haulers had a shield gets one, full; one that lost its shield doesn't get it back.
 - A save from before ships' modules were saved has them with their default loadouts, and the mining laser
   they had.
+- A save from before a loadout got other designs: its ships keep the modules and the hold they had, and the
+  next ones are built with the new designs.
 - A later build with other numbers in a starting design: the ships of an older save have them too, and fly like
   the next one built.
 - Two games one after the other: the second one's ships have none of the first one's designs or modules.
@@ -407,6 +409,28 @@ function FittingSaveTest:loadsOlderSaves()
     self:check(designOf("test-engine") == nil, "and the starting designs")
 end
 
+---A freighter from before its loadout got larger pods: two of the smaller ones, in the same hold.
+function FittingSaveTest:keepsOlderLoadouts()
+    begin()
+    local freighter, hold = make("Freighter"), ShipKinds.Freighter.capacity
+    for n = 1, 2 do
+        ShipFit.fit(freighter, slotOf(freighter, "cargo", n), ShipModule.create(designOf("cargo-l")))
+    end
+    freighter:get(Economy.Inventory):setCapacity(hold)
+    local before = stateOf(freighter)
+    self:save("pods")
+    local ctx = self:load("pods")
+    freighter = ships.Freighter
+    self:check(#ctx:reportLines() == 0, "older pods have nothing to report (%s)",
+        table.concat(ctx:reportLines(), "; "))
+    self:check(stateOf(freighter) == before and freighter:get(Economy.Inventory):getCapacity() == hold,
+        "the freighter is as it was: %s, not %s", stateOf(freighter), before)
+    self:check(moduleIn(freighter, "cargo", 1).blueprint == "cargo-l"
+        and moduleIn(freighter, "cargo", 2).blueprint == "cargo-l", "with its own pods")
+    local pods = slotsOf(make("Freighter")):getStats().hold
+    self:check(pods == hold, "the game's next freighter has the pods of now (%g of %g)", pods, hold)
+end
+
 function FittingSaveTest:keepsGamesApart()
     begin()
     local built = stateOf(make("Frigate"))
@@ -496,6 +520,7 @@ function FittingSaveTest:onInit()
     self:keepsAFoundLaser()
     self:shieldsWorkingShips()
     self:loadsOlderSaves()
+    self:keepsOlderLoadouts()
     self:keepsGamesApart()
     self:followsDesigns()
     self:followsTheBuild()

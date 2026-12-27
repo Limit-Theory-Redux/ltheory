@@ -100,6 +100,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field driveThrottle number the travel drive's throttle the player set, 0 to 1
 ---@field throttleChangedAt number when the player last changed it (`Engine:getTime`)
 ---@field driveOffIn number|nil how far a running drive still goes before the station ahead stops it, once that is near
+---@field drivePaced boolean a slower ship of the wing sets the speed the drive heads for
 ---@field driveRefusedAt number when the player last asked for the drive too near a station (`Engine:getTime`)
 ---@field autopilot boolean the autopilot flies the ship
 ---@field autopilotTarget string what it flies to: the target entity's name, or "Position"
@@ -286,6 +287,18 @@ local function driveOffIn(rb, profile, driveState)
     local distance = GravityWellSystem:distanceToStation(rb:getPos(), rb:getRot():getForward(),
         FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
     return distance < rb:getSpeed() * STATION_NEAR_S and distance or nil
+end
+
+---Whether a slower ship of the wing sets the speed a running drive heads for, not a body near, a station ahead or the
+---throttle.
+---@param drive table|nil the ship's TravelDrive component
+---@param profile FlightProfile
+---@param travelSpeed number the speed it heads for
+---@return boolean
+local function pacedByWing(drive, profile, travelSpeed)
+    local pace = drive and drive:getPace()
+    if not pace or pace >= 0.99 * FlightProfileHelper.driveOpenCap(profile) * profile.maxSpeed then return false end
+    return travelSpeed >= 0.99 * pace
 end
 
 ---@param player PlayerController
@@ -592,6 +605,7 @@ function HudFeeds:update(player, dt)
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.navigation.driveOffIn = driveOffIn(rb, profile, driveState)
+    self.navigation.drivePaced = pacedByWing(drive, profile, self.flight.travelSpeed)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)
     self.weapons = weaponsOf(ship)

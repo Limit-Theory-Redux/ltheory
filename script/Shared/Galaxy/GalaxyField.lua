@@ -44,14 +44,16 @@ end
 ---@field weight number
 
 ---@class GalaxyField
----@field terms GalaxyFieldTerm[]
+---@field terms GalaxyFieldTerm[] Its shape terms with their values as drawn: the arms' `offset`, the clusters'
+--- `centres` ({ x, y, z, weight } each) among them
+---@field noises table[] Its noise terms, each as `DensityField:addNoise` takes them
 ---@field dims integer
 local GalaxyField = Class("GalaxyField", function(self, def, rng, options)
     options = options or {}
     self.dims = options.dims == 3 and 3 or 2
     -- Planar terms without a height of their own fall off over half the galaxy's thickness.
     local planeHeight = (options.thickness or 0.12) * 0.5
-    self.terms = {}
+    self.terms, self.noises = {}, {}
     local native = DensityField.Create(self.dims)
     self.native = native
     for _, src in ipairs(def or {}) do
@@ -67,15 +69,18 @@ local GalaxyField = Class("GalaxyField", function(self, def, rng, options)
         local kind = term.kind
         if kind == "Noise" then
             -- Offset, so that fields built from one seed don't share their noise.
-            native:addNoise(w, term.frequency or 3, term.octaves or 3, term.op ~= "add", rng:get31(),
-                rng:getUniformRange(-100, 100), rng:getUniformRange(-100, 100), rng:getUniformRange(-100, 100))
+            local noise = { w, term.frequency or 3, term.octaves or 3, term.op ~= "add", rng:get31(),
+                rng:getUniformRange(-100, 100), rng:getUniformRange(-100, 100), rng:getUniformRange(-100, 100) }
+            native:addNoise(unpack(noise))
+            self.noises[#self.noises + 1] = noise
         elseif kind == "Disc" then
             native:addTerm(DensityTermKind.Disc, w, term.scale or 0.45, term.height or planeHeight, 0, 0, 0, 0)
         elseif kind == "Core" then
             native:addTerm(DensityTermKind.Core, w, term.radius or 0.15, term.height or 0, 0, 0, 0, 0)
         elseif kind == "Arms" then
+            term.offset = term.offset or rng:getUniform() * 2 * pi
             native:addTerm(DensityTermKind.Arms, w, floor(term.count or 2), term.twist or 5, term.width or 0.15,
-                term.scale or 0.5, term.height or planeHeight, term.offset or rng:getUniform() * 2 * pi)
+                term.scale or 0.5, term.height or planeHeight, term.offset)
         elseif kind == "Bar" then
             native:addTerm(DensityTermKind.Bar, w, term.length or 0.35, term.width or 0.07, term.angle or 0,
                 term.height or planeHeight, 0, 0)
@@ -85,11 +90,14 @@ local GalaxyField = Class("GalaxyField", function(self, def, rng, options)
         elseif kind == "Clusters" then
             native:addTerm(DensityTermKind.Clusters, w, term.sigma or 0.08, 0, 0, 0, 0, 0)
             local spread, height = term.spread or 0.8, term.height or (options.thickness or 0.15)
+            term.centres = {}
             for _ = 1, floor(term.count or 6) do
                 local a = rng:getUniform() * 2 * pi
                 local r = sqrt(rng:getUniform()) * spread
                 local z = self.dims == 3 and rng:getUniformRange(-1, 1) * height or 0
-                native:addCentre(cos(a) * r, sin(a) * r, z, 0.5 + rng:getUniform())
+                local centre = { cos(a) * r, sin(a) * r, z, 0.5 + rng:getUniform() }
+                native:addCentre(unpack(centre))
+                term.centres[#term.centres + 1] = centre
             end
         elseif kind == "Radial" then
             native:addTerm(DensityTermKind.Radial, w, term.inner or 1, term.outer or 0, 0, 0, 0, 0)
@@ -113,6 +121,17 @@ end)
 ---@return number
 function GalaxyField:sample(x, y, z, density)
     return self.native:sample(x, y, z or 0, density or 0)
+end
+
+---What the field's noise makes of its shape: 1 where it leaves it as it is, 0 where it takes all of it.
+---@return DensityField Sampled as this one is
+function GalaxyField:noiseField()
+    local field = DensityField.Create(self.dims)
+    field:addTerm(DensityTermKind.Constant, 1, 0, 0, 0, 0, 0, 0)
+    for _, noise in ipairs(self.noises) do
+        if noise[4] then field:addNoise(unpack(noise)) end
+    end
+    return field
 end
 
 ---The shape term that adds most at the point (its `region` name, else its kind), for naming where a

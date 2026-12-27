@@ -222,6 +222,8 @@ local ASK = {
             InventoryManager:remove(self.fighter:get(Economy.Inventory), itemId, quantity)
         end
     end,
+    -- The Loadout screen shows it first (`DockedShipSteps`), and comes back here.
+    [4] = function(self) self:go("loadout") end,
     [28] = function() click("SELL") end,
     [32] = function(self)
         self:check(ShipyardSell.state().asking == self.fighter.id, "Sell asks before a ship is sold")
@@ -235,6 +237,7 @@ local ASK = {
             if move.category == "ships" and move.amount > 0 and move.party == self.yard.id then sold = sold + 1 end
         end
         self:check(sold == 2, "the finances list both ships sold to the yard")
+        self:checkShownSold()
     end,
     -- The game goes on without the ships, and the tab without any to sell.
     [88] = function(self)
