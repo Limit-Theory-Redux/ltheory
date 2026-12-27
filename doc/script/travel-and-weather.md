@@ -305,9 +305,9 @@ once the ship lets go of it. Dreadnoughts have a drive for it (`wormholeDrive` i
 
 The player starts and stops it on the map: select a system next door or the gate to it, then use its button or its
 menu. The travel drive's key breaks it off as well, and the action line shows the charge. A captain does the same on a
-jump order (`AgentCommands`), whoever gave it: they fly clear of what is too near, hold and charge. Ships of the same
-owner near it with the same order go with it and not through the gate. Where nobody would see it, the ships are gone
-once the charge is full. A save keeps the charge, and the wormhole gathers again from that.
+jump order (`AgentCommands`), whoever gave it: they fly clear of what is too near, then hold where the ship comes to rest
+and charge. Ships of the same owner near it with the same order go with it and not through the gate. Where nobody would
+see it, the ships are gone once the charge is full. A save keeps the charge, and the wormhole gathers again from that.
 
 **Size.** 1.4 times the ship's width, and at least wide enough for its corners.
 

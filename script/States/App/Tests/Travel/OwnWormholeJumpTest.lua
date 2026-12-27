@@ -51,6 +51,8 @@ local STEP_S, TEST_S = 240, 840
 local FLEET = { { "Fighter", 2 }, { "Frigate", 1 } }
 -- The charge the wait is cut short to: a little before the wormhole begins to show, and most of the way through that.
 local BEFORE_S, NEARLY_S = 118, 165
+-- Metres a second: slower than this, the captain's ship has come to rest.
+local REST_MS = 10
 -- Milliseconds a frame for the hulls while the ships are made: a dreadnought's takes minutes at the game's own few when
 -- its worker doesn't answer in time.
 local BUDGET_MS = 100
@@ -618,7 +620,16 @@ function steps.captain(self)
         self.captainCharges = true
         self:check(drive.to == self.home, "its captain charges for the system in the order (%s)", tostring(drive.to))
     end
-    if drive.to and drive.charge < NEARLY_S and self:elapsed() > 20 then drive.charge = NEARLY_S end
+    -- A full charge leaves a ship time to come to rest: the wait is cut short only once it has.
+    if drive.to and drive.charge < NEARLY_S and self:elapsed() > 20 then
+        local speed = metres(bodyOf(self.capital):getSpeed())
+        self.fastest = math.max(self.fastest or 0, speed)
+        if speed < REST_MS then
+            drive.charge = NEARLY_S
+            Log.Info("OwnWormholeJumpTest: at rest %.0f s after the order (it still made %.0f m/s 20 s after it)",
+                self:elapsed(), self.fastest)
+        end
+    end
     local wormhole = drive.wormhole
     if not wormhole then return end
     local gone = Travel.PassageSystem:goneOf(self.capital)

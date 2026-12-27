@@ -8,7 +8,9 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local CoreComponents = require("Modules.Core.Components")
+local PhysicsComponents = require("Modules.Physics.Components")
 local EntityName = require("Shared.Helpers.EntityName")
+local NavAgentHelper = require("Shared.Helpers.NavAgentHelper")
 local AgentReasons = require("Modules.Economy.Managers.AgentReasons")
 
 -- Design: doc/script/player.md ("The fleet": direct orders)
@@ -43,6 +45,8 @@ local AgentCommands = {
     -- drive from engaging); within `rejoinM` it takes its slot again.
     catchUpM = 20000,
     rejoinM = 4000,
+    -- A ship that opens a wormhole has stopped once it is slower than this (metres a second).
+    restMS = 10,
 }
 
 -- Each order, and the target it takes: none, a ship to follow, one to attack, what to assault or to guard,
@@ -67,6 +71,18 @@ local function passages() return require("Modules.Travel.Systems.GatePassageSyst
 ---@return number
 local function metresBetween(a, b)
     return ScaleConfig:toRealMeters(EntityPosition.Get(a):distance(EntityPosition.Get(b)), "starSystem")
+end
+
+---How fast a ship moves, in metres a second, over what its gravity well carries it along with.
+---@param ship Entity
+---@return number
+local function speedOf(ship)
+    local component = ship:get(PhysicsComponents.RigidBody)
+    local body = component and component:getRigidBody()
+    if not body then return 0 end
+    local v, cx, cy, cz = body:getVelocity(), NavAgentHelper.carriedVelocityOf(ship)
+    local x, y, z = v.x - cx, v.y - cy, v.z - cz
+    return ScaleConfig:toRealMeters(math.sqrt(x * x + y * y + z * z), "starSystem")
 end
 
 ---@param ship Entity
@@ -437,6 +453,14 @@ function AgentCommands:apply(ship, agent)
     agent.commandApplied = true
 end
 
+---The ship stops, and holds from where it is now.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+function AgentCommands:holdHere(ship, agent)
+    agentSystem():dropOrder(agent)
+    agent.order = Nav.order(ship, Nav.Orders.Hold {})
+end
+
 ---A ship that opens wormholes by itself has the order to jump: it flies clear of what is too near for one, then holds
 ---there while it charges (`WormholeDriveSystem`), which takes it and its wing through.
 ---@param ship Entity
@@ -444,13 +468,17 @@ end
 function AgentCommands:openWay(ship, agent)
     agent.commandApplied = true
     local drives = wormholes()
-    if drives:isBusy(ship) then return end
+    if drives:isBusy(ship) then
+        -- A hold ends where it was ordered: from a flight the ship would turn back there while its wormhole opens
+        -- ahead of it. Ordered anew until it has stopped, it holds where it comes to rest.
+        if drives:isCharging(ship) and speedOf(ship) > self.restMS then self:holdHere(ship, agent) end
+        return
+    end
     local next = farAssets():nextToward(agent.commandSystem)
     if not next then return self:lift(ship, agent) end
     local ok, _, centre, reach = drives:begin(ship, next)
     if ok then
-        agentSystem():dropOrder(agent)
-        agent.order = Nav.order(ship, Nav.Orders.Hold {})
+        self:holdHere(ship, agent)
         agent.activity = "opening a wormhole to " .. farAssets():systemName(next)
         return
     end
