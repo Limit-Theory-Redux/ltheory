@@ -6,6 +6,8 @@
    `PLANET_ROCK_SHADE` defined it has included terrain_rock_shade as well, and the ground lies in its rocks' shade.
    With `PLANET_GROUND_MARKS` defined its ground bears the marks of its kind of world (include/ground_marks).
    With `PLANET_TREES` defined it has included terrain_tree_shade: trees stand near the eye, and shade the ground.
+   With `PLANET_FROM_AFAR` defined the eye is over `kFarShade`'s height and every pixel wider than `kGroundNear` shows
+   the ground's own detail to: what only shows nearer is left out.
 ----------------------------------------------------------------------------- */
 
 #include deferred
@@ -38,7 +40,11 @@
 #define time (drawUser[0].x)      // cloud motion time
 // A terrain patch (vertex/terrain) rather than the far body's sphere: its mesh holds the relief down to its
 // vertices' spacing (drawUser[2].y, radians), at drawUser[5].x planet radii per unit of height.
+#ifdef PLANET_SEEN
+#define terrainMesh true
+#else
 #define terrainMesh (drawUser[2].x > 0.5)
+#endif
 #define terrainSpacing (drawUser[2].y)
 #define terrainRelief (drawUser[5].x)
 #define terrainCentre (drawUser[4].xyz)   // the patch's centre on the sphere (`PlanetPoint`'s high part)
@@ -52,6 +58,12 @@
 #include planet_weather
 #include city_lights
 #include planet_shade
+
+#ifdef PLANET_FROM_AFAR
+const bool kFromAfar = true;
+#else
+const bool kFromAfar = false;
+#endif
 
 const vec3 kIce = vec3(0.78, 0.8, 0.84);
 // Ice afloat with no snow on it: clear, dark over the water beneath, and white with the bubbles frozen into it.
@@ -79,6 +91,8 @@ const float kBroadForm = 0.006;
 const vec2 kBroadSteep = vec2(0.01, 0.045);
 // Between which heights of the eye (metres) the ground takes on the shades it has from orbit.
 const vec2 kFarShade = vec2(3e4, 4e5);
+// Between which widths of a pixel over the ground (metres) what it is made of gives way to its far body's palette.
+const vec2 kGroundNear = vec2(20.0, 300.0);
 // How much of the plains' finer relief turns the light from high up (0..1).
 const float kPlainRelief = 0.3;
 
@@ -258,7 +272,7 @@ void main() {
     vec2 treesNear = vec2(0.0);       // the shares of them drawn as such
     PlanetPoint pp = planetPoint(n0); // the point, precisely on the terrain's mesh (below)
 
-    if (style > 1.5) {
+    if (!terrainMesh && style > 1.5) {
         // A cloud deck: broad swirls drifting with the wind, nothing beneath seen.
         float drift = time * 0.0004;
         vec4 m = texture(surface, turned(n0, drift));
@@ -266,7 +280,7 @@ void main() {
         albedo = mix(colorLow, colorHigh, smoothstep(0.32, 0.68, m.x + 0.08 * tops.x));
         albedo = mix(albedo, colorPeak, 0.6 * smoothstep(0.5, 0.75, m.y + 0.1 * tops.x));
         albedo *= tops.y;
-    } else if (style > 0.5) {
+    } else if (!terrainMesh && style > 0.5) {
         // A giant's bands, each drifting its own way along its latitude.
         float y = lat / (0.5 * PI);
         float jet = cos(y * max(1.0, bands) * 0.5 * PI);
@@ -321,7 +335,9 @@ void main() {
         if (lava > 0.0) sea = 0.0;
         float lavaRiver = 1.0;  // how far the nearest river of lava lies (radians; below 0 in it)
 #ifdef PLANET_RIVERS
-        if (lava > 0.0 && drained > 0.5 && terrainMesh && map.w < 1.0) lavaRiver = planetRiver(pp, even).outside;
+        if (lava > 0.0 && drained > 0.5 && terrainMesh && map.w < 1.0) {
+            lavaRiver = planetRiver(pp, kFromAfar ? foot : 0.0, false, even).outside;
+        }
 #endif
         // Its rivers and lakes, where its map holds some: on the mesh each river itself, as wide as it runs or as
         // the share of the pixel it takes; on the far body the map's own share.
@@ -330,7 +346,7 @@ void main() {
 #ifdef PLANET_RIVERS
             // Where the map holds none itself, a texel or two off it may: a river bends out of the map's texels.
             if (terrainMesh && (map.w != 0.0 || textureLod(surface, n0, 2.0).w != 0.0)) {
-                ChannelRiver river = planetRiver(pp, even);
+                ChannelRiver river = planetRiver(pp, kFromAfar ? foot : 0.0, true, even);
                 sea = max(sea, channelCover(river.outside, river.wide, foot));
                 // Its bed's edge wanders and breaks up in bars, bare in the middle and grown over by its rim.
                 float bars = 150.0 / terrainRadiusM;
@@ -352,13 +368,21 @@ void main() {
             playa = terrainMesh ? smoothstep(-1.25e-6, -0.5e-6, here.y) * smoothstep(-0.02, -0.2, map.w)
                                 : saturate(-map.w);
         }
+        // From afar its small craters turn the light twice, as detail and as great forms (below): found once for both.
+        PlanetSurface bandOf = ps;
+        vec4 pits = vec4(0.0), pitsBand = vec4(0.0);
+        if (kFromAfar) {
+            bandOf.craters = 0.0;
+            if (craters > 0.0 && h > 0.495) pits = planetSmallCraters(pp, foot, terrainSpacing, ps, true, pitsBand);
+        }
         if (terrainMesh) {
             // The mesh's normal holds the relief down to its vertices; the detail finer than them (and as
             // fine as the pixel shows) turns the light, at the mesh's own relief.
             grad = vec2(0.0);
             if (h > 0.495 && foot < terrainSpacing) {
                 // (As even as the mesh on a valley's floor and a dried lake: gen/terrain_patch.)
-                vec3 g = planetDetailBandDAt(pp, h, foot, terrainSpacing, ps, false).yzw;
+                vec3 g = planetDetailBandDAt(pp, h, foot, terrainSpacing, bandOf, false).yzw
+                       + smoothstep(0.495, 0.505, h) * pitsBand.yzw;
                 grad = (1.0 - max(even, playa)) * vec2(dot(g, t1), dot(g, t2));
             }
         } else {
@@ -390,8 +414,8 @@ void main() {
             float ranges = smoothstep(kBroadSteep.x, kBroadSteep.y, length(broad)) * smoothstep(0.6, 0.3, craters);
             finer = mix(mix(1.0, kPlainRelief, aloft), great, ranges);
             if (craters > 0.0 && ranges < 1.0 && h > 0.495) {
-                vec3 pits = planetSmallCraters(pp, foot, 1e30, ps).yzw;
-                broad += (1.0 - playa) * reliefK * (pits - n0 * dot(pits, n0));
+                if (!kFromAfar) pits = planetSmallCraters(pp, foot, 1e30, ps);
+                broad += (1.0 - playa) * reliefK * (pits.yzw - n0 * dot(pits.yzw, n0));
             }
             broad *= great - finer;
         }
@@ -418,7 +442,7 @@ void main() {
         // feet, and none of it changes as the eye flies toward it.
         float shade = 0.0;
         float eyeUpM = (length(eye - origin) / rPlanet - 1.0) * terrainRadiusM;
-        float shadeFar = terrainMesh ? smoothstep(kFarShade.x, kFarShade.y, eyeUpM) : 1.0;
+        float shadeFar = terrainMesh && !kFromAfar ? smoothstep(kFarShade.x, kFarShade.y, eyeUpM) : 1.0;
         if (shadeFar > 0.0) shade = shadeFar * groundShade(n0, foot, uint(seed * 65535.0) + 1700u);
         v += 0.22 * shade;
         bool climateHere = hasClimate > 0.5;
@@ -454,7 +478,7 @@ void main() {
                 woods.trees *= grown;
                 woods.shrubs *= grown;
 #ifdef PLANET_TREES
-                treesNear = treesDrawn(length(pos - eye) / rPlanet * terrainRadiusM);
+                if (!kFromAfar) treesNear = treesDrawn(length(pos - eye) / rPlanet * terrainRadiusM);
 #endif
                 vec3 bare = mix(colorHigh, dryColor, smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
                 float straw = max(0.8 * grassWithered(cl), grassParched(woods.water));
@@ -488,7 +512,9 @@ void main() {
             float cm = max(dot(nLocal, n0), 0.05);
             snowSlope = sqrt(max(1.0 - cm * cm, 0.0)) / cm / 3.0;
             float footM = foot * terrainRadiusM;
-            groundNear = (1.0 - smoothstep(20.0, 300.0, footM)) * smoothstep(0.495, 0.5, h);
+            if (!kFromAfar) {
+                groundNear = (1.0 - smoothstep(kGroundNear.x, kGroundNear.y, footM)) * smoothstep(0.495, 0.5, h);
+            }
             if (groundNear > 0.0) {
                 vec3 grass = climateHere ? mix(plantColor, dryColor * 0.75,
                                                max(grassWithered(cl), grassParched(woods.water))) : plantColor;
@@ -632,7 +658,7 @@ void main() {
             pack = SnowPack(0.7 * max(frozen, line), 180.0);
         }
         if (climateHere && inland > 0.0) frozen = ocean > 0.0 ? freezes : max(frozen, freezes);
-        if (terrainMesh && air > 0.0 && ocean > 0.0) {
+        if (terrainMesh && !kFromAfar && air > 0.0 && ocean > 0.0) {
             float near = cloudsStand((length(eye - origin) / rPlanet - 1.0) * terrainRadiusM);
             if (near > 0.0) {
                 freshMm = near * snowFallen(n0, climateHere ? cl : weatherClimate(n0, (h - 0.5) * terrainRelief
@@ -718,7 +744,8 @@ void main() {
             }
             albedo = mix(albedo, afloat, sea * iced);
             // The wind drifts what lies on it as on land, some 0.3 m of it (Warren et al. 1999).
-            float iceNear = terrainMesh ? 1.0 - smoothstep(20.0, 300.0, foot * terrainRadiusM) : 0.0;
+            float iceNear = terrainMesh && !kFromAfar
+                          ? 1.0 - smoothstep(kGroundNear.x, kGroundNear.y, foot * terrainRadiusM) : 0.0;
             iceNear *= sea * iced * dusted;
             if (iceNear > 0.0) {
                 nb = normalize(nb - iceNear * snowDrifts(pp, n0, foot, 0.3).yzw);
@@ -731,8 +758,9 @@ void main() {
         // Its settlements' lights, on its night side, on dry land.
         if (cities > 0.5 && NL < 0.1) {
             vec3 halo;
-            cityLight = cityLights(n0, foot, int(cities + 0.5), halo) * (1.0 - sea);
-            cityLight += roadLights(n0, foot, int(cities + 0.5), int(roads + 0.5)) * (1.0 - sea);
+            int towns = int(cities + 0.5), ways = int(roads + 0.5), caps = towns + ways;
+            cityLight = cityLights(n0, foot, towns, caps, halo) * (1.0 - sea);
+            cityLight += roadLights(n0, foot, towns, ways, caps + (towns + kCityGroup - 1) / kCityGroup) * (1.0 - sea);
             // The light its air scatters round them: over the sea as well, more through hazier air.
             cityLight += halo * step(0.02, air) * (0.5 + haze);
         }
@@ -908,10 +936,12 @@ void main() {
     float muStar = dot(n0, Lp);
     vec3 eyeP = vec3(0.0);   // the eye in the planet's frame (radii)
     Weather weather = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-    bool streaked = style > 0.5 && style < 1.5;  // a giant's clouds
+    bool streaked = !terrainMesh && style > 0.5 && style < 1.5;  // a giant's clouds
     Cyclones storms = Cyclones(n0, 0.0, 0.0, 1.0);
-    if (!streaked && (cloudAmount > 0.0 || (terrainMesh && air > 0.0))) storms = cyclones(turned(n0, weatherTurn.xy));
-    if (terrainMesh && air > 0.0) {
+    if (!streaked && (cloudAmount > 0.0 || (terrainMesh && !kFromAfar && air > 0.0))) {
+        storms = cyclones(turned(n0, weatherTurn.xy));
+    }
+    if (terrainMesh && !kFromAfar && air > 0.0) {
         eyeP = toLocal * (eye - origin);
         eyeP *= length(eye - origin) / rPlanet / max(length(eyeP), 1e-30);
         eyeAltM = (length(eyeP) - 1.0) * terrainRadiusM;
@@ -990,7 +1020,7 @@ void main() {
     shadow *= planetSunShadow(place, N, L);
 #ifdef PLANET_ROCK_SHADE
     // And the loose rocks on it, which hide some of its sky as well.
-    if (sea < 1.0) {
+    if (!kFromAfar && sea < 1.0) {
         float metre = terrainRadiusM / rPlanet;
         // Their shadows fall over the mesh's plane, not its bumps, which only turn the ground from the sky they hide.
         vec2 left = rockShade(vertNormal.yz, normalize(toLocal * N), normalize(toLocal * Nb), Lp, terrainRadiusM,
@@ -1079,21 +1109,24 @@ void main() {
     // glint spreading as they are), the sky they reflect (more of it the lower the eye looks), the light
     // scattered back from beneath, and the star's glint.
     if (sea > 0.0 && terrainMesh) {
-        vec3 tw1 = normalize(cross(abs(n0.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), n0));
-        vec3 tw2 = cross(n0, tw1);
-        uint waveSalt = uint(seed * 65535.0) + 1400u;
-        vec3 upW = normalize(mat3(mWorldIT) * n0);
-        float footW = groundFootprint(upW);
-        vec3 drift1 = (tw1 * 1.3 + tw2 * 0.4) * (time / terrainRadiusM);
-        vec3 drift2 = (tw1 * 0.6 - tw2 * 0.9) * (time / terrainRadiusM);
-        vec4 w1 = groundNoise(PlanetPoint(pp.hi, pp.lo + drift1), 7.0, terrainRadiusM, footW, waveSalt);
-        vec4 w2 = groundNoise(PlanetPoint(pp.hi, pp.lo + drift2), 2.3, terrainRadiusM, footW, waveSalt + 1u);
-        vec4 w3 = groundNoise(PlanetPoint(pp.hi, pp.lo + 1.7 * drift1), 0.6, terrainRadiusM, footW, waveSalt + 2u);
-        vec3 wslope = (0.05 * 7.0 * w1.yzw + 0.05 * 2.3 * w2.yzw + 0.05 * 0.6 * w3.yzw) / terrainRadiusM;
-        wslope -= n0 * dot(wslope, n0);
-        vec3 Nw = normalize(mat3(mWorldIT) * normalize(n0 - wslope));
+        vec3 upW = normalize(mat3(mWorldIT) * n0), Nw = upW;
         // What the waves no pixel resolves leave: a rougher sea far off.
-        float rough = smoothstep(0.02, 2.0, footW * terrainRadiusM);
+        float rough = 1.0;
+        if (!kFromAfar) {
+            vec3 tw1 = normalize(cross(abs(n0.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), n0));
+            vec3 tw2 = cross(n0, tw1);
+            uint waveSalt = uint(seed * 65535.0) + 1400u;
+            float footW = groundFootprint(upW);
+            rough = smoothstep(0.02, 2.0, footW * terrainRadiusM);
+            vec3 drift1 = (tw1 * 1.3 + tw2 * 0.4) * (time / terrainRadiusM);
+            vec3 drift2 = (tw1 * 0.6 - tw2 * 0.9) * (time / terrainRadiusM);
+            vec4 w1 = groundNoise(PlanetPoint(pp.hi, pp.lo + drift1), 7.0, terrainRadiusM, footW, waveSalt);
+            vec4 w2 = groundNoise(PlanetPoint(pp.hi, pp.lo + drift2), 2.3, terrainRadiusM, footW, waveSalt + 1u);
+            vec4 w3 = groundNoise(PlanetPoint(pp.hi, pp.lo + 1.7 * drift1), 0.6, terrainRadiusM, footW, waveSalt + 2u);
+            vec3 wslope = (0.05 * 7.0 * w1.yzw + 0.05 * 2.3 * w2.yzw + 0.05 * 0.6 * w3.yzw) / terrainRadiusM;
+            wslope -= n0 * dot(wslope, n0);
+            Nw = normalize(mat3(mWorldIT) * normalize(n0 - wslope));
+        }
         float cosV = max(dot(Nw, -V), 0.0);
         // Their slopes (0.2 as a wind raises them) turn the sea a flat look sees away from a mirror: it shows a
         // third of the sky, and higher sky than the horizon's (Bruneton et al. 2010's mean Fresnel term).
@@ -1104,7 +1137,7 @@ void main() {
         if (dot(R, upW) < lowestR) R = normalize(R + upW * (lowestR - dot(R, upW)));
         vec3 transR;
         vec3 skyR = atmospherePlanetSpan(R, pos - origin, 1e30, rPlanet, rPlanet, rAtmo, sky, haze, air,
-                                         transR).xyz;
+                                         kFromAfar ? 5 : iSteps, transR).xyz;
         float specPow = mix(1500.0, 90.0, rough);
         float glint = pow(max(dot(R, L), 0.0), specPow) * (specPow + 8.0) / 25.0;
         // The light the water sends back up: the star's through the surface, and the sky's.
@@ -1122,7 +1155,7 @@ void main() {
         if (dot(R, upW) < lowestR) R = normalize(R + upW * (lowestR - dot(R, upW)));
         vec3 skyR = vec3(0.0), transR;
         if (air > 0.0) skyR = atmospherePlanetSpan(R, pos - origin, 1e30, rPlanet, rPlanet, rAtmo, sky, haze, air,
-                                                   transR).xyz;
+                                                   kFromAfar ? 5 : iSteps, transR).xyz;
         float glint = pow(max(dot(R, L), 0.0), 180.0) * 188.0 / 25.0;
         color = mix(color, color * (1.0 - fresnel) + (skyR + sun * glint * shadow * terminator) * fresnel,
                     iceShine * (1.0 - cover));
@@ -1160,7 +1193,8 @@ void main() {
         vec3 nearest = eye - origin + mid * V;
         airTo = max(mid - sqrt(max(groundR * groundR - dot(nearest, nearest), 0.0)), 0.0);
     }
-    vec4 atmo = atmospherePlanetSpan(V, eye - origin, airTo, 0.0, rPlanet, rAtmo, sky, haze, air, trans);
+    vec4 atmo = atmospherePlanetSpan(V, eye - origin, airTo, 0.0, rPlanet, rAtmo, sky, haze, air,
+                                     kFromAfar ? 8 : iSteps, trans);
     color = atmo.xyz + color * trans;
     // The weather in between: the haze under the clouds. (The clouds themselves come over it after: light/clouds.)
     if (airNear > 0.0 && weather.rain + weather.dust + weather.mist > 0.0) {

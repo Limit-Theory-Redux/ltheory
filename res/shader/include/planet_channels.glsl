@@ -103,10 +103,21 @@ struct ChannelPlace {
   vec2 g;           // its place over the face (cells from its corner), as the channels bend
   ivec2 at;         // the cell it lies in, as they bend
   PlanetPoint bent; // the point they are measured from
+  float foot;       // the footprint it is seen at (radians; 0: every detail): noise finer than it is left out
 };
 
-ChannelPlace channelPlace(PlanetPoint pp) {
+// Smooth noise at `pp` about nought (-1..1), `per` a radian, as far as a footprint of `foot` shows it.
+float channelNoise(PlanetPoint pp, float per, vec3 from, float foot) {
+  float seen = detailFade(foot, per);
+  if (seen <= 0.0) return 0.0;
+  vec3 cell, place;
+  planetLattice(pp, per, from, cell, place);
+  return seen * (2.0 * smoothNoiseAt(cell, place) - 1.0);
+}
+
+ChannelPlace channelPlace(PlanetPoint pp, float foot) {
   ChannelPlace o;
+  o.foot = foot;
   o.n = textureSize(drainage, 0).x;
   float fn = float(o.n);
   vec3 p = pp.hi + pp.lo;
@@ -128,15 +139,12 @@ ChannelPlace channelPlace(PlanetPoint pp) {
   // The bend: along each axis by noise, times a sine nought at the cells' centres and edges.
   float edge = 1.0 - max(abs(xy.x), abs(xy.y));
   float bend = kChannelMeander * smoothstep(0.0, 4.0 / fn, edge);
-  vec3 cellX, placeX, cellY, placeY;
-  planetLattice(pp, fn * 0.5, vec3(0.0), cellX, placeX);
-  planetLattice(pp, fn * 0.5, vec3(31.7, 7.1, 19.3), cellY, placeY);
-  vec2 wobble = 2.0 * vec2(smoothNoiseAt(cellX, placeX), smoothNoiseAt(cellY, placeY)) - 1.0;
+  vec2 wobble = vec2(channelNoise(pp, fn * 0.5, vec3(0.0), foot),
+                     channelNoise(pp, fn * 0.5, vec3(31.7, 7.1, 19.3), foot));
   vec2 move = -bend * wobble * vec2(sin(TAU * off.y), sin(TAU * off.x));
   // And shorter bends between the centres, so no valley runs straight for long.
-  planetLattice(pp, fn * 2.0, vec3(5.3, 83.1, 41.9), cellX, placeX);
-  planetLattice(pp, fn * 2.0, vec3(67.7, 13.9, 97.1), cellY, placeY);
-  wobble = 2.0 * vec2(smoothNoiseAt(cellX, placeX), smoothNoiseAt(cellY, placeY)) - 1.0;
+  wobble = vec2(channelNoise(pp, fn * 2.0, vec3(5.3, 83.1, 41.9), foot),
+                channelNoise(pp, fn * 2.0, vec3(67.7, 13.9, 97.1), foot));
   move += kChannelWander * smoothstep(0.0, 4.0 / fn, edge) * smoothstep(0.03, 0.25, length(off)) * wobble;
   o.bent = PlanetPoint(pp.hi, pp.lo + (2.0 * ahead / fn) * (o.right * move.x - o.up * move.y));
   o.at = home + ivec2(floor(off + 0.5 + move));
@@ -144,8 +152,13 @@ ChannelPlace channelPlace(PlanetPoint pp) {
   return o;
 }
 
+ChannelPlace channelPlace(PlanetPoint pp) {
+  return channelPlace(pp, 0.0);
+}
+
 // The cell `ij` from the corner of a place's face (past its edges, on the faces beyond).
 ivec3 channelCellAt(ChannelPlace o, ivec2 ij) {
+  if (min(ij.x, ij.y) >= 0 && max(ij.x, ij.y) < o.n) return ivec3(channelFaceOf(o.look), ij);
   return channelCell(channelDir(o.look, o.up, o.right, vec2(ij) + 0.5, float(o.n)), o.n);
 }
 
@@ -194,11 +207,9 @@ vec2 channelShore(ChannelPlace o, PlanetPoint pp) {
   vec2 by = vec2(0.0);
   float deep = 0.5;
   for (int k = 0; k < 3; ++k) {
-    vec3 cellX, placeX, cellY, placeY;
     float per = float(o.n) * kShoresPer[k];
-    planetLattice(pp, per, vec3(17.9, 61.3, 29.1), cellX, placeX);
-    planetLattice(pp, per, vec3(53.7, 8.3, 83.9), cellY, placeY);
-    by += deep * (2.0 * vec2(smoothNoiseAt(cellX, placeX), smoothNoiseAt(cellY, placeY)) - 1.0);
+    by += deep * vec2(channelNoise(pp, per, vec3(17.9, 61.3, 29.1), o.foot),
+                      channelNoise(pp, per, vec3(53.7, 8.3, 83.9), o.foot));
     deep *= 0.45;
   }
   return by * smoothstep(0.05, 0.4, length(fract(o.g) - 0.5));
@@ -321,6 +332,7 @@ ChannelRiver channelMeet(ChannelRiver a, ChannelRiver b) {
 // two, as `planetLattice` wants).
 const int kBends = 6;
 const float kBendsPer[6] = float[6](2.0, 8.0, 32.0, 128.0, 1024.0, 8192.0);
+const float kBendsReach = 0.06;  // how far each moves a bank at most, in its own lengths
 
 struct ChannelBends {
   vec3 by[6];   // how far a place is moved by each (its lengths)
@@ -332,10 +344,11 @@ void channelBends(ChannelPlace o, PlanetPoint pp, inout ChannelBends bends) {
   bends.made = true;
   for (int k = 0; k < kBends; ++k) {
     float per = float(o.n) * kBendsPer[k];
-    vec3 cellX, placeX, cellY, placeY;
-    planetLattice(pp, per, vec3(11.3, 47.9, 5.7), cellX, placeX);
-    planetLattice(pp, per, vec3(73.1, 2.9, 38.3), cellY, placeY);
-    vec2 by = 2.0 * vec2(smoothNoiseAt(cellX, placeX), smoothNoiseAt(cellY, placeY)) - 1.0;
+    bends.by[k] = vec3(0.0);
+    // (None that moves a place by less than a tenth of a pixel.)
+    if (kBendsReach / per < 0.1 * o.foot) continue;
+    vec2 by = vec2(channelNoise(pp, per, vec3(11.3, 47.9, 5.7), 0.0),
+                   channelNoise(pp, per, vec3(73.1, 2.9, 38.3), 0.0));
     bends.by[k] = o.right * by.x - o.up * by.y;
   }
 }
@@ -343,7 +356,7 @@ void channelBends(ChannelPlace o, PlanetPoint pp, inout ChannelBends bends) {
 // How far a place is moved for a river of half-width `wide` (radians): too gently to break the river up.
 vec3 channelBend(ChannelPlace o, ChannelBends bends, float wide) {
   vec3 move = vec3(0.0);
-  for (int k = 0; k < kBends; ++k) move += bends.by[k] * min(0.06 / (float(o.n) * kBendsPer[k]), 1.2 * wide);
+  for (int k = 0; k < kBends; ++k) move += bends.by[k] * min(kBendsReach / (float(o.n) * kBendsPer[k]), 1.2 * wide);
   return move;
 }
 
@@ -351,13 +364,10 @@ vec3 channelBend(ChannelPlace o, ChannelBends bends, float wide) {
 // run out in spurs and in again in bays, by noise a quarter of a cell long on steep land and shorter ones too on flat
 // land.
 vec2 channelSides(ChannelPlace o, PlanetPoint pp) {
-  vec3 cell, place;
-  planetLattice(pp, float(o.n) * 4.0, vec3(23.9, 59.3, 3.1), cell, place);
-  float great = smoothNoiseAt(cell, place);
-  planetLattice(pp, float(o.n) * 16.0, vec3(23.9, 59.3, 3.1), cell, place);
-  float middle = smoothNoiseAt(cell, place);
-  planetLattice(pp, float(o.n) * 64.0, vec3(23.9, 59.3, 3.1), cell, place);
-  float ragged = 0.58 * great + 0.27 * middle + 0.15 * smoothNoiseAt(cell, place);
+  vec3 from = vec3(23.9, 59.3, 3.1);
+  float n = float(o.n), great = 0.5 + 0.5 * channelNoise(pp, n * 4.0, from, o.foot);
+  float ragged = 0.58 * great + 0.27 * (0.5 + 0.5 * channelNoise(pp, n * 16.0, from, o.foot))
+               + 0.15 * (0.5 + 0.5 * channelNoise(pp, n * 64.0, from, o.foot));
   return vec2(mix(0.65, 1.0, great), mix(0.3, 1.0, smoothstep(0.2, 0.8, ragged)));
 }
 
@@ -550,38 +560,86 @@ float planetChanneled(float h, PlanetPoint pp, float carve, out float plain) {
   return planetChanneled(h, pp, carve, plain, lake, river);
 }
 
+// A place's way to the channel of one of the cells round it: the cell, the one it runs to, and their texels; both
+// centres (`channelWhole`); the channel and the place from its start (radians), how far along it the place lies (0..1);
+// its valley there, and how far across it the place lies (its half-widths: 1 and more outside it, or no channel).
+struct ChannelReach {
+  ivec3 c, next;
+  vec4 cell, after;
+  vec3 a, b, ab, aq;
+  float s, across;
+  ChannelValley valley;
+};
+
+// The `k`-th (0..8, by rows) of the cells round the place `o`, `sides` its `channelSides`.
+ChannelReach channelReach(ChannelPlace o, int k, vec2 sides) {
+  int n = o.n;
+  ChannelReach r;
+  r.c = channelCellAt(o, o.at + ivec2(k % 3 - 1, k / 3 - 1));
+  r.cell = channelOf(r.c, n);
+  r.next = ivec3(0);
+  r.after = vec4(0.0);
+  r.a = vec3(0.0);
+  r.b = vec3(0.0);
+  r.ab = vec3(0.0);
+  r.aq = vec3(0.0);
+  r.s = 0.0;
+  r.across = 1.0;
+  r.valley = ChannelValley(0.0, 0.0, 0.0, 0.0);
+  if (r.cell.z <= 0.0 || r.cell.w < 0.0) return r;
+  int to = int(floor(r.cell.w));
+  r.next = ivec3(to / (n * n), to % n, (to / n) % n);
+  r.a = channelWhole(r.c, n);
+  r.b = channelWhole(r.next, n);
+  r.ab = channelFrom(r.a, planetPoint(r.b));
+  r.aq = channelFrom(r.a, o.bent);
+  r.s = clamp(dot(r.aq, r.ab) / dot(r.ab, r.ab), 0.0, 1.0);
+  r.after = channelOf(r.next, n);
+  r.valley = channelValley(r.cell, r.after, r.s, sides);
+  r.across = length(r.aq - r.s * r.ab) / r.valley.wide;
+  return r;
+}
+
 // The river nearest a point alone (as `planetChanneled` finds it), and how even its valley's floor lies there
-// (`channelEven`; under a lake's or the sea's water aside).
-ChannelRiver planetRiver(PlanetPoint pp, out float plain) {
+// (`channelEven`; under a lake's or the sea's water aside). Seen at a footprint of `foot` (radians; 0: every detail);
+// `thin` leaves out the rivers that would take no more of it than `kRiverLeast`'s first share, and narrows them from
+// its second on.
+const vec2 kRiverLeast = vec2(0.02, 0.05);
+ChannelRiver planetRiver(PlanetPoint pp, float foot, bool thin, out float plain) {
   plain = 0.0;
-  ChannelPlace o = channelPlace(pp);
+  ChannelPlace o = channelPlace(pp, foot);
   int n = o.n;
   ChannelRiver river = kNoRiver;
   ChannelBends bends;
   bends.made = false;
   vec2 sides = channelSides(o, pp);
-  for (int dj = -1; dj <= 1; ++dj) {
-    for (int di = -1; di <= 1; ++di) {
-      ivec3 c = channelCellAt(o, o.at + ivec2(di, dj));
-      vec4 cell = channelOf(c, n);
-      if (cell.z <= 0.0 || cell.w < 0.0) continue;
-      int to = int(floor(cell.w));
-      ivec3 next = ivec3(to / (n * n), to % n, (to / n) % n);
-      vec3 a = channelWhole(c, n);
-      vec3 b = channelWhole(next, n);
-      vec3 ab = channelFrom(a, planetPoint(b));
-      vec3 aq = channelFrom(a, o.bent);
-      float s = clamp(dot(aq, ab) / dot(ab, ab), 0.0, 1.0);
-      vec4 after = channelOf(next, n);
-      ChannelValley valley = channelValley(cell, after, s, sides);
-      float across = length(aq - s * ab) / valley.wide;
-      if (across >= 1.0) continue;
-      float bent;
-      vec4 from = channelWater(c, n);
-      river = channelMeet(river, channelRiver(o, pp, bends, a, ab, aq, s, from, channelWater(next, n), valley,
-                                              channelKey(c, n), channelOnward(after, b, ab, n), bent));
-      plain = max(plain, channelEven(valley, across, bent, from.w, mix(cell.x, cell.y, s)));
+  // First which of the cells round it have a valley here, a bit each, then the rivers of those: a GPU shades many
+  // pixels in step, and pixels that find theirs in different cells would each wait for the others'.
+  int found = 0;
+  for (int k = 0; k < 9; ++k) {
+    ChannelReach r = channelReach(o, k, sides);
+    if (r.across < 1.0) found |= 1 << k;
+  }
+  for (int left = 0; left < 9; ++left) {
+    if (found == 0) break;
+    int k = findLSB(found);
+    found &= found - 1;
+    ChannelReach r = channelReach(o, k, sides);
+    float bent = length(r.aq - r.s * r.ab);
+    vec4 from = channelWater(r.c, n);
+    // (A river is up to half as wide again at its channel's end.)
+    float shown = 1.0;
+    if (thin && foot > 0.0) shown = smoothstep(kRiverLeast.x, kRiverLeast.y, 3.0 * max(from.z, from.w) / foot);
+    if (shown > 0.0) {
+      ChannelRiver one = channelRiver(o, pp, bends, r.a, r.ab, r.aq, r.s, from, channelWater(r.next, n), r.valley,
+                                      channelKey(r.c, n), channelOnward(r.after, r.b, r.ab, n), bent);
+      one.outside += (1.0 - shown) * one.wide;
+      one.beside += (1.0 - shown) * one.bed;
+      one.wide *= shown;
+      one.bed *= shown;
+      river = channelMeet(river, one);
     }
+    plain = max(plain, channelEven(r.valley, r.across, bent, from.w, mix(r.cell.x, r.cell.y, r.s)));
   }
   // By a lake's shore the ground's own relief comes back, as in `planetChanneled`.
   if (plain > 0.0) {
@@ -593,7 +651,7 @@ ChannelRiver planetRiver(PlanetPoint pp, out float plain) {
 
 ChannelRiver planetRiver(PlanetPoint pp) {
   float plain;
-  return planetRiver(pp, plain);
+  return planetRiver(pp, 0.0, false, plain);
 }
 
 // The signed distance (radians) to the lava of a lava world's rivers and lakes at `pp`, of height `h`: `lake` and

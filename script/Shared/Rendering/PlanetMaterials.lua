@@ -68,13 +68,45 @@ local function emptyLights()
     return noLights
 end
 
+-- How many settlements, and how many highways, share a cap (include/city_lights's `kCityGroup`).
+local CITY_GROUP = 8
+
+---The cap round `points` (each a unit direction and how far its light reaches, radians): its middle, and how far from
+---it their light reaches; everywhere, once they lie a quarter of the world apart.
+---@param points number[][]
+---@return number x, number y, number z, number reach
+local function capOf(points)
+    local x, y, z = 0, 0, 0
+    for _, p in ipairs(points) do x, y, z = x + p[1], y + p[2], z + p[3] end
+    local size = math.sqrt(x * x + y * y + z * z)
+    if size < 1e-6 then return 0, 0, 0, 4 end
+    x, y, z = x / size, y / size, z / size
+    local reach = 0
+    for _, p in ipairs(points) do
+        local off = math.sqrt((p[1] - x) ^ 2 + (p[2] - y) ^ 2 + (p[3] - z) ^ 2)
+        if off > 1.4 then return x, y, z, 4 end
+        reach = math.max(reach, 1.02 * off + p[4])
+    end
+    return x, y, z, reach
+end
+
 ---A texture of settlements' records (`Settlements.plan`), a row each, then the highways' between them
 ---(`Settlements.roads`), at least one row (all zero).
 ---@param records SettlementRecord[]
 ---@param roads SettlementRoad[]
 ---@return Tex2D
 local function settlementsTexture(records, roads)
-    local tex = Tex2D.Create(RECORD_TEXELS, math.max(1, #records + #roads), TexFormat.RGBA32F)
+    -- (Neighbours' highways in one cap: by the settlements they join.)
+    local order = {}
+    for i = 1, #roads do order[i] = i end
+    table.sort(order, function(a, b)
+        local ra, rb = roads[a], roads[b]
+        if ra.a ~= rb.a then return ra.a < rb.a end
+        return a < b
+    end)
+    local first = #records + #roads
+    local caps = math.ceil(#records / CITY_GROUP) + math.ceil(#roads / CITY_GROUP)
+    local tex = Tex2D.Create(RECORD_TEXELS, math.max(1, first + caps), TexFormat.RGBA32F)
     for x = 0, RECORD_TEXELS - 1 do tex:setTexel(x, 0, 0, 0, 0, 0) end
     for i, r in ipairs(records) do
         tex:setTexel(0, i - 1, r.x, r.y, r.z, r.radius)
@@ -83,13 +115,34 @@ local function settlementsTexture(records, roads)
         tex:setTexel(3, i - 1, r.tileU or 0, r.tileV or 0, r.tileSize or 0, r.lodMax or 0)
         tex:setTexel(4, i - 1, r.texel or 0, r.radianceScale or 0, 0, 0)
     end
-    for i, r in ipairs(roads) do
+    for i, k in ipairs(order) do
+        local r = roads[k]
         local y = #records + i - 1
         tex:setTexel(0, y, r.ax, r.ay, r.az, r.width)
         tex:setTexel(1, y, r.bx, r.by, r.bz, r.brightness)
-        tex:setTexel(2, y, r.armA, r.armB, r.sea and 1 or 0, 0)
+        tex:setTexel(2, y, r.armA, r.armB, r.sea and 1 or 0, #records + k - 1)
         tex:setTexel(3, y, 0, 0, 0, 0)
         tex:setTexel(4, y, 0, 0, 0, 0)
+    end
+    local y = first
+    for from = 1, #records, CITY_GROUP do
+        local points = {}
+        for i = from, math.min(from + CITY_GROUP - 1, #records) do
+            local r = records[i]
+            points[#points + 1] = { r.x, r.y, r.z, math.max(5 * r.radius, 1.42 * (r.extent or 0)) }
+        end
+        tex:setTexel(0, y, capOf(points))
+        y = y + 1
+    end
+    for from = 1, #roads, CITY_GROUP do
+        local points = {}
+        for i = from, math.min(from + CITY_GROUP - 1, #roads) do
+            local r = roads[order[i]]
+            points[#points + 1] = { r.ax, r.ay, r.az, 70 * r.width }
+            points[#points + 1] = { r.bx, r.by, r.bz, 70 * r.width }
+        end
+        tex:setTexel(0, y, capOf(points))
+        y = y + 1
     end
     return tex
 end

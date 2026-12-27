@@ -341,11 +341,12 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   sandy beds as wide as their floods; a river from wetter ground runs on through it with the water it brings. The
   bed's edge is ragged, bare in the middle and grown over by its rim; the ground beside running water is damp, darker,
   and carries plants even in a desert, where the summers are warm enough.
-- **Close up and far off.** On the terrain's mesh a pixel looks for the river itself where the far
-  body's map has one within a few texels, and a river thinner than a pixel
-  takes its share of it, so none flickers or vanishes. A patch fine enough to hold a river's banks also cuts its bed
-  and sets its surface a little below the floor. The far body's map keeps each texel's share of water (**w**, on a
-  world with drainage).
+- **Close up and far off.** On the terrain's mesh a pixel looks for the river itself where the far body's map has
+  one within a few texels, and a river thinner than a pixel takes its share of it, so none flickers or vanishes. It
+  first notes which of the nine cells round it have a valley there, then works out those one after another
+  (`planetRiver`): a GPU shades pixels in step, and pixels that find theirs in different cells would each wait for
+  all the others'. A patch fine enough to hold a river's banks also cuts its bed and sets its surface a little below
+  the floor. The far body's map keeps each texel's share of water (**w**, on a world with drainage).
 - Inland water is shaded as the sea is, by its depth: rivers a little silty, lakes clear, both frozen where their own
   climate is below 0 °C at the season, on worlds without a sea as well (without a climate map, under the `ice` caps
   alone); the ground beside them is then neither wet nor dark. Their ice (`floatingIce`) is clear and dark in some
@@ -389,6 +390,17 @@ Its air, clouds and shading stay the same material's.
   cuts (the first frame, a new size, a turn or a move too large to follow: `isCut`), all four turns are shaded at once.
   `material/planet_terrain_shown` then copies the picture into the scene with its depth, which rocks, grass and trees
   are drawn after and against.
+- **From afar.** Where a pixel spans hundreds of metres and the eye is above the clouds' weather
+  (`PlanetTerrain:isAfar`), a second program shades the ground: `material/planet_terrain_afar`, the same code
+  (`include/planet_terrain_shade`, `planet_surface`) without what a pixel there cannot show: rocks, trees and their
+  shade, the marks of the ground, waves, rain and mist. Those have faded out before the height it takes over at, so
+  no change shows there. A branch would not spare all of it, since a GPU keeps registers for the code it skips as
+  well. The air is marched in fewer steps, noise finer than a pixel is left out of the rivers' valleys, and so are
+  rivers under a fiftieth of a pixel. Where a pixel spans kilometres, a frame shades an eighth of them: every other
+  square of the quarter's, as on a chessboard, so a still view is whole after eight frames. They are drawn side by
+  side, since a GPU shades pixels in groups and pixels left out within one save nothing. The patches of such a view
+  are kept from frame to frame until the eye has moved by a thousandth of its height or turned by a few degrees
+  (`keptView`).
 - **Coarser grids.** A patch is drawn with every fourth or every second vertex of its grid where that moves its
   ground by less than about a pixel (`PlanetTerrain.errorPx`). Seen at a low angle, quads a few pixels wide are
   a fraction of a pixel high, and triangles that small cost more than they show. How far off each

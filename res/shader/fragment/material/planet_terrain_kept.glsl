@@ -3,9 +3,10 @@
    picture of the ground of them: the pixel shaded this frame as it is, and the other three as they showed the same
    place in the frames before, found by its distance and the last frame's view. A still view shows after four frames
    what shading every pixel would. A pixel whose place was not in the last picture (it lay behind a hill, or outside the
-   view) takes the mean of this frame's round it, at about its distance, until its own turn within three frames. While
-   the view moves, a pixel kept stays within the light of those shaded round it: its own is a few frames old, and
-   would show as lines between them where the light changes with the view.
+   view) takes the mean of this frame's round it, at about its distance, until its own turn within three frames (seven
+   from afar, where only every other square of the quarter's pixels is shaded a frame). While the view moves, a pixel
+   kept stays within the light of those shaded round it: its own is a few frames old, and would show as lines between
+   them where the light changes with the view.
 
    outColor: its light, and the root of its distance (0: no ground); outMore: its normal (`encodeNormal`), how white it
    is (include/ground_white, in 8 bits).
@@ -24,6 +25,7 @@ layout(std140) uniform Params {
   vec4 prevViewProj[4];  // the last picture's view-projection (rows, relative to its eye)
   vec4 eyeMove;          // xyz from a place relative to the eye to the same relative to the last's; w 1 with a last picture
   vec4 turn;             // xy the pixel of every two by two shaded this frame; z, w the ground's first and past its last patch
+  vec4 squares;          // x which squares of two by two of those are shaded, as on a chessboard: 1 or 2; 0 all
 };
 
 #group 3
@@ -32,6 +34,24 @@ uniform sampler2D shaded;        // material/planet_terrain's: its light, w 1 wh
 uniform sampler2D shadedNormal;  // its normal, how white it is (`setNormal`, `setGroundWhite`)
 uniform sampler2D lastColor;     // this pass's the frame before
 uniform sampler2D lastMore;
+
+// Where the shaded pixel `t` (of every two by two) lies in the pictures of them: from afar only every other square of
+// them is shaded, side by side (include/planet_terrain_shade). Below 0 for one that is not.
+ivec2 shadedPlace(ivec2 t) {
+  if (squares.x < 0.5) return t;
+  ivec2 square = t / 2;
+  if (((square.x + square.y) & 1) != int(squares.x + 0.5) - 1) return ivec2(-1);
+  return ivec2(2 * (square.x / 2) + (t.x & 1), t.y);
+}
+
+vec4 shadedAt(ivec2 t) {
+  ivec2 at = shadedPlace(t);
+  return at.x < 0 ? vec4(0.0) : texelFetch(shaded, at, 0);
+}
+
+vec4 shadedNormalAt(ivec2 t) {
+  return texelFetch(shadedNormal, max(shadedPlace(t), ivec2(0)), 0);
+}
 
 // A shaded pixel's normal and whiteness as `outMore` keeps them.
 vec4 keptMore(vec4 shaded) {
@@ -63,7 +83,7 @@ vec3 amongShaded(vec3 light, ivec2 mid) {
   vec3 lo = vec3(1e30), hi = vec3(-1e30);
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
-      vec4 c = texelFetch(shaded, clamp(mid + ivec2(x, y), ivec2(0), last), 0);
+      vec4 c = shadedAt(clamp(mid + ivec2(x, y), ivec2(0), last));
       if (c.w <= 0.0) continue;
       lo = min(lo, c.xyz);
       hi = max(hi, c.xyz);
@@ -78,9 +98,12 @@ void main() {
   if (seen.x < 0.5 || floor(seen.x + 0.5) < turn.z || floor(seen.x + 0.5) >= turn.w) discard;
   float far = sqrt(seen.y);
   if (all(equal(px - 2 * half2, ivec2(turn.xy)))) {
-    outColor = vec4(texelFetch(shaded, half2, 0).xyz, far);
-    outMore = keptMore(texelFetch(shadedNormal, half2, 0));
-    return;
+    vec4 own = shadedAt(half2);
+    if (own.w > 0.0) {
+      outColor = vec4(own.xyz, far);
+      outMore = keptMore(shadedNormalAt(half2));
+      return;
+    }
   }
 
   // How much the ground's distance changes from pixel to pixel here: most toward the horizon.
@@ -131,7 +154,7 @@ void main() {
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
       ivec2 t = clamp(half2 + ivec2(x, y), ivec2(0), size2 - 1);
-      vec4 c = texelFetch(shaded, t, 0);
+      vec4 c = shadedAt(t);
       if (c.w <= 0.0) continue;
       ivec2 from = 2 * t + ivec2(turn.xy);
       float d = texelFetch(terrainSeen, from, 0).y;
@@ -139,7 +162,7 @@ void main() {
       float w = exp(-0.5 * dot(off, off)) * (abs(d - seen.y) < 0.01 * seen.y + 4.0 * slant ? 1.0 : 1e-3);
       sum += w * c.xyz;
       weights += w;
-      if (w > most) { most = w; more = keptMore(texelFetch(shadedNormal, t, 0)); }
+      if (w > most) { most = w; more = keptMore(shadedNormalAt(t)); }
     }
   }
   outColor = vec4(weights > 0.0 ? sum / weights : vec3(0.0), far);
