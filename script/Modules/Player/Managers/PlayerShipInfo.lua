@@ -16,12 +16,10 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---@field weapon string|nil The weapon on it, by name; nil for an empty mount
 ---@field group integer|nil The weapon group that fires it
 
----@class PlayerShipBank
----@field id string Its energy's name, as the armament names the bank ("laser", "plasma")
+---@class PlayerShipCapacitor
 ---@field charge number
 ---@field maxCharge number
 ---@field rate number The charge it regains a second
----@field used boolean Whether a weapon on the ship draws on it
 
 ---@class PlayerShipDraw
 ---@field type string Its module type
@@ -60,14 +58,14 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---@field cargoCapacity number
 ---@field mounts PlayerShipMount[]
 ---@field sizeClass integer|nil Its hull's size class (`SlotsComponent`); nil without slots
----@field banks PlayerShipBank[] Its capacitor's banks; none without a capacitor
+---@field capacitor PlayerShipCapacitor|nil The one pool its weapons draw on; nil without a capacitor
 ---@field power PlayerShipPower|nil What its reactors supply and its modules draw; nil without modules
 ---@field groups PlayerShipGroup[] Its weapon groups, in the order the wheel picks them
 ---@field picked integer The weapon group the trigger fires
 
 ---The ship the player flies, read: its hull, flight numbers, defense, engines, hold and mounts (each
 ---mount's socket from the hull's generation, the weapon its turret carries when the ship is armed,
----from its weapon battery, and the weapon group that fires it), its capacitor's banks, and the power
+---from its weapon battery, and the weapon group that fires it), its capacitor, and the power
 ---its fitted modules supply and draw. Read only.
 ---@class PlayerShipInfo
 local PlayerShipInfo = Class("PlayerShipInfo", function(self) end)
@@ -85,22 +83,19 @@ local function batteryOf(ship)
     return require("Modules.Presence").DormantShips:batteryOf(ship)
 end
 
----The weapons on the battery's turrets by mount id, and the capacitor groups they draw on.
+---The weapons on the battery's turrets by mount id.
 ---@param battery WeaponBattery|nil
----@return table<string, string> weapons, table<integer, boolean> draws
+---@return table<string, string> weapons
 local function armamentOf(battery)
-    local weapons, draws = {}, {}
-    if not battery then return weapons, draws end
+    local weapons = {}
+    if not battery then return weapons end
     local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
     for _, turret in ipairs(battery.turrets or {}) do
         local component = turret.component
         local weapon = component and WeaponSystem:resolveWeapon(component)
-        if weapon then
-            weapons[component:getMountId()] = weapon.name
-            if weapon.capacitorGroup then draws[weapon.capacitorGroup] = true end
-        end
+        if weapon then weapons[component:getMountId()] = weapon.name end
     end
-    return weapons, draws
+    return weapons
 end
 
 ---The mounts: the hull's sockets with what each carries.
@@ -137,18 +132,17 @@ local function groupsOf(ship, battery, mounts)
     return list, picked
 end
 
----The capacitor's banks, each marked used when a weapon draws on it.
+---The capacitor's charge, over all it holds; nil for a ship without one, or with one that holds nothing.
 ---@param ship Entity
----@param draws table<integer, boolean> The capacitor groups the weapons draw on (`armamentOf`)
----@return PlayerShipBank[]
-local function banksOf(ship, draws)
+---@return PlayerShipCapacitor|nil
+local function capacitorOf(ship)
     local capacitor = ship:get(Constructs.WeaponCapacitor)
-    local banks = {}
+    local pool = { charge = 0, maxCharge = 0, rate = 0 }
     for _, bank in ipairs(capacitor and capacitor:getBanks() or {}) do
-        banks[#banks + 1] = { id = bank.id, charge = bank.charge, maxCharge = bank.maxCharge, rate = bank.chargeRate,
-            used = bank.groupId ~= nil and draws[bank.groupId] == true }
+        pool.charge, pool.maxCharge = pool.charge + bank.charge, pool.maxCharge + bank.maxCharge
+        pool.rate = pool.rate + bank.chargeRate
     end
-    return banks
+    return pool.maxCharge > 0 and pool or nil
 end
 
 ---What the fitted reactors supply and the fitted modules draw; nil without a module fitted.
@@ -218,8 +212,7 @@ function PlayerShipInfo:summary()
     local data = ship:get(Constructs.ShipData)
     local _, used, capacity = PlayerManager:cargo()
     local battery = batteryOf(ship)
-    local weapons, draws = armamentOf(battery)
-    local mounts = mountsOf(data, weapons)
+    local mounts = mountsOf(data, armamentOf(battery))
     local groups, picked = groupsOf(ship, battery, mounts)
     local slots = ship:get(FittingComponents.Slots)
     local s = {
@@ -227,7 +220,7 @@ function PlayerShipInfo:summary()
         cargoMass = used, cargoCapacity = capacity,
         mounts = mounts, groups = groups, picked = picked,
         sizeClass = slots and slots:getSizeClass() or nil,
-        banks = banksOf(ship, draws), power = powerOf(slots),
+        capacitor = capacitorOf(ship), power = powerOf(slots),
     }
     addFlight(s, ship, data)
     s.class = require("Modules.Player.Managers.PlayerShipSwap"):kindOf(ship) or s.class

@@ -5,13 +5,6 @@
 ---starting value, to tune.
 ---Design: doc/script/fitting.md
 
----@class CapacitorBankSpec
----@field id string
----@field group string A weapon group (`Enums.Weapon.CapacitorGroup`), lower case
----@field sizes string[] The mount sizes it feeds
----@field charge number
----@field rate number Charge a second
-
 ---@class ModuleDesign
 ---@field id string Never reused: saves name it
 ---@field type string Its module type (`ModuleTypeDefs`)
@@ -25,7 +18,7 @@
 ---@field heat number A second, fully working
 ---@field mass number kg
 ---@field volume number m3
----@field stats table<string, any> Every stat its type names and no other (`banks`: `CapacitorBankSpec[]`)
+---@field stats table<string, any> Every stat its type names and no other
 ---@field traits string[]
 
 ---@type ModuleDesign[]
@@ -135,37 +128,48 @@ local ModuleDesigns = {
         stats = { armor = 1600 },
         traits = {} },
 
-    -- Capacitors: each holds the banks of one or more weapon groups.
-    { id = "capacitor-sm-twin", type = "capacitor", size = "sm",
-        maker = "Orrin Dynamics", archetype = "Twin cell capacitor", revision = 1.0, year = 140,
+    -- Capacitors
+    { id = "capacitor-sm", type = "capacitor", size = "sm",
+        maker = "Orrin Dynamics", archetype = "Cell capacitor", revision = 1.0, year = 140,
         health = 100, power = { idle = 0.2, full = 3 }, heat = 2, mass = 300, volume = 1.5,
-        stats = { banks = {
-            { id = "laser", group = "laser", sizes = { "sm", "m" }, charge = 30, rate = 20 },
-            { id = "plasma", group = "plasma", sizes = { "sm", "m" }, charge = 60, rate = 30 },
-        } },
+        stats = { capacity = 90, recharge = 50 },
         traits = {} },
-    { id = "capacitor-sm-plasma", type = "capacitor", size = "sm",
-        maker = "Orrin Dynamics", archetype = "Plasma cell capacitor", revision = 1.0, year = 140,
+    { id = "capacitor-sm-light", type = "capacitor", size = "sm",
+        maker = "Orrin Dynamics", archetype = "Light cell capacitor", revision = 1.0, year = 140,
         health = 100, power = { idle = 0.1, full = 2 }, heat = 1, mass = 250, volume = 1.2,
-        stats = { banks = {
-            { id = "plasma", group = "plasma", sizes = { "sm", "m", "l" }, charge = 24, rate = 6 },
-        } },
+        stats = { capacity = 24, recharge = 6 },
         traits = {} },
     { id = "capacitor-sm-drone", type = "capacitor", size = "sm",
         maker = "Orrin Dynamics", archetype = "Drone cell capacitor", revision = 1.0, year = 140,
         health = 60, power = { idle = 0.1, full = 1.5 }, heat = 1, mass = 120, volume = 0.6,
-        stats = { banks = {
-            { id = "laser", group = "laser", sizes = { "sm" }, charge = 12, rate = 8 },
-            { id = "plasma", group = "plasma", sizes = { "sm" }, charge = 16, rate = 8 },
-        } },
+        stats = { capacity = 28, recharge = 16 },
         traits = {} },
-    { id = "capacitor-m-twin", type = "capacitor", size = "m",
-        maker = "Orrin Dynamics", archetype = "Twin stack capacitor", revision = 1.0, year = 140,
+    { id = "capacitor-m", type = "capacitor", size = "m",
+        maker = "Orrin Dynamics", archetype = "Stack capacitor", revision = 1.0, year = 140,
         health = 300, power = { idle = 0.5, full = 6 }, heat = 4, mass = 1000, volume = 5,
-        stats = { banks = {
-            { id = "laser", group = "laser", sizes = { "sm", "m", "l" }, charge = 30, rate = 20 },
-            { id = "plasma", group = "plasma", sizes = { "sm", "m", "l" }, charge = 24, rate = 6 },
-        } },
+        stats = { capacity = 54, recharge = 26 },
+        traits = {} },
+    -- A destroyer's and a cruiser's: the pool `ArmamentRecipes.Capital` gives them for their guns.
+    { id = "capacitor-m-deep", type = "capacitor", size = "m",
+        maker = "Orrin Dynamics", archetype = "Deep stack capacitor", revision = 1.0, year = 140,
+        health = 550, power = { idle = 0.9, full = 11 }, heat = 7, mass = 1800, volume = 9,
+        stats = { capacity = 99, recharge = 47.7 },
+        traits = {} },
+    { id = "capacitor-m-double", type = "capacitor", size = "m",
+        maker = "Orrin Dynamics", archetype = "Double stack capacitor", revision = 1.0, year = 140,
+        health = 600, power = { idle = 1, full = 12 }, heat = 8, mass = 2000, volume = 10,
+        stats = { capacity = 108, recharge = 52 },
+        traits = {} },
+    -- A battleship's and a dreadnought's: the pool it gives a hull of their middle size.
+    { id = "capacitor-l", type = "capacitor", size = "l",
+        maker = "Orrin Dynamics", archetype = "Tower capacitor", revision = 1.0, year = 140,
+        health = 1200, power = { idle = 1.5, full = 20 }, heat = 13, mass = 4000, volume = 20,
+        stats = { capacity = 172, recharge = 83 },
+        traits = {} },
+    { id = "capacitor-xl", type = "capacitor", size = "xl",
+        maker = "Orrin Dynamics", archetype = "Vault capacitor", revision = 1.0, year = 140,
+        health = 4800, power = { idle = 3.5, full = 40 }, heat = 28, mass = 16000, volume = 80,
+        stats = { capacity = 365, recharge = 176 },
         traits = {} },
 
     -- Sensor arrays

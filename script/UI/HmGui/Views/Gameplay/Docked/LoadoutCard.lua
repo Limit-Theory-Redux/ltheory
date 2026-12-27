@@ -56,7 +56,7 @@ local function takesText(data, slotType)
 end
 
 ---A module's numbers as label and value pairs: its power (a reactor: what it supplies), heat, mass and
----space, then its type's stats (a capacitor: a pair a bank).
+---space, then its type's stats.
 ---@param module ShipModule
 ---@param data FittingTables
 ---@return { [1]: string, [2]: string }[]
@@ -73,12 +73,7 @@ local function moduleStats(module, data)
     local moduleType = data.types[module.type]
     for _, name in ipairs(moduleType and moduleType.statOrder or {}) do
         local value = module.stats[name]
-        if name == "banks" and type(value) == "table" then
-            for _, bank in ipairs(value) do
-                list[#list + 1] = { bank.group:sub(1, 1):upper() .. bank.group:sub(2) .. " bank",
-                    string.format("%s +%s/s", number(bank.charge), number(bank.rate)) }
-            end
-        elseif value ~= nil and not (module.type == "reactor" and name == "output") then
+        if value ~= nil and not (module.type == "reactor" and name == "output") then
             list[#list + 1] = { LoadoutLook.stat(name, value) }
         end
     end

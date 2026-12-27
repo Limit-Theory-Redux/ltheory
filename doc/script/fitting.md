@@ -34,9 +34,8 @@ A new design is one more entry in `ModuleDesignDefs`:
 `type` is a `ModuleTypeDefs` id and `size` is `sm`, `m`, `l` or `xl`. `power` is the MW drawn idle
 and fully working, `heat` a second fully working, `mass` in kg and `volume` in m3.
 
-A stat's kind is `number` (at least 0), `flag`, `text` or `banks`. A capacitor's `banks` is a list of
-`{ id, group, sizes, charge, rate }`: each bank charges the weapons of its group (`laser` or
-`plasma`) on mounts of the listed sizes, so one capacitor can feed both groups.
+A stat's kind is `number` (at least 0), `flag` or `text`. A capacitor's are its `capacity` and its
+`recharge` a second: a ship has one pool of charge, and all its weapons draw on it.
 
 `FittingData.get()` stops the game with a list of every problem when the data doesn't check: an
 unknown type, a missing or extra stat, a bad size, an id used twice, a slot type that takes nothing
@@ -104,7 +103,7 @@ there is none. Weapon mounts are left to the ship's weapons, and stations get no
 
 ```lua
 Frigate = {
-    internal = { "shield-m", "capacitor-m-twin", "dronebay-m", "sensor-m", "computer-m", "armor-m" },
+    internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" },
     reactor = "reactor-m",       -- optional: a design for a slot type, in place of its default
 },
 ```

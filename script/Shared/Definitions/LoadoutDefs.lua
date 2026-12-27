@@ -15,26 +15,26 @@
 
 ---@type table<string, LoadoutDefinition>
 local LoadoutDefs = {
-    Player = { internal = { "capacitor-sm-twin", "sensor-sm", "computer-sm", "mining-sm" } },
-    Fighter = { internal = { "capacitor-sm-twin", "sensor-sm" } },
-    Bomber = { internal = { "shield-sm", "capacitor-sm-plasma", "sensor-sm" } },
+    Player = { internal = { "capacitor-sm", "sensor-sm", "computer-sm", "mining-sm" } },
+    Fighter = { internal = { "capacitor-sm", "sensor-sm" } },
+    Bomber = { internal = { "shield-sm", "capacitor-sm-light", "sensor-sm" } },
     Hauler = { internal = { "cargo-sm", "cargo-sm", "sensor-sm" } },
     Miner = { internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
-    Frigate = { internal = { "shield-m", "capacitor-m-twin", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
-    Corvette = { internal = { "shield-m", "capacitor-m-twin", "sensor-m", "armor-m" } },
+    Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
+    Corvette = { internal = { "shield-m", "capacitor-m", "sensor-m", "armor-m" } },
     Destroyer = { internal = {
-        "shield-l", "capacitor-m-twin", "sensor-l", "computer-l", "armor-l", "heatsink-m", "repair-m", "comms-m",
+        "shield-l", "capacitor-m-deep", "sensor-l", "computer-l", "armor-l", "heatsink-m", "repair-m", "comms-m",
     } },
     Cruiser = { internal = {
-        "shield-l", "capacitor-m-twin", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
+        "shield-l", "capacitor-m-double", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
         "heatsink-m", "cargo-m", "comms-m",
     } },
     Battleship = { internal = {
-        "shield-l", "capacitor-m-twin", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
+        "shield-l", "capacitor-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
         "heatsink-m", "cargo-m", "comms-m",
     } },
     Dreadnought = { internal = {
-        "shield-xl", "capacitor-m-twin", "dronebay-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "armor-l",
+        "shield-xl", "capacitor-xl", "dronebay-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "armor-l",
         "repair-m", "repair-m", "heatsink-m", "heatsink-m", "cargo-l", "cargo-m", "comms-m",
     } },
 

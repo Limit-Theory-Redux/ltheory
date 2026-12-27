@@ -1,11 +1,11 @@
 ---The module types: the kinds of module there are, by id, and the stats each type's modules carry. A
----stat has a kind (`number`, at least 0; `flag`, true or false; `text`; `banks`, a capacitor's weapon
----banks) and says what it means. Every design of a type (`ModuleDesignDefs`) gives each of its stats.
----Ids are stable: designs, slot types, saves and mods name them. `FittingData` checks them.
+---stat has a kind (`number`, at least 0; `flag`, true or false; `text`) and says what it means. Every
+---design of a type (`ModuleDesignDefs`) gives each of its stats. Ids are stable: designs, slot types,
+---saves and mods name them. `FittingData` checks them.
 ---Design: doc/script/fitting.md
 
 ---@class ModuleStatSpec
----@field kind string number, flag, text or banks
+---@field kind string number, flag or text
 ---@field about string
 
 ---@class ModuleTypeDefinition
@@ -37,8 +37,8 @@ local ModuleTypes = {
         armor = { kind = "number", about = "Armor it adds" },
     } },
     capacitor = { name = "Capacitor", stats = {
-        banks = { kind = "banks",
-            about = "Its weapon banks: id, weapon group, mount sizes it feeds, charge and recharge a second" },
+        capacity = { kind = "number", about = "Charge it adds to the ship's one pool, which its weapons draw on" },
+        recharge = { kind = "number", about = "Charge the pool regains a second" },
     } },
     ["sensor-array"] = { name = "Sensor array", stats = {
         sensitivity = { kind = "number", about = "How faint a signal it still hears (x4 hears twice as far)" },
