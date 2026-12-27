@@ -628,6 +628,7 @@ history doesn't have is left out.
   a kind less, newest first. What
   the holder's and the neighbours' lines already say is not told again.
 - **The place:** `LocalHistory.places` lists what is worth going to (ruins, a pirate den, a battlefield,
-  wreckage, a contested system), and the one that weighs the most is told.
+  wreckage, a contested system), and the one that weighs the most is told. The game keeps it, and leads the
+  player there once the guided start is over ([the named place](missions.md#the-first-missions)).
 
 `History/LocalHistoryTest` compares the stories of every system of a few galaxies with their histories.
