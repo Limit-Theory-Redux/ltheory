@@ -176,8 +176,8 @@ function StatFoldTest:checkSteeredThrust(ship, profile)
     for way, thrust in pairs({ [1] = profile.thrustForward, [-1] = profile.thrustReverse }) do
         axes[tonumber(NavAxis.ThrustForward)] = way
         NavAgentHelper.writeAxes(axes, 0, ship, input, 1 / 60)
-        self:check(near(input:getThrustForward() * thrust, way * steered), "an order's full axis %d pushes with %g of %g",
-            way, input:getThrustForward() * thrust, steered)
+        local push = input:getThrustForward() * thrust
+        self:check(near(push, way * steered), "an order's full axis %d pushes with %g of %g", way, push, steered)
     end
     input:setThrustForward(0)
 end
