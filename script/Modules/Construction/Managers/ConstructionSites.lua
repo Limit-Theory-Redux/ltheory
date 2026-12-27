@@ -12,6 +12,7 @@ local SaveGame = require("Core.Save.SaveGame")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
 local Contractors = require("Modules.Construction.Managers.Contractors")
+local Depots = require("Modules.Construction.Managers.Depots")
 local LateGoods = require("Modules.Construction.Managers.LateGoods")
 local Economy = require("Modules.Economy.Components")
 local Celestial = require("Modules.CelestialObjects.Components")
@@ -248,7 +249,7 @@ function ConstructionSites.isClear(at, radius, gapM, beside)
         if not body then return false end
         return body:getPos():distance(at) < body:getBoundingRadius() + radius + gap
     end
-    for _, list in ipairs({ spawner():getStations(), spawner().sites }) do
+    for _, list in ipairs({ spawner():getStations(), spawner().sites, spawner().depots }) do
         for _, entry in ipairs(list) do
             if Registry:hasEntity(entry.entity) and near(entry.entity) then return false end
         end
@@ -447,19 +448,22 @@ local function link(site, project)
     data.projectId, data.progressAt = project.id, MarketplaceSystem:now()
 end
 
----Makes a new station's hull, and once it stands, all within that frame, its site and the project that pays for it.
+---Makes the hulls of a new station and its depot, and once they stand, all within that frame, its site and the project
+---that pays for it.
 ---Nothing is paid, and nothing is there, until then.
 ---@param spec table `found`'s, with its `position`
 ---@param job FoundingJob|nil
 ---@return Entity|nil site, string|nil why
 local function raise(spec, job)
     local handle = spawner():buildSiteHull(spec)
+    local depotHandle = Depots.build(handle, spec.owner)
     -- The frames it took may have changed what its owner can do, or taken the owner or the place.
     local beside = spec.beside
     local there = Registry:hasEntity(spec.owner) and (not beside or isField(beside) or Registry:hasEntity(beside))
     local quote = there and ConstructionSites.quote(spec, job) or { why = "gone" }
     if quote.why then
         spawner():dropHull(handle)
+        spawner():dropHull(depotHandle)
         return nil, quote.why
     end
     local site = spawner():spawnSite({ kind = spec.kind, owner = spec.owner,
@@ -470,6 +474,7 @@ local function raise(spec, job)
     local planet = place and not isField(place)
         and (place:get(Celestial.Planet) and place or TerritoryManager:planetOf(place)) or nil
     if planet then TerritoryManager:place(site, planet) end
+    Depots.raise(site, depotHandle)
     local project = ProjectManager:create({ kind = "BuildStation", ownerId = spec.owner.id,
         budget = quote.total - quote.permit,
         target = { station = site.id, purchases = quote.purchases, capital = quote.capital } })
@@ -593,12 +598,15 @@ end
 
 -- While it is built -----------------------------------------------------------------------------------
 
----The station whose market a site's goods are bid for on: itself, or the one it extends.
+---The station whose market a site's goods are bid for on: the one it extends, or a new station's depot, once that is
+---open. A site without a depot is its own market.
 ---@param site Entity
 ---@return Entity|nil
 function ConstructionSites.marketOf(site)
     local data = site:get(Construction.ConstructionSite)
     if data.extends then return Registry:alive(data.extends) end
+    local depot = Depots.of(site)
+    if depot then return Depots.isOpen(depot) and depot or nil end
     return site
 end
 
@@ -647,10 +655,11 @@ local function cancelBids(site)
     if market and market:get(Economy.Marketplace) then MarketplaceSystem:cancelOrdersOf(market, site) end
 end
 
----Gives what a site's account holds back to its owner.
+---Gives what a site's account holds, and its depot's, back to its owner.
 ---@param site Entity
 function ConstructionSites.refund(site)
     cancelBids(site)
+    Depots.collect(site)
     local ownership = site:get(Economy.Ownership)
     local owner = ownership and Registry:alive(ownership:getOwner())
     local left = AccountManager:balanceOf(site)
@@ -680,6 +689,7 @@ function ConstructionSites.finish(site)
         ConstructionSites.refund(site)
         Registry:destroyEntity(site)
     else
+        Depots.takeDown(site)
         site:remove(Construction.ConstructionSite)
         spawner():commissionSite(site, data.size, data.recipes)
     end
@@ -717,7 +727,8 @@ end
 ---(`pause`), the station's own orders and projects end and their credits come back to it, and what is being built
 ---there is not given up when the scene ends (`clear`).
 ---@param station Entity
----@return Entity[] parts What goes with it: its extensions, their projects, and the ships hired for them with crews
+---@return Entity[] parts What goes with it: its depot, its extensions, their projects, and the ships hired for them
+---with crews
 function ConstructionSites.packUp(station)
     local parts, sites = {}, {}
     if station:get(Construction.ConstructionSite) then
@@ -731,12 +742,32 @@ function ConstructionSites.packUp(station)
     end
     for _, site in ipairs(sites) do
         parts[#parts + 1] = ConstructionSites.pause(site)
+        parts[#parts + 1] = Depots.of(site)
         local hire = ConstructionSites.hireOf(site)
         parts[#parts + 1] = hire
         for _, part in ipairs(hire and Contractors.partsOf(hire) or {}) do parts[#parts + 1] = part end
         site:get(Construction.ConstructionSite).kept = true
     end
     return parts
+end
+
+---Where a faction's extension goes on once its system is made anew, and the faction's stations with it: at the one
+---of its kind nearest to where the extended one stood, which has room for the module.
+---@param owner Entity
+---@param was { kind: string, recipe: string, x: number, y: number, z: number } The station it was built at, and what the module runs
+---@return Entity|nil station, boolean moved Whether it stands elsewhere
+function ConstructionSites.stationFor(owner, was)
+    local at, best, nearest = Position(was.x, was.y, was.z), nil, math.huge
+    for _, entry in ipairs(spawner():getStations()) do
+        local station = entry.entity
+        local ownership = entry.kind == was.kind and Registry:hasEntity(station) and station:get(Economy.Ownership)
+        if ownership and ownership:getOwner() == owner.id then
+            local _, full = ConstructionSites.lineFor(station, Recipes[was.recipe])
+            local d = at:distance(EntityPosition.Get(station))
+            if not full and d < nearest then best, nearest = station, d end
+        end
+    end
+    return best, nearest > ScaleConfig:toGameUnits(ConstructionConfig.hired.gapM, "starSystem")
 end
 
 ---Takes up what was being built at a station or site that is back (`packUp`), `seconds` after it was written down.
@@ -848,6 +879,7 @@ function ConstructionSites.abandon(site)
         return
     end
     local at = EntityPosition.Get(site)
+    Depots.takeDown(site)
     spawner():removeSite(site)
     local CanisterSystem = require("Modules.Salvage.Systems.CanisterSystem")
     CanisterSystem:place({ position = at, cargo = cargo, name = "Building material" })

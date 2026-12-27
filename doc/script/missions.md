@@ -41,7 +41,7 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 |---|---|---|
 | `ShipLost` | `ship`, `record` (its loss record, below) | `SpawnerSystem:removeShip` |
 | `StationLost` | `station`, `faction` | `SpawnerSystem:loseStation` |
-| `SiteLost` | `station` | `SpawnerSystem:loseStation` and `removeSite`: an unfinished station |
+| `SiteLost` | `station`, `to` | `SpawnerSystem:loseStation` and `removeSite`: an unfinished station; `Depots`: its depot, whose site is `to` |
 | `Scanned` | `by`, `entity`, `level` | `PlayerScan`, when a scan read more of a ship or a wreck than was known |
 | `StationBuilt` | `station`, `extension` | `ConstructionSites.finish` |
 | `WreckMade` | `wreck`, `record` | `WreckSystem:wreck` |
@@ -82,8 +82,8 @@ not mission data: the salvage screen and the AI can read it too.
 The heart of emergent missions: finding the right things in any world. A mission kind describes what
 it needs as **roles** filled by **selectors**; the query layer binds them against the live world.
 
-**Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `depot` (a station or a
-building site, with a station's properties: where a haul goes), `wreck`, `field` (an ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
+**Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `depot` (a station, a
+building site or the depot beside one, with a station's properties: where a haul goes), `wreck`, `field` (an ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
 `faction`, `body` (a star, planet or moon), `contract` (a project with a job board contract), `signal`
 (something out in the open to find: `doc/script/discovery.md`), `legend` (what the history remembers:
 [History](history.md)). Each says

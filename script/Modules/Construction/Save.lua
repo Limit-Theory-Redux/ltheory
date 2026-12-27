@@ -8,8 +8,8 @@ local Construction = require("Modules.Construction.Components")
 SaveGame.before(function() require("Modules.Construction.Managers.ConstructionSites").settle() end)
 
 -- What the Construction module saves: what each site is built into and how far it is, and what each hired ship is
--- there for. A new station's hull is the spawner's archetype `spawner.site`; an extension's entity has no body and
--- is saved as it is. Rules: doc/script/savegame.md
+-- there for. A new station's hull is the spawner's archetype `spawner.site`, its depot's `spawner.depot`; an
+-- extension's entity has no body and is saved as it is. Rules: doc/script/savegame.md
 
 SaveSchema.component(Construction.ConstructionSite, {
     version = 1,
@@ -18,12 +18,18 @@ SaveSchema.component(Construction.ConstructionSite, {
         kind = "string", size = "number", recipes = "any", extends = "entityId", recipe = "string",
         goods = SaveTypes.plainWith({}, { "item" }),
         built = "number", progressAt = "number", delivered = "number", drones = "number", projectId = "entityId",
-        idleSince = "number",
+        idleSince = "number", depotId = "entityId",
     },
     afterLoad = function(cmp)
         if cmp.kind then cmp.kind = SaveContent.resolve("stationKind", cmp.kind) end
         if cmp.recipe then cmp.recipe = SaveContent.resolve("recipe", cmp.recipe) end
     end,
+})
+
+SaveSchema.component(Construction.Depot, {
+    version = 1,
+    create = function() return Construction.Depot({}) end,
+    fields = { siteId = "entityId", openAt = "number", open = "boolean" },
 })
 
 SaveSchema.component(Construction.Contractor, {

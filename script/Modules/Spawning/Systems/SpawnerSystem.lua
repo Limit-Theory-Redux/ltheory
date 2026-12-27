@@ -155,6 +155,8 @@ function SpawnerSystem:reset()
     -- The new stations being built (`spawnSite`): hulls that are no stations yet.
     ---@type SpawnedStation[]
     self.sites = {}
+    ---@type SpawnedStation[] The building depots beside the sites (`Depots`)
+    self.depots = {}
     ---@type SpawnedShip[]
     self.agents = {}
     ---@type Entity[]
@@ -480,6 +482,7 @@ function SpawnerSystem:clear()
         self.constructs:destroy(station.handle)
     end
     for _, site in ipairs(self.sites) do self.constructs:destroy(site.handle) end
+    for _, depot in ipairs(self.depots) do self.constructs:destroy(depot.handle) end
     for _, rock in ipairs(self.rocks) do
         if Registry:hasEntity(rock) then
             local rbCmp = rock:get(PhysicsComponents.RigidBody)
@@ -631,8 +634,24 @@ function SpawnerSystem:buildSiteHull(spec)
     return self:buildStationHull(spec, spec.seed or self.rng:get31())
 end
 
----Takes a hull away that became neither a site nor a station.
----@param handle table `buildSiteHull`'s
+---Builds the hull of a building depot (`Depots`), over several frames in a task: small, with large berths that take a
+---hired construction ship and big freighters. `spawnDepot` puts it into use, `dropHull` takes it away again.
+---@param spec { position: Position, rotation: Quat|nil, owner: Entity|nil }
+---@param seed integer
+---@param style HullStyle|nil Its owner's without one
+---@return table handle
+function SpawnerSystem:buildDepotHull(spec, seed, style)
+    local config = require("Config.Economy.ConstructionConfig").depot
+    local handle = self:buildStationHull({ kind = config.body, position = spec.position, radiusM = config.radiusM,
+        owner = spec.owner }, seed, style)
+    if spec.rotation then handle.rigidBody:setRot(spec.rotation) end
+    handle.root:get(require("Modules.Docking.Components").DockingPorts)
+        :sizeBerths(config.berthLengthM, config.berthBeamM)
+    return handle
+end
+
+---Takes a hull away that became neither a site, a depot nor a station.
+---@param handle table `buildSiteHull`'s or `buildDepotHull`'s
 function SpawnerSystem:dropHull(handle)
     self.constructs:destroy(handle)
 end
@@ -660,6 +679,44 @@ function SpawnerSystem:spawnSite(spec, handle)
     SaveArchetypes.mark(root, "spawner.site")
     self:announce(root, name, "site")
     return root
+end
+
+---Puts the hull of a site's depot into the scene as its owner's.
+---@param site Entity
+---@param handle table Its hull (`buildDepotHull`)
+---@return Entity
+function SpawnerSystem:spawnDepot(site, handle)
+    local root, name = handle.root, "Building Depot"
+    for _, entry in ipairs(self.sites) do
+        if entry.entity.id == site.id then name = entry.name .. " Depot" end
+    end
+    root:get(NameComponent):setName(name)
+    local health = root:get(CoreComponents.Health)
+    if health then
+        local most = self.stationHullHealth * require("Config.Economy.ConstructionConfig").depot.hullShare
+        health:setMaxHealth(most)
+        health:setCurrentHealth(most)
+    end
+    root:add(Economy.PlayerBankAccount(0))
+    root:add(Economy.Ownership(site:get(Economy.Ownership):getOwner()))
+    FactionManager:enlist(root)
+    self.depots[#self.depots + 1] = { entity = root, handle = handle, name = name }
+    SaveArchetypes.mark(root, "spawner.depot")
+    self:announce(root, name, "depot")
+    return root
+end
+
+---Takes a depot out of the scene: ships in its ports are let go first.
+---@param entity Entity
+function SpawnerSystem:removeDepot(entity)
+    for i, depot in ipairs(self.depots) do
+        if depot.entity.id == entity.id then
+            table.remove(self.depots, i)
+            self:vacateStation(entity)
+            self.constructs:destroy(depot.handle)
+            return
+        end
+    end
 end
 
 ---Takes a site out of the list of sites and returns its entry, or nil for an entity that is none.
@@ -1154,6 +1211,7 @@ end
 function SpawnerSystem:loseStations()
     self.stations = self:loseDestroyed(self.stations)
     self.sites = self:loseDestroyed(self.sites)
+    self.depots = self:loseDestroyed(self.depots)
 end
 
 ---Loses the destroyed stations (or sites) of a list; returns those that are left, the list itself when all are.
@@ -1193,8 +1251,11 @@ function SpawnerSystem:loseStation(station)
     if entity:get(Site) then
         -- Its goods burn with it; the credits set aside for them go back to its owner. No station is lost yet.
         Construction.Managers.ConstructionSites.refund(entity)
+        Construction.Managers.Depots.takeDown(entity)
         entity:remove(Site)
         WorldEvents:report("SiteLost", { station = entity })
+    elseif entity:get(Construction.Components.Depot) then
+        Construction.Managers.Depots.lost(entity)
     else
         WorldEvents:report("StationLost", { station = entity, faction = FactionManager:factionOf(entity) })
     end

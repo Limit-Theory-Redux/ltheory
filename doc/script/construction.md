@@ -8,7 +8,7 @@ runs it; its numbers are in `Config/Economy/ConstructionConfig.lua`.
 
 | Building | Founded by | Stands as | Becomes |
 |---|---|---|---|
-| A new station | `ConstructionSites.found` | a site: the station's hull, drawn as a hologram, with ports to dock at | a working station of its kind |
+| A new station | `ConstructionSites.found` | a site: the station's hull, drawn as a hologram, with a depot beside it | a working station of its kind |
 | An extension | `ConstructionSites.expand` | an entity of its own without a body, beside the station it extends | a module a size larger, or a new module, up to the type's `maxSize` and `maxModules` a station |
 
 Both carry a `ConstructionSite`: what it becomes, the goods it takes, and how much is built. An owner
@@ -20,10 +20,29 @@ A site keeps its distance to stations, sites, planets and ore fields (`isClear`)
 the nearest clear place round a station, a planet (`placeRadii` of its radii out) or an ore or gas field
 (outside it).
 
-A new station's hull takes several frames to make. Until it stands nothing is paid and there is no site:
+The hulls of a new station and its depot take several frames to make. Until they stand nothing is paid and there is no site:
 then the credits are taken and the site is there within one frame, or, if its owner can't build it any
-more, the hull goes and nothing was paid. A jump and a save wait for a hull that is being made
+more, the hulls go and nothing was paid. A jump and a save wait for hulls that are being made
 (`ConstructionSites.settle`), so neither meets half a station.
+
+## The depot
+
+A new station's goods are brought to a **building depot** beside it (`Depots`), a small station of its own with a
+market and docks: small ports, and two large berths for ships up to `depot.berthLengthM` long. While there is a
+depot the site's own docks are closed (`DockingPortsComponent:setOpen`), so nobody docks at the unfinished hull.
+
+- It stands `depot.gapM` off the site's hull; by a large station farther, outside `depot.clearRadii` of its radii,
+  where ships fly round it. Site and depot share an axis, and the large berths lie along it: a ship in one points
+  past the site, and none crosses the space between the two.
+- It opens `depot.unfoldS` after it was put there. Until then nothing is ordered.
+- The site buys at the depot's market in its own name (`ConstructionSites.marketOf`), and the goods are the site's:
+  they are in its inventory and go where it goes. The player docks at the depot and sells there as at any market.
+- Drones carry the goods from the depot to the hull.
+- It goes when its site is finished or given up. What the player stores there moves to the site.
+- One that is destroyed isn't replaced: the site opens its own docks and takes its goods itself. So does the site of
+  a save from before there were depots.
+
+An extension has none: its station's docks take the goods.
 
 ## Whose space
 
@@ -39,8 +58,8 @@ a station needs no permit.
 What a building takes is its **bill**: each module's `kit` (`ProductionModuleDefs`) times its size,
 and for a new station the frame the modules are mounted in, by its kind's radius (`framePerKm`).
 
-- **Goods made in the system** are bid for: on the site's own market, or, for an extension, on its
-  station's market in the extension's name, so the station's own stock and money stay apart. The bid
+- **Goods made in the system** are bid for: on the depot's market in the site's name, or, for an extension, on
+  its station's market in the extension's name, so the station's own stock and money stay apart. The bid
   is `bidFactor` times the market's reference price, posted again every `stepS`. Haulers see it on the
   job board as any other, and the player can sell to it.
 - **Each good still missing** is a Supply project ([projects](projects.md)), whose haul contract pays a
@@ -75,8 +94,8 @@ builders of an industry ship ([economy](economy.md#industry-ships)): one of the 
 reach builds as it does, and one that works elsewhere isn't called away for it.
 
 Work is counted, not flown, so it goes on far from the camera
-too; near it, `StationDroneSystem` shows the drones carrying crates from the bays, or from a hired ship,
-to the hull.
+too; near it, `StationDroneSystem` shows the drones carrying crates from the depot, the bays, or a hired
+ship, to the hull.
 
 ### Hired ships
 
@@ -117,7 +136,8 @@ The owner's project (`BuildStation`, `ExpandStation`) holds the building's budge
 new station the working capital its kind starts with, paid the moment it opens. A hired ship's pay comes out of it too; a permit is
 paid from the owner's account. The project's method, `BuildWithDrones`, pays the
 goods' share to the site's account, which bids with it. If prices rise past the reserve, the owner tops
-it up as far as it can. What is left when it is finished goes back.
+it up as far as it can. The market tax its depot takes from who sells there goes to the site's account too
+(`Depots.collect`). What is left when it is finished goes back.
 
 ## Ends
 
@@ -129,16 +149,15 @@ it up as far as it can. What is left when it is finished goes back.
   with its station.
 - **Destroyed**: a site has `siteHullShare` of a station's hull and no guns or shield. Its goods burn, its
   credits go back, and its project fails.
-- **The game ends**, or a faction's extension is left behind with its system: its credits go back to its
-  owner, its project is cancelled, and the log names the goods lost.
+- **The game ends**, or what a faction the history doesn't know is building is left behind with its system: its
+  credits go back to its owner, its project is cancelled, and the log names the goods lost.
 
 ## While the player is away
 
 A jump tears the system down, but what is being built there is kept in its records (`FarAssets`, see
-[player](player.md)): the player's sites and extensions, with their goods, credits and project, and the
-new stations of the factions the history knows. A hired ship on its way or at work goes
-with its site, its project, crew and hull as they are. A faction's extension is not kept: its station is made
-anew from the history. Its bids and haul contracts end first and their credits come back to it
+[player](player.md)): the player's sites and extensions, with their depot, goods, credits and project, and the
+new stations and extensions of the factions the history knows. A hired ship on its way or at work goes
+with its site, its project, crew and hull as they are. Its bids and haul contracts end first and their credits come back to it
 (`packUp`).
 
 When the player is back, the site stands where it was and has moved on by the time passed (`advance`):
@@ -150,8 +169,14 @@ When the player is back, the site stands where it was and has moved on by the ti
 - the rest came from outside at once.
 
 One that had time to be finished is finished at the next step, by the same path as any other: a
-faction's then is one of its stations, and the history counts it as such. A site whose faction holds
-nothing in the system any more is gone.
+faction's then is one of its stations, and the history counts it as such at its next tick. A site whose faction
+holds nothing in the system any more is gone.
+
+A faction's stations are made anew from the history, so its extension goes on at the one of the same kind nearest to
+where the extended one stood (`ConstructionSites.stationFor`): the same one, unless the count of stations there has
+changed. A hired ship flies there if it stands elsewhere. With none of that kind left, the extension is given up.
+Once finished, a faction's extension lasts until the player leaves: the history knows how many stations a faction
+has, not how large they are.
 
 ## Who builds
 
@@ -165,8 +190,8 @@ nothing in the system any more is gone.
 
 ## Saves
 
-A site's hull is the archetype `spawner.site`, built again from its kind, seed and owner's style; the
-`ConstructionSite`, a hired ship's `Contractor`, inventory, account, orders and projects are saved components
+A site's hull is the archetype `spawner.site`, built again from its kind, seed and owner's style, and its depot's
+`spawner.depot`, from its seed and that style; the `ConstructionSite`, the `Depot`, a hired ship's `Contractor`, inventory, account, orders and projects are saved components
 ([savegame](savegame.md)). An extension is saved as it is. What is being built in other systems is in
 the section `player.farAssets`.
 
@@ -182,7 +207,7 @@ the section `player.farAssets`.
 
 ## Tests
 
-- `Economy/ConstructionTest`: founding, goods, drones, credits, extensions, giving up and loss, stepped by hand.
+- `Economy/ConstructionTest`: founding, the depot, goods, drones, credits, extensions, giving up and loss, stepped by hand.
 - `Economy/ConstructionSceneTest`: a living system's haulers supply a site until it is a working station.
 - `Player/PlayerStationTest`: the player's outpost from the task to the working station: the permit, the
   hired ship (lost on its way, then at work, paid and gone), a jump away and back, a save and a load, money in and out, the guard switch, an extension and
