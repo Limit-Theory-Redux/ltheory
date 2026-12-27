@@ -120,6 +120,14 @@ function RescueProjectSystem:budgetFor(ship)
     return budget >= self.minBudget and budget or 0
 end
 
+---Whether a rescue is called against one of the player's ships: the player is not offered it.
+---@param data ProjectComponent
+---@return boolean
+function RescueProjectSystem:againstPlayer(data)
+    local attacker = Registry:alive(data.target.attacker)
+    return attacker ~= nil and Reputation:isPlayers(attacker)
+end
+
 ---A ship calls for help against an attacker: it offers to pay for it, unless it does already.
 ---@param ship Entity
 ---@param attacker Entity
