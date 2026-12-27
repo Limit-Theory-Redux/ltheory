@@ -5,6 +5,7 @@
 -- attacks it with them. Saves screenshots to LTHEORY_FLEET_SHOTS (none without it). Logs each failed check and
 -- ends with a failure exit code.
 --
+--   LTHEORY_FLEET_WAR=1   only the two fights, without the anchorage and the patrol before them
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/HomeFleetPatrol
 --
 -- Design: doc/script/factions.md ("Admirals")
@@ -374,9 +375,11 @@ function PatrolTest:run()
     for _, front in ipairs(WarFrontSystem:getFronts()) do front.nextWaveAt = math.huge end
     WarFrontSystem.reinforce = function() return false end
     Config.game.admirals.patrolStops = 2
-    self:checkAnchor(entry, base)
-    self:checkPatrol(entry, base)
-    self.pace = 4
+    if not os.getenv('LTHEORY_FLEET_WAR') then
+        self:checkAnchor(entry, base)
+        self:checkPatrol(entry, base)
+        self.pace = 4
+    end
     local front = WarFrontSystem:getFronts()[1]
     if not self:check(front ~= nil, "their realm has an enemy next door") then return end
     self:checkDefence(entry, base, front.enemyEntry)

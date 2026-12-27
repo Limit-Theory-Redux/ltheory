@@ -6,6 +6,7 @@
 -- Logs what each side has left, each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_DUELS_SECONDS   simulated seconds the fights have at most (default 240)
+--   LTHEORY_DUELS_ONLY      the class whose fight as the larger side is flown alone (default: every fight)
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr Testbeds/WarshipDuels
 -- Design: doc/script/ship-bodies.md
 
@@ -42,6 +43,16 @@ local FIGHTS = {
     { { "Fighter", 2 }, { "Corvette", 1 } },
     { { "Fighter", 5 }, { "Destroyer", 1 } },
 }
+
+local ONLY = os.getenv("LTHEORY_DUELS_ONLY")
+if ONLY then
+    local picked = {}
+    for _, fight in ipairs(FIGHTS) do
+        if fight.more == 2 and fight[2][1] == ONLY then picked[#picked + 1] = fight end
+    end
+    assert(#picked > 0, "LTHEORY_DUELS_ONLY: no fight with " .. ONLY)
+    FIGHTS = picked
+end
 
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 
@@ -110,7 +121,7 @@ function WarshipDuels:onInit()
     self.simTime, self.logClock, self.frames, self.toldAt = 0, 0, 0, 0
     self.realClock, self.lastLogReal = TimeStamp.Now(), 0
     self:createCamera()
-    self.followed = self.fights[5].sides[2].ships[1]
+    self.followed = self.fights[math.min(5, #self.fights)].sides[2].ships[1]
     self.camera:setTarget(self.followed)
     EventBus:setTimeScale(TIME_SCALE)
 end
@@ -222,9 +233,9 @@ function WarshipDuels:onPostSim(data)
     if open == 0 then
         self.done = true
         local aims = self.aims
-        self:check(aims.small > 0 and aims.hopeless == 0, "point defence aims at what it can bring down: %d looks at "
-            .. "small and medium ships, %d at large ones nearly lost, %d at ones it can't", aims.small, aims.large,
-            aims.hopeless)
+        self:check((ONLY or aims.small > 0) and aims.hopeless == 0, "point defence aims at what it can bring down: "
+            .. "%d looks at small and medium ships, %d at large ones nearly lost, %d at ones it can't", aims.small,
+            aims.large, aims.hopeless)
         Log.Info("WarshipDuels: %d checks passed, %d failed", self.passed, self.failed)
         self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
     end
