@@ -602,6 +602,9 @@ function LimitTheoryRedux:endGame()
     MissionSystem:clear()
     PlayerAssets:clear()
     require('Modules.Player.Managers.PlayerFleet'):clearSelection()
+    require('Modules.Player.Managers.PlayerWings'):clear()
+    require('Modules.Player.Managers.CommandList'):clear()
+    require('Modules.Player.Managers.AssetAlerts'):clear()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Salvage.Managers.LeftWrecks'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
@@ -1859,8 +1862,8 @@ function LimitTheoryRedux:onInput(data)
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif self:capturesText() then
-            -- Escape leaves the map's search, not the map; a docked text field reads it itself.
-            if self.mapMode == 2 then self.gameMap:endSearch(true) end
+            -- Escape leaves the map's search, a name typed there or a drag, not the map; a docked text field reads it itself.
+            if self.mapMode == 2 then self.gameMap:letGoKeys() end
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)

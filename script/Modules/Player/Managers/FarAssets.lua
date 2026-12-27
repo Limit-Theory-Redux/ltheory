@@ -267,6 +267,15 @@ local function ownRate(agent, keep, now)
     return (agent.earned * keep - agent.spent) / age
 end
 
+---What a ship of the player's has made a second by its own books, or nil while it has worked too short a time.
+---@param ship Entity
+---@param now number The economy's time
+---@return number|nil
+function FarAssets:ownRateOf(ship, now)
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    return agent and ownRate(agent, keepOf(ship), now) or nil
+end
+
 ---What a ship of the player's makes a second while away: its own rate, or, new, the mean of the
 ---system's ships of its kind that have worked long enough (theirs with this ship's wages); 0 without.
 ---@param ship Entity
@@ -983,6 +992,22 @@ function FarAssets:takeNotices()
     local list = self.notices
     self.notices = {}
     return list
+end
+
+---Changes the fleet groups (`FleetGroupComponent`) of the ships kept in records: `change` gets each ship's mask
+---and gives the one it has from then on.
+---@param change fun(mask: integer): integer
+function FarAssets:eachGroupMask(change)
+    local id = EntitySerializer.PREFIX .. tostring(require("Modules.Player.Components").FleetGroup)
+    local function visit(record)
+        local section = record.sections and record.sections[id]
+        local masks = section and section.data and section.data.columns and section.data.columns.mask
+        for i, mask in pairs(masks or {}) do masks[i] = change(mask) end
+    end
+    for _, records in pairs(self.bySystem) do
+        for _, record in ipairs(records) do visit(record) end
+    end
+    for _, travel in ipairs(self.travelling) do visit(travel.record) end
 end
 
 ---What the player has in each system they are not in, for their lists.

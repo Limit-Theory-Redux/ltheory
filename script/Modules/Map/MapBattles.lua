@@ -44,13 +44,18 @@ local function strengthOf(side)
     return string.format("%s to %s", number(side.low), number(side.high))
 end
 
+---The id a battle's mark goes by on the map.
+---@param report BattleReport
+---@return integer
+function MapBattles.idOf(report) return FIRST_ID - report.id end
+
 ---Adds a mark for each battle the player knows of; it fades as its report gets old.
 ---@param add fun(e: table)
 function MapBattles.addMarks(add)
     for _, report in ipairs(BattleReports:list()) do
         local place = report.place and ("Battle near " .. report.place) or "Battle"
         add({
-            kind = "battle", entity = { id = FIRST_ID - report.id }, pos = Position(report.x, report.y, report.z),
+            kind = "battle", entity = { id = MapBattles.idOf(report) }, pos = Position(report.x, report.y, report.z),
             radius = math.max(report.radius, 1e-3), label = place, color = COLOR, battle = report.id,
         })
     end
