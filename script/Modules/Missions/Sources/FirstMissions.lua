@@ -4,7 +4,10 @@ local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local GuideMissions = require("Modules.Missions.Sources.GuideMissions")
 local MissionSteps = require("Modules.Missions.Managers.MissionSteps")
+local ConstructComponents = require("Modules.Constructs.Components")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
+local Items = require("Shared.Registries.Items")
 
 -- Design: doc/script/missions.md
 
@@ -236,6 +239,27 @@ GuideMissions.add({
         end,
     },
 })
+
+local function dockmasters() return require("Modules.Comms.Managers.Dockmasters") end
+
+---@param itemId integer
+---@return boolean
+local function isOre(itemId)
+    local definition = Items:getDefinition(itemId)
+    return definition ~= nil and Items.RawMaterials[definition.name] == definition
+end
+
+-- A dockmaster says what each mission is for, and thanks the player for the first ore they sell.
+GuideMissions.onGiven = function(view) dockmasters().brief(view) end
+
+WorldEvents:subscribe("Traded", function(e)
+    if not GuideMissions.isRunning() or not isOre(e.item) then return end
+    local ship = require("Modules.Player.Managers.PlayerManager"):getShip()
+    if not ship or not e.buyer or not e.buyer:get(ConstructComponents.SpaceStation) then return end
+    if MissionSteps.soldByPlayer({ ctx = { player = ship } }, e) and GuideMissions.once("told:sale") then
+        dockmasters().thank(e.buyer, e.item)
+    end
+end)
 
 -- How it ends: the best paid contract on the board the player can work on, else a signal to look into.
 GuideMissions.after = function()

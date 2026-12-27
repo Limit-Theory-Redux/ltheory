@@ -366,6 +366,9 @@ pirate or a field for it.
 
 Selling anything at any station does for **Bring it in**, wherever the ore was meant to go.
 
+A dockmaster tells the player by radio what each mission is for ([radio](radio.md#dockmasters)), and thanks them for
+the first ore sold.
+
 **Nothing is forced.** The player may fly off, and the missions wait. One is done when its steps are, when the
 player skips it, or when they did what it teaches on their own (they docked, they mined); a done one is not
 given. One whose things the system lacks is passed over. SKIP on the Missions panel drops one, END GUIDE all
@@ -382,7 +385,7 @@ contract taken or tracked, a call answered.
 on all the same and leads no more. It looks again whenever the player docks, uses one of the ship's systems or
 ends a mission, and offers the fight beside their other missions once there is a pirate for it.
 
-What it remembers (`begun`, `handedOn`, `ended`, `done:<kind>`) are keys its source has offered, so it is
+What it remembers (`begun`, `handedOn`, `ended`, `done:<kind>`, `told:<kind>`) are keys its source has offered, so it is
 saved with them. A save without them has no guide.
 
 ## Photo commissions
@@ -480,6 +483,7 @@ through `MissionHud`, which knows nothing of how it is drawn.
 - `Missions/GuideTest`: the guided start of a new game played through, saved and loaded on the way; the
   old laser found, fitted and taken off; a pirate lost to another ship, a skipped mission, one done early, the Tutorials setting, END GUIDE, and a
   save without a guide.
+- `Missions/FirstHourTest`: names in a people's tongue, a dockmaster's name and reasons, their lines (no scene).
 - `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
   mission (its search, its pay a unit); examining the wreck hands a lead and the wreck tutorial;
   the tutorials setting; skipping.

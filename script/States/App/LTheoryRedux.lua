@@ -1213,6 +1213,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.BattleSystem'):clear()
     require('Modules.Player.Managers.BattleReports'):clear()
     RadioSystem:clear()
+    require('Modules.Comms').Dockmasters.clear()
     -- The system's hunts and the wings in it (the history's hunts go on, `HunterSystem:leave`)
     require('Modules.Factions.Systems.HunterSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).

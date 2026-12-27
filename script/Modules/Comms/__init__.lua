@@ -2,4 +2,5 @@
 return {
     Voice = require("Modules.Comms.Managers.RadioVoice"),
     Radio = require("Modules.Comms.Systems.RadioSystem"),
+    Dockmasters = require("Modules.Comms.Managers.Dockmasters"),
 }
