@@ -1,6 +1,6 @@
 -- Ships and stations near the player's ship show on its sensor by themselves in a normal game
 -- (`NearbySignatures`, doc/script/sensors.md): starts the Galaxy scenario with a history and, out in
--- space, spawns ships ahead of the player's:
+-- space, spawns ships ahead of the player's, with neither a planet nor the star behind them:
 -- - close by, a fighter is identified, one farther off classed, one far off only heard, and a freighter
 --   classed from much farther away; each has its name, size tier and stance; one past the range has no
 --   signature;
@@ -71,6 +71,21 @@ function SensorNearbyTest:movePlayer(at)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
+---Turns the player's ship square to the nearest planet and the star: a planet behind a ship drowns it, and a
+---star near it hides it in its glare.
+function SensorNearbyTest:faceOpenSpace()
+    local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    local here = body:getPos()
+    local planet
+    for _, entity in ipairs(self.planets) do
+        local at = EntityPosition.Get(entity)
+        if not planet or at:distance(here) < planet:distance(here) then planet = at end
+    end
+    local p, s = planet:relativeTo(here), EntityPosition.Get(self.starEntity):relativeTo(here)
+    p, s = Vec3f(p.x, p.y, p.z):normalize(), Vec3f(s.x, s.y, s.z):normalize()
+    body:setRot(Quat.FromLookUp(p:cross(s):normalize(), p))
+end
+
 ---A ship that stays where it is.
 function SensorNearbyTest:spawn(kind, owner, ahead, aside)
     return SpawnerSystem:spawnAgent({ kind = kind, owner = owner, economy = false, position = self:off(ahead, aside) })
@@ -117,6 +132,7 @@ function steps.start(self)
     self.neutral, self.station = neutral, neutral.stations[1]
     local here = EntityPosition.Get(self.playerShip)
     self:movePlayer(Position(here.x, here.y + ScaleConfig:toGameUnits(3e6, "starSystem"), here.z))
+    self:faceOpenSpace()
     self:go("ships")
 end
 
