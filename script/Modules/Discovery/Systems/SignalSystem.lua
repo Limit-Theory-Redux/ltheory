@@ -187,15 +187,16 @@ local function besideField(rng, field, distance, reach, things)
     return x, y, z
 end
 
----The game's first find in system `here`: its title and its signal's spec, or nil when it lies elsewhere.
----@return string|nil title, table|nil spec
-local function firstFindOf(seed, here, model, reach, things)
-    local first = Knowledge.firstFind
-    if not first or first.system ~= here then return nil end
-    local field = (require("Modules.Spawning.Systems.SpawnerSystem").fields or {})[first.field]
-    if not field then return nil end
-    local rules, rng = Rulesets.Finds.Standard.first, ownRng(seed, here, FIRST_SEED)
-    local x, y, z = besideField(rng, field, rules.distance, reach, things)
+---What the first find is, drawn with `rng` for a place in the system: a gutted hauler with a mining laser.
+---@param rng RNG
+---@param model table|nil The history
+---@param reach number The system's (`DiscoveryThings.reach`)
+---@param x number
+---@param y number
+---@param z number
+---@return string title, table spec
+function SignalSystem.firstFindAt(rng, model, reach, x, y, z)
+    local rules = Rulesets.Finds.Standard.first
     local age, year = datesOf(rng, rules.age, model)
     local laser = LaserDesigns.draw(rng, rules.laser, "found:" .. DiscoveryDefs.FirstFind, year)
     return "Gutted hauler", {
@@ -205,6 +206,18 @@ local function firstFindOf(seed, here, model, reach, things)
         holds = { laser = laser, log = string.format("A hauler, gutted some %d years ago. Its %s mining laser still "
             .. "works. Any station can fit it.", age, laser.name) },
     }
+end
+
+---The game's first find in system `here`: its title and its signal's spec, or nil when it lies elsewhere.
+---@return string|nil title, table|nil spec
+local function firstFindOf(seed, here, model, reach, things)
+    local first = Knowledge.firstFind
+    if not first or first.system ~= here then return nil end
+    local field = (require("Modules.Spawning.Systems.SpawnerSystem").fields or {})[first.field]
+    if not field then return nil end
+    local rng = ownRng(seed, here, FIRST_SEED)
+    local x, y, z = besideField(rng, field, Rulesets.Finds.Standard.first.distance, reach, things)
+    return SignalSystem.firstFindAt(rng, model, reach, x, y, z)
 end
 
 ---Puts an old laser into a cache's `holds`, when the cache has one.
