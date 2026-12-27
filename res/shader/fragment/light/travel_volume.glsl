@@ -215,7 +215,7 @@ float arcs(vec3 p, float seed) {
   vec4 n = noise4(p * vec3(1.7, 1.7, 0.9) + seed * 5.0 + jump * vec3(3.7, 5.3, 7.9));
   // Jagged: the threads kink on a finer noise. A thin bright core in a faint glow.
   float off = abs(n.x - 0.5 + 0.16 * (noise4(p * 6.0 + jump * 2.3).x - 0.5));
-  float thread = exp(-off * off / 0.00012) + 0.12 * exp(-off * off / 0.002);
+  float thread = exp(-off * off / 0.0005) + 0.1 * exp(-off * off / 0.004);
   // Only some of them at a time.
   return thread * smoothstep(0.5, 0.62, n.y);
 }
@@ -279,10 +279,14 @@ float hullGas(int k, vec3 q, Place f, vec3 p, Place g, vec4 cyl, float rad, out 
   float heat = mix(0.56 + 0.28 * exp(-c.down * 3.5), 0.95, max(struck, 0.8 * skin)) * (1.0 - 0.62 * dissolve) - 0.05 * row;
   col = driveGas(clamp(heat, 0.0, 1.0), driveKind(volumeShape[k].z, hue)) * volumeLook[k].x;
   if (volumeShake[k].x > 0.0) {
-    // Sparks in a thin skin where its front lies, white-blue: deeper, a ray would cross many and see only their haze.
-    float shell = 0.5 * (veilIntegral(f.height - 0.8, between - 0.8, 0.12, 0.12) + veilIntegral(between - 0.8, g.height - 0.8, 0.12, 0.12));
-    float spark = volumeShake[k].x * arcs(vec3(c.across, c.along), seed) * shell * (1.0 - c.wake)
-                * (1.0 - dissolve);
+    // Sparks on the skin near its front, white-blue: found where the ray crosses it, or they would break up into dots.
+    float skinF = f.height - 0.75, skinG = g.height - 0.75;
+    float spark = 0.0;
+    if (skinF * skinG < 0.0) {
+      float t = skinF / (skinF - skinG);
+      spark = volumeShake[k].x * arcs(vec3(mix(f.across, g.across, t), mix(f.along, g.along, t)), seed)
+            * (1.0 - mix(f.wake, g.wake, t)) * (1.0 - dissolve) * 0.4 / max(way, 0.02);
+    }
     col = (col * amount + vec3(5.0, 7.5, 11.0) * spark) / max(amount + spark, 1e-5);
     amount += spark;
   }
