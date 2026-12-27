@@ -84,9 +84,11 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 turned, vec3 toStar, float radiusM, float
                                              : ivec2(places >> 2 & 7, places >> 5 & 7);
     float perCell = float(cells) / (quads * float(wide));
     vec2 here = (vec2(place) * quads + grid) * perCell;
-    // The four cells about halfway along the largest rock's shadow.
+    // The four cells about halfway along the largest rock's shadow. A rock's shade fades out before its cell is no
+    // longer one of them, so none ends in a straight line.
     vec2 reach = r.way * (kRockMost[k] * kRockFlat / max(high, 0.05) * perCell);
-    ivec2 first = ivec2(floor(here + 0.5 * reach / max(length(reach), 1.0) - 0.5));
+    vec2 middle = here + 0.5 * reach / max(length(reach), 1.0) - 0.5;
+    ivec2 first = ivec2(floor(middle));
     ivec2 origin0 = ivec2(slot % kRockPerRow, slot / kRockPerRow) * kRockTile + ivec2(1);
     for (int i = 0; i < 4; ++i) {
       ivec2 cell = first + ivec2(i & 1, i >> 1);
@@ -105,7 +107,8 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 turned, vec3 toStar, float radiusM, float
       if (along > 0.0) {
         float blur = 0.12 * radius + 0.006 * along + 0.5 * footM;
         float dark = 1.0 - smoothstep(radius - blur, radius + blur, length(d - along * L));
-        dark *= 1.0 - smoothstep(0.9, 1.4, length(vec2(cell) + 0.5 - here));
+        vec2 aside = abs(vec2(cell) - middle);
+        dark *= 1.0 - smoothstep(0.8, 1.0, max(aside.x, aside.y));
         left.x = min(left.x, 1.0 - near * dark);
       }
       left.y *= 1.0 - near * max(dot(turned, d) / sqrt(far2), 0.0) * min(radius * radius / far2, 1.0);
