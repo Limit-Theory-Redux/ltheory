@@ -123,6 +123,23 @@ function MenuPagesTest:pictures(frame)
     SettingsView:back()
     GameState.input.invertPitch = before
     self:picture(frame, "credits", show("Credits"))
+    self:longCredits(frame)
+end
+
+---The credits with more names than fit, scrolled by the arrow keys.
+function MenuPagesTest:longCredits(frame)
+    local names
+    for _, group in ipairs(Config.credits) do
+        if group.grid then names = group.names end
+    end
+    local count = #names
+    for i = 1, 90 do names[#names + 1] = { name = "Contributor " .. i } end
+    show("Main")()
+    wait(frame, 3)
+    self:picture(frame, "credits-long", show("Credits"))
+    for _ = 1, 4 do tap(frame, Button.KeyboardDown) end
+    self:picture(frame, "credits-scrolled")
+    for i = #names, count + 1, -1 do names[i] = nil end
 end
 
 ------------------------------------------------------------------------------

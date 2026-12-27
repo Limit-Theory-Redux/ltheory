@@ -451,6 +451,14 @@ end
 ---@param id string
 function Style.resetList(id) lists[id] = nil end
 
+---Scrolls a list by some rows, for the keys; it stops at its ends.
+---@param id string
+---@param rows integer down when positive
+function Style.scrollList(id, rows)
+    local list = lists[id]
+    if list then list.scroll = list.scroll + rows end
+end
+
 ---Scrolls a list as little as it takes for a row to show.
 ---@param id string
 ---@param index integer

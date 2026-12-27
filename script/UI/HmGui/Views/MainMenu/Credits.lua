@@ -6,76 +6,128 @@ local CreditsView = UICore.View {
 
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
-local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
 
 local C, F = Style.Color, Style.Font
 
+-- The panel's columns (the second takes what the others leave), the band across its top, a name's line and
+-- how many names a grid sets side by side.
+local COLUMN_W = { 420, false, 500 }
+local LEAD_H, NAME_H, GRID_ACROSS = 210, 38, 3
+local PAD = 20
+local LIST = "menu-credits"
+
+-- Whether the names shown are more than fit: then the keys scroll them.
+local scrolls = false
+
 function CreditsView:onInput() end
 function CreditsView:onUpdate(dt) end
-function CreditsView:onViewOpen(isPageOpen) PageKit.opened() end
+function CreditsView:onViewOpen(isPageOpen)
+    PageKit.opened()
+    Style.resetList(LIST)
+    scrolls = false
+end
 function CreditsView:onViewClose(isPageClose) end
 
--- The groups' order; those not named here follow, by name.
-local HEADER_ORDER = { "BASED ON THE IDEAS & WORKS OF", "CURRENT MAINTAINERS", "CONTRIBUTORS" }
-
----The credits (Config/Credits.lua) as lines: a heading for each group, then each run of people with the
----same role under that role.
----@return { kind: string, text: string }[]
-local function creditLines()
-    local headers, listed = {}, {}
-    for _, header in ipairs(HEADER_ORDER) do
-        if type(Config.credits[header]) == "table" then
-            headers[#headers + 1] = header
-            listed[header] = true
-        end
-    end
-    local others = {}
-    for header, people in pairs(Config.credits) do
-        if type(people) == "table" and not listed[header] then others[#others + 1] = header end
-    end
-    table.sort(others)
-    for _, header in ipairs(others) do headers[#headers + 1] = header end
-
-    local lines = {}
-    for _, header in ipairs(headers) do
-        lines[#lines + 1] = { kind = "heading", text = MenuStyle.sentenceCase(header) }
-        local lastRole
-        for _, person in ipairs(Config.credits[header]) do
-            if person.teams and person.teams ~= lastRole then
-                lines[#lines + 1] = { kind = "role", text = person.teams }
-                lastRole = person.teams
-            end
-            lines[#lines + 1] = { kind = "name", text = person.name }
-        end
-    end
-    return lines
+---The group across the top: its title over its names, large.
+---@param group table
+---@param width number
+local function lead(group, width)
+    Gui:beginVerticalContainer()
+    Gui:setFixedSize(width, LEAD_H)
+    Gui:setSpacing(18)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Center)
+    Style.fill()
+    PageKit.spaced(group.title:upper(), 15, 0.2, C.Holo, F.Medium)
+    for _, person in ipairs(group.names) do PageKit.spaced(person.name, 56, 0.06, C.Ink, F.Medium) end
+    Style.fill()
+    Gui:endContainer()
 end
 
-local lines = creditLines()
+---A group's names, one to a line, with the dim line under a name that has one.
+---@param group table
+---@param width number
+local function list(group, width)
+    Gui:beginVerticalContainer()
+    Gui:setPadding(PAD, 10)
+    for _, person in ipairs(group.names) do
+        Style.cell(person.name, width - 2 * PAD, 20, C.Ink, F.Medium, AlignHorizontal.Left, NAME_H)
+        if person.note then
+            Style.cell(person.note, width - 2 * PAD, 14, C.Ink3, F.Regular, AlignHorizontal.Left, 22)
+        end
+    end
+    if group.foot then
+        Style.gap(nil, 16)
+        Style.wrapped(group.foot, 13, C.Ink3, F.Regular, width - 2 * PAD)
+    end
+    Gui:endContainer()
+end
 
-local WIDTH, LINE_H = 1000, 36
--- How each kind of line is set: size, colour, face.
-local LOOK = {
-    heading = { 24, C.Holo, F.Medium },
-    role = { 13, C.Ink3, F.Regular },
-    name = { 18, C.Ink, F.Medium },
-}
+---A group's names side by side, in lines that scroll when they are more than the column holds.
+---@param group table
+---@param width number
+---@param keys PageKeys
+local function grid(group, width, keys)
+    local lines = math.ceil(#group.names / GRID_ACROSS)
+    if keys.up then Style.scrollList(LIST, -1) end
+    if keys.down then Style.scrollList(LIST, 1) end
+    Style.gap(nil, 10)
+    local first, last = Style.beginList(LIST, lines, NAME_H)
+    local cellW = (width - 2 * PAD) / GRID_ACROSS
+    for line = first, last do
+        Gui:beginHorizontalContainer()
+        Gui:setFixedHeight(NAME_H)
+        Gui:setPadding(PAD, 0)
+        for i = (line - 1) * GRID_ACROSS + 1, math.min(#group.names, line * GRID_ACROSS) do
+            Style.cell(group.names[i].name, cellW, 20, C.Ink, F.Medium, AlignHorizontal.Left, NAME_H)
+        end
+        Gui:endContainer()
+    end
+    scrolls = last - first + 1 < lines
+    Style.endList(LIST)
+end
+
+---The band across the top, and under it the columns of groups.
+---@param width number
+---@param height number
+---@param keys PageKeys
+local function body(width, height, keys)
+    for _, group in ipairs(Config.credits) do
+        if group.lead then lead(group, width) end
+    end
+    Style.rule(C.Line)
+    local h = height - LEAD_H - 1
+    local rest = width - (#COLUMN_W - 1)
+    for _, w in ipairs(COLUMN_W) do rest = rest - (w or 0) end
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(h)
+    for column, fixed in ipairs(COLUMN_W) do
+        local w = fixed or rest
+        if column > 1 then Style.rect(1, h, C.Line) end
+        Gui:beginVerticalContainer()
+        Gui:setFixedSize(w, h)
+        Gui:setClipping(true)
+        Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+        for _, group in ipairs(Config.credits) do
+            if group.column == column then
+                Style.panelHead(group.title)
+                if group.grid then grid(group, w, keys) else list(group, w) end
+            end
+        end
+        Gui:endContainer()
+    end
+    Gui:endContainer()
+end
 
 CreditsView:addContent(PageKit.page {
     title = "CREDITS",
     back = function() UIRouter:getCurrentPage():setView("Main") end,
-    width = WIDTH,
-    hints = { { "Esc", "back" } },
-    body = function(width)
-        Style.gap(nil, 20)
-        local first, last = Style.beginList("menu-credits", #lines, LINE_H)
-        for i = first, last do
-            local look = LOOK[lines[i].kind]
-            Style.cell(lines[i].text, width, look[1], look[2], look[3], AlignHorizontal.Center, LINE_H)
-        end
-        Style.endList("menu-credits")
+    body = body,
+    hints = function()
+        local hints = { { "Esc", "back" } }
+        if scrolls then table.insert(hints, 1, { { "↑", "↓" }, "scroll" }) end
+        return hints
     end,
 })
 
