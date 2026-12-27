@@ -31,8 +31,8 @@ local LIST_INSET = 10
 -- and the gap under it.
 local LIST = "loadout.slots"
 local ROW_H, ROW_GAP = 26, 3
--- A row's name column: the list less its padding, the row's, the icon, the gaps and the pips.
-local NAME_W = LIST_W - 16 - 12 - 20 - 16 - 30
+-- What a row's name and pips share: the list less its padding, the row's, the icon and the gaps.
+local NAME_AND_PIPS_W = LIST_W - 16 - 12 - 20 - 16
 local SECTIONS = { { "hardpoints", "Hardpoints" }, { "engines", "Engines" }, { "systems", "Systems" } }
 
 -- From above, nose up: the hologram's side view (it looks along the hull's wider cross axis) with the
@@ -204,9 +204,11 @@ local function slotRow(row, state)
     LoadoutPins.track(row, state)
     local pos, size = Gui:containerPos(), Gui:containerSize()
     local y = size.y > 0 and pos.y + size.y / 2 or nil
+    -- (The row's border is outside its size.)
+    local pipsW = LoadoutLook.pipsWidth()
     Style.cell(row.icon, 20, 13, row.name and color or C.Ink3, F.Icon, AlignHorizontal.Center)
     Gui:beginHorizontalContainer()
-    Gui:setFixedWidth(NAME_W)
+    Gui:setFixedWidth(NAME_AND_PIPS_W - 2 * Style.borderSize(1) - pipsW)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Gui:setSpacing(4)
     Gui:setClipping(true)
@@ -218,13 +220,13 @@ local function slotRow(row, state)
     end
     Gui:endContainer()
     Gui:beginVerticalContainer()
+    Gui:setFixedWidth(pipsW)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Right)
     Gui:setSpacing(3)
     local slotRank, moduleRank = LoadoutLook.sizeRank(row.size), LoadoutLook.sizeRank(row.moduleSize)
     if slotRank > 0 then LoadoutLook.pips(math.max(slotRank, moduleRank), moduleRank) end
     if row.condition then LoadoutLook.healthBar(row.condition, 30, 3) end
     Gui:endContainer()
-    Style.fill()
     Gui:endContainer()
     return y
 end
