@@ -59,7 +59,6 @@ local LiveHistorySystem = Class("LiveHistorySystem", function(self)
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
     WorldEvents:subscribe("StationLost", function(e) self:onStationLost(e) end)
-    WorldEvents:subscribe("StationBuilt", function(e) self:onStationBuilt(e) end)
     WorldEvents:subscribe("Traded", function(e) self:onTraded(e) end)
     WorldEvents:subscribe("Offence", function(e) self:onOffence(e) end)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
@@ -203,14 +202,6 @@ end
 ---@return boolean
 local function isPlayersOwn(station)
     return require("Modules.Factions.Managers.Reputation"):isPlayers(station)
-end
-
----A station the player built is an event of its system's history; what the history's factions build it knows itself.
----@param e table
-function LiveHistorySystem:onStationBuilt(e)
-    if not self.system or e.extension or not isPlayersOwn(e.station) then return end
-    local realm = require("Modules.Factions.Managers.TerritoryManager"):governorOf(e.station)
-    self.signals:emit("player.stationBuilt", realm and self.factionOf[realm.id] or 0, self.system)
 end
 
 ---@param victim Entity
@@ -388,7 +379,7 @@ function LiveHistorySystem:tick(seconds)
     local snapshot = {
         system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
         years = seconds / self.config.yearS, who = playerName(), played = self.game and self.game.playTime, lossAt = self.lossAt,
-        lossReach = self:lossReach(),
+        lossReach = self:lossReach(), deeds = require("Modules.History.Managers.PlayerDeeds"):take(),
         routes = require("Modules.Convoys.Systems.ConvoySystem"):neighbours(),
     }
     self.lastHit, self.lossAt, self.losses = {}, {}, 0

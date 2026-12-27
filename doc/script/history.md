@@ -491,10 +491,24 @@ visit elsewhere.
 
 #### The player's deeds
 
-The running game adds to the legends (`Shared/History/LiveLegends`, from `Mind`: [strategy.md](strategy.md)). A
-fight in the live system that costs `minShips` ships is remembered as a battle: one between two factions by the
-names of the past's battles, the player's own after the player ("Free Company's Victory", or "The Lone Captain's
-Victory" while they have no faction). A fight goes on from tick to tick of the live history while ships are lost
+The running game adds to the legends (from `Mind`: [strategy.md](strategy.md)). A battle between two factions in the
+live system that costs `minShips` ships is remembered by the names of the past's battles (`Shared/History/LiveLegends`).
+What the player does (`Shared/History/LiveDeeds`) needs far less:
+
+- **A fight they took part in** counts from `playerShips` ships lost, all sides together: theirs, a realm's and
+  raiders without one. Ships lost near the player within ten minutes of each other are one fight, and it is theirs
+  once they hit or were hit in it (`PlayerFights`). It is a deed, a crime where one of theirs was seen, or a
+  defence against raiders, and is named so.
+- **Good done at a station**: one saved from a raid, one founded, one brought at least half of what it had run
+  out of, and an old trail followed to its end (`CivEvent` `goodDeed`; the event `built` for a new station).
+
+`Modules/History/PlayerDeeds` gathers these from what the game reports and hands them over with the tick. Each is a
+line of the chronicle and a story for the news. The strongest of an evening (`eveningS` of play) in a system gives
+a place its name, "The Lone Captain's Stand" or "Free Company's Landing" (`deedWeight` weighs the rest against a
+fight's ships), and a galaxy keeps `mostNames` of them: the weakest gives way, and the place is called as before
+when it is next made. The field of the player's own fight holds no credits.
+
+A fight goes on from tick to tick of the live history while ships are lost
 in it, and what it costs after it became a legend adds to the legend's losses. The first tick without a loss
 ends it. Fights under way are kept in the model (`fights`) and saved with it.
 
@@ -503,7 +517,7 @@ It is a legend like the others: when the system is entered again its battlefield
 nearest ore field takes its name, and stations tell of it. Its signals are placed after all others, so those
 keep their placement indices.
 
-`Strategy/PlayerLegendTest` plays a win past the threshold through a visit elsewhere and a save.
+`History/PlayerDeedsTest` checks the counting of fights and which deeds keep a name; `Strategy/PlayerLegendTest` plays a win past the threshold through a visit elsewhere and a save.
 
 `History/LegendsTest` checks the rules on hand-made wars and over a whole history, and the telling; `Testbeds/Chronicle`
 times the pass.

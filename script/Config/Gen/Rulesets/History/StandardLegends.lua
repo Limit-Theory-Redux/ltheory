@@ -3,7 +3,7 @@
 -- losing side's culture tells its history (`NameCulture.Voices`).
 -- A name's words: {system} the place, {victor} and {defender} the winning and the losing admiral's family,
 -- {winner} and {loser} the factions, {founder} a faction's founder's family, {who} the player for a deed of
--- theirs. A name with a word its legend lacks is not drawn.
+-- theirs, {site} the station it was done for. A name with a word its legend lacks is not drawn.
 -- Design: doc/script/history.md
 
 local Rule = Enums.Gen.Rule
@@ -18,6 +18,13 @@ local function byVoice(types)
     return { type = Rule.ByType, parentKey = "voice", types = types }
 end
 
+---The same names for every voice.
+local function anyVoice(names)
+    local types = {}
+    for _, voice in ipairs({ "annals", "grand", "terse" }) do types[voice] = names end
+    return byVoice(types)
+end
+
 local function fixed(value)
     return { type = Rule.Fixed, value = value }
 end
@@ -25,6 +32,14 @@ end
 return {
     -- The ships a battle must have cost, both sides together, to be told of at all.
     minShips = fixed(80),
+    -- The same for a fight the player took part in, their own ships and raiders counted (`LiveDeeds`).
+    playerShips = fixed(8),
+    -- Of the player's deeds in a system within this many seconds of play, the strongest alone gives a name.
+    eveningS = fixed(4 * 3600),
+    -- The most deeds of the player's with a name in a galaxy: the weakest gives way.
+    mostNames = fixed(50),
+    -- What a deed that is no fight weighs against one, in ships lost.
+    deedWeight = { built = fixed(15), saved = fixed(12), trail = fixed(10), relief = fixed(6) },
     -- What the player is called while they have no faction of their own.
     nameless = fixed("the Lone Captain"),
     -- A battle is named when the annals tell of its outcome, or when it cost at least this share of its
@@ -77,6 +92,25 @@ return {
                 grand = { { "The Wrath of {who}", 2 }, { "{who}'s Triumph", 2 }, { "{who}'s Night of Fire", 1 } },
                 terse = { { "{who}'s Victory", 3 }, { "{who}'s Field", 1 } },
             },
+            -- The same, where it was a crime.
+            crime = byVoice {
+                annals = { { "The {system} Killings", 3 }, { "{who}'s Crime", 2 } },
+                grand = { { "The Black Day of {system}", 3 }, { "The Shame of {who}", 2 } },
+                terse = { { "{system} Killings", 3 }, { "{who}'s Crime", 1 } },
+            },
+            -- Won over raiders.
+            defence = byVoice {
+                annals = { { "{who}'s Stand", 3 }, { "The Clearing of {system}", 2 } },
+                grand = { { "{who}'s Stand", 2 }, { "The Deliverance of {system}", 2 } },
+                terse = { { "{who}'s Stand", 3 }, { "Clearing of {system}", 1 } },
+            },
+        },
+        -- Good the player did, by what it was.
+        honour = {
+            built = anyVoice { { "{who}'s Landing", 3 }, { "{who}'s Claim", 2 } },
+            saved = anyVoice { { "{who}'s Watch", 3 }, { "The Relief of {site}", 2 } },
+            relief = anyVoice { { "{who}'s Gift", 2 }, { "{who}'s Run", 3 } },
+            trail = anyVoice { { "{who}'s Find", 3 }, { "{who}'s Trail", 2 } },
         },
         capital = byVoice {
             annals = { { "The Old Capital of {loser}", 3 }, { "The Empty Seat of {loser}", 1 } },
