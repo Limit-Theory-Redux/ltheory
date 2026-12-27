@@ -49,6 +49,11 @@ NewsDefs.Big = 7
 ---are kept, and what one near the player counts for.
 NewsDefs.Documentary = { everyS = 14400, quietS = 1800, kept = 12, near = 1.5 }
 
+---The front page: how many stories stand on it before the rest go under "Earlier" (one not read stays), how long a
+---read one stays, the documentaries listed, up to how many jumps away is near, and the seconds after which the
+---story in the big place counts as read.
+NewsDefs.Front = { top = 8, freshS = 14400, pieces = 4, near = 1, readS = 2 }
+
 ---@param event string The kind of event, or the desk's name
 ---@param outcome string|nil
 ---@param ships number|nil Ships lost

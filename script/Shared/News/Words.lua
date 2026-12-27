@@ -145,4 +145,14 @@ end
 ---@return string
 function Words.times(n) return n == 1 and "once" or n == 2 and "twice" or Words.num(n) .. " times" end
 
+---How long ago something was, by the seconds of play since.
+---@param seconds number
+---@return string
+function Words.ago(seconds)
+    if seconds < 60 then return "just now" end
+    if seconds < 3600 then return string.format("%d min ago", math.floor(seconds / 60)) end
+    if seconds < 172800 then return string.format("%d h ago", math.floor(seconds / 3600)) end
+    return string.format("%d days ago", math.floor(seconds / 86400))
+end
+
 return Words

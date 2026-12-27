@@ -37,7 +37,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     Codex = ActionBinding({
-        label = "Menu: Codex (what you have found)", group = "Map",
+        label = "Menu: Universe (news, and what you have found)", group = "Map",
         keyboard = { Control.Single(Button.KeyboardL) },
     }),
 

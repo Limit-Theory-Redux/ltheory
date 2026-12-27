@@ -67,6 +67,24 @@ function ScreenKit.gauge(x, y, w, label, value, max, color)
     return y + h
 end
 
+local BADGE = 18
+
+---How wide the badge of `n` is, in pixels.
+---@param n integer
+---@return number
+function ScreenKit.badgeWidth(n)
+    return math.floor((BADGE + 7 * (#tostring(n) - 1)) * MapStyle.scale)
+end
+
+---A number on a bright ground, `x` its left side and `cy` its middle: how much is unread.
+---@param n integer
+function ScreenKit.badge(x, cy, n)
+    local w, h = ScreenKit.badgeWidth(n), math.floor(BADGE * MapStyle.scale)
+    local y = math.floor(cy - h * 0.5)
+    DrawEx.SimpleRect(x, y, w, h, MapStyle.color(C.Cyan))
+    MapStyle.text(tostring(n), 13, x, y, w, h, C.Void, 1, F.Number, 0.5)
+end
+
 ---A dim line of text, in italics: what a list shows when it is empty.
 function ScreenKit.empty(x, y, w, text)
     local k = MapStyle.scale
