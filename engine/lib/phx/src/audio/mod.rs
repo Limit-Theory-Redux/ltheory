@@ -1,6 +1,7 @@
 mod audio;
 mod bank;
 mod bus;
+mod clip;
 mod convert;
 mod limiter;
 mod lua;

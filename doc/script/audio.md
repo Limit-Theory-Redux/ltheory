@@ -18,7 +18,8 @@ cooks it on worker threads while the game loads, and the mixer plays it.
 - `Shared/Helpers/CombatEvents.lua`: shots, hits, broken shields and blasts, reported where they happen.
 - `Shared/Helpers/ScreenEvents.lua`: what the player does on the screens, and what these show.
 - `engine/lib/phx/src/audio`: the mixer (`mixer.rs`), the effects on its groups (`bus.rs`), the choice of voices
-  (`voices.rs`) and the synthesizer (`synth/`).
+  (`voices.rs`), the synthesizer (`synth/`), and the sounds as they are kept, 16 bits a sample, with their player
+  (`clip.rs`).
 
 ## The mix
 

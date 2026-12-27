@@ -5,11 +5,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Instant;
 
-use kira::Frame;
-use kira::sound::static_sound::{StaticSoundData, StaticSoundSettings};
 use tracing::{error, info};
 
-use super::synth::{Blend, SAMPLE_RATE};
+use super::clip::Clip;
+use super::synth::Blend;
 
 /// Threads that cook, at most: the game goes on starting meanwhile.
 const MOST_COOKS: usize = 4;
@@ -21,12 +20,12 @@ pub(crate) struct BankSound {
     pub loudness: f32,
     pub level: f32,
     /// Its takes, each there as soon as it is cooked.
-    takes: Vec<OnceLock<StaticSoundData>>,
+    takes: Vec<OnceLock<Clip>>,
 }
 
 impl BankSound {
     /// A take that is ready, other than `last` if there is a choice. `dice` is any number.
-    pub fn take(&self, dice: usize, last: usize) -> Option<(usize, &StaticSoundData)> {
+    pub fn take(&self, dice: usize, last: usize) -> Option<(usize, &Clip)> {
         let count = self.takes.len();
         let choices = if count > 1 { count - 1 } else { 1 };
         let mut at = dice % choices;
@@ -35,7 +34,7 @@ impl BankSound {
         }
         (0..count)
             .map(|n| (at + n) % count)
-            .find_map(|n| self.takes[n].get().map(|data| (n, data)))
+            .find_map(|n| self.takes[n].get().map(|clip| (n, clip)))
     }
 }
 
@@ -94,17 +93,8 @@ impl Bank {
     fn cook(&self, job: &Job) {
         match job.blend.cook(job.take) {
             Ok(sound) => {
-                let data = StaticSoundData {
-                    sample_rate: SAMPLE_RATE,
-                    frames: sound
-                        .frames
-                        .iter()
-                        .map(|f| Frame::new(f[0], f[1]))
-                        .collect(),
-                    settings: StaticSoundSettings::default(),
-                    slice: None,
-                };
-                let _ = self.sounds[job.sound].takes[job.take as usize].set(data);
+                let clip = Clip::new(&sound.frames);
+                let _ = self.sounds[job.sound].takes[job.take as usize].set(clip);
             }
             Err(err) => error!("Cannot make the sound '{}': {err}", job.name),
         }

@@ -21,17 +21,15 @@ use glam::{Quat, Vec3};
 use kira::backend::Backend;
 use kira::effect::{Effect, EffectBuilder};
 use kira::listener::ListenerHandle;
-use kira::sound::PlaybackState;
-use kira::sound::static_sound::StaticSoundHandle;
 use kira::track::{SpatialTrackBuilder, SpatialTrackHandle, TrackBuilder, TrackHandle};
-use kira::{AudioManager, Decibels, Easing, PlaybackRate, StartTime, Tween};
+use kira::{AudioManager, Decibels, Easing, StartTime, Tween};
 use tracing::warn;
 
 use super::bank::Bank;
 use super::bus::{Doorway, Duck, Glue, Level, Room, RoomEffect, RoomHandle, Tap};
+use super::clip::ClipHandle;
 use super::convert::{amplitude_to_decibels, linear_tween};
 use super::muffle::{Muffle, MuffleHandle, OPEN};
-use super::sound::WHOLE_SOUND;
 use super::voices::{Changes, PARTS, Part, STORMS, Voice, Voices};
 use crate::math::Position;
 
@@ -43,9 +41,9 @@ const PITCH_SPREAD: f64 = 0.04;
 const FOLLOW: u64 = 30;
 const FADE: u64 = 60;
 /// Frames after which a place nobody plays in rests, long after the last sound in it has faded; and the
-/// milliseconds a sound that wakes it waits, so that it doesn't begin before the place is fully open.
+/// seconds a sound that wakes it waits, so that it doesn't begin before the place is fully open.
 const RESTS: u64 = 60;
-const WAKES: u64 = 3;
+const WAKES: f64 = 0.003;
 /// How far from the ear every sound is placed: far enough that both ears hear it from the same side.
 const AWAY: f32 = 10.0;
 /// A storm's bed is heard at full strength from anywhere: its shots' distance is in its loudness already.
@@ -157,7 +155,7 @@ struct Slot {
     part: Part,
     output: Output,
     muffle: MuffleHandle,
-    sound: Option<StaticSoundHandle>,
+    sound: Option<ClipHandle>,
     /// Whether a voice holds it. One that doesn't may still fade out.
     taken: bool,
     /// Whether its output isn't worked out until the next sound.
@@ -170,9 +168,7 @@ struct Slot {
 
 impl Slot {
     fn ended(&self) -> bool {
-        self.sound
-            .as_ref()
-            .is_none_or(|sound| sound.state() == PlaybackState::Stopped)
+        self.sound.as_ref().is_none_or(ClipHandle::ended)
     }
 
     fn tell(&mut self, db: f32, hz: f32, pitch: f32, tween: Tween) {
@@ -191,7 +187,7 @@ impl Slot {
         }
         if differs(self.told[2], pitch, 0.001) {
             if let Some(sound) = &mut self.sound {
-                sound.set_playback_rate(PlaybackRate(pitch as f64), tween);
+                sound.set_rate(pitch as f64, tween);
             }
             self.told[2] = pitch;
         }
@@ -722,7 +718,7 @@ impl Mixer {
         let voice = &mut self.voices.list[voice];
         let sound = &self.bank.sounds[voice.sound];
         let last = &mut self.last_takes[voice.sound];
-        let Some((take, data)) = sound.take(dice as usize, *last) else {
+        let Some((take, clip)) = sound.take(dice as usize, *last) else {
             return;
         };
         // The slot that has been free the longest: what fades out in it is nearest to its end.
@@ -749,22 +745,18 @@ impl Mixer {
         slot.sound = None;
         slot.tell(db, voice.clear(self.position).min(OPEN), pitch as f32, now);
         slot.place(around(&voice.position, self.position, self.facing), now);
-        let mut data = data.clone().playback_rate(PlaybackRate(pitch));
+        let mut start = clip.play(pitch);
         if slot.resting {
             slot.rest(false);
-            data = data.start_time(StartTime::Delayed(Duration::from_millis(WAKES)));
+            start = start.after(WAKES);
         }
         if sound.looped {
             // Two ships of a kind don't hum in step.
-            let from = data.duration().as_secs_f64() * place;
-            data = data
-                .loop_region(WHOLE_SOUND)
-                .start_position(from)
-                .fade_in_tween(linear_tween(FADE));
+            start = start.looped(place, linear_tween(FADE));
         }
         let played = match &mut slot.output {
-            Output::Flat(track) => track.play(data),
-            Output::Placed(track) => track.play(data),
+            Output::Flat(track) => track.play(start),
+            Output::Placed(track) => track.play(start),
         };
         match played {
             Ok(handle) => {
@@ -910,13 +902,13 @@ mod tests {
 
         fn play_music(&mut self) {
             self.mixer.renew();
-            let (_, data) = self.mixer.bank.sounds[HUM as usize]
+            let (_, clip) = self.mixer.bank.sounds[HUM as usize]
                 .take(0, 0)
                 .expect("cooked");
-            let data = data.clone().loop_region(WHOLE_SOUND);
+            let hum = clip.play(1.0).looped(0.0, linear_tween(0));
             self.mixer
                 .track(MixGroup::Music)
-                .play(data)
+                .play(hum)
                 .expect("room for music");
         }
 
