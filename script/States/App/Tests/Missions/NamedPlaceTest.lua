@@ -18,6 +18,7 @@ local History        = require('Shared.History')
 local Level          = require('Shared.Definitions.DiscoveryDefs').Level
 local GuideMissions  = require('Modules.Missions.Sources.GuideMissions')
 local FarAssets      = require('Modules.Player.Managers.FarAssets')
+local SiteGenerators = require('Modules.Sites.Managers.SiteGenerators')
 local LegendGame     = require('States.App.Tests.Support.LegendGame')
 
 local MissionManager, MissionHud, NamedPlace = Missions.Manager, Missions.Hud, Missions.NamedPlace
@@ -31,6 +32,8 @@ NamedPlaceTest.autostartNewGame = true
 local KIND = "FindNamedPlace"
 -- The mission system checks its steps each second, and its roles every four.
 local CHECK_FRAMES = 60 * 20
+-- Frames for the cards to come in before a picture.
+local CARD_FRAMES = 60
 
 ---The mission to a remnant, or nil, and its data.
 local function missionTo(remnant)
@@ -90,7 +93,10 @@ function NamedPlaceTest:checkThere(remnant)
     local mission, data = missionTo(remnant)
     local role = MissionManager:viewOf(mission).ctx.roles.place
     self:check(role ~= nil and role.id == place.id, "its place is that signal")
-    self:check(#data.steps == data.current + 1, "it is to find and to survey it (%d of %d)", data.current, #data.steps)
+    -- One the ship came out near is located by the way: it is only to be surveyed.
+    local located = Discovery.Knowledge:entityLevel(place) >= Level.Located
+    self:check(#data.steps == data.current + (located and 0 or 1), "it is to find and to survey it (%d of %d)",
+        data.current, #data.steps)
     self:check(Discovery.Knowledge:entityLevel(place) >= Level.Detected, "the player is told of it")
     self:check(MissionHud.lineOf(mission).mark ~= nil, "it is marked")
     local others = 0
@@ -142,7 +148,13 @@ function NamedPlaceTest:follow(place, saves)
         if not self:jumpTo(there) or not self:checkThere(remnant()) then return false end
     end
     local entity, signal = signalOf(remnant())
-    self:visit(entity)
+    if SiteGenerators.has(signal.kind) then
+        self:visit(entity)
+    else
+        -- Nothing stands at a pirate den: there is no site to wait for.
+        self:putShip(signal.x, signal.y, signal.z, 3000)
+        self:wait(CARD_FRAMES)
+    end
     self:shoot("place-" .. place.kind .. "-found")
     self:examine(entity)
     self:waitUntil("the survey ends the mission", CHECK_FRAMES, function() return not stepOf(remnant()) end)
