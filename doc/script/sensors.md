@@ -317,7 +317,7 @@ to try, the settings and the keys.
 The ships and stations in it have the game's loadouts, at work
 (`SensorTestbedFits.lua`): a flying fighter draws about 8 MW, a frigate (the
 setups' freighter) whose shield recharges 50, a battleship (their capital ship)
-580 and a station that produces 540. They reflect the Sun's light as at 1 AU, and
+570 and a station that produces 540. They reflect the Sun's light as at 1 AU, and
 do the same for as long as you look, but for the ship of "Running hot" that takes
 turns; a ship whose activity you change with 5 glows more or less over a few seconds.
 
