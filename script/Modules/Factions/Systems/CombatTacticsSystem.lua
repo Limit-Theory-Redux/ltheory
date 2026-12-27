@@ -224,6 +224,21 @@ local function velocityOf(body)
     return (body:getVelocity())
 end
 
+---Whether the ship was hit past its shield since the last look: its hull or its armor lost some.
+---@param ship Entity
+---@param tactics CombatTacticsComponent
+---@param hull number Its hull share now
+---@param now number
+---@return boolean
+local function noteHit(ship, tactics, hull, now)
+    local defense = ship:get(ConstructComponents.Defense)
+    local armor = defense and defense:getArmor() or 0
+    local hit = tactics.lastHull ~= nil and hull < tactics.lastHull - 1e-6 or armor < (tactics.lastArmor or 0)
+    tactics.lastHull, tactics.lastArmor = hull, armor
+    if hit then tactics.hitAt = now end
+    return hit
+end
+
 ---What a tick reads, for the conditions and the maneuvers: positions, the unit direction to the
 ---target, the distance in metres, how far the target is off the nose (a cosine), its hull share and
 ---whether it was hit since the last look.
@@ -244,9 +259,7 @@ local function lookAt(ship, target, tactics, doctrine, now)
     local v, tv = velocityOf(body), velocityOf(targetBody)
     local health = ship:get(CoreComponents.Health)
     local hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or 1
-    local hit = tactics.lastHull ~= nil and hull < tactics.lastHull - 1e-6
-    tactics.lastHull = hull
-    if hit then tactics.hitAt = now end
+    local hit = noteHit(ship, tactics, hull, now)
     -- The captain: their traits and morale, or the middle of each without one.
     local commander = PeopleManager:commanderOf(ship)
     local persona = commander and commander:get(People.Person)
@@ -313,12 +326,14 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         if c.tactics.side == 0 then
             -- The third wingman closes the pincer from above the lead's line.
             local ux, uy, uz = c.lead.up.x, c.lead.up.y, c.lead.up.z
-            return Position(q.x + ux * side + dir.x * pass, q.y + uy * side + dir.y * pass, q.z + uz * side + dir.z * pass), true
+            return Position(q.x + ux * side + dir.x * pass, q.y + uy * side + dir.y * pass,
+                q.z + uz * side + dir.z * pass), true
         end
         -- Across the lead's line, on the wingman's side: up x the lead's line.
         local sx, sy, sz = -lz * c.tactics.side, 0, lx * c.tactics.side
         local sl = math.max(math.sqrt(sx * sx + sz * sz), 1e-9)
-        return Position(q.x + sx / sl * side + dir.x * pass, q.y + dir.y * pass, q.z + sz / sl * side + dir.z * pass), true
+        return Position(q.x + sx / sl * side + dir.x * pass, q.y + dir.y * pass,
+            q.z + sz / sl * side + dir.z * pass), true
     elseif maneuver == "formUp" then
         -- The slot beside and behind the lead, where the lead will be in half a second.
         local lead, slot = c.lead, units(d.slotM)
@@ -363,7 +378,8 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         local f = c.forward
         local ox, oy, oz = across(f, self.rng:getUniform() * math.pi * 2)
         local side, ahead = units(d.evadeM), units(d.evadeM * 0.6)
-        return Position(p.x + ox * side + f.x * ahead, p.y + oy * side + f.y * ahead, p.z + oz * side + f.z * ahead), false
+        return Position(p.x + ox * side + f.x * ahead, p.y + oy * side + f.y * ahead,
+            p.z + oz * side + f.z * ahead), false
     end
     -- retreat: straight away from the target, far.
     local away = units(d.extendM * 3)
@@ -633,7 +649,8 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     if want == "turnIn" and doctrine.runDistanceM then
         local o = tactics.offset
         if o then
-            local ox, oy, oz = c.targetPos.x + o.x - c.pos.x, c.targetPos.y + o.y - c.pos.y, c.targetPos.z + o.z - c.pos.z
+            local at, to = c.pos, c.targetPos
+            local ox, oy, oz = to.x + o.x - at.x, to.y + o.y - at.y, to.z + o.z - at.z
             local reach = units(doctrine.combatSpeedMS or 1000)
             if ox * ox + oy * oy + oz * oz < reach * reach then o = nil end
         end
@@ -641,7 +658,8 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     end
     if Maneuvers[want] then return self:flyManeuver(ship, agent, tactics, c, Maneuvers[want], fresh) end
     -- An extension, a jink, an egress and a retreat keep their point; the others follow the target.
-    if not fresh and tactics.point and (want == "extend" or want == "evade" or want == "retreat" or want == "egress") then
+    local keepsPoint = want == "extend" or want == "evade" or want == "retreat" or want == "egress"
+    if not fresh and tactics.point and keepsPoint then
         local live = agent.order and Registry:hasEntity(agent.order)
             and not agent.order:get(Nav.Components.OrderStatus):hasEnded()
         if live then return end

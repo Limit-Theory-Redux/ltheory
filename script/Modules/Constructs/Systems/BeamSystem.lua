@@ -9,6 +9,8 @@ local RenderingComponents = require("Modules.Rendering.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local DamageChain = require("Shared.Helpers.DamageChain")
+local DamageEvents = require("Shared.Helpers.DamageEvents")
 local ffi = require("ffi")
 
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
@@ -145,7 +147,8 @@ local function getDamageDuration(component, duration)
     end
 
     if duration ~= duration or duration == math.huge or tickInterval < TICK_EPSILON then
-        Log.Warn("BeamSystem: no damage ticks for a duration of %s at a tick interval of %s", tostring(duration), tostring(tickInterval))
+        Log.Warn("BeamSystem: no damage ticks for a duration of %s at a tick interval of %s", tostring(duration),
+            tostring(tickInterval))
         return 0
     end
     local remaining = duration
@@ -247,6 +250,37 @@ end
 -- every beam was a large share of a battle. The hit point is not kept: it follows the target.
 local VALIDATE_PERIOD_S = 0.1
 
+---Where a beam strikes its target's hull: where its last ray check met it, carried along with the target.
+---@param beam table
+---@param targetBody RigidBody|nil
+---@param met Position|nil Where a new ray check met the hull
+---@return Position|nil
+local function struckPoint(beam, targetBody, met)
+    if not targetBody then return met end
+    local c = targetBody:getPos()
+    if met then beam.struck = { x = met.x - c.x, y = met.y - c.y, z = met.z - c.z } end
+    local o = beam.struck
+    return o and Position(c.x + o.x, c.y + o.y, c.z + o.z)
+end
+
+---Counts what a beam did, and reports who hit whom (`DamageEvents`) once a damage tick: all it did since the
+---last report.
+---@param beam table
+---@param targetHealth HealthComponent
+---@param damage number
+---@param seconds number The beam's time it took
+---@return number|nil reported What it told of; nil when it didn't
+local function reportDamage(beam, targetHealth, damage, seconds)
+    local component = beam.component
+    beam.unreported = (beam.unreported or 0) + damage
+    beam.reportIn = (beam.reportIn or 0) - seconds
+    if beam.reportIn > 0 and not targetHealth:isDestroyed() then return nil end
+    local reported = beam.unreported
+    DamageEvents:report(targetHealth:getEntityId(), component:getSource(), reported)
+    beam.unreported, beam.reportIn = 0, component.effect and component.effect.tickInterval or 0.25
+    return reported
+end
+
 ---A free beam's line this step (one fired at nothing, `beam.free`): from its mount along where the
 ---mount points (`beam.freeDirLocal`, in the mount's frame) for its reach, up to the first Targetable
 ---contact it crosses (`ProjectileSystem`'s contacts, its own ship left out). Returns its end, and the
@@ -272,7 +306,9 @@ local function freeBeamLine(beam)
                 local qx, qy, qz = dir.x * along - cx, dir.y * along - cy, dir.z * along - cz
                 if qx * qx + qy * qy + qz * qz <= contact.radius * contact.radius then
                     local hit = ProjectileSystem:segmentSphereHit(source, finish, contact.position, contact.radius)
-                    if hit and (not bestT or hit.t < bestT) then best, bestT = { contact = contact, hit = hit }, hit.t end
+                    if hit and (not bestT or hit.t < bestT) then
+                        best, bestT = { contact = contact, hit = hit }, hit.t
+                    end
                 end
             end
         end
@@ -341,6 +377,7 @@ function BeamSystem:update(state, dt)
         beam.validation = beam.validation or TimedRayCheck(VALIDATE_PERIOD_S)
         local fresh, hitValidated, hitReason, hitPosition = beam.validation:get(targetBody, swayTime, validateBeam,
             state, sourceBody, targetBody, sourcePosition, baseTargetPoint or targetPoint)
+        local struckAt = struckPoint(beam, targetBody, fresh and hitPosition or nil)
         -- A kept hit follows the target: it strikes where the beam points now.
         if not fresh and hitValidated then hitPosition = baseTargetPoint or targetPoint end
         -- A shield up stops the beam at its bubble: the beam ends there, and strikes there.
@@ -365,34 +402,16 @@ function BeamSystem:update(state, dt)
         if targetHealth and not targetHealth:isDestroyed()
             and damageDuration > 0 and hitValidated
         then
-            -- A shield the beam crossed absorbs its damage first; the remainder burns hull.
-            local defense = onShield and target and target:get(
-                require("Modules.Constructs.Components").Defense) or nil
+            -- Only a shield the beam crossed takes its share.
             local rawDamage = component.damagePerSecond * damageDuration
-            local absorbed = 0
-            if defense then
-                absorbed = math.min(defense:getCurrentShield(), rawDamage)
-                defense:setCurrentShield(defense:getCurrentShield() - absorbed)
-                if absorbed > 0 then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(target.id) end
-            end
-            local hullDamage = rawDamage - absorbed
-            if hullDamage > 0 then
-                targetHealth:setCurrentHealth(targetHealth:getCurrentHealth() - hullDamage)
-            end
-            -- Who hit whom (`DamageEvents`), once a damage tick: what the beam did since the last one.
-            beam.unreported = (beam.unreported or 0) + rawDamage
-            local tick = component.effect and component.effect.tickInterval or 0.25
-            beam.reportIn = (beam.reportIn or 0) - damageDuration
-            if beam.reportIn <= 0 or targetHealth:isDestroyed() then
-                require("Shared.Helpers.DamageEvents"):report(targetHealth:getEntityId(), component:getSource(), beam.unreported)
-                beam.unreported, beam.reportIn = 0, tick
-            end
+            local absorbed = DamageChain.deal(target, rawDamage, not onShield, nil, nil, struckAt)
+            reportDamage(beam, targetHealth, rawDamage, damageDuration)
             -- Impact flash keyed by shield vs hull, from the beam def.
             local tickInterval = component.effect and component.effect.tickInterval
             if tickInterval and damageDuration >= tickInterval then
                 self:spawnImpactEffect(state, component.effect,
                     hitPosition or targetPoint or (targetBody and targetBody:getPos()),
-                    defense and absorbed > 0, target and target.id, rawDamage)
+                    absorbed > 0, target.id, rawDamage)
             end
             state.lastBeamImpact = {
                 shotSerial = beam.shotSerial,
@@ -423,8 +442,8 @@ function BeamSystem:update(state, dt)
 end
 
 ---A free beam (fired at nothing, `freeBeamLine`): it lasts its duration whatever it meets, follows
----its mount, and burns the first contact on its line as a targeted beam burns its target (shields
----first, a damage report each tick, an impact flash each tick).
+---its mount, and burns the first contact on its line as a targeted beam burns its target (down the
+---`DamageChain`, a damage report each tick, an impact flash each tick).
 ---@param state table
 ---@param beam table
 ---@param index integer
@@ -456,26 +475,11 @@ function BeamSystem:updateFreeBeam(state, beam, index, dt, duration, destroyedTa
         hitPosition)
     local damageDuration = getDamageDuration(component, duration)
     if targetHealth and not targetHealth:isDestroyed() and damageDuration > 0 then
-        local defense = target:get(require("Modules.Constructs.Components").Defense)
         local rawDamage = component.damagePerSecond * damageDuration
-        local absorbed = 0
-        if defense then
-            absorbed = math.min(defense:getCurrentShield(), rawDamage)
-            defense:setCurrentShield(defense:getCurrentShield() - absorbed)
-            if absorbed > 0 then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(target.id) end
-        end
-        if rawDamage - absorbed > 0 then
-            targetHealth:setCurrentHealth(targetHealth:getCurrentHealth() - (rawDamage - absorbed))
-        end
-        beam.unreported = (beam.unreported or 0) + rawDamage
-        local tick = component.effect and component.effect.tickInterval or 0.25
-        beam.reportIn = (beam.reportIn or 0) - damageDuration
-        if beam.reportIn <= 0 or targetHealth:isDestroyed() then
-            require("Shared.Helpers.DamageEvents"):report(targetHealth:getEntityId(), component:getSource(),
-                beam.unreported)
-            self:spawnImpactEffect(state, component.effect, hitPosition, defense and absorbed > 0, target.id,
-                beam.unreported)
-            beam.unreported, beam.reportIn = 0, tick
+        local absorbed = DamageChain.deal(target, rawDamage, nil, nil, nil, hitPosition)
+        local reported = reportDamage(beam, targetHealth, rawDamage, damageDuration)
+        if reported then
+            self:spawnImpactEffect(state, component.effect, hitPosition, absorbed > 0, target.id, reported)
         end
         if targetHealth:isDestroyed() and not destroyedTargets[target] then
             destroyedTargets[target] = true
@@ -528,20 +532,6 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)
-end
-
----@param beam table
----@param health HealthComponent
----@return boolean
-function BeamSystem:applyDamage(beam, health)
-    if not beam or not beam.component or not health or health:isDestroyed() then
-        return false
-    end
-
-    health:setCurrentHealth(health:getCurrentHealth() - beam.component.damagePerSecond)
-    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), beam.component:getSource(),
-        beam.component.damagePerSecond)
-    return true
 end
 
 return BeamSystem()

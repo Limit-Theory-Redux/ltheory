@@ -34,6 +34,7 @@ local ShipFit               = require("Modules.Fitting.ShipFit")
 local ShipPower             = require("Modules.Fitting.ShipPower")
 -- Keep the ships' mass by their cargo, and their modules by their reactors' output; they run from their first
 -- `require` on.
+require("Modules.Fitting.Systems.ModuleHealthSystem")
 require("Modules.Fitting.Systems.ShipLoadSystem")
 require("Modules.Fitting.Systems.ShipPowerSystem")
 

@@ -5,6 +5,7 @@ return {
     FittingData = require("Modules.Fitting.FittingData"),
     FitRules = require("Modules.Fitting.FitRules"),
     Loadouts = require("Modules.Fitting.Loadouts"),
+    ModuleDamage = require("Modules.Fitting.ModuleDamage"),
     ModuleDesigns = require("Modules.Fitting.ModuleDesigns"),
     PowerOrders = require("Modules.Fitting.PowerOrders"),
     SavedFit = require("Modules.Fitting.SavedFit"),

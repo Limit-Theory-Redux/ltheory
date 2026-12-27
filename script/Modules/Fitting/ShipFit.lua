@@ -220,6 +220,53 @@ function ShipFit.setHealth(ship, id, health)
     ShipFit.refresh(ship)
 end
 
+---Mends the ship's modules, broken ones too: each gets `share` of its whole health back, up to whole. Its hull
+---and armor are left as they are.
+---@param ship Entity
+---@param share number 0 to 1
+---@return number restored The health its modules got back, together
+---@return number whole And what they have when whole
+function ShipFit.repairModules(ship, share)
+    local slots, restored, whole = slotsOf(ship), 0, 0
+    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+        local module = slots:getModule(slot.id)
+        local health = module and module.health
+        if health then
+            local gain = math.max(0, math.min(health.max - health.current, health.max * share))
+            health.current = health.current + gain
+            restored, whole = restored + gain, whole + health.max
+        end
+    end
+    if restored > 0 then ShipFit.refresh(ship) end
+    return restored, whole
+end
+
+---The health of the ship's modules that aren't whole, as shares, to give another ship of its design.
+---@param ship Entity
+---@return table<string, number>|nil shares By slot id; nil when all are whole
+function ShipFit.wearOf(ship)
+    local slots, shares = slotsOf(ship), {}
+    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+        local module = slots:getModule(slot.id)
+        local condition = module and ShipModule.condition(module) or 1
+        if condition < 1 then shares[slot.id] = condition end
+    end
+    return next(shares) and shares or nil
+end
+
+---Gives the ship's modules the health `wearOf` read; the ones it doesn't name keep theirs.
+---@param ship Entity
+---@param shares table<string, number>
+function ShipFit.setWear(ship, shares)
+    local slots = slotsOf(ship)
+    if not slots then return end
+    for id, share in pairs(shares) do
+        local module = slots:getModule(id)
+        if module then module.health.current = module.health.max * share end
+    end
+    ShipFit.refresh(ship)
+end
+
 ---Switches the module in the ship's slot `id` off, or on again. One that is off draws no power and gives the
 ---ship nothing, though it still weighs what it does; switched on, it takes a moment to work again
 ---(`ShipPower`). A module that draws no power can't be switched.

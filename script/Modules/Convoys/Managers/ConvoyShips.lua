@@ -1,12 +1,14 @@
 local Registry = require("Core.ECS.Registry")
 local SaveTypes = require("Core.Save.SaveTypes")
 local Convoys = require("Modules.Convoys.Components")
+local Constructs = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local ShipFit = require("Modules.Fitting.ShipFit")
 local JumpEffectSystem = require("Modules.Constructs.Systems.JumpEffectSystem")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -26,6 +28,8 @@ local ConvoyShips = {}
 ---@field name string|nil
 ---@field seed number|nil Its design's; one of its faction's designs when nil
 ---@field health number|nil The share of its hull it has left (whole when nil)
+---@field armor number|nil And of its armor (whole when nil)
+---@field wear table<string, number>|nil And of each module that isn't whole, by slot id (`ShipFit.wearOf`)
 ---@field role "cargo"|"guard"
 ---@field cargo { item: string, count: integer }[] By item name (`SaveTypes.itemKey`)
 
@@ -101,6 +105,15 @@ function ConvoyShips.release(ship)
     if ship:get(Convoys.Member) then ship:remove(Convoys.Member) end
 end
 
+---The share of its armor a ship has left; nil for one without.
+---@param ship Entity
+---@return number|nil
+local function armorShareOf(ship)
+    local defense = ship:get(Constructs.Defense)
+    if not defense or defense:getMaxArmor() <= 0 then return nil end
+    return defense:getArmor() / defense:getMaxArmor()
+end
+
 ---Takes a ship out of the scene, as it jumps, and gives its record. Its crew leaves it, for its owner's
 ---next ships. Nil for a ship the spawner doesn't know.
 ---@param ship Entity
@@ -114,7 +127,8 @@ function ConvoyShips.take(ship, unseen)
     DormantShips:wake(ship)
     local health = ship:get(CoreComponents.Health)
     local record = { kind = entry.kind, name = entry.name, seed = entry.seed, role = member.role, cargo = {},
-        health = health and health:getCurrentHealth() / math.max(health:getMaxHealth(), 1e-6) or nil }
+        health = health and health:getCurrentHealth() / math.max(health:getMaxHealth(), 1e-6) or nil,
+        armor = armorShareOf(ship), wear = ShipFit.wearOf(ship) }
     local inventory = ship:get(Economy.Inventory)
     for _, c in ipairs(ConvoyShips.cargoOf(ship)) do
         record.cargo[#record.cargo + 1] = { item = SaveTypes.itemKey(c.item), count = c.count }
@@ -168,6 +182,8 @@ function ConvoyShips.put(key, leader, records, placeOf)
         local ship = ships[slot]
         local health = ship:get(CoreComponents.Health)
         if health and record.health then health:setCurrentHealth(health:getMaxHealth() * record.health) end
+        local defense = record.armor and ship:get(Constructs.Defense)
+        if defense then defense:setCurrentArmor(defense:getMaxArmor() * record.armor) end
         local inventory = ship:get(Economy.Inventory)
         for _, c in ipairs(record.cargo) do
             local item = SaveTypes.itemId(c.item)
@@ -175,6 +191,8 @@ function ConvoyShips.put(key, leader, records, placeOf)
                 InventoryManager:add(inventory, item, math.min(c.count, InventoryManager:getRoomFor(inventory, item)))
             end
         end
+        -- After its cargo: damaged pods hold less, but what is in them stays.
+        if record.wear then ShipFit.setWear(ship, record.wear) end
     end
     return ships
 end

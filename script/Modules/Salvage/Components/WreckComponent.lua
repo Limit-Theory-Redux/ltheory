@@ -3,8 +3,8 @@ local SimClock = require("Shared.Helpers.SimClock")
 
 ---What is left of a lost ship: the kind and hull design it was (to build its hulk again), or the
 ---debris field it broke into, its name, what it yields to salvage (scrap from its hull and the cargo
----it carried) and how much more damage it takes before it breaks up. Its place and drift are its `VirtualBodyComponent`; `WreckSystem`
----keeps it.
+---it carried) and how much more damage it takes before it breaks up. Its place and drift are its
+---`VirtualBodyComponent`; `WreckSystem` keeps it.
 ---@class WreckComponent: Component
 ---@field kind string A key of `ShipKindDefs`
 ---@field seed integer Its hull design
@@ -15,6 +15,7 @@ local SimClock = require("Shared.Helpers.SimClock")
 ---@field maxScrap number Units of scrap its hull had
 ---@field field Entity|nil The debris field it broke into (`DebrisFieldSystem`), nil for a whole hulk
 ---@field cargo table<integer, integer> Item id -> units left in its hold
+---@field modules table<string, ModuleRecord|false>|nil Its ship's modules, their health as it was lost, by slot id
 ---@field integrity number
 ---@field maxIntegrity number
 ---@field brokeSeed integer|nil What its hull broke up by, for one that did: its field is made again from it
@@ -36,6 +37,7 @@ local WreckComponent = Subclass("WreckComponent", Component, function(self, spec
     self.field = spec.field
     self.brokeSeed = spec.brokeSeed
     self.cargo = spec.cargo or {}
+    self.modules = spec.modules
     -- What its hold had of an item before salvage first took some (for the share left).
     self.cargoHad = {}
     self.maxIntegrity = spec.integrity or 100
@@ -107,6 +109,12 @@ end
 ---@return table<integer, integer>
 function WreckComponent:getCargo()
     return self.cargo
+end
+
+---@return table<string, ModuleRecord|false>|nil Its ship's modules as they were when it was lost, by slot id;
+---nil when nothing is known of them
+function WreckComponent:getModules()
+    return self.modules
 end
 
 ---@return Entity|nil The debris field it broke into
