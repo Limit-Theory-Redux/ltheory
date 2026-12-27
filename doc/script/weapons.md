@@ -173,7 +173,10 @@ and the fights of virtual ships.
 - `shieldMultiplier` counts for what the shield takes, `hullMultiplier` for the
   armor and the hull.
 - `DamageChain.deal` returns what each layer took. Who hit whom
-  (`DamageEvents`), sparks and lights are the caller's.
+  (`DamageEvents`, with the shield's part of the damage), sparks and lights are
+  the caller's.
+- A hit knocks charge out of a travel drive that charges or runs, less when the
+  shield takes it ([flight](flight.md#hits-on-the-drive)).
 - A ship made without armor (`getMaxArmor()` 0) has a shield and a hull only.
 - A new way to hurt a ship calls `DamageChain.deal` rather than setting the hull.
 

@@ -93,7 +93,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 
 ---@class HudNavigationFeed
 ---@field driveState string the travel drive: "idle", "charging", "active" or "decelerating"
----@field driveCharge number how far the travel drive has charged, 0 to 1
+---@field driveCharge number how full the travel drive is, 0 to 1: how far it has charged, and what hits left of it
 ---@field zoneType integer the gravity zone the ship is in (`Enums.GravityWellZone`)
 ---@field travelCap number the cap that the bodies near and a station ahead put on the travel drive's multiplier here
 ---@field driveThrottle number the travel drive's throttle the player set, 0 to 1
@@ -278,7 +278,7 @@ local DOCK_STATES = {
 ---@return HudNavigationFeed
 local function navigationOf(player, ship, pos, drive, driveState, travelCap)
     local charge = 0
-    if driveState == "charging" then
+    if driveState == "charging" or driveState == "active" then
         charge = math.min(1, drive:getChargeProgress())
     elseif driveState ~= "idle" then
         charge = 1

@@ -291,6 +291,14 @@ function DamageChainTest:testSaves()
         _currentShield = 10, _armor = 0, _shieldRegen = 5 })
     self:check(armor == 80 and max == 80 and dropped == 0, "and one without armor keeps the hull's own (%g of %g)",
         armor, max)
+    -- A trader saved before it had a shield, laid over one built with 375.
+    local trader = Constructs.Defense(LAYER, 375, 0, 15)
+    local ctx = { dropField = function() end }
+    SaveSchema.apply(schema, trader, SaveMigrations.migrate(schema.id, 2, schema.version, { _maxHealth = LAYER,
+        _currentHealth = LAYER, _maxShield = 0, _currentShield = 0, _maxArmor = 0, _currentArmor = 0, _shieldRegen = 0 },
+        ctx), ctx)
+    self:check(trader:getMaxShield() == 375 and trader:getCurrentShield() == 375 and trader:getShieldRegen() == 15,
+        "a ship saved without a shield gets its kind's (%g of %g)", trader:getCurrentShield(), trader:getMaxShield())
 end
 
 ---Seconds from its first hit until the capital destroys the testbed's drone `slot`, alone in play: the

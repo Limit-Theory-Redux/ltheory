@@ -147,7 +147,7 @@ function StarHeatSystem:burn(ship, damage)
     -- Its shield doesn't recharge in the heat, even once it is down.
     if ship:get(Constructs.Defense) then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(ship.id) end
     local _, armor, hull = DamageChain.deal(ship, damage)
-    DamageEvents:report(ship.id, nil, armor + hull)
+    DamageEvents:report(ship.id, nil, armor + hull, 0, true)
 end
 
 ---@param data EventData

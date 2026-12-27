@@ -118,7 +118,7 @@ HudElement.define {
             if state == "charging" then
                 label, fill, alpha, fadeLeft = "TRAVEL DRIVE CHARGING", nav.driveCharge, 1, 0
             elseif state == "active" then
-                label, fill, alpha, fadeLeft = "TRAVEL DRIVE ACTIVE", 1, 1, DRIVE_FADE_TIME
+                label, fill, alpha, fadeLeft = "TRAVEL DRIVE ACTIVE", nav.driveCharge, 1, DRIVE_FADE_TIME
             elseif Engine:getTime() - nav.driveRefusedAt < REFUSED_S then
                 label, fill, alpha, fadeLeft = "TOO CLOSE TO A STATION", 0, 1, DRIVE_FADE_TIME
             elseif fadeLeft > 0 then -- just left travel mode

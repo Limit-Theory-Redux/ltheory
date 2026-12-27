@@ -12,7 +12,8 @@ The story every effect and text about the travel drive follows:
 - **The shape.** The field is made by the hull and lies close along it, so the gas flows along the hull.
 - **The shield.** In normal flight it is a wide bubble that stops shots well clear of the hull. At the drive's
   speed a bubble would plough into far too much gas, so the field presses it flat onto the hull, where it glows
-  as a skin; at the drop out it springs back. It protects the ship the same either way.
+  as a skin; at the drop out it springs back. It protects the ship the same either way, but on the hull it keeps
+  shots less far off, so a hit shakes the drive's field too and knocks charge out of it.
 - **The colours.** Gas just struck is white-blue. It cools as it streams back, through violet and rose to a
   deep red, and goes out: that is the trail. What the gas is made of differs from ship to ship, and so its tint.
 - **Charging and dropping out.** The field builds up round the ship and draws the gas in; once it is
@@ -29,7 +30,8 @@ again in the time its flight profile gives (`driveDoubleS`, longer for a heavier
 little and a long way much. Switched off at speed it snaps out, braking to its own top speed in `snapOutS`; the
 autopilot's braking law brings a ship onto its goal over a few seconds, slow enough to keep turning
 onto it, and releases the drive at the end. Near a station no drive runs or charges: a ship drops out
-a short flight before it, and leaves it the same way; see [flight](flight.md). The changes that matter to the eye are reported to `JumpEvents`
+a short flight before it, and leaves it the same way. Hits knock charge out of a drive, and one that is empty
+stops; see [flight](flight.md). The changes that matter to the eye are reported to `JumpEvents`
 (`Shared/Helpers/JumpEvents.lua`), a list of listeners told at once:
 
 | Moment | When | Reported by |

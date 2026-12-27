@@ -17,6 +17,8 @@
 ---@field armament string|nil Its `ArmamentRecipeDefs` entry, for an armed kind ("Fighter" by default)
 ---@field shield number|nil Its shield's capacity (none when nil): hits take it down before the hull
 ---@field shieldRegen number|nil Shield it recharges a second, after a few seconds without a hit
+---@field driveStrength number|nil The damage to its hull that empties its full travel drive (`travelDrive.hitShare` of the
+---hull when nil)
 ---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
 ---@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera (`DormantShipSystem`), for
@@ -43,9 +45,9 @@
 ---@type table<string, ShipKindDefinition>
 local ShipKinds = {
     Hauler = { name = "Hauler", capacity = 600, miningLaser = false, armed = false, credits = 8000, crew = { "Captain", "Mate", "Hand" }, scrap = 60, wreckIntegrity = 300, hullHealth = 1500,
-        flightProfile = "Freighter" },
+        flightProfile = "Freighter", shield = 375, shieldRegen = 15 },
     Miner = { name = "Miner", capacity = 480, miningLaser = true, armed = false, credits = 500, crew = { "Captain", "Hand" }, scrap = 45, wreckIntegrity = 250, hullHealth = 1200,
-        flightProfile = "Freighter" },
+        flightProfile = "Freighter", shield = 300, shieldRegen = 12 },
     Fighter = { name = "Fighter", capacity = 120, miningLaser = false, armed = true, credits = 2000, crew = { "Captain" }, scrap = 25, wreckIntegrity = 150, hullHealth = 600, virtualDps = 30 },
     Bomber = { name = "Bomber", capacity = 150, miningLaser = false, armed = true, credits = 3500,
         crew = { "Captain", "Hand" }, scrap = 40, wreckIntegrity = 300,
@@ -84,28 +86,33 @@ local ShipKinds = {
         wreckIntegrity = 12000, armament = "Capital", sizeClass = "large", hullHealth = 150000,
         flightProfile = "Dreadnought", shield = 37500, shieldRegen = 600,
         droneBay = { kind = "Strike", capacity = 16 }, hullClass = "VeryLarge", upkeep = 25, buys = false },
+    -- The working ships' shields let them get away from a pirate or two, not from a raid: about four fighters hold a
+    -- freighter near a station, about ten a bulk freighter.
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its
     -- kind's size, from a large hull, or a very large one for the biggest holds.
     Freighter = { name = "Freighter", capacity = 8000, miningLaser = false, armed = false, credits = 40000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 300, wreckIntegrity = 2000, hullHealth = 12000,
-        sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true },
+        sizeClass = "large", flightProfile = "Bulk", shield = 1900, shieldRegen = 50, driveStrength = 370,
+        hullClass = "Large", big = true },
     ContainerShip = { name = "ContainerShip", capacity = 20000, miningLaser = false, armed = false, credits = 80000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 750, wreckIntegrity = 4500,
-        hullHealth = 25000, sizeClass = "large", flightProfile = "Bulk", hullClass = "VeryLarge",
-        big = true },
+        hullHealth = 25000, sizeClass = "large", flightProfile = "Bulk", shield = 4200, shieldRegen = 80,
+        hullClass = "VeryLarge", big = true },
     BulkFreighter = { name = "BulkFreighter", capacity = 25000, miningLaser = false, armed = false, credits = 90000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 900, wreckIntegrity = 5000,
-        hullHealth = 30000, sizeClass = "large", flightProfile = "Bulk", hullClass = "VeryLarge",
-        big = true },
+        hullHealth = 30000, sizeClass = "large", flightProfile = "Bulk", shield = 5000, shieldRegen = 90,
+        hullClass = "VeryLarge", big = true },
     -- Gases and liquids only. Not bought until trade planning knows what a hold takes.
     Tanker = { name = "Tanker", capacity = 15000, miningLaser = false, armed = false, credits = 60000,
         crew = { "Captain", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 3500, hullHealth = 20000,
-        sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true,
+        sizeClass = "large", flightProfile = "Bulk", shield = 3150, shieldRegen = 65, driveStrength = 620,
+        hullClass = "Large", big = true,
         accepts = { "Gases", "LiquidWater" }, buys = false },
     -- Mines as a miner does, a run capped by time, until it gets its own work: not bought yet.
     MiningBarge = { name = "MiningBarge", capacity = 6000, miningLaser = true, armed = false, credits = 20000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 260, wreckIntegrity = 1800, hullHealth = 10000,
-        sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true,
+        sizeClass = "large", flightProfile = "Bulk", shield = 1600, shieldRegen = 45, driveStrength = 310,
+        hullClass = "Large", big = true,
         buys = false },
     -- Mines with several lasers, refines its ore on board as it flies and sells the material
     -- (`OnboardRefining`); other miners feed it ore while it mines. Its drones build for its owner, or for
@@ -113,7 +120,7 @@ local ShipKinds = {
     IndustryShip = { name = "IndustryShip", capacity = 10000, miningLaser = true, lasers = 4, refineLines = 4,
         armed = false, credits = 60000, crew = { "Captain", "Mate", "Mate", "Hand", "Hand" }, scrap = 500,
         wreckIntegrity = 3000, hullHealth = 18000, sizeClass = "large", droneBay = { kind = "Builder", capacity = 3 },
-        flightProfile = "Bulk", hullClass = "Large", big = true },
+        flightProfile = "Bulk", shield = 3000, shieldRegen = 65, hullClass = "Large", big = true },
 }
 
 return ShipKinds
