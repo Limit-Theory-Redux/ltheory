@@ -863,7 +863,8 @@ DockingSystem.caveFacing = caveFacing
 ---@param port DockingPort
 ---@param radius number The station's
 ---@param phase DockingPhase
-function DockingSystem:caveGlide(docking, port, radius, phase)
+---@param topSpeed number The ship's, game units a second
+function DockingSystem:caveGlide(docking, port, radius, phase, topSpeed)
     local g = ScaleConfig:toGameUnits(1, "starSystem")
     local facing = caveFacing(port)
     local berth = bodyPoint(port.offsetRadii, radius)
@@ -900,10 +901,10 @@ function DockingSystem:caveGlide(docking, port, radius, phase)
         local at, v = s[i], nil
         if entering then
             if at < sGate - lead then v = speeds.outside elseif at <= sMouth then v = speeds.crawl else v = tunnel end
-            v = math.min(v * g, math.sqrt(2 * berthAccel * (total - at)) + 1e-3 * g)
+            v = math.min(v * g, topSpeed, math.sqrt(2 * berthAccel * (total - at)) + 1e-3 * g)
         else
             if at > sGate + lead then v = speeds.outside elseif at >= sMouth then v = speeds.crawl else v = tunnel end
-            v = math.min(v * g, math.sqrt(2 * berthAccel * at) + 1e-3 * g)
+            v = math.min(v * g, topSpeed, math.sqrt(2 * berthAccel * at) + 1e-3 * g)
         end
         return v
     end
@@ -947,7 +948,8 @@ end
 
 ---Starts a glide from where the ship is: into the port (`Entering`), out to the approach ring round
 ---the station to the port's side first, or out of the port to the ring (`Leaving`). A path port's
----glide follows its path (`caveGlide`).
+---glide follows its path (`caveGlide`). A ship slower than the glide's speed
+---is glided at its own top speed.
 ---@param ship Entity
 ---@param docking DockingComponent
 ---@param station Entity
@@ -959,12 +961,13 @@ function DockingSystem:beginGlide(ship, docking, station, phase)
     docking.fromRot = rot:inverse():mul(body:getRot())
     docking:setPhase(phase)
     local port = station:get(Docking.DockingPorts):getPort(docking:getPort())
+    local topSpeed = Constructs.FlightProfile.ProfileOf(ship).maxSpeed
     if port.pathRadii then
-        self:caveGlide(docking, port, radius, phase)
+        self:caveGlide(docking, port, radius, phase, topSpeed)
         return
     end
     docking.path, docking.pathLength = gliderPath(docking.from, port, radius, phase, docking.radiusM)
-    docking.duration = math.max(self.minGlideS, math.min(self.maxGlideS, docking.pathLength / self.glideSpeed))
+    docking.duration = math.max(self.minGlideS, math.min(self.maxGlideS, docking.pathLength / math.min(self.glideSpeed, topSpeed)))
     -- Into a port a ship turns round once it is in.
     docking.turnS = phase == Enums.DockingPhase.Entering and not port.berth and self.turnRoundS or 0
     docking.duration = docking.duration + docking.turnS

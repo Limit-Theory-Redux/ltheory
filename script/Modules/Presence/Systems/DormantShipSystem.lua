@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -826,6 +825,15 @@ function DormantShipSystem:kindOf(ship)
     return nil
 end
 
+---Gives a ship back the components it lacked while virtual, with the drag of the modules and cargo it has now.
+---@param ship Entity
+---@param stashed Component[]
+local function unstash(ship, stashed)
+    for _, component in ipairs(stashed) do ship:add(component) end
+    local well, profile = ship:get(PhysicsComponents.GravityWell), ConstructComponents.FlightProfile.ProfileOf(ship)
+    if well and profile then well:setLinearDrag(profile.linearDrag) end
+end
+
 ---Brings a virtual ship back into the scene where it is (nothing for one that is not virtual). A
 ---ship in a port or on a mining run is placed by those systems.
 ---@param ship Entity
@@ -846,7 +854,7 @@ function DormantShipSystem:wake(ship)
         local render = ship:get(Rendering.Render)
         if render then render:setVisible(true) end
     end
-    for _, component in ipairs(dormant.stashed) do ship:add(component) end
+    unstash(ship, dormant.stashed)
     -- Its controls come back at rest, and its travel drive idle: the axes and the drive's state are
     -- the last a navigation step left before it went virtual, and a ship that wakes with no order would
     -- fly off on them. The next order's step sets them again.

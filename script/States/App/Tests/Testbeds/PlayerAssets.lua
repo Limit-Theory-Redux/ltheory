@@ -206,7 +206,7 @@ local VIEWS = {
         map:select(nil)
         local x, y, z = map:systemCenter()
         map.follow = nil
-        map.camera:flyTo(x, y, z, map.sysRadius * 3.2, 1.6)
+        map.camera:flyTo(x, y, z, map:systemDistance(), 1.6)
     end },
     { at = 13.5, name = "map-layers" },
     { at = 14, run = function(self) self:finishTest() end },

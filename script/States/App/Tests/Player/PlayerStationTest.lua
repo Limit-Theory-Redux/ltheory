@@ -1,0 +1,634 @@
+-- The player's own station (doc/script/construction.md): starts the Galaxy scenario with its history and
+-- economy and has the player build an outpost from the Projects screen's library (`PlayerOperations`).
+-- Checks that a realm lets them build in its space only once they are Friendly with it, that the site costs
+-- what was quoted, the permit included, and that a hired construction ship flies in and builds it: the first is
+-- lost on its way and costs nothing, the next is paid for what it builds, is on no list of the player's ships, and
+-- leaves when the work is done. A faction far from its own drones hires one too. Then the player leaves the system
+-- and comes back, and saves and loads: the site has at least the goods and the share built that it had, its
+-- money adds up, and the run follows it again. An unfinished station of a faction's is kept too, and one
+-- that had the time is a working station on the return. In the end the outpost works, and is the player's:
+-- money goes in and out of it, it stops and starts hiring guards, its page tells of its modules and stock, it
+-- is extended by a module, and it earns.
+--
+-- Environment (all optional):
+--   LTHEORY_STATION_S      simulated seconds the outpost may take (default 5400)
+--   LTHEORY_STATION_EARN_S simulated seconds it may take to earn something (default 3600)
+--   LTHEORY_STATION_SHOTS  a directory: screenshots there of the building site, the finished outpost, its page
+--                          (the station's menu), the hired ship at the site with its drones, and the Finances and
+--                          Projects screens with it
+--
+-- Run: LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr.exe Player/PlayerStationTest
+local Registry          = require('Core.ECS.Registry')
+local Scenarios         = require('Config.Scenarios')
+local GameSave          = require('States.GameSave')
+local ConstructionConfig = require('Config.Economy.ConstructionConfig')
+local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
+local StationEconomies  = require('Shared.Definitions.StationEconomyDefs')
+local EntityPosition    = require('Shared.Helpers.EntityPosition')
+local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
+local AccountManager    = require('Modules.Economy.Managers.AccountManager')
+local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
+local FactionManager    = require('Modules.Factions.Managers.FactionManager')
+local Reputation        = require('Modules.Factions.Managers.Reputation')
+local ProjectManager    = require('Modules.Projects.Managers.ProjectManager')
+local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
+local Contractors       = require('Modules.Construction.Managers.Contractors')
+local Construction      = require('Modules.Construction.Components')
+local Economy           = require('Modules.Economy.Components')
+local Physics           = require('Modules.Physics.Components')
+local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
+local PlayerOperations  = require('Modules.Player.Managers.PlayerOperations')
+local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
+local CoreComponents    = require('Modules.Core.Components')
+local NameComponent     = require('Modules.Core.Components.NameComponent')
+local PlayerStations    = require('Modules.Player.Managers.PlayerStations')
+local PlayerFinances    = require('Modules.Player.Systems.PlayerFinancesSystem')
+local StationInfo       = require('Modules.Player.Managers.StationInfo')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local DockedScreen      = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local FarAssets         = require('Modules.Player.Managers.FarAssets')
+local SimPacing         = require('States.App.Tests.Support.SimPacing')
+local Game              = require('States.App.LTheoryRedux')
+
+---@class PlayerStationTest: LimitTheoryRedux
+local PlayerStationTest = Subclass("PlayerStationTest", Game)
+
+local BUILD_S = tonumber(os.getenv('LTHEORY_STATION_S')) or 5400
+local EARN_S = tonumber(os.getenv('LTHEORY_STATION_EARN_S')) or 3600
+local SHOTS = os.getenv('LTHEORY_STATION_SHOTS')
+local TIME_SCALE, LOG_S = 16, 120
+local KIND, SLOT = "Outpost", "test-player-station"
+-- The frames the game runs before the test begins, and those a founding may take.
+local WARM_FRAMES, FOUND_FRAMES = 120, 3000
+
+local scenario = {}
+for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+scenario.economyDensity = 1
+scenario.historyYears = 100
+PlayerStationTest.autostartScenario = scenario
+PlayerStationTest.autostartSeed = 7
+
+function PlayerStationTest:check(ok, what, ...)
+    if ok then
+        self.passed = (self.passed or 0) + 1
+        Log.Info("PlayerStationTest: ok - " .. what, ...)
+    else
+        self.failed = (self.failed or 0) + 1
+        Log.Warn("PlayerStationTest: FAILED: " .. what, ...)
+    end
+    return ok
+end
+
+function PlayerStationTest:finish()
+    Log.Info("PlayerStationTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+    self.phase = "done"
+    self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+-- Where the test goes on when a phase ends in an error; it ends for one not named here.
+local AFTER = { hiring = "supplying", supplying = "building", away = "building", back = "building",
+    built = "screens", extending = "screens" }
+
+---Runs a phase. An error in it is a failed check, and the test goes on behind it.
+---@param phase string
+function PlayerStationTest:runPhase(phase)
+    local ok, why = xpcall(self[phase], debug.traceback, self)
+    if ok then return end
+    self:check(false, "%s runs without an error: %s", phase, tostring(why))
+    if self.phase ~= phase then return end
+    if not AFTER[phase] or (AFTER[phase] == "screens" and not SHOTS) then return self:finish() end
+    self.phase, self.frames = AFTER[phase], 0
+end
+
+---Has a system's method tell of its first error as a failed check, where it would end the game.
+---@param system table
+---@param method string
+function PlayerStationTest:watch(system, method)
+    local run, told = system[method], false
+    system[method] = function(...)
+        local ok, why = xpcall(run, debug.traceback, ...)
+        if ok or told then return end
+        told = true
+        self:check(false, "%s runs without an error: %s", method, tostring(why))
+    end
+end
+
+function PlayerStationTest:onInit()
+    self:watch(require('Modules.Projects.Systems.ProjectSystem'), "check")
+    self:watch(require('Modules.Construction.Systems.ConstructionSystem'), "step")
+    self:watch(require('Modules.Constructs.Systems.StationDroneSystem'), "pick")
+    self.pacing = SimPacing(TIME_SCALE)
+    self.pacing:start()
+    Game.onInit(self)
+    -- Each picture is saved at a frame's end, which runs `captureTick` in capture mode.
+    if SHOTS then self.captureMode = true end
+end
+
+function PlayerStationTest:captureTick()
+    if not self.shot then return end
+    self:captureSave(string.format("%s/%s.png", SHOTS, self.shot))
+    self.shot = nil
+end
+
+function PlayerStationTest:onSim(data)
+    self.pacing:fit(data:deltaTime())
+    Game.onSim(self, data)
+end
+
+---The site the player has under way here, or nil.
+---@return Entity|nil
+local function ownSite()
+    return ConstructionSites.openOf(PlayerManager:getPlayer())[1]
+end
+
+---@param ship Entity
+---@return string
+local function nameOf(ship)
+    return ship:get(NameComponent):getName()
+end
+
+---How far a site is, and the credits it and its project hold.
+---@param site Entity
+---@return { built: number, delivered: number, total: number, credits: number, ship: string|nil }
+local function measure(site)
+    local state = ConstructionSites.stateOf(site)
+    local project = ProjectManager:dataOf(Registry:alive(site:get(Construction.ConstructionSite).projectId))
+    local held = 0
+    for _, order in ipairs(MarketplaceSystem:getOrdersOf(site, site)) do
+        held = held + order:get(Economy.Price):getPrice() * order:get(Economy.Quantity):getQuantity()
+    end
+    local fees = project and project.escrow or 0
+    for _, id in ipairs(project and project.children or {}) do
+        local child = ProjectManager:dataOf(Registry:alive(id))
+        fees = fees + (child and child.escrow or 0)
+    end
+    local ship = ConstructionSites.shipOf(site)
+    return { built = state.built, delivered = state.delivered, total = state.total, ship = ship and nameOf(ship),
+        credits = AccountManager:balanceOf(site) + held + fees }
+end
+
+---Checks that a site kept what it had: its goods, its share built, and no more credits than before.
+---@param site Entity|nil
+---@param before table `measure`'s
+---@param when string
+function PlayerStationTest:checkKept(site, before, when)
+    if not self:check(site ~= nil, "%s, the site is there", when) then return end
+    local now = measure(site)
+    self:check(now.delivered >= before.delivered - 1e-6 and now.built >= before.built - 1e-6,
+        "%s, it has at least what it had (%.0f of %.0f there, was %.0f; %.0f built, was %.0f)", when, now.delivered,
+        now.total, before.delivered, now.built, before.built)
+    self:check(now.credits <= before.credits + 1 and now.credits > 0.5 * before.credits,
+        "%s, its credits are there, and none from nowhere (%.0f, was %.0f)", when, now.credits, before.credits)
+    local ship, contract = ConstructionSites.shipOf(site)
+    self:check(ship ~= nil and nameOf(ship) == before.ship and contract.state == "working",
+        "%s, so is its construction ship, at work (%s, was %s)", when, tostring(now.ship), tostring(before.ship))
+end
+
+---A faction's station under way out of its own drones' reach, which takes a hired ship: the factions' sites are kept
+---as well.
+function PlayerStationTest:foundTheirs()
+    for _, faction in ipairs(SpawnerSystem:getFactions()) do
+        if not FactionManager:isMarauders(faction.entity) and #faction.stations > 0 and (faction.history or 0) > 0 then
+            AccountManager:deposit(AccountManager:accountOf(faction.leader), 1e6, "test")
+            local beside, spec = faction.stations[1], nil
+            local at = EntityPosition.Get(beside)
+            for i = 2, 6 do
+                local out = ScaleConfig:toGameUnits(i * ConstructionConfig.drone.reachM, "starSystem")
+                for _, side in ipairs({ 1, -1 }) do
+                    local try = { kind = KIND, beside = beside, owner = faction.leader,
+                        position = Position(at.x + side * out, at.y, at.z) }
+                    local quote = ConstructionSites.quote(try)
+                    if not spec and not quote.why and quote.crew > 0 then spec = try end
+                end
+            end
+            local site = spec and ConstructionSites.found(spec)
+            if site then
+                self.theirs = { history = faction.history, stations = #faction.stations, site = site }
+                return
+            end
+        end
+    end
+    self:check(false, "a faction founds a station of its own")
+end
+
+---The player builds an outpost by a station in a realm's space, once the realm lets them.
+function PlayerStationTest:found()
+    self.home = self.galaxySystem
+    self:foundTheirs()
+    local player = PlayerManager:getPlayer()
+    player:get(Economy.PlayerBankAccount):setAccountBalance(1e6)
+    local task = PlayerOperations:newTask("BuildStation")
+    self:check(task.stationKind == KIND and task.place ~= nil, "a Build station task comes filled in (%s at %s)",
+        tostring(task.stationKind), tostring(task.place))
+    -- A place where a permit is needed, when there is one, else any the station fits.
+    local best, quote
+    for _, place in ipairs(PlayerOperations:places()) do
+        task.place = place[1]
+        local q = PlayerOperations:quoteOf(task)
+        if q and (q.why == "permission" or (not best and not q.why)) then
+            best, quote = place, q
+            if q.why == "permission" then break end
+        end
+    end
+    if not self:check(best ~= nil, "there is a place to build") then return self:finish() end
+    task.place = best[1]
+    if self:check(quote.why == "permission", "a realm asks for standing in its space (%s)", best[2]) then
+        self:check(PlayerOperations:problem(task) ~= nil, "and the task says so: %s", tostring(PlayerOperations:problem(task)))
+        Reputation:raise(quote.holder, 0.5)
+        quote = PlayerOperations:quoteOf(task)
+        self:check(quote.permit == ConstructionConfig.permit.fee, "its permit costs %d", quote.permit)
+    end
+    self:check(quote.why == nil, "Friendly, the player may build (%s)", tostring(quote.why))
+    self:check(quote.crew > 0, "with no drones near, a construction ship is hired (%d)", quote.crew)
+    Log.Info("PlayerStationTest: %s, %d credits: goods %d, haulage %d, ship %d, permit %d, opening money %d",
+        PlayerOperations:taskName(task), quote.total, quote.purchases, quote.fees, quote.crew, quote.permit, quote.capital)
+    self.task, self.quote, self.before = task, quote, PlayerManager:credits()
+    self.run = PlayerOperations:start(PlayerOperations:newOperation(task))
+    if not self:check(self.run ~= nil, "the project starts") then return self:finish() end
+    self:check(PlayerManager:credits() == self.before, "nothing is paid before the site stands")
+    self.phase, self.frames = "founding", 0
+end
+
+function PlayerStationTest:founding()
+    self.frames = self.frames + 1
+    local run = self.run
+    if run.status == "running" and not run.project and self.frames < FOUND_FRAMES then return end
+    local site = ownSite()
+    if not self:check(run.project ~= nil and site ~= nil, "the site stands after %d frames (%s)", self.frames,
+        run.log[#run.log].text) then
+        return self:finish()
+    end
+    local paid = self.before - PlayerManager:credits()
+    self:check(math.abs(paid - self.quote.total) <= 1, "it costs what was quoted (%d of %d)", paid, self.quote.total)
+    self:check(PlayerOperations:quoteOf(self.task).why == "building already", "one building at a time")
+    self.foundedAt, self.logAt, self.phase = MarketplaceSystem:now(), 0, "hiring"
+    self:lookAt(site, 5)
+    -- What the ship is paid goes to nobody here: it is from outside.
+    self.paidShip = 0
+    ProjectManager:onPaid(function(project, payee, amount)
+        local data = ProjectManager:dataOf(project)
+        if data.kind == "HireShip" and data.ownerId == PlayerManager:getPlayer().id and not payee then
+            self.paidShip = self.paidShip + amount
+        end
+    end)
+end
+
+---The first ship that comes is lost on its way: it costs nothing, and another comes.
+function PlayerStationTest:hiring()
+    local site = ownSite()
+    if not site then
+        self:check(false, "the site stands while its ship comes")
+        return self:toBuilding()
+    end
+    local elapsed = self:follow(site)
+    local ship, contract = ConstructionSites.shipOf(site)
+    if self.theirs and Registry:hasEntity(self.theirs.site) and ConstructionSites.shipOf(self.theirs.site) then
+        self.theirs.hired = true
+    end
+    if not self.lost then
+        if ship and contract.state == "coming" then
+            for _, row in ipairs(PlayerFleet:ships()) do
+                if row.ship == ship then self:check(false, "the hired ship is none of the player's fleet") end
+            end
+            self:check(EntityPosition.Get(ship):distance(EntityPosition.Get(site))
+                > ScaleConfig:toGameUnits(ConstructionConfig.hired.arriveM, "starSystem"), "%s flies in after %.0f s",
+                nameOf(ship), elapsed)
+            self.lost = nameOf(ship)
+            ship:get(CoreComponents.Health):setCurrentHealth(0)
+        end
+    elseif ship and nameOf(ship) ~= self.lost then
+        local data = site:get(Construction.ConstructionSite)
+        self:check(data.built == 0 and self.paidShip == 0, "lost on its way, it costs nothing; %s comes after %.0f s",
+            nameOf(ship), elapsed)
+        self.phase = "supplying"
+    end
+    if elapsed > BUILD_S / 4 then
+        self:check(false, "a construction ship comes, and another when it is lost (%s)", tostring(self.lost))
+        self.phase = "supplying"
+    end
+end
+
+---Turns the camera on a station, for the pictures.
+---@param station Entity
+---@param radii number|nil How many of its radii away
+---@param yaw number|nil
+function PlayerStationTest:lookAt(station, radii, yaw)
+    if not SHOTS then return end
+    local at, back = EntityPosition.Get(station), ScaleConfig:toGameUnits(6000, "starSystem")
+    self.playerShip:get(Physics.RigidBody):getRigidBody():setPos(Position(at.x, at.y + back * 0.3, at.z + back))
+    local r = station:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
+    self.player:setOrbitTarget(station, { distance = r * (radii or 2.6), minDistance = r, maxDistance = r * 10 })
+    self.player:setMode(Enums.CameraMode.Orbit)
+    self.player:setOrbitAngles(yaw or 0.9, 0.35)
+    self.hudHidden = true
+end
+
+---Turns the camera on the ship hired for a site, the site behind it, for the pictures.
+---@param site Entity
+function PlayerStationTest:lookPast(site)
+    local ship = ConstructionSites.shipOf(site)
+    if not ship then return end
+    local at, there = EntityPosition.Get(ship), EntityPosition.Get(site)
+    local r = ship:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
+    self.player:setOrbitTarget(ship, { distance = r * 5, minDistance = r, maxDistance = r * 20 })
+    self.player:setOrbitAngles(math.atan2(at.x - there.x, at.z - there.z) + 0.5,
+        math.max(-1.2, math.min(1.2, math.asin((at.y - there.y) / at:distance(there)))) + 0.15)
+end
+
+---Logs the site's progress every `LOG_S`. Returns its time since it was founded.
+---@param site Entity
+---@return number elapsed
+function PlayerStationTest:follow(site)
+    local elapsed = MarketplaceSystem:now() - self.foundedAt
+    if elapsed >= self.logAt then
+        self.logAt = elapsed + LOG_S
+        local m = measure(site)
+        Log.Info("PlayerStationTest: %.0f s: %.0f %% there, %.0f %% built, %.0f credits held", elapsed,
+            100 * m.delivered / m.total, 100 * m.built / m.total, m.credits)
+    end
+    return elapsed
+end
+
+---Waits until some of the site is built, then leaves the system.
+function PlayerStationTest:supplying()
+    local site = ownSite()
+    if not site then
+        self:check(false, "the site stands while it is supplied")
+        return self:toBuilding()
+    end
+    local elapsed, m = self:follow(site), measure(site)
+    if m.built < 0.2 * m.total and elapsed < BUILD_S / 2 then return end
+    if not self.checkedShip then
+        self.checkedShip = true
+        local ship, contract = ConstructionSites.shipOf(site)
+        local data = site:get(Construction.ConstructionSite)
+        local _, hire = ConstructionSites.hireOf(site)
+        local pay, due = hire and hire.target.pay or 0, hire and hire.target.due or 0
+        self:check(hire ~= nil and hire.parentId == data.projectId, "its hire is a project under the station's")
+        self:check(m.built > 0 and ship ~= nil and contract.state == "working" and data.drones == Contractors.dronesOf(ship),
+            "the ship's %d drones build (%.0f %% after %.0f s)", data.drones, 100 * m.built / m.total, elapsed)
+        -- From bounding sphere to bounding sphere; a ship may stop short of its spot, never past it.
+        local gapM = ship and ScaleConfig:toRealMeters(EntityPosition.Get(ship):distance(EntityPosition.Get(site))
+            - ship:get(Physics.RigidBody):getRadius() - site:get(Physics.RigidBody):getRadius(), "starSystem") or 0
+        self:check(gapM >= 0.9 * ConstructionConfig.hired.gapM, "it stands off the hull (%.0f m between them)", gapM)
+        self:check(self.paidShip > 0 and math.abs(self.paidShip + due - pay * m.built / m.total) < 1,
+            "it is paid as it builds (%d paid, %.0f due, of %d in all)", self.paidShip, due, pay)
+        self:check(self.theirs ~= nil and self.theirs.hired == true, "the faction has hired one as well")
+    end
+    -- The site, and the ship at it with the site behind it.
+    if SHOTS then
+        self.shotFrames = (self.shotFrames or 0) + 1
+        if self.shotFrames == 5 then self.shot = "site" end
+        if self.shotFrames == 10 then self:lookPast(site) end
+        if self.shotFrames == 60 then self.shot = "ship" end
+        if self.shotFrames < 65 then return end
+    end
+    self.kept = measure(site)
+    self:jump(self.galaxy.systems[self.home].links[1])
+end
+
+---@param to integer
+function PlayerStationTest:jump(to)
+    self.hudHidden = false
+    -- What the pictures looked at stays behind.
+    if SHOTS then self.player:setOrbitTarget(nil) end
+    local ok, why = self:switchSystem(to)
+    if not self:check(ok, "the jump to system %d starts (%s)", to, tostring(why)) then return self:toBuilding() end
+    self.jumpJob, self.phase = self.loadJob, "jumping"
+end
+
+function PlayerStationTest:jumping()
+    if not self.jumpJob.done then return end
+    self:check(self.jumpJob.ok == true, "the jump ended well (%s)", tostring(self.jumpJob.error))
+    self:check(self.lastSystemSweep == 0, "the old system left nothing behind (%s)", tostring(self.lastSystemSweep))
+    self.frames = 0
+    if self.galaxySystem ~= self.home then
+        local left = 0
+        for _ in Registry:view(Construction.ConstructionSite) do left = left + 1 end
+        self:check(ownSite() == nil and left == 0, "away, no site is there (%d)", left)
+        self:check(#(FarAssets.bySystem[self.home] or {}) > 0, "the player's is kept with its system")
+        local theirs = FarAssets.sites[self.home]
+        self:check(theirs ~= nil and #theirs == 1, "and so is the faction's")
+        -- Time enough to finish that one.
+        if theirs then theirs[1].leftAt = theirs[1].leftAt - 4 * ConstructionConfig.awaySupplyS end
+        self:check(self.run.status == "running" and self.run.away ~= nil, "the run waits for the player")
+        self.phase = "away"
+    else
+        self:checkKept(ownSite(), self.kept, "back")
+        self:check(self.run.status == "running" and self.run.project ~= nil and Registry:hasEntity(self.run.project),
+            "the run follows its project again")
+        self.phase = "back"
+    end
+end
+
+function PlayerStationTest:away()
+    self.frames = self.frames + 1
+    if self.frames > WARM_FRAMES then self:jump(self.home) end
+end
+
+function PlayerStationTest:back()
+    self.frames = self.frames + 1
+    if self.frames < WARM_FRAMES then return end
+    local stations = 0
+    for _, faction in ipairs(SpawnerSystem:getFactions()) do
+        if self.theirs and faction.history == self.theirs.history then stations = #faction.stations end
+    end
+    self:check(self.theirs ~= nil and stations > self.theirs.stations,
+        "the faction's, with the time it had, is a station of its (%d, were %d)", stations,
+        self.theirs and self.theirs.stations or 0)
+    local site = ownSite()
+    if not site then return self:toBuilding() end
+    self.kept, self.phase = measure(site), "saving"
+    self:check(self:saveGame(SLOT, { name = "PlayerStationTest" }), "the game starts saving")
+end
+
+function PlayerStationTest:saving()
+    if self.saveJob then return end
+    self.phase = "loading"
+    self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
+end
+
+function PlayerStationTest:loading()
+    if self.loadJob or not self.playerShip then return end
+    self:checkKept(ownSite(), self.kept, "loaded")
+    self:toBuilding()
+end
+
+function PlayerStationTest:toBuilding()
+    self.phase = "building"
+end
+
+---@return Entity|nil
+local function ownStation()
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local ownership = Registry:hasEntity(station.entity) and station.entity:get(Economy.Ownership)
+        if ownership and ownership:getOwner() == PlayerManager:getPlayer().id then return station.entity end
+    end
+    return nil
+end
+
+function PlayerStationTest:building()
+    local site = ownSite()
+    if site then
+        local elapsed = self:follow(site)
+        if elapsed < BUILD_S then return end
+        self:check(false, "it is built within %d s", BUILD_S)
+        -- As if it were, for what comes after.
+        ConstructionSites.finish(site)
+        return
+    end
+    local station = ownStation()
+    if not self:check(station ~= nil, "the outpost works, and is the player's") then return self:finish() end
+    Log.Info("PlayerStationTest: built %.0f s after it was founded", MarketplaceSystem:now() - self.foundedAt)
+    self:check(#station:get(Economy.Production):getLines() == #StationEconomies[KIND].modules, "it runs its modules")
+    self:check(AccountManager:balanceOf(station) >= 0.8 * StationEconomies[KIND].credits, "it opened with its money (%d)",
+        AccountManager:balanceOf(station))
+    local project = ProjectManager:dataOf(self.run.project)
+    self:check(not project or not project:isOpen(), "and its project ended with it")
+    self:lookAt(station)
+    self.phase, self.frames = "built", 0
+end
+
+function PlayerStationTest:built()
+    self.frames = self.frames + 1
+    if SHOTS and self.frames == 60 then self.shot = "outpost" end
+    if self.frames < (SHOTS and 70 or 1) then return end
+    self.hudHidden = false
+    local station = ownStation()
+    self:checkMoney(station)
+    self:checkGuards(station)
+    self:extend(station)
+end
+
+---Money goes in and out, no more than there is, and the net worth stays.
+---@param station Entity
+function PlayerStationTest:checkMoney(station)
+    local credits, held, worth = PlayerManager:credits(), AccountManager:balanceOf(station), PlayerFinances:worth().total
+    self:check(PlayerStations.move(station, 5000) == 5000 and PlayerManager:credits() == credits - 5000
+        and AccountManager:balanceOf(station) == held + 5000, "5000 credits go into the station")
+    self:check(math.abs(PlayerFinances:worth().total - worth) < 1, "the net worth counts them")
+    self:check(PlayerStations.move(station, -5000) == -5000 and PlayerManager:credits() == credits, "and out again")
+    local all = PlayerStations.move(station, -1e9)
+    self:check(all == -math.floor(held) and AccountManager:balanceOf(station) >= 0, "no more than it holds (%d)", -all)
+    PlayerStations.move(station, -all)
+end
+
+---@param station Entity
+function PlayerStationTest:checkGuards(station)
+    self:check(PlayerStations.hiresGuards(station), "it hires guards, unless told not to")
+    local project = ProjectManager:create({ kind = "Guard", ownerId = station.id, budget = 100,
+        target = { station = station.id } })
+    self:check(PlayerStations.defence(station).setAside >= 100, "what it sets aside for guards shows")
+    PlayerStations.setHiresGuards(station, false)
+    self:check(not PlayerStations.hiresGuards(station) and not ProjectManager:dataOf(project):isOpen()
+        and PlayerStations.defence(station).setAside == 0, "told not to, it ends its guards' contracts")
+    PlayerStations.setHiresGuards(station, true)
+    local told = {}
+    for _, fact in ipairs(StationInfo.facts(station)) do
+        told[fact.label] = fact.text
+        Log.Info("PlayerStationTest: %s: %s", fact.label, fact.text)
+    end
+    self:check(told.Modules ~= nil and told.Stock ~= nil and told.Guards ~= nil, "its page tells how it works")
+end
+
+---The player extends it by the first module offered, through the task its page opens.
+---@param station Entity
+function PlayerStationTest:extend(station)
+    self.sizes = self:sizeOf(station)
+    PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1e6)
+    local op, task = PlayerOperations:operationAt("ExpandStation", station)
+    self:check(PlayerOperations:operationAt("ExpandStation", station) == op, "its page opens the same project again")
+    local quote = PlayerOperations:quoteOf(task)
+    if not self:check(quote ~= nil and quote.why == nil, "it can be extended (%s)", tostring(quote and quote.why)) then
+        return self:toScreens(station)
+    end
+    Log.Info("PlayerStationTest: %s, %d credits", PlayerOperations:taskName(task), quote.total)
+    self.work = PlayerOperations:start(op)
+    if not self:check(self.work ~= nil and self.work.project ~= nil, "the extension starts") then
+        return self:toScreens(station)
+    end
+    self.extendedAt, self.earned, self.phase = MarketplaceSystem:now(), 0, "extending"
+end
+
+---How many modules a station has, a size each.
+---@param station Entity
+---@return integer
+function PlayerStationTest:sizeOf(station)
+    local sum = 0
+    for _, line in ipairs(station:get(Economy.Production):getLines()) do sum = sum + line.size end
+    return sum
+end
+
+---Waits until it is extended and has earned.
+function PlayerStationTest:extending()
+    local station = ownStation()
+    if not station then
+        self:check(false, "the outpost stands")
+        return self:finish()
+    end
+    self.earned = math.max(self.earned, AccountManager:earningRate(station))
+    local elapsed = MarketplaceSystem:now() - self.extendedAt
+    if self.work.status == "running" and elapsed < BUILD_S then return end
+    if self.work.status ~= "running" and self.earned == 0 and elapsed < EARN_S then return end
+    local hired = 0
+    for _ in Registry:view(Construction.Contractor) do hired = hired + 1 end
+    if hired > 0 and elapsed < ConstructionConfig.hired.leaveMostS + 60 then return end
+    self:check(hired == 0, "the hired ships have left (%d are here)", hired)
+    self:check(self.work.status == "done" and self:sizeOf(station) == self.sizes + 1, "it is extended by a module (%s, %.0f s)",
+        self.work.status, elapsed)
+    self:check(self.earned > 0, "it earns (%.0f credits an hour at most)", self.earned * 3600)
+    self:toScreens(station)
+end
+
+---The pictures of the screens come last; with none asked for, the test is over.
+---@param station Entity
+function PlayerStationTest:toScreens(station)
+    if not SHOTS then return self:finish() end
+    local at, r = EntityPosition.Get(station), station:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
+    self.playerShip:get(Physics.RigidBody):getRigidBody():setPos(Position(at.x + r * 3, at.y + r * 0.5, at.z))
+    self.phase, self.frames = "screens", 0
+end
+
+-- The pictures of the screens: each one's name and what shows it.
+local SCREENS = {
+    { "page", function() end },
+    { "finances", function() DockedScreen.open("Finances") end },
+    { "projects", function() DockedScreen.open("Projects") end },
+}
+local SCREEN_FRAMES = 150
+
+---Docks the player at it and takes the pictures of its page and of the screens.
+function PlayerStationTest:screens()
+    if not PlayerDockingSystem:isDocked() then
+        if PlayerDockingSystem.inReach == ownStation() and not self.asked then
+            PlayerDockingSystem:dock()
+            self.asked = true
+        end
+        self.waited = (self.waited or 0) + 1
+        if self.waited > FOUND_FRAMES then
+            Log.Warn("PlayerStationTest: no pictures of the screens: the ship did not dock")
+            self:finish()
+        end
+        return
+    end
+    self.frames = self.frames + 1
+    local step, frame = math.floor((self.frames - 1) / SCREEN_FRAMES) + 1, (self.frames - 1) % SCREEN_FRAMES
+    if not SCREENS[step] then return self:finish() end
+    if frame == 0 then SCREENS[step][2]() end
+    if frame == SCREEN_FRAMES - 10 then self.shot = SCREENS[step][1] end
+end
+
+function PlayerStationTest:onInput(data)
+    Game.onInput(self, data)
+    self.pacing:apply()
+    if self.phase == "done" then return end
+    if self.phase == "jumping" or self.phase == "saving" or self.phase == "loading" then
+        return self:runPhase(self.phase)
+    end
+    if not self.playerShip or self.loadJob or self.historyTimelapse then return end
+    if self.phase then return self:runPhase(self.phase) end
+    self.warm = (self.warm or 0) + 1
+    if self.warm > WARM_FRAMES then self.phase = "found" end
+end
+
+return PlayerStationTest
