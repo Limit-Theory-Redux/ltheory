@@ -32,7 +32,7 @@ local LoadoutDefs = {
     -- Big working ships: holds of pods, which add up to their kind's `capacity` (`ShipKindDefs`), a sensor to
     -- find their way and comms to deal. The largest fly on the same machinery as the rest: a capital ship's
     -- would weigh more than they do.
-    Freighter = { internal = { "cargo-l-stack", "cargo-l", "sensor-m", "comms-m" } },
+    Freighter = { internal = { "cargo-l-stack", "cargo-l-deep", "sensor-m", "comms-m" } },
     ContainerShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
         "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m",
     } },
@@ -40,7 +40,7 @@ local LoadoutDefs = {
         "cargo-l-silo", "cargo-l-silo", "cargo-l-silo", "cargo-l-silo", "sensor-m", "comms-m",
     } },
     Tanker = { internal = { "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m" } },
-    MiningBarge = { internal = { "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
+    MiningBarge = { internal = { "mining-sm", "cargo-l-deep", "cargo-l-deep", "sensor-l", "comms-m" } },
     IndustryShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
         "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l-stack", "cargo-l-stack", "dronebay-m-builder",
         "sensor-m", "comms-m",

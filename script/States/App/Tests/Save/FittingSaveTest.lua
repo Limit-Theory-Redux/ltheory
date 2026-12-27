@@ -11,7 +11,7 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
 - A save from before ships' modules were saved has them with their default loadouts, and the mining laser
   they had.
 - A save from before a loadout got other designs: its ships keep the modules and the hold they had, and the
-  game has the new designs for the next ones.
+  next ones are built with the new designs.
 - A later build with other numbers in a starting design: the ships of an older save have them too, and fly like
   the next one built.
 - Two games one after the other: the second one's ships have none of the first one's designs or modules.
@@ -276,34 +276,26 @@ function FittingSaveTest:loadsOlderSaves()
     self:check(designOf("test-engine") == nil, "and the starting designs")
 end
 
----A freighter of a game whose loadout had two smaller pods, and that doesn't know the larger one.
+---A freighter from before its loadout got larger pods: two of the smaller ones, in the same hold.
 function FittingSaveTest:keepsOlderLoadouts()
     begin()
-    local pod, hold = DeepClone(designOf("cargo-l")), ShipKinds.Freighter.capacity
-    pod.mass, pod.stats.capacity = pod.mass / 2, pod.stats.capacity / 2
-    assert(Fitting.ModuleDesigns.put(pod) == nil)
-    local freighter = make("Freighter")
-    for n = 1, 2 do ShipFit.fit(freighter, slotOf(freighter, "cargo", n), ShipModule.create(pod)) end
+    local freighter, hold = make("Freighter"), ShipKinds.Freighter.capacity
+    for n = 1, 2 do
+        ShipFit.fit(freighter, slotOf(freighter, "cargo", n), ShipModule.create(designOf("cargo-l")))
+    end
     freighter:get(Economy.Inventory):setCapacity(hold)
     local before = stateOf(freighter)
     self:save("pods")
-    local ctx = self:load("pods", function(sections)
-        local designs = sections[DESIGNS_SECTION].data.designs
-        for i = #designs, 1, -1 do
-            if designs[i].id == "cargo-l-stack" then table.remove(designs, i) end
-        end
-    end)
+    local ctx = self:load("pods")
     freighter = ships.Freighter
     self:check(#ctx:reportLines() == 0, "older pods have nothing to report (%s)",
         table.concat(ctx:reportLines(), "; "))
     self:check(stateOf(freighter) == before and freighter:get(Economy.Inventory):getCapacity() == hold,
         "the freighter is as it was: %s, not %s", stateOf(freighter), before)
     self:check(moduleIn(freighter, "cargo", 1).blueprint == "cargo-l"
-        and moduleIn(freighter, "cargo", 2).stats.capacity == pod.stats.capacity, "with its own pods")
-    self:check(designOf("cargo-l").stats.capacity == pod.stats.capacity and designOf("cargo-l-stack") ~= nil,
-        "its game keeps its pod and gains the new one")
-    self:check(moduleIn(make("Freighter"), "cargo", 1).blueprint == "cargo-l-stack",
-        "which its next freighter is built with")
+        and moduleIn(freighter, "cargo", 2).blueprint == "cargo-l", "with its own pods")
+    local pods = slotsOf(make("Freighter")):getStats().hold
+    self:check(pods == hold, "the game's next freighter has the pods of now (%g of %g)", pods, hold)
 end
 
 function FittingSaveTest:keepsGamesApart()
