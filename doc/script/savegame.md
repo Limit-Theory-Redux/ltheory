@@ -167,7 +167,7 @@ SaveSchema.component(Components.Defense, {
 
 ```lua
 SaveMigrations.register("DefenseComponent", 1, function(rec, ctx)
-    rec._currentShield, rec.shield = rec.shield, nil -- v1 -> v2: `shield` renamed
+    rec._maxArmor, rec._currentArmor, rec._armor = rec._armor, rec._armor, nil -- v1 -> v2: `_armor` split
     return rec
 end)
 ```
