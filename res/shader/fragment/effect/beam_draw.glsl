@@ -23,7 +23,9 @@ void main() {
   float mote = latticeValue(ivec3(int(floor(cell)), int(floor(time * 6.0 + b.along * 0.013)), int(seed)), 23u);
   mote = smoothstep(0.93, 1.0, mote) * exp(-pow2((fract(cell) - 0.5) * 5.0)) * exp(-pow2(b.s * 4.0)) * b.detail;
 
-  vec3 hot = mix(color, vec3(1.0, 0.90, 0.84), 0.78);
+  // Too thin to show a rim round it, the core cools to the beam's colour and its glow widens.
+  halo += 0.35 * exp(-pow2(b.s * 2.0)) * (1.0 - b.hot);
+  vec3 hot = mix(color, vec3(1.0, 0.90, 0.84), mix(0.12, 0.78, b.hot));
   vec3 c = (color * (halo + wall) + hot * core * 1.55) * power + glowHot(color, 0.5) * mote * 1.2;
   // The muzzle's glow, dying within a few widths; both ends soft.
   c += color * exp(-b.along * 0.25) * exp(-pow2(b.s * 1.8)) * 0.9;

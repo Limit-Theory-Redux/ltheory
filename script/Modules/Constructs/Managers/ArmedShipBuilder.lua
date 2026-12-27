@@ -29,6 +29,7 @@ local TrackingModuleGenerator = require("Shared.Content.TrackingModuleGenerator"
 local WeaponGenerator = require("Shared.Content.WeaponGenerator")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local ShipFit = require("Modules.Fitting.ShipFit")
 
 ---@class ArmedShipConstruction
 ---@field seed integer
@@ -222,6 +223,8 @@ function ArmedShipBuilder:build(recipe, options)
                 -- Its turrets built in its hull style's form.
                 style = shipSpec.config.generation and shipSpec.config.generation.style,
             })
+        -- Its weapons fire from the capacitors in its slots.
+        ShipFit.refresh(shipHandle.root)
         return {
             seed = seed,
             streams = streams,

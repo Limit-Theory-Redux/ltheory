@@ -582,8 +582,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
     two layers of the baked cells (`GroundNoise.cells`), two leaves to a cell. A cell's place is no good within a texel
     of its border, where the volume blends two cells, so the leaves end short of it. In places
     a metre or two wide they lie thin and the soil shows. Needles and moss hide them.
-  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to
-    cell toward the star.
+  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), row by
+    row of cells toward the star. It looks at more cells beside the way than a crown's shadow is wide, and a tree's
+    shade fades before the edge of what is looked at, so no cell shows as a straight line in it.
   - Each tree ends at a distance of its own over the last quarter of their range, at close to its full size, and the
     ground shows as large a share of its painted crowns there as trees have ended: no line where one hands over to
     the other.

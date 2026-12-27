@@ -53,7 +53,9 @@ higher priority and is no part of its wing.
    first wants to. It doesn't wait for a ship under fire, nor when it is under fire itself. The player's ship charges
    as soon as the player says so.
 2. **Charge.** All charge together. The leader's jump is held until every drive is full, at most `CHARGE_WAIT_S`
-   longer than its own needs. A ship that isn't ready by then stays behind.
+   longer than its own needs. A ship that isn't ready by then stays behind. A leader that flies by orders also holds
+   it, at most `PLACE_WAIT_S`, while a ship has fallen out of its place since: the slots go with the leader when it
+   turns, and the drive would carry ships that changed sides through each other.
 3. **Fly.** The leader's drive carries the others (`TravelDriveSystem`, `carried`): they fly at its velocity, each
    held on its slot. It builds up speed as the slowest ship's drive does and is no faster than that one
    (`TravelDriveComponent:getPace`).
@@ -63,8 +65,12 @@ higher priority and is no part of its wing.
 Hits that empty the leader's drive stop the wing. Hits that empty another ship's drop out that ship alone: it falls
 behind and flies after the wing with its own drive.
 
-The time a leader's plan gives a flight counts its own drive, not a slower wing's. Wings far from the camera follow
-their leader as before ([presence](presence.md)). `Navigation/WingDriveTest` checks all of this.
+A ship whose own drive runs as it comes onto its slot by a leader under way joins the wing then: one that has caught up,
+or one that comes back from far off together with its leader.
+
+The time a leader's plan gives a flight counts its own drive, not a slower wing's. Wings far from the camera keep
+their places beside their leader ([presence](presence.md#how-a-virtual-ship-flies)). `Navigation/WingDriveTest`
+checks all of this.
 
 ## What keeps a wing tight
 

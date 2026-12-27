@@ -346,6 +346,7 @@ function WreckSystem:salvageLaser(ship, job, wreck, on)
         job.beam = require("Modules.Constructs.Entities").Beam(hulkEntity, {}, {
             source = job.emitter, target = hulkEntity, effect = MiningLaser.effect,
             visual = MiningLaser.effect.visual, targetPoint = hit,
+            gunScale = require("Shared.Helpers.GunSize").emitterOf(r),
         })
     end
     local beam = job.beam:get(require("Modules.Constructs.Components").Beam)

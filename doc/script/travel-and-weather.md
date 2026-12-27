@@ -37,11 +37,12 @@ stops; see [flight](flight.md). The changes that matter to the eye are reported 
 | Moment | When | Reported by |
 |---|---|---|
 | `spool` | idle → charging (the ship asked for its drive) | `TravelDriveSystem` |
-| `depart` | charging → active: the jump out | `TravelDriveSystem`; a virtual ship's leg long enough for the drive (`NavConfig.driveMinLegTimeS`) as it starts |
-| `arrive` | active → decelerating: the drop out | `TravelDriveSystem`; that virtual leg's end |
+| `depart` | charging → active: the jump out | `TravelDriveSystem`; a virtual ship as its drive would start on its leg |
+| `arrive` | active → decelerating: the drop out | `TravelDriveSystem`; a virtual ship as its drive would stop |
 | `abort` | a charge cancelled before it engaged | `TravelDriveSystem` |
+| `resume` | a ship goes virtual, or comes back into the scene, with its drive running | `DormantShipSystem` |
 
-A virtual ship (`DormantShipSystem`) has no drive running; its long legs are reported as if it did,
+A virtual ship (`DormantShipSystem`) has no drive running; its jumps are reported as if it did,
 marked `virtual`, so the same listeners serve every ship.
 
 ### Seen from outside: `JumpEffectSystem`
