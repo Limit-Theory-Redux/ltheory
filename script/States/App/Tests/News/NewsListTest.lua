@@ -50,14 +50,13 @@ function NewsListTest:collect(model)
         end
     end
     self.home = home.id
-    local before, now, most, chapters = #model.events, 0, 0, 0
+    local before, now, chapters, followed = #model.events, 0, 0, 0
     for _ = 1, PLAYED_YEARS do
         local from = #model.events
         now = now + NewsDefs.LookS
         model:run(1, 1)
         LiveEntries.stamp(model, from, now)
         NewsDesk:look(model, now, self.home)
-        most = math.max(most, #NewsDesk.list.items)
     end
     self.now = now
     local keys = {}
@@ -67,12 +66,13 @@ function NewsListTest:collect(model)
         self:check(item.dist <= NewsDefs.Reach, "%s came from %d jumps away", item.key, item.dist)
         self:check(not NewsDefs.Silent[item.sheet.event], "%s makes a story", item.sheet.event)
         chapters = chapters + #(item.chapters or {})
+        if item.chapters and item.key:find("^war:") and item.sheet.event ~= "warDeclared" then followed = followed + 1 end
         if item.sides then
             self:check((item.open or false) == model:atWar(item.sides[1], item.sides[2]), "%s is open: %s", item.key, tostring(item.open))
         end
     end
     self:check(#NewsDesk.list.items > 0, "no story in %d events", #model.events - before)
-    self:check(chapters > 0, "no war has a second chapter")
+    self:check(chapters > 0 and followed > 0, "no war has a second chapter")
     Log.Info("NewsListTest: %d events in %d years, %d stories, %d chapters", #model.events - before, PLAYED_YEARS,
         #NewsDesk.list.items, chapters)
     -- The same look again finds nothing new.
@@ -136,8 +136,10 @@ function NewsListTest:clean()
     -- A next chapter comes on top, unheard again.
     local item = list:find("mine")
     list:hear(60000, nil)
-    list:add(story(0, 60100, { key = "mine", worth = 6, dist = 0 }), 60100)
+    list:add(story(0, 60100, { key = "mine", worth = 6, dist = 0, sheet = story(1, 0).sheet }), 60100)
     self:check(#item.chapters == 1 and not item.paper and list.items[#list.items] == item, "a story goes on as a new chapter")
+    list:add(story(0, 60200, { key = "mine", worth = 6, dist = 0, sheet = item.sheet }), 60200)
+    self:check(#item.chapters == 1 and item.at == 60200, "one event that grew is not another chapter")
 end
 
 function NewsListTest:saved(model)

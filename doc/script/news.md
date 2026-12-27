@@ -70,8 +70,8 @@ voice has a paragraph of its own.
 
 Every `LookS` seconds of play `PastNews.collect` reads the entries the history wrote since the last look, and those of
 this year that grew (`CivEvent.grew`: a fight that goes on is one entry). Events of one war are one story, and so are
-an event and what it led to, or who leads a realm. The one worth most (`NewsDefs.worthOf`) is told and the others
-are in its sheet. Only what happened within `Reach` jumps of the player, or is about them, becomes a story. The past
+an event and what it led to, or who leads a realm. How a war began is told first; of the rest the one
+worth most (`NewsDefs.worthOf`) is told, as the next chapter, and the others are in its sheet. Only what happened within `Reach` jumps of the player, or is about them, becomes a story. The past
 from before the game began is no news.
 
 ## From the running game

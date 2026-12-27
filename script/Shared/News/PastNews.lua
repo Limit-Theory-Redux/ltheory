@@ -44,6 +44,25 @@ local function tells(model, e)
     return not (e.kind == "warDeclared" and cause and cause.kind == "warDeclared" and cause.year == e.year)
 end
 
+---What is told of the events of one story, in order: how its war began, and then what matters most of the rest,
+---the latest of two alike.
+---@param model CivModel
+---@param events CivEvent[]
+---@return { event: CivEvent, worth: number }[]
+local function told(model, events)
+    local out, best, worth = {}, nil, nil
+    for _, e in ipairs(events) do
+        local value = tells(model, e) and NewsDefs.worthOf(e.kind, e.outcome, e.magnitude)
+        if value and e.kind == "warDeclared" then
+            out[#out + 1] = { event = e, worth = value }
+        elseif value and (not best or value >= worth) then
+            best, worth = e, value
+        end
+    end
+    if best then out[#out + 1] = { event = best, worth = worth } end
+    return out
+end
+
 ---The stories of the events after `from`, and of entries that grew since `since`, within reach of `here`.
 ---@param model CivModel
 ---@param from integer The last event known
@@ -74,19 +93,16 @@ function PastNews.collect(model, from, since, now, here, pause)
     local jumps, stories = Sheets.jumps(model, here), {}
     for _, group in ipairs(groups) do
         if pause then pause() end
-        local best, worth
-        for _, e in ipairs(group.events) do
-            local value = tells(model, e) and NewsDefs.worthOf(e.kind, e.outcome, e.magnitude)
-            if value and (not best or value > worth) then best, worth = e, value end
-        end
-        local sheet = best and Sheets.event(model, best, group.events, model.year, jumps)
-        local mine = best and best.who ~= nil or nil
-        if sheet and (mine or sheet.dist and sheet.dist <= NewsDefs.Reach) then
-            stories[#stories + 1] = {
-                key = group.key, sheet = sheet, at = best.grew or best.played or now, worth = worth, dist = sheet.dist or 0,
-                place = best.place or best.near, mine = mine, sides = group.sides,
-                open = group.sides and model:atWar(group.sides[1], group.sides[2]) or nil,
-            }
+        for _, one in ipairs(told(model, group.events)) do
+            local e = one.event
+            local sheet, mine = Sheets.event(model, e, group.events, model.year, jumps), e.who ~= nil or nil
+            if mine or sheet.dist and sheet.dist <= NewsDefs.Reach then
+                stories[#stories + 1] = {
+                    key = group.key, sheet = sheet, at = e.grew or e.played or now, worth = one.worth, dist = sheet.dist or 0,
+                    place = e.place or e.near, mine = mine, sides = group.sides,
+                    open = group.sides and model:atWar(group.sides[1], group.sides[2]) or nil,
+                }
+            end
         end
     end
     return stories

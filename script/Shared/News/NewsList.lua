@@ -83,8 +83,9 @@ function NewsList:add(story, now)
         self.lastId = self.lastId + 1
         item = { id = self.lastId, key = story.key }
     else
-        local head = headOf(item)
-        if head and item.at < story.at then
+        -- The same event again has only grown.
+        local head = item.sheet.id ~= story.sheet.id and headOf(item)
+        if head then
             item.chapters = item.chapters or {}
             table.insert(item.chapters, 1, { at = item.at, head = head })
             item.chapters[NewsDefs.Chapters + 1] = nil

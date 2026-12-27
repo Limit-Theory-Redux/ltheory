@@ -67,7 +67,7 @@ function NewsDesk:tell(model, story, now, here)
     local key, open = story.key, story.open
     local war = story.sides and Sheets.warNow(model, story.sides[1], story.sides[2])
     if war then key, open = "war:" .. war, true end
-    facts.id = key
+    facts.id = string.format("%s@%d", key, now)
     return self.list:add({
         key = key, sheet = Sheets.live(model, facts, model.year), at = now,
         worth = story.worth or NewsDefs.worthOf(facts.event), dist = dist or NewsDefs.Reach, place = facts.place, mine = story.mine,
