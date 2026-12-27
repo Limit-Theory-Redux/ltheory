@@ -17,6 +17,7 @@
      spaceHaze                  the haze's strength (the setting; 1 = default)
      spaceFogDensity            extinction of the medium per world unit
      spaceFogMax                the most of a thing the haze can hide
+     spaceBodyFog(f, d)         the fog f in front of a planet or moon d away, which the haze veils less
      spaceBackdropHaze(V)       the veil over the backdrop looking along V
      spaceFogColor(V)           the haze colour in front of something along V (eye to point)
      spaceFogGlowLight(V, L, c) the star's light the medium scatters toward the eye, per unit of it
@@ -29,6 +30,7 @@
 const float spaceFogBaseDensity = 0.8e-3; // per world unit: 21 % at 300, 55 % at 1000, capped at spaceFogMax beyond
 const float spaceFogBaseMax     = 0.9;    // the most the haze takes: a far planet is mostly veiled, still a shape
 const float spaceBaseSkyHaze    = 0.3;    // how much haze lies over the backdrop (softens its wisps; its black stays dark)
+const float spaceBodyFogMax = 0.5;     // the most of a planet or moon the haze takes: it stands out from the sky
 const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
 const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue in the haze and the dust
 const float surfaceLightTint = 0.2;    // ..and on hulls and rocks: their own colours lead, as under a real star
@@ -41,6 +43,17 @@ const float surfaceLightTint = 0.2;    // ..and on hulls and rocks: their own co
 #define spaceFogDensity (spaceFogBaseDensity * spaceHaze)
 #define spaceFogMax (min(spaceFogBaseMax * spaceHaze, mix(spaceFogBaseMax, 0.97, clamp(spaceHaze - 1.0, 0.0, 1.0))))
 #define spaceSkyHaze (spaceBaseSkyHaze * min(spaceHaze, 1.0 + 0.3 * clamp(spaceHaze - 1.0, 0.0, 1.0)))
+
+// The fog `f` (include/fog: rgb the light in front, a how much shows through) in front of a planet or moon `dist`
+// from the eye. A planet is thousands of units away even when it fills much of the view, and its dark side has
+// little light of its own: veiled as other things, it takes the sky's colour and looks see-through. The haze's
+// share is eased to spaceBodyFogMax, with the light it adds; what dust and storms in front take stays.
+vec4 spaceBodyFog(vec4 f, float dist) {
+  float haze = max(exp(-spaceFogDensity * dist), 1.0 - spaceFogMax); // how much the haze alone lets through
+  if (haze >= 1.0 - spaceBodyFogMax) return f;
+  float a = min(f.a * (1.0 - spaceBodyFogMax) / haze, 1.0);
+  return vec4(f.rgb * (1.0 - a) / max(1.0 - f.a, 1e-5), a);
+}
 
 // The haze: half the backdrop behind it, softened, and half the nebula's light
 // from all round (the irradiance map), which the medium scatters too: the gaps

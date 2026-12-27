@@ -87,11 +87,12 @@ function TexGenJobTest:onInput(data)
     end
     if not self.rows then return end
     self.done = true
+    local rowSeconds = self.job:rowSeconds()
     local stepped = TexGen.FinishCubeJob(self.job, self.opts)
     local top, mip = difference(self.whole, stepped, 0), difference(self.whole, stepped, MIP)
     local rows = math.max(difference(self.whole, self.rows, 0), difference(self.whole, self.rows, MIP))
     local ok = self.steps > 12 and top == 0 and mip == 0 and not self.backwards
-        and rows == 0 and self.rowsSteps == math.ceil(6 * SIZE / ROWS) and self.job:rowSeconds() > 0
+        and rows == 0 and self.rowsSteps == math.ceil(6 * SIZE / ROWS) and rowSeconds > 0
     Log.Info('TexGenJobTest: drawn %d rows a frame in %d frames; largest difference %g', ROWS, self.rowsSteps, rows)
     Log.Info('TexGenJobTest: %d x %d cube in %d steps over frames; largest difference %g (level 0), %g (level %d): %s',
         SIZE, SIZE, self.steps, top, mip, MIP, ok and 'PASS' or 'FAIL')
