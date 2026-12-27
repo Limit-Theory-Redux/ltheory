@@ -1,8 +1,8 @@
 ---A ship's fit: changes the modules in its slots and gives the ship what they come to (`StatFold`): its
 ---mass and how it flies, its shield, the capacitor its weapons draw on, its hold, its drone bay, its sensor's dials and
----its mining lasers. A ship is built with its loadout's modules, and what it has then is what the rest of
----the game gives a ship of its kind (its flight profile, its hold's size); from there the fold moves
----each number by what changed. Run on every change of a module, never each frame. A ship built without a
+---its mining lasers. What the rest of the game gives a ship of its kind (its flight profile, its hold's
+---size) stands for its loadout of the starting designs; from there the fold moves each number by what its
+---own modules give more or less. Run on every change of a module, never each frame. A ship built without a
 ---loadout (a drone, a test's hull) is left as it is.
 ---Design: doc/script/fitting.md
 
@@ -146,9 +146,7 @@ end
 function ShipFit.refresh(ship)
     local slots = slotsOf(ship)
     if not slots then return end
-    local was = slots:getStats()
-    -- A new ship has what it was built with.
-    local stats = was and StatFold.of(slots) or slots:getBuilt()
+    local was, stats = slots:getStats(), StatFold.of(slots)
     slots:setStats(stats)
     applyFlight(ship, slots, stats)
     applyShield(ship, stats, was)

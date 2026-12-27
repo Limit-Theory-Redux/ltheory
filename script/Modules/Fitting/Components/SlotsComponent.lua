@@ -54,7 +54,8 @@ function SlotsComponent:setModule(id, module)
     self._modules[id] = module
 end
 
----What the modules it was built with come to (`StatFold`), sound; nil for a hull built without a loadout.
+---What its loadout of the starting designs comes to, which its ship class's numbers stand for
+---(`Loadouts.classStats`); nil for a hull built without a loadout.
 ---@return FittedStats|nil
 function SlotsComponent:getBuilt() return self._built end
 

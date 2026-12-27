@@ -20,13 +20,14 @@ Five definition tables under `script/Shared/Definitions/`; the first four are ch
   says so. Take it off with the change that makes the type work. The weapon mounts' slot types in
   `SlotDefs` have the same three.
 - `ModuleDesignDefs` (`FittingData`): the **designs** modules are built from, every number a module
-  starts with, in catalogue order.
+  starts with, in catalogue order. They are the ones a new game starts with; from then on
+  [each game has its own](#a-games-designs).
 - `SlotDefs` (`FittingData`): the **slot types** (what each takes), the slot type of each weapon
   mount role, each blueprint's internal slots, and the rules for a hull's length step and slot sizes.
 - `LoadoutDefs` (`Loadouts`): the **default loadouts**, below.
 - `BareHullDefs`: what a hull can do without a working module for it.
 
-A new design is one more entry in `ModuleDesignDefs`:
+A new starting design is one more entry in `ModuleDesignDefs`:
 
 ```lua
 { id = "shield-sm", type = "shield-generator", size = "sm",   -- id never reused: saves name it
@@ -43,10 +44,38 @@ A stat's kind is `number` (at least 0), `flag` or `text`. An engine's thrust and
 forces are what the whole ship gets with one in every slot for them, in newtons; their torques are in
 flight profile units.
 
-`FittingData.get()` stops the game with a list of every problem when the data doesn't check: an
-unknown type, a missing or extra stat, a bad size, an id used twice, a slot type that takes nothing
-that exists, a module type no slot takes. `FittingData.build(types, designs, slots)` checks any such
+`FittingData` stops the game with a list of every problem when the data doesn't check: an unknown
+type, a missing or extra stat, a bad size, an id used twice, a slot type that takes nothing that
+exists, a module type no slot takes. `FittingData.build(types, designs, slots)` checks any such
 tables, so tests can try broken data.
+
+## A game's designs
+
+The module types, the slot rules and the default loadouts are the rules of the game, the same in every
+one. The designs are part of the world: a new game copies `ModuleDesignDefs`, then adds designs and
+changes them as it runs, and its save holds the ones it added or changed (the `fitting.designs` section,
+[Saved games](savegame.md)).
+
+```lua
+FittingData.get().designs["shield-sm"]     -- a design of the running game, by its id
+FittingData.starting().designs["shield-sm"] -- as every game starts with it; not to be changed
+ModuleDesigns.put(design)                  -- adds one, or changes the one of its id: nil, or the problems
+```
+
+- Everything names a design by its **id**, for good. A design keeps its type and size: one of another
+  size is another design.
+- A design that is added goes to the end of the catalogue, so it is no slot's default while a starting
+  one fits. None is ever taken out: one that nobody makes any more still flies in old ships.
+- A module keeps the numbers it was built with when its game changes its design.
+- When another game begins, new or loaded, the designs are the starting ones again
+  (`SaveGame.onBegin`), and a load then puts the save's own over them. A save from before they were saved
+  keeps the starting ones.
+- **Changing a starting design reaches every game, older saves too**, as a change of any definition does.
+  Only a game that changed that design itself keeps its own. So ships of an older save fly like their class
+  after a balance change, which is measured by the starting designs. A new starting design is in older saves
+  when they load; one that is taken out is gone from them, and their modules of it with it.
+- A **new stat** needs a migration of `fitting.designs`, to give the designs a save holds one. A saved design
+  that doesn't check is reported, and the starting one of its id stays.
 
 ## Modules
 
@@ -114,8 +143,8 @@ Frigate = {
 },
 ```
 
-`Loadouts.get()` stops the game when a loadout names an unknown design, a design for a slot type that
-doesn't take it, or an internal module its blueprint has no slot for. Like the slots, the modules are
+`Loadouts.get()` stops the game when a loadout names a design no game starts with, a design for a slot
+type that doesn't take it, or an internal module its blueprint has no slot for. Like the slots, the modules are
 rebuilt with the hull when a game is loaded: a changed fit isn't saved yet, but for the mining laser's
 model.
 
@@ -139,10 +168,11 @@ what it is built for, a broken one nothing. It changes nothing itself.
 Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
 (armor, comms, cloak, repair, heat sink and the reactor's power) change nothing yet.
 
-`ShipFit` puts the result on the ship. **As built, a ship is exactly its class**: it flies by its class's
-flight profile (`FlightProfileDefs`), and the designs in the default loadouts give the numbers those
-profiles have. From there `FittedFlight` moves each number by what its modules give now against what the
-built ones gave. A bare hull still does something (`BareHullDefs`): a tenth of its thrust, a fifth of its
+`ShipFit` puts the result on the ship. **With its default loadout of the starting designs, a ship is
+exactly its class**: it flies by its class's flight profile (`FlightProfileDefs`), and those designs give
+the numbers the profiles have. From there `FittedFlight` moves each number by what its modules give now
+against what that loadout gives (`Loadouts.classStats`), so a ship built after its game improved an engine
+is faster than its class. A bare hull still does something (`BareHullDefs`): a tenth of its thrust, a fifth of its
 turning, and what can be seen by eye.
 
 ```lua
@@ -185,8 +215,9 @@ is its own, so a load barely changes how long a trip takes.
   its module's size pips and health; the tiles under it show the ship's power and mass, and the card
   the selected module's numbers and what its kind does ([Docked screens](docked-screens.md)). The
   player's other ships docked at the same station show there too, read only.
-- `Fitting/FittingTest` checks the data and its texts, broken data, the rules, the loadouts, and the slots and
-  modules of every style's ship kinds, a drone, a station and a legacy hull.
+- `Fitting/FittingTest` checks the data and its texts, broken data, the designs of two games one after the
+  other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
+  and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
   damage, a module taken out, cargo and a found mining laser do to a ship.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
