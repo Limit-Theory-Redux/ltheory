@@ -225,11 +225,14 @@ local function sizeAt(station, recipe)
     return 0
 end
 
----Another faction extends a station of its own: that is kept too, though its station is made anew.
+---Another faction extends a station of its own: that is kept too, though its station is made anew. Left out where
+---the system has only one faction, as an owner builds one thing at a time.
 function PlayerStationTest:extendTheirs()
+    local others = 0
     for _, faction in ipairs(SpawnerSystem:getFactions()) do
         local other = (faction.history or 0) > 0 and not (self.theirs and faction.history == self.theirs.history)
             and not FactionManager:isMarauders(faction.entity)
+        if other and #faction.stations > 0 then others = others + 1 end
         for _, station in ipairs(other and faction.stations or {}) do
             AccountManager:deposit(AccountManager:accountOf(faction.leader), 1e6, "test")
             for _, line in ipairs(station:get(Economy.Production):getLines()) do
@@ -242,7 +245,8 @@ function PlayerStationTest:extendTheirs()
             end
         end
     end
-    self:check(false, "a faction extends a station of its own")
+    if others > 0 then return self:check(false, "a faction extends a station of its own") end
+    Log.Info("PlayerStationTest: no second faction here, so none extends a station")
 end
 
 ---Checks what the factions built while the player was away: a new station is one of its faction's, which the history
@@ -258,8 +262,10 @@ function PlayerStationTest:checkTheirs()
     self:check(self.theirs ~= nil and stations > self.theirs.stations,
         "the faction's, with the time it had, is a station of its (%d, were %d)", stations,
         self.theirs and self.theirs.stations or 0)
-    self:check(self.grows ~= nil and size == self.grows.size + 1, "and the extended one is a size larger (%s, was %s)",
-        tostring(size), tostring(self.grows and self.grows.size))
+    if self.grows then
+        self:check(size == self.grows.size + 1, "and the extended one is a size larger (%s, was %d)", tostring(size),
+            self.grows.size)
+    end
     if not self.theirs or LiveHistory:yearUnderWay() then return end
     LiveHistory:tick(0)
     local model = LiveHistory:model()
@@ -467,8 +473,9 @@ function PlayerStationTest:jumping()
         self:check(ownSite() == nil and left == 0, "away, no site is there (%d)", left)
         self:check(#(FarAssets.bySystem[self.home] or {}) > 0, "the player's is kept with its system")
         local theirs = FarAssets.sites[self.home]
-        self:check(theirs ~= nil and #theirs == 2, "and so are a faction's station and another's extension (%d)",
-            #(theirs or {}))
+        local most = self.grows and 2 or 1
+        self:check(theirs ~= nil and #theirs == most, "and so is what factions build here (%d of %d)", #(theirs or {}),
+            most)
         -- Time enough to finish them.
         for _, record in ipairs(theirs or {}) do record.leftAt = record.leftAt - 4 * ConstructionConfig.awaySupplyS end
         self:check(self.run.status == "running" and self.run.away ~= nil, "the run waits for the player")
