@@ -2,12 +2,15 @@
 ---name, or `Player`. A standard slot (a reactor, maneuvering or engine slot) gets the design of its type
 ---at its size, or the largest smaller one, unless its loadout names one for that slot type; a loadout's
 ---`internal` modules then go into the free internal slots they fit, each into one of its own type before
----a free slot. Weapon mounts are left as they are. Checked once, against the fitting data.
+---a free slot. Weapon mounts are left as they are. Checked once, against the designs every game starts
+---with; a ship gets the running game's.
 ---Design: doc/script/fitting.md
 
 local FitRules = require("Modules.Fitting.FitRules")
 local FittingData = require("Modules.Fitting.FittingData")
 local ShipModule = require("Modules.Fitting.ShipModule")
+local SlotsComponent = require("Modules.Fitting.Components.SlotsComponent")
+local StatFold = require("Modules.Fitting.StatFold")
 local LoadoutDefs = require("Shared.Definitions.LoadoutDefs")
 
 local Loadouts = {}
@@ -117,12 +120,12 @@ end
 
 local loaded = nil
 
----The game's loadouts, checked the first time they are asked for. Data that doesn't check stops the
----game with every problem found.
+---The loadouts, the same in every game, checked the first time they are asked for against the starting
+---designs (`FittingData.starting`). Data that doesn't check stops the game with every problem found.
 ---@return table<string, Loadout>
 function Loadouts.get()
     if loaded then return loaded end
-    local loadouts, problems = Loadouts.build(LoadoutDefs, FittingData.get())
+    local loadouts, problems = Loadouts.build(LoadoutDefs, FittingData.starting())
     if not loadouts then
         error("loadouts don't check:\n  " .. table.concat(problems or {}, "\n  "), 2)
     end
@@ -149,7 +152,7 @@ function Loadouts.fill(slots, loadout, data)
     local function isFree(slot) return slot.kind == "internal" and not slots:getModule(slot.id) end
     for _, id in ipairs(loadout and loadout.internal or {}) do
         local design = data.designs[id]
-        local slot = FitRules.slotFor(data, slots:getSlots(), design, isFree)
+        local slot = design and FitRules.slotFor(data, slots:getSlots(), design, isFree)
         if slot then slots:setModule(slot.id, ShipModule.create(design)) else left[#left + 1] = id end
     end
     return left
@@ -162,6 +165,18 @@ end
 ---@return string[] left The design ids it found no slot for
 function Loadouts.fit(slots, name)
     return Loadouts.fill(slots, name and Loadouts.get()[name], FittingData.get())
+end
+
+---What the loadout `name` of the starting designs comes to in a hull with these slots (`StatFold`): what its
+---ship class's own numbers (its flight profile, its hold) stand for, whatever the running game's designs give.
+---@param slots SlotsComponent Read for its slots only
+---@param name string
+---@return FittedStats
+function Loadouts.classStats(slots, name)
+    local like = SlotsComponent({ sizeClass = slots:getSizeClass(), lengthM = slots:getLengthM(),
+        slots = slots:getSlots() })
+    Loadouts.fill(like, Loadouts.get()[name], FittingData.starting())
+    return StatFold.of(like)
 end
 
 return Loadouts

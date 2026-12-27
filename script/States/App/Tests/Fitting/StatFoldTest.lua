@@ -18,6 +18,7 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
 - A mining laser the player found is a module like the others: one ship has it, broken or not, until it is
   taken off or lost with the ship.
 - A hull built without a loadout keeps its profile and takes no module.
+- A design the game has changed changes the ships built of it since, against their class's profile.
 
 Launch: ltr Fitting/StatFoldTest
 Logs "StatFoldTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
@@ -325,6 +326,24 @@ function StatFoldTest:checkBare(style)
     destroy(ship)
 end
 
+---A game whose engines were made stronger: its next ship is faster than its class.
+function StatFoldTest:checkChangedDesign(style)
+    local class = classOf(ShipKinds.Frigate)
+    local before = build("Frigate", style, "Frigate")
+    local _, engine = moduleOf(before, "engine")
+    local design = DeepClone(Fitting.FittingData.get().designs[engine.blueprint])
+    design.stats.thrust = design.stats.thrust * 1.5
+    self:check(Fitting.ModuleDesigns.put(design) == nil, "the game changes its engine")
+    local after = build("Frigate", style, "Frigate")
+    local speed = Constructs.FlightProfile.ProfileOf(after).maxSpeed
+    self:check(near(speed, class.maxSpeed * 1.5), "a frigate built since is faster (%g of %g)", speed, class.maxSpeed)
+    Fitting.ShipFit.refresh(before)
+    self:check(Constructs.FlightProfile.ProfileOf(before) == class, "one built before flies as it did")
+    destroy(before)
+    destroy(after)
+    SaveGame.begin()
+end
+
 function StatFoldTest:onInit()
     self.passed, self.failures = 0, {}
     local names, styled = {}, nil
@@ -344,6 +363,7 @@ function StatFoldTest:onInit()
     self:checkOldTrader(styled)
     self:checkFoundLaser(styled)
     self:checkBare(styled)
+    self:checkChangedDesign(styled)
 
     Log.Info("StatFoldTest: %d checks passed, %d failed", self.passed, #self.failures)
     if #self.failures > 0 then
