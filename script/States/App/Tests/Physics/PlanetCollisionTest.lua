@@ -21,21 +21,13 @@ local PlanetCollisionTest   = Subclass("PlanetCollisionTest", Application)
 local STEP                  = 1 / 60
 local HOLD                  = 10 -- per second: how hard the force holds the course
 local MAX_STEPS             = 900
-local SAMPLES               = 6000 -- directions searched for a body's highest ground
+local GRID                  = 128 -- heights a side of each cube face searched for a body's highest ground
 
 local BODIES                = {
     { name = "rocky planet", kind = "Planet", type = "Rocky",    radii = 1,    seed = 7 },
     { name = "gas giant",    kind = "Planet", type = "GasGiant", radii = 11,   seed = 11 },
     { name = "moon",         kind = "Moon",   type = "Barren",   radii = 0.27, seed = 3 },
 }
-
----The unit direction `i` of `n`, spread evenly over the sphere.
-local function spread(i, n)
-    local y = 1 - 2 * (i - 0.5) / n
-    local r = math.sqrt(1 - y * y)
-    local a = i * math.pi * (3 - math.sqrt(5))
-    return r * math.cos(a), y, r * math.sin(a)
-end
 
 ---@return Entity entity, RigidBody rb, gameunit radius
 function PlanetCollisionTest:makeBody(spec, at)
@@ -52,14 +44,18 @@ end
 
 ---The highest ground of a terrain body: the direction to it and how far it stands from the centre.
 function PlanetCollisionTest:peak(look, radius)
-    local scale = PlanetHeight.terrainScale(look)
-    local best, bx, by, bz = 0.5, 0, 1, 0
-    for i = 1, SAMPLES do
-        local x, y, z = spread(i, SAMPLES)
-        local h = PlanetHeight.heightNow(look, x, y, z, 1e-5) or 0.5
-        if h > best then best, bx, by, bz = h, x, y, z end
+    local best, dir = -math.huge, nil
+    for face = 1, 6 do
+        local got = assert(PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, GRID, 1e-3))
+        for k = 1, GRID * GRID do
+            if got.heights[k] > best then
+                local i, j = (k - 1) % GRID, math.floor((k - 1) / GRID)
+                best, dir = got.heights[k], PlanetHeight.direction(face, (i + 0.5) / GRID, (j + 0.5) / GRID)
+            end
+        end
     end
-    return bx, by, bz, radius * (1 + (best - 0.5) * scale)
+    local h = PlanetHeight.heightNow(look, dir.x, dir.y, dir.z, 1e-6) or best
+    return dir.x, dir.y, dir.z, radius * (1 + (math.max(h, 0.5) - 0.5) * PlanetHeight.terrainScale(look))
 end
 
 ---Flies `ship` from above toward the centre at `speed` and returns the least height of its centre over
