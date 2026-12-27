@@ -22,10 +22,13 @@ JobPlanner.Layout = {
     -- contracts only (and sells what it carries, or parks), whatever its orders. `Size` is the ship's
     -- radius in metres (0: unknown, a small ship) and `Hold` its hold's whole mass (-1: no limit).
     -- `MineRate` is the units of ore a second its mining lasers take on a run (0: none) and `Lines` its
-    -- on-board refinery's lines (0: none). `Knower` is whose finds of ore it goes by (`Known`).
+    -- on-board refinery's lines (0: none). `Knower` is whose finds of ore it goes by (`Known`), `DriveClimb`
+    -- how fast its drive builds up speed (`TravelDriveMath.climbRate`) and `StationGap` how far from a
+    -- station's hull it stops (`FlightProfileHelper.stationGap`).
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
         FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Project = 16,
-        Size = 17, Hold = 18, MineRate = 19, Lines = 20, Knower = 21, Stride = 22 },
+        Size = 17, Hold = 18, MineRate = 19, Lines = 20, Knower = 21, DriveClimb = 22,
+        StationGap = 23, Stride = 24 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports
     -- for small ships, `Open` 1 for a black market (a fence), where captains of any faction trade, its
     -- large berths (`DockingSystem`): the largest ship radius (metres) one takes (`Berths`) and a free
@@ -377,9 +380,10 @@ function JobPlanner.planAll(s, checkpoint)
         local ship = { maxSpeed = a.MaxSpeed, detourFactor = p.detourFactor or 1 }
         if a.OpenCap > 0 then
             ship.openCap, ship.rampDownSpeed, ship.driveDrag = a.OpenCap, a.RampDown, a.Drag
-            ship.charge, ship.rampUpSpeed = p.driveCharge, p.driveRampUp
+            ship.charge, ship.climbRate, ship.stationGap = p.driveCharge, a.DriveClimb, a.StationGap
         end
-        local profileKey = table.concat({ a.MaxSpeed, a.Drag, a.OpenCap, a.RampDown, a.DriveMin }, ":")
+        local profileKey = table.concat({ a.MaxSpeed, a.Drag, a.OpenCap, a.RampDown, a.DriveClimb, a.DriveMin,
+            a.StationGap }, ":")
         local fromHere = timesTo(scene, ship, a.DriveMin, a.X, a.Y, a.Z, places)
         local cargo, bad = cargoOf[index] or {}, badRocksOf[index] or {}
         local function room(item)
