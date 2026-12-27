@@ -569,6 +569,30 @@ float planetDetailOctaveFreq(int j, float size) {
 const float kPlanetRidgeMeanFirst = 0.602;
 const float kPlanetRidgeMean = 0.458;
 
+// The craters smaller than the bake's between two footprints (radians), each scale a little shallower relative to its
+// size than the last (as real crater counts: many more small ones): x their height (units of `h`), yzw its gradient.
+vec4 planetSmallCraters(PlanetPoint pp, float foot, float coarseFoot, PlanetSurface s) {
+  uint salt = uint(s.seed * 65535.0) + 900u;
+  vec3 so = planetSeedOffset(s.seed);
+  vec4 a = vec4(0.0);
+  float ca = 0.6 * 17.0 / 51.0;
+  for (int i = 0; i < 5; ++i) {
+    float cf = kPlanetCraterFreq[i];
+    if (cf > kPlanetDetailMaxFreq) break;
+    float fade = detailFade(foot, cf * 4.0);
+    if (fade <= 0.0) break;
+    fade -= detailFade(coarseFoot, cf * 4.0);
+    if (fade > 0.0) {
+      vec3 cell, place;
+      planetLattice(pp, cf, so, cell, place);
+      vec4 c = planetCratersFineDAt(cell, place, salt + 40u + uint(i));
+      a += fade * s.craters * ca * vec4(c.x, cf * c.yzw);
+    }
+    ca *= 0.3;
+  }
+  return a;
+}
+
 // The terrain's detail at `p` (over the unit sphere), on ground of height `h`, between two footprints
 // (radians): what a sample of footprint `foot` shows and one of `coarseFoot` does not, in the same units as
 // `h`, 0 on average (x), and its gradient over `p` (yzw).
@@ -781,25 +805,7 @@ vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, 
          * planetDuneLayer(pp, n, wind, supply, dune, kDuneHeight / s.size, kDuneSlip, so + 520.0, 4310u);
     }
   }
-  // Smaller craters, each scale a little shallower relative to its size than the last (as real crater
-  // counts: many more small ones).
-  if (s.craters > 0.0) {
-    float ca = 0.6 * 17.0 / 51.0;
-    for (int i = 0; i < 5; ++i) {
-      float cf = kPlanetCraterFreq[i];
-      if (cf > kPlanetDetailMaxFreq) break;
-      float fade = detailFade(foot, cf * 4.0);
-      if (fade <= 0.0) break;
-      fade -= detailFade(coarseFoot, cf * 4.0);
-      if (fade > 0.0) {
-        vec3 cell, place;
-        planetLattice(pp, cf, so, cell, place);
-        vec4 c = planetCratersFineDAt(cell, place, salt + 40u + uint(i));
-        a += fade * s.craters * ca * vec4(c.x, cf * c.yzw);
-      }
-      ca *= 0.3;
-    }
-  }
+  if (s.craters > 0.0) a += planetSmallCraters(pp, foot, coarseFoot, s);
   return a * onLand;
 }
 

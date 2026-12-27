@@ -215,6 +215,7 @@ function WreckSystem:buildHulk(wreck)
     end
     local hulk = handle.root
     hulk:get(NameComponent):setName(data:getName())
+    hulk:add(Salvage.Hulk())
     -- Burnt: the hull material chars it, embers cooling from when it was lost.
     hulk:add(Salvage.Burnt(data:getLostAt()))
     -- Still burning: its fires burn on (built again later, the time left).

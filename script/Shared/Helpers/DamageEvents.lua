@@ -8,7 +8,7 @@ local ParentComponent   = require("Modules.Core.Components.ParentComponent")
 
 ---@class DamageEvents
 local DamageEvents = Class("DamageEvents", function(self)
-    ---@type table<fun(victim: Entity, attacker: Entity|nil, amount: number), boolean>
+    ---@type table<fun(victim: Entity, attacker: Entity|nil, amount: number, absorbed: number, heat: boolean), boolean>
     self.listeners = {}
 end)
 
@@ -26,7 +26,8 @@ function DamageEvents:rootOf(entity)
     return entity
 end
 
----@param listener fun(victim: Entity, attacker: Entity|nil, amount: number)
+---@param listener fun(victim: Entity, attacker: Entity|nil, amount: number, absorbed: number, heat: boolean) `amount`,
+---`absorbed` and `heat` as in `report`
 ---@return fun() unsubscribe
 function DamageEvents:subscribe(listener)
     self.listeners[listener] = true
@@ -37,12 +38,14 @@ end
 ---@param victimId integer The entity id of what was hit (its health's entity)
 ---@param source Entity|nil What dealt it (a turret or a ship)
 ---@param amount number
-function DamageEvents:report(victimId, source, amount)
+---@param absorbed number|nil How much of `amount` its shield took (none when nil)
+---@param heat boolean|nil Whether it is a star's heat, which strikes nothing
+function DamageEvents:report(victimId, source, amount, absorbed, heat)
     if not next(self.listeners) or amount <= 0 then return end
     local victim = Entity(victimId)
     if not Registry:hasEntity(victim) then return end
     local attacker = self:rootOf(source)
-    for listener in pairs(self.listeners) do listener(victim, attacker, amount) end
+    for listener in pairs(self.listeners) do listener(victim, attacker, amount, absorbed or 0, heat == true) end
 end
 
 return DamageEvents()

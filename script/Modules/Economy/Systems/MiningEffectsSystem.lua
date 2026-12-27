@@ -109,6 +109,16 @@ function MiningEffectsSystem:updateLaser(ship, mining, dt)
     end
 end
 
+---Ends what the lasers threw up, and forgets the rocks (the scene goes).
+function MiningEffectsSystem:clear()
+    for _, list in ipairs({ self.chips, self.sprays }) do
+        for _, piece in ipairs(list) do
+            if Registry:hasEntity(piece.entity) then Registry:destroyEntity(piece.entity) end
+        end
+    end
+    self.chips, self.sprays, self.rocks = {}, {}, {}
+end
+
 ---Keeps the spray of `ship`'s laser on its spot, one of its own for each spot it comes to.
 ---@param ship Entity
 ---@param mining MiningComponent

@@ -69,6 +69,11 @@ gets ambient occlusion baked into its vertices (`computeOcclusion`, in `uv.x`). 
 to a bounding radius of 1 (`radius`), so an instance's scale is its radius, as the sphere colliders
 assume.
 
+In a task (`FrameScheduler`; New Game, a jump, a load and a rock's first use in play) the same mesh is made
+while the frames go on: some slices of the volume are drawn a frame (`TexGen.VolumeJob`), it is read back
+without waiting for the GPU and a thread makes the surface (`SDF.MeshJob`), and the occlusion is drawn a band a
+frame (`mesh:occlusionJob`). `Gen/TexGenJobTest` checks it is the mesh made at once, vertex for vertex.
+
 Each LOD is its own grid: `lodResolutions = { 144, 64, 43, 28, 19, 13, 8, 6 }`. The nearest is fine
 enough for chips and caves up close; the rest match the legacy meshes' grids, so a belt of mostly
 distant rocks draws no more vertices than the legacy one.

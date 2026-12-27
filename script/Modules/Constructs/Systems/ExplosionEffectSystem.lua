@@ -60,6 +60,15 @@ function ExplosionEffectSystem:update(dt)
     end
 end
 
+---Ends every effect (the scene goes).
+function ExplosionEffectSystem:clear()
+    local effects = {}
+    for entity in Registry:view(ExplosionEffectComponent) do effects[#effects + 1] = entity end
+    for _, entity in ipairs(effects) do
+        if entity:isValid() then Registry:destroyEntity(entity, Registry.DESTROY_MODE.DESTROY_CHILDREN) end
+    end
+end
+
 -- The ignition flash's flare (Jack's explosion testbed settings)
 local FLARE_FLASH_DECAY = 2.6 -- 1/s
 local FLARE_MIN_FLASH = 0.03

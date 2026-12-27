@@ -18,6 +18,9 @@
 ---@field recoverS number Seconds a group's shortage has to be over before it gets more again
 ---@field step number The steps a group's share comes in
 
+-- A ship that runs from a fight: its engines get it away, and its shield takes what is left.
+local TO_GET_AWAY = { "core", "sensors", "engines", "shields", "utility", "afterburner", "capacitors" }
+
 ---@type PowerDefinition
 local Power = {
     groups = {
@@ -32,7 +35,7 @@ local Power = {
 
     -- Core systems first, weapons' recharge last: a ship short of power still steers and sees.
     defaultOrder = { "core", "sensors", "shields", "engines", "utility", "afterburner", "capacitors" },
-    orderByBlueprint = {},
+    orderByBlueprint = { Hauler = TO_GET_AWAY, Miner = TO_GET_AWAY },
 
     resetS = 3,
     recoverS = 2,

@@ -213,7 +213,7 @@ end
 ---Opens a wormhole in the mouth of a gate a ship is drawing near, before it is through: the tunnel shows in the ring,
 ---behind what stands before it, while the system goes on as ever. It opens whole by itself, however the ship flies, and
 ---stays so (`setOpen`). `begin` flies on from what it shows; `close` takes it away.
----@param gate { mouth: Position, ring: number, inward: Vec3f } As `begin`'s
+---@param gate { mouth: Position, ring: number, inward: Vec3f, entity: Entity } As `begin`'s, and the gate itself
 ---@param star number[] The light of the next system's star { r, g, b }
 ---@param seed number Which stretch of tunnel it is
 function LaneScene:openIn(gate, star, seed)
@@ -493,7 +493,7 @@ function LaneScene:releaseEnvironment()
     local maps = newSky and Registry:hasEntity(newSky) and newSky:get(CoreComponents.Empty)
     if maps and maps.envMap then Renderer:setEnvironment(maps.envMap, maps.irMap) end
     if self.heldSky and Registry:hasEntity(self.heldSky) then
-        Registry:destroyEntity(self.heldSky, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        require("Shared.Generation.Skybox").Destroy(self.heldSky)
     end
     self.heldSky, self.newSky = nil, nil
 end
@@ -758,7 +758,9 @@ function LaneScene:update(dt)
         CameraManager:setFovOverride(CameraManager:verticalFov(Config.render.camera.fov + wide))
     end
     self:light(t)
-    if not self.isIn and self.mouthIn then GateGuideSystem:showHorizons(1 - self.width) end
+    if not self.isIn and self.mouthIn then
+        GateGuideSystem:showHorizons(1 - self.width, self.gateIn and self.gateIn.entity)
+    end
     -- Walls and hull show no more of the old sky: the new one's turn.
     if self.heldSky and self:skyTurn() >= 0.5 then self:releaseEnvironment() end
     local drive = self.ship:get(Constructs.TravelDrive)

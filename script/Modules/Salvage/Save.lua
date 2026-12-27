@@ -56,6 +56,7 @@ SaveGame.section {
 }
 
 SaveSchema.transient(Salvage.Fire, { entity = true, reason = "a fire on the engine's clock" })
+SaveSchema.transient(Salvage.Hulk, { entity = true, reason = "a wreck's hull, built again near the camera" })
 SaveSchema.transientAll(Salvage, { reason = "on the engine's clock" })
 
 return true

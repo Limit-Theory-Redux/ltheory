@@ -76,6 +76,13 @@ impl ReadbackSlot {
     fn bytes(&self) -> Vec<u8> {
         self.data.lock().map(|d| d.clone()).unwrap_or_default()
     }
+
+    fn take_bytes(&self) -> Vec<u8> {
+        self.data
+            .lock()
+            .map(|mut d| std::mem::take(&mut *d))
+            .unwrap_or_default()
+    }
 }
 
 /// The region of `view` that `x, y, w, h` (texel coordinates of the view's
@@ -121,6 +128,11 @@ impl ReadbackTicket {
             slot: Some(slot),
             size: [region.size[0], region.size[1]],
         }
+    }
+
+    /// The pixels of a read that is over, handed over rather than copied (empty after a failure).
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.slot.map(|slot| slot.take_bytes()).unwrap_or_default()
     }
 }
 

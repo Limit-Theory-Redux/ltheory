@@ -472,6 +472,9 @@ function CombatTacticsSystem:patch(ship, seconds)
     ShipFit.repairModules(ship, share, REPAIR_CAP)
 end
 
+-- The ships whose tick is due in `update`, and their tactics: taken first, as thinking changes who has some.
+local dueShips, dueTactics = {}, {}
+
 function CombatTacticsSystem:update()
     self.profiler:start()
     local now = MarketplaceSystem:now()
@@ -479,12 +482,16 @@ function CombatTacticsSystem:update()
         self.nextPairAt = now + self.pairS
         self:pair()
     end
-    local due = {}
+    local n = 0
     for ship, tactics in Registry:view(CombatTactics) do
-        if now >= tactics.nextTickAt then due[#due + 1] = { ship, tactics } end
+        if now >= tactics.nextTickAt then
+            n = n + 1
+            dueShips[n], dueTactics[n] = ship, tactics
+        end
     end
-    for _, entry in ipairs(due) do
-        local ship, tactics = entry[1], entry[2]
+    for i = 1, n do
+        local ship, tactics = dueShips[i], dueTactics[i]
+        dueShips[i], dueTactics[i] = nil, nil
         tactics.nextTickAt = now + self.tickS
         self:repair(ship, tactics, now)
         local agent = ship:get(Factions.CombatAgent)
