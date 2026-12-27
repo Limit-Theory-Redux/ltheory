@@ -369,8 +369,8 @@ local function selectCandidates(battery, grid, size)
     local rangeSquared = battery.engagementRange * battery.engagementRange
     local shipId = battery.ship.id
     local attackers = attackersOf and attackersOf(battery.defendsWith or shipId)
-    -- A battery held to armed contacts (a raider's hold-up) leaves the unarmed alone.
-    local armedOnly = battery.control:isArmedOnly()
+    -- A battery held to armed contacts (a raider's hold-up) leaves the unarmed alone, but the one it is given.
+    local armedOnly, heldUp = battery.control:isArmedOnly(), battery.control:getHeldUp()
     -- Whether it takes missiles, found on the first one met.
     local munitions = nil
     local cx, cy, cz = math.floor(origin.x / size), math.floor(origin.y / size), math.floor(origin.z / size)
@@ -385,7 +385,7 @@ local function selectCandidates(battery, grid, size)
                         if cell then
                             for _, record in ipairs(cell) do
                                 local take = record.id ~= shipId and ((targetTeams(battery.team, record.team)
-                                    and (record.armed or not armedOnly))
+                                    and (record.armed or not armedOnly or record.id == heldUp))
                                     or (attackers ~= nil and attackers[record.id] == true))
                                 if take and record.sizeClass == MUNITION then
                                     if munitions == nil then munitions = engagesMunitions(battery) end

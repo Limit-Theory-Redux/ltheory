@@ -6,8 +6,9 @@ return {
     -- How long it lies in wait at a place, and at most how much longer while it is after its prey.
     waitS = 240,
     chaseS = 120,
-    -- The most raiders that lie in wait at one place.
-    perPlace = 2,
+    -- The most raiders that lie in wait at one place. They go where others wait already: one alone can't hold a
+    -- ship with a working travel drive.
+    perPlace = 4,
     -- How often the places and what goes on there are looked at again.
     placesS = 60,
     -- Where a raider waits: off an ore field's middle, on a gate's axis, and off a station toward the next one,
@@ -24,6 +25,22 @@ return {
     guardsM = 40e3,
     -- A building depot with this many of them is left alone.
     depotGuards = 2,
+
+    -- The hold-up (`HoldUp`). Raiders within `joinM` of each other go for prey together. Each takes a place
+    -- `behindM` behind its hull and `asideM` off to a side. They strike once enough are there to hold it, or
+    -- `matesS` after the first.
+    joinM = 60e3,
+    behindM = 1000,
+    asideM = 500,
+    matesS = 20,
+    -- They shoot past its shield only while its drive is charged to this share or more, and not at all at a hull
+    -- below `spareHull` of the whole.
+    leaveCharge = 0.15,
+    spareHull = 0.3,
+    -- A ship whose drive is charged less than this gives up its cargo when their time beside it is over;
+    -- one they shouldn't be able to hold, by their number, only `standS` after they struck.
+    heldCharge = 0.5,
+    standS = 20,
 
     -- How long a raider rests at home (its captain draws a time round this one).
     restS = 90,

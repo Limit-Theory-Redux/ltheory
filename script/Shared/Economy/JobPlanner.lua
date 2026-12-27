@@ -360,15 +360,15 @@ function JobPlanner.planAll(s, checkpoint)
         return times
     end
 
-    ---The place a raider goes to lie in wait: the one with the most going on for the time the trip takes, less
-    ---for each raider there already; nil when each has as many as it takes.
+    ---The place a raider goes to lie in wait: the one with the most going on for the time the trip takes, more
+    ---for each raider there already, as they can only hold a ship up together; nil when each has as many as it takes.
     local function raidPlaceFor(ship, a)
         if #raidPlaces == 0 then return nil end
         local times = timesTo(scene, ship, a.DriveMin, a.X, a.Y, a.Z, raidPlaces)
         local best, most = nil, 0
         for i, place in ipairs(raidPlaces) do
             local there = claimed("raid:" .. place.Id)
-            local pull = place.Worth / ((1 + there) * (times[i] + raidS))
+            local pull = place.Worth * (1 + there) / (times[i] + raidS)
             if there < (p.raidersPerPlace or 1) and pull > most then best, most = place, pull end
         end
         return best

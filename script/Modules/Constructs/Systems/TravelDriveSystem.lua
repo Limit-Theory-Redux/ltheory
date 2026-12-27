@@ -376,6 +376,15 @@ local function strengthOf(ship, drive)
     return health and health:getMaxHealth() * (shares[targetable and targetable:getSizeClass()] or shares.small)
 end
 
+--- The damage to its hull that empties a ship's full drive.
+---@param ship Entity
+---@return number|nil strength Nil for a ship without a drive or a hull
+function TravelDriveSystem:strengthOf(ship)
+    local drive = ship:get(ConstructComponents.TravelDrive)
+    local strength = drive and strengthOf(ship, drive)
+    return strength and strength > 0 and strength or nil
+end
+
 --- A hit knocks charge out of the drive of the ship it strikes, while it charges or runs. A star's heat
 --- strikes nothing.
 ---@param victim Entity
