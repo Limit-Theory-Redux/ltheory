@@ -30,8 +30,8 @@ maps hard to use:
   while the player knows the gates at neither end (they are and have been in neither; with discovery
   off all are known). Known, a link with working gates stands clear, one without a gate is faint and
   dashed, and a damaged, closed, derelict or unfinished gate shows in its state's colour; the legend
-  keys the looks on the map. Wild links keep the mode's look. The same lines show at the galaxy and
-  from within the system.
+  keys the looks on the map. Wild links keep the mode's look. The lines show as long as the galaxy's
+  view does, close up too, and fade out as it changes to the system's; a planned route's lines stay.
 - **Modes are data.** A mode is a definition that colours systems and links; the renderer does not
   know any mode. Switching modes cross-fades between the two colourings.
 - **Space is owned, not just dotted.** As strategy maps draw it, a faction's space is a territory on

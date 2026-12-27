@@ -2,7 +2,7 @@
 -- (`NearbySignatures`, doc/script/sensors.md): starts the Galaxy scenario with a history and, out in
 -- space where the star shines as the Sun does at 1 AU, spawns ships ahead of the player's:
 -- - close by, a fighter is identified, a hauler farther off classed, a fighter far off only heard, and a
---   freighter identified from even farther away; each has its name, hull size and stance, and gives off
+--   freighter identified from even farther away; each has its name, size tier and stance, and gives off
 --   what its modules draw; one past the range has no signature;
 -- - a marauder reads hostile, and the player's own ship owned;
 -- - of a crowd, the nearest `maxShips` have a signature, and the rest none;
@@ -124,12 +124,12 @@ end
 local function isSigned(entity) return entity:get(SensorComponents.SensorSignature) ~= nil end
 
 ---Checks what the sensor knows of a ship.
-function SensorNearbyTest:checkReads(what, entity, tier, hull, standing)
+function SensorNearbyTest:checkReads(what, entity, tier, sizeTier, standing)
     local o, r = self:readingOf(entity)
     if not o or not r then return self:check(false, "%s has a reading", what) end
     self:check(r.tier == tier, "%s: tier %d (%s; expected %d)", what, r.tier, r.why, tier)
-    self:check(o.hull == hull and o.standing == standing and o.name == entity:get(NameComponent):getName(),
-        "%s: its hull size %s, standing %s and name", what, tostring(o.hull), tostring(o.standing))
+    self:check(o.sizeTier == sizeTier and o.standing == standing and o.name == entity:get(NameComponent):getName(),
+        "%s: its size tier %s, standing %s and name", what, tostring(o.sizeTier), tostring(o.standing))
     self:checkDraws(what, o)
 end
 
@@ -185,15 +185,14 @@ end
 
 function steps.reads(self)
     if self:elapsed() < SETTLE_S then return end
-    local Hulls = Enums.ShipHulls
     local _, flux = StarLight.at(EntityPosition.Get(self.playerShip))
     self:check(math.abs(flux - 1) < 0.05, "the player is in good starlight: %.2f", flux)
-    self:checkReads("a fighter close by", self.close, 3, Hulls.Solo, "neutral")
-    self:checkReads("a hauler at 4 km", self.mid, 2, Hulls.Solo, "neutral")
-    self:checkReads("a fighter at 8.2 km", self.far, 1, Hulls.Solo, "neutral")
-    self:checkReads("a freighter at 12 km", self.freighter, 3, Hulls.Large, "neutral")
-    self:checkReads("a marauder", self.pirate, 2, Hulls.Solo, "hostile")
-    self:checkReads("the player's own", self.own, 2, Hulls.Solo, "owned")
+    self:checkReads("a fighter close by", self.close, 3, 1, "neutral")
+    self:checkReads("a hauler at 4 km", self.mid, 2, 1, "neutral")
+    self:checkReads("a fighter at 8.2 km", self.far, 1, 1, "neutral")
+    self:checkReads("a freighter at 12 km", self.freighter, 3, 4, "neutral")
+    self:checkReads("a marauder", self.pirate, 2, 1, "hostile")
+    self:checkReads("the player's own", self.own, 2, 1, "owned")
     self:check(not isSigned(self.beyond), "a ship past the range has no signature")
     self:check(not isSigned(self.playerShip), "the ship the player flies has none")
     if SHOT then self.pendingShot = SHOT end

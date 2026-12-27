@@ -124,6 +124,9 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
   another captain. The ship's realm thinks better of the player, or its faction of the captain's, by
   `StandingDefs.rescueGain`, at most once in `thanksS` for the same ship, and the crew remembers who it was
   (`Rescued`).
+- **A building depot** ([construction](construction.md#the-depot)) is prey too, next after ships with cargo
+  (`CombatAgentSystem:findDepot`): one with goods to take and fewer than `depotGuards` guards within `guardsM`. It
+  can't run, but it calls the patrols near it, and a guard drives the raider off as from a ship.
 - The ship says over the [radio](radio.md) that a raider is closing in, and how it ended. A mark in the flight
   view shows where a ship is that called.
 
@@ -245,7 +248,7 @@ system had its last are saved.
     all it holds at a higher share. The fence pays from its own account, so a raid makes no
     credits; a raider whose faction has no den keeps its loot.
 - The ships patrolling one station fly its route as a **wing** ([Formations](formations.md)): the
-  largest hull leads (a capital ship before a frigate before a fighter), and among hulls of one size
+  largest hull leads by its size tier (a battleship before a destroyer before a fighter), and in one tier
   the ship whose captain is most senior (patrol experience counting double); it flies the route of
   16 points, and later guards take the first slot behind a smaller hull or a less senior captain. An engagement
   is a Combat order, which takes a wingman out of its slot; it takes its slot again when the fight ends.
@@ -269,9 +272,10 @@ are in the scene (`materializeGates`), and fights them live:
   in the system; otherwise it is made as a **visitor** (`SpawnedFaction.visiting`) that keeps no fleet
   of its own here. Its relations to the factions here are the history's (`Seeder.disposition`), so
   war is hostility and the weapons, `CombatAgentSystem` and the threat board need nothing more.
-- **Every ship is one of the history's.** The war fleet a faction has in the system (its ships past what its
-  stations need, `Seeder`) is there whole: battleships, frigates, bombers and fighters by their share of its
-  worth (`WarFleetDefs`). There is no limit to its size.
+- **Every ship is one of the history's.** The war fleet a faction has in the system (its ships past what its stations
+  need, `Seeder`) is there whole: every kind of warship from the battleship down, bombers and fighters by their share
+  of its worth (`WarFleetDefs`), a share too small for a ship going to the next smaller kind. There is no limit to its
+  size.
 - **Each fleet has an [admiral](#admirals)**, who decides where it fights. One without a station here stands
   `fleetRange` from its enemy's nearest when the player comes in (`deploy`); the others are at home.
 - An enemy next door **with no fleet here** strikes through the gate on its own (`sendWave`), with ships it has

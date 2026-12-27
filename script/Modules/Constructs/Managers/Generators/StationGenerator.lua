@@ -241,6 +241,8 @@ function StationGenerator:createStation(seed, config, stats)
             rate = info.rate,
             swing = info.swing,
             slide = info.slide,
+            fold = info.fold,
+            load = info.load,
         })
         if part.lods then child:get(Rendering.Render):setLods(part.lods, result.lodPx) end
         Registry:attachEntity(entity, child)

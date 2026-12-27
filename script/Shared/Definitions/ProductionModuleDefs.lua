@@ -91,8 +91,8 @@ local ProductionModules = {
     -- Parts and materials into hulls, of a hull class each.
     Drydock = {
         name = "Drydock",
-        recipes = { Recipes.SoloHullDrydock, Recipes.MediumHullDrydock, Recipes.LargeHullDrydock,
-            Recipes.VeryLargeHullDrydock },
+        recipes = { Recipes.SoloHullDrydock, Recipes.CompactHullDrydock, Recipes.MediumHullDrydock,
+            Recipes.LargeHullDrydock, Recipes.HeavyHullDrydock, Recipes.VeryLargeHullDrydock },
         maxSize = 4,
         power = { idle = 10, full = 120 },
         kit = { { item = Parts.Alloy, count = 40 }, { item = Parts.Steel, count = 24 },

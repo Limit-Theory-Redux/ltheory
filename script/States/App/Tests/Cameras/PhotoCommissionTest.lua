@@ -8,12 +8,15 @@
 -- client and is paid for each, and a commission that lapses fails its mission. Logs each failed check
 -- and ends with a failure exit code.
 --
--- Photo mode's live check is held against the judge in each of those: a pass, each failure, a battle.
+-- Photo mode's live check is held against the judge in each of those: a pass, each failure, a battle. With
+-- the planet's and the station's commissions both accepted, it follows the tracked one, turns to the other
+-- where only that one's picture would pass, and with neither tracked goes by what is in the picture.
 --
 --   LTHEORY_PHOTO_SEED    the universe seed (default 7)
 --   LTHEORY_PHOTO_SHOTS   a folder: saves a picture of the screen, panel and ring, for each case
 --   LTHEORY_PHOTO_FIRST=1 instead, a new game in a galaxy (LTHEORY_GALAXY, as "Small,3") waits for the
 --                         first commission the stations post by themselves, logs it and ends
+--   LTHEORY_PHOTO_TWO=1   only the two commissions' check, and a picture taken for the one not tracked
 
 local Scenarios           = require('Config.Scenarios')
 local GalaxySettings      = require('Config.Gen.Rulesets.Galaxy.GalaxySettings')
@@ -58,6 +61,7 @@ local MissionManager = Missions.Manager
 local PhotoCommissionTest = Subclass("PhotoCommissionTest", Game)
 
 local FIRST = os.getenv('LTHEORY_PHOTO_FIRST') == "1"
+local TWO = os.getenv('LTHEORY_PHOTO_TWO') == "1"
 
 local scenario = {}
 for key, value in pairs(FIRST and Scenarios.find("Galaxy") or Scenarios.default) do scenario[key] = value end
@@ -165,8 +169,10 @@ function PhotoCommissionTest:run()
     end
     wait(SETTLE_FRAMES)
     waitUntil("the player's ship", 60, function() return PlayerManager:getShip() ~= nil end)
-    self:judgeChecks()
+    if not TWO then self:judgeChecks() end
     self:openCommissions()
+    self:twoCommissions()
+    if TWO then return self:finish() end
     self:planetPictures()
     self:stationPicture()
     self:battlePictures()
@@ -459,6 +465,66 @@ function PhotoCommissionTest:openCommissions()
     self:check(line.title:find("Photo of", 1, true) == 1 and line.step:find("Photograph", 1, true) == 1
         and line.mark ~= nil, "it reads as a picture to take, and marks the planet (%s: %s)",
         tostring(line.title), tostring(line.step))
+end
+
+---The planet's and the station's commissions, accepted in that order: which one photo mode goes by.
+function PhotoCommissionTest:twoCommissions()
+    local planet, station = self.missions.planet, self.missions.station
+    local t = self.planet:get(PhysicsComponents.Transform)
+    local p, radius = t:getPos(), t:getScale()
+    local body = bodyOf(self.other)
+    local s, size = body:getPos(), body:getBoundingRadius()
+    s = Position(s.x, s.y, s.z)
+    local atPlanet = { along(p, starward(p), 3 * radius), p }
+    local atStation = { along(s, starward(s), 3 * size), s }
+    ---What a mission's commission asks for, in the words it is told in.
+    local function wordsOf(mission)
+        local project = MissionManager:viewOf(mission).ctx.roles.contract
+        return PhotoMissions.describe(ProjectManager:dataOf(project).contract)
+    end
+    local function subjectOf(mission) return (wordsOf(mission):gsub("^%l", string.upper)) end
+    local function case(what, tracked, view, mission, ok, other)
+        self:aim(view[1], view[2])
+        MissionSystem.trackedId = tracked and tracked.id or nil
+        PhotoModeSystem.verdict = nil
+        local stop = Engine:getTime() + AIM_SECONDS
+        while Engine:getTime() < stop do coroutine.yield() end
+        local aim = PhotoModeSystem.aim
+        self:check(aim ~= nil and aim.subject == subjectOf(mission) and aim.verdict.ok == ok and aim.other == other,
+            "two commissions, %s: %s", what,
+            aim and string.format("%s, %s%s", aim.subject, aim.verdict.ok and "passes" or aim.verdict.reason,
+                aim.other and ", not the tracked one" or "") or "nothing")
+    end
+
+    self:enterPhoto()
+    local away
+    for _, axis in ipairs({ { 0, 1, 0 }, { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+        local view = { atStation[1], along(atStation[1], Vec3f(axis[1], axis[2], axis[3]), size) }
+        self:aim(view[1], view[2])
+        if verdictOf(self.planetSubject, self.planet).fill == 0 and verdictOf("station", self.other).fill == 0 then
+            away = view
+            break
+        end
+    end
+    self:check(away ~= nil, "two commissions: a view with neither subject in it")
+    away = away or atStation
+    case("the second tracked, looking at it", station, atStation, station, true, false)
+    case("the second tracked, looking at the first", station, atPlanet, planet, true, true)
+    case("the first tracked, looking at the second", planet, atStation, station, true, true)
+    case("the second tracked, neither in the picture", station, away, station, false, false)
+    case("none tracked, looking at the second", nil, atStation, station, true, false)
+    case("none tracked, looking at the first", nil, atPlanet, planet, true, false)
+    case("none tracked, neither in the picture", nil, away, planet, false, false)
+    if TWO then
+        self:aim(atPlanet[1], atPlanet[2])
+        MissionSystem:track(station)
+        local text = self:shutter()
+        self:check(PhotoMissions.recordOf(planet) ~= nil and PhotoMissions.recordOf(station) == nil
+            and text:find("For " .. wordsOf(planet), 1, true) == 1,
+            "a picture of the one not tracked counts for it, and says so (%s)", text)
+        self:picture("two-shutter")
+    end
+    self:leavePhoto()
 end
 
 ---Puts a station close before the camera at `eye`, looking at `p`, until the planet is hidden, pictures

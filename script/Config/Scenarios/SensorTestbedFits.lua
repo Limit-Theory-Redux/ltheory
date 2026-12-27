@@ -15,7 +15,8 @@ local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 local SensorTestbedFits = {}
 
 -- The size class of the hull each loadout is made for.
-local SIZE_CLASS = { Fighter = 1, Frigate = 3, Freighter = 4, MiningBarge = 5, Battleship = 6, Station = 7 }
+local SIZE_CLASS = { Fighter = 1, Corvette = 2, Frigate = 3, Destroyer = 4, Cruiser = 5, Battleship = 6,
+    Dreadnought = 7, Station = 7 }
 -- What is asked of a ship's modules by what it does (`SensorModel.activities`); a cloaked one coasts.
 local FLIES = { engine = 1, ["maneuvering-thrusters"] = 1 }
 local WORK = {

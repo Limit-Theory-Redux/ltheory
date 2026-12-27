@@ -3,6 +3,7 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local EntityName = require("Shared.Helpers.EntityName")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local Construction = require("Modules.Construction.Components")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
@@ -65,6 +66,14 @@ local PlayerReportsSystem = Class("PlayerReportsSystem", function(self)
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     ProjectManager:onPaid(function(project, payee, amount, category) self:onPaid(project, payee, amount, category) end)
     WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
+    WorldEvents:subscribe("DepotRobbed", function(e)
+        local name = EntityName.kept(e.station, "a depot")
+        self:onDepot(e, string.format("Raiders took %d units of goods from %s", e.units, name))
+    end)
+    WorldEvents:subscribe("DepotLost", function(e)
+        local name = EntityName.kept(e.station, "A depot")
+        self:onDepot(e, string.format("%s was destroyed, another has to be brought", name))
+    end)
     WorldEvents:subscribe("ProjectEnded", function(e) self:onProjectEnded(e) end)
     WorldEvents:subscribe("ContractTaken", function(e) self:onContract(e, "taken") end)
     WorldEvents:subscribe("ContractEnded", function(e) self:onContract(e, e.why) end)
@@ -384,6 +393,17 @@ function PlayerReportsSystem:onShipLost(e)
     self:book(report, { at = MarketplaceSystem:now(), type = "lost", amount = 0,
         party = record.killer and record.killer.id, faction = record.killerFaction and record.killerFaction.id,
         text = record.name or EntityName.kept(e.ship, "A ship") })
+end
+
+---Something befell the depot of a station the player builds: they are told, and its project's log says so.
+---@param e table `DepotRobbed` or `DepotLost`
+---@param text string
+function PlayerReportsSystem:onDepot(e, text)
+    local ownership = e.site:get(Economy.Ownership)
+    if not self.of or not ownership or ownership:getOwner() ~= self.of then return end
+    require("UI.HmGui.Views.Gameplay.InGame"):noticef("%s", text)
+    local report = self:reportOfProject(e.site:get(Construction.ConstructionSite).projectId)
+    if report then self:book(report, { at = MarketplaceSystem:now(), type = "note", amount = 0, text = text }) end
 end
 
 local ENDED = { done = "Done", failed = "Failed", cancelled = "Called off" }

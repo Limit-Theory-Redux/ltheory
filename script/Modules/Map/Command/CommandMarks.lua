@@ -41,6 +41,7 @@ end
 -- Ship classes by the hull preset their sensor is (`ShipDataComponent` class names).
 local CLASS_HULL = {
     Fighter = "fighter", Interceptor = "fighter", Bomber = "fighter", Scout = "fighter", Drone = "fighter",
+    Corvette = "frigate", Destroyer = "frigate",
     Battleship = "capital", Carrier = "capital", Cruiser = "capital", Dreadnought = "capital", Capital = "capital",
 }
 

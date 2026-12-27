@@ -34,6 +34,7 @@ local ModuleSpectra = require("Modules.Sensors.ModuleSpectra")
 local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local SensorModel = require("Modules.Sensors.SensorModel")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local Spectrum = require("Modules.Sensors.Spectrum")
 local StarLight = require("Modules.Sensors.StarLight")
 local SpectrumDefs = require("Shared.Definitions.ModuleSpectrumDefs")
@@ -163,12 +164,13 @@ function ModuleSpectraTest:checkLines()
     end
 end
 
----A ship kind's slots with its loadout, in its own hull, their power counted as a built ship's is (`ShipFit`).
+---A ship kind's slots with its loadout, in its own hull at its own size, their power counted as a built ship's is
+---(`ShipFit`).
 local function slotsOf(kindName)
-    local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
-    local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, {
-        generation = HullStyles.generationOf(HullStyles.forFactionType(nil), kind.style or kindName), hull = hull,
-        scale = Config.game.shipHulls.scale[hull], loadout = kindName })
+    local config = { hull = HullClasses:sizeOf(kindName), loadout = kindName,
+        generation = HullStyles.generationOf(HullStyles.forFactionType(nil), ShipKinds[kindName].style or kindName) }
+    config.scale = SpawnerSystem.scaleOf(config, SEED)
+    local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, config)
     slots:getPower():measure()
     return slots
 end

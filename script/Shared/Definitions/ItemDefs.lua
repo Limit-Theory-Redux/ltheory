@@ -93,6 +93,7 @@ ItemGroup {
         ItemDefinition { name = "Ship Hull, Compact", mass = 75000, energyDensity = 47, startEquilibriumPrice = 70000 },
         ItemDefinition { name = "Ship Hull, Medium", mass = 102500, energyDensity = 46, startEquilibriumPrice = 100000 },
         ItemDefinition { name = "Ship Hull, Large", mass = 237250, energyDensity = 45, startEquilibriumPrice = 200000 },
+        ItemDefinition { name = "Ship Hull, Heavy", mass = 370000, energyDensity = 43, startEquilibriumPrice = 340000 },
         ItemDefinition { name = "Ship Hull, Very Large", mass = 518000, energyDensity = 42, startEquilibriumPrice = 500000 },
         ItemDefinition { name = "Space Station, Small", mass = 1550000, energyDensity = 40, startEquilibriumPrice = 1000000 }
     }
@@ -199,6 +200,7 @@ ItemGroup {
 ---@field ShipHullCompact ItemDefinition
 ---@field ShipHullMedium ItemDefinition
 ---@field ShipHullLarge ItemDefinition
+---@field ShipHullHeavy ItemDefinition
 ---@field ShipHullVeryLarge ItemDefinition
 ---@field SpaceStationSmall ItemDefinition
 

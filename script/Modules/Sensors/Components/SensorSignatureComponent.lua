@@ -13,7 +13,8 @@ local fittedCount = 0
 ---@field kind string a key of `SensorModel.kinds`
 ---@field label string
 ---@field radius number|nil metres; nil = the entity's bounding radius
----@field hull integer|nil ships and wrecks: the hull's size (`Enums.ShipHulls`), the class their icon shows
+---@field sizeTier integer|nil ships and wrecks: the hull's size tier (`ShipTierDefs`), which their icon shows
+---@field shipKind string|nil ships: what kind it is, a `ShipKindDefs` key, as an L3 read shows it
 ---@field fitted FittedSignature|nil a ship or a station with modules: its power draw, its activity and its spectrum
 ---are theirs
 ---@field lights BodyLight[]|nil with `fitted`: the light it is in; nil = the stars' where it is
@@ -22,11 +23,11 @@ local fittedCount = 0
 ---@field mw number|nil without `fitted`: power draw, MW
 ---@field activity string|nil without `fitted`, ships: idle (default), thrust, firing or cloak
 ---@field spectrum number[]|nil its spectrum at 10 km (`Spectrum`); nil = a stand-in by its power draw, heat and size
----@field name string|nil what a T3 read shows
----@field details string|nil a second T3 line
----@field contents string[]|nil what a T4 read shows
----@field shield number|nil its shields, 0 to 1, as a T3 read shows them; nil for none
----@field standing string|nil owned, friendly, neutral (default) or hostile; known once the object is classed (T2)
+---@field name string|nil what an L3 read shows
+---@field details string|nil a second L3 line
+---@field contents string[]|nil what an L4 read shows
+---@field shield number|nil its shields, 0 to 1, as an L3 read shows them; nil for none
+---@field standing string|nil owned, friendly, neutral (default) or hostile; known once the object is classed (L2)
 
 --- What sensors can pick up of an entity: the sensor model's three facts
 --- (its spectrum, what it reflects of a scan, its size) and what a scan reads.
@@ -43,7 +44,8 @@ local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component,
         kind = args.kind,
         label = args.label,
         radius = args.radius,
-        hull = args.hull,
+        sizeTier = args.sizeTier,
+        shipKind = args.shipKind,
         mw = args.mw,
         activity = args.activity or "idle",
         hot = 0,

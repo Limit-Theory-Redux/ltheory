@@ -14,4 +14,5 @@ return {
     Discoveries = require("Modules.Missions.Sources.DiscoveryMissions"),
     Photos = require("Modules.Missions.Sources.PhotoMissions"),
     Trails = require("Modules.Missions.Sources.TrailMissions"),
+    NamedPlace = require("Modules.Missions.Sources.NamedPlaceMissions"),
 }
