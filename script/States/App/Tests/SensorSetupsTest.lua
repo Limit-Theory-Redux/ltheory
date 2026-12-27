@@ -68,7 +68,7 @@ local EXPECT = {
             ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
             ["Fighter at 30 km"] = 1, ["Freighter at 30 km"] = 2,
             ["Capital ship at 30 km"] = 3, ["Station at 30 km"] = 3,
-            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 1,
+            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0,
             ["Capital ship at 100 km"] = 2, ["Station at 100 km"] = 3,
         },
     },

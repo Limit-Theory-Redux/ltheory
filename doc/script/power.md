@@ -24,7 +24,7 @@ run the modules say how hard (`ShipPower.report`), each time they run:
 | drone bays | 1 while they build a lost drone; a bay of builders asks for nothing past its idle power | `DroneSystem` |
 | mining lasers | 1 while they fire or refill | `MiningSystem` |
 
-The last level told holds until the next one. Comms relays, cloaks and repair modules do nothing yet, so
+The last level told holds until the next one. A ship's comms relays, cloaks and repair modules do nothing yet, so
 they draw their idle power; armor, heat sinks and cargo pods draw none.
 
 **Engines draw as they push.** An engine's thrust is what the ship gets with one in every engine slot, so
@@ -85,7 +85,8 @@ time ([navigation](nav/navigation.md)).
 ## How it reaches the ship
 
 `ShipPower` belongs to a ship's slots (`SlotsComponent:getPower`), for a ship built with a loadout; a hull
-without one (a station, a drone, a test's hull) has no budget. `ShipPowerSystem` balances it before each
+without one (a drone, a test's hull) has no budget. A [station](fitting.md#a-stations-modules) has one, which no
+system balances: it says what the station draws. `ShipPowerSystem` balances it before each
 simulation step, for the ships that fly, and folds the ship again when what a module can do has changed
 (`ShipFit.refresh`). `StatFold` counts a module that doesn't run as giving nothing, and of a module short
 of power only what its power does: a shield's recharge but not what it holds, a capacitor's recharge, an
@@ -93,7 +94,9 @@ engine's thrust, thrusters' thrust and turning, a sensor's active power, a scan'
 
 Balancing a ship whose modules ask for what they did costs next to nothing, and folding only happens on a
 change. A ship that leaves the scene ([Presence](presence.md)) is left as it flies on, its engines at full
-work and the rest idle, and costs nothing until it is back.
+work and the rest idle, and no system balances it each step any more. The one that flies it as data tells its
+power what it does when that changes ([virtual ships](presence.md#virtual-ships-now-dormant-constructs)), so it
+still draws what it would where it is.
 
 ```lua
 local power = ShipPower.of(ship)                 -- nil for a hull without a loadout
@@ -108,6 +111,7 @@ shortages aren't. A module fitted in a slot is on, whatever the one before it wa
 
 ## Seeing it
 
+- What a hull draws is what others hear of it ([Sensors](sensors.md#ships-and-stations)).
 - `Testbeds/Battle` shows the followed ship's power (`PowerPanel`): its load against its output, each group
   with what it asks for and gets, and each module's state and draw. Up and Down pick a module, P switches
   it. Its log says how loaded each kind of ship is, and how often it is short.

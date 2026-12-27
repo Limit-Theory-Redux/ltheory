@@ -493,6 +493,7 @@ function MiningSystem:updateRun(ship, mining, dt)
         mining.from, mining.settle = shipBody:getPos(), 0
         mining.lasing = false
         if not (mining.scan and self:updateScan(ship, mining, rock, dt, true)) then
+            mining.working = true
             self:extract(ship, mining, deposit, self:expectedRate(laser) * dt)
         end
         return self:checkEnd(ship, mining, deposit)

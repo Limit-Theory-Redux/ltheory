@@ -100,6 +100,11 @@ function ShipPower:askBoost(level)
     self.boost, self.changed = level, true
 end
 
+---How hard the modules of a type are asked to work.
+---@param moduleType string
+---@return number 0 to 1
+function ShipPower:askedOf(moduleType) return self.asked[moduleType] or 0 end
+
 ---Forgets what was asked: each system that still runs its modules asks again at its next step.
 function ShipPower:clearAsks()
     self.asked, self.boost, self.changed = {}, 0, true

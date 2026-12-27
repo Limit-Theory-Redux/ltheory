@@ -1,6 +1,6 @@
 -- Sensor Testbed: the sensor model (Modules/Sensors) in a scene. The player's
 -- ship carries a sensor with a hull's dials (fighter, frigate, capital ship)
--- and a signature of its own (its power draw, louder and hotter while it
+-- and a signature of its own (its modules', louder and hotter while it
 -- scans). Around it, one setup at a time (SensorTestbedSetups): small scenes
 -- that each show one thing, such as how the hulls differ, how ships hide, what
 -- passive and active sensing give, how resolution merges signals and who hears
@@ -34,7 +34,9 @@ local SensorSystem = require("Modules.Sensors.Systems.SensorSystem")
 local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorSignatures = require("Modules.Sensors.SensorSignatures")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
+local StarLight = require("Modules.Sensors.StarLight")
 local InGame = require("UI.HmGui.Views.Gameplay.InGame")
+local Fits = require("Config.Scenarios.SensorTestbedFits")
 local Setups = require("Config.Scenarios.SensorTestbedSetups")
 local Kind = Enums.SensorSignatureKind
 
@@ -44,6 +46,8 @@ local MESH_MIN_SIZE = 0.001
 -- The player's ship's radius (m) for each hull, the size of the setups' ships
 -- of its class: the camera and the ship's own signature follow it
 local HULL_RADIUS = { fighter = 8, frigate = 30, capital = 150 }
+-- And its loadout (SensorTestbedFits)
+local HULL_LOADOUT = { fighter = "Fighter", frigate = "Frigate", capital = "Battleship" }
 local PULSE_HEARD_TIME = 4 -- seconds the text says who heard a pulse
 local HINT_CHARS = 110     -- the setup's hint wraps at about this many characters
 -- Holding left or right on the tuning panel steps its dial again after this
@@ -171,11 +175,14 @@ local function growModels(game)
     end
 end
 
---- Sizes the player's ship for a hull, and its signature with it.
+--- Sizes the player's ship for a hull, and gives its signature the hull's size
+--- and loadout: it flies, and its shield recharges.
 local function fitPlayerShip(game, hull)
     fitRadius(game.playerShip, HULL_RADIUS[hull])
     local signature = game.playerShip:get(SensorComponents.SensorSignature)
-    if signature then signature:setRadius(HULL_RADIUS[hull]) end
+    if not signature then return end
+    signature:setRadius(HULL_RADIUS[hull])
+    signature:setFitted(Fits.new(HULL_LOADOUT[hull], "thrust", 0).signature)
 end
 
 --- `v` turned `degrees` round the unit axis `k` (Rodrigues' formula).
@@ -247,7 +254,8 @@ local function clearSetup(game)
 end
 
 --- Builds setup `index` around the ship as it is now, with its hull and
---- surroundings, and clears what the sensor learned.
+--- surroundings, and clears what the sensor learned. The objects keep the heat
+--- the setup gives them, so it reads the same however long one looks.
 local function buildSetup(game, index)
     local data = game.scenarioData
     clearSetup(game)
@@ -269,9 +277,11 @@ local function buildSetup(game, index)
     for _, spec in ipairs(setup.objects) do
         local position, dist = placeObject(game, spec, pos, forward, right, up)
         local entity, handle, marker = newObject(game, spec, position, dist)
+        local fit = spec.loadout and Fits.new(spec.loadout, spec.activity, spec.shield)
         local signature = SensorComponents.SensorSignature {
-            kind = spec.kind, label = spec.label, radius = spec.radius, sizeTier = spec.sizeTier, mw = spec.mw,
-            activity = spec.activity, name = spec.name, details = spec.details, contents = spec.contents,
+            kind = spec.kind, label = spec.label, radius = spec.radius, sizeTier = spec.sizeTier,
+            fitted = fit and fit.signature, lights = StarLight.SUN, lookEvery = 0, steady = true,
+            name = spec.name, details = spec.details, contents = spec.contents,
             shield = spec.shield, standing = spec.standing,
         }
         signature:getObject().hot = spec.hot or 0
@@ -279,19 +289,18 @@ local function buildSetup(game, index)
         if spec.listener then
             entity:add(everyUpdate(SensorComponents.Sensor(SensorModel.hulls.frigate)))
         end
-        data.objects[#data.objects + 1] = { entity = entity, handle = handle, marker = marker, spec = spec }
+        data.objects[#data.objects + 1] = { entity = entity, handle = handle, marker = marker, spec = spec, fit = fit }
         if spec.label == setup.target and not data.wantTarget then data.wantTarget = entity end
     end
 end
 
---- Your ship as others hear it: its power draw, plus the scan's power while
---- it scans, and the heat scanning builds.
+--- Your ship as others hear it: its modules, plus the scan's power while it
+--- scans, and the heat scanning builds.
 local function updateOwnSignature(game, sensor)
     local signature = game.playerShip:get(SensorComponents.SensorSignature)
     if not signature then return end
-    local own = SensorModel.ownEmission(sensor:getState())
-    signature:setPowerDraw(own.mw)
-    signature:getObject().hot = own.hot
+    local state, object = sensor:getState(), signature:getObject()
+    object.hot, object.shout = state.heat, state.scanning and state.dials.power or 0
 end
 
 --- Everything the sensor sees, nearest first: what Tab cycles through.
@@ -404,13 +413,15 @@ local function hullInput(game, sensor)
     end
 end
 
--- The target's next activity, if it is a ship.
-local function nextActivity(sensor)
+-- The target's next activity, if it is a ship; from then on it heats up and cools down with it.
+local function nextActivity(game, sensor)
     local target = sensor:getTarget()
-    local signature = target and target.kind == "ship" and target.entity:isValid()
-        and target.entity:get(SensorComponents.SensorSignature)
-    if signature then
-        signature:setActivity(nextOf(SensorModel.activities, signature:getActivity()))
+    if not (target and target.kind == "ship") then return end
+    for _, object in ipairs(game.scenarioData.objects) do
+        if object.fit and object.entity.id == target.entity.id then
+            Fits.work(object.fit, nextOf(SensorModel.activities, object.fit.activity))
+            target.entity:get(SensorComponents.SensorSignature):setSteady(false)
+        end
     end
 end
 
@@ -439,7 +450,8 @@ return {
 
     setup = function(game)
         game.playerShip:add(everyUpdate(SensorComponents.Sensor(SensorModel.hulls.frigate)))
-        game.playerShip:add(SensorComponents.SensorSignature { kind = "ship", label = "You" })
+        game.playerShip:add(SensorComponents.SensorSignature { kind = "ship", label = "You", lookEvery = 0,
+            lights = StarLight.SUN, steady = true })
         game.scenarioData.tuning = { shown = false, selected = 1, repeatIn = 0 }
         buildSetup(game, 1)
         InGame:sensorHud():setFocusKey(FOCUS_KEY_NAME)
@@ -488,7 +500,7 @@ return {
         if Input:isPressed(Button.KeyboardKey4) then
             sensor:setSurroundings(nextOf(SensorModel.surroundingsOrder, sensor:getSurroundings()))
         end
-        if Input:isPressed(Button.KeyboardKey5) then nextActivity(sensor) end
+        if Input:isPressed(Button.KeyboardKey5) then nextActivity(game, sensor) end
         if Input:isPressed(Button.KeyboardKey6) then
             sensor:setResolutionRule(nextOf(SensorModel.resolutionRules, sensor:getResolutionRule()))
         end

@@ -6,6 +6,7 @@
 ---
 ---Every recipe of `RecipeDefs` is run by exactly one type (`Economy/StationModulesTest` checks it), so a
 ---recipe names the module it needs (`ProductionModules.forRecipe`). Saves name a module's type by its key.
+---What a module draws is heard by sensors (`FittedSignature`); nothing feeds or limits it yet.
 local Items = require("Shared.Registries.Items")
 local Recipes = require("Shared.Definitions.RecipeDefs")
 
@@ -20,6 +21,7 @@ local Parts = {
 ---@field name string
 ---@field recipes RecipeDefinition[] The recipes a module of this type can run
 ---@field maxSize integer The largest size a module of this type is built in
+---@field power { idle: number, full: number } MW that one size of it draws, idle and running
 ---@field kit { item: ItemDefinition, count: integer }[] The goods one size of it is built of (`ConstructionSites`)
 
 ---@type table<string, ProductionModuleDefinition>
@@ -28,6 +30,7 @@ local ProductionModules = {
         name = "Solar Array",
         recipes = { Recipes.SolarArray },
         maxSize = 4,
+        power = { idle = 2, full = 10 },
         kit = { { item = Parts.Alloy, count = 10 }, { item = Parts.Glassiron, count = 12 },
             { item = Parts.Circuitry, count = 4 } },
     },
@@ -35,6 +38,7 @@ local ProductionModules = {
         name = "Reactor",
         recipes = { Recipes.ThoriumReactor },
         maxSize = 4,
+        power = { idle = 10, full = 60 },
         kit = { { item = Parts.Alloy, count = 16 }, { item = Parts.Steel, count = 12 },
             { item = Parts.Circuitry, count = 6 } },
     },
@@ -44,6 +48,7 @@ local ProductionModules = {
         recipes = { Recipes.IronRefinery, Recipes.CopperRefinery, Recipes.SilicateRefinery, Recipes.AluminumRefinery,
             Recipes.BerylRefinery, Recipes.ScrapSmelter },
         maxSize = 4,
+        power = { idle = 8, full = 90 },
         kit = { { item = Parts.Steel, count = 20 }, { item = Parts.Alloy, count = 8 },
             { item = Parts.Circuitry, count = 4 } },
     },
@@ -52,6 +57,7 @@ local ProductionModules = {
         name = "Foundry",
         recipes = { Recipes.SteelFoundry, Recipes.AlloyFoundry },
         maxSize = 4,
+        power = { idle = 8, full = 100 },
         kit = { { item = Parts.Steel, count = 24 }, { item = Parts.Alloy, count = 8 },
             { item = Parts.Circuitry, count = 4 } },
     },
@@ -60,6 +66,7 @@ local ProductionModules = {
         name = "Electronics Works",
         recipes = { Recipes.CircuitryWorks },
         maxSize = 4,
+        power = { idle = 6, full = 50 },
         kit = { { item = Parts.Alloy, count = 8 }, { item = Parts.ClearAluminum, count = 8 },
             { item = Parts.Circuitry, count = 12 } },
     },
@@ -68,6 +75,7 @@ local ProductionModules = {
         name = "Fabricator",
         recipes = { Recipes.GlassironWorks, Recipes.TransparentAluminumWorks },
         maxSize = 4,
+        power = { idle = 8, full = 70 },
         kit = { { item = Parts.Alloy, count = 10 }, { item = Parts.Steel, count = 8 },
             { item = Parts.Circuitry, count = 8 } },
     },
@@ -76,6 +84,7 @@ local ProductionModules = {
         name = "Assembly Hall",
         recipes = { Recipes.ShipComputerAssembly, Recipes.ShipSensorAssembly, Recipes.ThrusterAssembly },
         maxSize = 4,
+        power = { idle = 6, full = 50 },
         kit = { { item = Parts.Alloy, count = 14 }, { item = Parts.Steel, count = 10 },
             { item = Parts.Circuitry, count = 8 }, { item = Parts.Computer, count = 1 } },
     },
@@ -85,6 +94,7 @@ local ProductionModules = {
         recipes = { Recipes.SoloHullDrydock, Recipes.CompactHullDrydock, Recipes.MediumHullDrydock,
             Recipes.LargeHullDrydock, Recipes.HeavyHullDrydock, Recipes.VeryLargeHullDrydock },
         maxSize = 4,
+        power = { idle = 10, full = 120 },
         kit = { { item = Parts.Alloy, count = 40 }, { item = Parts.Steel, count = 24 },
             { item = Parts.Circuitry, count = 10 }, { item = Parts.Computer, count = 1 } },
     },
@@ -93,6 +103,7 @@ local ProductionModules = {
         name = "Hydroponics",
         recipes = { Recipes.Hydroponics },
         maxSize = 4,
+        power = { idle = 4, full = 30 },
         kit = { { item = Parts.Glassiron, count = 10 }, { item = Parts.Alloy, count = 4 },
             { item = Parts.Circuitry, count = 2 } },
     },
@@ -101,6 +112,7 @@ local ProductionModules = {
         name = "Settlement",
         recipes = { Recipes.Colony, Recipes.ColonyWiring, Recipes.OutpostUpkeep },
         maxSize = 4,
+        power = { idle = 10, full = 25 },
         kit = { { item = Parts.Alloy, count = 12 }, { item = Parts.ClearAluminum, count = 10 },
             { item = Parts.Glassiron, count = 6 }, { item = Parts.Circuitry, count = 4 } },
     },

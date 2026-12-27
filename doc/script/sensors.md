@@ -18,8 +18,7 @@ with two modes:
 Every object comes down to three facts: its [spectrum](#spectra) (what it
 gives off and the light it reflects), the share of a scan or a pulse it
 reflects, and its size. A sensor has a few dials: sensitivity, resolution, the
-response curve it hears a spectrum with, power, scan time, and the ship's own
-power draw. Hull presets: fighter, frigate, capital ship. Planets, asteroids, a
+response curve it hears a spectrum with, power and scan time. Hull presets: fighter, frigate, capital ship. Planets, asteroids, a
 star's glare, nebulae, debris fields and radiation belts block or smear signals.
 
 The code is in `script/Modules/Sensors/`. In a normal game the player's ship
@@ -98,10 +97,78 @@ The generator keeps a planet's albedo and a moon's (`CelestialComponents.Albedo`
 and a planet's temperature follows from it (`StarHeat.temperature`). Only planets
 get a magnetic field; a moon with one would hum too.
 
+### Ships and stations
+
+What a ship or a station gives off is what its [modules](fitting.md) do.
+`FittedSignature` adds it up, and is the only place that does:
+
+- **its modules**: each as strong as the power it draws now (0.1 per MW,
+  [Power](power.md)), in a shape of its own (below). A module that is off gives
+  off nothing;
+- **its production**, on a station: each line draws its module's idle power
+  while it waits and its full power while it runs, times its size (`power` in
+  `ProductionModuleDefs`);
+- **its heat**, a hump at 10¹³ (0.05 per MW of all it draws, up to four times
+  that as it runs hot);
+- **the light it reflects** of every star, by how far off the star is, as
+  natural bodies do (`StarLight`). So far out in a system you have to come
+  closer to identify a ship by sight. A cloak that works hides it;
+- what its sensor shouts while it scans.
+
+What a ship does, as others read it, comes from its modules too: cloaked while a
+cloak works, firing while a capacitor recharges, thrusting while an engine works
+at more than a tenth, else idle.
+
+Each piece of equipment has its own **shape** (`ModuleSpectra`), which always adds
+up to 1, so it says where a module is heard and never how loud:
+
+1. a base made by hand for its type (`ModuleSpectrumDefs`): most of it hums at
+   10⁹, within one stretch, so the modules of a hull are heard together. The rest
+   is in a lump or two elsewhere, all below 10¹⁴, where light begins;
+2. the **particle** the type runs on: every eighth bin is stronger, at places of
+   the particle's own;
+3. its **maker**'s ripple, a wave through all it makes of the type, which moves on
+   with the design's revision;
+4. its **own** ripple, a few percent, by its serial number.
+
+So two modules of one design share their lines and their maker's ripple, give off
+the same in all, and differ by a few percent from bin to bin. A sensor can't tell
+who a ship is by that: identifying it takes sight or a scan.
+
+A module gets its serial number when it is made, the next one of the game
+(`ShipModule`), and keeps it in a save. A station's go by its hull's seed.
+
+About 85% of what a hull draws is in the stretch it is heard by
+(`SensorModel.hullHeardWithin`). A frigate's sensor hears the default loadouts from:
+
+| Ship | At rest | Flying | Fighting |
+|---|---|---|---|
+| Fighter | 1.9 MW, 9 km | 7.2 MW, 18 km | 10 MW, 21 km |
+| Hauler | 2.3 MW, 10 km | 9.1 MW, 20 km | |
+| Freighter | 14 MW, 24 km | 78 MW, 58 km | |
+| Corvette | 7.1 MW, 17 km | 26 MW, 33 km | 42 MW, 42 km |
+| Frigate | 11 MW, 22 km | 27 MW, 34 km | 55 MW, 48 km |
+| Destroyer | 35 MW, 38 km | 81 MW, 59 km | 152 MW, 80 km |
+| Cruiser | 44 MW, 43 km | 115 MW, 70 km | 213 MW, 95 km |
+| Battleship | 76 MW, 57 km | 331 MW, 119 km | 479 MW, 143 km |
+| Dreadnought | 129 MW, 74 km | 447 MW, 138 km | 924 MW, 198 km |
+
+`FittedSignature:update` looks at what the modules draw and adds up again only when
+a part has moved by more than 1%. `SensorSignatureComponent` has it look once a
+second, each hull at a moment of its own.
+
+```lua
+local HullSignatures = require("Modules.Sensors.HullSignatures")
+
+ship:add(SensorComponents.SensorSignature { kind = "ship", label = "Frigate",
+    fitted = HullSignatures.of(ship) }) -- nil for a hull built without modules
+HullSignatures.drawOf(ship)             -- MW its modules draw now
+```
+
 ### Stand-ins
 
-What has no spectrum of its own, a ship, a station, a wreck or an asteroid
-placed on its own, gets a stand-in (`PlaceholderSpectra.lua`) of three narrow
+What has no spectrum of its own, a wreck, an asteroid placed on its own or a hull
+without modules, gets a stand-in (`PlaceholderSpectra.lua`) of three narrow
 humps: its power draw at 10⁹ (0.1 per MW), its heat at 10¹³ (0.05 per MW, up to
 four times that as it runs hot) and the light it reflects at 10^14.7, as if in
 the Sun's light at 1 AU. They lie further apart than a stretch is wide, so the
@@ -154,13 +221,11 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
   the player's ship theirs: the nearest 64 ships and 16 stations within
   100 km, found again once a second, and takes it from those that left. A
   sensor compares every signature with every other, so a system's thousand
-  ships never have one at once. Its power draw goes by a ship's size tier
-  (30 MW for a T1 ship to 800 for a T7 one) and is 500 MW for any
-  station: a stand-in until signatures come from the fitted modules. Its
-  standing is the player's stance to it (`PlayerStance`, which the map's
-  colours use too), and hostile for a faction that hunts the player. A docked
-  ship has none. Drones have none either, and a wreck has one only while it is
-  selected.
+  ships never have one at once. What it gives off is what
+  [its modules do](#ships-and-stations). Its standing is the player's stance to
+  it (`PlayerStance`, which the map's colours use too), and hostile for a
+  faction that hunts the player. A docked ship has none. Drones have none
+  either, and a wreck has one only while it is selected.
 - The HUD feeds refresh the sensor picture with their other feeds (see
   [HUD feeds](hud-feeds.md)), and the game's HUD draws the sensor's elements
   (below).
@@ -222,7 +287,7 @@ cargo run -p ltr -- Testbeds/Sensor
 ```
 
 or pick **Sensor Testbed** under New Game. The player's ship carries a sensor
-and a signature of its own (its power draw, louder and hotter while it scans),
+and a signature of its own (its modules', louder and hotter while it scans),
 and takes its hull's size: 8 m for the fighter, 30 m for the frigate, 150 m
 for the capital ship. Its inertia is set with its mass when the ship is built,
 and resizing leaves it as it is, so it turns at every size as in the normal
@@ -233,6 +298,13 @@ the belt rocks that come close have the signatures the game gives them. Every se
 contacts, scans and pulses read at once. The sensor HUD (below) shows what the
 sensor makes of it all; the text in the top left shows the setup's name, what
 to try, the settings and the keys.
+
+The ships and stations in it have the game's loadouts, at work
+(`SensorTestbedFits.lua`): a flying fighter draws about 8 MW, a frigate (the
+setups' freighter) whose shield recharges 50, a battleship (their capital ship)
+570 and a station that produces 540. They reflect the Sun's light as at 1 AU, and
+keep the heat their setup gives them, so a setup reads the same however long you
+look; a ship whose activity you change with 5 heats up and cools down from then on.
 
 | Setup | What it shows |
 |---|---|
@@ -263,7 +335,7 @@ to try, the settings and the keys.
 | Backspace | Tuning panel: put the hull's dial values back |
 
 The setups are in `script/Config/Scenarios/SensorTestbedSetups.lua`: plain
-tables of objects, each with its sensor values and its place (distance and
+tables of objects, each with its sensor values, its loadout and its place (distance and
 bearing from the ship, or on the line to the planet or the star). Objects
 smaller than a pixel or so at their distance get no mesh, only a signature,
 until the ship comes close enough to see them. That mesh is a separate entity
@@ -423,6 +495,12 @@ with the game's HUD while the scenario runs.
   hearing the loudest stretch of a row.
 - `BodySpectra.lua` and `BodySignatures.lua`: the spectra of natural bodies from
   their numbers, and their signatures from the generator's entities.
+- `FittedSignature.lua`: what a ship or a station gives off, added up from its
+  modules, its production, its heat and its light.
+- `ModuleSpectra.lua`: the shape of each module's spectrum, from
+  `Shared/Definitions/ModuleSpectrumDefs.lua`.
+- `HullSignatures.lua`: the fitted signature and the power draw of an entity.
+- `StarLight.lua`: the light of the stars at a place.
 - `PlaceholderSpectra.lua`: the stand-in spectra.
 - `SensorKinds.lua`: the kinds of object, what they reflect of a scan, and which
   are natural bodies.
@@ -437,9 +515,9 @@ with the game's HUD while the scenario runs.
   remembers of it (lost ones where they were last seen), the target and its
   scan, and how far the ship and its pulse are heard.
 - `Components/SensorSignatureComponent.lua`: on anything that can be sensed:
-  kind, size (the entity's bounding radius unless given), its spectrum or the
-  power draw its stand-in goes by, activity, standing (the HUD shows it from L2), and what an L3 read (name,
-  shields) and an L4 read show.
+  kind, size (the entity's bounding radius unless given), its fitted signature,
+  its spectrum or the power draw its stand-in goes by, activity, standing (the
+  HUD shows it from L2), and what an L3 read (name, shields) and an L4 read show.
 - `Components/ScanRecordComponent.lua`: on a ship or a wreck the player
   scanned: how much was read, its cargo then, and when.
 - `Managers/ScanReads.lua`: what a scan reads of a ship or a wreck, and what
@@ -526,6 +604,15 @@ cargo run -p ltr -- SensorModelTest
 It exits 0 and logs `SensorModelTest: passed`. After changing a constant on
 purpose, update the reference values in the test with it.
 
+`Fitting/ModuleSpectraTest` checks the shapes of modules and what ships and stations add up to: two modules of
+one make against each other and against another maker's, a ship with its systems at rest, at work and off, its
+light by its distance from the star, a cloak, and a station that produces. It logs what each ship kind draws and
+how far it is heard, and what a signature costs:
+
+```sh
+cargo run -p ltr -- Fitting/ModuleSpectraTest
+```
+
 `SensorTargetTest` checks, in a bare world without a game, that the player's ship's sensor targets what
 the player targets (a thing it has no signature of too), lets go of a target that is gone, leaves a
 scenario its own target, and that the target panel draws only while there is a target:
@@ -543,8 +630,8 @@ cargo run -p ltr -- ShipBriefTest
 ```
 
 `SensorNearbyTest` checks, in a game, that ships and stations near the player's ship are heard, classed
-and identified by their distance with their name, size tier and stance, and that only the nearest have a
-signature:
+and identified by their distance with their name, size tier and stance, that they give off what their modules
+draw, and that only the nearest have a signature:
 
 ```sh
 cargo run -p ltr -- SensorNearbyTest

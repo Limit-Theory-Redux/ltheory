@@ -39,13 +39,13 @@ local Spectrum = require("Modules.Sensors.Spectrum")
 
 -- The panel's top left corner and size, and its columns: labels, bars (and
 -- their width), values (right aligned at this edge).
-local PANEL = { x = 36, y = 508, w = 480, h = 536 }
+local PANEL = { x = 36, y = 528, w = 480, h = 516 }
 local COL = { label = 14, bar = 84, barW = 300, value = 466, dialW = 270 }
 -- Rows: the middle of each bar, from the panel's top
 local ROWS = {
     title = 26, decades = 152, noise = 178, cells = 200, cellMarks = 218,
     rule1 = 232, scan = 252, scanMarks = 270, pulse = 288, tiers = 314, rule2 = 340,
-    dialsTitle = 362, dials = 386, dialStep = 20, footer = 520,
+    dialsTitle = 362, dials = 386, dialStep = 20, footer = 500,
 }
 -- The spectrum's strip: the whole axis across, and up from `lo` powers of ten
 -- round the sensor's own noise to at least `hi`

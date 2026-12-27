@@ -131,7 +131,7 @@ function SensorPicture.build(sensor, forward, right, up)
         scanning = state.scanning,
         heat = state.heat,
         bloom = state.heat >= SensorModel.constants.bloom,
-        heardWithin = SensorModel.heardWithin(dials.ownMw),
+        heardWithin = SensorModel.hullHeardWithin(state.ownMw),
         pulseAge = state.pulseAge,
         pulseHeardWithin = SensorModel.heardWithin(dials.power),
         objects = objects,

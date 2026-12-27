@@ -64,7 +64,8 @@ A station's production is a set of modules. Each is of a type (`ProductionModule
 foundry, an assembly hall, a drydock, a settlement, ...), runs one recipe its type can run, and has a size
 from 1 to its type's `maxSize`. Every recipe is run by exactly one type. Size multiplies a cycle's inputs,
 outputs and income at the same duration, so a size-3 smelter makes what three of size 1 make, as one
-line. A station kind (`StationEconomyDefs`) is a template: the modules, credits and stock a station
+line. It multiplies the power it draws too (`power`, waiting and running), which is only heard of the station
+([Sensors](sensors.md#ships-and-stations)). A station kind (`StationEconomyDefs`) is a template: the modules, credits and stock a station
 starts with; after that the station is what its modules are. Saves keep each module's type, size and
 recipe by key (`Economy.Production` version 4). Older saves migrate: a version-1 line loads as a module
 of size 1 of the type that runs its recipe; a version-2 fabricator gains the hub intermediates' modules;

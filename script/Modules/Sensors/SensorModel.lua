@@ -12,8 +12,7 @@
 -- An object comes down to three facts: its spectrum (what it gives off and the
 -- light it reflects, `Spectrum`), the share of a scan or a pulse it reflects,
 -- and its size. A sensor has a few dials: sensitivity, resolution, the response
--- curve it hears a spectrum with, power, scan time, and the ship's own power
--- draw.
+-- curve it hears a spectrum with, power and scan time.
 --
 -- Units: metres, megawatts, seconds, degrees. Strengths are given at 10 km and
 -- fall off with distance squared; a signal counts once signal / noise (SNR)
@@ -29,6 +28,7 @@ local SensorKinds = require("Modules.Sensors.SensorKinds")
 local SensorSurroundings = require("Modules.Sensors.SensorSurroundings")
 local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local Spectrum = require("Modules.Sensors.Spectrum")
+local ModuleSpectrumDefs = require("Shared.Definitions.ModuleSpectrumDefs")
 
 local length, angleBetween = SensorGeometry.length, SensorGeometry.angleBetween
 
@@ -85,17 +85,16 @@ local WHOLE, GAPPED = SensorModel.responses.whole, SensorModel.responses.gapped
 ---@field response SensorResponse the curve it hears a spectrum with
 ---@field power number how hard the active modes shout
 ---@field scanTime number seconds to read one tier
----@field ownMw number the ship's own power draw, MW: others hear it
 ---@field scanGain number|nil how much stronger an aimed scan's echo is than the model's (1)
 ---@field scanConeDeg number|nil how far off the nose the aimed scan reaches, not through things; nil: all round
 
 --- Sensor presets per hull: a bigger hull carries a bigger array, so finer
---- resolution, more power and more sensitivity, but it is louder too.
+--- resolution, more power and more sensitivity.
 ---@type table<string, SensorDials>
 SensorModel.hulls = {
-    fighter = { sensitivity = 0.5, resolution = 0.5, response = GAPPED, power = 200, scanTime = 5, ownMw = 10 },
-    frigate = { sensitivity = 1, resolution = 0.115, response = WHOLE, power = 1000, scanTime = 3, ownMw = 50 },
-    capital = { sensitivity = 4, resolution = 0.02, response = WHOLE, power = 5000, scanTime = 4, ownMw = 500 },
+    fighter = { sensitivity = 0.5, resolution = 0.5, response = GAPPED, power = 200, scanTime = 5 },
+    frigate = { sensitivity = 1, resolution = 0.115, response = WHOLE, power = 1000, scanTime = 3 },
+    capital = { sensitivity = 4, resolution = 0.02, response = WHOLE, power = 5000, scanTime = 4 },
 }
 SensorModel.hullOrder = { "fighter", "frigate", "capital" }
 SensorModel.hullNames = { fighter = "Fighter", frigate = "Frigate", capital = "Capital ship" }
@@ -128,6 +127,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field mw number|nil power draw, MW
 ---@field activity string|nil ships: idle, thrust, firing or cloak
 ---@field hot number|nil ships: how hot it runs, 0 to 1 (see `SensorModel.stepObjectHeat`)
+---@field shout number|nil ships: MW its sensor sends out while it scans
 ---@field spectrum number[]|nil its spectrum at 10 km (`Spectrum`); nil: the placeholder's
 ---@field name string|nil what an L3 read shows, "[Manufacturer] [Model] (Year)" for vessels
 ---@field details string|nil a second L3 line (faction, condition ...)
@@ -151,6 +151,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field scanning boolean
 ---@field inView boolean the scan's target is where the scan can reach it (`SensorDials.scanConeDeg`)
 ---@field heat number own heat from scanning, 0 to 1
+---@field ownMw number the ship's own power draw, MW: others hear it
 ---@field pulseAge number seconds since the last pulse
 ---@field pulseHeardBy number ships and stations within earshot of the last pulse
 ---@field memory table<SensorObject, SensorMemory> what the sensor has learned of each object
@@ -189,6 +190,7 @@ function SensorModel.newState(dials)
         scanning = false,
         inView = true,
         heat = 0,
+        ownMw = 0,
         pulseAge = math.huge,
         pulseHeardBy = 0,
         memory = {},
@@ -417,12 +419,18 @@ function SensorModel.heardAt(strength)
     return M.reference * math.sqrt(strength / M.noise)
 end
 
---- How far others hear a power draw (a ship listening, or the power of a scan
---- or a pulse).
+--- How far others hear the power of a scan or a pulse.
 ---@param mw number
 ---@return number metres
 function SensorModel.heardWithin(mw)
     return SensorModel.heardAt(PlaceholderSpectra.powerStrength(mw))
+end
+
+--- How far others hear a hull whose modules draw this much: by the hum they share.
+---@param mw number
+---@return number metres
+function SensorModel.hullHeardWithin(mw)
+    return SensorModel.heardWithin(mw * ModuleSpectrumDefs.hum.share)
 end
 
 ---@class SensorResult
@@ -607,16 +615,6 @@ function SensorModel.stepObjectHeat(o, dt)
     local a = o.activity
     local rate = (a == "thrust" or a == "firing" or a == "cloak") and M.shipHeatUp or -M.shipHeatDown
     o.hot = clamp((o.hot or 0) + rate * dt, 0, 1)
-end
-
---- What a ship's own sensor adds to its signature: others hear its power
---- draw, plus the scan's power while it scans (everyone in earshot hears a
---- scan), and the heat scanning builds.
----@param state SensorState
----@return { mw: number, hot: number }
-function SensorModel.ownEmission(state)
-    local dials = state.dials
-    return { mw = dials.ownMw + (state.scanning and dials.power or 0), hot = state.heat }
 end
 
 --- An all-round pulse: whatever echoes back strongly enough shows on the
