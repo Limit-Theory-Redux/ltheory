@@ -42,7 +42,7 @@ local SHOTS = os.getenv('LTHEORY_DEBUG_SHOTS')
 local SLOT = "test-debug-spawn"
 local Side = DevSpawner.Side
 -- Seconds any one step may take before it counts as failed.
-local STEP_S = 240
+local STEP_S = 120
 local SETTLE_FRAMES = 120
 -- Frames a tab is up before its screenshot.
 local SHOT_FRAMES = 20
@@ -218,6 +218,24 @@ steps[#steps + 1] = function(self)
     DevSpawner:spawn({ kind = "Hauler", side = OTHERS[self.other].side, count = 1, distanceM = 5000 })
 end
 
+-- The hulls of every type's next design, made side by side here, as one after the other takes far longer.
+steps[#steps + 1] = function(self)
+    local PlayerShipyard = require('Modules.Player.Managers.PlayerShipyard')
+    self.designs = self.designs or {}
+    local ready = 0
+    for i, kind in ipairs(DevSpawner.kinds()) do
+        if not self.designs[i] then
+            local index, seeds = PlayerShipyard.nextDesign(kind)
+            self.designs[i] = seeds[index]
+        end
+        if DevSpawner.isHullMade(PlayerManager:getPlayer(), kind, self.designs[i]) then ready = ready + 1 end
+    end
+    if ready > (self.ready or 0) then
+        self.ready, self.stepStart = ready, Engine:getTime()
+    end
+    return ready == #self.designs
+end
+
 -- Every type as the player's own, by the screen's rows, in the pause menu.
 steps[#steps + 1] = function(self)
     if not self.kinds then
@@ -240,6 +258,7 @@ steps[#steps + 1] = function(self)
             return self:finish()
         end
         self.mine[#self.mine + 1] = ship
+        self.stepStart = Engine:getTime()
     end
     if #self.mine == #self.kinds then
         local between, others = touching(self.mine)

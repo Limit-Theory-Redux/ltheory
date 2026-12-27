@@ -192,7 +192,7 @@ local function designsFor(owner, order)
     local s, seeds = spawner(), {}
     local known, first = owner and s:designsOf(owner, ShipKinds[order.kind]) or {}, 1
     if order.side == Side.Mine then
-        first = require("Modules.Player.Managers.PlayerShipyard").designOf(order.kind).index
+        first = require("Modules.Player.Managers.PlayerShipyard").nextDesign(order.kind)
     end
     for i = 1, order.count do
         if order.sameDesign and i > 1 then
