@@ -498,6 +498,8 @@ They are what the player sees of its power in times of peace.
   The realm's fleet is refilled as ever (`Investment`); a group takes what it is short of from it at
   `hullsPerHour`, the largest ship first.
 
+In the live game the base mends their ships at anchor for the faction's credits ([Repairs](docking.md#repairs)).
+
 They are the holding's `home`: the groups and the ships there are of them, by kind. A holding's `fleet` counts them.
 
 **They begin with the game.** `Genesis` sets them up on the history's present (`CivHomeFleetProcess:begin`), before

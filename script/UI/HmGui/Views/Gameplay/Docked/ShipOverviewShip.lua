@@ -8,6 +8,7 @@
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
 local LoadoutStage = require("UI.HmGui.Views.Gameplay.Docked.LoadoutStage")
+local RepairButton = require("UI.HmGui.Views.Gameplay.Docked.RepairButton")
 local ShipName = require("UI.HmGui.Views.Gameplay.Docked.ShipName")
 
 local C = Style.Color
@@ -22,6 +23,7 @@ local LABEL_W = 170
 local VALUE_W = 110
 local SEGMENTS = 20
 local METER_H = 34
+local REPAIR_W = 130
 local TILE_H = 112
 
 local shipName = ShipName.new({ size = 16, width = 270, height = 30 })
@@ -96,6 +98,8 @@ end
 ---@field color Color
 ---@field value string
 ---@field dim boolean|nil
+---@field actionW number|nil The width of what `action` draws between the bar and the value
+---@field action fun()|nil
 
 ---A row of the condition: its icon and label, its bar and its value.
 ---@param m ShipOverviewMeter
@@ -108,19 +112,23 @@ local function meter(m, width)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.cell(m.icon, 18, 12, C.Ink2, F.Icon, AlignHorizontal.Center)
     Style.cell(m.label, LABEL_W - 28, 13, C.Ink, F.Regular)
-    segments(m.filled, m.color, width - 2 * PAD - LABEL_W - VALUE_W - 20, m.dim)
+    segments(m.filled, m.color, width - 2 * PAD - LABEL_W - VALUE_W - 20 - (m.action and m.actionW + 10 or 0), m.dim)
+    if m.action then m.action() end
     Style.cell(m.value, VALUE_W, 13, m.dim and C.Ink3 or C.Ink, F.Number, AlignHorizontal.Right)
     Gui:endContainer()
     Style.rule()
 end
 
----Adds the condition's rows: hull, shield, the capacitor and the afterburner's fuel.
+---Adds the condition's rows: hull (with its repair, docked), shield, the capacitor and the afterburner's fuel.
+---@param ctx DockedContext
+---@param ship Entity
 ---@param s PlayerShipSummary
 ---@param width number
-local function condition(s, width)
+local function condition(ctx, ship, s, width)
     local hull = share(s.health, s.maxHealth) or 0
+    local repair = RepairButton.has(ship) and function() RepairButton.draw(ctx, ship, REPAIR_W, 24, 11) end or nil
     meter({ icon = ICON.hull, label = "Hull", filled = hull, color = LoadoutLook.healthColor(hull),
-        value = outOf(s.health, s.maxHealth) }, width)
+        value = outOf(s.health, s.maxHealth), action = repair, actionW = REPAIR_W }, width)
     local shielded = s.maxShield and s.maxShield > 0
     meter({ icon = ICON.shield, label = "Shield", filled = shielded and share(s.shield, s.maxShield) or nil,
         color = C.Holo, value = shielded and outOf(s.shield, s.maxShield) or "none fitted", dim = not shielded },
@@ -244,7 +252,7 @@ function ShipOverviewShip.draw(ctx, ship, s, rows, state, width, clock)
     Style.text("Hover a pin or a loadout row to find it on the other.", 11, C.Ink3, F.Regular)
     Gui:endContainer()
     sectionHead("Condition")
-    condition(s, width)
+    condition(ctx, ship, s, width)
     Style.gap(nil, 8)
     sectionHead("Flight and power")
     tiles(s, width)

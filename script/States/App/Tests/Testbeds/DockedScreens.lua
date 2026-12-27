@@ -13,7 +13,8 @@
 -- photo mode wait; the Cargo hold moves goods to the warehouse at the yard, which sell from it and come
 -- back; the Loadout screen draws a mount's card, the reactor's and the
 -- mining laser's; the Ship overview reads the power, the capacitor's charge, each gun's weapon group and
--- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
+-- what the hold sells for, and offers a repair of the damaged hull;
+-- the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
 -- counts the yard's hulls, asks before a Buy and works a design out again for another player. An
 -- operation whose step names the hauler assigns it while it runs, the ledger books the ships bought, the
@@ -57,6 +58,8 @@ local ProjectManager      = require('Modules.Projects.Managers.ProjectManager')
 local ProjectSystem       = require('Modules.Projects.Systems.ProjectSystem')
 local DamageEvents        = require('Shared.Helpers.DamageEvents')
 local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
+local ShipRepair          = require('Modules.Docking.Managers.ShipRepair')
+local CoreComponents      = require('Modules.Core.Components')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
 local PriceHistory        = require('Modules.Economy.Systems.PriceHistorySystem')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
@@ -259,12 +262,20 @@ function DockedScreensTest:clickField()
     end
 end
 
----The Ship overview with the longest name on the ship flown; then with its name clicked and typed over,
+---The Ship overview with the longest name on the ship flown and its hull damaged, with the repair's price;
+---then with its name clicked and typed over,
 ---which is left at that when the next screen opens (`checkScreenData` reads the name).
 function DockedScreensTest:typesName(frame)
     if frame == 2 then
         self:check(PlayerFleet:rename(self.playerShip, WIDE_NAME) == WIDE_NAME
             and PlayerShipInfo:summary().name == WIDE_NAME, "the ship flown takes the longest name")
+    end
+    local health = self.playerShip:get(CoreComponents.Health)
+    if frame == 2 then
+        health:setCurrentHealth(health:getMaxHealth() * 0.6)
+        local quote, station = ShipRepair:offer(self.playerShip)
+        self:check(quote ~= nil and quote.total > 0 and station == self.yard,
+            "its damaged hull has a repair on offer (" .. tostring(quote and quote.total) .. ")")
     end
     if frame == 12 then self:keysWait() end
     if frame == SCREEN_FRAMES - 4 then self:clickField() end
@@ -272,7 +283,10 @@ function DockedScreensTest:typesName(frame)
         self:check(self.clicked ~= nil and self:capturesText(), "a click on the ship's name types in it")
         self.clicked.view.state.textData():setText(TYPED_NAME)
     end
-    if frame == SCREEN_FRAMES - 1 and SHOTS then self.shotPending = "Ship overview typed" end
+    if frame == SCREEN_FRAMES - 1 then
+        health:setCurrentHealth(health:getMaxHealth())
+        if SHOTS then self.shotPending = "Ship overview typed" end
+    end
 end
 
 ---With a text field typed in (the test says so in the field's place), the letters that undock, build the

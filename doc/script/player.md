@@ -315,6 +315,8 @@ refineries, ore works and power plants.
 
 `PlayerFleet` is the player's ships beyond the one they fly:
 
+- **Repairs**: any station mends a docked ship when the player asks for it, theirs or another of the fleet
+  ([docking](docking.md#repairs)).
 - **Buying**: a shipyard sells the player haulers, miners and fighters ready to fly
   (`PlayerShipyard`: `offers`, `buy`; `PlayerFleet:buy` goes through it) while it has a hull in
   stock; in a system with no shipyard every market sells them, from afar. Each kind is offered on the
