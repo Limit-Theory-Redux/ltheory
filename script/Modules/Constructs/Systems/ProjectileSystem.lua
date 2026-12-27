@@ -15,6 +15,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local Registry = require("Core.ECS.Registry")
 local SizeDamage = require("Shared.Combat.SizeDamage")
 local GunSize = require("Shared.Helpers.GunSize")
+local HullSide = require("Shared.Helpers.HullSide")
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function() end)
 
@@ -385,6 +386,19 @@ local function stop(self, record)
     end
 end
 
+---Where a missile that reached `entity` at `at` strikes its hull: its fuse, and the sphere round a long hull, go off
+---clear of the plates.
+---@param record table
+---@param entity Entity
+---@param at Position
+---@return Position
+local function platesOf(record, entity, at)
+    local world, rbc = record.battery.world, entity:get(PhysicsComponents.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    if not world or not body then return at end
+    return HullSide.platesAt(world, body, rbc:getRadius(), at, record.component.velocity)
+end
+
 ---What a shot that reached `entity` does: a shield up stops it at its bubble, wherever in the step it
 ---crosses it, else the shot flies on till its hull (its contact's sphere, round the hull's farthest
 ---reach, is wider than the bubble in places). Its damage goes down the `DamageChain`. The hit is reported
@@ -402,7 +416,7 @@ local function strike(self, field, i, record, entity)
     local Shields = require("Modules.Constructs.Systems.ShieldSystem")
     local onShield = Shields:surface(entity.id, from, to, component.origin)
     if not onShield and Shields:guards(entity.id, component.origin) then return false, false end
-    local hitPosition = onShield or at
+    local hitPosition = onShield or component.guidance and platesOf(record, entity, at) or at
     field:setPos(record.slot, hitPosition.x, hitPosition.y, hitPosition.z)
     if not impactHealth then
         self:spawnImpactEffect(record.battery, component.visual, hitPosition, false, entity.id, component:getDamage())
