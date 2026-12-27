@@ -22,6 +22,8 @@ return {
     quiet = 0.25,
     -- Guards within this of a place count against it.
     guardsM = 40e3,
+    -- A building depot with this many of them is left alone.
+    depotGuards = 2,
 
     -- How long a raider rests at home (its captain draws a time round this one).
     restS = 90,

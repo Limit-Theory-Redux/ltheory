@@ -575,10 +575,11 @@ function WeaponTrackingSystem:update(state, dt)
         local effect = weapon.effect
         assert(effect, "ship weapon has no effect definition: " .. tostring(turret.weaponId))
         local isBeam = effect.kind == Enums.Weapon.Effect.Beam
-        -- Per-mount target: role groups may engage different contacts.
+        -- Per-mount target: role groups may engage different contacts. A light gun (`LightGuns`) that chose none
+        -- doesn't take the battery's.
         local mountTargetBody = state.mountTargetByMount
             and state.mountTargetByMount[mount.mountId]
-            or targetBody
+            or not (state.lightGuns and state.lightGuns[mount.mountId]) and targetBody or nil
         if not mountTargetBody then
             -- Nothing its role engages (another mount's missile, say): it holds, with no solution.
             turret.ready = false

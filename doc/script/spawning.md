@@ -66,11 +66,11 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   New Game **Economy** setting (`Config.gen.economyDensities`: Off, Light, Normal, Busy).
 - Direct calls for scenarios, testbeds and debugging: `spawnFaction`, `spawnStation`,
   `spawnOreField`, `spawnAgent({ kind, position, owner })`, `spawnAgentsAround`.
-- A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser), a
-  fighter (turrets, built through `ArmedShipBuilder` and run by the scene's weapons when it has
-  them), a frigate or a battleship (a very large hull in its builder's frigate style, `style`), or a big working
-  ship (`big`: a freighter, container ship, bulk freighter, tanker or mining barge). It becomes an agent
-  after the next physics step; its AI chooses its jobs by its equipment.
+- A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser), a fighter (turrets,
+  built through `ArmedShipBuilder` and run by the scene's weapons when it has them), a frigate, a larger warship
+  (corvette, destroyer, cruiser, battleship or dreadnought, at the [size](ship-generators.md#sizes) its seed gives),
+  or a big working ship (`big`: a freighter, container ship, bulk freighter, tanker or mining barge). It becomes an
+  agent after the next physics step; its AI chooses its jobs by its equipment.
 - **Big working ships** are built by the freighter generator ([ship generators](ship-generators.md)) at
   the size its seed gives (`SpawnerSystem.scaleOf`), not at their hull size's, and fly the Bulk flight
   profile: ten times a hauler's mass, slow and slow to turn. A tanker's hold takes gases and liquids only
@@ -82,7 +82,7 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   than `maxFleetPerKind` of: with its miners at the cap it buys haulers for trade. Trade counts its
   margins and mining the ore's whole price, so trade's threshold is the lower. It buys a hull its
   system's shipyard has built, at the yard's asking price; else (no shipyard, or no hull built) a ship
-  from outside at `shipCost`, when its leader can pay. Fighters come from the defense Fleet project.
+  from outside at `shipCost`, when its leader can pay. Fighters and corvettes come from the defense Fleet projects.
   Marauders buy fighters out of their loot while they have prey. Lost ships are replaced the same way.
   A faction that runs `bigAfterLight` haulers buys a big one instead (the largest first, at most
   `maxBigPerKind` of a kind) when the largest open trade on the board fills `bigFill` of its hold
@@ -91,6 +91,9 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   (`JobBoardSystem:largestRefineLoad`). A kind costs a shipyard hull of its class (`hullClass`,
   `buyHull`); in a system without a shipyard, `shipCost` times its class's weight (its hull's start price
   in solo hulls, `HullClasses`).
+- **Patrols.** What a faction's defense budget pays for beside its battle group flies as fighters, one corvette in place
+  of two of every four (`SpawnerSystem:patrolOf`), of the same worth and upkeep. So do the fighters a system is
+  seeded with. Marauders have fighters only.
 - **Leaving the scene.** A ship that goes, destroyed (`removeShip`) or sold (`PlayerShipSales`), goes
   through `ShipRemoval.takeOut`: its fight, its job and its docking end first, so its port is free
   again, then its weapons and its construct are destroyed. What becomes of its crew and its cargo is

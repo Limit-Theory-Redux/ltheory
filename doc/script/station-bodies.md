@@ -21,6 +21,7 @@ docks, mounts, moving parts and far level.
 | Rig | a broad deck, blunt at both ends, low blocks of works on both faces, a command tower through one end, piers off its edges |
 | Stack | halls one after another on a trunk, some hung off it to a side, piers where it is widest, a large port at its head |
 | Bloom | petals opening round a heart that hangs over a long root |
+| Depot | a slim hub on a mast, open racks of crates out from its rims, a ring at either end for a large ship's nose; only the [building depot](construction.md#the-depot) |
 
 A yard's slipway is empty: a ship is there only when one is being built.
 
@@ -88,6 +89,9 @@ own pivot that `StationMotionSystem` turns, swings or runs along a rail:
 - a sensor turns and dishes swing slowly;
 - cranes swing over what they serve, and gantries run on rails.
 
+- a building depot's racks fold up along its mast (`fold`), as a deployable mast's arms do, and its crates come and go
+  in steps (`load`): "[The depot](construction.md#the-depot)".
+
 A station's parts come to rest once it is dead.
 
 ## Detail and distance
@@ -109,7 +113,9 @@ a slender part it reaches farther than its plinth: keep that much between a gun 
 
 - `StationBodyTest`: every kind and family in every form is finite, the same twice, within its triangle
   bounds, has docks with a clear way in, rings that turn through nothing, and mounts its armament finds, and its
-  seeds look farther apart than grown stations' do.
+  seeds look farther apart than grown stations' do. A depot, unarmed, has its four docks and racks that fold up clear
+  of each other.
 - `LTHEORY_STATION_BODY=<Family>` builds every station as one family; `0` uses the older
   [grown stations](station-generators.md) instead.
-- `Testbeds/StationGallery` lays one kind out over seeds and styles.
+- `Testbeds/StationGallery` lays one kind out over seeds and styles. The kind `Depot` stands there fuller from column to
+  column, or unfolds (`LTHEORY_GALLERY_UNFOLD=1`).

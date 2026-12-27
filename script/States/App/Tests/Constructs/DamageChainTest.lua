@@ -3,6 +3,8 @@
 -- - by a projectile, by a beam on its target, by a beam fired at nothing that crosses it, by a star's
 --   heat and by a rock, each layer goes in order and nothing of a hit is lost;
 -- - an ion bolt strips the shield, and hits the armor as softly as it hits hulls;
+-- - a shot from a point defence mount does a large ship its share of the damage, past each layer, and how much a
+--   ship can still take in a fight counts them all;
 -- - without armor, a hit does exactly what a hit on a shield and a hull does;
 -- - armor doesn't recover while the shield does; repair gives it back, up to what it can have;
 -- - a save keeps what is left of it, and one from before armor wore down loads.
@@ -24,6 +26,7 @@ local BeamSystem = require('Modules.Constructs.Systems.BeamSystem')
 local ProjectileSystem = require('Modules.Constructs.Systems.ProjectileSystem')
 local StarHeatSystem = require('Modules.CelestialObjects.Systems.StarHeatSystem')
 local WeaponBattery = require('Modules.Constructs.Systems.WeaponBattery')
+local BattleSystem = require('Modules.Factions.Systems.BattleSystem')
 local BeamRegistry = require('Shared.Registries.BeamRegistry')
 local ProjectileRegistry = require('Shared.Registries.ProjectileRegistry')
 local DamageChain = require('Shared.Helpers.DamageChain')
@@ -130,7 +133,8 @@ function DamageChainTest:hits(what, hit)
 end
 
 ---One shot at the target's middle from outside its shield; returns once it struck.
----@param multipliers { shield: number, hull: number }|nil
+---@param multipliers { shield: number|nil, hull: number|nil, role: string|nil }|nil What it does to shields and to
+---hulls, and the role of the mount it comes from
 function DamageChainTest:shoot(multipliers)
     local c = self.target.rigidBody:getPos()
     local reach = self.target.radius + metres(SHOT_M)
@@ -140,6 +144,7 @@ function DamageChainTest:shoot(multipliers)
         source = shooter, sourceShip = shooter, position = Position(c.x + reach, c.y, c.z),
         velocity = Vec3f(-reach / SHOT_S, 0, 0), damage = HIT, lifetime = 4 * SHOT_S, visual = def.visual,
         shieldMultiplier = multipliers and multipliers.shield, hullMultiplier = multipliers and multipliers.hull,
+        mountRole = multipliers and multipliers.role,
     })
     table.insert(self.launcher.projectiles, record)
     ProjectileSystem:launch(self.launcher, record)
@@ -158,6 +163,24 @@ function DamageChainTest:testProjectile()
     self:shoot({ shield = ion.shieldMultiplier, hull = ion.hullMultiplier })
     self:expect({ shield = 0, armor = LAYER - (HIT - LAYER / ion.shieldMultiplier) * ion.hullMultiplier, hull = LAYER },
         "an ion bolt")
+end
+
+function DamageChainTest:testPointDefence()
+    local role, targetable = Enums.Weapon.MountRole.PointDefense, self.target.root:get(Constructs.Targetable)
+    local size, share = targetable:getSizeClass(), HIT * Config.weapons.damageToLarge[role]
+    -- A shield and armor that take two thirds of it together.
+    local layer = share / 3
+    targetable:setSizeClass(Enums.Target.SizeClass.Large)
+    self:set(layer, layer, LAYER)
+    self:shoot({ role = role })
+    self:expect({ shield = 0, armor = 0, hull = LAYER - layer }, "a point defence shot at a large ship")
+    self:check(self.reported and math.abs(self.reported - share) < 1e-3, "its share is reported (%.2f of %.0f)",
+        self.reported or 0, HIT)
+    targetable:setSizeClass(size)
+    self:set(30, 40, 50)
+    local staying, hull, shield = BattleSystem.stayingOf(self.target.root)
+    self:check(staying == 120 and hull == 90 and shield == 30, "a fight counts the armor (%.0f: %.0f behind a shield "
+        .. "of %.0f)", staying or 0, hull or 0, shield or 0)
 end
 
 ---A laser beam from the second ship that deals `HIT` each of its damage ticks, and what it is stepped by.
@@ -315,6 +338,7 @@ function DamageChainTest:run()
 
     self:check(self.defense:getArmor() == LAYER and self.defense:getMaxArmor() == LAYER, "a target is made with armor")
     self:testProjectile()
+    self:testPointDefence()
     self:testBeams()
     self:testOtherHits()
     self:testWithoutArmor()
