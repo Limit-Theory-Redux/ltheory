@@ -15,4 +15,5 @@ return {
     Lure = require("Modules.Factions.Systems.LureSystem"),
     Surrender = require("Modules.Factions.Systems.SurrenderSystem"),
     SelfDefence = require("Modules.Factions.Systems.SelfDefenceSystem"),
+    Commission = require("Modules.Factions.Systems.CommissionSystem"),
 }

@@ -30,7 +30,8 @@ return {
     independents = { type = Rule.Count, min = 1, max = 3 },
     independentKind = {
         type = Rule.Weighted,
-        values = { { value = "Hauler", weight = 3 }, { value = "Miner", weight = 2 } },
+        values = { { value = "Hauler", weight = 3 }, { value = "Miner", weight = 2 },
+            { value = "Fighter", weight = 1 } },
     },
     -- Big haulers (`ShipKindDefs`' big kinds): a faction keeps one for every this many of its stations,
     -- of a kind drawn by weight.
