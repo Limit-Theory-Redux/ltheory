@@ -21,6 +21,7 @@ end)
 ---@field ship Entity
 ---@field at number How long after the wormhole opened it goes in (seconds)
 ---@field isGone boolean|nil Whether it is through, or on its way
+---@field went boolean|nil The same, but not for one that is lost before it went
 
 ---Whether its ship can still break off: it charges, and the wormhole has not begun to tear open.
 ---@return boolean

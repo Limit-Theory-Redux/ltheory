@@ -386,7 +386,7 @@ function WormholeDriveSystem:sendIn(drive, entry, leads)
     end
     local flies, waits = OwnWormholeSystem:send(ship, wormhole, through)
     if waits then return end
-    entry.isGone = true
+    entry.isGone, entry.went = true, true
     if not flies then through() end
 end
 
@@ -463,6 +463,20 @@ function WormholeDriveSystem:takePlayer(ship, drive)
     if isIn or not flies and not waits then jump() end
 end
 
+---The player's wormhole falls shut without them: they hear of the ships that went ahead, which arrive on their own and
+---wait, still following, until the player comes or calls them back (`FarAssets:recall`).
+---@param drive WormholeDriveComponent
+local function tellOfFleet(drive)
+    local count = 0
+    for _, entry in ipairs(drive.fleet or {}) do
+        if entry.went then count = count + 1 end
+    end
+    if count == 0 then return end
+    tell(count == 1 and "%d ship went ahead to %s and waits there: Recall on the map brings it back"
+        or "%d ships went ahead to %s and wait there: Recall on the map brings them back", count,
+        farAssets():systemName(drive.to))
+end
+
 ---Moves on what a ship is opening.
 ---@param ship Entity
 ---@param drive WormholeDriveComponent
@@ -476,18 +490,24 @@ function WormholeDriveSystem:step(ship, drive, dt)
     if health and health:isDestroyed() then
         if drive.wormhole then OwnWormholeSystem:close(drive.wormhole) end
         self:dismiss(ship, drive)
+        if isPlayers(ship) then tellOfFleet(drive) end
         return drive:rest()
     end
     if drive:isCharging() then return self:chargeOn(ship, drive, body, dt) end
     local wormhole = drive.wormhole
-    if wormhole:standsOpen() and drive.openS <= config().giveUpS then
+    -- One that a captain took in, and that came back out as the history would not have it, does not try again.
+    local isBack = drive.isGoing and not isPlayers(ship) and not GatePassageSystem:isPassing(ship)
+    if wormhole:standsOpen() and drive.openS <= config().giveUpS and not isBack then
         return self:goThrough(ship, drive, body, dt)
     end
     if wormhole.phase == "tear" or GatePassageSystem:isPassing(ship) then return end
     -- The ship flew off, or came back out: what is left of it falls shut, and the next one takes a full charge again.
     OwnWormholeSystem:close(wormhole)
     self:dismiss(ship, drive)
-    if isPlayers(ship) then tell("The wormhole to %s falls shut without you", farAssets():systemName(drive.to)) end
+    if isPlayers(ship) then
+        tell("The wormhole to %s falls shut without you", farAssets():systemName(drive.to))
+        tellOfFleet(drive)
+    end
     drive:rest()
 end
 

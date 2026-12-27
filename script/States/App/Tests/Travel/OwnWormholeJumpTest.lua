@@ -23,6 +23,8 @@ local Economy           = require('Modules.Economy.Components')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local PeopleManager     = require('Modules.People.Managers.PeopleManager')
+local CameraEntity      = require('Modules.Cameras.Entities').Camera
+local CameraManager     = require('Modules.Cameras.Managers.CameraManager')
 local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
 local PlayerShipSwap    = require('Modules.Player.Managers.PlayerShipSwap')
 local FarAssets         = require('Modules.Player.Managers.FarAssets')
@@ -53,6 +55,15 @@ scenario.historyYears = 100
 Test.autostartScenario = scenario
 Test.autostartSeed = 1
 
+-- Where a camera of its own looks from and at, in a wormhole's frame: along its right, up and forward axes, in
+-- lengths of the ship that opened it, or in the opening's radii.
+local VIEWS = {
+    whole = { L = true, { 1.25, 0.42, 1.15 }, { 0, 0, 0.75 } },
+    fleet = { { 1.0, 0.5, 3.0 }, { 0, 0, 0.5 } },
+    half = { L = true, { 0.9, 0.32, 0.8 }, { 0, 0, 0.12 } },
+    out = { L = true, { 1.0, 0.45, 1.7 }, { 0, 0, 0.5 } },
+}
+
 function Test:onInit()
     Game.onInit(self)
     if SHOTS then self.captureMode = true end
@@ -73,6 +84,65 @@ function Test:shoot(name)
     if not SHOTS or self.shots[name] then return end
     self.shots[name] = true
     self.shot = string.format("%s/%s.png", SHOTS, name)
+end
+
+---Looks at a wormhole from one of `VIEWS`, without the HUD; only for pictures.
+---@param name string
+---@param wormhole OwnWormhole
+---@param half number Half the length of the ship
+function Test:look(name, wormhole, half)
+    if not SHOTS then return end
+    if not self.camera or not Registry:hasEntity(self.camera) then
+        self.camera = CameraEntity()
+        CameraManager:registerCamera("OwnWormholeJump", self.camera)
+    end
+    local view, frame = VIEWS[name], wormhole.frame
+    local scale = view.L and 2 * half or frame.radius
+    local function place(p)
+        local m, r, u, f = frame.mouth, frame.r, frame.u, frame.f
+        local a, b, c = p[1] * scale, p[2] * scale, p[3] * scale
+        return Position(m.x + r.x * a + u.x * b + f.x * c, m.y + r.y * a + u.y * b + f.y * c,
+            m.z + r.z * a + u.z * b + f.z * c)
+    end
+    local from, to = place(view[1]), place(view[2])
+    local transform = self.camera:get(PhysicsComponents.Transform)
+    transform:setPos(from)
+    transform:setRot(Quat.FromLookUp(Vec3f(to.x - from.x, to.y - from.y, to.z - from.z):normalize(), frame.u))
+    self.hudHidden, self.looks = true, true
+    CameraManager:setActiveCamera("OwnWormholeJump")
+end
+
+---Gives the view back to the player's ship.
+---@param mode integer|nil The camera mode, the chase view by default
+function Test:lookBack(mode)
+    if not SHOTS then return end
+    self.hudHidden, self.looks = false, false
+    self.player:setMode(mode or Enums.CameraMode.Chase)
+end
+
+---Takes the pictures of the player's way in: from the bridge before it reaches the opening, then from outside with the
+---ship half through, and gives the view back before the ship is gone and the player goes on in the lane.
+function Test:shootWayIn()
+    local wormhole, gone = self.leads, Travel.PassageSystem:goneOf(self.playerShip)
+    if not SHOTS or self.isSeenIn then return end
+    if not self.onBridge then
+        self.onBridge = true
+        return self:lookBack(Enums.CameraMode.FirstPerson)
+    end
+    if not self.shots["3-bridge"] then
+        local eye, m, f = CameraManager:getEye(), wormhole.frame.mouth, wormhole.frame.f
+        local before = ((eye.x - m.x) * f.x + (eye.y - m.y) * f.y + (eye.z - m.z) * f.z) / wormhole.frame.radius
+        if before < 0.7 then self:shoot("3-bridge") end
+        return
+    end
+    -- The picture is taken at the frame's end.
+    if self.shot then return end
+    if gone < 0.6 then self:look("half", wormhole, wormhole.half) end
+    if gone > 0.45 and self.looks then self:shoot("4-half") end
+    if self.shots["4-half"] and not self.shot or gone >= 0.6 then
+        self.isSeenIn = true
+        self:lookBack()
+    end
 end
 
 function Test:check(ok, what, ...)
@@ -272,6 +342,7 @@ function steps.gather(self)
         self:check(math.abs(drive.charge - (Config.game.wormholeDrive.chargeS - Config.game.wormholeDrive.gatherS)) < 1,
             "it shows for the last minute only (from %.0f s)", drive.charge)
     end
+    self:look("whole", wormhole, wormhole.half)
     if drive.charge > 150 then self:shoot("1-gather") end
     if self:elapsed() > 35 and drive.charge < NEARLY_S then drive.charge = NEARLY_S end
     if not wormhole:standsOpen() then return end
@@ -289,7 +360,12 @@ function steps.fleetIn(self)
         return steps.landed(self)
     end
     local drive = driveOf(self.playerShip)
-    if self:elapsed() > 1 then self:shoot("2-open") end
+    if not drive.isGoing then
+        self:look("fleet", self.leads, self.leads.half)
+        for _, at in ipairs({ 5, 7, 8, 9, 10 }) do
+            if self:elapsed() > at then self:shoot("2-fleet-" .. at) end
+        end
+    end
     local gone = 0
     for _, t in ipairs(FarAssets.travelling) do if t.isLed then gone = gone + 1 end end
     if not drive.isGoing then return end
@@ -298,12 +374,12 @@ function steps.fleetIn(self)
         self:check(gone == 3, "the fleet is through before the player's ship goes (%d of 3)", gone)
         self:check(gone < 3 or FarAssets.travelling[1].record.ships == 1, "each as a record in transit")
     end
-    if Travel.PassageSystem:goneOf(self.playerShip) > 0.3 then self:shoot("3-in") end
+    self:shootWayIn()
 end
 
 -- At the far end.
 function steps.landed(self)
-    self:shoot("4-landed")
+    self:shoot("5-landed")
     local drive = driveOf(self.playerShip)
     if not self:check(drive ~= nil, "in the dreadnought") then return self:finish() end
     local fleet, far = followers(), 0
@@ -323,7 +399,13 @@ function steps.landed(self)
 end
 
 function steps.shuts(self)
-    if hasExit() then return end
+    local _, exit = next(Travel.WormholeDriveSystem.exits)
+    if exit and exit.wormhole:standsOpen() and self:elapsed() > 1 then
+        self:look("out", exit.wormhole, self.leads.half)
+        if self:elapsed() > 2 then self:shoot("6-fleet-waits") end
+    end
+    if exit then return end
+    self:lookBack()
     self:check(self:elapsed() < 60, "it falls shut once all are out (%.0f s)", self:elapsed())
     local ship = self.playerShip
     self.capital, self.escort = ship, shipsOf("Frigate")[1]
@@ -354,6 +436,7 @@ function steps.captain(self)
     end
     if going == 2 then
         self:check(own == 2, "both are on their way through the wormhole, not the gate (%d of 2)", own)
+        self:lookBack()
         for _, t in ipairs(FarAssets.travelling) do t.arriveAt = MarketplaceSystem:now() + 30 end
         local ok, why = self:switchSystem(self.home)
         if not self:check(ok, "the player jumps after them (%s)", tostring(why)) then return self:finish() end
@@ -366,7 +449,10 @@ function steps.captain(self)
         self:check(drive.to == self.home, "its captain charges for the system in the order (%s)", tostring(drive.to))
     end
     if drive.to and drive.charge < NEARLY_S and self:elapsed() > 20 then drive.charge = NEARLY_S end
-    if drive.wormhole and drive.wormhole:standsOpen() then self:shoot("5-captain") end
+    if drive.wormhole and drive.wormhole:standsOpen() then
+        self:look("whole", drive.wormhole, drive.wormhole.half)
+        self:shoot("7-captain")
+    end
 end
 
 -- They come out of a wormhole where the player is.
@@ -378,7 +464,7 @@ end
 function steps.arrive(self)
     if hasExit() then self.sawExit = true end
     if #shipsOf("Dreadnought") == 0 or #shipsOf("Frigate") == 0 then return end
-    self:shoot("6-arrive")
+    self:shoot("8-arrive")
     self:check(self.sawExit == true, "a wormhole opens for them")
     self:check(#FarAssets.travelling == 0, "nobody is left on the way (%d)", #FarAssets.travelling)
     if self:elapsed() < 2 then return end

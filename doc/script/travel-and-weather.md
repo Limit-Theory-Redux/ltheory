@@ -288,6 +288,11 @@ once the ship lets go of it. Dreadnoughts have a drive for it (`wormholeDrive` i
 - **The fleet goes first.** With the gas the wing the ship leads takes its places on both sides of the bow (the shape
   `Vanguard`). Once the wormhole is open they go in, small ships first, in groups of `group`; the ship itself follows
   as the last. Wing members farther off than `fleetM` (30 km) stay.
+- If the player's ship then does not go (it is destroyed, or flies past), the HUD says how many ships went ahead. They
+  arrive on their own after a jump's time (`FarAssets.jumpS`) and stay there with their order to follow. Recall on the
+  map brings them back, or the player comes to them. They follow again as soon as they are in the same system.
+- A faction's ship that the history can't take while a year is being worked out comes back out of the wormhole and keeps
+  its order. It is never left unseen.
 - **The far end** is a wormhole too, `exitAsideM` (60 km) beside the gate to the system they come from, or further
   along where a station or body is too near. The player's ship comes out straight ahead, with those that went first
   waiting on both sides. For others it gathers for `exitGatherS` first, and falls shut when nobody else comes.

@@ -126,8 +126,8 @@ end
 -- How much likelier a loss is in a system the history says is contested, or that no faction holds.
 FarAssets.dangerContested = 3
 FarAssets.dangerUnheld = 2
--- How often the history is asked to take a ship that is through a wormhole, once a step, before it is left.
-local OWN_TRIES = 36000
+-- How often the history is asked to take a ship that is through a wormhole nobody saw it go into, once a step.
+local OWN_TRIES = 3600
 -- Seconds of game time an order takes to reach a far ship, a jump between the player and it.
 FarAssets.linkS = 20
 -- Seconds of game time a far ship takes for a jump on an order: flying to the gate and the lane.
@@ -965,7 +965,8 @@ function FarAssets:queueOwn(ship, next, door)
 end
 
 ---Takes a ship on that is through a wormhole (`queueOwn`): the player's as a record in transit, a faction's into the
----history, which may have it wait.
+---history, which may have it wait. One that has waited too long comes back out of the wormhole
+---(`GatePassageSystem:sendBack`) and stays, its order standing.
 ---@param d { ship: Entity, agent: EconomyAgentComponent|nil, to: integer, door: FarAssetsDoor, tries: integer|nil }
 function FarAssets:goOwn(d)
     if not Registry:hasEntity(d.ship) then return end
@@ -977,7 +978,8 @@ function FarAssets:goOwn(d)
     end
     if require("Modules.Factions.Systems.WarFrontSystem"):departed(d.ship, d.to) then return end
     d.tries = (d.tries or 0) + 1
-    if d.tries < OWN_TRIES then self.departing[#self.departing + 1] = d end
+    local isBack = require("Modules.Travel.Systems.GatePassageSystem"):comesTo(d.ship) ~= nil
+    if not isBack and d.tries < OWN_TRIES then self.departing[#self.departing + 1] = d end
 end
 
 ---The route of a ship that is through a wormhole to `next`: on to where its order says, when that is farther.
