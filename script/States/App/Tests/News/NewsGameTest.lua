@@ -164,6 +164,17 @@ end
 ---@param seconds number
 function NewsGameTest:pass(seconds) self.playTime = self.playTime + seconds end
 
+---What the news are at, for a phase that ran out of time.
+function NewsGameTest:standing()
+    local now, unheard = self.playTime, 0
+    for _, item in ipairs(list().items) do
+        if item.worth >= NewsDefs.Big and not item.heardAt then unheard = unheard + 1 end
+    end
+    return string.format("%d frames, %d documentaries, next search in %.0f s, busy %s, %d big ones unheard, task %s",
+        self.frames, #archive().pieces, archive().nextAt - now, tostring(list():busy(now)), unheard,
+        News.System.task and "under way" or "none")
+end
+
 ---Whether the news have nothing under way and looked at everything that is due.
 function NewsGameTest:looked()
     return News.System.indexed ~= nil and not News.System.task and not LiveHistory:yearUnderWay()
@@ -252,7 +263,7 @@ function NewsGameTest:onInput(data)
     self.most = math.max(self.most, #list().items)
     local limit = self.phase == "years" and YEARS_S or PHASE_S
     if self.since:getElapsed() > limit then
-        self:check(false, "phase %s ends in time", self.phase)
+        self:check(false, "phase %s ends in time (%s)", self.phase, self:standing())
         return self:finish()
     end
     local ok, err = xpcall(function() self["on_" .. self.phase](self) end, debug.traceback)
