@@ -300,8 +300,7 @@ end
 ---Two ships in a body's lowest valley, under its sphere: a ray between them and one from high over reach the
 ---other ship, and one to the far side of the body is stopped.
 function PlanetCollisionTest:valley(one, two, body)
-    local d = self:peak(body.look, -1)
-    local x, y, z = d.x, d.y, d.z
+    local x, y, z = self:peak(body.look, -1)
     local tx, ty, tz = z, 0, -x
     local tl = length(tx, ty, tz)
     local off = 500 * METRE / body.radius
