@@ -1,0 +1,54 @@
+-- What some signals hold besides their credits: old mining lasers that still work (`LaserDesigns`). A
+-- laser's numbers are those of `Config.game.mining.lasers`: how far it reaches, how many units of ore a
+-- second it takes on a vein, and how long its capacitor burns and refills.
+-- Design: doc/script/discovery.md
+
+local Rule = Enums.Gen.Rule
+
+local maker = {
+    type = Rule.Weighted,
+    values = {
+        { value = "Halden Yards", weight = 3 },
+        { value = "Orrin Dynamics", weight = 2 },
+        { value = "Tamsin Optics", weight = 1 },
+    },
+}
+local archetype = {
+    type = Rule.Weighted,
+    values = {
+        { value = "Prospector", weight = 1 },
+        { value = "Rockbiter", weight = 1 },
+        { value = "Longvein", weight = 1 },
+    },
+}
+
+return {
+    -- The one every game has, a gutted hauler near the ore field nearest the home planet.
+    first = {
+        -- How far from the field, as a share of the system's reach, and how far it is heard.
+        distance = { type = Rule.Range, min = 0.03, max = 0.05 },
+        strength = { type = Rule.Fixed, value = 0.6 },
+        -- Years since its ship was lost.
+        age = { type = Rule.Range, min = 90, max = 300 },
+        laser = {
+            maker = maker, archetype = archetype,
+            rangeM = { type = Rule.Fixed, value = 1200 },
+            rate = { type = Rule.Fixed, value = 2.0 },
+            burnS = { type = Rule.Fixed, value = 14 },
+            rechargeS = { type = Rule.Fixed, value = 5 },
+        },
+    },
+
+    -- Hidden caches: whether one holds a laser too, and which.
+    cache = {
+        holdsLaser = { type = Rule.Chance, value = 0.2 },
+        age = { type = Rule.Range, min = 60, max = 400 },
+        laser = {
+            maker = maker, archetype = archetype,
+            rangeM = { type = Rule.Range, min = 1000, max = 1400 },
+            rate = { type = Rule.Range, min = 1.7, max = 2.4 },
+            burnS = { type = Rule.Range, min = 11, max = 16 },
+            rechargeS = { type = Rule.Range, min = 5, max = 6 },
+        },
+    },
+}

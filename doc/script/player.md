@@ -294,6 +294,11 @@ take more ore a second and hold a longer burn. Docked, the Loadout screen refits
 (`PlayerMining:fit`), its price paid to the station. The model is saved with the ship
 (`MiningLaserComponent.model`).
 
+**Old lasers** the player finds ([Signals](discovery.md#signals)) are designs of their own in the same list
+(`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: the
+Loadout screen fits it for nothing, to one ship at a time, one that fires a single laser. Taken off, or its ship sold, it
+is the player's again; it is gone with a ship that is lost or taken from them.
+
 **Selling**: iron, silicate and aluminum ore sell to the chain's refineries and ore works, and water
 ice to colonies; copper, beryllium and thorium ore to their sidelines (doc/script/economy.md):
 refineries, ore works and power plants.

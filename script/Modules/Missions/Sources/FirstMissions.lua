@@ -1,14 +1,17 @@
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local GuideMissions = require("Modules.Missions.Sources.GuideMissions")
 local MissionSteps = require("Modules.Missions.Managers.MissionSteps")
+local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 
 -- Design: doc/script/missions.md
 
--- The guided start's missions, in order: fly to an ore field, scan the system, mine, bring the ore in
--- and sell it, hunt a lone pirate for its bounty. Each finds its things near the player's ship in the
--- system as it is, and a step whose work is done already as the mission is made is left out.
+-- The guided start's missions, in order: fly to an ore field, scan the system, find an old mining laser in
+-- a gutted hauler, mine, bring the ore in, fit the laser and sell the ore, hunt a lone pirate for its
+-- bounty. Each finds its things near the player's ship in the system as it is, and a step whose work is
+-- done already as the mission is made is left out.
 
 -- How near counts as there, in metres. In a field, that is where a pulse reaches its rocks.
 local AT_FIELD = 5e3
@@ -124,6 +127,41 @@ GuideMissions.add({
     did = { SystemScanned = function() return true end },
 })
 
+---Tells the player roughly where the mission's signal is, if they haven't heard it.
+---@param view MissionView
+local function keepHeard(view)
+    local signal = view.ctx.roles.signal
+    if not (signal and view.ctx.kinds.signal.exists(signal)) then return end
+    if require("Modules.Discovery.Managers.Knowledge"):entityLevel(signal) < DiscoveryDefs.Level.Detected then
+        require("Modules.Discovery.Systems.SignalSystem"):tell(signal)
+    end
+end
+
+GuideMissions.add({
+    id = "GuideFind", source = "tutorial", title = "An old call",
+    text = "Something near an ore field still calls, faint and old.",
+    roles = {
+        { name = "signal", keep = true, select = { kind = "signal", near = "player", order = "nearest",
+            where = { { "key", is = DiscoveryDefs.FirstFind }, { "examined", is = false } } } },
+    },
+    -- Its system left, the signal is gone.
+    needs = { "signal" },
+    steps = {
+        { kind = "Survey", role = "signal", level = "located",
+            text = "Pinpoint it: point the nose at the marked area and hold" },
+        { kind = "Survey", role = "signal", level = "mapped", text = "Fly close and stay to survey it" },
+    },
+    upkeep = keepHeard,
+}, {
+    when = function() return require("Modules.Discovery.Managers.Knowledge"):enabled() end,
+    did = {
+        Examined = function(e, ship)
+            local signal = e.entity:get(require("Modules.Discovery.Components").Signal)
+            return ship ~= nil and e.by.id == ship.id and signal ~= nil and signal.key == DiscoveryDefs.FirstFind
+        end,
+    },
+})
+
 GuideMissions.add({
     id = "GuideMine", source = "tutorial", title = "Ore for {station}",
     text = "{station} buys what the field holds.",
@@ -150,6 +188,8 @@ GuideMissions.add({
         { kind = "Reach", role = "station", within = AT_STATION, unless = isAt("station", AT_STATION),
             text = "Fly to {station}" },
         { kind = "Dock", role = "station", text = "Dock at {station} ({key.Dock})" },
+        { kind = "Use", action = "fitLaser", unless = function(ctx) return not LaserDesigns.waitsFor(ctx.player) end,
+            text = "Fit the old mining laser in Loadout" },
         { kind = "Deliver", role = "station", item = { role = "station", prop = "buysHeld" }, units = 1,
             unless = function(ctx) return not ctx.kinds.player.props.laden.get(ctx.player, ctx) end,
             text = "Sell the {item} in Commodities" },

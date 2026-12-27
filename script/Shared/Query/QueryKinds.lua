@@ -609,6 +609,8 @@ QueryKinds.register("signal", {
             return e:get(M("Modules.Discovery.Components").Signal).legend
         end },
         examined = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).examined end },
+        -- A lasting one's key in its system (`DiscoveryDefs.FirstFind`: the game's first find), nil for a transient one.
+        key = { type = "string", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).key end },
         -- Seconds until a transient signal ends (nil for a lasting one).
         timeLeft = { type = "number", get = function(e)
             local endsAt = e:get(M("Modules.Discovery.Components").Signal).endsAt

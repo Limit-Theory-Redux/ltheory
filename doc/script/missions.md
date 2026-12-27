@@ -311,7 +311,7 @@ tutorials pay nothing.
 
 ## The guided start
 
-A new game gives its player five short missions near the start, one at a time (`GuideMissions` runs them,
+A new game gives its player six short missions near the start, one at a time (`GuideMissions` runs them,
 `FirstMissions` says what they are). They are ordinary missions, with ordinary steps, bound in whatever
 system the game starts in.
 
@@ -319,12 +319,18 @@ system the game starts in.
 |---|---|---|
 | **First flight** | fly toward the nearest ore field, engage the travel drive, reach the field | none |
 | **What is out there** | scan the system; point the nose at a signal, when one is near enough | none |
+| **An old call** | pinpoint a signal near an ore field, fly close and survey it | an old mining laser |
 | **Ore for a station** | send a pulse, mine 20 units of the field's ore | none |
-| **Bring it in** | fly to a station that buys the ore, dock, sell | its market price |
+| **Bring it in** | fly to a station that buys the ore, dock, fit the old laser, sell | its market price |
 | **A pirate nearby** | undock, find a pirate that flies alone, destroy it | a bounty |
 
 The ore field to mine is the nearest whose ore a station of the system bids for, which may be another than
 the first one flown to. The player is told of that station if they did not know it.
+
+The old call is the game's first find ([Signals](discovery.md#signals)): a gutted hauler whose mining laser still
+works. The player is told roughly where it is if their scan didn't hear it. Surveying it gives them the laser,
+and fitting it is a step of the next docking while it waits to be fitted; a sale ends that mission with or
+without it. With discovery off, or in a system without ore fields, there is no such mission.
 
 The bounty is a contract like any other (`SecurityProjectSystem:postBounty`), paid from the account of the
 station's owner. It runs out like any other, and is posted again as long as the mission goes on. The pirate is
@@ -434,8 +440,8 @@ through `MissionHud`, which knows nothing of how it is drawn.
   untaken offer that lapses out of range, a distress call that goes cold.
 - `Discovery/TrailMissionsTest`: a trail offered, followed across systems and through saves to its end; no
   second mission for its places.
-- `Missions/GuideTest`: the guided start of a new game played through, saved and loaded on the way; a
-  pirate lost to another ship, a skipped mission, one done early, the Tutorials setting, END GUIDE, and a
+- `Missions/GuideTest`: the guided start of a new game played through, saved and loaded on the way; the
+  old laser found, fitted and taken off; a pirate lost to another ship, a skipped mission, one done early, the Tutorials setting, END GUIDE, and a
   save without a guide.
 - `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
   mission (its search, its pay a unit); examining the wreck hands a lead and the wreck tutorial;

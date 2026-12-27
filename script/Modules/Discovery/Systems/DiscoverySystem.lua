@@ -64,6 +64,7 @@ function DiscoverySystem:start(game)
         local mode = game.scenario and game.scenario.knowledge
             or (game.newGame and GameState.gen.startKnowledge) or "everything"
         Knowledge:begin(mode, DiscoveryThings.home(game.playerShip, game.galaxySystem, model))
+        require("Modules.Discovery.Systems.SignalSystem"):chooseFirstFind(game)
     end
     self:takeUpSystem(game, model, not loaded)
 end
