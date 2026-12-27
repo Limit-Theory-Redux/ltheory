@@ -159,6 +159,47 @@ have stayed close, if the same sum says that they hold the ship; else they let i
 `Factions/RaidTest` checks one raider and three, in the scene and far from the player, a hauler beside a station,
 and that a patrol, or the player, drives a raider off.
 
+## Raids on stations
+
+`StationRaidSystem` has marauders hold a station up: they rob it and leave. They never shoot at it, and no raid
+destroys one; only a war does that. The rule is one for every station that works, the player's and the others'. The
+numbers are `StationRaidConfig`'s.
+
+**Which station.** While no raid is under way, one station is weighed every `weighS` against the bands that have
+ships free (`ConvoyRaiders.freeBands`), by the loot times the odds, as chiefs weigh convoys
+([convoys](convoys.md)). Once all were weighed, the raid worth most sets out. A station is raided once in `everyS`
+at most, a system once in `restS`, and none comes in the first `graceS` after the player arrives or before the guide's
+first fight. A realm the station holds a pass of spares it.
+
+**What it can lose.** `share` of each of its goods at most, the dearest first, and no more than the raiders' holds take
+(`StationRaids.lootOf`). What it offers on its own market counts; its credits don't. The goods lie in the raiders'
+holds: whoever destroys them can take them back.
+
+| Stage | What happens |
+|---|---|
+| `gather` | the raiders fly to a place off the station, out of reach of its guns |
+| `holdup` | they lie there and fight whoever comes armed; the station calls for help (`StationRaidBegun`) and its guards go out to them. Once nobody has stood up to them for `holdS`, the station gives in |
+| `load` | its guns and drones are still, and the raiders come in, load and go. A fight near them ends that, and so does a hit on the station by anyone else: the guns fire again at once, and they are back at `holdup` |
+| `leave` | they have `leaveS` to get away before its guns fire again; a hit on the station by anyone else ends that at once |
+
+It ends (`StationRaidEnded`) `robbed`, `beatenOff` when fewer than `raidersLeast` are left or more ships stand against
+them than they are, or `givenUp` when they had no success in `mostS`.
+
+- **They never fire at the station**, not even back at it (`WeaponControlComponent:setSpared`).
+- **Guards decide it**, not guns: a station's guns reach everything near its docks, so raiders stay out of their reach.
+  The ships on patrol at a station and those ordered to guard it are its guards (`StationRaids.guardsOf`). A threatened
+  station hires them from its takings ([threat](#threat-and-fighting-jobs)), the player's as well. A chief sends two
+  more than there are guards, or as many as it takes to carry the loot, `raidersMost` at most.
+- **Help counts** whoever it is. The one who hit them last is thanked as for a ship they saved.
+- **A robbery** costs the band what robbing a ship does: the station's faction likes it less, the law of the place holds
+  it a theft, and the history records it.
+- The player is told of raids on their own stations by a notice; anyone near hears the [radio](radio.md).
+
+While the player is in another system, their stations there are raided by the same numbers, reckoned when they are paid
+([stations away](player.md)).
+
+`Player/PlayerStationTest` checks one that robs and one that is beaten off.
+
 ## Raiders
 
 `RaiderSystem` says where marauders' raiders live and where they wait; the numbers are `RaiderConfig`'s. A
@@ -364,6 +405,11 @@ allows.
 - **Character**: a bold admiral (aggression over caution, high morale) takes worse odds and stays longer. The
   longer one holds, the less they ask for, so a stand-off ends.
 - Marauders are not their business: security ships see to those.
+- **Stations of sworn factions** are theirs to watch too, the player's as any other's: a fleet of the liege sees from
+  them, defends them when an enemy is near, for `swornValue` of what one of its own is worth, and calls at them on
+  patrol. They are no reason to stay when nothing of their own is here. The stations of a player at war with a faction
+  are its admirals' targets. Only so is a station of the player's destroyed: raiders rob it
+  ([raids on stations](#raids-on-stations)).
 
 #### In peace
 
@@ -375,7 +421,7 @@ each a wing of its own that its largest ship leads. While no enemy is known of (
   beside it, each in its berth, which moves with the base on its orbit, holding their fire. When an enemy comes the
   admiral decides as in any war.
 - After `anchorS` the last group goes **on patrol** (a bold admiral sends it sooner, a careful one later): to the
-  faction's stations by their distance, one of several close together and `patrolStops` at most, to the nearest gate,
+  faction's stations and those of factions sworn to it by their distance, one of several close together and `patrolStops` at most, to the nearest gate,
   and home. It stays `lookS` at each. Where there are two groups the first stays at anchor.
 - An admiral keeps their post when a war begins: the history gives them its goal here (`CivStrategyProcess:enlist`), and
   remembers who leads a home fleet (`CivHolding.admiral`), who is there again when the player comes back.

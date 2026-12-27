@@ -449,8 +449,8 @@ HudElement.define {
             local groups = fleet and fleet.groups or {}
             for i = 1, FLEET_GROUPS do
                 local g = groups[i]
-                rows[i] = g and string.format("%d  ·  %d %s  ·  %s", g.n, g.count, g.count == 1 and "ship" or "ships",
-                    g.doing) or ""
+                rows[i] = g and string.format("%d  ·  %s%d %s  ·  %s", g.n, g.name and g.name .. "  ·  " or "", g.count,
+                    g.count == 1 and "ship" or "ships", g.doing) or ""
             end
             ackText = fleet and fleet.ack or ""
             local left = fleet and (require("Modules.Player.Managers.PlayerFleet").ACK_S - fleet.ackAge) or 0

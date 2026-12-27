@@ -9,7 +9,9 @@ order.
 - `Shared/Combat/CombatPower.lua`: how strong ships are, and how a fight stands.
 - `Modules/Factions/Systems/BattleSystem.lua`: the battles that go on (all of them).
 - `Modules/Player/Managers/BattleReports.lua`: what the player knows of them.
+- `Modules/Player/Managers/FleetOdds.lua`: how the player's ships compare with an enemy before a fight.
 - `Modules/Map/MapBattles.lua`: what the maps show.
+- `Modules/Map/MapBattleWindow.lua`: both sides on the Command screen: beside the mark, and in a window.
 - `Config.game.battles`: the limits, times and ranges.
 
 ## What a battle is
@@ -71,10 +73,38 @@ player's own sight of it ends, the panel says how long ago that was, until a wit
 tells more, the mark fades and is forgotten after `forgetS`. So a fight between two marauder bands far
 from everyone stays unknown until the player finds it.
 
+A report also keeps how the balance went each time it was told, and what the ships the player saw in it are. What
+its ships are like (`BattleReports:detail`: kinds, hulls, shields, damage a second) is read only while someone looks
+at it. All of it needs the player's own sight; from a guess they get the kinds their sensor makes out, and from a
+witness nothing more than the strengths.
+
+## Before a fight
+
+`FleetOdds` compares ships of the player's with an enemy they could be sent at. It is the sum an admiral does for
+theirs, with the same ranges (`Config.game.admirals`): the target and the enemies within `placeM` of it that would
+fight for it, against the ships as they are. A station counts with its guns and the part of its hull they last for.
+
+- What a ship or station of the player's has within `sightM`, or their sensor identifies, counts as it is.
+- What their sensor only classes makes the sum a guess, with the same error as a battle's.
+- What nobody made out is left out. When that is the target itself, the strength is unknown.
+
+For ships sent into a battle it adds the side they would help. The answer is one of five words, from clear loss to
+clear win, by the same limits as a battle's standing. It is a comparison of strengths, not a promise: help that is
+on its way, or that nobody saw, doesn't count.
+
 ## On the maps
 
 - **The map**: crossed swords where it is, in every mode. Selected, the panel shows both sides with their
   strengths, a bar of the balance, who is ahead, and how old the report is. The autopilot flies there.
+- **Command**: under each battle's swords a plate with both sides' names and strengths and the balance, the
+  player's or the friendlier side at the left; a guess shows its middle with a "~". A click on it opens the window,
+  as does the button in the battle's card.
+- **The window**: the strengths and who is ahead, how the balance went, shields and hulls, damage a second, ships,
+  losses and help on its way, the kinds of ship on each side, and the player's own ships, which a click picks. Its
+  buttons show the battle on the map, pick the player's ships in it and send others. When the battle ends it stays
+  as it was last known, until it is closed (the cross, or Escape).
+- **Before a fight**: pointing at an enemy or a battle with ships picked tells how they compare. The menu's attack
+  rows and a drag onto an enemy say the same in a word, and a wing's card has its strength.
 - **Command, Threat**: also the ships, those arriving and lost on each side, how the balance moved in the last
   minute, and the player's ships in it. The legend counts the battles.
 - **Sending ships**: while the player sees an enemy of theirs in the battle, the panel's button orders the
@@ -86,8 +116,10 @@ from everyone stays unknown until the player finds it.
 
 A look at every fighting ship's target every `tickS`, `lookPerFrame` ships a frame, and the sums only for
 ships in a fight. A ship's weapons
-are added up once. Witnesses are looked for only when a battle has no recent report.
+are added up once. Witnesses are looked for only when a battle has no recent report. A comparison before a fight is
+kept for a second, and the ships near a target come from the contact index.
 
 ## Checks
 
-`Factions/BattlesTest`: the sums alone, and a battle in the running game from its beginning to its end.
+`Factions/BattlesTest`: the sums alone, and a battle in the running game from its beginning to its end: what the player
+knows of it at each step, what the window reads, and how their ships compare with one of its sides.

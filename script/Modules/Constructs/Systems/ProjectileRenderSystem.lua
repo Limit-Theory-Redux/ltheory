@@ -17,7 +17,7 @@ local InstanceList = require("Render.InstanceList")
 ---Two instanced draws, however many there are: the shots and flashes in the additive pass
 ---(res/shader/vertex/billboard/shot.glsl, fragment/effect/shot.glsl), the smoke's pieces in the alpha
 ---pass (vertex/billboard/smoke_trail.glsl, fragment/effect/smoke_trail.glsl).
----Sizes come from the visual (`headSize`, `tailWidth`), the streak's length from the shot's speed;
+---Sizes come from the visual (`headSize`, `tailWidth`) and the shot's gun, the streak's length from its speed;
 ---anything smaller on screen than a few pixels is drawn at that size, so a shot stays visible far
 ---off, and nothing beyond `MAX_DISTANCE` is drawn.
 ---@class ProjectileRenderSystem
@@ -125,7 +125,8 @@ end
 function ProjectileRenderSystem:recordTrail(component, pos, now, visual)
     local trail = self.trailOf[component]
     if not trail then
-        trail = { points = {}, visual = visual, seed = (#self.flashes + now * 7.31) % 97, component = component,
+        trail = { points = {}, visual = visual, glow = component.glow, component = component,
+            seed = (#self.flashes + now * 7.31) % 97,
             tip = { x = 0, y = 0, z = 0, t = 0 } }
         self.trailOf[component] = trail
         self.trails[#self.trails + 1] = trail
@@ -265,7 +266,7 @@ function ProjectileRenderSystem:addShots(eye, now)
             else
                 vx, vy, vz = 0, 0, 1
             end
-            local share = shareSeen(dx, dy, dz, vx, vy, vz, length)
+            local share = shareSeen(dx, dy, dz, vx, vy, vz, length) * component.glow
             head = head * share
             local width = math.max((visual.tailWidth or visual.headSize or 0.02) * SIZE_SCALE * share,
                 distance * MIN_TAIL_ANGLE)
@@ -370,7 +371,7 @@ end
 function ProjectileRenderSystem:addTrail(trail, eye, now)
     local points, head, visual = trail.points, trail.head, trail.visual
     local color = visual.smokeColor or visual.bodyColor
-    local base = (visual.headSize or 0.03) * SIZE_SCALE * SMOKE_WIDTH
+    local base = (visual.headSize or 0.03) * SIZE_SCALE * SMOKE_WIDTH * trail.glow
     local ex, ey, ez = eye.x, eye.y, eye.z
     local count = #points + (head and 1 or 0)
     -- Distance along the trail from its oldest point, for the noise (`SMOKE_CELL`): the oldest point's

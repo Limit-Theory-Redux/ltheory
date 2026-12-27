@@ -1,6 +1,7 @@
 local Registry            = require("Core.ECS.Registry")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Components          = require("Modules.Navigation.Components")
+local PresenceComponents  = require("Modules.Presence.Components")
 local NavAgentHelper      = require("Shared.Helpers.NavAgentHelper")
 local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 local OrderGoals          = require("Shared.Helpers.OrderGoals")
@@ -50,22 +51,33 @@ function NavAgents.outdated(ship)
     return agent ~= nil and agent:getLimitsRevision() ~= ship:get(ConstructComponents.FlightProfile):getRevision()
 end
 
----Removes the agents whose ship is gone or out of the physics world (virtual), before the world steps:
----it panics if an agent's body has left.
+---Removes the agents whose ship is gone or virtual, before the world steps. A body that has left the
+---physics world in another way, the step finds (`dropLostBodies`).
 ---@param world NavWorldComponent
 function NavAgents.dropLost(world)
-    local DormantShips = require("Modules.Presence").DormantShips
     for slot, shipId in world:slots() do
         local ship = Registry:getEntityById(shipId)
         if not ship then
             world:getNav():removeAgent(slot)
             NavSpeedCaps.forget(slot)
             world:unassign(slot)
-        elseif DormantShips:isDormant(ship) or not OrderGoals.bodyOf(ship) or not world:getNav():hasBody(slot) then
-            -- A ship whose body has left the physics world (gone virtual, its order ended or not),
-            -- or left and came back as a new body, leaves the world too: the step reads every
-            -- agent's body. Its order attaches it again from the body it has now.
+        elseif ship:get(PresenceComponents.Dormant) or not OrderGoals.bodyOf(ship) then
+            -- A ship gone virtual leaves the world, its order ended or not.
             NavAgents.detach(world, ship)
+        end
+    end
+end
+
+---Removes the agents for which the last step found a body gone, their own or the one their behaviour
+---tracked: it left the physics world, or left and came back as a new body. The ship's order attaches
+---it again, and gives it its behaviour from the bodies there are then.
+---@param world NavWorldComponent
+function NavAgents.dropLostBodies(world)
+    local lost = world:getLost()
+    for slot, shipId in world:slots() do
+        if lost[slot] then
+            local ship = Registry:getEntityById(shipId)
+            if ship then NavAgents.detach(world, ship) end
         end
     end
 end

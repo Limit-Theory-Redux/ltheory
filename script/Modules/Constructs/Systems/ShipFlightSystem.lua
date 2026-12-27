@@ -42,6 +42,13 @@ local function torqueGain(shipEntity)
     return isDriveActive(shipEntity) and DRIVE_STEER_GAIN or 1.0
 end
 
+--- The share of its profile's torque the ship turns with now: a full turn axis gives that much of it.
+---@param shipEntity Entity
+---@return number
+function ShipFlightSystem:torqueShare(shipEntity)
+    return torqueGain(shipEntity)
+end
+
 --- Tells the ship's power how hard its engines and its thrusters work: the engines by the forward
 --- throttle, or all they can under the travel drive, which they push; the thrusters by the hardest of the
 --- ways they push at once.

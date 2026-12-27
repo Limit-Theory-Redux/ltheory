@@ -105,6 +105,20 @@ function AdmiralTest:onInit()
     self:check(decide({}).plan == "withdraw", "with nobody left to fight a visiting fleet goes home")
     self:check(decide({ posts = { place(5, 100, 0) } }).plan == "hold", "one at home stays by its station")
 
+    -- A station of a faction sworn to theirs.
+    local function sworn(enemy)
+        local post = place(8, 100, enemy, Config.game.admirals.swornValue)
+        post.sworn = true
+        return post
+    end
+    self:check(decide({ posts = { sworn(0) } }).plan == "withdraw", "a sworn faction's station alone is no home")
+    d = decide({ posts = { place(5, 100, 0), sworn(80) } })
+    self:check(d.plan == "defend" and d.targetId == 8, "threatened, it is defended")
+    d = decide({ posts = { place(5, 100, 80), sworn(80) } })
+    self:check(d.targetId == 5, "after one of their own")
+    d = decide({ fight = { own = 60, enemy = 280 }, posts = { sworn(280) } })
+    self:check(d.plan == "withdraw", "and nobody stands longer for it")
+
     -- With battle groups at home here.
     local cfg = Config.game.admirals
     local function base(sinceS, there, stops)

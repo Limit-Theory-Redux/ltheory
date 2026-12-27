@@ -84,6 +84,12 @@ local MapActions = {
     }),
 
     ---@type ActionBinding
+    NextTrouble = ActionBinding({
+        label = "Command: next that needs you, or is idle", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardSpace) },
+    }),
+
+    ---@type ActionBinding
     Mode1 = ActionBinding({ label = "Map mode: Physical", group = "Map", keyboard = { Control.Single(Button.KeyboardKey1) } }),
     ---@type ActionBinding
     Mode2 = ActionBinding({ label = "Map mode: Factions", group = "Map", keyboard = { Control.Single(Button.KeyboardKey2) } }),

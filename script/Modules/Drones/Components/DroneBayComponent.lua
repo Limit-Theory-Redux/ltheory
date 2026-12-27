@@ -19,6 +19,7 @@ local Component = require("Core.ECS.Component")
 ---@field quietSince number|nil
 ---@field rebuildAt number|nil
 ---@field building boolean Whether it builds a lost drone
+---@field still boolean|nil Its drones stay aboard, whoever is near
 ---@field launched integer Drones launched, ever (each one's slot and name)
 ---@field on boolean Whether it launches drones and builds lost ones
 ---@field supply number How fast it builds, as a share, by the power it gets
