@@ -13,8 +13,7 @@
 -- photo mode wait; the Cargo hold moves goods to the warehouse at the yard, which sell from it and come
 -- back; the Loadout screen draws a mount's card, the reactor's and the
 -- mining laser's; the Ship overview reads the power, the capacitor's charge, each gun's weapon group and
--- what the hold sells for, and offers a repair of the damaged hull;
--- the Shipyard prices each ship as its hull plus its modules, charges that,
+-- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
 -- counts the yard's hulls, asks before a Buy and works a design out again for another player. An
 -- operation whose step names the hauler assigns it while it runs, the ledger books the ships bought, the
@@ -27,7 +26,7 @@
 -- own; an Escort task fails when the ship is lost, and an emptied operations library isn't seeded
 -- again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the
 -- reactor's card). Before the ship undocks, the player's other two are ordered in to the yard and sold
--- (`Support/DockedSaleSteps.lua`).
+-- (`Support/DockedSaleSteps.lua`). The Ship overview is shot with a damaged hull and what its repair costs.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --

@@ -8,8 +8,8 @@
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
 local LoadoutStage = require("UI.HmGui.Views.Gameplay.Docked.LoadoutStage")
-local RepairButton = require("UI.HmGui.Views.Gameplay.Docked.RepairButton")
 local ShipName = require("UI.HmGui.Views.Gameplay.Docked.ShipName")
+local RepairButton = require("UI.HmGui.Views.Gameplay.Docked.RepairButton")
 
 local C = Style.Color
 local F = Style.Font
