@@ -510,8 +510,22 @@ function SurrenderSystem:capture(ship, victor)
     local owner = Registry:alive(surrender.owner)
     if not owner then return false end
     self:answerFor("piracy", surrender, ship, victor)
-    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     self:resume(ship)
+    self:handShip(ship, owner)
+    self:remove(surrender)
+    FactionManager:enlist(ship)
+    WorldEvents:report("Captured", { ship = ship, by = victor })
+    Log.Info("[Surrender] %s took %s over", tostring(victor), tostring(ship))
+    if Reputation:isPlayers(victor) then self:joinFleet(ship) end
+    return true
+end
+
+---Makes a ship another owner's, with its crew: what it was doing ends. It has to be enlisted after
+---(`FactionManager:enlist`).
+---@param ship Entity
+---@param owner Entity
+function SurrenderSystem:handShip(ship, owner)
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if agent then
         AgentCommands():stopWork(ship, agent)
         agent.projectId, agent.escortWardId, agent.orders = nil, nil, "any"
@@ -525,12 +539,6 @@ function SurrenderSystem:capture(ship, victor)
         if faction then member.person:add(Factions.FactionMembership(faction.id)) end
         PeopleManager:experience(member.person, "Captured")
     end
-    self:remove(surrender)
-    FactionManager:enlist(ship)
-    WorldEvents:report("Captured", { ship = ship, by = victor })
-    Log.Info("[Surrender] %s took %s over", tostring(victor), tostring(ship))
-    if Reputation:isPlayers(victor) then self:joinFleet(ship) end
-    return true
 end
 
 ---The player's prize: it follows the ship they fly.
