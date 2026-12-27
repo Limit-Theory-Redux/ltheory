@@ -528,8 +528,8 @@ once, to as many credits as a new game gives.
 
 **Nothing is saved between two lives**, by hand or by itself. The lives that ended are kept
 (`Succession.former`, saved as `player.lives`): name, birth, home, ship, place, how and by whom. The history gets a
-line for each ("Mira Voss dies at Teyl"). `WorldEvents` reports `PlayerDied` and `PlayerWentOn`. No enemy remembers
-who the player was.
+line for each ("Mira Voss dies at Teyl"). `WorldEvents` reports `PlayerDied` and `PlayerWentOn`, and each life is a chapter
+of [the player's story](story.md). No enemy remembers who the player was.
 
 ## What the player leaves in other systems
 

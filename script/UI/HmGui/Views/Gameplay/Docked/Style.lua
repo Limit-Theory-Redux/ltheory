@@ -103,6 +103,9 @@ Style.Icon = {
     Flag = "\u{f024}",
     Handshake = "\u{f2b5}",
     Book = "\u{f02d}",
+    Search = "\u{f002}",
+    Rocket = "\u{f135}",
+    Anchor = "\u{f13d}",
 }
 
 -- Colours told apart in charts, one a series (a station's line), in this order.

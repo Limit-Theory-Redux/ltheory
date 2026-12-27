@@ -3,8 +3,8 @@ local MapStyle = require("Modules.Map.MapStyle")
 local ScreenKit = require("Modules.Map.Screens.ScreenKit")
 
 -- The game menu's Universe screen (`GameMenu`): what goes on in the galaxy and what the player found in it, a page
--- each: News (`NewsPage`) and Finds (`CodexScreen`). It opens on the news while something is unread, else on the page
--- used last.
+-- each: News (`NewsPage`), Your story (`StoryPage`) and Finds (`CodexScreen`). It opens on the news while something is
+-- unread, else on the page used last.
 
 local UniverseScreen = {}
 
@@ -19,6 +19,7 @@ local C, F = MapStyle.Color, MapStyle.Font
 ---@type UniversePage[]
 UniverseScreen.PAGES = {
     { key = "news", name = "News", screen = "Modules.Map.Screens.NewsPage" },
+    { key = "story", name = "Your story", screen = "Modules.Map.Screens.StoryPage" },
     { key = "finds", name = "Finds", screen = "Modules.Map.Screens.CodexScreen" },
 }
 
