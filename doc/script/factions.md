@@ -245,7 +245,7 @@ system had its last are saved.
     all it holds at a higher share. The fence pays from its own account, so a raid makes no
     credits; a raider whose faction has no den keeps its loot.
 - The ships patrolling one station fly its route as a **wing** ([Formations](formations.md)): the
-  largest hull leads (a capital ship before a frigate before a fighter), and among hulls of one size
+  largest hull leads by its size tier (a battleship before a destroyer before a fighter), and in one tier
   the ship whose captain is most senior (patrol experience counting double); it flies the route of
   16 points, and later guards take the first slot behind a smaller hull or a less senior captain. An engagement
   is a Combat order, which takes a wingman out of its slot; it takes its slot again when the fight ends.
