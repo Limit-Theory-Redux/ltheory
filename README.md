@@ -110,6 +110,7 @@ Map, menus, HUD
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [own-station](interface/own-station) | 6 | 2026-12-27 | 2026-12-27 | [`70a5f578b`](https://github.com/Limit-Theory-Redux/ltheory/commit/70a5f578b) | 2 | [#1474](https://github.com/Limit-Theory-Redux/ltheory/issues/1474) |
 | [enter-screen](interface/enter-screen) | 4 | 2026-12-26 | 2026-12-26 | [`30a7773f9`](https://github.com/Limit-Theory-Redux/ltheory/commit/30a7773f9) | 32 | [#661](https://github.com/Limit-Theory-Redux/ltheory/issues/661) |
 | [history-legends](interface/history-legends) | 4 | 2026-12-26 | 2026-12-26 | [`9c601f5df`](https://github.com/Limit-Theory-Redux/ltheory/commit/9c601f5df) | 39 | [#1338](https://github.com/Limit-Theory-Redux/ltheory/issues/1338) |
 | [hud-icons](interface/hud-icons) | 1 | 2026-12-26 | 2026-12-26 | [`fdaee81a0`](https://github.com/Limit-Theory-Redux/ltheory/commit/fdaee81a0) | 18 | [#1401](https://github.com/Limit-Theory-Redux/ltheory/issues/1401) |
