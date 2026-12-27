@@ -110,7 +110,8 @@ end
 ---@param r Vec3f Its right axis
 ---@param open number How wide it stands open (0..1)
 ---@param seed number Its mist's
-function GateGuideSystem.drawBack(c, radius, f, r, open, seed)
+---@param pale number|nil How far its light is blue and white instead of many colours (0..1)
+function GateGuideSystem.drawBack(c, radius, f, r, open, seed, pale)
     if c.x * f.x + c.y * f.y + c.z * f.z <= 0 then return end
     if not backShader then
         backShader = Cache.Shader("wvp", "effect/gate_back")
@@ -125,7 +126,7 @@ function GateGuideSystem.drawBack(c, radius, f, r, open, seed)
     m[4], m[5], m[6], m[7] = ux * radius, uy * radius, uz * radius, 0
     m[8], m[9], m[10], m[11] = f.x * radius, f.y * radius, f.z * radius, 0
     m[12], m[13], m[14], m[15] = c.x, c.y, c.z, 1
-    user[0], user[1], user[2] = open, Engine:getTime() % 1000, seed % 61
+    user[0], user[1], user[2], user[3] = open, Engine:getTime() % 1000, seed % 61, pale or 0
     user[4], user[5], user[6], user[7] = c.x, c.y, c.z, radius
     pass:drawMesh(disc())
 end

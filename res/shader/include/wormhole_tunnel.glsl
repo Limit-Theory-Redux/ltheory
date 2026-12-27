@@ -106,6 +106,9 @@ float laneDepth(vec3 d, Lane w) {
 // block's normal matrix, which nothing here has use for.
 float laneRough() { return mWorldIT[0].x; }
 
+// How far its light is blue and white instead of blue, violet and rose (0..1), in the slot after it.
+float lanePale() { return mWorldIT[0].y; }
+
 // How far off the middle of the way in `d` is, 1 at the edge it stands open to: uneven while it opens, and where no
 // ring holds it round: its edge is torn by light/wormhole_opening then, which sees what lies on both sides of it.
 float laneMouth(vec3 d, Lane w) {
@@ -270,6 +273,8 @@ vec3 tunnelLight(vec3 d, Lane w, float px) {
     vec3 cool = mix(vec3(0.07, 0.17, 0.62), vec3(0.32, 0.13, 0.66), smoothstep(0.38, 0.66, broad.w));
     cool = mix(cool, vec3(0.62, 0.16, 0.42), 0.7 * smoothstep(0.60, 0.78, broad.y));
     vec3 hot = mix(vec3(0.45, 0.62, 1.25), vec3(1.0, 0.62, 1.1), smoothstep(0.42, 0.7, broad.w));
+    cool = mix(cool, vec3(0.06, 0.18, 0.58) * (0.6 + 0.7 * broad.w), 0.8 * lanePale());
+    hot = mix(hot, vec3(0.66, 0.88, 1.25), 0.8 * lanePale());
     vec3 own = cool * dens + hot * thread * thread * 0.55 * body;
     vec3 lit = w.star * starShine(w, z) * (0.12 + dens);
     // The gas close by thins out: no wall stands before the eye.

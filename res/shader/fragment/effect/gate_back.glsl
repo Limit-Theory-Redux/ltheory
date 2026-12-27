@@ -15,7 +15,8 @@
    drawn aside and those of the far side show mirrored further in. Opaque, with its depth:
    a ship half through is seen as a dark shape before it from the front alone, and from
    here only as far as it has not come through.
-   drawUser[0]: x how wide it stands open (0..1), y seconds (wrapped), z the mist's seed
+   drawUser[0]: x how wide it stands open (0..1), y seconds (wrapped), z the mist's seed,
+                w how far its light is blue and white instead of many colours (0..1)
    drawUser[1]: xyz its centre (camera-relative), w its radius (world units)
 ----------------------------------------------------------------------------- */
 
@@ -59,6 +60,7 @@ void main() {
   float smoke = smoothstep(0.25, 0.8, 0.65 * billow + 0.35 * fine);
   float cover = clamp(mix(0.92, 0.35, smoothstep(0.15, 0.95, r)) * (0.55 + 0.75 * smoke), 0.0, 0.97);
   vec3 mist = mix(vec3(0.05, 0.07, 0.17), 0.12 * travelGasColor(billow), 0.5) * (0.25 + 0.9 * smoke);
+  mist = mix(mist, vec3(0.70, 0.95, 1.50) * dot(mist, vec3(0.30, 0.45, 0.25)), 0.85 * drawUser[0].w);
   // What light gathers round the rim.
   float rim = exp(-pow2((r - 0.97) / 0.05)) * (0.3 + 0.9 * fine);
 

@@ -10,12 +10,14 @@ local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local GateGuideSystem = require("Modules.Travel.Systems.GateGuideSystem")
 local GatePassageSystem = require("Modules.Travel.Systems.GatePassageSystem")
 local LaneScene = require("Modules.Travel.Managers.LaneScene")
+local NaturalWormhole = require("Modules.Travel.Managers.NaturalWormhole")
 local OwnWormhole = require("Modules.Travel.Managers.OwnWormhole")
 
 -- Design: doc/script/travel-and-weather.md
 
----The wormholes ships open by themselves (`OwnWormhole`): `open` starts one ahead of a ship, `send` flies ships
----through it, `close` lets go of it. Moves them on and draws them, each as large as it is on the screen needs:
+---The wormholes without a gate (`OwnWormhole`): `open` starts one ahead of a ship, `send` flies ships through it,
+---`close` lets go of it; `addNatural` adds one nobody made. Moves them on and
+---draws them, each as large as it is on the screen needs:
 ---
 ---  - from near, the tunnel through it (`LaneScene:openIn`), from behind a sheet of mist
 ---    (`GateGuideSystem.drawBack`), and over the lit picture its gas, with the space bent round it
@@ -108,6 +110,22 @@ function OwnWormholeSystem:openAt(frame, spec)
     local seed = self.made * 7.31 % 61
     local wormhole = OwnWormhole({ id = "own" .. self.made, seed = seed, kind = seed * 0.61803398875 % 1, frame = frame,
         gatherS = spec.gatherS, isOpen = spec.isOpen })
+    self.all[#self.all + 1] = wormhole
+    return wormhole
+end
+
+---Adds one nobody made (`NaturalWormhole`). A stable one stands open for good. An unstable one tears open here and
+---falls shut by itself.
+---@param frame GatePassageFrame
+---@param spec { isStable: boolean, seed: number|nil, left: number|nil, isOpen: boolean|nil } Which one it looks like;
+---the seconds an unstable one stays open; that it stands open already
+---@return OwnWormhole
+function OwnWormholeSystem:addNatural(frame, spec)
+    self.made = self.made + 1
+    local seed = (spec.seed or self.made * 7.31) % 61
+    local wormhole = OwnWormhole({ id = "natural" .. self.made, seed = seed, kind = seed * 0.61803398875 % 1,
+        frame = frame, gatherS = NaturalWormhole.GATHER_S, isOpen = spec.isStable or spec.isOpen,
+        nature = NaturalWormhole(spec.isStable, spec.left) })
     self.all[#self.all + 1] = wormhole
     return wormhole
 end
@@ -234,7 +252,7 @@ local function tendLane(wormhole)
     local frame = wormhole.frame
     if not wormhole.lane then
         wormhole.lane = LaneScene()
-        wormhole.lane.rough = 1
+        wormhole.lane.rough, wormhole.lane.pale = 1, look.pale
         -- No light at its end: what lies there isn't known yet.
         wormhole.lane:openIn({ mouth = frame.mouth, ring = frame.radius, inward = frame.f }, { 0, 0, 0 },
             wormhole.seed * 14.7)
@@ -258,9 +276,9 @@ end
 ---@param quality table
 local function fill(block, wormhole, quality)
     local user = block.drawUser
-    block.mWorldIT[0] = depthOf(wormhole)
-    local frame, shape = wormhole.frame, wormhole.shape
+    local frame, shape, free = wormhole.frame, wormhole.shape, block.mWorldIT
     wormhole:look(look)
+    free[0], free[1], free[2], free[3] = depthOf(wormhole), look.calm, look.fray, look.pale
     user[0], user[1], user[2], user[3] = shape.x, shape.y, shape.z, wormhole:radius()
     user[4], user[5], user[6], user[7] = frame.f.x, frame.f.y, frame.f.z, wormhole.time % 1000
     user[8], user[9], user[10], user[11] = frame.r.x, frame.r.y, frame.r.z, wormhole.seed
@@ -365,7 +383,7 @@ function OwnWormholeSystem:render(blendMode)
             local open = wormhole:look(look).open
             if open > 0.002 and shape.disc < 1 then
                 local frame = wormhole.frame
-                GateGuideSystem.drawBack(shape, wormhole:radius(), frame.f, frame.r, open, wormhole.seed)
+                GateGuideSystem.drawBack(shape, wormhole:radius(), frame.f, frame.r, open, wormhole.seed, look.pale)
             end
         end
     end

@@ -36,6 +36,7 @@ local TravelSheathSystem = require("Modules.Constructs.Systems.TravelSheathSyste
 ---@class LaneScene
 ---@field ship Entity|nil Who flies it; nil while it only shows in a gate's mouth (`openIn`)
 ---@field rough number|nil How rough its edge is (0..1): 1 with no ring to hold it
+---@field pale number|nil How far its light is blue and white instead of blue, violet and rose (0..1)
 ---@field past number|nil How far beyond the mouth the tunnel is drawn while a ship is seen inside it (game units)
 ---@overload fun(self: LaneScene): LaneScene class internal
 ---@overload fun(): LaneScene class external
@@ -200,7 +201,7 @@ local function renderLane(lane)
         -- `vec4 drawUser[7]` is 28 floats in the block's FFI struct, slot i, lane k at i * 4 + k.
         local b, v = pass:alloc(d.block), lane.view
         local u = b.drawUser
-        b.mWorldIT[0] = lane.rough or 0
+        b.mWorldIT[0], b.mWorldIT[1] = lane.rough or 0, lane.pale or 0
         local a, up, ea, star = lane.axis, lane.up, lane.envAxis, lane.star
         local shown = lane:shown()
         u[0], u[1], u[2], u[3] = lane.way, v.ahead, v.asideX, v.asideY

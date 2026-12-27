@@ -328,6 +328,25 @@ way in, it bursts out of that and leaps through. The largest takes six seconds f
 
 Volumetric Quality sets the gas's resolution and steps. On Low only the sky is bent, not what stands before it.
 
+### Natural wormholes
+
+A wormhole nobody made (`OwnWormholeSystem:addNatural`) is the same opening, with the same gas, the same tunnel and the
+same misty back, moved on and drawn by the same code. No ship holds it, so no streams tie its gas to a hull. What sets
+it apart (`OwnWormhole.nature`, a `NaturalWormhole`) are three values the shaders read:
+
+| Value | Stable | Unstable |
+|---|---|---|
+| `calm`: ages of turning have drawn the rim out into long, thin arms | 1 | up to 0.65 after a minute, then ever less |
+| `fray`: stretches of the rim are gone, gas breaks outward in others | 0 | 0.15 as it opens, 1 as it closes |
+| `pale`: blue and white light instead of blue, violet and rose | 1 | 0.9 as it opens, 0.15 as it closes |
+
+- **Stable.** Stays for good. It hardly breathes and its gas churns slowly.
+- **Unstable.** Gathers for 8 s, tears open in 3 s, stands open for 45 minutes and falls shut as a ship's does, never on
+  a ship half through. How long it still has shows (`NaturalWormhole:trouble`): it changes about as much from ten
+  minutes to three as from three to one. Near the end it glows up in slow surges, seconds long.
+
+Nothing in the game adds one yet.
+
 ## Space weather: ion storms
 
 `Modules/Weather` (`Config.game.weather`). `WeatherSystem` keeps a few storms (`storms`) in the
@@ -403,6 +422,9 @@ premium pays them for the risk.
   with a HUD screenshot at full and at half throttle.
 - `Testbeds/GatePassage` (`LTHEORY_PASSAGE_SHOTS`): a frigate out through the home system's gate and back, seen half
   through from every side, and a wing that comes out; checks that nothing is left of it afterwards.
+- `Testbeds/NaturalWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_VIEWS`): a stable one from far off to right
+  before it, from the side and behind, with a ship and before a planet; an unstable one as it tears open, with less and
+  less time left, and as it falls shut; a few of them on Low
 - `Testbeds/OwnWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_KIND`): a dreadnought opens its own wormhole for a
   small fleet: every phase, from near and far and from every side, the fleet and the dreadnought going through; then
   some of it again on the lowest Volumetric Quality. Checks each step.
