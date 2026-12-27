@@ -38,11 +38,15 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FieldMark = require("Shared.Helpers.FieldMark")
 local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+local clearTable = require("table.clear")
 
--- The sections' clock: read only while subscribers are profiled (a clock read a battery a section
--- is a real cost in a large battle), which can start after this file loads.
+-- A position a call reads and nobody keeps.
+local scratchPos = Position()
+
+-- The sections' clock and heap: read only while subscribers are profiled, which can start after this file
+-- loads.
 local function clock()
-    return SubscriberProfile.enabled and Engine:getTime() or 0
+    return SubscriberProfile:clock()
 end
 
 ---@class WeaponCombatSystem
@@ -156,16 +160,20 @@ local function updateRecord(record, frame, dt)
         health = record.entity:get(CoreComponents.Health)
         record.health = health
     end
-    local position = record.body:getPos()
-    local previous, velocity = record.position, record.velocity
-    if previous and dt > 0 then
-        velocity.x = (position.x - previous.x) / dt
-        velocity.y = (position.y - previous.y) / dt
-        velocity.z = (position.z - previous.z) / dt
+    -- The record's position is its own, moved each frame: `position` holds where it was till then.
+    local now, position, velocity = record.body:getPos(scratchPos), record.position, record.velocity
+    if position and dt > 0 then
+        velocity.x = (now.x - position.x) / dt
+        velocity.y = (now.y - position.y) / dt
+        velocity.z = (now.z - position.z) / dt
     else
         velocity.x, velocity.y, velocity.z = 0, 0, 0
     end
-    record.position = position
+    if not position then
+        position = Position()
+        record.position = position
+    end
+    position.x, position.y, position.z = now.x, now.y, now.z
     record.team = targetable:getTeam()
     record.sizeClass = targetable:getSizeClass()
     local maxHealth = health and health:getMaxHealth() or 0
@@ -285,6 +293,12 @@ function WeaponCombatSystem.setDefence(attackers)
     attackersOf = attackers
 end
 
+---Forgets the frame's answers (each team's row stays, for the next frame's).
+---@param memo table
+local function forget(memo)
+    for _, row in pairs(memo) do clearTable(row) end
+end
+
 ---@param memo table
 ---@param rule fun(own: string|nil, other: string|nil): boolean
 ---@param own string|nil
@@ -365,14 +379,15 @@ local function selectCandidates(battery, grid, size)
     for index = #candidates, 1, -1 do
         candidates[index] = nil
     end
-    local origin = battery.shipBody:getPos()
+    local origin = battery.shipBody:getPos(scratchPos)
     local rangeSquared = battery.engagementRange * battery.engagementRange
     local shipId = battery.ship.id
     local attackers = attackersOf and attackersOf(battery.defendsWith or shipId)
-    -- A battery held to armed contacts (a raider's hold-up) leaves the unarmed alone.
-    local armedOnly = battery.control:isArmedOnly()
+    -- A battery held to armed contacts (a raider's hold-up) leaves the unarmed alone, but the one it is given.
+    local armedOnly, heldUp = battery.control:isArmedOnly(), battery.control:getHeldUp()
     -- Whether it takes missiles, found on the first one met.
     local munitions = nil
+    local spared = battery.control:getSpared()
     local cx, cy, cz = math.floor(origin.x / size), math.floor(origin.y / size), math.floor(origin.z / size)
     for ix = cx - 1, cx + 1 do
         local plane = grid[ix]
@@ -385,8 +400,9 @@ local function selectCandidates(battery, grid, size)
                         if cell then
                             for _, record in ipairs(cell) do
                                 local take = record.id ~= shipId and ((targetTeams(battery.team, record.team)
-                                    and (record.armed or not armedOnly))
+                                    and (record.armed or not armedOnly or record.id == heldUp))
                                     or (attackers ~= nil and attackers[record.id] == true))
+                                if record.id == spared then take = false end
                                 if take and record.sizeClass == MUNITION then
                                     if munitions == nil then munitions = engagesMunitions(battery) end
                                     take = munitions
@@ -437,12 +453,13 @@ function WeaponCombatSystem:preUpdate(dt)
             battery:destroy()
         end
     end
-    local t = clock()
+    local t, kb = clock()
     local live = self:refreshTargets(dt)
-    SubscriberProfile:mark("weapons: refresh targets", t)
-    hostileMemo, targetMemo = {}, {}
+    SubscriberProfile:mark("weapons: refresh targets", t, kb)
+    forget(hostileMemo)
+    forget(targetMemo)
     local teams = self.shipTeams
-    for id in pairs(teams) do teams[id] = nil end
+    clearTable(teams)
     for _, record in ipairs(live) do teams[record.id] = record.team or false end
     -- A ship that is a contact goes by its contact's team (what the batteries target it as); the
     -- others (the player's) by their battery's.
@@ -460,12 +477,12 @@ function WeaponCombatSystem:preUpdate(dt)
         battery.assignIn = (battery.assignIn or (index % ASSIGN_STAGGER) * ASSIGN_PERIOD_S / ASSIGN_STAGGER) - dt
         if battery.assignIn <= 0 or self:holdsLostTarget(battery) then
             battery.assignIn = ASSIGN_PERIOD_S
-            t = clock()
+            t, kb = clock()
             grid = grid or buildGrid(live, math.max(size, 1e-6))
             selectCandidates(battery, grid, math.max(size, 1e-6))
-            SubscriberProfile:mark("weapons: candidates", t) t = clock()
+            SubscriberProfile:mark("weapons: candidates", t, kb) t, kb = clock()
             battery:assignTargets()
-            SubscriberProfile:mark("weapons: assign", t)
+            SubscriberProfile:mark("weapons: assign", t, kb)
         end
     end
 end
@@ -492,7 +509,7 @@ function WeaponCombatSystem:update(dt)
     local eye = CameraManager:getEye()
     local seenRange = ScaleConfig:toGameUnits(TURRET_SEEN_M, "starSystem")
     for index, battery in ipairs(self.batteries) do
-        local t = clock()
+        local t, kb = clock()
         -- A battery aimed by hand (the player's) thinks every frame: its aim follows the cursor.
         local turn = battery.everyFrame or (self.weaponFrame + index) % WEAPON_STRIDE == 0
         -- Turrets follow their ship every frame where they can be seen, else on the battery's turns
@@ -500,12 +517,12 @@ function WeaponCombatSystem:update(dt)
         local body = battery.shipBody
         local seen = not eye
         if eye and body then
-            local p = body:getPos()
+            local p = body:getPos(scratchPos)
             local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
             seen = dx * dx + dy * dy + dz * dz < seenRange * seenRange
         end
         if seen or turn then battery:syncTurretTransforms() end
-        SubscriberProfile:mark("weapons: turret sync", t) t = clock()
+        SubscriberProfile:mark("weapons: turret sync", t, kb) t, kb = clock()
         battery.weaponDt = (battery.weaponDt or 0) + dt
         battery.weaponFrames = (battery.weaponFrames or 0) + 1
         if turn then
@@ -513,16 +530,16 @@ function WeaponCombatSystem:update(dt)
             battery.weaponDt = 0
             battery.turnFrames, battery.weaponFrames = battery.weaponFrames, 0
             AIWeaponSystem:update(battery, turnDt)
-            SubscriberProfile:mark("weapons: AI", t) t = clock()
+            SubscriberProfile:mark("weapons: AI", t, kb) t, kb = clock()
             WeaponTrackingSystem:update(battery, turnDt)
-            SubscriberProfile:mark("weapons: tracking", t) t = clock()
+            SubscriberProfile:mark("weapons: tracking", t, kb) t, kb = clock()
             WeaponSystem:update(battery, turnDt)
-            SubscriberProfile:mark("weapons: firing", t)
+            SubscriberProfile:mark("weapons: firing", t, kb)
         end
     end
-    local t = clock()
+    local t, kb = clock()
     self:explodeDestroyedTargets()
-    SubscriberProfile:mark("weapons: explosions", t)
+    SubscriberProfile:mark("weapons: explosions", t, kb)
 end
 
 ---Post-sim step: shots in flight (one batch for all batteries), beams, expired effect lights.
@@ -531,18 +548,18 @@ function WeaponCombatSystem:postUpdate(dt)
     if dt <= 0 then
         return
     end
-    local t = clock()
+    local t, kb = clock()
     ProjectileSystem:refreshContacts(dt)
     ProjectileSystem:step(dt)
-    SubscriberProfile:mark("weapons: shot step", t)
+    SubscriberProfile:mark("weapons: shot step", t, kb)
     for _, battery in ipairs(self.batteries) do
-        t = clock()
+        t, kb = clock()
         ProjectileSystem:update(battery, dt)
-        SubscriberProfile:mark("weapons: projectiles", t) t = clock()
+        SubscriberProfile:mark("weapons: projectiles", t, kb) t, kb = clock()
         BeamSystem:update(battery, dt)
-        SubscriberProfile:mark("weapons: beams", t) t = clock()
+        SubscriberProfile:mark("weapons: beams", t, kb) t, kb = clock()
         battery:pruneLightEffects()
-        SubscriberProfile:mark("weapons: prune lights", t)
+        SubscriberProfile:mark("weapons: prune lights", t, kb)
     end
     self:explodeDestroyedTargets()
 end
@@ -566,7 +583,7 @@ function WeaponCombatSystem:explodeDestroyedTargets()
         return
     end
     -- Same seeds in the same order on every run (pairs has no fixed order)
-    table.sort(dead, function(a, b) return a.id < b.id end)
+    table.sort(dead, byId)
     for _, record in ipairs(dead) do
         if Config.weapons.deathExplosion[record.sizeClass] then
             DestructionSystem:begin(record.entity, record.sizeClass)
@@ -583,6 +600,7 @@ function WeaponCombatSystem:clear()
     end
     self.targets = {}
     self.live = {}
+    self.shipTeams = {}
     WeaponTrackingSystem:clear()
 end
 

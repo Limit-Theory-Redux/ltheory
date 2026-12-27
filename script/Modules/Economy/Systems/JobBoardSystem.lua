@@ -83,6 +83,8 @@ function JobBoardSystem:registerVars()
     self.oreBuyers = {}
     ---@type table<integer, SaleBid[]> Item id -> the stations that bid for it
     self.bids = {}
+    ---@type table<integer, boolean> Item id -> whether a station sells it
+    self.sold = {}
     ---@type PatrolOffer[]
     self.patrols = {}
     self.security = {}
@@ -120,7 +122,7 @@ end
 function JobBoardSystem:refresh()
     self.profiler:start()
     local stations = markets()
-    local asks, bids = {}, {}
+    local asks, bids, sold = {}, {}, {}
     for _, station in ipairs(stations) do
         local market = station:get(Economy.Marketplace)
         local items = {}
@@ -133,6 +135,7 @@ function JobBoardSystem:refresh()
             local quote = MarketplaceSystem:quote(station, itemId)
             if quote.bestAsk then
                 asks[#asks + 1] = { station = station, itemId = itemId, price = quote.bestAsk, supply = quote.askQuantity }
+                sold[itemId] = true
             end
             if quote.bestBid then
                 bids[itemId] = bids[itemId] or {}
@@ -279,7 +282,7 @@ function JobBoardSystem:refresh()
     self.security = security
 
     self.trades, self.mining, self.bids, self.patrols, self.salvage = trades, mining, bids, patrols, salvage
-    self.sweeps = sweeps
+    self.sweeps, self.sold = sweeps, sold
     self.profiler:stop()
 end
 
@@ -343,6 +346,13 @@ end
 ---@return SaleBid[]
 function JobBoardSystem:getBids(itemId)
     return self.bids[itemId] or {}
+end
+
+---Whether a station of the system sells the item.
+---@param itemId integer
+---@return boolean
+function JobBoardSystem:isSold(itemId)
+    return self.sold[itemId] == true
 end
 
 ---The value of the work nobody has claimed: a trade route's margin, a mining run's sale price, times

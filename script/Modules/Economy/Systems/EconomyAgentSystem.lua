@@ -21,6 +21,7 @@ local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
 local OnboardRefining     = require("Modules.Economy.Managers.OnboardRefining")
 local OnboardRecipes      = require("Shared.Economy.OnboardRecipes")
+local Why                 = require("Modules.Economy.Managers.AgentReasons").Why
 local SubscriberProfile   = require("Shared.Tools.SubscriberProfile")
 
 -- The sections' clock: read only while subscribers are profiled (which can start after this loads).
@@ -420,6 +421,11 @@ function EconomyAgentSystem:applyThoughts(values)
         local ship, agent = entry and entry.ship, entry and entry.agent
         if ship and Registry:hasEntity(ship) and PeopleManager:commandOf(ship, Economy.EconomyAgent) == agent then
             local job = self:jobOf(values, base)
+            local answer = values[base + R.Kind]
+            if agent.state == State.Idle or job and job.kind ~= "park" then
+                local none = (answer == Kind.None or answer == Kind.Park) and not (job and job.home)
+                agent.why, agent.whyAbout = none and Why.NoWork or nil, nil
+            end
             if job and job.kind == "park" and not job.home and Presence.DormantShips:isDormant(ship) then
                 -- Asleep, it waits where it is.
                 if agent.state == State.Idle then self:wait(agent, now, self.idleRetryS, false) end
@@ -565,8 +571,7 @@ end
 ---@param itemId integer
 ---@return string
 local function itemName(itemId)
-    local definition = Items:getDefinition(itemId)
-    return definition and definition.name or tostring(itemId)
+    return Items:displayName(itemId)
 end
 
 ---@param entityId integer|nil
@@ -583,6 +588,17 @@ function EconomyAgentSystem:wait(agent, now, seconds, resume)
     agent.waitUntil = now + seconds * self.rng:getUniformRange(0.75, 1.25)
     agent.resume = resume
     enter(agent, State.Waiting, resume and agent.activity or "looking for work")
+end
+
+---Notes why the job's leg doesn't go on, with the station it flies to (none: a flight into space). One that
+---only looks for a place to wait keeps the reason it waits for.
+---@param agent EconomyAgentComponent
+---@param why AgentWhy
+function EconomyAgentSystem:noteWhy(agent, why)
+    local job = agent.job
+    if not job or job.stage == "park" then return end
+    agent.why = why
+    agent.whyAbout = job.stage == "buy" and job.source or job.stage == "sell" and job.destination or nil
 end
 
 ---Ends the job, whatever is left of it (a mining run ends with it); the agent looks for the next.
@@ -603,6 +619,25 @@ function EconomyAgentSystem:endJob(agent)
     agent.job = nil
     agent.resume = false
     enter(agent, State.Idle, "idle")
+end
+
+---A ship under attack beside a station leaves its work and docks there. It looks for other work once it is in port,
+---or after `seconds`.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param station Entity
+---@param now number
+---@param seconds number
+---@return boolean docks False when no port is free: it goes on with its work
+function EconomyAgentSystem:shelter(ship, agent, station, now, seconds)
+    if not DockingSystem:requestDock(ship, station, false) then return false end
+    self.awaiting[ship.id] = nil
+    self:endJob(agent)
+    agent.job = { kind = "park", stage = "park", destination = station.id, payout = 0, duration = 0, claims = {},
+        score = 0, fee = 0 }
+    agent.nextLookAt = now + seconds
+    enter(agent, State.DockingToSell, "running for a port of " .. nameOf(station.id))
+    return true
 end
 
 ---Starts the leg the job is at: docking at the station to buy or sell at, or the flight to the
@@ -705,11 +740,13 @@ function EconomyAgentSystem:startStage(ship, agent, now)
         if not DockingSystem:canTake(ship, targetEntity) then
             -- No port of the station takes a ship this size (a big one at a base's cave berths).
             Log.Debug("[EconomyAgent] %s fits no port of %s", tostring(ship), nameOf(target))
+            self:noteWhy(agent, Why.NoFit)
             self:endJob(agent)
             return self:wait(agent, now, self.idleRetryS, false)
         end
         -- Every port is taken: try again shortly, keeping the job.
         job.setback = "no free port at " .. nameOf(target)
+        self:noteWhy(agent, Why.NoPort)
         return self:wait(agent, now, self.idleRetryS * 0.5, true)
     end
     if stage == "buy" then
@@ -874,6 +911,7 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
             Log.Debug("[EconomyAgent] %s gave up %s after %.0f s: %s (docking phase %s, %s order)", tostring(ship),
                 agent.activity, now - job.legSince, job.setback or "it never arrived",
                 tostring(docking and docking:getPhase() or "none"), docking and docking.order and "with an" or "no")
+            self:noteWhy(agent, Why.GaveUp)
             if DockingSystem:phaseOf(ship) then DockingSystem:release(ship) end
             self:endJob(agent)
             return self:wait(agent, now, self.idleRetryS, false)
@@ -891,6 +929,7 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         local ward = self:standingWard(agent)
         local armed = ship:get(require("Modules.Constructs.Components").WeaponControl) ~= nil
         if ward and armed then
+            agent.why, agent.whyAbout = nil, nil
             agent.job = { kind = "escort", stage = "fight", wardId = ward.id, follow = true, payout = 0,
                 duration = self.followEscortS, claims = {}, score = 0, fee = 0 }
             self:startStage(ship, agent, now)
@@ -928,6 +967,7 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         elseif phase == Phase.Failed or phase == nil then
             -- Why the flight to the port failed is in the docking's own log line.
             if agent.job then agent.job.setback = phase and "its docking failed" or "its docking ended" end
+            self:noteWhy(agent, Why.DockingFailed)
             DockingSystem:release(ship)
             self:wait(agent, now, self.idleRetryS * 0.5, true)
         end
@@ -1280,6 +1320,7 @@ function EconomyAgentSystem:salvage(ship, agent, now, dt)
     local held = InventoryManager:count(inventory, job.itemId)
     if held <= 0 then return self:endJob(agent) end
     job.quantity = held
+    job.full = InventoryManager:getRoomFor(inventory, job.itemId) <= 0
     job.stage = "sell"
     self:startStage(ship, agent, now)
 end

@@ -179,10 +179,11 @@ function ShipGenerator:prepare(seed, shipType, config)
     return mesh
 end
 
----A hull's slots, from its sockets and nozzles at its size, with its loadout's modules in them.
+---A hull's slots, from its sockets and nozzles at its size and its blueprint (its loadout's name), with
+---its loadout's modules in them.
 ---@return SlotsComponent
 local function slotsOf(mesh, generated, config)
-    local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship"))
+    local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship", config.loadout))
     Loadouts.fit(slots, config.loadout)
     return slots
 end
@@ -240,7 +241,8 @@ end
 ---@field rotation Quat|nil
 ---@field isKinematic boolean|nil
 ---@field flightProfile FlightProfileId|nil
----@field loadout string|nil Its default loadout (`Loadouts`): a ship kind's name, or `Player`
+---@field loadout string|nil Its blueprint, which gives its slots (`SlotLayout`) and its default loadout
+---(`Loadouts`): a ship kind's name, or `Player`
 
 ---A ship of `shipType`: its hull, its entity, and its rigid body when the config places it.
 ---@param seed integer

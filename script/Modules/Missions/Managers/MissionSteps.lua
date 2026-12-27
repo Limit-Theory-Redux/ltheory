@@ -200,7 +200,7 @@ MissionSteps.register("Approach", {
 })
 
 -- The player's travel drive runs (or charges), or the player is within `within` metres (10 km by default)
--- of a role already.
+-- of a role already. No drive starts near a station: there its line says to fly away from it first, and how far.
 MissionSteps.register("Drive", {
     check = function(step, view)
         local ship = player(view)
@@ -209,6 +209,12 @@ MissionSteps.register("Drive", {
         return near(view, MissionSteps.positionOf(view, step.role), step.within or 10e3) and "done" or nil
     end,
     mark = markRole,
+    line = function(_, view)
+        local ship = player(view)
+        if not (ship and ship:get(require("Modules.Constructs.Components").TravelDrive)) then return nil end
+        local left = require("Modules.Constructs.Systems.TravelDriveSystem"):wayFromStations(ship)
+        return left > 0 and "Fly away from the station first (" .. ScaleConfig:formatDistance(left) .. " to go)" or nil
+    end,
     text = "Engage the travel drive",
 })
 

@@ -17,7 +17,7 @@ registered in `WeaponRegistry` by `script/Shared/Definitions/WeaponDefs.lua`
 | `range` | Reach in game units (authored in metres, converted once with `ScaleConfig`). |
 | `damage` / `damagePerSecond` | A shot's damage, or a beam's per second. |
 | `cooldown`, `interShotGap` | Seconds between a mount's shots, and between the mounts of a volley. |
-| `capacitorCost`, `capacitorGroup` | What a shot draws, and from which bank (laser or plasma). |
+| `capacitorCost`, `capacitorGroup` | What a shot draws from the ship's capacitor, and its kind of weapon (laser or plasma). |
 | `mountSizeClass`, `combatRole` | The smallest mount it fits (`sm` < `m` < `l` < `xl`) and its role (line, heavy, point defence, missile, capital heavy). |
 | `accuracy`, `tracking` | Spread and jitter; turret traverse rate and aim tolerance. |
 | `firePolicy`, `capacityPolicy` | Volley or sequence fire by hull size, and how a battery spends its capacitor. |
@@ -116,7 +116,9 @@ deterministic identity in `ProceduralCatalog`.
   strikes the bubble too, where its way in meets the shell (`ShieldSystem:shellAt`),
   or the hull's plates once the shield is down (`DebrisImpact`). `ImpactGlareTest` holds the
   player's ship under a hail of hits and checks that the picture stays near
-  its brightness without them.
+  its brightness without them. While a ship's travel drive charges, its whole bubble shows faintly and draws in
+  toward the hull (`ShieldSystem:drawIn`), as far as the charge; it stays there until the drive lets go. Shots
+  stop at it where it is.
 - **Explosions**: `Shared/Helpers/VacuumBlast.lua` draws every one, from its age alone: hot gas,
   marched (`effect/vacuum_blast.glsl`), and solid pieces
   (`include/flying_piece.glsl`, `effect/blast_pieces.glsl`): from near by a tumbling stone broken into flat
@@ -175,7 +177,10 @@ and the fights of virtual ships.
 - `shieldMultiplier` counts for what the shield takes, `hullMultiplier` for the
   armor and the hull.
 - `DamageChain.deal` returns what each layer took. Who hit whom
-  (`DamageEvents`), sparks and lights are the caller's.
+  (`DamageEvents`, with the shield's part of the damage), sparks and lights are
+  the caller's.
+- A hit knocks charge out of a travel drive that charges or runs, less when the
+  shield takes it ([flight](flight.md#hits-on-the-drive)).
 - A ship made without armor (`getMaxArmor()` 0) has a shield and a hull only.
 - A new way to hurt a ship calls `DamageChain.deal` rather than setting the hull.
 
@@ -185,7 +190,8 @@ the layers go in order.
 ## What each style fits
 
 `ArmamentRecipeDefs` builds a ship kind's armament (`ArmedShipBuilder` recipe):
-mounts from the hull's sockets, the weapons on them and the capacitor banks.
+mounts from the hull's sockets, the weapons on them and the capacitor: one pool all its weapons draw
+on.
 Each hull style (`HullStyleDefs`) has a doctrine there: the guns its fighters
 roll (by shares, per design: every ship of a design gets the same), its
 bombers' launchers, its drones' guns and its frigates' point defence, heavy and

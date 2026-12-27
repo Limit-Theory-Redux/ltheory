@@ -13,6 +13,10 @@ local SteeringResponse    = require("Input.SteeringResponse")
 ---@class NavAgentHelper
 local NavAgentHelper = {}
 
+-- Values a call works with and nobody keeps.
+local scratchFrame, scratchPos, scratchRot = Vec3d(), Position(), Quat()
+local scratchVel, scratchOther, scratchNose = Vec3f(), Vec3f(), Vec3f()
+
 -- Positions of the control axes in an agent's slice of the axes buffer, as Lua numbers.
 local AXIS_PITCH, AXIS_YAW, AXIS_ROLL = tonumber(NavAxis.Pitch), tonumber(NavAxis.Yaw), tonumber(NavAxis.Roll)
 local AXIS_FORWARD, AXIS_RIGHT, AXIS_UP =
@@ -63,7 +67,8 @@ end
 ---@param shipEntity Entity
 function NavAgentHelper.setFrameFromWell(nav, agent, shipEntity)
     local cx, cy, cz = carriedVelocity(shipEntity)
-    nav:setFrameVelocity(agent, Vec3d(cx, cy, cz))
+    scratchFrame.x, scratchFrame.y, scratchFrame.z = cx, cy, cz
+    nav:setFrameVelocity(agent, scratchFrame)
 end
 
 ---The angle between a body's nose and the direction to a point; 0 for a point at the body's centre.
@@ -71,7 +76,7 @@ end
 ---@param point Position
 ---@return number deg
 function NavAgentHelper.noseOff(rb, point)
-    local at, nose = rb:getPos(), rb:getRot():getForward()
+    local at, nose = rb:getPos(scratchPos), rb:getRot(scratchRot):getForward(scratchNose)
     local dx, dy, dz = point.x - at.x, point.y - at.y, point.z - at.z
     local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
     if distance == 0 then return 0 end
@@ -100,7 +105,7 @@ local TURN_REST = 0.25
 function NavAgentHelper.turnOver(shipEntity, sx, sy, sz)
     local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
     local rb = shipEntity:get(PhysicsComponents.RigidBody):getRigidBody()
-    local spin, nose = rb:getVelocityA(), rb:getRot():getForward()
+    local spin, nose = rb:getVelocityA(scratchVel), rb:getRot(scratchRot):getForward(scratchNose)
     local x, y, z = spin.x - (sx or 0), spin.y - (sy or 0), spin.z - (sz or 0)
     local roll = x * nose.x + y * nose.y + z * nose.z
     local rate = math.deg(math.sqrt(math.max(0, x * x + y * y + z * z - roll * roll)))
@@ -119,10 +124,10 @@ local function sweepOf(rb, facing, point)
     local target = entityId and Registry:getEntityById(entityId)
     local targetCmp = target and target:get(PhysicsComponents.RigidBody)
     local targetBody = targetCmp and targetCmp:getRigidBody()
-    local at, own = rb:getPos(), rb:getVelocity()
+    local at, own = rb:getPos(scratchPos), rb:getVelocity(scratchVel)
     local vx, vy, vz = -own.x, -own.y, -own.z
     if targetBody then
-        local v = targetBody:getVelocity()
+        local v = targetBody:getVelocity(scratchOther)
         vx, vy, vz = vx + v.x, vy + v.y, vz + v.z
     end
     local dx, dy, dz = point.x - at.x, point.y - at.y, point.z - at.z
@@ -139,7 +144,7 @@ end
 ---@return boolean
 function NavAgentHelper.onFacing(shipEntity, rb, facing)
     local point = facing and NavAgentHelper.facingPoint(facing)
-    if not point or rb:getPos():distance(point) <= rb:getBoundingRadius() then return true end
+    if not point or rb:getPos(scratchPos):distance(point) <= rb:getBoundingRadius() then return true end
     return NavAgentHelper.noseOff(rb, point) <= NavConfig.facingToleranceDeg
         and NavAgentHelper.turnOver(shipEntity, sweepOf(rb, facing, point))
 end

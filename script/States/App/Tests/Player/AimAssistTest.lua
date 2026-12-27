@@ -16,7 +16,7 @@
 -- Mining: the hand-fired laser turns toward the cursor, within its gimbal.
 -- Into empty space, a fighter and a battleship at rest, flying and sliding: the guns fire parallel to the
 -- cursor's line with the gun pip on it, how far their shots pass off it at 1.5, 4 and 8 km, and the shots fired
--- carry the ship's velocity.
+-- carry the ship's velocity (each against its gun's direction and the ship's velocity as it was fired).
 --
 --   LTHEORY_AIM_SHOTS   a folder: screenshots of each phase
 local Scenarios = require('Config.Scenarios')
@@ -30,6 +30,7 @@ local PlayerAim = require('Modules.Player.Managers.PlayerAim')
 local PlayerMining = require('Modules.Player.Managers.PlayerMining')
 local HudFeeds = require('Modules.UI.HudFeeds')
 local WeaponSystem = require('Modules.Constructs.Systems.WeaponSystem')
+local WeaponBattery = require('Modules.Constructs.Systems.WeaponBattery')
 local ScreenProjection = require('Shared.Helpers.ScreenProjection')
 local CameraManager = require('Modules.Cameras.Managers.CameraManager')
 local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
@@ -686,6 +687,48 @@ phase {
 local MOTIONS = { { "at rest", 0, 0 }, { "flying", 200, 0 }, { "sliding", 0, 150 } }
 local MOTION_S = 1.5
 
+---How far a shot's velocity `v` is from `s` along `f` with the ship's `ship` on top.
+local function carryOff(v, f, s, ship)
+    return math.sqrt((v.x - f.x * s - ship.x) ^ 2 + (v.y - f.y * s - ship.y) ^ 2 + (v.z - f.z * s - ship.z) ^ 2)
+end
+
+---Notes each shot the player's guns fire as it is fired: its gun's direction then, the velocity the ship was given
+---that frame (`givenVelocity`) and the share of it the shots took.
+function AimAssistTest:watchShots()
+    local spawn = WeaponBattery.spawnProjectile
+    WeaponBattery.spawnProjectile = function(battery, mount, solution, weapon, shotSerial)
+        spawn(battery, mount, solution, weapon, shotSerial)
+        local shot = battery.projectiles[#battery.projectiles]
+        local f = solution.fireDirection
+        if battery ~= PlayerArmament.battery or not f or not shot or shot.shotSerial ~= shotSerial then return end
+        local rb = body(self.playerShip):getVelocity()
+        local given, v, speed = self.givenVelocity, shot.component.velocity, weapon.effect.speed
+        self.lastShot = {
+            serial = shotSerial, mountId = mount.mountId, speed = speed, frame = self.frames,
+            direction = Vec3f(f.x, f.y, f.z), velocity = Vec3f(v.x, v.y, v.z), off = carryOff(v, f, speed, given),
+            share = PlayerAim.carryShare or 1,
+            slowed = math.sqrt((rb.x - given.x) ^ 2 + (rb.y - given.y) ^ 2 + (rb.z - given.z) ^ 2),
+        }
+        local seen = self.motionSeen
+        if seen then
+            seen.shots, seen.off = seen.shots + 1, math.max(seen.off, self.lastShot.off)
+            seen.share = math.min(seen.share, self.lastShot.share)
+            seen.slowed = math.max(seen.slowed, self.lastShot.slowed)
+        end
+    end
+end
+
+---Follows how far the last shot is from what its gun's aim has become since (each frame of a motion).
+function AimAssistTest:followShot()
+    local shot, seen, battery = self.lastShot, self.motionSeen, PlayerArmament.battery
+    local tracking = shot and seen and shot.serial > self.motionShot and battery.trackingByMount
+        and battery.trackingByMount[shot.mountId]
+    local f = tracking and tracking.solution and tracking.solution.fireDirection
+    if not f then return end
+    local off = carryOff(shot.velocity, f, shot.speed, self.shipVelocity)
+    if off > seen.later then seen.later, seen.laterFrames = off, self.frames - shot.frame end
+end
+
 ---The angle, in degrees, between the cursor's line `u` and a shot where it is `d` from the eye: it starts `r` off
 ---the eye and moves by `w` a second against it.
 local function offLine(r, w, u, d)
@@ -708,6 +751,7 @@ function AimAssistTest:setMotion(age)
     self.motionShot = shots[#shots] and shots[#shots].shotSerial or 0
     self.shipVelocity = Vec3f(f.x * ahead + r.x * right, f.y * ahead + r.y * right, f.z * ahead + r.z * right)
     self.motionAt = age
+    self.motionSeen = { shots = 0, off = 0, share = 1, slowed = 0, later = 0, laterFrames = 0 }
 end
 
 ---Checks that the guns fire parallel to the cursor's line with the pip on it, logs how far the worst gun's shots
@@ -746,16 +790,14 @@ function AimAssistTest:measureMiss(kind)
     local pip = battery.gunPoint
     local beside = pip and degrees(pip.x - eye.x, pip.y - eye.y, pip.z - eye.z)
     self:check(beside and beside < 0.1, "%s %s: the gun pip is on the cursor (%.3f° off)", kind, motion, beside or -1)
-    local shot, off, speed = battery.projectiles[#battery.projectiles], nil, 0
-    if shot and shot.shotSerial > self.motionShot then
-        local tracking = battery.trackingByMount[shot.mountId]
-        local f, s, v = tracking.solution.fireDirection, tracking.weapon.effect.speed, shot.component.velocity
-        speed = s
-        off = math.sqrt((v.x - f.x * s - velocity.x) ^ 2 + (v.y - f.y * s - velocity.y) ^ 2
-            + (v.z - f.z * s - velocity.z) ^ 2)
-    end
-    self:check(off and off < 0.001 * speed, "%s %s: a shot fired carries the ship's velocity "
-        .. "(%.4f u/s off)", kind, motion, off or -1)
+    local shot = self.lastShot
+    local fired = shot ~= nil and shot.serial > self.motionShot
+    self:check(fired and shot.off < 0.001 * shot.speed, "%s %s: a shot fired carries the ship's velocity "
+        .. "(%.4f u/s off)", kind, motion, fired and shot.off or -1)
+    local seen = self.motionSeen
+    Log.Info("AimAssistTest: %s %s: %d shots, %.4f u/s off at most as fired (at least %.3f of the ship's velocity "
+        .. "taken, the ship %.4f u/s from it by then); against the aim since, %.4f u/s off at most (%d frames later)",
+        kind, motion, seen.shots, seen.off, seen.share, seen.slowed, seen.later, seen.laterFrames)
     Log.Info("AimAssistTest: %s %s, shots off the cursor's line: %s", kind, motion, table.concat(out, ", "))
 end
 
@@ -763,7 +805,10 @@ end
 local function intoEmptySpace(kind, swap)
     local def = {
         name = "empty-space-" .. kind,
-        frame = function(self) self:cursorOn(nil, 0.25, 0.1) end,
+        frame = function(self)
+            self:cursorOn(nil, 0.25, 0.1)
+            self:followShot()
+        end,
         done = function(self, age)
             if age - self.motionAt < MOTION_S then return false end
             self:measureMiss(kind)
@@ -823,6 +868,7 @@ function AimAssistTest:onInput(data)
         self.fireHooked = true
         -- The fire key, as the game reads it each frame (`PlayerController:fireHeld`).
         self.player.fireHeld = function() return self.fire == true end
+        self:watchShots()
     end
     local now = Engine:getTime()
     -- The frame's own step, the one the aim's track of the target samples by.
@@ -841,7 +887,8 @@ function AimAssistTest:onInput(data)
     local rb = body(self.playerShip)
     self.heldRot = self.heldRot or rb:getRot()
     rb:setRot(self.heldRot)
-    rb:setVelocity(self.shipVelocity or Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    self.givenVelocity = self.shipVelocity or Vec3f(0, 0, 0)
+    rb:setVelocity(self.givenVelocity, Vec3f(0, 0, 0))
     if self.settling then
         self.player.cursorX, self.player.cursorY = 0, 0
         if now - self.phaseAt < SETTLE_S then return end

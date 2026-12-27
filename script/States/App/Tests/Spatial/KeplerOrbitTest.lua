@@ -13,6 +13,8 @@ local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
 local SpatialComponents = require('Modules.Spatial.Components')
 local CoreComponents = require('Modules.Core.Components')
+local CelestialComponents = require('Modules.CelestialObjects.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
 local OrbitalSystem = require('Modules.CelestialObjects.Systems.OrbitalSystem')
 local OrbitMath = require('Shared.Helpers.OrbitMath')
 local EntityPosition = require('Shared.Helpers.EntityPosition')
@@ -136,7 +138,15 @@ function KeplerOrbitTest:checkVelocity(b)
         tostring(b.entity), verr / top)
 end
 
----The planner's snapshot predicts every orbiting body where the game does.
+---Whether a body belongs in the planner's snapshot. Gas clouds orbit too, but have no hull to fly round.
+---@param entity Entity
+---@return boolean
+local function isPlanned(entity)
+    return entity:get(CelestialComponents.Planet) ~= nil or entity:get(CelestialComponents.Moon) ~= nil
+        or entity:get(CelestialComponents.Star) ~= nil or entity:get(ConstructComponents.SpaceStation) ~= nil
+end
+
+---The planner's snapshot holds every orbiting planet, moon and station, and predicts it where the game does.
 function KeplerOrbitTest:checkPlanner(bodies)
     local snapshot = PlannerSnapshot.take(nil)
     local n = #snapshot.bodies
@@ -145,7 +155,8 @@ function KeplerOrbitTest:checkPlanner(bodies)
     Scene.begin(buffer, n / SystemPlanner.BODY_STRIDE, nil, 0, 1)
     for _, b in ipairs(bodies) do
         local index = snapshot.index[b.entity.id]
-        if self:check(index ~= nil, "%s is in the planner's snapshot", tostring(b.entity)) then
+        if isPlanned(b.entity)
+            and self:check(index ~= nil, "%s is in the planner's snapshot", tostring(b.entity)) then
             for _, t in ipairs(AHEAD_S) do
                 local x, y, z = Scene.bodyPosition(index - 1, t)
                 local q = OrbitalSystem:predictPos(b.entity, t)

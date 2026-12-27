@@ -53,6 +53,7 @@ end)
 ---@field arrivingStrength number
 ---@field lost integer Ships it lost
 ---@field lostStrength number
+---@field fallen integer[] And their ids
 
 ---@class Battle
 ---@field id integer
@@ -111,7 +112,10 @@ end
 function BattleSystem:onLost(ship)
     local known = self.known[ship.id]
     local side = known and known.side
-    if side then side.lost, side.lostStrength = side.lost + 1, side.lostStrength + known.strength end
+    if side then
+        side.lost, side.lostStrength = side.lost + 1, side.lostStrength + known.strength
+        side.fallen[#side.fallen + 1] = ship.id
+    end
     self.known[ship.id] = nil
 end
 
@@ -337,7 +341,7 @@ function BattleSystem:setSides(battle, group)
                 if candidate.teams[team] and not used[candidate] then side = side or candidate end
             end
         end
-        side = side or { lost = 0, lostStrength = 0 }
+        side = side or { lost = 0, lostStrength = 0, fallen = {} }
         used[side] = true
         side.teams, side.ids, side.ships = {}, {}, {}
         for _, team in ipairs(teams) do side.teams[team] = true end

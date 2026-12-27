@@ -98,9 +98,9 @@ Special cases:
 - An agent already inside a reach slides out along that sphere toward its goal, with an outward component that grows with the depth, so it leaves the reach instead of circling in it.
 - A course through the centre has no side. A fixed rule picks one from the direction to the centre, so two agents meeting head-on choose the same side, which makes them pass each other rather than mirror each other.
 
-Seek, pursuit and offset pursuit (Follow) follow Reynolds' steering behaviours (see below), with the lead taken from constant bearing instead of a predicted position. The Orbit field is from García de Marina and Hattenberger, "Guidance Vector Fields for Robot Navigation along Orbits" (IMAV 2017, arXiv 1709.01110); its out-of-plane term is ours.
+Seek, pursuit and offset pursuit (Follow) follow Reynolds' steering behaviours (see below), with the lead taken from constant bearing instead of a predicted position. The Orbit field is from H. García de Marina and G. Hattenberger, "Distributed circular formation flight of fixed-wing aircraft with Paparazzi autopilot" (IMAV 2017, arXiv 1709.01110); its out-of-plane term is ours.
 
-The method is adapted from the obstacle avoidance of Reynolds, "Steering Behaviors For Autonomous Characters" (Game Developers Conference, 1999): the agent predicts which obstacle it would hit and steers around it. Here the contact time with a moving sphere is solved exactly, and the new course is the tangent to the inflated sphere, instead of a probe cylinder ahead of the agent and a lateral force.
+The method is adapted from the obstacle avoidance of Craig Reynolds, "Steering Behaviors For Autonomous Characters" (Game Developers Conference, 1999): the agent predicts which obstacle it would hit and steers around it. Here the contact time with a moving sphere is solved exactly, and the new course is the tangent to the inflated sphere, instead of a probe cylinder ahead of the agent and a lateral force.
 
 ## Update rate
 

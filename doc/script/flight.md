@@ -105,7 +105,7 @@ The rates and the response are in `Config.game.playerFlight`. `Constructs/Flight
 
 ## Actuation
 
-A frame writes control input at `PreSim` and actuates it at `Sim`. The writers (`PlayerController:update(dt)`, which writes only while manual input owns the ship, and `NavOrderSystem`, which writes the ships that orders own, the autopilot's among them) run in the app's `PreSim` handler. The app's `Sim` handler then moves the bodies (orbits, asteroid follow), applies the gravity wells' carry force (`GravityWellSystem:update(dt, substeps)`), runs `TravelDriveSystem:update(dt)`, then `ShipFlightSystem:update()`, then the physics step. The `Sim` handler calls them in this order because `EventBus:subscribe` gives no ordering inside a stage, and the bodies must have moved before the ships are actuated. Both actuation systems process every ship that has the components they need.
+A frame writes control input at `PreSim` and actuates it at `Sim`. The writers (`PlayerController:update(dt)`, which writes only while manual input owns the ship, and `NavOrderSystem`, which writes the ships that orders own, the autopilot's among them) run in the app's `PreSim` handler. The app's `Sim` handler then moves the bodies (orbits, asteroid follow), applies the gravity wells' carry force (`GravityWellSystem:update(dt, substeps)`), runs `TravelDriveSystem:update(dt, substeps)`, then `ShipFlightSystem:update()`, then the physics step. The `Sim` handler calls them in this order because `EventBus:subscribe` gives no ordering inside a stage, and the bodies must have moved before the ships are actuated. Both actuation systems process every ship that has the components they need.
 
 ```mermaid
 flowchart TD
@@ -134,10 +134,31 @@ stateDiagram-v2
     Idle --> Charging: engage request
     Charging --> Active: charged for chargeRequired seconds
     Charging --> Decelerating: disengage request, or a station near
-    Active --> Decelerating: disengage request, or a station near
+    Active --> Decelerating: disengage request, a station near, or no charge left
     Decelerating --> Idle: after snapOutS seconds, at once from x4 or below
 ```
 
 The zone limit is `GravityWellSystem:getMaxDriveSpeedAt`, evaluated at the position of each ship and for the way its nose points, so every ship has its own limit. See [Zones and gravity wells](zones.md).
 
 **Near a station no drive runs.** Within `stationStretchS` seconds of a station's hull at the ship's top speed (`FlightProfileHelper.stationGap`), an engage request does nothing and a drive that charges or runs moves to decelerating, whoever flies the ship. On its way to a station a ship has braked to its top speed by then, so every ship flies the last stretch in about the same time, and one that leaves a station flies that far before it charges. Where a player asks for the drive too near a station, the HUD says so (`PlayerController:getDriveRefusedAt`). Routes go round these spaces (see [system planner](nav/system-planner.md#stations-and-the-drive)), and estimates count the slow stretches.
+
+A leader and the ships on its slots use the drive as one: see [formations](formations.md#under-the-travel-drive).
+
+### Hits on the drive
+
+A hit knocks charge out of a drive that charges or runs (`TravelDriveSystem:onHit`, told by `DamageEvents`). The reactor fills it again all the time, in `chargeRequired` seconds from empty.
+
+- **How much:** damage to the hull of `driveStrength` (`ShipKindDefs`; `travelDrive.hitShare` of the hull's strength for a kind without its own) empties a full drive (`TravelDriveMath.chargeLost`). What the shield takes counts `shieldHitShare` of that.
+- **While it charges**, hits make it take longer. Enough of them hold the ship: it doesn't get away until its attackers stop, miss or are driven off.
+- **While it runs**, the charge left sets how fast it can go: that share of the full multiplier on a log scale (`TravelDriveMath.chargedMultiplier`), as the throttle does. An empty drive stops.
+- **What shows it:** the piece of the bar a hit costs lights up and falls away, and the ship's gas flickers and sparks (`travel-and-weather.md`).
+- **A star's heat** strikes nothing and costs no charge. Hits far from the camera cost none either, as no drive runs there.
+
+| Fighters that hold it | Leaving a station | In the open |
+|---|---|---|
+| Miner | 2 | 2 |
+| Hauler | 2 | 3 |
+| Freighter | about 4 | about 8 |
+| Bulk freighter | about 10 | far more |
+
+The ships' numbers in `ShipKindDefs` come from this table, with a fighter's average fire from afar: 18 damage a second at a small or a narrow ship, up to 30 at a wide one.

@@ -266,6 +266,7 @@ function LimitTheoryRedux:onInit()
     -- compiled pipelines are kept across runs where it keeps them (Vulkan).
     Renderer:setPipelineCacheDir(Config.paths.files)
     require('Modules.Travel.Managers.LaneScene').prewarm()
+    require('Modules.Travel.Systems.OwnWormholeSystem').prewarm()
     RenderCoreSystem:warmLearned()
 
     self:initMainMenu(true)
@@ -602,6 +603,9 @@ function LimitTheoryRedux:endGame()
     MissionSystem:clear()
     PlayerAssets:clear()
     require('Modules.Player.Managers.PlayerFleet'):clearSelection()
+    require('Modules.Player.Managers.PlayerWings'):clear()
+    require('Modules.Player.Managers.CommandList'):clear()
+    require('Modules.Player.Managers.AssetAlerts'):clear()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Salvage.Managers.LeftWrecks'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
@@ -1177,6 +1181,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
     require('Modules.Factions.Systems.RaidSystem'):clear()
     require('Modules.Factions.Systems.RaiderSystem'):clear()
+    require('Modules.Factions.Systems.StationRaidSystem'):clear()
     require('Modules.Factions.Systems.LureSystem'):clear()
     require('Modules.Factions.Systems.SurrenderSystem'):clear()
     require('Modules.Projects.Systems.RescueProjectSystem'):clear()
@@ -1859,8 +1864,10 @@ function LimitTheoryRedux:onInput(data)
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif self:capturesText() then
-            -- Escape leaves the map's search, not the map; a docked text field reads it itself.
-            if self.mapMode == 2 then self.gameMap:endSearch(true) end
+            -- Escape leaves the map's search, a name typed there or a drag, not the map; a docked text field reads it itself.
+            if self.mapMode == 2 then self.gameMap:letGoKeys() end
+        elseif self.mapMode == 2 and self.gameMap:closeBattle() then
+            -- The window on a battle closes first.
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)
@@ -2076,7 +2083,7 @@ function LimitTheoryRedux:onSim(data)
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("gravity wells", t) t = Engine:getTime()
 
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("travel drive", t) t = Engine:getTime()
     ShipFlightSystem:update()
     SubscriberProfile:mark("ship flight", t) t = Engine:getTime()

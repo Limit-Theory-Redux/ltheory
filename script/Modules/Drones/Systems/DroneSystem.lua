@@ -174,7 +174,7 @@ function DroneSystem:updateBay(carrier, bay)
         if #bay.out > 0 and carrier:get(PresenceComponents.Dormant) then self:recallAll(bay) end
         return
     end
-    if not self:nearCamera(bodyOf(carrier):getPos()) then
+    if bay.still or not self:nearCamera(bodyOf(carrier):getPos()) then
         if #bay.out > 0 then self:recallAll(bay) end
         bay.targets = {}
         return
@@ -364,6 +364,16 @@ function DroneSystem:removeDrone(drone, component, docked)
     elseif Registry:hasEntity(drone) then
         Registry:destroyEntity(drone, Registry.DESTROY_MODE.DESTROY_CHILDREN)
     end
+end
+
+---Takes every drone that is out aboard (the scene goes).
+function DroneSystem:clear()
+    local drones, components = {}, {}
+    for drone, component in Registry:view(DroneComponents.Drone) do
+        drones[#drones + 1], components[#components + 1] = drone, component
+    end
+    for i, drone in ipairs(drones) do self:removeDrone(drone, components[i], true) end
+    self.hulls, self.hullsOf = {}, nil
 end
 
 ---@param drone Entity

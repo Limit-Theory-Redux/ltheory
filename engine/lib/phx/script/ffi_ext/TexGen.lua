@@ -15,7 +15,7 @@ local libphx = require('libphx').lib
 -- Fields: `shader` (required), `size`, `format`, `params` (a `Params` struct),
 -- `inputs` (a list of `{ view, sampler }`, group-3 slots 0..3), `label`,
 -- `mips` (cubes: generate the mip chain). `TexGen.CubeJob` generates a cube a step at a time
--- (spread over frames). `TexGen.CubeInto` fills an existing
+-- (spread over frames), `TexGen.VolumeJob` a volume some slices at a time. `TexGen.CubeInto` fills an existing
 -- cube: `TexGen.CubeInto(cube, { shader = ..., params = ..., inputs = ... })`.
 
 local function describe(opts)
@@ -67,5 +67,11 @@ function onDef_TexGen(t, mt)
         local desc = describe(opts)
         local _instance = libphx.TexGen_Volume(Renderer, desc, opts.size, opts.format)
         return (Core.ManagedObject(_instance, libphx.Tex3D_Free))
+    end
+
+    t.VolumeJob = function(opts)
+        local desc = describe(opts)
+        local _instance = libphx.TexGen_VolumeJob(Renderer, desc, opts.size, opts.format)
+        return (Core.ManagedObject(_instance, libphx.TexGenVolumeJob_Free))
     end
 end

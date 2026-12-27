@@ -326,11 +326,13 @@ Command gives orders in the player's system and shows no other.
 - **The player's own ships and stations** (`PlayerAssets`) are drawn in their own colour (`OWN`),
   named where there is room and shown wherever they are. Their panel adds what they do, their
   orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
-  (`MapAssets`) under Missions lists them all (`doc/script/player.md`).
+  (`MapAssets`) under Missions lists them all on the Map tab (`doc/script/player.md`), Command's list there.
 - **Battles** the player knows of are entries of kind "battle" (`MapBattles`): crossed swords in every mode,
-  fainter as the report gets old; see [battles.md](battles.md).
+  fainter as the report gets old. On Command each has a plate with both sides' strengths, which opens a window with
+  the details; see [battles.md](battles.md).
 - **Layers**: three toggles over the legend (bottom left) show or hide the asteroids (fields and
-  belts), the player's assets and everyone else's ships (`MapView:toggleLayer`).
+  belts), the player's assets and everyone else's ships (`MapView:toggleLayer`); on Command they are in
+  its legend.
 
 ## The game menu
 
@@ -342,7 +344,7 @@ it and its controls rest:
 |---|---|---|---|
 | Ship | I | the ship's condition and flight, its hold (an item a row: drop or vent a unit or all of it) and its loadout | `Screens/ShipScreen.lua` |
 | Map | M | the galaxy and system map | `MapOverlay` |
-| Command | K | the same map turned to what the player commands: its own modes (below), Hologram and Overlay only, the Assets panel open | `MapOverlay`, `Modules/Map/Command/` |
+| Command | K | the same map turned to what the player commands: its own modes (below), Hologram and Overlay only, with its list, its card and "Show on map" | `MapOverlay`, `MapOutliner`, `MapCommandCard`, `MapWings`, `Modules/Map/Command/` |
 | Missions | Y | the active missions (track, drop) and those that ended | `Screens/MissionsScreen.lua` |
 | Codex | L | what the player knows, by kind and level, the galaxy's systems known and the latest discoveries, the first ones marked | `Screens/CodexScreen.lua` |
 
@@ -355,10 +357,36 @@ down the left side, the Missions and Assets panels beside it.
 ### Command
 
 Command is the map with another set of modes (`Modules/Map/Command/`, `MapView:useModeSet`, picked by
-the tab's `modes`): the same camera, galaxy to system, the same panels, but every mode about the
-player's assets, in the tab's amber. Each set keeps the mode it showed last, and a filter is dropped
-on the switch (the legends differ). Command offers the Hologram and Overlay views, not Rendered; it
-opens the Assets panel, and leaving it gives back the view and the panel as they were.
+the tab's `modes`): the same camera, galaxy to system, but every mode about the player's assets, in
+the tab's amber, and panels of its own (below). Each set keeps the mode it showed last, and a filter is
+dropped on the switch (the legends differ). Command offers the Hologram and Overlay views, not Rendered;
+leaving it gives back the view as it was.
+
+- **The list** (`MapOutliner`, right) is everything the player commands, in groups whose order never
+  changes and which fold: what they pinned, ships (the one they fly, the wings with their ships, the
+  rest), stations, building sites, projects and missions, battles, and what they have elsewhere. EXPAND
+  makes it wide, with a column each for orders, hull, hold, distance and credits a minute, to sort by;
+  COLLAPSE makes it narrow again, with fewer words for what a ship does ("buying Iron Ore"). A row tells
+  at its right what is wrong: under fire, badly hit, lost, waiting, idle. NEEDS YOU and IDLE show only
+  those, FIND by name. `OutlinerRows` makes the rows, only when `PlayerAssets` made its list again or
+  `CommandList` changed; only the rows in view are drawn, and no row changes its place while the pointer
+  is over the list. `CommandList` keeps the player's choices, saved with the game.
+- **The card** (left) is about the one thing picked: the map's own panel, a fleet ship's with its orders
+  under it, or `MapCommandCard`'s for a wing, several ships, a mission, a project or another system. A fleet
+  ship's begins with what it does and why ([economy.md](economy.md#why-a-ship-does-what-it-does)); in the list a
+  ship that waits says why in place of what it does.
+- **The system's overview** opens in the card's place with SYSTEM INFO, at the system's name, until
+  something is picked.
+- **Show on map** (bottom left, `MapOverlay:drawShown`) has the layers, the search, the modes beside Assets (the
+  lit one again: back to Assets), the active plane's height, and the mode's legend.
+- **Wings** ([player.md](player.md#the-fleet)) are made and changed here with the mouse (`MapWings`). A
+  ship, or all picked ones, dragged from the list or the map onto a wing joins it (with Shift, and stays
+  in its old one), onto another ship makes a wing of them, onto "no wing" leaves it, onto Pinned pins
+  it, and onto a thing on the map opens the orders for it; a wing dragged onto another joins it. The
+  right-click menus of ships, wings and an empty spot of the list have the same and more: rename, change
+  number, pick every ship of a kind, end the wing. Its ships stay the player's.
+- **Orders for a target**: with ships picked, a right click on something else offers what they can do with
+  it (`MapView:sendRows`). A thin line goes from each picked ship to what its direct order is about.
 
 | Mode | In the player's system | Legend | Panel | At the galaxy |
 |---|---|---|---|---|
@@ -387,7 +415,7 @@ keeps its own height, and pans at the screen's edges while the window has the fo
 In Command, in the player's system, orders and the cursor work on an active plane: a height above or
 below the system's plane. Shift + wheel steps it by a round tenth of what the view spans (with Ctrl,
 a hundredth), stopping at the ecliptic and at any body's or ship's height on the way; a body's menu
-sets it to that body's height. A chip over the layers shows its height, and a patch of its grid
+sets it to that body's height. The head of "Show on map" gives its height, and a patch of its grid
 under the cursor shows where the cursor meets it, with a drop line to the ecliptic.
 `MapView:cursorOnPlane` gives that point in the system's world.
 
@@ -404,8 +432,9 @@ so none is cut; the selection panel's footer (its autopilot button) stays.
 
 ## The system's overview
 
-While the system shows and nothing is selected, the selection panel's place holds the system's
-overview (`MapSystemInfo`), in sections, each a few rows, bars or swatches in the panel's style:
+While the system shows and nothing is selected (on Command: with SYSTEM INFO), the selection panel's
+place holds the system's overview (`MapSystemInfo`), in sections, each a few rows, bars or swatches in
+the panel's style:
 
 | Section | What it shows | From |
 |---|---|---|
@@ -431,6 +460,8 @@ again when the map scans its bodies, not every frame.
 | scroll | zoom, towards the selection; with nothing selected, or another system pointed at in the galaxy, towards what is under the cursor |
 | right drag | turn and tilt |
 | middle drag, WASD | pan (the view no longer follows the selection) |
+| Space (Command) | the next that needs you, or with none the next idle ship: picked, and the view flies there |
+| drag a ship or a wing (Command) | onto a wing, a ship or a thing on the map (see "Command"); Escape stops it |
 | F | fly to the selection, else to what is under the cursor, else to your ship |
 | left click | select, and follow it from where the view is; double click flies to it (into the system if it is the player's or one they left; to a planet or moon with what orbits it in view) |
 | Ctrl + left click | select, and move the view to it at the zoom it has |
@@ -444,7 +475,7 @@ again when the map scans its bodies, not every frame.
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
 | right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
-| the Assets button | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
+| the Assets button (Map) | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
 | N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know and over no link you know to be closed (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
 
@@ -471,6 +502,10 @@ and 1 for a system with stations and ships), the years of history to run first
 `Testbeds/PlayerAssets` buys the player a hauler, a miner and a fighter, gives them orders and checks
 the assets HUD, the Assets panel, the own ships and ore fields on the map, the orders menu and the
 layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
+
+`Map/CommandListTest` buys three ships and works Command's list through the map's input: a wing made, named,
+filled by dragging, renumbered, joined and ended, the menus, Expand, pins and folds, a save and a load
+(`LTHEORY_COMMAND_LIST_SHOTS` for screenshots). `Map/CommandTest` steps through Command's modes and cameras.
 
 `Map/MapPickTest` double-clicks a planet with stations and ore fields beside it, from far off and close by,
 at its middle and at its edge, and picks the stations and fields on their own marks

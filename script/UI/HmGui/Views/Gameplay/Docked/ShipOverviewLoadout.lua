@@ -1,7 +1,7 @@
 -- The Ship overview's loadout column, read only: the ship's slots as the Loadout screen lists them
 -- (`Loadout.rows`), by section. Hardpoints show each weapon with its mount and the weapon group that
 -- fires it, then a line for the groups (the wheel picks, the trigger fires); engines and systems each
--- module with its maker, health and size, the capacitor with its banks; and last the hold. Hovering a
+-- module with its maker, health and size, the capacitor with its charge; and last the hold. Hovering a
 -- row lights its pin on the ship column, and the other way round. Refit opens the Loadout screen.
 -- Data: `PlayerShipInfo:summary`, the ship's `SlotsComponent`.
 
@@ -17,8 +17,8 @@ local ShipOverviewLoadout = {}
 local PAD = 20
 local ROW_H = 46
 local NUMBER = 20
--- A capacitor bank's bar: its row (padding, name, bar, charge) fits the column the screen leaves.
-local BANK_W = 180
+-- The capacitor's bar: its row (padding, name, bar, charge) fits the column the screen leaves.
+local CHARGE_W = 180
 
 -- What each group kind is called on the groups' line.
 local KIND_NAMES = { guns = "guns", missiles = "missiles", mining = "mining laser" }
@@ -183,31 +183,25 @@ local function moduleRow(row, state)
     Gui:endContainer()
 end
 
----The capacitor's banks under its row: each bank's charge as a bar, dim when no weapon draws on it.
----@param banks PlayerShipBank[]
-local function banksOf(banks)
-    local most = 0
-    for _, bank in ipairs(banks) do most = math.max(most, bank.maxCharge) end
-    for _, bank in ipairs(banks) do
-        Gui:beginHorizontalContainer()
-        Gui:setFixedHeight(18)
-        Gui:setPadding(PAD + 30, 0)
-        Gui:setSpacing(10)
-        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-        local name = bank.id:sub(1, 1):upper() .. bank.id:sub(2)
-        Style.cell(name, 70, 11, C.Ink3, F.Regular)
-        Gui:beginStackContainer()
-        Gui:setFixedSize(BANK_W, 4)
-        Gui:setBackgroundColor(C.Raise)
-        local w = Group.weapon
-        Style.rect(most > 0 and BANK_W * bank.charge / most or 0, 4, Color(w.r, w.g, w.b, bank.used and 1 or 0.35))
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:endContainer()
-        Style.fill()
-        Style.cell(string.format("%d +%d/s", math.floor(bank.charge), math.floor(bank.rate)), 70, 11,
-            bank.used and C.Ink2 or C.Ink3, F.Number, AlignHorizontal.Right)
-        Gui:endContainer()
-    end
+---The capacitor's charge under its row: a bar of what it holds, and the charge and its recharge.
+---@param pool PlayerShipCapacitor
+local function chargeOf(pool)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(18)
+    Gui:setPadding(PAD + 30, 0)
+    Gui:setSpacing(10)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Style.cell("Charge", 70, 11, C.Ink3, F.Regular)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(CHARGE_W, 4)
+    Gui:setBackgroundColor(C.Raise)
+    Style.rect(CHARGE_W * pool.charge / pool.maxCharge, 4, Group.weapon)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+    Style.fill()
+    Style.cell(string.format("%d +%d/s", math.floor(pool.charge), math.floor(pool.rate)), 70, 11, C.Ink2, F.Number,
+        AlignHorizontal.Right)
+    Gui:endContainer()
     Style.gap(nil, 4)
 end
 
@@ -256,10 +250,15 @@ function ShipOverviewLoadout.draw(s, rows, state, width)
         Gui:endContainer()
     end
     sectionHead("Systems", filled(rows, "systems"))
+    -- The one pool's charge, under the first capacitor.
+    local pool = s.capacitor
     for _, row in ipairs(rows) do
         if row.section == "systems" then
             moduleRow(row, state)
-            if row.module and row.module.type == "capacitor" then banksOf(s.banks) end
+            if pool and row.module and row.module.type == "capacitor" then
+                chargeOf(pool)
+                pool = nil
+            end
         end
     end
     sectionHead("Cargo")

@@ -346,6 +346,7 @@ function HunterSystem:arrive(key, hunt)
             mouth.z + forward.z * along + right.z * side)
         local ship, combat = self:spawnHunter({ kind = kind, position = position, owner = entry.leader }, target, patrol)
         combat.wingKey = wingKey
+        require("Modules.Travel.Systems.GatePassageSystem"):come(ship, gate)
         ids[#ids + 1] = ship.id
     end
     self.wings = self.wings or {}

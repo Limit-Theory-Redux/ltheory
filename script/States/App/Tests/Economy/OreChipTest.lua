@@ -66,6 +66,10 @@ function OreChipTest:onInit()
     MiningEffectsSystem:updateChips(STEP_S)
     self:check(#MiningEffectsSystem.chips == 0, "a chip destroyed with its system is forgotten")
 
+    local _, left = flying()
+    MiningEffectsSystem:clear()
+    self:check(#MiningEffectsSystem.chips == 0 and not Registry:hasEntity(left), "a chip goes with its scene")
+
     Log.Info("OreChipTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

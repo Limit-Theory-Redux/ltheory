@@ -52,7 +52,7 @@ end
 ---@field name string
 ---@field where string|nil The other system's name
 ---@field credits number What its account holds
----@field rate number|nil What it earns, credits an hour; nil away
+---@field rate number|nil What it earns, credits an hour; nil for one away that an older save kept
 
 ---The player's stations and their money: those here, then those in other systems (`FarAssets`).
 ---@return PlayerStationRow[]
@@ -64,7 +64,7 @@ function PlayerStations.rows()
             credits = AccountManager:balanceOf(station), rate = AccountManager:earningRate(station) * 3600 }
     end
     for _, far in ipairs(require("Modules.Player.Managers.FarAssets"):stations()) do
-        rows[#rows + 1] = { name = far.name, where = far.where, credits = far.credits }
+        rows[#rows + 1] = { name = far.name, where = far.where, credits = far.credits, rate = far.rate }
     end
     return rows
 end
@@ -115,7 +115,7 @@ end
 ---@class StationDefence
 ---@field guns integer
 ---@field drones integer Aboard and out
----@field guards integer Ships on patrol at it
+---@field guards integer Ships on patrol at it (`StationRaids.guardsOf`)
 ---@field setAside number What its own projects hold for guards
 
 ---What guards a station now.
@@ -128,10 +128,7 @@ function PlayerStations.defence(station)
     end
     local bay = station:get(Drones.DroneBay)
     if bay then out.drones = bay.aboard + #bay.out end
-    for _, agent in Registry:iterEntities(Economy.EconomyAgent) do
-        local job = agent.job
-        if job and job.kind == "patrol" and job.destination == station.id then out.guards = out.guards + 1 end
-    end
+    out.guards = #require("Modules.Factions.Managers.StationRaids").guardsOf(station)
     for _, kind in ipairs({ "Secure", "Guard" }) do
         for _, project in ipairs(ProjectManager:openOf(station.id, kind)) do
             out.setAside = out.setAside + ProjectManager:dataOf(project).escrow
