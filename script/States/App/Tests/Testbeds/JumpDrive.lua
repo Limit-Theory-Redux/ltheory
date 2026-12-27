@@ -274,7 +274,10 @@ local function flyAtStation(game, data)
             speed / top, left / top)
         game.player:toggleDrive()
         Log.Info("[JumpDrive] station: the drive is %s when asked for there", drive:getState())
-        game.captureFrame = game.frameCount and game.frameCount + PICTURE_FRAMES
+        picture(game, "the drive refused")
+        shot.lastFrame = game.frameCount and game.frameCount + 2 * PICTURE_FRAMES
+    elseif shot.phase == "refused" and game.capturePath and game.frameCount >= shot.lastFrame then
+        game:quit()
     end
 end
 
