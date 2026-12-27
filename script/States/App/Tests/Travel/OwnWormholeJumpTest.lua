@@ -53,6 +53,8 @@ local FLEET = { { "Fighter", 2 }, { "Frigate", 1 } }
 local BEFORE_S, NEARLY_S = 118, 165
 -- Metres a second: slower than this, the captain's ship has come to rest.
 local REST_MS = 10
+-- Metres a second: a ship left at rest that gets faster than this was shoved, or carried off.
+local SHOVED_MS = 300
 -- Milliseconds a frame for the hulls while the ships are made: a dreadnought's takes minutes at the game's own few when
 -- its worker doesn't answer in time.
 local BUDGET_MS = 100
@@ -411,6 +413,28 @@ function Test:goOver()
     return self:check(PlayerShipSwap:flyInSpace(fighter), "the player goes over to a fighter")
 end
 
+---Follows how fast a ship left at rest gets, and logs each sudden gain with the ships near it and their drives.
+---@param ship Entity
+function Test:watchSpeed(ship)
+    local body = bodyOf(ship)
+    local at, speed = body:getPos(), metres(body:getSpeed())
+    if speed > (self.speedWas or 0) + 50 then
+        local near = {}
+        for other in Registry:view(Constructs.TravelDrive) do
+            local rb = other ~= ship and other:get(PhysicsComponents.RigidBody)
+            local off = rb and metres(rb:getRigidBody():getPos():distance(at)) or math.huge
+            if off < 20000 then
+                near[#near + 1] = string.format("%s %.0f m off, drive %s", tostring(other), off,
+                    other:get(Constructs.TravelDrive):getState())
+            end
+        end
+        Log.Info("OwnWormholeJumpTest: from %.0f to %.0f m/s at once, %.1f s into '%s', own drive %s; near: %s",
+            self.speedWas or 0, speed, self:elapsed(), tostring(self.step),
+            ship:get(Constructs.TravelDrive):getState(), table.concat(near, ", "))
+    end
+    self.speedWas, self.fastest = speed, math.max(self.fastest or 0, speed)
+end
+
 -- Only the captain's jump: the player goes over to a fighter where a wormhole can open.
 function steps.aboard(self)
     self.home = self.galaxy.systems[self.galaxySystem].links[1]
@@ -586,6 +610,7 @@ end
 
 -- Its captain opens the way on the order to jump, and the frigate goes with it.
 function steps.order(self)
+    self:watchSpeed(self.capital)
     if not agentOf(self.capital) or self:elapsed() < 2 then return end
     self.half = Travel.PassageSystem:sizeOf(self.capital)
     local result = PlayerFleet:command({ self.capital, self.escort }, "jump", self.home)
@@ -620,15 +645,13 @@ function steps.captain(self)
         self.captainCharges = true
         self:check(drive.to == self.home, "its captain charges for the system in the order (%s)", tostring(drive.to))
     end
+    self:watchSpeed(self.capital)
     -- A full charge leaves a ship time to come to rest: the wait is cut short only once it has.
-    if drive.to and drive.charge < NEARLY_S and self:elapsed() > 20 then
-        local speed = metres(bodyOf(self.capital):getSpeed())
-        self.fastest = math.max(self.fastest or 0, speed)
-        if speed < REST_MS then
-            drive.charge = NEARLY_S
-            Log.Info("OwnWormholeJumpTest: at rest %.0f s after the order (it still made %.0f m/s 20 s after it)",
-                self:elapsed(), self.fastest)
-        end
+    if drive.to and drive.charge < NEARLY_S and self:elapsed() > 20
+        and metres(bodyOf(self.capital):getSpeed()) < REST_MS then
+        drive.charge = NEARLY_S
+        self:check(self.fastest < SHOVED_MS, "nothing shoves it off meanwhile (%.0f m/s at most, at rest after %.0f s)",
+            self.fastest, self:elapsed())
     end
     local wormhole = drive.wormhole
     if not wormhole then return end
