@@ -26,6 +26,7 @@ local Desks = {}
 for _, part in ipairs({
     require("Shared.News.Desks.War"),
     require("Shared.News.Desks.Power"),
+    require("Shared.News.Desks.Accords"),
     require("Shared.News.Desks.Realms"),
     require("Shared.News.Desks.Places"),
     require("Shared.News.Desks.Live"),

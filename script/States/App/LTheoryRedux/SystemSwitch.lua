@@ -741,6 +741,8 @@ return function(LimitTheoryRedux)
         WarFrontSystem:enter(self)
         -- The system's live factions, linked to the history's (`LiveHistorySystem`).
         LiveHistorySystem:enter(self)
+        -- The truces that hold in it, and the wars of the player's faction.
+        require('Modules.Diplomacy.Systems.DiplomacySystem'):enter()
         -- Its lawlessness, from the history's order and piracy.
         require('Modules.Factions.Systems.LawlessnessSystem'):enter(self)
         -- The pirate realm that governs it, if one does.

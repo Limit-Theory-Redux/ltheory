@@ -4,7 +4,8 @@
 -- the list hold what they should, reading counts down the number and moves nothing (`front`); every story and
 -- documentary stays inside its panel at three window sizes, and the wheel reaches its end (`fits`); the map turns to
 -- the place of a story and has its own view back afterwards (`picture`); Your story has a chapter for each life
--- (`story`).
+-- (`story`); Realms shows a realm, and the talk with its leader stays on the screen at three sizes, weighs what is put
+-- on the table and closes again (`realms`).
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr News/UniverseTabTest
 local Application = require("States.Application")
@@ -390,6 +391,38 @@ function UniverseTabTest:picture()
     list.items = kept
 end
 
+function UniverseTabTest:realms()
+    local RealmsPage = require("Modules.Map.Screens.RealmsPage")
+    GameMenu.show("codex")
+    UniverseScreen.show("realms")
+    self:frame(1920, 1080)
+    local id = RealmsPage.picked()
+    if not self:check(id, "a realm is shown") then return end
+    self:check(self:find("Their word"), "and what its word is worth")
+    for _, size in ipairs(SIZES) do
+        local w, h = size[1], size[2]
+        self:frame(w, h)
+        if not self:check(self:click("TALK TO THEM"), "the talk opens at %d x %d", w, h) then return end
+        self:frame(w, h)
+        self:check(self:find("BOTH OF YOU") and self:find("WHY, IN THEIR EYES"), "the talk is drawn")
+        self:check(self:find("+  Credits") ~= nil, "credits can be given")
+        for _, t in ipairs(self.texts) do
+            local on = t[2] >= 0 and t[2] <= w and t[3] >= 0 and t[3] <= h
+            self:check(on, "\"%s\" is off the screen at %d x %d", t[1], w, h)
+        end
+        self:click("+  Credits")
+        self:frame(w, h)
+        self:check(self:find("Credits  1,000"), "credits are on the table")
+        self:check(self:click("CLEAR"), "the table can be cleared")
+        self:frame(w, h)
+        self:check(self:find("Nothing on the table yet"), "and is empty")
+        self:check(self:click("BACK"), "the talk can be left")
+        self:frame(w, h)
+        self:check(not self:find("BOTH OF YOU") and self:find("TALK TO THEM"), "the page is back")
+    end
+    UniverseScreen.show("news")
+end
+
 function UniverseTabTest:onInit()
     self.passed, self.failed, self.scrolled = 0, 0, 0
     local model = History.runOnGalaxy(nil, SEED, YEARS, { systems = SYSTEMS })
@@ -426,7 +459,7 @@ function UniverseTabTest:onInit()
         local tw = MapStyle.font(face or MapStyle.Font.Medium, size):getSize2(s).x
         self.texts[#self.texts + 1] = { s, x + (ax or 0) * (w - tw), y + h * 0.5, size * MapStyle.scale, ax or 0, tw }
     end
-    for _, part in ipairs({ "tab", "finds", "front", "fits", "picture", "story" }) do
+    for _, part in ipairs({ "tab", "finds", "front", "fits", "picture", "story", "realms" }) do
         local ok, err = xpcall(function() self[part](self) end, debug.traceback)
         self:check(ok, "%s ran (%s)", part, tostring(err))
     end

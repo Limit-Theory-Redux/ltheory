@@ -33,7 +33,7 @@ local LOOK_OF = {
     stationLost = "loss", shipLost = "loss", extinction = "loss", collapse = "loss",
     assassination = "person", fallen = "person", coup = "person", succession = "person",
     shortage = "short", shortageOver = "short", convoy = "haul", robbery = "haul", built = "built", colony = "built",
-    treaty = "peace", deed = "you", goodDeed = "you", plague = "ill",
+    treaty = "peace", accord = "peace", deed = "you", goodDeed = "you", plague = "ill",
 }
 
 ---@param event string

@@ -24,6 +24,7 @@ Standing.ALONE = 0
 ---@field n number|nil A number to tell
 ---@field text string|nil Its words, where it brings its own (a memory)
 ---@field block boolean|nil Nothing outweighs it
+---@field open boolean|nil It is what they think of the other anyway, not of the deal
 
 -- A pair on their border counts as this many links, for each system both hold stations in.
 local SHARED = 2
@@ -270,7 +271,13 @@ end
 ---@return "war"|"truce"|"liege"|"sworn"|"realm"|"peace"
 function Standing.tie(model, me, you)
     local a, b = Standing.party(model, me), Standing.party(model, you)
-    if model.activeWars[model.pairKey(me, you)] then return model:atWar(me, you) and "war" or "truce" end
+    local key = model.pairKey(me, you)
+    if model.activeWars[key] then return model:atWar(me, you) and "war" or "truce" end
+    -- A fight of the running game's, which is no war of the history's.
+    local hostile = model.player and model.player.hostile
+    if b and b.player and hostile and hostile[me] then
+        return model.truces and model.truces[key] and "truce" or "war"
+    end
     if a and a.liege == you and you ~= Standing.ALONE then return "liege" end
     if b and b.liege == me then return "sworn" end
     if a and b and a.liege and a.liege == b.liege then return "realm" end

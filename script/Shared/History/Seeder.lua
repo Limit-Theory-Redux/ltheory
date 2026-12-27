@@ -115,7 +115,8 @@ local function presentIn(model, system)
     local held = false
     for _, h in ipairs(system.holdings) do
         local f = model.factions[h.faction]
-        if f.alive and (h.stations > 0 or h.fleet >= 1) then
+        -- (What the player has here is brought back as it was, `FarAssets`.)
+        if f.alive and not f.player and (h.stations > 0 or h.fleet >= 1) then
             local groups = h.home and HomeFleets.split(h.home) or {}
             present[#present + 1] = { faction = f, stations = h.stations,
                 fleet = math.max(0, h.fleet - HomeFleets.worthAt(h)), groups = #groups > 0 and groups or nil }
@@ -134,7 +135,8 @@ local function presentIn(model, system)
                     seen[n] = true
                     further[#further + 1] = n
                     local owner = model.systems[n].owner
-                    if owner and not taken[owner] and #present < model.maxHolders then
+                    local theirs = owner and model.factions[owner].player
+                    if owner and not taken[owner] and not theirs and #present < model.maxHolders then
                         taken[owner] = true
                         present[#present + 1] = { faction = model.factions[owner], stations = 1, fleet = CivRates.fleetPerStation }
                     end

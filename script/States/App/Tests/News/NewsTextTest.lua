@@ -1,8 +1,9 @@
 -- Checks the text program of the news (`Shared/News`) without a game, on a history of its own: every event that has a
--- desk is written for three papers (nobody's, and one of each side). No text has a gap, names somebody
--- or a year its facts don't hold, tells of its war what came later, or has two voices in one paragraph, and each comes
--- back the same from its saved picks (`past`); the desks of the running game are fed one story of each kind (`live`). Documentaries of all four kinds are written in several
--- turns with the same checks, and the choice of the next one doesn't repeat a subject (`documentaries`).
+-- desk is written for three papers (nobody's, and one of each side). No text has a gap, names somebody or a year its
+-- facts don't hold, tells of its war what came later, or has two voices in one paragraph, and each comes back the
+-- same from its saved picks (`past`); the desks of the running game are fed one story of each kind (`live`), and
+-- agreements with every reason for one (`accords`). Documentaries of all four kinds are written in several turns with
+-- the same checks, and the choice of the next one doesn't repeat a subject (`documentaries`).
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr News/NewsTextTest
 local Application = require("States.Application")
@@ -250,10 +251,32 @@ function NewsTextTest:documentaries(model)
     end
 end
 
+---What realms agree on, with each reason there is for it, and how it ends.
+function NewsTextTest:accords(model)
+    local ids = {}
+    for _, faction in ipairs(model.factions) do if faction.alive then ids[#ids + 1] = faction.id end end
+    local a, b, c = ids[1], ids[2], ids[3]
+    local entries = { { "truce broken" }, { "trade broken" }, { "trade ended" }, { "trade refused" },
+        { "truce refused" } }
+    for _, why in ipairs({ { "need", 1 }, { "goods", 2 }, { "helped", 3 }, { "ties" }, { "near" }, { "kept" },
+        { "foe", c }, { "paid", 250000 }, { "tired" }, { "beaten" }, { "weaker" } }) do
+        entries[#entries + 1] = { "truce", why[1], why[2] }
+        entries[#entries + 1] = { "trade", why[1], why[2] }
+    end
+    for _, entry in ipairs(entries) do
+        local id = model:record(model.Kind.Accord, { actors = { a, b }, outcome = entry[1], why = entry[2],
+            whyOf = entry[3] })
+        local sheet = Sheets.event(model, model.events[id], nil, model.year)
+        for _ = 1, 3 do
+            for _, paper in ipairs(papers(sheet)) do self:write(sheet, paper) end
+        end
+    end
+end
+
 function NewsTextTest:onInit()
     self.passed, self.failed, self.written, self.memory = 0, 0, 0, {}
     local model = History.runOnGalaxy(nil, SEED, YEARS, { systems = SYSTEMS })
-    for _, part in ipairs({ "past", "live", "documentaries" }) do
+    for _, part in ipairs({ "past", "live", "documentaries", "accords" }) do
         local ok, err = pcall(self[part], self, model)
         self:check(ok, "%s ran (%s)", part, tostring(err))
     end

@@ -17,7 +17,8 @@
 --   matches(data, id, key)   whether a system belongs to a legend entry's key
 --   bodyMatches(data, entry, key, view)  the same for a body or ship of the player's system
 --   regions(data)            named areas drawn across their systems: { { key, label, ids }, ... }
---   keyInfo(data, key)       the panel for a filtered key: { title, note, lines }
+--   keyInfo(data, key)       the panel for a filtered key: { title, note, lines, realm }, `realm` a living realm of
+--                            the history the player can talk to
 --   info(data, id)           lines for a selected system's panel: { { label, value }, ... }
 --   exploration              (a flag) every known system's exploration ring at full strength; else
 --                            only the visited and charted systems', faint

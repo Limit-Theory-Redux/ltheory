@@ -431,6 +431,7 @@ end
 ---@param want number|nil 0..1
 ---@return boolean
 function CivStrategyProcess:willing(model, faction, enemy, grudge, want)
+    if faction.player then return false end
     local byFaction = model:holdingsByFaction()
     local function strength(f)
         local sum = f.fleet

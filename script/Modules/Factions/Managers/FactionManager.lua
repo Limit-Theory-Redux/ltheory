@@ -64,6 +64,8 @@ FactionManager.TRUCE_TEAM = "truce"
 FactionManager.truces = {}
 ---@type table<string, table<string, boolean>> A weapons' team -> the teams it is at peace with (`setPeace`)
 FactionManager.peace = {}
+---@type table<string, table<string, table<string, boolean>>> The same, by who set it
+FactionManager.peaces = {}
 ---@type table<string, table<integer, boolean>> An offender's team -> the ids of the factions hunting it
 FactionManager.hunts = {}
 ---@type table<integer, table<integer, boolean>> A ship defending itself -> the ids of its attackers
@@ -447,8 +449,17 @@ end
 ---Sets which teams hold their fire at each other whatever their factions' relations, save where one
 ---hunts the other (`PirateRealmSystem`: a realm and the sides that hold its pass).
 ---@param peace table<string, table<string, boolean>>
-function FactionManager:setPeace(peace)
-    FactionManager.peace = peace
+---@param source string|nil Whose peace it is: each source's stands beside the others'
+function FactionManager:setPeace(peace, source)
+    FactionManager.peaces[source or "pass"] = peace
+    local all = {}
+    for _, one in pairs(FactionManager.peaces) do
+        for team, others in pairs(one) do
+            all[team] = all[team] or {}
+            for other in pairs(others) do all[team][other] = true end
+        end
+    end
+    FactionManager.peace = all
 end
 
 ---Whether a side is at peace with an entity's side (`setPeace`).

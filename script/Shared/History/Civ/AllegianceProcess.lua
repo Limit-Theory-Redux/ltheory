@@ -135,7 +135,8 @@ local function neighbours(model, held, faction)
     local function add(id)
         if id and id ~= faction.id and id ~= faction.liege and not found[id] then
             local g = model.factions[id]
-            if g and g.alive then
+            -- (Whoever swears to the player asks them.)
+            if g and g.alive and not g.player then
                 found[id] = true
                 list[#list + 1] = g
             end

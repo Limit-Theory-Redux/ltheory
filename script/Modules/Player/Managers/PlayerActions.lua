@@ -32,6 +32,7 @@ end)
 ---@field binding ActionBinding|nil Its key
 ---@field verb string|nil What the key does, or what to do ("mine", "fly closer to scan")
 ---@field hold boolean|nil The key is held, not pressed
+---@field heldVerb string|nil What the key does when it is held instead of pressed, if that is something else
 ---@field keep boolean|nil The hint always shows, however often it was used
 ---@field progress number|nil How far it has come, 0..1
 ---@field warn boolean|nil It can't go on, or was refused: the text says why
@@ -47,6 +48,7 @@ end)
 ---@field key string|nil The key's name, while its hint shows
 ---@field verb string|nil What it does, while its hint shows
 ---@field hold boolean
+---@field heldVerb string|nil What it does when held instead, while its hint shows
 ---@field progress number|nil
 ---@field warn boolean
 
@@ -95,7 +97,8 @@ local function feedOf(self, action)
     return {
         id = action.id, text = action.text, value = action.value,
         key = key ~= "" and key or nil, verb = hint and action.verb or nil,
-        hold = action.hold == true, progress = action.progress, warn = action.warn == true,
+        hold = action.hold == true, heldVerb = hint and action.heldVerb or nil,
+        progress = action.progress, warn = action.warn == true,
     }
 end
 

@@ -26,10 +26,19 @@ function Told.name(model, id)
 end
 
 local function cap(s) return (s:gsub("^%l", string.upper)) end
+Told.cap = cap
 
 ---@param good integer|nil
 ---@return string
 function Told.good(good) return good and Goods[good] and Goods[good].name or "goods" end
+
+---A number with its thousands apart.
+---@param n number
+---@return string
+function Told.number(n)
+    local s = tostring(math.floor(n + 0.5))
+    return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+end
 
 -- How many times as strong, in words.
 local function times(n)

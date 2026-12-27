@@ -7,6 +7,8 @@ local ScreenKit = require("Modules.Map.Screens.ScreenKit")
 local RealmFacts = require("Shared.Diplomacy.RealmFacts")
 local Standing = require("Shared.Diplomacy.Standing")
 local Told = require("Shared.Diplomacy.Told")
+local Accords = require("Shared.Diplomacy.Accords")
+local Weigh = require("Shared.Diplomacy.Weigh")
 local Emblems = require("UI.Emblems")
 
 -- Design: doc/script/diplomacy.md ("The page Realms")
@@ -44,16 +46,31 @@ local MARKS = { yes = { Icon.Check, C.UpInk }, almost = { Icon.Plus, C.Warn }, n
 RealmsPage.MARKS = MARKS
 
 local function live() return require("Modules.Strategy.Systems.LiveHistorySystem") end
+local function talkScreen() return require("Modules.Map.Screens.TalkScreen") end
 
 ---Reads the realms again before they are drawn next.
-function RealmsPage.refresh() state.at = nil end
+function RealmsPage.refresh()
+    state.at = nil
+    talkScreen().refresh()
+end
 
 function RealmsPage.enter()
     RealmsPage.refresh()
     MapScroll.reset("realms")
 end
 
-function RealmsPage.leave() NewsPicture.leave() end
+function RealmsPage.leave()
+    talkScreen().close()
+    NewsPicture.leave()
+end
+
+---What waits for the player's answer here.
+---@return integer
+function RealmsPage.unread()
+    local history = live()
+    local model = history.system and history:model()
+    return model and model.accords and #model.accords.offers or 0
+end
 
 ---Shows a realm.
 ---@param id integer A faction of the history
@@ -66,22 +83,63 @@ end
 ---@return integer|nil
 function RealmsPage.picked() return state.picked end
 
+---Opens the game menu on this page with a realm shown, from wherever the player is, and with `talk` the talk with its
+---leader.
+---@param id integer A faction of the history
+---@param talk boolean|nil
+function RealmsPage.open(id, talk)
+    local game = live().game
+    local function show()
+        if game and game.mapMode ~= 2 then game:setMapMode(2) end
+        require("Modules.Map.GameMenu").show("codex")
+        require("Modules.Map.Screens.UniverseScreen").show("realms")
+        RealmsPage.pick(id)
+        if talk then talkScreen().open(id) end
+    end
+    -- Another screen being drawn is done first.
+    if game and game.mapMode ~= 2 then game.menuAsked = show else show() end
+end
+
+---Ends the talk, if there is one.
+---@return boolean ended
+function RealmsPage.closeTalk()
+    local open = talkScreen().realm() ~= nil
+    talkScreen().close()
+    return open
+end
+
 ---What can be done with the realm shown: buttons under its page, left to right.
 ---@type fun(overlay: MapOverlay, page: RealmPage): { title: string, look: table, action: fun() }[]
 function RealmsPage.actions(overlay, page)
-    if not page.seat then return {} end
-    return { { title = "SHOW ON MAP", look = MapStyle.Button.Plain, action = function()
-        local view = overlay.view
-        NewsPicture.keep()
-        require("Modules.Map.GameMenu").show("map")
-        view:select({ system = page.seat })
-        view:flyTo({ system = page.seat })
-    end } }
+    local out = { { title = "TALK TO THEM", look = MapStyle.Button.Selected,
+        action = function() talkScreen().open(page.id) end } }
+    if page.seat then
+        out[2] = { title = "SHOW ON MAP", look = MapStyle.Button.Plain, action = function()
+            local view = overlay.view
+            NewsPicture.keep()
+            require("Modules.Map.GameMenu").show("map")
+            view:select({ system = page.seat })
+            view:flyTo({ system = page.seat })
+        end }
+    end
+    return out
 end
 
 ---What the realm would agree to: rows of { mark, title, note }, or nil for none to show.
----@type fun(model: CivModel, id: integer): table[]|nil
-RealmsPage.answers = function() return nil end
+---@param model CivModel
+---@param id integer
+---@return { mark: string, title: string, note: string }[]|nil
+function RealmsPage.answers(model, id)
+    local you = Standing.playerId(model)
+    local tie = Standing.tie(model, id, you)
+    local kind = tie == "war" and "truce" or tie ~= "truce" and not Accords.find(model, id, you, "trade") and "trade"
+    if not kind then return nil end
+    local answer = Weigh.answer(model, Weigh.plain(you, id, kind), id)
+    local missing = answer.missing[#answer.missing]
+    local note = answer.answer == "yes" and "yes" or answer.answer == "almost" and "with " .. missing.text
+        or Told.reason(model, answer.main, you)
+    return { { mark = answer.answer, title = Accords.KINDS[kind].name, note = note } }
+end
 
 ---@param model CivModel
 ---@param here integer|nil
@@ -136,6 +194,7 @@ function RealmsPage.window(overlay, x, y, w, h)
     local left, right = split(w)
     local rx, ph = x + left + (w - left - right), math.floor(PICTURE * MapStyle.scale)
     local page = state.page
+    if page and talkScreen().realm() == page.id then return talkScreen().window(overlay, page, x, y, w) end
     local seat = page and page.seat or history.system
     NewsPicture.aim(overlay.view, { system = seat, name = "", color = C.Cyan }, rx, y, right, ph)
     return rx, y, right, ph
@@ -246,7 +305,8 @@ local function drawPage(overlay, page, x, y, w, h)
     local feared = page.afraid and Told.bare(names.factions[page.afraid].name) or "no one"
     MapStyle.row(rx, ry + rh, cw, rh, "Afraid of", feared, page.afraid and C.Warn or C.Ink)
     MapStyle.row(rx, ry + 2 * rh, cw, rh, "Has plenty of", page.plenty)
-    ry = heading("THE STORY BETWEEN YOU", rx, ry + 3 * rh + 14 * k, cw)
+    MapStyle.row(rx, ry + 3 * rh, cw, rh, "Their word", page.word, page.broke and C.Warn or C.Ink)
+    ry = heading("THE STORY BETWEEN YOU", rx, ry + 4 * rh + 14 * k, cw)
     if #page.story == 0 then
         MapStyle.text("Nothing yet", 13, rx, ry, cw, rh, C.Ink3, 1, F.Italic)
         ry = ry + rh
@@ -306,6 +366,10 @@ function RealmsPage.draw(overlay, x, y, w, h)
     if not model then
         local ix, iy, iw = ScreenKit.panel(x, y, w, h, "Realms", "no history")
         ScreenKit.empty(ix, iy, iw, "This game has no history, so there are no realms to know.")
+        return
+    end
+    if state.page and talkScreen().realm() == state.page.id then
+        talkScreen().draw(overlay, model, state.page, x, y, w, h)
         return
     end
     drawList(overlay, x, y, left, h)

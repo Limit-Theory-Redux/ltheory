@@ -24,6 +24,7 @@ local function hullsOf(kind)
     return require("Shared.Economy.HullClasses"):weightOf(kind)
 end
 
+local function playerRealm() return require("Modules.Diplomacy.Managers.PlayerRealm") end
 local function homeFleets() return require("Modules.Factions.Systems.HomeFleetSystem") end
 
 -- Design: doc/script/strategy.md
@@ -130,6 +131,7 @@ function LiveHistorySystem:enter(game)
     Log.Info("LiveHistory: linked %s (history system %d, year %d) with %d factions",
         model.systems[id].name or "?", id, math.floor(model.year), self:linkedCount())
     model:process("strategy").live = id
+    playerRealm().link()
     require("Modules.Factions.Systems.OfficerSystem"):onLinked()
 end
 
@@ -380,14 +382,17 @@ function LiveHistorySystem:tick(seconds)
         system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
         years = seconds / self.config.yearS, who = playerName(), played = self.game and self.game.playTime, lossAt = self.lossAt,
         lossReach = self:lossReach(), deeds = require("Modules.History.Managers.PlayerDeeds"):take(),
-        routes = require("Modules.Convoys.Systems.ConvoySystem"):neighbours(),
+        routes = require("Modules.Convoys.Systems.ConvoySystem"):neighbours(), player = playerRealm().facts(),
     }
     self.lastHit, self.lossAt, self.losses = {}, {}, 0
     self.lastTickYears = snapshot.years
+    -- What passed since the last tick is in the step now (`Accords.now`).
+    if model.accords then model.accords.ahead = 0 end
     local run = function(pause)
         local clock = os.clock()
         local decisions = Mind.tick(model, self.state, snapshot, self.config, pause)
         self.lastTickMs = (os.clock() - clock) * 1000
+        playerRealm().link()
         return decisions
     end
     -- Spread over frames (the market over every system, a year when one is due); a tick of no time

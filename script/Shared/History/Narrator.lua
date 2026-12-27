@@ -77,6 +77,16 @@ local TEMPLATES = {
         end
         return string.format("%s and %s sign a treaty", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
     end,
+    accord = function(m, e)
+        local a, b = factionName(m, e.actors[1]), factionName(m, e.actors[2])
+        if e.outcome == "truce" then return string.format("%s and %s agree on a truce", a, b) end
+        if e.outcome == "trade" then return string.format("%s and %s give each other trade rights", a, b) end
+        if e.outcome == "truce broken" then return string.format("%s breaks its truce with %s", a, b) end
+        if e.outcome == "trade broken" then return string.format("%s breaks its word to %s on trade", a, b) end
+        if e.outcome == "trade refused" then return string.format("%s turns down trade rights with %s", a, b) end
+        if e.outcome == "truce refused" then return string.format("%s turns down a truce with %s", a, b) end
+        return string.format("%s ends its trade rights with %s", a, b)
+    end,
     conquest = function(m, e)
         local what = e.outcome == "capital" and "the capital " or ""
         return string.format("%s takes %s%s from %s for %s", figureName(m, e.figures[1]), what, systemName(m, e.place),
@@ -373,7 +383,7 @@ local VOICES = {
 }
 
 -- The kinds whose line ends with its reason when nobody's side is taken.
-local WITH_REASON = { treaty = true, allegiance = true, schism = true, coup = true }
+local WITH_REASON = { treaty = true, allegiance = true, schism = true, coup = true, accord = true }
 
 local function capitalise(text) return text:sub(1, 1):upper() .. text:sub(2) end
 

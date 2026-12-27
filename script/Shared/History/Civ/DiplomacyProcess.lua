@@ -1,3 +1,4 @@
+local Accords = require("Shared.Diplomacy.Accords")
 local Needs = require("Shared.History.Needs")
 local Goods = require("Shared.History.Civ.MarketProcess").Goods
 local Ways = require("Shared.History.Ways")
@@ -67,10 +68,29 @@ function CivDiplomacyProcess:declare(model, first, second, holdings, magnitude, 
         outcome = over and (not why or why == Reasons.Why.Good) and Goods[over].name or nil })
     r.lastEvent = r.warEvent
     first.lastWar, second.lastWar = r.warEvent, r.warEvent
+    Accords.onWar(model, first, second, r.warEvent)
     -- A sub-faction at war with its liege is sworn to it no more.
     if first.liege == second.id then model:pledge(first, nil) end
     if second.liege == first.id then model:pledge(second, nil) end
     return r.warEvent
+end
+
+---A war ends in a treaty.
+---@param model CivModel
+---@param key string The war's pair key
+---@param sued CivFaction|nil The side that asked for it on the other's terms
+---@param lostSystems boolean|nil Whether it did for the systems it lost
+function CivDiplomacyProcess:makePeace(model, key, sued, lostSystems)
+    local a, b = model.pairOf(key)
+    local fa, fb, r = model.factions[a], model.factions[b], model:relation(a, b)
+    local why, whyOf = Reasons.peace(model, r, fa, fb, sued, lostSystems or false)
+    r.war, r.tension, r.treaty, r.joined = false, 0, model.year, nil
+    fa.wars, fb.wars = fa.wars - 1, fb.wars - 1
+    model.activeWars[key] = nil
+    local winner = sued and (sued == fa and fb or fa)
+    r.lastEvent = model:record(model.Kind.Treaty, { actors = winner and { winner.id, sued.id } or { fa.id, fb.id },
+        outcome = sued and "terms" or "peace", figures = { fa.ruler, fb.ruler }, magnitude = sued and 3 or 2,
+        cause = r.warEvent, why = why, whyOf = whyOf })
 end
 
 ---The sub-factions of both sides of the war `key` that just began take their stand: each joins its
@@ -125,7 +145,7 @@ function CivDiplomacyProcess:takeSides(model, key, holdings)
                     model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id, enemy.id },
                         figures = { sub.ruler }, outcome = "joined", magnitude = 1, cause = war,
                         why = Reasons.Why.Loyal, whyOf = liege.id })
-                elseif loyalty < self.defectAt and strength(enemy) > strength(liege) then
+                elseif loyalty < self.defectAt and not sub.player and strength(enemy) > strength(liege) then
                     model:pledge(sub, enemy, 0.6)
                     model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id, enemy.id },
                         figures = { sub.ruler }, outcome = "defected", magnitude = 2, cause = war,
@@ -224,7 +244,7 @@ function CivDiplomacyProcess:step(model, years)
             local wantB, goodB = Needs.covets(model, fb, fa, byFaction[b])
             local want = math.max(wantA, wantB)
             input = input * (self.pride + self.covet * want)
-                * (1 - self.peaceOfTrade * Needs.tie(model, a, b))
+                * (1 - self.peaceOfTrade * Needs.tie(model, a, b)) * Accords.calm(model, a, b)
             local kept = decay ^ years
             r.tension = r.tension * kept + input * (decay < 1 and (1 - kept) / (1 - decay) or years)
             -- A leader who declined is asked again after a while, or once there is more to gain.
@@ -271,15 +291,8 @@ function CivDiplomacyProcess:step(model, years)
             if over then sued = nil end
             if (r.weariness >= rates.peaceAt or sued or over) and fa.alive and fb.alive then
                 local start = sued and r.start[sued.id]
-                local why, whyOf = Reasons.peace(model, r, fa, fb, sued,
+                self:makePeace(model, key, sued,
                     start and (holdings[sued.id] or 0) < start.systems * self.sueAt or false)
-                r.war, r.tension, r.treaty, r.joined = false, 0, model.year, nil
-                fa.wars, fb.wars = fa.wars - 1, fb.wars - 1
-                model.activeWars[key] = nil
-                local winner = sued and (sued == fa and fb or fa)
-                r.lastEvent = model:record(model.Kind.Treaty, { actors = winner and { winner.id, sued.id } or { fa.id, fb.id },
-                    outcome = sued and "terms" or "peace", figures = { fa.ruler, fb.ruler }, magnitude = sued and 3 or 2,
-                    cause = r.warEvent, why = why, whyOf = whyOf })
             end
         end
         ::nextPair::
