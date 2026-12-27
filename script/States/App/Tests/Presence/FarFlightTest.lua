@@ -7,7 +7,10 @@
 --      the same holds for one on its way to a port;
 --   2. a leader and its escort that come back into the scene under way fly on together;
 --   3. a ship that flies to a cargo ship as an escort does, again whenever it is there, stays with it, though the cargo
---      ship goes virtual whenever it is far off, and is near it as it arrives.
+--      ship goes virtual whenever it is far off, and is near it as it arrives;
+--   4. a hit on a virtual ship takes charge from its drive, which is still missing when the ship comes back, less what
+--      the drive has made good;
+--   5. a follower that goes virtual under its drive reports one arrival, beside its leader.
 -- Logs each flight and each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Presence/FarFlightTest
@@ -23,6 +26,7 @@ local GravityWellSystem     = require("Modules.Physics.Systems.GravityWellSystem
 local DormantShipSystem     = require("Modules.Presence.Systems.DormantShipSystem")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
+local JumpEvents            = require("Shared.Helpers.JumpEvents")
 local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
 
 ---@class PresenceFarFlightTest: Application
@@ -42,6 +46,10 @@ local AS_ESTIMATED = 0.1
 local WITH_M = 3000
 -- How near a cargo ship its escort is as that one arrives, in metres.
 local GUARDS_M = 50e3
+-- The charge a hit takes from a virtual ship's drive, and how long after it the ship comes back (seconds).
+local HIT_S, HIT_BACK_S = 4, 1
+-- How far behind its leader a follower goes virtual, and how near it is as it arrives, in metres.
+local BEHIND_M, BESIDE_M = 3000, 2000
 -- Bounds that turn a flight or a plan that never ends into a failure (seconds, real seconds).
 local FLIGHT_S, PLAN_WAIT_S = 400, 30
 
@@ -249,6 +257,79 @@ function FarFlightTest:flyEscort()
     self:despawn(cargo, guard)
 end
 
+---A virtual ship is hit under its drive and comes back a moment later.
+---@param name string
+---@param farAt number How long after it sets out it goes virtual (seconds)
+function FarFlightTest:flyHit(name, farAt)
+    local ship = self:spawn(0)
+    local order = self:send(ship, self.to.entity)
+    local drive, seconds = ship.entity:get(ConstructComponents.TravelDrive), 0
+    local function fly(untilS)
+        while seconds < untilS do
+            setFar(ship, seconds >= farAt)
+            self:step()
+            seconds = seconds + STEP
+        end
+    end
+    fly(farAt + 40)
+    self:check(drive:isActive(), "%s: the drive of a virtual ship under way runs (%s)", name, drive:getState())
+    drive:setStrength(1)
+    TravelDriveSystem:onHit(ship.entity, HIT_S / Config.game.travelDrive.chargeRequired, 0, false)
+    fly(farAt + 40 + HIT_BACK_S)
+    setFar(ship, false)
+    local missing = drive:getLostCharge()
+    Log.Info("FarFlightTest: %s: hit for %.1f s of charge, back %.1f s later with its drive %s, %.2f s missing", name,
+        HIT_S, HIT_BACK_S, drive:getState(), missing)
+    -- (what it makes good counts from its last decision before the hit, a fraction of a second)
+    self:check(drive:isActive() and missing <= HIT_S - HIT_BACK_S + STEP and missing >= HIT_S - HIT_BACK_S - 0.5,
+        "%s: the charge is missing as it comes back (%.2f s)", name, missing)
+    Nav.cancelAndRelease(order)
+    self:step()
+    self:despawn(ship)
+end
+
+---A follower some way behind its leader goes virtual with it, both under their drives.
+function FarFlightTest:flyFollower()
+    local leader, follower = self:spawn(0), self:spawn(ACROSS_M)
+    local slot = Nav.slotPoint(leader.entity, { x = 0, y = 0, z = -units(BEHIND_M) })
+    follower.rb:setPos(Position(slot.x, slot.y, slot.z))
+    self.world:update(STEP)
+    local arrivals = { [leader.entity.id] = {}, [follower.entity.id] = {} }
+    local unsubscribe = JumpEvents:subscribe(function(kind, ship)
+        local list = kind == JumpEvents.Arrive and arrivals[ship.id]
+        if list then list[#list + 1] = apart(leader, follower) end
+    end)
+    local order = self:send(leader, self.to.entity)
+    local follow = Nav.order(follower.entity, Nav.Orders.Follow { target = leader.entity,
+        offset = Vec3d(0, 0, -BEHIND_M) })
+    local drives = { leader.entity:get(ConstructComponents.TravelDrive),
+        follower.entity:get(ConstructComponents.TravelDrive) }
+    local seconds, far, off = 0, false, 0
+    while Nav.status(order) ~= Enums.NavOrderStatus.Done and seconds < FLIGHT_S do
+        if not far and drives[1]:isActive() and drives[2]:isActive() and drives[1]:getCurrentMult() > 100 then
+            far, off = true, apart(leader, follower)
+            setFar(leader, true)
+            setFar(follower, true)
+        end
+        self:step()
+        seconds = seconds + STEP
+    end
+    for _ = 1, 5 / STEP do self:step() end
+    unsubscribe()
+    local own, its = arrivals[leader.entity.id], arrivals[follower.entity.id]
+    Log.Info("FarFlightTest: a follower: virtual %.0f m behind; the leader arrives after %.1f s; %d arrivals of the "
+        .. "leader, %d of the follower, the first %.0f m from it", off, seconds, #own, #its, its[1] or -1)
+    self:check(far and off > BESIDE_M, "a follower goes virtual behind its leader, both under way (%.0f m)",
+        off)
+    self:check(#its == 1 and its[1] <= BESIDE_M, "it reports one arrival, beside its leader (%d, %.0f m off)", #its,
+        its[1] or -1)
+    self:check(#own == 1, "its leader reports one arrival (%d)", #own)
+    Nav.cancelAndRelease(order)
+    Nav.cancelAndRelease(follow)
+    self:step()
+    self:despawn(leader, follower)
+end
+
 function FarFlightTest:onInit()
     self.passed, self.failed = 0, 0
     self.event = { deltaTime = function() return STEP end }
@@ -271,6 +352,9 @@ function FarFlightTest:onInit()
     self:flyBeside("to and fro, to a port", toAndFro, true)
     self:flyWing()
     self:flyEscort()
+    self:flyHit("hit, virtual at once", 0)
+    self:flyHit("hit, virtual on the way", 40)
+    self:flyFollower()
 
     DormantShipSystem.untilCheck = 0
     DormantShipSystem:clear()
