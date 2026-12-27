@@ -311,12 +311,12 @@ QueryKinds.register("station", {
     },
 })
 
--- Where goods are hauled to: the stations, and the building sites that buy their material. It reads as a
--- station does.
+-- Where goods are hauled to: the stations, and the building sites that buy their material, themselves or at the depot
+-- beside them. It reads as a station does.
 QueryKinds.register("depot", {
     list = function()
         local spawner, out = M("Modules.Spawning.Systems.SpawnerSystem"), {}
-        for _, list in ipairs({ spawner:getStations(), spawner.sites }) do
+        for _, list in ipairs({ spawner:getStations(), spawner.sites, spawner.depots }) do
             for _, station in ipairs(list) do
                 if alive(station.entity) and marketOf(station.entity) then out[#out + 1] = station.entity end
             end
@@ -609,6 +609,8 @@ QueryKinds.register("signal", {
             return e:get(M("Modules.Discovery.Components").Signal).legend
         end },
         examined = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).examined end },
+        -- A lasting one's key in its system (`DiscoveryDefs.FirstFind`: the game's first find), nil for a transient one.
+        key = { type = "string", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).key end },
         -- Seconds until a transient signal ends (nil for a lasting one).
         timeLeft = { type = "number", get = function(e)
             local endsAt = e:get(M("Modules.Discovery.Components").Signal).endsAt
@@ -647,6 +649,45 @@ QueryKinds.register("legend", {
             return M("Shared.History.Narrator").systemName(pastModel(), l.system)
         end },
         year = { type = "number", get = function(l) return l.year end },
+    },
+})
+
+-- What the history left behind in a system (`CivRemnant`): ruins, a broken haven, a battlefield, wreckage. Ruins
+-- someone settled in again are gone.
+QueryKinds.register("remnant", {
+    list = function()
+        local out, model = {}, pastModel()
+        for _, remnant in ipairs(model and model.remnants or {}) do
+            if not remnant.resettled then out[#out + 1] = remnant end
+        end
+        return out
+    end,
+    key = function(r) return r.id end,
+    exists = function(r)
+        local model = pastModel()
+        return model ~= nil and model.remnants[r.id] == r and not r.resettled
+    end,
+    find = function(id)
+        local model = pastModel()
+        return model and model.remnants[id] or nil
+    end,
+    props = {
+        id = { type = "number", get = function(r) return r.id end },
+        name = { type = "string", get = function(r)
+            return M("Shared.History.LocalHistory").remnantName(pastModel(), r)
+        end },
+        -- What happened there, as a sentence.
+        story = { type = "string", get = function(r)
+            local place = { kind = r.kind, system = r.system, remnant = r }
+            return M("Shared.History.LocalHistory").placeText(pastModel(), place)
+        end },
+        type = { type = "string", get = function(r) return r.kind end },
+        system = { type = "number", get = function(r) return r.system end },
+        systemName = { type = "string", get = function(r)
+            return M("Shared.History.Narrator").systemName(pastModel(), r.system)
+        end },
+        -- The `key` of its signal in that system.
+        signalKey = { type = "string", get = function(r) return "remnant:" .. r.id end },
     },
 })
 

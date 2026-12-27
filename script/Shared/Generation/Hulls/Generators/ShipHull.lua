@@ -4,6 +4,7 @@
 
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local HullCommon = require("Shared.Generation.Hulls.HullCommon")
+local HullForms = require("Shared.Generation.Hulls.HullForms")
 local ShipBodies = require("Shared.Generation.Hulls.ShipBodies")
 
 -- The radius on screen, in pixels, below which a ship's shape alone is drawn: its seams are under a pixel there.
@@ -19,6 +20,15 @@ local ShipHull = Class("ShipHull", function(self)
     -- Plain data and meshes, nothing of the main thread's: a worker can make it (`HullJobs.generate`).
     self.onWorker = true
 end)
+
+---The ship's radius in metres, drawn by its seed from its `radiusM` range, for a kind that has one (nil: its hull
+---class's size): whoever sizes the ship knows it without building the hull.
+---@param seed integer
+---@param params table {radiusM}
+---@return number|nil
+function ShipHull.radiusOf(seed, params)
+    return params.radiusM and HullForms.pick(RNG.Create(seed), params.radiusM) or nil
+end
 
 ---@param seed integer
 ---@param params table {kind (a key of its rules' `kinds`), form (a `HullLanguages` key), hardpoints, mountForm, family,

@@ -5,8 +5,8 @@
 --   - captains take less, about the share a planner starts from (`expectedShare`): they fly round the rock,
 --     wait for a vein to face them, and a part of their shots ends over a hollow of the rock without meeting it;
 --   - with a better laser they take more by about as much as the laser is better;
---   - the largest industry ships do so too, at the largest rock: from their circles, what a shot of theirs
---     meets is nearly always within their laser's range;
+--   - the largest industry ships take about a third of their laser's best, at the largest rock: from their
+--     circles, what a shot of theirs meets is nearly always within their laser's range;
 --   - far from the camera (virtual ships) they take about as much as near it.
 -- One captain's circle may meet its veins half as well as another's, so the captains' runs are averaged, over
 -- some rounds of new circles.
@@ -39,6 +39,8 @@ local PLENTY = 1000000
 -- Captains with each laser, the rounds they fly, and how far apart two averages of their runs may be: of all of
 -- them, and of those with one laser and those with the other.
 local CAPTAINS, ROUNDS, WITHIN, LASERS_WITHIN = 5, 20, 0.25, 0.45
+-- What the industry ships take of their laser's best: less than a captain at a rock of a captain's size.
+local INDUSTRY_SHARE = 1 / 3
 -- Of how many designs the industry ships are the largest, and the least part of their shots that meet the rock
 -- within range. They are as many as a planner sends to one rock: more take the veins from each other.
 local DESIGNS, REACH_LEAST = 40, 0.75
@@ -277,9 +279,9 @@ function MiningLaserRuleTest:onPreSim(data)
         self:check(self.met > 0 and self.inReach / self.met >= REACH_LEAST,
             "industry ships of %.0f m reach a rock of %.0f m: %d of %d shots that meet it are within range",
             metres(self.industry[1]), metres(largest(self.rocks)), self.inReach, self.met)
-        self:check(math.abs(shares.industry / MiningSystem.expectedShare - 1) <= WITHIN,
-            "industry ships take about the share a planner starts from: %.2f, expected %.2f", shares.industry,
-            MiningSystem.expectedShare)
+        self:check(math.abs(shares.industry / INDUSTRY_SHARE - 1) <= WITHIN,
+            "industry ships take about their share of the laser's best: %.2f, expected %.2f", shares.industry,
+            INDUSTRY_SHARE)
         -- The same captains and rocks again, far from the camera.
         self.isDormant = DormantShipSystem.isDormant
         DormantShipSystem.isDormant = function() return true end

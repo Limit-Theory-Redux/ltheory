@@ -3,6 +3,8 @@
 -- straight way in that no large berth's ship lies across, mounts its armament finds, rings that turn through
 -- nothing, a coarser level of the same size and a triangle count within bounds. Every family builds in every form, a
 -- kind's seeds draw several hulls, none of them most of the time, and look farther apart than its grown stations do.
+-- A building depot, of its own family and unarmed, has all its docks; its racks fold up clear of its hull and of each
+-- other, and its crates come in steps, all of them inside the racks.
 local Application = require('States.Application')
 local ArmamentRecipes = require('Shared.Definitions.ArmamentRecipeDefs')
 local DockingPortsComponent = require('Modules.Docking.Components.DockingPortsComponent')
@@ -13,6 +15,7 @@ local MeshSilhouette = require('Shared.Tools.MeshSilhouette')
 local Rulesets = require('Config.Gen.Rulesets')
 local StationBodies = require('Shared.Generation.Hulls.StationBodies')
 local StationHull = require('Shared.Generation.Hulls.Generators.StationHull')
+local StationMotionSystem = require('Modules.Constructs.Systems.StationMotionSystem')
 
 ---@class StationBodyTest: Application
 local StationBodyTest = Subclass('StationBodyTest', Application)
@@ -31,6 +34,9 @@ local SHIP_M, STEP_M = 50, 10
 local CELLS = 24
 -- The seeds a kind's hulls are drawn over, and the most of them one hull may be; of a shipyard's.
 local DRAWS, MOST_OF_ONE, MOST_OF_YARDS = 200, 0.5, 0.75
+-- The kind of a building depot, its docks, the steps its racks' way is looked at in, and how much of its open width it
+-- has left folded.
+local DEPOT, DEPOT_DOCKS, FOLD_STEPS, FOLDED = "Depot", 4, 24, 0.5
 
 local bodies = Rulesets.Stations.Standard.bodies
 
@@ -164,6 +170,67 @@ local function turnsThrough(result, part)
     return false
 end
 
+---How far a rack turned by `angle` reaches, {low, high} each: out from the mast (y), along it, and across.
+---@return { out: number[], along: number[], across: number[] }
+local function rackBox(part, angle)
+    local turn = Quat.FromAxisAngle(Vec3f(part.axis.x, part.axis.y, part.axis.z), angle)
+    local long = math.sqrt(part.pivot.x ^ 2 + part.pivot.z ^ 2)
+    local ox, oz = part.pivot.x / long, part.pivot.z / long
+    local function none() return { math.huge, -math.huge } end
+    local box = { out = none(), along = none(), across = none() }
+    local function grow(range, v) range[1], range[2] = math.min(range[1], v), math.max(range[2], v) end
+    for i = 0, part.mesh:getVertexCount() - 1 do
+        local v = part.mesh:getVertex(i)
+        local p = turn:mulV(Vec3f(v.px, v.py, v.pz))
+        local x, y, z = p.x + part.pivot.x, p.y + part.pivot.y, p.z + part.pivot.z
+        grow(box.out, x * ox + z * oz)
+        grow(box.along, y * (part.pivot.y < 0 and -1 or 1))
+        grow(box.across, z * ox - x * oz)
+    end
+    return box
+end
+
+---A depot: its docks, its racks folding up, and its crates.
+---@param result table
+---@param name string
+function StationBodyTest:checkDepot(result, name)
+    local racks, loads, open, folded, inside, last = {}, {}, 0, 0, true, -1
+    for _, part in ipairs(result.parts) do
+        if part.info.fold then racks[#racks + 1] = part end
+        if part.info.load then loads[#loads + 1] = part end
+    end
+    -- Folded, what lies either side of a rack leaves it this much width at its inner side.
+    local perEnd = #racks / 2
+    local clear, spare = true, math.huge
+    for _, part in ipairs(racks) do
+        local fold = part.info.fold
+        local at = rackBox(part, 0)
+        open = math.max(open, at.out[2])
+        for step = 0, FOLD_STEPS do
+            local box = rackBox(part, StationMotionSystem.foldAngleOf(fold, step / FOLD_STEPS))
+            -- It never comes nearer to the mast than it lies folded.
+            if step == 0 then
+                at = box
+                folded = math.max(folded, box.out[2])
+                spare = math.min(spare, box.out[1] * math.tan(math.pi / perEnd) - box.across[2],
+                    box.out[1] * math.tan(math.pi / perEnd) + box.across[1])
+            elseif box.out[1] < at.out[1] - 0.01 then
+                clear = false
+            end
+        end
+    end
+    for _, part in ipairs(loads) do
+        local bound = part.mesh:getBound()
+        inside = inside and part.info.load > last and part.info.load < 1 and part.mesh:getVertexCount() > 0
+            and math.max(bound.upperx, -bound.lowerx, bound.upperz, -bound.lowerz) <= open
+        last = part.info.load
+    end
+    self:check(#result.ports == DEPOT_DOCKS, "%s: %d docks", name, #result.ports)
+    self:check(perEnd >= 3 and perEnd % 1 == 0 and clear and spare > 0 and folded < FOLDED * open,
+        "%s: %d racks reach %.2f out, %.2f folded, %.3f between them", name, #racks, open, folded, spare)
+    self:check(#loads >= 8 and inside, "%s: its crates come in %d steps, inside its racks", name, #loads)
+end
+
 ---What a built station holds, checked.
 function StationBodyTest:checkOne(form, kind, seed, family)
     local params = paramsOf(form, kind)
@@ -175,7 +242,7 @@ function StationBodyTest:checkOne(form, kind, seed, family)
     end
     local sum, finite = digest(result.mesh)
     local name = string.format("%s/%s seed %d (%s)", form, kind, seed, result.family)
-    self:check(finite and #result.ports >= FEWEST_DOCKS and #result.sockets >= FEWEST_MOUNTS
+    self:check(finite and #result.ports >= FEWEST_DOCKS and (#result.sockets >= FEWEST_MOUNTS or kind == DEPOT)
         and triangles < MOST and coarse < MOST_COARSE
         and math.abs(result.lods[1]:getRadius() / whole - 1) < 0.05,
         "%s: %d triangles, %d coarse, %d docks, %d mounts, radius %.2f and %.2f coarse", name, triangles, coarse,
@@ -194,6 +261,10 @@ function StationBodyTest:checkOne(form, kind, seed, family)
     self:check(crossed == 0, "%s: %d of %d docks' ways in through a large berth", name, crossed, #result.ports)
     self:check(#result.parts > 0 and through == 0, "%s: %d moving parts, %d of %d rings through the hull", name,
         #result.parts, through, rings)
+    if kind == DEPOT then
+        self:checkDepot(result, name)
+        return result, sum
+    end
     local recipe = ArmamentRecipes.Station(seed, { scale = 1, generation = { params = params } })
     local options = recipe.mountDiscovery.options
     options.structuralSockets = result.sockets
@@ -205,8 +276,11 @@ end
 
 ---Every kind in every form, and every family in every form.
 function StationBodyTest:checkAll()
+    local kinds = {}
+    for _, kind in ipairs(namesOf(bodies.kinds)) do if kind ~= DEPOT then kinds[#kinds + 1] = kind end end
+    kinds[#kinds + 1] = DEPOT
     for _, form in ipairs(FORMS) do
-        for i, kind in ipairs(namesOf(bodies.kinds)) do
+        for i, kind in ipairs(kinds) do
             local seed = SEEDS[(i - 1) % #SEEDS + 1]
             local _, first = self:checkOne(form, kind, seed)
             if i % 4 == 1 then
@@ -215,6 +289,7 @@ function StationBodyTest:checkAll()
             end
             collectgarbage("collect")
         end
+        for _, seed in ipairs(SEEDS) do self:checkOne(form, DEPOT, seed) end
         for _, family in ipairs(namesOf(bodies.families)) do
             -- One of no kind is not a station's: it stands on an asteroid base (`AsteroidBaseTest`).
             local kind = kindOf(family)
@@ -252,6 +327,8 @@ end
 function StationBodyTest:checkFamilies()
     for _, form in ipairs(FORMS) do
         for _, kind in ipairs(namesOf(bodies.kinds)) do
+            -- A depot is always one.
+            if kind == DEPOT then goto next end
             local seen, most, families = {}, 0, 0
             for seed = 1, DRAWS do
                 local family = StationBodies:familyOf(seed * 7919, kind, form)
@@ -262,6 +339,7 @@ function StationBodyTest:checkFamilies()
             local share = kind == "Shipyard" and MOST_OF_YARDS or MOST_OF_ONE
             self:check(families >= 4 and most <= share * DRAWS, "%s/%s: %d hulls, the commonest %.0f%% of its seeds",
                 form, kind, families, 100 * most / DRAWS)
+            ::next::
         end
     end
 end

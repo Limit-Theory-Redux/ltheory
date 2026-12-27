@@ -201,6 +201,32 @@ return {
             },
         },
     },
+    -- The same, for a building depot that raiders come to rob.
+    depotRaided = {
+        channel = "distress", priority = 3,
+        parts = {
+            {
+                "Raiders are coming for our stores!", "Pirates closing in on the depot!",
+                { "The {other} is closing in on the depot!", weight = 2 },
+                { "This is a distress call. Raider approaching the depot.", manner = "formal" },
+                { "They want our building goods!", manner = "nervous" },
+            },
+            {
+                "Anyone in range, we need help!", "We have no guns here!", "Requesting any armed ship nearby!",
+                { "This depot is unarmed. Requesting assistance.", manner = "formal" },
+                { "Please, hurry!", manner = "nervous" },
+            },
+        },
+    },
+    depotRobbed = {
+        channel = "distress", priority = 4,
+        parts = {
+            {
+                "They emptied our racks!", "They got what they came for.", "Part of our stores is gone!",
+                { "Stores lost to raiders. Crew unharmed.", manner = "formal" },
+            },
+        },
+    },
     retreating = {
         channel = "open", priority = 2,
         parts = {

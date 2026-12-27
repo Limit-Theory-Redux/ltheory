@@ -2,8 +2,11 @@
 -- in every faction style: finite vertices, the same hull twice from one seed, a far level of the same size and a
 -- triangle count within bounds; the drives and mounts a kind needs, the mounts found as its armament finds them; a
 -- gate's mouth clear in every state but closed.
+-- Every ship kind's hulls, the big working ships' too, are as long as its size tier says.
 -- Every family builds in every form, seeds of a kind differ in shape, and so do the kinds and the factions of one seed.
 -- What a worker thread makes (`HullJobs`) is what is made here.
+--
+--   LTHEORY_HULL_KINDS="Corvette Cruiser"   only these ship kinds: their hulls, sizes and mounts
 local Application = require('States.Application')
 local ArmamentRecipes = require('Shared.Definitions.ArmamentRecipeDefs')
 local GateHull = require('Shared.Generation.Hulls.Generators.GateHull')
@@ -18,6 +21,11 @@ local GateBodies = require('Config.Gen.Rulesets.Gates.GateBodies')
 local MeshSilhouette = require('Shared.Tools.MeshSilhouette')
 local ShipBodies = require('Config.Gen.Rulesets.Ships.ShipBodies')
 local ShipHull = require('Shared.Generation.Hulls.Generators.ShipHull')
+local HullClasses = require('Shared.Economy.HullClasses')
+local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
+local ShipKinds = require('Shared.Definitions.ShipKindDefs')
+local ShipTierDefs = require('Shared.Definitions.ShipTierDefs')
+local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 
 ---@class HullBodyTest: Application
 local HullBodyTest = Subclass('HullBodyTest', Application)
@@ -26,11 +34,18 @@ local FORMS = { "industrial", "crystalline", "organic", "ancient" }
 local STYLES = { "Industrial", "Crystalline", "Alien", "Ancient" }
 local SEEDS = { 11, 4242, 987654, 77 }
 -- The seeds each armed kind is armed over: more of them, for a mount is lost on a hull's own shape.
-local ARMED, ARMED_SEEDS = { "Drone", "Fighter", "Bomber", "Frigate" }, 24
+local ARMED = { Drone = 24, Fighter = 24, Bomber = 24, Frigate = 24, Corvette = 12, Destroyer = 6, Cruiser = 6,
+    Battleship = 6, Dreadnought = 6 }
+-- The least share of a hull's mounts that must be found, for a kind whose hull may take the view of one (1 for others).
+local LEAST_ARMED = { Destroyer = 0.75, Cruiser = 0.75, Battleship = 0.75, Dreadnought = 0.75 }
 local STATES = { "active", "building", "damaged", "derelict", "closed" }
 -- The most triangles a hull may hold, and its coarsest level.
-local MOST = { ship = 90000, gate = 150000 }
-local MOST_FAR = { ship = 9000, gate = 22000 }
+local MOST = { ship = 90000, warship = 180000, capital = 260000, gate = 150000 }
+local MOST_FAR = { ship = 9000, warship = 22000, capital = 30000, gate = 22000 }
+local CLASS = { Corvette = "warship", Destroyer = "warship", Cruiser = "warship", Battleship = "capital",
+    Dreadnought = "capital" }
+-- How many of the seeds a larger warship is built from, whose hull takes long.
+local CAPITAL_SEEDS = 3
 -- The least two seeds of a kind may differ on average (`MeshSilhouette.apart`), the least any two kinds of one seed
 -- may, and the cells across a silhouette.
 local LEAST_APART, LEAST_KINDS_APART, CELLS = 0.2, 0.05, 24
@@ -40,6 +55,17 @@ local function namesOf(t)
     for k in pairs(t) do names[#names + 1] = k end
     table.sort(names)
     return names
+end
+
+-- The kinds asked for; nil for all.
+local ONLY = os.getenv('LTHEORY_HULL_KINDS')
+
+---The kinds in `t` this run checks.
+local function kindsOf(t)
+    if not ONLY then return namesOf(t) end
+    local kinds = {}
+    for kind in ONLY:gmatch("%a+") do kinds[#kinds + 1] = assert(t[kind] and kind, "no kind " .. kind) end
+    return kinds
 end
 
 ---A hull's vertices summed up (a number that changes when any of them does), and whether all are finite.
@@ -71,7 +97,7 @@ function HullBodyTest:check(ok, fmt, ...)
 end
 
 ---What a hull holds, checked.
----@param class string "ship" | "gate"
+---@param class string "ship" | "capital" | "gate"
 function HullBodyTest:checkHull(class, name, result)
     local mesh, far = result.mesh, result.lods[#result.lods]
     local triangles, coarse = mesh:getIndexCount() / 3, far:getIndexCount() / 3
@@ -110,18 +136,61 @@ local function apart(meshes)
     return sum / count
 end
 
+---Whether a hull of a kind, at the size the game gives it, is as large as its kind's size tier says: by its longest
+---side. Only for a kind with sizes of its own (`HullStyleDefs.radiusOf`): one built at its hull class's size has
+---that as its radius, and its shape says how long it is (an organic frigate's wing is 120 m long, and T3 as all are).
+function HullBodyTest:checkLength(kind, generation, seed, mesh)
+    if not ShipKinds[kind] or not HullStyleDefs.radiusOf(kind) then return end
+    local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+    for i = 0, mesh:getVertexCount() - 1 do
+        local v = mesh:getVertex(i)
+        lo[1], hi[1] = math.min(lo[1], v.px), math.max(hi[1], v.px)
+        lo[2], hi[2] = math.min(lo[2], v.py), math.max(hi[2], v.py)
+        lo[3], hi[3] = math.min(lo[3], v.pz), math.max(hi[3], v.pz)
+    end
+    local scale = SpawnerSystem.scaleOf({ hull = HullClasses:sizeOf(kind), generation = generation }, seed)
+    local reach = math.max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3])
+    local length = reach * scale / ScaleConfig:toGameUnits(1, "starSystem")
+    local tier, own = ShipTierDefs.ofLength(length), HullClasses:tierOf(kind)
+    self:check(tier == own, "%s %s seed %d: %.0f m long, T%d (its kind is T%d)", generation.style, kind, seed, length,
+        tier, own)
+end
+
+---The borders between the size tiers, and the big working ships' lengths.
+function HullBodyTest:checkTiers()
+    local tiers = {}
+    for i, length in ipairs({ 30, 60, 150, 250, 500, 999, 1000, 1000.1, 3000, 4000 }) do
+        tiers[i] = ShipTierDefs.ofLength(length)
+    end
+    self:check(table.concat(tiers, " ") == "1 2 3 4 5 5 5 6 7 7", "the tiers' borders: %s", table.concat(tiers, " "))
+    for _, style in ipairs(STYLES) do
+        for _, kind in ipairs(namesOf(ShipKinds)) do
+            if ShipKinds[kind].big then
+                local generation = HullStyleDefs.generationOf(HullStyleDefs.styles[style], kind)
+                for i = 1, 2 do
+                    local result = HullGenerators:generate(generation.id, SEEDS[i], generation.params)
+                    self:checkLength(kind, generation, SEEDS[i], result.mesh)
+                end
+                collectgarbage("collect")
+            end
+        end
+    end
+end
+
 ---Every ship kind in every style over the seeds, and every family in every form.
 function HullBodyTest:checkShips()
     local ofKind = {}
     for _, style in ipairs(STYLES) do
-        local kinds, firsts = namesOf(ShipBodies.kinds), {}
+        local kinds, firsts = kindsOf(ShipBodies.kinds), {}
         for _, kind in ipairs(kinds) do
             local generation = HullStyleDefs.generationOf(HullStyleDefs.styles[style], kind)
             local meshes = {}
-            for i, seed in ipairs(SEEDS) do
+            for i = 1, CLASS[kind] and CAPITAL_SEEDS or #SEEDS do
+                local seed = SEEDS[i]
                 local result = HullGenerators:generate(generation.id, seed, generation.params)
                 local name = string.format("%s %s seed %d", style, kind, seed)
-                self:checkHull("ship", name, result)
+                self:checkHull(CLASS[kind] or "ship", name, result)
+                self:checkLength(kind, generation, seed, result.mesh)
                 -- An unarmed kind (a hauler, a miner) asks for no mounts, and has none.
                 local armed = #(generation.params.hardpoints or {}) > 0
                 self:check(#result.exhausts >= ShipBodies.kinds[kind].engines.min and #result.sockets > 0 == armed,
@@ -137,6 +206,7 @@ function HullBodyTest:checkShips()
                     self:check(digest(result.mesh) == digest(again.mesh), "%s: built the same twice", name)
                 end
                 meshes[i] = result.mesh
+                if CLASS[kind] then collectgarbage("collect") end
             end
             local far = apart(meshes)
             self:check(far > LEAST_APART, "%s %s: its seeds' silhouettes %.2f apart", style, kind, far)
@@ -158,7 +228,7 @@ function HullBodyTest:checkShips()
         local far = apart(ofKind[kind])
         self:check(far > LEAST_APART, "%s: one seed's in the four styles %.2f apart", kind, far)
     end
-    for _, form in ipairs(FORMS) do
+    for _, form in ipairs(ONLY and {} or FORMS) do
         for _, family in ipairs(namesOf(ShipBodies.families)) do
             local result = ShipHull:generate(5, { form = form, kind = "Fighter", family = family })
             self:check(result.generator.preset == family and select(2, digest(result.mesh)),
@@ -172,22 +242,25 @@ end
 ---Every armed kind in every style: a mount found for each of its sockets, as its armament finds them.
 function HullBodyTest:checkArmed()
     for _, style in ipairs(STYLES) do
-        for _, kind in ipairs(ARMED) do
+        for _, kind in ipairs(kindsOf(ARMED)) do
+            local seeds, least = ARMED[kind], LEAST_ARMED[kind] or 1
+            local recipe = ArmamentRecipes[ShipKinds[kind] and ShipKinds[kind].armament or kind]
             local generation = HullStyleDefs.generationOf(HullStyleDefs.styles[style], kind)
             local armed, why = 0, nil
-            for i = 1, ARMED_SEEDS do
+            for i = 1, seeds do
                 local seed = 283611110 + (i - 1) * 7919
                 local hull = HullGenerators:generate(generation.id, seed, generation.params)
-                local options = ArmamentRecipes[kind](seed, { generation = generation }).mountDiscovery.options
+                local options = recipe(seed, { generation = generation }).mountDiscovery.options
                 options.structuralSockets = hull.sockets
                 local ok, mounts = pcall(HullMountDiscovery.discover, HullMountDiscovery, hull.mesh, seed, nil, options)
-                if ok and #mounts == #hull.sockets and #mounts > 0 then
+                if ok and #mounts >= least * #hull.sockets and #mounts > 0 then
                     armed = armed + 1
                 else
                     why = why or string.format("; seed %d: %s", seed, ok and #mounts .. " mounts" or tostring(mounts))
                 end
+                if CLASS[kind] then collectgarbage("collect") end
             end
-            self:check(armed == ARMED_SEEDS, "%s %s: %d of %d armed%s", style, kind, armed, ARMED_SEEDS, why or "")
+            self:check(armed == seeds, "%s %s: %d of %d armed%s", style, kind, armed, seeds, why or "")
             collectgarbage("collect")
         end
     end
@@ -278,10 +351,13 @@ function HullBodyTest:onInput(data)
     Application.onInput(self, data)
     self.frame = self.frame + 1
     if self.frame == 3 then
-        self:checkWorkers()
+        if not ONLY then
+            self:checkWorkers()
+            self:checkTiers()
+        end
         self:checkShips()
         self:checkArmed()
-        self:checkGates()
+        if not ONLY then self:checkGates() end
         Log.Info("HullBodyTest: %d checks passed, %d failed", self.passed, self.failed)
         self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
     end

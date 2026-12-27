@@ -5,7 +5,6 @@
 -- - The flight's cursor: four short ticks round a gap and a dot, where the mouse steers and aims;
 --   the ticks close in while the trigger is held. In the chase view a faint dashed ring round the
 --   screen's middle marks where it doesn't turn the ship, and a faint line runs to it from there.
---   Under the travel drive it marks the drive's aim target.
 -- - The nose: a small dot where the ship points; all there is while the cursor is free of the
 --   steering (`FlightPointer`).
 -- - The assist cone: a faint dotted ring round the cursor as wide as the Aim Assist's cone (none

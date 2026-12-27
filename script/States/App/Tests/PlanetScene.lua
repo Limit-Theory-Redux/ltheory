@@ -88,7 +88,7 @@ function PlanetScene:onInit()
             local starAngle     = nebulaRNG:getDir2()
             placeholder.starDir = Vec3f(starAngle.x, 0, starAngle.y)
             placeholder.envMap  = Generator.Get('Nebula', nebulaRNG)(nebulaRNG, Config.gen.nebulaRes, placeholder.starDir)
-            placeholder.irMap   = placeholder.envMap:genIRMap(256)
+            placeholder.irMap   = placeholder.envMap:genIRMap(1) -- one sample: no convolution
             placeholder.stars   = Starfield(nebulaRNG, Config.gen.nStars(nebulaRNG))
             CameraManager:setStarDir(placeholder.starDir)
             Renderer:setEnvironment(placeholder.envMap, placeholder.irMap)

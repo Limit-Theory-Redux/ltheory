@@ -24,9 +24,24 @@ local LoadoutDefs = {
     Miner = { engine = "engine-sm-haul", maneuvering = "thrusters-sm-haul",
         internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
     Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
-    Battleship = { internal = {
-        "shield-l", "capacitor-m", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
+    -- A hunter's stronger drives behind a lighter shield than a frigate's.
+    Corvette = { engine = "engine-m-hunter", maneuvering = "thrusters-m-hunter",
+        internal = { "shield-m-light", "capacitor-m", "sensor-m", "armor-m" } },
+    Destroyer = { engine = "engine-l-light", maneuvering = "thrusters-l-light", internal = {
+        "shield-l-light", "capacitor-m-deep", "sensor-l", "computer-l", "armor-l", "heatsink-m", "repair-m", "comms-m",
+    } },
+    Cruiser = { engine = "engine-l-heavy", maneuvering = "thrusters-l-heavy", internal = {
+        "shield-l-mid", "capacitor-m-double", "dronebay-l-light", "sensor-l", "computer-l", "armor-l", "repair-m",
         "heatsink-m", "cargo-sm", "comms-m",
+    } },
+    Battleship = { internal = {
+        "shield-l", "capacitor-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
+        "heatsink-m", "cargo-sm", "comms-m",
+    } },
+    -- Twice a battleship's weight, on machinery made for it.
+    Dreadnought = { engine = "engine-xl-heavy", maneuvering = "thrusters-xl-heavy", internal = {
+        "shield-xl", "capacitor-xl", "dronebay-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "armor-l",
+        "repair-m", "repair-m", "heatsink-m", "heatsink-m", "cargo-m", "cargo-sm", "comms-m",
     } },
 
     -- Big working ships: holds of pods, which add up to their kind's `capacity` (`ShipKindDefs`), a sensor to
