@@ -24,13 +24,15 @@ local LoadoutDefs = {
     Miner = { engine = "engine-sm-haul", maneuvering = "thrusters-sm-haul",
         internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
     Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
-    Corvette = { internal = { "shield-m", "capacitor-m", "sensor-m", "armor-m" } },
-    Destroyer = { internal = {
-        "shield-l", "capacitor-m-deep", "sensor-l", "computer-l", "armor-l", "heatsink-m", "repair-m", "comms-m",
+    -- A hunter's stronger drives behind a lighter shield than a frigate's.
+    Corvette = { engine = "engine-m-hunter", maneuvering = "thrusters-m-hunter",
+        internal = { "shield-m-light", "capacitor-m", "sensor-m", "armor-m" } },
+    Destroyer = { engine = "engine-l-light", maneuvering = "thrusters-l-light", internal = {
+        "shield-l-light", "capacitor-m-deep", "sensor-l", "computer-l", "armor-l", "heatsink-m", "repair-m", "comms-m",
     } },
-    Cruiser = { internal = {
-        "shield-l", "capacitor-m-double", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
-        "heatsink-m", "cargo-m", "comms-m",
+    Cruiser = { engine = "engine-l-heavy", maneuvering = "thrusters-l-heavy", internal = {
+        "shield-l-mid", "capacitor-m-double", "dronebay-l-light", "sensor-l", "computer-l", "armor-l", "repair-m",
+        "heatsink-m", "cargo-sm", "comms-m",
     } },
     Battleship = { internal = {
         "shield-l", "capacitor-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
