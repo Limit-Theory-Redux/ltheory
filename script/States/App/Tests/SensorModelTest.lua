@@ -19,6 +19,8 @@ is tuned to and against reference readings of a fixed scene.
   square of its distance from the star, its own heat is what a sensor deaf to
   heat misses, and its magnetic field is heard at the low end of the axis;
   their humps are where their temperatures put them.
+- What hides an object: a body in the way only if it covers it, a star's glare
+  only what lies wholly in it.
 - The background noise of space: what is fainter, no sensitivity hears.
 - The tuning panel's strip (SensorTuning.strip): in the stretch an object is
   heard by, what it shows over the noise it shows is the SNR of the reading.
@@ -345,6 +347,50 @@ local function checkPlanets()
         without.passive.snr)
 end
 
+-- The reading of an object `distance` metres ahead, with `other` in the sky too.
+local function readingWith(object, distance, other, dials)
+    object.pos = { x = 0, y = 0, z = distance }
+    local state = SensorModel.newState(dials)
+    state.merge = false
+    state.objects = { object, other }
+    return SensorModel.evaluate(state)[object]
+end
+
+local function shipOf(radius)
+    return { kind = "ship", label = "Ship", radius = radius, mw = 100, activity = "idle", hot = 0 }
+end
+
+local function starAt(angle)
+    return { kind = "star", label = "Star", radius = 7e8, spectrum = BodySpectra.star(1, 5772),
+        pos = { x = AU * math.sin(angle * DEG), y = 0, z = AU * math.cos(angle * DEG) } }
+end
+
+local function checkHiding()
+    local frigate = SensorModel.hulls.frigate
+    -- In front of the object: a rock before a ship, a moon before its planet, a planet before the star
+    local function hidden(object, distance, kind, radius, nearer)
+        local body = { kind = kind, label = "Body", radius = radius, spectrum = Spectrum.new(),
+            pos = { x = 0, y = 0, z = nearer } }
+        local e = readingWith(object, distance, body, frigate).passive.surroundings
+        return e.by ~= "" and e.pings == 0
+    end
+    check(hidden(shipOf(20), 1e4, "asteroid", 50, 9e3), "a rock doesn't hide a small ship behind it")
+    check(not hidden(shipOf(2000), 1e4, "asteroid", 50, 5e3), "a 50 m rock hides a ship 4 km long")
+    check(hidden(shipOf(2000), 1e4, "asteroid", 1500, 5e3), "a rock that covers a ship 4 km long doesn't hide it")
+    check(hidden(shipOf(2000), 1e8, "planet", 6.4e6, 5e7), "a planet doesn't hide a ship 4 km long")
+    check(not hidden(planetIn(1), 1e9, "planet", 1.7e6, 9e8), "a moon that crosses its planet hides it")
+    check(not hidden(starAt(0), AU, "planet", 6.4e6, 0.3 * AU), "a planet that crosses the star hides it")
+
+    -- In the star's glare, 5 degrees from it: what fills more of the sky than the glare isn't lost in it
+    local glare = readingWith(shipOf(20), 2500, starAt(5), frigate)
+    check(glare.tier < 3 and glare.passive.surroundings.by ~= "", "a small ship isn't lost in the star's glare")
+    local big = readingWith(shipOf(2000), 2500, starAt(5), frigate)
+    check(big.tier == 3, "a ship 4 km long, 500 m off, is L%d (%s) in front of the star, expected L3", big.tier,
+        big.why)
+    big = readingWith(shipOf(2000), 1e5, starAt(5), frigate)
+    check(big.passive.surroundings.by ~= "", "a ship 4 km long isn't lost in the star's glare from 100 km")
+end
+
 local function checkFloor()
     local floor = SensorModel.constants.floor
     -- No hull hears it, so each hears a ship from exactly as far as its own noise allows
@@ -455,6 +501,7 @@ function SensorModelTest:onInit()
     checkEchoes()
     checkStars()
     checkPlanets()
+    checkHiding()
     checkFloor()
     checkStrip()
     checkOverTime()

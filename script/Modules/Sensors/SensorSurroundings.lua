@@ -9,7 +9,8 @@ local length, angleBetween, separation = SensorGeometry.length, SensorGeometry.a
 local SensorSurroundings = {}
 
 local DEG = math.pi / 180
-local GLARE = math.cos(8 * DEG)  -- within 8 degrees of a star its glare hides what is there
+-- Within 8 degrees of a star its glare hides what is there
+local GLARE_COS, GLARE_SIN = math.cos(8 * DEG), math.sin(8 * DEG)
 local GLARE_MIN_DISTANCE = 2000  -- metres: nothing nearer is in it
 local ROCK_DISTANCE = 1000       -- metres: closer than this to an asteroid, a target shares its background
 -- Background per resolution cell, per 20 m of cell (the suggested resolution rule)
@@ -97,14 +98,17 @@ function SensorSurroundings.bodiesOf(objects)
     return bodies
 end
 
---- Whether the line of sight towards a place crosses a body ahead: it passes
---- the body's centre within its radius. Asked of every body for every object,
---- so without an angle or a root.
----@param pos SensorVec the place
----@param d number its distance
+--- Whether a body hides an object: it is nearer, looks at least as large (a
+--- pebble doesn't cover a ship 4 km long, nor a planet its star), and the line
+--- of sight to the object's middle passes its own within its radius. Asked of
+--- every body for every object, so without an angle or a root.
 ---@param b SensorBody
+---@param pos SensorVec the object's place
+---@param d number its distance
+---@param radius number its radius
 ---@return boolean
-local function lineCrosses(pos, d, b)
+local function hides(b, pos, d, radius)
+    if b.distance >= d or b.radius * d < radius * b.distance then return false end
     local x, y, z = pos.x, pos.y, pos.z
     if x * b.x + y * b.y + z * b.z <= 0 then return false end
     local cx, cy, cz = y * b.z - z * b.y, z * b.x - x * b.z, x * b.y - y * b.x
@@ -112,11 +116,14 @@ local function lineCrosses(pos, d, b)
     return cx * cx + cy * cy + cz * cz <= reach * reach
 end
 
--- Whether a thing at `pos`, `d` metres away, is in a star's glare: near one in the sensor's sky.
-local function inGlare(pos, d, stars)
-    if d <= GLARE_MIN_DISTANCE then return false end
+-- Whether a thing at `pos`, `d` metres away, is lost in a star's glare: near one in the sensor's sky, with
+-- all of it in the glare, not a ship so near that it fills more of the sky than that.
+local function inGlare(pos, d, radius, stars)
+    local half = radius / d -- the sine of the angle its radius fills
+    if d <= GLARE_MIN_DISTANCE or half >= GLARE_SIN then return false end
+    local within = GLARE_COS * math.sqrt(1 - half * half) + GLARE_SIN * half -- the cosine of 8 degrees less that
     for _, b in ipairs(stars) do
-        if pos.x * b.x + pos.y * b.y + pos.z * b.z > GLARE * d * b.distance then return true end
+        if pos.x * b.x + pos.y * b.y + pos.z * b.z > within * d * b.distance then return true end
     end
     return false
 end
@@ -129,9 +136,10 @@ end
 
 -- The planets round an object: whether one is in the way, and the background
 -- of one behind it.
-local function lookAtPlanets(e, pos, d, planets)
+local function lookAtPlanets(e, o, d, planets)
+    local pos = o.pos
     for _, b in ipairs(planets) do
-        if b.distance < d and lineCrosses(pos, d, b) then return true end
+        if hides(b, pos, d, o.radius) then return true end
         if b.distance > d and angleBetween(pos, b) < math.asin(math.min(1, b.radius / b.distance)) then
             addBackground(e, BACKGROUND.planet, "planet behind")
         end
@@ -146,14 +154,14 @@ local function lookAtRocks(e, o, d, rocks)
     local pos = o.pos
     for _, b in ipairs(rocks) do
         if b.object ~= o then
-            blocked = blocked or (b.distance < d and lineCrosses(pos, d, b))
+            blocked = blocked or hides(b, pos, d, o.radius)
             if lost and separation(pos, b) < ROCK_DISTANCE then addBackground(e, BACKGROUND.rock, "next to a rock") end
         end
     end
     return blocked
 end
 
---- What is in the way of an object: planets block everything behind them,
+--- What is in the way of an object: planets block everything they cover,
 --- asteroids the axis below sight, a star's glare hides heat and light, nebulae
 --- block light. Nebulae, debris fields, radiation belts, a rock next to the
 --- target and a planet behind it add background to its cell. Radiation belts
@@ -169,13 +177,13 @@ function SensorSurroundings.of(state, o, bodies)
     local around = state.surroundings
     if around ~= "open" then addBackground(e, BACKGROUND[around], around) end
     if around == "radiation" then e.cap = 1 end
-    if lookAtPlanets(e, pos, d, bodies.planets) then
+    if lookAtPlanets(e, o, d, bodies.planets) then
         return { through = NOTHING, pings = 0, by = "behind the planet", blocked = true,
             background = 0, backgroundWhy = {}, cap = 0 }
     end
     local rock = lookAtRocks(e, o, d, bodies.rocks)
     -- One star outshines another's glare
-    local glare = o.kind ~= "star" and inGlare(pos, d, bodies.stars)
+    local glare = o.kind ~= "star" and inGlare(pos, d, o.radius, bodies.stars)
     e.by = rock and ROCK_BLOCKS or glare and GLARE_HIDES or ""
     e.pings = rock and 0 or 1
     e.through = throughOf(rock, glare, around == "nebula")

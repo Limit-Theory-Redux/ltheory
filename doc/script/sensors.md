@@ -60,6 +60,10 @@ What is in the way takes a part of the axis:
 | a star's glare (within 8 degrees of it) | below 10¹² |
 | a nebula | below 10¹⁴ |
 
+A planet, a moon or an asteroid hides only what it covers: it has to look at least as large as what is
+behind it. So a rock doesn't hide a ship 4 km long that shows all round it, nor a moon the planet it passes.
+And the glare hides only what lies wholly in it, not a ship so near that it fills more of the sky.
+
 A scan and a pulse are at 10⁹, so only a planet or an asteroid stops them. What
 is heard from 10¹⁴ up is light, which identifying something by sight (L3) takes.
 
@@ -508,7 +512,7 @@ is only where it can already be seen.
 
 `SensorModelTest` checks the model against those distances (and a scan's for
 other sizes), against reference readings of a fixed scene for every hull
-and surrounding, and the spectra of natural bodies: how far the faintest star is
+and surrounding, what hides an object and what doesn't, and the spectra of natural bodies: how far the faintest star is
 heard, how a planet's light falls with its distance from the star, and its
 magnetic field at the low end:
 
