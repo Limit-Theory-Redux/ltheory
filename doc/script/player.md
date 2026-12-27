@@ -31,9 +31,11 @@ key and the station's name.
   glides out to a camera that circles the station, with a menu that opens the
   [docked station screens](docked-screens.md); with the Station view setting off they show at once.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
-  A course plotted while docked (`setCourse`, the Global market's course buttons) is flown instead: the
-  autopilot takes the ship there once it is clear of the port. So is a journey to another system set on
-  the map meanwhile (`GalaxyRoute`); the later of the two counts.
+  A course plotted while docked (`plot`: the Global market's course buttons, or anything picked for the
+  autopilot on the map) is flown instead: the autopilot comes on and takes the ship there once it is clear
+  of the port, and is off until then. So is a journey to another system set on the map meanwhile
+  (`GalaxyRoute`); the later of the two counts. The map shows the course as waiting, and its CANCEL or the
+  autopilot's key calls it off.
 
 ## Flying
 
@@ -72,18 +74,18 @@ key and the station's name.
 - **Scanning** (hold Z): reads who the target ship or the selected wreck is, and from close by its
   cargo and log; with the free cursor on one, that one. See
   [Sensors](sensors.md#scanning-ships-and-wrecks).
-- **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
-  that drifts back to centre, so a steady movement holds a steady turn. The reticle's cursor marks
-  where the target points.
+- **The travel drive** changes nothing about the cursor or the stick: they steer as before, and the
+  cursor stays where it is as the drive starts, runs and stops. The ship is a bit harder to steer: it
+  has `travelDrive.turnShare` of its turn rate, and goes to that and back smoothly
+  (`PlayerController:driveTurnShare`), as the drive charges and in the ship's own time once it stops.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The ship swings after that target
   in its own time (`SteeringResponse.follow`, with the flight profile's `turnBuildS` and
   `turnEaseS`): a turn starts gently, takes as long to build up whether it is small or full, runs on
   after letting go, and never overshoots. It is a share of a turn rate: full steering asks for the
-  flight profile's `pilotTurnRate` (45°/s for the Solo fighter), at most `driveTurnRate` under the
-  travel drive, and
-  `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
+  flight profile's `pilotTurnRate` (45°/s for the Solo fighter), under the travel drive a share of it,
+  and `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
   (`ShipFlightSystem:maxTurnRates`). The defaults and limits are `Config.game.playerFlight`;
   `Constructs/SteeringFeelTest` checks the response and logs the fighter's turn rates.
 - **Roll** (Q/E, the triggers) is a rate too: a full roll input asks for the flight profile's
@@ -91,7 +93,7 @@ key and the station's name.
   battleship) times the Roll Sensitivity setting. It builds up and eases off as
   the turns do, so a tap rolls the ship a few degrees at most and holding the key builds the roll up.
 - **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
-  (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
+  (`MouseState::update_raw_delta`), so the flight's cursor and the orbit and free
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
   raw motion too. Steering counts it in full steerings (`SteeringResponse.mouseMovement`): 960
   across and 540 down from the centre to a full turn, the same in every window and on every screen,
@@ -120,7 +122,12 @@ group (see [Weapon groups](#weapon-groups)) whenever the trigger is held, at a t
   apart), so the stream runs to the cursor however the ship flies or slides. With something solid
   under the cursor it carries none, and hits that point. The change takes `carryBlendS`. Beams and
   homing missiles are not affected. The AI's shots carry none of their ship's velocity.
-- **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
+- **Targets**: the middle mouse button (X on a controller) locks what is at the middle of the view, at
+  the pointer while the cursor is free, of any kind the free cursor knows. It takes what lies within
+  `lockConeDeg` of that line (`LockPick`): small things before belts' rocks and before worlds, the more
+  in the middle first and, within a degree of each other, the nearer. Pressed again it takes the one
+  behind, then the first again; with nothing there what is locked stays. What the weapons can't target
+  is selected, as a click on it does. Tab (X held) picks the contact nearest the reticle (again: the next
   one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
   whose lead lies nearest the aim ray within its cone.
 - **The lead**: for each kind of weapon in the picked group, where the cursor is put for its shot to meet the
@@ -715,6 +722,9 @@ with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
   next step starts; after the last, a loop starts again from its step; a step that fails or is called
   off ends the run (`stop` calls it off, its escrow back). A run keeps copies of the tasks as they were
   when it started, so the library can change while it runs, and a log of what happened.
+- **Leaving the system** ends every open project of the player's but a building, which is kept with its
+  system (`FarAssets`): what each still holds goes back to them, its run stops, and a notice names them
+  (`callOffLeftBehind`).
 
 ### Money
 

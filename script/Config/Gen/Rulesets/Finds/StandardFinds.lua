@@ -31,6 +31,17 @@ return {
         strength = { type = Rule.Fixed, value = 0.6 },
         -- Years since its ship was lost.
         age = { type = Rule.Range, min = 90, max = 300 },
+        -- How far its canisters lie from it at most, twice over (metres).
+        sizeM = { type = Rule.Fixed, value = 400 },
+        -- Its hull, as a site's piece has it (`SitePieceSpec`): a large one torn open, most of it there, its small
+        -- pieces adrift, to be seen from afar for what it is.
+        hull = {
+            hull = { type = Rule.Fixed, value = "Compact" },
+            share = { type = Rule.Fixed, value = 0.8 },
+            spread = { type = Rule.Range, min = 0.03, max = 0.045 },
+            loose = { type = Rule.Range, min = 0.25, max = 0.35 },
+            looseSpread = { type = Rule.Range, min = 0.3, max = 0.45 },
+        },
         laser = {
             maker = maker, archetype = archetype,
             rangeM = { type = Rule.Fixed, value = 1200 },

@@ -200,7 +200,8 @@ local function firstFindOf(seed, here, model, reach, things)
     local laser = LaserDesigns.draw(rng, rules.laser, "found:" .. DiscoveryDefs.FirstFind, year)
     return "Gutted hauler", {
         kind = "cache", x = x, y = y, z = z, radius = reach * 0.001, strength = draw(rng, rules.strength),
-        year = year, site = { age = age },
+        year = year,
+        site = { age = age, sizeM = draw(rng, rules.sizeM), hull = RuleEvaluator.evaluateAll(rng, rules.hull) },
         holds = { laser = laser, log = string.format("A hauler, gutted some %d years ago. Its %s mining laser still "
             .. "works. Any station can fit it.", age, laser.name) },
     }

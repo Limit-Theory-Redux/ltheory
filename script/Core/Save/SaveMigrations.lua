@@ -3,7 +3,7 @@
 -- section id).
 --
 --   SaveMigrations.register("DefenseComponent", 1, function(rec, ctx)
---       rec._currentShield, rec.shield = rec.shield, nil -- v1 -> v2: renamed
+--       rec._maxArmor, rec._currentArmor, rec._armor = rec._armor, rec._armor, nil -- v1 -> v2: split
 --       return rec
 --   end)
 --
