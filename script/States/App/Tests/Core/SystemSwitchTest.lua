@@ -2,8 +2,8 @@
 -- game survives it whole: starts the Galaxy scenario with its economy, runs it a while, jumps to a
 -- linked system, runs there, and jumps back. After each jump: it ended well, the player is in the
 -- system asked for, in the same ship, at rest at the system's edge on the side it came from; the old
--- system left nothing behind (`sweepSystem`: not its signals, a fire, a blast or its wreckage, and the player's
--- missions are kept); no
+-- system left nothing behind (`sweepSystem`: not its signals, a fire, a blast or its wreckage, a wreck, a drone in
+-- flight, and the player's missions are kept); no
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
 -- placed. Back in the first system, the entities, the event subscriptions and the Lua heap are about where
 -- they were on the first visit. The cameras run in the lane, where the scene is held.
@@ -49,6 +49,9 @@ local CameraSystem = require('Modules.Cameras.Systems.CameraSystem')
 local DebrisSystem = require('Modules.Constructs.Systems.DebrisSystem')
 local ExplosionEffectEntity = require('Modules.Constructs.Entities.ExplosionEffectEntity')
 local Materials = require('Shared.Registries.Materials')
+local FrameScheduler = require('Shared.Tools.FrameScheduler')
+local WreckSystem = require('Modules.Salvage.Systems.WreckSystem')
+local Drones = require('Modules.Drones')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
@@ -154,6 +157,32 @@ function SystemSwitchTest:leaveBlast()
     local at = Position(p.x, p.y + 500, p.z)
     ExplosionEffectEntity(1, { position = at, size = 1, duration = 100, loop = true })
     DebrisSystem:spray(at, Vec3f(0, 1, 0), Vec3f(0, 0, 0), 1, 3, Materials.Metal:instance())
+end
+
+---A wreck left in sight in a task, as the game leaves them: its hull is made over some frames, and once.
+function SystemSwitchTest:leaveWreck()
+    local p = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    FrameScheduler:spawn("test wreck", function()
+        local like = SpawnerSystem.agents[1]
+        self.wreck = WreckSystem:wreck({ kind = "Fighter", seed = 60493, generation = like and like.generation,
+            name = "Switch Test", position = Position(p.x, p.y + 1.5, p.z) })
+    end)
+end
+
+---A drone out of the player's ship as the jump starts: it is taken aboard when the system goes.
+function SystemSwitchTest:launchDrone()
+    self.bay = Drones.Components.DroneBay({ kind = "Strike", capacity = 1 })
+    self.playerShip:add(self.bay)
+    if Drones.DroneSystem:launch(self.playerShip, self.bay) then self.bay.aboard = 0 end
+    self:check(#self.bay.out == 1, "a drone flies as the jump starts (%d)", #self.bay.out)
+end
+
+function SystemSwitchTest:checkDrone()
+    if not self.bay then return end
+    self:check(#self.bay.out == 0 and self.bay.aboard == 1, "the drone is back aboard (%d aboard, %d out)",
+        self.bay.aboard, #self.bay.out)
+    self.playerShip:remove(Drones.Components.DroneBay)
+    self.bay = nil
 end
 
 ---What a system looks like when the player is settled in it.
@@ -474,6 +503,7 @@ function SystemSwitchTest:checkArrival()
     self:check(self.playerShip ~= nil and self.playerShip.id == self.shipId and Registry:hasEntity(self.playerShip),
         "the player flies the same ship")
     self:check(self.lastSystemSweep == 0, "the old system left nothing behind (%s)", tostring(self.lastSystemSweep))
+    self:checkDrone()
     self:checkCargo()
     self:checkFleet()
     self:checkWarehouse()
@@ -571,6 +601,7 @@ function SystemSwitchTest:onInput(data)
         -- What burns in a system goes out with it (the sweep finds none of it).
         FireSystem:ignite(self.playerShip, SimClock:now() + 1000, { count = 1 })
         self:leaveBlast()
+        self:leaveWreck()
     end
     if os.getenv('LTHEORY_SWITCH_RECALL') == '1' and self.frames >= 10 and self:recallStep() then return end
     if self.frames < FRAMES then return end
@@ -583,6 +614,8 @@ function SystemSwitchTest:onInput(data)
             self.home, self.first.stations, self.first.entities, self.first.heap, #links)
         self:check(#links > 0, "the home system has links")
         if #links == 0 then return self:finish() end
+        self:check(self.wreck ~= nil, "a wreck was left in sight of the ship")
+        self:launchDrone()
         self:jump(links[1])
     elseif self.phase == "away" then
         local f = self.fleet

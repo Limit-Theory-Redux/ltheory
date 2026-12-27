@@ -478,6 +478,7 @@ function SpawnerSystem:clear()
     WreckSystem:clear()
     require("Modules.Salvage.Systems.CanisterSystem"):clear()
     require("Modules.Colonies.Systems.ColonyPortSystem"):clear()
+    require("Modules.Drones.Systems.DroneSystem"):clear()
     for _, ship in ipairs(self.agents) do
         if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
         self.constructs:destroy(ship.handle)
