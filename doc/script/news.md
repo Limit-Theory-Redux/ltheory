@@ -5,7 +5,8 @@ story in it, then details, a quote, what came before, and how things stand. No t
 is used. A small program chooses what to say from the facts and puts sentences together that people wrote.
 
 Code: `script/Shared/News`. It reads a `CivModel` ([history](history.md)) and plain tables, never entities, so it
-runs without a game.
+runs without a game. `script/Modules/News` feeds it from the running game (`NewsSystem`, `NewsFacts`), holds what the
+player heard (`NewsDesk`) and saves it. The numbers are in `script/Shared/Definitions/NewsDefs.lua`.
 
 | File | What it does |
 |---|---|
@@ -18,6 +19,9 @@ runs without a game.
 | `Writer.lua` | a sheet into an article |
 | `Documentary.lua`, `Documentary/` | the longer pieces about the past |
 | `Words.lua` | numbers, years, lists and names |
+| `PastNews.lua` | what the history wrote since the last look, as stories |
+| `NewsList.lua` | the stories: ranked, told, kept, let go |
+| `Archive.lua` | which documentaries came, and when the next one may |
 
 ## What a story is made of
 
@@ -62,10 +66,53 @@ A leader or an admiral speaks by their first trait and the moment: an attack, a 
 A line claims a mood and nothing else, because the game knows no more. The dead don't speak. Each
 voice has a paragraph of its own.
 
-## News from the running game
+## From the history
 
-`Desks/Live.lua` tells battles, strikes, lost stations, shortages, convoys, robberies, new stations and the player's
-deeds. Battles, lost stations and deeds are history entries (`LiveEntries`); the rest come from `WorldEvents`.
+Every `LookS` seconds of play `PastNews.collect` reads the entries the history wrote since the last look, and those of
+this year that grew (`CivEvent.grew`: a fight that goes on is one entry). Events of one war are one story, and so are
+an event and what it led to, or who leads a realm. How a war began is told first; of the rest the one
+worth most (`NewsDefs.worthOf`) is told, as the next chapter, and the others are in its sheet. Only what happened within `Reach` jumps of the player, or is about them, becomes a story. The past
+from before the game began is no news.
+
+## From the running game
+
+What the history doesn't write down comes from `WorldEvents` at once: shortages, robberies, convoys, strikes, new
+stations and the player's ships lost elsewhere. `NewsFacts.of` turns each into plain facts, with names and the
+history's ids, because entities are others after a load. Battles, lost stations and deeds are history entries
+(`LiveEntries`). `Desks/Live.lua` has the words for both.
+
+A shortage is only known while the player is in its system: the history's own stocks move too slowly for one to begin
+during play.
+
+## The list
+
+`NewsList` holds stories, not events. A story has a key (a war, a station and a good, a convoy), and the next event
+with that key is its next chapter: it is on top again and unheard, and the headline before is kept.
+
+- **Order.** Worth, less for each jump, twice as much about the player, half after ten hours, less once read.
+- **Travel.** News needs `JumpS` for each jump. A station tells the `AtDock` best that have arrived, each once. The
+  article is written then, by the station's own realm's paper if the story is about that realm.
+- **Limit.** Beyond `Kept` the story that ranks last goes. One that goes on (`open`: a war, a shortage) stays, unless
+  all do; then the oldest goes. What is lost here is only small: wars and rulers stay in the history.
+
+On docking the lines go to the docked screen's NEWS feed (`DockedScreen.tell`), without the message in the top strip.
+
+## When a documentary comes
+
+At most one every `Documentary.everyS` of play, not while one waits to be read, and only on a quiet day: no big story
+(`Big`) waits to be heard or was heard a short while ago. Subjects within reach count more. The last `kept` can be read
+again; of older ones only the subject is known, so none is told twice.
+
+## Cost
+
+Nothing runs per frame. A look and a search are one task of the `FrameScheduler` that pauses between stories and
+subjects. The first index of a long history (`Past.index`) is made the same way when a game begins; what is reported
+before it is ready waits.
+
+## Saving
+
+The section `news` (optional: a game without it starts with no news) keeps each story's sheet and picks, when each
+wording was last used, the documentaries' subjects, and the last event that was read.
 
 ## Documentaries
 
@@ -82,6 +129,14 @@ goes through the whole history, so it calls `pause` between subjects, and whoeve
 
 ## Tests
 
+`News/NewsListTest` lets a history play on for 40 years and checks the stories, the visits, the limit, saving and
+loading, the documentaries' schedule and the length of the search's slices, and what `NewsFacts` makes of stations and
+ships.
+
 `News/NewsTextTest` runs a history of its own and writes its events for three papers each. It looks for gaps and
 broken grammar, for names and years that are not in the facts, and for texts that change when written again. Documentaries of all four kinds go through
 the same checks.
+
+`News/NewsGameTest` plays them in the running game: the history's years go by fast, the player docks, a documentary
+comes, and the game is saved with a full list and loaded, and once more from a save without news. With
+`LTHEORY_NEWS_SHOTS=<folder>` it takes pictures, and it logs what the news add to a save.

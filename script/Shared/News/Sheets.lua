@@ -368,7 +368,7 @@ end
 ---@param a integer|nil
 ---@param b integer|nil
 ---@return integer|nil
-local function warNow(model, a, b)
+function Sheets.warNow(model, a, b)
     if not a or not b or not model:atWar(a, b) then return nil end
     local quarrel = Past.index(model).wars[Past.pair(a, b)]
     return quarrel and quarrel.list[#quarrel.list].id
@@ -424,7 +424,7 @@ function Sheets.event(model, e, others, now, jumps)
     local a, b = e.actors[1], e.actors[2]
     local rulerA, rulerB = a and model.factions[a].ruler, b and model.factions[b].ruler
     local war = Sheets.warOf(model, e)
-    if e.kind == "battle" or e.kind == "stationLost" then war = warNow(model, a, b) end
+    if e.kind == "battle" or e.kind == "stationLost" then war = Sheets.warNow(model, a, b) end
     local sheet = {
         id = e.id, event = e.kind, outcome = e.outcome, year = math.floor(e.year), now = now, magnitude = e.magnitude,
         A = realm(model, a), B = realm(model, b), C = realm(model, e.actors[3]),
@@ -479,7 +479,7 @@ function Sheets.live(model, facts, now, jumps)
     sheet.A, sheet.B, sheet.P = realm(model, a), realm(model, b), place(model, facts.place, jumps)
     sheet.RA = person(model, a and model.factions[a].ruler, now)
     sheet.RB = person(model, b and model.factions[b].ruler, now)
-    local war = warNow(model, a, b)
+    local war = Sheets.warNow(model, a, b)
     sheet.war = war and warSheet(model, war, now)
     sheet.dist = facts.place and jumps and jumps[facts.place] or nil
     return sheet

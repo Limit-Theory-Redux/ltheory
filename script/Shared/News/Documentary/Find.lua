@@ -147,6 +147,7 @@ end
 ---@param pause fun()|nil Called between subjects, so that a long search can run in slices
 ---@return NewsSubject[]
 function Find.all(model, upTo, top, pause)
+    Past.index(model, pause)
     pause = pause or function() end
     local all = {}
     for _, search in ipairs({ feuds, realms, lives, places }) do
