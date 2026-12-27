@@ -38,6 +38,7 @@ local Salvage             = require("Modules.Salvage.Components")
 local Travel              = require("Modules.Travel.Components")
 local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
+local SpawnNames          = require("Modules.Spawning.Managers.SpawnNames")
 local ShipRemoval         = require("Modules.Spawning.Managers.ShipRemoval")
 local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
 local ColonyPorts         = require("Modules.Colonies.Systems.ColonyPortSystem")
@@ -182,6 +183,8 @@ function SpawnerSystem:reset()
     -- weren't (at the kind's cap, or too little in the leader's account).
     self.fleetStats = { wanted = 0, bought = 0, capped = 0, noMoney = 0, imported = 0, byKind = {} }
     self.counts = {}
+    ---@type table<string, boolean>|nil The words that name something here (`SpawnNames`)
+    self.namesTaken = nil
     self.nextFleetAt = nil
     ---@type Entity[] The people who man the ships it spawned, while they live
     self.people = {}
@@ -636,8 +639,10 @@ function SpawnerSystem:spawnStation(spec)
     local definition = assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
     local seed = spec.seed or self.rng:get31()
     local handle = self:buildStationHull(spec, seed)
-    local name = spec.name or self:nextName(definition.name)
+    local numbered = spec.name or self:nextName(definition.name)
+    local name = spec.name or SpawnNames.station(self, numbered, definition.name, spec.owner)
     EconomySetup.equipStation(handle.root, definition, name, spec.recipes, spec.size)
+    SpawnNames.give(handle.root, numbered, name)
     if spec.owner then handle.root:add(Economy.Ownership(spec.owner.id)) end
     self:commissionStation({ entity = handle.root, handle = handle, name = name, kind = spec.kind }, spec)
     self:announce(handle.root, name, "station")
@@ -741,7 +746,8 @@ end
 ---@return Entity
 function SpawnerSystem:spawnSite(spec, handle)
     local definition = StationEconomies[spec.kind]
-    local root, name = handle.root, self:nextName(definition.name)
+    local root = handle.root
+    local name = SpawnNames.station(self, self:nextName(definition.name), definition.name, spec.owner)
     root:get(NameComponent):setName(name .. " (under construction)")
     local health = root:get(CoreComponents.Health)
     if health then
@@ -1093,7 +1099,8 @@ end
 ---to hold where it is (`AgentCommands`).
 ---@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil,
 ---credits: number|nil, economy: boolean|nil, projectId: integer|nil, awaitsOrders: boolean|nil,
----lead: boolean|nil }
+---lead: boolean|nil, title: string|nil }
+---`title`: what a ship without a `name` is called with its word or number, its kind's name by default
 ---@return Entity ship
 function SpawnerSystem:spawnAgent(spec)
     assert(self.world, "SpawnerSystem:spawnAgent: no scene attached")
@@ -1102,14 +1109,17 @@ function SpawnerSystem:spawnAgent(spec)
     local entry = kind.armed and spec.lead ~= false and not spec.name and spec.owner
         and self:factionEntryOf(spec.owner)
     local famous = entry and entry.history and require("Modules.History").Flagships:nameFor(entry.history)
-    local name = spec.name or (famous and famous.name) or self:nextName(kind.name)
+    local given, title = spec.name or (famous and famous.name), spec.title or kind.name
+    local numbered = given or self:nextName(title)
+    -- Warships, that fly in groups, go by their number.
+    local name = (given or kind.armed) and numbered or SpawnNames.ship(self, numbered, title, spec.owner)
     local handle, battery, seed, hullConfig = self:buildHull(kind, spec, name)
     FrameScheduler:checkpoint()
     local ship = handle.root
     if not ship:get(ConstructComponents.TravelDrive) then ship:add(ConstructComponents.TravelDrive()) end
     if not ship:get(ConstructComponents.ControlInput) then ship:add(ConstructComponents.ControlInput()) end
     ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
-    ship:get(NameComponent):setName(name)
+    SpawnNames.give(ship, numbered, name)
     if famous then ship:add(require("Modules.History.Components").NamedFor(famous.id)) end
     local owner = spec.owner
     if owner then
