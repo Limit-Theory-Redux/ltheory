@@ -283,6 +283,18 @@ local function restrictFacts(model, s, cfg)
             player = true, who = s.who, at = lossAt[victim], reach = s.lossReach })
     end)
     LiveLegends.endTick(model)
+    each(signals, "player.stationBuilt", function(realm, system, _, count)
+        for _ = 1, model.systems[system] and count or 0 do
+            model:record(CivModel.Kind.Deed, { actors = { known(realm) and realm or nil }, place = system,
+                outcome = "built", who = s.who })
+        end
+    end)
+    each(signals, "player.stationLost", function(killer, system, _, count)
+        for _ = 1, model.systems[system] and count or 0 do
+            model:record(CivModel.Kind.Deed, { actors = { known(killer) and killer or nil }, place = system,
+                outcome = "lost", who = s.who })
+        end
+    end)
     each(signals, "player.stationKill", function(victim, system, _, count)
         if not known(victim) or not model.systems[system] then return end
         player.standing[victim] = math.max(-1, (player.standing[victim] or 0) - 0.3 * count)

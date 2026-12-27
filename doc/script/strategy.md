@@ -44,6 +44,8 @@ history and the counters start again.
 | `war.homeShipLost` | faction, system | the same of a ship of its [home fleet](history.md#home-fleets), which stands for itself |
 | `player.shipKill` | faction, system | a `ShipLost` the player's ship killed |
 | `player.stationKill` | faction, system | a `StationLost` the player's ship last hit |
+| `player.stationBuilt` | the space's realm, system | a `StationBuilt` of the player's, extensions apart |
+| `player.stationLost` | attacker's faction, system | a `StationLost` of the player's |
 
 A faction the history does not know (the marauders, the player) is 0.
 

@@ -80,6 +80,15 @@ local PhotoActions = {
     }),
 
     ---@type ActionBinding
+    GradeBack = ActionBinding({
+        label = "Colour look: previous (photo mode)", group = "Photo",
+        keyboard = {
+            Control.Combo(Button.KeyboardShiftLeft, Button.KeyboardC),
+            Control.Combo(Button.KeyboardShiftRight, Button.KeyboardC),
+        },
+    }),
+
+    ---@type ActionBinding
     Time = ActionBinding({
         label = "Time: frozen, slow motion, live (photo mode)", group = "Photo",
         keyboard = { Control.Single(Button.KeyboardT) },

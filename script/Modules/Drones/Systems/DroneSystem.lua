@@ -177,7 +177,7 @@ function DroneSystem:updateBay(carrier, bay)
         if #bay.out > 0 and carrier:get(PresenceComponents.Dormant) then self:recallAll(bay) end
         return
     end
-    if not self:nearCamera(bodyOf(carrier):getPos()) then
+    if bay.still or not self:nearCamera(bodyOf(carrier):getPos()) then
         if #bay.out > 0 then self:recallAll(bay) end
         bay.targets = {}
         return

@@ -79,6 +79,16 @@ function RadioSystem:registerEvents()
         self:ask { kind = e.ship:get(Construction.Depot) and "depotRaided" or "raided", sender = e.ship, other = e.by }
     end)
     WorldEvents:subscribe("RaidEnded", function(e) self:onRaidEnded(e) end)
+    WorldEvents:subscribe("StationRaidBegun", function(e)
+        self:ask { kind = "stationRaided", sender = e.station, other = e.by }
+    end)
+    WorldEvents:subscribe("StationRaidEnded", function(e)
+        if e.by then
+            self:ask { kind = "saved", sender = e.station, other = e.by }
+        elseif e.outcome == "robbed" then
+            self:ask { kind = "stationRobbed", sender = e.station }
+        end
+    end)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
 end
 

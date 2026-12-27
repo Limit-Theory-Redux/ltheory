@@ -89,6 +89,11 @@ a film stock, all but `violetdust` and `deepspace` start from a real film: a pre
 [t3mujinpack](https://github.com/t3mujin/t3mujinpack) (MIT, `res/lut/LICENSE.txt`), whose curves in CIE Lab are in
 `tools/lut/films.json` and applied by `tools/lut/film.py`. The black and white film's preset mixes X, Y and Z first.
 
+A film pushes strong colours past what the screen shows. Cut off at 0, such a channel draws a line across a smooth sky:
+on the display's scale it falls ever faster just before it stops. So `make_lut.py` eases it: below a small share of the
+brightest channel (`EASE`) it goes on at the slope it has there and levels out above 0. The other channels stay as they
+are.
+
 | LUT | What it does | Film |
 |---|---|---|
 | `violetdust` | Muted colour, the blacks lifted into a violet-grey mist, soft contrast: the Limit Theory look's | – |
