@@ -19,7 +19,8 @@ local LegendSignals = {}
 function LegendSignals.sideOf(model, id, amount)
     local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
     if id == 0 then
-        return { name = "Raiders", style = HullStyleDefs.forFactionType(Enums.FactionType.Marauders).name, amount = amount }
+        local style = HullStyleDefs.forFactionType(Enums.FactionType.Marauders).name
+        return { name = "Raiders", style = style, amount = amount }
     end
     local f = id and model and model.factions[id]
     if not f then return nil end

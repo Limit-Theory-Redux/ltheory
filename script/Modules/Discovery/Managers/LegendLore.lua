@@ -56,7 +56,8 @@ local function factionOf(station)
 end
 
 ---A story told at a station the player docked at: what the station is named for, else a legend of the system
----its faction was in or the player's own deed there, the first the player does not know yet. It is learnt; nil when there is none left.
+---its faction was in or the player's own deed there, the first the player does not know yet. It is learnt; nil
+---when there is none left.
 ---@param station Entity
 ---@return string|nil
 function LegendLore.heardAt(station)

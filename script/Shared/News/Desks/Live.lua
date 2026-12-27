@@ -207,11 +207,15 @@ Desks.stationLost = {
     background = function(s, w) return { warOrNot(s, w) } end,
 }
 
----What the place of a deed is called since.
+---The place of a deed, and what it is called since.
 ---@param s NewsSheet
----@return table|nil
-local function named(s)
-    return s.named and { "People there speak of {:N}.", { N = s.named } } or nil
+---@param w NewsWriter
+---@return table[]
+local function deedFacts(s, w)
+    local out = {}
+    for _, clause in ipairs(Clauses.placeFacts(s, w) or {}) do Clauses.add(out, clause) end
+    Clauses.add(out, s.named and { "People there speak of {:N}.", x = { N = s.named } })
+    return out
 end
 
 Desks.deed = {
@@ -290,13 +294,14 @@ Desks.deed = {
             },
         },
     },
-    details = function(s, w) return Clauses.add(Clauses.placeFacts(s, w), named(s)) end,
+    details = deedFacts,
 }
 
 ---What a pilot did for a place.
 local function good(outcome, T)
     return function(s)
-        return s.outcome == outcome and { T = s.station or T, g = s.good or "goods", w = s.who or "a pilot nobody knows" }
+        return s.outcome == outcome
+            and { T = s.station or T, g = s.good or "goods", w = s.who or "a pilot nobody knows" }
     end
 end
 
@@ -333,7 +338,7 @@ Desks.goodDeed = {
             },
         },
     },
-    details = function(s, w) return Clauses.add(Clauses.placeFacts(s, w), named(s)) end,
+    details = deedFacts,
 }
 
 ---What is known of why a station runs short, as an angle's words.

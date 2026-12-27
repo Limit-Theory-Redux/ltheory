@@ -195,7 +195,8 @@ function PlayerDeeds:data(entityId, itemKey)
         if a.station ~= b.station then return tostring(a.station) < tostring(b.station) end
         return tostring(a.item) < tostring(b.item)
     end)
-    return { deeds = self.deeds, fight = self.fights.fight, lastId = self.fights.lastId, now = SimClock:now(), short = short }
+    return { deeds = self.deeds, fight = self.fights.fight, lastId = self.fights.lastId, now = SimClock:now(),
+        short = short }
 end
 
 ---@param data table
@@ -209,7 +210,9 @@ function PlayerDeeds:load(data, entityId, itemId)
     if data.fight then data.fight.on = SimClock:now() - ((data.now or 0) - (data.fight.on or 0)) end
     for _, s in ipairs(data.short or {}) do
         local id, item = entityId(s.station), itemId(s.item)
-        if id and item then self.short[id .. ":" .. item] = { station = id, item = item, mine = s.mine, all = s.all } end
+        if id and item then
+            self.short[id .. ":" .. item] = { station = id, item = item, mine = s.mine, all = s.all }
+        end
     end
 end
 
