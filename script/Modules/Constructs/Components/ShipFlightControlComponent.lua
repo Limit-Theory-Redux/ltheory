@@ -22,7 +22,8 @@ function ShipFlightControlComponent:getPitch()        return self._pitch end
 function ShipFlightControlComponent:getRoll()         return self._roll end
 ---@return number yaw, number pitch, number roll How fast each axis changes, per second
 function ShipFlightControlComponent:getSpeeds()       return self._yawSpeed, self._pitchSpeed, self._rollSpeed end
-function ShipFlightControlComponent:getDriveHold()    return self._driveHold end
+-- (0 too for a component made before this file was reloaded into a running game)
+function ShipFlightControlComponent:getDriveHold()    return self._driveHold or 0 end
 
 -- SETTERS
 function ShipFlightControlComponent:setYaw(v)          self._yaw = v end
