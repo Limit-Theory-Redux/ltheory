@@ -31,9 +31,11 @@ key and the station's name.
   glides out to a camera that circles the station, with a menu that opens the
   [docked station screens](docked-screens.md); with the Station view setting off they show at once.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
-  A course plotted while docked (`setCourse`, the Global market's course buttons) is flown instead: the
-  autopilot takes the ship there once it is clear of the port. So is a journey to another system set on
-  the map meanwhile (`GalaxyRoute`); the later of the two counts.
+  A course plotted while docked (`plot`: the Global market's course buttons, or anything picked for the
+  autopilot on the map) is flown instead: the autopilot comes on and takes the ship there once it is clear
+  of the port, and is off until then. So is a journey to another system set on the map meanwhile
+  (`GalaxyRoute`); the later of the two counts. The map shows the course as waiting, and its CANCEL or the
+  autopilot's key calls it off.
 
 ## Flying
 
@@ -120,7 +122,12 @@ group (see [Weapon groups](#weapon-groups)) whenever the trigger is held, at a t
   apart), so the stream runs to the cursor however the ship flies or slides. With something solid
   under the cursor it carries none, and hits that point. The change takes `carryBlendS`. Beams and
   homing missiles are not affected. The AI's shots carry none of their ship's velocity.
-- **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
+- **Targets**: the middle mouse button (X on a controller) locks what is at the middle of the view, at
+  the pointer while the cursor is free, of any kind the free cursor knows. It takes what lies within
+  `lockConeDeg` of that line (`LockPick`): small things before belts' rocks and before worlds, the more
+  in the middle first and, within a degree of each other, the nearer. Pressed again it takes the one
+  behind, then the first again; with nothing there what is locked stays. What the weapons can't target
+  is selected, as a click on it does. Tab (X held) picks the contact nearest the reticle (again: the next
   one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
   whose lead lies nearest the aim ray within its cone.
 - **The lead**: for each kind of weapon in the picked group, where the cursor is put for its shot to meet the
@@ -710,6 +717,9 @@ with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
   next step starts; after the last, a loop starts again from its step; a step that fails or is called
   off ends the run (`stop` calls it off, its escrow back). A run keeps copies of the tasks as they were
   when it started, so the library can change while it runs, and a log of what happened.
+- **Leaving the system** ends every open project of the player's but a building, which is kept with its
+  system (`FarAssets`): what each still holds goes back to them, its run stops, and a notice names them
+  (`callOffLeftBehind`).
 
 ### Money
 

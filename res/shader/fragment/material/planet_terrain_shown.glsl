@@ -24,7 +24,7 @@ void main() {
   setAlbedo(texelFetch(ground, px, 0).xyz);
   setAlpha(1.0);
   outGBuffer1.xy = more.xy;
-  setGroundWhite(more.z);
+  setGroundWhite(unpackGroundWhite(more.z));
   setMaterial(Material_NoShade);
   outGBuffer2 = vec4(seen.y, 0.0, 0.0, 0.0);
   gl_FragDepth = sceneDepthAt(-(mView * vec4(eye + ray, 1.0)).z);

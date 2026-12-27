@@ -11,7 +11,7 @@ function Nebula:forceLoad()
     if self.envMap then return end
     local rng = RNG.Create(self.seed + 0xC0104FULL)
     self.envMap = Generator.Get('Nebula', rng)(rng, Config.gen.nebulaRes, self.starDir)
-    self.irMap = self.envMap:genIRMap(256)
+    self.irMap = self.envMap:genIRMap(1) -- one sample: the engine doesn't convolve the map
     self.stars = Starfield(rng, Config.gen.nStars(rng))
 end
 
