@@ -221,6 +221,31 @@ round it, so that would show as no more than a haze along the bottom of the view
 - they lie loose while the drive charges, are drawn in as it fills, and fly off as it drops out;
 - its brightness is `volume.cockpit`, times the player's Speed Effects settings (none with the travel drive's off).
 
+## Ships through a gate
+
+A gate's wormhole opens as the player's ship comes near it (`GateEntrySystem`), and for every other ship that goes
+through where the player can see it. `GatePassageSystem` flies those ships for the few seconds that takes:
+
+- **Out.** A ship on a jump order flies to the gate as before. Once it is in front of the mouth it glides onto a
+  lane through it, nose first, and sinks into the wormhole. Only when all of it is through does it go on as a record
+  or into the history. Called back before that, it stops; called back half through, it goes through and comes out.
+- **In.** A ship that arrives by a gate slides out of its mouth to the place it was put, where it is let go of: the
+  player's ships back from elsewhere, the wing behind the player's own jump, a faction's reinforcements, hunters and
+  hired builders.
+- **Lanes.** The middle and six round it. Ships of a group take different lanes, and in one lane they follow each
+  other with room between. A wide ship takes the whole mouth.
+- **When not.** A gate too far off to see, a ship too large for the mouth or one that sleeps: the ship is simply gone,
+  or there. A ship that finds no way in for a minute goes that way too.
+
+**The cut.** What is past the mouth's plane isn't there, so a ship never sticks out behind the gate. `HullCut` holds
+the plane of each ship that is half through. The two hull shaders drop every pixel beyond it (`include/hull_cut`),
+the shadow pass presses the hull's far part flat onto it, and engine plumes end there. All of a ship's parts,
+its turrets, moving parts and cargo included, use one of those two shaders. Along the cut runs a thin, uneven line of
+the travel drive's gas. Uncut ships only test one number.
+
+**From behind.** The wormhole leads one way. Seen from behind, an open one is a dim disc of mist that bends the stars
+round its rim (`effect/gate_back`), and hides the ships in front of it.
+
 ## Space weather: ion storms
 
 `Modules/Weather` (`Config.game.weather`). `WeatherSystem` keeps a few storms (`storms`) in the
@@ -293,4 +318,6 @@ premium pays them for the risk.
   its speeds and the chase camera's zoom meanwhile (see [flight](flight.md#writers)), and who has the
   wheel once the drive stops (the weapon groups while steering, the camera with the cursor freed),
   with a HUD screenshot at full and at half throttle.
+- `Testbeds/GatePassage` (`LTHEORY_PASSAGE_SHOTS`): a frigate out through the home system's gate and back, seen half
+  through from every side, and a wing that comes out; checks that nothing is left of it afterwards.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.

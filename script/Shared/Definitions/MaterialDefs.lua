@@ -5,6 +5,7 @@ local MaterialType = require("Shared.Types.MaterialType")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SimClock = require("Shared.Helpers.SimClock")
 local RockScanLook = require("Shared.Rendering.RockScanLook")
+local HullCut = require("Shared.Rendering.HullCut")
 
 -- Every material is a `MaterialType`: the shader, the fixed-function state
 -- (the blend mode picks the scene bucket; cull and depth default to those of
@@ -92,6 +93,8 @@ MaterialType {
         texNormal  = { tex = Cache.Texture('metal/01_n') },
         texSpec    = { tex = Cache.Texture('metal/01_s') },
     },
+    -- drawUser[5], drawUser[6]: the plane that cuts it (`HullCut`).
+    perDraw    = HullCut.write,
 }
 
 -- What the hull's per-draw reads, resolved on its first draw (they load after the materials), so no
@@ -131,7 +134,8 @@ MaterialType {
     -- age (0..1), y its upkeep (0..1), z where its patches and chips lie, w 1 for a turret (its
     -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`). drawUser[3]: the colour its emitters
     -- glow in, w its brightness (a laser turret's), 0 for none (`HullMaterials.emitterOf`). drawUser[4]:
-    -- x how hard its drives burn, y how hot their bells are (0..1; `HullMaterials.drivesOf`).
+    -- x how hard its drives burn, y how hot their bells are (0..1; `HullMaterials.drivesOf`). drawUser[5],
+    -- drawUser[6]: the plane that cuts it on its way through an opening (`HullCut`).
     perDraw  = function(entity, user)
         ---@cast entity Entity
         if not Salvage then
@@ -153,6 +157,7 @@ MaterialType {
         user[2].x, user[2].y, user[2].z, user[2].w = HullMaterials.wearOf(entity)
         user[3].x, user[3].y, user[3].z, user[3].w = HullMaterials.emitterOf(entity)
         user[4].x, user[4].y = HullMaterials.drivesOf(entity, SimClock:now())
+        HullCut.write(entity, user)
     end,
 }
 

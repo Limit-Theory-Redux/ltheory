@@ -56,6 +56,7 @@ local function combatSystem() return require("Modules.Factions.Systems.CombatAge
 local function combatComponent() return require("Modules.Factions.Components").CombatAgent end
 -- A jump order flies to the gate and goes on as a record in transit (`FarAssets:depart`).
 local function farAssets() return require("Modules.Player.Managers.FarAssets") end
+local function passages() return require("Modules.Travel.Systems.GatePassageSystem") end
 
 ---How far apart two entities are, in metres.
 ---@param a Entity
@@ -496,12 +497,13 @@ function AgentCommands:step(ship, agent)
         end
     elseif kind == "jump" then
         -- At the gate it goes on as a record in transit; if the way is gone, back to standing orders.
-        local point, reach = farAssets():gateToward(agent.commandSystem)
+        if passages():isPassing(ship) then return end
+        local point, reach, gate = farAssets():gateToward(agent.commandSystem)
         if not point then return self:lift(ship, agent) end
         local at = EntityPosition.Get(ship)
         local dx, dy, dz = at.x - point.x, at.y - point.y, at.z - point.z
         if dx * dx + dy * dy + dz * dz <= reach * reach then
-            return farAssets():queueDeparture(ship, agent, agent.commandSystem)
+            if farAssets():leaveThrough(gate, ship, agent, agent.commandSystem) then return end
         end
         local order = agent.order
         local status = order and Registry:hasEntity(order) and order:get(Nav.Components.OrderStatus)
