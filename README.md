@@ -16,7 +16,7 @@ Planets: terrain, water, air, clouds, rocks, snow
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
 | [lava-worlds](planets/lava-worlds) | 3 | 2026-12-27 | 2026-12-27 | [`521e5d98f`](https://github.com/Limit-Theory-Redux/ltheory/commit/521e5d98f) | 13 | [#1451](https://github.com/Limit-Theory-Redux/ltheory/issues/1451) |
-| [orbit-texture](planets/orbit-texture) | 6 | 2026-12-27 | 2026-12-27 | [`37097cfe1`](https://github.com/Limit-Theory-Redux/ltheory/commit/37097cfe1) | 7 | [#1556](https://github.com/Limit-Theory-Redux/ltheory/issues/1556) |
+| [orbit-texture](planets/orbit-texture) | 9 | 2026-12-27 | 2026-12-27 | [`7c462c960`](https://github.com/Limit-Theory-Redux/ltheory/commit/7c462c960) | 2 to 7 | [#1556](https://github.com/Limit-Theory-Redux/ltheory/issues/1556) |
 | [sky-through-air](planets/sky-through-air) | 3 | 2026-12-27 | 2026-12-27 | [`b84be2f64`](https://github.com/Limit-Theory-Redux/ltheory/commit/b84be2f64) | 2 | [#1533](https://github.com/Limit-Theory-Redux/ltheory/issues/1533) |
 | [quarter-shading](planets/quarter-shading) | 4 | 2026-12-25 | 2026-12-25 | [`760a0a817`](https://github.com/Limit-Theory-Redux/ltheory/commit/760a0a817) | 17 to 19 | [#1294](https://github.com/Limit-Theory-Redux/ltheory/issues/1294) |
 | [air](planets/air) | 13 | 2026-12-24 | 2026-12-22 | [`05ccc6b7b`](https://github.com/Limit-Theory-Redux/ltheory/commit/05ccc6b7b) | 43 to 161 | [#1236](https://github.com/Limit-Theory-Redux/ltheory/issues/1236), [#1099](https://github.com/Limit-Theory-Redux/ltheory/issues/1099) |
