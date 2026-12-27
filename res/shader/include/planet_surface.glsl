@@ -465,7 +465,11 @@ void main() {
         // the yellow its vents breathe out lies only near them (below).
         vec3 crag = colorPeak;
         float flowAge = 0.0;
+        // How much sulphur and its frost cover the crust of a world with lava, as Io's: they bury its joints and its
+        // roughness but for its young flows'.
+        float sulphur = 0.0;
         if (lava > 0.0) {
+            sulphur = smoothstep(0.2, 0.3, dot(colorHigh, vec3(0.2126, 0.7152, 0.0722)));
             flowAge = lavaFlowAge(n0, lavaSeedOffset(seed), foot);
             high = mix(low, high, 0.1 + 0.9 * smoothstep(-0.5, 1.0, flowAge + 0.6 * (v - 0.5)));
             crag = mix(low, high, 0.7);
@@ -532,7 +536,7 @@ void main() {
             }
         }
         // (From afar its slopes' fine bumps run together into a softer relief.)
-        float bumpShare = relief * mix(1.0, 0.35, smoothstep(3e-5, 4e-4, foot));
+        float bumpShare = relief * mix(1.0, 0.35, smoothstep(3e-5, 4e-4, foot)) * (1.0 - 0.75 * sulphur * aloft);
 
         // The ground: lowlands to highlands to peaks, bare rock on steep slopes, its variation.
         // Lowlands to highlands, then bare rock from the tree line to the snow line (include/planet_ground).
@@ -551,6 +555,19 @@ void main() {
         }
         // Flows of their own ages across a lava world's crust: lobes darker or paler than those round them.
         if (lava > 0.0) ground *= exp(0.5 * flowAge);
+        // On sulphur the young ones lie dark, and pale frost gathers over the old ground between them, in fields from a
+        // continent's size down to the pixel's.
+        vec3 laid = vec3(1.0);  // how far those shade it
+        if (sulphur > 0.0) {
+            vec3 bare = ground;
+            vec3 q = n0 * 4.3 + planetSeedOffset(seed);
+            float field = gradNoise(q, 5160u) + 0.5 * gradNoise(q * 2.7 + 0.4 * flowAge, 5161u) + 0.25 * shade;
+            ground = mix(ground, colorPeak * (1.0 + 0.1 * shade),
+                         0.65 * sulphur * smoothstep(0.05, 0.35, field) * smoothstep(-0.3, 0.1, flowAge));
+            ground = mix(ground, colorLow * vec3(0.55, 0.5, 0.6),
+                         0.75 * sulphur * smoothstep(0.28, 0.42, -flowAge - 0.3 * field));
+            laid = ground / max(bare, vec3(1e-3));
+        }
         // The lines across an icy crust: ridges, darker, reddish ground along them.
         if (cracks > 0.0 && lava <= 0.0) {
             IceLines lines = iceLines(n0, foot, uint(seed * 65535.0) + 2900u);
@@ -631,7 +648,10 @@ void main() {
                 bump = groundNear * pg.bump;
             }
             float held = snowHeld(3.0 * mix(slope, snowSlope, 0.65));
-            float lies = pack.depth * held * max(1.0 + lump, 0.1);
+            // Over a country it lies uneven: deep in some valleys while the next is bare, so it ends in patches.
+            float uneven = shadeFar * (2.2 * shade + 2.0 * (v - 0.5) - 0.4);
+            rough = mix(rough, 0.05, shadeFar);
+            float lies = pack.depth * held * max(1.0 + lump, 0.1) * exp(uneven);
             snowed = snowCover(lies - 0.8 * bump, pack.dense, rough);
             // From near by its patches end in an edge a pixel or two wide: there is snow at a place or none.
             float edge = clamp(pixelWidth(snowed), 0.02, 0.2);
@@ -642,8 +662,9 @@ void main() {
                 ground *= 1.0 - 0.35 * thaw * saturate(8.0 * pack.depth);
             }
             vec3 lain = mix(snowColor(pack.dense), kFreshSnow, saturate(0.25 * freshMm));
-            // Seen from afar it is of many ages, wind-packed, dusty and thin over what lies beneath it here and there.
-            lain = mix(lain, kOldSnow, shadeFar * saturate(0.4 + 0.6 * shade));
+            // Seen from afar it is of many ages, wind-packed and dusty, and the country stands out of it in places.
+            lain = mix(lain, kSnowCountry, shadeFar * saturate(0.7 - 0.45 * shade));
+            snowed *= 1.0 - 0.15 * shadeFar * saturate(0.5 - shade);
             ground = mix(ground, lain, snowed);
             if (terrainMesh && groundNear > 0.0) {
                 // It buries what is lower than it lies deep, and its own drifts turn the light.
@@ -685,7 +706,7 @@ void main() {
                 // The sea's: snow lies evenly on its floes; calm from afar, where they run together.
                 float tone;
                 iced = packIce(n0, foot, 0.985 * frozen, tone);
-                afloat = mix(kSeaIce, kIce, 0.35 + 0.65 * dusted) * (1.0 + 0.1 * tone + 0.03 * jitter);
+                afloat = mix(kSeaIce, kIce, 0.35 + 0.65 * dusted) * (1.0 + 0.1 * tone + 0.03 * jitter + 0.12 * shade);
             }
             albedo = mix(albedo, afloat, sea * iced);
             // The wind drifts what lies on it as on land, some 0.3 m of it (Warren et al. 1999).
@@ -777,6 +798,8 @@ void main() {
                                                               foot * 700.0, fine)));
                 }
                 joints = jointFade * line * (1.0 - molten);
+                // (Under sulphur they show on the young crust alone.)
+                joints *= mix(1.0, max(smoothstep(0.15, 0.6, fresh), 0.7 * smoothstep(0.35, 0.5, -flowAge)), sulphur);
             }
             float jointGlow = joints * fresh * smoothstep(-0.3, 0.6, gradNoise(n0 * 90.0, 73u));
             // Heat through thin crust, mottled; even from afar.
@@ -832,9 +855,9 @@ void main() {
             if (!terrainMesh) lavaRise += covered * plates;
             if (afar > 0.0) {
                 LavaAfar crust = lavaAfar(n0, so, sd, h, v, foot, colorLow, colorHigh, colorPeak, hottest, 1.0);
-                albedo = mix(albedo, crust.albedo, afar);
+                albedo = mix(albedo, crust.albedo * laid, afar);
                 emission = mix(emission, crust.light, afar);
-                afarSlope = afar * crust.slope;
+                afarSlope = afar * (1.0 - 0.7 * sulphur) * crust.slope;
                 lavaRise *= 1.0 - afar;
                 bumpShare *= 1.0 - afar;
             }

@@ -416,8 +416,12 @@ Its air, clouds and shading stay the same material's.
   edges of snow, plants and maria too, and shows snow of many ages. It gives way where the ground's own
   materials show (from 300 m a pixel to 20 m).
 - **Lines on ice.** An icy crust's cracks are found by the pixel (`include/ice_lines`), after Europa's
-  lineae: great arcs up to a thousand kilometres long, each of one width, tapering at its ends, the
-  narrower the more of them, with a pair of ridges and darker, reddish ground along them.
+  lineae: great arcs up to a thousand kilometres long, tapering at their ends, the narrower the more of
+  them, with a pair of ridges and darker, reddish ground along them. They swell and thin along their way,
+  and the pair closes to one ridge in places.
+- **Shores.** Where the mesh is coarse (from about 250 m between vertices), the depth of the water is read
+  through the spline that gives the ground's slope (`terrainRise`), so a shore follows the ground's height
+  and not the triangles.
 - **Pressure.** When the atlas fills, the split distance shrinks a little each frame until it fits,
   and grows back when there is room.
 - **Colliders.** Ground for colliders is read back at the level that puts about one vertex every
@@ -473,6 +477,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
     So it deepens through the winter and lingers in spring, and what no summer melts piles up as an ice sheet. It
     settles from 180 kg a cubic metre in the cold to 320 as it thaws. A climate like Moscow's gets about 0.6 m by
     March, one like Paris's none.
+  - From high up a snowed-in country is darker than its snow (`kSnowCountry`), as its hollows, rock and shrubs are
+    (0.39 of blue light over snowed-in mixed forest, 0.87 over barren land: Moody et al. 2007), and its
+    cover ends in patches: uneven by the ground's
+    shades and height, its climate read off its place by noise down to a few tens of kilometres (`climatePlace`).
   - The weather lays new snow on it (`snowFallen`): what its clouds let fall over the last half day, found by turning
     their field back, so the ground stays white after a storm has passed and nothing has to be kept.
   - The share of the ground it hides is tanh(depth / (2.5 z (density / 100)^1.6)) (Niu and Yang 2007), z the ground's
@@ -583,8 +591,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - Within the field, clouds have a structure of their own (`cloudPaint`): a baked noise volume (`CloudNoise`, 128
     texels a side) at seven sizes, its sides from 0.9 of a radian to 0.00032 (from 5,700 km to 2 on an Earth). The
     great sizes read its smooth noise, drawn out along the latitudes, and make fronts and streaks; the small ones read
-    its billows and make puffs. Smooth winds wind them round (`cloudWinds`), the great sizes farthest, so clouds bend
-    without breaking. The winds have three wavelengths of their own, each strong in some regions and still in others,
+    its billows and make puffs. Each size is turned its own way (`paintTurned`) and read smooth past its texels
+    (`paintSmooth`), or the volume's rows would show as straight lines and rows of like tufts. Smooth winds wind them
+    round (`cloudWinds`), the great sizes farthest, so clouds bend without breaking. The winds
+    have three wavelengths of their own, each strong in some regions and still in others,
     so no wave repeats over a world. In still air the clouds close to decks of cells tens of kilometres wide, as the
     low cloud under a sea's highs does. Each size shows as far as a pixel resolves it, and they close up deep in a
     weather system. From high up each size is weaker than the last (`kPaintAfar`), as clouds are from space: their
@@ -676,6 +686,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     round them. A few small, very hot vents outshine all of it, as on Io, where half of the volcanoes' heat comes from
     1.2 % of the ground and dark flows cover far more for little of it (Veeder et al. 2012);
   - it glows the same by day and by night, so on the night side its fissures and lakes show.
+  - on a world bright with sulphur, as Io, the joints show on young flows alone: these lie dark, pale frost gathers in
+    fields over the old ground between them, and the crust is smoother.
   The edges are smoothed over the pixel's footprint and follow the rock's detail close up; the
   cracks, joints and churn fade out where a pixel would cover them, so none of it aliases.
 - Active volcanoes (`ashAt`) pour out ash:

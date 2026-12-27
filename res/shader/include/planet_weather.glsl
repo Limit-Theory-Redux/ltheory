@@ -241,6 +241,37 @@ vec4 paintVolume(vec3 p, float tile, float footprint) {
   return textureLod(cloudNoise, p / tile, max(log2(footprint * kCloudTexels / tile), 0.0));
 }
 
+// `paintVolume` smooth past its texels: a cubic B-spline over 4 x 4 x 4 of them in 8 reads (Sigg and Hadwiger 2005),
+// where a pixel is so much finer than one that the straight lines between them would show as rows of folds.
+vec4 paintSmooth(vec3 p, float tile, float footprint) {
+  float fine = 1.0 - smoothstep(0.35, 0.7, footprint * kCloudTexels / tile);
+  vec4 straight = paintVolume(p, tile, footprint);
+  if (fine <= 0.0) return straight;
+  vec3 at = p / tile * kCloudTexels - 0.5, i = floor(at), f = at - i, g = 1.0 - f;
+  vec3 w0 = g * g * g / 6.0, w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f);
+  vec3 w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec3 a = w0 + w1, b = w2 + w3;
+  vec3 near = (i - 0.5 + w1 / a) / kCloudTexels, far = (i + 1.5 + w3 / b) / kCloudTexels;
+  vec4 v = vec4(0.0);
+  for (int k = 0; k < 8; ++k) {
+    vec3 up = vec3(float(k & 1), float((k >> 1) & 1), float(k >> 2)), share = mix(a, b, up);
+    v += share.x * share.y * share.z * textureLod(cloudNoise, mix(near, far, up), 0.0);
+  }
+  return mix(straight, v, fine);
+}
+
+// Each size of the clouds' structure lies turned its own way, so no two of their lattices, nor the latitudes, line up:
+// rows of like tufts would show.
+vec3 paintTurned(vec3 p, int k) {
+  int way = k % 3;
+  if (way == 0) return vec3(dot(p, vec3(0.36, 0.48, -0.8)), dot(p, vec3(-0.8, 0.6, 0.0)),
+                            dot(p, vec3(0.48, 0.64, 0.6)));
+  if (way == 1) return vec3(dot(p, vec3(0.7358, -0.6, -0.3140)), dot(p, vec3(0.5518, 0.8, -0.2355)),
+                            dot(p, vec3(0.3925, 0.0, 0.9198)));
+  return vec3(dot(p, vec3(0.2, 0.7483, 0.6325)), dot(p, vec3(0.9661, -0.2582, 0.0)),
+              dot(p, vec3(0.1633, 0.6111, -0.7746)));
+}
+
 // Its billows, about their mean.
 float paintNoise(vec3 p, float tile, float footprint) {
   return paintVolume(p, tile, footprint).x - kPaintMean;
@@ -316,7 +347,7 @@ CloudPaint cloudPaint(CloudPlace at, CloudPlace to, float amount, float footprin
     if (footprint > 0.4 * kPaintTile[k]) break;
     float puffs = mix(kPaintPuffs[k], 1.0, k > 1 ? still : 0.0);
     vec3 drawn = vec3(1.0, mix(kPaintDrawn, 1.0, puffs), 1.0), q = at.p + kPaintSweep[k] * winds.xyz;
-    vec4 v = paintVolume(q * drawn, kPaintTile[k], footprint);
+    vec4 v = paintSmooth(paintTurned(q * drawn, k), kPaintTile[k], footprint);
     // (A cyclone's band is its great structure: the two greatest sizes give way to it.)
     float share = kPaintDeep[k] * (k < 2 ? 1.0 - 0.5 * at.hold : 1.0) * mix(1.0, kPaintStill[k], still)
                 * mix(1.0, kPaintAfar[k], afar);
@@ -325,7 +356,8 @@ CloudPaint cloudPaint(CloudPlace at, CloudPlace to, float amount, float footprin
     ownTo += high;
     if (apart > 0.0) {
       float reach = smoothReach(apart, max(kPaintTile[k] / kCloudTexels, footprint));
-      vec4 w = paintVolume((q + reach * step) * drawn, kPaintTile[k], footprint) - v;
+      vec4 w = paintVolume(paintTurned((q + reach * step) * drawn, k), kPaintTile[k], footprint)
+             - paintVolume(paintTurned(q * drawn, k), kPaintTile[k], footprint);
       ownTo += share * mix(w.w / kSmoothSpread, w.x / kPaintSpread, puffs) / reach;
     }
   }

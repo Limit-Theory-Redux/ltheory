@@ -57,6 +57,7 @@ local AsteroidFieldGenerator  = require("Modules.CelestialObjects.Managers.Unive
 local PlanetLook              = require("Modules.CelestialObjects.PlanetLook")
 local Climate                 = require("Modules.CelestialObjects.Climate")
 local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
+local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local StarLook                = require("Modules.CelestialObjects.StarLook")
 local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
 local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
@@ -701,6 +702,16 @@ function PlanetGalleryTestbed:onRender(data)
     end)
 end
 
+---Whether a planet drawn as terrain still waits for tiles of its ground.
+---@return boolean
+local function groundComing()
+    for _, body in ipairs(PlanetTerrainSystem.bodies or {}) do
+        local stats = body.showing and body.terrain.stats
+        if stats and ((stats.wanted or 0) > 0 or (stats.made or 0) > 0) then return true end
+    end
+    return false
+end
+
 ---@param data EventData
 function PlanetGalleryTestbed:onPostRender(data)
     Application.onPostRender(self, data)
@@ -716,8 +727,10 @@ function PlanetGalleryTestbed:onPostRender(data)
         end
         return
     end
-    -- Saved once its worlds' climate maps have come (`PlanetClimate`), or after a while without them.
-    local waiting = (PlanetClimate.busy() or StarGasVolumes:busy()) and self.tourFrame < TOUR_CLIMATE_FRAMES
+    -- Saved once its worlds' climate maps (`PlanetClimate`) and the ground they are seen close enough for have come, or
+    -- after a while without them.
+    local waiting = (PlanetClimate.busy() or StarGasVolumes:busy() or groundComing())
+        and self.tourFrame < TOUR_CLIMATE_FRAMES
     -- Each view is a still, not a flight: its exposure is the one the eye settles on for it
     if self.tourFrame < TOUR_FRAMES or waiting then ExposureManager:reset() end
     if self.tourFrame >= TOUR_FRAMES and not waiting then

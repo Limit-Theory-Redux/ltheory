@@ -17,7 +17,9 @@
 // The altitude's rise a vertex along the grid at `g` (vertices), xy, and the altitude, z (planet radii): over the
 // patch's own (`step` 1) or its parent's (`step` 2, as its parent's footprint has the ground). w: how hollow the ground
 // is, a quarter of its Laplacian over the vertices' spacing in vertices (planet radii; > 0 in hollows, < 0 on crests).
-vec4 terrainRise(vec2 g, int step) {
+// `water`: x how deep it lies under water (`terrainHere`), y the same with each vertex's kept within `most` of the
+// shore's level: where the shore runs, evenly.
+vec4 terrainRise(vec2 g, int step, float most, out vec2 water) {
   vec2 at = g / float(step);
   vec2 mid = floor(at + 0.5);
   vec2 f = at - mid;
@@ -27,10 +29,13 @@ vec4 terrainRise(vec2 g, int step) {
   vec3 dx = vec3(f.x - 0.5, -2.0 * f.x, f.x + 0.5), dy = vec3(f.y - 0.5, -2.0 * f.y, f.y + 0.5);
   const vec3 bend = vec3(1.0, -2.0, 1.0);
   vec4 rise = vec4(0.0);
+  water = vec2(0.0);
   for (int k = 0; k < 9; ++k) {
     ivec2 o = ivec2(k % 3, k / 3);
-    vec2 t = texelAt((ivec2(mid) + o - 1) * step);
-    float altitude = max(step == 1 ? t.x : t.x + t.y, terrainFloor);
+    vec2 t = packedAt((ivec2(mid) + o - 1) * step);
+    float ground = step == 1 ? t.x : t.x + terrainMorph(t.y), altitude = max(ground, terrainFloor);
+    float depth = max(terrainFloor - ground, terrainWaterM(t.y) / drawUser[5].y);
+    water += wx[o.x] * wy[o.y] * vec2(depth, clamp(depth, -most, most));
     rise += altitude * vec4(dx[o.x] * wy[o.y], wx[o.x] * dy[o.y], wx[o.x] * wy[o.y],
                             0.25 * (bend[o.x] * wy[o.y] + wx[o.x] * bend[o.y]));
   }
@@ -67,10 +72,23 @@ vec3 terrainNormal(vec2 g, vec3 p, out float altitude, out vec3 here) {
   float l = length(q);
   vec3 dir = q / l;
   float morph = saturate((length(p) - drawUser[2].z) / max(drawUser[2].w - drawUser[2].z, 1e-9));
-  vec4 rise = morph < 1.0 ? terrainRise(g, 1) : vec4(0.0);
-  if (morph > 0.0) rise = mix(rise, terrainRise(g, 2), morph);
+  // (The ground by a shore rises about a fiftieth of its run.)
+  float most = 0.02 * step;
+  vec2 water = vec2(0.0), coarser;
+  vec4 rise = morph < 1.0 ? terrainRise(g, 1, most, water) : vec4(0.0);
+  if (morph > 0.0) {
+    rise = mix(rise, terrainRise(g, 2, most, coarser), morph);
+    water = mix(water, coarser, morph);
+  }
   altitude = rise.z;
   here = vec3(rise.w / step, terrainHere(g, morph));
+  // On a grid too coarse for what lies on a shore, it runs smooth across the triangles as the ground's slope does.
+  // Between three vertices it has their teeth.
+  float wide = smoothstep(100.0, 400.0, step * drawUser[5].y);
+  if (wide > 0.0) {
+    float even = water.y + smoothstep(0.5, 1.0, abs(water.y) / most) * (water.x - water.y);
+    here.y = mix(here.y, even, wide);
+  }
   // The ground's run over a vertex along the grid's x (the face's right) and y (down its up).
   vec3 alongX = (right - dir * dot(dir, right)) * (step / l) + dir * rise.x;
   vec3 alongY = (dir * dot(dir, up) - up) * (step / l) + dir * rise.y;
