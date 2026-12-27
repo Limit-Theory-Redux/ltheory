@@ -143,6 +143,32 @@ function FleetBuyingTest:onInit()
         count("Miner"))
     self:check(stats.imported == 3, "two haulers and a miner came from outside (%d)", stats.imported)
 
+    -- A station pays its realm part of what it holds above its starting money.
+    unfilled.mining, unfilled.trade = 0, 0
+    local over = AccountManager:balanceOf(yard) - require("Shared.Definitions.StationEconomyDefs").Shipyard.credits
+    local due = math.floor(over * SpawnerSystem.surplusPerMinute * SpawnerSystem.fleetIntervalS / 60)
+    before = AccountManager:balanceOf(leader)
+    upkeep()
+    self:check(due > 0 and AccountManager:balanceOf(leader) == before + due,
+        "the yard pays its realm part of what it holds over its start (%d of %d, %d paid)", due, over,
+        AccountManager:balanceOf(leader) - before)
+
+    -- What the four working ships keep back is not spent on a ship.
+    local surplus = SpawnerSystem.surplusPerMinute
+    SpawnerSystem.surplusPerMinute = 0
+    local least = cost + 4 * SpawnerSystem.reservePerShip
+    local account = AccountManager:accountOf(leader)
+    AccountManager:withdraw(account, AccountManager:balanceOf(leader), "test")
+    AccountManager:deposit(account, least - 1, "test")
+    unfilled.mining = demand.mining * 3
+    upkeep()
+    self:check(count("Miner") == 2, "a ship that would take from the reserve is not bought (%d)", count("Miner"))
+    AccountManager:deposit(account, 1, "test")
+    upkeep()
+    self:check(count("Miner") == 3, "with the reserve left over it is (%d)", count("Miner"))
+    SpawnerSystem.surplusPerMinute = surplus
+    unfilled.mining = 0
+
     board.unfilledValue = realUnfilled
     self:checkHullClasses(leader, yard)
     Log.Info("EconomyFleetBuyingTest: %d checks passed, %d failed", self.passed, self.failed)

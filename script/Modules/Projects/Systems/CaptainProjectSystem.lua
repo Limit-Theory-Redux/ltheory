@@ -71,7 +71,7 @@ function CaptainProjectSystem:check()
         if fleet.ships < self.maxShips and #ProjectManager:openOf(ownerId, "BuildShip") == 0
             and AccountManager:balanceOf(owner) >= self.saveShips * estimate then
             ProjectManager:create({ kind = "BuildShip", ownerId = ownerId, fundFromOwner = true,
-                budget = math.ceil(estimate * 1.1), target = { role = fleet.kind },
+                budget = ProjectMethods.shipBudget(ownerId, math.ceil(estimate * 1.1)), target = { role = fleet.kind },
                 failIf = { "After", time = MarketplaceSystem:now() + self.orderGiveUpS } })
             Log.Debug("[Projects] independent %s orders another %s", tostring(owner), fleet.kind)
         end

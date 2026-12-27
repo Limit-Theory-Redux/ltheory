@@ -65,6 +65,16 @@ function ProjectMethods.setShipyard(hook)
     shipyard = hook
 end
 
+---The budget a Build ship order opens with: `budget` as far as its owner can spend it on a ship (the
+---shipyard's `spendable`), so the order leaves the owner what its working ships need.
+---@param ownerId integer
+---@param budget number
+---@return number
+function ProjectMethods.shipBudget(ownerId, budget)
+    if not (shipyard and shipyard.spendable) then return budget end
+    return math.min(budget, shipyard.spendable(ownerId))
+end
+
 ---What a ship of a kind (or a light one) costs now, a shipyard's hull or the spawner's price, or nil with nobody
 ---selling.
 ---@param role string|nil
@@ -340,7 +350,8 @@ local Methods = {
             if have + building < t.count and building == 0 and now >= (data.nextOrderAt or 0) then
                 data.nextOrderAt = now + ProjectMethods.orderEveryS
                 ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
-                    fundFromOwner = true, budget = math.ceil(shipyard.estimate(t.role) * 1.1),
+                    fundFromOwner = true,
+                    budget = ProjectMethods.shipBudget(data.ownerId, math.ceil(shipyard.estimate(t.role) * 1.1)),
                     target = { role = t.role }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
             end
         end,
@@ -376,7 +387,8 @@ local Methods = {
             if short and building == 0 and now >= (data.nextOrderAt or 0) then
                 data.nextOrderAt = now + ProjectMethods.orderEveryS
                 ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
-                    fundFromOwner = true, budget = math.ceil(shipyard.estimate(short) * 1.1),
+                    fundFromOwner = true,
+                    budget = ProjectMethods.shipBudget(data.ownerId, math.ceil(shipyard.estimate(short) * 1.1)),
                     target = { role = short }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
             end
         end,

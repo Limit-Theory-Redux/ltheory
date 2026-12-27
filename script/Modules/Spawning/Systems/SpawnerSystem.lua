@@ -117,6 +117,11 @@ function SpawnerSystem:registerVars()
     self.baseCollisionLod = nil
     self.fleetIntervalS = 30
     self.shipCost = 4000
+    -- What a realm or a captain keeps for each of its working (unarmed) ships before it pays for another ship
+    -- or fighter, so those it has can still buy cargo.
+    self.reservePerShip = 2000
+    -- The share of what a realm's station holds above its starting money that it pays the realm a minute.
+    self.surplusPerMinute = 0.02
     -- The unfilled work, in credits, that makes a faction buy a ship for it, by the kind of work
     -- (`JobBoardSystem:unfilledValue`): trade is counted by its margin, mining by the ore's whole price,
     -- so trade's is lower. And the most ships of a kind a faction runs.
@@ -331,11 +336,46 @@ function SpawnerSystem:attach(world, constructs, hooks)
     self:offerShipyard()
 end
 
+---What an owner can pay for a ship: its balance less `reservePerShip` for each of its working ships. The
+---player keeps nothing back.
+---@param owner Entity
+---@return number
+function SpawnerSystem:shipMoneyOf(owner)
+    local balance = AccountManager:balanceOf(owner)
+    if require("Modules.Factions.Managers.Reputation"):isPlayers(owner) then return balance end
+    local working = 0
+    for _, ship in ipairs(self.agents) do
+        local ownership = Registry:hasEntity(ship.entity) and ship.entity:get(Economy.Ownership)
+        if ownership and ownership:getOwner() == owner.id and not (ShipKinds[ship.kind] or {}).armed then
+            working = working + 1
+        end
+    end
+    return math.max(0, balance - working * self.reservePerShip)
+end
+
+---A realm's stations pay it part of what they hold above their starting money (`surplusPerMinute`). It is no
+---earning of the realm's: its defense budget counts what its ships sell.
+---@param entry SpawnedFaction
+function SpawnerSystem:paySurplus(entry)
+    local to = AccountManager:accountOf(entry.leader)
+    for _, station in ipairs(self.stations) do
+        local entity = station.entity
+        local ownership = Registry:hasEntity(entity) and entity:get(Economy.Ownership)
+        local account = ownership and ownership:getOwner() == entry.leader.id and entity:get(Economy.PlayerBankAccount)
+        if account then
+            local over = account:getAccountBalance() - EconomySetup.startCredits(entity, StationEconomies[station.kind])
+            local due = math.floor(over * self.surplusPerMinute * self.fleetIntervalS / 60)
+            if due >= 1 then AccountManager:transfer(account, to, due, "surplus") end
+        end
+    end
+end
+
 ---Lets projects buy ships (`ProjectMethods.setShipyard`): a ship of a kind takes a hull of its class
 ---(`HullClasses`) at a shipyard at its asking price, or `shipCost` times the class's weight where the
 ---system has no shipyard, plus its parts, as the player pays (`ShipPrices`): the parts of the owner's
 ---design it is built on, drawn once per project. It is paid out of the project's escrow, topped up from
----the owner when the parts cost more than the budget (`estimate`, a rough figure for them). The ship
+---the owner when the parts cost more than the budget (`estimate`, a rough figure for them), as far as it
+---can spend on a ship (`shipMoneyOf`; a home fleet's order brings its own war money). The ship
 ---is spawned beside the owner's faction's first station (an owner with none, the player, beside the
 ---shipyard, or the system's first station). It also tells whether a kind's hulls are on hand, and what
 ---parts they take at a shipyard, for projects that supply them.
@@ -366,6 +406,11 @@ function SpawnerSystem:offerShipyard()
         return nil
     end
     require("Modules.Projects.Managers.ProjectMethods").setShipyard({
+        -- What an owner can spend on a ship (`shipMoneyOf`).
+        spendable = function(ownerId)
+            local owner = Registry:getEntityById(ownerId)
+            return owner and spawner:shipMoneyOf(owner) or 0
+        end,
         -- The hull a ship of the kind takes, built and on hand at a shipyard now.
         ready = function(role) return yardWithHull(role) ~= nil end,
         -- A shipyard and what the hull of a ship of the kind takes there (its class's drydock inputs),
@@ -425,7 +470,13 @@ function SpawnerSystem:offerShipyard()
                     data.design, data.partsPrice = ShipPrices.designFor(leader, ShipKinds[role], market)
                 end
                 local price = hullPrice + data.partsPrice
-                if data.escrow < price then ProjectManager:fund(project, price - data.escrow) end
+                if data.escrow < price then
+                    local short = price - data.escrow
+                    if leader and not data.target.homeGroup then
+                        short = math.min(short, spawner:shipMoneyOf(leader))
+                    end
+                    ProjectManager:fund(project, short)
+                end
                 return data.escrow >= price and price
             end
             if spawner:hasShipyard() then
@@ -1658,8 +1709,9 @@ local DEMAND_WORK = { "trade", "mining" }
 ---no shipyard has one, or the leader can't pay for it.
 ---@param leader Entity
 ---@param kind string|nil A `ShipKindDefs` key (a solo hull's kind when nil)
+---@param most number|nil What the leader spends on it at most
 ---@return number|nil price
-function SpawnerSystem:buyHull(leader, kind)
+function SpawnerSystem:buyHull(leader, kind, most)
     local Marketplace = EconomySystems.Marketplace
     local hullId = HullClasses:itemOf(kind)
     for _, station in ipairs(self.stations) do
@@ -1671,7 +1723,8 @@ function SpawnerSystem:buyHull(leader, kind)
             local inventory = yard:get(Economy.Inventory)
             if inventory and InventoryManager:count(inventory, hullId) >= 1 then
                 local price = Marketplace:getSuggestedAskPrice(yard, hullId)
-                if AccountManager:transfer(AccountManager:accountOf(leader), AccountManager:accountOf(yard), price, "ships") then
+                local from, to = AccountManager:accountOf(leader), AccountManager:accountOf(yard)
+                if price <= (most or price) and AccountManager:transfer(from, to, price, "ships") then
                     InventoryManager:remove(inventory, hullId, 1)
                     return price
                 end
@@ -1889,6 +1942,7 @@ function SpawnerSystem:upkeepFleets()
             end
         end
         local marauders = entry.entity:get(Factions.Faction):getType() == Enums.FactionType.Marauders
+        if not marauders then self:paySurplus(entry) end
         local work = nil
         if not marauders then
             -- The armed fleet's upkeep for the interval (each kind's `upkeep` in fighters'), as far as
@@ -1992,8 +2046,9 @@ function SpawnerSystem:upkeepFleets()
                 tried = true
                 local hulls = HullClasses:weightOf(choice)
                 if not marauders and yards and self:hullInStock(choice) then
-                    paid = self:buyHull(entry.leader, choice)
+                    paid = self:buyHull(entry.leader, choice, marauders and math.huge or self:shipMoneyOf(entry.leader))
                 elseif not (yards and choice ~= light)
+                    and (marauders or self.shipCost * hulls <= self:shipMoneyOf(entry.leader))
                     and AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost * hulls, "ships") then
                     paid = self.shipCost * hulls
                     if stats and yards then stats.imported = stats.imported + 1 end
