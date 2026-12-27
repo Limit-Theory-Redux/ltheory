@@ -7,10 +7,10 @@
 -- its port from the traders.
 
 local Registry            = require('Core.ECS.Registry')
-local CoreComponents      = require('Modules.Core.Components')
 local Economy             = require('Modules.Economy.Components')
 local Items               = require('Shared.Registries.Items')
 local StartPrices         = require('Shared.Economy.StartPrices')
+local CoreComponents      = require('Modules.Core.Components')
 local AccountManager      = require('Modules.Economy.Managers.AccountManager')
 local InventoryManager    = require('Modules.Economy.Managers.InventoryManager')
 local AgentCommands       = require('Modules.Economy.Managers.AgentCommands')
