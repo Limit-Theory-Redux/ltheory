@@ -10,7 +10,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
 - A ship saved before its kind had a shield is loaded with its module's, full, and loses it with the module.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
   part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
-  class's profile again. With the engine out, an order gets the thrust it counts on, ahead and astern.
+  class's profile again. With an engine or all of them out, an order gets the thrust it counts on, ahead and
+  astern.
 - A module taken out leaves the ship lighter; one that doesn't fit its slot is refused.
 - Cargo makes a ship heavier and slower to turn, not slower; it counts once the hold has changed
   (`ShipLoadSystem`), and no longer when it is gone.
@@ -35,6 +36,7 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
+local BareHull = require("Shared.Definitions.BareHullDefs")
 local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local Items = require("Shared.Registries.Items")
@@ -106,6 +108,19 @@ local function moduleOf(ship, moduleType)
         if module and module.type == moduleType then return slot.id, module end
     end
     return nil, nil
+end
+
+---Gives each engine of the ship `share` of its health.
+---@param ship Entity
+---@param share number
+local function setEngines(ship, share)
+    local slots = ship:get(Fitting.Components.Slots)
+    for _, slot in ipairs(slots:getSlots()) do
+        local module = slots:getModule(slot.id)
+        if module and module.type == "engine" then
+            Fitting.ShipFit.setHealth(ship, slot.id, module.health.max * share)
+        end
+    end
 end
 
 ---@param kind ShipKindDefinition
@@ -200,13 +215,17 @@ function StatFoldTest:checkDamage(style)
     local engines = Fitting.SlotLayout.count(slots:getSlots(), "engine")
     local engineId, engine = moduleOf(ship, "engine")
     ShipFit.setHealth(ship, engineId, 0)
-    local profile, share = Constructs.FlightProfile.ProfileOf(ship), math.max(0.1, 1 - 1 / engines)
+    local profile, share = Constructs.FlightProfile.ProfileOf(ship), math.max(BareHull.thrust, 1 - 1 / engines)
     self:check(near(profile.thrustForward, class.thrustForward * share)
         and near(profile.maxSpeed, class.maxSpeed * share) and profile.thrustReverse == class.thrustReverse,
         "one of its %d engines out takes its part of the thrust", engines)
     self:check(near(profile.driveSpeed, class.driveSpeed * share), "and of its speed with the travel drive")
     self:checkSteeredThrust(ship, profile)
-    ShipFit.setHealth(ship, engineId, engine.health.max)
+    setEngines(ship, 0)
+    profile = Constructs.FlightProfile.ProfileOf(ship)
+    self:check(near(profile.thrustForward, class.thrustForward * BareHull.thrust), "with none left, the hull's own")
+    self:checkSteeredThrust(ship, profile)
+    setEngines(ship, 1)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "repaired, it flies by its class's profile again")
 
     self:check(ShipFit.unfit(ship, engineId) == engine and near(body:getMass(), class.mass - engine.mass, 1e-3),

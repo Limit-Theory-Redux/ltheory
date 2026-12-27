@@ -14,6 +14,7 @@
 local PhysicsComponents = require("Modules.Physics.Components")
 local Registry = require("Core.ECS.Registry")
 local SizeDamage = require("Shared.Combat.SizeDamage")
+local GunSize = require("Shared.Helpers.GunSize")
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function() end)
 
@@ -109,6 +110,7 @@ local SHOT_HIT = 1 -- A `ShotField` event's kind; any other is a shot that ran o
 ---@field hullMultiplier number|nil and hulls
 ---@field mountRole string|nil the role of the mount that fired it (`SizeDamage`)
 ---@field seed number its look's noise phase (`ProjectileRenderSystem`)
+---@field glow number how wide it glows and its light reaches, against its visual's: its gun's (`GunSize.glow`)
 ---@field slot integer|nil its slot in the shot field while it flies
 ---@field fade number|nil 1 to 0 as it fades
 local Shot = {}
@@ -127,7 +129,8 @@ end
 ---slot, and for a guided shot its contact (`entity`). Every record is in `ProjectileSystem.shots` from
 ---`launch` until its battery removes it.
 ---@param config table source, sourceShip, position, velocity, damage, lifetime, guidance, targetBody,
----  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountRole, mountId, shotSerial
+---  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountRole, mountId, shotSerial,
+---  gunScale (the scale of the gun it leaves)
 ---@return table
 function ProjectileSystem:newShot(config)
     local visual = config.visual or {}
@@ -150,6 +153,7 @@ function ProjectileSystem:newShot(config)
         hullMultiplier = config.hullMultiplier,
         mountRole = config.mountRole,
         seed = config.seed or 0,
+        glow = GunSize.glow(config.gunScale),
     }, Shot)
     local pos = Position(p.x, p.y, p.z)
     return {
@@ -157,7 +161,7 @@ function ProjectileSystem:newShot(config)
         pos = pos,
         light = {
             color = visual.lightColor,
-            radius = visual.lightRadius or 0,
+            radius = (visual.lightRadius or 0) * shot.glow,
             intensity = visual.lightIntensity or 1,
             dim = 1,
         },

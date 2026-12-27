@@ -7,10 +7,8 @@ local Photo = UICore.View {
 -- Photo mode's panel (PhotoModeSystem): a narrow, see-through column at the right edge of the window,
 -- out of the picture's way. Its settings are in sections (camera, lens, look, colour, light, scene) that fold
 -- away under their headings: only the camera's is open at first. While the mouse turns the camera
--- the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's notes: the file it
--- was saved to, and what it was to the photo commissions being run.
--- While a photo commission runs, a ring marks its subject, green once a picture would pass, with how much
--- of the picture it takes up or why it would fail (`PhotoModeSystem.aim`, read 4 times a second).
+-- the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's note: the file it
+-- was saved to. What a photo commission asks for is drawn apart from it (`PhotoContractRenderSystem`).
 -- The game shows this view while photo mode is on, in place of the HUD's In_Game view.
 
 local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
@@ -54,6 +52,12 @@ local looks = Config.render.looks
 ---@return string
 local function keys(binding)
     return ControlsHelp.keysOf(binding)
+end
+
+---@param binding ActionBinding
+---@return string its first keys, "" when it has none
+local function firstKey(binding)
+    return keys(binding):match("^[^,]+") or ""
 end
 
 ---@param v number metres per second
@@ -119,11 +123,11 @@ local function place(name, x, ry, w, h)
     controls[name] = { section = section, x = x, y = ry, w = w, h = h }
 end
 
----A binding's first keys, short: what the label's key column has room for.
+---A binding's first keys (`firstKey`), short: what the label's key column has room for.
 ---@param binding ActionBinding
 ---@return string
 local function shortKeys(binding)
-    local text = keys(binding):match("^[^,]+") or ""
+    local text = firstKey(binding)
     text = text:gsub("Mouse wheel", "Wheel"):gsub("Middle mouse", "MMB"):gsub("Right mouse", "RMB")
         :gsub("Left mouse", "LMB"):gsub("Left ", ""):gsub("Right ", "R"):gsub("Key(%d)", "%1"):gsub(" %+ ", "+")
     return text
@@ -140,7 +144,8 @@ local function label(text, ry, shortcut)
     end
 end
 
----A slider's row: MenuSliderRow's `args`, with its `shortcut` and, where two have one label, the `name` it is found by.
+---A slider's row: MenuSliderRow's `args`, with its `shortcut` (a binding, text or a function giving it) and, where two
+---have one label, the `name` it is found by.
 local function slider(args)
     local shortcut = args.shortcut
     args.shortcut = nil
@@ -153,7 +158,8 @@ local function slider(args)
     if shortcut then
         add(UIComponent.MenuLabel {
             x = PAD + LABEL_W - 8, y = y, h = ROW, size = 13, align = "right", w = 84, color = C.dim,
-            text = type(shortcut) == "string" and shortcut or function() return shortKeys(shortcut) end,
+            text = (type(shortcut) == "string" or type(shortcut) == "function") and shortcut
+                or function() return shortKeys(shortcut) end,
         })
     end
     y = y + ROW + GAP
@@ -420,10 +426,17 @@ end
 begin("COLOUR", false)
 slider {
     label = "Strength", min = 0, max = 1, increment = 0.01, get = get("tableStrength"), set = set("tableStrength"),
-    format = percent, shortcut = PhotoActions.Grade,
+    format = percent, enabled = function() return PhotoModeSystem:hasTableStrength() end,
+    shortcut = function()
+        local forth, back = shortKeys(PhotoActions.Grade), shortKeys(PhotoActions.GradeBack)
+        return forth .. (forth ~= "" and back ~= "" and ", " or "") .. back
+    end,
     toolTip = function()
-        return "How much of the colour look chosen below. " .. keys(PhotoActions.Grade)
-            .. " takes the next one. Your own (.cube, or a PNG strip) go in " .. ColorTables.folder()
+        local forth, back = firstKey(PhotoActions.Grade), firstKey(PhotoActions.GradeBack)
+        return "How much of the colour look chosen below (Neutral has none)."
+            .. (forth ~= "" and " " .. forth .. " takes the next one." or "")
+            .. (back ~= "" and " " .. back .. " takes the one before." or "")
+            .. " Your own (.cube, or a PNG strip) go in " .. ColorTables.folder()
     end,
 }
 previews(y)
@@ -587,72 +600,6 @@ local hiddenNote = UIComponent.MenuLabel {
     text = function() return PhotoModeSystem:currentNote() or "" end,
 }
 
--- The last shot's verdict for the photo commissions, wrapped to the panel's width: a line of it holds
--- about VERDICT_CHARS characters.
-local VERDICT_LINE, VERDICT_CHARS = 18, 58
-
----@return number design pixels the verdict takes, 0 while there is none
-local function verdictHeight()
-    local text = PhotoModeSystem:currentVerdict()
-    if not text then return 0 end
-    local lines = 0
-    for line in text:gmatch("[^\n]+") do lines = lines + math.ceil(#line / VERDICT_CHARS) end
-    return lines * VERDICT_LINE + 6
-end
-
-local verdictText = Common.widget(function(self, ctx)
-    local text = PhotoModeSystem:currentVerdict()
-    if not text then return end
-    MenuStyle.beginAt(ctx, PAD, 0, W - 2 * PAD, verdictHeight())
-    Gui:text(text, MenuStyle.fontOf("light", 13), NOTE_COLOR)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-    Gui:setMaxWidth(W - 2 * PAD)
-    Gui:setTextWrap(true)
-    Gui:endContainer()
-end)
-
--- The live check of a photo commission's subject: a ring on it and a line under the ring (at the top of
--- the window while the subject is not in the frame).
-local READY_COLOR = Color(0.55, 0.95, 0.6, 1.0)
-local AIM_W, AIM_H, AIM_GAP, AIM_MIN_R = 620, 22, 6, 14
-
----@param aim { subject: string, verdict: PhotoVerdict, other: boolean }
----@return string
-local function aimLine(aim)
-    local v = aim.verdict
-    local fill = v.fill >= 0.1 and string.format("%.0f%%", v.fill * 100) or string.format("%.1f%%", v.fill * 100)
-    if v.ok then
-        local ready = "%s: in frame, in sight, lit, %s of the picture (%.0f%%)"
-        local subject = aim.other and aim.subject .. " (not the tracked mission)" or aim.subject
-        return string.format(ready, subject, fill, v.score * 100)
-    end
-    return aim.subject .. ": " .. v.reason
-end
-
-local aimMark = Common.widget(function(self, ctx)
-    local aim = PhotoModeSystem.aim
-    if not aim then return end
-    local s = ctx.s
-    local winW, winH = Window:width() / s, Window:height() / s
-    local color = aim.verdict.ok and READY_COLOR or NOTE_COLOR
-    local ring = aim.verdict.ring
-    local x, y = winW * 0.5, 2 * MARGIN
-    if ring then
-        local r = math.max(ring.r / s, AIM_MIN_R)
-        MenuStyle.beginAt(ctx, ring.x / s - r, ring.y / s - r, 2 * r, 2 * r)
-        Gui:ring(color, false)
-        Gui:setFixedSize(2 * r, 2 * r)
-        Gui:endContainer()
-        x, y = ring.x / s, math.min(ring.y / s + r + AIM_GAP, winH - AIM_H - MARGIN)
-    end
-    x = Math.Clamp(x, AIM_W * 0.5, math.max(AIM_W * 0.5, winW - AIM_W * 0.5))
-    MenuStyle.beginAt(ctx, x - AIM_W * 0.5, y, AIM_W, AIM_H)
-    Gui:text(aimLine(aim), MenuStyle.fontOf("medium", 15), color)
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    Gui:setMaxWidth(AIM_W)
-    Gui:endContainer()
-end)
-
 ---Whether the mouse turns the camera: the panel steps aside meanwhile.
 local function looking()
     local cam = PhotoModeSystem.controller
@@ -663,8 +610,7 @@ Photo:addContent({
     state = {},
     render = function()
         local winW, winH = Window:width(), Window:height()
-        local verdictH = verdictHeight()
-        local H = panelHeight() + verdictH
+        local H = panelHeight()
         -- The design scale of the menus, smaller still when the panel would not fit the window's height
         local s = math.min(winW / MenuStyle.DESIGN_WIDTH, winH / MenuStyle.DESIGN_HEIGHT)
         s = math.min(s, (winH - 2 * MARGIN) / H)
@@ -673,8 +619,6 @@ Photo:addContent({
         Gui:setScale(s)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
         Gui:setPercentSize(100, 100) -- the window: percentages aren't scaled
-        -- Under the panel; hidden with it, shown while the mouse turns the camera to frame the subject
-        if PhotoModeSystem.panelShown then aimMark:render({ s = s, ox = 0, oy = 0 }) end
         if PhotoModeSystem.panelShown and not looking() then
             local ctx = { s = s, ox = winW / s - W - margin, oy = margin }
             lastCtx = ctx
@@ -696,7 +640,6 @@ Photo:addContent({
             end
             lastTops.footer = top
             Common.renderChildren(footer, { s = s, ox = 0, oy = top })
-            verdictText:render({ s = s, ox = 0, oy = top + FOOTER_H - 8 })
             Gui:endContainer()
             PhotoModeSystem.panelRect = { x = ctx.ox * s, y = ctx.oy * s, w = W * s, h = H * s }
         else
@@ -708,7 +651,6 @@ Photo:addContent({
                 if PhotoModeSystem:currentNote() then
                     hiddenNote:render({ s = s, ox = margin, oy = winH / s - margin - 50 })
                 end
-                verdictText:render({ s = s, ox = margin - PAD, oy = winH / s - margin - 56 - verdictH })
             end
         end
         Gui:endContainer()

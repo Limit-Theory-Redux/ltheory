@@ -9,6 +9,7 @@ local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local CoreComponents = require("Modules.Core.Components")
 local EntityName = require("Shared.Helpers.EntityName")
+local AgentReasons = require("Modules.Economy.Managers.AgentReasons")
 
 -- Design: doc/script/player.md ("The fleet": direct orders)
 
@@ -108,6 +109,7 @@ end
 function AgentCommands:stopWork(ship, agent)
     local system = agentSystem()
     system.awaiting[ship.id] = nil
+    agent.why, agent.whyAbout = nil, nil
     local gaveUp = self.contractOf(ship, agent.job)
     if ship:get(combatComponent()) then combatSystem():release(ship) end
     local phase = DockingSystem:phaseOf(ship)
@@ -402,6 +404,7 @@ function AgentCommands:apply(ship, agent)
         local station = self:dockAt(ship, Registry:alive(agent.commandTargetId))
         if not station then
             agent.activity = "no port free"
+            agent.why, agent.whyAbout = AgentReasons.Why.NoPortAnywhere, nil
             agent.commandRetryAt = (agent.commandRetryAt or 0) + 1
             return
         end
