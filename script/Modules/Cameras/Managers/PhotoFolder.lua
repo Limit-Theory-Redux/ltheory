@@ -3,6 +3,10 @@
 local PhotoFolder = {}
 
 local GB = 1e9
+-- What a picture being written ends with (`Tex2D:saveAsync`), and how old one is at least that nobody writes any more:
+-- another game that is open may have the same folder.
+local UNFINISHED = "%.webp%.part$"
+local ABANDONED_SECONDS = 600
 
 -- Bytes and number of photo mode's pictures, as last looked at.
 local used, count = 0, 0
@@ -20,6 +24,37 @@ function PhotoFolder.refresh()
             if size ~= nil then used, count = used + tonumber(size[0]), count + 1 end
         end
         item = dir:getNext()
+    end
+end
+
+---When a picture begun by `newPath` and never finished was taken, by its name.
+---@param name string
+---@return number|nil seconds as `os.time`; nil: no such file's name
+local function unfinishedSince(name)
+    local stem = name:match("^photo (.+)" .. UNFINISHED)
+    stem = stem and stem:gsub(" %(%d+%)$", "")
+    local y, mo, d, h, mi, s = (stem or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d) (%d%d)%-(%d%d)%-(%d%d)$")
+    if not y then return nil end
+    return os.time({ year = y, month = mo, day = d, hour = h, min = mi, sec = s })
+end
+
+---Deletes what a game that ended while it wrote a picture left of it. Whole pictures and all other files stay.
+function PhotoFolder.clearUnfinished()
+    local folder = Config.render.photo.shotDir
+    if Tex2D.SavesRunning() > 0 or not File.IsDir(folder) then return end
+    local dir, left = Directory.Open(folder:sub(1, -2)), {}
+    local item = dir and dir:getNext()
+    while item ~= nil do -- a C string; NULL after the last
+        local name = ffi.string(item)
+        local since = unfinishedSince(name)
+        if since and os.time() - since > ABANDONED_SECONDS and not File.IsDir(folder .. name) then
+            left[#left + 1] = folder .. name
+        end
+        item = dir:getNext()
+    end
+    for _, path in ipairs(left) do
+        local ok, err = os.remove(path)
+        if not ok then Log.Warn("PhotoFolder: cannot delete the unfinished picture: %s", err) end
     end
 end
 

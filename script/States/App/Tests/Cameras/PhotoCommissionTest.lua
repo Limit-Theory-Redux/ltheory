@@ -17,6 +17,7 @@
 -- The shutter's pictures go to a folder of the test's, emptied at its end. With no room left a picture is judged
 -- all the same but not saved, and one for the contract alone passes and is kept without a file.
 --
+-- Opening photo mode clears what a crash left of a picture half written.
 -- With the time frozen the exposure is held to follow the camera as it turns from the planet to empty space.
 --
 --   LTHEORY_PHOTO_SEED    the universe seed (default 7)
@@ -200,7 +201,10 @@ function PhotoCommissionTest:run()
     waitUntil("the player's ship", 60, function() return PlayerManager:getShip() ~= nil end)
     if not (TWO or FROZEN) then self:judgeChecks() end
     self:openCommissions()
-    if not TWO then self:frozenLight() end
+    if not TWO then
+        self:clearsUnfinished()
+        self:frozenLight()
+    end
     if FROZEN then return self:finish() end
     self:twoCommissions()
     if TWO then return self:finish() end
@@ -290,6 +294,11 @@ function PhotoCommissionTest:shutter()
     waitUntil("the last picture", 30, function() return not RenderCoreSystem:isHiResShotPending() end)
     PhotoModeSystem:act("HiResShot")
     local text = PhotoModeSystem:currentVerdict() or ""
+    if RenderCoreSystem:isHiResShotPending() then
+        PhotoModeSystem:act("HiResShot")
+        self:check(PhotoModeSystem:currentNote() == "Still saving the last picture",
+            "the shutter says that a picture is still being saved")
+    end
     -- The game goes on while a thread writes the file: its frames then, and the longest of them. The first is the
     -- one that drew the large picture.
     local at, frames, longest, writing = Engine:getTime(), 0, 0, false
@@ -722,6 +731,18 @@ function PhotoCommissionTest:planetPictures()
     record = PhotoMissions.recordOf(mission)
     self:check(record ~= nil and record.score >= score, "a worse picture does not replace it (%s, %s)",
         tostring(record and record.score), tostring(score))
+end
+
+---What a crash left of a picture half written is gone once photo mode opens; another game may still write a new one.
+function PhotoCommissionTest:clearsUnfinished()
+    self:leavePhoto()
+    local new = PhotoFolder.newPath() .. ".part"
+    local old = SHOT_DIR .. "photo 2020-01-02 03-04-05.webp.part"
+    self:check(File.WriteCstr(old, "x") and File.WriteCstr(new, "x"), "two unfinished pictures are there")
+    self:enterPhoto()
+    self:check(not File.Exists(old) and File.Exists(new), "photo mode clears the old unfinished picture alone")
+    os.remove(new)
+    self:leavePhoto()
 end
 
 ---Freezes the time before the planet's day side and turns a quarter away from it: the exposure goes on by the clock.

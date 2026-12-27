@@ -154,6 +154,7 @@ function PhotoModeSystem:enter(subject)
     self.look = self.look or self:defaultLook()
     -- The player's folder as it is now: a file mended or added since is in, one taken out is not
     ColorTables.refresh()
+    PhotoFolder.clearUnfinished()
     PhotoFolder.refresh()
     if not ColorTables.index(self.look.table) then self.look.table = self:defaultLook().table end
     PhotoLight.reset()
@@ -399,7 +400,11 @@ function PhotoModeSystem:act(name)
     elseif name == "HidePanel" then
         self.panelShown = not self.panelShown
     elseif name == "HiResShot" then
-        if not RenderCoreSystem:isHiResShotPending() then self:takeHiResShot() end
+        if RenderCoreSystem:isHiResShotPending() then
+            self:showNote("Still saving the last picture")
+        else
+            self:takeHiResShot()
+        end
     elseif name == "ContractShot" then
         self:takeContractShot()
     else

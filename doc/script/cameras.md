@@ -49,10 +49,12 @@ The look goes through RenderCoreSystem's `photoFx` table, which the post chain r
   `Config.render.photo`.
 - **Vignette** (X), **film grain** (N) and **letterbox** (L, 1.85 or 2.39 : 1). The grain and the bars are the `filter/film` pass at the end of the chain.
 - **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image, with the lens flares, without the HUD or the panel, to `screenshot/photo <date>.webp` (WebP, lossless). That frame reallocates the scene buffers for its size and back afterwards.
-  A thread compresses and writes the file (`Tex2D:saveAsync`); the game waits for it when it closes.
+  A thread compresses and writes the file (`Tex2D:saveAsync`); the game waits for it when it closes. Until
+  it is written Enter takes no other and says so.
 - **Room for pictures** (`PhotoFolder`): the panel's PICTURES section shows what the pictures take on the disk and sets
   the most they may (`GameState.render.photoSpace`, kept in `user.ini`). None is ever deleted: once they fill the room,
-  the shutter saves no more and says so.
+  the shutter saves no more and says so. Only what a crash left of a picture half written is cleared, as photo mode
+  opens.
 - **For the contract only** (V, and a button while a photo commission runs): the picture is judged and kept for the
   hand-in like any other, but no large picture is drawn and no file is written.
 - **Photo commissions**: while one runs, a ring marks its subject and a card at the top left lists what the picture
