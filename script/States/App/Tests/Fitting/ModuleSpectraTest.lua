@@ -163,12 +163,14 @@ function ModuleSpectraTest:checkLines()
     end
 end
 
----A ship kind's slots with its loadout, in its own hull.
+---A ship kind's slots with its loadout, in its own hull, their power counted as a built ship's is (`ShipFit`).
 local function slotsOf(kindName)
     local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
-    return ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, {
+    local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, {
         generation = HullStyles.generationOf(HullStyles.forFactionType(nil), kind.style or kindName), hull = hull,
         scale = Config.game.shipHulls.scale[hull], loadout = kindName })
+    slots:getPower():measure()
+    return slots
 end
 
 ---@return SensorObject
