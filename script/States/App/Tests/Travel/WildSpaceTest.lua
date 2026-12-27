@@ -5,7 +5,8 @@
 --   way open; one whose system somebody else took leaves the way as it was;
 -- - a new pair of gates opens once its goods are there and its time is over, and doesn't fall into ruin;
 -- - a system without a way out has a beacon to go home to, and one with a way none;
--- - an unsettled system is seeded without a single faction.
+-- - an unsettled system is seeded without a single faction;
+-- - a loaded game finds an expedition's ship again with its guards.
 -- Logs each failed check and ends with a failure exit code. Design: doc/script/travel-and-weather.md
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Travel/WildSpaceTest
@@ -165,11 +166,42 @@ function WildSpaceTest:beacons()
         self.game.galaxySystem = dark
         local to = Expeditions:beacon()
         self:check(to and to ~= dark, "it has a beacon to go home to")
+        local kept = Expeditions.wayHome
+        self:check(Expeditions:beacon() == to and Expeditions.wayHome == kept, "which is not looked for again")
+        gates.changes = gates.changes + 1
+        self:check(Expeditions:beacon() == to and Expeditions.wayHome ~= kept, "until the gates change")
         local seeded = History.Seeder.seed(self.model, { factions = { {} }, relations = {} }, dark)
         self:check(#seeded.factions == 0, "nobody lives there")
     end
     self.game.galaxySystem = self.graph.start
     self:check(Expeditions:beacon() == nil, "where there is a way, none is needed")
+end
+
+---The ships of an expedition that a loaded game brings back: the one that charges, and its guards.
+function WildSpaceTest:guards()
+    local Registry = require("Core.ECS.Registry")
+    local Entity = require("Core.ECS.Entity")
+    local Economy = require("Modules.Economy.Components")
+    local Travel = require("Modules.Travel.Components")
+    local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
+    local Convoys = require("Modules.Convoys.Systems.ConvoySystem")
+    local Expeditions = require("Modules.Travel.Systems.ExpeditionSystem")
+    local leader, made = Entity.Create("Leader"), {}
+    for i = 1, 4 do made[i] = Entity.Create("Ship " .. i, Economy.Ownership(leader.id)) end
+    local drive = Travel.WormholeDrive(true)
+    drive.to = 7
+    made[1]:add(drive)
+    local wing = FormationSystem:create("Vanguard", { made[1], made[2], made[3] }, { paceShare = 0 })
+    local entryOf = Convoys.entryOf
+    Convoys.entryOf = function() return { leader = leader } end
+    local ids = Expeditions:findShips({ work = { system = 7 } })
+    self:check(ids and #ids == 3 and ids[1] == made[1].id and ids[2] == made[2].id and ids[3] == made[3].id,
+        "a load finds the expedition's ship and its guards, and no other ship of the realm")
+    self:check(Expeditions:findShips({ work = { system = 8 } }) == nil, "and none that charges for another system")
+    Convoys.entryOf = entryOf
+    FormationSystem:disband(wing)
+    for _, ship in ipairs(made) do Registry:destroyEntity(ship) end
+    Registry:destroyEntity(leader)
 end
 
 function WildSpaceTest:onInit()
@@ -179,6 +211,7 @@ function WildSpaceTest:onInit()
     self:expeditions()
     self:building()
     self:beacons()
+    self:guards()
     Log.Info("WildSpaceTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

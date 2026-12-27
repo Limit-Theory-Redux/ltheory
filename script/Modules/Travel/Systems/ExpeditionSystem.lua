@@ -1,6 +1,8 @@
 local Registry = require("Core.ECS.Registry")
 local Economy = require("Modules.Economy.Components")
 local Travel = require("Modules.Travel.Components")
+local Formations = require("Modules.Formations.Components")
+local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local GateManager = require("Modules.Travel.Managers.GateManager")
 local GateMendSystem = require("Modules.Travel.Systems.GateMendSystem")
@@ -74,6 +76,8 @@ function ExpeditionSystem:clear()
     self.home = nil
     ---@type table<integer, integer[]> The ships of the ones here, by their record's id
     self.ships = {}
+    ---@type { gates: GalaxyGates, changes: integer, here: integer, to: integer|nil }|nil The way home last looked up
+    self.wayHome = nil
     self.untilTick = 0
 end
 
@@ -290,7 +294,6 @@ function ExpeditionSystem:appear(expedition, now)
     end
     spawner():startPending()
     local leader, ids = ships[1], {}
-    local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
     local wing = commands():wingOf(leader)
     for i, ship in ipairs(ships) do
         ids[i] = ship.id
@@ -357,15 +360,20 @@ function ExpeditionSystem:enter()
     end
 end
 
----The ship of an expedition a saved game brought back: its realm's, charging for the same system.
+---The ships of an expedition a saved game brought back: its realm's one that charges for the same system, and the
+---guards in its wing.
 ---@param expedition Expedition
----@return integer[]|nil ids
+---@return integer[]|nil ids The expedition ship's first
 function ExpeditionSystem:findShips(expedition)
     local entry = require("Modules.Convoys.Systems.ConvoySystem"):entryOf(expedition)
     for ship, drive in Registry:view(Travel.WormholeDrive) do
         local own = ship:get(Economy.Ownership)
         if entry and drive.to == expedition.work.system and own and own:getOwner() == entry.leader.id then
-            return { ship.id }
+            local ids, wing = { ship.id }, FormationSystem:formationOf(ship)
+            for _, id in ipairs(wing and wing:get(Formations.Formation):getMembers() or {}) do
+                if id ~= ship.id and Registry:alive(id) then ids[#ids + 1] = id end
+            end
+            return ids
         end
     end
     return nil
@@ -444,18 +452,18 @@ function ExpeditionSystem:loseCargo(ship, share)
     return lost
 end
 
----The nearest system with a working gate, for a ship in one without any way out; nil where there is a way.
+---Looks for the nearest system with a working gate from one without any way out.
+---@param galaxy GalaxyGraph
+---@param gates GalaxyGates
+---@param here integer
 ---@return integer|nil
-function ExpeditionSystem:beacon()
-    local game, gates = self.game, GateManager.gates
-    local here = game and game.galaxySystem
-    if not here or not gates then return nil end
+local function nearestGate(galaxy, gates, here)
     for _, gate in ipairs(gates.bySystem[here] or {}) do
         if gates.works(gate) then return nil end
     end
     local seen, queue, head = { [here] = true }, { here }, 1
     while queue[head] do
-        for _, id in ipairs(game.galaxy.systems[queue[head]].links) do
+        for _, id in ipairs(galaxy.systems[queue[head]].links) do
             if not seen[id] then
                 seen[id] = true
                 for _, gate in ipairs(gates.bySystem[id] or {}) do
@@ -467,6 +475,20 @@ function ExpeditionSystem:beacon()
         head = head + 1
     end
     return nil
+end
+
+---The nearest system with a working gate, for a ship in one without any way out; nil where there is a way. Looked up
+---again only when the galaxy's gates or the player's system changed.
+---@return integer|nil
+function ExpeditionSystem:beacon()
+    local game, gates, last = self.game, GateManager.gates, self.wayHome
+    local here = game and game.galaxySystem
+    if not here or not gates then return nil end
+    if not last or last.gates ~= gates or last.changes ~= gates.changes or last.here ~= here then
+        last = { gates = gates, changes = gates.changes, here = here, to = nearestGate(game.galaxy, gates, here) }
+        self.wayHome = last
+    end
+    return last.to
 end
 
 ---The player's ships near them come along on the jump home.
