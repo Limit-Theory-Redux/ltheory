@@ -141,19 +141,32 @@ local function judge(shot, c)
     return require("Modules.Cameras.Managers.PhotoScene").judge(shot, c.def, entity)
 end
 
----What the camera sees now of one running commission (the tracked one, else the oldest), for photo
----mode's live check; nil without a commission.
----@return { subject: string, verdict: PhotoVerdict }|nil
+---What the camera sees now, for photo mode's live check: the tracked commission's subject. With no
+---commission tracked, that of the one whose subject is in the picture, else of the oldest. While the picture
+---would not pass for that one but would for another, it is the other's, and with one tracked marked `other`.
+---Nil without a commission.
+---@return { subject: string, verdict: PhotoVerdict, other: boolean }|nil
 function PhotoMissions.aim()
     local running = commissions()
-    local chosen = running[1]
-    if not chosen then return nil end
+    if #running == 0 then return nil end
     local tracked = require("Modules.Missions.Systems.MissionSystem"):tracked()
+    local chosen
     for _, c in ipairs(running) do
         if tracked and c.mission.id == tracked.id then chosen = c end
     end
     local shot = require("Modules.Cameras.Managers.PhotoScene").shot()
-    return { subject = capitalised(PhotoMissions.describe(chosen.contract)), verdict = judge(shot, chosen) }
+    local pick = chosen or running[1]
+    local verdict = judge(shot, pick)
+    for _, c in ipairs(running) do
+        if verdict.ok then break end
+        if c ~= pick then
+            local seen = judge(shot, c)
+            -- The tracked one gives way to a passing picture only.
+            if seen.ok or not chosen and seen.fill > verdict.fill then pick, verdict = c, seen end
+        end
+    end
+    return { subject = capitalised(PhotoMissions.describe(pick.contract)), verdict = verdict,
+        other = chosen ~= nil and pick ~= chosen }
 end
 
 ---Judges the picture being taken for every running commission and keeps what passes.
@@ -172,11 +185,11 @@ function PhotoMissions.judgeShot(path)
         else
             local percent = verdict.score * 100
             if keep(c.view, c.project, c.contract, verdict, path) then
-                passed[#passed + 1] = string.format("%s: %.0f%%, pays %d", subject, percent,
+                passed[#passed + 1] = string.format("For %s: %.0f%%, pays %d", subject, percent,
                     ProjectMethods.photoPay(c.project, verdict.score))
                 kept[#kept + 1] = { mission = c.mission, score = verdict.score, path = path }
             else
-                passed[#passed + 1] = string.format("%s: %.0f%%, your %.0f%% picture stays", subject, percent,
+                passed[#passed + 1] = string.format("For %s: %.0f%%, your %.0f%% picture stays", subject, percent,
                     photoStep(c.view.data).photo.score * 100)
             end
         end
