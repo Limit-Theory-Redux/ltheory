@@ -304,15 +304,19 @@ fn pool() -> Option<&'static rayon::ThreadPool> {
 /// own, and sends it once done.
 pub(super) fn start(vertices: Vec<Vertex>, indices: Vec<i32>, radius: f32) -> Receiver<Vec<f32>> {
     let (tx, rx) = channel();
-    let run = move || {
+    on_threads(move || {
         // Nobody may wait for it any more.
         let _ = tx.send(bake(&vertices, &indices, radius));
-    };
+    });
+    rx
+}
+
+/// Runs `run` on the threads the bakes run on (at once, where there are none).
+pub(super) fn on_threads(run: impl FnOnce() + Send + 'static) {
     match pool() {
         Some(pool) => pool.spawn(run),
         None => run(),
     }
-    rx
 }
 
 #[cfg(test)]

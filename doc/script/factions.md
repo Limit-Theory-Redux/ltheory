@@ -117,7 +117,8 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
 
 - **The prey defends itself before a shot falls** (`SelfDefenceSystem:threaten`): it runs and calls the
   patrols near it, as a ship under fire does. It runs on its thrusters: with a raider this close there is no time
-  to charge the travel drive. So a fighter catches a hauler, and only help in time saves the cargo.
+  to charge the travel drive, and hits [knock charge out of it](flight.md#hits-on-the-drive). So a fighter catches a
+  hauler, and only help in time saves the cargo.
 - **A guard** is a ship on a fighting job of a faction hostile to the raider's, or the player's ship if it is
   armed.
 - **Who saved the ship** is the guard, or whoever hit the raider last before it was destroyed: the player or

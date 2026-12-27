@@ -557,10 +557,13 @@ function DestructionSystem:onPreRender()
     self.profiler:stop()
 end
 
----Forgets the dying hulls and removes what deaths leave round the scene: the debris fields and the hulls' damage
----looks (a new scene). The one place they are cleared: the scene's wrecks clear it (`WreckSystem:clear`).
+---Forgets the dying hulls and removes what deaths leave round the scene: the blasts and their shards, the debris
+---fields and the hulls' damage looks (a new scene). The one place they are cleared: the scene's wrecks clear it
+---(`WreckSystem:clear`).
 function DestructionSystem:clear()
     self.dying, self.fields = {}, {}
+    DebrisSystem:clear()
+    require("Modules.Constructs.Systems.ExplosionEffectSystem"):clear()
     DebrisFieldSystem:clear()
     HullDamageSystem:clear()
     FireSystem:clear()

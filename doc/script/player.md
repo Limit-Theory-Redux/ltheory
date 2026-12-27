@@ -78,6 +78,7 @@ key and the station's name.
   cursor stays where it is as the drive starts, runs and stops. The ship is a bit harder to steer: it
   has `travelDrive.turnShare` of its turn rate, and goes to that and back smoothly
   (`PlayerController:driveTurnShare`), as the drive charges and in the ship's own time once it stops.
+  Charge that hits knock out doesn't make it easier to steer.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The ship swings after that target
