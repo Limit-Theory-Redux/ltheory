@@ -7,6 +7,7 @@ local Economy = require("Modules.Economy.Components")
 local FittingComponents = require("Modules.Fitting.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 
 -- Design: doc/script/player.md
@@ -184,16 +185,34 @@ function PlayerShipInfo:nameOf(ship, name)
     return name and name:getOwnName() or "Your ship"
 end
 
----Puts what a flight profile makes of a ship in `s`: its mass, its top speed, and how fast it picks up speed
----(along the nose at full thrust) and turns with that mass.
+---How fast a ship picks up speed and turns, for the mass its profile has.
+---@param profile FlightProfile|nil
+---@return number acceleration m/s2, along the nose at full thrust
+---@return number turnRate deg/s of full steering
+local function agilityOf(profile)
+    if not profile then return 0, 0 end
+    return profile.thrustForward / profile.mass / ScaleConfig:toGameUnits(1, "starSystem"), profile.pilotTurnRate
+end
+
+---Puts what a flight profile makes of a ship in `s`: its mass, its top speed and its agility.
 ---@param s PlayerShipSummary
 ---@param profile FlightProfile|nil
 local function setFlight(s, profile)
-    s.mass, s.maxSpeed, s.acceleration, s.turnRate = 0, 0, 0, 0
-    if not profile then return end
-    local perMetre = ScaleConfig:toGameUnits(1, "starSystem")
-    s.mass, s.maxSpeed = profile.mass, profile.maxSpeed / perMetre
-    s.acceleration, s.turnRate = profile.thrustForward / profile.mass / perMetre, profile.pilotTurnRate
+    s.mass = profile and profile.mass or 0
+    s.maxSpeed = profile and profile.maxSpeed / ScaleConfig:toGameUnits(1, "starSystem") or 0
+    s.acceleration, s.turnRate = agilityOf(profile)
+end
+
+---What the nimblest kinds of ship reach, as they are built: what a ship's own figures compare with.
+---@return number acceleration m/s2, along the nose at full thrust
+---@return number turnRate deg/s of full steering
+function PlayerShipInfo:nimblest()
+    local acceleration, turnRate = 0, 0
+    for _, kind in pairs(ShipKinds) do
+        local a, t = agilityOf(FlightProfileRegistry:get(Enums.FlightProfile[kind.flightProfile or "Solo"]))
+        acceleration, turnRate = math.max(acceleration, a), math.max(turnRate, t)
+    end
+    return acceleration, turnRate
 end
 
 ---Adds the hull's type and class and its flight numbers to `s`.

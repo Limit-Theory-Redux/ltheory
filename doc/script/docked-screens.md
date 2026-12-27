@@ -240,9 +240,10 @@ operation's log.
   - The **tiles** (`LoadoutTiles`), which read the ship's `PlayerShipSummary`. **Power**: a bar of what
     the modules draw at full work, a block a module in its group's colour, with a white mark at the
     reactors' output, a dotted one at what they draw idle, and red past the output. **Mass**: what the
-    ship weighs, with bars of its thrust (m/s²) and its turning (°/s) at that mass. While a module is on
-    offer, or about to be taken out, they show the ship after it, with how much each number moves, in green
-    or red. Another tile is an entry in the file's `TILES`.
+    ship weighs, with bars of its thrust (m/s²) and its turning (°/s) at that mass, a full bar a third
+    past the nimblest kinds of ship (`PlayerShipInfo:nimblest`). While a module is on offer, or about to be
+    taken out, they show the ship after it, with how much each number moves, in green or red. Another tile is
+    an entry in the file's `TILES`.
   - The **card** (`LoadoutCard`): a module's maker, revision, year, health, power, heat, mass, space and
     stats; a weapon's mount; an empty slot's size. Under them what its kind does, and what the ship
     can't do without one (`about` and `without` in `ModuleTypeDefs`, and in `SlotDefs` for a weapon

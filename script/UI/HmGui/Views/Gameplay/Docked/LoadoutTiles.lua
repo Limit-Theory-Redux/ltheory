@@ -1,13 +1,14 @@
 -- The Loadout screen's budget tiles, in a row under the stage. Power: a bar of what the ship's modules draw
 -- at full work, a block a module in its group's colour, against what its reactors supply (the white mark;
 -- what is past it is red), with a dotted mark at what they draw idle. Mass: what the ship weighs, and
--- how fast it picks up speed and turns with that mass and its modules. While a change of its modules is about to
--- be made they show the ship after it, and beside each number and bar what it gains (green) or loses (red):
--- of the power, a line over the bar for what is supplied and under it for what is drawn. They read a
--- `PlayerShipSummary` (`PlayerShipInfo`), and one of the ship after the change, and nothing else.
+-- how fast it picks up speed and turns with that mass and its modules, against the nimblest kinds of ship.
+-- While a change of its modules is about to be made they show the ship after it, and beside each number and bar
+-- what it gains (green) or loses (red): of the power, a line over the bar for what is supplied and under it for
+-- what is drawn. They read `PlayerShipInfo` and nothing else.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
+local PlayerShipInfo = require("Modules.Player.Managers.PlayerShipInfo")
 
 local C = Style.Color
 local F = Style.Font
@@ -22,9 +23,9 @@ local PAD_X, PAD_Y = 14, 10
 local BAR_H = 14
 -- How far the marks stick out of the bar, each way.
 local MARK_OUT = 4
--- What a full bar of the mass tile stands for, a little past the nimblest ship the player can fly:
--- m/s2 along the nose, and degrees a second of full steering.
-local FULL_THRUST, FULL_TURN = 400, 120
+-- A full bar of the mass tile is this many times what the nimblest kinds of ship reach as they are built:
+-- room for one with modules taken out, which is lighter.
+local MEASURE_ROOM = 4 / 3
 local MEASURE_LABEL_W, MEASURE_VALUE_W = 50, 84
 -- The hatch over what the reactor can't supply: its lines' thickness and the room from one to the next.
 local HATCH, HATCH_STEP = 2, 11
@@ -232,13 +233,22 @@ local function measure(label, value, full, unit, width, was)
     Gui:endContainer()
 end
 
+---What a full bar of the mass tile stands for.
+---@return number thrust m/s2 along the nose
+---@return number turn deg/s of full steering
+function LoadoutTiles.fullMeasures()
+    local thrust, turn = PlayerShipInfo:nimblest()
+    return MEASURE_ROOM * thrust, MEASURE_ROOM * turn
+end
+
 ---@param s PlayerShipSummary
 ---@param width number
 ---@param was PlayerShipSummary|nil
 local function massTile(s, width, was)
+    local thrust, turn = LoadoutTiles.fullMeasures()
     beginTile("Mass", Style.mass(s.mass), width, nil, was and changeOf(was.mass / 1000, s.mass / 1000, " t"))
-    measure("Thrust", s.acceleration, FULL_THRUST, " m/s²", width - 2 * PAD_X, was and was.acceleration)
-    measure("Turn", s.turnRate, FULL_TURN, "°/s", width - 2 * PAD_X, was and was.turnRate)
+    measure("Thrust", s.acceleration, thrust, " m/s²", width - 2 * PAD_X, was and was.acceleration)
+    measure("Turn", s.turnRate, turn, "°/s", width - 2 * PAD_X, was and was.turnRate)
     Style.text("Hull, modules and cargo all weigh in.", 11.5, C.Ink3, F.Regular)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:endContainer()

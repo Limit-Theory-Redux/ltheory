@@ -16,6 +16,7 @@ local DockedScreen      = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local Loadout           = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local LoadoutPins       = require('UI.HmGui.Views.Gameplay.Docked.LoadoutPins')
 local LoadoutShips      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutShips')
+local LoadoutTiles      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutTiles')
 local ShipOverviewHold  = require('UI.HmGui.Views.Gameplay.Docked.ShipOverviewHold')
 
 local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
@@ -85,6 +86,9 @@ function DockedShipSteps:checkLoadout()
         "the loadout's power tile reads what the modules draw, idle and at full work")
     self:check(s.acceleration > 0 and s.turnRate > 0, string.format(
         "the loadout's mass tile reads how the ship flies (%.0f m/s2, %.0f deg/s)", s.acceleration, s.turnRate))
+    local thrust, turn = LoadoutTiles.fullMeasures()
+    self:check(s.acceleration > thrust / 2 and s.acceleration < thrust and s.turnRate > turn / 2 and s.turnRate < turn,
+        string.format("a fighter fills most of the mass tile's bars, not all (%.0f m/s2, %.0f deg/s)", thrust, turn))
     self:checkPins()
 end
 
