@@ -216,12 +216,12 @@ local function aimSeek(world, head, seek)
 end
 
 ---Starts a head order that has not begun: the ship gets its agent, and a Hold or a Seek its goal. An order
----whose ship's flight limits have changed starts over, with an agent that has them.
+---whose ship's flight limits have changed for good (`NavAgents.outdated`) starts over, with an agent that has them.
 ---@param world NavWorldComponent
 ---@param head OrderHead
 local function beginOrder(world, head)
     local flight = head.order:get(Components.OrderFlight)
-    if NavAgents.outdated(head.ship) then
+    if NavAgents.outdated(head.ship, head.dt) then
         startOver(world, head.ship, flight)
         NavAgents.detach(world, head.ship)
     end

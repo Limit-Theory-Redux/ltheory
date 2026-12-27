@@ -188,7 +188,12 @@ While the travel drive is active, a ship's orders fly it nose on course in the s
 
 An order is also suspended when the ship's controls go to someone other than orders (below), whether or not it is the head: a begun order becomes `Suspended` with the same event, and leaves the world with the ship's agent. An order that had not begun stays `Queued`. When orders own the controls again, the head resumes as above.
 
-A ship's flight limits can change while it flies an order: an engine is damaged or short of [power](../power.md), its hold fills up ([Ship modules](../fitting.md#what-a-ship-gets-from-its-modules)). An agent keeps the limits it was made with, so once one of them has moved by more than 2% (`FlightProfileComponent:getRevision`) the ship gets a new agent and its flight starts over from where it is (`NavAgents.outdated`), with a new plan. The order itself goes on: it is not suspended, and keeps its place in the queue.
+A ship's flight limits can change while it flies an order: an engine is damaged or short of [power](../power.md), its hold fills up ([Ship modules](../fitting.md#what-a-ship-gets-from-its-modules)). An agent keeps the limits it was made with. When one of them has moved by more than 2% (`FlightProfileComponent:getRevision`), the ship gets a new agent and its flight starts over from where it is, with a new plan (`NavAgents.outdated`):
+
+- **once the limits have lasted**: they have stayed as they are for `settledS`. A weak reactor feeds the engines less and more every few seconds, and a new plan for each of those would cost more than it gains. Limits that come back to the agent's own are no reason;
+- **at once, when one of them is higher by more than `gained`**: planned with the thrust of a moment without power, a ship would fly slower than it can.
+
+Until then the ship flies on by the old limits. With less thrust than those it still stops in time: braking is planned on a tenth of it. Both numbers are in `NavConfig.changedLimits`. The order itself goes on: it is not suspended, and keeps its place in the queue.
 
 ## Control ownership
 
