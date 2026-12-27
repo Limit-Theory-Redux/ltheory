@@ -8,7 +8,6 @@ local MissionManager  = require("Modules.Missions.Managers.MissionManager")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local LawLedger       = require("Shared.Law.LawLedger")
 local ScaleConfig     = require("Config.Gen.UniverseScaleConfig")
-local FrameScheduler  = require("Shared.Tools.FrameScheduler")
 local DevBuild        = require("Shared.Tools.DevBuild")
 local DevCheats       = require("Shared.Tools.DevCheats")
 local DevRealms       = require("Shared.Tools.DevRealms")
@@ -71,7 +70,7 @@ local function warWing(worth) return require("Shared.Definitions.WarFleetDefs").
 ---@param entry SpawnedFaction
 ---@param near Entity
 ---@param wing { kind: string, count: integer }[]
----@return Entity[] # None when they couldn't be made: `DevSpawner` has said why
+---@return Entity[] # None when they couldn't be made or got no captains: `DevSpawner` has said why
 local function sideOf(entry, near, wing)
     local ships = {}
     for _, part in ipairs(wing) do
@@ -81,16 +80,12 @@ local function sideOf(entry, near, wing)
         end
         if not Registry:hasEntity(near) then break end
     end
-    local function ready()
-        for _, ship in ipairs(ships) do
-            local there = Registry:hasEntity(ship)
-            if there and not PeopleManager:commandOf(ship, Economy.EconomyAgent) then return false end
-        end
-        return true
-    end
-    while not ready() do FrameScheduler:nextFrame() end
     for _, ship in ipairs(ships) do DevEvents.made[#DevEvents.made + 1] = ship end
-    return ships
+    local late = DevSpawner.awaitCaptains(ships)
+    if not late then return ships end
+    DevSpawner:say(late == "left" and "Nothing happens: you left before the ships were ready"
+        or "The ships are here, but they got no captains to give orders to")
+    return {}
 end
 
 ---@param work fun()
@@ -245,19 +240,24 @@ function DevEvents.hunters()
         local name = DevRealms.nameOf(entry)
         if not isHunted() then return DevSpawner:say(name .. " sends no bounty hunters") end
         DevSpawner.report = name .. "'s bounty hunters are on their way"
-        local untilS = law:now() + HUNT_S
-        while law:now() < untilS and isHunted() do
+        local isHere = false
+        local late = DevSpawner.waitFor(function()
             for _, item in ipairs(hunters:all()) do
                 local hunt = item.hunt
                 if hunt.realm == key and hunt.owner == "player" then
-                    if hunt.state == "here" then return DevSpawner:say(name .. "'s bounty hunters are after you") end
+                    if hunt.state == "here" then
+                        isHere = true
+                        return true
+                    end
                     hunt.nextAt = law:now()
                     if hunt.arriveAt then hunt.arriveAt = law:now() end
                 end
             end
-            FrameScheduler:nextFrame()
-        end
-        DevSpawner:say(name .. "'s bounty hunters found no way here")
+            return not isHunted()
+        end, HUNT_S)
+        if isHere then return DevSpawner:say(name .. "'s bounty hunters are after you") end
+        DevSpawner:say(name .. (late == "left" and "'s bounty hunters hadn't come when you left"
+            or "'s bounty hunters found no way here"))
     end)
 end
 

@@ -34,6 +34,8 @@ local TURNS = { 0, 45, -45, 90, -90, 135, -135, 180 }
 -- How much further out is tried when there is no room on any side: shares of the way there, from one thing to the
 -- other.
 local FURTHER = { 1, 2, 4 }
+-- How long one hull may take to be made, seconds, and a new ship to get its captain, seconds of the game's time.
+local HULL_S, CAPTAIN_S = 180, 30
 
 local function spawner()
     return require("Modules.Spawning.Systems.SpawnerSystem")
@@ -222,6 +224,56 @@ function DevSpawner.placesBy(radii, distance, near, others)
 end
 
 ------------------------------------------------------------------------------
+-- Waiting
+
+---The seconds of the game's time: they stand still while it is paused.
+---@return number
+local function gameTime() return require("Modules.Economy.Systems.MarketplaceSystem"):now() end
+
+---@return number
+local function realTime() return Engine:getTime() end
+
+---Waits over frames until something is so, within `run`. It ends by itself: too late, or once the player has left the
+---system or the game.
+---@param isSo fun(): boolean
+---@param seconds number At most
+---@param clock (fun(): number)|nil Whose seconds; the game's own by default
+---@return "left"|"late"|nil why Nil when it is so
+function DevSpawner.waitFor(isSo, seconds, clock)
+    clock = clock or gameTime
+    local s, history = spawner(), require("Modules.Strategy.Systems.LiveHistorySystem")
+    local world, system, untilS = s.world, history.system, clock() + seconds
+    while true do
+        if s.world ~= world or history.system ~= system then return "left" end
+        if isSo() then return nil end
+        if clock() >= untilS then return "late" end
+        FrameScheduler:nextFrame()
+    end
+end
+
+---Waits until new ships have their captains, which takes the game running on.
+---@param ships Entity[]
+---@return "left"|"late"|nil why
+function DevSpawner.awaitCaptains(ships)
+    local People, Economy = require("Modules.People.Managers.PeopleManager"), require("Modules.Economy.Components")
+    return DevSpawner.waitFor(function()
+        for _, ship in ipairs(ships) do
+            if Registry:hasEntity(ship) and not People:commandOf(ship, Economy.EconomyAgent) then return false end
+        end
+        return true
+    end, CAPTAIN_S)
+end
+
+---Waits until a design's hull is made.
+---@param owner Entity|nil
+---@param kind string
+---@param seed integer
+---@return "left"|"late"|nil why
+function DevSpawner.awaitHull(owner, kind, seed)
+    return DevSpawner.waitFor(function() return DevSpawner.isHullMade(owner, kind, seed) end, HULL_S, realTime)
+end
+
+------------------------------------------------------------------------------
 -- Making them
 
 ---@class DevShipOrder
@@ -318,16 +370,14 @@ function DevSpawner:make(order)
     local seeds, radii = designsFor(owner, order), {}
     local config = s.hullConfigOf(ShipKinds[order.kind], { owner = owner })
     for i, seed in ipairs(seeds) do radii[i] = s.scaleOf(config, seed) end
-    local ready
-    repeat
-        ready = 0
-        for _, seed in ipairs(seeds) do
-            if DevSpawner.isHullMade(owner, order.kind, seed) then ready = ready + 1 end
-        end
-        self.report = string.format("Building %s: %d of %d hulls ready", words, ready, order.count)
-        if ready < order.count then FrameScheduler:nextFrame() end
-        if gone() then return self:say("Nothing made: you left before the ships were ready") end
-    until ready == order.count
+    -- All are begun; each has its time from when the one before it is made.
+    for _, seed in ipairs(seeds) do DevSpawner.isHullMade(owner, order.kind, seed) end
+    for i, seed in ipairs(seeds) do
+        self.report = string.format("Building %s: %d of %d hulls ready", words, i - 1, order.count)
+        local late = DevSpawner.awaitHull(owner, order.kind, seed)
+        if late == "left" or gone() then return self:say("Nothing made: you left before the ships were ready") end
+        if late then return self:say("Nothing made: a hull took too long to build") end
+    end
 
     local Hunters = require("Modules.Factions.Systems.HunterSystem")
     local hunts = order.side == Side.Enemy and ShipKinds[order.kind].armed
@@ -363,8 +413,13 @@ end
 function DevSpawner:board(ship, words)
     local PlayerShipSwap = require("Modules.Player.Managers.PlayerShipSwap")
     local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
-    while Registry:hasEntity(ship) and not PlayerFleet:owns(ship) do FrameScheduler:nextFrame() end
-    if not Registry:hasEntity(ship) then return end
+    local late = DevSpawner.waitFor(function()
+        return not Registry:hasEntity(ship) or PlayerFleet:owns(ship)
+    end, CAPTAIN_S)
+    if late == "left" or not Registry:hasEntity(ship) then return self:say("You left before the new ship was ready") end
+    if late then
+        return self:say(string.format("The %s is made, but got no captain, so you can't change to it", words))
+    end
     local why = PlayerShipSwap:spaceBlocker(ship)
     if not why and PlayerShipSwap:flyInSpace(ship) then
         self:say(string.format("You fly the new %s; your last ship waits where you left it", words))

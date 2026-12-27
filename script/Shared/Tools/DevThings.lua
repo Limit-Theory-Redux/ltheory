@@ -3,7 +3,6 @@ local ShipKinds        = require("Shared.Definitions.ShipKindDefs")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 local Items            = require("Shared.Registries.Items")
 local ScaleConfig      = require("Config.Gen.UniverseScaleConfig")
-local FrameScheduler   = require("Shared.Tools.FrameScheduler")
 local DevSpawner       = require("Shared.Tools.DevSpawner")
 local DevRealms        = require("Shared.Tools.DevRealms")
 
@@ -109,10 +108,13 @@ end
 function DevThings:wreck(kind, distanceM)
     return DevSpawner:run(function()
         local s, words = spawner(), DevSpawner.wordsFor(kind)
-        local world, seed = s.world, s.rng:get31()
+        local seed = s.rng:get31()
         DevSpawner.report = "Building the wreck: " .. words
-        while not DevSpawner.isHullMade(nil, kind, seed) do FrameScheduler:nextFrame() end
-        if s.world ~= world then return DevSpawner:say("Nothing made: you left before the wreck was ready") end
+        local late = DevSpawner.awaitHull(nil, kind, seed)
+        if late then
+            return DevSpawner:say(late == "left" and "Nothing made: you left before the wreck was ready"
+                or "Nothing made: the hull took too long to build")
+        end
         local config = s.hullConfigOf(ShipKinds[kind], {})
         local place = placeFor(distanceM, s.scaleOf(config, seed))
         if not place then return end
