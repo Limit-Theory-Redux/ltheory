@@ -56,6 +56,12 @@ local function keys(binding)
     return ControlsHelp.keysOf(binding)
 end
 
+---@param binding ActionBinding
+---@return string its first keys, "" when it has none
+local function firstKey(binding)
+    return keys(binding):match("^[^,]+") or ""
+end
+
 ---@param v number metres per second
 ---@return string
 local function formatSpeed(v)
@@ -119,11 +125,11 @@ local function place(name, x, ry, w, h)
     controls[name] = { section = section, x = x, y = ry, w = w, h = h }
 end
 
----A binding's first keys, short: what the label's key column has room for.
+---A binding's first keys (`firstKey`), short: what the label's key column has room for.
 ---@param binding ActionBinding
 ---@return string
 local function shortKeys(binding)
-    local text = keys(binding):match("^[^,]+") or ""
+    local text = firstKey(binding)
     text = text:gsub("Mouse wheel", "Wheel"):gsub("Middle mouse", "MMB"):gsub("Right mouse", "RMB")
         :gsub("Left mouse", "LMB"):gsub("Left ", ""):gsub("Right ", "R"):gsub("Key(%d)", "%1"):gsub(" %+ ", "+")
     return text
@@ -140,7 +146,8 @@ local function label(text, ry, shortcut)
     end
 end
 
----A slider's row: MenuSliderRow's `args`, with its `shortcut` and, where two have one label, the `name` it is found by.
+---A slider's row: MenuSliderRow's `args`, with its `shortcut` (a binding, text or a function giving it) and, where two
+---have one label, the `name` it is found by.
 local function slider(args)
     local shortcut = args.shortcut
     args.shortcut = nil
@@ -153,7 +160,8 @@ local function slider(args)
     if shortcut then
         add(UIComponent.MenuLabel {
             x = PAD + LABEL_W - 8, y = y, h = ROW, size = 13, align = "right", w = 84, color = C.dim,
-            text = type(shortcut) == "string" and shortcut or function() return shortKeys(shortcut) end,
+            text = (type(shortcut) == "string" or type(shortcut) == "function") and shortcut
+                or function() return shortKeys(shortcut) end,
         })
     end
     y = y + ROW + GAP
@@ -420,10 +428,17 @@ end
 begin("COLOUR", false)
 slider {
     label = "Strength", min = 0, max = 1, increment = 0.01, get = get("tableStrength"), set = set("tableStrength"),
-    format = percent, shortcut = PhotoActions.Grade,
+    format = percent, enabled = function() return PhotoModeSystem:hasTableStrength() end,
+    shortcut = function()
+        local forth, back = shortKeys(PhotoActions.Grade), shortKeys(PhotoActions.GradeBack)
+        return forth .. (forth ~= "" and back ~= "" and ", " or "") .. back
+    end,
     toolTip = function()
-        return "How much of the colour look chosen below. " .. keys(PhotoActions.Grade)
-            .. " takes the next one. Your own (.cube, or a PNG strip) go in " .. ColorTables.folder()
+        local forth, back = firstKey(PhotoActions.Grade), firstKey(PhotoActions.GradeBack)
+        return "How much of the colour look chosen below (Neutral has none)."
+            .. (forth ~= "" and " " .. forth .. " takes the next one." or "")
+            .. (back ~= "" and " " .. back .. " takes the one before." or "")
+            .. " Your own (.cube, or a PNG strip) go in " .. ColorTables.folder()
     end,
 }
 previews(y)
