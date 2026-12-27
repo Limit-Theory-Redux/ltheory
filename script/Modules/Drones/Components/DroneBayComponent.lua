@@ -18,6 +18,7 @@ local Component = require("Core.ECS.Component")
 ---@field nextLaunchAt number
 ---@field quietSince number|nil
 ---@field rebuildAt number|nil
+---@field still boolean|nil Its drones stay aboard, whoever is near
 ---@field launched integer Drones launched, ever (each one's slot and name)
 ---@overload fun(self: DroneBayComponent, spec: table): DroneBayComponent subclass internal
 ---@overload fun(spec: table): DroneBayComponent subclass external

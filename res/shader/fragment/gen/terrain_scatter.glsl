@@ -19,9 +19,9 @@ uniform sampler3D groundVolume; // gen/ground_noise (include/planet_ground)
 //   w    its height (metres, under 1) plus its tint (0..99: green to yellow, as the ground's plants are tinted) plus
 //        100 times the sky's share its ground sees (0..31, gen/terrain_sky; less what the wood over it hides) plus 3200
 //        times the wood's crowns over it (0..15, `woodsAlike`). No height where the ground is not plants
-//        (include/planet_ground's layers).
-// The foot lies on the patch's own ground (the terrain atlas's tile, between its vertices), so the grass
-// stands on the mesh drawn.
+//        (include/planet_ground's layers). Below 0 where the year's snow lies round it.
+// The foot lies on the patch's own ground: on the triangle of its grid (`PlanetTerrain`: a quad is split from its first
+// corner to its last) the tuft stands over, so the grass stands on the mesh drawn.
 
 #group 2
 layout(std140) uniform Params {
@@ -69,7 +69,7 @@ void main() {
   vec2 f = g - vec2(i0);
   float a00 = altitudeAt(i0), a10 = altitudeAt(i0 + ivec2(1, 0));
   float a01 = altitudeAt(i0 + ivec2(0, 1)), a11 = altitudeAt(i0 + ivec2(1, 1));
-  float alt = mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y);
+  float alt = f.x > f.y ? a00 + f.x * (a10 - a00) + f.y * (a11 - a10) : a00 + f.y * (a01 - a00) + f.x * (a11 - a01);
   // Its direction's offset from the centre's, between the two vertices' (as exact as the step).
   vec3 dir00, dir11;
   vec3 d00 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0, dir00);
@@ -124,6 +124,7 @@ void main() {
   if (terrainWaterM(texelFetch(terrainAtlas, w0, 0).y) > -0.3) height = 0.0;
   float seen = mix(mix(skyAt(i0), skyAt(i0 + ivec2(1, 0)), f.x),
                    mix(skyAt(i0 + ivec2(0, 1)), skyAt(i0 + ivec2(1, 1)), f.x), f.y);
-  outColor = vec4(foot / spacing, 3200.0 * floor(15.0 * wood + 0.5) + 100.0 * floor(31.0 * seen * open + 0.5) + tint
-                                  + min(height, 0.99));
+  float held = 3200.0 * floor(15.0 * wood + 0.5) + 100.0 * floor(31.0 * seen * open + 0.5) + tint + min(height, 0.99);
+  // Snow deep enough to hide most of the ground between the blades.
+  outColor = vec4(foot / spacing, snowM > 0.05 ? -held : held);
 }

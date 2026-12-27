@@ -35,6 +35,8 @@ Signals.Defs = {
         doc = "A witnessed crime against `faction`'s law, raids apart." },
     { id = "law.cleared", keys = { "faction", "system" },
         doc = "Marauders `faction` destroyed: their ships' worth (value; a den is several)." },
+    { id = "player.stationBuilt", keys = { "realm", "system" }, doc = "A station the player built, in `realm`'s space." },
+    { id = "player.stationLost", keys = { "killer", "system" }, doc = "A station of the player's destroyed, by `killer`." },
     { id = "player.stationKill", keys = { "faction", "system" }, doc = "A station of `faction` the player destroyed." },
 }
 

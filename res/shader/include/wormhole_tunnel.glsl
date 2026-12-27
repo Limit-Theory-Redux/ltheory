@@ -102,13 +102,18 @@ float laneDepth(vec3 d, Lane w) {
   return w.mouth > 0.0 ? w.shell / max(d.z, 1e-3) : w.shell;
 }
 
-// How far off the middle of the way in `d` is, 1 at the edge it stands open to: uneven while it opens.
+// How rough the edge of the way in is (0 a gate's ring holds it, 1 only a ship's own drive), in a slot of the draw
+// block's normal matrix, which nothing here has use for.
+float laneRough() { return mWorldIT[0].x; }
+
+// How far off the middle of the way in `d` is, 1 at the edge it stands open to: uneven while it opens, and where no
+// ring holds it round: its edge is torn by light/wormhole_opening then, which sees what lies on both sides of it.
 float laneMouth(vec3 d, Lane w) {
   float e = throughRing(d, w.mouthAside, w.mouth);
   if (e > 1.5) return 1e6;
   vec2 n = d.xy * (w.mouth / d.z) - w.mouthAside;
   float torn = textureLod(fogNoise, vec3(n * 0.3, 0.09 * w.stir), 0.0).x - 0.5;
-  float opening = 4.0 * w.width * (1.0 - w.width);
+  float opening = 4.0 * w.width * (1.0 - w.width) * (1.0 - laneRough());
   return e / max(w.width * (1.0 + 0.7 * torn * opening), 1e-3);
 }
 

@@ -36,7 +36,8 @@ void main() {
     // Brightest while it opens; no light where it is only a point.
     float opening = 4.0 * w.width * (1.0 - w.width);
     float off = (e - 1.0) * w.width;
-    ringGlow = (exp(-pow2(off / 0.05)) + 0.3 * exp(-abs(off) / 0.16)) * (0.25 + opening)
+    // (Without a ring to hold it its rim is a ship's gas, light/wormhole_gas.)
+    ringGlow = (1.0 - laneRough()) * (exp(-pow2(off / 0.05)) + 0.3 * exp(-abs(off) / 0.16)) * (0.25 + opening)
         * smoothstep(0.0, 0.8, w.mouth) * smoothstep(0.0, 0.1, w.width);
   }
   float u = w.ahead <= 0.0 ? 0.0 : throughRing(d, w.aside, w.ahead);

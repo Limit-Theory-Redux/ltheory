@@ -387,6 +387,7 @@ local function selectCandidates(battery, grid, size)
     local armedOnly, heldUp = battery.control:isArmedOnly(), battery.control:getHeldUp()
     -- Whether it takes missiles, found on the first one met.
     local munitions = nil
+    local spared = battery.control:getSpared()
     local cx, cy, cz = math.floor(origin.x / size), math.floor(origin.y / size), math.floor(origin.z / size)
     for ix = cx - 1, cx + 1 do
         local plane = grid[ix]
@@ -401,6 +402,7 @@ local function selectCandidates(battery, grid, size)
                                 local take = record.id ~= shipId and ((targetTeams(battery.team, record.team)
                                     and (record.armed or not armedOnly or record.id == heldUp))
                                     or (attackers ~= nil and attackers[record.id] == true))
+                                if record.id == spared then take = false end
                                 if take and record.sizeClass == MUNITION then
                                     if munitions == nil then munitions = engagesMunitions(battery) end
                                     take = munitions
