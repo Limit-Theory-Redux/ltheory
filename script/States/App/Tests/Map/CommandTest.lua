@@ -3,10 +3,22 @@
 -- Command. Command must show its own modes and only the Hologram and Overlay views; each of its modes
 -- must build its marks, legend and panel lines, and show round the player's assets what it is about
 -- (their rings, their sensor ranges, their heat). Back on the Map tab, the Map's mode and view return.
+-- Last, the heat of ships far from the camera, which fly and fight as data (`DormantShipSystem`): one that
+-- waits or lies docked shows cold, one under way hot, and one in a fight too, its guns' recharge with it.
 --
 --   LTHEORY_COMMAND_SHOTS   a folder: a screenshot of each mode
 --   LTHEORY_COMMAND_CLOSE   frame the player's ship close instead of the system
+local Registry = require('Core.ECS.Registry')
 local Scenarios = require('Config.Scenarios')
+local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
+local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
+local Factions = require('Modules.Factions.Components')
+local FactionManager = require('Modules.Factions.Managers.FactionManager')
+local Fitting = require('Modules.Fitting')
+local Nav = require('Modules.Navigation')
+local PhysicsComponents = require('Modules.Physics.Components')
+local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
+local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class CommandTest: LimitTheoryRedux
@@ -17,6 +29,12 @@ local SHOTS = os.getenv('LTHEORY_COMMAND_SHOTS')
 local SETTLE_FRAMES = 1200
 -- Frames each mode shows.
 local MODE_FRAMES = 20
+-- Frames the ships far from the camera get to decide what they do (every 16), and the most they may take to
+-- leave the scene, and then to dock and to engage.
+local DECIDE_FRAMES, SETTLE_FAR_FRAMES = 40, 1800
+-- Metres: how far off the ships of the far part are, the one that is to dock, how far from each other they
+-- are and the two that fight, and how far one flies.
+local AWAY_M, DOCK_M, APART_M, FIGHT_M, FLIGHT_M = 5e8, 5e6, 1e6, 8e3, 1e11
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -98,6 +116,98 @@ function CommandTest:checkMode(map)
         local fine, err = pcall(map.writeSystem, map, 1)
         self:check(fine, "%s: the system draws filtered (%s)", name, tostring(err))
         map:setFilter(first.key)
+    end
+end
+
+-- Far from the camera ---------------------------------------------------------------------------------------
+
+---A ship far from everything, that goes virtual by itself once it has flown a moment.
+---@param kind string
+---@param owner Entity
+---@param upM number metres from the first station
+---@param alongM number metres
+---@return Entity
+local function farShip(kind, owner, upM, alongM)
+    local at = SpawnerSystem:getStations()[1].entity:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    local position = Position(at.x + ScaleConfig:toGameUnits(alongM, "starSystem"),
+        at.y + ScaleConfig:toGameUnits(upM, "starSystem"), at.z)
+    local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = owner, economy = false, lead = false,
+        position = position })
+    DormantShipSystem:allow(ship)
+    return ship
+end
+
+---Three haulers, to wait, to dock and to fly off, and two frigates that are enemies, each on a patrol
+---that has the other in reach.
+function CommandTest:spawnFar()
+    local lawful, marauder
+    for _, entry in ipairs(SpawnerSystem:getFactions()) do
+        if FactionManager:isMarauders(entry.entity) then
+            marauder = marauder or entry.leader
+        elseif #entry.stations > 0 then
+            lawful = lawful or entry.leader
+        end
+    end
+    if not marauder then
+        marauder = select(2, SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, credits = 0 }))
+    end
+    self.far = {
+        waiting = farShip("Hauler", lawful, AWAY_M, APART_M),
+        flying = farShip("Hauler", lawful, AWAY_M, 2 * APART_M),
+        docked = farShip("Hauler", lawful, DOCK_M, 0),
+        first = farShip("Frigate", lawful, AWAY_M, 0),
+        second = farShip("Frigate", marauder, AWAY_M, FIGHT_M),
+    }
+    for _, ship in ipairs({ self.far.first, self.far.second }) do
+        local at = ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+        local on = Position(at.x, at.y, at.z + ScaleConfig:toGameUnits(FIGHT_M, "starSystem"))
+        ship:add(Factions.CombatAgent(Enums.CombatTask.Patrol, { Position(at.x, at.y, at.z), on }))
+    end
+end
+
+---@return boolean Whether every one of them is virtual
+function CommandTest:areFar()
+    for _, ship in pairs(self.far) do
+        if not Registry:hasEntity(ship) or not DormantShipSystem:isDormant(ship) then return false end
+    end
+    return true
+end
+
+---Sends one hauler to dock, at the first station that has a port for it, and one off across the system.
+function CommandTest:sendFar()
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        if DockingSystem:requestDock(self.far.docked, station.entity, true, true) then break end
+    end
+    local at = self.far.flying:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    Nav.order(self.far.flying, Nav.Orders.MoveTo {
+        target = Position(at.x + ScaleConfig:toGameUnits(FLIGHT_M, "starSystem"), at.y, at.z) })
+end
+
+---@return boolean Whether the hauler lies docked and the frigates have engaged each other, all of them virtual
+function CommandTest:isFarSettled()
+    if not self:areFar() or not DockingSystem:isDocked(self.far.docked) then return false end
+    return self.far.first:get(Factions.CombatAgent):getTarget() == self.far.second.id
+        and self.far.second:get(Factions.CombatAgent):getTarget() == self.far.first.id
+end
+
+---Checks the heat the map shows of the ships far from the camera.
+function CommandTest:checkFar(map)
+    if not self:check(self:isFarSettled(), "Heat: far off, a ship docks and two enemies fight") then return end
+    local heat, hot = require("Modules.Map.Command.CommandMarks").heatNow(map), {}
+    for name, ship in pairs(self.far) do
+        hot[name] = heat[ship.id] or 0
+        Log.Info("CommandTest: far off, %s runs at %.2f", name, hot[name])
+    end
+    self:check(hot.waiting > 0 and hot.waiting < 0.12, "Heat: far off, a hauler that waits is cold (%.2f)", hot.waiting)
+    self:check(hot.docked > 0 and hot.docked < 0.12, "Heat: and so is one in a port (%.2f)", hot.docked)
+    self:check(hot.flying > 3 * hot.waiting, "Heat: one under way is hot (%.2f)", hot.flying)
+    for _, name in ipairs({ "first", "second" }) do
+        local power, recharge = Fitting.ShipPower.of(self.far[name]), 0
+        for _, slot in ipairs(self.far[name]:get(Fitting.Components.Slots):getSlots()) do
+            if slot.type == "capacitor" then recharge = math.max(recharge, power:levelOf(slot.id)) end
+        end
+        self:check(hot[name] > 0.2 and recharge > 0,
+            "Heat: a frigate in a fight is hot (%.2f), its guns' recharge with it (%.2f)", hot[name], recharge)
     end
 end
 
@@ -220,6 +330,18 @@ function CommandTest:onInput(data)
         local map = self:map()
         self:check(map.modeSet == "map" and map.mode == 3, "back on the Map, its mode returns (%s, %d)", map.modeSet, map.mode)
         self:check(map.view == 3, "and its view (%d)", map.view)
+        self:spawnFar()
+        self.phase, self.frames = "far", 0
+    elseif self.phase == "far" then
+        if self.frames < SETTLE_FAR_FRAMES and not self:areFar() then return end
+        if not self:check(self:areFar(), "ships far from the camera go virtual") then return self:finish() end
+        self:sendFar()
+        self.phase, self.frames = "settle", 0
+    elseif self.phase == "settle" then
+        if self.frames < SETTLE_FAR_FRAMES and not self:isFarSettled() then return end
+        self.phase, self.frames = "heat", 0
+    elseif self.phase == "heat" and self.frames >= DECIDE_FRAMES then
+        self:checkFar(self:map())
         self:setMapMode(0)
         return self:finish()
     end
