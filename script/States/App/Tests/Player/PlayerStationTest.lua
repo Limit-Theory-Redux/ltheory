@@ -21,6 +21,7 @@
 --   LTHEORY_STATION_SHOTS  a directory: screenshots there of the building site, the finished outpost, its page
 --                          (the station's menu), the hired ship at the site with its drones, and the Finances and
 --                          Projects screens with it
+--   LTHEORY_STATION_FROM   a save this test made with the station far away: it goes on from there
 --
 -- Run: LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr.exe Player/PlayerStationTest
 local Registry          = require('Core.ECS.Registry')
@@ -72,6 +73,7 @@ local PlayerStationTest = Subclass("PlayerStationTest", Game)
 local BUILD_S = tonumber(os.getenv('LTHEORY_STATION_S')) or 5400
 local EARN_S = tonumber(os.getenv('LTHEORY_STATION_EARN_S')) or 3600
 local SHOTS = os.getenv('LTHEORY_STATION_SHOTS')
+local FROM = os.getenv('LTHEORY_STATION_FROM')
 local TIME_SCALE, LOG_S = 16, 120
 local KIND, SLOT = "Outpost", "test-player-station"
 -- The frames the game runs before the test begins, and those a founding may take.
@@ -539,6 +541,7 @@ end
 
 function PlayerStationTest:loading()
     if self.loadJob or not self.playerShip then return end
+    if FROM and not self.leftStation then self:resume() end
     if self.leftStation then
         self.phase = "kept"
         return
@@ -942,6 +945,23 @@ function PlayerStationTest:earning()
     self:check(self:saveGame(SLOT, { name = "PlayerStationTest" }), "the game starts saving, the station far away")
 end
 
+---Goes on from `FROM`: what the station held and made as the save has it.
+function PlayerStationTest:resume()
+    for system in pairs(FarAssets.bySystem) do
+        self.home = system
+        local record = self:stationRecord()
+        if record then
+            local trade = record.trade
+            self.leftStation = { made = trade.made, at = MarketplaceSystem:now(), rate = trade.rate, kept = trade.kept,
+                credits = record.credits, stores = trade.stores }
+            Log.Info("PlayerStationTest: the station holds %d credits, made %d, keeps %.0f %% of goods worth %d",
+                record.credits, trade.made, trade.kept * 100, trade.stores)
+            return
+        end
+    end
+    error("the save has no station far away")
+end
+
 ---The most a station's money may be off what it should be: what it makes in the frames of a load.
 local SLACK = 1000
 
@@ -977,9 +997,15 @@ function PlayerStationTest:returned()
     self:check(math.abs(moneyOf(station) - due) <= SLACK, "it has what it held and made (%d of %d)", moneyOf(station), due)
     self:check(self:stationRecord() == nil, "and nothing more is kept for it")
     self:check(gunsFire(station), "its guns are on")
-    local lost = math.floor(left.steel * (1 - left.kept) + 1e-6)
-    self:check(steelOf(station) == left.steel - lost, "raiders took %d of its %d steel (%d left)", lost, left.steel,
-        steelOf(station))
+    if left.stores then
+        local worth, due = StationRaids.worthOf(station), left.stores * left.kept
+        self:check(math.abs(worth - due) <= 500, "it has goods worth %d (%d of %d were to be left)", worth, due,
+            left.stores)
+    else
+        local lost = math.floor(left.steel * (1 - left.kept) + 1e-6)
+        self:check(steelOf(station) == left.steel - lost, "raiders took %d of its %d steel (%d left)", lost, left.steel,
+            steelOf(station))
+    end
     left.money, self.phase = moneyOf(station), "saving"
     self:check(self:saveGame(SLOT, { name = "PlayerStationTest" }), "the game starts saving, beside it")
 end
@@ -1032,7 +1058,9 @@ function PlayerStationTest:onInput(data)
     if not self.playerShip or self.loadJob or self.historyTimelapse then return end
     if self.phase then return self:runPhase(self.phase) end
     self.warm = (self.warm or 0) + 1
-    if self.warm > WARM_FRAMES then self.phase = "found" end
+    if self.warm <= WARM_FRAMES then return end
+    self.phase = FROM and "loading" or "found"
+    if FROM then self:check(self:requestLoad(FROM), "%s starts loading", FROM) end
 end
 
 return PlayerStationTest
