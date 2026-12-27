@@ -606,15 +606,30 @@ function SpawnerSystem:commissionStation(station, spec)
     SaveArchetypes.mark(root, "spawner.station")
 end
 
----Puts the hull of a station to be built into the scene (doc/script/construction.md): it has the ports ships
+---Builds the hull of a station to be built (doc/script/construction.md), over several frames in a task. It is
+---no site yet: `spawnSite` makes it one, `dropHull` takes it away again.
+---@param spec { kind: string, position: Position, owner: Entity, seed: integer|nil }
+---@return table handle The `ConstructManager` handle
+function SpawnerSystem:buildSiteHull(spec)
+    assert(self.world, "SpawnerSystem:buildSiteHull: no scene attached")
+    assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
+    return self:buildStationHull(spec, spec.seed or self.rng:get31())
+end
+
+---Takes a hull away that became neither a site nor a station.
+---@param handle table `buildSiteHull`'s
+function SpawnerSystem:dropHull(handle)
+    self.constructs:destroy(handle)
+end
+
+---Puts the hull of a station to be built into the scene, whole within the frame: it has the ports ships
 ---dock at and an empty hold and account, but no production, guns or shield, and only `hullShare` of a station's
 ---strength. `commissionSite` makes it a station, `removeSite` takes it away.
----@param spec { kind: string, position: Position, owner: Entity, seed: integer|nil, hullShare: number }
+---@param spec { kind: string, owner: Entity, hullShare: number }
+---@param handle table Its hull (`buildSiteHull`)
 ---@return Entity
-function SpawnerSystem:spawnSite(spec)
-    assert(self.world, "SpawnerSystem:spawnSite: no scene attached")
-    local definition = assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
-    local handle = self:buildStationHull(spec, spec.seed or self.rng:get31())
+function SpawnerSystem:spawnSite(spec, handle)
+    local definition = StationEconomies[spec.kind]
     local root, name = handle.root, self:nextName(definition.name)
     root:get(NameComponent):setName(name .. " (under construction)")
     local health = root:get(CoreComponents.Health)

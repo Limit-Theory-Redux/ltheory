@@ -460,7 +460,9 @@ A jump tears down the system the player leaves (`LimitTheoryRedux:leaveSystem`),
 own there. `FarAssets` first writes their ships (all but the one they fly) and stations, with their
 parts, cargo and crews, into a record of that system, as a save writes the world
 (`EntitySerializer` of that part alone). When the player comes back, everything returns after the
-system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. While
+system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. A station
+they are building or extending goes on without them, and so do the unfinished stations of the system's
+factions, kept in a list of their own ([construction](construction.md#while-the-player-is-away)). While
 the player is away it stays where it was, and each ship goes on earning and may be lost. Each ship
 and station is a record of its own (with its parts, cargo and crew), so each can take orders on its
 own.
@@ -660,7 +662,9 @@ with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
   and how many more for Supply; a station for Secure and Guard; a hostile ship for Destroy), who may
   take its contracts, the money it puts in each run, and when it gives up. Build ship and Fleet run
   for the player too: the ships come beside the shipyard, crewed by the player's employees, into the
-  player's fleet. Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
+  player's fleet. Build station founds one beside a station, a planet or a field the player knows
+  (`places`) through `ConstructionSites`, which says what it costs (`quoteOf`) and makes its project once
+  the site stands; its run waits while the player is in another system. Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
   orders guard the player's ship); `problem(task)` says why a task can't start.
 - An **operation** (a project, on the screen) is a named chain of tasks, run once or in a loop from a
   step. A new chain starts as a draft (`newDraft`), which can't run until `form` makes it an operation
