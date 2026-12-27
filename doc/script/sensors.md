@@ -144,14 +144,14 @@ About 85% of what a hull draws is in the stretch it is heard by
 | Ship | At rest | Flying | Fighting |
 |---|---|---|---|
 | Fighter | 1.9 MW, 9 km | 7.2 MW, 18 km | 10 MW, 21 km |
-| Hauler | 1.7 MW, 9 km | 8.5 MW, 19 km | |
+| Hauler | 1.7 MW, 8 km | 8.5 MW, 19 km | |
 | Freighter | 12 MW, 23 km | 76 MW, 57 km | |
 | Corvette | 7.1 MW, 17 km | 26 MW, 33 km | 42 MW, 42 km |
 | Frigate | 11 MW, 22 km | 27 MW, 34 km | 55 MW, 48 km |
-| Destroyer | 35 MW, 38 km | 81 MW, 59 km | 152 MW, 81 km |
-| Cruiser | 44 MW, 44 km | 115 MW, 70 km | 213 MW, 96 km |
-| Battleship | 76 MW, 57 km | 331 MW, 118 km | 479 MW, 143 km |
-| Dreadnought | 129 MW, 75 km | 447 MW, 138 km | 924 MW, 200 km |
+| Destroyer | 35 MW, 38 km | 81 MW, 59 km | 152 MW, 80 km |
+| Cruiser | 44 MW, 43 km | 115 MW, 70 km | 213 MW, 95 km |
+| Battleship | 76 MW, 57 km | 331 MW, 119 km | 479 MW, 143 km |
+| Dreadnought | 129 MW, 74 km | 447 MW, 138 km | 924 MW, 198 km |
 
 `FittedSignature:update` looks at what the modules draw and adds up again only when
 a part has moved by more than 1%. `SensorSignatureComponent` has it look once a
