@@ -134,8 +134,7 @@ what it is built for, a broken one nothing. It changes nothing itself.
 | mining lasers | how many fire, and the model | count, the first one's model |
 
 Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
-(armor, comms, cloak, repair, heat sink and the reactor's power) change nothing yet, nor does what any
-module weighs.
+(armor, comms, cloak, repair, heat sink and the reactor's power) change nothing yet.
 
 `ShipFit` puts the result on the ship. **As built, a ship is exactly its class**: it flies by its class's
 flight profile (`FlightProfileDefs`), and the designs in the default loadouts give the numbers those
@@ -161,6 +160,21 @@ starts its order over when a flight limit moves by more than 2% ([navigation](na
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
 
+## Mass
+
+A ship weighs its hull, its modules and its cargo (an item's mass is in kilograms). A class's `mass` is a
+ship as built with an empty hold, so its hull is what is left after its modules, and has to stay well
+above zero: its modules weigh at most four fifths of its class's mass. Every nozzle has an engine of its own,
+so that counts for the design with the most of them: the most the kind's rules draw
+([ship bodies](ship-bodies.md)), and the pods some families add. Broken modules weigh what whole ones do.
+
+The drag is a force of the hull's shape: more mass doesn't raise it. So a heavier ship speeds up, slows
+down and turns more slowly and slides further, but reaches the same top speed. The travel drive's response
+is its own, so a load barely changes how long a trip takes.
+
+`ShipLoadSystem` gives a ship its new mass at the next simulation step after its hold has changed
+(`InventoryComponent:touch`); changes under a thousandth of its mass wait until they add up.
+
 ## Seeing it
 
 - Docked, the **Loadout** screen shows the player's ship from above as a hologram, with a pin on
@@ -170,7 +184,7 @@ takes no modules.
 - `Fitting/FittingTest` checks the data, broken data, the rules, the loadouts, and the slots and
   modules of every style's ship kinds, a drone, a station and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
-  damage, a module taken out and a found mining laser do to a ship.
+  damage, a module taken out, cargo and a found mining laser do to a ship.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's

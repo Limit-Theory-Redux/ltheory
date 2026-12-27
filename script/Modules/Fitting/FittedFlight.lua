@@ -1,8 +1,10 @@
----How a ship flies with the modules it has now. Its class's flight profile (`FlightProfileDefs`) is the
----ship as it is built, its default loadout sound. From there the engines move its forward thrust and its
----top speed, with the travel drive too, the maneuvering thrusters its reverse, sideways and vertical
----thrust and its turning, each by what they give against what the built ones gave; no ship falls below
----what a bare hull still has (`BareHullDefs`).
+---How a ship flies with the modules and the cargo it has now. Its class's flight profile
+---(`FlightProfileDefs`) is the ship as it is built: its default loadout sound, its hold empty. From there
+---the engines move its forward thrust and its top speed, with the travel drive too, the maneuvering
+---thrusters its reverse, sideways and vertical thrust and its turning, each by what they give against what
+---the built ones gave; no ship falls below what a bare hull still has (`BareHullDefs`). Its mass is its
+---hull's, its modules' and its cargo's: the drag, a force of the hull's shape, slows a heavier ship less, so
+---it takes longer to reach the same top speed, slides further and turns more slowly.
 ---Design: doc/script/fitting.md
 
 local BareHull = require("Shared.Definitions.BareHullDefs")
@@ -29,6 +31,18 @@ local function share(now, built, least)
     return math.max(least, now / built)
 end
 
+-- No ship weighs less than this share of its class's mass.
+local LEAST_MASS = 0.1
+
+---@param class FlightProfile
+---@param built FittedStats
+---@param stats FittedStats
+---@param cargo number kg
+---@return number kg
+local function massOf(class, built, stats, cargo)
+    return math.max(LEAST_MASS * class.mass, class.mass - built.mass + stats.mass + cargo)
+end
+
 ---@param stats FittedStats
 ---@param built FittedStats
 ---@return boolean Whether the ship's modules make it fly as it was built
@@ -44,10 +58,12 @@ end
 ---@param class FlightProfile The profile of the ship as built
 ---@param built FittedStats The fold of the modules it was built with
 ---@param stats FittedStats The fold of the modules it has
+---@param cargo number kg in its hold
 ---@param own table The ship's own profile, kept from change to change
 ---@return FlightProfile
-function FittedFlight.profileOf(class, built, stats, own)
-    if asBuilt(stats, built) then return class end
+function FittedFlight.profileOf(class, built, stats, cargo, own)
+    local mass = massOf(class, built, stats, cargo)
+    if mass == class.mass and asBuilt(stats, built) then return class end
     for field, value in pairs(class) do own[field] = value end
     local engines = share(stats.thrust, built.thrust, BareHull.thrust)
     own.thrustForward = class.thrustForward * engines
@@ -58,8 +74,10 @@ function FittedFlight.profileOf(class, built, stats, own)
     for field, thruster in pairs(THRUSTERS) do
         own[field] = class[field] * share(stats[thruster.from], built[thruster.from], thruster.least)
     end
-    own.pilotTurnRate = class.pilotTurnRate * own.torquePitch / class.torquePitch
-    own.pilotRollRate = class.pilotRollRate * own.torqueRoll / class.torqueRoll
+    local lightness = class.mass / mass
+    own.mass, own.linearDrag = mass, class.linearDrag * lightness
+    own.pilotTurnRate = class.pilotTurnRate * own.torquePitch / class.torquePitch * lightness
+    own.pilotRollRate = class.pilotRollRate * own.torqueRoll / class.torqueRoll * lightness
     return own
 end
 

@@ -2,8 +2,9 @@
 StatFoldTest: checks what a ship gets from the modules in its slots, on real hulls, without drawing.
 
 - Every ship kind in every style, as built, folds to its flight profile (`FlightProfileDefs`): the thrust,
-  the turning and the boost its machines give are the profile's, whatever number of nozzles its hull has.
-  It flies by the profile itself.
+  the turning and the boost its machines give are the profile's, whatever number of nozzles its hull has,
+  and its modules leave a fifth of its class's mass to its hull, with the most nozzles a design can have.
+  It flies by the profile itself, its body at that mass.
 - A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers. A working
   ship's shield is the one its fights with pirates are tuned for.
 - A ship saved before its kind had a shield is loaded with its module's, full, and loses it with the module.
@@ -11,7 +12,9 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
   class's profile again. With an engine or all of them out, an order gets the thrust it counts on, ahead and
   astern.
-- A module taken out gives nothing; one that doesn't fit its slot is refused.
+- A module taken out leaves the ship lighter; one that doesn't fit its slot is refused.
+- Cargo makes a ship heavier and slower to turn, not slower; it counts once the hold has changed
+  (`ShipLoadSystem`), and no longer when it is gone.
 - A mining laser the player found is a module like the others: one ship has it, broken or not, until it is
   taken off or lost with the ship.
 - A hull built without a loadout keeps its profile and takes no module.
@@ -27,17 +30,21 @@ local Constructs = require("Modules.Constructs.Components")
 local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
 local Fitting = require("Modules.Fitting")
+local Physics = require("Modules.Physics.Components")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local BareHull = require("Shared.Definitions.BareHullDefs")
 local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
+local Items = require("Shared.Registries.Items")
 local SaveMigrations = require("Core.Save.SaveMigrations")
 local SaveSchema = require("Core.Save.SaveSchema")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local NavAgentHelper = require("Shared.Helpers.NavAgentHelper")
+local ShipBodyRules = require("Config.Gen.Rulesets.Ships.ShipBodies")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 
@@ -65,9 +72,10 @@ end
 
 ---@param a number
 ---@param b number
+---@param tolerance number|nil A share; a body's numbers are single precision
 ---@return boolean
-local function near(a, b)
-    return math.abs(a - b) <= 1e-6 * math.max(math.abs(b), 1e-9)
+local function near(a, b, tolerance)
+    return math.abs(a - b) <= (tolerance or 1e-6) * math.max(math.abs(b), 1e-9)
 end
 
 ---@param kindName string
@@ -85,6 +93,10 @@ end
 
 local function destroy(ship)
     Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren)
+end
+
+local function bodyOf(ship)
+    return ship:get(Physics.RigidBody):getRigidBody()
 end
 
 ---The first slot of the ship with a module of `moduleType` in it.
@@ -117,6 +129,20 @@ local function classOf(kind)
     return FlightProfileRegistry:get(Enums.FlightProfile[kind.flightProfile or "Solo"])
 end
 
+---What the modules of a kind's ship weigh with the most nozzles a design of the kind can have, an engine on
+---each: the most its rules draw, and the pods some families add (a pair, or a pod's four arms). A big
+---working ship's rules are its own generator's: what `ship` weighs.
+---@param kindName string
+---@param ship Entity
+---@return number kg
+local function heaviestFit(kindName, ship)
+    local slots, rules = ship:get(Fitting.Components.Slots), ShipBodyRules.kinds[kindName]
+    local mass, engines = slots:getBuilt().mass, Fitting.SlotLayout.count(slots:getSlots(), "engine")
+    if not rules then return mass end
+    local _, engine = moduleOf(ship, "engine")
+    return mass + (rules.engines.max + (rules.families.Pod and 4 or 2) - engines) * engine.mass
+end
+
 ---A ship of `kindName` as it is built, against its class.
 function StatFoldTest:checkAsBuilt(name, kindName, style)
     local kind = ShipKinds[kindName]
@@ -133,7 +159,12 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     end
     self:check(near(stats.boost, class.boostGain), "%s: a boost of %g is its profile's %g", name, stats.boost,
         class.boostGain)
+    local heaviest = heaviestFit(kind.style or kindName, ship)
+    self:check(stats.mass > 0 and heaviest <= 0.8 * class.mass, "%s: its modules weigh up to %.0f kg of %.0f", name,
+        heaviest, class.mass)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "%s: flies by its class's profile", name)
+    self:check(near(bodyOf(ship):getMass(), class.mass, 1e-3), "%s: weighs its class's mass (%.0f kg)", name,
+        bodyOf(ship):getMass())
     local defense, bay = ship:get(Constructs.Defense), ship:get(Drones.DroneBay)
     self:check(defense:getMaxShield() == stats.maxShield and defense:getCurrentShield() == stats.maxShield,
         "%s: its shield, full (%g of %g)", name, defense:getCurrentShield(), stats.maxShield)
@@ -168,7 +199,7 @@ end
 function StatFoldTest:checkDamage(style)
     local ShipFit, class = Fitting.ShipFit, classOf(ShipKinds.Frigate)
     local ship = build("Frigate", style, "Frigate")
-    local defense = ship:get(Constructs.Defense)
+    local defense, body = ship:get(Constructs.Defense), bodyOf(ship)
     local shield = defense:getMaxShield()
     local id, generator = moduleOf(ship, "shield-generator")
     self:check(shield > 0 and generator ~= nil, "a frigate has a shield")
@@ -196,12 +227,31 @@ function StatFoldTest:checkDamage(style)
     setEngines(ship, 1)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "repaired, it flies by its class's profile again")
 
-    self:check(ShipFit.unfit(ship, engineId) == engine
-        and near(Constructs.FlightProfile.ProfileOf(ship).thrustForward, class.thrustForward * share),
-        "an engine taken out takes its part of the thrust")
+    self:check(ShipFit.unfit(ship, engineId) == engine and near(body:getMass(), class.mass - engine.mass, 1e-3),
+        "an engine taken out leaves it lighter (%.0f of %.0f kg)", body:getMass(), class.mass)
     self:check(not ShipFit.fit(ship, engineId, generator), "a shield generator fits no engine slot")
-    self:check(ShipFit.fit(ship, engineId, engine) and Constructs.FlightProfile.ProfileOf(ship) == class,
+    self:check(ShipFit.fit(ship, engineId, engine) and near(body:getMass(), class.mass, 1e-3),
         "the engine goes back in")
+    destroy(ship)
+end
+
+function StatFoldTest:checkCargo(style)
+    local class = classOf(ShipKinds.Hauler)
+    local ship = build("Hauler", style, "Hauler")
+    local inventory, body = ship:get(Economy.Inventory), bodyOf(ship)
+    local rate, held = Constructs.FlightProfile.ProfileOf(ship).pilotTurnRate, 100
+    local unit = Items:getDefinition(Items.RawMaterials.IronOre.id).mass
+    InventoryManager:add(inventory, Items.RawMaterials.IronOre.id, held)
+    Fitting.Systems.ShipLoad:update()
+    local profile = Constructs.FlightProfile.ProfileOf(ship)
+    self:check(near(body:getMass(), class.mass + held * unit, 1e-3), "cargo weighs: %.0f kg with %.0f in the hold",
+        body:getMass(), held * unit)
+    self:check(profile.pilotTurnRate < rate and near(profile.maxSpeed, class.maxSpeed),
+        "laden, it turns slower (%.2f of %.2f) and is as fast", profile.pilotTurnRate, rate)
+    InventoryManager:remove(inventory, Items.RawMaterials.IronOre.id, held)
+    Fitting.Systems.ShipLoad:update()
+    self:check(Constructs.FlightProfile.ProfileOf(ship) == class and near(body:getMass(), class.mass, 1e-3),
+        "unloaded, it flies as built")
     destroy(ship)
 end
 
@@ -290,6 +340,7 @@ function StatFoldTest:onInit()
         end
     end
     self:checkDamage(styled)
+    self:checkCargo(styled)
     self:checkOldTrader(styled)
     self:checkFoundLaser(styled)
     self:checkBare(styled)
