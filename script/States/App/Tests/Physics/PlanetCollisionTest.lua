@@ -30,6 +30,7 @@ local ShipKinds             = require("Shared.Definitions.ShipKindDefs")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
 local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
 local RaycastHelper         = require("Shared.Helpers.RaycastHelper")
+local BeamSystem            = require("Modules.Constructs.Systems.BeamSystem")
 
 ---@class PlanetCollisionTest: Application
 local PlanetCollisionTest   = Subclass("PlanetCollisionTest", Application)
@@ -324,6 +325,11 @@ function PlanetCollisionTest:valley(one, two, body)
     local far = Position(c.x - x * body.radius * 1.5, c.y - y * body.radius * 1.5, c.z - z * body.radius * 1.5)
     local across, down = reaches(from, to, one.rb, two.rb), reaches(high, to, one.rb, two.rb)
     local through = reaches(from, far, one.rb, body.rb)
+    -- A beam's own hit test, from the ship in the valley and from high over it.
+    local beam = BeamSystem:validateHit(self.world, one.rb, two.rb, from, to)
+    local beamDown = BeamSystem:validateHit(self.world, one.rb, two.rb, high, to)
+    self:check(beam and beamDown, "%s, beam in the valley: ship to ship %s, from above %s", body.name,
+        tostring(beam), tostring(beamDown))
     self:check(under > 0 and across and down and through,
         "%s, valley %.0f m under the sphere: ship to ship %s, from above %s, stopped by the body to the far side %s",
         body.name, under / METRE, tostring(across), tostring(down), tostring(through))
