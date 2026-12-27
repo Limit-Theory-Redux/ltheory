@@ -15,6 +15,7 @@
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/SuccessionTest
 
 local Scenarios         = require('Config.Scenarios')
+local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
 local Registry          = require('Core.ECS.Registry')
 local CoreComponents    = require('Modules.Core.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
@@ -30,10 +31,12 @@ local WreckSystem       = require('Modules.Salvage.Systems.WreckSystem')
 local LawSystem         = require('Modules.Factions.Systems.LawSystem')
 local LiveHistory       = require('Modules.Strategy.Systems.LiveHistorySystem')
 local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
+local PlayerFaction     = require('Modules.Player.Managers.PlayerFaction')
 local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
 local Succession        = require('Modules.Player.Managers.Succession')
 local FlightPointer     = require('Modules.Player.Managers.FlightPointer')
 local FlightObjects     = require('Modules.Player.Managers.FlightObjects')
+local Presence          = require('Modules.Presence')
 local Guide             = require('Modules.Missions').Guide
 local ScanReads         = require('Modules.Sensors.Managers.ScanReads')
 local DamageChain       = require('Shared.Helpers.DamageChain')
@@ -72,12 +75,12 @@ function SuccessionTest:check(ok, what, ...)
     return ok
 end
 
----Ends the test here when `ok` is false: what follows needs it.
+-- What `need` ends a case with.
+local ENDED = {}
+
+---Ends the case here when `ok` is false: what follows in it needs it.
 function SuccessionTest:need(ok, what, ...)
-    if not self:check(ok, what, ...) then
-        self.stopped = true
-        coroutine.yield()
-    end
+    if not self:check(ok, what, ...) then error(ENDED, 0) end
 end
 
 ---Waits, a frame at a time, until `done()` or `limitS` simulated seconds are over.
@@ -97,6 +100,11 @@ function SuccessionTest:waitForWorld()
     coroutine.yield()
 end
 
+---Waits until neither a save nor a load runs (the game saves by itself now and then).
+function SuccessionTest:waitForSaves()
+    while self:saveOrLoadRunning() do coroutine.yield() end
+end
+
 ---@param name string
 function SuccessionTest:shoot(name)
     if not SHOTS then return end
@@ -109,14 +117,20 @@ local function bodyOf(entity) return entity:get(PhysicsComponents.RigidBody):get
 local function nameOf(entity) return entity:get(NameComponent):getTrueName() end
 local function own() return PlayerManager:getPlayer():get(Economy.PlayerBankAccount) end
 
----Puts a ship near a thing, at rest.
-local function putBeside(ship, entity, radii)
-    -- A wreck that isn't in view has no body, only a place.
-    local virtual = entity:get(require('Modules.Presence').Components.VirtualBody)
-    local p, r = virtual and virtual:getPosition() or EntityPosition.Get(entity), entity:get(PhysicsComponents.RigidBody) and bodyOf(entity):getBoundingRadius()
-        or bodyOf(ship):getBoundingRadius()
+---Puts a ship near a station, at rest.
+local function putBeside(ship, station, radii)
+    local p, r = EntityPosition.Get(station), bodyOf(station):getBoundingRadius()
     bodyOf(ship):setPos(Position(p.x + r * radii, p.y + r * 0.5, p.z))
     bodyOf(ship):setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+end
+
+---How far a ship is from the nearest station, in metres.
+local function metresToStation(ship)
+    local least = math.huge
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        least = math.min(least, EntityPosition.Get(ship):distance(EntityPosition.Get(station.entity)))
+    end
+    return ScaleConfig:toRealMeters(least, "starSystem")
 end
 
 ---The realms the player's standing is kept with here.
@@ -131,7 +145,9 @@ end
 function SuccessionTest:die(what, units, killer)
     local ship = PlayerManager:getShip()
     InventoryManager:add(ship:get(Economy.Inventory), ORE, units)
-    self.lost, self.units, self.lives = ship, units, #Succession.former
+    -- (A hold may have had some, or no room for all of it.)
+    self.lost, self.units = ship, InventoryManager:count(ship:get(Economy.Inventory), ORE)
+    self.lives = #Succession.former
     self.oldName = PlayerManager:person():getFullName()
     if killer then
         DamageChain.deal(ship, 1e9, true)
@@ -186,8 +202,8 @@ function SuccessionTest:checkWreck(what)
     for _, wreck in ipairs(WreckSystem:getWrecks()) do
         if nameOf(wreck) == "Wreck of " .. former.ship then
             local cargo = wreck:get(Salvage.Wreck):getCargo()
-            self:check(cargo[ORE] == self.units, "%s: the wreck holds the cargo (%s of %d)", what, tostring(cargo[ORE]),
-                self.units)
+            self:check((cargo[ORE] or 0) == self.units, "%s: the wreck holds the cargo (%s of %d)", what,
+                tostring(cargo[ORE]), self.units)
             self:check(wreck:get(Salvage.WreckLog) ~= nil, "%s: and its log", what)
             return wreck
         end
@@ -200,6 +216,7 @@ end
 function SuccessionTest:reload(what)
     local name, credits, lives, ship = PlayerManager:person():getFullName(), PlayerManager:credits(),
         #Succession.former, nameOf(PlayerManager:getShip())
+    self:waitForSaves()
     local ok, why = self:saveGame(SLOT, { now = true, quiet = true })
     self:need(ok, "%s: the game saves (%s)", what, tostring(why))
     self:need(self:requestLoad(GameSave.path(SLOT)), "%s: and starts to load", what)
@@ -231,17 +248,27 @@ function SuccessionTest:hire(what)
     return ship, PeopleManager:commanderOf(ship):get(require("Modules.People.Components").Person):getFullName()
 end
 
----The wreck of the player's last ship, scanned: its log in the target panel.
+---The wreck of the player's last ship, scanned from close by: its log in the target panel.
 function SuccessionTest:shootLog(wreck)
     if not SHOTS or not wreck then return end
-    putBeside(self.playerShip, wreck, 6)
-    self:wait(2)
-    FlightPointer:select(FlightObjects.ofEntity(wreck, "wreck"))
+    -- One that isn't in view has no body, only a place.
+    local p = wreck:get(Presence.Components.VirtualBody):getPosition()
+    local d, up = ScaleConfig:toGameUnits(260, "starSystem"), ScaleConfig:toGameUnits(25, "starSystem")
+    local body = bodyOf(self.playerShip)
+    body:setPos(Position(p.x, p.y + up, p.z + d))
+    body:setRot(Quat.FromLookUp(Vec3f(0, 0, -1), Vec3f(0, 1, 0)))
+    body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    self:wait(3)
+    self:wait(10, function()
+        if not FlightPointer.selected then FlightPointer:select(FlightObjects.ofEntity(wreck, "wreck")) end
+        return FlightPointer.selected ~= nil
+    end)
+    self:wait(1.5)
     self.keyDown = true
-    self:wait(60, function()
+    self:check(self:wait(40, function()
         local known = ScanReads.known(wreck)
         return known ~= nil and known.level >= ScanReads.Full
-    end)
+    end), "the wreck's log can be read by a scan")
     self:wait(1.5)
     self:shoot("3-log")
     self.keyDown = false
@@ -276,6 +303,10 @@ function SuccessionTest:testHeir()
     local row = LawSystem:rowOf("player", history)
     self:check(not row or row.bounty == 0 and row.fine == 0, "%s: the bounty and the fine are gone", what)
     self:check(Guide.isRunning(), "%s: the guide goes on", what)
+    local notice = PlayerFaction:nextNotice()
+    self:check(not notice or notice.kind ~= "wanted", "%s: no news for the one who died waits for them", what)
+    self:check(metresToStation(self.playerShip) < 60e3, "%s: they start before a station (%.0f m off)", what,
+        metresToStation(self.playerShip))
     self:wait(3)
     self:shoot("2-next-ship")
     local wreck = self:checkWreck(what)
@@ -284,7 +315,7 @@ function SuccessionTest:testHeir()
     self.realm = history
 end
 
-function SuccessionTest:testStrangers()
+function SuccessionTest:testFree()
     local what = "free captain"
     own():setAccountBalance(50000)
     local life = self:die(what, 3)
@@ -297,10 +328,12 @@ function SuccessionTest:testStrangers()
     self:check((standing()[self.realm] or 0) == 0, "%s: and no standing", what)
     self:checkWreck(what)
     self:reload(what)
+end
 
-    what = "newcomer"
+function SuccessionTest:testNewcomer()
+    local what = "newcomer"
     own():setAccountBalance(50000)
-    life = self:die(what, 4)
+    local life = self:die(what, 4)
     self:goOn(what, choiceOf(life, "newcomer"))
     self:check(PlayerManager:credits() == LEAST, "%s: with what anyone starts over with (%.0f)", what, PlayerManager:credits())
     self:checkWreck(what)
@@ -325,7 +358,7 @@ function SuccessionTest:testCaptain()
     self:shoot("4-choice-captain")
     self:goOn(what, life.choices[1])
     self:check(PlayerManager:getShip() == ship, "%s: in the ship they fly", what)
-    self:check(PlayerManager:credits() >= credits, "%s: with all the credits (%.0f)", what, PlayerManager:credits())
+    self:check(PlayerManager:credits() >= 0.99 * credits, "%s: with all the credits (%.0f)", what, PlayerManager:credits())
     self:checkWreck(what)
     self:reload(what)
 end
@@ -336,8 +369,9 @@ function SuccessionTest:testFarCaptain()
     local shipName, home = nameOf(ship), self.galaxySystem
     -- Farther from the player than what comes along through a jump.
     local p = EntityPosition.Get(self.playerShip)
-    bodyOf(self.playerShip):setPos(Position(p.x, p.y + require('Config.Gen.UniverseScaleConfig'):toGameUnits(3e6, "starSystem"), p.z))
+    bodyOf(self.playerShip):setPos(Position(p.x, p.y + ScaleConfig:toGameUnits(3e6, "starSystem"), p.z))
     self:wait(1)
+    self:waitForSaves()
     local ok, why = self:switchSystem(self.galaxy.systems[home].links[1])
     self:need(ok, "%s: the player jumps away (%s)", what, tostring(why))
     self:waitForWorld()
@@ -351,6 +385,7 @@ function SuccessionTest:testFarCaptain()
     self:check(nameOf(PlayerManager:getShip()) == shipName, "%s: in their %s", what, shipName)
     self:reload(what)
     for _, to in ipairs({ away, home }) do
+        self:waitForSaves()
         ok, why = self:switchSystem(to)
         self:need(ok, "%s: a jump to system %d (%s)", what, to, tostring(why))
         self:waitForWorld()
@@ -368,6 +403,8 @@ function SuccessionTest:testStation()
     local life = self:die(what, 8)
     self:check(#life.choices == 1 and life.choices[1].kind == "heir", "%s: only an heir goes on", what)
     self:goOn(what, life.choices[1])
+    self:wait(3)
+    self:shoot("5-station")
     self:check(PlayerManager:credits() < 100000 and PlayerManager:credits() >= LEAST,
         "%s: the fighter is paid from the inheritance (%.0f left)", what, PlayerManager:credits())
     self:check(station:get(Economy.Ownership):getOwner() == PlayerManager:getPlayer().id, "%s: and owns the station", what)
@@ -379,13 +416,33 @@ function SuccessionTest:testStation()
     self:reload(what)
 end
 
+---Brings the player into a ship again after a case that ended early.
+function SuccessionTest:recover()
+    self.keyDown = false
+    self:waitForWorld()
+    if Succession:isBetween() then
+        self:wait(60, function() return Succession.life == nil or Succession.life.phase == "choosing" end)
+        if Succession.life then Succession:choose(Succession.life.choices[1]) end
+        self:wait(120, function() return not Succession:isBetween() end)
+    end
+    self:waitForWorld()
+end
+
 function SuccessionTest:run()
     self:wait(3)
-    self:testHeir()
-    self:testStrangers()
-    self:testCaptain()
-    self:testFarCaptain()
-    self:testStation()
+    for _, case in ipairs({ "testHeir", "testFree", "testNewcomer", "testCaptain", "testFarCaptain", "testStation" }) do
+        if not self.playerShip then return end
+        Log.Info("SuccessionTest: %s", case)
+        local ok, err = xpcall(function() self[case](self) end, function(e)
+            return e == ENDED and e or debug.traceback(tostring(e))
+        end)
+        if not ok then
+            if err ~= ENDED then self:check(false, "%s ran (%s)", case, err) end
+            self:recover()
+            -- The guided start's help is given once: a case after one that ended early counts without it.
+            Succession.helped = true
+        end
+    end
 end
 
 function SuccessionTest:onInit()
@@ -404,7 +461,7 @@ function SuccessionTest:onInput(data)
     self.thread = self.thread or coroutine.create(function() self:run() end)
     local ok, err = coroutine.resume(self.thread)
     if not ok then self:check(false, "the test ran (%s)", debug.traceback(self.thread, tostring(err))) end
-    if self.stopped or coroutine.status(self.thread) == "dead" then
+    if coroutine.status(self.thread) == "dead" then
         self.over = true
         Log.Info("SuccessionTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
         self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

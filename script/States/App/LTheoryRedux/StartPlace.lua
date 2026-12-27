@@ -88,6 +88,19 @@ local function isClear(at, station, obstacles, room, viewRoom)
     return true
 end
 
+---How far a place is from the nearest of `obstacles`, less its radius: below zero inside its bounds.
+---@param at StartVector
+---@param obstacles { at: StartVector, radius: number, entity: Entity|nil }[]
+---@return number gap, table|nil nearest
+local function gapAt(at, obstacles)
+    local gap, nearest = math.huge, nil
+    for _, o in ipairs(obstacles) do
+        local _, d = unit(plus(o.at, at, -1))
+        if d - o.radius < gap then gap, nearest = d - o.radius, o end
+    end
+    return gap, nearest
+end
+
 ---The best place to look at one of `stations` from, all of one planet: at the station that has its planet lit
 ---most, and clear of `obstacles`. Nil when every place clear is dark. In game units, from any one origin.
 ---@param planet { at: StartVector, radius: number }
@@ -135,10 +148,10 @@ end
 ---belts and rings that have no body before a ship is near.
 local function solidsNear(game, station, within)
     local out = {}
-    local function add(x, y, z, radius)
+    local function add(x, y, z, radius, entity)
         local dx, dy, dz = x - station.at[1], y - station.at[2], z - station.at[3]
         if dx * dx + dy * dy + dz * dz < (within + radius) ^ 2 then
-            out[#out + 1] = { at = { x, y, z }, radius = radius }
+            out[#out + 1] = { at = { x, y, z }, radius = radius, entity = entity }
         end
     end
     for entity in Registry:view(PhysicsComponents.RigidBody) do
@@ -146,7 +159,7 @@ local function solidsNear(game, station, within)
         -- A planet is no obstacle but what the ship is to look at.
         if body and not entity:get(CelestialComponents.Planet) then
             local p = body:getPos()
-            add(p.x, p.y, p.z, body:getBoundingRadius())
+            add(p.x, p.y, p.z, body:getBoundingRadius(), entity)
         end
     end
     for _, belt in ipairs(game.beltEntities or {}) do
@@ -208,8 +221,8 @@ function StartPlace.byStation(game, only)
     return nil
 end
 
----A place before `station` as `byStation` finds one, else, for one in the dark or far from every planet, any clear
----one round it. Nil when it is hemmed in.
+---A place before `station` as `byStation` finds one, else, for one in the dark, far from every planet or hemmed in, the
+---one round it with the most room. Nil only for a station without a body.
 ---@param game table
 ---@param station Entity
 ---@return Position|nil at, Quat|nil rotation
@@ -222,17 +235,24 @@ function StartPlace.before(game, station)
     local place = { at = vector(body:getPos()), radius = body:getBoundingRadius(), entity = station }
     local distance = place.radius + units(NEAREST_M)
     local near = solidsNear(game, place, 1.5 * distance)
+    local best, most, blocking
     for _, turn in ipairs(TURNS) do
         for _, out in ipairs({ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
             local way = turned(out, { 0, 1, 0 }, turn)
             local spot = plus(place.at, way, distance)
-            if isClear(spot, place, near, units(ROOM_M), units(VIEW_ROOM_M)) then
-                return Position(spot[1], spot[2], spot[3]),
-                    Quat.FromLookUp(Vec3f(-way[1], -way[2], -way[3]), Vec3f(0, 1, 0))
-            end
+            local gap, nearest = gapAt(spot, near)
+            -- A clear view of the station goes before more room.
+            if isClear(spot, place, near, units(ROOM_M), units(VIEW_ROOM_M)) then gap = math.huge end
+            if not most or gap > most then best, most, blocking = { spot = spot, way = way }, gap, nearest end
         end
     end
-    return nil
+    if most < math.huge then
+        Log.Info("No clear place before %s: %.0f m from %s, whose radius is %.0f m", tostring(station),
+            ScaleConfig:toRealMeters(most, "starSystem"), tostring(blocking and blocking.entity or "a belt's rock"),
+            ScaleConfig:toRealMeters(blocking and blocking.radius or 0, "starSystem"))
+    end
+    local spot, way = best.spot, best.way
+    return Position(spot[1], spot[2], spot[3]), Quat.FromLookUp(Vec3f(-way[1], -way[2], -way[3]), Vec3f(0, 1, 0))
 end
 
 return StartPlace

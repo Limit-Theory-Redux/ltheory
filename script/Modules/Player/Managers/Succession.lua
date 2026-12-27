@@ -615,8 +615,7 @@ function Succession:takeSeat(game, ship)
     if captain and Registry:hasEntity(captain) then Registry:destroyEntity(captain) end
     require("Modules.Spawning.Managers.ShipRemoval").takeOut(require("Modules.Spawning.Systems.SpawnerSystem"), life.entry)
     self:topUp(choice.kind ~= "captain" and choice.kind ~= "free" and config().leastCredits or nil)
-    -- News that waited for the one who died is none of the next one's.
-    require("Modules.Player.Managers.PlayerFaction").notices = {}
+    require("Modules.Player.Managers.PlayerFaction"):dropNotices(choice.kind == "free" or choice.kind == "newcomer")
     self.life, self.lastHit = nil, nil
     Log.Info("Player: %s goes on as %s (%s)", life.name, PlayerManager:person():getFullName(), choice.kind)
     WorldEvents:report("PlayerWentOn", { as = choice.kind, name = PlayerManager:person():getFullName(), ship = ship })
