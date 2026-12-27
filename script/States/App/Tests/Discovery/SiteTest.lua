@@ -9,7 +9,8 @@
 -- - the record of what is left saves and loads the same (`Atlas:data`, `Atlas:load`);
 -- - far from every site the check costs only its distances.
 --
---   LTHEORY_SITE_SHOTS   a folder: a screenshot of each site
+--   LTHEORY_SITE_SHOTS   a folder: a screenshot of each site, and one from nearer past the ship
+--   LTHEORY_SITE_KIND    only this kind of site
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr Discovery/SiteTest
 --
@@ -49,6 +50,8 @@ local SETTLE_FRAMES = 30
 -- The sites, each this far (km) from the ship's start and from each other, and where they put the
 -- ship (km from the middle).
 local APART_KM, NEAR_KM = 400, 3
+-- For the nearer picture: how near (km), its nose how far below the site, and the frames until it is taken.
+local CLOSE_KM, CLOSE_BELOW, CLOSE_FRAMES = 1.8, 0.3, 60
 -- Their places among the live system's signals: past the placed ones'.
 local PLACE = 900
 local KINDS = {
@@ -62,6 +65,12 @@ local KINDS = {
     { kind = "haven", wrecks = 3, most = 5, station = true, own = "a pirate", site = { age = 40, amount = 2, sides = {
         { name = "Test Empire", style = "Ancient" } } } },
 }
+local ONLY = os.getenv('LTHEORY_SITE_KIND')
+if ONLY then
+    for i = #KINDS, 1, -1 do
+        if KINDS[i].kind ~= ONLY then table.remove(KINDS, i) end
+    end
+end
 -- The most frames a site may take to be made, and to be taken down; the most a frame's site work may
 -- take (ms).
 local MAKE_FRAMES, DOWN_FRAMES, FRAME_MS = 60 * 30, 120, 40
@@ -113,14 +122,15 @@ local function bodyOf(entity)
     return entity:get(PhysicsComponents.RigidBody):getRigidBody()
 end
 
----Puts the player's ship `km` from `signal`'s middle, toward the system's star side, facing it.
-local function putShip(signal, km)
+---Puts the player's ship `km` from `signal`'s middle, toward the system's star side, facing it, or with its nose
+---`below` it (a share of the way there), so that the ship hides nothing from the camera behind it.
+local function putShip(signal, km, below)
     local s = signal:get(Discovery.Components.Signal)
     local body = bodyOf(PlayerManager:getShip())
     local d = Vec3f(0.6, 0.25, 0.75):normalize()
     local far = km * 1000 * metre
     body:setPos(Position(s.x + d.x * far, s.y + d.y * far, s.z + d.z * far))
-    body:setRot(Quat.FromLookUp(Vec3f(-d.x, -d.y, -d.z), Vec3f(0, 1, 0)))
+    body:setRot(Quat.FromLookUp(Vec3f(-d.x, -d.y - (below or 0), -d.z):normalize(), Vec3f(0, 1, 0)))
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
@@ -213,11 +223,24 @@ function SiteTest:waitMade()
             self.worstMs, FRAME_MS)
         self:checkSite(k, signal)
         if SHOTS then self.shot = string.format("%s/site-%s.png", SHOTS, k.kind) end
-        self:goTo(self.salvage)
+        self:goTo(SHOTS and self.nearer or self.salvage)
     elseif self.stepFrames > MAKE_FRAMES then
         self:check(false, "%s: made within %d frames", k.kind, MAKE_FRAMES)
         self:next()
     end
+end
+
+---Takes a picture from nearer, past the ship.
+function SiteTest:nearer()
+    if self.shot then return end
+    if self.stepFrames <= CLOSE_FRAMES then
+        putShip(self.signals[self.index], CLOSE_KM, CLOSE_BELOW)
+        if self.stepFrames == CLOSE_FRAMES then
+            self.shot = string.format("%s/site-%s-close.png", SHOTS, KINDS[self.index].kind)
+        end
+        return
+    end
+    self:goTo(self.salvage)
 end
 
 ---The pieces a site of its kind has.
