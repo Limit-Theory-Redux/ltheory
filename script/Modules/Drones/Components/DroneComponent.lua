@@ -13,6 +13,7 @@ local Component = require("Core.ECS.Component")
 ---@field nextThinkAt number
 ---@field handle table Its construct (`ConstructManager`), destroyed with it
 ---@field battery WeaponBattery|nil Its guns
+---@field team string|nil The weapons team it flies for, its carrier's
 ---@overload fun(self: DroneComponent, spec: table): DroneComponent subclass internal
 ---@overload fun(spec: table): DroneComponent subclass external
 local DroneComponent = Subclass("DroneComponent", Component, function(self, spec)
@@ -28,6 +29,7 @@ local DroneComponent = Subclass("DroneComponent", Component, function(self, spec
     self.nextThinkAt = 0
     self.handle = spec.handle
     self.battery = spec.battery
+    self.team = spec.team
 end)
 
 ---@return string

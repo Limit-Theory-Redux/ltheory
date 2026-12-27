@@ -41,6 +41,14 @@ All drones aboard build, the strike drones too.
 - **Loss**: a destroyed drone breaks up (the death effects of
   `WeaponCombatSystem`) and is taken away a second later. A lost carrier leaves
   its drones to finish their fight; then they go dark.
+- **Surrender and jumps**: a carrier that gives up launches nothing and calls its
+  drones back, their guns at rest; taken over, they are its new owner's. A jump
+  takes the drones that are out aboard.
+
+## Strength
+
+A carrier's drones count in what it brings to a fight (`BattleSystem.dronesOf`):
+the guns of those aboard and out, and their hulls, which draw fire off it.
 
 ## Scale
 
