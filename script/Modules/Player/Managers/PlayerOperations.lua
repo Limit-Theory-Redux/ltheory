@@ -276,6 +276,17 @@ function PlayerOperations:roles()
     return list
 end
 
+---Why no one here sells the player a ship of a kind, or nil when they can order one (`ShipTrust`).
+---@param role string|nil
+---@return string|nil reason, string|nil level The standing it takes
+function PlayerOperations:roleBarred(role)
+    if not role then return nil, nil end
+    local ShipTrust = require("Modules.Factions.Managers.ShipTrust")
+    local level, seller = ShipTrust.shortHere(PlayerManager:getPlayer(), role)
+    if not level then return nil, nil end
+    return ShipTrust.reason(level, seller), level
+end
+
 -- A task's `place` for a field: this and its number in `SpawnerSystem.fields`.
 local FIELD = "field:"
 
@@ -633,6 +644,10 @@ function PlayerOperations:problem(task)
         return hindranceText(quote.why, quote)
     end
     if task.kind == "Destroy" and not Registry:alive(task.entity) then return "Choose a target that is still there." end
+    if task.kind == "BuildShip" or task.kind == "Fleet" then
+        local barred = self:roleBarred(task.role)
+        if barred then return barred end
+    end
     if task.budget <= 0 and task.kind ~= "Guard" then return "Put money in: its contract pays out of it." end
     if task.budget > PlayerManager:credits() then return "You don't have that much money to put in." end
     return nil

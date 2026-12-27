@@ -5,7 +5,7 @@
 --- - `tax`: the market tax times this, for the player and their fleet, shown as a
 ---   line of its own ("Standing markup +2 %");
 --- - `dock`: whether the realm's stations let the player's ships dock.
----And what standing contracts call for, and how far finished work raises it.
+---And what standing contracts and warships call for, and how far finished work raises it.
 ---@class StandingDefs
 local StandingDefs = {
     levels = {
@@ -20,6 +20,11 @@ local StandingDefs = {
     contractLevel = { patrol = "Friendly", sweep = "Friendly", escort = "Friendly" },
     valuableHaul = 20000,
     valuableLevel = "Friendly",
+    -- The level a realm's shipyards ask for a warship, by its kind (`ShipTrust`); any other ship asks for none.
+    shipLevel = {
+        Bomber = "Neutral", Corvette = "Neutral", Frigate = "Friendly", Destroyer = "Friendly",
+        Cruiser = "Allied", Battleship = "Allied",
+    },
     -- Standing a paid contract or bounty raises with its issuer's realm: this much per `gainPer`
     -- credits paid, at most `gainMax` a payment; the realm's liege half as much. A whole contract
     -- finished raises it by at least `jobGain`, however little it paid.

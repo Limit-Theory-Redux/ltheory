@@ -192,14 +192,17 @@ operation's log.
   player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
   it (anyone, or the player's own ships); while it is open, how long is left, what it holds and has
   paid out, and Cancel (what it holds comes back).
-- **Shipyard** (`Shipyard`, `ShipyardCard`, `ShipyardSell`), in two tabs. **New ships**: the ships
+- **Shipyard** (`Shipyard`, `ShipyardCard`, `ShipyardSell`), in tabs. **Light ships** (hauler, miner,
+  fighter), **Escort ships** (bomber, corvette, frigate) and **Warships** (destroyer, cruiser,
+  battleship): the ships
   the station sells (`PlayerShipyard:offers`) side by side, a card each: the hull of the design it
   is built on as the hologram, from above and as the HUD shows it (`LoadoutStage.design`), with its
   hull size icon, name, hull, profile and which of the kind's designs it is; the standing orders it
   has the equipment for, lit; its hold, hull and crew as bars against the other ships offered, with
   a tick at the player's own ship's; its hull and parts with their prices (they scroll when the card
   has no room for them all); and its price, a bar of the hull's share against the parts', Buy, and
-  what it is for or why it can't be bought. Buy asks once (Confirm, Cancel), and the ship bought is
+  what it is for or why it can't be bought: a warship the realm doesn't sell the player yet has a lock and
+  says which standing it takes and what theirs is. Buy asks once (Confirm, Cancel), and the ship bought is
   selected on the Fleets screen. Over the cards: the hulls in stock, with a way to a Build ship
   project when there are none, and the player's credits. **Sell yours**, at a shipyard only: the
   player's ships in a list, each with what the yard pays for it and whether it is docked here or

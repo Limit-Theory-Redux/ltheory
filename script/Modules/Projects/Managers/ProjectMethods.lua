@@ -55,8 +55,8 @@ ProjectMethods.orderWaitS = 300
 ---What buys ships for projects (the spawner, which knows the shipyards): `estimate(role)` the price
 ---of one, `count(ownerId, role)` the owner's ships of the role (without its home fleet's),
 ---`order(project, data)` buys one out of the project's escrow and spawns it, returning true when it did,
----`ready(role)` whether the hulls one takes are on hand, `parts(role)` a shipyard and the parts
----`{ item, count }` those hulls take there.
+---`ready(role, ownerId)` whether the hulls one takes are on hand at a shipyard that sells to the owner,
+---`parts(role, ownerId)` such a shipyard and the parts `{ item, count }` those hulls take there.
 ---@type table|nil
 local shipyard = nil
 
@@ -281,7 +281,7 @@ local Methods = {
                 data.note = "ship built"
                 ProjectManager:finish(project, "done")
             elseif MarketplaceSystem:now() - data.orderSince > ProjectMethods.orderWaitS and shipyard.parts
-                and shipyard.parts(data.target.role) ~= nil then
+                and shipyard.parts(data.target.role, data.ownerId) ~= nil then
                 -- No hull to be had soon: its parts are supplied instead.
                 ProjectMethods.giveUpMethod(data)
             else
@@ -294,10 +294,10 @@ local Methods = {
     -- end (their escrow back) and the hull is bought.
     SupplyParts = {
         usable = function(data)
-            return shipyard ~= nil and shipyard.parts ~= nil and shipyard.parts(data.target.role) ~= nil
+            return shipyard ~= nil and shipyard.parts ~= nil and shipyard.parts(data.target.role, data.ownerId) ~= nil
         end,
         start = function(project, data)
-            local yard, parts = shipyard.parts(data.target.role)
+            local yard, parts = shipyard.parts(data.target.role, data.ownerId)
             local inventory = yard:get(Economy.Inventory)
             for _, part in ipairs(parts) do
                 local have = inventory and InventoryManager:count(inventory, part.item) or 0
@@ -309,7 +309,7 @@ local Methods = {
             data.note = string.format("supplying %d parts to %s", #parts, tostring(yard))
         end,
         step = function(project, data)
-            if not shipyard.ready(data.target.role) then return end
+            if not shipyard.ready(data.target.role, data.ownerId) then return end
             for _, childId in ipairs(data.children) do
                 local child = Registry:alive(childId)
                 local childData = child and child:get(ProjectComponent)
