@@ -22,11 +22,11 @@ local LoadoutDefs = {
     Miner = { internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
     Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
     Battleship = { internal = {
-        "shield-l", "capacitor-m", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
+        "shield-l", "capacitor-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
         "heatsink-m", "cargo-m", "comms-m",
     } },
     Dreadnought = { internal = {
-        "shield-xl", "capacitor-m", "dronebay-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "armor-l",
+        "shield-xl", "capacitor-xl", "dronebay-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "armor-l",
         "repair-m", "repair-m", "heatsink-m", "heatsink-m", "cargo-l", "cargo-m", "comms-m",
     } },
 

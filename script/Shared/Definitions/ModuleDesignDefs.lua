@@ -149,6 +149,17 @@ local ModuleDesigns = {
         health = 300, power = { idle = 0.5, full = 6 }, heat = 4, mass = 1000, volume = 5,
         stats = { capacity = 54, recharge = 26 },
         traits = {} },
+    -- The capital ships': the pool `ArmamentRecipes.Capital` gives a hull of their middle size.
+    { id = "capacitor-l", type = "capacitor", size = "l",
+        maker = "Orrin Dynamics", archetype = "Tower capacitor", revision = 1.0, year = 140,
+        health = 1200, power = { idle = 1.5, full = 20 }, heat = 13, mass = 4000, volume = 20,
+        stats = { capacity = 172, recharge = 83 },
+        traits = {} },
+    { id = "capacitor-xl", type = "capacitor", size = "xl",
+        maker = "Orrin Dynamics", archetype = "Vault capacitor", revision = 1.0, year = 140,
+        health = 4800, power = { idle = 3.5, full = 40 }, heat = 28, mass = 16000, volume = 80,
+        stats = { capacity = 365, recharge = 176 },
+        traits = {} },
 
     -- Sensor arrays
     { id = "sensor-sm", type = "sensor-array", size = "sm",
