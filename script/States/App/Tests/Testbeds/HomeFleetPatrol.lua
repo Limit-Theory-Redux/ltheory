@@ -349,11 +349,15 @@ function PatrolTest:checkCall(entry, base, other)
     local more = 120 * LiveHistory:shipRatio(entry.history)
     there.fleet, model.factions[entry.history].fleet = there.fleet + more, model.factions[entry.history].fleet + more
     local ships = #command.order
+    -- Their admiral sees them all at once: one that sees the first alone goes for it.
+    command.awaits, command.decision = true, nil
     local enemies = fleetInTheOpen(base, other, 3)
+    command.awaits = nil
     self:check(self:wait(300, function() return command.decision ~= nil and command.decision.call end),
         "against more than they can beat they call for help (%s)", tostring(command.admiral.plan))
-    self:check(self:wait(300, function() return #command.order > ships and not command.awaits end),
-        "and ships come from next door (%d, %d before)", #command.order, ships)
+    -- (Once the hulls of their kinds are built, in the background.)
+    if not self:check(self:wait(900, function() return #command.order > ships and not command.awaits end),
+        "and ships come from next door (%d, %d before)", #command.order, ships) then return end
     self:check(self:decides(entry, "attack", 300), "with those they attack it (%s)", tostring(command.admiral.plan))
     self:check(self:wait(600, function() return lost(enemies, other) > 0 end),
         "and an enemy ship is destroyed or gives up (%d of %d)", lost(enemies, other), #enemies)
