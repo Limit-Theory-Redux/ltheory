@@ -178,6 +178,8 @@ function SpawnerSystem:reset()
     self.known = {}
     -- The hull design of each faction's ships of a kind: a seed, keyed "<faction leader id>:<kind>".
     self.designs = {}
+    -- The seed of the design of each kind of ship that is for hire (`hireDesign`).
+    self.hireDesigns = {}
     -- Their hulls, made ahead of their first ship and held while the scene lasts (`prepareDesigns`),
     -- by the same key.
     self.designHulls = {}
@@ -294,6 +296,19 @@ function SpawnerSystem:designsReady(owner, kindName, seed)
         if held[i] == nil then return false end
     end
     return true
+end
+
+---The design the ships of a kind that are for hire here are built on, one a system, or nil while its hull is being
+---made (the first ask starts it): whoever hires one asks again later.
+---@param kindName string A `ShipKindDefs` key
+---@return integer|nil seed
+function SpawnerSystem:hireDesign(kindName)
+    local kind, key = ShipKinds[kindName], "hire:" .. kindName
+    local seed = self.hireDesigns[kindName] or self.rng:get31()
+    self.hireDesigns[kindName] = seed
+    self:makeHulls(key, { seed }, kind, SpawnerSystem.hullConfigOf(kind, {}))
+    if self.designHulls[key][1] == nil then return nil end
+    return seed
 end
 
 function SpawnerSystem:registerEvents()
@@ -609,15 +624,30 @@ function SpawnerSystem:commissionStation(station, spec)
     SaveArchetypes.mark(root, "spawner.station")
 end
 
----Puts the hull of a station to be built into the scene (doc/script/construction.md): it has the ports ships
+---Builds the hull of a station to be built (doc/script/construction.md), over several frames in a task. It is
+---no site yet: `spawnSite` makes it one, `dropHull` takes it away again.
+---@param spec { kind: string, position: Position, owner: Entity, seed: integer|nil }
+---@return table handle The `ConstructManager` handle
+function SpawnerSystem:buildSiteHull(spec)
+    assert(self.world, "SpawnerSystem:buildSiteHull: no scene attached")
+    assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
+    return self:buildStationHull(spec, spec.seed or self.rng:get31())
+end
+
+---Takes a hull away that became neither a site nor a station.
+---@param handle table `buildSiteHull`'s
+function SpawnerSystem:dropHull(handle)
+    self.constructs:destroy(handle)
+end
+
+---Puts the hull of a station to be built into the scene, whole within the frame: it has the ports ships
 ---dock at and an empty hold and account, but no production, guns or shield, and only `hullShare` of a station's
 ---strength. `commissionSite` makes it a station, `removeSite` takes it away.
----@param spec { kind: string, position: Position, owner: Entity, seed: integer|nil, hullShare: number }
+---@param spec { kind: string, owner: Entity, hullShare: number }
+---@param handle table Its hull (`buildSiteHull`)
 ---@return Entity
-function SpawnerSystem:spawnSite(spec)
-    assert(self.world, "SpawnerSystem:spawnSite: no scene attached")
-    local definition = assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
-    local handle = self:buildStationHull(spec, spec.seed or self.rng:get31())
+function SpawnerSystem:spawnSite(spec, handle)
+    local definition = StationEconomies[spec.kind]
     local root, name = handle.root, self:nextName(definition.name)
     root:get(NameComponent):setName(name .. " (under construction)")
     local health = root:get(CoreComponents.Health)

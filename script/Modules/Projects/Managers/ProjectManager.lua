@@ -77,7 +77,7 @@ function ProjectManager:dataOf(project)
 end
 
 ---Calls `listener(project, payee, amount, category)` each time a project pays out of its escrow: to a
----payee (`pay`), or for something no one is paid for (`spend`, no payee, "ships").
+---payee (`pay`), or for something no one here is paid for (`spend`, no payee).
 ---@param listener fun(project: Entity, payee: Entity|nil, amount: number, category: string)
 function ProjectManager:onPaid(listener)
     self.paidListeners[#self.paidListeners + 1] = listener
@@ -96,8 +96,9 @@ end
 ---@param payee Entity
 ---@param amount number
 ---@param category string The payee's ledger category
+---@param whole boolean|number|nil Whether it pays for a whole contract, finished, or what share of it (`Reputation:credit`)
 ---@return number
-function ProjectManager:pay(project, payee, amount, category)
+function ProjectManager:pay(project, payee, amount, category, whole)
     local data = self:dataOf(project)
     if not data or not Registry:hasEntity(payee) then return 0 end
     amount = math.floor(math.min(amount, data.escrow))
@@ -112,7 +113,7 @@ function ProjectManager:pay(project, payee, amount, category)
     paid(self, project, payee, amount, category)
     -- Work the player is paid for raises their standing with the issuer's realm.
     local Reputation = require("Modules.Factions.Managers.Reputation")
-    if Reputation:isPlayers(payee) then Reputation:credit(Registry:alive(data.ownerId), amount) end
+    if Reputation:isPlayers(payee) then Reputation:credit(Registry:alive(data.ownerId), amount, whole) end
     return amount
 end
 
@@ -123,14 +124,15 @@ end
 ---@param amount number
 ---@param category string|nil
 ---@param payer Entity|nil Who pays when the project can't
+---@param whole boolean|number|nil Whether it pays for a whole contract, finished, or what share of it (`Reputation:credit`)
 ---@return number paid
-function ProjectManager:payContract(project, payee, amount, category, payer)
+function ProjectManager:payContract(project, payee, amount, category, payer, whole)
     local data = project and self:dataOf(project)
-    if data and data:isOpen() then return self:pay(project, payee, amount, category) end
+    if data and data:isOpen() then return self:pay(project, payee, amount, category, whole) end
     local note = project and { project = project.id } or nil
     local given = payer and AccountManager:payUpTo(payer, payee, amount, category, note) or 0
     local Reputation = require("Modules.Factions.Managers.Reputation")
-    if given > 0 and Reputation:isPlayers(payee) then Reputation:credit(payer, given) end
+    if given > 0 and Reputation:isPlayers(payee) then Reputation:credit(payer, given, whole) end
     return given
 end
 
@@ -154,15 +156,16 @@ function ProjectManager:fund(project, amount)
 end
 
 ---Spends `amount` of a project's escrow on something no one is paid for here (a ship bought from no
----shipyard). Returns what was spent (nothing when the escrow holds less).
+---shipyard, a crew from outside). Returns what was spent (nothing when the escrow holds less).
 ---@param project Entity
 ---@param amount number
+---@param category string|nil What it is spent on, for the listeners (`onPaid`); "ships" without
 ---@return number
-function ProjectManager:spend(project, amount)
+function ProjectManager:spend(project, amount, category)
     local data = self:dataOf(project)
     if not data or data.escrow < amount then return 0 end
     data.escrow, data.spent = data.escrow - amount, data.spent + amount
-    paid(self, project, nil, amount, "ships")
+    paid(self, project, nil, amount, category or "ships")
     return amount
 end
 

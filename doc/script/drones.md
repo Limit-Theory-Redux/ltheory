@@ -18,6 +18,10 @@ and takes back aboard when the fight is over. They live in `script/Modules/Drone
 A ship kind carries a bay with its `droneBay` field (`ShipKindDefs`; frigates
 carry four strike drones). `SpawnerSystem:spawnAgent` adds the bay.
 
+A kind without an armament (`Builder`, the industry ship's) never launches: its drones only build
+([construction](construction.md#work)), which is counted, and drawn near the camera without bodies.
+All drones aboard build, the strike drones too.
+
 ## Behaviour
 
 - **Bay**: every second (staggered per carrier) the bay scans the targets once

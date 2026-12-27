@@ -140,8 +140,13 @@ a level. The levels are data, in `StandingDefs`:
     `Refuses`, so the player's fleet doesn't plan them either.
 - **Standing rises with paid work.** Every contract or bounty paid to the player
   (`ProjectManager:pay`, `payContract`) raises it by `gainStep` per `gainPer` credits, at most `gainMax`
-  per payment, and the realm's liege by half as much. Money that is the player's own (their projects,
-  their faction's) earns none. Crimes lower it (L1), and so do kills (the live history).
+  per payment, and the realm's liege by half as much. A whole contract finished (a bounty, a patrol, a
+  sweep, an escort, a rescue, a scouting trip, a picture, the last of a wreck's cargo) raises it by at
+  least `jobGain`, so some twenty small jobs make a Neutral realm Friendly. Goods paid by the unit (a
+  haul) count their credits only, or selling one at a time would be twenty jobs. A bounty counts
+  as the share of a job that the player's ships did of the damage, and a patrol cut short as none. Money that is the player's
+  own (their projects, their faction's) earns none. Crimes lower it (L1), and so do kills (the live
+  history).
 - **The Factions screen** has a "Your standing" column: the level and the number, and the legal status
   (fined, wanted or hunted, with the sum).
 
