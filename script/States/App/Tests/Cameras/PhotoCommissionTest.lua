@@ -17,10 +17,14 @@
 -- The shutter's pictures go to a folder of the test's, emptied at its end. With no room left a picture is judged
 -- all the same but not saved, and one for the contract alone passes and is kept without a file.
 --
+-- Opening photo mode clears what a crash left of a picture half written.
+-- With the time frozen the exposure is held to follow the camera as it turns from the planet to empty space.
+--
 --   LTHEORY_PHOTO_SEED    the universe seed (default 7)
 --   LTHEORY_PHOTO_SHOTS   a folder: saves a picture of the screen, panel and ring, for each case
 --   LTHEORY_PHOTO_FIRST=1 instead, a new game in a galaxy (LTHEORY_GALAXY, as "Small,3") waits for the
 --                         first commission the stations post by themselves, logs it and ends
+--   LTHEORY_PHOTO_FROZEN=1  only the exposure's check with the time frozen, and a contract's picture after it
 --   LTHEORY_PHOTO_TWO=1   only the two commissions' check, and a picture taken for the one not tracked
 
 local Scenarios           = require('Config.Scenarios')
@@ -47,6 +51,7 @@ local PhotoJudge          = require('Modules.Cameras.Managers.PhotoJudge')
 local PhotoScene          = require('Modules.Cameras.Managers.PhotoScene')
 local PhotoModeSystem     = require('Modules.Cameras.Systems.PhotoModeSystem')
 local RenderCoreSystem    = require('Modules.Rendering.Systems.RenderCoreSystem')
+local ExposureManager     = require('Modules.Rendering.Managers.ExposureManager')
 local ContactIndex        = require('Modules.Constructs.Systems.ContactIndex')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local PhysicsComponents   = require('Modules.Physics.Components')
@@ -69,6 +74,7 @@ local MissionManager = Missions.Manager
 local PhotoCommissionTest = Subclass("PhotoCommissionTest", Game)
 
 local FIRST = os.getenv('LTHEORY_PHOTO_FIRST') == "1"
+local FROZEN = os.getenv('LTHEORY_PHOTO_FROZEN') == "1"
 local TWO = os.getenv('LTHEORY_PHOTO_TWO') == "1"
 local SHOT_DIR = "./screenshot/photo-commission-test/"
 
@@ -95,6 +101,8 @@ local SLOT = "test-photo"
 local SHOTS = os.getenv('LTHEORY_PHOTO_SHOTS')
 -- Wall-clock seconds in which photo mode's live check (4 times a second) reads the camera again.
 local AIM_SECONDS = 0.6
+-- Seconds the exposure takes to settle on what the camera sees.
+local EXPOSE_SECONDS = 2
 
 function PhotoCommissionTest:check(ok, what, ...)
     if ok then
@@ -191,8 +199,13 @@ function PhotoCommissionTest:run()
     end
     wait(SETTLE_FRAMES)
     waitUntil("the player's ship", 60, function() return PlayerManager:getShip() ~= nil end)
-    if not TWO then self:judgeChecks() end
+    if not (TWO or FROZEN) then self:judgeChecks() end
     self:openCommissions()
+    if not TWO then
+        self:clearsUnfinished()
+        self:frozenLight()
+    end
+    if FROZEN then return self:finish() end
     self:twoCommissions()
     if TWO then return self:finish() end
     self:planetPictures()
@@ -281,6 +294,11 @@ function PhotoCommissionTest:shutter()
     waitUntil("the last picture", 30, function() return not RenderCoreSystem:isHiResShotPending() end)
     PhotoModeSystem:act("HiResShot")
     local text = PhotoModeSystem:currentVerdict() or ""
+    if RenderCoreSystem:isHiResShotPending() then
+        PhotoModeSystem:act("HiResShot")
+        self:check(PhotoModeSystem:currentNote() == "Still saving the last picture",
+            "the shutter says that a picture is still being saved")
+    end
     -- The game goes on while a thread writes the file: its frames then, and the longest of them. The first is the
     -- one that drew the large picture.
     local at, frames, longest, writing = Engine:getTime(), 0, 0, false
@@ -713,6 +731,68 @@ function PhotoCommissionTest:planetPictures()
     record = PhotoMissions.recordOf(mission)
     self:check(record ~= nil and record.score >= score, "a worse picture does not replace it (%s, %s)",
         tostring(record and record.score), tostring(score))
+end
+
+---What a crash left of a picture half written is gone once photo mode opens; another game may still write a new one.
+function PhotoCommissionTest:clearsUnfinished()
+    self:leavePhoto()
+    local new = PhotoFolder.newPath() .. ".part"
+    local old = SHOT_DIR .. "photo 2020-01-02 03-04-05.webp.part"
+    self:check(File.WriteCstr(old, "x") and File.WriteCstr(new, "x"), "two unfinished pictures are there")
+    self:enterPhoto()
+    self:check(not File.Exists(old) and File.Exists(new), "photo mode clears the old unfinished picture alone")
+    os.remove(new)
+    self:leavePhoto()
+end
+
+---Freezes the time before the planet's day side and turns a quarter away from it: the exposure goes on by the clock.
+---Then, in a run for this alone, back to the planet for its contract's picture.
+function PhotoCommissionTest:frozenLight()
+    local t = self.planet:get(PhysicsComponents.Transform)
+    local p, radius = t:getPos(), t:getScale()
+    local sun = starward(p)
+    local lit = along(p, sun, 3 * radius)
+    local flat = math.sqrt(sun.x * sun.x + sun.z * sun.z)
+    local side = flat > 0.1 and { x = sun.z / flat, y = 0, z = -sun.x / flat } or { x = 1, y = 0, z = 0 }
+
+    self:enterPhoto()
+    MissionSystem:track(self.missions.planet)
+    local adapted = 0
+    local update = ExposureManager.update
+    ExposureManager.update = function(manager, scene, depth, w, h, dt)
+        adapted = adapted + dt
+        return update(manager, scene, depth, w, h, dt)
+    end
+    ---How long the exposure followed the view for, of the seconds by the clock.
+    local function settle()
+        adapted = 0
+        local start = Engine:getTime()
+        while Engine:getTime() < start + EXPOSE_SECONDS do coroutine.yield() end
+        return adapted / (Engine:getTime() - start)
+    end
+    self:aim(lit, p)
+    settle()
+    self:picture("frozen-1-planet")
+    self:aim(lit, along(lit, side, radius))
+    local share = settle()
+    self:check(GameState.paused and share > 0.5, "with the time frozen the exposure follows the camera (%.0f %%)",
+        share * 100)
+    ExposureManager.update = update
+    self:picture("frozen-2-quarter-turn")
+    if not FROZEN then return self:leavePhoto() end
+
+    if SHOTS then
+        RenderCoreSystem:requestHiResShot(SHOTS .. "/frozen-3-saved.webp", Config.render.photo.shotScale)
+        waitUntil("the picture", 60, function() return not RenderCoreSystem:isHiResShotPending() end)
+        self:check(File.Exists(SHOTS .. "/frozen-3-saved.webp"), "the picture of the quarter turn is saved")
+    end
+    self:aim(lit, p)
+    settle()
+    self:picture("frozen-4-planet-again")
+    PhotoModeSystem:act("ContractShot")
+    self:picture("frozen-5-after-contract-shot")
+    self:check(PhotoMissions.recordOf(self.missions.planet) ~= nil, "the contract has its picture")
+    self:leavePhoto()
 end
 
 ---Turns the camera past the planet, a step a frame: the ring drawn stays where the judge rings it, also in
