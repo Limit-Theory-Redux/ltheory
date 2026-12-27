@@ -7,6 +7,8 @@
 ---| "ShipLost"       a ship was destroyed; `record` is its loss record (`LossRecords`)
 ---| "StationLost"    a station was destroyed
 ---| "SiteLost"       an unfinished station or its depot is no more; what is stored there goes to `to`
+---| "DepotRobbed"    raiders took goods from the depot (`station`) of an unfinished station
+---| "DepotLost"      such a depot was destroyed, and `site` waits for another
 ---| "StationBuilt"   a building was finished: a new station, or an `extension` of one
 ---| "PersonDied"     someone died with their ship or station; `figureId` is who they were in the history, `by` whose attack it was
 ---| "WreckMade"      a lost ship left its wreck; `record` is the wreck's log
@@ -45,6 +47,8 @@ return {
     ShipLost = { ship = "entity", record = "table" },
     StationLost = { station = "entity", faction = "entity?" },
     SiteLost = { station = "entity", to = "entity?" },
+    DepotRobbed = { station = "entity", site = "entity", by = "entity", units = "number" },
+    DepotLost = { station = "entity", site = "entity" },
     StationBuilt = { station = "entity", extension = "boolean" },
     PersonDied = { person = "entity", name = "string", figureId = "number?", by = "entity?" },
     WreckMade = { wreck = "entity", record = "table" },

@@ -100,11 +100,12 @@ function ConstructionSystem:stepSite(site, dt, made)
     self:mindShip(site, data, state, now)
 end
 
----Hires a ship to bring a site the depot it waits for, when none is hired for that, as far as its owner can pay it.
+---Hires a ship to bring a site the depot it waits for, when none is hired for that (its last one was destroyed), once
+---its owner can pay it.
 ---@param site Entity
 ---@param data ConstructionSiteComponent
 function ConstructionSystem:mindDepot(site, data)
-    if not data.awaitsDepot or ConstructionSites.hireOf(site) then return end
+    if not data.awaitsDepot or ConstructionSites.bringerOf(site) then return end
     local owner, credits = Registry:alive(site:get(Economy.Ownership):getOwner()), ConstructionConfig.depot.credits
     if not owner or AccountManager:balanceOf(owner) < credits then return end
     ProjectManager:fund(Registry:alive(data.projectId), credits)

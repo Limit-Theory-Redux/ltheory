@@ -43,6 +43,8 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `StationLost` | `station`, `faction` | `SpawnerSystem:loseStation` |
 | `SiteLost` | `station`, `to` | `SpawnerSystem:loseStation` and `removeSite`: an unfinished station; `Depots`: its depot, whose site is `to` |
 | `Scanned` | `by`, `entity`, `level` | `PlayerScan`, when a scan read more of a ship or a wreck than was known |
+| `DepotRobbed` | `station`, `site`, `by`, `units` | `ConstructionSites.rob`: raiders took goods from the depot of `site` |
+| `DepotLost` | `station`, `site` | `ConstructionSites.loseDepot`: it was destroyed |
 | `StationBuilt` | `station`, `extension` | `ConstructionSites.finish` |
 | `WreckMade` | `wreck`, `record` | `WreckSystem:wreck` |
 | `WreckGone` | `wreck`, `why` ("emptied", "broken", "aged") | `WreckSystem:update` |

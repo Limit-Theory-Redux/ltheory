@@ -100,6 +100,10 @@ local function spotAtDepot(work, ship)
     return Depots.spotFor(work, ship)
 end
 
+local function unfold(work, _, _, order)
+    if order.target.brings then Depots.unfold(work) end
+end
+
 -- A ship hired to build a site: while the site stands. It works docked, at the site's depot or at a large berth of the
 -- station it extends. One that was lost is replaced unless its hirer has drones of its own in reach by then.
 Contractors.Jobs.build = {
@@ -107,16 +111,15 @@ Contractors.Jobs.build = {
     name = "Construction Ship",
     goesOn = function(work) return work:get(Construction.ConstructionSite) ~= nil end,
     spotFor = spotAtDepot,
-    step = function(work) Depots.unfold(work) end,
+    step = unfold,
     hostOf = function(work, beside)
         if work:get(Construction.ConstructionSite).extends then return beside end
         local depot = Depots.of(work)
         return depot and Depots.isOpen(depot) and depot or nil
     end,
-    again = function(beside, ownerId)
-        local data = beside:get(Construction.ConstructionSite)
-        if data and Depots.isAwaited(beside) then return true end
-        local _, bays = ConstructionSites.dronesNear(ownerId, EntityPosition.Get(beside))
+    again = function(beside, order)
+        if order.target.brings then return true end
+        local _, bays = ConstructionSites.dronesNear(order.ownerId, EntityPosition.Get(beside))
         return bays == 0
     end,
 }
@@ -125,9 +128,9 @@ Contractors.Jobs.build = {
 Contractors.Jobs.depot = {
     ship = ConstructionConfig.crew.ship,
     name = "Construction Ship",
-    goesOn = function(work) return work:get(Construction.ConstructionSite) ~= nil and Depots.isAwaited(work) end,
+    goesOn = function(work, order) return work:get(Construction.ConstructionSite) ~= nil and order.target.brings end,
     spotFor = spotAtDepot,
-    step = function(work) Depots.unfold(work) end,
+    step = unfold,
     again = function() return true end,
 }
 
@@ -152,7 +155,7 @@ ProjectMethods.register("SendShip", {
     step = function(project, data)
         local target, job, now = data.target, Contractors.Jobs[data.target.job], MarketplaceSystem:now()
         local work, beside = Contractors.workOf(data)
-        if not work or not beside or not job.goesOn(work) then
+        if not work or not beside or not job.goesOn(work, data) then
             Contractors.pay(project, true)
             return ProjectManager:finish(project, "done")
         end
@@ -167,7 +170,7 @@ ProjectMethods.register("SendShip", {
             target.sent, target.nextAt = nil, now + ConstructionConfig.hired.againS
             data.note = "its ship was lost, another is to come"
         end
-        if target.nextAt and not job.again(beside, data.ownerId) then
+        if target.nextAt and not job.again(beside, data) then
             return ProjectManager:finish(project, "cancelled")
         end
         if now >= (target.nextAt or 0) and Contractors.hire(project) then

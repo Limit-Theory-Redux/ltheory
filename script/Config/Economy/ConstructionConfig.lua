@@ -35,9 +35,10 @@ return {
     -- `body`, `radiusM` large (metres), with large berths for ships up to `berthLengthM` long. It stands `gapM` off
     -- the site's hull, and at least `clearRadii` of the site's radii from its centre: navigation keeps ships that
     -- near to a station from flying on. A hired ship brings it for `credits`; it unfolds and folds up in `unfoldS`
-    -- simulated seconds, and has `hullShare` of a station's hull strength.
+    -- simulated seconds, and has `hullShare` of a station's hull strength. Of the goods not built in yet `driftShare`
+    -- is left adrift when it is destroyed, the rest burns. Raiders rob one at most every `robbedS` simulated seconds.
     depot = { body = "Outpost", radiusM = 200, gapM = 1000, clearRadii = 1.5, berthLengthM = 1100, berthBeamM = 300,
-        credits = 500, unfoldS = 60, hullShare = 0.1 },
+        credits = 500, unfoldS = 60, hullShare = 0.1, driftShare = 0.5, robbedS = 1800 },
     -- What the realm that holds a place asks of an owner that is none of its own: the standing
     -- (`StandingDefs`) its ruler has to have of them, and the credits a new station pays it once it is founded.
     permit = { level = "Friendly", fee = 5000 },

@@ -30,11 +30,12 @@ local Contractors = {}
 ---@class ContractorJob
 ---@field ship string The `ShipKindDefs` key of the ship that does it
 ---@field name string What such a ship is called, numbered
----@field goesOn fun(work: Entity): boolean Whether there is still work to do
----@field again fun(beside: Entity, ownerId: integer): boolean Whether another is sent for one that was lost
+---@field goesOn fun(work: Entity, order: ProjectComponent): boolean Whether there is still work to do
+---@field again fun(beside: Entity, order: ProjectComponent): boolean Whether another is sent for one that was lost
 ---@field spotFor nil|fun(work: Entity, ship: Entity): Position|nil Where it stops; off the hull of `beside` without one
 ---@field hostOf nil|fun(work: Entity, beside: Entity): Entity|nil The station it docks at while it works
----@field step nil|fun(work: Entity, ship: Entity, contract: ContractorComponent) What it does each step at work
+---@field step nil|fun(work: Entity, ship: Entity, contract: ContractorComponent, order: ProjectComponent) What it does
+---each step at work
 
 ---What a ship can be hired for (a `HireShip` project's `job`): the module whose work it is adds it.
 ---@type table<string, ContractorJob>
@@ -367,7 +368,7 @@ end
 local function work(ship, data, order)
     local job, on, beside = Contractors.Jobs[order.target.job], Contractors.workOf(order)
     if not job or not on or not beside then return false end
-    if job.step then job.step(on, ship, data) end
+    if job.step then job.step(on, ship, data, order) end
     local host = job.hostOf and job.hostOf(on, beside)
     return host ~= nil and dock(ship, host)
 end
@@ -383,6 +384,8 @@ local function step(ship, data)
     if data.takes then
         -- It waits where it is until the depot has folded up.
         local depot = Registry:alive(data.takes)
+        -- One that was destroyed meanwhile is a hulk.
+        if depot and not depot:get(Construction.Depot) then depot = nil end
         if depot and not Depots.isFolded(depot) then
             data.since = now
             return

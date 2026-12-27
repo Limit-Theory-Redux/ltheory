@@ -62,13 +62,16 @@ end
 
 ---Where the depot of a site stands: in line with it, `gapM` off its hull or, by a large one, outside the space ships
 ---fly round it in (`clearRadii`). The large berths lie along the axis the two share, so a ship in one points past
----the site.
----@param hull RigidBody The site's
+---the site. Where one was destroyed its hulk stays, so the next stands on another of the four sides.
+---@param site Entity
 ---@return Position
-local function placeBy(hull)
-    local config, at, side = ConstructionConfig.depot, hull:getPos(), hull:getRot():getRight()
-    local site, own = hull:getBoundingRadius(), units(config.radiusM)
-    local out = math.max(site + own + units(config.gapM), config.clearRadii * site + 2 * own)
+local function placeBy(site)
+    local config, hull = ConstructionConfig.depot, bodyOf(site)
+    local at, rot, lost = hull:getPos(), hull:getRot(), site:get(Construction.ConstructionSite).lostDepots or 0
+    local side = lost % 2 == 0 and rot:getRight() or rot:getForward()
+    local sign = lost % 4 < 2 and 1 or -1
+    local radius, own = hull:getBoundingRadius(), units(config.radiusM)
+    local out = sign * math.max(radius + own + units(config.gapM), config.clearRadii * radius + 2 * own)
     return Position(at.x + side.x * out, at.y + side.y * out, at.z + side.z * out)
 end
 
@@ -81,7 +84,7 @@ function Depots.spotFor(work, ship)
     local site = work:get(Construction.ConstructionSite)
     local depot = site and Depots.of(work) or not site and work or nil
     local hull = bodyOf(depot or work)
-    local at, up = depot and hull:getPos() or placeBy(hull), hull:getRot():getUp()
+    local at, up = depot and hull:getPos() or placeBy(work), hull:getRot():getUp()
     local from = bodyOf(ship):getPos()
     local side = (from.x - at.x) * up.x + (from.y - at.y) * up.y + (from.z - at.z) * up.z >= 0 and 1 or -1
     local hired = ConstructionConfig.hired
@@ -123,8 +126,7 @@ end
 function Depots.raise(site, unfolded)
     if not Registry:hasEntity(site) then return nil end
     local ownership = site:get(Economy.Ownership)
-    local hull = bodyOf(site)
-    local handle = spawner():buildDepotHull({ position = placeBy(hull), rotation = hull:getRot(),
+    local handle = spawner():buildDepotHull({ position = placeBy(site), rotation = bodyOf(site):getRot(),
         owner = Registry:alive(ownership:getOwner()) }, site.id * 7919 % 2147483647)
     local data = Registry:hasEntity(site) and site:get(Construction.ConstructionSite)
     if not data or not data.awaitsDepot then
@@ -237,14 +239,24 @@ function Depots.step(site)
     return true
 end
 
----A depot was destroyed; its hulk stays (`SpawnerSystem:loseStation`).
+---The site a depot serves, unless that has ended.
 ---@param depot Entity
-function Depots.lost(depot)
+---@return Entity|nil site, ConstructionSiteComponent|nil
+function Depots.siteOf(depot)
     local site = Registry:alive(depot:get(Construction.Depot).siteId)
     local data = site and site:get(Construction.ConstructionSite)
-    if site and data and data.depotId == depot.id then
+    if data and data.depotId == depot.id then return site, data end
+    return nil, nil
+end
+
+---A depot was destroyed; its hulk stays (`SpawnerSystem:loseStation`). Its site waits for another.
+---@param depot Entity
+function Depots.lost(depot)
+    local site, data = Depots.siteOf(depot)
+    if site and data then
         Depots.collect(site)
-        part(site)
+        data.depotId, data.lostDepots = nil, (data.lostDepots or 0) + 1
+        Depots.await(site)
     end
     WorldEvents:report("SiteLost", { station = depot, to = site })
     depot:remove(Construction.Depot)
