@@ -72,4 +72,9 @@ function onDef_TexCube_t(t, mt)
         local _instance = libphx.TexCube_GenIRMap(self, Renderer, sampleCount)
         return (Core.ManagedObject(_instance, libphx.TexCube_Free))
     end
+
+    -- Frees the texture now (`Core.FreeObject`). What still draws with it, or holds it in the engine, keeps it.
+    mt.__index.free = function(self)
+        Core.FreeObject(self, libphx.TexCube_Free)
+    end
 end
