@@ -135,11 +135,11 @@ function Test:captureTick()
     Log.Info("OwnWormholeJumpTest: saved %s", path)
 end
 
----Has one picture taken under a name, the first time it is asked for.
+---Has one picture taken under a name, the first time it is asked for; one a frame.
 ---@param name string
 function Test:shoot(name)
     self.shots = self.shots or {}
-    if not SHOTS or self.shots[name] then return end
+    if not SHOTS or self.shots[name] or self.shot then return end
     self.shots[name] = true
     self.shot = string.format("%s/%s.png", SHOTS, name)
 end
@@ -582,25 +582,25 @@ end
 -- Its captain opens the way on the order to jump, and the frigate goes with it.
 function steps.order(self)
     if not agentOf(self.capital) or self:elapsed() < 2 then return end
+    self.half = Travel.PassageSystem:sizeOf(self.capital)
     local result = PlayerFleet:command({ self.capital, self.escort }, "jump", self.home)
     self:check(#result.ordered == 2, "the dreadnought and the frigate take the order to jump (%d; %s)", #result.ordered,
         tostring(result.ack))
     self:go("captain")
 end
 
+-- The dreadnought goes last: with it gone the test goes on, whichever way the frigate took.
 function steps.captain(self)
-    local going, own = 0, 0
+    local own = 0
     for _, t in ipairs(FarAssets.travelling) do
-        if t.to == self.home then
-            going = going + 1
-            if t.wormhole then own = own + 1 end
-        end
+        if t.to == self.home and t.wormhole then own = own + 1 end
     end
-    if going == 2 then
+    if not Registry:hasEntity(self.capital) then
         self:check(own == 2, "both are on their way through the wormhole, not the gate (%d of 2)", own)
         self:lookBack()
-        for _, t in ipairs(FarAssets.travelling) do
-            t.arriveAt = MarketplaceSystem:now() + 30
+        for i, t in ipairs(FarAssets.travelling) do
+            -- One after the other, as they went in.
+            t.arriveAt = MarketplaceSystem:now() + 30 + i
             -- As ships far from the player leave: asleep, which must not keep them from coming out at the wormhole.
             t.record.sections["ecs.entities"].data.recipes[t.record.root].dormant = true
         end
@@ -608,17 +608,19 @@ function steps.captain(self)
         if not self:check(ok, "the player jumps after them (%s)", tostring(why)) then return self:finish() end
         return self:go("home")
     end
-    local drive = Registry:hasEntity(self.capital) and driveOf(self.capital)
-    if not drive then return end
+    local drive = driveOf(self.capital)
     if drive.to and not self.captainCharges then
         self.captainCharges = true
         self:check(drive.to == self.home, "its captain charges for the system in the order (%s)", tostring(drive.to))
     end
     if drive.to and drive.charge < NEARLY_S and self:elapsed() > 20 then drive.charge = NEARLY_S end
-    if drive.wormhole and drive.wormhole:standsOpen() then
-        self.half = drive.wormhole.half
-        local gone = Travel.PassageSystem:goneOf(self.capital)
-        self:look(gone > 0 and "half" or "whole", drive.wormhole, drive.wormhole.half)
+    local wormhole = drive.wormhole
+    if not wormhole then return end
+    local gone = Travel.PassageSystem:goneOf(self.capital)
+    -- From outside as soon as its gas shows, so the view has settled before the first picture.
+    self:look(gone > 0 and "half" or "whole", wormhole, wormhole.half)
+    if wormhole.phase == "gather" and wormhole.at > 50 then self:shoot("7-captain-gather") end
+    if wormhole:standsOpen() then
         self:shoot("7-captain")
         if gone > 0.45 then self:shoot("7-captain-half") end
     end
@@ -634,22 +636,34 @@ function steps.arrive(self)
     local _, exit = next(Travel.WormholeDriveSystem.exits)
     if exit then
         self.sawExit, self.exitAt = true, exit.wormhole.frame.mouth
-        if self.half then self:look("whole", exit.wormhole, self.half) end
+        self:look("whole", exit.wormhole, self.half)
     end
-    if #shipsOf("Dreadnought") == 0 or #shipsOf("Frigate") == 0 then return end
+    local capital, escort = shipsOf("Dreadnought")[1], shipsOf("Frigate")[1]
+    if not capital then return end
     if not self.cameAt then
         self.cameAt = self:elapsed()
         local far = 0
-        for _, ship in ipairs({ shipsOf("Dreadnought")[1], shipsOf("Frigate")[1] }) do
+        for _, ship in ipairs({ capital, escort }) do
             far = math.max(far, self.exitAt and metres(EntityPosition.Get(ship):distance(self.exitAt)) or math.huge)
         end
-        self:check(far < COMES_M, "both come out at the wormhole (%.0f km from it at most)", far / 1000)
+        self:check(escort ~= nil and far < COMES_M, "both come out at the wormhole (%.0f km from it at most)",
+            far / 1000)
     end
     local since = self:elapsed() - self.cameAt
-    for _, at in ipairs({ 1, 3, 5, 8 }) do
+    for _, at in ipairs({ 1, 3, 5, 8, 11, 14 }) do
         if since > at then self:shoot("8-arrive-" .. at) end
     end
-    if since < 9 then return end
+    -- Until the dreadnought's stern is out.
+    local comes, gone = Travel.PassageSystem:isComing(capital), Travel.PassageSystem:goneOf(capital)
+    if gone > 0.05 and gone < 0.55 then self:shoot("8-arrive-half") end
+    for _, ship in ipairs({ capital, escort }) do
+        if Travel.PassageSystem:isComing(ship) and ship:get(Constructs.TravelDrive):getState() ~= "idle" then
+            self.drivesOut = (self.drivesOut or 0) + 1
+        end
+    end
+    if comes and since < 40 or since < 15 then return end
+    self:check(not comes, "the dreadnought is out (%.0f s)", since)
+    self:check(self.drivesOut == nil, "no travel drive runs on the way out (%d frames)", self.drivesOut or 0)
     self:check(self.sawExit == true, "a wormhole opens for them")
     self:check(#FarAssets.travelling == 0, "nobody is left on the way (%d)", #FarAssets.travelling)
     self:finish()
