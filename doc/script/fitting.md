@@ -173,6 +173,15 @@ Engines average so that a design's number of nozzles doesn't change how its kind
 (armor, comms, cloak, repair and heat sink) change nothing yet. The reactor feeds them all
 ([Power](power.md)).
 
+**The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
+light ship or a warship has room of its own beside its pods: a hauler's two hold 300 of its 600, a
+dreadnought's 750 of its 1,000. A big working ship's hull has none, so its pods add up to its `capacity` and
+a broken one takes its part of the hold with it: change one of the two and the other has to follow. There
+are four pods of size `l` to do it with, the Barge, Deep, Stack and Silo pod (2,400, 3,000, 5,000 and
+6,250). A loadout that needs another size gets a new design: a pod that changes would also change the hold
+of every ship of an older save that has it. What a hold takes is up to the kind as well, whatever pods are
+in it: anything, or the item groups and items its `accepts` names (a tanker's gases and liquid water).
+
 `ShipFit` puts the result on the ship. **With its default loadout of the starting designs, a ship is
 exactly its class**: it flies by its class's flight profile (`FlightProfileDefs`), and those designs give
 the numbers the profiles have. From there `FittedFlight` moves each number by what its modules give now
@@ -248,8 +257,9 @@ is its own, so a load barely changes how long a trip takes.
 - `Fitting/FittingTest` checks the data and its texts, broken data, the designs of two games one after the
   other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
   and a legacy hull.
-- `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
-  damage, a module taken out, cargo and a found mining laser do to a ship.
+- `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
+  the big ones make up their holds at every size they are built at, and what damage, a module taken out,
+  cargo and a found mining laser do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
