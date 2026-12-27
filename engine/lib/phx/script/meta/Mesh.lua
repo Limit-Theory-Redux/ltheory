@@ -196,7 +196,16 @@ function Mesh:computeAO(radius) end
 ---@return MeshBakeJob
 function Mesh:aoJob(radius) end
 
+-- Bakes how much of the space round each vertex, up to `radius`, is inside the distance field `sdf` into
+-- the vertices (`uv.x`), and waits for it.
 ---@param r Renderer
 ---@param sdf Tex3D
 ---@param radius number
 function Mesh:computeOcclusion(r, sdf, radius) end
+
+-- The bake of `compute_occlusion` a band a frame: poll the job (`MeshOcclusionJob:poll`) until it is done.
+---@param r Renderer
+---@param sdf Tex3D
+---@param radius number
+---@return MeshOcclusionJob
+function Mesh:occlusionJob(r, sdf, radius) end

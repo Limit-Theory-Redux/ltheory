@@ -8,8 +8,9 @@
 --
 -- It starts the Galaxy scenario with its history and the economy at the Normal density, with a big
 -- freighter and a tanker added (a hull sized by its seed, a hold that takes only some goods), and a
--- station being built and one being extended, runs it a few hundred frames (the economy trades, ships fly,
--- some go virtual), then saves and loads. What is being built then goes on.
+-- station being built and one being extended, and a wreck near the player, runs it a few
+-- hundred frames (the economy trades, ships fly, some go virtual), then saves and loads. What is being built
+-- then goes on.
 --
 -- Environment (all optional):
 --   LTHEORY_SAVE_SEED     the universe seed (default 7)
@@ -35,6 +36,8 @@ local SavedBody      = require('Shared.Helpers.SavedBody')
 local AccountManager = require('Modules.Economy.Managers.AccountManager')
 local Construction   = require('Modules.Construction.Components')
 local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
+local NameComponent  = require('Modules.Core.Components.NameComponent')
+local WreckSystem    = require('Modules.Salvage.Systems.WreckSystem')
 local GameSave       = require('States.GameSave')
 local Game           = require('States.App.LTheoryRedux')
 
@@ -186,6 +189,23 @@ local function buildings()
     return count, built
 end
 
+---A wreck in sight of the ship: its hull is in the scene when the game is saved, and once after the load.
+function GameSaveTest:leaveWreck()
+    local p = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    WreckSystem:wreck({ kind = "Fighter", seed = 60493, generation = SpawnerSystem:getAgents()[1].generation,
+        name = "Save Test", position = Position(p.x, p.y + 1.5, p.z) })
+end
+
+---The test's wreck, with its hull while that is in the scene.
+---@return integer entities
+local function wreckEntities()
+    local count = 0
+    for _, name in Registry:iterEntities(NameComponent) do
+        if name:getName() == "Wreck of Save Test" then count = count + 1 end
+    end
+    return count
+end
+
 ---Right after the save's world is restored, before anything runs: what it saves now must be what
 ---was saved.
 function GameSaveTest:restoreSave(save)
@@ -255,6 +275,8 @@ function GameSaveTest:onPostSim(data)
         self:foundBuildings()
         self:checkLostShip()
     end
+    -- (After a jump half way, so that the wreck is where the game is saved.)
+    if self.frames == math.floor(FRAMES / 2) + 60 and not self.loaded then self:leaveWreck() end
     if not self.saveAsked and self.frames >= FRAMES then self.saveAsked = true end
     if self.loaded then
         self.framesAfter = self.framesAfter + 1
@@ -281,6 +303,7 @@ function GameSaveTest:onPostSim(data)
             end
         end
         if self.framesAfter >= FRAMES then
+            self:check(wreckEntities() == 2, "the loaded wreck has one hull, as saved (%d entities)", wreckEntities())
             Log.Info("GameSaveTest: the loaded game ran %d frames, %d ships, %d stations", self.framesAfter,
                 #SpawnerSystem:getAgents(), #SpawnerSystem:getStations())
             Log.Info("GameSaveTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
@@ -360,6 +383,9 @@ function GameSaveTest:onInput(data)
         self.savedHistoryIds = {}
         for i, f in ipairs(SpawnerSystem:getFactions()) do self.savedHistoryIds[i] = f.history or false end
         self.savedDefences = defences()
+        self.savedWreck = wreckEntities()
+        self:check(self.savedWreck == 2, "a wreck and its hull are in the scene as the game is saved (%d)",
+            self.savedWreck)
         self:checkRestingBody()
         self.saved = encodeAll()
         self.longest = {}

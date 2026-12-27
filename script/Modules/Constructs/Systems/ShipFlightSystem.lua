@@ -15,6 +15,11 @@ local STILL_SPIN        = 1e-4
 ---@field EASED_RATES number A spin up to this many times the ship's own full rate eases out as a turn does; the drag alone slows a faster one (a collision's)
 local ShipFlightSystem = { EASED_RATES = 1.2 }
 
+-- Vectors a call works with and nobody keeps: every ship is flown every frame.
+local scratchSpin, scratchTurned, scratchRot = Vec3f(), Vec3f(), Quat()
+local scratchRight, scratchUp, scratchForward = Vec3f(), Vec3f(), Vec3f()
+local scratchInertia, scratchTorque, scratchVel = Vec3f(), Vec3f(), Vec3f()
+
 ---@param v number
 ---@param limit number
 ---@return number
@@ -40,8 +45,8 @@ end
 ---@param rb RigidBody
 ---@return number pitch, number yaw, number roll rad/s
 local function spinOf(rb)
-    local w, rot = rb:getVelocityA(), rb:getRot()
-    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
+    local w, rot = rb:getVelocityA(scratchSpin), rb:getRot(scratchRot)
+    local right, up, forward = rot:getRight(scratchRight), rot:getUp(scratchUp), rot:getForward(scratchForward)
     return w.x * right.x + w.y * right.y + w.z * right.z,
         -(w.x * up.x + w.y * up.y + w.z * up.z),
         w.x * forward.x + w.y * forward.y + w.z * forward.z
@@ -69,15 +74,23 @@ end
 ---@param yaw number
 ---@param roll number
 local function easeOut(rb, profile, pitch, yaw, roll)
-    local w = rb:getVelocityA()
+    local w = rb:getVelocityA(scratchSpin)
     if w.x * w.x + w.y * w.y + w.z * w.z < STILL_SPIN * STILL_SPIN then return end
     local pitchSpin, yawSpin, rollSpin = spinOf(rb)
-    local inertia = rb:getInertiaLocal()
-    local torque = Vec3f(
-        pitch == 0 and easeTorque(pitchSpin, profile.pilotTurnRate, profile, inertia.x) or 0,
-        yaw == 0 and -easeTorque(yawSpin, profile.pilotTurnRate, profile, inertia.y) or 0,
-        roll == 0 and -easeTorque(rollSpin, profile.pilotRollRate, profile, inertia.z) or 0)
-    rb:applyTorque(rb:getRot():mulV(torque))
+    local inertia, torque = rb:getInertiaLocal(scratchInertia), scratchTorque
+    torque.x = pitch == 0 and easeTorque(pitchSpin, profile.pilotTurnRate, profile, inertia.x) or 0
+    torque.y = yaw == 0 and -easeTorque(yawSpin, profile.pilotTurnRate, profile, inertia.y) or 0
+    torque.z = roll == 0 and -easeTorque(rollSpin, profile.pilotRollRate, profile, inertia.z) or 0
+    rb:applyTorque(rb:getRot(scratchRot):mulV(torque, scratchTurned))
+end
+
+--- Pushes the ship along one of its axes.
+---@param rb RigidBody
+---@param axis Vec3f World, of length 1; scaled in place
+---@param force number
+local function push(rb, axis, force)
+    axis.x, axis.y, axis.z = axis.x * force, axis.y * force, axis.z * force
+    rb:applyForce(axis)
 end
 
 --- Apply one ship's control input as forces and torques.
@@ -90,7 +103,7 @@ local function actuate(shipEntity, input, rb)
     local pitch = clampAxis(input:getPitch(), 1)
     local yaw   = clampAxis(input:getYaw(), 1)
     local roll  = clampAxis(input:getRoll(), 1)
-    local rot   = rb:getRot()
+    local rot   = rb:getRot(scratchRot)
 
     -- The drive provides the forward force: no thrust or boost on top of it.
     if not isDriveActive(shipEntity) then
@@ -102,13 +115,13 @@ local function actuate(shipEntity, input, rb)
         -- The engines push ahead, the thrusters astern.
         if math.abs(forward) > 1e-6 then
             local thrust = forward > 0 and profile.thrustForward or profile.thrustReverse
-            rb:applyForce(rot:getForward():scale(forward * thrust * (1.0 + profile.boostGain * boost)))
+            push(rb, rot:getForward(scratchForward), forward * thrust * (1.0 + profile.boostGain * boost))
         end
         if math.abs(right) > 1e-6 then
-            rb:applyForce(rot:getRight():scale(right * profile.thrustRight))
+            push(rb, rot:getRight(scratchRight), right * profile.thrustRight)
         end
         if math.abs(up) > 1e-6 then
-            rb:applyForce(rot:getUp():scale(up * profile.thrustUp))
+            push(rb, rot:getUp(scratchUp), up * profile.thrustUp)
         end
     end
 
@@ -117,12 +130,10 @@ local function actuate(shipEntity, input, rb)
     end
     if math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)) > 1e-6 then
         local gain = input:getTurnGain() or torqueGain(shipEntity)
-        local localTorque = Vec3f(
-            pitch * profile.torquePitch * gain,
-            -yaw  * profile.torqueYaw * gain,
+        local torque = scratchTorque
+        torque.x, torque.y, torque.z = pitch * profile.torquePitch * gain, -yaw * profile.torqueYaw * gain,
             -roll * profile.torqueRoll * gain
-        )
-        rb:applyTorque(rot:mulV(localTorque))
+        rb:applyTorque(rb:getRot(scratchRot):mulV(torque, scratchTurned))
     end
 end
 
@@ -133,6 +144,16 @@ end
 ---@return number
 function ShipFlightSystem:turnGain(shipEntity)
     return torqueGain(shipEntity)
+end
+
+--- The rate a torque settles a hull at about one axis.
+---@param torque number
+---@param axisInertia number
+---@param angularDrag number
+---@return number Degrees per second
+local function settledRate(torque, axisInertia, angularDrag)
+    if axisInertia <= 0 or angularDrag <= 0 then return 0 end
+    return (math.deg(torque / (axisInertia * angularDrag)))
 end
 
 --- The pitch, yaw and roll rates a full axis settles the ship at: the torque against the angular
@@ -146,13 +167,10 @@ function ShipFlightSystem:maxTurnRates(shipEntity)
     if not rb then return 0, 0, 0 end
     local profile = FlightProfileComponent.ProfileOf(shipEntity)
     local gain = torqueGain(shipEntity)
-    local inertia = rb:getInertiaLocal()
-    local function rate(torque, axisInertia)
-        if axisInertia <= 0 or profile.angularDrag <= 0 then return 0 end
-        return math.deg(torque * gain / (axisInertia * profile.angularDrag))
-    end
-    return rate(profile.torquePitch, inertia.x), rate(profile.torqueYaw, inertia.y),
-        rate(profile.torqueRoll, inertia.z)
+    local inertia, drag = rb:getInertiaLocal(scratchInertia), profile.angularDrag
+    return settledRate(profile.torquePitch * gain, inertia.x, drag),
+        settledRate(profile.torqueYaw * gain, inertia.y, drag),
+        settledRate(profile.torqueRoll * gain, inertia.z, drag)
 end
 
 --- How fast the ship turns about its own axes now, positive as a positive input on the axis turns it.
@@ -185,7 +203,7 @@ function ShipFlightSystem:getRelativeVelocity(shipEntity)
     local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
     if not rb then return 0, 0, 0 end
-    local v = rb:getVelocity()
+    local v = rb:getVelocity(scratchVel)
     local well = shipEntity:get(PhysicsComponents.GravityWell)
     if not well then return v.x, v.y, v.z end
     local cx, cy, cz = well:getCarriedVelocity()

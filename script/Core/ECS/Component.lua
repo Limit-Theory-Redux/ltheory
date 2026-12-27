@@ -4,8 +4,9 @@ local Component = Class("Component", function(self)
     ---@cast self Component
     self:addGuid()
     self.componentName = nil
-    self:addEvents()
 end)
+
+local NO_EVENTS = {}
 
 -- One `__tostring` for every component class.
 -- JIT note: a closure made per call (`function` inside a hot function) is FNEW, which LuaJIT can't compile.
@@ -65,26 +66,29 @@ function Component:getEntityId()
     return self.entityId
 end
 
+-- `events` is made with the first handler: few components have one, and a battle makes hundreds of
+-- components a frame.
 function Component:addEvents()
     self.events = {}
 end
 
 function Component:removeEvent(eventName)
-    self.events[eventName] = nil
+    if self.events then self.events[eventName] = nil end
 end
 
----@return table
+---@return table Its handlers, to read
 function Component:getEvents()
-    return self.events
+    return self.events or NO_EVENTS
 end
 
 ---@return IteratorIndexed
 function Component:iterEvents()
-    return IteratorIndexed(self.events)
+    return IteratorIndexed(self:getEvents())
 end
 
 ---@param eventName string
 function Component:registerEventHandler(eventName, callbackFn)
+    if not self.events then self:addEvents() end
     insert(self.events, { name = eventName, callback = callbackFn })
 end
 

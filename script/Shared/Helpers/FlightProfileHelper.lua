@@ -33,4 +33,13 @@ function FlightProfileHelper.driveOpenCap(profile)
         * profile.driveSpeed / profile.maxSpeed
 end
 
+---How far from a station's hull a ship's travel drive stops and can't be charged: what the ship flies in
+---`travelDrive.stationStretchS` at its top speed, from its own hull.
+---@param profile FlightProfile
+---@param shipRadius gameunit The ship's bounding radius, 0 without a hull
+---@return gameunit
+function FlightProfileHelper.stationGap(profile, shipRadius)
+    return Config.game.travelDrive.stationStretchS * profile.maxSpeed + shipRadius
+end
+
 return FlightProfileHelper

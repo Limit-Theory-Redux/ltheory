@@ -62,6 +62,9 @@ local zones, zoneCount = nil, 0
 -- depth: the zones left out of the hit test of the leg being planned (ignored, or waived because
 -- crossing is cheaper than going around).
 local zoneIgnored, waivedByDepth = {}, {}
+-- The zones from `driveOffFrom` on are spaces round stations in which no drive runs. Those that hold the
+-- plan's start and those that hold its goal, and the goal's time: where the drive can start and has to stop.
+local driveOffFrom, startHeldBy, goalHeldBy, heldGoalTime = 0, {}, {}, 0
 -- Per body: the speed bound of its orbit chain, and the radius of the sphere the hit test uses.
 -- The tables are filled in place, so the other parts may hold them.
 local speedBound, hitRadius = {}, {}
@@ -72,10 +75,12 @@ local legFrame, legBound = SYSTEM_FRAME, {}
 
 Scene.speedBound = speedBound
 
----Sets the bodies, the zones (nil buffer for none) and the planning speed of a plan.
-function Scene.begin(bodiesBuffer, count, zonesBuffer, zoneCountArg, planSpeed)
+---Sets the bodies, the zones (nil buffer for none) and the planning speed of a plan. The last `driveOff`
+---zones are those in which no drive runs, none for nil.
+function Scene.begin(bodiesBuffer, count, zonesBuffer, zoneCountArg, planSpeed, driveOff)
     bodies, bodyCount, speed = bodiesBuffer, count, planSpeed
     zones, zoneCount = zonesBuffer, zoneCountArg
+    driveOffFrom = zoneCountArg - (driveOff or 0)
 end
 
 ---Where body `i` is `t` seconds from the snapshot.
@@ -238,6 +243,7 @@ end
 ---Sets which zones this plan ignores: one that costs nothing, and one that holds the start (at
 ---time zero) or the goal (at `goalTime`), since entering that one cannot be avoided.
 function Scene.markIgnoredZones(sx, sy, sz, gx, gy, gz, goalTime)
+    local starts, goals = 0, 0
     for z = 0, zoneCount - 1 do
         local radius = zones[z * ZONE_STRIDE + ZONE_RADIUS_AT] * (1 + ENDPOINT_TOUCH)
         local zx, zy, zz = zonePosition(z, 0)
@@ -245,13 +251,52 @@ function Scene.markIgnoredZones(sx, sy, sz, gx, gy, gz, goalTime)
         zx, zy, zz = zonePosition(z, goalTime)
         local goalHeld = (gx - zx) ^ 2 + (gy - zy) ^ 2 + (gz - zz) ^ 2 <= radius * radius
         zoneIgnored[z + 1] = zones[z * ZONE_STRIDE + ZONE_COST] <= 0 or startHeld or goalHeld
+        if z >= driveOffFrom then
+            if startHeld then
+                starts = starts + 1
+                startHeldBy[starts] = z
+            end
+            if goalHeld then
+                goals = goals + 1
+                goalHeldBy[goals] = z
+            end
+        end
     end
+    startHeldBy[starts + 1], goalHeldBy[goals + 1], heldGoalTime = nil, nil, goalTime
+end
+
+---Where zone `z` crosses the leg from `a` along `u`, at time `t`, as distances along it.
+---@return number|nil from
+---@return number|nil to
+local function zoneOnLeg(z, ax, ay, az, ux, uy, uz, t)
+    local cx, cy, cz = Scene.legBodyPosition(bodyCount + z, t)
+    return TravelDriveMath.crossing(cx - ax, cy - ay, cz - az, ux, uy, uz,
+        zones[z * ZONE_STRIDE + ZONE_RADIUS_AT])
+end
+
+---The part of the leg of `length` from `a` along `u`, begun at `t0`, on which the drive can be used: from
+---where the leg has left the stations round the plan's start to where it enters those round its goal. A leg
+---that neither starts nor ends near one of them has all of its length.
+---@return number from
+---@return number to
+function Scene.drivePart(ax, ay, az, ux, uy, uz, length, t0)
+    local first, last = 0, length
+    for _, z in ipairs(startHeldBy) do
+        local from, to = zoneOnLeg(z, ax, ay, az, ux, uy, uz, t0)
+        if from and from <= 0 and to > 0 then first = max(first, min(to, length)) end
+    end
+    for _, z in ipairs(goalHeldBy) do
+        local from, to = zoneOnLeg(z, ax, ay, az, ux, uy, uz, heldGoalTime)
+        if from and from < length and to >= length then last = min(last, max(from, 0)) end
+    end
+    return first, last
 end
 
 ---The zones left out of the hit test of a leg at recursion depth `depth`: the ignored ones, to
----which the leg adds those it waives. Nil without zones, so a plan without zones tests nothing.
+---which the leg adds those it waives, and without the drive (`driven` false) those that only stop a drive.
+---Nil without zones, so a plan without zones tests nothing.
 ---@return table<integer, boolean>|nil
-function Scene.legWaived(depth)
+function Scene.legWaived(depth, driven)
     if zoneCount == 0 then return nil end
     local waived = waivedByDepth[depth + 1]
     if not waived then
@@ -259,7 +304,9 @@ function Scene.legWaived(depth)
         waivedByDepth[depth + 1] = waived
     end
     for i = 0, bodyCount - 1 do waived[i] = false end
-    for z = 0, zoneCount - 1 do waived[bodyCount + z] = zoneIgnored[z + 1] end
+    for z = 0, zoneCount - 1 do
+        waived[bodyCount + z] = zoneIgnored[z + 1] or (z >= driveOffFrom and not driven)
+    end
     return waived
 end
 

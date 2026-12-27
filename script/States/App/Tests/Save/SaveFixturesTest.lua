@@ -9,10 +9,12 @@
 local Registry       = require('Core.ECS.Registry')
 local SaveGame       = require('Core.Save.SaveGame')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
+local Constructs     = require('Modules.Constructs.Components')
 local Economy        = require('Modules.Economy.Components')
 local FittingData    = require('Modules.Fitting.FittingData')
 local ModuleDesigns  = require('Modules.Fitting.ModuleDesigns')
 local Recipes        = require('Shared.Definitions.RecipeDefs')
+local ShipKinds      = require('Shared.Definitions.ShipKindDefs')
 local Game           = require('States.App.LTheoryRedux')
 
 ---@class SaveFixturesTest: LimitTheoryRedux
@@ -68,6 +70,7 @@ function SaveFixturesTest:restoreSave(save)
     for _, line in ipairs(self.lastLoad:reportLines()) do Log.Info("SaveFixturesTest:   %s", line) end
     self:check(self.playerShip ~= nil, "%s has the player's ship", self.current)
     self:check(#SpawnerSystem:getStations() > 0 and #SpawnerSystem:getAgents() > 0, "%s has its stations and ships", self.current)
+    self:checkShields()
     self:checkStations()
     local designs, starting = FittingData.get(), FittingData.starting()
     self:check(designs.designs["test-shield"] == nil, "%s has no design of the game before it", self.current)
@@ -98,6 +101,25 @@ function SaveFixturesTest:checkStations()
     local parts = {}
     for i, kind in ipairs(names) do parts[i] = string.format("%s %d", kind, kinds[kind]) end
     Log.Info("SaveFixturesTest:   stations: %s", table.concat(parts, ", "))
+end
+
+---Checks that every working ship has a shield, full: saves from before they had one gain it on load, from
+---the module their hull is built with (combat record v3, Modules/Constructs/Save.lua).
+function SaveFixturesTest:checkShields()
+    local ships, without = 0, {}
+    for _, ship in ipairs(SpawnerSystem:getAgents()) do
+        local kind = Registry:hasEntity(ship.entity) and ShipKinds[ship.kind]
+        if kind and not kind.armed then
+            local defense = ship.entity:get(Constructs.Defense)
+            ships = ships + 1
+            if defense:getMaxShield() <= 0 or defense:getCurrentShield() < defense:getMaxShield() then
+                without[#without + 1] = ship.name
+            end
+        end
+    end
+    self:check(#without == 0, "%s: %d of %d working ships lack a full shield: %s", self.current, #without, ships,
+        table.concat(without, ", "))
+    Log.Info("SaveFixturesTest:   %d working ships, %d with a full shield", ships, ships - #without)
 end
 
 function SaveFixturesTest:onInput(data)

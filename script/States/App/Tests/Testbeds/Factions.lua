@@ -137,7 +137,7 @@ end
 function FactionsTestbed:onSim(data)
     local dt = math.min(data:deltaTime(), SIM_STEP_S)
     if dt <= 0 then return end
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     ShipFlightSystem:update()
     self.weaponCombat:preUpdate(dt)
     self.world:update(dt)
