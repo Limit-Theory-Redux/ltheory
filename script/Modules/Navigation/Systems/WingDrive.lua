@@ -38,7 +38,6 @@ local WingDrive = {}
 ---@field waited number Seconds waited for the wing to be in place
 ---@field asked number Seconds since the leader last asked for its drive
 ---@field full number Seconds the leader's charge has been full
----@field holds table<integer, boolean> Ship id -> whether it flies for the leader's owner, once asked
 ---@field speed number The most speed the wing's drive gives (game units a second)
 ---@field doubleS number The least time that speed takes to double
 
@@ -92,12 +91,7 @@ end
 ---@param ship Entity
 ---@return boolean
 local function holds(record, ship)
-    local known = record.holds[ship.id]
-    if known == nil then
-        known = require("Modules.Economy.Managers.EscortHire").fliesFor(ship, record.leader)
-        record.holds[ship.id] = known
-    end
-    return known
+    return require("Modules.Economy.Managers.EscortHire").fliesFor(ship, record.leader)
 end
 
 ---What a ship's own drive can do.
@@ -315,7 +309,7 @@ function WingDrive.update(heads, dt)
         local ship, leader = head.ship, leaders[head.ship.id]
         local top = leader and wingLeaderOf(ship, leader)
         if top and underWay(top, ship) then
-            wings[top.id] = wings[top.id] or { leader = top, members = {}, waited = 0, asked = 0, full = 0, holds = {},
+            wings[top.id] = wings[top.id] or { leader = top, members = {}, waited = 0, asked = 0, full = 0,
                 speed = math.huge, doubleS = 0 }
             followers[top.id] = followers[top.id] or {}
             table.insert(followers[top.id], { ship = ship, head = head, leader = leader })

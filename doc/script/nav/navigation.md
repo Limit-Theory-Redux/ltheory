@@ -46,7 +46,7 @@ if Nav.status(order) == Enums.NavOrderStatus.Done then Nav.release(order) end
 
 Every spec also takes `priority`, a level of `Nav.Priority` (`Routine`, `Urgent`, `Combat`; `Routine` when `nil`). See [Queue and status](#queue-and-status).
 
-A MoveTo flies the path of the [system planner](system-planner.md#consumers): in normal flight while the plan is out, then the plan's corners with the travel drive on its drive legs, then the approach (`PlanFlight`, see [ship flight control](../flight.md#writers)). The plan is made again when something it was made under changes: see [Replanning](#replanning).
+A MoveTo flies the path of the [system planner](system-planner.md#consumers): in normal flight while the plan is out (a drive that runs already, as in a ship back in the scene under way, brakes toward the goal meanwhile), then the plan's corners with the travel drive on its drive legs, then the approach (`PlanFlight`, see [ship flight control](../flight.md#writers)). The plan is made again when something it was made under changes: see [Replanning](#replanning).
 
 A MoveTo to an entity doesn't lead a moving target. A target the plan doesn't ride (a ship) that moves far makes the plan again.
 

@@ -743,9 +743,10 @@ local function flyApproach(head, plan, flight, dist, zoneMax)
     local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
     local drive = ship:get(ConstructComponents.TravelDrive)
     local input = ship:get(ConstructComponents.ControlInput)
-    -- The drive runs on the final approach and a flight with no usable plan, never while the plan is out
-    -- or while the order has a facing.
-    local driven = drive and input and plan.phase ~= Phase.Planning and not head.facing
+    -- The drive runs on the final approach and a flight with no usable plan, never while the order has a facing.
+    -- While the plan is out it isn't engaged, but one that runs already (a ship back in the scene under way) brakes
+    -- as it should: a late plan would have it fly past.
+    local driven = drive and input and not head.facing and (plan.phase ~= Phase.Planning or drive:isActive())
     if driven then
         PlanFlight.updateDrive(drive, input, bodyOf(ship), goal, profile, zoneMax)
     end
