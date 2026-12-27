@@ -4,6 +4,7 @@ local CoreComponents      = require("Modules.Core.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local SpatialComponents   = require("Modules.Spatial.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
+local ConstructComponents = require("Modules.Constructs.Components")
 local OrbitalSystem       = require("Modules.CelestialObjects.Systems.OrbitalSystem")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
@@ -16,11 +17,14 @@ local MOON_ORBIT_WELL_FACTOR = 1.5
 local MAX_FOLLOW_DELTA_M = 1e7
 
 --- Gravity Well System — finds the well each ship with a `GravityWellComponent` is in, carries it with
---- the body it orbits, and gives the travel-drive speed cap at any position.
+--- the body it orbits, gives the travel-drive speed cap at any position, and tells where a station is too
+--- near for a drive.
 ---@class GravityWellSystem
 ---@overload fun(): GravityWellSystem
 local GravityWellSystem = Class("GravityWellSystem", function(self)
     self.zones = {} -- collected wells: { zoneEntity, parentEntity, parentName, zoneType, radius }
+    -- Where the stations are (`refreshStations`): x, y, z and radius of each, one after the other.
+    self.stations, self.stationCount = nil, 0
 end)
 
 -- The kinds of body that have a well. `nameFromEntity` takes the body's name from its entity name
@@ -275,13 +279,65 @@ function GravityWellSystem:update(dt, substeps)
     end
 end
 
+--- Reads where the stations are now, for `isStationNear` and the caps of a ship that flies toward one. The
+--- drive system calls it once an update, so the ships of a frame share one look.
+function GravityWellSystem:refreshStations()
+    local stations, n = self.stations or {}, 0
+    for entity in Registry:view(ConstructComponents.SpaceStation) do
+        local rbCmp = entity:get(PhysicsComponents.RigidBody)
+        local rb = rbCmp and rbCmp:getRigidBody()
+        if rb then
+            local at = rb:getPos()
+            stations[n + 1], stations[n + 2], stations[n + 3] = at.x, at.y, at.z
+            stations[n + 4] = rb:getBoundingRadius()
+            n = n + 4
+        end
+    end
+    self.stations, self.stationCount = stations, n / 4
+end
+
+--- Whether a station is so near that no drive runs or charges.
+---@param position Position The ship's
+---@param gap gameunit How far from a station's hull its drive stops (`FlightProfileHelper.stationGap`)
+---@return boolean
+function GravityWellSystem:isStationNear(position, gap)
+    if not self.stations then self:refreshStations() end
+    local stations, x, y, z = self.stations, position.x, position.y, position.z
+    for i = 0, self.stationCount - 1 do
+        local dx, dy, dz = stations[i * 4 + 1] - x, stations[i * 4 + 2] - y, stations[i * 4 + 3] - z
+        local reach = stations[i * 4 + 4] + gap
+        if dx * dx + dy * dy + dz * dz < reach * reach then return true end
+    end
+    return false
+end
+
+--- How far a ship can fly straight on before a station is too near for its drive.
+---@param position Position The ship's
+---@param dir Vec3f Unit; the way it flies
+---@param gap gameunit As in `isStationNear`
+---@return gameunit distance Infinite when no station is in the way
+function GravityWellSystem:_toStation(position, dir, gap)
+    if not self.stations then self:refreshStations() end
+    local stations, x, y, z = self.stations, position.x, position.y, position.z
+    local nearest = math.huge
+    for i = 0, self.stationCount - 1 do
+        local from, to = TravelDriveMath.crossing(stations[i * 4 + 1] - x, stations[i * 4 + 2] - y,
+            stations[i * 4 + 3] - z, dir.x, dir.y, dir.z, stations[i * 4 + 4] + gap)
+        if from and to > 0 then nearest = math.min(nearest, math.max(0, from)) end
+    end
+    return nearest
+end
+
 --- The travel drive's speed multiplier at a position for a ship of `profile`: each body's cap
 --- (`TravelDriveMath.bodyCap`: the height over its surface covered in a braking time, so slower the
---- closer it is), the lowest winning, at most the open-space cap.
+--- closer it is), the lowest winning, at most the open-space cap. A station caps the drive of a ship that
+--- flies toward it (`TravelDriveMath.stationCap`), given its way, and not one that passes it.
 ---@param position Position
 ---@param profile FlightProfile The ship's (its top speed)
+---@param dir Vec3f|nil Unit; the way the ship flies. Nil leaves the stations out
+---@param gap gameunit|nil With `dir`: how far from a station's hull the ship's drive stops
 ---@return number multiplier
-function GravityWellSystem:getMaxDriveSpeedAt(position, profile)
+function GravityWellSystem:getMaxDriveSpeedAt(position, profile, dir, gap)
     local drive = Config.game.travelDrive
     local cfg = drive.maxSpeedByZone
     local openCap = FlightProfileHelper.driveOpenCap(profile)
@@ -294,6 +350,10 @@ function GravityWellSystem:getMaxDriveSpeedAt(position, profile)
             multiplier = math.min(multiplier, TravelDriveMath.bodyCap(
                 openCap, cfg[zone.zoneType], zone.bodyRadius or 0, position:distance(bodyPos), rampLength))
         end
+    end
+    if dir then
+        multiplier = math.min(multiplier,
+            TravelDriveMath.stationCap(openCap, self:_toStation(position, dir, gap or 0), rampLength))
     end
 
     return multiplier

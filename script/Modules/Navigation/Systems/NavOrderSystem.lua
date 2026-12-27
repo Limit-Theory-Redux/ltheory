@@ -750,7 +750,7 @@ local function flyApproach(head, plan, flight, dist, zoneMax)
     end
     local willDrive = not head.facing and PlanFlight.driveWillRun(drive, profile, math.max(0, dist - goal.safeRange))
     local eta = PlanFlight.travelTime(math.max(0, dist - goal.safeRange), goal.arrivalRadius, profile, zoneMax,
-        willDrive)
+        willDrive, drive)
     if ship:get(ConstructComponents.AutoPilot) then
         eta = playerEta(head, flight, profile, dist, willDrive, eta)
     end
