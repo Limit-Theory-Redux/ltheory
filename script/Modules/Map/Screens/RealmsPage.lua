@@ -7,6 +7,7 @@ local ScreenKit = require("Modules.Map.Screens.ScreenKit")
 local RealmFacts = require("Shared.Diplomacy.RealmFacts")
 local Standing = require("Shared.Diplomacy.Standing")
 local Told = require("Shared.Diplomacy.Told")
+local Emblems = require("UI.Emblems")
 
 -- Design: doc/script/diplomacy.md ("The page Realms")
 
@@ -23,6 +24,8 @@ local Icon = require("UI.HmGui.Views.Gameplay.Docked.Style").Icon
 -- The list's share of the width, and the design pixels between the two panels.
 local SHARE, BETWEEN = 0.425, 18
 local CHIPS, LINE, PICTURE = 46, 62, 230
+-- An emblem's size in the list and at the head of a realm's page, in design pixels.
+local MARK, HEAD = 44, 62
 
 local FILTERS = {
     { "all", "All", function() return true end },
@@ -106,6 +109,12 @@ local function colorOf(id)
     return Color(r, g, b, 1)
 end
 
+---A realm's emblem as a square of `size` pixels, once it is made.
+local function emblem(overlay, id, x, y, size)
+    local data = overlay.view.data
+    Emblems.draw(live():model(), data and data.graph, id, x, y, size)
+end
+
 ---A word in a frame of its colour; returns its width.
 local function chip(text, x, y, color)
     local k = MapStyle.scale
@@ -165,11 +174,12 @@ local function drawList(overlay, x, y, w, h)
         end
         if on then DrawEx.SimpleRect(x, top, 3 * k, lh, MapStyle.color(C.Cyan)) end
         DrawEx.SimpleRect(x + 18 * k, top + 15 * k, 5 * k, lh - 30 * k, colorOf(line.id))
-        local nw = w * 0.42 - 34 * k
-        MapStyle.text(MapStyle.fit(line.name, F.Semibold, 15, nw), 15, x + 34 * k, top + 10 * k, nw, 22 * k, C.Ink, 1,
+        emblem(overlay, line.id, x + 30 * k, top + 0.5 * (lh - MARK * k), MARK * k)
+        local nx = x + (38 + MARK) * k
+        local nw = x + w * 0.5 - nx
+        MapStyle.text(MapStyle.fit(line.name, F.Semibold, 15, nw), 15, nx, top + 10 * k, nw, 22 * k, C.Ink, 1,
             F.Semibold)
-        local aw = w * 0.5 - 34 * k
-        MapStyle.text(MapStyle.fit(line.about, F.Regular, 12, aw), 12, x + 34 * k, top + 32 * k, aw, 18 * k, C.Ink3, 1,
+        MapStyle.text(MapStyle.fit(line.about, F.Regular, 12, nw), 12, nx, top + 32 * k, nw, 18 * k, C.Ink3, 1,
             F.Regular)
         chip(Told.MOOD[line.mood], x + w * 0.52, top + 21 * k, C[MOODS[line.mood]])
         local tx = x + w * 0.73
@@ -269,10 +279,12 @@ local function drawPage(overlay, page, x, y, w, h)
             local yours = other.id == Standing.playerId(names)
             local name = yours and "You" or Told.bare((Standing.party(names, other.id) or { name = "?" }).name)
             DrawEx.SimpleRect(tx, ry + 5 * k, 4 * k, rh - 10 * k, yours and C.Cyan or colorOf(other.id))
-            MapStyle.text(name, 13, tx + 12 * k, ry, cw, rh, C.Ink, 1, F.Medium)
+            emblem(overlay, other.id, tx + 8 * k, ry + k, rh - 2 * k)
+            local nx = tx + rh + 12 * k
+            MapStyle.text(name, 13, nx, ry, cw, rh, C.Ink, 1, F.Medium)
             local nw = MapStyle.font(F.Medium, 13):getSize2(name).x
-            local note = MapStyle.fit(other.note, F.Regular, 12, rx + cw - tx - nw - 24 * k)
-            MapStyle.text(note, 12, tx + nw + 22 * k, ry, cw, rh, C.Ink3, 1, F.Regular)
+            local note = MapStyle.fit(other.note, F.Regular, 12, rx + cw - nx - nw - 12 * k)
+            MapStyle.text(note, 12, nx + nw + 10 * k, ry, cw, rh, C.Ink3, 1, F.Regular)
             ry = ry + rh
         end
     end
@@ -306,13 +318,15 @@ function RealmsPage.draw(overlay, x, y, w, h)
             ph - 74 * k)
     end
     DrawEx.SimpleRect(rx, y + ph - 74 * k, right, 74 * k, MapStyle.color(C.Void, 0.72))
-    DrawEx.SimpleRect(rx + 24 * k, y + ph - 62 * k, 5 * k, 24 * k, colorOf(page.id))
-    MapStyle.text(page.name, 24, rx + 42 * k, y + ph - 66 * k, right, 32 * k, C.Ink, 1, F.Semibold)
+    DrawEx.SimpleRect(rx + 24 * k, y + ph - 62 * k, 5 * k, 50 * k, colorOf(page.id))
+    emblem(overlay, page.id, rx + 38 * k, y + ph - 68 * k, HEAD * k)
+    local nx = rx + (50 + HEAD) * k
+    MapStyle.text(page.name, 24, nx, y + ph - 66 * k, right, 32 * k, C.Ink, 1, F.Semibold)
     local about = page.head .. (page.leader and " · led by " .. page.leader or "")
         .. (page.ways and page.ways ~= "" and ", " .. page.ways or "")
         .. (page.seatName and ", at " .. page.seatName or "")
-    MapStyle.text(MapStyle.fit(about, F.Regular, 13, right - 48 * k), 13, rx + 24 * k, y + ph - 32 * k, right - 48 * k,
-        22 * k, C.Ink2, 1, F.Regular)
+    local aw = rx + right - 24 * k - nx
+    MapStyle.text(MapStyle.fit(about, F.Regular, 13, aw), 13, nx, y + ph - 32 * k, aw, 22 * k, C.Ink2, 1, F.Regular)
     DrawEx.SimpleRect(rx, y + ph, right, h - ph, MapStyle.color(C.Panel, 0.94))
     drawPage(overlay, page, rx, y + ph, right, h - ph)
 end

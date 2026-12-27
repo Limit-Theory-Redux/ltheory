@@ -215,7 +215,7 @@ The modes:
 | History | ruins, battlefields and fallen capitals the history left (`model.remnants`), where the player knows of them; systems a trail leads to ringed (`MapLeads`) | the way a trail leads | dim |
 | Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
 | Stars | its first star's colour and class, sized by type; protostars, Wolf-Rayet stars, pulsars, magnetars and black holes ringed, pulsars and magnetars pulsing | dim | its stars in their colours, the rest dim; the legend its stars by type |
-| Realms | each realm (a liege with the factions sworn to it, theirs in turn) a territory in its head's colour; a sub-faction's systems dimmer, ringed in its own colour by its loyalty, pulsing when it wavers; the legend the realms, with how many sub-factions | inside a realm in its colour, between realms faint | stations and ships in their faction's colour |
+| Realms | each realm (a liege with the factions sworn to it, theirs in turn) a territory in its head's colour; a sub-faction's systems dimmer, ringed in its own colour by its loyalty, pulsing when it wavers; each realm's emblem (`emblems.md`) over its name; the legend the realms, with their emblems and how many sub-factions | inside a realm in its colour, between realms faint | stations and ships in their faction's colour |
 
 ### In the player's system
 

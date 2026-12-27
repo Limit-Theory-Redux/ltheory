@@ -25,7 +25,7 @@ marks, "four times as strong".
 ## The page Realms
 
 `Modules/Map/Screens/RealmsPage` is a page of the Universe tab (`UniverseScreen`). On the left every
-living realm, the nearest first, with filters. On the right the picked one: the map turned to where its
+living realm with its emblem (`emblems.md`), the nearest first, with filters. On the right the picked one: the map turned to where its
 leader lives, who they are, how they stand toward the player and why, how large they are next to the
 player, what they lack and fear, what happened between them, and whom they are with. It is read from the
 history once a minute of play (`RealmFacts`) and changes nothing.

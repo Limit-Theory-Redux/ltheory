@@ -28,6 +28,7 @@ local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 local LegendLore = require("Modules.Discovery.Managers.LegendLore")
 local MapScroll = require("Modules.Map.MapScroll")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
+local Emblems = require("UI.Emblems")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
@@ -158,7 +159,7 @@ function MapOverlay:addLabel(kind, ref, text, size, ax, ay, lx, ly, w, h, color,
     local l = list[n] or {}
     l.kind, l.ref, l.text, l.size, l.dx, l.dy, l.w, l.h = kind, ref, text, size, lx - ax, ly - ay, w, h
     l.color, l.alpha, l.face = color, alpha, face
-    l.tag = nil
+    l.tag, l.emblem = nil, nil
     list[n] = l
 end
 
@@ -203,6 +204,10 @@ function MapOverlay:drawLabels()
                 text = n < #text and (text:sub(1, n) .. "_") or text
             end
             MapStyle.text(text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, alpha, l.face)
+            if l.emblem and typed >= 1 then
+                local side = l.emblemSize
+                Emblems.draw(view.data.model, view.data.graph, l.emblem, x - side * 0.5, y + l.emblemDy, side, alpha)
+            end
             if l.tag and typed >= 1 then
                 MapStyle.text(l.tag, l.size - 2, x + l.dx + l.tagDx, y + l.dy + 1, l.w, l.h, l.tagColor, alpha, F.Medium)
             end
@@ -1172,7 +1177,12 @@ function MapOverlay:drawLegend(x, bottom, measure)
         end
         local dim = (f.key ~= nil and not active) and 0.5 or 1
         DrawEx.SimpleRect(x + 16 * k, ly + rowH * 0.5 - 3 * k, 12 * k, 6 * k, MapStyle.color(c, dim))
-        MapStyle.text(item[4], 12, x + 36 * k, ly, w - 90 * k, rowH, active and C.Cyan or C.Ink2, dim, F.Regular)
+        local tx = x + 36 * k
+        if item.emblem then
+            Emblems.draw(view.data.model, view.data.graph, item.emblem, tx - 2 * k, ly + k, rowH - 2 * k, dim)
+            tx = tx + rowH
+        end
+        MapStyle.text(item[4], 12, tx, ly, x + w - 54 * k - tx, rowH, active and C.Cyan or C.Ink2, dim, F.Regular)
         if item.count then
             MapStyle.text(tostring(item.count), 12, x, ly, w - 16 * k, rowH, C.Ink3, dim, F.Number, 1)
         end
@@ -1242,6 +1252,13 @@ function MapOverlay:drawRegions(alpha)
                         local a = alpha * (active and 0.95 or (faded and 0.12 or 0.42))
                         local c = { 0.6 + 0.4 * cr, 0.6 + 0.4 * cg, 0.6 + 0.4 * cb, 1 }
                         self:addLabel("region", r, text, size, x, y, x - tw * 0.5, y - th * 0.5, tw + 4, th, c, a, F.Semibold)
+                        -- Its emblem over its name, where there is room.
+                        local side = (size + 20) * k
+                        local top = -th * 0.5 - side
+                        if r.emblem and (active or self:place(x - side * 0.5, y + top, side, side - 4 * k)) then
+                            local l = self.labelList[#self.labelList]
+                            l.emblem, l.emblemSize, l.emblemDy = r.emblem, side, top
+                        end
                         placed = true
                         break
                     end
