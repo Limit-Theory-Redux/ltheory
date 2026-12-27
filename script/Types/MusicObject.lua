@@ -40,8 +40,12 @@ function MusicObject:play(volume, fadeInMS)
 
     if SoundManager:canSoundPlay(soundGroup) then
         -- Log.Debug("[MusicObject:Play] " .. self.name)
-        self.instance = GameState.audio.manager:play(self.sound, vol, fadeInMS)
-        SoundManager:addInstance(self.instance, soundGroup)
+        local instance = GameState.audio.manager:play(self.sound, vol, fadeInMS)
+        -- One the engine can't play (its sound limit) is stopped from the start: the track counts as not
+        -- started, to be tried again, and not as ended.
+        if instance:isStopped() then return end
+        self.instance = instance
+        SoundManager:addInstance(instance, soundGroup)
     end
 end
 
@@ -82,6 +86,18 @@ function MusicObject:setVolume(volume, fadeMS)
     if self.instance then
         self.instance:setVolume(volume, fadeMS)
     end
+end
+
+---Whether it has a sound: one started with the sound off, or that could not be played, has none.
+---@return boolean
+function MusicObject:isStarted()
+    return self.instance ~= nil
+end
+
+---Whether its sound has come to its end or been stopped.
+---@return boolean
+function MusicObject:hasEnded()
+    return self.instance ~= nil and self.instance:isStopped()
 end
 
 function MusicObject:IsPlaying()

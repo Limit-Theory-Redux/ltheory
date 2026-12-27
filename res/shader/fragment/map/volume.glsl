@@ -2,7 +2,7 @@
 #include map_params
 
 /* Territory volumes (`Modules/Map/Render/MapRenderer`, over `vertex/fullscreen_ndc`): the territory
-   floor (`territory_edge`) raised through the galaxy's slab, `mapShape.z` light years either side of
+   floor (its texture, `vertex/map/territory`) raised through the galaxy's slab, `mapShape.z` light years either side of
    its plane, as tinted glass: a faint body of colour inside each territory, brighter walls where two
    meet or one runs out, both fading towards the slab's faces. A short march along each pixel's ray
    through the slab, one texture read a step. Additive; `mapShape.y` is its strength. */
