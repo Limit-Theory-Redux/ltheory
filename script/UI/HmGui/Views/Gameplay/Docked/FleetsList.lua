@@ -244,9 +244,10 @@ local function shipRow(row, state, doingW)
     Gui:endContainer()
     local hull = row.maxHealth and row.maxHealth > 0 and row.health / row.maxHealth or 0
     barCell(hull, FleetsLook.hullColor(hull), string.format("%d%%", math.floor(hull * 100 + 0.5)))
-    barCell(row.cargoCapacity > 0 and row.cargoMass / row.cargoCapacity or 0, C.Holo,
-        string.format("%s / %s", Style.thousands(math.floor(row.cargoMass + 0.5)),
-            Style.thousands(math.floor(row.cargoCapacity + 0.5))))
+    local capped = row.cargoCapacity and row.cargoCapacity > 0
+    barCell(capped and row.cargoMass / row.cargoCapacity or 0, C.Holo,
+        row.cargoCapacity and string.format("%s / %s", Style.thousands(math.floor(row.cargoMass + 0.5)),
+            Style.thousands(math.floor(row.cargoCapacity + 0.5))) or "no limit")
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(GROUPS_W)
     Gui:setSpacing(4)
