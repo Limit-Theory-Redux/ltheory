@@ -42,6 +42,7 @@ local function topSpeedOf(ship) return ConstructComponents.FlightProfile.Profile
 function FarFlight.rest(dormant)
     dormant.t0, dormant.tEnd, dormant.legEnded = nil, nil, false
     dormant.course, dormant.leader, dormant.leftScene = nil, nil, false
+    dormant.closing = nil
 end
 
 ---Has the ship move along a line from `p` at a velocity, for `seconds` (for good, with none).
@@ -78,11 +79,20 @@ function FarFlight.keepWith(dormant, leader, clock)
     dormant.ox, dormant.oy, dormant.oz = p.x - at.x, p.y - at.y, p.z - at.z
 end
 
+---Has a ship that keeps its place beside its leader close up to `gap` from it, at a speed over the leader's.
+---@param dormant DormantComponent
+---@param speed number
+---@param gap number
+function FarFlight.closeUp(dormant, speed, gap)
+    dormant.closing, dormant.gap = speed, gap
+end
+
 ---Moves the ship to where it is now (`position`), once an update, and notes when its way has ended (`legEnded`).
 ---@param dormant DormantComponent One that moves (`t0`)
 ---@param clock number
 function FarFlight.advance(dormant, clock)
     if dormant.movedAt == clock then return end
+    local since = clock - (dormant.movedAt or dormant.t0)
     dormant.movedAt = clock
     local pos, leader = dormant.position, dormant.leader
     if leader then
@@ -94,7 +104,14 @@ function FarFlight.advance(dormant, clock)
             dormant.legEnded = true
             return
         end
-        pos.x, pos.y, pos.z = at.x + dormant.ox, at.y + dormant.oy, at.z + dormant.oz
+        local ox, oy, oz = dormant.ox, dormant.oy, dormant.oz
+        local off = dormant.closing and math.sqrt(ox * ox + oy * oy + oz * oz) or 0
+        if dormant.closing and off > dormant.gap then
+            local k = math.max(dormant.gap, off - dormant.closing * since) / off
+            ox, oy, oz = ox * k, oy * k, oz * k
+            dormant.ox, dormant.oy, dormant.oz = ox, oy, oz
+        end
+        pos.x, pos.y, pos.z = at.x + ox, at.y + oy, at.z + oz
         return
     end
     local s, tEnd = clock - dormant.t0, dormant.tEnd

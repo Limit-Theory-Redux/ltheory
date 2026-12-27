@@ -10,7 +10,9 @@
 --      ship goes virtual whenever it is far off, and is near it as it arrives;
 --   4. a hit on a virtual ship takes charge from its drive, which is still missing when the ship comes back, less what
 --      the drive has made good;
---   5. a follower that goes virtual under its drive reports one arrival, beside its leader.
+--   5. a follower that goes virtual under its drive keeps up with its leader, also in the long steps of sped-up time,
+--      and reports one arrival, beside its leader;
+--   6. a virtual ship that starts far behind its leader catches up with it on the way, in such steps too.
 -- Logs each flight and each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Presence/FarFlightTest
@@ -50,6 +52,8 @@ local GUARDS_M = 50e3
 local HIT_S, HIT_BACK_S = 4, 1
 -- How far behind its leader a follower goes virtual, and how near it is as it arrives, in metres.
 local BEHIND_M, BESIDE_M = 3000, 2000
+-- A step of sped-up time (seconds), and how far behind its leader a ship starts that has to catch up, in metres.
+local LONG_STEP, FAR_BEHIND_M = 0.25, 1e6
 -- Bounds that turn a flight or a plan that never ends into a failure (seconds, real seconds).
 local FLIGHT_S, PLAN_WAIT_S = 400, 30
 
@@ -66,11 +70,13 @@ function FarFlightTest:check(ok, what, ...)
 end
 
 ---One step of the simulation, in the order a frame runs it.
-function FarFlightTest:step()
-    Nav.update(STEP)
-    TravelDriveSystem:update(STEP, self.world:getSolverSubsteps())
+---@param seconds number|nil How long it is; `STEP` with none
+function FarFlightTest:step(seconds)
+    self.stepS = seconds or STEP
+    Nav.update(self.stepS)
+    TravelDriveSystem:update(self.stepS, self.world:getSolverSubsteps())
     ShipFlightSystem:update()
-    self.world:update(STEP)
+    self.world:update(self.stepS)
     DormantShipSystem:onPreSim(self.event)
 end
 
@@ -289,7 +295,8 @@ function FarFlightTest:flyHit(name, farAt)
 end
 
 ---A follower some way behind its leader goes virtual with it, both under their drives.
-function FarFlightTest:flyFollower()
+---@param farStep number How long a step is from then on (seconds)
+function FarFlightTest:flyFollower(farStep)
     local leader, follower = self:spawn(0), self:spawn(ACROSS_M)
     local slot = Nav.slotPoint(leader.entity, { x = 0, y = 0, z = -units(BEHIND_M) })
     follower.rb:setPos(Position(slot.x, slot.y, slot.z))
@@ -304,23 +311,27 @@ function FarFlightTest:flyFollower()
         offset = Vec3d(0, 0, -BEHIND_M) })
     local drives = { leader.entity:get(ConstructComponents.TravelDrive),
         follower.entity:get(ConstructComponents.TravelDrive) }
-    local seconds, far, off = 0, false, 0
+    local seconds, far, off, most = 0, false, 0, 0
     while Nav.status(order) ~= Enums.NavOrderStatus.Done and seconds < FLIGHT_S do
         if not far and drives[1]:isActive() and drives[2]:isActive() and drives[1]:getCurrentMult() > 100 then
             far, off = true, apart(leader, follower)
             setFar(leader, true)
             setFar(follower, true)
         end
-        self:step()
-        seconds = seconds + STEP
+        local stepS = far and farStep or STEP
+        self:step(stepS)
+        seconds = seconds + stepS
+        if far then most = math.max(most, apart(leader, follower)) end
     end
-    for _ = 1, 5 / STEP do self:step() end
+    for _ = 1, 5 / farStep do self:step(farStep) end
     unsubscribe()
     local own, its = arrivals[leader.entity.id], arrivals[follower.entity.id]
-    Log.Info("FarFlightTest: a follower: virtual %.0f m behind; the leader arrives after %.1f s; %d arrivals of the "
-        .. "leader, %d of the follower, the first %.0f m from it", off, seconds, #own, #its, its[1] or -1)
+    Log.Info("FarFlightTest: a follower, in steps of %.3f s: virtual %.0f m behind, then %.0f m at most; the leader "
+        .. "arrives after %.1f s; %d arrivals of the leader, %d of the follower, the first %.0f m from it", farStep,
+        off, most, seconds, #own, #its, its[1] or -1)
     self:check(far and off > BESIDE_M, "a follower goes virtual behind its leader, both under way (%.0f m)",
         off)
+    self:check(most <= off + BESIDE_M, "it keeps up with its leader (%.0f m at most)", most)
     self:check(#its == 1 and its[1] <= BESIDE_M, "it reports one arrival, beside its leader (%d, %.0f m off)", #its,
         its[1] or -1)
     self:check(#own == 1, "its leader reports one arrival (%d)", #own)
@@ -330,9 +341,38 @@ function FarFlightTest:flyFollower()
     self:despawn(leader, follower)
 end
 
+---A virtual ship far behind its leader catches up with it, in long steps.
+function FarFlightTest:catchUp()
+    local leader, follower = self:spawn(0), self:spawn(ACROSS_M)
+    follower.rb:setPos(Position(units(FAR_BEHIND_M), 0, units(START_M)))
+    self.world:update(STEP)
+    local order = self:send(leader, self.to.entity)
+    local follow = Nav.order(follower.entity, Nav.Orders.Follow { target = leader.entity,
+        offset = Vec3d(0, 0, -BEHIND_M) })
+    setFar(leader, true)
+    setFar(follower, true)
+    local seconds, caught, after = 0, nil, 0
+    while Nav.status(order) ~= Enums.NavOrderStatus.Done and seconds < FLIGHT_S do
+        self:step(LONG_STEP)
+        seconds = seconds + LONG_STEP
+        local off = apart(leader, follower)
+        if not caught and off <= BESIDE_M then caught = seconds end
+        if caught then after = math.max(after, off) end
+    end
+    Log.Info("FarFlightTest: catching up from %.0f km behind, in steps of %.3f s: beside its leader after %.1f of "
+        .. "%.1f s, %.0f m off at most from then on", FAR_BEHIND_M / 1000, LONG_STEP, caught or -1, seconds, after)
+    self:check(caught ~= nil and caught < seconds / 3 and after <= BESIDE_M,
+        "a virtual ship catches up with its leader and stays with it (after %.1f s, then %.0f m)", caught or -1, after)
+    Nav.cancelAndRelease(order)
+    Nav.cancelAndRelease(follow)
+    self:step()
+    self:despawn(leader, follower)
+end
+
 function FarFlightTest:onInit()
     self.passed, self.failed = 0, 0
-    self.event = { deltaTime = function() return STEP end }
+    self.stepS = STEP
+    self.event = { deltaTime = function() return self.stepS end }
     local tuning = Config.game.physics
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
@@ -354,7 +394,9 @@ function FarFlightTest:onInit()
     self:flyEscort()
     self:flyHit("hit, virtual at once", 0)
     self:flyHit("hit, virtual on the way", 40)
-    self:flyFollower()
+    self:flyFollower(STEP)
+    self:flyFollower(LONG_STEP)
+    self:catchUp()
 
     DormantShipSystem.untilCheck = 0
     DormantShipSystem:clear()
