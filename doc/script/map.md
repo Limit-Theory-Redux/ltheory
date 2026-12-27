@@ -177,7 +177,7 @@ clusters lie where the systems do. How each shape looks (gas, dust, thickness, c
 |---|---|---|
 | the galaxy from above: old stars, young stars, glowing hydrogen, dust | `gen/galaxy` | once a galaxy, a tile a frame, from 1.75 radii; until it is made, the map stays as it is |
 | its view: a march through the thin disc and the core, dust hiding what is behind it | `map/galaxy` | when the view changes, at 1080 lines at most |
-| developed like a photograph and added to the map | `map/galaxy_show` | each frame it shows |
+| developed like a photograph and laid over the map, dark round the player's ring | `map/galaxy_show` | each frame it shows |
 
 Nearer than that nothing of it is drawn or worked out. The march reads the texture from above as coarsely as the
 pixel and its step are, so nothing shimmers while the view turns or zooms, and it draws no single stars: a point

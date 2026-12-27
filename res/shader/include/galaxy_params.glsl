@@ -21,6 +21,7 @@ layout(std140) uniform Galaxy {
   vec4 gThick;      // half heights: x: old stars; y: young stars; z: dust; w: where the galaxy ends
   vec4 gBulge;      // x: the core's light; y, z: how it falls off
   vec4 gSeed;       // x: the noise's seed
+  vec4 gMark;       // xy: a mark on the picture, 0 .. 1 across and up; z: the dark spot round it, of its height (0: none)
   vec4 gCentre[16]; // a cluster's place, and its weight
 };
 

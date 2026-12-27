@@ -1,12 +1,13 @@
 -- Checks that a galaxy's picture from afar is made from the shape its systems lie by (`GalaxyLook`): for every
 -- shape, flat and with height, `GalaxyGenerator.densityOf` finds the field again from a saved galaxy and the picture
 -- has the shape's parts (arms, bar, ring, clusters), and a galaxy whose ruleset has changed since gets a picture
--- round its own clusters. Logs each failed check and ends with a failure exit code.
+-- round its own clusters; and that the shaders get all of it. Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Gen/GalaxyLookTest
 local Application = require("States.Application")
 local Galaxy = require("Shared.Galaxy")
 local GalaxyLook = require("Shared.Galaxy.GalaxyLook")
+local GalaxyPicture = require("Modules.Map.Render.GalaxyPicture")
 local GalaxySettings = require("Config.Gen.Rulesets.Galaxy.GalaxySettings")
 local Rulesets = require("Config.Gen.Rulesets")
 
@@ -25,6 +26,23 @@ function GalaxyLookTest:check(ok, what, ...)
         self.failed = self.failed + 1
         Log.Warn("GenGalaxyLookTest: " .. what .. " FAILED", ...)
     end
+end
+
+---Whether the picture's shaders get what a galaxy is made of: its parameters filled, its clusters one by one, and
+---its field worked out.
+local function handedOver(graph)
+    local picture = GalaxyPicture(graph)
+    for _ = 1, 24 do picture:advance(1 / 60) end
+    local look, params = picture.look, picture.params
+    if not look or picture.tile == 0 then return false end
+    local centres = look.clusters and look.clusters.centres or {}
+    if params.gClusters.z ~= math.min(#centres, 16) then return false end
+    for i = 1, params.gClusters.z do
+        for k = 1, 4 do
+            if math.abs(params.gCentre[(i - 1) * 4 + k - 1] - centres[i][k]) > 1e-5 then return false end
+        end
+    end
+    return true
 end
 
 ---A galaxy of a shape as a save gives it back.
@@ -47,6 +65,7 @@ function GalaxyLookTest:onInit()
                 for _, part in ipairs(PARTS[shape] or {}) do
                     self:check(look and look[part] ~= nil, "%s: with its %s", name, part)
                 end
+                if seed == 1 then self:check(handedOver(graph), "%s: its picture is begun", name) end
             end
         end
     end
@@ -57,6 +76,7 @@ function GalaxyLookTest:onInit()
     local look = GalaxyLook.of(graph)
     self:check(look and look.clusters and #look.clusters.centres > 0 and not look.ring,
         "its picture is then round its own clusters")
+    self:check(handedOver(graph), "and is begun")
     Log.Info("GenGalaxyLookTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

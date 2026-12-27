@@ -5,16 +5,19 @@ local GalaxyLook = require("Shared.Galaxy.GalaxyLook")
 -- The galaxy as it looks from far outside (doc/script/map.md, "The galaxy from afar"), made from the terms its
 -- systems are placed by (`GalaxyLook`): its stars, gas and dust seen from above are drawn once into a texture, a tile
 -- a frame (`gen/galaxy`); each view of it is a march through its disc (`map/galaxy`) into a texture of its own, made
--- again only when the view changes; and that is developed like a photograph and added to the map (`map/galaxy_show`).
+-- again only when the view changes; and that is developed like a photograph and laid over the map, its bright parts
+-- hiding what is under them (`map/galaxy_show`).
 
 local FULLSCREEN = { blend = BlendMode.Disabled, vertex = VertexLayout.Fullscreen }
-local ADDED = { blend = BlendMode.Additive, vertex = VertexLayout.Fullscreen }
+local LAID_OVER = { blend = BlendMode.PreMultAlpha, vertex = VertexLayout.Fullscreen }
 -- The texture from above, a side, and the tiles it is drawn in: one a frame, so that no frame waits for it.
 local DISC_SIZE, TILE = 2048, 256
 -- The noise and the clusters' heights: a texture's side, and its rows worked out a frame.
 local FIELD_SIZE, FIELD_ROWS = 128, 8
 -- Out to where the picture reaches, in the galaxy's radii (`GALAXY_REACH` in `galaxy_params.glsl`).
 local REACH = 1.4
+-- The clusters the shaders hold (`gCentre`).
+local MOST_CLUSTERS = 16
 -- The noise's least and most share of the shape.
 local NOISE_LEAST, NOISE_MOST = 0.1, 1.7
 -- The view is marched at this many lines at most, and drawn larger from there.
@@ -84,8 +87,13 @@ function GalaxyPicture:fillLook()
     if bar then set(p.gBar, bar.weight, bar.length, bar.width, bar.angle) end
     if ring then set(p.gRing, ring.weight, ring.radius, ring.width) end
     if clusters then
-        set(p.gClusters, clusters.weight, clusters.sigma, #clusters.centres)
-        for i, c in ipairs(clusters.centres) do set(p.gCentre[i - 1], c[1], c[2], c[3], c[4]) end
+        local count = math.min(#clusters.centres, MOST_CLUSTERS)
+        set(p.gClusters, clusters.weight, clusters.sigma, count)
+        -- An array in the block is one run of numbers, four to an entry.
+        for i = 1, count do
+            local c, at = clusters.centres[i], (i - 1) * 4
+            for k = 1, 4 do p.gCentre[at + k - 1] = c[k] end
+        end
     end
     set(p.gLook, l.gas, l.dust, l.young, l.wound)
     set(p.gThick, l.thick[1], l.thick[2], l.thick[3], l.thick[4])
@@ -199,11 +207,14 @@ function GalaxyPicture:march(cam, w, h, planeY, heightScale)
     pass:finish()
 end
 
----Adds the view to the open pass, or while it is still being made has the pipeline for that made ahead.
+---Lays the view over the open pass, or while it is still being made has the pipeline for that made ahead.
 ---@param strength number 0..1
-function GalaxyPicture:draw(strength)
+---@param markX number|nil Where a mark lies that it stays dark behind, 0..1 across the window
+---@param markY number|nil The same, down the window
+---@param markSize number|nil The dark spot's radius, of the window's height
+function GalaxyPicture:draw(strength, markX, markY, markSize)
     if not self.look then return end
-    local pass, pipeline = Renderer:currentPass(), Pipelines.get(self.shaders.show, ADDED)
+    local pass, pipeline = Renderer:currentPass(), Pipelines.get(self.shaders.show, LAID_OVER)
     if not self.made then
         if not self.warmed then pass:warmPipeline(pipeline) end
         self.warmed = true
@@ -211,6 +222,8 @@ function GalaxyPicture:draw(strength)
     end
     if strength <= 0 or not self.target then return end
     self.params.gLens.w = strength
+    local mark = self.params.gMark
+    mark.x, mark.y, mark.z = markX or 0, 1 - (markY or 0), markX and markSize or 0
     pass:setPipeline(pipeline)
     pass:setBindGroup(2, self.target.group)
     ffi.copy(pass:alloc(self.Params), self.params, ffi.sizeof(self.Params))

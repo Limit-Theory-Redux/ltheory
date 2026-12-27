@@ -3,6 +3,7 @@
 -- What the player can do in the map is the same throughout.
 
 local GalaxyPicture = require("Modules.Map.Render.GalaxyPicture")
+local MapStyle = require("Modules.Map.MapStyle")
 
 -- By the view's distance in the galaxy's radii (the overview is at 1.7): where the picture is made, before it shows;
 -- over what it comes in, over what the names and the links go, and over what the rest of the map's marks do.
@@ -12,6 +13,8 @@ local NAMES_FROM, NAMES_TO = 1.8, 3.2
 local MARKS_FROM, MARKS_TO = 2.5, 4.6
 -- How much of the territory's floor goes: the realms still tint the picture.
 local FLOOR_GOES = 0.88
+-- The dark spot behind the player's system's ring, pixels (`MapOverlay:drawReticles`).
+local MARK_SPOT = 24
 
 return function(MapView)
     local smoothstep = MapView.smoothstep
@@ -67,6 +70,10 @@ return function(MapView)
             frame.grids[1][5] = frame.grids[1][5] * marks
         end
         self.mapRenderer:draw(frame)
-        if far and far.image and self.camera.dist >= MADE_FROM * self.data.radius then far.image:draw(far.picture) end
+        if not (far and far.image and self.camera.dist >= MADE_FROM * self.data.radius) then return end
+        local w, h = self.camera.w, self.camera.h
+        local x, y
+        if self.here then x, y = self:systemScreen(self.here) end
+        far.image:draw(far.picture, x and x / w, y and y / h, MARK_SPOT * MapStyle.scale / h)
     end
 end

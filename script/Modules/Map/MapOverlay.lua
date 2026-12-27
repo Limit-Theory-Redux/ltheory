@@ -647,7 +647,9 @@ function MapOverlay:drawReticles()
         if x then
             local pulse = 0.5 + 0.5 * math.sin(t * 3)
             local a = (1 - sysA) * (0.55 + 0.35 * pulse)
-            DrawEx.Ring(x, y, (13 + 3 * pulse) * k, MapStyle.color(C.UpInk, a), true)
+            -- Its glow would turn white on the bright galaxy seen from afar.
+            local far = view.farGalaxy
+            DrawEx.Ring(x, y, (13 + 3 * pulse) * k, MapStyle.color(C.UpInk, a), not (far and far.picture > 0.5))
             -- On a dark chip, so it reads over whatever lies under it.
             local label = "YOU ARE HERE"
             local tw = widthOf(label, 11, F.Semibold) + 12 * k

@@ -1,10 +1,12 @@
 #include common
+#include math
 #include dither
 #include galaxy_params
 
-/* The galaxy's picture (`fragment/map/galaxy`) added to the map, over `vertex/fullscreen_ndc`: its light
+/* The galaxy's picture (`fragment/map/galaxy`) laid over the map, over `vertex/fullscreen_ndc`: its light
    developed as an astronomer's photograph is, by an asinh of its brightness with its hue kept (Lupton et
-   al. 2004), so that the core keeps its colour beside the faint rim; `gLens.w` is how much of it shows. */
+   al. 2004), so that the core keeps its colour beside the faint rim; `gLens.w` is how much of it shows. The brighter it is, the
+   less of what is under it shows: added to the map's own blue, the core would turn white. */
 
 in vec2 uv;
 
@@ -31,6 +33,13 @@ void main() {
   float over = max(max(c.r, max(c.g, c.b)), 1.0);
   c /= over;
   c += (1.0 - c) * clamp((over - 1.0) * 0.6, 0.0, 0.75);
+  // Dark behind the mark, for it to stand out.
+  if (gMark.z > 0.0) {
+    vec2 size = vec2(textureSize(galaxyLight, 0));
+    vec2 off = (uv - gMark.xy) * vec2(size.x / size.y, 1.0) / gMark.z;
+    c *= 1.0 - 0.85 * exp(-pow4(length(off)));
+  }
   c = toDisplay(c * gLens.w);
-  outColor = vec4(max(c + (ditherAt(gl_FragCoord.xy) - 0.5) / 255.0, 0.0), 0.0);
+  float cover = max(c.r, max(c.g, c.b));
+  outColor = vec4(max(c + (ditherAt(gl_FragCoord.xy) - 0.5) / 255.0, 0.0), clamp(cover, 0.0, 1.0));
 }
