@@ -58,6 +58,9 @@ function TravelSheathSystem:registerEvents()
         if kind == JumpEvents.Spool then
             -- The gas gathers round it while its drive charges.
             self.sheaths[ship.id] = { ship = ship, age = 0, charging = true }
+        elseif kind == JumpEvents.Resume then
+            -- It was under way before: the gas is there at once.
+            self.sheaths[ship.id] = { ship = ship, age = math.huge }
         elseif kind == JumpEvents.Abort then
             self:forget(ship.id)
         elseif kind == JumpEvents.Depart then
@@ -100,7 +103,7 @@ end
 
 ---Whether the sheath `s` still belongs to a drive that is on: its ship is there and not virtual, and,
 ---unless it is dissolving after the arrival (`out`), its drive is not idle. A ship may stop without
----telling (a ship that goes virtual keeps its drive, and wakes with it idle), so this is checked, not
+---telling (one that goes virtual, or whose drive runs out as it wakes), so this is checked, not
 ---only heard from `JumpEvents`.
 ---@param s { ship: Entity, out: number|nil }
 ---@return boolean

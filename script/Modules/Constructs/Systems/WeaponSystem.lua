@@ -21,6 +21,7 @@ local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local HullRays = require("Shared.Helpers.HullRays")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local GunSize = require("Shared.Helpers.GunSize")
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local clearTable = require("table.clear")
@@ -1814,7 +1815,7 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
         position = position,
         pointLight = {
             color = firingLight.color or presentation.lightColor,
-            radius = firingLight.radius,
+            radius = firingLight.radius and firingLight.radius * GunSize.glow(mount.body:getScale()),
             intensity = firingLight.intensity,
         },
         duration = firingLight.duration,

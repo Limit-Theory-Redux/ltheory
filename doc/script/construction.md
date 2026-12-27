@@ -236,5 +236,6 @@ the section `player.farAssets`.
 - `Economy/ConstructionSceneTest`: a living system's haulers supply a site until it is a working station.
 - `Player/PlayerStationTest`: the player's outpost from the task to the working station: the permit, the
   hired ship (lost on its way, then at work, paid and gone), a jump away and back, a save and a load, money in and out, the guard switch, an extension and
-  its first earnings; and a faction's site kept over the jump.
+  its first earnings; raiders who rob it and others who are beaten off; its takings while the player is away; what the
+  history and the admirals make of it; and a faction's site kept over the jump.
 - `Save/GameSaveTest`: a site and an extension under way are saved, loaded and go on.

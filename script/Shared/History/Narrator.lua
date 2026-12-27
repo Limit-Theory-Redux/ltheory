@@ -177,6 +177,16 @@ local TEMPLATES = {
     deed = function(m, e)
         local who = e.who or "a lone captain"
         local n = math.floor((e.magnitude or 1) + 0.5)
+        if e.outcome == "built" then
+            return string.format("%s builds a station at %s%s", who, systemName(m, e.place),
+                e.actors[1] and ", in the space of " .. factionName(m, e.actors[1]) or "")
+        elseif e.outcome == "lost" then
+            if e.actors[1] then
+                return string.format("%s destroys a station of %s at %s", factionName(m, e.actors[1]), who,
+                    systemName(m, e.place))
+            end
+            return string.format("a station of %s is destroyed at %s", who, systemName(m, e.place))
+        end
         if e.outcome == "station" then
             return string.format("%s destroys a station of %s at %s", who, factionName(m, e.actors[1]), systemName(m, e.place))
         end

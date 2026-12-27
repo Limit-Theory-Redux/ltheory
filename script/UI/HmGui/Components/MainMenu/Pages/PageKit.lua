@@ -513,11 +513,12 @@ local function backButton()
     return over and Style.pressed()
 end
 
+---A screen's header: Back, the title, and what `args` adds. True: go back.
 ---@param args MenuPageArgs
 ---@param ctx PageContext
 ---@param pageKeys PageKeys
 ---@return boolean back
-local function header(args, ctx, pageKeys)
+function PageKit.header(args, ctx, pageKeys)
     PageKit.beginRow(ctx, MARGIN, HEADER_Y, PageKit.WIDTH - 2 * MARGIN, HEADER_H, 18)
     local back = args.back and backButton()
     Style.rect(1, 28, C.Line)
@@ -557,7 +558,7 @@ function PageKit.page(args)
             if covered then answer(args) end
             local pageKeys = PageKit.keys(covered)
             local ctx = PageKit.begin(true)
-            local back = header(args, ctx, pageKeys)
+            local back = PageKit.header(args, ctx, pageKeys)
 
             local panel = PageKit.PANEL
             local w = args.width or panel.w
