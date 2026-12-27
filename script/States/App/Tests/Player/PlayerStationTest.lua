@@ -13,6 +13,8 @@
 -- take no more than their share, its hull is unharmed and its guns fire again. The next ones are beaten off by ships of
 -- a faction and get nothing. Then the player leaves it for another system: it earns there into its own account, raiders
 -- take their share once and not again within the hour, and after a save, a load and the way back it has exactly that.
+-- The history tells of the station the player built. Once the player has a faction, an admiral of its liege watches over
+-- the station, and one of an enemy's makes it a target.
 --
 -- Environment (all optional):
 --   LTHEORY_STATION_S      simulated seconds the outpost may take (default 5400)
@@ -859,6 +861,7 @@ end
 ---Leaves the system with the station at work, a load of steel in its store.
 ---@param station Entity
 function PlayerStationTest:leaveStation(station)
+    self:checkHistory()
     self:check(InventoryManager:add(station:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, STEEL),
         "the station has room for %d steel", STEEL)
     self.leftStation = { money = moneyOf(station), steel = steelOf(station) }
@@ -934,6 +937,7 @@ function PlayerStationTest:kept()
             self:check(math.abs(moneyOf(station) - left.money) <= SLACK, "with its money (%d, had %d)", moneyOf(station),
                 left.money)
         end
+        if station then self:checkAdmirals(station) end
         return self:toScreens(station)
     end
     local record = self:stationRecord()
@@ -942,6 +946,57 @@ function PlayerStationTest:kept()
             left.made)
     end
     self:jump(self.home)
+end
+
+---The history has the station the player built, by its next tick.
+function PlayerStationTest:checkHistory()
+    local model, told = LiveHistory:model(), nil
+    for _, event in ipairs(model.events) do
+        if event.kind == "deed" and event.outcome == "built" and event.place == LiveHistory.system then
+            told = require('Shared.History').Narrator.line(model, event)
+        end
+    end
+    self:check(told ~= nil, "the history tells of it (%s)", tostring(told))
+end
+
+---What an admiral of a faction here makes of the player's station: a post while the player's faction is sworn to
+---theirs, a target when it is at war with them.
+---@param station Entity
+function PlayerStationTest:checkAdmirals(station)
+    local AdmiralSystem = require('Modules.Factions.Systems.AdmiralSystem')
+    local entry = nil
+    for _, faction in ipairs(SpawnerSystem:getFactions()) do
+        if not entry and #faction.stations > 0 and not FactionManager:isMarauders(faction.entity) then entry = faction end
+    end
+    PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1e6)
+    local own, why = require('Modules.Player.Managers.PlayerFaction'):charter(entry.stations[1], "Test Company")
+    if not self:check(own ~= nil, "the player charters a faction (%s)", tostring(why)) then return end
+    if own:get(Factions.Allegiance) then own:remove(Factions.Allegiance) end
+    own:add(Factions.Allegiance(entry.entity.id, entry.entity:get(Factions.Faction):getName(), 0.7))
+    local ships, order = {}, {}
+    for i = 1, 2 do
+        local ship = self:spawnFighter(entry.leader, off(EntityPosition.Get(entry.stations[1]), 20e3, 1000 * i),
+            Enums.CombatTask.Patrol)
+        ships[ship.id], order[i] = 1, ship.id
+    end
+    local command = { leader = entry.leader, order = order, admiral = { ships = ships }, seen = {} }
+    ---@param places string "posts" or "targets"
+    ---@param relation number
+    ---@return AdmiralPlace|nil
+    local function seenAs(places, relation)
+        FactionManager:setRelation(entry.entity, own, relation)
+        local s = AdmiralSystem:situation(command, entry.entity, entry, require('Shared.Helpers.SimClock'):now())
+        for _, place in ipairs(s and s[places] or {}) do
+            if place.id == station.id then return place end
+        end
+        return nil
+    end
+    local post = seenAs("posts", 0.6)
+    self:check(post ~= nil and post.sworn == true and post.value < 1, "its liege's admiral watches over the station")
+    self:check(seenAs("targets", 0.6) == nil, "and doesn't attack it")
+    own:remove(Factions.Allegiance)
+    self:check(seenAs("targets", -0.9) ~= nil and seenAs("posts", -0.9) == nil, "an enemy's makes it a target")
+    seenAs("posts", 0.6)
 end
 
 ---Back at the station, it has what it had and what it made, once, less what raiders took.

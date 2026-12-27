@@ -181,6 +181,7 @@ Config.game = {
         stopsApartM   = 200e3,
         fleetValue    = 0.6,  -- an enemy fleet's in the open, against a plain station's
         stationValue  = { Shipyard = 1.6 },
+        swornValue    = 0.6,  -- of that for a station of a faction sworn to theirs
     },
 
     -- The home fleets of the system's factions (Modules/Factions/Systems/HomeFleetSystem.lua).
