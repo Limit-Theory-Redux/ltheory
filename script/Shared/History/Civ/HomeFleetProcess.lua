@@ -98,25 +98,25 @@ end
 ---@param live integer|nil
 ---@param whole boolean Whether new groups are there at once
 function CivHomeFleetProcess:assign(model, faction, held, live, whole)
-    local bases, has = basesOf(faction, held), { large = 0, small = 0 }
+    local bases, has = basesOf(faction, held), { large = 0, middle = 0, small = 0 }
     for _, base in ipairs(bases) do
         for _, id in ipairs(base.holding.home and base.holding.home.groups or {}) do
-            local size = id == HomeFleets.large and "large" or "small"
+            local size = id == HomeFleets.large and "large" or id == HomeFleets.middle and "middle" or "small"
             has[size] = has[size] + 1
         end
     end
-    local large, small = 0, 0
+    local large, lesser = 0, nil
     if #bases > 0 and not Order.isFreehold(faction) then
-        large, small = HomeFleets.afford(HomeFleets.income(model, faction, held), faction.treasury, faction.fleet, has)
+        large, lesser = HomeFleets.afford(HomeFleets.income(model, faction, held), faction.treasury, faction.fleet, has)
     end
     -- One a system, and one more at the first.
     large = math.min(large, #bases + 1)
-    small = math.min(small, #bases + 1 - large)
+    local small = lesser and math.min(1, #bases + 1 - large) or 0
     local groups = {}
     for i = 1, large + small do
         local at = (i - 1) % math.max(#bases, 1) + 1
         groups[at] = groups[at] or {}
-        table.insert(groups[at], i <= large and HomeFleets.large or HomeFleets.small)
+        table.insert(groups[at], i <= large and HomeFleets.large or lesser)
     end
     for i, base in ipairs(bases) do self:station(base.holding, groups[i], base.system.id == live, whole) end
 end

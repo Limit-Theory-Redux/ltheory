@@ -63,7 +63,8 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
 - **Length step** (`sizeClass`; not a ship's [size tier](ship-generators.md#sizes)). 0 for a hull
   about 20 m long, one more for each doubling of its length:
   `max(0, round(log2(length / 20 m)))`. Its length is its bounding sphere's diameter. Fighters and
-  drones (30–36 m) are at step 1, bombers and haulers (50 m) at 1, frigates (180 m) at 3, battleships (2 km) at 7,
+  drones (30–36 m) are at step 1, bombers and haulers (50 m) at 1, corvettes (100 m) at 2, frigates (180 m) at 3,
+  destroyers (350 m) at 4, cruisers (750 m) at 5, battleships (2 km) at 7,
   dreadnoughts (4 km) at 8.
 - **Internal slots.** The slots reserved on its kind of hull (a ship's reactor and maneuvering
   thrusters, a station's reactor), then the ones its **blueprint** has (`internal.byBlueprint`, by ship

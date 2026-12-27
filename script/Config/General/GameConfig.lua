@@ -135,6 +135,14 @@ Config.game = {
         trendS      = 60,   -- s the balance's change is taken over
         -- The share of the shots at a target of each size that hit (as `DormantShipSystem.hitBySize`).
         hitBySize   = { small = 0.6, medium = 1, large = 1 },
+        -- And the part of it at a large hull this narrow (a destroyer's), up to all of it at a radius of `fullM`:
+        -- heavy bolts scatter wider than its shield from the range large ships fight at.
+        hitNarrow   = { share = 0.6, radiusM = 180, fullM = 370 },
+        -- The damage a second a pair of a ship's guns deals in a fight far from the camera when every shot hits: what
+        -- of a pair its hull lets bear, about the same over the four styles. `heavyAndLine` against ships of any
+        -- size, `pointDefense` against all but large ones. A frigate has a pair of each: 120, the rate its far
+        -- fights were calibrated with (`Testbeds/Battle`, its twin mode).
+        farPairs    = { heavyAndLine = 32, pointDefense = 56 },
         -- What the player is told: a witness reports again after `reportS`; a report is forgotten after
         -- `forgetS`; a guess is off by up to `guess` of the strength either way.
         reportS     = 30,
@@ -232,12 +240,12 @@ Config.game = {
     end)(),
 
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
-    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
+    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6, Heavy=7
     shipHulls = {
         -- A hull's radius, by a ship kind's hull class: Solo 15 m (the light ships, a fighter some
-        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
-        -- 1 km; a kind whose generator sets its size (`radiusM`) has that one instead
-        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
+        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m, VeryLarge
+        -- 1 km and Heavy, the last, 700 m; a kind whose generator sets its size (`radiusM`) has that one instead
+        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000), metres(700) },
     },
 
     -- The aimed scan of every ship's sensor (`SensorDials`), whoever flies it. It reaches 3 times (the root

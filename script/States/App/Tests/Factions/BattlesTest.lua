@@ -125,6 +125,28 @@ function BattlesTest:checkStrength()
     self:check(hurt < 0.75 and hurt > 0.6, "at half their hulls ships are weaker (%.2f)", hurt)
     self:check(CombatPower.strength(fleet(1, 120, 13000, "medium"), one, hit) > CombatPower.strength(one, one, hit) * 5,
         "a frigate is worth more than five fighters")
+    -- Light guns (300 of the 400, 50 a second each, a quarter of it on a large ship) count against what one of them
+    -- brings down in 300 s only: fighters, and a large ship with less than 3750 left.
+    local gun = { rate = 50, shieldRate = 50, hullRate = 50, toLarge = 0.25, mostS = 300 }
+    local light = { { rate = 400, light = 300, lightGun = gun, staying = 9000, size = "large" } }
+    local large = fleet(1, 100, 9000, "large")
+    local full = fleet(1, 400, 9000, "large")
+    self:check(math.abs(CombatPower.strength(light, large, hit) / CombatPower.strength(full, large, hit) - 0.5) < 1e-6
+        and CombatPower.strength(light, ten, hit) == CombatPower.strength(full, ten, hit),
+        "light guns don't count against a whole large ship, and do against fighters")
+    local dying = fleet(1, 100, 3000, "large")
+    local due = math.sqrt((100 + 300 / 4) / 400)
+    self:check(math.abs(CombatPower.strength(light, dying, hit) / CombatPower.strength(full, dying, hit) - due) < 1e-6,
+        "and count with the share they do against one that is nearly lost")
+    -- A large hull is hit less the narrower it is, down to a share; the others go by their size class.
+    local narrow = { share = 0.6, radiusM = 180, fullM = 380 }
+    local function hitOn(size, radiusM) return CombatPower.hitOn(size, radiusM, hit, narrow) end
+    self:check(hitOn("large", 170) == 0.6 and math.abs(hitOn("large", 280) - 0.8) < 1e-6 and hitOn("large", 900) == 1
+        and hitOn("medium", 110) == 1 and hitOn("small", 12) == 0.6, "a narrow large hull is hit less than a wide one")
+    local slim = fleet(1, 100, 9000, "large")
+    slim[1].hit = 0.6
+    self:check(math.abs(CombatPower.strength(full, slim, hit) / CombatPower.strength(full, large, hit)
+        - math.sqrt(0.6)) < 1e-6, "and a side is as much weaker against it")
     self:check(CombatPower.balance(10, 10) == 0.5 and CombatPower.standing(0.5, 0) == 0, "even strengths: even")
     self:check(CombatPower.standing(CombatPower.balance(20, 10), 0) == 2, "twice as strong: far ahead")
     self:check(CombatPower.standing(0.5, -0.2) < 0, "an even fight that is going badly: behind")

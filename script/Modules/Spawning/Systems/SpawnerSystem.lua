@@ -137,9 +137,12 @@ function SpawnerSystem:registerVars()
     -- (haulers, miners): their escorts, which a fleet sized by earnings alone leaves no fighter free for.
     self.unarmedPerFighter = 3
     -- A faction whose defense budget pays for a battle group's upkeep (`BattleGroupDefs`, each ship's
-    -- `upkeep` in fighters') keeps one of this kind at its best earning station, its fighters drawn
-    -- from its fighter fleet; it gives the group up when the budget falls under half of that.
-    self.battleGroup = "Line"
+    -- `upkeep` in fighters') keeps one at its best earning station, the first of these it can pay for (the
+    -- largest first), its fighters drawn from its fighter fleet; it gives the group up when the budget falls
+    -- under half of that.
+    self.battleGroups = { "Line", "Cruiser" }
+    -- A faction's patrols: of every so many fighters' worth, two are one corvette, which hunts what they can't.
+    self.fightersPerCorvette = 4
     -- The hull designs a faction builds a kind of ship in.
     self.designsPerKind = 3
     -- How long a destroyed ship stays in the scene, in simulated seconds.
@@ -1490,7 +1493,9 @@ function SpawnerSystem:populate(planets, density)
         planned[i] = faction
         local seeds = {}
         for n = 1, #plan.stations do seeds[n] = rng:get31() end
-        local kinds = { { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Fighter", plan.fighters } }
+        local corvettes, fighters = self:patrolOf(plan.fighters or 0)
+        local kinds = { { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Corvette", corvettes },
+            { "Fighter", fighters } }
         -- Its big haulers, by kind in name order
         local big = {}
         for name in pairs(plan.bigShips or {}) do
@@ -1742,64 +1747,98 @@ function SpawnerSystem:defenseFleetOf(leader, unarmed)
     return math.min(self.maxFleetPerKind, math.max(paid, escorts))
 end
 
----A battle group's defense upkeep, in fighters' (its ships' `upkeep`), and that of its fighters.
+---The ships that patrol for a faction, for so many fighters' worth: a corvette in place of two of every
+---`fightersPerCorvette`, as much worth and upkeep.
+---@param worth integer In fighters
+---@return integer corvettes, integer fighters
+function SpawnerSystem:patrolOf(worth)
+    local corvettes = math.floor(worth / self.fightersPerCorvette)
+    return corvettes, worth - corvettes * (ShipKinds.Corvette.upkeep or 1)
+end
+
+---A battle group's defense upkeep, in fighters' (its ships' `upkeep`).
 ---@param def BattleGroupDefinition
----@return number upkeep, integer fighters
+---@return number
 local function groupUpkeep(def)
-    local upkeep, fighters = 0, 0
+    local upkeep = 0
     for _, ships in ipairs(def.ships) do
         upkeep = upkeep + ships.count * ((ShipKinds[ships.kind] or {}).upkeep or 1)
-        if ships.kind == "Fighter" then fighters = fighters + ships.count end
     end
-    return upkeep, fighters
+    return upkeep
 end
 
----The defense upkeep of the battle group a faction keeps (`battleGroup`), in fighters'; 0 without one.
+---The defense upkeep of the largest battle group a faction keeps (`battleGroups`), in fighters'; 0 without one.
 ---@return number
 function SpawnerSystem:battleGroupUpkeep()
-    local def = require("Shared.Definitions.BattleGroupDefs")[self.battleGroup or ""]
-    return def and (groupUpkeep(def)) or 0
+    local def = require("Shared.Definitions.BattleGroupDefs")[self.battleGroups[1] or ""]
+    return def and groupUpkeep(def) or 0
 end
 
----Keeps a faction leader's standing battle group (`battleGroup`) at its naval base while
----its defense budget (`defenseFleetOf`'s, in fighters' upkeep) pays for the group: opens it when the
----budget pays its whole upkeep, gives it up (its ships free for other work) when the budget falls
----under half of that. Returns the fighters its Fleet project keeps (it counts all the faction's
----fighters): with a group, the group's and what the rest of the budget pays for; else `fighters`.
+---Keeps a faction leader's standing battle group (one of `battleGroups`) at its naval base while
+---its defense budget (`defenseFleetOf`'s, in fighters' upkeep) pays for the group: opens the largest the
+---budget pays the whole upkeep of, in place of a lesser one it has; gives it up (its ships free for other
+---work) when the budget falls under half of that. Returns the fighters' worth its patrols are: with a group,
+---what the rest of the budget pays for; else `fighters`.
 ---@param leader Entity
 ---@param fighters integer What the budget keeps without a group
 ---@param budget number The budget, in fighters' upkeep
 ---@return integer fighters
+---@return BattleGroupDefinition|nil group The one it keeps
 function SpawnerSystem:keepBattleGroup(leader, fighters, budget)
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
-    local def = require("Shared.Definitions.BattleGroupDefs")[self.battleGroup or ""]
-    if not def then return fighters end
-    local upkeep, groupFighters = groupUpkeep(def)
+    local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+    local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
     local open = ProjectManager:openOf(leader.id, "BattleGroup")[1]
+    local def = open and BattleGroups[ProjectManager:dataOf(open).target.group or ""]
+    local upkeep = def and groupUpkeep(def) or 0
     -- A home fleet of the history's is its battle group here, once its ships are.
     local entry = self:factionEntryOf(leader)
     local kept = entry and homeFleets():homeOf(entry)
     local home = kept ~= nil and not kept.awaited
     if home and not open then return fighters end
     if open and (home or budget < upkeep * 0.5) then
-        require("Modules.Projects.Managers.ProjectMethods").disband(open, "cancelled")
+        ProjectMethods.disband(open, "cancelled")
         Log.Debug("[Spawner] %s gives its battle group up: its budget keeps %.1f of %.1f", tostring(leader), budget, upkeep)
         return fighters
     end
-    if not open and budget >= upkeep then
-        local best = entry and homeFleets():baseOf(entry)
-        if not best then return fighters end
+    local larger = nil
+    for _, id in ipairs(self.battleGroups) do
+        local other = BattleGroups[id]
+        if budget >= groupUpkeep(other) then
+            if groupUpkeep(other) > upkeep then larger = other end
+            break
+        end
+    end
+    local base = larger and entry and homeFleets():baseOf(entry)
+    if larger and base then
+        if open then ProjectMethods.disband(open, "cancelled") end
+        def, upkeep = larger, groupUpkeep(larger)
         open = ProjectManager:create({ kind = "BattleGroup", ownerId = leader.id,
             takers = require("Shared.Definitions.ProjectDefs").Takers.Own,
-            target = { station = best.id, group = def.id } })
-        Log.Debug("[Spawner] %s keeps a %s at %s", tostring(leader), def.name, tostring(best))
+            target = { station = base.id, group = def.id } })
+        Log.Debug("[Spawner] %s keeps a %s at %s", tostring(leader), def.name, tostring(base))
     end
     if not open then return fighters end
-    return groupFighters + math.max(0, fighters - upkeep)
+    return math.max(0, fighters - upkeep), def
+end
+
+---Keeps the ships a faction patrols with, of so many fighters' worth (`patrolOf`), and those its battle group draws
+---from them: a standing Fleet project a kind, each counting all the faction's ships of it.
+---@param leader Entity
+---@param worth integer In fighters
+---@param group BattleGroupDefinition|nil
+function SpawnerSystem:keepPatrols(leader, worth, group)
+    local corvettes, fighters = self:patrolOf(worth)
+    for _, ships in ipairs(group and group.ships or {}) do
+        if ships.kind == "Corvette" then corvettes = corvettes + ships.count end
+        if ships.kind == "Fighter" then fighters = fighters + ships.count end
+    end
+    self:keepFleetProject(leader, "Corvette", corvettes)
+    self:keepFleetProject(leader, "Fighter", fighters)
 end
 
 ---Keeps a faction leader's standing Fleet project for a role at `count` ships, opening it when it has
----none.
+---none and calls for a ship.
 ---@param leader Entity
 ---@param role string
 ---@param count integer
@@ -1812,6 +1851,7 @@ function SpawnerSystem:keepFleetProject(leader, role, count)
             return
         end
     end
+    if count <= 0 then return end
     ProjectManager:create({ kind = "Fleet", ownerId = leader.id, target = { role = role, count = count } })
 end
 
@@ -1820,10 +1860,10 @@ end
 ---kinds the faction has fewer than `maxFleetPerKind` of, when it can pay: a hull from the system's
 ---shipyard at its asking price when one is built (`buyHull`), else a ship from outside at `shipCost`.
 ---Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice as much prey
----as their fighters; they don't buy from shipyards. Lost ships are replaced the same way. A faction's
----defense fleet is a standing Fleet project kept at what its defense budget pays for and its unarmed
----ships call for (`defenseFleetOf`, `keepFleetProject`), which orders the fighters; the faction pays
----their upkeep here.
+---as their raiders are worth in fighters; they don't buy from shipyards. Lost ships are replaced the same
+---way. A faction's defense fleet is a standing Fleet project kept at what its defense budget pays for and
+---its unarmed ships call for (`defenseFleetOf`, `keepPatrols`), which orders the fighters and corvettes; the
+---faction pays their upkeep here.
 function SpawnerSystem:upkeepFleets()
     if #self.factions == 0 then return end
     local now = EconomySystems.Marketplace:now()
@@ -1864,7 +1904,7 @@ function SpawnerSystem:upkeepFleets()
         end
         if not marauders then
             -- Its defense fleet is a standing Fleet project (doc/script/projects.md), kept at what its
-            -- defense budget pays for; the project orders the fighters. A budget that pays for a battle
+            -- defense budget pays for; the project orders the ships. A budget that pays for a battle
             -- group keeps one too (`keepBattleGroup`), its capital ships' upkeep out of the fighters'.
             local unarmed = 0
             for kind, count in pairs(fleet) do
@@ -1875,14 +1915,16 @@ function SpawnerSystem:upkeepFleets()
                 / self.fighterUpkeepPerHour
             -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
             if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
-            local fighters = self:keepBattleGroup(entry.leader, self:defenseFleetOf(entry.leader, unarmed), budget)
-            self:keepFleetProject(entry.leader, "Fighter", fighters)
+            local worth, group = self:keepBattleGroup(entry.leader, self:defenseFleetOf(entry.leader, unarmed), budget)
+            self:keepPatrols(entry.leader, worth, group)
         end
         if marauders then
-            -- Marauders buy a raider only out of loot to spare, while there is prey for more of them.
+            -- Marauders buy a raider only out of loot to spare, while there is prey for more of them (a corvette
+            -- is as many fighters as its upkeep is).
+            local raiders = (fleet.Fighter or 0) + (fleet.Corvette or 0) * (ShipKinds.Corvette.upkeep or 1)
             local prey = board:countRaidTargets(entry.entity)
             local balance = AccountManager:balanceOf(entry.leader)
-            if prey >= 2 * ((fleet.Fighter or 0) + 1) and balance >= 2 * self.shipCost then work = "patrol" end
+            if prey >= 2 * (raiders + 1) and balance >= 2 * self.shipCost then work = "patrol" end
         else
             -- The work most over its threshold, of a kind the faction has fewer than `maxFleetPerKind` of.
             local best, capped = 1, false

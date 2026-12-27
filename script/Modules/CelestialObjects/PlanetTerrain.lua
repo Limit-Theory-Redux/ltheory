@@ -648,6 +648,76 @@ function PlanetTerrain:queueTile(face, level, ix, iy, dist)
     return key
 end
 
+---gen/terrain_patch's inputs for tile `q`, drawn with its reach round it from texel `sx`, `sy`.
+---@param q { face: integer, level: integer, ix: integer, iy: integer, cx: number, cy: number, cz: number }
+local function patchParams(p, look, relief, carve, q, sx, sy)
+    p.face.x, p.face.y, p.face.z = q.face - 1, sx, sy
+    local size = 2 / 2 ^ q.level
+    p.patchRect.x, p.patchRect.y = -1 + q.ix * size, -1 + q.iy * size
+    p.patchRect.z, p.patchRect.w = size / N, N
+    -- A vertex's footprint is its spacing over the sphere (a face unit is up to a radian).
+    local spacing = size / N
+    p.relief.x, p.relief.y, p.relief.z, p.relief.w = relief, BORDER + SKY_REACH, spacing, 2 * spacing
+    p.centreHi.x, p.centreLo.x = split(q.cx)
+    p.centreHi.y, p.centreLo.y = split(q.cy)
+    p.centreHi.z, p.centreLo.z = split(q.cz)
+    p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
+    p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
+    p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
+    p.lava, p.carve = look.lava or 0, carve
+end
+
+-- The targets ground patches are drawn into off screen, a staged tile and the water beside it each, between uses.
+local groundTargets, groundParams = {}, nil
+
+local function groundTarget()
+    local target = table.remove(groundTargets)
+    if target then return target end
+    local usage = bit.bor(TexUsage.Attachment, TexUsage.CopySrc)
+    local ground = Tex2D.CreateDesc(Renderer, STAGED, STAGED, TexFormat.RG32F, 1, usage)
+    local water = Tex2D.CreateDesc(Renderer, STAGED, STAGED, TexFormat.R16F, 1, usage)
+    local desc = RenderPassDesc.Create("Terrain.ground")
+    desc:color(0, ground:view(), LoadOp.Load, 0, 0, 0, 0)
+    desc:color(1, water:view(), LoadOp.Load, 0, 0, 0, 0)
+    return { ground = ground, water = water, desc = desc }
+end
+
+---Starts reading a tile of the ground off screen, as the atlas's tiles are made (for tiles nothing draws):
+---poll it with `pollGround`.
+---@param look PlanetLookValues a terrain planet's look
+---@param relief number planet radii per unit of height (`PlanetHeight.terrainScale`)
+---@return table request
+function PlanetTerrain.requestGround(look, relief, face, level, ix, iy)
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_patch')
+    groundParams = groundParams or shader:blockType('Params')
+    local drainage, carve = PlanetChannelMap.of(look)
+    local target = groundTarget()
+    local size = 2 / 2 ^ level
+    local cx, cy, cz = faceDir(FACES[face], -1 + (ix + 0.5) * size, -1 + (iy + 0.5) * size)
+    local q = { face = face, level = level, ix = ix, iy = iy, cx = cx, cy = cy, cz = cz }
+    local pass = Renderer:beginPass(target.desc)
+    pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
+    pass:setInput(0, drainage:view(), Samplers.Point)
+    pass:setViewport(0, 0, STAGED, STAGED)
+    patchParams(pass:alloc(groundParams), look, relief, carve, q, 0, 0)
+    pass:drawFullscreen()
+    pass:clearInput(0)
+    pass:finish()
+    local ticket = Renderer:readAsync(target.ground:view(), SKY_REACH, SKY_REACH, TILE, TILE, TexFormat.RG32F)
+    return { target = target, ticket = ticket }
+end
+
+---A ground request's texels once they have arrived (as `colliderTile`'s), else nil; false if the read failed.
+---@param request table from `requestGround`
+---@return Bytes|nil|false
+function PlanetTerrain.pollGround(request)
+    if not request.ticket:ready() then return nil end
+    local bytes = not request.ticket:failed() and request.ticket:data()
+    request.ticket:release()
+    groundTargets[#groundTargets + 1] = request.target
+    return bytes or false
+end
+
 -- A texel's second value as include/terrain_grid's `terrainPack` holds it: its bits, and its morph's float.
 local packed = ffi.new("union { float f; uint32_t u; }")
 
@@ -740,21 +810,7 @@ function PlanetTerrain:generate()
         if not slot then break end
         local sx, sy = (k - 1) % STAGED_PER_ROW * STAGED, math.floor((k - 1) / STAGED_PER_ROW) * STAGED
         pass:setViewport(sx, sy, STAGED, STAGED)
-        local p = pass:alloc(self.paramsType)
-        p.face.x, p.face.y, p.face.z = q.face - 1, sx, sy
-        local size = 2 / 2 ^ q.level
-        p.patchRect.x, p.patchRect.y = -1 + q.ix * size, -1 + q.iy * size
-        p.patchRect.z, p.patchRect.w = size / N, N
-        -- A vertex's footprint is its spacing over the sphere (a face unit is up to a radian).
-        local spacing = size / N
-        p.relief.x, p.relief.y, p.relief.z, p.relief.w = self.relief, BORDER + SKY_REACH, spacing, 2 * spacing
-        p.centreHi.x, p.centreLo.x = split(q.cx)
-        p.centreHi.y, p.centreLo.y = split(q.cy)
-        p.centreHi.z, p.centreLo.z = split(q.cz)
-        p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
-        p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
-        p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
-        p.lava, p.carve = look.lava or 0, carve
+        patchParams(pass:alloc(self.paramsType), look, self.relief, carve, q, sx, sy)
         pass:drawFullscreen()
         self.tiles[q.key] = { slot = slot, used = self.frame, face = q.face, level = q.level, ix = q.ix, iy = q.iy }
         if q.level == self.colliderLevel and not self.colliders[q.key] then reads[#reads + 1] = q.key end

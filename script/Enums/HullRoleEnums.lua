@@ -6,6 +6,7 @@ Enums.ShipHulls = {
     Medium    = 4,
     Large     = 5,
     VeryLarge = 6,
+    Heavy     = 7, -- (Between the two before it: a cruiser's.)
 }
 
 Enums.ShipRoles = {

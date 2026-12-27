@@ -13,6 +13,7 @@
 ---@class ProjectileSystem
 local PhysicsComponents = require("Modules.Physics.Components")
 local Registry = require("Core.ECS.Registry")
+local SizeDamage = require("Shared.Combat.SizeDamage")
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function() end)
 
@@ -103,6 +104,7 @@ local SHOT_HIT = 1 -- A `ShotField` event's kind; any other is a shot that ran o
 ---@field origin Position where it was fired: a shield it left from inside never stops it
 ---@field shieldMultiplier number|nil how hard it hits shields, against its damage
 ---@field hullMultiplier number|nil and hulls
+---@field mountRole string|nil the role of the mount that fired it (`SizeDamage`)
 ---@field seed number its look's noise phase (`ProjectileRenderSystem`)
 ---@field slot integer|nil its slot in the shot field while it flies
 ---@field fade number|nil 1 to 0 as it fades
@@ -122,7 +124,7 @@ end
 ---slot, and for a guided shot its contact (`entity`). Every record is in `ProjectileSystem.shots` from
 ---`launch` until its battery removes it.
 ---@param config table source, sourceShip, position, velocity, damage, lifetime, guidance, targetBody,
----  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountId, shotSerial
+---  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountRole, mountId, shotSerial
 ---@return table
 function ProjectileSystem:newShot(config)
     local visual = config.visual or {}
@@ -143,6 +145,7 @@ function ProjectileSystem:newShot(config)
         origin = Position(p.x, p.y, p.z),
         shieldMultiplier = config.shieldMultiplier,
         hullMultiplier = config.hullMultiplier,
+        mountRole = config.mountRole,
         seed = config.seed or 0,
     }, Shot)
     local pos = Position(p.x, p.y, p.z)
@@ -395,7 +398,8 @@ local function strike(self, field, i, record, entity)
         self:spawnImpactEffect(record.battery, component.visual, hitPosition, false, entity.id, component:getDamage())
         return true, false
     end
-    local totalDamage = component:getDamage()
+    -- Large ships take less from some mounts (`SizeDamage`), whatever the layer it hits.
+    local totalDamage = component:getDamage() * SizeDamage.shareOn(component.mountRole, entity)
     local absorbed, armor, hull = DamageChain.deal(entity, totalDamage, not onShield, component.shieldMultiplier,
         component.hullMultiplier)
     DamageEvents:report(entity.id, component:getSource(), absorbed + armor + hull)

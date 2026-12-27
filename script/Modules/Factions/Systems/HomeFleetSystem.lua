@@ -84,7 +84,7 @@ function HomeFleetSystem:nameOf(entry, group)
     return BattleGroups[id or ""] and BattleGroups[id].name
 end
 
----What a ship leads: its battle group's name and ships, "Line group: 1 Battleship, 2 Frigates, 4 Fighters". Nil for
+---What a ship leads: its battle group's name and ships, "Cruiser group: 1 Cruiser, 1 Corvette, 1 Fighter". Nil for
 ---one that leads no group.
 ---@param ship Entity
 ---@return string|nil words, SpawnedFaction|nil entry, "anchor"|"patrol"|"battle"|nil work
