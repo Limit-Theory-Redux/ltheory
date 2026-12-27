@@ -573,13 +573,8 @@ function RenderCoreSystem:render(data)
     CameraManager:beginDraw()
     -- The haze's strength the shaders read (Settings > Graphics > Space Haze): a scene may take a share of the
     -- player's (`spaceHazeShare`), or one of its own (`spaceHazeOverride`)
-    local haze = self.spaceHazeOverride
-        or (tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze) * (self.spaceHazeShare or 1)
-    Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
-    -- How bright the sky is: the player's setting (Settings > Graphics > Nebula brightness) times the game's own
-    -- (New Game), which the sky's maps are made without, so either shows at once.
-    local nebula = tonumber(GameState.render.nebulaBrightness) or Config.render.general.nebulaBrightness
-    Renderer:setSkyBrightness(nebula * GameState.gen.nebulaBrightnessScale / Config.gen.nebulaBrightnessScale)
+    Renderer:setSpaceHaze(self:hazeStrength())
+    Renderer:setSkyBrightness(self:skyGain())
     -- The time the shaders animate by (a station's blinking lights): simulated, so it stands still while
     -- paused; wrapped every hour for float precision (every pattern's period divides it).
     Renderer:setShaderTime(SimClock:now() % 3600)
@@ -826,6 +821,22 @@ function RenderCoreSystem:render(data)
     self.frameRate:frame(Engine:getTime())
 
     Profiler.End() -- RenderCore.render
+end
+
+--- The space haze's strength (0-2): the player's setting, or the share or the value the scene takes instead.
+---@return number
+function RenderCoreSystem:hazeStrength()
+    local haze = self.spaceHazeOverride
+        or (tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze) * (self.spaceHazeShare or 1)
+    return Math.Clamp(haze, 0, 2)
+end
+
+--- What the sky's light is times: the player's setting (Settings > Graphics > Nebula brightness) times the
+--- game's own (New Game), which the sky's maps are made without, so either shows at once.
+---@return number
+function RenderCoreSystem:skyGain()
+    local nebula = tonumber(GameState.render.nebulaBrightness) or Config.render.general.nebulaBrightness
+    return nebula * GameState.gen.nebulaBrightnessScale / Config.gen.nebulaBrightnessScale
 end
 
 --- Shows the picture drawn last again, in place of `render`: for a scene that is as good as covered.
@@ -3139,6 +3150,27 @@ function RenderCoreSystem:previewPass(name, target, src, lut, fill, x, y)
     fill(allocParams(pass, shader, name))
     pass:drawFullscreen()
     pass:finish()
+end
+
+--- A small picture's light as the screen would show it: through the colour grade and the tone curve in force,
+--- without what belongs to the whole screen (the vignette). `graded` is a buffer of `light`'s size between them.
+---@param light Tex2D
+---@param graded Tex2D
+---@param shown Tex2D
+function RenderCoreSystem:finishPreview(light, graded, shown)
+    local post = self.postSettings
+    local source = light
+    if post.colorgrade.enable then
+        self:previewPass('colorgrade', graded, light:mipView(0), nil,
+            function(p) self:fillColorgrade(p, post.colorgrade.mode, 1) end)
+        source = graded
+    end
+    local lut, lutSize = self:colorLut(post.tonemap.lut.file)
+    self:previewPass('tonemap', shown, source:mipView(0), lut, function(p)
+        self:fillTonemap(p, lutSize > 2 and post.tonemap.lut.strength or 0, lutSize)
+        p.exposure = self:postExposure()
+        p.vignette.x = 0
+    end)
 end
 
 --- The previews, of the kept copy: each colour grade as the picture's grade and tone curve would have it, the game's
