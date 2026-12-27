@@ -36,7 +36,7 @@ return {
             families = { Lance = 6, Blades = 1, Twin = 1, Manta = 1, Claw = 0.4 },
             extras = { spear = 0.2, halo = 0.12, hood = 0.12, dish = 0.4 } },
         -- The capital ships: families of their own, each faction's one it builds most.
-        Battleship = { long = 3400, crewed = true, engines = count(3, 6), 
+        Battleship = { long = 3400, crewed = true, engines = count(3, 6),
             families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {} },
         -- A dreadnought's `reactors` stand in the open, in what its family has room for (`CapitalParts.reactor`).
         Dreadnought = { long = 4600, crewed = true, engines = count(4, 8), reactors = count(2, 4),
