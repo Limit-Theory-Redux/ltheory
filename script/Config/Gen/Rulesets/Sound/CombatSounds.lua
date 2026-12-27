@@ -1,0 +1,347 @@
+-- Guns, shields and hits on the hull. What comes many times a second is short and has several takes.
+
+local P = require("Config.Gen.Rulesets.Sound.SoundParts")
+local low, high, band, sway = P.low, P.high, P.band, P.sway
+
+return {
+    -- One shot; the gun fires eleven a second.
+    GunAutocannon = {
+        -- Breech and bolt.
+        machine = {
+            seconds = 0.45, takes = 3, seed = 81, level = -2, crush = 6, loudness = -16,
+            layers = {
+                { source = "blast", ms = 1.5, drive = P.hard(10), gain = 5 },
+                { source = "noise", colour = "white", filters = { high(300), low({ { 0, 6500 }, { 0.05, 2600 } }) },
+                    envelope = P.fall(0.13), drive = P.tube(8), width = 0.3, gain = 2 },
+                { source = "tone", hz = { { 0, 190 }, { 0.03, 88 }, { 0.12, 58 } }, envelope = P.fall(0.17, 0.0008),
+                    drive = P.tube(10), gain = -3 },
+                { source = "strike", at = 0.03, ms = 0.9, rough = 0.3, hits = { { 0.026, -4 } },
+                    body = { kind = "beam", hz = 230, modes = 9, ring = 0.1, damp = 0.4, tilt = 2 }, drive = P.tube(5),
+                    width = 0.4, gain = 0 },
+            },
+            space = { size = 7, seconds = 0.35, dark = 1500, early = -10, late = -17 },
+            filters = P.clear(4), drive = P.tube(3),
+        },
+        -- A calibre you feel in the seat.
+        mass = {
+            seconds = 0.8, takes = 3, seed = 82, level = -2, crush = 6, loudness = -16,
+            layers = {
+                { source = "blast", ms = 4.5, drive = P.tube(14), gain = 5 },
+                { source = "tone", hz = { { 0, 120 }, { 0.06, 58 }, { 0.3, 40 } }, envelope = P.fall(0.36, 0.001),
+                    drive = P.tube(13), gain = -3 },
+                { source = "noise", colour = "pink",
+                    filters = { high(60), low({ { 0, 4200 }, { 0.08, 1300 }, { 0.5, 260 } }) }, envelope = P.fall(0.38),
+                    drive = P.tube(9), width = 0.5, gain = 2 },
+                { source = "strike", ms = 5, rough = 0.4,
+                    body = { kind = "hull", hz = 70, modes = 12, ring = 0.3, damp = 0.6, tilt = 3 }, gain = -7 },
+            },
+            space = { size = 30, seconds = 1, dark = 650, early = -11, late = -13 },
+            filters = P.clear(7), drive = P.tube(3), top = 6000,
+        },
+        -- A coil gun: a slap of current.
+        energy = {
+            seconds = 0.45, takes = 3, seed = 83, level = -2, crush = 6, loudness = -16,
+            layers = {
+                { source = "tone", hz = { { 0, 620 }, { 0.02, 210 }, { 0.15, 62 } },
+                    fm = { ratio = 1.4, index = { { 0, 6 }, { 0.12, 1 } } }, envelope = P.fall(0.22, 0.0006),
+                    drive = P.tube(9), gain = 0 },
+                { source = "blast", ms = 2.4, drive = P.hard(8), gain = 4 },
+                { source = "crackle", ms = 5, rate = { { 0, 1500 }, { 0.12, 120 } }, range = { 600, 4500 }, rough = 0.6,
+                    spread = 20, envelope = P.fall(0.2), width = 0.8, gain = -7 },
+                { source = "tone", hz = 104, wave = "square", filters = { low(1200) }, envelope = P.fall(0.16, 0.002),
+                    gain = -8 },
+            },
+            space = { size = 9, seconds = 0.5, dark = 1700, early = -11, late = -16 },
+            drive = P.tube(4),
+        },
+    },
+    GunRailgun = {
+        -- A lock opens, a slug tears down steel rails.
+        machine = {
+            seconds = 2.2, takes = 2, seed = 84, level = 1, crush = 7, loudness = -13,
+            layers = {
+                { source = "strike", ms = 1.4, rough = 0.3,
+                    body = { kind = "beam", hz = 240, modes = 7, ring = 0.08, damp = 0.4, tilt = 2 }, drive = P.tube(5),
+                    gain = -9 },
+                { source = "blast", at = 0.07, ms = 1.1, hits = { { 0.004, -3 } }, drive = P.hard(12), gain = 7 },
+                { source = "noise", at = 0.07, colour = "white",
+                    filters = { high(200), low({ { 0, 8000 }, { 0.12, 3000 }, { 0.8, 600 } }) }, envelope = P.fall(0.6),
+                    drive = P.tube(12), width = 0.5,
+                    gain = { { 0, 4 }, { 0.08, 0 }, { 0.3, -3 } } },
+                { source = "tone", at = 0.07, hz = { { 0, 210 }, { 0.05, 82 }, { 0.4, 44 } },
+                    envelope = P.fall(0.65, 0.0008), drive = P.tube(12), gain = { { 0, 1 }, { 0.1, -4 } } },
+                { source = "strike", at = 0.074, ms = 1.4, rough = 0.5,
+                    body = { kind = "beam", hz = 118, modes = 11, ring = 1.5, damp = 0.55, tilt = 3, split = 7 },
+                    drive = P.tube(4), width = 0.6, gain = -1 },
+                { source = "strike", at = 0.52, ms = 2.4, rough = 0.35, hits = { { 0.16, 0 } },
+                    body = { kind = "plate", hz = 118, modes = 22, ring = 0.25, damp = 0.6, tilt = 3 },
+                    drive = P.tube(5), width = 0.4, gain = -13 },
+            },
+            space = { size = 14, seconds = 1.2, dark = 1500, early = -8, late = -12 },
+            filters = P.clear(4), drive = P.tube(3),
+        },
+        -- The ship steps back.
+        mass = {
+            seconds = 3.6, takes = 2, seed = 85, level = 1, crush = 7, loudness = -13,
+            layers = {
+                { source = "blast", ms = 9, drive = P.tube(16), gain = 5 },
+                { source = "blast", ms = 1.4, drive = P.hard(9), gain = 3 },
+                { source = "tone", hz = { { 0, 104 }, { 0.12, 46 }, { 1.2, 30 } }, envelope = P.fall(1.5, 0.001, 0.05),
+                    drive = P.tube(15), gain = { { 0, 1 }, { 0.25, -5 } } },
+                { source = "noise", colour = "brown",
+                    filters = { high(40), low({ { 0, 5200 }, { 0.2, 1300 }, { 2.4, 120 } }, 0.8, true) },
+                    motions = { sway(11, 0.5, "random") } ,
+                    envelope = P.fall(2.6, 0.001, 0.05), drive = P.tube(14), width = 0.7,
+                    gain = { { 0, 4 }, { 0.12, 0 }, { 0.6, -4 } } },
+                { source = "strike", at = 0.02, ms = 8, rough = 0.4,
+                    body = { kind = "hull", hz = 50, modes = 18, ring = 1.5, damp = 0.8, tilt = 3, split = 14 },
+                    width = 0.6, gain = -5 },
+            },
+            space = { size = 70, seconds = 3.6, dark = 600, early = -9, late = -7 },
+            filters = P.clear(8), drive = P.tube(3), top = 7000,
+        },
+        -- Charge up, and everything at once.
+        energy = {
+            seconds = 2.4, takes = 2, seed = 86, level = 1, crush = 7, loudness = -13,
+            layers = {
+                { source = "tone", hz = { { 0, 70 }, { 0.26, 420 } },
+                    fm = { ratio = 1, index = { { 0, 1 }, { 0.26, 5 } } }, seconds = 0.27,
+                    envelope = P.swell(0.24, 0.006), gain = -9 },
+                { source = "blast", at = 0.27, ms = 2, drive = P.hard(11), gain = 7 },
+                { source = "tone", at = 0.27, hz = { { 0, 130 }, { 0.12, 52 } }, envelope = P.fall(0.7, 0.001),
+                    drive = P.tube(11), gain = 2 },
+                { source = "tone", at = 0.27, hz = { { 0, 900 }, { 0.03, 260 }, { 0.25, 84 }, { 1.2, 46 } },
+                    fm = { ratio = 1.41, index = { { 0, 8 }, { 0.3, 2.6 }, { 1.2, 0.8 } } } ,
+                    envelope = P.fall(1.1, 0.0008), drive = P.tube(11),
+                    gain = { { 0, 1 }, { 0.08, -4 }, { 0.5, -7 } } },
+                { source = "crackle", at = 0.27, ms = 8, rate = { { 0, 1400 }, { 0.3, 260 }, { 1.5, 14 } },
+                    range = { 400, 5200 }, rough = 0.6, spread = 28, envelope = P.fall(1.7), width = 1, gain = -4 },
+                { source = "tone", at = 0.3, hz = 110, wave = "saw", voices = 5, detune = 40,
+                    filters = { low({ { 0, 2600 }, { 1.3, 220 } }, 1.6) },
+                    motions = { sway({ { 0, 46 }, { 1.4, 9 } }, 0.7) } ,
+                    envelope = P.fall(1.6, 0.01), width = 0.9, gain = -8 },
+            },
+            space = { size = 22, seconds = 1.9, dark = 1800, early = -9, late = -11 },
+            drive = P.tube(3),
+        },
+    },
+    -- One pulse; the gun fires them in short bursts.
+    GunLaser = {
+        -- A shutter, and a hard buzz cut off short.
+        machine = {
+            seconds = 0.5, takes = 2, seed = 87, level = -3, crush = 6, loudness = -16,
+            layers = {
+                { source = "strike", ms = 0.8, rough = 0.3, hits = { { 0.1, -5 } },
+                    body = { kind = "beam", hz = 260, modes = 8, ring = 0.07, damp = 0.4, tilt = 2 }, drive = P.tube(5),
+                    width = 0.3, gain = -5 },
+                { source = "tone", hz = { { 0, 132 }, { 0.1, 118 } }, wave = "square", voices = 2, detune = 20,
+                    seconds = 0.11, filters = { low({ { 0, 3600 }, { 0.1, 1300 } }, 1.5) } ,
+                    envelope = P.swell(0.001, 0.015), drive = P.tube(8), width = 0.2, gain = 0 },
+                { source = "noise", colour = "white", filters = { band(2300, 1.2) }, seconds = 0.1,
+                    motions = { sway(132, 0.8, "throb") }, envelope = P.swell(0.001, 0.02), gain = -9 },
+                { source = "tone", hz = { { 0, 120 }, { 0.05, 66 } }, envelope = P.fall(0.16, 0.001), drive = P.tube(8),
+                    gain = -2 },
+            },
+            space = { size = 7, seconds = 0.4, dark = 1600, early = -9, late = -15 },
+            drive = P.tube(4), top = 7500,
+        },
+        -- Light with weight: a dull shove.
+        mass = {
+            seconds = 0.9, takes = 2, seed = 88, level = -3, crush = 6, loudness = -16,
+            layers = {
+                { source = "tone", hz = { { 0, 150 }, { 0.12, 72 }, { 0.5, 52 } }, voices = 2, detune = 24,
+                    envelope = P.fall(0.5, 0.006, 0.05), drive = P.tube(12), width = 0.2, gain = 0 },
+                { source = "noise", colour = "pink", filters = { high(80), low({ { 0, 2400 }, { 0.15, 520 } }, 1.2) },
+                    envelope = P.fall(0.4, 0.004, 0.03), drive = P.tube(8), width = 0.6, gain = -4 },
+                { source = "blast", ms = 5, drive = P.tube(9), gain = -4 },
+                { source = "tone", hz = { { 0, 300 }, { 0.12, 144 } }, wave = "saw", voices = 3, detune = 30,
+                    filters = { low({ { 0, 1500 }, { 0.3, 260 } }) }, envelope = P.fall(0.4, 0.004), width = 0.7,
+                    gain = -8 },
+            },
+            space = { size = 32, seconds = 1.3, dark = 700, early = -11, late = -11 },
+            filters = P.clear(5),
+            drive = P.tube(4), top = 5000,
+        },
+        -- A growl of plasma.
+        energy = {
+            seconds = 0.6, takes = 2, seed = 89, level = -3, crush = 6, loudness = -16,
+            layers = {
+                { source = "tone", hz = { { 0, 330 }, { 0.05, 196 }, { 0.25, 98 } },
+                    fm = { ratio = 0.5, index = { { 0, 6 }, { 0.25, 2 } } }, voices = 2, detune = 16, width = 0.3,
+                    envelope = P.fall(0.34, 0.001, 0.03), drive = P.tube(8), gain = 0 },
+                { source = "noise", colour = "white", filters = { band({ { 0, 3200 }, { 0.2, 900 } }, 1.4) },
+                    motions = { sway(98, 0.8, "throb") }, envelope = P.fall(0.26, 0.001), width = 0.7, gain = -8 },
+                { source = "tone", hz = { { 0, 140 }, { 0.08, 60 } }, envelope = P.fall(0.25, 0.001), drive = P.tube(8),
+                    gain = -3 },
+                { source = "crackle", at = 0.04, ms = 6, rate = { { 0, 300 }, { 0.4, 20 } }, range = { 700, 3800 },
+                    rough = 0.6, spread = 22, envelope = P.fall(0.45), width = 1, gain = -14 },
+            },
+            space = { size = 14, seconds = 0.8, dark = 1700, early = -11, late = -14 },
+            drive = P.tube(4), top = 7500,
+        },
+    },
+
+    ShieldHit = {
+        -- Thick glass that holds.
+        machine = {
+            seconds = 0.9, takes = 2, seed = 90, level = -2, crush = 6, loudness = -16,
+            layers = {
+                { source = "strike", ms = 1.2, rough = 0.25,
+                    body = { kind = "plate", hz = 172, modes = 26, ring = 0.4, damp = 0.9, tilt = 1, split = 10 },
+                    drive = P.tube(6), width = 0.5, gain = 3 },
+                { source = "tone", hz = { { 0, 150 }, { 0.1, 74 } }, envelope = P.fall(0.28, 0.001), drive = P.tube(9),
+                    gain = -5 },
+                { source = "tone", hz = 100, wave = "square", filters = { low({ { 0, 1900 }, { 0.35, 300 } }) },
+                    envelope = P.fall(0.45, 0.004), gain = -7 },
+            },
+            space = { size = 8, seconds = 0.7, dark = 1400, early = -10, late = -13 },
+            filters = P.clear(3),
+            drive = P.tube(4), top = 6000,
+        },
+        -- A wave goes round the ship.
+        mass = {
+            seconds = 1.9, takes = 2, seed = 91, level = -2, crush = 6, loudness = -16,
+            layers = {
+                { source = "tone", hz = { { 0, 112 }, { 0.1, 62 }, { 0.9, 48 } }, voices = 2, detune = 40,
+                    envelope = P.fall(1.1, 0.004, 0.04), drive = P.tube(12), width = 0.3, gain = -2 },
+                { source = "noise", colour = "pink",
+                    filters = { P.moving(band({ { 0, 720 }, { 0.8, 190 } }, 1.6), 5, 0.4) }, motions = { sway(6, 0.6) },
+                    envelope = P.fall(1.2, 0.01), drive = P.tube(5), width = 1, gain = 0 },
+                { source = "blast", ms = 6, drive = P.tube(9), gain = 2 },
+            },
+            space = { size = 24, seconds = 2, dark = 700, early = -11, late = -9 },
+            filters = P.clear(7),
+            drive = P.tube(4), top = 4500,
+        },
+        -- A field that answers with current.
+        energy = {
+            seconds = 1.1, takes = 2, seed = 92, level = -2, crush = 6, loudness = -16,
+            layers = {
+                { source = "tone", hz = { { 0, 260 }, { 0.08, 164 }, { 0.7, 118 } },
+                    fm = { ratio = 1.41, index = { { 0, 5 }, { 0.6, 0.9 } } }, voices = 2, detune = 18, width = 0.6,
+                    motions = { sway({ { 0, 44 }, { 0.7, 16 } }, 0.7) }, envelope = P.fall(0.7, 0.001),
+                    drive = P.tube(6), gain = 0 },
+                { source = "crackle", ms = 6, rate = { { 0, 700 }, { 0.5, 40 } }, range = { 500, 4200 }, rough = 0.5,
+                    spread = 24, envelope = P.fall(0.7), width = 1, gain = -7 },
+                { source = "tone", hz = { { 0, 130 }, { 0.08, 60 } }, envelope = P.fall(0.3, 0.001), drive = P.tube(9),
+                    gain = -1 },
+            },
+            space = { size = 12, seconds = 1, dark = 1700, early = -11, late = -13 },
+            drive = P.tube(4), top = 7000,
+        },
+    },
+    ShieldBreak = {
+        machine = {
+            seconds = 2.4, seed = 93, level = 0, crush = 7, loudness = -13,
+            layers = {
+                { source = "blast", ms = 3, hits = { { 0.05, -4 } }, drive = P.hard(9), gain = 5 },
+                { source = "crackle", ms = 60, rate = { { 0, 340 }, { 0.2, 150 }, { 1.2, 8 } }, range = { 420, 3400 },
+                    rough = 0.15, spread = 24, envelope = P.fall(1.9), width = 1, gain = 3 },
+                { source = "strike", ms = 2, rough = 0.5,
+                    body = { kind = "plate", hz = 130, modes = 34, ring = 0.6, damp = 0.7, tilt = 1.5, split = 12 },
+                    drive = P.tube(6), width = 0.7, gain = 1 },
+                { source = "tone", hz = { { 0, 100 }, { 0.3, 92 }, { 1.1, 26 } }, wave = "square",
+                    filters = { low({ { 0, 1500 }, { 1.2, 200 } }) }, envelope = P.fall(1.9, 0.002, 0.2),
+                    drive = P.tube(5), gain = -6 },
+                { source = "tone", hz = { { 0, 140 }, { 0.12, 54 } }, envelope = P.fall(0.6, 0.001), drive = P.tube(10),
+                    gain = -4 },
+            },
+            space = { size = 14, seconds = 1.4, dark = 1600, early = -9, late = -11 },
+            filters = P.clear(4),
+            drive = P.tube(3), top = 8000,
+        },
+        mass = {
+            seconds = 4, seed = 94, level = 0, crush = 7, loudness = -13,
+            layers = {
+                { source = "blast", ms = 12, drive = P.tube(14), gain = 5 },
+                { source = "tone", hz = { { 0, 150 }, { 0.5, 60 }, { 2.4, 27 } }, voices = 3, detune = 60,
+                    envelope = P.fall(2.8, 0.003, 0.15), drive = P.tube(12), width = 0.3,
+                    gain = { { 0, 0 }, { 0.3, -4 } } },
+                { source = "noise", colour = "pink", filters = { band({ { 0, 1700 }, { 2, 170 } }, 1.1) },
+                    motions = { sway({ { 0, 13 }, { 2.4, 3 } }, 0.7) }, envelope = P.fall(2.8, 0.01, 0.1),
+                    drive = P.tube(6), width = 1, gain = 0 },
+                { source = "noise", colour = "brown",
+                    filters = { high(40), low({ { 0, 900 }, { 3, 100 } }, 0.8, true) }, envelope = P.fall(3, 0.01),
+                    drive = P.tube(10), width = 0.7, gain = -4 },
+            },
+            space = { size = 50, seconds = 3.6, dark = 700, early = -11, late = -7 },
+            filters = P.clear(7),
+            drive = P.tube(3), top = 5000,
+        },
+        energy = {
+            seconds = 2.8, seed = 95, level = 0, crush = 7, loudness = -13,
+            layers = {
+                { source = "blast", ms = 2.6, hits = { { 0.09, -3 }, { 0.21, -6 } }, drive = P.hard(9), gain = 6 },
+                { source = "tone", hz = { { 0, 480 }, { 0.2, 260 }, { 1.7, 36 } },
+                    fm = { ratio = 1.41, index = { { 0, 7 }, { 1.6, 1.2 } } }, voices = 2, detune = 24, width = 0.5,
+                    motions = { sway({ { 0, 60 }, { 1.7, 7 } }, 0.7) }, envelope = P.fall(2.3, 0.001, 0.2),
+                    drive = P.tube(9), gain = -1 },
+                { source = "crackle", ms = 9, rate = { { 0, 900 }, { 0.7, 220 }, { 2.2, 8 } }, range = { 350, 5000 },
+                    rough = 0.6, spread = 28, envelope = P.fall(2.3), width = 1, gain = -4 },
+                { source = "tone", hz = { { 0, 120 }, { 0.15, 50 } }, envelope = P.fall(0.7, 0.001), drive = P.tube(10),
+                    gain = 0 },
+            },
+            space = { size = 20, seconds = 2, dark = 1700, early = -10, late = -10 },
+            drive = P.tube(3), top = 8000,
+        },
+    },
+
+    HullHit = {
+        -- A shell on armour, heard from behind it.
+        machine = {
+            seconds = 1.3, takes = 3, seed = 96, level = 0, crush = 7, loudness = -14,
+            layers = {
+                { source = "blast", ms = 2, drive = P.hard(8), gain = 4 },
+                { source = "strike", ms = 1, rough = 0.5, hits = { { 0.03, -7 } },
+                    body = { kind = "plate", hz = 92, modes = 44, ring = 0.75, damp = 0.65, tilt = 1, split = 8 },
+                    drive = P.tube(9), width = 0.6, gain = 4 },
+                { source = "tone", hz = { { 0, 150 }, { 0.08, 62 } }, envelope = P.fall(0.3, 0.001), drive = P.tube(10),
+                    gain = -4 },
+                { source = "crackle", at = 0.05, ms = 14, rate = { { 0, 160 }, { 0.6, 12 } }, range = { 350, 2600 },
+                    rough = 0.4, spread = 22, envelope = P.fall(0.9), width = 1, gain = -8 },
+            },
+            space = { size = 6, seconds = 0.7, dark = 1300, early = -8, late = -13 },
+            filters = P.clear(4),
+            drive = P.tube(3), top = 7000,
+        },
+        -- The whole ship is the drum.
+        mass = {
+            seconds = 2.6, takes = 3, seed = 97, level = 0, crush = 7, loudness = -14,
+            layers = {
+                { source = "blast", ms = 7, drive = P.tube(13), gain = 4 },
+                { source = "strike", ms = 3.5, rough = 0.5,
+                    body = { kind = "hull", hz = 47, modes = 26, ring = 1.7, damp = 0.75, tilt = 1, split = 16 },
+                    drive = P.tube(8), width = 0.6, gain = 4 },
+                { source = "strike", ms = 1.4, rough = 0.6, hits = { { 0.045, -6 } },
+                    body = { kind = "plate", hz = 83, modes = 40, ring = 0.9, damp = 0.65, tilt = 1, split = 12 },
+                    drive = P.tube(6), width = 0.7, gain = 1 },
+                { source = "tone", hz = { { 0, 96 }, { 0.15, 44 } }, envelope = P.fall(0.8, 0.001), drive = P.tube(12),
+                    gain = -4 },
+                { source = "noise", at = 0.1, colour = "brown", filters = { low(260) }, seconds = 1.3,
+                    motions = { sway(9, 0.9, "random") }, envelope = P.fall(1.4, 0.1),
+                    body = { kind = "hull", hz = 64, modes = 12, ring = 0.8, damp = 0.7, tilt = 3, split = 24 },
+                    width = 0.9, gain = -9 },
+            },
+            space = { size = 22, seconds = 2, dark = 700, early = -10, late = -10 },
+            filters = P.clear(10),
+            drive = P.tube(3), top = 5000,
+        },
+        -- Plating burns through, wiring sparks.
+        energy = {
+            seconds = 1.6, takes = 3, seed = 98, level = 0, crush = 7, loudness = -14,
+            layers = {
+                { source = "blast", ms = 2.6, drive = P.hard(9), gain = 5 },
+                { source = "tone", hz = { { 0, 170 }, { 0.1, 66 }, { 0.6, 48 } },
+                    fm = { ratio = 1.41, index = { { 0, 5 }, { 0.3, 1 } } }, envelope = P.fall(0.55, 0.001),
+                    drive = P.tube(10), gain = 0 },
+                { source = "strike", ms = 1.8, rough = 0.5,
+                    body = { kind = "tank", hz = 108, modes = 20, ring = 0.4, damp = 0.7, tilt = 3, split = 12 },
+                    drive = P.fold(3), width = 0.5, gain = -6 },
+                { source = "crackle", at = 0.02, ms = 7, rate = { { 0, 520 }, { 0.3, 90 }, { 0.5, 260 }, { 1.2, 10 } },
+                    range = { 500, 5000 }, rough = 0.65, spread = 26, envelope = P.fall(1.6), width = 1, gain = -6 },
+            },
+            space = { size = 9, seconds = 0.9, dark = 1600, early = -10, late = -13 },
+            drive = P.tube(3), top = 7500,
+        },
+    },
+}

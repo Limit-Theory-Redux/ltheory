@@ -1,0 +1,185 @@
+-- What the ship tells its pilot: short, clear, and as dark as the rest.
+
+local P = require("Config.Gen.Rulesets.Sound.SoundParts")
+local low, band, sway = P.low, P.band, P.sway
+
+return {
+    -- Somebody calls.
+    Radio = {
+        machine = {
+            seconds = 0.9, seed = 121, level = -9,
+            layers = {
+                { source = "strike", ms = 0.8, rough = 0.3, hits = { { 0.55, -3 } },
+                    body = { kind = "beam", hz = 340, modes = 6, ring = 0.05, damp = 0.4, tilt = 2 }, drive = P.tube(4),
+                    gain = -2 },
+                { source = "noise", at = 0.03, colour = "white", filters = { band(1100, 0.9) }, seconds = 0.52,
+                    motions = { sway(38, 0.6, "random") }, envelope = P.swell(0.01, 0.02), drive = P.hard(6),
+                    gain = -7 },
+                { source = "tone", at = 0.12, hz = 392, wave = "square", filters = { band(520, 1) }, seconds = 0.11,
+                    envelope = P.swell(0.004, 0.01), gain = -4 },
+                { source = "tone", at = 0.27, hz = 294, wave = "square", filters = { band(450, 1) }, seconds = 0.2,
+                    envelope = P.swell(0.004, 0.02), gain = -3 },
+            },
+            space = { size = 2, seconds = 0.2, dark = 1500, early = -12, late = -20 },
+            top = 4200,
+        },
+        mass = {
+            seconds = 1.5, seed = 122, level = -9,
+            layers = {
+                { source = "tone", hz = 147, wave = "triangle", voices = 2, detune = 10,
+                    envelope = P.fall(0.7, 0.02, 0.05), drive = P.tube(6), gain = -2 },
+                { source = "tone", at = 0.19, hz = 220, wave = "triangle", voices = 2, detune = 10,
+                    envelope = P.fall(1, 0.02, 0.08), drive = P.tube(6), gain = -2 },
+                { source = "noise", colour = "pink", filters = { band(420, 0.8) }, envelope = P.fall(0.9, 0.05, 0.2),
+                    width = 0.8, gain = -17 },
+            },
+            space = { size = 18, seconds = 1.5, dark = 900, early = -14, late = -12 },
+            top = 2600,
+        },
+        energy = {
+            seconds = 0.9, seed = 123, level = -9,
+            layers = {
+                { source = "tone", hz = { { 0, 196 }, { 0.09, 294 }, { 0.18, 220 }, { 0.3, 330 }, { 0.45, 247 } },
+                    fm = { ratio = 2, index = 1.8 }, seconds = 0.5,
+                    motions = { sway(21, 0.8, "square") }, envelope = P.swell(0.005, 0.06), drive = P.tube(4),
+                    width = 0.2, gain = 0 },
+                { source = "noise", colour = "pink", filters = { band(1300, 2) }, seconds = 0.5,
+                    motions = { sway(42, 0.9, "random") }, envelope = P.swell(0.01, 0.08), width = 0.7, gain = -11 },
+            },
+            space = { size = 6, seconds = 0.6, dark = 1500, early = -13, late = -15 },
+            top = 4500,
+        },
+    },
+    -- A missile is on its way: it has to be heard over a battle.
+    MissileWarning = {
+        machine = {
+            seconds = 1.1, seed = 124, level = -1, loudness = -14,
+            layers = {
+                { source = "tone", hz = 233, wave = "saw", voices = 2, detune = 12, seconds = 0.36,
+                    filters = { band(700, 0.6) }, motions = { sway(31, 0.5) }, envelope = P.swell(0.006, 0.02),
+                    drive = P.hard(9), gain = 0 },
+                { source = "tone", at = 0.46, hz = 185, wave = "saw", voices = 2, detune = 12, seconds = 0.42,
+                    filters = { band(620, 0.6) }, motions = { sway(31, 0.5) }, envelope = P.swell(0.006, 0.03),
+                    drive = P.hard(9), gain = 0 },
+                { source = "strike", ms = 1.2, hits = { { 0.46, 0 } },
+                    body = { kind = "beam", hz = 280, modes = 6, ring = 0.06, damp = 0.4 }, gain = -8 },
+            },
+            space = { size = 3, seconds = 0.3, dark = 1600, early = -11, late = -18 },
+            top = 4500,
+        },
+        mass = {
+            seconds = 1.9, seed = 125, level = -1, loudness = -14,
+            layers = {
+                { source = "tone", hz = { { 0, 104 }, { 0.12, 131 }, { 0.6, 131 } }, wave = "saw", voices = 4,
+                    detune = 26, filters = { low({ { 0, 400 }, { 0.15, 1300 }, { 0.6, 700 } }, 1.3) }, seconds = 0.72,
+                    envelope = P.swell(0.03, 0.12), drive = P.tube(9), width = 0.4, gain = 0 },
+                { source = "tone", at = 0.76, hz = { { 0, 104 }, { 0.12, 98 } }, wave = "saw", voices = 4, detune = 26,
+                    filters = { low({ { 0, 1300 }, { 0.6, 600 } }, 1.3) }, seconds = 0.8,
+                    envelope = P.swell(0.02, 0.25), drive = P.tube(9), width = 0.4, gain = 0 },
+            },
+            space = { size = 24, seconds = 1.8, dark = 1000, early = -12, late = -11 },
+            top = 3400,
+        },
+        energy = {
+            seconds = 1.2, seed = 126, level = -1, loudness = -14,
+            layers = {
+                { source = "tone",
+                    hz = { { 0, 370 }, { 0.3, 247 }, { 0.31, 370 }, { 0.61, 247 }, { 0.62, 370 }, { 0.95, 247 } },
+                    fm = { ratio = 0.5, index = 3 }, seconds = 0.96,
+                    motions = { sway(3.23, 0.8, "saw", 0.5) }, envelope = P.swell(0.004, 0.05), drive = P.tube(8),
+                    width = 0.2, gain = 0 },
+                { source = "tone", hz = 92, wave = "square", seconds = 0.96, filters = { low(900) },
+                    motions = { sway(3.23, 0.9, "saw", 0.5) }, envelope = P.swell(0.004, 0.05), gain = -8 },
+            },
+            space = { size = 8, seconds = 0.7, dark = 1500, early = -13, late = -14 },
+            top = 5000,
+        },
+    },
+    JobDone = {
+        machine = {
+            seconds = 1.8, seed = 127, level = -7,
+            layers = {
+                { source = "strike", ms = 3, rough = 0.2, hits = { { 0.16, 0 } },
+                    body = { kind = "plate", hz = 98, modes = 20, ring = 0.25, damp = 0.7, tilt = 3 },
+                    drive = P.tube(5), gain = -2 },
+                { source = "strike", at = 0.16, ms = 2.2,
+                    body = { kind = "beam", hz = 147, modes = 5, ring = 1.5, damp = 0.8, tilt = 5, split = 5 },
+                    gain = 0 },
+                { source = "tone", at = 0.16, hz = 294, envelope = P.fall(1.1, 0.003), gain = -7 },
+            },
+            space = { size = 9, seconds = 1, dark = 1300, early = -11, late = -14 },
+            top = 4200,
+        },
+        mass = {
+            seconds = 3, seed = 128, level = -7,
+            layers = {
+                { source = "tone", hz = 73.4, wave = "triangle", voices = 2, detune = 10,
+                    envelope = P.fall(2.4, 0.03, 0.2), drive = P.tube(7), gain = -1 },
+                { source = "tone", at = 0.1, hz = 146.8, wave = "saw", voices = 4, detune = 20,
+                    filters = { low({ { 0, 300 }, { 0.3, 900 }, { 2, 220 } }) }, envelope = P.fall(2.2, 0.08, 0.2),
+                    width = 0.8, gain = -4 },
+                { source = "tone", at = 0.22, hz = 220, wave = "saw", voices = 4, detune = 20,
+                    filters = { low({ { 0, 400 }, { 0.3, 1000 }, { 2, 260 } }) }, envelope = P.fall(2.1, 0.1, 0.2),
+                    width = 0.8, gain = -6 },
+                { source = "tone", at = 0.34, hz = 293.7, voices = 2, detune = 12, envelope = P.fall(2, 0.12, 0.2),
+                    width = 0.6, gain = -8 },
+            },
+            space = { size = 40, seconds = 3, dark = 1000, early = -14, late = -8 },
+            filters = P.clear(7),
+            top = 3200,
+        },
+        energy = {
+            seconds = 1.7, seed = 129, level = -7,
+            layers = {
+                { source = "tone", hz = 146.8, fm = { ratio = 1, index = { { 0, 3 }, { 0.3, 0.6 } } }, voices = 2,
+                    detune = 10, width = 0.4, envelope = P.fall(0.7, 0.004, 0.04), gain = -2 },
+                { source = "tone", at = 0.15, hz = 220, fm = { ratio = 1, index = { { 0, 3 }, { 0.5, 0.5 } } },
+                    voices = 2, detune = 10, width = 0.4, envelope = P.fall(1.3, 0.004, 0.08), gain = 0 },
+                { source = "tone", at = 0.15, hz = 73.4, envelope = P.fall(0.9, 0.01), drive = P.tube(8), gain = -4 },
+            },
+            space = { size = 16, seconds = 1.6, dark = 1400, early = -13, late = -11 },
+            top = 4200,
+        },
+    },
+    Money = {
+        machine = {
+            seconds = 0.9, seed = 130, level = -9,
+            layers = {
+                { source = "strike", ms = 0.7, rough = 0.25,
+                    hits = { { 0.05, -2 }, { 0.1, -1 }, { 0.15, -2 }, { 0.2, 0 } },
+                    body = { kind = "beam", hz = 290, modes = 7, ring = 0.05, damp = 0.4, tilt = 2 }, drive = P.tube(4),
+                    width = 0.3, gain = -3 },
+                { source = "strike", at = 0.31, ms = 2.4, rough = 0.2,
+                    body = { kind = "plate", hz = 112, modes = 24, ring = 0.35, damp = 0.7, tilt = 3 },
+                    drive = P.tube(6), gain = 0 },
+            },
+            space = { size = 4, seconds = 0.4, dark = 1500, early = -11, late = -16 },
+            top = 4800,
+        },
+        mass = {
+            seconds = 1.7, seed = 131, level = -9,
+            layers = {
+                { source = "tone", hz = 196, fm = { ratio = 2.76, index = { { 0, 1.4 }, { 0.3, 0.1 } } },
+                    envelope = P.fall(1.2, 0.003), gain = -3 },
+                { source = "tone", at = 0.12, hz = 130.8, fm = { ratio = 2.76, index = { { 0, 1.4 }, { 0.3, 0.1 } } },
+                    envelope = P.fall(1.5, 0.003), gain = 0 },
+                { source = "tone", at = 0.12, hz = 65.4, envelope = P.fall(0.7, 0.005), drive = P.tube(8), gain = -5 },
+            },
+            space = { size = 26, seconds = 2, dark = 900, early = -13, late = -11 },
+            top = 3000,
+        },
+        energy = {
+            seconds = 0.9, seed = 132, level = -9,
+            layers = {
+                { source = "tone", hz = { { 0, 220 }, { 0.32, 330 } }, wave = "square", seconds = 0.33,
+                    filters = { band(480, 0.8) }, motions = { sway(18, 1, "throb") }, envelope = P.swell(0.002, 0.01),
+                    drive = P.tube(3), gain = -2 },
+                { source = "tone", at = 0.33, hz = 220, fm = { ratio = 1, index = { { 0, 2.4 }, { 0.3, 0.4 } } },
+                    envelope = P.fall(0.5, 0.003, 0.03), gain = 0 },
+                { source = "tone", at = 0.33, hz = 110, envelope = P.fall(0.4, 0.003), drive = P.tube(6), gain = -4 },
+            },
+            space = { size = 8, seconds = 0.7, dark = 1500, early = -13, late = -14 },
+            top = 4500,
+        },
+    },
+}
