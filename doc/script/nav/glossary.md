@@ -222,6 +222,8 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Patrol** — the order that flies to each point in turn, once or in a loop. [Kinds of order](navigation.md#kinds-of-order).
 
+**Place** (approach) — where one of several ships flying to the same entity stops, beside the stand-off point they would otherwise share. [Approach specs](navigation.md#approach-specs).
+
 **Plan** — the list of waypoints the planner returns for a flight, the goal last. [System planner](system-planner.md).
 
 **Plan ship** (sandbox) — a ship with the `Plan` behaviour: it asks the planner for a path and passes its waypoints. [Scenarios](navigation-sandbox.md#scenarios).

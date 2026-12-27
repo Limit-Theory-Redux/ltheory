@@ -4,6 +4,7 @@
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local EntityPosition      = require("Shared.Helpers.EntityPosition")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local NavAgentHelper      = require("Shared.Helpers.NavAgentHelper")
 local NavTarget           = require("Shared.Helpers.NavTarget")
 local PhysicsComponents   = require("Modules.Physics.Components")
@@ -167,9 +168,10 @@ function ArrivalFacing.IsSettled(facing, ship, targetId)
     return shipUp.x * ax + shipUp.y * ay + shipUp.z * az >= ALIGN_COS * math.sqrt(ax * ax + ay * ay + az * az)
 end
 
----Where the ship comes to rest, braking with its main thrust: a point its braking distance ahead of
----it, along its velocity against its goal's frame, or else its gravity well. Where it is, at rest.
----A point any nearer would be overshot.
+---Where the ship comes to rest, braking with the thrust an autopilot counts on
+---(`FlightProfileHelper.steeredThrust`): a point its braking distance ahead of it, along its velocity
+---against its goal's frame, or else its gravity well. Where it is, at rest. A point any nearer would be
+---overshot.
 ---@param ship Entity With a rigid body
 ---@param frameBody RigidBody|nil The body the goal rides on
 ---@return Position
@@ -184,7 +186,7 @@ function ArrivalFacing.StopPoint(ship, frameBody)
     end
     local v, at = rb:getVelocity(), rb:getPos()
     local x, y, z = v.x - fx, v.y - fy, v.z - fz
-    local braking = ConstructComponents.FlightProfile.ProfileOf(ship).thrustForward / rb:getMass()
+    local braking = FlightProfileHelper.steeredThrust(ConstructComponents.FlightProfile.ProfileOf(ship)) / rb:getMass()
     -- The distance is speed² / (2 a), along the velocity: the velocity times speed / (2 a).
     local k = math.sqrt(x * x + y * y + z * z) / (2 * braking)
     return Position(at.x + x * k, at.y + y * k, at.z + z * k)

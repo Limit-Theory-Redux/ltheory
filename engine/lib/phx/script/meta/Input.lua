@@ -10,6 +10,12 @@ function Input:keyboard() end
 ---@return MouseState
 function Input:mouse() end
 
+-- Places the mouse at a position in the window without moving the system's cursor, until the
+-- mouse itself moves: the pointer of a script.
+---@param x number
+---@param y number
+function Input:setMousePosition(x, y) end
+
 ---@return TouchpadState
 function Input:touchpad() end
 

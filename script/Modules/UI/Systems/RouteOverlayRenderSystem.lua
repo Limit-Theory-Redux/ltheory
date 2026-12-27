@@ -9,6 +9,9 @@ local RouteOverlayRenderSystem = {}
 
 -- A route leg shorter than this on screen is not drawn.
 local MIN_LEG_PIXELS = 5
+-- What each end of a drawn leg is cut back by. The glow of a line has round ends and adds up where
+-- lines meet, so uncut pieces of a curve show a bright dot at every joint.
+local JOINT_TRIM_PIXELS = 0.9
 -- A point projected farther than this from the origin of the screen (a point just in front of the eye)
 -- is dropped, so a line never gets a coordinate that breaks the batcher.
 local MAX_COORD_PIXELS = 1e5
@@ -42,8 +45,12 @@ end
 --- Draws a line from `(fromX, fromY)` to `(toX, toY)` unless it is shorter than `MIN_LEG_PIXELS`.
 --- Returns whether it drew.
 local function drawLeg(fromX, fromY, toX, toY, color)
-    if (toX - fromX) ^ 2 + (toY - fromY) ^ 2 <= MIN_LEG_PIXELS ^ 2 then return false end
-    DrawEx.Line(fromX, fromY, toX, toY, color)
+    local dx, dy = toX - fromX, toY - fromY
+    local lengthSquared = dx ^ 2 + dy ^ 2
+    if lengthSquared <= MIN_LEG_PIXELS ^ 2 then return false end
+    local trim = JOINT_TRIM_PIXELS / math.sqrt(lengthSquared)
+    local tx, ty = dx * trim, dy * trim
+    DrawEx.Line(fromX + tx, fromY + ty, toX - tx, toY - ty, color)
     return true
 end
 
@@ -118,16 +125,23 @@ local function drawSegment(toScreen, ctx, a, b, color)
     return nil
 end
 
---- Draws a polyline through `points`, from `start` when it is given. Returns the first leg drawn
---- (`{ x1, y1, x2, y2 }`) or nil.
+--- Draws a polyline through `points`, from `start` when it is given. A point too close on screen to
+--- draw a leg to is joined to the next one, so that a curve of short pieces shows whole. Returns the
+--- first leg drawn (`{ x1, y1, x2, y2 }`) or nil.
 local function drawPolyline(points, toScreen, ctx, start, color)
     local previous, firstLeg = start, nil
     for _, point in ipairs(points) do
-        if previous then
-            local leg = drawSegment(toScreen, ctx, previous, point, color)
-            firstLeg = firstLeg or leg
+        if not previous then
+            previous = point
+        else
+            local x1, y1, x2, y2 = RouteOverlayRenderSystem.visibleSpan(toScreen, ctx, previous, point)
+            if not x1 then
+                previous = point
+            elseif drawLeg(x1, y1, x2, y2, color) then
+                firstLeg = firstLeg or { x1, y1, x2, y2 }
+                previous = point
+            end
         end
-        previous = point
     end
     return firstLeg
 end
@@ -139,11 +153,11 @@ local function drawFlown(flown, toScreen, ctx, shipPos)
     if last then drawSegment(toScreen, ctx, last, shipPos, FLOWN_COLOR) end
 end
 
---- Draws the passed legs and the remaining route from the ship. Returns the first remaining leg
---- as `drawPolyline` does.
+--- Draws the passed legs and the remaining route from the ship, along `overlay.line` when the
+--- overlay has one. Returns the first remaining leg as `drawPolyline` does.
 local function drawLegs(overlay, toScreen, ctx)
     if overlay.flown then drawFlown(overlay.flown, toScreen, ctx, overlay.shipPos) end
-    return drawPolyline(overlay.route, toScreen, ctx, overlay.shipPos, overlay.color or ROUTE_COLOR)
+    return drawPolyline(overlay.line or overlay.route, toScreen, ctx, overlay.shipPos, overlay.color or ROUTE_COLOR)
 end
 
 --- Draws only the passed legs and the remaining route of `overlay` (the fields of `draw`; `target`,
@@ -185,9 +199,10 @@ function RouteOverlayRenderSystem.labelPoint(leg, w, h)
 end
 
 --- Draws the overlay.
---- `overlay` is `{ shipPos, targetPos, route, flown, progress, planning, color }` (`Position`s, the route
---- from `Nav.route`, the passed legs from `Nav.routeFlown`, the order's `OrderProgressComponent`, a
---- `Color` for the remaining route); any of them may be nil. `toScreen(ctx, pos)` returns the pixel of a
+--- `overlay` is `{ shipPos, targetPos, route, line, flown, progress, planning, color }` (`Position`s,
+--- the corners from `Nav.route`, the line drawn from `Nav.routeLine`, the passed legs from
+--- `Nav.routeFlownLine`, the order's `OrderProgressComponent`, a `Color` for the remaining route); any
+--- of them may be nil. `toScreen(ctx, pos)` returns the pixel of a
 --- position, or nil when it can't be shown.
 ---@param overlay table
 ---@param toScreen fun(ctx: any, pos: Position): number|nil, number|nil

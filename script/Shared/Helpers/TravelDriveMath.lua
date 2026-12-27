@@ -100,7 +100,10 @@ end
 ---@return number|nil to
 function TravelDriveMath.crossing(wx, wy, wz, ux, uy, uz, radius)
     local along = wx * ux + wy * uy + wz * uz
-    local reach2 = radius * radius - (wx * wx + wy * wy + wz * wz - along * along)
+    -- How far the line passes from the centre, by the cross product: across a system the difference of the two squares
+    -- it also is would be off by many times a station's size.
+    local cx, cy, cz = wy * uz - wz * uy, wz * ux - wx * uz, wx * uy - wy * ux
+    local reach2 = radius * radius - (cx * cx + cy * cy + cz * cz)
     if reach2 <= 0 then return nil end
     local half = sqrt(reach2)
     return along - half, along + half

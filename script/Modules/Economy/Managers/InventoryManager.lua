@@ -111,6 +111,7 @@ function InventoryManager:add(inventory, itemId, quantity)
     if stack then
         local quantityComponent = stack:get(Economy.Quantity)
         quantityComponent:setQuantity(quantityComponent:getQuantity() + quantity)
+        inventory:touch()
     else
         inventory:addItem(EconomyEntities.Item(Items:getDefinition(itemId), quantity))
     end
@@ -126,6 +127,7 @@ function InventoryManager:remove(inventory, itemId, quantity)
     if quantity <= 0 then return quantity == 0 end
     if self:count(inventory, itemId) < quantity then return false end
 
+    inventory:touch()
     local remaining = quantity
     for _, itemEntity in pairs(inventory:getItems(itemId)) do
         local quantityComponent = itemEntity:get(Economy.Quantity)
@@ -153,6 +155,7 @@ end
 function InventoryManager:take(inventory, itemId, quantity)
     if self:count(inventory, itemId) < quantity then return nil end
     self.profiler:start()
+    inventory:touch()
 
     local takenItems = {}
     local remainingQuantity = quantity
@@ -193,6 +196,7 @@ function InventoryManager:put(inventory, items)
         if stack and stack ~= itemEntity then
             local quantityComponent = stack:get(Economy.Quantity)
             quantityComponent:setQuantity(quantityComponent:getQuantity() + itemEntity:get(Economy.Quantity):getQuantity())
+            inventory:touch()
             Registry:destroyEntity(itemEntity)
         else
             inventory:addItem(itemEntity)
