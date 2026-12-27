@@ -10,7 +10,6 @@ local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
 local PhysicsComponents = require('Modules.Physics.Components')
 local Presence = require('Modules.Presence')
-local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local Economy = require('Modules.Economy.Components')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local CameraManager = require('Modules.Cameras.Managers.CameraManager')
@@ -65,6 +64,7 @@ function TacticalCloseTest:check(ok, what, ...)
 end
 
 function TacticalCloseTest:finish()
+    self.done = true
     Log.Info("TacticalCloseTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
     self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
@@ -76,18 +76,6 @@ end
 local function bodyOf(ship)
     local rb = ship:get(PhysicsComponents.RigidBody)
     return rb and rb:getRigidBody()
-end
-
----The economy's ships that are virtual now and that `accept` takes.
----@param accept fun(ship: Entity): boolean
----@return Entity[]
-local function virtualShips(accept)
-    local list = {}
-    for commander in Registry:view(Economy.EconomyAgent) do
-        local ship = PeopleManager:postOf(commander)
-        if ship and bodyOf(ship) and ship:get(Presence.Components.Dormant) and accept(ship) then list[#list + 1] = ship end
-    end
-    return list
 end
 
 -- The steps in turn: each runs every frame until it returns true. `n` counts its frames, `s` its seconds.
@@ -156,20 +144,37 @@ add(function(self, n, s)
     if n == 3 then self:map().camera:turn(-math.pi, 0) end
     return s > 1
 end)
--- A ship beside the player's, and one nobody has found: the camera goes to that one.
-add(function(self, n)
+-- Two ships far above the system's plane, out of the sensors' reach: they go virtual, and nobody has found them.
+add(function(self, n, s)
     local map = self:map()
-    if n < 3 then return end
-    local unseen = map.unseen or {}
-    local hidden = virtualShips(function(ship) return unseen[ship.id] == true end)
-    self:check(#hidden > 0, "there are ships the sensors never found")
-    self.hidden = hidden[1]
-    local near = hidden[2]
-    if not self.hidden or not near then return self:finish() end
+    if n == 1 then
+        local p = bodyOf(self.playerShip):getPos()
+        for i, name in ipairs({ "hidden", "near" }) do
+            local ship = SpawnerSystem:spawnAgent({ kind = "Hauler", economy = false, credits = 0,
+                position = Position(p.x + ScaleConfig:toGameUnits(200e3 * i, "starSystem"), p.y + 0.3 * map.systemReach, p.z) })
+            Presence.DormantShips:allow(ship)
+            self[name] = ship
+        end
+    end
+    local function away(ship)
+        return ship:get(Presence.Components.Dormant) ~= nil and map.unseen[ship.id] == true
+    end
+    if away(self.hidden) and away(self.near) then
+        self:check(true, "ships the sensors never found")
+        return true
+    end
+    if s > 10 then
+        self:check(false, "ships far off are asleep and unfound (%s, %s)",
+            tostring(self.hidden:get(Presence.Components.Dormant) ~= nil), tostring(map.unseen[self.hidden.id]))
+        self:finish()
+    end
+end)
+-- One comes beside the player's ship; the camera goes to the other.
+add(function(self)
+    local map, near = self:map(), self.near
     Presence.DormantShips:wake(near)
     local p = bodyOf(self.playerShip):getPos()
     bodyOf(near):setPos(Position(p.x + ScaleConfig:toGameUnits(5e3, "starSystem"), p.y, p.z))
-    self.near = near
     map:letGo()
     return true
 end)
@@ -401,7 +406,6 @@ function TacticalCloseTest:onInput(data)
     if steps[self.index](self, self.stepN, now - self.stepAt) then
         self.index, self.stepAt = self.index + 1, nil
         if not steps[self.index] then
-            self.done = true
             self:finish()
         end
     end
