@@ -652,6 +652,45 @@ QueryKinds.register("legend", {
     },
 })
 
+-- What the history left behind in a system (`CivRemnant`): ruins, a broken haven, a battlefield, wreckage. Ruins
+-- someone settled in again are gone.
+QueryKinds.register("remnant", {
+    list = function()
+        local out, model = {}, pastModel()
+        for _, remnant in ipairs(model and model.remnants or {}) do
+            if not remnant.resettled then out[#out + 1] = remnant end
+        end
+        return out
+    end,
+    key = function(r) return r.id end,
+    exists = function(r)
+        local model = pastModel()
+        return model ~= nil and model.remnants[r.id] == r and not r.resettled
+    end,
+    find = function(id)
+        local model = pastModel()
+        return model and model.remnants[id] or nil
+    end,
+    props = {
+        id = { type = "number", get = function(r) return r.id end },
+        name = { type = "string", get = function(r)
+            return M("Shared.History.LocalHistory").remnantName(pastModel(), r)
+        end },
+        -- What happened there, as a sentence.
+        story = { type = "string", get = function(r)
+            local place = { kind = r.kind, system = r.system, remnant = r }
+            return M("Shared.History.LocalHistory").placeText(pastModel(), place)
+        end },
+        type = { type = "string", get = function(r) return r.kind end },
+        system = { type = "number", get = function(r) return r.system end },
+        systemName = { type = "string", get = function(r)
+            return M("Shared.History.Narrator").systemName(pastModel(), r.system)
+        end },
+        -- The `key` of its signal in that system.
+        signalKey = { type = "string", get = function(r) return "remnant:" .. r.id end },
+    },
+})
+
 QueryKinds.register("body", {
     list = function()
         local Celestial = M("Modules.CelestialObjects.Components")
