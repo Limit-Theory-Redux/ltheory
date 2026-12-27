@@ -29,13 +29,15 @@ local SpawnerSystem         = require("Modules.Spawning.Systems.SpawnerSystem")
 local ShipKinds             = require("Shared.Definitions.ShipKindDefs")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
 local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
+local RaycastHelper         = require("Shared.Helpers.RaycastHelper")
 
 ---@class PlanetCollisionTest: Application
 local PlanetCollisionTest   = Subclass("PlanetCollisionTest", Application)
 
 local STEP                  = 1 / 60
 local STEPS_A_FRAME         = 8
-local SAMPLE_STEPS          = 15 -- the drawn ground under a ship is read this often
+-- Near the highest ground the drawn ground under a ship is read this often, on its own readback.
+local SAMPLE_STEPS          = 4
 local DRIVE_SECONDS         = 90
 local TRIP_SECONDS          = 300
 local GRID                  = 128 -- heights a side of each cube face searched for a body's highest ground
@@ -93,15 +95,16 @@ function PlanetCollisionTest:ground(body, x, y, z)
     return body.radius * (1 + (h - 0.5) * PlanetHeight.terrainScale(look))
 end
 
----The direction of a terrain body's highest ground.
-function PlanetCollisionTest:peak(look)
+---The direction of a terrain body's highest ground (`sign` 1) or lowest (-1).
+function PlanetCollisionTest:peak(look, sign)
+    sign = sign or 1
     local best, dir = -math.huge, nil
     for face = 1, 6 do
         local got = assert(PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, GRID, 1e-3))
         for k = 1, GRID * GRID do
-            if got.heights[k] > best then
+            if sign * got.heights[k] > best then
                 local i, j = (k - 1) % GRID, math.floor((k - 1) / GRID)
-                best, dir = got.heights[k], PlanetHeight.direction(face, (i + 0.5) / GRID, (j + 0.5) / GRID)
+                best, dir = sign * got.heights[k], PlanetHeight.direction(face, (i + 0.5) / GRID, (j + 0.5) / GRID)
             end
         end
     end
@@ -132,16 +135,18 @@ function PlanetCollisionTest:step()
     if self.steps % STEPS_A_FRAME == 0 then coroutine.yield() end
 end
 
----Steps a flight for `seconds` and returns the least distance of the ship's centre over the drawn surface, the
----longest way it moved in a step, and its last distance from the centre.
+---Steps a flight for `seconds` and returns the least distance of the ship's centre over the drawn surface under
+---it, the longest way it moved in a step, its last distance from the centre, and its last over that surface.
 function PlanetCollisionTest:watch(ship, body, seconds, done)
     local center, rb = body.center, ship.rb
-    local least, jump, was, r = math.huge, 0, rb:getPos(), 0
+    local least, jump, was, r, over = math.huge, 0, rb:getPos(), 0, 0
+    local near = body.radius * (1 + PlanetHeight.terrainScale(body.look)) + 1000 * METRE
     local function sample()
         local p = rb:getPos()
         local x, y, z = p.x - center.x, p.y - center.y, p.z - center.z
-        least = math.min(least, length(x, y, z) - self:ground(body, x / length(x, y, z), y / length(x, y, z),
-            z / length(x, y, z)))
+        local d = length(x, y, z)
+        over = d - self:ground(body, x / d, y / d, z / d)
+        least = math.min(least, over)
     end
     for n = 1, math.ceil(seconds / STEP) do
         self:step()
@@ -149,11 +154,11 @@ function PlanetCollisionTest:watch(ship, body, seconds, done)
         jump = math.max(jump, length(p.x - was.x, p.y - was.y, p.z - was.z))
         was = p
         r = length(p.x - center.x, p.y - center.y, p.z - center.z)
-        if n % SAMPLE_STEPS == 0 then sample() end
+        if n % SAMPLE_STEPS == 0 and r < near then sample() end
         if r < body.radius * 0.5 or (done and done()) then break end
     end
     sample()
-    return least, jump, r
+    return least, jump, r, over
 end
 
 ---Puts `ship` at `distance` from a body's centre in direction `d`, its nose along `n`, moving at `speed`.
@@ -206,10 +211,12 @@ function PlanetCollisionTest:dive(ship, body, target, mode)
     input:setThrustForward(throttle)
     input:setBoost(boost)
     if mode == "drive" then input:setDriveRequest(Enums.TravelDriveRequest.Engage) end
-    local least, _, r = self:watch(ship, body, seconds)
-    local arrived = r - self:ground(body, dx, dy, dz) < 2000 * METRE
-    self:check(least >= -TOLERANCE and arrived, "%s, %s, %s, %s: least %.0f m over the ground, ends %.0f m over it",
-        body.name, target.name, ship.name, mode, least / METRE, (r - self:ground(body, dx, dy, dz)) / METRE)
+    local least, _, r, over = self:watch(ship, body, seconds)
+    -- A ship that slid off a height ends below the spot it aimed at, over the ground under it.
+    local past = r - self:ground(body, dx, dy, dz)
+    self:check(least >= -TOLERANCE and past < 2000 * METRE,
+        "%s, %s, %s, %s: over the ground under it %.0f m at least, %.0f m at the end; %.0f m over the spot aimed at",
+        body.name, target.name, ship.name, mode, least / METRE, over / METRE, past / METRE)
     self:park(ship)
 end
 
@@ -290,6 +297,39 @@ function PlanetCollisionTest:idleCost(look, radius, count)
     self:check(held <= #BODIES, "gone moons are given up: %d bodies held", held)
 end
 
+---Two ships in a body's lowest valley, under its sphere: a ray between them and one from high over reach the
+---other ship, and one to the far side of the body is stopped.
+function PlanetCollisionTest:valley(one, two, body)
+    local d = self:peak(body.look, -1)
+    local x, y, z = d.x, d.y, d.z
+    local tx, ty, tz = z, 0, -x
+    local tl = length(tx, ty, tz)
+    local off = 500 * METRE / body.radius
+    local sx, sy, sz = x + tx / tl * off, y + ty / tl * off, z + tz / tl * off
+    local sl = length(sx, sy, sz)
+    sx, sy, sz = sx / sl, sy / sl, sz / sl
+    self:place(one, body, x, y, z, self:ground(body, x, y, z) + 100 * METRE, -x, -y, -z, 0)
+    self:place(two, body, sx, sy, sz, self:ground(body, sx, sy, sz) + 100 * METRE, -sx, -sy, -sz, 0)
+    self:settle()
+    local c = body.center
+    local from, to = one.rb:getPos(), two.rb:getPos()
+    local under = body.radius - length(to.x - c.x, to.y - c.y, to.z - c.z)
+    local function reaches(a, b, own, other)
+        local hit = RaycastHelper:castSegment(self.world, a, b, { ignoreBody = own })
+        return hit ~= nil and hit.body == other
+    end
+    local high = Position(c.x + x * (body.radius + 2000 * METRE), c.y + y * (body.radius + 2000 * METRE),
+        c.z + z * (body.radius + 2000 * METRE))
+    local far = Position(c.x - x * body.radius * 1.5, c.y - y * body.radius * 1.5, c.z - z * body.radius * 1.5)
+    local across, down = reaches(from, to, one.rb, two.rb), reaches(high, to, one.rb, two.rb)
+    local through = reaches(from, far, one.rb, body.rb)
+    self:check(under > 0 and across and down and through,
+        "%s, valley %.0f m under the sphere: ship to ship %s, from above %s, stopped by the body to the far side %s",
+        body.name, under / METRE, tostring(across), tostring(down), tostring(through))
+    self:park(one)
+    self:park(two)
+end
+
 ---The autopilot from one side of a body to a station on the other.
 function PlanetCollisionTest:trip(ship, body)
     local c = body.center
@@ -353,6 +393,7 @@ function PlanetCollisionTest:run()
             end
         end
     end
+    self:valley(ships[1], ships[2], bodies[1])
     self:trip(ships[1], bodies[1])
     self:idleCost(bodies[3].look, bodies[3].radius, 100)
 end
