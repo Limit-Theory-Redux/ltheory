@@ -18,7 +18,7 @@ uniform sampler2D galaxyDisc;
 #group 2
 uniform sampler2D galaxyField; // y: how high its clusters stand
 
-const int STEPS = 96;
+const int STEPS = 160;
 
 // The light of old stars (4300 K in the core, 5000 K in the disc), of young ones (13000 K), of hydrogen, red with
 // a little blue; and how much of each colour dust takes.
@@ -85,7 +85,7 @@ void main() {
     light += through * glow * dt * (0.5 + 0.5 * pass);
     through *= pass;
     t += dt;
-    if (t >= end - 1e-5) break;
+    if (t >= end - 1e-5 || max(through.r, through.g) < 0.004) break;
   }
   outColor = vec4(light, 0.0);
 }

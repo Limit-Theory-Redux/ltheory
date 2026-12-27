@@ -194,15 +194,16 @@ function MapOverlay:drawLabels()
             x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
         end
         l.x, l.y = x and x + l.dx, x and y + l.dy
-        if x then
+        local alpha = l.alpha * view:farNameAlpha(l)
+        if x and alpha > 0.004 then
             local text = l.text
             if typed < 1 then
                 local n = math.floor(#text * typed + 0.5)
                 text = n < #text and (text:sub(1, n) .. "_") or text
             end
-            MapStyle.text(text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, l.alpha, l.face)
+            MapStyle.text(text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, alpha, l.face)
             if l.tag and typed >= 1 then
-                MapStyle.text(l.tag, l.size - 2, x + l.dx + l.tagDx, y + l.dy + 1, l.w, l.h, l.tagColor, l.alpha, F.Medium)
+                MapStyle.text(l.tag, l.size - 2, x + l.dx + l.tagDx, y + l.dy + 1, l.w, l.h, l.tagColor, alpha, F.Medium)
             end
         end
     end

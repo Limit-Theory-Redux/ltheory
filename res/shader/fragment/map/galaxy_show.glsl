@@ -1,5 +1,4 @@
 #include common
-#include color
 #include dither
 #include galaxy_params
 
@@ -17,6 +16,10 @@ uniform sampler2D galaxyLight;
 const float EXPOSURE = 1.15;
 const float STRETCH = 5.0;
 
+vec3 toDisplay(vec3 c) {
+  return mix(12.92 * c, 1.055 * pow(max(c, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
 void main() {
   vec3 light = texture(galaxyLight, uv).rgb;
   float bright = dot(light, vec3(0.30, 0.45, 0.25));
@@ -28,6 +31,6 @@ void main() {
   float over = max(max(c.r, max(c.g, c.b)), 1.0);
   c /= over;
   c += (1.0 - c) * clamp((over - 1.0) * 0.6, 0.0, 0.75);
-  c = linearToSRGB(c * gLens.w);
+  c = toDisplay(c * gLens.w);
   outColor = vec4(max(c + (ditherAt(gl_FragCoord.xy) - 0.5) / 255.0, 0.0), 0.0);
 }

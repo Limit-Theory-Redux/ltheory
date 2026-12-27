@@ -139,7 +139,7 @@ local SAME_DENSITY = 0.03
 ---@param graph GalaxyGraph
 ---@return GalaxyField|nil
 function GalaxyGenerator.densityOf(graph)
-    local ruleset = require("Config.Gen.Rulesets")[graph.ruleset]
+    local ruleset = require("Config.Gen.Rulesets").Galaxies[graph.ruleset]
     if not ruleset or not ruleset.galaxy or graph.radius <= 0 then return nil end
     local context = GenerationContext()
     context:set("systemCount", #graph.systems)

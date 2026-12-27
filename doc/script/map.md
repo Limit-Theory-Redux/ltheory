@@ -161,6 +161,28 @@ Measured on an M1 Air at 1920 x 1080, a Huge galaxy of 1000 systems with height 
 map's Lua about 1.1 ms a frame, its GPU time 1.2 to 2.8 ms; the hologram system view (97 bodies)
 1.1 ms of Lua and under 1 ms of GPU. The Overlay and Rendered views add the game's own scene render.
 
+### The galaxy from afar
+
+Zoomed out past the overview (1.7 of the galaxy's radii; the zoom ends at 8), the map's marks step back and the
+galaxy shows as a photograph of it would (`Modules/Map/MapFarGalaxy.lua`, `Render/GalaxyPicture.lua`): the
+picture comes in from 1.9 to 3.7 radii, the names and links go from 1.8 to 3.2, haze, points, grid and
+territories from 2.5 to 4.6, and back in the same way. The player's own system, the selection and what is under
+the cursor keep their names, and picking and zooming work as they do nearer.
+
+It is the galaxy the player is in: `GalaxyLook` takes the terms its systems were placed by (`GalaxyGenerator.densityOf`
+makes them again from its seed and ruleset, for a saved galaxy too), so the arms, the bar, the ring and the
+clusters lie where the systems do. How each shape looks (gas, dust, thickness, core) is in the ruleset's `looks`.
+
+| Step | Shader | When |
+|---|---|---|
+| the galaxy from above: old stars, young stars, glowing hydrogen, dust | `gen/galaxy` | once a galaxy, a tile a frame, from 1.75 radii; until it is made, the map stays as it is |
+| its view: a march through the thin disc and the core, dust hiding what is behind it | `map/galaxy` | when the view changes, at 1080 lines at most |
+| developed like a photograph and added to the map | `map/galaxy_show` | each frame it shows |
+
+Nearer than that nothing of it is drawn or worked out. The march reads the texture from above as coarsely as the
+pixel and its step are, so nothing shimmers while the view turns or zooms, and it draws no single stars: a point
+of light would look like a system.
+
 ## Modes
 
 A mode (`Modules/Map/Modes`) is a `MapMode` with a name and functions, any of them left out (the
@@ -492,7 +514,8 @@ shot: it does not stop the travel drive.
 `Map/MapCaptureTest` (a test app of the game) starts the Galaxy scenario, opens the map and runs a
 script of views over the frames (`LTHEORY_MAP`), with the map's clock stepped evenly, so captures
 show the same views every run. It also logs the map's CPU time (`LTHEORY_MAP_STATS`) and takes the
-galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`), and another
+galaxy's size and shape from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`,
+`LTHEORY_GALAXY_SHAPE`), and another
 scenario and its economy (`LTHEORY_MAP_SCENARIO`, `LTHEORY_MAP_ECONOMY`, e.g. `SinglePlanetWithBelt`
 and 1 for a system with stations and ships), the years of history to run first
 (`LTHEORY_MAP_HISTORY`, for the history's holders and measures in a galaxy) and what the player knows
