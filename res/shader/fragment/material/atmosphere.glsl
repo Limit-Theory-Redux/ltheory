@@ -46,12 +46,21 @@ uniform sampler2D sceneDepth;   // the scene's linear depth: the sky's own pixel
 // out step by step, the brightest first; a very thin air's stays near clear.
 const float kSkyGlare = 0.004;
 
-// Day or night, the air above also veils the backdrop by its thickness: what gets through falls as
-// exp(-kBackdropVeil * depth) with the optical depth overhead, on top of the extinction along the ray (which
-// fades it toward the horizon). The maps and stars are drawn far brighter against the ground than a night sky's
-// are, so the air's own extinction alone would leave them as bright as a day sky. `PlanetLook.backdropVeil`
-// holds the exposure back by the same figure.
-const float kBackdropVeil = 15.0;
+// Day or night, the air above also veils the nebula by its thickness: what gets through falls as
+// exp(-kBackdropVeil * depth^2) with the optical depth overhead, on top of the extinction along the ray (which
+// fades it toward the horizon): a thin air's stays near clear, an Earth's lets through under a fifth. The maps
+// are drawn far brighter against the ground than a night sky's are, so the air's own extinction alone would
+// leave them as bright as a day sky. The stars are points the air hides only along the ray: they are drawn
+// brighter by what this takes (`Backdrop.starGain`). `PlanetLook.backdropVeil` holds the same figure.
+const float kBackdropVeil = 132.0;
+
+// The hues (luminance 1) a blue air's own light takes at dusk: deep blue overhead (what its ozone leaves of a
+// low star's light) and the sunset's orange low toward the star.
+const vec3 kDuskZenith = vec3(0.66, 0.95, 2.49);
+const vec3 kDuskSunset = vec3(1.71, 0.85, 0.35);
+// The air scatters the nebula's light too: at night it glows along the ray about as bright as the ground it
+// lies over, so no dark band parts them at the horizon.
+const float kAirGlow = 0.15;
 
 // Whether nothing but the sky's maps and stars lies behind this pixel: no body, ship or other thing with a place.
 bool skyBehind() {
@@ -134,6 +143,10 @@ void main() {
   vec4 atmo = atmospherePlanetSpan(V, ro, 1e30, rClip, rPlanet, rAtmo, sky, haze, air, trans);
   float lum = dot(atmo.xyz, vec3(0.2126, 0.7152, 0.0722));
   float a = outside ? atmo.w : max(atmo.w, saturate(lum * 15.0));
+  // 1 with the star just under the eye's horizon, 0 by day and by night.
+  vec3 up = normalize(ro);
+  float sunHeight = dot(L, up);
+  float dusk = smoothstep(0.1, 0.0, sunHeight) * smoothstep(-0.25, -0.12, sunHeight);
   if (!outside && skyBehind()) {
     // The eye adapts to the sky as a whole, by the light overhead, so the backdrop fades evenly all round and
     // each direction's own light lies over it, the sunset's colours low down among them. With height the air
@@ -142,7 +155,16 @@ void main() {
     vec4 zenith = atmospherePlanetSpan(normalize(ro), ro, 1e30, rClip, rPlanet, rAtmo, sky, haze, air, overhead);
     float adapted = dot(zenith.xyz, vec3(0.2126, 0.7152, 0.0722));
     float depth = -log(max(dot(overhead, vec3(0.2126, 0.7152, 0.0722)), 1e-4));
-    a = 1.0 - (1.0 - atmo.w) * exp(-adapted / kSkyGlare - kBackdropVeil * depth);
+    // At dusk the air's own light carries the sky: the nebula shows through less than it does by night.
+    a = 1.0 - (1.0 - atmo.w) * exp(-adapted / kSkyGlare - kBackdropVeil * depth * depth * (1.0 + dusk));
+  }
+  if (!outside) {
+    vec3 level = V - up * dot(V, up), sunLevel = L - up * sunHeight;
+    float toward = smoothstep(-0.2, 0.8, dot(level, sunLevel) / max(length(level) * length(sunLevel), 1e-6));
+    vec3 hue = mix(mix(vec3(1.0), kDuskSunset, toward), kDuskZenith, smoothstep(0.03, 0.35, dot(V, up)));
+    float blueAir = saturate(sky.z / max(sky.x, 1e-3)) * saturate(air);
+    atmo.xyz = mix(atmo.xyz, hue * dot(atmo.xyz, vec3(0.2126, 0.7152, 0.0722)), dusk * blueAir);
+    atmo.xyz += atmo.w * kAirGlow * skyBrightness * linear(textureLod(irMap, up, 10.0).xyz);
   }
   vec4 c;
   if (outside) {

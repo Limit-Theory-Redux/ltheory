@@ -111,13 +111,16 @@ and sulphuric-acid clouds), low in saturation. The colour cast comes from the at
 scattering and the star's light, and the contrast from the lighting: the terminator, the limb,
 the slopes and their shadows.
 
-From within, the air hides what lies behind it (`material/atmosphere`): the nebula and the stars get through
-by `exp(-light overhead / kSkyGlare - kBackdropVeil * depth overhead)` on top of the air's extinction, and each
-direction's own light lies over them. A day sky hides them. After sunset the air's thickness still veils them:
-under a thick air a night sky keeps the stars and a faint nebula, fading toward the horizon; under a very thin
-air or none they stay as in space. Moons, the sun and ships are told from the sky by the scene's depth. So that a
-night stays dark, the exposure holds back its brightening once the sun is well under, by as much as the air veils
-(`PlanetTerrainSystem`, `PlanetLook.backdropVeil`); a night keeps the lift space has.
+From within, the air hides what lies behind it (`material/atmosphere`): the nebula gets through by
+`exp(-light overhead / kSkyGlare - kBackdropVeil * depth² overhead)` on top of the air's extinction, and each
+direction's own light lies over it. A day sky hides it. At dusk the air's own light carries the sky, deep blue
+overhead and the sunset's orange low toward the star in a blue air, and the nebula is veiled twice as far. By
+night the air's thickness still veils the nebula to a faint even glow, and the air scatters some of its light,
+so the sky meets the ground at about its darkness. A thin air (a fifth of an Earth's) takes about a tenth; none,
+nothing. The stars are points: they are drawn brighter by what the veil takes (`Backdrop.starGain`), so only the
+air along the ray dims them. By night the nebula's light on ships and rocks is veiled with it, and the exposure
+holds back its brightening once the sun is well under (`PlanetTerrainSystem`, `PlanetLook.backdropVeil`); a
+night keeps the lift space has. Moons, the sun and ships are told from the sky by the scene's depth.
 
 The look lives on the planet (`CelestialComponents.Gen.Planet`). `SolarSystemVisualizer` bakes
 it and writes it into the materials (`PlanetMaterials.planet`); the map's planetshine reads its

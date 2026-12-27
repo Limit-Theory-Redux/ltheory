@@ -12,6 +12,7 @@ local ExposureManager     = require("Modules.Rendering.Managers.ExposureManager"
 local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
 local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+local Backdrop            = require("Render.Backdrop")
 
 ---The terrain of the planets and moons whose ground is terrain (`PlanetTerrain`): each is drawn as its far
 ---body (the sphere and its baked map) while it is small on screen, and as terrain geometry once its
@@ -221,23 +222,29 @@ end
 -- under which it is held back in full (3 degrees under to 10 under: dusk keeps the air's colours).
 local DUSK_FROM, DUSK_TO = -0.05, -0.17
 
----Keeps a night under air dark: the meter would lift its dim ground, and the sky's maps and stars with it, to a
----day's level. Held back by as much as the air veils the backdrop, once the sun is well under; a night keeps the lift space
----has (`spaceEvMax`).
+---The sky of an eye under air. The stars keep their light through the air's veil over the nebula. By night,
+---once the sun is well under, the nebula's light on what is near is veiled as the nebula is, and the meter is
+---held back: it would lift the dim ground, and the sky with it, to a day's level (a night keeps the lift space
+---has, `spaceEvMax`).
 ---@param look PlanetLookValues
 ---@param height number the eye's over the sea level, in the body's radii
 ---@param sun number the sine of the sun's height over the eye's horizon
-local function holdNight(look, height, sun)
+local function underAir(look, height, sun)
+    local veil = PlanetLook.backdropVeil(look, height)
+    Backdrop.starGain = 1 / (1 - math.min(veil, 0.9))
     local t = math.min(math.max((DUSK_FROM - sun) / (DUSK_FROM - DUSK_TO), 0), 1)
-    if t <= 0 then return end
+    local night = veil * t * t * (3 - 2 * t)
+    if night <= 0 then return end
+    RenderCoreSystem:setAirShare(1 - night)
     local cfg = Config.render.postFx.autoExposure
-    local most = 1 - cfg.spaceEvMax / cfg.evMax
-    ExposureManager:holdBrightening(most * PlanetLook.backdropVeil(look, height) * t * t * (3 - 2 * t))
+    ExposureManager:holdBrightening((1 - cfg.spaceEvMax / cfg.evMax) * night)
 end
 
 ---@param data EventData
 function PlanetTerrainSystem:onPreRender(data)
     PlanetClouds.screen = nil
+    Backdrop.starGain = 1
+    RenderCoreSystem:setAirShare(1)
     local bodies = self.bodies
     for i = #shown, 1, -1 do shown[i] = nil end
     local now = MarketplaceSystem:now()
@@ -277,7 +284,7 @@ function PlanetTerrainSystem:onPreRender(data)
                 local look = body.terrain.look
                 if dist < r * (look.atmoScale or 1.1) then
                     local sun = CameraManager:getStarDir()
-                    holdNight(look, dist / r - 1, -(dx * sun.x + dy * sun.y + dz * sun.z) / dist)
+                    underAir(look, dist / r - 1, -(dx * sun.x + dy * sun.y + dz * sun.z) / dist)
                 end
                 if px > EXPOSURE_SHARE * resY and inView(dx, dy, dz, dist, half) then
                     ExposureManager:groundInView(px / resY)
