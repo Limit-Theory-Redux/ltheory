@@ -43,6 +43,7 @@ local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
 local FarAssets = require('Modules.Player.Managers.FarAssets')
 local PlayerWarehouse = require('Modules.Player.Managers.PlayerWarehouse')
 local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
+local Succession = require('Modules.Player.Managers.Succession')
 local LeftWrecks = require('Modules.Salvage.Managers.LeftWrecks')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
@@ -83,6 +84,7 @@ return function(LimitTheoryRedux)
     function LimitTheoryRedux:canSwitchSystem(systemId)
         if not self.playerShip or not self.scenario then return false, "no game is running" end
         if not self.galaxy or not self.galaxySystem then return false, "the game has no galaxy" end
+        if Succession:isBetween() then return false, "your ship is lost" end
         if self.historyTimelapse then return false, "the history is still playing" end
         local running = self:saveOrLoadRunning()
         if running then return false, running .. " is under way" end
@@ -143,7 +145,9 @@ return function(LimitTheoryRedux)
             if job.started then FrameScheduler.budgetMs = job.budget end
             job.holdingSim, job.holdingScene = false, false
             job.done, job.ok = true, done
-            if done then
+            if job.calledOff then
+                Log.Info("Jump: called off, the ship was lost")
+            elseif done then
                 Log.Info("Jump: %s to %s in %.0f ms", tostring(from), tostring(systemId), clock:getElapsed() * 1000)
                 UIRouter:setCurrentPage("Gameplay")
                 UIPageGameplay:setView("In_Game")
@@ -191,6 +195,12 @@ return function(LimitTheoryRedux)
             local spoolAt = Engine:getTime()
             repeat FrameScheduler:nextFrame()
             until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
+                or not ship:isValid() or Succession:isBetween()
+            -- Destroyed as its drive spooled: there is no jump.
+            if not ship:isValid() or Succession:isBetween() then
+                job.calledOff = true
+                return
+            end
         end
 
         -- The map closes first, a pause menu opened from it staying closed: its camera is the scene's, which

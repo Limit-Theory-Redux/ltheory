@@ -335,6 +335,8 @@ Config.game = {
         -- Crews are paid a share of what their post earns, and spend their savings at the system's
         -- settlements (`PeopleManager:reportEarnings`, `CrewSystem`). Off: the owner keeps the earnings.
         wages = false,
+        -- How old a person is who enters the world grown up, in the history's years (`PeopleManager:bornFor`).
+        grown = { youngest = 22, oldest = 45 },
         -- The chance of each person aboard to die with their ship or station; the others are free for a new
         -- post (`CrewSystem`).
         deathChance = 0.5,
@@ -391,6 +393,20 @@ Config.game = {
         holdCapacity = 120,
         -- Hull radii off a station's surface within which the dock key works.
         dockRangeRadii = 6,
+    },
+
+    -- The player's death, and who they go on as (`Succession`).
+    succession = {
+        -- Seconds of watching before the choice comes, and the most names in it.
+        watchS = 6, choices = 3,
+        -- Credits anyone starts over with at least; in the guided start the first time as many as a new game has.
+        leastCredits = 2500,
+        -- The share of the standing with each realm, good or bad, that an own captain or an heir keeps.
+        standingKept = 0.5,
+        -- The kinds a free captain is offered with.
+        freeKinds = { "Hauler", "Miner" },
+        -- Seconds the picture takes to go dark on a choice; it comes back as a new game's does.
+        darkenS = 0.6,
     },
 
     -- Saves (`Core/Save`, `States/GameSave`): an autosave every this many minutes of play, into the

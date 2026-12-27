@@ -1,6 +1,7 @@
 local Registry = require('Core.ECS.Registry')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local CoreComponents = require('Modules.Core.Components')
+local Constructs = require('Modules.Constructs.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -88,6 +89,19 @@ local function isClear(at, station, obstacles, room, viewRoom)
     return true
 end
 
+---How far a place is from the nearest of `obstacles`, less its radius: below zero inside its bounds.
+---@param at StartVector
+---@param obstacles { at: StartVector, radius: number, entity: Entity|nil }[]
+---@return number gap, table|nil nearest
+local function gapAt(at, obstacles)
+    local gap, nearest = math.huge, nil
+    for _, o in ipairs(obstacles) do
+        local _, d = unit(plus(o.at, at, -1))
+        if d - o.radius < gap then gap, nearest = d - o.radius, o end
+    end
+    return gap, nearest
+end
+
 ---The best place to look at one of `stations` from, all of one planet: at the station that has its planet lit
 ---most, and clear of `obstacles`. Nil when every place clear is dark. In game units, from any one origin.
 ---@param planet { at: StartVector, radius: number }
@@ -135,18 +149,19 @@ end
 ---belts and rings that have no body before a ship is near.
 local function solidsNear(game, station, within)
     local out = {}
-    local function add(x, y, z, radius)
+    local function add(x, y, z, radius, entity)
         local dx, dy, dz = x - station.at[1], y - station.at[2], z - station.at[3]
         if dx * dx + dy * dy + dz * dz < (within + radius) ^ 2 then
-            out[#out + 1] = { at = { x, y, z }, radius = radius }
+            out[#out + 1] = { at = { x, y, z }, radius = radius, entity = entity }
         end
     end
     for entity in Registry:view(PhysicsComponents.RigidBody) do
         local body = entity ~= station.entity and entity ~= game.playerShip and bodyOf(entity)
-        -- A planet is no obstacle but what the ship is to look at.
-        if body and not entity:get(CelestialComponents.Planet) then
+        -- A planet is no obstacle but what the ship is to look at, and nothing collides with a moving part, whose
+        -- owner is here itself.
+        if body and not entity:get(CelestialComponents.Planet) and not entity:get(Constructs.StationPart) then
             local p = body:getPos()
-            add(p.x, p.y, p.z, body:getBoundingRadius())
+            add(p.x, p.y, p.z, body:getBoundingRadius(), entity)
         end
     end
     for _, belt in ipairs(game.beltEntities or {}) do
@@ -165,8 +180,9 @@ end
 ---Where the player's ship starts in a system with stations: before one of the first planet's that isn't hostile to
 ---them; without one that can be seen in light, of the nearest planet's that has one. Nil when there is none.
 ---@param game table The game state, its stations made
+---@param only Entity|nil This station alone
 ---@return Position|nil at, Quat|nil rotation
-function StartPlace.byStation(game)
+function StartPlace.byStation(game, only)
     local home = game.planets and game.planets[1]
     if not home or not game.starEntity then return nil end
     local planets = {}
@@ -177,7 +193,8 @@ function StartPlace.byStation(game)
     end
     for _, entry in ipairs(SpawnerSystem:getStations()) do
         local body = bodyOf(entry.entity)
-        if body and not FactionManager:isHostile(FactionManager:factionOf(entry.entity), nil) then
+        if body and (not only or entry.entity == only)
+            and not FactionManager:isHostile(FactionManager:factionOf(entry.entity), nil) then
             local at, best, least = vector(body:getPos()), nil, nil
             for _, planet in ipairs(planets) do
                 local _, d = unit(plus(at, planet.at, -1))
@@ -204,6 +221,40 @@ function StartPlace.byStation(game)
         end
     end
     return nil
+end
+
+---A place before `station` as `byStation` finds one, else, for one in the dark, far from every planet or hemmed in, the
+---one round it with the most room. Nil only for a station without a body.
+---@param game table
+---@param station Entity
+---@return Position|nil at, Quat|nil rotation
+function StartPlace.before(game, station)
+    local at, rotation = StartPlace.byStation(game, station)
+    if at then return at, rotation end
+    local body = bodyOf(station)
+    if not body then return nil end
+    local function units(metres) return ScaleConfig:toGameUnits(metres, "starSystem") end
+    local place = { at = vector(body:getPos()), radius = body:getBoundingRadius(), entity = station }
+    local distance = place.radius + units(NEAREST_M)
+    local near = solidsNear(game, place, 1.5 * distance)
+    local best, most, blocking
+    for _, turn in ipairs(TURNS) do
+        for _, out in ipairs({ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+            local way = turned(out, { 0, 1, 0 }, turn)
+            local spot = plus(place.at, way, distance)
+            local gap, nearest = gapAt(spot, near)
+            -- A clear view of the station goes before more room.
+            if isClear(spot, place, near, units(ROOM_M), units(VIEW_ROOM_M)) then gap = math.huge end
+            if not most or gap > most then best, most, blocking = { spot = spot, way = way }, gap, nearest end
+        end
+    end
+    if most < math.huge then
+        Log.Info("No clear place before %s: %.0f m from %s, whose radius is %.0f m", tostring(station),
+            ScaleConfig:toRealMeters(most, "starSystem"), tostring(blocking and blocking.entity or "a belt's rock"),
+            ScaleConfig:toRealMeters(blocking and blocking.radius or 0, "starSystem"))
+    end
+    local spot, way = best.spot, best.way
+    return Position(spot[1], spot[2], spot[3]), Quat.FromLookUp(Vec3f(-way[1], -way[2], -way[3]), Vec3f(0, 1, 0))
 end
 
 return StartPlace

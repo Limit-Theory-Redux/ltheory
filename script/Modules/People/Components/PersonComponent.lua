@@ -8,6 +8,8 @@ local Component = require("Core.ECS.Component")
 ---@field familyName string
 ---@field traits table<string, number>
 ---@field morale number
+---@field born number|nil The history's year they were born in; nil for one it isn't known of
+---@field home integer|nil The galaxy's system they were born in
 ---@overload fun(self: PersonComponent, givenName: string, familyName: string, traits: table<string, number>|nil): PersonComponent subclass internal
 ---@overload fun(givenName: string, familyName: string, traits: table<string, number>|nil): PersonComponent subclass external
 local PersonComponent = Subclass("PersonComponent", Component, function(self, givenName, familyName, traits)
@@ -19,8 +21,10 @@ local PersonComponent = Subclass("PersonComponent", Component, function(self, gi
     self.morale = 0.6
 end)
 
+---Their given and family name; the given name alone for one without a family's.
 ---@return string
 function PersonComponent:getFullName()
+    if self.familyName == "" then return self.givenName end
     return self.givenName .. " " .. self.familyName
 end
 

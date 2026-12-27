@@ -13,6 +13,12 @@ What the ship earns or spends goes through the ship's ownership to the player's 
 hostile to them. A swapped ship (`replacePlayerShip`) is given to the player the same way, and the
 player goes with the ship when a game ends.
 
+**The player is a person** as every NPC is ([people.md](people.md)): the player entity carries a
+`PersonComponent` (name, year of birth, home system, traits) and a `CareerComponent`. New Game has a field for
+the name; left empty, the people of the start system name them, by their own naming rules
+(`PlayerManager:beginLife`), and the empty field says so. A save from before the player was a person keeps its
+name, "Captain", until the first death.
+
 ## Docking
 
 `PlayerDockingSystem` finds, every quarter second, the station the player could dock at: the nearest
@@ -479,6 +485,45 @@ ship.
 Ships load undocked, so after a load a moored ship flies into a port again, at the same station unless
 every port there is taken.
 
+## When your ship is lost
+
+The player dies with the ship they fly, for good, and goes on as someone else in the same world
+(`Succession`, `Config.game.succession`; the screen and the way into the next ship are
+`States/App/LTheoryRedux/NextLife.lua`). The player entity stays, and with it everything it owns; the person on it
+changes. There is no game over: loading a save (the quick load key, the pause menu) and the main menu stay open.
+
+- **Watching.** For `watchS` seconds of the running world the camera stays on the ship as it breaks apart. No order,
+  key or autopilot acts any more. Its loss is told as any other ship's: the attacker gets the kill, and what was lost
+  goes into the log of the wreck.
+- **The choice.** One line says who died, where and how ("Mira Voss died at Teyl, killed by raiders."), and under it
+  stand at most `choices` people and *Load last save*. The world runs on, without a time limit. A choice whose captain
+  is lost meanwhile goes, and the list is made again.
+- **Going on.** The picture goes dark for `darkenS` seconds and the player sits in the next ship. The lost one is a
+  wreck with its cargo and its log.
+
+| Who | Offered | Ship and credits |
+| --- | --- | --- |
+| One of the player's **captains** | whenever they have one: those in this system first, then by experience | the ship they fly, where it is; everything stays |
+| An **heir**: a new first name, the family's name | without a captain | a plain fighter, paid from the inheritance as far as it goes beyond `leastCredits`; everything else stays |
+| A **free captain** of this system | without a captain, and with nothing owned but credits | their own ship (`freeKinds`) and up to `leastCredits` of what is on them |
+| A **newcomer** | as the free captain | a plain fighter and `leastCredits` |
+
+The heir and the newcomer start at the nearest station that lets them dock, or where a new game would start. A captain
+in another system takes the player there: the system is built as a jump builds one, behind the loading screen
+(`FarAssets:captains`, `awaited`). One between two systems arrives where they were heading.
+
+**What ends with a life**, whoever goes on: bounties; open fines, paid as far as the credits go beyond
+`leastCredits`; contracts taken, at no cost to anyone's trust. Captain and heir keep `standingKept` of the standing with
+each realm, good or bad. A stranger inherits nothing: the credits go to the realm that holds the system, projects and
+operations are called off, stored lasers and people without a ship go their own way, and the standing is gone. The
+Codex, the map and the guided start stay as they are for everyone. Someone who dies during the guided start is helped,
+once, to as many credits as a new game gives.
+
+**Nothing is saved between two lives**, by hand or by itself. The lives that ended are kept
+(`Succession.former`, saved as `player.lives`): name, birth, home, ship, place, how and by whom. The history gets a
+line for each ("Mira Voss dies at Teyl"). `WorldEvents` reports `PlayerDied` and `PlayerWentOn`. No enemy remembers
+who the player was.
+
 ## What the player leaves in other systems
 
 A jump tears down the system the player leaves (`LimitTheoryRedux:leaveSystem`), but not what they
@@ -790,6 +835,11 @@ the fee by whose station it is, its bill, a player who can't pay, sales out of t
 and by an order, and none to the player's own ship), a haul contract's fee and a mission's delivery for
 them, the net worth, a system left and entered again, goods moved to another station when theirs is gone,
 a lost station, and a save and a load.
+
+`Tests/Player/SuccessionTest` has the player die in the guided start, with credits alone, with a captain here, with one
+in another system, and with a station: it checks who is offered, that nothing is saved meanwhile, what each inherits,
+the wreck with its cargo and log, and a save and a load after each (`LTHEORY_LIFE_SHOTS=<dir>`: the choice, the next
+ship, the wreck's log).
 
 `Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
 laser takes ore while the player keeps the controls, more on a vein than off one, that an empty

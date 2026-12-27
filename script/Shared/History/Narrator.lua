@@ -187,6 +187,10 @@ local TEMPLATES = {
             end
             return string.format("a station of %s is destroyed at %s", who, systemName(m, e.place))
         end
+        if e.outcome == "died" then
+            return string.format("%s dies at %s%s", who, systemName(m, e.place),
+                e.actors[1] and ", killed by " .. factionName(m, e.actors[1]) or "")
+        end
         if e.outcome == "station" then
             return string.format("%s destroys a station of %s at %s", who, factionName(m, e.actors[1]), systemName(m, e.place))
         end

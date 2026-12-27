@@ -77,6 +77,20 @@ function PlayerFaction:notify(kind, eyebrow, title, text)
     if #self.notices > 8 then table.remove(self.notices, 1) end
 end
 
+-- Notices about the person the player is or what they did, rather than about what they own or what is going on.
+local PERSONAL = { wanted = true, hunters = true, refusal = true, bounty = true, contract = true, trap = true }
+
+---Drops the notices not shown yet that were for the person who died: the player is someone else now. Those about their
+---ships and their faction stay, unless this one `inheritsNothing`.
+---@param inheritsNothing boolean
+function PlayerFaction:dropNotices(inheritsNothing)
+    local kept = {}
+    for _, notice in ipairs(self.notices) do
+        if not inheritsNothing and not PERSONAL[notice.kind] then kept[#kept + 1] = notice end
+    end
+    self.notices = kept
+end
+
 ---The oldest notice not shown yet, taken off the queue; nil when there is none.
 ---@return PlayerFactionNotice|nil
 function PlayerFaction:nextNotice()

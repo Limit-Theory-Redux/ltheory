@@ -63,6 +63,8 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `PhotoTaken` | `mission`, `score` (0 to 1), `path` | `PhotoMissions.judgeShot`, when a picture passes a commission |
 | `ZoneEntered`, `ZoneLeft` | `ship`, `zone` | `NavZoneSystem` |
 | `MissionEnded` | `mission`, `missionKind`, `outcome`, `tracked` | `MissionSystem:finish` |
+| `PlayerDied` | `name`, `ship`, `by` (the attacker, if any) | `Succession`, once the ship's death is over |
+| `PlayerWentOn` | `as` ("captain", "heir", "free", "newcomer"), `name`, `ship` | `Succession`, when the player sits in the next ship |
 | `PlayerUsed` | `action` (a tutorial's key or screen; `mined` once the laser took ore) | the input and screen code |
 
 Each kind is a row in `WorldEventKinds` with the fields its payload has, so a listener and a test
