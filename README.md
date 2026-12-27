@@ -50,6 +50,7 @@ Weapons, shields, explosions, exhausts, travel effects, dust and storms
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [beam-sizes-2](effects/beam-sizes-2) | 18 | 2026-12-27 | 2026-12-27 | [`d4823adf2`](https://github.com/Limit-Theory-Redux/ltheory/commit/d4823adf2) | 0 | [#1611](https://github.com/Limit-Theory-Redux/ltheory/issues/1611) |
 | [beam-sizes](effects/beam-sizes) | 10 | 2026-12-27 | 2026-12-27 | [`eadfa6dd3`](https://github.com/Limit-Theory-Redux/ltheory/commit/eadfa6dd3) | 0 | [#1601](https://github.com/Limit-Theory-Redux/ltheory/issues/1601) |
 | [gate-star](effects/gate-star) | 3 | 2026-12-27 | 2026-12-27 | [`18fc4bdd9`](https://github.com/Limit-Theory-Redux/ltheory/commit/18fc4bdd9) | 11 to 14 | [#1496](https://github.com/Limit-Theory-Redux/ltheory/issues/1496) |
 | [hd-sky](effects/hd-sky) | 7 | 2026-12-27 | 2026-12-26 | [`498cc50a7`](https://github.com/Limit-Theory-Redux/ltheory/commit/498cc50a7) | 20 | [#1447](https://github.com/Limit-Theory-Redux/ltheory/issues/1447), [#1407](https://github.com/Limit-Theory-Redux/ltheory/issues/1407) |
