@@ -621,7 +621,7 @@ function PlanetTerrain:readWood(tile)
     local sum, tufts = 0, GRASS_TUFTS * GRASS_TUFTS
     for _ = 1, tufts do
         for _ = 1, 3 do bytes:readF32() end
-        sum = sum + math.floor(bytes:readF32() / 3200) / 15
+        sum = sum + math.floor(math.abs(bytes:readF32()) / 3200) / 15
     end
     return sum / tufts
 end
@@ -646,6 +646,76 @@ function PlanetTerrain:queueTile(face, level, ix, iy, dist)
     self.queue[#self.queue + 1] = { key = key, face = face, level = level, ix = ix, iy = iy, dist = dist or 0,
         cx = cx, cy = cy, cz = cz }
     return key
+end
+
+---gen/terrain_patch's inputs for tile `q`, drawn with its reach round it from texel `sx`, `sy`.
+---@param q { face: integer, level: integer, ix: integer, iy: integer, cx: number, cy: number, cz: number }
+local function patchParams(p, look, relief, carve, q, sx, sy)
+    p.face.x, p.face.y, p.face.z = q.face - 1, sx, sy
+    local size = 2 / 2 ^ q.level
+    p.patchRect.x, p.patchRect.y = -1 + q.ix * size, -1 + q.iy * size
+    p.patchRect.z, p.patchRect.w = size / N, N
+    -- A vertex's footprint is its spacing over the sphere (a face unit is up to a radian).
+    local spacing = size / N
+    p.relief.x, p.relief.y, p.relief.z, p.relief.w = relief, BORDER + SKY_REACH, spacing, 2 * spacing
+    p.centreHi.x, p.centreLo.x = split(q.cx)
+    p.centreHi.y, p.centreLo.y = split(q.cy)
+    p.centreHi.z, p.centreLo.z = split(q.cz)
+    p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
+    p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
+    p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
+    p.lava, p.carve = look.lava or 0, carve
+end
+
+-- The targets ground patches are drawn into off screen, a staged tile and the water beside it each, between uses.
+local groundTargets, groundParams = {}, nil
+
+local function groundTarget()
+    local target = table.remove(groundTargets)
+    if target then return target end
+    local usage = bit.bor(TexUsage.Attachment, TexUsage.CopySrc)
+    local ground = Tex2D.CreateDesc(Renderer, STAGED, STAGED, TexFormat.RG32F, 1, usage)
+    local water = Tex2D.CreateDesc(Renderer, STAGED, STAGED, TexFormat.R16F, 1, usage)
+    local desc = RenderPassDesc.Create("Terrain.ground")
+    desc:color(0, ground:view(), LoadOp.Load, 0, 0, 0, 0)
+    desc:color(1, water:view(), LoadOp.Load, 0, 0, 0, 0)
+    return { ground = ground, water = water, desc = desc }
+end
+
+---Starts reading a tile of the ground off screen, as the atlas's tiles are made (for tiles nothing draws):
+---poll it with `pollGround`.
+---@param look PlanetLookValues a terrain planet's look
+---@param relief number planet radii per unit of height (`PlanetHeight.terrainScale`)
+---@return table request
+function PlanetTerrain.requestGround(look, relief, face, level, ix, iy)
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_patch')
+    groundParams = groundParams or shader:blockType('Params')
+    local drainage, carve = PlanetChannelMap.of(look)
+    local target = groundTarget()
+    local size = 2 / 2 ^ level
+    local cx, cy, cz = faceDir(FACES[face], -1 + (ix + 0.5) * size, -1 + (iy + 0.5) * size)
+    local q = { face = face, level = level, ix = ix, iy = iy, cx = cx, cy = cy, cz = cz }
+    local pass = Renderer:beginPass(target.desc)
+    pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
+    pass:setInput(0, drainage:view(), Samplers.Point)
+    pass:setViewport(0, 0, STAGED, STAGED)
+    patchParams(pass:alloc(groundParams), look, relief, carve, q, 0, 0)
+    pass:drawFullscreen()
+    pass:clearInput(0)
+    pass:finish()
+    local ticket = Renderer:readAsync(target.ground:view(), SKY_REACH, SKY_REACH, TILE, TILE, TexFormat.RG32F)
+    return { target = target, ticket = ticket }
+end
+
+---A ground request's texels once they have arrived (as `colliderTile`'s), else nil; false if the read failed.
+---@param request table from `requestGround`
+---@return Bytes|nil|false
+function PlanetTerrain.pollGround(request)
+    if not request.ticket:ready() then return nil end
+    local bytes = not request.ticket:failed() and request.ticket:data()
+    request.ticket:release()
+    groundTargets[#groundTargets + 1] = request.target
+    return bytes or false
 end
 
 -- A texel's second value as include/terrain_grid's `terrainPack` holds it: its bits, and its morph's float.
@@ -740,21 +810,7 @@ function PlanetTerrain:generate()
         if not slot then break end
         local sx, sy = (k - 1) % STAGED_PER_ROW * STAGED, math.floor((k - 1) / STAGED_PER_ROW) * STAGED
         pass:setViewport(sx, sy, STAGED, STAGED)
-        local p = pass:alloc(self.paramsType)
-        p.face.x, p.face.y, p.face.z = q.face - 1, sx, sy
-        local size = 2 / 2 ^ q.level
-        p.patchRect.x, p.patchRect.y = -1 + q.ix * size, -1 + q.iy * size
-        p.patchRect.z, p.patchRect.w = size / N, N
-        -- A vertex's footprint is its spacing over the sphere (a face unit is up to a radian).
-        local spacing = size / N
-        p.relief.x, p.relief.y, p.relief.z, p.relief.w = self.relief, BORDER + SKY_REACH, spacing, 2 * spacing
-        p.centreHi.x, p.centreLo.x = split(q.cx)
-        p.centreHi.y, p.centreLo.y = split(q.cy)
-        p.centreHi.z, p.centreLo.z = split(q.cz)
-        p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
-        p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
-        p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
-        p.lava, p.carve = look.lava or 0, carve
+        patchParams(pass:alloc(self.paramsType), look, self.relief, carve, q, sx, sy)
         pass:drawFullscreen()
         self.tiles[q.key] = { slot = slot, used = self.frame, face = q.face, level = q.level, ix = q.ix, iy = q.iy }
         if q.level == self.colliderLevel and not self.colliders[q.key] then reads[#reads + 1] = q.key end
@@ -1073,7 +1129,8 @@ local function seenTarget(core)
         local k = { color = Tex2D.Create(w, h, TexFormat.RGBA16F), more = Tex2D.Create(w, h, TexFormat.RGBA8) }
         k.desc = RenderPassDesc.Create("Terrain.kept")
         k.desc:color(0, k.color:view(), LoadOp.Clear, 0, 0, 0, 0)
-        k.desc:color(1, k.more:view(), LoadOp.Clear, 0, 0, 0, 0)
+        -- Empty, the ground is neither white nor black (include/ground_white: 0 is 128 of 255).
+        k.desc:color(1, k.more:view(), LoadOp.Clear, 0, 0, 128 / 255, 0)
         kept[i] = k
     end
     seen = {
@@ -1296,6 +1353,8 @@ function PlanetTerrain:draw()
     b.drawScale.z, b.drawScale.w = self.firstRow, self.pastRow
     pass:drawFullscreen()
     pass:clearInput(0)
+    -- What stands on it is coloured and lit by the planet's own settings, which the ground's picture does not read.
+    pass:setMaterial(self.material.handle)
     self:bindShadow(pass, 1)
     self:drawGrass(pass, f, f.it)
     pass:clearInput(1)
@@ -1347,7 +1406,7 @@ function PlanetTerrain:drawGrass(pass, f, it)
             ffi.copy(b.mWorldIT, it, 64)
             b.drawScale.x = r
             local u = b.drawUser
-            u[0] = Engine:getTime()
+            u[0], u[1], u[2], u[3] = Engine:getTime(), GRASS_STEP_M[1], GRASS_STEP_M[2], nearM
             u[4], u[5], u[6], u[7] = gx, gy, GRASS_TUFTS, step
             u[8], u[9], u[10], u[11] = d.spacing, 1 / radiusM, GRASS_THIN_M, GRASS_FAR_M
             u[12], u[13], u[14], u[15] = cx, cy, cz, self.pxAngle or 1e-3

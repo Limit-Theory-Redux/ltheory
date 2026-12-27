@@ -120,24 +120,22 @@ planner doesn't count on it (`EconomyPlanner` leaves it out of the chain's rates
 count against the station's uptime.
 
 Each stage makes about a fifth more than its inputs cost at the start prices. `Economy/RecipeChainTest` checks the
-chain's content: every input is mined, salvaged or made, every stage pays at the start prices, everything
-made is used or an end product, and every recipe runs at some station kind. A system plans a
-shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
-stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
-The factions of a system with a shipyard buy their ships' hulls from it at its asking price, a hull of
-the kind's class (`SpawnerSystem:buyHull`), and the hulls are used up: a lost ship is a drain on the
-whole chain, not on credits. A kind's `hullClass` (`ShipKindDefs`, `Shared/Economy/HullClasses`) is
+chain's content: every input is mined, salvaged or made, every stage pays at the start prices, everything made is used
+or an end product, and every recipe runs at some station kind. A system plans a shipyard and the tiers it builds from
+when its ruleset's `productionTiers` says so (or it has the stations for them anyway: `EconomyPlanner`); its ore
+fields then hold silicate and aluminum ore too. The factions of a system with a shipyard buy their ships' hulls from
+it at its asking price, a hull of the kind's class (`SpawnerSystem:buyHull`), and the hulls are used up: a lost ship
+is a drain on the whole chain, not on credits. A kind's `hullClass` (`ShipKindDefs`, `Shared/Economy/HullClasses`) is
 its one hull value: the hull it is built from, and the size its ships are built at and their icon shows
-(`HullClasses:sizeOf`): light ships a solo hull, a frigate a medium one, a freighter, tanker or mining
-barge a large one, and a battleship, container ship or bulk freighter a very large one. Each class has
-its own drydock recipe at the shipyard, a medium, large and very large hull's about three, five and nine
-times a solo hull's bill. The larger ones are sidelines (`optional`): built from what the solo hulls,
-which every light ship takes, leave of the yard's budget, and the planner doesn't count on them. A
-class's weight is its hull's start price in solo hulls. Without a shipyard,
-or while the shipyard has no hull of the class built, a light ship costs a fixed sum (`shipCost`), gone
-from the economy: a ship from outside. Without that, a
-shipyard starved of ore could never get the miners that bring it (`Economy/FleetBuyingTest`). A big ship
-comes from the shipyard only, where the system has one.
+(`HullClasses:sizeOf`): light ships a solo hull, a corvette a compact one, a frigate a medium one, a destroyer,
+freighter, tanker or mining barge a large one, a cruiser a heavy one, and a battleship, container ship or bulk
+freighter a very large one. Each class has its own drydock recipe at the shipyard, a compact, medium, large, heavy and
+very large hull's about two, three, five, seven and nine times a solo hull's bill. The larger ones are sidelines
+(`optional`): built from what the solo hulls, which every light ship takes, leave of the yard's budget, and the
+planner doesn't count on them. A class's weight is its hull's start price in solo hulls. Without a shipyard, or while
+the shipyard has no hull of the class built, a light ship costs a fixed sum (`shipCost`), gone from the economy: a
+ship from outside. Without that, a shipyard starved of ore could never get the miners that bring it
+(`Economy/FleetBuyingTest`). A big ship comes from the shipyard only, where the system has one.
 
 The rules a station prices and buys by are plain functions of its lines, stock and credits
 (`Shared/Economy/MarketRules`), so the fast simulation of a system ([system-sim.md](system-sim.md))
@@ -231,6 +229,21 @@ stateDiagram-v2
   `contract` in the ledger. The project is done when the stock is back at half its target, and given
   up (its escrow back to the station) after 30 minutes. The board adds the fee to every route to that
   station's bid, so a route the spread alone wouldn't pay opens when `bid + fee > ask`.
+
+### Why a ship does what it does
+
+`AgentReasons.of(ship)` says in words what a ship does and why; the Command screen shows it of the player's
+([map.md](map.md#command)). The reason is the one the captain decided by, and there is none when it isn't known:
+
+- **waiting**: what the captain noted as it began to wait (`EconomyAgentComponent.why`, a code and the station it is
+  about): no work it may take pays, no free port, a station whose ports are too small, a leg given up, a failed
+  docking. "No work" is told by what bounds the choice: a hold full of goods nobody buys, the project it is
+  assigned to (and whether anyone sells what that wants), or its standing orders;
+- **working**: the prices its job was chosen by, a hold filled by mining or salvage, a contract's pay;
+- **ordered**: "your order"; **fighting**: whom, and the task it is on.
+
+A captain only notes a code; the words are made when they are shown. A long reason to wait has a short form beside it
+("no buyer") for the narrow list.
 
 ## Price history
 
@@ -357,7 +370,7 @@ entities (`AsteroidFieldSystem`). Captains find and mine them by the same rules:
   that rock alone for `badRockS`.
 
 **One laser rule.** Captains and the player work the laser by the same rule and the stats of the ship's
-`MiningLaserComponent` (its model's in `Config.game.mining.lasers`, times how many it fires):
+`MiningLaserComponent` (its model's in `LaserDesigns`, times how many it fires):
 - while the trigger is held the capacitor empties, in `burnS`; once empty it refills in `rechargeS`
   before the laser fires again (`MiningSystem:power`);
 - a firing laser takes ore from the rock it hits within its reach at its rate times how near a vein it
@@ -413,8 +426,9 @@ makes one material from one ore, without the energy cells a station needs.
   for each industry ship in the planner, rocks × the bids for their materials. Other ships plan as
   before.
 
-- **Building.** Its bay (`droneBay`) holds unarmed builder drones: they build at its owner's sites it is in
-  reach of, whatever else it does, and at the site it is hired for ([construction](construction.md#hired-ships)).
+- **Building.** Its drone bay (`dronebay-m-builder` in its loadout) holds unarmed builder drones: they build
+  at its owner's sites it is in reach of, whatever else it does, and at the site it is hired for
+  ([construction](construction.md#hired-ships)).
 
 `Economy/IndustryShipTest` checks the recipes, the planner, a batch, its save record and feeding.
 

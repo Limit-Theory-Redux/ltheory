@@ -15,8 +15,10 @@ and takes back aboard when the fight is over. They live in `script/Modules/Drone
 | `HullStyleDefs` kinds' `Drone` | `Shared/Definitions` | Each style's drone design and its plume. |
 | `ArmamentRecipes.Drone` | `Shared/Definitions/ArmamentRecipeDefs.lua` | Two small guns from the style's doctrine (`drone`). |
 
-A ship kind carries a bay with its `droneBay` field (`ShipKindDefs`; frigates
-carry four strike drones). `SpawnerSystem:spawnAgent` adds the bay.
+A ship's drone bay is a module in its loadout (`LoadoutDefs`; a frigate's holds
+four strike drones, a battleship's eight), which `ShipFit` gives the ship as its
+bay when it is built ([Ship modules](fitting.md)). A bay that is lost or broken
+launches no more; the drones in flight stay out until they are recalled.
 
 A kind without an armament (`Builder`, the industry ship's) never launches: its drones only build
 ([construction](construction.md#work)), which is counted, and drawn near the camera without bodies.
@@ -28,7 +30,8 @@ All drones aboard build, the strike drones too.
   for hostiles within its range of the carrier and keeps the nearest three. With
   any, it launches a drone every `launchS` until all are out (once their hull
   is made, over frames from the bay's first scan near the camera); with none for
-  `quietS`, its drones return. A drone lost is rebuilt after `rebuildS`.
+  `quietS`, its drones return. A drone lost is rebuilt after `rebuildS`. Drones out when the
+  player leaves the system are taken aboard.
 - **Drone**: thinks every half second (staggered) and never scans: it takes its
   pick among its bay's targets by its slot, so the drones spread over them. It
   flies navigation orders: a `Follow` slot round the carrier while it escorts,

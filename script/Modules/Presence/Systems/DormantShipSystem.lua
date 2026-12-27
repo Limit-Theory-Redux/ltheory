@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -9,13 +8,18 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local PresenceComponents = require("Modules.Presence.Components")
 local Rendering = require("Modules.Rendering.Components")
+local DamageChain = require("Shared.Helpers.DamageChain")
+local DamageEvents = require("Shared.Helpers.DamageEvents")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
+local CombatPower = require("Shared.Combat.CombatPower")
+local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
+local FarFlight = require("Modules.Presence.FarFlight")
 
 -- Design: doc/script/presence.md
 
 -- What a virtual ship gives up: the components the flight systems run it by. It keeps its travel
 -- drive, which the estimates of its legs (and its captain's planning) count, but without controls
--- the drive system passes it by.
+-- the drive system passes it by (`FarFlight.setDrive` sets it to what the ship's way says).
 local STASHED = {
     ConstructComponents.ControlInput,
     PhysicsComponents.GravityWell,
@@ -28,8 +32,8 @@ local STASHED = {
 ---does goes on as data:
 ---
 --- - **Flight**: the head order of its queue (a MoveTo: a job's leg or a docking's approach) is flown
----   by `move` instead of the navigation world: straight at the order's goal, at the speed the
----   navigation estimate gives for the leg (`Nav.estimate`), and done on arrival (`Nav.complete`);
+---   by `move` instead of the navigation world: straight at the order's goal, as fast at each place as
+---   the navigation estimate has a flown ship there (`FarFlight`), and done on arrival (`Nav.complete`);
 --- - **Docking**: it docks at once on arrival and leaves its port at once (`DockingSystem`);
 --- - **Mining**: it takes ore at the rate runs take it (`MiningSystem`);
 --- - **Waiting**: a ship that waits for work with no order waits by the nearest station, moving with it.
@@ -42,9 +46,9 @@ local STASHED = {
 ---order then flies on from there. At most `maxPerCheck`
 ---ships go virtual a check (every `checkS`, its parts over several frames: `checkStep`).
 ---
----A virtual ship moves along a **leg**: a straight line from where it was, at a velocity, from a start
----time to an end time (`setLeg`), evaluated every frame, so it moves smoothly on the map and comes back
----into the scene where the leg has it, at the leg's velocity. Its **decisions** (the order's goal, a
+---A virtual ship moves along a **leg** (`FarFlight`), evaluated every frame, so it moves smoothly on the map. It
+---leaves the scene at the speed it had there and comes back where its leg has it, at the leg's velocity and with its
+---drive as it is on the leg. Its **decisions** (the order's goal, a
 ---leader's or a patrol point's position, a fight) are taken every `decideEvery` frames, in turn by id
 ---(each frame takes a share of them), and at once when its leg ends (an arrival is never late). Runs
 ---at PreSim.
@@ -91,7 +95,7 @@ function DormantShipSystem:registerVars()
     self.followGap = ScaleConfig:toGameUnits(1500, "starSystem")
     -- Armed virtual ships fight a hostile target within this (the tactics range), by their kind's rate.
     self.fightRange = ScaleConfig:toGameUnits(50e3, "starSystem")
-    -- A virtual armed ship's damage a second is its kind's `virtualDps` times this, by the target's
+    -- A virtual armed ship's damage a second is its kind's rate times this, by the target's
     -- size class (a big target is easier to hit), calibrated against fights in the scene
     -- (`Testbeds/Battle`, LTHEORY_BATTLE_TWIN).
     self.hitBySize = { small = 0.6, medium = 1, large = 1 }
@@ -148,16 +152,9 @@ function DormantShipSystem:onPreSim(e)
     local t = Engine:getTime()
     for ship, dormant in Registry:view(PresenceComponents.Dormant) do
         -- Its leg, where it has it now (held at its end once it ends).
-        local t0 = dormant.t0
-        if t0 then
-            local s, tEnd = clock - t0, dormant.tEnd
-            if tEnd and clock >= tEnd then
-                s = tEnd - t0
-                dormant.legEnded = true
-            end
-            local pos = dormant.position
-            pos.x, pos.y, pos.z = dormant.lx + dormant.vx * s, dormant.ly + dormant.vy * s, dormant.lz + dormant.vz * s
-            dormant.body:setPos(pos)
+        if dormant.t0 then
+            FarFlight.advance(dormant, clock)
+            dormant.body:setPos(dormant.position)
         end
         local due = (dormant.decideDt or 0) + dt
         if ship.id % every == turn or dormant.legEnded then
@@ -396,9 +393,12 @@ function DormantShipSystem:collectSleepers(c)
     local PeopleManager = require("Modules.People.Managers.PeopleManager")
     local sleepers, targeted, eye = c.sleepers, c.targeted, c.eye
     local function consider(ship)
-        if ship and Registry:hasEntity(ship) and not ship:get(PresenceComponents.Dormant) and virtualizable(ship, targeted) then
+        if ship and Registry:hasEntity(ship) and not ship:get(PresenceComponents.Dormant)
+            and virtualizable(ship, targeted) then
             local body = bodyOf(ship)
-            if body and (not eye or distance(body:getPos(), eye) > self.sleepRange) then sleepers[#sleepers + 1] = ship end
+            if body and (not eye or distance(body:getPos(), eye) > self.sleepRange) then
+                sleepers[#sleepers + 1] = ship
+            end
         end
     end
     for commander in Registry:view(Economy.EconomyAgent) do
@@ -469,6 +469,45 @@ function DormantShipSystem:sleep(ship)
     -- Its maneuvers, if it flew any, give way to a Follow on its target.
     require("Modules.Factions.Systems.CombatAgentSystem"):fightVirtual(ship)
     self:anchor(ship, dormant)
+    dormant.drivenAt = self.clock
+    self:goOn(ship, dormant)
+end
+
+---Whether a port or a mining run places the ship, rather than its own flight: one on its way to a port flies.
+---@param ship Entity
+---@return boolean
+local function isPlaced(ship)
+    local phase = require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship)
+    return phase ~= nil and phase ~= Enums.DockingPhase.Approaching or ship:get(Economy.Mining) ~= nil
+end
+
+---A ship that leaves the scene in flight goes on as it was: beside the leader it follows, or at its velocity until its
+---first decision.
+---@param ship Entity
+---@param dormant DormantComponent
+function DormantShipSystem:goOn(ship, dormant)
+    local Nav = require("Modules.Navigation")
+    local queue = ship:get(Nav.Components.OrderQueue)
+    local order = queue and queue:head() and Registry:getEntityById(queue:head())
+    if not order or isPlaced(ship) then return end
+    local follow = order:get(Nav.Components.FollowOrder)
+    local leader = follow and Registry:getEntityById(follow:getLeaderEntityId())
+    local leaderBody = leader and bodyOf(leader)
+    if leaderBody and distance(leaderBody:getPos(), dormant.position) <= self.followGap then
+        FarFlight.keepWith(dormant, leader, self.clock)
+        return
+    end
+    local well
+    for _, component in ipairs(dormant.stashed) do
+        if component.getCarriedVelocity then well = component end
+    end
+    FarFlight.leave(dormant, dormant.body, well, self.clock)
+    -- Its drive runs on: no jump out, though its leg is one from here.
+    local drive = ship:get(ConstructComponents.TravelDrive)
+    if drive and drive:getState() == "active" then
+        dormant.jumped = true
+        JumpEvents:report(JumpEvents.Resume, ship, dormant.position, dormant.body:getRot():getForward(), true)
+    end
 end
 
 ---Ties a virtual ship that waits with no order to the nearest station, so it moves with it; one
@@ -488,37 +527,15 @@ function DormantShipSystem:anchor(ship, dormant)
     end
 end
 
----The estimate of a virtual ship's flight to `target`. It flies straight through the bodies in its way, so a leg can
----start or end inside one: the estimate is then taken from over it (`NavEstimate.outside`).
----@param ship Entity
----@param target Entity|Position
----@return NavEstimateResult
-local function estimateLeg(ship, target)
-    local NavEstimate = require("Shared.Helpers.NavEstimate")
-    local request = require("Shared.Helpers.EstimateRequest").build(ship, { target })
-    local start, goals, Goal = request.start, request.goals, NavEstimate.Goal
-    local x, y, z = Goal.X + 1, Goal.Y + 1, Goal.Z + 1
-    start[1], start[2], start[3] = NavEstimate.outside(request, start[1], start[2], start[3])
-    goals[x], goals[y], goals[z] = NavEstimate.outside(request, goals[x], goals[y], goals[z])
-    return NavEstimate.many(request, request.ship, start, goals, request.goalCount)[1]
-end
-
----The speed a virtual ship flies a leg of `length` toward `target` at: the leg's length over the
----navigation estimate's time (however slow the ship), or `minSpeed` when there is no estimate (a
----target that is gone, or an estimate that failed, which is logged once with its reason).
+---The even speed of a virtual ship's leg of `length` toward `target`: its length over the time its course there takes
+---(`FarFlight.courseTo`).
 ---@param ship Entity
 ---@param target Entity|Position
 ---@param length number
 ---@return number
 function DormantShipSystem:legSpeed(ship, target, length)
-    local ok, estimate = pcall(estimateLeg, ship, target)
-    if not ok and not self.estimateFailed then
-        self.estimateFailed = true
-        Log.Warn("[DormantShips] a virtual leg's estimate failed (legs fly at minSpeed): %s", tostring(estimate))
-    end
-    local time = ok and estimate and estimate.reachable and estimate.time
-    if time and time > 0 then return length / time end
-    return self.minSpeed
+    local seconds = FarFlight.courseTo(ship, target, length, nil, self.minSpeed).seconds
+    return seconds > 0 and length / seconds or self.minSpeed
 end
 
 ---Ends the jump a virtual ship's leg was under, where it is, if it was.
@@ -531,65 +548,19 @@ function DormantShipSystem:endJump(ship, dormant, body)
     JumpEvents:report(JumpEvents.Arrive, ship, body:getPos(), body:getRot():getForward(), true)
 end
 
----Whether a flown ship would take its travel drive on a leg of `length`: it has one, the
----autopilot may use it, and the leg is longer than `PlanFlight.driveMinLength` (the flown ships'
----rule; the leg's estimated time already counts the drive, so it can't decide).
----@param ship Entity
----@param length number
----@return boolean
-function DormantShipSystem:legJumps(ship, length)
-    if not ship:get(ConstructComponents.TravelDrive) or Config.game.autoPilot.enableTravelDrive == false then
-        return false
-    end
-    local PlanFlight = require("Shared.Helpers.PlanFlight")
-    return length > PlanFlight.driveMinLength(ConstructComponents.FlightProfile.ProfileOf(ship))
-end
-
 -- A virtual ship's goal is worked out again after this long on its leg (seconds), and when its leg
 -- ends: far out it only drifts with its target's orbit.
 local GOAL_REFRESH_S = 1
 -- A leg's end within this many seconds of flight (at its speed) of the goal is an arrival: the goal
--- drifts (a station's orbit) while the leg is flown toward where it was.
+-- moves (a ship, a leader) while the leg is flown toward where it was.
 local ARRIVE_S = 0.1
--- A leg whose goal has moved off to this many times the length it was timed for is timed again.
+-- A ship that sets out this many seconds of its normal flight from a station, or nearer, moves with it at first.
+local NEAR_STATION_S = 60
+-- A follower whose leader has moved off to this many times the length its leg was timed for is timed again.
 local LEG_REGROWN = 4
 -- Its body is turned to its heading only when that has turned by more than this (the cosine, about a
 -- degree): nobody sees a virtual ship, and a straight leg is one turn.
 local TURN_COS = 0.9998
-
----Sets a virtual ship's velocity (kept on its component, given to its body when it wakes), in place.
----@param dormant DormantComponent
-local function setVelocity(dormant, x, y, z)
-    local v = dormant.velocity
-    if v then
-        v.x, v.y, v.z = x, y, z
-    else
-        dormant.velocity = Vec3f(x, y, z)
-    end
-end
-
----Sets a virtual ship's leg: from `p` at velocity (vx, vy, vz), from now for `duration` seconds (for
----good, with none), where it then stops (`legEnded`). Its velocity is the leg's.
----@param dormant DormantComponent
----@param p Position
----@param duration number|nil
-function DormantShipSystem:setLeg(dormant, p, vx, vy, vz, duration)
-    dormant.lx, dormant.ly, dormant.lz = p.x, p.y, p.z
-    dormant.vx, dormant.vy, dormant.vz = vx, vy, vz
-    dormant.t0 = self.clock
-    dormant.tEnd = duration and self.clock + duration or nil
-    dormant.legEnded = false
-    local pos = dormant.position
-    pos.x, pos.y, pos.z = p.x, p.y, p.z
-    setVelocity(dormant, vx, vy, vz)
-end
-
----Ends a virtual ship's leg where it is: it rests (no velocity) until a decision gives it another.
----@param dormant DormantComponent
-local function clearLeg(dormant)
-    dormant.t0, dormant.tEnd, dormant.legEnded = nil, nil, false
-    dormant.velocity = nil
-end
 
 ---Turns a virtual ship's body to the unit heading (nx, ny, nz), if it has turned enough since the last.
 ---@param dormant DormantComponent
@@ -605,6 +576,55 @@ local function face(dormant, body, nx, ny, nz)
     end
     -- Straight up or down, the y axis is no "up" to turn by.
     body:setRot(Quat.FromLook(f, math.abs(ny) > 0.99 and Vec3f(0, 0, 1) or Vec3f(0, 1, 0)))
+end
+
+---The velocity of what a goal rides on, when that is a body of the system (a ship's changes too much to go by).
+---@param goal OrderGoal
+---@return Vec3f|nil
+local function motionOf(goal)
+    local frame = goal.frameEntity
+    if not frame or not require("Shared.Helpers.PlannerSnapshot").isBody(frame) then return nil end
+    return bodyOf(frame):getVelocity()
+end
+
+---Flies a virtual ship along its course to a goal, worked out for the leg `key` and again when the goal has moved off.
+---@param ship Entity
+---@param dormant DormantComponent
+---@param body RigidBody
+---@param key string|integer
+---@param target Entity|Position What the flight is estimated to
+---@param goal { targetPos: Position, safeRange: number|nil, arrivalRadius: number|nil } Where it is now
+---@param motion Vec3f|nil The goal's velocity
+---@return boolean arrived
+---@return number stop How far from the goal the ship stops
+function DormantShipSystem:flyTo(ship, dormant, body, key, target, goal, motion)
+    local p, t, clock = dormant.position, goal.targetPos, self.clock
+    local dx, dy, dz = t.x - p.x, t.y - p.y, t.z - p.z
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local left, arrival = math.max(0, d - (goal.safeRange or 0)), goal.arrivalRadius or 0
+    local top = ConstructComponents.FlightProfile.ProfileOf(ship).maxSpeed
+    local over = dormant.legEnded and dormant.courseKey == key
+    if left <= math.max(top, over and FarFlight.meanSpeed(dormant) or 0) * ARRIVE_S + arrival then return true, d - left end
+    if FarFlight.needsCourse(dormant, key, left, top, clock) then
+        local station = not FarFlight.underWay(dormant, key) and nearestStation(p)
+        local near = station and distance(bodyOf(station):getPos(), p) <= NEAR_STATION_S * top
+        -- Through a storm the leg takes longer, as a flown ship's drive would.
+        local slower = require("Modules.Weather.Systems.WeatherSystem"):slowdownAlong(p, t)
+        FarFlight.begin(ship, dormant, key, target, left, Vec3f(dx / d, dy / d, dz / d), slower,
+            near and station or nil, clock, self.minSpeed)
+    end
+    local way = (left - arrival) / d
+    FarFlight.aim(dormant, p.x + dx * way, p.y + dy * way, p.z + dz * way, motion, clock)
+    face(dormant, body, dx / d, dy / d, dz / d)
+    -- The leg is a jump while its drive runs: reported as a flown ship's drive would, without one.
+    local drives = FarFlight.drives(dormant, clock)
+    if drives and not dormant.jumped then
+        dormant.jumped = true
+        JumpEvents:report(JumpEvents.Depart, ship, p, Vec3f(dx / d, dy / d, dz / d), true)
+    elseif not drives then
+        self:endJump(ship, dormant, body)
+    end
+    return false, d - left
 end
 
 ---Decides a virtual ship's leg: along its head order (a MoveTo) toward the order's goal, done on
@@ -629,23 +649,23 @@ function DormantShipSystem:move(ship, dormant, dt)
     local spec = order and order:get(Nav.Components.MoveToOrder)
     local running = navOrder and not order:get(Nav.Components.OrderStatus):hasEnded()
     if running and (order:get(Nav.Components.FollowOrder) or order:get(Nav.Components.PatrolOrder)) then
-        self:endJump(ship, dormant, body)
+        if order:get(Nav.Components.FollowOrder) then self:endJump(ship, dormant, body) end
         dormant.anchorId, dormant.offset = nil, nil
         return self:moveAlong(ship, dormant, order, body)
     end
     if not (navOrder and spec) or order:get(Nav.Components.OrderStatus):hasEnded() then
         -- Its leg dropped without an arrival (the order cancelled): the drive's jump ends here.
         self:endJump(ship, dormant, body)
-        dormant.orderId, dormant.goal = nil, nil
+        dormant.goal = nil
         local station = dormant.anchorId and Registry:getEntityById(dormant.anchorId)
         local stationBody = station and bodyOf(station)
         if stationBody and dormant.offset then
             -- With the station: where it is by it now, moving as it moves until the next decision.
             local s, o, v = stationBody:getPos(), dormant.offset, stationBody:getVelocity()
-            self:setLeg(dormant, Position(s.x + o.x, s.y + o.y, s.z + o.z), v.x, v.y, v.z, nil)
+            FarFlight.line(dormant, Position(s.x + o.x, s.y + o.y, s.z + o.z), v.x, v.y, v.z, self.clock)
             body:setPos(dormant.position)
         else
-            clearLeg(dormant)
+            FarFlight.rest(dormant)
             if not dormant.anchorId and not require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) then
                 self:anchor(ship, dormant)
             end
@@ -655,60 +675,48 @@ function DormantShipSystem:move(ship, dormant, dt)
     dormant.anchorId, dormant.offset = nil, nil
     local goal = dormant.goal
     dormant.goalAge = (dormant.goalAge or 0) + dt
-    if not goal or dormant.orderId ~= order.id or dormant.legEnded or dormant.goalAge >= GOAL_REFRESH_S then
+    if not goal or dormant.courseKey ~= order.id or dormant.legEnded or dormant.goalAge >= GOAL_REFRESH_S then
         goal = require("Shared.Helpers.OrderHandlers")[Enums.NavOrderKind.MoveTo].goal(spec, ship)
         dormant.goal, dormant.goalAge = goal, 0
+        if goal then goal.motion = motionOf(goal) end
+    elseif goal.motion then
+        local at, v = goal.targetPos, goal.motion
+        goal.targetPos = Position(at.x + v.x * dt, at.y + v.y * dt, at.z + v.z * dt)
     end
     if not goal then
-        clearLeg(dormant)
+        FarFlight.rest(dormant)
         return
     end
-    local p, t = dormant.position, goal.targetPos
-    local dx, dy, dz = t.x - p.x, t.y - p.y, t.z - p.z
-    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-    local left = d - (goal.safeRange or 0)
-    local nx, ny, nz = d > 1e-9 and dx / d or 0, d > 1e-9 and dy / d or 0, d > 1e-9 and dz / d or 0
-    -- The leg's speed is timed once for its length; a target that has moved off far beyond it (a leader
-    -- gone under its drive) is a new leg, timed again: else the chase keeps the pace of the short one.
-    local regrown = dormant.orderId == order.id and dormant.legLength and left > LEG_REGROWN * math.max(dormant.legLength, 1)
-    if dormant.orderId ~= order.id or regrown then
-        dormant.orderId = order.id
-        dormant.legLength = math.max(left, 0)
-        local targetId = spec:getTargetEntityId()
-        dormant.speed = self:legSpeed(ship, targetId and Registry:getEntityById(targetId) or t, math.max(left, 0))
-        -- Through a storm the leg takes longer, as a flown ship's drive would.
-        dormant.speed = dormant.speed / require("Modules.Weather.Systems.WeatherSystem"):slowdownAlong(p, t)
-        -- A leg long enough for a flown ship to take its drive is a jump out and, at its end, an
-        -- arrival: reported as a flown ship's drive would, without one.
-        local jumped = dormant.jumped
-        dormant.jumped = jumped or self:legJumps(ship, left)
-        if dormant.jumped and not jumped then
-            JumpEvents:report(JumpEvents.Depart, ship, p, Vec3f(nx, ny, nz), true)
-        end
-    end
-    local speed = dormant.speed
-    if left <= speed * ARRIVE_S + (goal.arrivalRadius or 0) then
-        local stop = math.max(0, d - math.max(left, 0))
-        dormant.position = Position(t.x - nx * stop, t.y - ny * stop, t.z - nz * stop)
-        body:setPos(dormant.position)
-        clearLeg(dormant)
-        dormant.orderId, dormant.goal = nil, nil
-        if dormant.jumped then
-            dormant.jumped = false
-            JumpEvents:report(JumpEvents.Arrive, ship, dormant.position, Vec3f(nx, ny, nz), true)
-        end
-        Nav.complete(order)
-        return
-    end
-    self:setLeg(dormant, p, nx * speed, ny * speed, nz * speed, left / speed)
-    if d > 1e-9 then face(dormant, body, nx, ny, nz) end
+    local targetId, t = spec:getTargetEntityId(), goal.targetPos
+    local arrived, stop = self:flyTo(ship, dormant, body, order.id, targetId and Registry:getEntityById(targetId) or t,
+        goal, goal.motion)
+    if not arrived then return end
+    local p = dormant.position
+    local d = distance(p, t)
+    local share = d > 1e-9 and stop / d or 1
+    dormant.position = Position(t.x + (p.x - t.x) * share, t.y + (p.y - t.y) * share, t.z + (p.z - t.z) * share)
+    body:setPos(dormant.position)
+    self:endJump(ship, dormant, body)
+    self:settle(ship, dormant)
+    dormant.goal = nil
+    Nav.complete(order)
+end
+
+---A virtual ship is where it was going: it rests there, its drive off.
+---@param ship Entity
+---@param dormant DormantComponent
+function DormantShipSystem:settle(ship, dormant)
+    FarFlight.rest(dormant)
+    dormant.courseKey = nil
+    FarFlight.setDrive(ship, dormant, self.clock)
 end
 
 ---Decides a virtual ship's leg along a Follow order (toward its leader, `followGap` short of it,
 ---closing at `chaseFactor` times the leader's speed or at its own leg speed, whichever is more) or a
----Patrol order (through its points in turn, at its leg speed). Its own speed is timed again when the way
+---Patrol order (through its points in turn, each on its course). A follower's own speed is timed again when the way
 ---left has grown to `LEG_REGROWN` times the one it was timed for, as when a leader has left it behind.
----Within `ARRIVE_S` of flight it is there, and is put there. Neither order ends by itself.
+---Within `ARRIVE_S` of flight it is there, and is put there; a follower then keeps its place beside its leader
+---(`FarFlight.keepWith`). Neither order ends by itself.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param order Entity
@@ -721,7 +729,7 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
         leader = Registry:getEntityById(follow:getLeaderEntityId())
         local leaderBody = leader and bodyOf(leader)
         if not leaderBody then
-            clearLeg(dormant)
+            FarFlight.rest(dormant)
             return
         end
         goal, stop = leaderBody:getPos(), self.followGap
@@ -730,26 +738,39 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
         local index = patrol:getIndex()
         goal = points[index]
         if not goal then
-            clearLeg(dormant)
+            FarFlight.rest(dormant)
             return
         end
+    end
+    if leader and dormant.leader and dormant.leader.id == leader.id then
+        dormant.speed = FarFlight.speedOf(dormant, self.clock)
+        local vx, vy, vz = FarFlight.velocityOf(dormant, self.clock)
+        local v = math.sqrt(vx * vx + vy * vy + vz * vz)
+        if v > 0 then face(dormant, body, vx / v, vy / v, vz / v) end
+        return
     end
     local dx, dy, dz = goal.x - p.x, goal.y - p.y, goal.z - p.z
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local leg = order.id .. ":" .. (leader and leader.id or patrol:getIndex())
     local left = math.max(d - stop, 0)
     -- A wing timed while it was together must not keep that pace across the system.
-    if dormant.legKey ~= leg or left > LEG_REGROWN * math.max(dormant.alongLength, stop) then
+    if leader and (dormant.legKey ~= leg or left > LEG_REGROWN * math.max(dormant.alongLength, stop)) then
         dormant.legKey, dormant.alongLength = leg, left
-        dormant.speed = self:legSpeed(ship, leader or goal, left)
+        dormant.speed = self:legSpeed(ship, leader, left)
     end
-    local speed = dormant.speed
+    local speed = leader and dormant.speed
     local leaderVirtual = leader and leader:get(PresenceComponents.Dormant)
     -- (One in the scene, watched by the camera, has the speed of its body.)
     local ahead = leader and not leaderVirtual and bodyOf(leader)
-    local pace = leaderVirtual and leaderVirtual.speed or ahead and ahead:getVelocity():length()
+    local pace = leaderVirtual and FarFlight.speedOf(leaderVirtual, self.clock) or ahead and ahead:getVelocity():length()
     if pace then speed = math.max(speed, pace * self.chaseFactor) end
-    if d - stop <= speed * ARRIVE_S then
+    local there
+    if patrol then
+        there = self:flyTo(ship, dormant, body, leg, goal, { targetPos = goal })
+    else
+        there = d - stop <= speed * ARRIVE_S
+    end
+    if there then
         -- The rest of the way is a moment's flight: at a jump's speed that is thousands of kilometres.
         if d > stop then
             local k = (d - stop) / d
@@ -762,25 +783,49 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
             local points = patrol:getPoints()
             if patrol:getIndex() >= #points and not patrol:isLoop() then
                 dormant.legKey = nil
-                clearLeg(dormant)
+                FarFlight.rest(dormant)
                 Nav.complete(order)
                 return
             end
             patrol:setIndex(patrol:getIndex() % #points + 1)
         end
-        clearLeg(dormant)
+        if leader then FarFlight.keepWith(dormant, leader, self.clock) else self:settle(ship, dormant) end
         return
     end
+    if patrol then return end
     local nx, ny, nz = dx / d, dy / d, dz / d
-    self:setLeg(dormant, p, nx * speed, ny * speed, nz * speed, (d - stop) / speed)
+    FarFlight.line(dormant, p, nx * speed, ny * speed, nz * speed, self.clock, (d - stop) / speed)
     face(dormant, body, nx, ny, nz)
 end
 
+---The damage a second a ship of a kind deals from afar when every shot hits: by its pairs of guns, those of its point
+---defence only against ships that aren't large; a kind without point defence by its `virtualDps`.
+---@param kindDef ShipKindDefinition
+---@param size string The target's size class
+---@return number
+local function farRate(kindDef, size)
+    local guns, light = HullStyleDefs.gunPairsOf(kindDef.name)
+    if not guns then return kindDef.virtualDps or 0 end
+    local pair = Config.game.battles.farPairs
+    return guns * pair.heavyAndLine + (CombatPower.LARGE[size] and 0 or light * pair.pointDefense)
+end
+
+---The hull damage a second a ship of a kind deals to a target from afar, as many of its shots as hit such a target.
+---@param kindDef ShipKindDefinition
+---@param target Entity
+---@return number
+function DormantShipSystem:rateAt(kindDef, target)
+    local targetable, body = target:get(ConstructComponents.Targetable), bodyOf(target)
+    local size = targetable and targetable:getSizeClass() or "small"
+    local radiusM = body and ScaleConfig:toRealMeters(body:getBoundingRadius(), "starSystem") or 0
+    return farRate(kindDef, size) * CombatPower.hitOn(size, radiusM, self.hitBySize, Config.game.battles.hitNarrow)
+end
+
 ---A virtual armed ship fights its target by rates: while the target is hostile, armed (a raid's prey
----is held up, not shot) and within `fightRange`, it deals the ship's kind's `virtualDps` a second,
----times `hitBySize` for the target's size class, its luck and the decision's burst. As a shot in the scene does, the damage takes the
----target's shield down first (holding off its recharge, `ShieldSystem:absorbed`) and the rest its
----hull, reported as hits are (`DamageEvents`), so the target is destroyed and its wreck left as a
+---is held up, not shot) and within `fightRange`, it deals its kind's damage a second (`farRate`), times
+---the share of the shots that hit such a target (`CombatPower.hitOn`), its luck and the decision's
+---burst. The damage goes down the `DamageChain`, as a shot's in the scene does, and what gets past the
+---shield is reported as hits are (`DamageEvents`), so the target is destroyed and its wreck left as a
 ---shot-down ship's.
 ---@param ship Entity
 ---@param dormant DormantComponent
@@ -796,24 +841,13 @@ function DormantShipSystem:fight(ship, dormant, dt)
     if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
     if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
     if not dormant.luck then dormant.luck = 1 + (2 * self.rng:getUniform() - 1) * self.luckSpread end
-    local dps = dormant.kindDef and dormant.kindDef.virtualDps or 0
+    local dps = dormant.kindDef and self:rateAt(dormant.kindDef, target) or 0
     local health = target:get(require("Modules.Core.Components").Health)
     if dps <= 0 or not health or health:isDestroyed() then return end
-    local targetable = target:get(ConstructComponents.Targetable)
-    local size = targetable and targetable:getSizeClass() or "small"
     local burst = 1 + (2 * self.rng:getUniform() - 1) * self.burstSpread
-    local damage = dps * (self.hitBySize[size] or 1) * dormant.luck * burst * dt
-    local defense = target:get(ConstructComponents.Defense)
-    local shield = defense and defense:getCurrentShield() or 0
-    if shield > 0 then
-        local absorbed = math.min(shield, damage)
-        defense:setCurrentShield(shield - absorbed)
-        require("Modules.Constructs.Systems.ShieldSystem"):absorbed(target.id)
-        damage = damage - absorbed
-    end
-    if damage <= 0 then return end
-    health:setCurrentHealth(math.max(0, health:getCurrentHealth() - damage))
-    require("Shared.Helpers.DamageEvents"):report(target.id, ship, damage)
+    local damage = dps * dormant.luck * burst * dt
+    local _, armor, hull = DamageChain.deal(target, damage)
+    DamageEvents:report(target.id, ship, armor + hull)
 end
 
 ---The `ShipKindDefs` entry of a spawned ship (its kind, as the spawner made it), or nil.
@@ -826,6 +860,15 @@ function DormantShipSystem:kindOf(ship)
     return nil
 end
 
+---Gives a ship back the components it lacked while virtual, with the drag of the modules and cargo it has now.
+---@param ship Entity
+---@param stashed Component[]
+local function unstash(ship, stashed)
+    for _, component in ipairs(stashed) do ship:add(component) end
+    local well, profile = ship:get(PhysicsComponents.GravityWell), ConstructComponents.FlightProfile.ProfileOf(ship)
+    if well and profile then well:setLinearDrag(profile.linearDrag) end
+end
+
 ---Brings a virtual ship back into the scene where it is (nothing for one that is not virtual). A
 ---ship in a port or on a mining run is placed by those systems.
 ---@param ship Entity
@@ -833,36 +876,40 @@ function DormantShipSystem:wake(ship)
     local dormant = ship:get(PresenceComponents.Dormant)
     if not dormant then return end
     local body = bodyOf(ship)
+    unstash(ship, dormant.stashed)
+    -- Its controls come back at rest: the axes are the last a navigation step left before it went virtual, and a ship
+    -- that wakes with no order would fly off on them. The next order's step sets them again.
+    local controls = ship:get(ConstructComponents.ControlInput)
+    if controls then controls:clearAxes() end
+    local queue = ship:get(require("Modules.Navigation").Components.OrderQueue)
+    local velocity = FarFlight.comeBack(ship, dormant, self.clock, queue ~= nil and queue:head() ~= nil)
     if body and self.world then
-        local placed = require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) ~= nil
-            or ship:get(Economy.Mining) ~= nil
+        local placed = isPlaced(ship)
         if not placed then body:setPos(dormant.position) end
         self.world:addRigidBody(body)
         -- It moves on as the mover moved it (or rests), not at what it had when it left the world,
         -- perhaps several legs ago.
-        if not placed then body:setVelocity(dormant.velocity or Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
+        if not placed then body:setVelocity(velocity, Vec3f(0, 0, 0)) end
     end
     if dormant.hidden then
         local render = ship:get(Rendering.Render)
         if render then render:setVisible(true) end
     end
-    for _, component in ipairs(dormant.stashed) do ship:add(component) end
-    -- Its controls come back at rest, and its travel drive idle: the axes and the drive's state are
-    -- the last a navigation step left before it went virtual, and a ship that wakes with no order would
-    -- fly off on them. The next order's step sets them again.
-    local controls = ship:get(ConstructComponents.ControlInput)
-    if controls then controls:clearAxes() end
-    local drive = ship:get(ConstructComponents.TravelDrive)
-    if drive then
-        drive:setState("idle")
-        drive:setCurrentMult(1.0)
-        drive:setChargeTime(0)
-        drive:setActiveTime(0)
-    end
     if dormant.battery and self.weaponCombat then self.weaponCombat:resumeBattery(dormant.battery) end
     local targetable = ship:get(ConstructComponents.Targetable)
     if targetable then targetable:setEnabled(true) end
     ship:remove(PresenceComponents.Dormant)
+    self:showDrive(ship)
+end
+
+---Tells of the drive a ship comes back into the scene with, for what shows it.
+---@param ship Entity
+function DormantShipSystem:showDrive(ship)
+    local drive, body = ship:get(ConstructComponents.TravelDrive), bodyOf(ship)
+    local state = drive and drive:getState()
+    if not body or (state ~= "active" and state ~= "charging") then return end
+    JumpEvents:report(state == "active" and JumpEvents.Resume or JumpEvents.Spool, ship, body:getPos(),
+        body:getRot():getForward())
 end
 
 ---@param ship Entity

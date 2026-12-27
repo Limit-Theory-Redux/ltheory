@@ -132,6 +132,7 @@ end
 ---@field active fun(): boolean whether the autopilot flies the ship
 ---@field target fun(): Entity|nil the entity the autopilot flies to (nil while it is off, or flying to a point)
 ---@field targetName fun(): string the autopilot's target as the HUD names it
+---@field waiting fun(): boolean what the autopilot flies to is a course that waits for the undocking
 ---@field engage fun(entity: Entity) fly to an entity (through a gate, which jumps)
 ---@field engagePoint fun(pos: Position) fly to a point of the system (a discovery mark's)
 ---@field engagePlace fun(place: AutoPilotPlace) fly to a point beside a belt's rock or a wreck
@@ -230,6 +231,7 @@ function MapView:close()
     self.hovered = nil
     self.menu = nil
     self.rightClick = nil
+    self:letGoList()
     self:useWorldCamera(false)
 end
 
@@ -283,15 +285,14 @@ function MapView:useModeSet(name)
     self.filter.key = nil
     self:startSweep(SWEEP_SECONDS, true)
     if name == "command" then
-        self.viewOutside, self.assetsOutside = self.view, self.overlay.assetsOpen
+        self.viewOutside = self.view
         local allowed = false
         for _, i in ipairs(self:views()) do allowed = allowed or i == self.view end
         if not allowed then self.view = 1 end
-        self.overlay.assetsOpen = true
     else
         if self.viewOutside then self.view = self.viewOutside end
-        if self.assetsOutside ~= nil then self.overlay.assetsOpen = self.assetsOutside end
-        self.viewOutside, self.assetsOutside = nil, nil
+        self.viewOutside = nil
+        self:letGoList()
     end
     if self.data.count > 0 then self.stylesDirty = "fade" end
     -- Command's orders are for the player's system.
@@ -808,6 +809,16 @@ function MapView:selectEntity(entity, keepView)
     if not keepView then self.selected = nil end
 end
 
+---The entry of `entity` in the shown system, or nil.
+---@param entity Entity|nil
+---@return table|nil
+function MapView:entryOf(entity)
+    for _, e in ipairs(self.entries) do
+        if same(e.entity, entity) then return e end
+    end
+    return nil
+end
+
 ---Moves the selection to the fresh entry of its entity, a discovery mark to where it is now (a scan
 ---narrows it); what the system or the player's knowledge no longer has is deselected (call after a scan).
 function MapView:refreshSelection()
@@ -866,7 +877,7 @@ end
 ---goes along with a selected body or ship from where it is, without a jump (`followEntry`).
 function MapView:select(target)
     local wasSystem = self.selected and self.selected.system
-    self.selected, self.zoomedAway = target, nil
+    self.selected, self.zoomedAway, self.listPicked = target, nil, nil
     self:followSelected(target)
     self.labelsDirty = true
     local nowSystem = target and target.system
@@ -1211,8 +1222,9 @@ function MapView:draw(w, h)
     frame.hazeRadius = (d.medianLink or 1) * 0.95
     frame.galaxyOrigin = frame.galaxyOrigin or {}
     frame.galaxyOrigin[1], frame.galaxyOrigin[2], frame.galaxyOrigin[3] = -ex, -ey, -ez
-    -- Zoomed into the system, the galaxy round it steps back.
+    -- Zoomed into the system, the galaxy round it steps back, and its links go.
     frame.galaxyAlpha = d.count > 0 and (1 - 0.55 * sysA) or 0
+    frame.linkFade = sysA
     -- Many systems on screen add up: their glow and haze weaken with the galaxy's size.
     frame.glow = Math.Clamp(math.sqrt(150 / math.max(d.count, 1)), 0.3, 1)
     frame.hiddenSystem = self:localSystem()
@@ -1266,6 +1278,7 @@ MapView.smoothstep = smoothstep
 require("Modules.Map.MapRocks")(MapView)
 require("Modules.Map.MapAreas")(MapView)
 require("Modules.Map.MapPick")(MapView)
+require("Modules.Map.MapWings")(MapView)
 require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapPilot")(MapView)
 require("Modules.Map.MapFilter")(MapView)

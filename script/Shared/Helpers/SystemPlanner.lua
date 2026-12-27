@@ -43,6 +43,7 @@ SystemPlanner.cornerArc = Corners.cornerArc
 SystemPlanner.pointOnArc = Corners.pointOnArc
 SystemPlanner.driveTurnLead = Corners.driveTurnLead
 SystemPlanner.pointOnDriveTurn = Corners.pointOnDriveTurn
+SystemPlanner.driveTurnSettle = Corners.driveTurnSettle
 
 local bodyPosition, legBodyPosition, detourFrame = Scene.bodyPosition, Scene.legBodyPosition, Scene.detourFrame
 local firstHit, overlapExitTime, detourPoint = Scene.firstHit, Scene.overlapExitTime, Scene.detourPoint
@@ -356,7 +357,7 @@ function planLeg(ax, ay, az, t0, bx, by, bz, bFrame, depth, run, endRule)
         status = Status.DriveNotTimed
     end
     local tB = profile.t[profile.count]
-    local waived = legWaived(depth)
+    local waived = legWaived(depth, profile.drive)
     while true do
         local obstacle, tIn = firstHit(profile, ax, ay, az, ux, uy, uz, t0, tB, obstacleCount, waived)
         local isZone = obstacle >= bodyCount
@@ -625,7 +626,8 @@ end
 ---and the leg is at least the drive's minimum length, and `Out.Drive` marks it; `planSpeed` is then
 ---the ship's speed without the drive. A drive run goes on through the well's entry to the goal,
 ---and `Out.Through` marks the entry then. The goal's time is when the ship comes within
----`arrivalRadius` of the goal; the path and the other times are those of a plan without a radius.
+---`arrivalRadius` of the goal; a leg under the drive goes round the spaces near stations where none runs
+---(`Drive.OffZones`), or, from or to a place in one, uses it outside of that; the path and the other times are those of a plan without a radius.
 ---A goal with a `standOff` is a centre: a leg that ends at it stops `standOff` short of it, on the
 ---line from the leg's start, so the last leg points at the centre; the last waypoint is that stop point.
 ---@param bodiesBuffer userdata `double[?]`, `bodyCount * BODY_STRIDE` values
@@ -665,8 +667,9 @@ function SystemPlanner.plan(bodiesBuffer, count, sx, sy, sz, frame, gx, gy, gz, 
         return Status.InvalidInput, 0
     end
     obstacleCount = bodyCount + zoneCount
-    Scene.begin(bodies, bodyCount, zones, zoneCount, planSpeed)
     if not Timeline.setDrive(driveBuffer, planSpeed) then return Status.InvalidInput, 0 end
+    if Timeline.offZones() > zoneCount then return Status.InvalidInput, 0 end
+    Scene.begin(bodies, bodyCount, zones, zoneCount, planSpeed, Timeline.offZones())
     Corners.begin(planSpeed, bodyCount, accel, drag, Timeline.drag())
     if not Scene.prepare() then return Status.InvalidInput, 0 end
     wellMode = chooseWellMode(sx, sy, sz, gx, gy, gz)

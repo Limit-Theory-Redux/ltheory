@@ -18,10 +18,14 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSystem")
 local People = require("Modules.People.Components")
+local ShipTierDefs = require("Shared.Definitions.ShipTierDefs")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityName = require("Shared.Helpers.EntityName")
 
+local HoldUp = require("Modules.Factions.Managers.HoldUp")
+
 local function RaidSystem() return require("Modules.Factions.Systems.RaidSystem") end
+local function DormantShips() return require("Modules.Presence").DormantShips end
 local function ConstructionSites() return require("Modules.Construction.Managers.ConstructionSites") end
 
 -- Design: doc/script/factions.md
@@ -34,18 +38,17 @@ local function ConstructionSites() return require("Modules.Construction.Managers
 ---engaging it (`crowding`) and leans by the captain's own bias, so a group spreads over the enemy
 ---instead of all of them picking the same nearest ship. On a raid, a ship circles the place it lies in wait at
 ---(`RaiderSystem`), and goes for the nearest trader or miner of a faction it is hostile to that comes within
----`huntRange` (not one docked), and follows it; staying within `raidRange` for `raidS` forces part of the
----victim's cargo out into its hold (carried home to sell), raises the threat at the victim's stations, turns the
----victim's faction against the raider, and ends the raid. A building depot with too few guards (`findDepot`) is prey
----too. Prey defends itself once the raider is near
----(`RaidSystem`). A hostile patrol or the player in an armed ship that comes close drives a raider off its prey;
----one that shoots at it has a fight. The raid is over when it is outnumbered or badly damaged: it flees home
----(`raidTarget`). An escort follows its ward and engages hostile ships within `guardRange` of it. A ship that
----defends itself against an attacker (`FactionManager:attackersOf`) engages it as an enemy. The decisions are made
----every `scanS`; the flights are navigation orders (Patrol, Follow). The ships that
----patrol one station fly it as a wing (`FormationSystem`): the most experienced captain leads and flies the route,
----the others hold their slots, and an engagement (a Combat order) takes a wingman out of its slot until it ends. Runs
----at PreSim.
+---`huntRange` (not one docked) and that the raiders near can hold up (`HoldUp`), and keeps beside it; staying within
+---`raidRange` for `raidS` forces part of the victim's cargo out into its hold (carried home to sell), raises the
+---threat at the victim's stations, turns the victim's faction against the raider, and ends the raid. A building
+---depot with too few guards (`findDepot`) is prey too. Prey defends itself once the raider is near (`RaidSystem`). A
+---hostile patrol or the player in an armed ship that comes close drives a raider off its prey; one that shoots at it
+---has a fight. The raid is over when it is outnumbered or badly damaged: it flees home (`raidTarget`). An escort
+---follows its ward and engages hostile ships within `guardRange` of it. A ship that defends itself against an
+---attacker (`FactionManager:attackersOf`) engages it as an enemy. The decisions are made every `scanS`; the flights
+---are navigation orders (Patrol, Follow). The ships that patrol one station fly it as a wing (`FormationSystem`): the
+---most experienced captain leads and flies the route, the others hold their slots, and an engagement (a Combat order)
+---takes a wingman out of its slot until it ends. Runs at PreSim.
 ---@class CombatAgentSystem
 local CombatAgentSystem = Class("CombatAgentSystem", function(self)
     self:registerVars()
@@ -121,18 +124,23 @@ local function distance(a, b)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+-- The ships `update` goes through, and their agents: taken first, as deciding changes who has one.
+local seenShips, seenAgents = {}, {}
+
 function CombatAgentSystem:update()
     self.profiler:start()
     local now = MarketplaceSystem:now()
-    local agents = {}
+    local ships, agents, n = seenShips, seenAgents, 0
     local engagers = {}
     for ship, agent in Registry:view(Factions.CombatAgent) do
-        agents[#agents + 1] = { ship, agent }
+        n = n + 1
+        ships[n], agents[n] = ship, agent
         if agent.target then engagers[agent.target] = (engagers[agent.target] or 0) + 1 end
     end
     self.engagers = engagers
-    for _, entry in ipairs(agents) do
-        local ship, agent = entry[1], entry[2]
+    for i = 1, n do
+        local ship, agent = ships[i], agents[i]
+        ships[i], agents[i] = nil, nil
         if ship:get(PhysicsComponents.RigidBody) then
             if now >= (agent.nextScanAt or 0) then
                 agent.nextScanAt = now + self.scanS
@@ -179,6 +187,7 @@ function CombatAgentSystem:release(ship)
     if control then
         control:setFocusTarget(nil)
         control:setArmedOnly(false)
+        control:setHeldUp(nil)
     end
     CombatTacticsSystem:release(ship)
     ship:remove(Factions.CombatAgent)
@@ -194,15 +203,14 @@ local function seniority(ship)
     return career:getExperience("patrol") * 2 + career:getExperience("trade") + career:getExperience("mining")
 end
 
--- How a size class ranks in a wing: the larger hull leads.
-local SIZE_RANK = { small = 1, medium = 2, large = 3, capital = 4 }
-
----A ship's size class's rank (`SIZE_RANK`).
+---How a ship ranks in a wing by its size, where the larger hull leads: its tier (`ShipTierDefs`), as size classes
+---are too wide (a destroyer and a battleship are both large).
 ---@param ship Entity
 ---@return integer
 local function sizeRank(ship)
-    local targetable = ship:get(require("Modules.Constructs.Components").Targetable)
-    return SIZE_RANK[targetable and targetable:getSizeClass() or "small"] or 1
+    local rb = ship:get(PhysicsComponents.RigidBody)
+    local body = rb and rb:getRigidBody()
+    return body and ShipTierDefs.ofLength(2 * ScaleConfig:toRealMeters(body:getBoundingRadius(), "starSystem")) or 1
 end
 
 ---Puts a patrolling ship in its wing (the station's it guards, or its battle group's, `wingKey`): it
@@ -262,6 +270,14 @@ local function bias(ship)
     return 0.85 + 0.3 * ((ship.id * 2654435761) % 1000) / 1000
 end
 
+---What a ship's weapons are told to spare: neither chosen nor fought back.
+---@param ship Entity
+---@return integer|nil entityId
+local function sparedBy(ship)
+    local control = ship:get(ConstructComponents.WeaponControl)
+    return control and control:getSpared()
+end
+
 ---The hostile ship within `range` that is nearest by distance, made longer by the ships already
 ---engaging it (`crowding`) and by the captain's bias.
 ---@param ship Entity
@@ -279,9 +295,10 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range, armedOnly)
     local best, bestScore = nil, math.huge
     -- A virtual ship (`DormantShipSystem`) fights virtual ships too; one in the scene only those in it.
     local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
+    local spared = sparedBy(ship)
     ContactIndex:visit(from.x, from.y, from.z, range, function(row, d2)
         local other = row.entity
-        if other ~= ship and row.source == "body" and (row.enabled or virtual) then
+        if other ~= ship and other.id ~= spared and row.source == "body" and (row.enabled or virtual) then
             local score = math.sqrt(d2) * (1 + crowding * (engagers[other.id] or 0)) * lean
             if prefers and prefers[row.sizeClass] then score = score * 0.25 end
             if (score < bestScore or (score == bestScore and best and other.id < best.id))
@@ -303,9 +320,9 @@ local NO_ATTACKERS = {}
 local function attackerOf(ship, from)
     local attackers = FactionManager:attackersOf(ship.id)
     if not attackers then return nil end
-    local best, bestD = nil, math.huge
+    local best, bestD, spared = nil, math.huge, sparedBy(ship)
     for id in pairs(attackers) do
-        local other = Registry:alive(id)
+        local other = id ~= spared and Registry:alive(id)
         local at = other and positionOf(other)
         local d = at and distance(from, at)
         if d and (d < bestD or (d == bestD and id < best.id)) then best, bestD = other, d end
@@ -451,11 +468,15 @@ end
 
 ---The prey a raider goes for: an unarmed agent of a hostile faction, out of port, within `huntRange`, with cargo; else
 ---a building depot; else such a ship without cargo.
+---
+---A ship has to be one that the raiders near can hold up (`HoldUp`). The one another of them is after already
+---comes first.
 ---@param ship Entity
 ---@param pos Position
 ---@param own Entity|nil
 ---@return Entity|nil
 function CombatAgentSystem:findPrey(ship, pos, own)
+    local company = HoldUp:company(ship, MarketplaceSystem:now())
     local function prey(other, laden)
         local economic = PeopleManager:commandOf(other, Economy.EconomyAgent)
         if not economic or other:get(ConstructComponents.WeaponControl) then return false end
@@ -465,12 +486,13 @@ function CombatAgentSystem:findPrey(ship, pos, own)
         local phase = DockingSystem:phaseOf(other)
         if phase ~= nil and phase ~= Enums.DockingPhase.Approaching then return false end
         local cargo = other:get(Economy.Inventory)
-        return not laden or (cargo ~= nil and InventoryManager:getMass(cargo) > 0)
+        if laden and (cargo == nil or InventoryManager:getMass(cargo) <= 0) then return false end
+        return HoldUp:canHold(company, other)
     end
-    local target = nil
+    local target = HoldUp:preyOf(company)
     -- An owner's Steal contract has its raiders hunt haulers carrying the item first.
     local wanted = require("Modules.Projects.Managers.ProjectMethods").stealWanted(ship)
-    if wanted then
+    if wanted and not target then
         target = nearest(pos, self.huntRange, function(other)
             local cargo = other:get(Economy.Inventory)
             return prey(other, true) and cargo ~= nil and InventoryManager:count(cargo, wanted) > 0
@@ -525,6 +547,15 @@ function CombatAgentSystem:decide(ship, agent, now)
             or self:chooseEnemy(ship, wardPos or pos, own, self.guardRange, agent.armedOnly)
     end
 
+    -- Prey that made it into a port is lost.
+    local holdsUp = HoldUp.isPrey(agent, target)
+    local phase = holdsUp and DockingSystem:phaseOf(target)
+    if phase and phase ~= Enums.DockingPhase.Approaching and phase ~= Enums.DockingPhase.Failed then
+        self:loseTo(target, now)
+        target, holdsUp = nil, false
+    end
+    if not holdsUp then HoldUp.aim(ship, nil) end
+
     -- The others choosing after it this scan see whom it engages.
     local engagers = self.engagers
     if agent.target and (not target or agent.target ~= target.id) then
@@ -535,7 +566,7 @@ function CombatAgentSystem:decide(ship, agent, now)
     if control then
         local focus = agent.task == Task.Raid and not agent.fights and attackerOf(ship, pos) or target
         control:setFocusTarget(focus and focus.id or nil)
-        -- A raid is a hold-up: the prey is unarmed and gives up cargo; only armed ships are shot at.
+        -- A raid is a hold-up: only armed ships are shot at, and the prey as far as that stops it (`HoldUp`).
         control:setArmedOnly(agent.armedOnly == true)
     end
 
@@ -550,7 +581,8 @@ function CombatAgentSystem:decide(ship, agent, now)
 
     if target then
         -- Maneuvers are flown near the target; one farther off is followed under the travel drive first.
-        local near = distance(pos, positionOf(target)) <= self.tacticsRange
+        -- Prey is not fought: raiders keep beside it.
+        local near = not holdsUp and distance(pos, positionOf(target)) <= self.tacticsRange
         if not near and agent.orderKind == "tactics" then
             CombatTacticsSystem:release(ship)
             agent.orderKind = nil
@@ -566,7 +598,8 @@ function CombatAgentSystem:decide(ship, agent, now)
             self:dropOrder(agent)
             agent.target, agent.closeSince = target.id, nil
             -- A Combat order: it takes over from a wing's slot-keeping, which goes on after.
-            agent.order = Nav.order(ship, Nav.Orders.Follow { target = target, offset = Vec3d(0, 0, -self.followGapM),
+            agent.order = Nav.order(ship, Nav.Orders.Follow { target = target,
+                offset = holdsUp and HoldUp.placeBeside(ship, target) or Vec3d(0, 0, -self.followGapM),
                 priority = Nav.Priority.Combat })
             agent.orderKind = "follow"
         end
@@ -623,7 +656,23 @@ function CombatAgentSystem:liesInWait(ship)
     return self:atPlace(ship, agent)
 end
 
----A pirate that has stayed close to its victim long enough takes part of its cargo, or of what lies at a depot.
+---The prey got away: those after it let it go, and look for another after `pirateCooldownS`.
+---@param prey Entity
+---@param now number
+function CombatAgentSystem:loseTo(prey, now)
+    for ship, agent in Registry:view(Factions.CombatAgent) do
+        if agent.target == prey.id and HoldUp.isPrey(agent, prey) then
+            agent.target, agent.closeSince = nil, nil
+            agent.cooldownUntil = now + self.pirateCooldownS
+            self:dropOrder(agent)
+            HoldUp.aim(ship, nil)
+            RaidSystem():escaped(ship)
+        end
+    end
+end
+
+---A pirate that has stayed close to its victim long enough takes part of its cargo, or of what lies at a depot. A
+---ship has to be held up for that long (`HoldUp`), and not be about to leave.
 ---@param ship Entity
 ---@param agent CombatAgentComponent
 ---@param now number
@@ -631,12 +680,26 @@ function CombatAgentSystem:raid(ship, agent, now)
     if agent.fights then return end
     local victim = Registry:alive(agent.target)
     local pos, victimPos = positionOf(ship), victim and positionOf(victim)
+    local holdsUp = HoldUp.isPrey(agent, victim)
+    if holdsUp and victimPos then
+        local state = HoldUp:step(ship, victim, self.raidRange, now)
+        if state == "escaped" then return self:loseTo(victim, now) end
+        if state == "waits" then
+            agent.closeSince = nil
+            return
+        end
+    end
     if not victimPos or distance(pos, victimPos) > self.raidRange then
         agent.closeSince = nil
         return
     end
     agent.closeSince = agent.closeSince or now
     if now - agent.closeSince < self.raidS then return end
+    if holdsUp and not HoldUp:isHeld(victim, self.raidRange, now) then
+        -- Far from the camera nothing else tells that it left.
+        if DormantShips():isDormant(victim) then self:loseTo(victim, now) end
+        return
+    end
 
     local hold, cargo = ship:get(Economy.Inventory), victim:get(Economy.Inventory)
     local taken, loot = 0, {}
@@ -667,6 +730,8 @@ function CombatAgentSystem:raid(ship, agent, now)
     for itemId, quantity in pairs(loot) do Projects.payStolen(ship, itemId, quantity) end
     Log.Debug("[CombatAgent] %s raided %s for %d units", tostring(ship), tostring(victim), taken)
     agent.cooldownUntil, agent.target, agent.closeSince = now + self.pirateCooldownS, nil, nil
+    HoldUp.aim(ship, nil)
+    if holdsUp then HoldUp:pay(victim) end
     self:dropOrder(agent)
     agent.activity = "making off with cargo"
     if taken > 0 and hasRaidJob(ship) then agent.over = "robbed" end

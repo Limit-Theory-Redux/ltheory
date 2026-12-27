@@ -10,16 +10,16 @@ local Loadouts = require("Modules.Fitting.Loadouts")
 
 ---What a ship costs at a shipyard: its hull plus its parts, the same for the player at the Shipyard
 ---screen (`PlayerShipyard`) and for a project that orders one (`SpawnerSystem:offerShipyard`). A design's
----parts are the guns on its mounts, a miner's mining laser and the modules in its slots, and every ship
----of a design is built with the same. What a part costs (`partPrice`) works as other goods' prices do:
----a base price by its type and size, moved by the market where it is bought. A part follows one good
+---parts are the guns on its mounts and the modules in its slots, and every ship of a design is built with
+---the same. What a part costs (`partPrice`) works as other goods' prices do: a base price by its type
+---and size, moved by the market where it is bought. A part follows one good
 ---of the economy, the item it is or the worked good it is mostly made of, and its price moves as that
 ---good's asking price there does, with the same market modifiers (`marketFactor`).
 ---@class ShipPrices
 local ShipPrices = {}
 
--- A part's base price at size sm, by its type (a module type, `weapon` or `mining-laser`), where the
--- good it follows sits at its start price: to tune. A larger part costs `SIZE_FACTOR` times as much.
+-- A part's base price at size sm, by its type (a module type or `weapon`), where the good it follows
+-- sits at its start price: to tune. A larger part costs `SIZE_FACTOR` times as much.
 local BASE_PRICES = {
     reactor = 1200, engine = 900, ["maneuvering-thrusters"] = 500, capacitor = 600, ["sensor-array"] = 700,
     ["cargo-pod"] = 300, ["shield-generator"] = 1500, ["armor-plating"] = 800, computer = 900,
@@ -48,7 +48,7 @@ end
 
 ---@class ShipOfferPart
 ---@field name string
----@field type string `hull`, a module type, `weapon` or `mining-laser`
+---@field type string `hull`, a module type or `weapon`
 ---@field size string|nil
 ---@field revision number|nil
 ---@field price integer
@@ -78,7 +78,7 @@ end
 ---size (`BASE_PRICES`), moved as the market there moves the good it follows (`marketFactor`).
 ---`factors`, when given, keeps each good's factor for the next part, so a ship's parts read each good's
 ---market once.
----@param partType string A module type, `weapon` or `mining-laser`
+---@param partType string A module type or `weapon`
 ---@param size string|nil
 ---@param market Entity|nil
 ---@param factors table<integer, number>|nil
@@ -106,14 +106,13 @@ function ShipPrices.gunsOf(def, seed, config)
 end
 
 ---A design's parts, priced at `market` (`partPrice`): the gun on each mount that gets one (by the
----mount's role), the mining laser of a kind that mines, then the modules in its slots.
----@param def ShipKindDefinition
+---mount's role), then the modules in its slots.
 ---@param slots SlotsComponent
 ---@param guns table<string, string> Gun names by mount role (`gunsOf`)
 ---@param market Entity|nil
 ---@param most number|nil The most the market moves a part's price (`marketFactor`)
 ---@return ShipOfferPart[]
-function ShipPrices.partsOf(def, slots, guns, market, most)
+function ShipPrices.partsOf(slots, guns, market, most)
     local parts, modules, factors = {}, {}, {}
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
@@ -126,11 +125,6 @@ function ShipPrices.partsOf(def, slots, guns, market, most)
             parts[#parts + 1] = { name = gun, type = "weapon", size = slot.size,
                 price = ShipPrices.partPrice("weapon", slot.size, market, factors, most) }
         end
-    end
-    if def.miningLaser then
-        local laser = Config.game.mining.lasers[1]
-        parts[#parts + 1] = { name = laser.name, type = "mining-laser",
-            price = ShipPrices.partPrice("mining-laser", nil, market, factors, most) }
     end
     for _, part in ipairs(modules) do parts[#parts + 1] = part end
     return parts
@@ -162,13 +156,12 @@ function ShipPrices.designFor(owner, kind, market)
     local shipType, hullConfig = s.designShape(kind, seed, config)
     local slots = require("Modules.Constructs.Managers.Generators.ShipGenerator"):slotsOf(seed, shipType, hullConfig)
     local guns = ShipPrices.gunsOf(kind, seed, config)
-    return seed, ShipPrices.total(ShipPrices.partsOf(kind, slots, guns, market))
+    return seed, ShipPrices.total(ShipPrices.partsOf(slots, guns, market))
 end
 
 ---A rough price for a kind's parts at `market`, with no hull made: its default loadout's internal
----modules, a reactor, maneuvering thrusters and an engine at the smallest size, two guns for an armed
----kind and a miner's mining laser. For budgets (a project's estimate); the ship's own design prices it
----when bought.
+---modules, a reactor, maneuvering thrusters and an engine at the smallest size, and two guns for an armed
+---kind. For budgets (a project's estimate); the ship's own design prices it when bought.
 ---@param kind ShipKindDefinition
 ---@param market Entity|nil
 ---@return integer
@@ -182,7 +175,6 @@ function ShipPrices.estimate(kind, market)
         if design then sum = sum + price(design.type, design.size) end
     end
     if kind.armed then sum = sum + 2 * price("weapon", "m") end
-    if kind.miningLaser then sum = sum + price("mining-laser") end
     return sum
 end
 

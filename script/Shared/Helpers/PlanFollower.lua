@@ -98,7 +98,7 @@ function PlanFollower.new(spec)
         nav = spec.nav, agent = spec.agent, rb = spec.rb, frames = spec.frames, points = spec.points,
         goal = spec.goal, standOff = spec.standOff or 0, start = spec.start, passRadius = spec.passRadius,
         accel = spec.accel, drag = spec.drag, driveDrag = spec.driveDrag,
-        index = 1, finished = false, carried = false,
+        index = 1, finished = false, carried = false, turning = false,
     }, PlanFollower)
     follower:seekLeg(follower:currentArc())
     return follower
@@ -151,12 +151,33 @@ function PlanFollower:lastLegOffset()
     return offset, length, settled
 end
 
+---Whether the ship is in a drive turn: past the turn point of a corner the drive is kept at, with
+---its velocity not yet settled onto the course to `point` (within `SETTLED_ANGLE`).
+---@return boolean
+function PlanFollower:inDriveTurn()
+    if not self.turning then return false end
+    local velocity, ship, to = self.rb:getVelocity(), self.rb:getPos(), self:point()
+    local dx, dy, dz = to.x - ship.x, to.y - ship.y, to.z - ship.z
+    local speed, distance = velocity:length(), math.sqrt(dx * dx + dy * dy + dz * dz)
+    if speed > 0 and distance > 0
+        and (velocity.x * dx + velocity.y * dy + velocity.z * dz) / (speed * distance) >= SETTLED_COS then
+        self.turning = false
+    end
+    return self.turning
+end
+
 ---The arc of the corner the ship is flying to. The corner is where it is now; its neighbours (the
 ---start for the first corner, the goal for the last) keep the planned offset from it, so the arc is
 ---the one the planner cleared even when the corner or a neighbour rides on a moving body.
 ---@return PlanArc|nil arc Nil for a sharp corner
 function PlanFollower:currentArc()
-    local index = self.index
+    return self:arcAt(self.index)
+end
+
+---The arc of corner `index`, placed as `currentArc` places it.
+---@param index integer
+---@return PlanArc|nil arc Nil for a sharp corner
+function PlanFollower:arcAt(index)
     local waypoint = self.points[index]
     if waypoint.radius <= 0 then return nil end
     local corner = self:pointNow(waypoint)
@@ -352,6 +373,7 @@ end
 ---@param time number
 function PlanFollower:beginArc(speed, time)
     local waypoint = self.points[self.index]
+    self.turning = false
     self.arc = {
         index = self.index, radius = waypoint.radius, speed = waypoint.speed, enteredAt = time,
         entrySpeed = speed, peakSpeed = speed, maxError = 0, maxShare = 0,
@@ -372,6 +394,13 @@ local function arcPosition(arc, position)
     local across = dot(arc.normal, fromCentre)
     local inPlane = length(sub(fromCentre, scale(arc.normal, across)))
     return angle, math.sqrt((inPlane - arc.radius) ^ 2 + across ^ 2)
+end
+
+---The angle about the centre of `arc`, from its entry, at which the ship is.
+---@param arc PlanArc
+---@return number Radians, positive toward the exit
+function PlanFollower:arcAngle(arc)
+    return (arcPosition(arc, self.rb:getPos()))
 end
 
 ---Steers a ship on `arc` at the point of it a short way ahead (pure pursuit), and keeps what the
@@ -433,6 +462,7 @@ function PlanFollower:advance(arrived, speed, time, listener, carried)
             end
             self:endArc(time, listener)
         else
+            if self.points[self.index].through and not self:isEntry(self.index) then self.turning = true end
             self:nextPoint(time, listener)
         end
         if self.finished then return end

@@ -180,7 +180,7 @@ function WreckSystem:buildHulk(wreck)
             hull = hull,
             generation = data:getGeneration(),
             position = virtual:getPosition(),
-            scale = Config.game.shipHulls.scale[hull],
+            scale = data:getScale(),
             isKinematic = true,
             flightProfile = Enums.FlightProfile.Solo,
         } })
@@ -191,6 +191,7 @@ function WreckSystem:buildHulk(wreck)
     end
     local hulk = handle.root
     hulk:get(NameComponent):setName(data:getName())
+    hulk:add(Salvage.Hulk())
     -- Burnt: the hull material chars it, embers cooling from when it was lost.
     hulk:add(Salvage.Burnt(data:getLostAt()))
     -- Still burning: its fires burn on (built again later, the time left).
@@ -218,7 +219,7 @@ function WreckSystem:breakAgain(wreck)
         local data, virtual = wreck:get(Salvage.Wreck), wreck:get(Presence.Components.VirtualBody)
         if not data then return end
         local hull = data:getHull() or Enums.ShipHulls.Solo
-        local scale = Config.game.shipHulls.scale[hull]
+        local scale = data:getScale()
         local ok, field = pcall(function()
             local mesh, material = require("Modules.Constructs.Managers.Generators.ShipGenerator"):hull(data:getSeed(),
                 Enums.ShipType.Fighter, { hull = hull, generation = data:getGeneration() })
@@ -345,6 +346,7 @@ function WreckSystem:salvageLaser(ship, job, wreck, on)
         job.beam = require("Modules.Constructs.Entities").Beam(hulkEntity, {}, {
             source = job.emitter, target = hulkEntity, effect = MiningLaser.effect,
             visual = MiningLaser.effect.visual, targetPoint = hit,
+            gunScale = require("Shared.Helpers.GunSize").emitterOf(r),
         })
     end
     local beam = job.beam:get(require("Modules.Constructs.Components").Beam)

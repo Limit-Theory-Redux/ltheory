@@ -1,7 +1,9 @@
+local Registry = require("Core.ECS.Registry")
 local Physics = require("Modules.Physics.Components")
 local Travel = require("Modules.Travel.Components")
 local AutoPilotSystem = require("Modules.Constructs.Systems.AutoPilotSystem")
 local GateManager = require("Modules.Travel.Managers.GateManager")
+local GatePassageSystem = require("Modules.Travel.Systems.GatePassageSystem")
 local GalaxyGates = require("Shared.Galaxy.GalaxyGates")
 
 -- Design: ai/inter-system-travel.md
@@ -50,7 +52,7 @@ function GateEntrySystem:reset(gates)
     self.told = {}
     ---@type { toward: integer, action: PlayerAction }|nil The toll of the gate the ship is near the front of
     self.asking = nil
-    ---@type { toward: integer, lane: LaneScene }|nil The wormhole open in a gate's mouth (`LaneScene:openIn`)
+    ---@type { toward: integer, gate: Entity, lane: LaneScene }|nil The wormhole open in a gate (`LaneScene:openIn`)
     self:closeMouth()
 end
 
@@ -58,8 +60,8 @@ end
 function GateEntrySystem:closeMouth()
     if not self.mouth then return end
     self.mouth.lane:close()
+    require("Modules.Travel.Systems.GateGuideSystem"):showHorizons(nil, self.mouth.gate)
     self.mouth = nil
-    require("Modules.Travel.Systems.GateGuideSystem"):showHorizons(nil)
 end
 
 ---The wormhole open in the mouth of the gate to `toward`, for the jump that flies into it; nil when there is none.
@@ -72,33 +74,44 @@ function GateEntrySystem:takeMouth(toward)
     return mouth.lane
 end
 
----Opens the wormhole in the mouth of the gate to `toward` once the ship comes near its front: it opens whole by itself,
----stays open while the ship is about, and closes when it has left.
-function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
+---Whether the wormhole in the mouth of the gate to `toward` is to stand open for the player's ship: it is near its
+---front, or was until it is some way farther off, and the gate can be crossed.
+---@return boolean
+function GateEntrySystem:opensFor(toward, frame, ahead, aside)
+    local mouth, radius = self.mouth, frame.radius
+    local reach = mouth and mouth.toward == toward and MOUTH.again or 1
+    return ahead > 0 and ahead < reach * MOUTH.ahead * radius and aside < reach * MOUTH.aside * radius
+        and (reach > 1 or not self:closedWhy(toward))
+end
+
+---Holds the wormhole in the mouth of `gate` open (nil: none), one at a time: it opens whole by itself, and one in
+---another gate closes first.
+---@param gate Entity|nil
+function GateEntrySystem:tendMouth(gate)
     local GateGuideSystem = require("Modules.Travel.Systems.GateGuideSystem")
-    local radius, mouth = frame.radius, self.mouth
-    local ours = mouth and mouth.toward == toward
-    local reach = ours and MOUTH.again or 1
-    local near = ahead > 0 and ahead < reach * MOUTH.ahead * radius and aside < reach * MOUTH.aside * radius
-    if not near then
-        if ours then
-            mouth.lane:setOpen(false)
-            if mouth.lane.width <= 0 then self:closeMouth() else GateGuideSystem:showHorizons(1 - mouth.lane.width) end
+    local mouth = self.mouth
+    if mouth and mouth.gate ~= gate then
+        mouth.lane:setOpen(false)
+        if mouth.lane.width <= 0 or not Registry:hasEntity(mouth.gate) then
+            self:closeMouth()
+        else
+            GateGuideSystem:showHorizons(1 - mouth.lane.width, mouth.gate)
         end
         return
     end
-    if mouth and not ours or not mouth and self:closedWhy(toward) then return end
+    if not gate then return end
     if not mouth then
+        local toward, frame = gate:get(Travel.Gate).toward, self:frameOf(gate)
         local LaneScene = require("Modules.Travel.Managers.LaneScene")
         local game = self.game
         local at, _, ring = GateManager:mouthOf(gate)
-        mouth = { toward = toward, lane = LaneScene() }
-        mouth.lane:openIn({ mouth = at, ring = ring, inward = frame.forward },
+        mouth = { toward = toward, gate = gate, lane = LaneScene() }
+        mouth.lane:openIn({ mouth = at, ring = ring, inward = frame.forward, entity = gate },
             game:starLightOf(game.galaxy.systems[toward]), LaneScene.seedOf(game.galaxySystem, toward))
         self.mouth = mouth
     end
     mouth.lane:setOpen(true)
-    GateGuideSystem:showHorizons(1 - mouth.lane.width)
+    GateGuideSystem:showHorizons(1 - mouth.lane.width, gate)
 end
 
 function GateEntrySystem:registerEvents()
@@ -115,6 +128,8 @@ end
 ---Stops watching (the game ended).
 function GateEntrySystem:clear()
     self:reset(nil)
+    GatePassageSystem:clear()
+    require("Modules.Travel.Systems.OwnWormholeSystem"):clear()
     self.game = nil
 end
 
@@ -313,6 +328,7 @@ function GateEntrySystem:onPreSim(e)
     local v = VELOCITY
     local speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
     local flew, last = self:flewTo(p, speed, e:deltaTime()), self.last
+    local opens = nil
     for toward, gate in pairs(game.gates) do
         if GateManager:isGate(gate) then
             local frame = self:frameOf(gate)
@@ -327,9 +343,11 @@ function GateEntrySystem:onPreSim(e)
             local ax, ay, az = dx - f.x * ahead, dy - f.y * ahead, dz - f.z * ahead
             local aside = math.sqrt(ax * ax + ay * ay + az * az)
             self:tellNear(gate, toward, frame, ahead, aside)
-            self:openMouth(gate, toward, frame, ahead, aside)
+            if self:opensFor(toward, frame, ahead, aside) then opens = gate end
         end
     end
+    -- For the player's ship before the others'.
+    self:tendMouth(opens or GatePassageSystem:gateInUse())
     self:remember(p, speed)
 end
 

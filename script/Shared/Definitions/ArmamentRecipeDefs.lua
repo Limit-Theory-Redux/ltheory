@@ -1,11 +1,27 @@
 ---The armaments of the armed ship kinds (`ShipKindDefs` `armament`): each makes an
 ---`ArmedShipBuilder` recipe for a hull seed and the hull's config: the hull's generation, where its
----mounts go, the weapons on them and the capacitor banks they fire from. A kind's doctrine in battle
+---mounts go, the weapons on them and the capacitor they fire from. A kind's doctrine in battle
 ---follows from its hull's size class and its weapons' roles (`CombatTacticsSystem`).
 
 local Weapon = Enums.Weapon
 local MountSizeClass, MountRole, MountZone = Weapon.MountSizeClass, Weapon.MountRole, Weapon.MountZone
 local ProceduralKey = Weapon.ProceduralKey
+
+---The capacitor a ship's weapons fire from: one pool, whatever the weapon. Without one no shot is ever
+---paid for. A ship with capacitor modules has theirs instead (`StatFold`).
+---@param maxCharge number
+---@param chargeRate number A second
+---@param policies table<integer, { id: integer }>|nil Fire mode -> how it spends the pool
+---@return table
+local function pool(maxCharge, chargeRate, policies)
+    return { banks = { { id = "pool", maxCharge = maxCharge, chargeRate = chargeRate } }, policies = policies }
+end
+
+-- How a warship's weapons spend the pool, by fire mode.
+local WARSHIP_POLICIES = {
+    [Weapon.FireMode.Volley] = { id = Weapon.CapacityPolicy.Burst },
+    [Weapon.FireMode.Sequence] = { id = Weapon.CapacityPolicy.Sustain },
+}
 
 local BURST_LASER = {
     key = ProceduralKey.BurstLaser,
@@ -157,7 +173,7 @@ local function builtHull(minNormalDot)
 end
 
 ---Medium guns (by its style's doctrine, rolled from the design's seed: every ship of a design gets the
----same) and the banks they fire from: on the hardpoints of a styled hull (`HullStyleDefs`: its sockets
+---same) and the capacitor they fire from: on the hardpoints of a styled hull (`HullStyleDefs`: its sockets
 ---name the mounts), else a mirrored pair found on the top of the fore hull.
 ---@param seed integer The design's
 ---@param config table
@@ -198,27 +214,12 @@ function ArmamentRecipes.Fighter(seed, config)
         } or nil,
         defaultWeapon = entry,
         requireLoadoutForAllMounts = false,
-        -- The energy its guns fire from (lasers from the laser bank, a railgun from the plasma bank):
-        -- without a bank, no shot is ever paid for.
-        capacitors = {
-            banks = {
-                {
-                    id = "laser", groupId = Weapon.CapacitorGroup.Laser,
-                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M },
-                    maxCharge = 30.0, chargeRate = 20.0,
-                },
-                {
-                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
-                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M },
-                    maxCharge = 60.0, chargeRate = 30.0,
-                },
-            },
-        },
+        capacitors = pool(90, 50),
     }
 end
 
----A pair of medium launchers (rockets or swarm missiles, by its style's doctrine) and the plasma bank they fire from: on the hardpoints of a styled
----hull, else a mirrored pair found on the top of the fore hull.
+---A pair of medium launchers (rockets or swarm missiles, by its style's doctrine) and the capacitor they
+---fire from: on the hardpoints of a styled hull, else a mirrored pair found on the top of the fore hull.
 function ArmamentRecipes.Bomber(seed, config)
     local styled = config.generation ~= nil
     local launcher = doctrineOf(config).bomber
@@ -246,21 +247,13 @@ function ArmamentRecipes.Bomber(seed, config)
         },
         defaultWeapon = entry,
         requireLoadoutForAllMounts = false,
-        capacitors = {
-            banks = {
-                {
-                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
-                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
-                    maxCharge = 24.0, chargeRate = 6.0,
-                },
-            },
-        },
+        capacitors = pool(24, 6),
     }
 end
 
 ---A warship with three mount pairs on its top deck: burst lasers fore, plasma cannons amidships,
----point-defence bolts between them; a laser bank and a plasma bank. Its hull is its style's (whose
----sockets must give those pairs) or a layered capital hull.
+---point-defence bolts between them. Its hull is its style's (whose sockets must give those pairs) or a
+---layered capital hull.
 function ArmamentRecipes.Frigate(seed, config)
     local decks = doctrineOf(config).frigate
     local generationConfig = {}
@@ -299,25 +292,39 @@ function ArmamentRecipes.Frigate(seed, config)
         requireLoadoutForAllMounts = false,
         tracking = { tier = 3 },
         control = { active = true },
-        capacitors = {
-            banks = {
-                {
-                    id = "laser", groupId = Weapon.CapacitorGroup.Laser,
-                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
-                    maxCharge = 30.0, chargeRate = 20.0,
-                },
-                {
-                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
-                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
-                    maxCharge = 24.0, chargeRate = 6.0,
-                },
-            },
-            policies = {
-                [Weapon.FireMode.Volley] = { id = Weapon.CapacityPolicy.Burst },
-                [Weapon.FireMode.Sequence] = { id = Weapon.CapacityPolicy.Sustain },
-            },
-        },
+        capacitors = pool(54, 26, WARSHIP_POLICIES),
     }
+end
+
+-- A capital ship's turrets, as many times larger than a frigate's of their class as it is larger than one (of
+-- `CAPITAL_TURRET_M` metres radius); and how much larger its capacitor is, for each metre of its radius, or
+-- for its guns where that is more: a pair's share of a frigate's capacitor by its role, the heavier the more (a
+-- frigate has a pair of each).
+local CAPITAL_TURRET_M, CAPITAL_BANKS_PER_M = 90, 1 / 300
+local BANKS_OF_PAIR = { [MountRole.Heavy] = 1 / 2, [MountRole.Line] = 1 / 3, [MountRole.PointDefense] = 1 / 6 }
+
+---A corvette, or a warship larger than a frigate: a frigate's weapons, each on several mount pairs, in turrets its own
+---size on the places its hull has for them (`ShipShape.guns`), with a capacitor to fire them all from. A place its
+---hull's shape takes the view of stays empty.
+function ArmamentRecipes.Capital(seed, config)
+    local recipe = ArmamentRecipes.Frigate(seed, config)
+    local radiusM = (config.scale or 0) / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
+    recipe.turretScale = math.max(1, radiusM / CAPITAL_TURRET_M)
+    if config.generation then
+        local options = recipe.mountDiscovery.options
+        options.skipUnfit = true
+        -- Its pads are far smaller against its hull than a frigate's.
+        options.minimumFootprintRadius, options.minimumForwardClearance = 0.006, 0.012
+    end
+    local forGuns, params = 0, config.generation and config.generation.params
+    for _, pair in ipairs(params and params.hardpoints or {}) do
+        forGuns = forGuns + (BANKS_OF_PAIR[pair.mountRole] or 0)
+    end
+    local deeper = math.max(1, radiusM * CAPITAL_BANKS_PER_M, forGuns)
+    for _, bank in ipairs(recipe.capacitors.banks) do
+        bank.maxCharge, bank.chargeRate = bank.maxCharge * deeper, bank.chargeRate * deeper
+    end
+    return recipe
 end
 
 -- A station's turrets, as many times larger than a ship's of their class as a station of
@@ -368,29 +375,12 @@ function ArmamentRecipes.Station(seed, config)
         requireLoadoutForAllMounts = false,
         tracking = { tier = 3 },
         control = { active = true },
-        capacitors = {
-            banks = {
-                {
-                    id = "laser", groupId = Weapon.CapacitorGroup.Laser,
-                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
-                    maxCharge = 90.0, chargeRate = 45.0,
-                },
-                {
-                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
-                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
-                    maxCharge = 72.0, chargeRate = 18.0,
-                },
-            },
-            policies = {
-                [Weapon.FireMode.Volley] = { id = Weapon.CapacityPolicy.Burst },
-                [Weapon.FireMode.Sequence] = { id = Weapon.CapacityPolicy.Sustain },
-            },
-        },
+        capacitors = pool(162, 63, WARSHIP_POLICIES),
     }
 end
 
 ---A drone's pair of small guns (its style's doctrine) on its shoulder sockets (`DroneHull`), and the
----banks they fire from: small ones, so a drone fights in bursts.
+---capacitor they fire from: a small one, so a drone fights in bursts.
 function ArmamentRecipes.Drone(seed, config)
     local gun = doctrineOf(config).drone
     local entry = entryOf(gun)
@@ -407,20 +397,7 @@ function ArmamentRecipes.Drone(seed, config)
         },
         defaultWeapon = entry,
         requireLoadoutForAllMounts = false,
-        capacitors = {
-            banks = {
-                {
-                    id = "laser", groupId = Weapon.CapacitorGroup.Laser,
-                    supportedSizeClasses = { MountSizeClass.SM },
-                    maxCharge = 12.0, chargeRate = 8.0,
-                },
-                {
-                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
-                    supportedSizeClasses = { MountSizeClass.SM },
-                    maxCharge = 16.0, chargeRate = 8.0,
-                },
-            },
-        },
+        capacitors = pool(28, 16),
     }
 end
 

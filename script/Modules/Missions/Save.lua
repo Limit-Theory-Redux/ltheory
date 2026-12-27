@@ -4,7 +4,8 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local Missions = require("Modules.Missions.Components")
 
 -- What the Missions module saves: each mission (its bound roles by entity or key, its steps with
--- their state), the tracked mission and the keys each source has offered. Rules:
+-- their state), the tracked mission, the keys each source has offered and the place the game's start
+-- named. Rules:
 -- doc/script/savegame.md
 
 -- Bound roles and steps are plain data naming entities under `id`, or `entity` (a kept condition's), and
@@ -71,6 +72,18 @@ SaveGame.section {
         require("Modules.Missions.Managers.MissionManager"):changed()
         MissionSystem:listen()
     end,
+}
+
+-- The place New Game's last screen named, until its mission is offered (then the mission has it).
+SaveGame.section {
+    id = "namedPlace",
+    version = 1,
+    optional = true,
+    save = function()
+        local remnant = require("Modules.Missions.Sources.NamedPlaceMissions").kept()
+        return remnant and { remnant = remnant } or nil
+    end,
+    load = function(data) require("Modules.Missions.Sources.NamedPlaceMissions").restore(data.remnant) end,
 }
 
 return true

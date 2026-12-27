@@ -23,6 +23,7 @@ local NavConfig             = require("Config.Navigation.NavConfig")
 ---@field thrustForward number Largest force along each ship axis, N in gameunits
 ---@field thrustRight number
 ---@field thrustUp number
+---@field thrustReverse number|nil Largest force astern (`thrustForward` when nil)
 ---@field torquePitch number Largest torque about each ship axis
 ---@field torqueYaw number
 ---@field torqueRoll number
@@ -36,6 +37,7 @@ local NavConfig             = require("Config.Navigation.NavConfig")
 ---@field boostGain number Full boost adds this share of the forward thrust, and so of the top speed
 ---@field driveSpeed number gameunits/s: the speed the travel drive's open-space cap multiplies, so that a
 ---ship's trips don't depend on its top speed without the drive
+---@field driveDoubleS number Seconds in which the ship's speed doubles, again and again, as the travel drive builds it up
 ---@field approachGapRadii number Ship radii: the least distance between the hulls at a stop given in target radii
 ---@field approachRadii ApproachRadii|nil Used in place of `NavConfig.approachRadii`, for the kinds it has
 
@@ -45,11 +47,11 @@ local FlightProfile = Class("FlightProfile")
 
 local POSITIVE_FIELDS = {
     "mass", "linearDrag", "angularDrag",
-    "thrustForward", "thrustRight", "thrustUp",
+    "thrustForward", "thrustRight", "thrustUp", "thrustReverse",
     "torquePitch", "torqueYaw", "torqueRoll",
     "maxSpeed", "pilotTurnRate", "pilotRollRate",
     "approachGapRadii",
-    "turnBuildS", "turnEaseS", "rollBuildS", "boostGain", "driveSpeed",
+    "turnBuildS", "turnEaseS", "rollBuildS", "boostGain", "driveSpeed", "driveDoubleS",
 }
 
 ---@param name string The profile's, for the message
@@ -77,17 +79,17 @@ function FlightProfile.new(args)
         return FlightProfileRegistry:get(args.id)
     end
 
-    for _, field in ipairs(POSITIVE_FIELDS) do
-        local value = args[field]
-        assert(type(value) == "number" and value > 0,
-            string.format("FlightProfile %s: %s must be a positive number", args.name, field))
-    end
-    if args.approachRadii ~= nil then assertApproachRadii(args.name, args.approachRadii) end
-
     local definition = setmetatable({}, FlightProfile)
     for field, value in pairs(args) do
         definition[field] = value
     end
+    definition.thrustReverse = args.thrustReverse or args.thrustForward
+    for _, field in ipairs(POSITIVE_FIELDS) do
+        local value = definition[field]
+        assert(type(value) == "number" and value > 0,
+            string.format("FlightProfile %s: %s must be a positive number", args.name, field))
+    end
+    if args.approachRadii ~= nil then assertApproachRadii(args.name, args.approachRadii) end
 
     FlightProfileRegistry:new(args.id, definition)
     return definition

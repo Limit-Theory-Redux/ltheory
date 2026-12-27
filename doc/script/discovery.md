@@ -145,8 +145,15 @@ per game, from the seed and the history:
   in the open, with credits and a log. The more was lost the more credits, fewer the older it is; a
   battlefield pays `battlefieldCredits` at most (the legends' ruleset), so that a trail's end pays more;
 - **a founding site**, where the history began, when it began here;
-- **hidden caches**, some of which a ruin's log points at;
-- **a beacon**, most of the time.
+- **hidden caches**, some of which a ruin's log points at; about one in five has an old mining laser too;
+- **a beacon**, most of the time;
+- **the game's first find** (`DiscoveryDefs.FirstFind`), in the system it began in: a gutted hauler near the ore
+  field nearest the ship's start (`SignalSystem:chooseFirstFind`, saved), with an old mining laser that still
+  works. The guided start leads to it ([An old call](missions.md#the-guided-start)).
+
+Which laser, how old and where are drawn from the finds' ruleset (`Rulesets.Finds.Standard`), each by a
+generator of its own, so nothing else that is placed changes with them. Examining the signal makes the laser
+the player's ([Lasers](player.md#mining)).
 
 A ship lost in the system calls for help: a **distress** signal that ends after a while
 (`DISTRESS_S`). Marauders send false ones (`lure`, [factions](factions.md#lures)). Mapping a signal

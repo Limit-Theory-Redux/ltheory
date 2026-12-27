@@ -102,8 +102,9 @@ A step that has no checkpoints of its own runs whole within one frame; give long
   caches, indexes, navigation plans, effects, and anything on the engine's clock are not saved.
 - **Every component class is declared**, in its module's `Save.lua`: either with
   `SaveSchema.component` (it is saved) or with `SaveSchema.transient` (it is not; `entity = true`
-  when an entity that has it is not saved at all: projectiles, effects, a hull's turrets). An
-  undeclared component is not saved; `SaveSchema.undeclared(Registry)` lists them for audits.
+  when an entity that has it is not saved at all: projectiles, effects, a hull's turrets, the hull a
+  wreck shows). An undeclared component is not saved; `SaveSchema.undeclared(Registry)` lists them
+  for audits.
 - **An entity is saved** when it has an archetype or a declared component that is not `incidental`
   (a name, a seed, a transform or a parent link alone don't make an entity worth saving), and no
   component that makes it transient.
@@ -170,7 +171,7 @@ SaveSchema.component(Components.Defense, {
 
 ```lua
 SaveMigrations.register("DefenseComponent", 1, function(rec, ctx)
-    rec._currentShield, rec.shield = rec.shield, nil -- v1 -> v2: `shield` renamed
+    rec._maxArmor, rec._currentArmor, rec._armor = rec._armor, rec._armor, nil -- v1 -> v2: `_armor` split
     return rec
 end)
 ```

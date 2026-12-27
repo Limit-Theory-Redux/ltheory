@@ -213,8 +213,8 @@ operation's log.
   the ship; read only but for its name. **The ship**: its name, a text field that renames it as on
   Fleets; the Loadout screen's hologram from above with a pin on each weapon
   mount and engine, and the HUD's side view small in its corner (`LoadoutStage.plan`); its condition
-  as segmented bars (hull, shield or none fitted, each capacitor bank with its charge and rate, dim
-  when no weapon draws on it, and the afterburner's fuel); and four tiles: top speed, mass, travel
+  as segmented bars (hull, shield or none fitted, the capacitor with its charge and rate, and the
+  afterburner's fuel); and four tiles: top speed, mass (its modules and cargo included), travel
   drive, and power (what the fitted modules draw at full work against the reactors' output, a block a
   module in its group's colour, amber when they draw more). **The hold**: how full it is by mass, a
   bar split by good in its item group's colour, and a row a good with its share of the hold and this
@@ -222,7 +222,7 @@ operation's log.
   better bid and where; the foot adds up what the hold sells for here and at the best bids known, and
   opens Commodities and Cargo hold. **The loadout**: the slots by section as the Loadout screen lists
   them (`Loadout.rows`): each weapon with the weapon group that fires it and a line for the groups,
-  each module with its maker, health and size, the capacitor with its banks, the travel drive and the
+  each module with its maker, health and size, the capacitor with its charge, the travel drive and the
   hold; Refit opens Loadout. A loadout row and its pin light together.
 - **Loadout** (`Loadout`, `LoadoutStage`, `LoadoutCard`): the ship's name, kind and size with its
   shields, hull and armor; the ship from above as the HUD's hologram on a faint grid, with a pin on

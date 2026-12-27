@@ -12,7 +12,7 @@
 -- screen changes; while a text field is typed in, the keys that undock, build the world again and open
 -- photo mode wait; the Cargo hold moves goods to the warehouse at the yard, which sell from it and come
 -- back; the Loadout screen draws a mount's card, the reactor's and the
--- mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon group and
+-- mining laser's; the Ship overview reads the power, the capacitor's charge, each gun's weapon group and
 -- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
 -- counts the yard's hulls, asks before a Buy and works a design out again for another player. An
@@ -416,8 +416,8 @@ end
 function DockedScreensTest:checkFleets()
     local hauler, fighter = PlayerFleet:ships()[1], PlayerFleet:ships()[2]
     if not (hauler and fighter) then return end
-    self:check(hauler.hull == HullClasses:sizeOf("Hauler") and fighter.armed and not hauler.armed and not hauler.mines,
-        "the fleet reads each ship's hull and what it carries")
+    self:check(hauler.sizeTier == HullClasses:tierOf("Hauler") and fighter.armed and not hauler.armed
+        and not hauler.mines, "the fleet reads each ship's hull and what it carries")
     local onMine = setmetatable({ orders = "mine", command = nil }, { __index = hauler })
     self:check(not FleetsLook.can(hauler, FleetsLook.order("mine")) and FleetsLook.doing(onMine).icon
         == FleetsLook.GLYPH.warn, "the fleet warns of a hauler on Mine orders without a mining laser")
@@ -432,9 +432,9 @@ function DockedScreensTest:checkFleets()
     for _ = 1, Economy.EconomyAgent.PAYOUTS do agent:finishTrip() end
     self:check(first and #agent.payouts == Economy.EconomyAgent.PAYOUTS and agent.trips == 2 + agent.PAYOUTS,
         "an agent keeps what each of its last jobs earned")
-    local large = Enums.ShipHulls.Large
-    self:check(HullIconDefs.of(large).count == 5 and SensorHudStyle.hullIcon({ kind = "ship", hull = large })
-        == HullIconDefs.byHull[large], "the HUD and the docked screens share the hull icons")
+    local large = HullClasses:tierOf("Freighter")
+    self:check(HullIconDefs.of(large).count == large and SensorHudStyle.hullIcon({ kind = "ship", sizeTier = large })
+        == HullIconDefs.byTier[large], "the HUD and the docked screens share the hull icons")
 end
 
 function DockedScreensTest:finishTest()
@@ -594,8 +594,8 @@ function DockedScreensTest:checkScreenData()
     self:check(#stations > 0 and stations[1].distance < math.huge, "the intel lists the stations by distance")
 end
 
----The Ship overview's data: the ship, the power its modules supply and draw, the capacitor's banks
----(the guns draw on one), each gun's weapon group, and the hold's goods with what they sell for here
+---The Ship overview's data: the ship, the power its modules supply and draw, the capacitor's charge,
+---each gun's weapon group, and the hold's goods with what they sell for here
 ---and at the best bids known.
 function DockedScreensTest:checkShipOverview()
     local summary = PlayerShipInfo:summary()
@@ -604,11 +604,8 @@ function DockedScreensTest:checkShipOverview()
     if not summary then return end
     self:check(summary.power ~= nil and summary.power.output > 0 and #summary.power.draws > 0,
         "the ship overview reads the reactor's output and what the modules draw")
-    local drawn = 0
-    for _, bank in ipairs(summary.banks) do
-        if bank.used then drawn = drawn + 1 end
-    end
-    self:check(drawn > 0 and drawn < #summary.banks, "the ship overview marks the capacitor bank the guns draw on")
+    local pool = summary.capacitor
+    self:check(pool ~= nil and pool.maxCharge > 0 and pool.rate > 0, "the ship overview reads the capacitor's charge")
     local grouped = 0
     for _, mount in ipairs(summary.mounts) do
         if mount.weapon and summary.groups[mount.group or 0] and summary.groups[mount.group].kind == "guns" then

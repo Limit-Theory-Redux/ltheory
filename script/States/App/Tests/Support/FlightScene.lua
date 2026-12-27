@@ -1,5 +1,5 @@
 -- The bodies the flight test apps put in a physics world: Solo ships set up like the player's, fixed
--- spheres, and a planet with a gravity well on an orbit around a star. Distances are game units.
+-- spheres, stations, and a planet with a gravity well on an orbit around a star. Distances are game units.
 
 local Registry              = require("Core.ECS.Registry")
 local Entity                = require("Core.ECS.Entity")
@@ -78,6 +78,18 @@ function FlightScene.spawnBody(world, position, radius)
     local entity = Entity.Create("FlightSceneBody", PhysicsComponents.RigidBody(rb))
     world:addRigidBody(rb)
     return { entity = entity, rb = rb }
+end
+
+---A space station, a fixed sphere of `radius` at `position`.
+---@param world Physics
+---@param position Position
+---@param radius gameunit
+---@return { entity: Entity, rb: RigidBody }
+function FlightScene.spawnStation(world, position, radius)
+    local station = FlightScene.spawnBody(world, position, radius)
+    station.entity:add(ConstructComponents.SpaceStation())
+    GravityWellSystem:refreshStations()
+    return station
 end
 
 ---A planet of `radius` at `planetPos` on a circular orbit around a star, with a gravity well, whose

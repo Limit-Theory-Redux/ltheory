@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local Nav = require("Modules.Navigation")
 local ApproachSpec = require("Shared.Types.ApproachSpec")
 local CoreComponents = require("Modules.Core.Components")
@@ -157,34 +156,40 @@ local function hostilesNear(carrier, from, range, team, max)
     return ids
 end
 
+---Builds the bay's lost drones again, one by one: those lost or taken aboard leave its list
+---(`removeDrone`).
+---@param bay DroneBayComponent
+---@param now number
+local function rebuildLost(bay, now)
+    if bay.aboard + #bay.out >= bay.capacity then return end
+    bay.rebuildAt = bay.rebuildAt or now + bay.rebuildS
+    if now >= bay.rebuildAt then bay.aboard, bay.rebuildAt = bay.aboard + 1, nil end
+end
+
 ---@param carrier Entity
 ---@param bay DroneBayComponent
 function DroneSystem:updateBay(carrier, bay)
     if not (DroneKinds[bay.kind] or {}).armament then return end
     local now = self.now
-    -- Drones lost or taken aboard leave the bay's list (`removeDrone`); a bay builds the lost again.
-    if bay.aboard + #bay.out < bay.capacity then
-        bay.rebuildAt = bay.rebuildAt or now + bay.rebuildS
-        if now >= bay.rebuildAt then
-            bay.aboard, bay.rebuildAt = bay.aboard + 1, nil
-        end
-    end
+    rebuildLost(bay, now)
     if not active(carrier) then
         -- Gone virtual (or lost, or out of the scene): its drones aboard at once, or left alone.
         if #bay.out > 0 and carrier:get(PresenceComponents.Dormant) then self:recallAll(bay) end
         return
     end
-    if not self:nearCamera(bodyOf(carrier):getPos()) then
+    if bay.still or not self:nearCamera(bodyOf(carrier):getPos()) then
         if #bay.out > 0 then self:recallAll(bay) end
         bay.targets = {}
         return
     end
     if now < bay.nextThinkAt then return end
+    -- A carrier still being built (frames are drawn meanwhile) is on no side yet: its style isn't known.
+    local team = teamOfDrones(carrier)
+    if not team then return end
     -- Staggered: carriers think in different frames.
     bay.nextThinkAt = now + self.bayThinkS * (0.9 + 0.2 * ((carrier.id * 2654435761) % 1000) / 1000)
     -- Asked before there is anyone to fight, so its first drone finds its hull made.
     local hullReady = self:hullReady(carrier, bay)
-    local team = teamOfDrones(carrier)
     local pos = bodyOf(carrier):getPos()
     bay.targets = hostilesNear(carrier, pos, bay.rangeM * M, team, 3)
     if #bay.targets > 0 then
@@ -364,6 +369,16 @@ function DroneSystem:removeDrone(drone, component, docked)
     elseif Registry:hasEntity(drone) then
         Registry:destroyEntity(drone, Registry.DESTROY_MODE.DESTROY_CHILDREN)
     end
+end
+
+---Takes every drone that is out aboard (the scene goes).
+function DroneSystem:clear()
+    local drones, components = {}, {}
+    for drone, component in Registry:view(DroneComponents.Drone) do
+        drones[#drones + 1], components[#components + 1] = drone, component
+    end
+    for i, drone in ipairs(drones) do self:removeDrone(drone, components[i], true) end
+    self.hulls, self.hullsOf = {}, nil
 end
 
 ---@param drone Entity

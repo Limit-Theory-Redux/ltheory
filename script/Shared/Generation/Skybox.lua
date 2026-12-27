@@ -9,6 +9,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local SkyboxEntity = require("Modules.CelestialObjects.Entities.SkyboxEntity")
 local Generator = require("Shared.Generation.Generator")
+local Registry = require("Core.ECS.Registry")
 local SkyNebula = require("Shared.Generation.SkyNebula")
 local SkyShape = require("Shared.Generation.SkyShape")
 local SkyStars = require("Shared.Generation.SkyStars")
@@ -66,7 +67,9 @@ local function generate(seed, noBakedStar)
     else
         generateDetailed(maps, seed, sun)
     end
-    maps.irMap = maps.envMap:genIRMap(256)
+    -- One sample: the engine doesn't convolve the map (`CONVOLVE_IRMAP` in texcube.rs), so every sample of a texel
+    -- reads the same place. A convolution needs the count raised again.
+    maps.irMap = maps.envMap:genIRMap(1)
     return maps
 end
 
@@ -92,6 +95,20 @@ function Skybox.Create(seed, noBakedStar)
     -- The system's own colour grade, from its seed on a stream of its own
     RenderCoreSystem:setSystemGrade(RNG.Create(seed + 0x6EADE5ULL))
     return entity
+end
+
+---Destroys a skybox and frees its maps at once: they are large, and a collection may take its time to find them. The
+---scene's environment stays lit by them until another one is set (`Renderer:setEnvironment`).
+---@param entity Entity
+function Skybox.Destroy(entity)
+    local maps = entity:get(CoreComponents.Empty)
+    Registry:destroyEntity(entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    if not maps then return end
+    for _, name in ipairs({ "envMap", "irMap", "through" }) do
+        local map = maps[name]
+        maps[name] = nil
+        if map then map:free() end
+    end
 end
 
 return Skybox

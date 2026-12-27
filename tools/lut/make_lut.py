@@ -160,6 +160,23 @@ def to_display(c):
     return min(max(c, 0.0), 1.0) ** (1.0 / 2.2)
 
 
+# A film's channel this share of the brightest or less (linear) is eased toward 0 instead of cut off there
+EASE = 0.03
+
+
+def ease(rgb):
+    """A film's linear colour with what lies past the screen's colours brought back in. A channel cut off at 0 falls
+    ever faster toward it on the display's scale and then stands still: a line across a smooth sky. So a channel below
+    EASE of the brightest goes on at the slope it has there and levels out above 0; the others stay as they are."""
+    top = max(rgb)
+    if top <= 0:
+        return 0.0, 0.0, 0.0
+    start = EASE ** (1 / 2.2)
+    slope = start / (2.2 * EASE)
+    return tuple(c if c >= EASE * top else top * (start * math.exp(slope / start * (c / top - EASE))) ** 2.2
+                 for c in rgb)
+
+
 def oklab(r, g, b):
     lms = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
            0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
@@ -192,7 +209,7 @@ def grade(rgb, p):
         return rgb
     lin = tuple(to_linear(c) for c in rgb)
     if "film" in p:
-        lin = tuple(max(c, 0.0) for c in film(p["film"])(lin))
+        lin = ease(film(p["film"])(lin))
         if len(p) == 1:
             return tuple(to_display(c) for c in lin)
     if "mix" in p:
@@ -212,7 +229,8 @@ def grade(rgb, p):
     fade, ft = p.get("fade", 0.0), p.get("fade_tint", (0, 0))
     L = fade + L * (1 - fade)
     a, b = a + ft[0] * (1 - L), b + ft[1] * (1 - L)
-    return tuple(to_display(c) for c in from_oklab(L, a, b))
+    lin = from_oklab(L, a, b)
+    return tuple(to_display(c) for c in (ease(lin) if "film" in p else lin))
 
 
 def png(path, w, h, rows):

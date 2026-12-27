@@ -74,7 +74,7 @@ end)
 function AdmiralSystem:clear()
     ---@type FleetCommand[]
     self.commands = {}
-    ---@type table<integer, number> Ship or station id -> its weapons' damage a second
+    ---@type table<integer, table> Ship or station id -> its `BattleSystem.weaponRate`, and `hit`, its `hitOn`
     self.rates = {}
     self.untilTick = 0
     self.next = 0
@@ -342,16 +342,19 @@ end
 ---@return table|nil
 function AdmiralSystem:measure(entity)
     if not entity or not entity:get(ConstructComponents.WeaponControl) then return nil end
-    local staying = BattleSystem.stayingOf(entity)
+    local staying, hull, shield = BattleSystem.stayingOf(entity)
     if not staying then return nil end
-    local rate = self.rates[entity.id]
-    if not rate then
-        rate = BattleSystem.weaponRate(entity)
-        self.rates[entity.id] = rate
+    local targetable = entity:get(ConstructComponents.Targetable)
+    local size = targetable and targetable:getSizeClass() or "small"
+    local rates = self.rates[entity.id]
+    if not rates then
+        rates = { BattleSystem.weaponRate(entity) }
+        rates.hit = BattleSystem.hitOn(entity, size)
+        self.rates[entity.id] = rates
     end
-    local at, targetable = EntityPosition.Get(entity), entity:get(ConstructComponents.Targetable)
-    return { rate = rate, staying = staying, size = targetable and targetable:getSizeClass() or "small",
-        x = at.x, y = at.y, z = at.z }
+    local at = EntityPosition.Get(entity)
+    return { rate = rates[1], light = rates[2], lightGun = rates[3], staying = staying, hull = hull, shield = shield,
+        size = size, hit = rates.hit, x = at.x, y = at.y, z = at.z }
 end
 
 ---A station in a fight: its guns, and the part of its hull they last for.
@@ -379,6 +382,38 @@ end
 local function atWar(own, other)
     return other ~= nil and other.id ~= own.id and FactionManager:isHostile(own, other)
         and not FactionManager:isMarauders(other)
+end
+
+---The factions with stations here: the spawner's, and the player's own.
+---@return { entity: Entity, leader: Entity, stations: Entity[], history: integer|nil }[]
+local function factionsHere()
+    local list = { unpack(SpawnerSystem:getFactions()) }
+    local faction = require("Modules.Player.Managers.PlayerFaction"):get()
+    if faction then
+        list[#list + 1] = { entity = faction, leader = require("Modules.Player.Managers.PlayerManager"):getPlayer(),
+            stations = require("Modules.Player.Managers.PlayerStations").here() }
+    end
+    return list
+end
+
+---The stations a fleet watches over: its faction's, then those of the factions sworn to it.
+---@param own Entity The faction
+---@param entry SpawnedFaction Its entry
+---@return Entity[] stations, table<integer, boolean> sworn By station id
+local function postsOf(own, entry)
+    local posts, sworn = {}, {}
+    for _, station in ipairs(entry.stations) do
+        if Registry:hasEntity(station) then posts[#posts + 1] = station end
+    end
+    for _, other in ipairs(factionsHere()) do
+        local liege = Registry:hasEntity(other.entity) and FactionManager:liegeOf(other.entity)
+        if liege and liege.id == own.id and not FactionManager:isHostile(own, other.entity) then
+            for _, station in ipairs(other.stations) do
+                if Registry:hasEntity(station) then posts[#posts + 1], sworn[station.id] = station, true end
+            end
+        end
+    end
+    return posts, sworn
 end
 
 ---Looks for the enemy's ships from the fleet's wings and the faction's stations, and remembers them.
@@ -482,9 +517,8 @@ function AdmiralSystem:situation(command, own, entry, now)
     end
     if #fleet == 0 then return nil end
     local centre = { x = x / #fleet, y = y / #fleet, z = z / #fleet }
-    for _, station in ipairs(entry.stations) do
-        if Registry:hasEntity(station) then eyes[#eyes + 1] = EntityPosition.Get(station) end
-    end
+    local posts, sworn = postsOf(own, entry)
+    for _, station in ipairs(posts) do eyes[#eyes + 1] = EntityPosition.Get(station) end
     self:look(command, own, eyes, now)
 
     local s = { posts = {}, targets = {} }
@@ -497,21 +531,22 @@ function AdmiralSystem:situation(command, own, entry, now)
     local close = enemiesNear(command, centre, cfg.fightM)
     if #close > 0 then s.fight = { own = strength(fleet, close), enemy = strength(close, fleet) } end
 
-    for _, station in ipairs(entry.stations) do
+    for _, station in ipairs(posts) do
         if Registry:hasEntity(station) then
             local at = EntityPosition.Get(station)
             local enemies = enemiesNear(command, at, cfg.placeM)
             local side, guns = { unpack(fleet) }, self:measureStation(station)
             side[#side + 1] = guns
-            s.posts[#s.posts + 1] = { id = station.id, value = valueOf[station.id] or 1, own = strength(side, enemies),
-                enemy = strength(enemies, side), distance = metres(centre, at) }
+            local value = (valueOf[station.id] or 1) * (sworn[station.id] and cfg.swornValue or 1)
+            s.posts[#s.posts + 1] = { id = station.id, value = value, own = strength(side, enemies),
+                enemy = strength(enemies, side), distance = metres(centre, at), sworn = sworn[station.id] }
             FrameScheduler:checkpoint()
         end
     end
     -- The ones by no station of theirs are a fleet in the open; its largest ship stands for it.
     local open = {}
     for id, seen in pairs(command.seen) do open[id] = seen end
-    for _, enemy in ipairs(SpawnerSystem:getFactions()) do
+    for _, enemy in ipairs(factionsHere()) do
         if enemy ~= entry and Registry:hasEntity(enemy.entity) and atWar(own, enemy.entity) then
             for _, station in ipairs(enemy.stations) do
                 if Registry:hasEntity(station) then
@@ -557,8 +592,8 @@ local function boldnessOf(person)
 end
 
 ---The naval base of a fleet with battle groups at home here, and what a patrol from it calls at: the faction's
----stations by their distance, one of several close together, the nearest gate, and the base again. Nil without any
----groups.
+---stations and those of the factions sworn to it, by their distance, one of several close together, the nearest gate,
+---and the base again. Nil without any groups.
 ---@param command FleetCommand
 ---@param entry SpawnedFaction
 ---@param now number
@@ -570,8 +605,9 @@ function AdmiralSystem:baseFor(command, entry, now)
     if not patrol or not base then return nil end
     local from, stops = EntityPosition.Get(base), {}
     local places = {}
-    for _, station in ipairs(entry.stations) do
-        if Registry:hasEntity(station) and station.id ~= base.id then
+    local own = FactionManager:factionOf(command.leader)
+    for _, station in ipairs(own and postsOf(own, entry) or {}) do
+        if station.id ~= base.id then
             places[#places + 1] = { id = station.id, at = EntityPosition.Get(station) }
         end
     end

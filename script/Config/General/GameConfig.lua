@@ -113,6 +113,8 @@ Config.game = {
         carryBlendS        = 0.2,
         pickConeDeg        = 25,   -- Target nearest the reticle: within this of the aim ray
         pickRangeM         = 30000,
+        lockConeDeg        = 4,    -- Lock what you look at: within this of the middle of the view, or of the cursor
+        stepHoldS          = 0.5,  -- a controller's lock button held this long steps on through the targets
         missile            = { lockS = 1.2, seekerConeDeg = 10 },
         -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's;
         -- and the share of its rate from which the reticle shows it on a vein.
@@ -133,6 +135,14 @@ Config.game = {
         trendS      = 60,   -- s the balance's change is taken over
         -- The share of the shots at a target of each size that hit (as `DormantShipSystem.hitBySize`).
         hitBySize   = { small = 0.6, medium = 1, large = 1 },
+        -- And the part of it at a large hull this narrow (a destroyer's), up to all of it at a radius of `fullM`:
+        -- heavy bolts scatter wider than its shield from the range large ships fight at.
+        hitNarrow   = { share = 0.6, radiusM = 180, fullM = 370 },
+        -- The damage a second a pair of a ship's guns deals in a fight far from the camera when every shot hits: what
+        -- of a pair its hull lets bear, about the same over the four styles. `heavyAndLine` against ships of any
+        -- size, `pointDefense` against all but large ones. A frigate has a pair of each: 120, the rate its far
+        -- fights were calibrated with (`Testbeds/Battle`, its twin mode).
+        farPairs    = { heavyAndLine = 32, pointDefense = 56 },
         -- What the player is told: a witness reports again after `reportS`; a report is forgotten after
         -- `forgetS`; a guess is off by up to `guess` of the strength either way.
         reportS     = 30,
@@ -171,6 +181,7 @@ Config.game = {
         stopsApartM   = 200e3,
         fleetValue    = 0.6,  -- an enemy fleet's in the open, against a plain station's
         stationValue  = { Shipyard = 1.6 },
+        swornValue    = 0.6,  -- of that for a station of a faction sworn to theirs
     },
 
     -- The home fleets of the system's factions (Modules/Factions/Systems/HomeFleetSystem.lua).
@@ -230,12 +241,12 @@ Config.game = {
     end)(),
 
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
-    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
+    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6, Heavy=7
     shipHulls = {
         -- A hull's radius, by a ship kind's hull class: Solo 15 m (the light ships, a fighter some
-        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
-        -- 1 km (a battleship, 800 m to 2 km long)
-        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
+        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m, VeryLarge
+        -- 1 km and Heavy, the last, 700 m; a kind whose generator sets its size (`radiusM`) has that one instead
+        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000), metres(700) },
     },
 
     -- The aimed scan of every ship's sensor (`SensorDials`), whoever flies it. It reaches 3 times (the root
@@ -247,7 +258,12 @@ Config.game = {
     },
 
     travelDrive = {
-        chargeRequired  = 3.0,     -- seconds holding T to activate
+        chargeRequired  = 5.0,     -- seconds the drive charges, in every ship
+        -- Hits knock charge out of a drive that charges or runs (`TravelDriveSystem:onHit`): damage to the hull of this
+        -- share of its whole strength, by the ship's size class, empties a full drive (a kind can have its own,
+        -- `ShipKindDefs`' `driveStrength`). What a shield takes counts `shieldHitShare` of that
+        hitShare        = { small = 0.12, medium = 0.08, large = 0.05 },
+        shieldHitShare  = 1 / 3,
         -- The share of its turn rate a ship steered by hand keeps while the drive runs: a bit harder to
         -- steer, every ship alike (`PlayerController:driveTurnShare`)
         turnShare       = 0.7,
@@ -255,21 +271,21 @@ Config.game = {
         -- `lifeS`, at most `max` kept (the oldest give way). A trace has a point wherever the ship's way
         -- bent by `bendDeg`, at most `maxPoints` (the oldest go)
         traces          = { lifeS = 150, max = 256, bendDeg = 1.5, maxPoints = 64 },
-        -- The jump out: the multiplier climbs geometrically from 1 to its cap in 1 / rampUpSpeed
-        -- seconds (a snap: slow off the line, then a whip to full speed)
-        rampUpSpeed     = 1 / 0.35,
         -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
         -- goal, slow enough for the ship to keep turning onto it. With `drag` it sets the braking time
         -- (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a body
         -- (`TravelDriveMath.bodyCap`)
         rampDownSpeed   = 2.0,
         -- The drag (1/s) a ship's velocity follows its drive with, in place of the drag of its flight
-        -- profile: 1 / drag is the drive's response time, the same for every ship however heavy, so a
-        -- heavy ship makes a trip in about the time a light one of its top speed does
+        -- profile: 1 / drag is the drive's response time, the same for every ship however heavy (how
+        -- fast it builds up speed is the profile's own, `driveDoubleS`)
         drag            = 1.0,
         -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
         -- in this many seconds
         snapOutS        = 0.35,
+        -- No drive runs or charges closer to a station's hull than a ship flies in this many seconds at its
+        -- top speed (`FlightProfileHelper.stationGap`): the last stretch takes about as long in every ship
+        stationStretchS = 20,
 
         -- The drive's multiplier near a body is the height over its surface covered in a braking time
         -- (`TravelDriveMath.bodyCap`: every approach takes about as long, a moon's as a star's), at

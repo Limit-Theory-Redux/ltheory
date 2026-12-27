@@ -4,6 +4,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local NavConfig           = require("Config.Navigation.NavConfig")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local EntityPosition      = require("Shared.Helpers.EntityPosition")
 local SteeringResponse    = require("Input.SteeringResponse")
 
@@ -12,6 +13,10 @@ local SteeringResponse    = require("Input.SteeringResponse")
 ---control input, within the turn rate of its profile.
 ---@class NavAgentHelper
 local NavAgentHelper = {}
+
+-- Values a call works with and nobody keeps.
+local scratchFrame, scratchPos, scratchRot = Vec3d(), Position(), Quat()
+local scratchVel, scratchOther, scratchNose = Vec3f(), Vec3f(), Vec3f()
 
 -- Positions of the control axes in an agent's slice of the axes buffer, as Lua numbers.
 local AXIS_PITCH, AXIS_YAW, AXIS_ROLL = tonumber(NavAxis.Pitch), tonumber(NavAxis.Yaw), tonumber(NavAxis.Roll)
@@ -29,7 +34,7 @@ function NavAgentHelper.addShip(nav, shipEntity, rb)
     return nav:addAgent(
         rb,
         profile.linearDrag, profile.angularDrag,
-        profile.thrustForward, profile.thrustRight, profile.thrustUp,
+        FlightProfileHelper.steeredThrust(profile), profile.thrustRight, profile.thrustUp,
         profile.torquePitch, profile.torqueYaw, profile.torqueRoll
     )
 end
@@ -63,7 +68,8 @@ end
 ---@param shipEntity Entity
 function NavAgentHelper.setFrameFromWell(nav, agent, shipEntity)
     local cx, cy, cz = carriedVelocity(shipEntity)
-    nav:setFrameVelocity(agent, Vec3d(cx, cy, cz))
+    scratchFrame.x, scratchFrame.y, scratchFrame.z = cx, cy, cz
+    nav:setFrameVelocity(agent, scratchFrame)
 end
 
 ---The angle between a body's nose and the direction to a point; 0 for a point at the body's centre.
@@ -71,7 +77,7 @@ end
 ---@param point Position
 ---@return number deg
 function NavAgentHelper.noseOff(rb, point)
-    local at, nose = rb:getPos(), rb:getRot():getForward()
+    local at, nose = rb:getPos(scratchPos), rb:getRot(scratchRot):getForward(scratchNose)
     local dx, dy, dz = point.x - at.x, point.y - at.y, point.z - at.z
     local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
     if distance == 0 then return 0 end
@@ -100,7 +106,7 @@ local TURN_REST = 0.25
 function NavAgentHelper.turnOver(shipEntity, sx, sy, sz)
     local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
     local rb = shipEntity:get(PhysicsComponents.RigidBody):getRigidBody()
-    local spin, nose = rb:getVelocityA(), rb:getRot():getForward()
+    local spin, nose = rb:getVelocityA(scratchVel), rb:getRot(scratchRot):getForward(scratchNose)
     local x, y, z = spin.x - (sx or 0), spin.y - (sy or 0), spin.z - (sz or 0)
     local roll = x * nose.x + y * nose.y + z * nose.z
     local rate = math.deg(math.sqrt(math.max(0, x * x + y * y + z * z - roll * roll)))
@@ -119,10 +125,10 @@ local function sweepOf(rb, facing, point)
     local target = entityId and Registry:getEntityById(entityId)
     local targetCmp = target and target:get(PhysicsComponents.RigidBody)
     local targetBody = targetCmp and targetCmp:getRigidBody()
-    local at, own = rb:getPos(), rb:getVelocity()
+    local at, own = rb:getPos(scratchPos), rb:getVelocity(scratchVel)
     local vx, vy, vz = -own.x, -own.y, -own.z
     if targetBody then
-        local v = targetBody:getVelocity()
+        local v = targetBody:getVelocity(scratchOther)
         vx, vy, vz = vx + v.x, vy + v.y, vz + v.z
     end
     local dx, dy, dz = point.x - at.x, point.y - at.y, point.z - at.z
@@ -139,7 +145,7 @@ end
 ---@return boolean
 function NavAgentHelper.onFacing(shipEntity, rb, facing)
     local point = facing and NavAgentHelper.facingPoint(facing)
-    if not point or rb:getPos():distance(point) <= rb:getBoundingRadius() then return true end
+    if not point or rb:getPos(scratchPos):distance(point) <= rb:getBoundingRadius() then return true end
     return NavAgentHelper.noseOff(rb, point) <= NavConfig.facingToleranceDeg
         and NavAgentHelper.turnOver(shipEntity, sweepOf(rb, facing, point))
 end
@@ -201,12 +207,16 @@ end
 ---`pilotRollRate`, and starting and ending a turn in the profile's time. While the travel drive runs,
 ---pitch and yaw have the full axes: it steers with a share of the torque, and the corners of a plan's
 ---drive run count on a nose that turns at once. The roll takes no part in that and keeps its limits.
+---The forward axis is the share of the engines' or the thrusters' own thrust that gives the force the agent
+---means (`FlightProfileHelper.steeredThrust`).
 ---@param axes ffi.cdata* The `copyAxes` buffer: `NavWorld.AxisCount()` doubles per agent
 ---@param agent integer The agent's id
 ---@param shipEntity Entity
 ---@param input ControlInputComponent The ship's
 ---@param dt number Seconds until the axes are written again
-function NavAgentHelper.writeAxes(axes, agent, shipEntity, input, dt)
+---@param torqueShare number|nil Above zero: under the drive, pitch and yaw are asked harder by its
+---inverse, up to full input (nil: as copied)
+function NavAgentHelper.writeAxes(axes, agent, shipEntity, input, dt, torqueShare)
     local base = agent * NavWorld.AxisCount()
     local pitch, yaw, roll = axes[base + AXIS_PITCH], axes[base + AXIS_YAW], axes[base + AXIS_ROLL]
     local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
@@ -217,12 +227,16 @@ function NavAgentHelper.writeAxes(axes, agent, shipEntity, input, dt)
     if not (drive and drive:isActive()) then
         pitch = pacedAxis(pitch, pitchSpin, maxPitch, turnRate, profile.turnBuildS, profile.turnEaseS, drag, dt)
         yaw = pacedAxis(yaw, yawSpin, maxYaw, turnRate, profile.turnBuildS, profile.turnEaseS, drag, dt)
+    elseif torqueShare then
+        pitch, yaw = Math.Clamp(pitch / torqueShare, -1, 1), Math.Clamp(yaw / torqueShare, -1, 1)
     end
     input:setPitch(pitch)
     input:setYaw(yaw)
     input:setRoll(pacedAxis(roll, rollSpin, maxRoll, profile.pilotRollRate, profile.rollBuildS, profile.turnEaseS,
         drag, dt))
-    input:setThrustForward(axes[base + AXIS_FORWARD])
+    local forward = axes[base + AXIS_FORWARD]
+    local own = forward > 0 and profile.thrustForward or profile.thrustReverse
+    input:setThrustForward(forward * (FlightProfileHelper.steeredThrust(profile) / own))
     input:setThrustRight(axes[base + AXIS_RIGHT])
     input:setThrustUp(axes[base + AXIS_UP])
 end

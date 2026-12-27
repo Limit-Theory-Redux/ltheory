@@ -2,10 +2,11 @@
 -- which side, and how strengths compare. Then starts the Galaxy scenario with a history and, far from
 -- everyone, lets two hostile bands of fighters meet, eight against four:
 -- - it is found as one battle with two sides, the larger one stronger and ahead;
--- - nobody told of it, so the player knows nothing and the maps show no mark;
+-- - nobody told of it, so the player knows nothing, the maps show no mark, and a comparison with it says so;
 -- - a trader near it tells of it: a guess with its age, and a mark on the map;
 -- - the player's ship comes close: what its sensor makes out, as it is now;
--- - the player shoots at one side: their ship is counted in the battle, and the strengths are as they are;
+-- - the player shoots at one side: their ship is counted in the battle, and the strengths are as they are,
+--   the window reads both sides' ships, and the player's ship is compared with them;
 -- - with weaker hulls the fight is fought out: the side that was ahead wins, and the battle and its mark end.
 -- Logs each failed check and ends with a failure exit code.
 --
@@ -21,6 +22,7 @@ local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local BattleSystem = require('Modules.Factions.Systems.BattleSystem')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local BattleReports = require('Modules.Player.Managers.BattleReports')
+local FleetOdds = require('Modules.Player.Managers.FleetOdds')
 local MapBattles = require('Modules.Map.MapBattles')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
@@ -125,6 +127,28 @@ function BattlesTest:checkStrength()
     self:check(hurt < 0.75 and hurt > 0.6, "at half their hulls ships are weaker (%.2f)", hurt)
     self:check(CombatPower.strength(fleet(1, 120, 13000, "medium"), one, hit) > CombatPower.strength(one, one, hit) * 5,
         "a frigate is worth more than five fighters")
+    -- Light guns (300 of the 400, 50 a second each, a quarter of it on a large ship) count against what one of them
+    -- brings down in 300 s only: fighters, and a large ship with less than 3750 left.
+    local gun = { rate = 50, shieldRate = 50, hullRate = 50, toLarge = 0.25, mostS = 300 }
+    local light = { { rate = 400, light = 300, lightGun = gun, staying = 9000, size = "large" } }
+    local large = fleet(1, 100, 9000, "large")
+    local full = fleet(1, 400, 9000, "large")
+    self:check(math.abs(CombatPower.strength(light, large, hit) / CombatPower.strength(full, large, hit) - 0.5) < 1e-6
+        and CombatPower.strength(light, ten, hit) == CombatPower.strength(full, ten, hit),
+        "light guns don't count against a whole large ship, and do against fighters")
+    local dying = fleet(1, 100, 3000, "large")
+    local due = math.sqrt((100 + 300 / 4) / 400)
+    self:check(math.abs(CombatPower.strength(light, dying, hit) / CombatPower.strength(full, dying, hit) - due) < 1e-6,
+        "and count with the share they do against one that is nearly lost")
+    -- A large hull is hit less the narrower it is, down to a share; the others go by their size class.
+    local narrow = { share = 0.6, radiusM = 180, fullM = 380 }
+    local function hitOn(size, radiusM) return CombatPower.hitOn(size, radiusM, hit, narrow) end
+    self:check(hitOn("large", 170) == 0.6 and math.abs(hitOn("large", 280) - 0.8) < 1e-6 and hitOn("large", 900) == 1
+        and hitOn("medium", 110) == 1 and hitOn("small", 12) == 0.6, "a narrow large hull is hit less than a wide one")
+    local slim = fleet(1, 100, 9000, "large")
+    slim[1].hit = 0.6
+    self:check(math.abs(CombatPower.strength(full, slim, hit) / CombatPower.strength(full, large, hit)
+        - math.sqrt(0.6)) < 1e-6, "and a side is as much weaker against it")
     self:check(CombatPower.balance(10, 10) == 0.5 and CombatPower.standing(0.5, 0) == 0, "even strengths: even")
     self:check(CombatPower.standing(CombatPower.balance(20, 10), 0) == 2, "twice as strong: far ahead")
     self:check(CombatPower.standing(0.5, -0.2) < 0, "an even fight that is going badly: behind")
@@ -300,6 +324,8 @@ function steps.unknown(self)
     if self:elapsed() < 10 then return end
     self:check(self:battle() ~= nil and self:battle().id == self.id, "it goes on as the same battle")
     self:check(BattleReports.reports[self.id] == nil and self:marks() == 0, "nobody told: no report, no mark")
+    local odds = FleetOdds:against({ self.playerShip }, self.manyShips[1])
+    self:check(odds ~= nil and not odds.known and odds.others == 0, "and their strength is unknown to the player")
     self.trader = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = self.entry.leader, economy = false,
         position = off(self.at, 0, 0, 80e3) })
     setHull(self.trader, STRONG)
@@ -367,6 +393,23 @@ function steps.joined(self)
         exact = exact and side.low == side.high and side.ships ~= nil and math.abs(side.low - real) <= real * 0.1
     end
     self:check(exact, "in it, the strengths are as they are (%s)", report.source)
+    local details, counted, mine, whole = BattleReports:detail(report), 0, 0, true
+    for i, detail in ipairs(details or {}) do
+        for _, kind in ipairs(detail.kinds) do counted = counted + kind.count end
+        mine = mine + #detail.own
+        whole = whole and detail.hull > 0.9 and detail.rate > 0 and report.sides[i] ~= nil
+    end
+    local ships = 0
+    for _, side in ipairs(battle and battle.sides or {}) do ships = ships + #side.ships end
+    self:check(counted == ships and mine == 1 and whole, "the window counts %d of %d ships, %d the player's", counted,
+        ships, mine)
+    self:check(#report.track > 1, "it kept how the balance went (%d times)", #report.track)
+    local facing = MapBattles.facing(report)
+    self:check(facing ~= nil and facing.left.stance == "own", "the player's side is at the left")
+    local odds = FleetOdds:against({ self.playerShip }, self.fewShips[1])
+    self:check(odds ~= nil and odds.known and odds.own > 0 and odds.high > 0 and FleetOdds.WORDS[odds.standing] ~= nil,
+        "the player's ship compared with them: %.0f to %.0f and %d near it", odds and odds.own or 0,
+        odds and odds.high or 0, odds and odds.others or 0)
     for _, ships in ipairs({ self.manyShips, self.fewShips }) do
         for _, ship in ipairs(ships) do if Registry:hasEntity(ship) then setHull(ship, WEAK) end end
     end

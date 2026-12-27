@@ -186,6 +186,11 @@ return function(LimitTheoryRedux)
             until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
         end
 
+        -- The map closes first, a pause menu opened from it staying closed: its camera is the scene's, which
+        -- goes with the system.
+        self.pausedFromMap = nil
+        if self.mapMode ~= 0 then self:setMapMode(0) end
+
         -- Into the lane: the world holds still, the lane is drawn alone in the same sky.
         job.started, job.holdingSim, job.holdingScene = true, true, true
         GameState:HoldSim("jump")
@@ -492,6 +497,8 @@ return function(LimitTheoryRedux)
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
+        -- Truces end with the system, before the player's ships are written down: each keeps its own team.
+        require('Modules.Factions.Managers.FactionManager'):clearTruces()
         -- Their ships that follow them near enough go through the jump with them (`FarAssets:carry`).
         FarAssets:setGame(self)
         local carried = FarAssets:carry(self.playerShip)
@@ -503,6 +510,8 @@ return function(LimitTheoryRedux)
         require('Modules.Factions.Systems.HunterSystem'):leave(self.galaxySystem, self.loadJob and self.loadJob.to)
         -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
         FarAssets:leave(self.galaxySystem, self, carried)
+        -- Their projects that aren't kept with a building end here and pay back (`PlayerOperations`).
+        require('Modules.Player.Managers.PlayerOperations'):callOffLeftBehind()
         -- Their warehouses stay with them, and let go of the stations they are at.
         PlayerWarehouse:leave(self.galaxySystem)
         -- How the system looked, for the map, and its wrecks, for the next visit.
@@ -534,11 +543,30 @@ return function(LimitTheoryRedux)
         WeatherSystem:clear()
         PlanetTerrainSystem:clear()
         PlayerAssets:clear()
+        require('Modules.Rendering.Systems.RenderCoreSystem'):forgetScene()
+        require('Modules.CelestialObjects.PlanetDrainage').forgetGrids()
         Discovery.System:leaveSystem()
         -- The rocks marked and scanned stay behind; what the player knows of them is kept by system.
         require('Modules.Player.Managers.PlayerProspecting'):clear()
         require('Modules.Economy.Managers.RockKnowledge'):leaveSystem()
         self:sweepSystem()
+        -- LuaJIT's compiled code keeps the functions it was made from, and with them what they hold of this system. It
+        -- goes here, where the lane hides it, and what the next system runs often is compiled anew as it is built.
+        jit.flush()
+    end
+
+    ---The names of an entity's components: what it was, for one that has no name.
+    ---@param id integer
+    ---@return string
+    local function componentsOf(id)
+        local names = {}
+        for archetype in pairs(Registry.entities[id] or {}) do
+            local store = Registry.components[archetype]
+            local component = store and store.sparse[id]
+            if component then names[#names + 1] = tostring(component:getComponentName()) end
+        end
+        table.sort(names)
+        return table.concat(names, ", ")
     end
 
     --- Destroys whatever the system made that is still in the registry after its teardown: every
@@ -558,7 +586,8 @@ return function(LimitTheoryRedux)
             local entity = Entity(id)
             if Registry:hasEntity(entity) and not keep[id] then
                 local name = entity:get(NameComponent)
-                Log.Warn("Jump: %s (%d) outlived its system; destroyed", name and name:getName() or "an entity", id)
+                Log.Warn("Jump: %s (%d) outlived its system; destroyed (%s)", name and name:getName() or "an entity", id,
+                    componentsOf(id))
                 Registry:destroyEntity(entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
                 self.lastSystemSweep = self.lastSystemSweep + 1
             end
@@ -591,7 +620,7 @@ return function(LimitTheoryRedux)
             if self.lane then
                 self.lane:holdEnvironment(self.oldSkybox, self.skybox)
             else
-                Registry:destroyEntity(self.oldSkybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
+                require("Shared.Generation.Skybox").Destroy(self.oldSkybox)
             end
             self.oldSkybox = nil
         end

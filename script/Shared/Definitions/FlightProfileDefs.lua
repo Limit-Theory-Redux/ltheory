@@ -1,4 +1,6 @@
----Flight profile definitions: one per ship class.
+---Flight profile definitions: one per ship class. A profile is a ship as it is built: the modules of its
+---loadout sound and its hold empty. What it is fitted and loaded with moves it from there
+---(`FittedFlight`), so a class's mass has to be more than its ships' modules weigh.
 ---Speeds are authored in real m/s and compressed to game units once, here.
 ---Thrust is derived so that forward thrust settles at the maximum speed against
 ---linear drag. Registers into FlightProfileRegistry.
@@ -21,6 +23,9 @@ end
 local SOLO_MAX_SPEED   = 200 -- m/s
 -- m/s: what the travel drive multiplies (`FlightProfile.driveSpeed`).
 local SOLO_DRIVE_SPEED = 300
+-- Seconds in which the travel drive doubles the speed as it builds up: from the top speed to the most the
+-- drive gives in half a minute.
+local SOLO_DRIVE_DOUBLE_S = 1
 -- Full boost adds this share of the thrust: twice the top speed.
 local BOOST_GAIN       = 1
 local SOLO_MASS        = 5000
@@ -70,6 +75,7 @@ FlightProfile {
     rollBuildS    = SOLO_TURN_BUILD_S,
     boostGain     = BOOST_GAIN,
     driveSpeed    = ScaleConfig:toGameUnits(SOLO_DRIVE_SPEED, "starSystem"),
+    driveDoubleS  = SOLO_DRIVE_DOUBLE_S,
     approachGapRadii = SOLO_APPROACH_GAP_RADII,
 }
 
@@ -78,6 +84,8 @@ FlightProfile {
 ---@field mass number kg
 ---@field maxSpeed number m/s
 ---@field driveSpeed number m/s, what the travel drive multiplies
+---@field doubleS number Seconds in which the travel drive doubles the speed (`driveDoubleS`): the heavier the
+---ship, the longer it takes to be fast
 ---@field responseS number Seconds: the time constant (1 / drag) the ship follows its thrust with, so how
 ---ponderously it picks up speed, brakes and slides. It coasts `maxSpeed * responseS` from full speed
 ---@field turn number The torque per kilogram, relative to the Solo's. With the hull's size it sets the
@@ -119,6 +127,7 @@ local function heavier(id, name, args)
         rollBuildS    = args.buildS,
         boostGain     = BOOST_GAIN,
         driveSpeed    = ScaleConfig:toGameUnits(args.driveSpeed, "starSystem"),
+        driveDoubleS  = args.doubleS,
         approachGapRadii = SOLO_APPROACH_GAP_RADII,
     }
 end
@@ -126,22 +135,38 @@ end
 -- Haulers and miners: heavy, slower, sluggish to turn and to slide.
 heavier(Enums.FlightProfile.Freighter, "Freighter",
     { mass = 20000, maxSpeed = 150, driveSpeed = 220, responseS = 2, turn = 0.7, pilotTurnRate = 26, pilotRollRate = 42,
-        buildS = 1.5, easeS = 1.2 })
+        doubleS = 1.5, buildS = 1.5, easeS = 1.2 })
 -- Frigates: heavier still, slower, turning ponderously.
 heavier(Enums.FlightProfile.Warship, "Warship",
-    { mass = 40000, maxSpeed = 120, driveSpeed = 205, responseS = 4, turn = 0.5, pilotTurnRate = 15, pilotRollRate = 24,
-        buildS = 2.4, easeS = 2 })
+    { mass = 50000, maxSpeed = 120, driveSpeed = 205, responseS = 4, turn = 0.5, pilotTurnRate = 15, pilotRollRate = 24,
+        doubleS = 2, buildS = 2.4, easeS = 2 })
 -- Capital ships: half a frigate's top speed, the slowest to get there and to turn. A hull up to two
 -- kilometres long needs the strong torque.
 heavier(Enums.FlightProfile.Capital, "Capital",
-    { mass = 40000, maxSpeed = 60, driveSpeed = 205, responseS = 10, turn = 20, pilotTurnRate = 3, pilotRollRate = 5,
-        buildS = 6, easeS = 5 })
+    { mass = 400000, maxSpeed = 60, driveSpeed = 205, responseS = 10, turn = 20, pilotTurnRate = 3, pilotRollRate = 5,
+        doubleS = 3, buildS = 6, easeS = 5 })
 -- Drones: light, the fastest, quick to turn.
 heavier(Enums.FlightProfile.Drone, "Drone",
     { mass = 1200, maxSpeed = 240, driveSpeed = 360, responseS = 1, turn = 1.8, pilotTurnRate = 140, pilotRollRate = 72,
-        buildS = 0.25, easeS = 0.125 })
+        doubleS = 1, buildS = 0.25, easeS = 0.125 })
 -- Big working ships (freighters, tankers, barges): ten times a hauler's mass, slow, and slow to turn,
 -- with the same free travel drive.
 heavier(Enums.FlightProfile.Bulk, "Bulk",
     { mass = 200000, maxSpeed = 60, driveSpeed = 120, responseS = 8, turn = 5, pilotTurnRate = 6, pilotRollRate = 10,
-        buildS = 4, easeS = 3.2 })
+        doubleS = 3, buildS = 4, easeS = 3.2 })
+-- A dreadnought, four kilometres long: the heaviest and the slowest, most of a minute to turn a quarter round. (Its
+-- torque has all of that length to move.)
+heavier(Enums.FlightProfile.Dreadnought, "Dreadnought",
+    { mass = 800000, maxSpeed = 50, driveSpeed = 100, responseS = 13, turn = 60, pilotTurnRate = 2, pilotRollRate = 3,
+        doubleS = 3.5, buildS = 8, easeS = 6.5 })
+-- The warships between them, and the corvette, a hunter: each slower to pick up speed and to turn than the smaller one.
+-- (Their torque grows with the square of their length.)
+heavier(Enums.FlightProfile.Corvette, "Corvette",
+    { mass = 25000, maxSpeed = 170, driveSpeed = 260, responseS = 2.5, turn = 0.8, pilotTurnRate = 22,
+        pilotRollRate = 35, doubleS = 1.5, buildS = 1.7, easeS = 1.4 })
+heavier(Enums.FlightProfile.Destroyer, "Destroyer",
+    { mass = 90000, maxSpeed = 100, driveSpeed = 180, responseS = 5, turn = 3, pilotTurnRate = 10, pilotRollRate = 16,
+        doubleS = 2.3, buildS = 3.1, easeS = 2.6 })
+heavier(Enums.FlightProfile.Cruiser, "Cruiser",
+    { mass = 160000, maxSpeed = 80, driveSpeed = 160, responseS = 7, turn = 8.5, pilotTurnRate = 6, pilotRollRate = 10,
+        doubleS = 2.7, buildS = 4.1, easeS = 3.4 })

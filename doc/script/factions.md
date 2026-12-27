@@ -109,15 +109,16 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
 
 | Outcome | What happened |
 |---|---|
-| `robbed` | the raider stayed close for `raidS` and has the cargo |
+| `robbed` | the raiders [held it up](#the-hold-up) for `raidS` and have cargo |
 | `drivenOff` | a guard came within twice the `raidRange` of the raider, which leaves its prey alone for `pirateCooldownS`, or the raider was shot at |
 | `destroyed` | the raider is gone |
-| `escaped` | the raider hasn't been near its prey for `lostS` |
+| `escaped` | its travel drive took the prey away, it made port, or no raider has been near it for `lostS` |
 | `lost` | the prey is gone |
 
 - **The prey defends itself before a shot falls** (`SelfDefenceSystem:threaten`): it runs and calls the
-  patrols near it, as a ship under fire does. It runs on its thrusters: with a raider this close there is no time
-  to charge the travel drive. So a fighter catches a hauler, and only help in time saves the cargo.
+  patrols near it, as a ship under fire does. It runs on its thrusters until the first hit, and charges its travel
+  drive then. Too near a station for the drive it flies out first, or into a port there when that is nearer
+  (`HoldUp.refugeOf`). Several raiders are one danger: it runs from all of them by one order.
 - **A guard** is a ship on a fighting job of a faction hostile to the raider's, or the player's ship if it is
   armed.
 - **Who saved the ship** is the guard, or whoever hit the raider last before it was destroyed: the player or
@@ -130,11 +131,74 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
 - The ship says over the [radio](radio.md) that a raider is closing in, and how it ended. A mark in the flight
   view shows where a ship is that called.
 
-Raids between virtual ships far from the player have no chase: the raider takes the cargo once it has stayed
-close, or a guard drives it off.
+### The hold-up
 
-`Factions/RaidTest` checks the three ends that matter: nobody comes and the cargo is lost, a patrol comes, and
-the player does.
+A raider wants the cargo, not a wreck, and a travel drive takes a ship away within seconds. Hits
+[knock charge out of it](flight.md#hits-on-the-drive), so raiders hold a ship by their fire (`HoldUp`):
+
+- **Whom they can hold** is a sum (`TravelDriveMath.heldBy`): their damage a second against the ship's shield, the
+  strength of its drive, and the time it is under fire before the drive may charge. A lone fighter only delays a
+  ship with a working drive. Raiders count those of their faction within `joinM` that are free or after a ship too,
+  and pick only prey they can hold together: a miner before a hauler, a damaged ship before a sound one, or a
+  building depot, which has no drive. One joins the others in what they are after already.
+- **They gather** beside it, each at its own place, and strike once enough are there, `matesS` after the first, or
+  as soon as its drive charges.
+- **They shoot to stop the drive**: at the shield, and past it only while the drive is charged to `leaveCharge` or
+  more, or runs. They fire in bursts (`HoldUp:bursts`) that come to the damage a second the sum counts on: beside
+  a ship that flies straight on nearly every shot hits, and one fighter alone would hold a hauler. The budget is
+  all theirs together, so that the others make up for one that turns or misses. They hold fire at a hull below
+  `spareHull`, at a ship under truce, and once it gave up cargo.
+- **It ends** after `raidS` with a drive all but empty: the ship gives up part of its cargo. With its drive filling
+  it doesn't, and once the drive has taken it out of their reach they all let it go.
+
+The player's own ships run by the same rules, and so does a ship the player attacks.
+
+Raids between virtual ships far from the player have no chase and no hits: the raiders take the cargo once they
+have stayed close, if the same sum says that they hold the ship; else they let it go.
+
+`Factions/RaidTest` checks one raider and three, in the scene and far from the player, a hauler beside a station,
+and that a patrol, or the player, drives a raider off.
+
+## Raids on stations
+
+`StationRaidSystem` has marauders hold a station up: they rob it and leave. They never shoot at it, and no raid
+destroys one; only a war does that. The rule is one for every station that works, the player's and the others'. The
+numbers are `StationRaidConfig`'s.
+
+**Which station.** While no raid is under way, one station is weighed every `weighS` against the bands that have
+ships free (`ConvoyRaiders.freeBands`), by the loot times the odds, as chiefs weigh convoys
+([convoys](convoys.md)). Once all were weighed, the raid worth most sets out. A station is raided once in `everyS`
+at most, a system once in `restS`, and none comes in the first `graceS` after the player arrives or before the guide's
+first fight. A realm the station holds a pass of spares it.
+
+**What it can lose.** `share` of each of its goods at most, the dearest first, and no more than the raiders' holds take
+(`StationRaids.lootOf`). What it offers on its own market counts; its credits don't. The goods lie in the raiders'
+holds: whoever destroys them can take them back.
+
+| Stage | What happens |
+|---|---|
+| `gather` | the raiders fly to a place off the station, out of reach of its guns |
+| `holdup` | they lie there and fight whoever comes armed; the station calls for help (`StationRaidBegun`) and its guards go out to them. Once nobody has stood up to them for `holdS`, the station gives in |
+| `load` | its guns and drones are still, and the raiders come in, load and go. A fight near them ends that, and so does a hit on the station by anyone else: the guns fire again at once, and they are back at `holdup` |
+| `leave` | they have `leaveS` to get away before its guns fire again; a hit on the station by anyone else ends that at once |
+
+It ends (`StationRaidEnded`) `robbed`, `beatenOff` when fewer than `raidersLeast` are left or more ships stand against
+them than they are, or `givenUp` when they had no success in `mostS`.
+
+- **They never fire at the station**, not even back at it (`WeaponControlComponent:setSpared`).
+- **Guards decide it**, not guns: a station's guns reach everything near its docks, so raiders stay out of their reach.
+  The ships on patrol at a station and those ordered to guard it are its guards (`StationRaids.guardsOf`). A threatened
+  station hires them from its takings ([threat](#threat-and-fighting-jobs)), the player's as well. A chief sends two
+  more than there are guards, or as many as it takes to carry the loot, `raidersMost` at most.
+- **Help counts** whoever it is. The one who hit them last is thanked as for a ship they saved.
+- **A robbery** costs the band what robbing a ship does: the station's faction likes it less, the law of the place holds
+  it a theft, and the history records it.
+- The player is told of raids on their own stations by a notice; anyone near hears the [radio](radio.md).
+
+While the player is in another system, their stations there are raided by the same numbers, reckoned when they are paid
+([stations away](player.md)).
+
+`Player/PlayerStationTest` checks one that robs and one that is beaten off.
 
 ## Raiders
 
@@ -145,11 +209,12 @@ raider's day is a round trip: from home to a place, a wait there, and home again
 ore field, on a gate's axis, or `laneEndM` off a station, where its guards do not reach. One list serves all
 raiders and is made again every `placesS`. A place is worth the ships at work round it, less for the guards near
 it. A captain that looks for a raid takes the place with the most going on for the time the way there costs, and
-no more than `perPlace` go to one (`JobPlanner`).
+rather one where others wait, as they hold a ship up only together; no more than `perPlace` go to one
+(`JobPlanner`).
 
 **The wait.** The raider circles its place for up to `waitS`, from when it gets there, and goes for unarmed ships
-within `reachM` of it, laden ones first. Once it has taken cargo, or its time is up and it is after nobody, it
-goes home.
+within `reachM` of it that it can [hold up](#the-hold-up) with those near it, laden ones first. Once it has taken
+cargo, or its time is up and it is after nobody, it goes home.
 
 **Home** is the nearest station of its own faction: a den, or a pirate realm's stations. It sells its loot there
 like any trader, docks if a port is free, and else waits `holdM` off the hull. It rests about `restS`, while its
@@ -248,7 +313,7 @@ system had its last are saved.
     all it holds at a higher share. The fence pays from its own account, so a raid makes no
     credits; a raider whose faction has no den keeps its loot.
 - The ships patrolling one station fly its route as a **wing** ([Formations](formations.md)): the
-  largest hull leads (a capital ship before a frigate before a fighter), and among hulls of one size
+  largest hull leads by its size tier (a battleship before a destroyer before a fighter), and in one tier
   the ship whose captain is most senior (patrol experience counting double); it flies the route of
   16 points, and later guards take the first slot behind a smaller hull or a less senior captain. An engagement
   is a Combat order, which takes a wingman out of its slot; it takes its slot again when the fight ends.
@@ -272,9 +337,10 @@ are in the scene (`materializeGates`), and fights them live:
   in the system; otherwise it is made as a **visitor** (`SpawnedFaction.visiting`) that keeps no fleet
   of its own here. Its relations to the factions here are the history's (`Seeder.disposition`), so
   war is hostility and the weapons, `CombatAgentSystem` and the threat board need nothing more.
-- **Every ship is one of the history's.** The war fleet a faction has in the system (its ships past what its
-  stations need, `Seeder`) is there whole: battleships, frigates, bombers and fighters by their share of its
-  worth (`WarFleetDefs`). There is no limit to its size.
+- **Every ship is one of the history's.** The war fleet a faction has in the system (its ships past what its stations
+  need, `Seeder`) is there whole: every kind of warship from the battleship down, bombers and fighters by their share
+  of its worth (`WarFleetDefs`), a share too small for a ship going to the next smaller kind. There is no limit to its
+  size.
 - **Each fleet has an [admiral](#admirals)**, who decides where it fights. One without a station here stands
   `fleetRange` from its enemy's nearest when the player comes in (`deploy`); the others are at home.
 - An enemy next door **with no fleet here** strikes through the gate on its own (`sendWave`), with ships it has
@@ -339,6 +405,11 @@ allows.
 - **Character**: a bold admiral (aggression over caution, high morale) takes worse odds and stays longer. The
   longer one holds, the less they ask for, so a stand-off ends.
 - Marauders are not their business: security ships see to those.
+- **Stations of sworn factions** are theirs to watch too, the player's as any other's: a fleet of the liege sees from
+  them, defends them when an enemy is near, for `swornValue` of what one of its own is worth, and calls at them on
+  patrol. They are no reason to stay when nothing of their own is here. The stations of a player at war with a faction
+  are its admirals' targets. Only so is a station of the player's destroyed: raiders rob it
+  ([raids on stations](#raids-on-stations)).
 
 #### In peace
 
@@ -350,7 +421,7 @@ each a wing of its own that its largest ship leads. While no enemy is known of (
   beside it, each in its berth, which moves with the base on its orbit, holding their fire. When an enemy comes the
   admiral decides as in any war.
 - After `anchorS` the last group goes **on patrol** (a bold admiral sends it sooner, a careful one later): to the
-  faction's stations by their distance, one of several close together and `patrolStops` at most, to the nearest gate,
+  faction's stations and those of factions sworn to it by their distance, one of several close together and `patrolStops` at most, to the nearest gate,
   and home. It stays `lookS` at each. Where there are two groups the first stays at anchor.
 - An admiral keeps their post when a war begins: the history gives them its goal here (`CivStrategyProcess:enlist`), and
   remembers who leads a home fleet (`CivHolding.admiral`), who is there again when the player comes back.

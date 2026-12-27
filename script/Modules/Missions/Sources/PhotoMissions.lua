@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
+local EntityName = require("Shared.Helpers.EntityName")
 local MissionDefs = require("Shared.Definitions.MissionDefs")
 local PhotoSubjectDefs = require("Shared.Definitions.PhotoSubjectDefs")
 local MissionManager = require("Modules.Missions.Managers.MissionManager")
@@ -141,19 +142,52 @@ local function judge(shot, c)
     return require("Modules.Cameras.Managers.PhotoScene").judge(shot, c.def, entity)
 end
 
----What the camera sees now of one running commission (the tracked one, else the oldest), for photo
----mode's live check; nil without a commission.
----@return { subject: string, verdict: PhotoVerdict }|nil
+---What photo mode shows of the commission it goes by.
+---@class PhotoAim
+---@field subject string What the picture is of
+---@field verdict PhotoVerdict What a picture taken now would be
+---@field other boolean Not the tracked mission's, but the one the picture would pass for
+---@field def PhotoSubjectDef
+---@field entity Entity|nil The thing a body's or station's commission names
+---@field client string Who pays
+---@field pay integer What a picture taken now would be paid, 0 while it would not pass
+---@field most integer What a perfect one is paid
+---@field kept { score: number, pay: integer }|nil The picture held to hand in
+
+---What the camera sees now, for photo mode's live check: the tracked commission's subject. With no
+---commission tracked, that of the one whose subject is in the picture, else of the oldest. While the picture
+---would not pass for that one but would for another, it is the other's, and with one tracked marked `other`.
+---Nil without a commission.
+---@return PhotoAim|nil
 function PhotoMissions.aim()
     local running = commissions()
-    local chosen = running[1]
-    if not chosen then return nil end
+    if #running == 0 then return nil end
     local tracked = require("Modules.Missions.Systems.MissionSystem"):tracked()
+    local chosen
     for _, c in ipairs(running) do
         if tracked and c.mission.id == tracked.id then chosen = c end
     end
     local shot = require("Modules.Cameras.Managers.PhotoScene").shot()
-    return { subject = capitalised(PhotoMissions.describe(chosen.contract)), verdict = judge(shot, chosen) }
+    local pick = chosen or running[1]
+    local verdict = judge(shot, pick)
+    for _, c in ipairs(running) do
+        if verdict.ok then break end
+        if c ~= pick then
+            local seen = judge(shot, c)
+            -- The tracked one gives way to a passing picture only.
+            if seen.ok or not chosen and seen.fill > verdict.fill then pick, verdict = c, seen end
+        end
+    end
+    local photoPay = require("Modules.Projects.Managers.ProjectMethods").photoPay
+    local record = PhotoMissions.recordOf(pick.mission)
+    return {
+        subject = capitalised(PhotoMissions.describe(pick.contract)), verdict = verdict,
+        other = chosen ~= nil and pick ~= chosen,
+        def = pick.def, entity = pick.contract.entity and Registry:alive(pick.contract.entity) or nil,
+        client = EntityName.of(pick.contract.station, "the client"),
+        pay = verdict.ok and photoPay(pick.project, verdict.score) or 0, most = photoPay(pick.project, 1),
+        kept = record and { score = record.score, pay = photoPay(pick.project, record.score) } or nil,
+    }
 end
 
 ---Judges the picture being taken for every running commission and keeps what passes.
@@ -166,17 +200,17 @@ function PhotoMissions.judgeShot(path)
     for _, c in ipairs(commissions()) do
         shot = shot or require("Modules.Cameras.Managers.PhotoScene").shot()
         local verdict = judge(shot, c)
-        local subject = capitalised(PhotoMissions.describe(c.contract))
+        local subject = PhotoMissions.describe(c.contract)
         if not verdict.ok then
-            failed[#failed + 1] = subject .. ": " .. verdict.reason
+            failed[#failed + 1] = capitalised(subject) .. ": " .. verdict.reason
         else
             local percent = verdict.score * 100
             if keep(c.view, c.project, c.contract, verdict, path) then
-                passed[#passed + 1] = string.format("%s: %.0f%%, pays %d", subject, percent,
+                passed[#passed + 1] = string.format("For %s: %.0f%%, pays %d", subject, percent,
                     ProjectMethods.photoPay(c.project, verdict.score))
                 kept[#kept + 1] = { mission = c.mission, score = verdict.score, path = path }
             else
-                passed[#passed + 1] = string.format("%s: %.0f%%, your %.0f%% picture stays", subject, percent,
+                passed[#passed + 1] = string.format("For %s: %.0f%%, your %.0f%% picture stays", subject, percent,
                     photoStep(c.view.data).photo.score * 100)
             end
         end
@@ -208,7 +242,10 @@ MissionSteps.register("Photograph", {
     events = { "PhotoTaken", "ProjectEnded" },
     prepare = function(step, view)
         local _, contract = openContract(view.ctx.roles.contract)
-        if contract then step.text = "Photograph " .. PhotoMissions.describe(contract) end
+        if contract then
+            step.text = "Photograph " .. PhotoMissions.describe(contract)
+                .. ": get near, then open photo mode ({key.PhotoToggle})"
+        end
     end,
     heard = function(_, view, kind, e)
         if kind == "PhotoTaken" then return e.mission.id == view.entity.id and "done" or nil end
@@ -270,7 +307,8 @@ MissionSteps.register("HandIn", {
 
 MissionDefs.register({
     id = KIND, source = "contract", title = "{contract}", lost = "closed",
-    text = "Open photo mode (O) and take the picture (Enter). A better shot pays more.",
+    text = "Photo mode ({key.PhotoToggle}) lists what the picture still needs. Take it ({key.PhotoHiResShot}), then "
+        .. "dock at {station} to be paid: half the pay for any that passes, up to all of it for a better one.",
     roles = {
         { name = "contract", keep = true,
             select = { kind = "contract", where = { { "contractKind", oneOf = { "photo" } } } } },

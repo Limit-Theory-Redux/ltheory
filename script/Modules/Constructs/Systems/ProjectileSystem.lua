@@ -13,6 +13,8 @@
 ---@class ProjectileSystem
 local PhysicsComponents = require("Modules.Physics.Components")
 local Registry = require("Core.ECS.Registry")
+local SizeDamage = require("Shared.Combat.SizeDamage")
+local GunSize = require("Shared.Helpers.GunSize")
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function() end)
 
@@ -81,9 +83,14 @@ local Components = {
 }
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 local CombatEvents = require("Shared.Helpers.CombatEvents")
+local DamageChain = require("Shared.Helpers.DamageChain")
+local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EMPTY = {}
+local clearTable = require("table.clear")
+-- Where a shot was at the start and the end of the step it struck in (read in `strike`, kept by nobody).
+local scratchFrom, scratchTo = Position(), Position()
 
-local SHOT_HIT, SHOT_EXPIRED = 1, 2
+local SHOT_HIT = 1 -- A `ShotField` event's kind; any other is a shot that ran out.
 
 ---A shot: what it does and how it looks. It is no entity: while it flies, where it is and how it
 ---moves are the shot field's (`slot`); its record (`ProjectileSystem:newShot`) keeps where it is.
@@ -102,7 +109,9 @@ local SHOT_HIT, SHOT_EXPIRED = 1, 2
 ---@field origin Position where it was fired: a shield it left from inside never stops it
 ---@field shieldMultiplier number|nil how hard it hits shields, against its damage
 ---@field hullMultiplier number|nil and hulls
+---@field mountRole string|nil the role of the mount that fired it (`SizeDamage`)
 ---@field seed number its look's noise phase (`ProjectileRenderSystem`)
+---@field glow number how wide it glows and its light reaches, against its visual's: its gun's (`GunSize.glow`)
 ---@field slot integer|nil its slot in the shot field while it flies
 ---@field fade number|nil 1 to 0 as it fades
 local Shot = {}
@@ -121,7 +130,8 @@ end
 ---slot, and for a guided shot its contact (`entity`). Every record is in `ProjectileSystem.shots` from
 ---`launch` until its battery removes it.
 ---@param config table source, sourceShip, position, velocity, damage, lifetime, guidance, targetBody,
----  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountId, shotSerial
+---  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountRole, mountId, shotSerial,
+---  gunScale (the scale of the gun it leaves)
 ---@return table
 function ProjectileSystem:newShot(config)
     local visual = config.visual or {}
@@ -142,7 +152,9 @@ function ProjectileSystem:newShot(config)
         origin = Position(p.x, p.y, p.z),
         shieldMultiplier = config.shieldMultiplier,
         hullMultiplier = config.hullMultiplier,
+        mountRole = config.mountRole,
         seed = config.seed or 0,
+        glow = GunSize.glow(config.gunScale),
     }, Shot)
     local pos = Position(p.x, p.y, p.z)
     return {
@@ -150,7 +162,7 @@ function ProjectileSystem:newShot(config)
         pos = pos,
         light = {
             color = visual.lightColor,
-            radius = visual.lightRadius or 0,
+            radius = (visual.lightRadius or 0) * shot.glow,
             intensity = visual.lightIntensity or 1,
             dim = 1,
         },
@@ -313,8 +325,8 @@ function ProjectileSystem:appendLights(lights, append)
         local record = shots[i]
         local light = record.light
         if light.color then
-            append(lights, record.shotSerial or 0, record.pos, light.color, light.radius, light.intensity, true, light.dim,
-                1, 1)
+            append(lights, record.shotSerial or 0, record.pos, light.color, light.radius, light.intensity, true,
+                light.dim, 1, 1)
         end
     end
 end
@@ -338,7 +350,10 @@ function ProjectileSystem:refreshContacts(dt)
     local field = self:field()
     field:clearContacts()
     local rows, count = ContactIndex:all()
-    local contacts, byId = {}, {}
+    -- The frame's lists are the system's own, filled anew each time.
+    local contacts, byId = self.contacts or {}, self.contactById or {}
+    clearTable(contacts)
+    clearTable(byId)
     for i = 1, count do
         local row = rows[i]
         local munition = row.source == "field" and self.recordOf[row.id]
@@ -373,14 +388,15 @@ end
 
 ---What a shot that reached `entity` does: a shield up stops it at its bubble, wherever in the step it
 ---crosses it, else the shot flies on till its hull (its contact's sphere, round the hull's farthest
----reach, is wider than the bubble in places). Damage goes to the shield first, the hull takes what
----got through. Returns whether the shot struck, and whether that destroyed its contact.
+---reach, is wider than the bubble in places). Its damage goes down the `DamageChain`. The hit is reported
+---(`DamageEvents`) with what the shield absorbed: a shot a shield stopped is a hit too, as a beam's is.
+---Returns whether the shot struck, and whether that destroyed its contact.
 local function strike(self, field, i, record, entity)
     local component = record.component
     -- Destroyed by an earlier shot this step: it is passed by.
     local impactHealth = entity:get(Components.Core.Health)
     if impactHealth and impactHealth:isDestroyed() then return false, false end
-    local from, to, at = Position(), Position(), Position()
+    local from, to, at = scratchFrom, scratchTo, Position()
     field:getEventFrom(i, from)
     field:getEventTo(i, to)
     field:getEventAt(i, at)
@@ -393,21 +409,14 @@ local function strike(self, field, i, record, entity)
         self:spawnImpactEffect(record.battery, component.visual, hitPosition, false, entity.id, component:getDamage())
         return true, false
     end
-    local defense = entity:get(Components.Constructs.Defense)
-    -- A shot may hit shields harder or softer than hulls (`shieldMultiplier`, `hullMultiplier`).
-    local totalDamage = component:getDamage()
-    local shieldMultiplier = component.shieldMultiplier or 1
-    local absorbed = 0
-    if defense and onShield then
-        absorbed = math.min(defense:getCurrentShield(), totalDamage * shieldMultiplier)
-        defense:setCurrentShield(defense:getCurrentShield() - absorbed)
-        if absorbed > 0 then Shields:absorbed(entity.id) end
-    end
-    local remaining = (totalDamage - absorbed / shieldMultiplier) * (component.hullMultiplier or 1)
-    self:applyDamage(component, impactHealth, remaining, absorbed)
+    -- Large ships take less from some mounts (`SizeDamage`), whatever the layer it hits.
+    local totalDamage = component:getDamage() * SizeDamage.shareOn(component.mountRole, entity)
+    local absorbed, armor, hull = DamageChain.deal(entity, totalDamage, not onShield, component.shieldMultiplier,
+        component.hullMultiplier)
+    DamageEvents:report(entity.id, component:getSource(), absorbed + armor + hull, absorbed)
     -- Impact effect: shield shimmer or hull strike, from the projectile visual's impact def.
     local battery = record.battery
-    self:spawnImpactEffect(battery, component.visual, hitPosition, defense and absorbed > 0, entity.id, totalDamage)
+    self:spawnImpactEffect(battery, component.visual, hitPosition, absorbed > 0, entity.id, totalDamage)
     battery.lastImpact = { shotSerial = record.shotSerial, mountId = record.mountId, position = hitPosition }
     if impactHealth:isDestroyed() then
         Log.Info("WeaponSystem projectile destroyed target entity " .. tostring(entity.id))
@@ -511,35 +520,6 @@ function ProjectileSystem:beginDissipation(projectile)
     return true
 end
 
-
-
----@param state table
----@param projectile table
----@param hit table
----@param deferTargetDestroyed boolean|nil
----@return boolean
-function ProjectileSystem:applyImpact(state, projectile, hit, deferTargetDestroyed)
-    assert(state and projectile and projectile.component and hit and hit.position)
-    local component = projectile.component
-    local health = component.targetEntity
-        and component.targetEntity.isValid
-        and component.targetEntity:isValid()
-        and component.targetEntity:get(require("Modules.Core.Components").Health)
-    if not health or not self:applyDamage(projectile.component, health) then
-        return false
-    end
-
-    state.lastImpact = {
-        shotSerial = projectile.shotSerial,
-        mountId = projectile.mountId,
-        position = hit.position,
-    }
-
-    if health:isDestroyed() and not deferTargetDestroyed and state.onTargetDestroyed then
-        state:onTargetDestroyed()
-    end
-    return true
-end
 ---Spawn a transient impact light at the hit position. Effect data comes
 ---from the weapon's effect.visual.impact (hull vs shield variants).
 ---@param state table
@@ -590,26 +570,6 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)
-end
-
-
----Apply damage to health. `amount` overrides the projectile's own damage
----(used when a shield absorbed part of the hit). The hit is reported (`DamageEvents`) with what the
----shield absorbed: a shot a shield stopped is a hit too, as a beam's is.
----@param projectile Shot
----@param health HealthComponent
----@param amount number|nil
----@param absorbed number|nil
----@return boolean
-function ProjectileSystem:applyDamage(projectile, health, amount, absorbed)
-    if not projectile or not health or health:isDestroyed() then
-        return false
-    end
-    local damage = math.max(amount or projectile:getDamage(), 0)
-    if damage > 0 then health:setCurrentHealth(health:getCurrentHealth() - damage) end
-    -- Nothing done is no hit (`report` leaves it out).
-    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), projectile:getSource(), damage + (absorbed or 0))
-    return true
 end
 
 return ProjectileSystem()

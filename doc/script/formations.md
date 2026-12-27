@@ -40,6 +40,36 @@ A wingman's Follow is a Routine order: an order of higher priority (a fight) tak
 the Follow holds the slot again when it ends. How a wingman flies its slot (predictively, in the
 leader's level frame) is the [Follow behaviour](../engine/nav.md).
 
+## Under the travel drive
+
+A wing uses the travel drive as one (`Modules/Navigation/Systems/WingDrive.lua`, called by `NavOrderSystem`). The
+wing is the leader and every ship that keeps a slot by it with a Routine Follow order and has come near it: a
+formation's wingmen, an escort beside its ward, the player's fleet. A ship that pursues another follows it with a
+higher priority and is no part of its wing.
+
+1. **Wait.** A leader that flies by orders charges once its ships are in place, at the latest `PLACE_WAIT_S` after it
+   first wants to. It doesn't wait for a ship under fire, nor when it is under fire itself. The player's ship charges
+   as soon as the player says so.
+2. **Charge.** All charge together. The leader's jump is held until every drive is full, at most `CHARGE_WAIT_S`
+   longer than its own needs. A ship that isn't ready by then stays behind. A leader that flies by orders also holds
+   it, at most `PLACE_WAIT_S`, while a ship has fallen out of its place since: the slots go with the leader when it
+   turns, and the drive would carry ships that changed sides through each other.
+3. **Fly.** The leader's drive carries the others (`TravelDriveSystem`, `carried`): they fly at its velocity, each
+   held on its slot. It builds up speed as the slowest ship's drive does and is no faster than that one
+   (`TravelDriveComponent:getPace`).
+4. **Stop.** They drop out with the leader, before a station too, wherever their own drives would stop. Their
+   arrival pushes ships near them aside, but not each other.
+
+Hits that empty the leader's drive stop the wing. Hits that empty another ship's drop out that ship alone: it falls
+behind and flies after the wing with its own drive.
+
+A ship whose own drive runs as it comes onto its slot by a leader under way joins the wing then: one that has caught up,
+or one that comes back from far off together with its leader.
+
+The time a leader's plan gives a flight counts its own drive, not a slower wing's. Wings far from the camera keep
+their places beside their leader ([presence](presence.md#how-a-virtual-ship-flies)). `Navigation/WingDriveTest`
+checks all of this.
+
 ## What keeps a wing tight
 
 Measured in `Testbeds/Formation` (a leader on a looping patrol of 16 points and four wingmen in a
@@ -51,5 +81,5 @@ wedge; the log gives each wingman's distance from its slot in spacings):
 - a leader at half its top speed, on a route of many points: a sharp corner at top speed changes the
   leader's velocity faster than any wingman can follow.
 
-`LTHEORY_FORMATION_SHAPE`, `LTHEORY_FORMATION_WINGMEN`, `LTHEORY_FORMATION_SPACING`,
+`LTHEORY_FORMATION_SHAPE`, `LTHEORY_FORMATION_WINGMEN`, `LTHEORY_FORMATION_LOOP` (a larger loop, flown under the drive), `LTHEORY_FORMATION_SPACING`,
 `LTHEORY_FORMATION_PACE` and `LTHEORY_FORMATION_TRACE` set the testbed up and trace one wingman.

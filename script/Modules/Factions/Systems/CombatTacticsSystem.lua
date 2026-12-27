@@ -16,6 +16,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
+local GunBearing = require("Shared.Combat.GunBearing")
 
 -- Design: doc/script/battle-ai.md
 
@@ -224,6 +225,21 @@ local function velocityOf(body)
     return (body:getVelocity())
 end
 
+---Whether the ship was hit past its shield since the last look: its hull or its armor lost some.
+---@param ship Entity
+---@param tactics CombatTacticsComponent
+---@param hull number Its hull share now
+---@param now number
+---@return boolean
+local function noteHit(ship, tactics, hull, now)
+    local defense = ship:get(ConstructComponents.Defense)
+    local armor = defense and defense:getArmor() or 0
+    local hit = tactics.lastHull ~= nil and hull < tactics.lastHull - 1e-6 or armor < (tactics.lastArmor or 0)
+    tactics.lastHull, tactics.lastArmor = hull, armor
+    if hit then tactics.hitAt = now end
+    return hit
+end
+
 ---What a tick reads, for the conditions and the maneuvers: positions, the unit direction to the
 ---target, the distance in metres, how far the target is off the nose (a cosine), its hull share and
 ---whether it was hit since the last look.
@@ -244,9 +260,7 @@ local function lookAt(ship, target, tactics, doctrine, now)
     local v, tv = velocityOf(body), velocityOf(targetBody)
     local health = ship:get(CoreComponents.Health)
     local hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or 1
-    local hit = tactics.lastHull ~= nil and hull < tactics.lastHull - 1e-6
-    tactics.lastHull = hull
-    if hit then tactics.hitAt = now end
+    local hit = noteHit(ship, tactics, hull, now)
     -- The captain: their traits and morale, or the middle of each without one.
     local commander = PeopleManager:commanderOf(ship)
     local persona = commander and commander:get(People.Person)
@@ -313,12 +327,14 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         if c.tactics.side == 0 then
             -- The third wingman closes the pincer from above the lead's line.
             local ux, uy, uz = c.lead.up.x, c.lead.up.y, c.lead.up.z
-            return Position(q.x + ux * side + dir.x * pass, q.y + uy * side + dir.y * pass, q.z + uz * side + dir.z * pass), true
+            return Position(q.x + ux * side + dir.x * pass, q.y + uy * side + dir.y * pass,
+                q.z + uz * side + dir.z * pass), true
         end
         -- Across the lead's line, on the wingman's side: up x the lead's line.
         local sx, sy, sz = -lz * c.tactics.side, 0, lx * c.tactics.side
         local sl = math.max(math.sqrt(sx * sx + sz * sz), 1e-9)
-        return Position(q.x + sx / sl * side + dir.x * pass, q.y + dir.y * pass, q.z + sz / sl * side + dir.z * pass), true
+        return Position(q.x + sx / sl * side + dir.x * pass, q.y + dir.y * pass,
+            q.z + sz / sl * side + dir.z * pass), true
     elseif maneuver == "formUp" then
         -- The slot beside and behind the lead, where the lead will be in half a second.
         local lead, slot = c.lead, units(d.slotM)
@@ -339,8 +355,10 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         return Position(p.x + ax / l * out, p.y + ay / l * out, p.z + az / l * out), false
     elseif maneuver == "holdRange" or maneuver == "backOff" then
         -- On the circle round the target at the hold range: straight out from it to back off, a
-        -- part of the way round it (each ship its own way) to hold.
+        -- part of the way round it (each ship its own way) to hold, its nose on the target or, when more of its
+        -- guns bear abeam (`GunBearing`), on its course with the target at its side.
         local rx, ry, rz = -dir.x, -dir.y, -dir.z
+        local facesTarget = true
         if maneuver == "holdRange" then
             local turn = (c.ship.id % 2 == 0) and 1 or -1
             -- Round the target in the plane across "up": the tangent is up x radial.
@@ -348,9 +366,15 @@ function CombatTacticsSystem:pointOf(c, maneuver)
             rx, rz = rx + tx * 0.6, rz + tz * 0.6
             local l = math.max(math.sqrt(rx * rx + ry * ry + rz * rz), 1e-9)
             rx, ry, rz = rx / l, ry / l, rz / l
+            local tactics = c.tactics
+            if tactics.showsSide == nil then
+                local battery = require("Modules.Presence").DormantShips:batteryOf(c.ship)
+                if battery then tactics.showsSide = GunBearing.showsSide(battery, turn) end
+            end
+            facesTarget = not tactics.showsSide
         end
         local hold = units(d.holdM)
-        return Position(q.x + rx * hold, q.y + ry * hold, q.z + rz * hold), true
+        return Position(q.x + rx * hold, q.y + ry * hold, q.z + rz * hold), facesTarget
     elseif maneuver == "extend" then
         -- Out ahead, away from the target, a little off to one side.
         local f = c.forward
@@ -363,7 +387,8 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         local f = c.forward
         local ox, oy, oz = across(f, self.rng:getUniform() * math.pi * 2)
         local side, ahead = units(d.evadeM), units(d.evadeM * 0.6)
-        return Position(p.x + ox * side + f.x * ahead, p.y + oy * side + f.y * ahead, p.z + oz * side + f.z * ahead), false
+        return Position(p.x + ox * side + f.x * ahead, p.y + oy * side + f.y * ahead,
+            p.z + oz * side + f.z * ahead), false
     end
     -- retreat: straight away from the target, far.
     local away = units(d.extendM * 3)
@@ -443,6 +468,9 @@ function CombatTacticsSystem:patch(ship, seconds)
     health:setCurrentHealth(math.min(max * REPAIR_CAP, current + max * REPAIR_RATE * seconds))
 end
 
+-- The ships whose tick is due in `update`, and their tactics: taken first, as thinking changes who has some.
+local dueShips, dueTactics = {}, {}
+
 function CombatTacticsSystem:update()
     self.profiler:start()
     local now = MarketplaceSystem:now()
@@ -450,12 +478,16 @@ function CombatTacticsSystem:update()
         self.nextPairAt = now + self.pairS
         self:pair()
     end
-    local due = {}
+    local n = 0
     for ship, tactics in Registry:view(CombatTactics) do
-        if now >= tactics.nextTickAt then due[#due + 1] = { ship, tactics } end
+        if now >= tactics.nextTickAt then
+            n = n + 1
+            dueShips[n], dueTactics[n] = ship, tactics
+        end
     end
-    for _, entry in ipairs(due) do
-        local ship, tactics = entry[1], entry[2]
+    for i = 1, n do
+        local ship, tactics = dueShips[i], dueTactics[i]
+        dueShips[i], dueTactics[i] = nil, nil
         tactics.nextTickAt = now + self.tickS
         self:repair(ship, tactics, now)
         local agent = ship:get(Factions.CombatAgent)
@@ -633,7 +665,8 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     if want == "turnIn" and doctrine.runDistanceM then
         local o = tactics.offset
         if o then
-            local ox, oy, oz = c.targetPos.x + o.x - c.pos.x, c.targetPos.y + o.y - c.pos.y, c.targetPos.z + o.z - c.pos.z
+            local at, to = c.pos, c.targetPos
+            local ox, oy, oz = to.x + o.x - at.x, to.y + o.y - at.y, to.z + o.z - at.z
             local reach = units(doctrine.combatSpeedMS or 1000)
             if ox * ox + oy * oy + oz * oz < reach * reach then o = nil end
         end
@@ -641,7 +674,8 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     end
     if Maneuvers[want] then return self:flyManeuver(ship, agent, tactics, c, Maneuvers[want], fresh) end
     -- An extension, a jink, an egress and a retreat keep their point; the others follow the target.
-    if not fresh and tactics.point and (want == "extend" or want == "evade" or want == "retreat" or want == "egress") then
+    local keepsPoint = want == "extend" or want == "evade" or want == "retreat" or want == "egress"
+    if not fresh and tactics.point and keepsPoint then
         local live = agent.order and Registry:hasEntity(agent.order)
             and not agent.order:get(Nav.Components.OrderStatus):hasEnded()
         if live then return end

@@ -21,6 +21,8 @@ local FrameScheduler     = require("Shared.Tools.FrameScheduler")
 local DustCloudVolumes   = require("Modules.Rendering.Systems.DustCloudVolumes")
 local StormVolumes       = require("Modules.Rendering.Systems.StormVolumes")
 local UserSettings       = require("Shared.UserSettings")
+local HullCut            = require("Shared.Rendering.HullCut")
+local PlanetMaterials    = require("Shared.Rendering.PlanetMaterials")
 local ffi                = require("ffi")
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
@@ -249,9 +251,9 @@ function RenderCoreSystem:registerVars()
     self.shotFrame       = false
     self.shotScale       = 1
 
-    -- What is drawn over the lit scene in passes of its own, before its transparent things: set by a render
-    -- function in the opaque pass (`setOverLit`), for that frame alone.
-    self.overLit         = nil
+    -- What is drawn over the lit scene in passes of its own, before its transparent things: asked for by
+    -- render functions in the opaque pass (`addOverLit`), for that frame alone.
+    self.overLit         = {}
     -- What is drawn onto the finished picture before a photo's colour table and grain (the stars' flares): set by
     -- the game before `render` (`setOverPicture`), for that frame alone.
     self.overPicture     = nil
@@ -413,6 +415,14 @@ function RenderCoreSystem:setOnly(ids)
     self.only = ids
 end
 
+--- Lets go of what the last frame's lists hold, which the next frame's reuse (the scene goes): a shorter
+--- list would keep the drawing functions past its end, and with them a belt's or a planet's arrays.
+function RenderCoreSystem:forgetScene()
+    self.passRenderFns = { n = 0 }
+    self.shadowCasters = { n = 0 }
+    self.shadowFns     = { n = 0 }
+end
+
 ---@return { culled: integer, submitted: integer, visible: integer }
 function RenderCoreSystem:getCullStats()
     return self.cullStats
@@ -520,11 +530,11 @@ function RenderCoreSystem:scenePassDesc(spec)
 end
 
 ---Has `fn` called once this frame between the lighting and the transparent things, outside any pass: what it
----draws covers the ground and the ships, and lies behind every effect (a planet's clouds). One a frame: the
----last to ask, in the opaque pass.
+---draws covers the ground and the ships, and lies behind every effect (a planet's clouds, a wormhole's gas). Asked for
+---in the opaque pass, drawn in the order they asked.
 ---@param fn fun()
-function RenderCoreSystem:setOverLit(fn)
-    self.overLit = fn
+function RenderCoreSystem:addOverLit(fn)
+    self.overLit[#self.overLit + 1] = fn
 end
 
 --- Has `fn` draw onto the finished picture of the next frame, in a pass on it, before a photo's colour table and
@@ -620,10 +630,12 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: lighting", t) t = Engine:getTime()
 
     local overLit = self.overLit
-    if overLit then
-        self.overLit = nil
+    if overLit[1] then
         Profiler.Begin('Render.OverLit')
-        overLit()
+        for i = 1, #overLit do
+            overLit[i]()
+            overLit[i] = nil
+        end
         Profiler.End()
         SubscriberProfile:mark("render: over the lit scene", t) t = Engine:getTime()
     end
@@ -641,6 +653,7 @@ function RenderCoreSystem:render(data)
 
     -- Alpha Pass
     Profiler.Begin('Render.Alpha')
+    PlanetMaterials.sceneDepth(self.buffers[Enums.BufferName.zBufferL])
     self.currentPass = Enums.RenderingPasses.Alpha
     do
         local pass = self:beginScenePass(self.currentPass)
@@ -1066,7 +1079,8 @@ function RenderCoreSystem:buildPassLists(dt)
                 t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
                 if collectCasters and self:mayCastShadow(rb, rbc, rend:getMeshes(), eye) then
                     -- A body behind the eye still shadows what is in front of it.
-                    self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes(), rend:getShadowLods())
+                    self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes(), rend:getShadowLods(),
+                        HullCut.of(entity.id))
                 end
                 if not t then goto next_entity end
             else
@@ -1212,7 +1226,8 @@ end
 ---@param t ffi.cdata* the entity's SceneTransform, filled
 ---@param meshes table the RenderComponent's { mesh, material } list
 ---@param lods Mesh[]|nil the same body by level of detail, finest first (RenderComponent:setShadowLods)
-function RenderCoreSystem:addShadowCaster(t, meshes, lods)
+---@param cut HullCutPlane|nil the plane that cuts it
+function RenderCoreSystem:addShadowCaster(t, meshes, lods, cut)
     local reach = 0
     for mi = 1, #meshes do
         reach = math.max(reach, reachOf(meshes[mi].mesh))
@@ -1231,6 +1246,7 @@ function RenderCoreSystem:addShadowCaster(t, meshes, lods)
     ffi.copy(c.world, t.world.m, 64)
     c.meshes = meshes
     c.lods = lods
+    c.cut = cut
     c.cx, c.cy, c.cz = t.cx, t.cy, t.cz
     c.radius = radius
 end
@@ -1438,6 +1454,12 @@ function RenderCoreSystem:setAmbientScale(diffuse, reflection)
     self.ambientScaleDiffuse, self.ambientScaleReflection = diffuse, reflection
 end
 
+--- What the air round the eye lets through of the sky's light: the share of the ambient light lit things take.
+---@param share number 1: no air
+function RenderCoreSystem:setAirShare(share)
+    self.airShare = share
+end
+
 ---A soft ellipsoid of gas or of dust in the space fog.
 ---@class NebulaRenderBlob
 ---@field x number its middle, camera-relative
@@ -1612,8 +1634,9 @@ function RenderCoreSystem:deferredLighting()
     packMaterialLanes(gp.ambientReflection, ambient.reflection)
     -- The scene's share of it (`setAmbientScale`), over every material's weights
     local scale = Config.render.spaceLight.ambientScale
-    local sd = self.ambientScaleDiffuse or scale.diffuse
-    local sr = self.ambientScaleReflection or scale.reflection
+    local air = self.airShare or 1 -- what the air round the eye lets through of the sky (`setAirShare`)
+    local sd = (self.ambientScaleDiffuse or scale.diffuse) * air
+    local sr = (self.ambientScaleReflection or scale.reflection) * air
     local d, r = gp.ambientDiffuse, gp.ambientReflection
     d.x, d.y, d.z, d.w = d.x * sd, d.y * sd, d.z * sd, d.w * sd
     r.x, r.y, r.z, r.w = r.x * sr, r.y * sr, r.z * sr, r.w * sr
@@ -1697,6 +1720,9 @@ function RenderCoreSystem:deferredLighting()
         if self.fogDetailTex then self.fogDetailTex.fresh = true end -- and the detail's
     end
 
+    -- What lies in front of the backdrop, for what draws the backdrop anew over the lit picture (`addOverLit`)
+    self.litDetail = detail
+
     -- 5. Composite: the light passes' radiance, through the fog -> buffer1 (reuse as temp)
     pass = Renderer:beginPass(self:colorPassDesc('Lighting.composite', buffer1, 0, false))
     local compShader = Cache.Shader('fullscreen_ray', 'light/composite')
@@ -1708,6 +1734,8 @@ function RenderCoreSystem:deferredLighting()
         depth, Samplers.LinearClamp,              -- texDepth
         lightingView, Samplers.LinearClamp,       -- texLighting
         detail:mipView(0), Samplers.LinearClamp)  -- texDetail
+    -- The planets and moons, which the haze veils less than other things
+    packOccluders(pass:alloc(compShader:blockType('Params')), star and star.occluders)
     pass:drawFullscreen()
     pass:finish()
 
@@ -1854,10 +1882,14 @@ function RenderCoreSystem:starShadows()
     -- The cascade's frame, the same in every caster's block: filled once per
     -- cascade, copied into each draw's block with the caster's transform
     local block, blockSize = ffi.new(DrawBlock), ffi.sizeof(DrawBlock)
-    local function draw(pass, world, mesh)
+    local function draw(pass, world, mesh, cut)
         local d = pass:alloc(DrawBlock)
         ffi.copy(d, block, blockSize)
         ffi.copy(d.mWorld, world, 64)
+        if cut then
+            local user, n = d.drawUser, cut.normal
+            user[16], user[17], user[18], user[19] = n.x, n.y, n.z, HullCut.distance(cut, eye)
+        end
         pass:drawMesh(mesh)
     end
     local pass = Renderer:beginPass(self.shadowPassDesc)
@@ -1880,12 +1912,14 @@ function RenderCoreSystem:starShadows()
             if math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel then
                 if c.lods then
                     local mesh = c.cascadeMesh[k]
-                    if mesh then draw(pass, c.world, mesh) end
+                    if mesh then draw(pass, c.world, mesh, c.cut) end
                 else
                     local meshes = c.meshes
                     for mi = 1, #meshes do
                         local meshmat = meshes[mi]
-                        if meshmat.material.blend == BlendMode.Disabled then draw(pass, c.world, meshmat.mesh) end
+                        if meshmat.material.blend == BlendMode.Disabled then
+                            draw(pass, c.world, meshmat.mesh, c.cut)
+                        end
                     end
                 end
             end
@@ -2438,6 +2472,7 @@ function RenderCoreSystem:travelVolumesMarch()
         p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.drift, v.dissolve, v.ball
         p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2], p.volumeShape[b + 3] = v.size, v.density, v.kind,
             v.shield
+        p.volumeShake[b] = v.shake
         -- The air it burns through (AirBurnSystem)
         local air = v.air
         p.airWay[b + 3], p.airLook[b + 2] = 0, 0
@@ -2458,7 +2493,7 @@ function RenderCoreSystem:travelVolumesMarch()
         p.ownFwd.x, p.ownFwd.y, p.ownFwd.z, p.ownFwd.w = own.fx, own.fy, own.fz, own.seed
         p.ownUp.x, p.ownUp.y, p.ownUp.z, p.ownUp.w = own.ux, own.uy, own.uz, own.radius
         p.ownLook.x, p.ownLook.y, p.ownLook.z, p.ownLook.w = own.strength, own.shield, own.dissolve, own.ball
-        p.ownShape.x, p.ownShape.y, p.ownShape.z = own.size, own.density, own.kind
+        p.ownShape.x, p.ownShape.y, p.ownShape.z, p.ownShape.w = own.size, own.density, own.kind, own.shake
     end
     p.time = Engine:getTime() % 1000
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1

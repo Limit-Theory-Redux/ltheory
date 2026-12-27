@@ -12,11 +12,13 @@
 -- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
 -- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
 -- ships, constructors), each at its size, under the style's frigates and battleships for scale;
+-- LTHEORY_GALLERY_CAPITAL=1 shows the styles' battleships and dreadnoughts, a row of each per style;
 -- LTHEORY_GALLERY_FILL=<0..1|ramp> shows their cargo at that fill (ramp: empty to full along a row).
 -- LTHEORY_GALLERY_WORK=1 moves their cranes, boom and drill as if they worked (docked, mining).
 -- LTHEORY_GALLERY_SLOTS=1 marks each hull's slots (`SlotLayout`): weapon mounts as squares (energy cyan,
 -- missile orange, ballistic yellow), engine slots as triangles (hollow without a nozzle), internal slots
--- as diamonds (the reactor's red, the thrusters' green); the row labels give the first design's counts.
+-- as diamonds, a colour for each type of slot (the reactor's red, the thrusters' green, a free slot's
+-- white); the row labels give the first design's counts.
 -- LTHEORY_GALLERY_SHOT=<path> saves a screenshot after a few seconds and quits.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
@@ -38,6 +40,7 @@ local ConstructManager        = require("Modules.Constructs.Managers.ConstructMa
 local HullGenerators          = require("Modules.Constructs.Managers.Generators.HullGenerators")
 local HullStyles              = require("Shared.Definitions.HullStyleDefs")
 local HullClasses             = require("Shared.Economy.HullClasses")
+local SpawnerSystem           = require("Modules.Spawning.Systems.SpawnerSystem")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local StationMotionSystem     = require("Modules.Constructs.Systems.StationMotionSystem")
@@ -157,7 +160,8 @@ function ShipGeneratorsTestbed:onInit()
                     local hull = HullClasses:sizeOf(kind)
                     local scale = Config.game.shipHulls.scale[hull]
                     self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
-                        generation = function() return generation end, scale = scale, size = scale }
+                        generation = function() return generation end, scale = scale, size = scale,
+                        blueprint = function() return kind end }
                 end
             end
         end
@@ -189,15 +193,17 @@ function ShipGeneratorsTestbed:onInit()
         for _, styleName in ipairs(styleNames) do
             local style = HullStyles.styles[styleName]
             local frigate = HullStyles.generationOf(style, "Frigate")
-            if frigate and style.kinds.Freighter then
-                -- Frigates in the odd columns, battleships (the frigate's hull, large) in the even ones.
+            local battleship = HullStyles.generationOf(style, "Battleship")
+            if frigate and battleship and style.kinds.Freighter then
+                -- Frigates in the odd columns, battleships in the even ones.
                 self.rows[#self.rows + 1] = { label = styleName .. " Frigate and Battleship (for scale)",
-                    generation = function() return frigate end,
-                    scale = Config.game.shipHulls.scale[Enums.ShipHulls.Large],
-                    scaleOf = function(_, column)
-                        local hull = column % 2 == 1 and Enums.ShipHulls.Medium or Enums.ShipHulls.Large
-                        return Config.game.shipHulls.scale[hull]
-                    end }
+                    generation = function(column) return column % 2 == 1 and frigate or battleship end,
+                    scale = metres(battleship.params.radiusM[2]),
+                    scaleOf = function(seed, column)
+                        local generation = column % 2 == 1 and frigate or battleship
+                        return SpawnerSystem.scaleOf({ hull = Enums.ShipHulls.Medium, generation = generation }, seed)
+                    end,
+                    blueprint = function(column) return column % 2 == 1 and "Frigate" or "Battleship" end }
             end
             for _, kind in ipairs(HullStyles.BIG_KIND_ORDER) do
                 local generation = HullStyles.generationOf(style, kind)
@@ -206,8 +212,25 @@ function ShipGeneratorsTestbed:onInit()
                     self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
                         generation = function() return generation end,
                         scale = metres(generation.params.radiusM[2]),
-                        scaleOf = function(seed) return metres(freighter.radiusOf(seed, generation.params)) end }
+                        scaleOf = function(seed) return metres(freighter.radiusOf(seed, generation.params)) end,
+                        blueprint = function() return kind end }
                 end
+            end
+        end
+    end
+    -- The larger warships instead: a row per style and kind, each design at its own size.
+    if os.getenv("LTHEORY_GALLERY_CAPITAL") == "1" then
+        local styleNames = {}
+        for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
+        table.sort(styleNames)
+        for _, styleName in ipairs(styleNames) do
+            for _, kind in ipairs({ "Corvette", "Destroyer", "Cruiser", "Battleship", "Dreadnought" }) do
+                local generation = HullStyles.generationOf(HullStyles.styles[styleName], kind)
+                self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
+                    generation = function() return generation end,
+                    scale = ScaleConfig:toGameUnits(generation.params.radiusM[2], "starSystem"),
+                    scaleOf = function(seed) return SpawnerSystem.scaleOf({ generation = generation }, seed) end,
+                    blueprint = function() return kind end }
             end
         end
     end
@@ -282,7 +305,7 @@ function ShipGeneratorsTestbed:onInit()
                     shipType = generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic
                         or Enums.ShipType.Fighter,
                     config = { generation = generation, position = position, isKinematic = true, hull = 1,
-                        scale = size,
+                        scale = size, loadout = entry.blueprint and entry.blueprint(column) or nil,
                         -- Three-quarter view: nose to the left and toward the camera, from a little above.
                         rotation = Quat.FromEuler(-2.3 + TURN, -0.35, 0) },
                 })
@@ -370,14 +393,19 @@ end
 local SLOT_COLORS = {
     energy = Color(0.3, 0.85, 1.0, 1.0), missile = Color(1.0, 0.6, 0.2, 1.0), ballistic = Color(1.0, 0.9, 0.3, 1.0),
     engine = Color(1.0, 0.45, 0.25, 1.0), reactor = Color(1.0, 0.25, 0.25, 1.0),
-    maneuvering = Color(0.4, 1.0, 0.45, 1.0), internal = Color(0.85, 0.85, 0.85, 1.0),
+    maneuvering = Color(0.4, 1.0, 0.45, 1.0), shield = Color(0.35, 0.65, 1.0, 1.0),
+    armor = Color(0.55, 0.6, 0.65, 1.0), capacitor = Color(0.95, 0.95, 0.4, 1.0),
+    sensor = Color(0.75, 0.65, 1.0, 1.0), computer = Color(0.6, 0.45, 0.95, 1.0), comms = Color(0.9, 0.55, 0.95, 1.0),
+    cargo = Color(0.75, 0.55, 0.35, 1.0), dronebay = Color(0.3, 0.85, 0.7, 1.0), mining = Color(0.55, 0.95, 0.75, 1.0),
+    free = Color(1.0, 1.0, 1.0, 1.0),
 }
+local OTHER_SLOT_COLOR = Color(0.7, 0.7, 0.7, 1.0)
 local SLOT_MARK = 5 -- px, half a mark's width
 
 ---Marks one slot at the pixel (px, py) by its kind and type.
 ---@param slot HullSlot
 local function markSlot(slot, px, py)
-    local color, r = SLOT_COLORS[slot.type] or SLOT_COLORS.internal, SLOT_MARK
+    local color, r = SLOT_COLORS[slot.type] or OTHER_SLOT_COLOR, SLOT_MARK
     if slot.kind == "mount" then
         DrawEx.SimpleRect(px - r, py - r, 2 * r, 2 * r, color)
     elseif slot.kind == "engine" then

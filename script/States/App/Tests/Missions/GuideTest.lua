@@ -1,9 +1,10 @@
 -- Plays the guided start of a new game (`GuideMissions`, `FirstMissions`) in the galaxy scenario:
 --   1. a new game begins it: the first mission is tracked, its line names the player's own key, and no
 --      other source offers anything while it leads;
---   2. each mission is done the way the player does it (the drive engaged, the system scanned, a pulse
---      sent, ore mined with the ship's laser, a docking, a sale), and gives the next;
---   3. the game is saved and loaded with the fourth under way: it goes on where it was;
+--   2. each mission is done the way the player does it (the drive engaged, the system scanned, the first find
+--      surveyed, a pulse sent, ore mined with the ship's laser, a docking, a sale), and gives the next;
+--   3. the game is saved and loaded with the docking under way: it goes on where it was, the old laser found
+--      still in the player's keeping; docked, it is fitted free and comes off again when another is;
 --   4. without a pirate to fight it hands on to a mission of the world's, when there is one, and gives the
 --      fight later, once there is one, beside it;
 --   5. the fight's bounty is a contract paid from its owner's account, posted again once it ran out; a pirate
@@ -17,7 +18,8 @@
 -- than the test shoots down.
 --
 --   LTHEORY_GUIDE_SEED   the universe seed (default 7)
---   LTHEORY_GUIDE_SHOTS  a folder: each mission's first line as the player sees it
+--   LTHEORY_GUIDE_SHOTS  a folder: each mission's first line as the player sees it, the find's site, the bought
+--                        and the found laser cutting, and the Loadout screen's laser card
 -- Design: doc/script/missions.md
 
 local Registry            = require('Core.ECS.Registry')
@@ -34,9 +36,11 @@ local ShipActions         = require('Input.ActionBindings.ShipActions')
 local Missions            = require('Modules.Missions')
 local CoreComponents      = require('Modules.Core.Components')
 local PhysicsComponents   = require('Modules.Physics.Components')
+local TravelDriveSystem   = require('Modules.Constructs.Systems.TravelDriveSystem')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local Economy             = require('Modules.Economy.Components')
 local Factions            = require('Modules.Factions.Components')
+local LaserDesigns        = require('Modules.Economy.Managers.LaserDesigns')
 local AccountManager      = require('Modules.Economy.Managers.AccountManager')
 local InventoryManager    = require('Modules.Economy.Managers.InventoryManager')
 local MarketplaceSystem   = require('Modules.Economy.Systems.MarketplaceSystem')
@@ -45,12 +49,15 @@ local DiscoverySystem     = require('Modules.Discovery.Systems.DiscoverySystem')
 local DiscoveryThings     = require('Modules.Discovery.Managers.DiscoveryThings')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
+local clearOfStations     = require('States.App.Tests.Support.ClearOfStations')
 local MiningGuide         = require('Modules.Player.Managers.MiningGuide')
 local PlayerMining        = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting   = require('Modules.Player.Managers.PlayerProspecting')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
 local ProjectManager      = require('Modules.Projects.Managers.ProjectManager')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
+local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local Loadout             = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local SimPacing           = require('States.App.Tests.Support.SimPacing')
 
 local Guide, MissionManager, MissionSystem = Missions.Guide, Missions.Manager, Missions.System
@@ -78,7 +85,13 @@ local SHOT_FRAMES = 45
 local PHASE_S = 90
 -- How far off a rock's surface the ship mines it from, in metres.
 local MINE_GAP_M = 300
+-- How far off a find's site its picture is taken, in metres, and the simulated seconds its making may take.
+local SITE_VIEW_M, SITE_S = 700, 60
+-- Frames of mining after which the bought laser's picture is taken, and the found one's.
+local CUT_FRAMES, CUT_FOUND_FRAMES = 20, 45
 local SLOT = "test-guide"
+-- The old mining laser every new game has to find.
+local FOUND = "found:" .. require('Shared.Definitions.DiscoveryDefs').FirstFind
 
 function GuideTest:check(ok, what, ...)
     if ok then
@@ -305,14 +318,35 @@ function GuideTest:begun()
     self:picture("1-fly", "fly")
 end
 
+---The step that asks for the drive, beside a station: it sends the player away first, and asks for the drive
+---again once they are far enough.
+function GuideTest:besideStation()
+    local ship = PlayerManager:getShip()
+    local station = SpawnerSystem:getStations()[1].entity
+    placeAt(QueryKinds.positionOf(station), station:get(PhysicsComponents.RigidBody):getRadius() + units(1e3))
+    local _, _, _, line = current()
+    self:check(line:find("Fly away from the station first", 1, true) ~= nil, "beside a station the drive waits (%s)", line)
+    self:check(TravelDriveSystem:isStationNear(ship), "no drive runs there")
+    -- Its nose away from the station, or it would be moved through it.
+    local body = bodyOf(ship)
+    local nose = body:getRot():getForward()
+    body:setRot(Quat.FromLookUp(Vec3f(-nose.x, -nose.y, -nose.z), body:getRot():getUp()))
+    clearOfStations(ship)
+    _, _, _, line = current()
+    local key = ControlsHelp.keysOf(ShipActions.TravelDrive)
+    self:check(key ~= "" and line:find(key, 1, true) ~= nil, "away from it the line names the drive's key %s (%s)", key, line)
+end
+
 function GuideTest:on_fly()
     local _, view, step = current()
     local at = QueryKinds.get("field").props.position.get(self.field)
     if step == "Approach" and not self.tried then
         self.tried = true
         placeAt(at, playerPosition():distance(at) - units(2e3))
+        clearOfStations(PlayerManager:getShip())
     elseif step == "Drive" and self.tried ~= "drive" then
         self.tried = "drive"
+        self:besideStation()
         self.player:toggleDrive()
     elseif step == "Reach" then
         self.player:toggleDrive()
@@ -359,8 +393,61 @@ function GuideTest:on_resolve()
         end
         return
     end
-    -- 3. Mine
     self:check(othersRunning() == "", "a signal located offers no mission of its own (%s)", othersRunning())
+    self:go("find")
+end
+
+-- 3. Find
+
+function GuideTest:on_find()
+    local kind, view, step = current()
+    if kind == "GuideFind" then
+        local signal = view.ctx.roles.signal
+        if not self.tried then
+            self.tried = step
+            self.find = signal
+            self:at("GuideFind", step)
+            self:check(Knowledge:entityLevel(signal) >= 1, "the player has heard the find, or is told of it")
+            self:check(MissionSystem:tracked() ~= nil and #LaserDesigns.list() == #Config.game.mining.lasers,
+                "no laser is found yet")
+        end
+        -- Beside it, where the ship locates it, surveys it and maps it by itself.
+        local radius = signal:get(require('Modules.Discovery.Components').Signal).radius
+        if playerPosition():distance(self:signalAt(signal)) > 4 * radius then
+            placeAt(self:signalAt(signal), 2 * radius)
+        end
+        return
+    end
+    self:check(Guide.isDone("GuideFind"), "surveying the find completes its mission")
+    self:check(LaserDesigns.get(FOUND) ~= nil and LaserDesigns.waitsFor(PlayerManager:getShip()),
+        "its old mining laser is the player's")
+    self:picture("3-find", SHOTS and "site" or "found")
+end
+
+---The find's hulk, from near by.
+function GuideTest:on_site()
+    if not self.tried then
+        self.tried = true
+        -- Its nose below the site, which the ship would hide from the camera behind it.
+        local at = self:signalAt(self.find)
+        placeAt(at, units(SITE_VIEW_M))
+        local here = playerPosition()
+        local way = Vec3f(at.x - here.x, at.y - here.y - 0.35 * units(SITE_VIEW_M), at.z - here.z)
+        bodyOf(PlayerManager:getShip()):setRot(Quat.FromLookUp(way:normalize(), Vec3f(0, 1, 0)))
+    end
+    local made = require('Modules.Sites').System:isMade(self.find)
+    if not made and MarketplaceSystem:now() - self.since < SITE_S then return end
+    self:check(made, "the find's site is made")
+    self:picture("3-site", "found")
+end
+
+function GuideTest:signalAt(signal)
+    return QueryKinds.get("signal").props.position.get(signal)
+end
+
+-- 4. Mine
+
+function GuideTest:on_found()
     local view = Guide.current() and MissionManager:viewOf(Guide.current())
     local mining = view ~= nil and view.data.kind == "GuideMine"
     if not self:check(mining, "mining comes next (%s)", tostring((current()))) then return self:finish() end
@@ -381,7 +468,7 @@ function GuideTest:on_atField()
     local _, _, step = current()
     if step ~= "Use" then return end
     self:at("GuideMine", "Use")
-    self:picture("3-mine", "mine")
+    self:picture("4-mine", "mine")
 end
 
 ---The rock of the guide's field with the most ore, and where its first vein points.
@@ -398,6 +485,27 @@ function GuideTest:fieldRock()
         end
     end
     return best, vein
+end
+
+function GuideTest:restoreLaser(ship)
+    PlayerMining:laserOf(ship):setModel(self.boughtLaser)
+end
+
+---Takes a picture of the ship's own laser cutting, then one of the found one in its place, which goes again
+---well before the ore is mined: the mission after it asks whether the laser waits to be fitted.
+function GuideTest:cutPictures(ship)
+    self.cutFrames = (self.cutFrames or 0) + 1
+    if self.cutFrames == CUT_FRAMES then
+        self.shot = SHOTS .. "/4-cut-bought.png"
+    elseif self.cutFrames == CUT_FRAMES + 2 then
+        local laser = PlayerMining:laserOf(ship)
+        self.boughtLaser = laser:getModel()
+        laser:setModel(FOUND)
+    elseif self.cutFrames == CUT_FOUND_FRAMES then
+        self.shot = SHOTS .. "/4-cut-found.png"
+    elseif self.cutFrames == CUT_FOUND_FRAMES + 2 then
+        self:restoreLaser(ship)
+    end
 end
 
 function GuideTest:on_mine()
@@ -420,12 +528,14 @@ function GuideTest:on_mine()
         body:setRot(Quat.FromLookUp(Vec3f(-v.x, -v.y, -v.z), math.abs(v.y) > 0.9 and Vec3f(1, 0, 0) or Vec3f(0, 1, 0)))
         body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
         if not ship:get(Economy.Mining) then PlayerMining:toggle(ship) end
+        if SHOTS then self:cutPictures(ship) end
     else
+        self:check(PlayerMining:laserOf(ship):getModel() ~= FOUND, "the laser found is not on the ship yet")
         self:check(held(self.item) >= self.oreWanted, "the ore asked for is in the hold (%d of %d)", held(self.item),
             self.oreWanted)
         if ship:get(Economy.Mining) then PlayerMining:toggle(ship) end
         self:check(Guide.isDone("GuideMine"), "mining is done")
-        -- 4. Dock
+        -- 5. Dock
         view = self:at("GuideDock", "Reach")
         if not view then return self:finish() end
         self.station = view.ctx.roles.station
@@ -433,7 +543,7 @@ function GuideTest:on_mine()
         self:check(buys:find(QueryKinds.get("station").props.name.get(self.station), 1, true) ~= nil,
             "a buyer is named (%s)", buys)
         placeAt(QueryKinds.positionOf(self.station), playerPosition():distance(QueryKinds.positionOf(self.station)))
-        self:picture("4-dock", "save")
+        self:picture("5-dock", "save")
     end
 end
 
@@ -456,27 +566,49 @@ function GuideTest:on_loaded()
     self:check(self.station ~= nil and QueryKinds.get("station").props.name.get(self.station) == self.stationName,
         "its station is found again (%s)", tostring(self.stationName))
     self:check(held(self.item) >= self.oreWanted, "the ore is still in the hold")
+    self:check(LaserDesigns.waitsFor(PlayerManager:getShip()), "the laser found is still the player's")
     self:go("port")
 end
 
 function GuideTest:on_port()
     local kind, _, step = current()
     local radius = bodyOf(self.station):getBoundingRadius()
-    if not self.tried then
+    if not self.tried and not PlayerDockingSystem:isDocked() then
         self.tried = true
         placeAt(QueryKinds.positionOf(self.station), radius * 3)
     elseif step == "Dock" and PlayerDockingSystem.inReach == self.station and self.tried ~= "asked" then
         self.tried = "asked"
         self:check(PlayerDockingSystem:dock(), "the player asks to dock")
+    elseif step == "Use" and SHOTS and not self.loadoutShown then
+        self.loadoutShown = true
+        DockedScreen.show("Loadout")
+        Loadout.select("mining-laser")
+        self:picture("5-loadout", "port")
+    elseif step == "Use" then
+        if self.loadoutShown then DockedScreen.close() end
+        self:fitFound()
     elseif step == "Deliver" then
         self:check(PlayerDockingSystem:isDocked(), "docking does the step")
         self:check(othersRunning() == "", "the first docking hands no tutorial of its own (%s)", othersRunning())
         self:at("GuideDock", "Deliver")
-        self:picture("4-sell", "sell")
+        self:picture("5-sell", "sell")
     elseif kind ~= "GuideDock" then
         self:check(false, "the docking mission asks for the sale (%s)", tostring(kind))
         self:finish()
     end
+end
+
+---Fits the laser found, takes it off for the first one and fits it again: free, and the player's all along.
+function GuideTest:fitFound()
+    local ship, first, before = PlayerManager:getShip(), Config.game.mining.lasers[1], balance()
+    local laser, design = PlayerMining:laserOf(ship), LaserDesigns.get(FOUND)
+    self:at("GuideDock", "Use")
+    self:check(PlayerMining:fit(ship, FOUND) and laser:getModel() == FOUND and laser:getRate() == design.rate,
+        "the laser found is fitted and works by its own numbers (%.1f a second)", laser:getRate())
+    self:check(not LaserDesigns.waitsFor(ship), "none waits any more")
+    self:check(PlayerMining:fit(ship, first.model) and design.state == "stored", "taken off, it stays the player's")
+    self:check(PlayerMining:fit(ship, FOUND) and design.state == "fitted", "and goes on again")
+    self:check(balance() == before, "for nothing (%d, %d before)", balance(), before)
 end
 
 function GuideTest:on_sell()
@@ -524,7 +656,7 @@ function GuideTest:handedOn()
         "a mission of the world's is tracked next (%s)", tostring(data and data.kind))
 end
 
--- 5. Fight
+-- 6. Fight
 
 function GuideTest:on_fight()
     if current() ~= "GuideFight" then return end
@@ -535,7 +667,7 @@ function GuideTest:on_fight()
     self:check(bounty ~= nil and bounty.escrow >= 50 and bounty.payerId ~= nil
         and bounty.payerId ~= PlayerManager:getPlayer().id, "a bounty is on it, out of its owner's account (%s)",
         tostring(bounty and bounty.escrow))
-    self:picture("5-fight", "lapse")
+    self:picture("6-fight", "lapse")
 end
 
 ---The player stays docked past the bounty's time.
@@ -619,7 +751,7 @@ function GuideTest:on_away()
         self:at("GuideFight", "Reach")
         placeAt(QueryKinds.positionOf(self.pirate), units(2e3))
     elseif self.found and step == "Destroy" then
-        self:picture("5-fire", "jump")
+        self:picture("6-fire", "jump")
     end
 end
 

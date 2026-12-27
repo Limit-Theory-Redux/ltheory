@@ -4,6 +4,7 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local MiningLaser = require("Shared.Definitions.MiningLaserDefs")
+local GunSize = require("Shared.Helpers.GunSize")
 local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructEntities = require("Modules.Constructs.Entities")
@@ -172,7 +173,11 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     if ship:get(Economy.Mining) then return false end
     local shipBody, rockBody = bodyOf(ship), bodyOf(rock)
     if not shipBody or not rockBody then return false end
-    if not ship:get(Economy.MiningLaser) then ship:add(Economy.MiningLaser()) end
+    if not ship:get(Economy.MiningLaser) then
+        -- The lasers in its slots are broken: there is nothing to mine with.
+        if require("Modules.Fitting.ShipFit").hasLaserModule(ship) then return false end
+        ship:add(Economy.MiningLaser())
+    end
 
     local mining = ship:add(Economy.Mining(rock.id, rock:get(Economy.Item):getItem(), quantity, now + maxSeconds))
     mining.startedAt = now
@@ -722,6 +727,7 @@ function MiningSystem:laserOn(ship, mining, nose, hit)
             effect = MiningLaser.effect,
             visual = MiningLaser.effect.visual,
             targetPoint = hit,
+            gunScale = GunSize.emitterOf(ship:get(PhysicsComponents.RigidBody):getRigidBody():getBoundingRadius()),
         })
     end
     local beam = mining.beam:get(ConstructComponents.Beam)

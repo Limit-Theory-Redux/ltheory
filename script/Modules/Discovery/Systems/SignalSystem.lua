@@ -12,6 +12,9 @@ local LegendSignals = require("Modules.Discovery.Managers.LegendSignals")
 local LegendTrail = require("Modules.Discovery.Managers.LegendTrail")
 local LegendLore = require("Modules.Discovery.Managers.LegendLore")
 local NamedPlaces = require("Modules.Discovery.Managers.NamedPlaces")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
+local Rulesets = require("Config.Gen.Rulesets")
+local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local Discovery = require("Modules.Discovery.Components")
 
 local Level = DiscoveryDefs.Level
@@ -21,12 +24,13 @@ local Level = DiscoveryDefs.Level
 ---Places the live system's signals and ends the transient ones:
 --- - once per game, from the seed and the history: the system's remnants (ruins, wreckage,
 ---   battlefields, a remembered battle's by its name: `LegendSignals`), a hidden cache or two, a
----   beacon, a faction's founding site, and what a war left at the end of its trail;
+---   beacon, a faction's founding site, and what a war left at the end of its trail; in the system the
+---   game began in, its first find (`DiscoveryDefs.FirstFind`), near an ore field;
 --- - while the game runs, a distress call where a ship is lost, which ends after a while.
----When the player maps a signal (`Discovered` at mapped) it is examined: what it holds is given (its
----credits paid, a place it points at told) and `Examined` is reported. A lasting signal is placed
----again on every visit: its key (`SignalComponent.key`: its remnant, its legend, "cache:1", "beacon")
----names it in the atlas, which keeps whether it was examined, so it gives what it holds once, whatever
+---When the player maps a signal (`Discovered` at mapped) it is examined: what it holds is given (its credits paid,
+---its mining laser the player's (`LaserDesigns`), a place it points at told) and `Examined` is reported. A lasting
+---signal is placed again on every visit: its key (`SignalComponent.key`: its remnant, its legend, "cache:1",
+---"beacon") names it in the atlas, which keeps whether it was examined, so it gives what it holds once, whatever
 ---the history has added since. A save keeps the signals.
 ---@class SignalSystem
 local SignalSystem = Class("SignalSystem", function(self)
@@ -131,6 +135,101 @@ end
 
 local sideOf = LegendSignals.sideOf
 
+-- What keeps the seeds of the finds' own generators apart from the placing's.
+local FIRST_SEED, CACHE_SEED = 1521, 1600
+
+---A generator of system `here`'s for one thing, so nothing else placed changes with it.
+local function ownRng(seed, here, n) return RNG.Create(seed * 31 + n + (here or 0) * 7919) end
+
+---@param rng RNG
+---@param rule Rule
+local function draw(rng, rule) return RuleEvaluator.evaluate(rng, rule, {}, "find") end
+
+---How long ago something was left that is `age` years old by its rule, within what the history has seen, and
+---the year it was made in then (nil without a history).
+---@return integer age, integer|nil year
+local function datesOf(rng, rule, model)
+    local age, now = draw(rng, rule), model and model.year or 0
+    if now <= 0 then return math.floor(age), nil end
+    age = math.max(1, math.floor(math.min(age, now * 0.8)))
+    return age, math.max(1, math.floor(now - age))
+end
+
+---Picks where the game's first find lies as the game begins: near the ore field nearest the player's ship,
+---the one a new game's first flight goes to, wherever the ship starts. None in a system without ore fields.
+---@param game { playerShip: Entity|nil, galaxySystem: integer|nil }
+function SignalSystem:chooseFirstFind(game)
+    if not Knowledge:enabled() or not game.playerShip then return end
+    local at = QueryKinds.positionOf(game.playerShip)
+    local field, nearest
+    for index, spec in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").fields or {}) do
+        local c = spec.centre
+        local d = at:distance(Position(c[1], c[2], c[3]))
+        if not nearest or d < nearest then field, nearest = index, d end
+    end
+    Knowledge.firstFind = field and { system = game.galaxySystem, field = field } or nil
+end
+
+---A place `distance` (a rule, of the reach) from a field's middle, clear of the system's bodies and stations:
+---each try that isn't goes further out.
+local function besideField(rng, field, distance, reach, things)
+    local c, x, y, z = field.centre, nil, nil, nil
+    for try = 0, 15 do
+        local a, d = rng:getUniformRange(0, 2 * math.pi), draw(rng, distance) * reach * (1 + 0.15 * try)
+        x, y, z = c[1] + math.cos(a) * d, c[2] + rng:getUniformRange(-0.1, 0.1) * d, c[3] + math.sin(a) * d
+        local clear = true
+        for _, thing in ipairs(things) do
+            local at = thing.what ~= "field" and thing.what ~= "zone" and DiscoveryThings.positionOf(thing)
+            if at and at:distance(Position(x, y, z)) < 4 * thing.radius then clear = false end
+        end
+        if clear then break end
+    end
+    return x, y, z
+end
+
+---What the first find is, drawn with `rng` for a place in the system: a gutted hauler with a mining laser.
+---@param rng RNG
+---@param model table|nil The history
+---@param reach number The system's (`DiscoveryThings.reach`)
+---@param x number
+---@param y number
+---@param z number
+---@return string title, table spec
+function SignalSystem.firstFindAt(rng, model, reach, x, y, z)
+    local rules = Rulesets.Finds.Standard.first
+    local age, year = datesOf(rng, rules.age, model)
+    local laser = LaserDesigns.draw(rng, rules.laser, "found:" .. DiscoveryDefs.FirstFind, year)
+    return "Gutted hauler", {
+        kind = "cache", x = x, y = y, z = z, radius = reach * 0.001, strength = draw(rng, rules.strength),
+        year = year,
+        site = { age = age, sizeM = draw(rng, rules.sizeM), hull = RuleEvaluator.evaluateAll(rng, rules.hull) },
+        holds = { laser = laser, log = string.format("A hauler, gutted some %d years ago. Its %s mining laser still "
+            .. "works. Any station can fit it.", age, laser.name) },
+    }
+end
+
+---The game's first find in system `here`: its title and its signal's spec, or nil when it lies elsewhere.
+---@return string|nil title, table|nil spec
+local function firstFindOf(seed, here, model, reach, things)
+    local first = Knowledge.firstFind
+    if not first or first.system ~= here then return nil end
+    local field = (require("Modules.Spawning.Systems.SpawnerSystem").fields or {})[first.field]
+    if not field then return nil end
+    local rng = ownRng(seed, here, FIRST_SEED)
+    local x, y, z = besideField(rng, field, Rulesets.Finds.Standard.first.distance, reach, things)
+    return SignalSystem.firstFindAt(rng, model, reach, x, y, z)
+end
+
+---Puts an old laser into a cache's `holds`, when the cache has one.
+local function fillCache(seed, here, i, model, holds)
+    local rules, rng = Rulesets.Finds.Standard.cache, ownRng(seed, here, CACHE_SEED + i)
+    if not draw(rng, rules.holdsLaser) then return end
+    local _, year = datesOf(rng, rules.age, model)
+    holds.laser = LaserDesigns.draw(rng, rules.laser, string.format("found:%d:%d", here or 0, i), year)
+    holds.log = string.format("A sealed cache of survey data and credits, and an old %s mining laser that still works. "
+        .. "Any station can fit it.", holds.laser.name)
+end
+
 ---Places the live system's lasting signals: deterministic from the seed, the system and the history.
 ---@param seed integer
 ---@param here integer|nil
@@ -138,8 +237,8 @@ local sideOf = LegendSignals.sideOf
 function SignalSystem:place(seed, here, model)
     local rng = RNG.Create(seed * 31 + 17 + (here or 0) * 7919)
     local reach, origin = DiscoveryThings.reach()
-    local planets = {}
-    for _, thing in ipairs(DiscoveryThings.list()) do
+    local planets, things = {}, DiscoveryThings.list()
+    for _, thing in ipairs(things) do
         if thing.what == "planet" then planets[#planets + 1] = thing end
     end
     local year = model and model.year or 0
@@ -205,9 +304,10 @@ function SignalSystem:place(seed, here, model)
     local caches = {}
     for i = 1, rng:getInt(2, 3) do
         local x, y, z = openPlace(rng, reach, origin, 0.3, 0.95)
+        local holds = { credits = rng:getInt(800, 2400), log = "A sealed cache of survey data and credits." }
+        fillCache(seed, here, i, model, holds)
         caches[i] = put("cache:" .. i, "Hidden cache", {
-            kind = "cache", x = x, y = y, z = z, radius = reach * 0.001, strength = 0.25,
-            holds = { credits = rng:getInt(800, 2400), log = "A sealed cache of survey data and credits." },
+            kind = "cache", x = x, y = y, z = z, radius = reach * 0.001, strength = 0.25, holds = holds,
         })
     end
     for _, signal in ipairs(placed) do
@@ -234,6 +334,8 @@ function SignalSystem:place(seed, here, model)
         spec.radius = reach * (spec.kind == "cache" and 0.001 or 0.002)
         put("legend:" .. legend.id, title, spec)
     end
+    local title, spec = firstFindOf(seed, here, model, reach, things)
+    if title then put(DiscoveryDefs.FirstFind, title, spec) end
     Atlas:forgetPlaces(here)
     LegendTrail.link(model, placed)
     if model and model.legends then NamedPlaces.nameFields(model, placed) end
@@ -299,9 +401,9 @@ function SignalSystem:onDiscovered(e)
     self:examine(e.entity)
 end
 
----Gives what a signal holds: its credits to the player, the place it points at told (detected round
----it), where its legend's trail goes on noted (`LegendTrail`), and `Examined` reported for whoever follows
----it.
+---Gives what a signal holds: its credits and its mining laser to the player, the place it points at told
+---(detected round it), where its legend's trail goes on noted (`LegendTrail`), and `Examined` reported for
+---whoever follows it.
 ---@param entity Entity
 function SignalSystem:examine(entity)
     local signal = Registry:hasEntity(entity) and entity:get(Discovery.Signal)
@@ -313,6 +415,7 @@ function SignalSystem:examine(entity)
         local AccountManager = require("Modules.Economy.Managers.AccountManager")
         AccountManager:deposit(AccountManager:accountOf(PlayerManager:getPlayer()), holds.credits, "exploration")
     end
+    if holds.laser then LaserDesigns.add(holds.laser) end
     local target = holds.pointsAt and Entity(holds.pointsAt)
     local pointed = target and Registry:hasEntity(target) and target:get(Discovery.Signal)
     if pointed then self:tell(target) end

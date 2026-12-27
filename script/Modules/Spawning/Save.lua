@@ -5,7 +5,6 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local Spawning = require("Modules.Spawning.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
-local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -255,8 +254,6 @@ SaveArchetypes.define("spawner.ship", {
         if not ship:get(PhysicsComponents.GravityWell) then
             ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
         end
-        -- A carrier's drones, aboard again.
-        if kind.droneBay then ship:add(Drones.DroneBay(kind.droneBay)) end
         SavedBody.apply(ship, recipe.body)
         s.agents[#s.agents + 1] = { entity = ship, handle = handle, name = recipe.name, kind = kindName,
             battery = battery, seed = recipe.seed, generation = config.generation, hull = config.hull }
@@ -351,7 +348,7 @@ SaveGame.section {
             local ref = ctx:refOf(p.entity.id)
             if ref ~= nil then
                 pending[#pending + 1] = { entity = ref, kind = p.kind, name = p.name,
-                    owner = p.owner and ctx:refOf(p.owner.id) }
+                    owner = p.owner and ctx:refOf(p.owner.id), awaitsOrders = p.awaitsOrders }
             end
         end
         return {
@@ -381,7 +378,7 @@ SaveGame.section {
             local entity = ctx:entityOf(p.entity)
             if entity then
                 s.pending[#s.pending + 1] = { entity = entity, kind = p.kind, name = p.name,
-                    owner = p.owner and ctx:entityOf(p.owner) }
+                    owner = p.owner and ctx:entityOf(p.owner), awaitsOrders = p.awaitsOrders }
             end
         end
         s.counts = data.counts or {}
