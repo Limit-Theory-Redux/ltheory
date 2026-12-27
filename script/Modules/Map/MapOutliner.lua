@@ -258,12 +258,19 @@ local function drawRow(overlay, row, x, y, w, h)
     end
     local room = right - nameX
     local extra = row.count and 18 * k or 0
-    local name = OutlinerRows.fit(row, row.name, F.Medium, 13, row.note and room * 0.66 - extra or room - extra)
+    -- The name gives way to what it does up to a third of the row, and has all that leaves.
+    local note, noteW = nil, 0
+    if row.note then
+        local full = MapStyle.font(F.Medium, 13):getSize2(row.name).x
+        note = OutlinerRows.fit(row, row.short or row.note, F.Regular, 12,
+            math.floor(math.max(room * 0.36, room - full - extra - 10 * k)))
+        noteW = MapStyle.font(F.Regular, 12):getSize2(note).x + 10 * k
+    end
+    local name = OutlinerRows.fit(row, row.name, F.Medium, 13, math.ceil(room - extra - noteW))
     local nw = MapStyle.font(F.Medium, 13):getSize2(name).x
     MapStyle.text(name, 13, nameX, y, room, h, C.Ink, 1, F.Medium)
     if row.count then MapStyle.text(tostring(row.count), 12, nameX + nw + 6 * k, y, room, h, C.Ink3, 1, F.Number) end
-    if row.note then
-        local note = OutlinerRows.fit(row, row.note, F.Regular, 12, room - nw - extra - 10 * k)
+    if note then
         MapStyle.text(note, 12, nameX, y, room, h, tone or C.Ink3, 1, F.Regular, 1)
     end
 end

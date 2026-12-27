@@ -73,6 +73,7 @@ end
 ---@field payouts number[] What its last jobs earned, the latest last (`EconomyAgentComponent.payouts`)
 ---@field state integer|nil Its captain's state (`Enums.EconomyAgentState`)
 ---@field job string|nil The kind of job it is on (`EconomyJob.kind`)
+---@field item integer|nil The goods that job is about
 ---@field command string|nil Its direct order (`AgentCommands`); nil on its standing orders
 ---@field mines boolean Whether it carries a mining laser
 ---@field armed boolean Whether it carries weapons
@@ -130,6 +131,7 @@ function PlayerFleet:ships()
                 ship = ship, name = name and name:getName() or tostring(ship), kind = entry.kind,
                 activity = agent and agent:getActivity() or "starting", orders = agent and agent.orders or "any",
                 earned = agent and agent.earned or 0, cargo = units, projectId = self:assignedTo(ship),
+                item = agent and agent.job and agent.job.itemId or nil,
             }
             addDetail(row, agent)
             rows[#rows + 1] = row

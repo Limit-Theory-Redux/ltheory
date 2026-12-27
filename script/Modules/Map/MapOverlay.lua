@@ -231,6 +231,9 @@ function MapOverlay:draw(w, h)
         self.labelList = self.labelList or {}
         for i = #self.labelList, 1, -1 do self.labelList[i] = nil end
     end
+    -- The cursor on something fixed, as last drawn: the plane doesn't show there.
+    local mp = Input:mouse():position()
+    local onControl = view:overControls(mp.x, mp.y) ~= nil
     self.ui.buttons = {}
     MapScroll.frame()
     -- On a tab of the game menu other than the map: its screen over the dimmed map, and the bar.
@@ -244,11 +247,11 @@ function MapOverlay:draw(w, h)
     -- Behind the sweep between the Map and Command, the panels slide in from the screen's sides.
     local slide = math.floor((1 - view:chromeIn()) ^ 2 * 220 * k)
     self.slideX = slide
-    -- The fixed pieces first, so the labels keep out of them.
-    GameMenu.drawBar(self, w)
+    -- The fixed pieces take their space first, so the labels keep out of them; they are drawn over the map's marks.
+    GameMenu.drawBar(self, w, true)
     local command = view.modeSet == "command"
-    local railW = self:drawModeBar(w, h)
-    self:drawTitle(w, h)
+    local railW = self:drawModeBar(w, true)
+    self:drawTitle(true)
     local fw, fh = math.floor(300 * k), self:drawFlight(0, 0, 0, true)
     local fx, fy = w - fw - math.floor(24 * k) + slide, h - fh - math.floor(80 * k)
     local panelW = math.floor(320 * k)
@@ -318,7 +321,10 @@ function MapOverlay:draw(w, h)
         DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected, view.isNamedAt)
     end
     self:drawReticles()
-    self:drawPlane()
+    self:drawPlane(onControl)
+    GameMenu.drawBar(self, w)
+    self:drawModeBar(w)
+    self:drawTitle()
     if panelH > 0 then drawPanel(self, px, py, panelW, false, room) end
     if overviewH > 0 then MapSystemInfo.draw(self, px, py, panelW, false, room) end
     if legendH > 0 then self:drawLegend(lx, lb) end
@@ -375,8 +381,11 @@ end
 
 ---The map's modes, a rail of buttons down the left side under the title (1-6 choose one), its
 ---hint under it; and the views and 2D or 3D at the top right. Returns the rail's width with its gap.
+---With `measure` they only take their space from the labels.
+---@param w number
+---@param measure boolean|nil
 ---@return number
-function MapOverlay:drawModeBar(w)
+function MapOverlay:drawModeBar(w, measure)
     local view = self.view
     local k = MapStyle.scale
     local modes = view.modes
@@ -387,6 +396,22 @@ function MapOverlay:drawModeBar(w)
     local accent, selected = GameMenu.accent(), GameMenu.selectedLook()
     -- Command's modes are in its legend.
     local rail = view.modeSet ~= "command"
+    local railH = #modes * (bh + gap) - gap
+    local mode = modes[view.mode]
+    -- The hint under the rail, as wide as the rail where a panel opens beside it (the Assets panel).
+    local hw = self.assetsOpen and bw or bw * 2.4
+    local hint = rail and mode.hint and wrapText(mode.hint, 11, hw) or {}
+    local top, topH = math.floor(18 * k), math.floor(32 * k)
+    local vw, dw = math.floor(96 * k), math.floor(44 * k)
+    local views, cams = view:views(), view.CAMERAS
+    local vx = w - math.floor(24 * k) - #views * vw
+    local dx0 = vx - math.floor(12 * k) - #cams * dw
+    local railW = rail and bw + math.floor(14 * k) or 0
+    if measure then
+        if rail then self:place(x0 - 4, y0 - 22 * k, bw + 8, railH + (33 + 15 * math.max(1, #hint)) * k) end
+        self:place(dx0 - 4, 10, vx - dx0 + #views * vw + 8, topH + 30 * k)
+        return railW
+    end
     if rail then MapStyle.text("MODE", 10, x0, y0 - 18 * k, bw, 16 * k, C.Ink3, 1, F.Semibold) end
     for i, m in ipairs(rail and modes or {}) do
         local y = y0 + (i - 1) * (bh + gap)
@@ -399,24 +424,12 @@ function MapOverlay:drawModeBar(w)
         if active then DrawEx.SimpleRect(x0, y + 1, 2 * k, bh - 2, MapStyle.color(accent)) end
         self.ui.buttons[#self.ui.buttons + 1] = { x = x0, y = y, w = bw, h = bh, action = function() view:setMode(i) end }
     end
-    local railH = #modes * (bh + gap) - gap
-    local mode = modes[view.mode]
-    -- The hint under the rail, as wide as the rail where a panel opens beside it (the Assets panel).
-    local hintLines = 0
-    if rail and mode.hint then
-        local hw = self.assetsOpen and bw or bw * 2.4
-        for i, line in ipairs(wrapText(mode.hint, 11, hw)) do
-            MapStyle.text(line, 11, x0, y0 + railH + (6 + 15 * (i - 1)) * k, hw, 16 * k, C.Ink3, 1, F.Regular)
-            hintLines = i
-        end
+    for i, line in ipairs(hint) do
+        MapStyle.text(line, 11, x0, y0 + railH + (6 + 15 * (i - 1)) * k, hw, 16 * k, C.Ink3, 1, F.Regular)
     end
-    if rail then self:place(x0 - 4, y0 - 22 * k, bw + 8, railH + (33 + 15 * math.max(1, hintLines)) * k) end
-    local y = math.floor(18 * k)
-    bh = math.floor(32 * k)
+    local y = top
+    bh = topH
     -- The views, at the top right.
-    local vw = math.floor(96 * k)
-    local views = view:views()
-    local vx = w - math.floor(24 * k) - #views * vw
     for slot, i in ipairs(views) do
         local v = view.VIEWS[i]
         local x = vx + (slot - 1) * vw
@@ -428,9 +441,6 @@ function MapOverlay:drawModeBar(w)
     end
     MapStyle.text("R  VIEW", 10, vx, y + bh + 4 * k, #views * vw, 16 * k, C.Ink3, 1, F.Number, 1)
     -- The cameras (2D, 3D, tactical), left of the views.
-    local dw = math.floor(44 * k)
-    local cams = view.CAMERAS
-    local dx0 = vx - math.floor(12 * k) - #cams * dw
     for i, mode in ipairs(cams) do
         local x = dx0 + (i - 1) * dw
         local active = mode == view.cameraMode
@@ -440,11 +450,12 @@ function MapOverlay:drawModeBar(w)
         self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = dw, h = bh, action = function() view:setCameraMode(mode) end }
     end
     MapStyle.text("X", 10, dx0, y + bh + 4 * k, #cams * dw, 16 * k, C.Ink3, 1, F.Number, 1)
-    self:place(dx0 - 4, 10, vx - dx0 + #views * vw + 8, bh + 30 * k)
-    return rail and bw + math.floor(14 * k) or 0
+    return railW
 end
 
-function MapOverlay:drawTitle(w, h)
+---The name of what the map shows, at the top left. With `measure` it only takes its space from the labels.
+---@param measure boolean|nil
+function MapOverlay:drawTitle(measure)
     local view = self.view
     local d, k = view.data, MapStyle.scale
     local sysA = view.sysAlpha or 1
@@ -465,6 +476,10 @@ function MapOverlay:drawTitle(w, h)
     -- On Command the system's overview opens here.
     local info = view.modeSet == "command" and sysA > 0.5
     if info then tw = math.max(320 * k, tw + 124 * k) end
+    if measure then
+        self:place(x - 4, y - 4, tw + 8, 64 * k)
+        return
+    end
     MapStyle.panel(x, y, tw, 56 * k, 0.85)
     DrawEx.SimpleRect(x + 1, y + 16 * k, 2, 28 * k, MapStyle.color(C.Holo))
     MapStyle.text(title:upper(), 18, x + 16 * k, y + 6 * k, tw, 26 * k, C.Ink, 1, F.Semibold)
@@ -477,7 +492,6 @@ function MapOverlay:drawTitle(w, h)
         self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh,
             action = function() self.infoOpen = not self.infoOpen end }
     end
-    self:place(x - 4, y - 4, tw + 8, 64 * k)
 end
 
 function MapOverlay:drawGalaxyLabels(alpha)
@@ -1197,7 +1211,8 @@ end
 ---Command's active plane (`MapTactical`), in the player's system: a patch of its grid round the
 ---cursor where the cursor's ray meets it, a drop line to the system's plane under that point, and the
 ---plane's height beside it (and in the legend's head).
-function MapOverlay:drawPlane()
+---@param onControl boolean Whether the cursor is over a control
+function MapOverlay:drawPlane(onControl)
     local view = self.view
     if not view:planeShown() then return end
     local k, cam = MapStyle.scale, view.camera
@@ -1206,7 +1221,7 @@ function MapOverlay:drawPlane()
     -- point of the screen in its place, for captures).
     local mp = view.planeProbe or Input:mouse():position()
     local onMark = view.hovered and not view.hovered.surface
-    if not view.planeProbe and (onMark or view:overControls(mp.x, mp.y)) then return end
+    if not view.planeProbe and (onMark or onControl) then return end
     local x, py, z = view:cursorOnPlane(mp.x, mp.y)
     if not x then return end
     local _, _, d = cam:project(x, py, z)

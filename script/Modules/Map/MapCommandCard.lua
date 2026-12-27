@@ -220,7 +220,8 @@ local function wingCard(overlay, n, ships, x, y, w, measure, room)
             local name = OutlinerRows.fit(row, row.name, F.Medium, 13, 150 * k)
             local nw = MapStyle.font(F.Medium, 13):getSize2(name).x
             MapStyle.text(name, 13, x + 32 * k, my, w, rowH, C.Ink, 1, F.Medium)
-            MapStyle.text(OutlinerRows.fit(row, row.note or "", F.Regular, 12, right - 42 * k - x - 38 * k - nw), 12, x, my,
+            local note = OutlinerRows.fit(row, row.short or row.note or "", F.Regular, 12, right - 42 * k - x - 38 * k - nw)
+            MapStyle.text(note, 12, x, my,
                 right - 40 * k - x, rowH, row.sign and row.sign.color or C.Ink3, 1, F.Regular, 1)
             local b = push(overlay, x, my, w, rowH, function() end)
             b.list, b.row = true, row

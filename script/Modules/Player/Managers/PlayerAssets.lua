@@ -43,6 +43,7 @@ local REFRESH_S = 0.5
 ---@field projectId integer|nil
 ---@field command string|nil A fleet ship's direct order (`AgentCommands`)
 ---@field state integer|nil Its captain's state (`Enums.EconomyAgentState`)
+---@field item integer|nil The goods its captain's job is about
 ---@field hold number|nil How full a fleet ship's hold is, 0..1
 ---@field site { built: number, waits: boolean }|nil A station still being built: the share done, and whether goods are missing
 
@@ -103,6 +104,7 @@ function PlayerAssets:rebuild()
             activity = row.activity, orders = row.orders, earned = row.earned, cargo = row.cargo,
             hull = hullOf(row.ship), distance = distanceTo(row.ship), armed = kind.armed == true,
             miner = kind.miningLaser == true, projectId = row.projectId, command = row.command, state = row.state,
+            item = row.item,
             hold = row.cargoCapacity > 0 and Math.Clamp(row.cargoMass / row.cargoCapacity, 0, 1) or nil,
         }
     end
