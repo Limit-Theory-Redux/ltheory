@@ -177,7 +177,7 @@ Each texel holds:
   finer swirl.
 - **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
   sixtieth parallels, less at the thirtieth. For a body with ray craters (and so no clouds), the rays.
-- **w**: crack lines across an icy crust. On a world with drainage, the share of the texel under its lakes and
+- **w**: on a world with drainage, the share of the texel under its lakes and
   rivers, just over 0 along a dry bed and below 0 on a playa. On a world with lava, the signed distance (hundredths of
   a radian) to its molten lava, below 0 within it (`lavaPlace` and
   `lavaSea`, in `include/lava_field`):
@@ -430,6 +430,23 @@ Its air, clouds and shading stay the same material's.
   the ground's forms read from space, easing to the mesh's own as the eye comes down from about a
   third of the planet's radius over the ground to a fiftieth. The far body and the mesh shade alike
   at any height, so the ground does not jump when the mesh takes over.
+  Only the great forms are overstated: those as wide as the surface map's texels at its lowest
+  quality (`kBroadForm`) and the craters, and in ranges the finer relief with them. The hills on the
+  plains turn the light less from high up than they would by their slopes (`kPlainRelief`). Each octave
+  of them is steeper than the last, so what a pixel just shows of them would otherwise cover a plain
+  with one even pattern, like leather.
+- **Shades.** The map's variation ends a few texels wide. From afar `groundShade` carries it on down to
+  the pixel, every octave as strong as the last, each fading as a pixel grows past it. It breaks up the
+  edges of snow, plants and maria too, and shows snow of many ages. It eases in with the eye's height
+  over the world (`kFarShade`), not with the distance: a view's far ground is the same as that at its feet,
+  and none of it changes as the eye flies toward it.
+- **Lines on ice.** An icy crust's cracks are found by the pixel (`include/ice_lines`), after Europa's
+  lineae: great arcs up to a thousand kilometres long, tapering at their ends, the narrower the more of
+  them, with a pair of ridges and darker, reddish ground along them. They swell and thin along their way,
+  and the pair closes to one ridge in places.
+- **Shores.** Where the mesh is coarse (from about 250 m between vertices), the depth of the water is read
+  through the spline that gives the ground's slope (`terrainRise`), so a shore follows the ground's height
+  and not the triangles.
 - **Pressure.** When the atlas fills, the split distance shrinks a little each frame until it fits,
   and grows back when there is room.
 - **Colliders.** Ground for colliders is read back at the level that puts about one vertex every
@@ -485,6 +502,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
     So it deepens through the winter and lingers in spring, and what no summer melts piles up as an ice sheet. It
     settles from 180 kg a cubic metre in the cold to 320 as it thaws. A climate like Moscow's gets about 0.6 m by
     March, one like Paris's none.
+  - From high up a snowed-in country is darker than its snow (`kSnowCountry`), as its hollows, rock and shrubs are
+    (0.39 of blue light over snowed-in mixed forest, 0.87 over barren land: Moody et al. 2007), and its
+    cover ends in patches: uneven by the ground's
+    shades and height, its climate read off its place by noise down to a few tens of kilometres (`climatePlace`).
   - The weather lays new snow on it (`snowFallen`): what its clouds let fall over the last half day, found by turning
     their field back, so the ground stays white after a storm has passed and nothing has to be kept.
   - The share of the ground it hides is tanh(depth / (2.5 z (density / 100)^1.6)) (Niu and Yang 2007), z the ground's
@@ -595,11 +616,16 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - Within the field, clouds have a structure of their own (`cloudPaint`): a baked noise volume (`CloudNoise`, 128
     texels a side) at seven sizes, its sides from 0.9 of a radian to 0.00032 (from 5,700 km to 2 on an Earth). The
     great sizes read its smooth noise, drawn out along the latitudes, and make fronts and streaks; the small ones read
-    its billows and make puffs. Smooth winds wind them round (`cloudWinds`), the great sizes farthest, so clouds bend
-    without breaking. The winds have three wavelengths of their own, each strong in some regions and still in others,
+    its billows and make puffs. Each size is turned its own way (`paintTurned`) and read smooth past its texels
+    (`paintSmooth`), or the volume's rows would show as straight lines and rows of like tufts. Smooth winds wind them
+    round (`cloudWinds`), the great sizes farthest, so clouds bend without breaking. The winds
+    have three wavelengths of their own, each strong in some regions and still in others,
     so no wave repeats over a world. In still air the clouds close to decks of cells tens of kilometres wide, as the
     low cloud under a sea's highs does. Each size shows as far as a pixel resolves it, and they close up deep in a
-    weather system.
+    weather system. From high up each size is weaker than the last (`kPaintAfar`), as clouds are from space: their
+    brightness has a spectrum of the wavenumber's -5/3 power. Their light is the rise of this structure toward the star,
+    taken over one and a half texels of each size's volume at least (`smoothReach`): over less, a texture read between
+    its texels rises in steps, which show as a grid.
   - Fourteen cyclones a world (`cyclones`), placed by its seed along a storm track in each hemisphere, gather the
     field into one broad spiral band each, with a slot of dry air beside it: against the clock in the north, with it
     in the south. The band's shape is the mean of 200 Atlantic storms' (Dacre et al. 2012). Their winds turn the
@@ -685,6 +711,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     round them. A few small, very hot vents outshine all of it, as on Io, where half of the volcanoes' heat comes from
     1.2 % of the ground and dark flows cover far more for little of it (Veeder et al. 2012);
   - it glows the same by day and by night, so on the night side its fissures and lakes show.
+  - on a world bright with sulphur, as Io, the joints show on young flows alone: these lie dark, pale frost gathers in
+    fields over the old ground between them, and the crust is smoother.
   The edges are smoothed over the pixel's footprint and follow the rock's detail close up; the
   cracks, joints and churn fade out where a pixel would cover them, so none of it aliases.
 - Active volcanoes (`ashAt`) pour out ash:
