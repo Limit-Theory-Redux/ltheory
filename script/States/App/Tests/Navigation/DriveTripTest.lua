@@ -4,7 +4,9 @@
 -- for its size flies past instead. From the moment the drive starts to charge, the trip lasts as long as
 -- the estimate from rest says, which counts the charge and the ship's own climb: to the same distance from the
 -- point, since a ship has arrived once the point is within its hull, which a huge ship reaches much sooner. A
--- heavier ship builds up speed more slowly, so its trip is the longer one. The simulation is stepped by hand with
+-- heavier ship builds up speed more slowly, so its trip is the longer one. Then ships fly from one station to
+-- another, past a third in the way: no drive runs or charges near a station, the route goes round the third with
+-- the drive running, and the trip lasts as long as estimated. The simulation is stepped by hand with
 -- `Nav.update`. Logs each trip's time and each failed check, and ends with a failure exit code.
 
 local Application           = require("States.Application")
@@ -17,6 +19,8 @@ local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
 local TravelDriveMath       = require("Shared.Helpers.TravelDriveMath")
+local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
+local GravityWellSystem     = require("Modules.Physics.Systems.GravityWellSystem")
 
 ---@class NavigationDriveTripTest: Application
 local DriveTripTest = Subclass("NavigationDriveTripTest", Application)
@@ -39,6 +43,12 @@ local SHIPS = {
 }
 -- A trip, from the drive's charge on, is within this share of its estimate.
 local AS_ESTIMATED = 0.1
+-- The trips between stations: which ships, how far, and the stations' radius and how far off the straight way
+-- the one between them lies, in metres.
+local STATION_SHIPS = { "Solo", "Freighter", "Bulk" }
+local STATION_TRIP_M, STATION_RADIUS_M, STATION_OFF_M = 200e3, 1000, 1500
+-- The gap between the hulls at which a trip between stations starts, in ship radii.
+local START_GAP_RADII = 4
 -- Bounds that turn a trip or a plan that never ends into a failure.
 local MAX_TRIP_S  = 400
 local PLAN_WAIT_S = 30
@@ -119,6 +129,56 @@ function DriveTripTest:fly(case, au)
     return arrived and turn or nil, seconds - turn + hullAhead, estimated
 end
 
+---Flies one ship from beside a station to another, past a third.
+---@param case { profile: string, radiusM: number }
+function DriveTripTest:flyBetweenStations(case)
+    local function units(metres) return ScaleConfig:toGameUnits(metres, "starSystem") end
+    local profile = FlightProfileRegistry:get(Enums.FlightProfile[case.profile])
+    local radius, stationRadius, length = units(case.radiusM), units(STATION_RADIUS_M), units(STATION_TRIP_M)
+    local from = FlightScene.spawnStation(self.world, Position(0, 0, 0), stationRadius)
+    local between = FlightScene.spawnStation(self.world, Position(units(STATION_OFF_M), 0, length / 2), stationRadius)
+    local to = FlightScene.spawnStation(self.world, Position(0, 0, length), stationRadius)
+    local start = Position(0, 0, stationRadius + radius * (1 + START_GAP_RADII))
+    local ship = FlightScene.spawnShip(self.world, start, { profile = profile, radius = radius })
+    ship.rb:setRot(Quat.FromLook(Vec3f(0, 0, 1), Vec3f(0, 1, 0)))
+    self.world:update(STEP)
+
+    local name = case.profile .. ", between stations: "
+    local estimated = Nav.estimate(ship.entity, to.entity).time
+    local order = Nav.order(ship.entity, Nav.Orders.MoveTo { target = to.entity })
+    self:awaitPlan(order)
+    local drive = ship.entity:get(ConstructComponents.TravelDrive)
+    local gap = FlightProfileHelper.stationGap(profile, ship.rb:getBoundingRadius())
+    local seconds, starts, nearSteps, fastest, wasNear, wasActive = 0, 0, 0, 0, true, false
+    while Nav.status(order) == Status.Active and seconds < MAX_TRIP_S do
+        self:step()
+        seconds = seconds + STEP
+        local state = drive:getState()
+        local near = GravityWellSystem:isStationNear(ship.rb:getPos(), gap)
+        -- (a ship may enter in the step after the drive system looked)
+        if near and wasNear and (state == "active" or state == "charging") then nearSteps = nearSteps + 1 end
+        if near then fastest = math.max(fastest, wasNear and ShipFlightSystem:getSpeed(ship.entity) or 0) end
+        if state == "active" and not wasActive then starts = starts + 1 end
+        wasNear, wasActive = near, state == "active"
+    end
+    local arrived = Nav.status(order) == Status.Done
+    Log.Info("NavigationDriveTripTest: %s%.1f s (estimated %.1f s), %d jumps, fastest near a station %.2f of its top speed",
+        name, seconds, estimated, starts, fastest / profile.maxSpeed)
+    self:check(arrived, name .. "the ship arrives", string.format("status %s", tostring(Nav.status(order))))
+    self:check(nearSteps == 0, name .. "no drive runs or charges near a station", nearSteps .. " steps")
+    self:check(starts == 1, name .. "the drive runs all the way round the station between", starts .. " jumps")
+    self:check(math.abs(seconds - estimated) <= AS_ESTIMATED * estimated, name .. "the trip lasts as long as estimated",
+        string.format("%.1f s against %.1f s", seconds, estimated))
+    if not arrived then
+        Nav.cancel(order)
+        self:step()
+    end
+    Nav.release(order)
+    FlightScene.despawn(self.world, { ship, from, between, to })
+    GravityWellSystem:refreshStations()
+    self.world:update(STEP)
+end
+
 function DriveTripTest:onInit()
     self.passed, self.failed = 0, 0
     local tuning = Config.game.physics
@@ -143,6 +203,12 @@ function DriveTripTest:onInit()
                     or trip > solo, string.format("%s, %g AU: a heavier ship takes longer than the Solo", case.profile, au),
                     string.format("%.1f s against %.1f s", trip, solo))
             end
+        end
+    end
+
+    for _, case in ipairs(SHIPS) do
+        for _, profile in ipairs(STATION_SHIPS) do
+            if case.profile == profile then self:flyBetweenStations(case) end
         end
     end
 

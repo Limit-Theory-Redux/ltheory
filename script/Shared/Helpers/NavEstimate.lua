@@ -1,7 +1,8 @@
 --- Navigation estimates: what a flight from one point to another would take, without planning it.
 --- The straight line, lengthened by a detour factor, is timed with the travel-drive law, slowed
 --- where the line crosses a body's drive zone (a body in the way is flown round), with the jump out
---- (charging and the climb) for a drive not yet running; the risk is the cost of the cost zones the
+--- (charging and the climb) for a drive not yet running, and without the drive near a station at either
+--- end; the risk is the cost of the cost zones the
 --- line crosses. Positions are those of the moment the scene was taken: bodies and zones don't move
 --- during an estimate. Pure numbers in and out (no entities, no globals), so it runs inline and on a
 --- worker.
@@ -25,6 +26,7 @@ local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 ---@field climbRate number|nil The drive multiplier's climb rate (`TravelDriveMath.climbRate`), for a ship with a drive
 ---@field charge number|nil Seconds of charging left before the drive engages (none when nil)
 ---@field startMult number|nil The multiplier the drive climbs from (1 when nil); a running drive's own
+---@field stationGap number|nil How far from a station's hull the drive stops, for a ship with a drive (`FlightProfileHelper.stationGap`)
 ---@field detourFactor number Path length over straight distance, 1 or more
 
 ---@class NavEstimateResult
@@ -34,7 +36,7 @@ local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 ---@field risk number|nil Cost zone cost times the length crossed, summed (0 with no zones)
 
 local BODY_X, BODY_Y, BODY_Z, BODY_HULL, BODY_ZONE_RADIUS, BODY_ZONE_CAP, BODY_SAFE = 0, 1, 2, 3, 4, 5, 6
-local BODY_STRIDE = 7
+local BODY_STATION, BODY_STRIDE = 7, 8
 local ZONE_X, ZONE_Y, ZONE_Z, ZONE_RADIUS, ZONE_COST, ZONE_STRIDE = 0, 1, 2, 3, 4, 5
 local GOAL_X, GOAL_Y, GOAL_Z, GOAL_ARRIVAL, GOAL_DRIVE_MIN, GOAL_STRIDE = 0, 1, 2, 3, 4, 5
 local RESULT_REACHABLE, RESULT_TIME, RESULT_DISTANCE, RESULT_RISK, RESULT_STRIDE = 0, 1, 2, 3, 4
@@ -57,9 +59,9 @@ local NavEstimate = {
     NO_GOAL = -1,
     BODY_STRIDE = BODY_STRIDE,
     -- A body: its centre, hull radius, drive zone radius (0 for none), the drive multiplier at its centre and the
-    -- radius a plan keeps clear of it.
+    -- radius a plan keeps clear of it; `Station` is 1 for a station, near which no drive runs, else 0.
     Body = { X = BODY_X, Y = BODY_Y, Z = BODY_Z, Hull = BODY_HULL, ZoneRadius = BODY_ZONE_RADIUS,
-        ZoneCap = BODY_ZONE_CAP, Safe = BODY_SAFE },
+        ZoneCap = BODY_ZONE_CAP, Safe = BODY_SAFE, Station = BODY_STATION },
     ZONE_STRIDE = ZONE_STRIDE,
     -- A cost zone: its centre, radius and cost per unit of length crossed.
     Zone = { X = ZONE_X, Y = ZONE_Y, Z = ZONE_Z, Radius = ZONE_RADIUS, Cost = ZONE_COST },
@@ -82,6 +84,27 @@ local function insideHull(scene, x, y, z)
         if dx * dx + dy * dy + dz * dz < hull * hull then return true end
     end
     return false
+end
+
+---How much of the line at its start and at its end is too near a station for the drive.
+---@return number first The way out of the spaces round the stations the start is near, 0 for none
+---@return number last The way in to those the end is near, 0 for none
+local function nearStations(scene, ship, ax, ay, az, ux, uy, uz, length)
+    local bodies, first, last = scene.bodies, 0, 0
+    local gap = ship.stationGap
+    if not gap then return 0, 0 end
+    for i = 0, scene.bodyCount - 1 do
+        local base = i * BODY_STRIDE + 1
+        if bodies[base + BODY_STATION] == 1 then
+            local from, to = TravelDriveMath.crossing(bodies[base + BODY_X] - ax, bodies[base + BODY_Y] - ay,
+                bodies[base + BODY_Z] - az, ux, uy, uz, bodies[base + BODY_HULL] + gap)
+            if from then
+                if from <= 0 and to > 0 then first = max(first, min(to, length)) end
+                if from < length and to >= length then last = max(last, min(length - from, length)) end
+            end
+        end
+    end
+    return first, last
 end
 
 ---The part of the segment from (ax, ay, az) along the unit vector u that is inside a sphere.
@@ -261,10 +284,11 @@ end
 
 ---The time lost on `step` of the line about `s`: at the zones' multiplier instead of the one the braking law and the
 ---climb out of the start give in open space, where the drive is on (they allow the hand-over multiplier or more).
-local function lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, s, step)
-    local free = TravelDriveMath.cappedMultiplier(
-        TravelDriveMath.brakingMultiplier((length - s) * ship.detourFactor, ship.maxSpeed, braking), ship.openCap)
-    free = min(free, TravelDriveMath.climbLimit(s * ship.detourFactor, ship.charge or 0, ship.startMult or 1,
+---The drive is off on the first `out` of the way, and the ship brakes for a point `inset` before its end.
+local function lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, out, inset, s, step)
+    local free = TravelDriveMath.cappedMultiplier(TravelDriveMath.brakingMultiplier(
+        (length - s) * ship.detourFactor - inset, ship.maxSpeed, braking), ship.openCap)
+    free = min(free, TravelDriveMath.climbLimit(s * ship.detourFactor - out, ship.charge or 0, ship.startMult or 1,
         ship.climbRate, ship.maxSpeed))
     if free < TravelDriveMath.HANDOVER_MULT then return 0 end
     local zone, stretch = zoneMultiplier(scene, detours, ax + ux * s, ay + uy * s, az + uz * s, s, ship.openCap,
@@ -274,8 +298,8 @@ local function lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, brak
 end
 
 ---The seconds a flight under the drive loses in the drive zones the line crosses, and on the way round the bodies in
----its way.
-local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
+---its way (`out` and `inset` as in `lostOn`).
+local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length, out, inset)
     local braking = TravelDriveMath.brakingTime(ship.rampDownSpeed, ship.driveDrag)
     local rampLength = braking * ship.maxSpeed -- `TravelDriveMath.rampLength`
     local detours = detoursOf(scene, ax, ay, az, ux, uy, uz, length)
@@ -287,7 +311,7 @@ local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
             local before, reach = 0, part.far - part.near
             for k = 1, part.samples do
                 local share = (k / part.samples) ^ 3
-                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking,
+                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, out, inset,
                     part.near + reach * (before + share) * 0.5, abs(reach) * (share - before))
                 before = share
             end
@@ -295,7 +319,7 @@ local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
         if #parts == 0 then
             local step = (interval[2] - interval[1]) / ZONE_SAMPLES
             for k = 0, ZONE_SAMPLES - 1 do
-                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking,
+                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, out, inset,
                     interval[1] + (k + 0.5) * step, step)
             end
         end
@@ -326,13 +350,23 @@ local function estimateOne(scene, ship, start, goals, index)
     local ux, uy, uz = dx / length, dy / length, dz / length
 
     local driveUsed = ship.openCap ~= nil and distance > goals[base + GOAL_DRIVE_MIN]
-    local time = TravelDriveMath.travelTime(distance, goals[base + GOAL_ARRIVAL], ship.maxSpeed,
-        ship.rampDownSpeed or 1, ship.driveDrag or 1, ship.openCap or 1, driveUsed)
+    -- The way out of the space round a station, flown before the drive charges, and the last stretch into one.
+    local out, stretch = 0, 0
     if driveUsed then
-        time = time + zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
+        out, stretch = nearStations(scene, ship, ax, ay, az, ux, uy, uz, length)
+        out, stretch = out * ship.detourFactor, stretch * ship.detourFactor
+        driveUsed = distance - out > goals[base + GOAL_DRIVE_MIN]
+    end
+    if not driveUsed then out = 0 end
+    local time = out / ship.maxSpeed + TravelDriveMath.travelTime(distance - out, goals[base + GOAL_ARRIVAL],
+        ship.maxSpeed, ship.rampDownSpeed or 1, ship.driveDrag or 1, ship.openCap or 1, driveUsed, stretch)
+    if driveUsed then
+        local ramp = TravelDriveMath.rampLength(ship.rampDownSpeed, ship.driveDrag, ship.maxSpeed)
+        local inset = TravelDriveMath.brakingInset(stretch, ramp)
+        time = time + zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length, out, inset)
         -- The jump out: charging, then the climb to where the braking law holds the ship.
-        time = time + TravelDriveMath.jumpOutDelay(ship.charge or 0, ship.startMult or 1, ship.climbRate, distance,
-            ship.maxSpeed, ship.rampDownSpeed, ship.driveDrag, ship.openCap)
+        time = time + TravelDriveMath.jumpOutDelay(ship.charge or 0, ship.startMult or 1, ship.climbRate,
+            distance - out - inset, ship.maxSpeed, ship.rampDownSpeed, ship.driveDrag, ship.openCap)
     end
     return { reachable = true, time = time, distance = distance, risk = riskAlong(scene, ax, ay, az, ux, uy, uz, length) }
 end

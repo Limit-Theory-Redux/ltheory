@@ -2,7 +2,7 @@
 --- ship in on a goal. Pure numbers in and out (no entities, no config, no globals), so the game's
 --- systems and the system planner kernel, which runs on a worker, share one implementation.
 --- Design: doc/script/zones.md, doc/script/nav/system-planner.md.
-local exp, log, min, max = math.exp, math.log, math.min, math.max
+local exp, log, min, max, sqrt = math.exp, math.log, math.min, math.max, math.sqrt
 
 local TravelDriveMath = {}
 
@@ -40,6 +40,36 @@ end
 ---@return number multiplier
 function TravelDriveMath.bodyCap(openCap, surfaceCap, bodyRadius, distance, rampLength)
     return min(openCap, max(surfaceCap, (distance - bodyRadius) / rampLength))
+end
+
+--- The drive multiplier a station ahead allows, `toEdge` before the edge of the space round it in which no
+--- drive runs: the braking law, for a point one `rampLength` inside that edge, so the ship is down to its
+--- normal top speed as it gets there.
+---@param openCap number The most the drive gives anywhere
+---@param toEdge gameunit 0 or less at the edge and inside
+---@param rampLength gameunit As in `bodyCap`
+---@return number multiplier
+function TravelDriveMath.stationCap(openCap, toEdge, rampLength)
+    return min(openCap, 1 + max(0, toEdge) / rampLength)
+end
+
+--- Where a line crosses a sphere, as distances along it: the sphere's centre is at (wx, wy, wz) from the
+--- line's start, which lies ahead of the first distance when that is below 0.
+---@param wx number
+---@param wy number
+---@param wz number
+---@param ux number The line's direction, a unit vector
+---@param uy number
+---@param uz number
+---@param radius gameunit
+---@return number|nil from Nil for a line that misses the sphere
+---@return number|nil to
+function TravelDriveMath.crossing(wx, wy, wz, ux, uy, uz, radius)
+    local along = wx * ux + wy * uy + wz * uz
+    local reach2 = radius * radius - (wx * wx + wy * wy + wz * wz - along * along)
+    if reach2 <= 0 then return nil end
+    local half = sqrt(reach2)
+    return along - half, along + half
 end
 
 --- How far from its centre a body holds the drive below `openCap` (`bodyCap`).
@@ -125,6 +155,16 @@ function TravelDriveMath.brakingMultiplier(goalDist, maxSpeed, brakingTime)
     return goalDist / (brakingTime * maxSpeed)
 end
 
+--- How far before a goal the point lies that a ship brakes for (`brakingMultiplier`) when the drive has to
+--- stop `stretch` before the goal for a station: `stationCap`'s, one `rampLength` past where the drive stops,
+--- or the goal itself when that comes first.
+---@param stretch gameunit
+---@param rampLength gameunit As in `bodyCap`
+---@return gameunit
+function TravelDriveMath.brakingInset(stretch, rampLength)
+    return max(0, stretch - rampLength)
+end
+
 --- The drive multiplier the drive is held to: what the braking law wants, at least 1 (the drive
 --- never slows a ship below its normal top speed) and at most what the zone allows.
 ---@param wanted number From `brakingMultiplier`
@@ -155,7 +195,8 @@ end
 --- Seconds until the ship is within `arrivalRadius` of the goal, from the braking law: a cruise at
 --- the zone's cap while the law wants more, an exponential decay down to the hand-over distance or
 --- the arrival radius (whichever is larger), then the flight at `maxSpeed`. Charging and the ramp-up
---- are `jumpOutDelay`'s.
+--- are `jumpOutDelay`'s. On a way that ends in the space round a station where no drive runs, the ship is down
+--- to its normal top speed at that space's edge (`stationCap`) and flies the last `stretch` at it.
 ---@param goalDist gameunit Distance to the goal, 0 or more
 ---@param arrivalRadius gameunit
 ---@param maxSpeed number The ship's top speed without the drive
@@ -163,14 +204,17 @@ end
 ---@param drag number The drag rate the ship's velocity follows the drive with, per second
 ---@param zoneMax number The drive multiplier the zone allows
 ---@param driveUsed boolean Whether the drive is, or will be, engaged
+---@param stretch gameunit|nil How far before the goal the drive has to stop for a station; none for nil
 ---@return number seconds
-function TravelDriveMath.travelTime(goalDist, arrivalRadius, maxSpeed, rampDownSpeed, drag, zoneMax, driveUsed)
+function TravelDriveMath.travelTime(goalDist, arrivalRadius, maxSpeed, rampDownSpeed, drag, zoneMax, driveUsed, stretch)
     local lag = TravelDriveMath.brakingTime(rampDownSpeed, drag)
-    local handoverDist = HANDOVER_MULT * lag * maxSpeed
+    if not driveUsed then return max(0, goalDist - arrivalRadius) / maxSpeed end
+    -- The point the ship brakes for (`brakingInset`), and the distance to it at which the drive lets go.
+    local inset, handoverDist = TravelDriveMath.brakingInset(stretch or 0, lag * maxSpeed), HANDOVER_MULT * lag * maxSpeed
+    if inset > 0 then handoverDist = max(handoverDist - inset, lag * maxSpeed) end
+    goalDist, arrivalRadius = goalDist - inset, arrivalRadius - inset
     local decayEnd = max(handoverDist, arrivalRadius)
-    if not driveUsed or goalDist <= decayEnd then
-        return max(0, goalDist - arrivalRadius) / maxSpeed
-    end
+    if goalDist <= decayEnd then return max(0, goalDist - arrivalRadius) / maxSpeed end
     local cruiseSpeed = maxSpeed * max(1, zoneMax)
     -- Beyond `cruiseSpeed · lag` the law wants more than the cap, and the ship flies at the cap.
     local decayTop = min(goalDist, max(cruiseSpeed * lag, decayEnd))

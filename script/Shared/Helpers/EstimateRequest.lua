@@ -41,7 +41,11 @@ local function sceneOf(snapshot)
         row[EstBody.ZoneRadius + 1] = snapshot.bodies[base + PlannerBody.ZoneRadius]
         row[EstBody.ZoneCap + 1] = snapshot.bodies[base + PlannerBody.ZoneCap]
         row[EstBody.Safe + 1] = snapshot.bodies[base + PlannerBody.SafeRadius]
+        row[EstBody.Station + 1] = 0
         for k = 1, NavEstimate.BODY_STRIDE do bodies[#bodies + 1] = row[k] end
+    end
+    for _, i in ipairs(snapshot.stations) do
+        bodies[(i - 1) * NavEstimate.BODY_STRIDE + EstBody.Station + 1] = 1
     end
     local zones = {}
     for i = 1, snapshot.zoneCount do
@@ -74,6 +78,7 @@ local function shipOf(from, profile)
         ship.rampDownSpeed, ship.driveDrag = cfg.rampDownSpeed, cfg.drag
         ship.climbRate = TravelDriveMath.climbRate(profile.driveDoubleS)
         ship.charge, ship.startMult = PlanFlight.jumpOutOf(drive)
+        ship.stationGap = FlightProfileHelper.stationGap(profile, PlanFlight.radiusOf(from))
     end
     return ship
 end

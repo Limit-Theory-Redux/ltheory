@@ -15,6 +15,7 @@ local Scenarios           = require('Config.Scenarios')
 local ConstructComponents = require('Modules.Constructs.Components')
 local ShipFlightSystem    = require('Modules.Constructs.Systems.ShipFlightSystem')
 local ShipActions         = require('Input.ActionBindings.ShipActions')
+local clearOfStations     = require('States.App.Tests.Support.ClearOfStations')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DriveThrottleTestbed: LimitTheoryRedux
@@ -71,6 +72,7 @@ local STEPS = {
     { wait = 0.3, run = function(self)
         self:check(self.player:getDriveThrottle() == self.idleThrottle,
             "the wheel leaves the throttle alone while the drive is off")
+        clearOfStations(self.playerShip)
         self.player:toggleDrive()
     end },
     { wait = BUILD_UP_S, run = function(self)

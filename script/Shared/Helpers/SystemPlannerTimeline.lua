@@ -13,6 +13,7 @@ local max, min, abs = math.max, math.min, math.abs
 
 local DRIVE_OPEN_CAP, DRIVE_CHARGE, DRIVE_CLIMB = Layout.DRIVE_OPEN_CAP, Layout.DRIVE_CHARGE, Layout.DRIVE_CLIMB
 local DRIVE_RAMP_DOWN, DRIVE_MIN_LENGTH, DRIVE_DRAG = Layout.DRIVE_RAMP_DOWN, Layout.DRIVE_MIN_LENGTH, Layout.DRIVE_DRAG
+local DRIVE_OFF_ZONES = Layout.DRIVE_OFF_ZONES
 local HALF, isFinite = Layout.HALF, Layout.isFinite
 local zoneState, DRIVE_FEATURE_STEP = Scene.zoneState, Scene.DRIVE_FEATURE_STEP
 local flatProfile = Profile.flat
@@ -36,30 +37,33 @@ local speed
 -- The travel drive: whether it is planned, the multiplier in open space, the charge time, the
 -- climb and fall rates, the length below which a leg is not driven and the drag rate the ship's speed
 -- follows the drive with, the shortest time constant of the drive and the ship's speed, the braking
--- law's time constant and the distance from a leg's end at which the drive is released.
+-- law's time constant, the distance from a leg's end at which the drive is released, and how many of the
+-- plan's zones stop it.
 local driveOn, driveOpenCap, driveCharge, driveClimb, driveRampDown = false, 1, 0, 1, 1
 local driveMinLength, driveDrag = 0, 1
 local driveShortestLag, driveBrakingTime, driveRelease = 1, 1, 0
+local driveOffZones = 0
 
 ---Sets the drive scratch from the drive block, or turns the drive off for none. The drive's drag is
 ---above zero (its braking law divides by it). `planSpeed` is the ship's speed without the drive.
 ---@return boolean valid
 function Timeline.setDrive(drive, planSpeed)
     speed = planSpeed
-    driveOn = drive ~= nil
+    driveOn, driveOffZones = drive ~= nil, 0
     if not driveOn then return true end
     local openCap, charge = drive[DRIVE_OPEN_CAP], drive[DRIVE_CHARGE]
     local climb, rampDown = drive[DRIVE_CLIMB], drive[DRIVE_RAMP_DOWN]
-    local minLength, drag = drive[DRIVE_MIN_LENGTH], drive[DRIVE_DRAG]
+    local minLength, drag, offZones = drive[DRIVE_MIN_LENGTH], drive[DRIVE_DRAG], drive[DRIVE_OFF_ZONES]
     local valid = isFinite(openCap) and openCap >= 1 and isFinite(charge) and charge >= 0
         and isFinite(climb) and climb > 0 and isFinite(rampDown) and rampDown > 0
         and isFinite(minLength) and minLength >= 0 and isFinite(drag) and drag > 0
+        and offZones >= 0 and offZones == math.floor(offZones) and isFinite(offZones)
     if not valid then
         driveOn = false
         return false
     end
     driveOpenCap, driveCharge, driveClimb, driveRampDown = openCap, charge, climb, rampDown
-    driveMinLength, driveDrag = minLength, drag
+    driveMinLength, driveDrag, driveOffZones = minLength, drag, offZones
     driveShortestLag = min(1 / climb, 1 / rampDown, 1 / drag)
     driveBrakingTime = TravelDriveMath.brakingTime(rampDown, drag)
     driveRelease = TravelDriveMath.HANDOVER_MULT * driveBrakingTime * speed
@@ -77,6 +81,9 @@ function Timeline.minLength() return driveMinLength end
 
 ---The drag rate the ship's velocity follows the drive with.
 function Timeline.drag() return driveDrag end
+
+---How many zones at the end of the zone buffer stop the drive.
+function Timeline.offZones() return driveOffZones end
 
 ---The distance from a leg's end at which the drive is released.
 function Timeline.release() return driveRelease end
@@ -120,22 +127,27 @@ end
 ---charge. A leg after which the run goes on for `beyond` more length (above zero) is not
 ---released: it ends at the end of the leg with the multiplier and speed it has there, and the
 ---braking law and the step bound see the distance left to the end of the run.
+---The drive is used on the part of the leg from `first` to `last` (`Scene.drivePart`): the ship flies
+---out of the space round a station before it charges, and is down to the planning speed where it enters
+---one (`TravelDriveMath.brakingInset`); a run doesn't go on past that.
 ---False for a leg too short to charge and release, or one that needs more than `MAX_DRIVE_STEPS`.
-local function driveProfile(profile, t0, length, ax, ay, az, ux, uy, uz, beyond, carryM, carryV)
-    local continues = beyond > 0
-    local sEnd = continues and length or length - driveRelease
-    local t, s, m, v = t0 + driveCharge, speed * driveCharge, 1, speed
+local function driveProfile(profile, t0, length, ax, ay, az, ux, uy, uz, beyond, carryM, carryV, first, last)
+    local continues = beyond > 0 and last >= length
+    if not continues then beyond = 0 end
+    local sEnd = continues and length or min(length - driveRelease, last)
+    local inset = TravelDriveMath.brakingInset(length - last, driveBrakingTime * speed)
+    local t, s, m, v = t0 + first / speed + driveCharge, first + speed * driveCharge, 1, speed
     if carryM then t, s, m, v = t0, 0, carryM, carryV end
     if s >= sEnd then return false end
     local times, along, vmax = profile.t, profile.s, profile.vmax
     times[1], along[1] = t0, 0
     local count = 1
-    if not carryM and driveCharge > 0 then
+    if not carryM and s > 0 then
         times[2], along[2], vmax[1], count = t, s, speed, 2
     end
     for _ = 1, MAX_DRIVE_STEPS do
         local limit, dt = zoneState(driveOpenCap, driveBrakingTime * speed, ax + ux * s, ay + uy * s, az + uz * s, t, v)
-        local runLeft = length - s + beyond
+        local runLeft = length - s + beyond - inset
         local wanted = TravelDriveMath.brakingMultiplier(runLeft, speed, driveBrakingTime)
         local target = max(1, min(limit, wanted))
         dt = min(dt, DRIVE_FEATURE_STEP * runLeft / v)
@@ -175,7 +187,7 @@ end
 
 ---Fills `profile` with the leg of `length` from `a` along `u` from time `t0`: under the drive when
 ---that gets to the end sooner, else at the planning speed. A leg shorter than the drive's minimum
----length is not timed under the drive, unless it continues a run. `run` (or nil) describes the
+---length, counted from where the drive can be used, is not timed under the drive, unless it continues a run. `run` (or nil) describes the
 ---run the leg belongs to: `beyond`, the length the run goes on past the leg, and `m` and `v`, the
 ---drive multiplier and speed it starts from when it continues a run.
 ---@return boolean notTimed True when a leg long enough to be driven could not be timed under the drive
@@ -183,10 +195,13 @@ function Timeline.buildProfile(profile, t0, length, ax, ay, az, ux, uy, uz, run)
     local carried = run and run.m
     local notTimed = false
     if driveOn and (carried or length >= driveMinLength) then
-        local timed = driveProfile(profile, t0, length, ax, ay, az, ux, uy, uz, run and run.beyond or 0, carried,
-            run and run.v)
-        if timed and profile.t[profile.count] < t0 + length / speed then return false end
-        notTimed = not timed and length > driveRelease + speed * driveCharge
+        local first, last = Scene.drivePart(ax, ay, az, ux, uy, uz, length, t0)
+        if carried or length - first >= driveMinLength then
+            local timed = driveProfile(profile, t0, length, ax, ay, az, ux, uy, uz, run and run.beyond or 0, carried,
+                run and run.v, first, last)
+            if timed and profile.t[profile.count] < t0 + length / speed then return false end
+            notTimed = not timed and min(length - driveRelease, last) > first + speed * driveCharge
+        end
     end
     flatProfile(profile, t0, length, speed)
     return notTimed

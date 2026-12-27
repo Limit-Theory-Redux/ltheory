@@ -133,9 +133,11 @@ stateDiagram-v2
     [*] --> Idle
     Idle --> Charging: engage request
     Charging --> Active: charged for chargeRequired seconds
-    Charging --> Decelerating: disengage request
-    Active --> Decelerating: disengage request
+    Charging --> Decelerating: disengage request, or a station near
+    Active --> Decelerating: disengage request, or a station near
     Decelerating --> Idle: after snapOutS seconds, at once from x4 or below
 ```
 
-The zone limit is `GravityWellSystem:getMaxDriveSpeedAt(position)`, evaluated at the position of each ship, so every ship has its own limit. See [Zones and gravity wells](zones.md).
+The zone limit is `GravityWellSystem:getMaxDriveSpeedAt`, evaluated at the position of each ship and for the way its nose points, so every ship has its own limit. See [Zones and gravity wells](zones.md).
+
+**Near a station no drive runs.** Within `stationStretchS` seconds of a station's hull at the ship's top speed (`FlightProfileHelper.stationGap`), an engage request does nothing and a drive that charges or runs moves to decelerating, whoever flies the ship. On its way to a station a ship has braked to its top speed by then, so every ship flies the last stretch in about the same time, and one that leaves a station flies that far before it charges. Where a player asks for the drive too near a station, the HUD says so (`PlayerController:getDriveRefusedAt`). Routes go round these spaces (see [system planner](nav/system-planner.md#stations-and-the-drive)), and estimates count the slow stretches.
