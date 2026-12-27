@@ -147,6 +147,9 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
 - Natural bodies take part in the model like anything else: a planet hides what
   is behind it and drowns what is in front of it, a rock hides a ship but for
   its light, and a ship near the star in your sky is lost in its glare.
+  A planet's disc behind a ship cuts how far it is heard by a lot: a 30 MW one
+  from 39 km to 13 km for a frigate's sensor, and from 27 km to 5 km for a
+  fighter's (`BACKGROUND.planet` in `SensorSurroundings.lua`).
 - With the game's table, `NearbySignatures` gives the ships and stations near
   the player's ship theirs: the nearest 64 ships and 16 stations within
   100 km, found again once a second, and takes it from those that left. A
