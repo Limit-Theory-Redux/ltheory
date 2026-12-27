@@ -257,6 +257,31 @@ Config.game = {
         scanConeDeg = 40, -- round the nose
     },
 
+    -- A wormhole a ship opens by itself (`WormholeDriveSystem`), to a system next door.
+    wormholeDrive = {
+        chargeS    = 180,   -- seconds it charges, for each jump again
+        gatherS    = 60,    -- the last of them, in which it shows
+        -- Damage to the hull of this share of its whole strength empties a full charge; what a shield takes counts
+        -- `travelDrive.shieldHitShare` of that. More than of the travel drive's: it charges 36 times as long
+        hitShare   = 0.25,
+        -- None opens nearer than this to a station's hull (metres), nor within so many radii of a planet's, a moon's or
+        -- a star's surface; at either end
+        stationM   = 30000,
+        bodyRadii  = 3,
+        fleetM     = 30000, -- how near the ships of its wing have to be to go through with it (metres)
+        -- They go in groups of so many, so far apart (seconds), for so long at most, then the ship itself
+        group      = 3,
+        groupGapS  = 0.5,
+        fleetS     = 12,
+        lingerS    = 3,     -- how long it stands open after the last one
+        giveUpS    = 60,    -- how long it waits for its own ship, which may have flown past it
+        -- At the far end: how long the gas gathers before others come out, how long it stands open at least, and how
+        -- far beside the gate to the same system it opens (metres)
+        exitGatherS = 20,
+        exitOpenS   = 12,
+        exitAsideM  = 60000,
+    },
+
     travelDrive = {
         chargeRequired  = 5.0,     -- seconds the drive charges, in every ship
         -- Hits knock charge out of a drive that charges or runs (`TravelDriveSystem:onHit`): damage to the hull of this

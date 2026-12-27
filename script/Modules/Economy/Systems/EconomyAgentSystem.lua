@@ -898,6 +898,8 @@ end
 function EconomyAgentSystem:step(ship, agent, now, dt)
     -- Its owner's direct order goes first: its captain doesn't think of work while it stands.
     if agent.command then return AgentCommands:step(ship, agent) end
+    -- Still on its way out of a gate or a wormhole: work, and its drive, wait until it is.
+    if require("Modules.Travel.Systems.GatePassageSystem"):isComing(ship) then return end
     local state = agent.state
     local inventory = ship:get(Economy.Inventory)
 

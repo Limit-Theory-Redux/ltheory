@@ -190,7 +190,7 @@ end
 HudElement.define {
     id = "zone-line", name = "Zone", kind = "location",
     about = "The gravity zone you're in and the travel drive's cap there, top left.",
-    reads = { "navigation" },
+    reads = { "navigation", "view" },
     anchor = "tl", home = { 40, 30 },
     box = { -6, -2, 282, 24 }, sizedBy = "text", drawScale = textScaleAt,
     text = true,
@@ -222,6 +222,10 @@ HudElement.define {
         function element:update(feeds)
             local nav = feeds.navigation
             if not nav then return end
+            if feeds.view and feeds.view.inWormhole then
+                zoneText = ""
+                return
+            end
             zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
                 Enums.GravityWellZoneNames[nav.zoneType], thousands(nav.travelCap))
         end

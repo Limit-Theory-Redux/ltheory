@@ -46,6 +46,17 @@ local Formations = {
             return side * rank, 0, -2 - rank
         end,
     },
+    -- On both sides of a large ship that leads others through a wormhole of its own, clear of its bow and far enough
+    -- back to turn into the way in (`GatePassageSystem:leave`): three high, then farther aft.
+    Vanguard = {
+        id = "Vanguard", name = "Vanguard",
+        slot = function(n)
+            local rank, side = alternate(n)
+            local row = math.floor((rank - 1) / 3)
+            local high = ({ 0, 1, -1 })[(rank - 1) % 3 + 1]
+            return side * 0.45, 0.18 * high, -0.1 - 0.35 * row
+        end,
+    },
 }
 
 return Formations

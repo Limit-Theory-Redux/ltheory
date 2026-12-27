@@ -72,7 +72,7 @@ end
 ---@param f Vec3f
 ---@param up Vec3f
 ---@return GatePassageFrame
-local function frameFor(mouth, radius, f, up)
+function OwnWormholeSystem.frameFor(mouth, radius, f, up)
     local rot = Quat.FromLookUp(f, up)
     local r = rot:getRight()
     return { mouth = mouth, radius = radius, f = f, r = r,
@@ -81,7 +81,8 @@ end
 
 ---Starts a wormhole ahead of `ship`'s bow, which it goes on pointing at until it tears open.
 ---@param ship Entity
----@param spec { gatherS: number|nil, seed: number|nil }|nil How long the gas gathers; which one it looks like
+---@param spec { gatherS: number|nil, seed: number|nil, to: integer|nil }|nil How long the gas gathers; which one it
+---looks like; the galaxy system it leads to
 ---@return OwnWormhole|nil wormhole nil for a ship that isn't drawn
 function OwnWormholeSystem:open(ship, spec)
     local half, corner, side = GatePassageSystem:sizeOf(ship)
@@ -90,18 +91,41 @@ function OwnWormholeSystem:open(ship, spec)
     local seed = spec and spec.seed or (self.made * 7.31 + ship.id * 3.17) % 61
     local radius = math.max(WIDTHS * side, CORNERS * corner)
     local wormhole = OwnWormhole({ id = "own" .. self.made, ship = ship, seed = seed,
-        kind = (ship.id * 0.61803398875) % 1, gatherS = spec and spec.gatherS,
-        frame = frameFor(Position(0, 0, 0), radius, Vec3f(0, 0, 1), Vec3f(0, 1, 0)) })
+        kind = (ship.id * 0.61803398875) % 1, gatherS = spec and spec.gatherS, to = spec and spec.to,
+        frame = self.frameFor(Position(0, 0, 0), radius, Vec3f(0, 0, 1), Vec3f(0, 1, 0)) })
     wormhole.half, wormhole.side = half, side
     self:follow(wormhole)
     self.all[#self.all + 1] = wormhole
     return wormhole
 end
 
+---Opens the far end of one, where ships come out: nobody holds it here.
+---@param frame GatePassageFrame
+---@param spec { gatherS: number|nil, isOpen: boolean|nil } How long the gas gathers, or that it stands open already
+---@return OwnWormhole
+function OwnWormholeSystem:openAt(frame, spec)
+    self.made = self.made + 1
+    local seed = self.made * 7.31 % 61
+    local wormhole = OwnWormhole({ id = "own" .. self.made, seed = seed, kind = seed * 0.61803398875 % 1, frame = frame,
+        gatherS = spec.gatherS, isOpen = spec.isOpen })
+    self.all[#self.all + 1] = wormhole
+    return wormhole
+end
+
 ---Lets go of a wormhole. It falls shut once no ship is half through.
 ---@param wormhole OwnWormhole
-function OwnWormholeSystem:close(wormhole)
+---@param afterS number|nil How long it still stands open
+function OwnWormholeSystem:close(wormhole, afterS)
     wormhole.isLeft = true
+    wormhole.lingersS = afterS or 0
+end
+
+---Gives away the tunnel that shows through a wormhole: the player's ship flies on in it (`LaneScene:begin`).
+---@param wormhole OwnWormhole
+---@return LaneScene|nil lane nil when none shows
+function OwnWormholeSystem:handOver(wormhole)
+    wormhole.lane, wormhole.flownInto = nil, wormhole.lane
+    return wormhole.flownInto
 end
 
 ---Flies a ship through a wormhole (`GatePassageSystem:leave`).
@@ -144,13 +168,13 @@ function OwnWormholeSystem:follow(wormhole)
     local body = bodyOf(wormhole.ship)
     if not body then
         wormhole.ship = nil
-        return self:close(wormhole)
+        return self:close(wormhole, wormhole:standsOpen() and Config.game.wormholeDrive.lingerS or 0)
     end
     local p, frame = body:getPos(), wormhole.frame
     if wormhole.phase == "gather" then
         local rot = body:getRot()
         local ahead, d = rot:getForward(), wormhole.half * (1 + 2 * AHEAD)
-        wormhole.frame = frameFor(Position(p.x + ahead.x * d, p.y + ahead.y * d, p.z + ahead.z * d), frame.radius,
+        wormhole.frame = self.frameFor(Position(p.x + ahead.x * d, p.y + ahead.y * d, p.z + ahead.z * d), frame.radius,
             Vec3f(-ahead.x, -ahead.y, -ahead.z), rot:getUp())
         frame = wormhole.frame
     end
@@ -167,7 +191,10 @@ function OwnWormholeSystem:onPostSim(e)
     for i = #self.all, 1, -1 do
         local wormhole = self.all[i]
         self:follow(wormhole)
-        if wormhole.isLeft and not GatePassageSystem:isInUse(wormhole) then wormhole:letGo() end
+        if wormhole.isLeft and not GatePassageSystem:isInUse(wormhole) then
+            wormhole.lingersS = wormhole.lingersS - dt
+            if wormhole.lingersS <= 0 then wormhole:letGo() end
+        end
         wormhole:advance(dt)
         if wormhole:isOver() then
             closeLane(wormhole)
@@ -201,6 +228,7 @@ end
 ---Keeps the tunnel that shows through a wormhole: only while it is open and large enough on the screen.
 ---@param wormhole OwnWormhole
 local function tendLane(wormhole)
+    if wormhole.flownInto then return end
     local open, shape = wormhole:look(look).open, wormhole.shape
     if open <= 0.002 or shape.disc >= 1 then return closeLane(wormhole) end
     local frame = wormhole.frame
@@ -214,11 +242,23 @@ local function tendLane(wormhole)
     wormhole.lane:hold(wormhole:radius(), open)
 end
 
+---How much farther off than its opening a wormhole's tunnel is drawn: 1, and more while a ship is seen inside it.
+---@param wormhole OwnWormhole
+---@return number
+local function depthOf(wormhole)
+    local lane = wormhole.lane or wormhole.flownInto
+    local view = lane and lane.view
+    if not view or view.mouth <= 0 then return 1 end
+    return math.max(1, view.shell / (view.mouth * lane.radius))
+end
+
 ---Fills the values the shaders of the gas read (include/wormhole_gas).
----@param user ffi.cdata*
+---@param block ffi.cdata* The draw block
 ---@param wormhole OwnWormhole
 ---@param quality table
-local function fill(user, wormhole, quality)
+local function fill(block, wormhole, quality)
+    local user = block.drawUser
+    block.mWorldIT[0] = depthOf(wormhole)
     local frame, shape = wormhole.frame, wormhole.shape
     wormhole:look(look)
     user[0], user[1], user[2], user[3] = shape.x, shape.y, shape.z, wormhole:radius()
@@ -255,7 +295,7 @@ local function drawOver(wormhole)
         depth, Samplers.Point,                   -- texDepth
         noise:view(), Samplers.LinearMipRepeat)  -- fogNoise
     gasBlock = gasBlock or shader:blockType("DrawBlock")
-    fill(pass:alloc(gasBlock).drawUser, wormhole, quality)
+    fill(pass:alloc(gasBlock), wormhole, quality)
     pass:drawFullscreen()
     pass:finish()
 
@@ -270,7 +310,7 @@ local function drawOver(wormhole)
         detail:mipView(0), Samplers.LinearClamp,     -- texDetail
         noise:view(), Samplers.LinearMipRepeat)      -- fogNoise
     openingBlock = openingBlock or shader:blockType("DrawBlock")
-    fill(pass:alloc(openingBlock).drawUser, wormhole, quality)
+    fill(pass:alloc(openingBlock), wormhole, quality)
     pass:drawFullscreen()
     pass:finish()
     buffers[Enums.BufferName.buffer0], buffers[Enums.BufferName.buffer2] = out, scene
