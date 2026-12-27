@@ -5,6 +5,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local GuideMissions = require("Modules.Missions.Sources.GuideMissions")
 local MissionSteps = require("Modules.Missions.Managers.MissionSteps")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
+local PeopleManager = require("Modules.People.Managers.PeopleManager")
 
 -- Design: doc/script/missions.md
 
@@ -23,6 +24,8 @@ local LOST_PIRATE = 60e3
 local ORE_UNITS = 20
 -- A pirate with another pirate or a den this near (metres) is no fair first fight.
 local ALONE_M = 30e3
+-- Seconds the first fight's pirate must still stay: the undocking and a flight between two planets.
+local PIRATE_STAYS_S = 120
 -- What a bounty's payer must have for the bounty to be worth posting (`SecurityProjectSystem:postBounty`).
 local BOUNTY_FUNDS = 5000
 
@@ -83,6 +86,20 @@ local function keepBounty(view)
     if Security:hasBounty(pirate.id) then return end
     local payer = require("Modules.Economy.Managers.AccountManager"):payerOf(station)
     if payer then Security:postBounty(payer, pirate.id) end
+end
+
+---A pirate the player hasn't found yet that heads home is let go, as the mark would lead to its base: the
+---mission goes cold, and is given again with the next one that lies in wait.
+---@param view MissionView
+local function keepFight(view)
+    local step, pirate = view.data:currentStep(), view.ctx.roles.pirate
+    if step and step.kind ~= "Destroy" and pirate and view.ctx.kinds.pirate.exists(pirate) then
+        local captain = PeopleManager:commandOf(pirate, Economy.EconomyAgent)
+        if captain and (captain.homeward or captain.restUntil) then
+            return require("Modules.Missions.Systems.MissionSystem"):finish(view, view.def.lost)
+        end
+    end
+    keepBounty(view)
 end
 
 ---Whether the player used one of `actions` (a `PlayerUsed` event).
@@ -209,6 +226,7 @@ GuideMissions.add({
         -- prey is faster than a new ship can follow.
         { name = "pirate", keep = true, select = { kind = "ship", near = "player", order = "nearest", where = {
             { "hostileToPlayer", is = true }, { "pirate" }, { "kind", is = "Fighter" }, { "intact" }, { "inWait" },
+            { "waitLeftS", atLeast = PIRATE_STAYS_S },
             { "hostilesNear", range = ALONE_M, atMost = 0 },
         } } },
     },
@@ -224,7 +242,7 @@ GuideMissions.add({
     needs = { "pirate" },
     -- Taken over by another ship it is no pirate to hunt; the player's own capture is paid as a kill.
     ends = { Captured = function(view, e) return MissionSteps.capturedAs(view, "pirate", e) end },
-    upkeep = keepBounty,
+    upkeep = keepFight,
 }, {
     -- Not every system has a pirate that lies in wait alone as the guide gets here.
     waits = true,
