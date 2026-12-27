@@ -257,10 +257,9 @@ function StatFoldTest:checkPods(style)
     destroy(ship)
 end
 
----A hauler saved when haulers had no shield, laid over one built with its generator as a load does.
-function StatFoldTest:checkOldTrader(style)
-    SaveGame.loadSchemas()
-    local ship = build("Hauler", style, "Hauler")
+---A working ship saved when its kind had no shield, laid over one built with its generator as a load does.
+function StatFoldTest:checkOldShip(kindName, style)
+    local ship = build(kindName, style, kindName)
     local defense, schema = ship:get(Constructs.Defense), SaveSchema.byId.DefenseComponent
     local full, regen = defense:getMaxShield(), defense:getShieldRegen()
     local ctx = { dropField = function() end }
@@ -268,8 +267,8 @@ function StatFoldTest:checkOldTrader(style)
     record._maxShield, record._currentShield, record._shieldRegen = 0, 0, 0
     SaveSchema.apply(schema, defense, SaveMigrations.migrate(schema.id, 2, schema.version, record, ctx), ctx)
     self:check(full > 0 and defense:getMaxShield() == full and defense:getCurrentShield() == full
-        and defense:getShieldRegen() == regen, "an old hauler gets its module's shield, full (%g of %g)",
-        defense:getCurrentShield(), full)
+        and defense:getShieldRegen() == regen, "an old %s gets its module's shield, full (%g of %g)",
+        kindName, defense:getCurrentShield(), full)
     Fitting.ShipFit.unfit(ship, (moduleOf(ship, "shield-generator")))
     self:check(defense:getMaxShield() == 0 and defense:getShieldRegen() == 0, "and loses it with the module (%g)",
         defense:getMaxShield())
@@ -363,7 +362,8 @@ function StatFoldTest:onInit()
     self:checkDamage(styled)
     self:checkCargo(styled)
     self:checkPods(styled)
-    self:checkOldTrader(styled)
+    SaveGame.loadSchemas()
+    for kindName in pairs(WORKING_SHIELDS) do self:checkOldShip(kindName, styled) end
     self:checkFoundLaser(styled)
     self:checkBare(styled)
     self:checkChangedDesign(styled)
