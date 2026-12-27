@@ -230,6 +230,7 @@ the section `player.farAssets`.
 
 ## Tests
 
+- `Testbeds/BuildingDepot`: pictures of a depot at a site, folded, open and in use, with its construction ship.
 - `Economy/ConstructionTest`: founding, the depot, goods, drones, credits, extensions, giving up and loss, stepped by hand.
 - `Economy/ConstructionSceneTest`: a living system's haulers supply a site until it is a working station.
 - `Player/PlayerStationTest`: the player's outpost from the task to the working station: the permit, the
