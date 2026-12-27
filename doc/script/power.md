@@ -21,7 +21,7 @@ run the modules say how hard (`ShipPower.report`), each time they run:
 | capacitors | 1 while the weapons' pool has charge to regain | `WeaponCombatSystem` |
 | sensor arrays | 1 while they scan, and for a moment after a pulse | `SensorSystem` |
 | computers | 1 while a scan is on | `SensorSystem` |
-| drone bays | 1 while they build a lost drone | `DroneSystem` |
+| drone bays | 1 while they build a lost drone; a bay of builders asks for nothing past its idle power | `DroneSystem` |
 | mining lasers | 1 while they fire or refill | `MiningSystem` |
 
 The last level told holds until the next one. Comms relays, cloaks and repair modules do nothing yet, so
@@ -42,7 +42,8 @@ it adds thrust: a boost of 1 draws as much again, on top.
 - **idle** and **working**.
 
 A module that isn't running still weighs what it does. A shield generator or a capacitor that stops loses
-the charge it held; a drone bay keeps its drones, and launches and builds none.
+the charge it held; a drone bay keeps its drones, and launches and builds none, nor do its builders build
+at a site.
 
 ## The budget
 

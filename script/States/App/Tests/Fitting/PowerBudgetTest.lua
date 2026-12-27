@@ -15,7 +15,8 @@ drawing.
   it flies as built once its modules have reset.
 - A hull design with an order of its own sheds by that one.
 - A ship that leaves the scene is left under way, and costs nothing more.
-- A drone bay switched off keeps its drones; a mining laser switched off is gone until it is on again.
+- A drone bay switched off keeps its drones, and its builders build nothing; a mining laser switched off is
+  gone until it is on again.
 
 It logs what each default loadout draws, idle and at full work, and what its reactor gives.
 
@@ -26,6 +27,7 @@ Logs "PowerBudgetTest: N checks passed, M failed"; a failure ends with an error 
 local Application = require("States.Application")
 local Registry = require("Core.ECS.Registry")
 local Constructs = require("Modules.Constructs.Components")
+local Contractors = require("Modules.Construction.Managers.Contractors")
 local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
 local Fitting = require("Modules.Fitting")
@@ -385,6 +387,18 @@ function PowerBudgetTest:checkBays(style)
     self:check(miner:get(Economy.MiningLaser) ~= nil, "and on again")
     destroy(carrier)
     destroy(miner)
+    self:checkBuilders(style)
+end
+
+function PowerBudgetTest:checkBuilders(style)
+    local ship = build("IndustryShip", style)
+    local slot, builders = slotOf(ship, "drone-bay"), Contractors.dronesOf(ship)
+    self:check(builders > 0 and builders == ship:get(Drones.DroneBay).capacity, "%d builder drones", builders)
+    ShipFit.switch(ship, slot, false)
+    self:check(Contractors.dronesOf(ship) == 0, "they build nothing with their bay off")
+    ShipFit.switch(ship, slot, true)
+    self:check(Contractors.dronesOf(ship) == builders, "and build again with it on")
+    destroy(ship)
 end
 
 ---Logs what a kind's default loadout draws; `nozzles` counts its engine slots in each style.

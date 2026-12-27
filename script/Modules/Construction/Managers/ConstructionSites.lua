@@ -141,7 +141,7 @@ end
 -- Who builds -----------------------------------------------------------------------------------------
 
 ---The drones of an owner's bays that would build at a place now, and how many of its bays are in reach of it. A bay in
----a fight keeps its drones. Those of a hired ship build at what it is hired for (`hiredAt`).
+---a fight, or that is off, keeps its drones. Those of a hired ship build at what it is hired for (`hiredAt`).
 ---@param ownerId integer
 ---@param position Position
 ---@return integer drones, integer bays
@@ -152,7 +152,7 @@ function ConstructionSites.dronesNear(ownerId, position)
         if ProjectMethods.ownerIdOf(carrier) == ownerId and not carrier:get(Construction.Contractor)
             and EntityPosition.Get(carrier):distance(position) <= reach then
             bays = bays + 1
-            if #bay.targets == 0 and #bay.out == 0 then drones = drones + bay.aboard end
+            if bay.on and #bay.targets == 0 and #bay.out == 0 then drones = drones + bay.aboard end
         end
     end
     return drones, bays
