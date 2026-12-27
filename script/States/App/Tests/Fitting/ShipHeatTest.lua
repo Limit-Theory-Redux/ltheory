@@ -72,9 +72,11 @@ local function near(a, b, share) return math.abs(a - b) <= (share or 1e-9) * mat
 ---A ship kind's slots with its loadout, in its own hull.
 local function slotsOf(kindName)
     local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
-    return ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, {
+    local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, {
         generation = HullStyles.generationOf(HullStyles.forFactionType(nil), kind.style or kindName), hull = hull,
         scale = Config.game.shipHulls.scale[hull], loadout = kindName })
+    slots:getPower():measure()
+    return slots
 end
 
 ---A ship kind's radius, in metres.
