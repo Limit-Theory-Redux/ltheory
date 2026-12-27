@@ -373,9 +373,10 @@ function MenuRows:help(width)
     PageKit.about(width, value(row.label), value(row.help), default and "Default: " .. default)
 end
 
----Closes what is open.
+---Closes what is open; the page starts over at its first row next.
 function MenuRows:close()
-    self.open = nil
+    self.open, self.picked = nil, nil
+    Style.resetList(self.id)
 end
 
 return MenuRows

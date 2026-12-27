@@ -115,7 +115,7 @@ return function(MapView)
         local mx, my = mp.x, mp.y
         self.hovered = nil
         if self:overControls(mx, my) then return end
-        local best = self.sysAlpha > 0.4 and self:pickEntry(mx, my) or nil
+        local best = self.bodyAlpha > 0.4 and self:pickEntry(mx, my) or nil
         if not best and self.sysAlpha < 0.6 then
             local sc, bestD = self.screen, PICK_PX * PICK_PX
             for i = 1, self.data.count do

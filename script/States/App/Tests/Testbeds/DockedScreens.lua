@@ -760,7 +760,7 @@ end
 function DockedScreensTest:checkFinances()
     local worth = PlayerFinances:worth()
     self:check(worth.credits == PlayerManager:credits()
-        and worth.total == worth.credits + worth.goods + worth.orders, "the net worth adds up its parts")
+        and worth.total == worth.credits + worth.goods + worth.orders + worth.stations, "the net worth adds up its parts")
     self:check((PlayerFinances:period(0).ships or 0) < 0, "this period books the ships bought")
     local shipMove, tradeMove = false, false
     for _, move in ipairs(PlayerFinances:moves()) do

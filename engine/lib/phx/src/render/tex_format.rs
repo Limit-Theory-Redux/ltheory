@@ -21,6 +21,12 @@ pub enum TexFormat {
     /// half the memory of `RGBA16F`, for textures that need no alpha and no
     /// negative values.
     RG11B10F,
+    /// Unsigned 16-bit floats, no alpha, compressed to 16 bytes per block of
+    /// 4x4 texels: HDR color at a quarter of `RG11B10F`'s memory. Only for
+    /// cubes that are generated (`TexGen`): it can't be rendered to, uploaded
+    /// or read back, and an adapter may lack it
+    /// (`Renderer:hasCompressedHdr`).
+    BC6H,
 }
 
 #[luajit_ffi_gen::luajit_ffi]
@@ -34,7 +40,7 @@ impl TexFormat {
             | Self::Depth16
             | Self::Depth24
             | Self::Depth32F => 1,
-            Self::RG11B10F => 3,
+            Self::RG11B10F | Self::BC6H => 3,
             Self::RG8 | Self::RG16 | Self::RG16F | Self::RG32F => 2,
             Self::RGBA8 | Self::RGBA16 | Self::RGBA16F | Self::RGBA32F => 4,
         }
@@ -42,7 +48,8 @@ impl TexFormat {
 
     pub fn get_size(this: Self) -> i32 {
         match this {
-            Self::R8 => 1,
+            // `BC6H`: 16 bytes for 16 texels
+            Self::R8 | Self::BC6H => 1,
             Self::R16 | Self::R16F | Self::RG8 | Self::Depth16 => 2,
             Self::Depth24 => 3,
             Self::R32F

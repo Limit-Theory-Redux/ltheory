@@ -16,6 +16,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerShipyard = require("Modules.Player.Managers.PlayerShipyard")
+local PlayerStations = require("Modules.Player.Managers.PlayerStations")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
@@ -69,6 +70,9 @@ local function hasMarket(station) return station:get(Economy.Marketplace) ~= nil
 ---@return boolean
 local function sellsShips(station) return #PlayerShipyard:offers(station) > 0 end
 local function always() return true end
+---@param station Entity
+---@return boolean
+local function isOwn(station) return PlayerStations.isOwn(station) end
 
 -- The rail's screens by section; `draw` marks a built one, `quick` one the station's menu offers directly
 -- where it says so of the station.
@@ -86,7 +90,7 @@ local SECTIONS = {
     } },
     { title = "Market", items = {
         { name = "Commodities", draw = Commodities.draw, quick = hasMarket },
-        { name = "Global market", draw = GlobalMarket.draw }, { name = "Finances", draw = Finances.draw },
+        { name = "Global market", draw = GlobalMarket.draw }, { name = "Finances", draw = Finances.draw, quick = isOwn },
         { name = "Data & intel", draw = DataIntel.draw },
         { name = "Cartographic Agency", draw = CartographicsScreen.draw },
         { name = "Shipyard", draw = Shipyard.draw, quick = sellsShips },

@@ -40,6 +40,13 @@ function Projects.show(name)
     Look.closePickers()
 end
 
+---Shows the builder on an operation and one of its tasks.
+---@param operationId integer
+---@param taskId integer
+function Projects.openBuilder(operationId, taskId)
+    nav.openBuilder(operationId, taskId)
+end
+
 local function drawTabs()
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(40)

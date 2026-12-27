@@ -20,6 +20,10 @@ four strike drones, a battleship's eight), which `ShipFit` gives the ship as its
 bay when it is built ([Ship modules](fitting.md)). A bay that is lost or broken
 launches no more; the drones in flight stay out until they are recalled.
 
+A kind without an armament (`Builder`, the industry ship's) never launches: its drones only build
+([construction](construction.md#work)), which is counted, and drawn near the camera without bodies.
+All drones aboard build, the strike drones too.
+
 ## Behaviour
 
 - **Bay**: every second (staggered per carrier) the bay scans the targets once

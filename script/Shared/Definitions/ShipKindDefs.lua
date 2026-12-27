@@ -79,7 +79,8 @@ local ShipKinds = {
         sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true,
         buys = false },
     -- Mines with several lasers, refines its ore on board as it flies and sells the material
-    -- (`OnboardRefining`); other miners feed it ore while it mines.
+    -- (`OnboardRefining`); other miners feed it ore while it mines. The drones of its bay (its loadout's)
+    -- build for its owner, or for whoever hires it (`Contractors`).
     IndustryShip = { name = "IndustryShip", capacity = 10000, miningLaser = true, lasers = 4, refineLines = 4,
         armed = false, credits = 60000, crew = { "Captain", "Mate", "Mate", "Hand", "Hand" }, scrap = 500,
         wreckIntegrity = 3000, hullHealth = 18000, sizeClass = "large",
