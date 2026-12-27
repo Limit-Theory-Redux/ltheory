@@ -88,7 +88,7 @@ it needs as **roles** filled by **selectors**; the query layer binds them agains
 building site or the depot beside one, with a station's properties: where a haul goes), `wreck`, `field` (an ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
 `faction`, `body` (a star, planet or moon), `contract` (a project with a job board contract), `signal`
 (something out in the open to find: `doc/script/discovery.md`), `legend` (what the history remembers:
-[History](history.md)). Each says
+[History](history.md)), `remnant` (what it left behind in a system: ruins, a broken haven, a battlefield). Each says
 how to list its candidates cheaply (a registry view, `WreckSystem:getWrecks()`,
 `ThreatSystem:getHotspots()`), how to key one and find it again by its key (an entity by its id, a
 field by its index, a hotspot by its id: what a saved mission keeps), and which **properties** it
@@ -107,6 +107,7 @@ has, each a typed getter with a cost (cheap tests run first):
 | `body` | `position`, `name`, `type`, `planetType`, `starType`, `ringed` |
 | `signal` | `position`, `name`, `type`, `radius`, `strength`, `transient`, `examined`, `timeLeft`, `legend` |
 | `legend` | `id`, `name`, `type`, `system`, `systemName`, `year` |
+| `remnant` | `id`, `name`, `story`, `type`, `system`, `systemName`, `signalKey` |
 
 With discovery on, a station's, body's or signal's `name` is what the player knows of it ("an unknown
 planet" until it is surveyed), so a mission's text never names what the player has not found.
@@ -296,8 +297,9 @@ their outcome.
    system after the first find (scan, then locate two signals), investigate a heard signal (pinpoint,
    then survey it), survey a located body (and sell the data at a known station's cartographic
    agency), find a place a find told of, answer a distress call before it fades. At most three run at
-   once, not counting trails being followed; each lapses when the player leaves it behind untaken (`range`). A distress call can be a
-   marauders' [lure](factions.md#lures): the mission then goes cold as the trap springs.
+   once, not counting trails being followed and the way to the named place; each lapses when the player
+   leaves it behind untaken (`range`). A distress call can be a marauders' [lure](factions.md#lures): the
+   mission then goes cold as the trap springs.
 7. **Save a ship** (`ContractRescue`). A ship under attack pays for help ([rescues](factions.md#rescues)):
    the player answers its call, or tracks the contract. Reach it, then drive its attacker off. Complete
    when the player saved it, closed when someone else did, failed when it was robbed or lost.
@@ -307,7 +309,14 @@ their outcome.
    already is passed over. The legend it leads to and
    its place are roles, bound again leg by leg. Leaving a system before its place is surveyed puts the
    arrival back; it never lapses. Places on its way are not offered as *Find it* as well.
-9. **The guided start** (`GuideMissions`). The first missions of a new game, [below](#the-guided-start).
+9. **The named place** (`NamedPlaceMissions`). The screen New Game ends on names one place to go and find
+   ([The end screen](history.md#the-end-screen)). The game keeps it (saved), and offers `FindNamedPlace` once
+   the guided start leads no more, or at once without one: arrive in its system, find it, survey it. It leads
+   to that remnant's own signal, pays what the place holds, and a place on a war's trail goes on with
+   `FollowTrail`. It takes nothing away from what the player follows. A system two factions contend for has
+   nothing to find, a place examined already or settled in again is dropped, and one with no open way waits
+   until there is one. Leaving the system before the survey puts the arrival back.
+10. **The guided start** (`GuideMissions`). The first missions of a new game, [below](#the-guided-start).
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.
@@ -444,6 +453,8 @@ through `MissionHud`, which knows nothing of how it is drawn.
 - `Missions/MissionsTest`: a mission driven through its steps, a save and load, its ends.
 - `Discovery/DiscoveryMissionsTest`: the `known` gate, the signal kind, the offers a find makes, an
   untaken offer that lapses out of range, a distress call that goes cold.
+- `Missions/NamedPlaceTest`: ruins and a broken pirate haven kept, offered once the guide leads no more, found
+  and surveyed across a gate and through saves (`LTHEORY_PLACE_SHOTS`: a folder for pictures).
 - `Discovery/TrailMissionsTest`: a trail offered, followed across systems and through saves to its end; no
   second mission for its places.
 - `Missions/GuideTest`: the guided start of a new game played through, saved and loaded on the way; the
