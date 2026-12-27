@@ -1033,13 +1033,16 @@ function PlayerOperations:foundStep(run, task)
     run.founding, run.project = true, nil
     note(run, string.format("Step %d: setting up the site", run.step))
     FrameScheduler:spawn("player's building", function()
-        local followed = false
-        local site, why = ConstructionSites.found({ owner = PlayerManager:getPlayer(), kind = task.stationKind,
-            beside = self:placeOf(task), founded = function(_, project)
-                run.founding = nil
-                followed = run.status == "running"
-                if followed then self:follow(run, project) end
-            end })
+        local followed, place = false, self:placeOf(task)
+        local site, why = nil, "gone"
+        if place then
+            site, why = ConstructionSites.found({ owner = PlayerManager:getPlayer(), kind = task.stationKind,
+                beside = place, founded = function(_, project)
+                    run.founding = nil
+                    followed = run.status == "running"
+                    if followed then self:follow(run, project) end
+                end })
+        end
         run.founding = nil
         if followed then return end
         if site then
@@ -1168,11 +1171,11 @@ function PlayerOperations:start(op)
     self.runList[#self.runList + 1] = run
     note(run, string.format("Started; its pool holds %d", math.floor(run.pool.balance)))
     self:startStep(run)
-    -- Keep the latest ended runs only.
+    -- Keep the latest ended runs only, and those stopped from afar until their building is given up (`enter`).
     while #self.runList > KEEP_RUNS do
         local oldest = nil
         for i, r in ipairs(self.runList) do
-            if r.status ~= "running" then oldest = i break end
+            if r.status ~= "running" and not r.away then oldest = i break end
         end
         if not oldest then break end
         table.remove(self.runList, oldest)

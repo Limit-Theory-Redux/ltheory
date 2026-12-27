@@ -380,8 +380,10 @@ end
 ---@return Entity|nil site, string|nil why
 local function raise(spec, job)
     local handle = spawner():buildSiteHull(spec)
-    -- The frames it took may have changed what its owner can do, or taken the owner.
-    local quote = Registry:hasEntity(spec.owner) and ConstructionSites.quote(spec, job) or { why = "gone" }
+    -- The frames it took may have changed what its owner can do, or taken the owner or the place.
+    local beside = spec.beside
+    local there = Registry:hasEntity(spec.owner) and (not beside or isField(beside) or Registry:hasEntity(beside))
+    local quote = there and ConstructionSites.quote(spec, job) or { why = "gone" }
     if quote.why then
         spawner():dropHull(handle)
         return nil, quote.why
