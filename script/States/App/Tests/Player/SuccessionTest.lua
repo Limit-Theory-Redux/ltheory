@@ -32,6 +32,8 @@ local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local WreckSystem       = require('Modules.Salvage.Systems.WreckSystem')
 local LawSystem         = require('Modules.Factions.Systems.LawSystem')
 local LiveHistory       = require('Modules.Strategy.Systems.LiveHistorySystem')
+local CaptainProjectSystem = require('Modules.Projects.Systems.CaptainProjectSystem')
+local ProjectManager    = require('Modules.Projects.Managers.ProjectManager')
 local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerFaction     = require('Modules.Player.Managers.PlayerFaction')
 local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
@@ -349,7 +351,6 @@ function SuccessionTest:testCaptain()
     local what = "captain here"
     local ship, captain = self:hire(what)
     local longName = PlayerFleet:rename(ship, LONG_NAME)
-    local credits = PlayerManager:credits()
     local killer = SpawnerSystem:getFactions()[1].leader
     for _, entry in ipairs(SpawnerSystem:getAgents()) do
         if entry.entity ~= ship and not PlayerFleet:owns(entry.entity) then killer = entry.entity end
@@ -361,9 +362,15 @@ function SuccessionTest:testCaptain()
     self:check(life.choices[1].about:find(longName, 1, true) ~= nil, "%s: with their ship's name", what)
     self:wait(0.5)
     self:shoot("4-choice-captain")
+    -- (as they are now: the economy goes on while the player chooses)
+    local credits = PlayerManager:credits()
     self:goOn(what, life.choices[1])
     self:check(PlayerManager:getShip() == ship, "%s: in the ship they fly", what)
     self:check(PlayerManager:credits() >= 0.99 * credits, "%s: with all the credits (%.0f)", what, PlayerManager:credits())
+    -- A person with ships and savings, but one who gives their own orders.
+    CaptainProjectSystem:check()
+    self:check(#ProjectManager:openOf(PlayerManager:getPlayer().id, "BuildShip") == 0,
+        "%s: and nobody orders ships with them", what)
     self:checkWreck(what)
     self:reload(what)
 end
