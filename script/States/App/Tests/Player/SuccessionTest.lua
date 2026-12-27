@@ -5,11 +5,12 @@
 -- - with credits and nothing else: a free captain of the system, whose ship and wallet are all there is; then a
 --   newcomer, whom nobody knows;
 -- - with a captain in the system, shot down by a ship: the captain takes over, in the ship they fly;
--- - with a captain in the system before: that system is built and the captain takes over there;
+-- - with a captain in the system before: that system is built and the captain takes over there, and the wreck is still
+--   in the other one when the player comes back;
 -- - with a station alone: the heir is the only choice, and starts at it.
 -- After each the ship they lost lies there as a wreck with its cargo and its log, and the game is saved and loaded.
 -- Logs each failed check and ends with a failure exit code. With LTHEORY_LIFE_SHOTS set to a folder, saves
--- screenshots there: the choice, the next ship and the log of the wreck.
+-- screenshots there: the choice (also with a captain whose ship has a long name), the next ship and the log of the wreck.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/SuccessionTest
 
@@ -49,6 +50,7 @@ local SuccessionTest = Subclass("SuccessionTest", Game)
 local SHOTS = os.getenv('LTHEORY_LIFE_SHOTS')
 local SLOT = "test-succession"
 local ORE = Items.RawMaterials.IronOre.id
+local LONG_NAME = "Long Patience of Wahitte"
 local LEAST = Config.game.succession.leastCredits
 
 local scenario = {}
@@ -98,7 +100,7 @@ end
 ---@param name string
 function SuccessionTest:shoot(name)
     if not SHOTS then return end
-    self.shot = string.format("%s/%s.png", SHOTS, name)
+    self.shot = string.format("%s/succession-%s.png", SHOTS, name)
     coroutine.yield()
     coroutine.yield()
 end
@@ -109,7 +111,9 @@ local function own() return PlayerManager:getPlayer():get(Economy.PlayerBankAcco
 
 ---Puts a ship near a thing, at rest.
 local function putBeside(ship, entity, radii)
-    local p, r = EntityPosition.Get(entity), entity:get(PhysicsComponents.RigidBody) and bodyOf(entity):getBoundingRadius()
+    -- A wreck that isn't in view has no body, only a place.
+    local virtual = entity:get(require('Modules.Presence').Components.VirtualBody)
+    local p, r = virtual and virtual:getPosition() or EntityPosition.Get(entity), entity:get(PhysicsComponents.RigidBody) and bodyOf(entity):getBoundingRadius()
         or bodyOf(ship):getBoundingRadius()
     bodyOf(ship):setPos(Position(p.x + r * radii, p.y + r * 0.5, p.z))
     bodyOf(ship):setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
@@ -306,6 +310,7 @@ end
 function SuccessionTest:testCaptain()
     local what = "captain here"
     local ship, captain = self:hire(what)
+    local longName = PlayerFleet:rename(ship, LONG_NAME)
     local credits = PlayerManager:credits()
     local killer = SpawnerSystem:getFactions()[1].leader
     for _, entry in ipairs(SpawnerSystem:getAgents()) do
@@ -315,6 +320,9 @@ function SuccessionTest:testCaptain()
     self:check(Succession.former[#Succession.former].how == "killed" and life.line:find(", killed", 1, true) ~= nil,
         "%s: what is told names the killing (%s)", what, life.line)
     self:check(#life.choices == 1 and life.choices[1].name == captain, "%s: only the captain goes on", what)
+    self:check(life.choices[1].about:find(longName, 1, true) ~= nil, "%s: with their ship's name", what)
+    self:wait(0.5)
+    self:shoot("4-choice-captain")
     self:goOn(what, life.choices[1])
     self:check(PlayerManager:getShip() == ship, "%s: in the ship they fly", what)
     self:check(PlayerManager:credits() >= credits, "%s: with all the credits (%.0f)", what, PlayerManager:credits())
@@ -333,7 +341,8 @@ function SuccessionTest:testFarCaptain()
     local ok, why = self:switchSystem(self.galaxy.systems[home].links[1])
     self:need(ok, "%s: the player jumps away (%s)", what, tostring(why))
     self:waitForWorld()
-    self:need(self.galaxySystem ~= home and #PlayerFleet:ships() == 0, "%s: alone", what)
+    local away = self.galaxySystem
+    self:need(away ~= home and #PlayerFleet:ships() == 0, "%s: alone", what)
     local life = self:die(what, 6)
     self:check(#life.choices == 1 and life.choices[1].name == captain and life.choices[1].far ~= nil,
         "%s: the captain left behind goes on", what)
@@ -341,6 +350,12 @@ function SuccessionTest:testFarCaptain()
     self:check(self.galaxySystem == home, "%s: in the system they are in", what)
     self:check(nameOf(PlayerManager:getShip()) == shipName, "%s: in their %s", what, shipName)
     self:reload(what)
+    for _, to in ipairs({ away, home }) do
+        ok, why = self:switchSystem(to)
+        self:need(ok, "%s: a jump to system %d (%s)", what, to, tostring(why))
+        self:waitForWorld()
+        if to == away then self:checkWreck(what .. ", back where they died") end
+    end
 end
 
 function SuccessionTest:testStation()
