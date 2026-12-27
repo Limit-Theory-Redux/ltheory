@@ -571,8 +571,7 @@ end
 ---@param itemId integer
 ---@return string
 local function itemName(itemId)
-    local definition = Items:getDefinition(itemId)
-    return definition and definition.name or tostring(itemId)
+    return Items:displayName(itemId)
 end
 
 ---@param entityId integer|nil

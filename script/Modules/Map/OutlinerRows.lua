@@ -7,6 +7,7 @@ local AssetAlerts = require("Modules.Player.Managers.AssetAlerts")
 local CommandList = require("Modules.Player.Managers.CommandList")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 local QueryKinds = require("Shared.Query.QueryKinds")
+local Items = require("Shared.Registries.Items")
 local MapStyle = require("Modules.Map.MapStyle")
 
 -- Design: doc/script/map.md ("Command")
@@ -53,6 +54,7 @@ local ICONS = { flagship = "\u{f124}", ship = "\u{f0fb}", station = "\u{f0e8}", 
 ---@field icon string|nil
 ---@field note string|nil What it does, or how far it is
 ---@field doing string|nil The word for what it does, when `note` says why it waits
+---@field short string|nil `note` in fewer words, for where there is little room
 ---@field sign OutlinerSign|nil
 ---@field depth integer 1 for a ship under its wing
 ---@field entity Entity|nil
@@ -106,6 +108,23 @@ local function ordersOf(asset)
     return asset.orders and (AssetsRenderSystem.OrderNames[asset.orders] or asset.orders):lower() or nil
 end
 
+-- What a captain's job is, by its state, in few words: the way there and the work itself read the same.
+local SHORT = {
+    [State.DockingToBuy] = "buying %s", [State.Buying] = "buying %s",
+    [State.DockingToSell] = "selling %s", [State.Selling] = "selling %s",
+    [State.FlyingToMine] = "mining %s", [State.Mining] = "mining %s",
+    [State.FlyingToSearch] = "looking for %s", [State.FlyingToHandOver] = "handing over %s",
+}
+
+---What an asset does in few words; nil where its whole line has no shorter form.
+---@param asset PlayerAssetRow
+---@return string|nil
+local function shortOf(asset)
+    if asset.site and asset.site.waits then return "needs goods" end
+    local words = asset.kind == "ship" and not asset.command and asset.item and SHORT[asset.state]
+    return words and string.format(words, Items:displayName(asset.item)) or nil
+end
+
 ---@param asset PlayerAssetRow
 ---@param now number|nil The economy's time, when the row says what it earns
 ---@return OutlinerRow
@@ -120,16 +139,19 @@ local function assetRow(asset, now)
     end
     local sign = signOf(asset)
     -- A ship that waits says what for.
-    local waits
+    local waits, few
     if asset.kind == "ship" and (asset.state == State.Idle or asset.state == State.Waiting) then
-        local _, why = PlayerAssets.reasonOf(asset)
-        waits = why
+        local _, why, words = PlayerAssets.reasonOf(asset)
+        waits, few = why, words
     end
     return {
-        kind = kind, key = CommandList.assetKey(asset.entity), name = asset.name, icon = ICONS[kind], depth = 0,
+        kind = kind, key = CommandList.assetKey(asset.entity), icon = ICONS[kind], depth = 0,
         note = sign == SIGNS.fire and sign.word or waits or sign == SIGNS.idle and sign.word
             or asset.kind == "flagship" and "you fly it" or asset.activity,
         doing = asset.kind == "ship" and idle(asset) and SIGNS.idle.word or waits and "waits" or nil,
+        -- Its group says that a site is one.
+        name = site and asset.name:gsub(" %(under construction%)$", "") or asset.name,
+        short = sign ~= SIGNS.fire and (waits and few or not waits and sign ~= SIGNS.idle and shortOf(asset)) or nil,
         sign = sign, entity = asset.entity, asset = asset, ships = asset.kind == "ship" and { asset.entity } or nil,
         orders = ordersOf(asset), hull = asset.hull, hold = asset.hold,
         distance = asset.kind ~= "flagship" and asset.distance or nil, rate = rate,
@@ -209,6 +231,8 @@ local function projectRows(sites)
             local text = PlayerOperations:progress(data, project)
             rows[#rows + 1] = { kind = "project", key = "project:" .. tostring(project.id), icon = ICONS.project, depth = 0,
                 name = PlayerOperations:projectName(data), note = data.status == "failed" and "failed" or text,
+                -- Up to its first comma: the rest is terms and counts, which the card has.
+                short = data.status ~= "failed" and text:match("^[^,]*"):gsub("^its ship is ", "") or nil,
                 orders = data.note ~= text and data.note or nil,
                 sign = needs and SIGNS.waits or nil, project = project }
         end
@@ -241,7 +265,9 @@ local function battleRows()
     local here = own and QueryKinds.positionOf(own)
     local rows = {}
     for _, report in ipairs(require("Modules.Player.Managers.BattleReports"):list()) do
-        local a, b = report.sides[1], report.sides[2]
+        -- The player's side first, as in the battle's window.
+        local facing = MapBattles.facing(report)
+        local a, b = facing and facing.left or report.sides[1], facing and facing.right
         local ours = (a and a.own or 0) + (b and b.own or 0)
         local id = MapBattles.idOf(report)
         rows[#rows + 1] = { kind = "battle", key = "battle:" .. id, icon = ICONS.battle, depth = 0,

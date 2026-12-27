@@ -125,14 +125,20 @@ end
 -- The bar's metrics, in design pixels.
 local TAB_W, TAB_H, GAP, CAP_W = 150, 36, 6, 28
 
----The bar of tabs, centred across the top; its buttons go into the overlay's list.
+---The bar of tabs, centred across the top; its buttons go into the overlay's list. With `measure` it only takes its
+---space from the labels.
 ---@param overlay MapOverlay
 ---@param w number The screen's width
-function GameMenu.drawBar(overlay, w)
+---@param measure boolean|nil
+function GameMenu.drawBar(overlay, w, measure)
     local k = MapStyle.scale
     local tw, th, gap, capW = math.floor(TAB_W * k), math.floor(TAB_H * k), math.floor(GAP * k), math.floor(CAP_W * k)
     local total = #GameMenu.TABS * tw + (#GameMenu.TABS - 1) * gap
     local x0, y = math.floor((w - total) * 0.5), math.floor(18 * k)
+    if measure then
+        overlay:place(x0 - capW - gap - 4, y - 4, total + 2 * (capW + gap) + 8, th + 8)
+        return
+    end
     local mp = Input:mouse():position()
     local function over(x, bw) return mp.x >= x and mp.x <= x + bw and mp.y >= y and mp.y <= y + th end
     for i, tab in ipairs(GameMenu.TABS) do
@@ -157,7 +163,6 @@ function GameMenu.drawBar(overlay, w)
         overlay.ui.buttons[#overlay.ui.buttons + 1] = { x = x, y = y, w = capW, h = th,
             action = function() GameMenu.step(step) end }
     end
-    overlay:place(x0 - capW - gap - 4, y - 4, total + 2 * (capW + gap) + 8, th + 8)
 end
 
 ---The shown tab's screen over the dimmed map, under the bar. Nothing on the map tab.

@@ -45,7 +45,9 @@ local REFRESH_S = 0.5
 ---@field state integer|nil Its captain's state (`Enums.EconomyAgentState`)
 ---@field does string|nil What it does, as its captain says it (`reasonOf`)
 ---@field why string|nil Why (`reasonOf`)
+---@field whyShort string|nil The same in a few words, for a ship that waits
 ---@field said { w: number, lines: string[] }|nil Both as a card shows them, `w` wide
+---@field item integer|nil The goods its captain's job is about
 ---@field hold number|nil How full a fleet ship's hold is, 0..1
 ---@field site { built: number, waits: boolean }|nil A station still being built: the share done, and whether goods are missing
 
@@ -106,6 +108,7 @@ function PlayerAssets:rebuild()
             activity = row.activity, orders = row.orders, earned = row.earned, cargo = row.cargo,
             hull = hullOf(row.ship), distance = distanceTo(row.ship), armed = kind.armed == true,
             miner = kind.miningLaser == true, projectId = row.projectId, command = row.command, state = row.state,
+            item = row.item,
             hold = row.cargoCapacity > 0 and Math.Clamp(row.cargoMass / row.cargoCapacity, 0, 1) or nil,
         }
     end
@@ -174,12 +177,13 @@ end
 ---@param row PlayerAssetRow
 ---@return string does
 ---@return string|nil why
+---@return string|nil short Why in a few words, for a ship that waits
 function PlayerAssets.reasonOf(row)
     if not row.does then
-        local does, why = require("Modules.Economy.Managers.AgentReasons").of(row.entity)
-        row.does, row.why = does or row.activity, why
+        local does, why, short = require("Modules.Economy.Managers.AgentReasons").of(row.entity)
+        row.does, row.why, row.whyShort = does or row.activity, why, short
     end
-    return row.does, row.why
+    return row.does, row.why, row.whyShort
 end
 
 ---The standing orders a fleet ship can take, as `PlayerFleet:setOrders` names them, with a short

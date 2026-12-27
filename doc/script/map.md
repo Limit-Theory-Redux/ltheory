@@ -366,7 +366,7 @@ leaving it gives back the view as it was.
   changes and which fold: what they pinned, ships (the one they fly, the wings with their ships, the
   rest), stations, building sites, projects and missions, battles, and what they have elsewhere. EXPAND
   makes it wide, with a column each for orders, hull, hold, distance and credits a minute, to sort by;
-  COLLAPSE makes it narrow again. A row tells at its right what is wrong: under fire, badly hit, lost,
+  COLLAPSE makes it narrow again, with fewer words for what a ship does ("buying Iron Ore"). A row tells at its right what is wrong: under fire, badly hit, lost,
   waiting, idle. NEEDS YOU and IDLE show only those, FIND by name. `OutlinerRows` makes the rows, only
   when `PlayerAssets` made its list again or `CommandList` changed; only the rows in view are drawn, and
   no row changes its place while the pointer is over the list. `CommandList` keeps the player's choices,
