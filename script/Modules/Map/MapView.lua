@@ -87,7 +87,7 @@ local SYSTEM_SCALE = 0.16
 -- over the screen's height): into the system at `SYSTEM_INTO`, back out below `SYSTEM_OUT`. A flight to a
 -- system leaves its disc `SYSTEM_FRAMED` wide; the lines and panels change over in `SYSTEM_FADE` seconds.
 local SYSTEM_INTO, SYSTEM_OUT = 0.85, 0.65
-local SYSTEM_FRAMED = 0.95
+local SYSTEM_FRAMED = 0.9
 local SYSTEM_FADE = 0.2
 -- Seconds between scans for bodies and ships that came or went.
 local RESCAN_SECONDS = 1.0
