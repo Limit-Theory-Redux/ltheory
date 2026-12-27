@@ -120,7 +120,7 @@ function CivDiplomacyProcess:takeSides(model, key, holdings)
                     r.joined = key
                     model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id, enemy.id },
                         figures = { sub.ruler }, outcome = "joined", magnitude = 1, cause = war })
-                elseif loyalty < self.defectAt and strength(enemy) > strength(liege) then
+                elseif loyalty < self.defectAt and not sub.player and strength(enemy) > strength(liege) then
                     model:pledge(sub, enemy, 0.6)
                     model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id, enemy.id },
                         figures = { sub.ruler }, outcome = "defected", magnitude = 2, cause = war })

@@ -79,6 +79,7 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field swornAt number|nil The year it swore to its liege
 ---@field levyShare number|nil The share of its station tax it pays in levies, of late (0..1)
 ---@field levyIn number|nil The levies it takes a year, of late
+---@field player boolean|nil The player's own faction (`Shared/Diplomacy/PlayerParty`)
 ---@field temper number|nil -0.1..0.1, how much more (or less) loyal it is by nature than its lot makes it
 
 -- The modulus of the subjects' random streams (`CivModel:draw`): the prime 2^31 - 1.
@@ -1234,7 +1235,8 @@ function CivModel:run(years, stepYears, skipContinuous)
     end
 end
 
----The factions alive, and the systems each controls. Kept until they change (`changed`): read them,
+---The factions alive, and the systems each controls. The player's (`CivFaction.player`) is in the second only: no
+---process decides for it. Kept until they change (`changed`): read them,
 ---don't change them.
 ---@return CivFaction[] alive, table<integer, CivSystem[]> owned
 function CivModel:territory()
@@ -1248,7 +1250,7 @@ function CivModel:territory()
         end
     end
     local alive = {}
-    for _, f in ipairs(self.factions) do if f.alive then alive[#alive + 1] = f end end
+    for _, f in ipairs(self.factions) do if f.alive and not f.player then alive[#alive + 1] = f end end
     cache.alive, cache.owned, cache.territoryAt = alive, owned, self.version
     return alive, owned
 end

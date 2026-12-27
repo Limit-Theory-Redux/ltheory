@@ -5,6 +5,7 @@ local Order = require("Shared.History.Civ.OrderProcess")
 local HomeFleets = require("Shared.History.HomeFleets")
 local Needs = require("Shared.History.Needs")
 local ConvoyChoice = require("Shared.Strategy.ConvoyChoice")
+local PlayerParty = require("Shared.Diplomacy.PlayerParty")
 
 -- Design: doc/script/strategy.md
 
@@ -47,6 +48,7 @@ local Mind = {}
 ---@field who string|nil How the chronicle names the player
 ---@field played number|nil Seconds of play so far, for what the tick writes
 ---@field lossAt table<integer, number[]>|nil Where each faction lost most of its ships there (`LiveLegends.mark`)
+---@field player PlayerFacts|nil What the player and their faction are now
 ---@field lossReach number|nil How far apart ships are lost in one place
 
 ---@class StrategyDecision
@@ -448,6 +450,7 @@ end
 ---@return StrategyDecision[]
 function Mind.tick(model, state, s, cfg, pause)
     local decisions = {}
+    if s.player then PlayerParty.update(model, s.player) end
     if s.system and model.systems[s.system] then restrictHoldings(model, s) end
     restrictMarket(model, s, cfg, state)
     local events = #model.events
