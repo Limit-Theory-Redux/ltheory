@@ -469,7 +469,7 @@ function PlayerStationTest:supplying()
         if self.shotFrames == 60 then self.shot = "ship" end
         if self.shotFrames < 65 then return end
     end
-    self.kept = measure(site)
+    self.measured = measure(site)
     self:jump(self.galaxy.systems[self.home].links[1])
 end
 
@@ -506,7 +506,7 @@ function PlayerStationTest:jumping()
         self:check(self.run.status == "running" and self.run.away ~= nil, "the run waits for the player")
         self.phase = "away"
     else
-        self:checkKept(ownSite(), self.kept, "back")
+        self:checkKept(ownSite(), self.measured, "back")
         self:check(self.run.status == "running" and self.run.project ~= nil and Registry:hasEntity(self.run.project),
             "the run follows its project again")
         local project = self.run.project and ProjectManager:dataOf(self.run.project)
@@ -527,7 +527,7 @@ function PlayerStationTest:back()
     self:checkTheirs()
     local site = ownSite()
     if not site then return self:toBuilding() end
-    self.kept, self.phase = measure(site), "saving"
+    self.measured, self.phase = measure(site), "saving"
     self:check(self:saveGame(SLOT, { name = "PlayerStationTest" }), "the game starts saving")
 end
 
@@ -547,7 +547,7 @@ function PlayerStationTest:loading()
         self:raidLoaded()
         return
     end
-    self:checkKept(ownSite(), self.kept, "loaded")
+    self:checkKept(ownSite(), self.measured, "loaded")
     self:toBuilding()
 end
 
