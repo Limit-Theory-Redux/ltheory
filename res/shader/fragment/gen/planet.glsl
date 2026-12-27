@@ -9,8 +9,8 @@
 //      (bands); the deck's swirl (deck)
 //   y  variation: moisture and rock (terrain); storms (bands); the deck's finer swirl
 //   z  the cloud field (a weather field: fronts, storm cells, latitude bands)
-//   w  the share of water (0..1) of a world with drainage's lakes and rivers, below 0 (to -1) its playas; else
-//      crack lines (an icy crust's cracks); on a lava world, the signed distance to its molten lava
+//   w  the share of water (0..1) of a world with drainage's lakes and rivers, below 0 (to -1) its playas;
+//      on a lava world, the signed distance to its molten lava
 //      (hundredths of a radian over the surface, below 0 within it: its edges stay sharp however close)
 // Design: doc/script/planets.md
 
@@ -25,7 +25,6 @@ layout(std140) uniform Params {
     float bands;    // belts round a giant
     float storms;   // 0..1
     float ocean;    // the share of the surface under its sea
-    float cracks;   // 0..1
     float maria;    // 0..1: basins of dark basalt that flooded the craters in them
     float rays;     // 0..1: bright streaks round young craters (written where the cloud field goes)
     float lava;     // 0..1: how much of a cracked crust's lava shows (cracks open, lakes, seas)
@@ -128,15 +127,6 @@ float rayField(vec3 p, vec3 so) {
   return r;
 }
 
-// Crack lines: thin where a warped noise crosses its middle.
-float crackLines(vec3 p, vec3 so) {
-  vec3 q = p * 3.5 + so + 300.0;
-  vec3 warp = vec3(planetFbm(q, 2, 0.5), planetFbm(q + 3.3, 2, 0.5), planetFbm(q + 8.1, 2, 0.5)) - 0.5;
-  float n = abs(2.0 * planetFbm(q + 0.8 * warp, 4, 0.5) - 1.0);
-  float m = abs(2.0 * planetFbm(q * 2.3 + 40.0 + warp, 3, 0.5) - 1.0);
-  return max(1.0 - smoothstep(0.0, 0.035, n), 0.6 * (1.0 - smoothstep(0.0, 0.025, m)));
-}
-
 void main() {
   vec3 p = cubeMapDir(planetTexel(uv, cubeSize));
   vec3 so = seedOffset();
@@ -159,13 +149,13 @@ void main() {
     o = vec4(base.x, base.z, 0.0, 0.0);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
     if (lava > 0.0) {
-      o.w = 100.0 * min(molten.flow, molten.pool);
+      // Its rivers and lakes are lava as well.
+      o.w = 100.0 * min(min(molten.flow, molten.pool), channelLava(planetPoint(p), o.x, carve, lake, river));
       if (ocean > 0.0) o.w = min(o.w, 100.0 * lavaSea(o.x));
     }
-    if (lava <= 0.0 && cracks > 0.0) o.w = crackLines(p, so);
     // Its lakes, and its rivers and their beds by the share of a texel and a half they take, so every texel round one
     // holds some of it: where the ground looks for the river itself (include/planet_surface).
-    if (carve > 0.0) {
+    if (carve > 0.0 && lava <= 0.0) {
       float foot = 1.5 * length(fwidth(p)) * 0.7071;
       o.w = channelLakeDepth(base.x, lake) > 0.0 ? 1.0 : 0.0;
       o.w = max(o.w, channelCover(river.outside, river.wide, foot));

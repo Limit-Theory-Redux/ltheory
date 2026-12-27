@@ -168,18 +168,37 @@ function Reputation:mayServe(data, sold)
 end
 
 ---Raises the player's standing with a payer's realm for work paid (a contract, a bounty): by
----`gainStep` a `gainPer` credits, at most `gainMax`, and half that with the realm's liege. The player's
----own money (their projects, their faction's) earns no standing.
+---`gainStep` a `gainPer` credits, at most `gainMax`, and half that with the realm's liege. A whole
+---contract finished counts at least `jobGain`, a share of one (a bounty's, by damage) that share of
+---`jobGain`; pay by the unit (goods sold) only its credits. The player's own money (their projects, their
+---faction's) earns no standing.
 ---@param payer Entity|nil The project's owner
 ---@param credits number
-function Reputation:credit(payer, credits)
-    if self:isPlayersOwn(payer) then return end
-    local _, history = self:realmOf(payer)
+---@param whole boolean|number|nil Whether it pays for a whole contract, finished; or for what share of it, 0 to 1
+function Reputation:credit(payer, credits, whole)
+    if credits <= 0 then return end
+    local gain = math.min(StandingDefs.gainMax, StandingDefs.gainStep * credits / StandingDefs.gainPer)
+    local share = whole == true and 1 or whole or 0
+    self:raise(payer, math.max(StandingDefs.jobGain * share, gain))
+end
+
+---Raises the player's standing with the realm of a ship they saved from a raider, by `rescueGain`.
+---@param ship Entity
+function Reputation:rescued(ship)
+    self:raise(ship, StandingDefs.rescueGain)
+end
+
+---Raises the player's standing with an entity's realm by `gain`, and with the realm's liege by half of
+---it. Nothing for the player's own, or for a realm the history doesn't know.
+---@param entity Entity|nil
+---@param gain number
+function Reputation:raise(entity, gain)
+    if self:isPlayersOwn(entity) then return end
+    local _, history = self:realmOf(entity)
     local model = history and liveHistory():model()
-    if not model or not model.factions[history] or credits <= 0 then return end
+    if not model or not model.factions[history] then return end
     model.player = model.player or { standing = {} }
     local standing = model.player.standing
-    local gain = math.min(StandingDefs.gainMax, StandingDefs.gainStep * credits / StandingDefs.gainPer)
     standing[history] = math.min(1, (standing[history] or 0) + gain)
     local liege = model.factions[history].liege
     if liege and model.factions[liege] then standing[liege] = math.min(1, (standing[liege] or 0) + gain * 0.5) end

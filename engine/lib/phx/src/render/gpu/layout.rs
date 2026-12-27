@@ -111,6 +111,8 @@ pub struct StageLayout {
 /// bindings assigned by first appearance (vertex first) within each group.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShaderLayout {
+    /// What the program is called where its GPU time is listed (`GpuCapture`); empty when it has no name.
+    pub name: String,
     pub blocks: Vec<BlockDecl>,
     pub textures: Vec<TextureDecl>,
 }

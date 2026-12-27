@@ -138,6 +138,14 @@ local function add(a, b) return { x = a.x + b.x, y = a.y + b.y, z = a.z + b.z } 
 local function scale(a, s) return { x = a.x * s, y = a.y * s, z = a.z * s } end
 local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
 local function length(a) return math.sqrt(dot(a, a)) end
+
+---The radius a Hold ship holds its point within, and must leave to have overshot it: the arrival
+---range, shrunk with the layout so that a slower ship's overshoot still leaves it.
+---@param rules SandboxJudgingRules
+---@return gameunit
+local function holdRange(rules)
+    return rules.range * Metres.layoutScale()
+end
 local function cross(a, b)
     return { x = a.y * b.z - a.z * b.y, y = a.z * b.x - a.x * b.z, z = a.x * b.y - a.y * b.x }
 end
@@ -370,7 +378,7 @@ end
 ---@param nav NavWorld
 ---@param ship SandboxShip
 ---@param rules SandboxJudgingRules
----@param planner PlanClient
+---@param planner SandboxPlanClient
 ---@param simTime number
 local function requestPlan(nav, ship, rules, planner, simTime)
     local b = ship.behaviour
@@ -393,7 +401,7 @@ local function navOrder(order, ships, obstacles)
             target = order.ship and ships[order.ship].entity
                 or order.obstacle and obstacles[order.obstacle].entity
                 or Metres.position(order.point),
-            approach = order.gapM and { kind = Enums.ApproachKind.StandOff, gapM = order.gapM },
+            approach = order.gapM and { kind = Enums.ApproachKind.StandOff, gapM = Metres.scaled(order.gapM) },
             priority = priority,
         }
     elseif kind == "Patrol" then
@@ -410,7 +418,8 @@ local function navOrder(order, ships, obstacles)
         }
     end
     local o = order.offsetM
-    return Nav.Orders.Follow { target = ships[order.ship].entity, offset = Vec3d(o[1], o[2], o[3]), priority = priority }
+    local offset = Vec3d(Metres.scaled(o[1]), Metres.scaled(o[2]), Metres.scaled(o[3]))
+    return Nav.Orders.Follow { target = ships[order.ship].entity, offset = offset, priority = priority }
 end
 
 ---Gives the ship the order at `index` of its spec (or `spec` in its place), and keeps the one it is judged by.
@@ -558,7 +567,7 @@ end
 ---@param ships SandboxShip[]
 ---@param obstacles SandboxObstacle[]
 ---@param rules SandboxJudgingRules
----@param planner PlanClient|nil Needed by a Plan ship
+---@param planner SandboxPlanClient|nil Needed by a Plan ship
 function ShipBehaviour.start(nav, ship, ships, obstacles, rules, planner)
     local b, spec = ship.behaviour, ship.behaviour.spec
     b.topSpeed = ConstructComponents.FlightProfile.ProfileOf(ship.entity).maxSpeed
@@ -726,7 +735,7 @@ function ShipBehaviour.advance(nav, ship, arrived, simTime, rules, metrics)
         local at = ship.rb:getPos()
         ship.target = Position(at.x, at.y, at.z)
         b.phase = "switched"
-        nav:setHold(ship.agent, rules.range)
+        nav:setHold(ship.agent, holdRange(rules))
         nav:refresh(ship.agent)
         metrics:log("%s holds at %.0f m/s, %.2f s", ship.label, Metres.toMetres(speed), simTime)
     end
@@ -757,7 +766,7 @@ end
 ---@param nav NavWorld
 ---@param ship SandboxShip
 ---@param rules SandboxJudgingRules
----@param planner PlanClient
+---@param planner SandboxPlanClient
 ---@param simTime number
 function ShipBehaviour.replan(nav, ship, rules, planner, simTime)
     local b = ship.behaviour
@@ -913,8 +922,9 @@ function ShipBehaviour.judge(ship, simTime, rules)
         return b.phase == "arrive" and isThere(ship, distance, rules, frame)
     end
     -- Hold: the ship must leave its point and come back to it.
-    if b.phase == "switched" and distance > rules.range then b.phase = "returning" end
-    return b.phase == "returning" and isThere(ship, distance, rules)
+    local range = holdRange(rules)
+    if b.phase == "switched" and distance > range then b.phase = "returning" end
+    return b.phase == "returning" and isThere(ship, distance, { range = range, speed = rules.speed })
 end
 
 ---The speed cap a ship has been flown over: the cap and the largest speed, or nil for a ship

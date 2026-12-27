@@ -9,6 +9,8 @@
 --   LTHEORY_LAYER_SHOTS   a folder: a screenshot of each mode
 local Scenarios = require('Config.Scenarios')
 local Game = require('States.App.LTheoryRedux')
+local BandOre = require('Modules.Map.Modes.BandOre')
+local ResourceAreas = require('Modules.Map.Modes.ResourceAreas')
 
 ---@class SystemLayersTest: LimitTheoryRedux
 local SystemLayersTest = Subclass("SystemLayersTest", Game)
@@ -64,6 +66,22 @@ local function tally(map)
     return rings, lanes, byKey
 end
 
+---The Resources mode's areas: every belt, ring and ore field that holds ore has its zones, known with
+---discovery off.
+function SystemLayersTest:checkAreas(map)
+    local holding, known = 0, 0
+    for _, o in ipairs(map.orbits) do
+        if o.kind == "belt" and #BandOre.arcsOf(o.entity) > 0 then holding = holding + 1 end
+    end
+    for _, e in ipairs(map.entries) do
+        if e.kind == "field" then holding = holding + 1 end
+    end
+    for _, area in ipairs(map:modeAreas()) do
+        if area.stage == ResourceAreas.Stage.Known and #area.zones > 0 then known = known + 1 end
+    end
+    self:check(known == holding and holding > 0, "Resources: every belt, ring and field shows its ore (%d of %d)", known, holding)
+end
+
 ---Checks the mode shown now: its legend and panel lines build, and what it is about shows.
 function SystemLayersTest:checkMode(map)
     local mode = map.modes[map.mode]
@@ -87,8 +105,8 @@ function SystemLayersTest:checkMode(map)
         self:check(rings >= stations * 2 and stations > 0, "Factions: every station's guard range rings it (%d rings, %d stations)", rings, stations)
         self:check(#legend > 0, "Factions: the legend lists the factions present")
     elseif name == "Resources" then
-        self:check(fields > 0 and rings >= fields, "Resources: every ore field is ringed (%d rings, %d fields)", rings, fields)
-        self:check(#legend > 0 and legend[1].count ~= nil, "Resources: the legend lists the ores with what is left")
+        self:check(#legend > 0 and legend[1].count ~= nil, "Resources: the legend lists the ores with their places")
+        self:checkAreas(map)
     elseif name == "Economy" then
         self:check(lanes + rings > 0, "Economy: a working ship's job shows (%d lanes, %d rings)", lanes, rings)
         self:check(#legend > 0, "Economy: the legend lists the ships by job")

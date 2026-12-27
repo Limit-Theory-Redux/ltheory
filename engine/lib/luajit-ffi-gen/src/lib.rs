@@ -2,6 +2,7 @@ mod args;
 mod enum_item;
 mod ffi_generator;
 mod impl_item;
+mod output_file;
 mod parse;
 mod util;
 

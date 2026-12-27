@@ -17,8 +17,8 @@ local MapStyle = require("Modules.Map.MapStyle")
 -- with a line under it (its cluster and region, who holds it), and a few facts of it fade through one
 -- after another; at the bottom a row of what is known of it (the system card: who holds it, its people,
 -- how dangerous it is, what it is rich in, and its star and worlds once the crossing has charted them)
--- over a thin progress line that says how far the crossing is. Before the exit it all fades out. Behind it the wormhole: a tunnel of light that tears open, rushes past and blooms out
--- at its end (fragment/effect/wormhole.glsl).
+-- over a thin progress line that says how far the crossing is. It all fades out as the
+-- way out comes up. Behind it the crossing itself (`Modules/Travel/Managers/LaneScene`).
 -- Design: ai/inter-system-travel.md, section 3.2
 
 ---@param hex string "rrggbb"
@@ -46,8 +46,8 @@ local TITLE_AFTER, TITLE_FADE = 0.4, 1.1
 local FACTS_AFTER, FACT_SECONDS, FACT_FADE = 1.8, 3.2, 0.6
 -- The system card: when its first column comes, and the gap before each next one.
 local CARD_AFTER, CARD_STAGGER, CARD_FADE = 1.2, 0.18, 0.7
--- Seconds everything takes to fade out before the exit.
-JumpTransit.EXIT_SECONDS = 0.8
+-- Seconds the exit takes: the overlay is gone in the first half of it.
+JumpTransit.EXIT_SECONDS = 1.6
 -- Seconds the tunnel takes to tear open at the start.
 local ENTRY_SECONDS = 1.2
 -- The wormhole (fragment/effect/wormhole.glsl), drawn over the whole screen.
@@ -76,8 +76,7 @@ local function smooth(t)
     return Math.SmoothStep3(Math.Saturate(t))
 end
 
--- The destination's star (rgb, brightness) when nothing better is known: the lane's sky and the flat
--- wormhole draw it in the throat.
+-- The destination's star (rgb, brightness) when nothing better is known: it shines at the wormhole's far end.
 JumpTransit.DEFAULT_STAR = { 1.0, 0.86, 0.7, 2.2 }
 
 ---How dangerous a system's space is (its `danger`, 0..1), in a word.
@@ -415,8 +414,8 @@ local function drawMap(route, w, h, scale, a, p, t)
     ClipRect.Pop()
 end
 
----How far the exit is (0..1), and how much of the overlay is left (it is gone before the throat's
----light takes over).
+---How far the exit is (0..1), and how much of the overlay is left (it is gone while the
+---opening is still ahead).
 local function exitOf(j, now)
     local exit = (j and j.exitAt) and smooth((now - j.exitAt) / JumpTransit.EXIT_SECONDS) or 0
     return exit, 1 - smooth(exit * 2.2)
@@ -468,8 +467,8 @@ function JumpTransit.drawOverlay(w, h)
         end
     end
 
-    -- Above the throat: the destination's name, the line under it, and the facts fading through. The
-    -- middle of the screen is the lane's: the throat ahead, the ship under it.
+    -- At the top: the destination's name, the line under it, and the facts fading through. The
+    -- middle of the screen is the lane's: its far end ahead, the ship under it.
     local y = h * 0.07
     text(FONT.Semibold, math.floor(15 * scale), "JUMP TO", 0, y, w, UI.Holo, titleA * 0.9)
     text(FONT.Semibold, math.floor(64 * scale), info and info.name or j.name, 0, y + 48 * scale, w, UI.Ink, titleA)
@@ -519,12 +518,12 @@ function JumpTransit.drawBackdrop(w, h)
     JumpTransit.drawOverlay(w, h)
 end
 
----Draws the throat's light fading into the new system just after the ship came out of the gate.
+---Draws the light of the mist the ship came through fading into the new system, just after it came out.
 ---@param w number
 ---@param h number
 ---@param fade number 1 just out, 0 gone
 function JumpTransit.drawArrival(w, h, fade)
-    DrawEx.SimpleRect(0, 0, w, h, Color(0.86, 0.92, 1.0, smooth(fade) * 0.9))
+    DrawEx.SimpleRect(0, 0, w, h, Color(0.16, 0.16, 0.28, smooth(fade)))
 end
 
 return JumpTransit

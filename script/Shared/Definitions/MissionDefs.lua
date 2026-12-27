@@ -13,6 +13,7 @@
 ---@field kind string A `MissionSteps` kind
 ---@field role string|nil The role it is about
 ---@field needs string[]|nil Other roles it is left out without
+---@field unless (fun(ctx: QueryContext): boolean)|nil Left out when this holds as the mission is made
 ---@field hidden boolean|nil Not shown until it is the step being done
 ---@field text string|nil Its line, with `{role}` names, `{item}` and `{units}` filled in (the kind's own by default)
 ---@field [string] any The step kind's arguments (`item`, `units`, `within`, `seconds`, `action`...)
@@ -26,7 +27,17 @@
 ---@field steps MissionStepSpec[]
 ---@field stepDone fun(view: MissionView, index: integer): MissionStepSpec[]|nil Steps to add after step `index` once it is done
 ---@field lost string|nil Its outcome when a role a step still needs is gone: "cold" (a lead, a tutorial) or "failed" (a contract)
+---@field roleLost nil|fun(view: MissionView, role: string): boolean Whether it goes on without a role that is gone
+---@field needs string[]|nil Roles it can't go on without to its end, whether or not a step to do needs them
+---@field ends table<WorldEventKind, fun(view: MissionView, e: table): string|nil>|nil What ends it whatever its step
+---@field upkeep nil|fun(view: MissionView) Keeps in place what it promises
 ---@field range MissionRange|nil How far its role may be before an untaken mission lapses
+
+---`roleLost` puts other steps in place of those that need the role (`MissionManager:replaceSteps`); without it,
+---or when it returns false, the mission ends as `lost`.
+---
+---`ends` has a function for each world event it listens to, which gives the outcome it ends with, or nil to go on.
+---`upkeep` is called as the mission is offered and whenever its roles are checked.
 
 ---@class MissionRange
 ---@field role string The role whose distance from the player's ship counts

@@ -5,7 +5,8 @@ local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 
 --- A terrain world's clouds near the eye (include/planet_weather). They are marched once a frame for the sky and
 --- the ground alike, at a share of the screen's resolution (light/clouds), between the frame's lighting and its
---- transparent things (`RenderCoreSystem:overLit`): then put over the ground and the ships on it
+--- transparent things (`RenderCoreSystem:overLit`), the smoke over its volcanoes with them (include/volcano_plume):
+--- then put over the ground and the ships on it
 --- (light/clouds_apply), while the air's shell takes them over the sky as it draws (material/atmosphere).
 ---Design: doc/script/planets.md
 ---@class PlanetClouds
@@ -22,13 +23,25 @@ local APPLY_STATE = { vertex = VertexLayout.Fullscreen, blend = BlendMode.PreMul
 
 local target
 
+---The clouds marched this frame (include/cloud_screen), nil where the eye is under and among none.
+---@type Tex2D|nil
+PlanetClouds.screen = nil
+
 ---Has the passes' pipelines made ahead of the first world seen from near.
 ---@param core RenderCoreSystem
 function PlanetClouds.warm(core)
     if PlanetClouds.warmed then return end
     PlanetClouds.warmed = true
-    core:warm("post", { 'fullscreen_ray', 'light/clouds' }, MARCH_STATE)
+    core:warm("post", { 'fullscreen_clouds', 'light/clouds' }, MARCH_STATE)
     core:warm("post", { 'fullscreen_ray', 'light/clouds_apply' }, APPLY_STATE)
+end
+
+---Whether a world of `look` has clouds, or smoke over its volcanoes, that stand over its ground near the eye.
+---@param look PlanetLookValues
+---@return boolean
+function PlanetClouds.has(look)
+    if (look.air or 0) <= 0 then return false end
+    return (look.clouds or 0) > 0 or (look.volcanoes or 0) > 0 or (look.lava or 0) > 0
 end
 
 ---Whether `terrain`'s clouds stand over its ground, seen from the eye.
@@ -37,7 +50,7 @@ end
 ---@return boolean
 function PlanetClouds.near(terrain, radiusM)
     local look, e = terrain.look, terrain.eyeLocal
-    if not e or (look.clouds or 0) <= 0 or (look.air or 0) <= 0 then return false end
+    if not e or not PlanetClouds.has(look) then return false end
     return (math.sqrt(e[1] * e[1] + e[2] * e[2] + e[3] * e[3]) - 1) * radiusM < HIGHEST_M
 end
 
@@ -54,7 +67,7 @@ function PlanetClouds.draw(core, terrain)
     local f = terrain.drawFrame
 
     local pass = Renderer:beginPass(core:colorPassDesc('Planet.clouds', target.tex, 0, true))
-    local shader = Cache.Shader('fullscreen_ray', 'light/clouds')
+    local shader = Cache.Shader('fullscreen_clouds', 'light/clouds')
     pass:setPipeline(Pipelines.get(shader, MARCH_STATE))
     pass:setMaterial(terrain.material.handle)
     pass:setInputs(depth, Samplers.Point) -- texDepth
@@ -76,6 +89,7 @@ function PlanetClouds.draw(core, terrain)
     pass:drawFullscreen()
     pass:finish()
     PlanetMaterials.clouds(terrain.material, target.tex)
+    PlanetClouds.screen = target.tex
 end
 
 return PlanetClouds

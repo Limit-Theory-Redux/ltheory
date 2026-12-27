@@ -12,7 +12,16 @@ function WorkerFunction.Create(f)
     local libphx = require('libphx').lib
     local PayloadConverter = require("Core.Util.PayloadConverter")
 
+    -- With Lua hot reloading on, a worker's state looks for changed scripts before each task.
+    local LuaReload = nil
+    if package.loaded["Core.Reload.SourceRecord"] then
+        require("Core.Reload.SourceRecord").noteRun(debug.getinfo(f, "S").source:sub(2))
+        LuaReload = require("Core.Reload.LuaReload")
+        LuaReload:start()
+    end
+
     return function(payload)
+        if LuaReload then LuaReload:check() end
         -- convert integer to the payload pointer sent from the Rust side
         local inPayloadPtr = ffi.cast("Payload*", payload)
         -- register payload in GC to avoid memory leaks

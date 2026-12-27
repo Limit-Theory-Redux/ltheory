@@ -5,6 +5,9 @@ package.path = './engine/lib/phx/script/?.lua;./script/?.lua;./script/?/__init__
 require('Init')
 local ErrorHandler = require('Core.Util.ErrorHandler')
 
+-- Lua hot reloading, and what drives the run from files, when they are on (doc/script/hot-reload.md).
+local luaReload, devHost = nil, nil
+
 function SetEngine(engine)
     Engine = ffi.cast('Engine*', engine)
     ---@cast Engine Engine
@@ -15,6 +18,16 @@ function SetEngine(engine)
     Window = Engine:window()
     Gui = Engine:hmGui()
     Renderer = Engine:renderer()
+
+    if package.loaded['Core.Reload.SourceRecord'] then
+        luaReload = require('Core.Reload.LuaReload')
+        luaReload:start()
+        local dir = os.getenv("LTHEORY_DEV_DIR") or ""
+        if dir ~= "" then
+            devHost = require('Core.Reload.DevHost')
+            if not devHost:begin(dir) then devHost = nil end
+        end
+    end
 end
 
 -- The app state that InitSystem loads; nil until it succeeds.
@@ -22,9 +35,10 @@ local appState = nil
 
 function InitSystem()
     Core.Call(function()
-        -- Default state: LTheoryRedux. The engine passes "" (not nil) when no
-        -- --app-name is given, so an empty string must fall through too.
+        -- Default state: LTheoryRedux. The engine sets __app__ only when it is started with an app name; from here on
+        -- it always has the app's name, since reading an undefined global is an error below.
         local app = (__app__ or "") ~= "" and __app__ or 'LTheoryRedux'
+        __app__ = app
         Log.Debug("Application name: %s", app)
 
         GlobalRestrict.On()
@@ -125,20 +139,25 @@ function InitSystem()
         else
             error(format("Failed to load States.Apps.%s: %s", app, tostring(state)))
         end
+        if devHost then devHost:setApp(app, appState) end
     end)
 end
 
 -- The engine calls these only while no exit is requested, except AppClose,
 -- which also runs after a failed InitSystem left no app.
 function AppInit()
+    if devHost and not devHost.app then return end
     Core.Call(appState.appInit, appState)
 end
 
 function AppEventLoop()
+    if devHost then return devHost:frame() end
+    if luaReload then luaReload:update() end
     Core.Call(appState.eventLoop, appState)
 end
 
 function AppClose()
+    if devHost then appState = devHost.app end
     if appState then
         Core.Call(appState.doExit, appState)
     end

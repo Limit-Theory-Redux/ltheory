@@ -63,8 +63,9 @@ function ShaderHotReload:registerExistingShaders()
     for _, key in ipairs(Cache.GetShaderKeys()) do
         local info = Cache.GetShaderInfo(key)
         if info then
-            local vsFile = Resource.GetPath(ResourceType.Shader, info.vsPath)
-            local fsFile = Resource.GetPath(ResourceType.Shader, info.fsPath)
+            -- Each path is copied at once: the engine's next string replaces the one before.
+            local vsFile = ffi.string(Resource.GetPath(ResourceType.Shader, info.vsPath))
+            local fsFile = ffi.string(Resource.GetPath(ResourceType.Shader, info.fsPath))
             ShaderWatcher.Register(key, vsFile, fsFile)
             count = count + 1
         end

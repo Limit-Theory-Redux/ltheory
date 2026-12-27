@@ -8,7 +8,7 @@ engine or into Config when they change: by the Settings screen, and once at
 startup after user.ini is read (`UserSettings.applyAll`).
 
 `UserSettings.reset(group)` puts one Settings tab's values back to their
-defaults (the Settings screen's "Reset to Default").
+defaults (the Settings screen's Reset).
 ]]
 
 local Looks = require("Shared.Rendering.Looks")
@@ -49,6 +49,15 @@ UserSettings.volumeQualities = {
     { name = "Ultra",  quality = "ultra" },
 }
 
+---How the sky behind a star system is made, for the Sky setting (`GameState.render.sky` is an index into this
+---list): lit gas and dust with sharp stars (`Shared/Generation/SkyNebula`), or the abstract gas and soft stars
+---of `Shared/Generation/Nebula1`.
+UserSettings.skies = {
+    { name = "Classic" },
+    { name = "Detailed" },
+}
+UserSettings.skies.classic = UserSettings.skies[1]
+
 ---How much small debris an asteroid field shows round the camera, for the Asteroid Detail
 ---setting (`GameState.render.asteroidDetail` is an index into this list): a quality of
 ---Config.render.asteroidDebris.qualities, or none (AsteroidDebrisSystem). `ground` is how fine
@@ -87,7 +96,7 @@ local standardResolutions = {
     { 3840, 2160 },
 }
 
--- Defaults for "Reset to Default", taken before anything changes the Config
+-- Defaults for the Settings screen's Reset, taken before anything changes the Config
 -- values they come from. The display defaults are the game's presentation
 -- (borderless fullscreen, VSync off), not Config's windowed test-app defaults.
 local defaults = {
@@ -109,6 +118,8 @@ local defaults = {
         effectQuality       = Config.render.general.effectQuality,
         volumeQuality       = Config.render.general.volumeQuality,
         asteroidDetail      = Config.render.general.asteroidDetail,
+        nebulaBrightness    = Config.render.general.nebulaBrightness,
+        sky                 = Config.render.general.sky,
         speedFov            = Config.render.speedFeel.settings.fov,
         speedShake          = Config.render.speedFeel.settings.shake,
         speedBlur           = Config.render.speedFeel.settings.radialBlur,
@@ -127,6 +138,7 @@ local defaults = {
     input = {
         invertPitch         = false,
         mouseSensitivity    = 0.5,
+        holdSpeed           = Config.game.playerFlight.holdSpeed,
         steeringSensitivity = Config.game.playerFlight.steeringSensitivity,
         steeringCurve       = Config.game.playerFlight.steeringCurve,
         rollSensitivity     = Config.game.playerFlight.rollSensitivity,
@@ -142,10 +154,13 @@ local defaults = {
         hudPopupTime       = Config.ui.general.hudPopupTime,
         hudPreset          = Config.ui.general.hudPreset,
         hudMissions        = Config.ui.general.hudMissions,
+        hudRadio           = Config.ui.general.hudRadio,
         tutorials          = Config.ui.general.tutorials,
+        stationView        = Config.ui.general.stationView,
         devTools           = Config.ui.general.devTools,
         perfPanel          = Config.ui.general.perfPanel,
         lowFpsSlowdown     = Config.ui.general.lowFpsSlowdown,
+        intro              = Config.ui.general.intro,
     },
 }
 
@@ -272,7 +287,7 @@ end
 -- INPUT
 
 ---The multiplier the Mouse Sensitivity setting puts on mouse look and on the
----mouse movement that aims the ship (first person, the travel drive): 50% (the
+---mouse movement that steers the ship (`SteeringResponse.mouseMovement`): 50% (the
 ---default) is 1x, 100% is 2x, 5% is 0.1x. How hard the ship turns for its aim
 ---is the Steering settings' (Input/SteeringResponse.lua).
 ---@return number
@@ -307,12 +322,14 @@ end
 -- The values each Settings tab resets, as { GameState category, key }.
 local groups = {
     interface = {
-        { "input", "invertPitch" }, { "input", "mouseSensitivity" },
+        { "input", "invertPitch" }, { "input", "mouseSensitivity" }, { "input", "holdSpeed" },
         { "input", "steeringSensitivity" }, { "input", "steeringCurve" }, { "input", "rollSensitivity" },
         { "input", "aimAssist" }, { "input", "aimAssistCone" },
+        { "ui", "hudRadio" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" }, { "ui", "devTools" },
         { "ui", "hudMissions" }, { "ui", "tutorials" }, { "ui", "perfPanel" }, { "ui", "lowFpsSlowdown" },
+        { "ui", "intro" }, { "ui", "stationView" },
     },
     hud = {
         { "ui", "hudPopupTime" }, { "ui", "hudPreset" },
@@ -321,10 +338,11 @@ local groups = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "panini" }, { "render", "brightness" },
-        { "render", "spaceHaze" }, { "render", "look" },
+        { "render", "spaceHaze" }, { "render", "nebulaBrightness" }, { "render", "look" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "filmGrain" }, { "render", "localExposure" },
         { "render", "textureQuality" },
         { "render", "effectQuality" }, { "render", "volumeQuality" }, { "render", "asteroidDetail" },
+        { "render", "sky" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },
         { "render", "speedAberration" }, { "render", "speedVignette" },
         { "render", "speedTravelDrive" }, { "render", "speedDust" }, { "render", "speedIntensity" },
@@ -369,6 +387,27 @@ function UserSettings.differsFrom(snapshot)
         end
     end
     return windowSizeDiffers(snapshot)
+end
+
+---How many of the values the Settings screen changes differ from a snapshot.
+---@param snapshot table<string, any> from `UserSettings.snapshot`
+---@return integer
+function UserSettings.changeCount(snapshot)
+    local count = windowSizeDiffers(snapshot) and 1 or 0
+    for _, entries in pairs(groups) do
+        for _, entry in ipairs(entries) do
+            if snapshot[entry[1] .. "." .. entry[2]] ~= GameState[entry[1]][entry[2]] then count = count + 1 end
+        end
+    end
+    return count
+end
+
+---What a value is before the player changes it.
+---@param category string of GameState: "render", "audio", "input" or "ui"
+---@param key string
+---@return any
+function UserSettings.defaultOf(category, key)
+    return defaults[category][key]
 end
 
 ---Put every value the Settings screen changes back as it was in a snapshot,

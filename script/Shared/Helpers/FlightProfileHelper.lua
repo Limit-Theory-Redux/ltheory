@@ -16,4 +16,22 @@ function FlightProfileHelper.applyToRigidBody(profile, rb)
     rb:setSoftCcdPrediction(Config.game.physics.softCcdDistance(profile.maxSpeed))
 end
 
+---The travel drive's multiplier in open space, of the ship's top speed: the drive's cap of the profile's
+---`driveSpeed`.
+---@param profile FlightProfile
+---@return number
+function FlightProfileHelper.driveOpenCap(profile)
+    return Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
+        * profile.driveSpeed / profile.maxSpeed
+end
+
+---How far from a station's hull a ship's travel drive stops and can't be charged: what the ship flies in
+---`travelDrive.stationStretchS` at its top speed, from its own hull.
+---@param profile FlightProfile
+---@param shipRadius gameunit The ship's bounding radius, 0 without a hull
+---@return gameunit
+function FlightProfileHelper.stationGap(profile, shipRadius)
+    return Config.game.travelDrive.stationStretchS * profile.maxSpeed + shipRadius
+end
+
 return FlightProfileHelper

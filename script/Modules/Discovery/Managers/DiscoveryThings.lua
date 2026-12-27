@@ -21,10 +21,14 @@ local DiscoveryThings = {}
 ---@field radius number Its own size (game units)
 ---@field size number Its ranges' scale (1 for a typical one of its kind)
 ---@field strength number|nil A signal's
+---@field nearOnly boolean|nil Surveyed only from as near as its own size asks (a false call: `LureSystem`)
 
 local function M(path) return require(path) end
 
-local function bodyRadius(entity)
+---An entity's own size: its body's radius, else its scale.
+---@param entity Entity
+---@return number game units
+function DiscoveryThings.radiusOf(entity)
     local Physics = M("Modules.Physics.Components")
     local rbc = entity:get(Physics.RigidBody)
     local rb = rbc and rbc:getRigidBody()
@@ -144,7 +148,7 @@ function DiscoveryThings.list()
     local radii = { planet = {}, moon = {} }
     for _, marker in ipairs({ { Celestial.Star, "star" }, { Celestial.Planet, "planet" }, { Celestial.Moon, "moon" } }) do
         for entity in Registry:view(marker[1]) do
-            local r = bodyRadius(entity)
+            local r = DiscoveryThings.radiusOf(entity)
             out[#out + 1] = { space = "entity", key = entity.id, what = marker[2], entity = entity, radius = r, size = 1 }
             if radii[marker[2]] then table.insert(radii[marker[2]], r) end
         end
@@ -162,7 +166,7 @@ function DiscoveryThings.list()
     for entity in Registry:view(M("Modules.Constructs.Components").SpaceStation) do
         local base = entity:get(AsteroidBase)
         out[#out + 1] = { space = "entity", key = entity.id, what = "station", entity = entity,
-            radius = bodyRadius(entity), size = base and base:getStealth() or 1 }
+            radius = DiscoveryThings.radiusOf(entity), size = base and base:getStealth() or 1 }
     end
     for index, spec in ipairs(M("Modules.Spawning.Systems.SpawnerSystem").fields or {}) do
         out[#out + 1] = { space = "field", key = index, what = "field", index = index, radius = spec.halfExtent or 1, size = 1 }
@@ -177,7 +181,7 @@ function DiscoveryThings.list()
     for entity, signal in Registry:view(M("Modules.Discovery.Components").Signal) do
         out[#out + 1] = {
             space = "entity", key = entity.id, what = "signal", entity = entity, radius = math.max(signal.radius, 1e-3),
-            size = 0.6 + 0.8 * signal.strength, strength = signal.strength,
+            size = 0.6 + 0.8 * signal.strength, strength = signal.strength, nearOnly = signal.lure,
         }
     end
     return out
@@ -196,7 +200,7 @@ function DiscoveryThings.reach()
     local reach = 1
     for _, marker in ipairs({ Celestial.Planet, Celestial.Moon }) do
         for entity in Registry:view(marker) do
-            reach = math.max(reach, QueryKinds.positionOf(entity):distance(origin) + bodyRadius(entity))
+            reach = math.max(reach, QueryKinds.positionOf(entity):distance(origin) + DiscoveryThings.radiusOf(entity))
         end
     end
     for _, marker in ipairs({ Celestial.AsteroidBelt, Celestial.AsteroidRing }) do

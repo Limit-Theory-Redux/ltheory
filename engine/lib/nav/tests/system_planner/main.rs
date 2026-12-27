@@ -236,19 +236,26 @@ struct Plan {
 struct Drive {
     open_cap: f64,
     charge: f64,
-    ramp_up: f64,
+    /// The rate of the multiplier's logarithm while it climbs, per second.
+    climb: f64,
     ramp_down: f64,
     min_length: f64,
+    /// The drag the ship follows the drive's speed with, per second.
+    drag: f64,
+    /// How many zones at the end of the zone buffer are spaces round stations where no drive runs.
+    off_zones: f64,
 }
 
 impl Drive {
-    fn block(self) -> [f64; 5] {
+    fn block(self) -> [f64; 7] {
         [
             self.open_cap,
             self.charge,
-            self.ramp_up,
+            self.climb,
             self.ramp_down,
             self.min_length,
+            self.drag,
+            self.off_zones,
         ]
     }
 }
@@ -1015,9 +1022,11 @@ fn random_orbiting_system(rng: &mut Rng) -> Vec<Body> {
 const DRIVE: Drive = Drive {
     open_cap: 40000.0,
     charge: 3.0,
-    ramp_up: 0.3,
+    climb: 0.3,
     ramp_down: 1.5,
     min_length: 0.0,
+    drag: SHIP.drag,
+    off_zones: 0.0,
 };
 /// The multiplier the drive is released below, and the braking law's margin: the values of
 /// `TravelDriveMath`, which `the_body_cap_is_the_games` holds the kernel's to.
@@ -1062,8 +1071,8 @@ fn zones_allow(bodies: &[Body], point: Vec3, t: f64, drive: Drive, braking_time:
 
 /// Where the ship is along the leg from `from` to `to` under the drive, as (time, distance)
 /// samples every `ORACLE_STEP`, from time `t0`: it charges at the planning speed, then the drive
-/// follows the lowest of the zones' cap and the braking law's multiplier (rising geometrically,
-/// from 1 to the target in `1 / ramp_up` seconds, falling exponentially at `ramp_down`), the speed
+/// follows the lowest of the zones' cap and the braking law's multiplier (rising by the same share
+/// of itself in every second, `climb`, whatever the target; falling exponentially at `ramp_down`), the speed
 /// follows its drive speed with the ship's drag, and the drive is released
 /// `HANDOVER_MULT · T · SPEED` before the end. The kernel's model, integrated again here in fixed small steps.
 fn drive_leg(bodies: &[Body], from: Vec3, to: Vec3, t0: f64, drive: Drive) -> Vec<(f64, f64)> {
@@ -1085,6 +1094,27 @@ fn drive_run_leg(
     beyond: f64,
     carried: Option<RunState>,
 ) -> (Vec<(f64, f64)>, RunState) {
+    let whole = (0.0, distance(from, to));
+    drive_part_leg(bodies, from, to, t0, drive, beyond, carried, whole)
+}
+
+/// `drive_run_leg` for a leg on which the drive can only be used from `first` to `last` along it: the
+/// ship flies out of the space round a station at the planning speed and charges there, and brakes so
+/// that it is down to that speed where it enters one.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a leg, its drive, and the run and the stations it lies between"
+)]
+fn drive_part_leg(
+    bodies: &[Body],
+    from: Vec3,
+    to: Vec3,
+    t0: f64,
+    drive: Drive,
+    beyond: f64,
+    carried: Option<RunState>,
+    (first, last): (f64, f64),
+) -> (Vec<(f64, f64)>, RunState) {
     let length = distance(from, to);
     let direction = unit(sub(to, from));
     let braking_time = BRAKING_LAG_MARGIN * (1.0 / drive.ramp_down + 1.0 / SHIP.drag);
@@ -1092,9 +1122,10 @@ fn drive_run_leg(
     let release = if continues {
         length
     } else {
-        length - HANDOVER_MULT * braking_time * SPEED
+        last.min(length - HANDOVER_MULT * braking_time * SPEED)
     };
-    let (mut t, mut s, mut m, mut v) = (t0 + drive.charge, SPEED * drive.charge, 1.0, SPEED);
+    let charged = first / SPEED + drive.charge;
+    let (mut t, mut s, mut m, mut v) = (t0 + charged, SPEED * charged, 1.0, SPEED);
     let mut samples = vec![(t0, 0.0), (t, s)];
     if let Some((carried_m, carried_v)) = carried {
         (t, s, m, v) = (t0, 0.0, carried_m, carried_v);
@@ -1102,12 +1133,19 @@ fn drive_run_leg(
     }
     while s < release {
         let point = plus(from, scaled(direction, s));
-        let wanted = (length - s + beyond) / (braking_time * SPEED);
+        let to_goal = (length - s + beyond) / (braking_time * SPEED);
+        // Down to the planning speed at the station's edge, where one ends the drive's part.
+        let to_edge = if last < length {
+            1.0 + (last - s) / (braking_time * SPEED)
+        } else {
+            f64::INFINITY
+        };
+        let wanted = to_goal.min(to_edge);
         let target = zones_allow(bodies, point, t, drive, braking_time)
             .min(wanted)
             .max(1.0);
         m = if m < target {
-            target.min(m.max(1.0) * target.powf(drive.ramp_up * ORACLE_STEP))
+            target.min(m.max(1.0) * (drive.climb * ORACLE_STEP).exp())
         } else {
             target + (m - target) * (-drive.ramp_down * ORACLE_STEP).exp()
         };

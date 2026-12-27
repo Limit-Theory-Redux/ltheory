@@ -447,6 +447,19 @@ function Style.beginList(id, count, rowH, rows)
     return list.scroll + 1, math.min(count, list.scroll + list.room)
 end
 
+---Forgets where a list was scrolled to: it shows from its first row next.
+---@param id string
+function Style.resetList(id) lists[id] = nil end
+
+---Scrolls a list as little as it takes for a row to show.
+---@param id string
+---@param index integer
+function Style.showRow(id, index)
+    local list = lists[id]
+    if not (list and list.room) then return end
+    list.scroll = math.max(index - list.room, math.min(index - 1, list.scroll))
+end
+
 ---Ends a list begun with `Style.beginList`. When not every row shows, a foot under it says which do,
 ---with buttons to page through them.
 ---@param id string
@@ -636,13 +649,14 @@ function Style.slider(id, value, min, max, width)
     local pos, scale = Gui:containerPos(), Gui:containerScale()
     if Style.hover() and Style.pressed() then dragging = id end
     if dragging == id and not Input:mouse():isDown(MouseControl.Left) then dragging = nil end
-    local moved = nil
+    local moved, at = nil, nil
     if dragging == id and max > min then
-        local t = math.max(0, math.min(1, (Input:mouse():position().x - pos.x) / (scale * width)))
-        local new = math.floor(min + t * (max - min) + 0.5)
+        at = math.max(0, math.min(1, (Input:mouse():position().x - pos.x) / (scale * width)))
+        local new = math.floor(min + at * (max - min) + 0.5)
         if new ~= value then moved, value = new, new end
     end
-    local share = max > min and math.max(0, math.min(1, (value - min) / (max - min))) or 1
+    -- While dragged, the thumb and the fill are at the cursor; the value snaps to its whole steps.
+    local share = at or max > min and math.max(0, math.min(1, (value - min) / (max - min))) or 1
     Style.rect(nil, 4, Style.Color.Raise)
     Gui:setVerticalAlignment(AlignVertical.Center)
     Gui:rect()

@@ -6,8 +6,13 @@ local EntitySerializer = require("Core.Save.EntitySerializer")
 local CoreComponents = require("Modules.Core.Components")
 local Economy = require("Modules.Economy.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local Construction = require("Modules.Construction.Components")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
+local Contractors = require("Modules.Construction.Managers.Contractors")
+local EntityPosition = require("Shared.Helpers.EntityPosition")
+local SaveKeys = require("Core.Save.SaveKeys")
 
 -- Design: doc/script/player.md
 
@@ -42,11 +47,17 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---still following. A ship told to jump to another system (`AgentCommands`, "jump") flies to the gate
 ---toward it (`gateToward`) and goes on from there as a record in transit (`depart`), `jumpS` a jump.
 ---
+---What the player is building there, a new station's site or a station's extension, is kept with the
+---project that pays for it and moved on by the time passed when they are back (`ConstructionSites`). So
+---are the sites of the system's factions, in a list of their own (`sites`): theirs again when the
+---faction is still there.
+---
 ---A record refers to the player and the ship they fly by name (`game:player`, `game:ship`), so it
 ---outlives a save and a load (`player.farAssets`); a reference to anything else outside it (a station
 ---of the system, a ship it followed) is not kept, as a save keeps no reference to what it doesn't hold.
 ---@class FarAssets
 ---@field bySystem table<integer, FarAssetsRecord[]> Each system's records, a ship or station each
+---@field sites table<integer, FarAssetsRecord[]> The unfinished stations and extensions others left in each system
 ---@field travelling FarAssetsTravel[] Ships flying between systems on an order
 ---@field notices string[] What the player is told: orders that reached a ship, arrivals, no routes
 ---@field game LimitTheoryRedux|nil The running game: its galaxy and the system the player is in
@@ -66,6 +77,11 @@ end)
 ---@field paidTo number The economy's time the player's account is paid to
 ---@field lost integer Ships lost since the player left
 ---@field root integer|nil The ship's or station's index in the record
+---@field leftAt number|nil A station's or site's: the economy's time it was written down
+---@field credits number|nil A working station's: what its account held when it was written down
+---@field planet string|nil A station's or site's: the planet it is placed at, by its key (`SaveKeys`)
+---@field holder integer|nil A site that is not the player's: its faction in the history
+---@field extends { kind: string, recipe: string, x: number, y: number, z: number }|nil Such an extension's station
 ---@field order { to: integer, reachAt: number }|nil An order on its way by data link
 
 ---@class FarAssetsTravel
@@ -84,6 +100,8 @@ end)
 ---@field hazard number Summed loss hazard since the player left
 ---@field threshold number The hazard at which it is lost (-log of a uniform draw)
 ---@field lost boolean|nil
+---@field moored boolean|nil Left docked while the player flies another of theirs: no risk of loss (`PlayerShipSwap`)
+---@field unmoored boolean|nil Sent off since: it arrives without the mark
 
 -- A ship is judged by its own books after this many economy seconds of work; a younger one by the
 -- others of its kind in the system.
@@ -135,6 +153,7 @@ end
 ---Forgets every record (a game ended or another starts).
 function FarAssets:clear()
     self.bySystem = {}
+    self.sites = {}
     self.travelling = {}
     self.carried = {}
     self.departing = {}
@@ -159,32 +178,37 @@ local function gameNames()
     return names
 end
 
+---Adds an entity with its parts and cargo stacks, and theirs, to a set.
+---@param entity Entity|nil
+---@param only table<integer, boolean>
+local function take(entity, only)
+    if not entity or only[entity.id] or not Registry:hasEntity(entity) then return end
+    only[entity.id] = true
+    local children = entity:get(CoreComponents.Children)
+    if children then
+        for child in children:iterChildren() do take(child, only) end
+    end
+    local inventory = entity:get(Economy.Inventory)
+    if inventory then
+        for _, stacks in pairs(inventory:getInventory()) do
+            for _, stack in pairs(stacks) do take(stack, only) end
+        end
+    end
+end
+
 ---What the player owns in the system they are in, but the ship they fly: their ships' and stations'
 ---roots, each with every entity that goes with it (parts, cargo stacks, crew).
 ---@param roots table<integer, boolean>|nil Only these ships and stations (by id), when given
 ---@param skip table<integer, boolean>|nil Not these
+---@param pack boolean|nil They are about to go with their system: a station is made ready for it, with what is being built there (`ConstructionSites.packUp`)
 ---@return { root: Entity, only: table<integer, boolean> }[]
-function FarAssets:collect(roots, skip)
+function FarAssets:collect(roots, skip, pack)
     local player, flown = PlayerManager:getPlayer(), PlayerManager:getShip()
-    local out, only = {}, nil
+    local out = {}
     if not player then return out end
     local function owned(entity)
         local ownership = entity:get(Economy.Ownership)
         return ownership and ownership:getOwner() == player.id and entity ~= flown
-    end
-    local function take(entity)
-        if not entity or only[entity.id] or not Registry:hasEntity(entity) then return end
-        only[entity.id] = true
-        local children = entity:get(CoreComponents.Children)
-        if children then
-            for child in children:iterChildren() do take(child) end
-        end
-        local inventory = entity:get(Economy.Inventory)
-        if inventory then
-            for _, stacks in pairs(inventory:getInventory()) do
-                for _, stack in pairs(stacks) do take(stack) end
-            end
-        end
     end
     local spawner = require("Modules.Spawning.Systems.SpawnerSystem")
     local seen = {}
@@ -192,9 +216,11 @@ function FarAssets:collect(roots, skip)
         if seen[entity.id] or not Registry:hasEntity(entity) or not owned(entity) then return end
         if (roots and not roots[entity.id]) or (skip and skip[entity.id]) then return end
         seen[entity.id] = true
-        only = {}
-        take(entity)
-        for _, member in ipairs(PeopleManager:membersOf(entity)) do take(member.person) end
+        local only = {}
+        local parts = pack and entity:get(ConstructComponents.SpaceStation) and ConstructionSites.packUp(entity) or {}
+        take(entity, only)
+        for _, part in ipairs(parts) do take(part, only) end
+        for _, member in ipairs(PeopleManager:membersOf(entity)) do take(member.person, only) end
         out[#out + 1] = { root = entity, only = only }
     end
     if roots then
@@ -206,7 +232,10 @@ function FarAssets:collect(roots, skip)
         return out
     end
     for _, entry in ipairs(spawner:getAgents()) do root(entry.entity) end
-    for station in Registry:view(ConstructComponents.SpaceStation) do root(station) end
+    for station in Registry:view(ConstructComponents.SpaceStation) do
+        -- A building depot goes with its site.
+        if not station:get(Construction.Depot) then root(station) end
+    end
     return out
 end
 
@@ -214,12 +243,12 @@ end
 ---@param ship Entity
 ---@return number
 local function keepOf(ship)
-    local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
     local keep = 1
     if Config.game.people.wages then
         for _, member in ipairs(PeopleManager:membersOf(ship)) do
-            local role = CrewRoles[member.role]
-            if role and role.share and PeopleManager:employerOf(member.person) then keep = keep - role.share end
+            if PeopleManager:employerOf(member.person) then
+                keep = keep - PeopleManager:shareOf(member.person, member.role)
+            end
         end
     end
     return math.max(0, keep)
@@ -246,7 +275,7 @@ function FarAssets:rateOf(ship, now)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if not agent then return 0, 1 end
     local keep = keepOf(ship)
-    if agent.orders == "escort" then return 0, keep end
+    if agent.orders == "escort" or agent.moored then return 0, keep end
     local own = ownRate(agent, keep, now)
     if own then return own, keep end
     local sum, n = 0, 0
@@ -309,7 +338,8 @@ end
 function FarAssets:risk(system, record, dt, now)
     local hazard = self.lossPerS * (system and self:danger(system) or 1) * dt
     for _, w in ipairs(record.work or {}) do
-        if not w.lost and w.threshold then
+        -- A moored ship sits in its port.
+        if not w.lost and w.threshold and not w.moored then
             w.hazard = w.hazard + hazard
             if w.hazard >= w.threshold then
                 w.lost = true
@@ -358,19 +388,24 @@ end
 ---@param root Entity
 ---@param only table<integer, boolean>
 ---@param now number
+---@param names table<integer, string>|nil What the entities outside it are called, `gameNames` without
 ---@return FarAssetsRecord record, SaveContext ctx
-function FarAssets:write(systemId, root, only, now)
+function FarAssets:write(systemId, root, only, now, names)
     local ctx = SaveContext("save")
-    local list = EntitySerializer.save(ctx, Registry, { only = only, names = gameNames() })
+    local list = EntitySerializer.save(ctx, Registry, { only = only, names = names or gameNames() })
     local sections = {}
     for _, s in ipairs(list) do sections[s.id] = { version = s.version, data = s.data } end
     local NameComponent = require("Modules.Core.Components.NameComponent")
     local name = root:get(NameComponent)
-    name = name and name:getName() or tostring(root)
+    name = name and name:getTrueName() or tostring(root)
     local record = { sections = sections, ships = 0, stations = 0, names = { name }, work = {}, rate = 0, earned = 0,
         paidTo = now, lost = 0, root = ctx.indexOf[root.id] }
     if root:get(ConstructComponents.SpaceStation) then
-        record.stations = 1
+        record.stations, record.leftAt = 1, now
+        local AccountManager = require("Modules.Economy.Managers.AccountManager")
+        record.credits = root:get(Economy.Production) and AccountManager:balanceOf(root) or nil
+        local planet = require("Modules.Factions.Managers.TerritoryManager"):planetOf(root)
+        record.planet = planet and SaveKeys.keyOf(planet.id) or nil
     else
         record.ships = 1
         local commander = PeopleManager:commanderOf(root)
@@ -378,8 +413,9 @@ function FarAssets:write(systemId, root, only, now)
         if index then
             local r, keep = self:rateOf(root, now)
             local u = uniform(systemId * 7919 + root.id * 104729 + now * 1000)
+            local agent = commander:get(Economy.EconomyAgent)
             record.work[1] = { index = index, name = name, rate = r, keep = keep, earned = 0, hazard = 0,
-                threshold = -math.log(u) }
+                threshold = -math.log(u), moored = agent and agent.moored or nil }
             record.rate = r
         end
     end
@@ -395,10 +431,13 @@ end
 function FarAssets:leave(systemId, game, skip)
     if game then self:setGame(game) end
     if not systemId then return 0 end
-    local roots = self:collect(nil, skip)
-    if #roots == 0 then return 0 end
     SaveGame.loadSchemas()
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    self:leaveSites(systemId, now)
+    -- Before their projects are written down, which end with the system here.
+    require("Modules.Player.Managers.PlayerOperations"):leave(systemId)
+    local roots = self:collect(nil, skip, true)
+    if #roots == 0 then return 0 end
     local records = self.bySystem[systemId] or {}
     self.bySystem[systemId] = records
     local ships, stations, entities, dangling, rate = 0, 0, 0, 0, 0
@@ -414,20 +453,120 @@ function FarAssets:leave(systemId, game, skip)
     return #roots
 end
 
+-- What a record of someone else's site calls its owner, and the station it extends.
+local OWNER, STATION = "site:owner", "site:station"
+
+---The station an extension is built at, as its record names it (`ConstructionSites.stationFor`): it is made anew
+---from the history, so the record holds only what to find it by.
+---@param station Entity|nil
+---@param recipe string
+---@return { kind: string, recipe: string, x: number, y: number, z: number }|nil
+local function stationOf(station, recipe)
+    for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
+        if station and entry.entity.id == station.id then
+            local at = EntityPosition.Get(station)
+            return { kind = entry.kind, recipe = recipe, x = at.x, y = at.y, z = at.z }
+        end
+    end
+    return nil
+end
+
+---Writes the new stations and the extensions the system's factions are building into its records (`sites`), each
+---under its faction in the history. One of a faction the history doesn't know ends with the system
+---(`ConstructionSites.clear`).
+---@param systemId integer
+---@param now number
+function FarAssets:leaveSites(systemId, now)
+    local spawner, player = require("Modules.Spawning.Systems.SpawnerSystem"), PlayerManager:getPlayer()
+    local records, sites = {}, {}
+    for site in Registry:view(Construction.ConstructionSite) do sites[#sites + 1] = site end
+    table.sort(sites, function(a, b) return a.id < b.id end)
+    for _, site in ipairs(sites) do
+        local data, ownership = site:get(Construction.ConstructionSite), site:get(Economy.Ownership)
+        local owner = ownership and Registry:alive(ownership:getOwner())
+        local faction = owner and owner ~= player and spawner:factionEntryOf(owner)
+        local extended = data.extends and stationOf(Registry:alive(data.extends), data.recipe)
+        if faction and (faction.history or 0) > 0 and (extended or not data.extends) then
+            local only = {}
+            local parts = ConstructionSites.packUp(site)
+            take(site, only)
+            for _, part in ipairs(parts) do take(part, only) end
+            local names = gameNames()
+            names[owner.id] = OWNER
+            if extended then names[data.extends] = STATION end
+            local record = self:write(systemId, site, only, now, names)
+            record.holder = faction.history
+            if extended then record.extends, record.ships, record.leftAt = extended, 0, now end
+            records[#records + 1] = record
+        end
+    end
+    self.sites[systemId] = #records > 0 and records or nil
+    if #records > 0 then Log.Info("FarAssets: %d building sites of others kept in system %d", #records, systemId) end
+end
+
+---Brings back what others were building in the system (`leaveSites`), each to its faction's leader, an extension at
+---its station; one whose faction holds nothing there any more is gone, and so is an extension with no station of its
+---kind to go on at.
+---@param systemId integer
+---@param now number
+function FarAssets:enterSites(systemId, now)
+    local records = self.sites[systemId]
+    if not records then return end
+    self.sites[systemId] = nil
+    local spawner = require("Modules.Spawning.Systems.SpawnerSystem")
+    for _, record in ipairs(records) do
+        local leader = nil
+        for _, faction in ipairs(spawner:getFactions()) do
+            if faction.history == record.holder and Registry:hasEntity(faction.leader) then leader = faction.leader end
+        end
+        local station, moved = nil, false
+        if leader and record.extends then station, moved = ConstructionSites.stationFor(leader, record.extends) end
+        if not leader then
+            Log.Info("FarAssets: %s was given up: its faction left the system", record.names[1] or "a site")
+        elseif not record.extends then
+            self:load(record, now, { [OWNER] = leader.id })
+        elseif not station then
+            Log.Info("FarAssets: %s was given up: its station is gone", record.names[1] or "an extension")
+        else
+            local site = self:load(record, now, { [OWNER] = leader.id, [STATION] = station.id })
+            local ship, contract = nil, nil
+            if site and moved then ship, contract = ConstructionSites.shipOf(site) end
+            if ship then Contractors.moveTo(ship, contract, station) end
+            if site then ConstructionSites.unpack(site, math.max(0, now - record.leftAt)) end
+        end
+    end
+end
+
+---Takes a station or site that is back up again: its team, its planet's space, and what was being built
+---there, moved on by the time passed.
+---@param root Entity
+---@param record FarAssetsRecord
+---@param now number
+local function resumeStation(root, record, now)
+    require("Modules.Factions.Managers.FactionManager"):enlist(root)
+    local planet = record.planet and Registry:alive(SaveKeys.idOf(record.planet))
+    if planet then require("Modules.Factions.Managers.TerritoryManager"):place(root, planet) end
+    ConstructionSites.unpack(root, math.max(0, now - (record.leftAt or now)))
+end
+
 ---Loads one record into the live system: its entities, less a lost ship and its crew; its crew among
 ---the spawner's people again; what its ship made away on its books.
 ---@param record FarAssetsRecord
+---@param now number|nil The economy's time; its clock's by default
+---@param names table<string, integer>|nil The entities it names besides `gameNames`' (`write`)
 ---@return Entity|nil root The ship or station, unless lost
-function FarAssets:load(record)
+function FarAssets:load(record, now, names)
     SaveGame.loadSchemas()
     local ctx = SaveContext("load")
     for id, name in pairs(gameNames()) do ctx.byKey[name] = id end
+    for name, id in pairs(names or {}) do ctx.byKey[name] = id end
     local entities = EntitySerializer.load(ctx, Registry, record.sections)
     -- A ship lost while the player was away goes, and its crew with it.
     for _, w in ipairs(record.work or {}) do
         local commander = w.lost and entities[w.index]
         local ship = commander and Registry:hasEntity(commander) and PeopleManager:postOf(commander)
         if ship then
+            require("Modules.Economy.Managers.LaserDesigns").lose(ship)
             for _, member in ipairs(PeopleManager:membersOf(ship)) do Registry:destroyEntity(member.person) end
             Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren)
         end
@@ -446,6 +585,7 @@ function FarAssets:load(record)
     for _, w in ipairs(record.work or {}) do
         local commander = not w.lost and entities[w.index]
         local agent = commander and Registry:hasEntity(commander) and commander:get(Economy.EconomyAgent)
+        if agent and w.unmoored then agent.moored = nil end
         if agent and w.earned ~= 0 then
             if w.earned > 0 then
                 agent:addEarnings("away", w.keep > 0 and w.earned / w.keep or w.earned)
@@ -457,7 +597,11 @@ function FarAssets:load(record)
     local lines = ctx:reportLines()
     if #lines > 0 then Log.Info("FarAssets: %s: %s", record.names[1] or "?", table.concat(lines, "; ")) end
     local root = record.root and entities[record.root]
-    return root and Registry:hasEntity(root) and root or nil
+    if not root or not Registry:hasEntity(root) then return nil end
+    if record.stations > 0 then
+        resumeStation(root, record, now or require("Modules.Economy.Systems.MarketplaceSystem"):now())
+    end
+    return root
 end
 
 ---Brings back what the player left in the system they enter (`leave`), after its world is built:
@@ -468,6 +612,7 @@ end
 ---@return Entity[] roots The ships and stations back
 function FarAssets:enter(systemId, game)
     if game then self:setGame(game) end
+    if systemId then self:enterSites(systemId, require("Modules.Economy.Systems.MarketplaceSystem"):now()) end
     local records = systemId and self.bySystem[systemId]
     if not records then return {} end
     self:settle()
@@ -480,6 +625,7 @@ function FarAssets:enter(systemId, game)
         ships, stations = ships + record.ships - (record.lost or 0), stations + record.stations
         lost, earned = lost + (record.lost or 0), earned + (record.earned or 0)
     end
+    require("Modules.Player.Managers.PlayerOperations"):enter(systemId)
     Log.Info("FarAssets: %d ships and %d stations of the player's back in system %d (%d lost), %.0f credits made away",
         ships, stations, systemId, lost, earned)
     return roots
@@ -571,6 +717,9 @@ function FarAssets:advance(now)
                 local path = self:route(system, order.to)
                 if path then
                     table.remove(records, i)
+                    for _, w in ipairs(record.work or {}) do
+                        if w.moored then w.moored, w.unmoored = nil, true end
+                    end
                     self.travelling[#self.travelling + 1] = { record = record, from = system, to = order.to, path = path,
                         arriveAt = now + self.jumpS * (#path - 1) }
                     self.notices[#self.notices + 1] = format("%s left %s for %s", record.names[1], self:systemName(system),
@@ -628,6 +777,20 @@ local function removeLive(root, only)
     if Registry:hasEntity(root) then Registry:destroyEntity(root, Enums.Registry.EntityDestroyMode.DestroyChildren) end
 end
 
+---Where the player's own journey to system `to` begins: the point at the gate its first jump takes
+---(`GalaxyRoute.journey`, which leaves out the links they know to be closed). Nil with no such journey,
+---`cut` then telling that the routes they know are all closed.
+---@param to integer|nil
+---@return Position|nil point, boolean cut
+function FarAssets:journeyToward(to)
+    local game = self.game
+    local here = game and game.galaxySystem
+    if not to or not here or to == here or not game.galaxy then return nil, false end
+    local path = require("Modules.Travel.Managers.GalaxyRoute").journey(game.galaxy, here, to)
+    if not path then return nil, self:route(here, to) ~= nil end
+    return (self:departure(path[2])), false
+end
+
 ---The point a ship flies to on its way to system `to` (in front of the gate toward the next system on
 ---the route, else the system's edge that way) and how near it counts as there; nil when there is no
 ---route from the system the player is in.
@@ -637,9 +800,19 @@ function FarAssets:gateToward(to)
     local game = self.game
     local here = game and game.galaxySystem
     if not to or not here or to == here then return nil, 0 end
-    local path = self:route(here, to)
-    local next = path and path[2]
+    -- Next door there is a gate to: no route the player knows is needed.
+    local path = not (game.gates and game.gates[to]) and self:route(here, to)
+    local next = path and path[2] or game.gates and game.gates[to] and to
     if not next then return nil, 0 end
+    return self:departure(next)
+end
+
+---The point a ship flies to on its way out to the linked system `next` (in front of the gate there, else
+---the system's edge that way) and how near it counts as there.
+---@param next integer
+---@return Position point, number reach
+function FarAssets:departure(next)
+    local game = self.game
     local gate = game.gates and game.gates[next]
     if gate and Registry:hasEntity(gate) then
         local GateManager = require("Modules.Travel.Managers.GateManager")
@@ -653,7 +826,7 @@ function FarAssets:gateToward(to)
     return edge, require("Config.Gen.UniverseScaleConfig"):toGameUnits(5000, "starSystem")
 end
 
----A ship of the player's on a jump order reached the gate: it goes on as a record at the next step of
+---A ship on a jump order reached the gate: it goes on at the next step of
 ---`FarAssetsSystem` (`departQueued`), not inside the economy's step that saw it there.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
@@ -664,13 +837,20 @@ function FarAssets:queueDeparture(ship, agent, to)
     agent.activity = "at the gate"
 end
 
----The ships that reached their gate (`queueDeparture`) go on as records in transit (`depart`).
+---The ships that reached their gate (`queueDeparture`) go on: the player's as records in transit (`depart`), a
+---faction's into the history (`WarFrontSystem:departed`; one that has to wait is queued again by its order).
 function FarAssets:departQueued()
     local list = self.departing
     self.departing = {}
     for _, d in ipairs(list) do
         if Registry:hasEntity(d.ship) and d.agent.command == "jump" and d.agent.commandSystem == d.to then
-            self:depart(d.ship, d.agent, d.to)
+            local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+            local ownership = d.ship:get(require("Modules.Economy.Components").Ownership)
+            if player and ownership and ownership:getOwner() == player.id then
+                self:depart(d.ship, d.agent, d.to)
+            else
+                require("Modules.Factions.Systems.WarFrontSystem"):departed(d.ship, d.to)
+            end
         end
     end
 end
@@ -712,7 +892,6 @@ function FarAssets:carry(leader)
     local ids = {}
     self.carried = {}
     if not leader or not Registry:hasEntity(leader) then return ids end
-    local EntityPosition = require("Shared.Helpers.EntityPosition")
     local reach = require("Config.Gen.UniverseScaleConfig"):toGameUnits(self.carryM, "starSystem")
     local lp = EntityPosition.Get(leader)
     for _, r in ipairs(self:collect()) do
@@ -799,6 +978,23 @@ function FarAssets:summary()
         out[#out + 1] = row
     end
     table.sort(out, function(a, b) return a.system < b.system end)
+    return out
+end
+
+---The player's working stations in the systems they are not in, by system.
+---@return { name: string, where: string, credits: number }[]
+function FarAssets:stations()
+    local systems, out = {}, {}
+    for system in pairs(self.bySystem) do systems[#systems + 1] = system end
+    table.sort(systems)
+    for _, system in ipairs(systems) do
+        for _, record in ipairs(self.bySystem[system]) do
+            if record.credits then
+                out[#out + 1] = { name = record.names[1] or "Station", where = self:systemName(system),
+                    credits = record.credits }
+            end
+        end
+    end
     return out
 end
 

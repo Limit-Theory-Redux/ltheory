@@ -13,6 +13,7 @@ mod hull_field;
 mod instance_field;
 mod lod_mesh;
 mod mesh;
+mod occlusion;
 mod pixel_format;
 mod sdf;
 mod shader;

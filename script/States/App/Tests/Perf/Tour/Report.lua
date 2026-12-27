@@ -6,10 +6,13 @@
 -- checksum the two runs differ at.
 local GpuPasses     = require("Shared.Tools.GpuPasses")
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
+local CostCapture   = require("Shared.Tools.CostCapture")
 local Probe         = require("States.App.Tests.Perf.Tour.Probe")
 
 -- The hitch recorder's section for the tour's own measuring (`Probe`) in a frame.
 local MEASURING = "tour: measuring"
+-- Rows of each table of a leg's costs.
+local COST_ROWS = 15
 
 -- Hitch causes a leg's line lists.
 local TOP_CAUSES = 3
@@ -103,7 +106,8 @@ end
 ---@param now number Seconds (`Engine:getTime`)
 function Report:frameTimed(ms, now)
     local record = self.counting
-    if not record then return end
+    -- A cost capture's own frames are slow by its measuring.
+    if not record or CostCapture.isolating then return end
     local frames = record.frames
     frames[#frames + 1] = ms
     record.firstAt = record.firstAt or (now - ms / 1000)
@@ -131,6 +135,12 @@ function Report:frameTimed(ms, now)
             rt.passes[pass.label] = (rt.passes[pass.label] or 0) + pass.ms
         end
     end
+end
+
+---Keeps the running leg's cost capture (`CostCapture`).
+---@param result table
+function Report:costs(result)
+    if self.leg then self.leg.costs = result end
 end
 
 ---Notes which leg the frame that just ran belongs to; its time is known at the next frame's start.
@@ -289,6 +299,12 @@ local function legLines(record, out)
         out[#out + 1] = string.format("- World at its end: system %s, %d ships (%d virtual), %d stations, %d wrecks,"
             .. " %d debris fields (%d pieces), %d asteroids as bodies", tostring(w.system), w.ships, w.virtual,
             w.stations, w.wrecks, w.debrisFields, w.debrisPieces, w.rocks)
+    end
+    if record.costs then
+        out[#out + 1] = ""
+        out[#out + 1] = "What a frame costs partway through it:"
+        out[#out + 1] = ""
+        for _, line in ipairs(CostCapture.lines(record.costs, COST_ROWS)) do out[#out + 1] = line end
     end
     out[#out + 1] = ""
 end

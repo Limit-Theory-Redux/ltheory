@@ -1,12 +1,15 @@
 local Registry = require("Core.ECS.Registry")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
+local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/projects.md
 
@@ -27,6 +30,7 @@ end
 ---   its balance. Done once calm for `calmS`, given up after `giveUpS`; any captain not hostile to
 ---   the owner may take its contracts (the player too);
 --- - a standing **Guard** project at each faction's best earning station (not the marauders');
+---   a station told to hire no guards (`setHiring`) opens neither of these two;
 --- - an **Escort** project for each unarmed ship that carries, or is loading, cargo through danger
 ---   (`escortDanger` along its way; a miner's way runs by its rock), funded by the ship: `escortShare` of the cargo's value by the
 ---   danger, at most `escortMax` and `escortBudgetShare` of its balance, at least `escortMinPayout`;
@@ -89,6 +93,24 @@ function SecurityProjectSystem:registerEvents()
         share.damage, share.at = share.damage + amount, now
         shares.last = attacker.id
     end)
+    WorldEvents:subscribe("Captured", function(e) self:onCaptured(e.ship, e.by) end)
+end
+
+---A ship with a bounty on it was taken over: the bounties are done, and go to who took it.
+---@param ship Entity
+---@param by Entity
+function SecurityProjectSystem:onCaptured(ship, by)
+    local bounties = {}
+    for project, data in Registry:view(ProjectComponent) do
+        if data.kind == "Destroy" and data:isOpen() and data.target.entity == ship.id then
+            bounties[#bounties + 1] = { project = project, data = data }
+        end
+    end
+    table.sort(bounties, function(a, b) return a.project.id < b.project.id end)
+    for _, bounty in ipairs(bounties) do
+        bounty.data.target.takenBy = by.id
+        require("Modules.Projects.Systems.ProjectSystem"):complete(bounty.project, bounty.data)
+    end
 end
 
 ---Follows a bounty's target: its hits are counted from now on.
@@ -144,6 +166,28 @@ local function covered(kind, field)
     return set
 end
 
+---Whether a station hires guards out of its takings.
+---@param station Entity
+---@return boolean
+local function hires(station)
+    local data = station:get(ConstructComponents.SpaceStation)
+    return not (data and data.noGuards)
+end
+
+---Has a station hire guards out of its takings, or stop: then its open Secure and Guard projects end, and what they
+---hold goes back to it.
+---@param station Entity
+---@param hire boolean
+function SecurityProjectSystem:setHiring(station, hire)
+    local data = station:get(ConstructComponents.SpaceStation)
+    if not data then return end
+    data.noGuards = not hire or nil
+    if hire then return end
+    for _, kind in ipairs({ "Secure", "Guard" }) do
+        for _, project in ipairs(ProjectManager:openOf(station.id, kind)) do ProjectManager:finish(project, "cancelled") end
+    end
+end
+
 function SecurityProjectSystem:check()
     local now = MarketplaceSystem:now()
     local threats = require("Modules.Factions.Systems.ThreatSystem")
@@ -157,7 +201,7 @@ function SecurityProjectSystem:check()
     table.sort(stations, function(a, b) return a.id < b.id end)
 
     for _, station in ipairs(stations) do
-        if not securedStations[station.id] and threats:threatOf(station) >= self.minThreat then
+        if not securedStations[station.id] and hires(station) and threats:threatOf(station) >= self.minThreat then
             local budget = math.floor(self.securityShare * AccountManager:earningRate(station) * self.stationBudgetS)
             if budget > 0 then
                 ProjectManager:create({ kind = "Secure", ownerId = station.id, budget = budget,
@@ -172,7 +216,7 @@ function SecurityProjectSystem:check()
     local guarded, best = covered("Guard", "station"), {}
     for _, station in ipairs(stations) do
         local faction = FactionManager:factionOf(station)
-        if faction and not FactionManager:isMarauders(faction) then
+        if faction and hires(station) and not FactionManager:isMarauders(faction) then
             local rate = AccountManager:earningRate(station)
             if not best[faction.id] or rate > best[faction.id].rate then best[faction.id] = { station = station, rate = rate } end
         end
@@ -211,13 +255,7 @@ function SecurityProjectSystem:check()
             for attackerId, seen in pairs(spot.attackers) do
                 local attacker = Registry:alive(attackerId)
                 if attacker and not bountied[attackerId] and now - seen.at <= self.bountyWindowS then
-                    local budget = math.floor(math.min(self.bountyMax, AccountManager:balanceOf(payer) * self.bountyShare))
-                    if budget >= self.bountyMin then
-                        bountied[attackerId] = true
-                        self:follow(attackerId)
-                        ProjectManager:create({ kind = "Destroy", ownerId = payer.id, budget = budget,
-                            target = { entity = attackerId }, failIf = { "After", time = now + self.bountyS } })
-                    end
+                    if self:postBounty(payer, attackerId) then bountied[attackerId] = true end
                 end
             end
         end
@@ -229,6 +267,26 @@ function SecurityProjectSystem:check()
     for id in pairs(self.shares) do
         if not bountied[id] then self.shares[id] = nil end
     end
+end
+
+---Opens a bounty on a ship: a Destroy project of `payer`, funded with `bountyShare` of its balance, at most
+---`bountyMax`, and given up after `bountyS`. Nil when that comes to less than `bountyMin`.
+---@param payer Entity
+---@param targetId integer
+---@return Entity|nil project
+function SecurityProjectSystem:postBounty(payer, targetId)
+    local budget = math.floor(math.min(self.bountyMax, AccountManager:balanceOf(payer) * self.bountyShare))
+    if budget < self.bountyMin then return nil end
+    self:follow(targetId)
+    return ProjectManager:create({ kind = "Destroy", ownerId = payer.id, budget = budget,
+        target = { entity = targetId }, failIf = { "After", time = MarketplaceSystem:now() + self.bountyS } })
+end
+
+---Whether an open project pays for a ship's destruction.
+---@param targetId integer
+---@return boolean
+function SecurityProjectSystem:hasBounty(targetId)
+    return covered("Destroy", "entity")[targetId] == true
 end
 
 ---What a realm's leader may still set aside for a bounty that holds `held`: never more than stays in the

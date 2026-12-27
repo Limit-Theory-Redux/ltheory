@@ -52,15 +52,15 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
 A new hull design is built in a `FrameScheduler` task, so the game keeps drawing while it is built.
 No step of it holds a frame for long:
 
+- **Side by side.** A system that loads asks for the hulls of all its stations and ships as its build starts
+  (`SpawnerSystem:makeAhead`), a task each: workers cut some while the shadows of others are baked.
 - **The hull.** `HullBuilder` lets the frame go on every few thousand faces as it lays them into
   meshes.
-- **Occlusion.** `GenUtil.ComputeAO` hands the GPU the bake a band a frame and never waits for it
-  (`Mesh:aoJob`). Each band is sized to take a share of `STEP_SECONDS` on the GPU, at the rate
-  measured by the run's first bake. The result is read back without waiting, a few frames later.
-  A vertex is shaded by clusters of 32 triangles that face alike: far ones each count as one, near
-  ones triangle by triangle. The GPU can't stop inside a texel to let other work in, so one that ran
-  too long would count as a hang, and after a few of those macOS drops all the game draws without an
-  error. A costly vertex is therefore summed over several short texels (`BAKE_STEPS_PER_TEXEL`).
+- **Occlusion.** `GenUtil.ComputeAO` leaves the bake to a few threads of its own (`Mesh:aoJob`,
+  `render/occlusion.rs`) and never waits for them. The triangles count as discs in trees, those that face
+  alike in one: seen from a vertex, a part of the hull that adds little, or is small for its distance, counts
+  as one, and any other gives way to the parts in it, down to single triangles. Vertices that lie together
+  share a walk through the trees.
 - **The collision shape.** A new design's convex decomposition is built on a thread of its own
   (`Mesh:collisionJob`). The ship's body is made once it is done; the designs built before have
   theirs already. Stations do the same.
@@ -179,7 +179,7 @@ from the hull builder's lofts:
 - **Built ahead.** A look takes a few milliseconds to build, so `TurretLooks:warm` builds them all in a
   `FrameScheduler` task from startup, within the scheduler's budget, before any ship flies.
 - **Occlusion.** Each vertex's occlusion is shaded from the way it faces and its height above the ring,
-  not baked with `Mesh:computeAO`, which waits on the GPU for a frame.
+  not baked with `Mesh:computeAO`, which the frame waits for.
 - **Checks.** `Tests/Constructs/TurretLooksTest` checks every look in every form. To see them all,
   run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`. To see every weapon type fitted on a fighter,
   a frigate and a station of two styles, each turret close up, run `LTHEORY_ARSENAL_SHOW=types`
@@ -199,6 +199,8 @@ Each mount socket is modelled on its hull (`Shared/Generation/Hulls/MountPads`),
   is a barbette standing further out, braced back to the hull on either side along the axis. Each
   brace reaches as far as the hull is there under it (a ray into the hull before its pads), so none
   hangs past a rim's edge.
+- **A hull's own plinth.** Where a hull models what its guns stand on (a socket's `plinth`: a capital
+  ship's, `ShipBodies`), no pad is built: the socket stays on the plinth and is marked `padded` too.
 - **An empty mount.** A gun's pad with nothing fitted shows a bearing ring, a bolt circle, a cable port
   and a capped centre in the accent colour. These are no part of the hull: a ship's empty mounts are a
   mesh of their own, drawn with its hull (`TurretLoadoutGenerator:showEmpty`, called by
@@ -370,13 +372,28 @@ battleships.
 
 ## Sizes
 
-A hull's radius is `Config.game.shipHulls.scale`, by hull class, authored in metres and converted to game units:
-Solo 15 m (the player's ship and fighters, some 30 m long), Small 25 m (haulers, miners, bombers),
-Compact 45 m, Medium 90 m (frigates), Large 400 m and VeryLarge 1 km (capital ships, 800 m to 2 km
-long). A station's radius comes from its kind's `radiusM` range (`StationEconomyDefs`), drawn by its
-seed (`SpawnerSystem:stationRadiusM`): outposts 400–700 m, factories about 1 km, colonies and power
-plants up to 2.5 km, shipyards, which build capital ships, 2.5–4 km. `Tests/Core/ScaleProbe` logs the
-sizes of a running game.
+A ship's length puts it in one of seven **size tiers** (`ShipTierDefs`), each known by the warship of that size:
+
+| Tier | Length | Warship | Others |
+|---|---|---|---|
+| T1 | up to 60 m | Fighter | the player's first ship, hauler, miner, bomber |
+| T2 | 60 to 150 m | Corvette, about 100 m | |
+| T3 | 150 to 250 m | Frigate, 180 m | |
+| T4 | 250 to 500 m | Destroyer, about 350 m | freighter, tanker, mining barge |
+| T5 | 500 m to 1 km | Cruiser, about 750 m | bulk freighter, container ship, industry ship, constructor |
+| T6 | 1 to 3 km | Battleship, about 2 km | |
+| T7 | over 3 km | Dreadnought, about 4 km | |
+
+A length on a border counts to the tier above it, except 1 km, which is still T5. A tier is a size and nothing else: a
+ship that isn't a warship shows its own kind with it ("Tanker, T4"). `HullClasses:tierOf` reads a kind's tier from its
+own definition, so a new kind needs no code: a kind whose generator sets its size (`radiusM` in `HullStyleDefs`: the
+other warships from the corvette up and the big working ships) has that one, and its seed draws a size from the range;
+the others have their hull class's radius (`Config.game.shipHulls.scale`, authored in metres and converted to game
+units): Solo 15 m, Small 25 m, Compact 45 m, Medium 90 m, Large 400 m, Heavy 700 m and VeryLarge 1 km.
+`SpawnerSystem.scaleOf` gives a ship's radius either way. The hull class is the hull a shipyard sells, not the ship's
+size. A station's radius comes from its kind's `radiusM` range (`StationEconomyDefs`), drawn by its seed
+(`SpawnerSystem:stationRadiusM`): outposts 400–700 m, factories about 1 km, colonies and power plants up to 2.5 km,
+shipyards, which build capital ships, 2.5–4 km. `Tests/Core/ScaleProbe` logs the sizes of a running game.
 
 ### Scale chart
 

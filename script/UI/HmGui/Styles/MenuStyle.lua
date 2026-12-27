@@ -1,10 +1,13 @@
---- The look of the main menu screens, after BFett's start menu mockups: a fixed
---- sidebar on the left, content in one dark bordered panel or a centred modal.
+--- The look of the menu's widgets: the questions and dialogs over its pages, the HUD's settings and its
+--- editor, and the pause menu's Debug screen. (The pages themselves are `Components/MainMenu/Pages`.) The
+--- colours are the docked screens' (`Docked/Style`).
 ---
 --- Sizes are design pixels on a 2000 x 1125 screen, scaled to the window by HmGui
 --- (`MenuScreen` sets `Gui:setScale`, see `MenuStyle.context`). The widgets that use
 --- this live in
 --- `UI/HmGui/Components/MainMenu/MenuWidgets/` (one file per widget).
+local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+
 local MenuStyle = {}
 
 MenuStyle.DESIGN_WIDTH = 2000
@@ -13,55 +16,55 @@ MenuStyle.DESIGN_HEIGHT = 1125
 -- Sidebar: left edge and width in design pixels; it is always as tall as the window.
 MenuStyle.SIDEBAR_X = 45
 MenuStyle.SIDEBAR_WIDTH = 333
-
 MenuStyle.font = {
     light = "Unageo-Light",
     regular = "Unageo-Regular",
     medium = "Unageo-Medium",
 }
 
+local P = Style.Color
 MenuStyle.color = {
-    sidebar      = Color(0.19, 0.20, 0.33, 0.55),
-    rule         = Color(1.00, 1.00, 1.00, 0.16),
-    text         = Color(0.89, 0.90, 0.92, 1.00),
+    sidebar      = P.Panel,
+    rule         = P.Line,
+    text         = P.Ink,
     textHover    = Color(1.00, 1.00, 1.00, 1.00),
-    label        = Color(0.84, 0.85, 0.87, 1.00),
-    dim          = Color(0.56, 0.59, 0.64, 1.00),
-    disabled     = Color(0.49, 0.51, 0.55, 1.00),
-    heading      = Color(0.18, 0.50, 0.92, 1.00),
-    subheading   = Color(0.18, 0.48, 0.87, 1.00),
-    panel        = Color(0.12, 0.13, 0.16, 0.96),
-    panelBorder  = Color(0.255, 0.275, 0.306, 1.00),
-    band         = Color(0.15, 0.165, 0.19, 1.00),
-    bandRule     = Color(0.23, 0.25, 0.28, 1.00),
-    button       = Color(0.17, 0.18, 0.21, 1.00),
-    buttonHover  = Color(0.25, 0.27, 0.31, 1.00),
-    buttonBorder = Color(0.27, 0.29, 0.33, 1.00),
-    go           = Color(0.18, 0.42, 0.24, 1.00),
-    goHover      = Color(0.22, 0.52, 0.30, 1.00),
-    goBorder     = Color(0.33, 0.63, 0.40, 1.00),
-    danger       = Color(0.50, 0.17, 0.17, 1.00),
-    dangerHover  = Color(0.62, 0.21, 0.21, 1.00),
-    dangerBorder = Color(0.75, 0.33, 0.33, 1.00),
-    field        = Color(0.21, 0.23, 0.255, 1.00),
-    fieldHover   = Color(0.25, 0.27, 0.30, 1.00),
-    fieldBorder  = Color(0.08, 0.085, 0.10, 1.00),
-    arrowBox     = Color(0.10, 0.11, 0.125, 1.00),
-    arrow        = Color(0.95, 0.955, 0.97, 1.00),
-    listHover    = Color(0.23, 0.29, 0.40, 1.00),
-    listSelected = Color(0.17, 0.21, 0.29, 1.00),
-    selection    = Color(0.20, 0.50, 0.95, 0.55), -- behind selected text in a field
+    label        = P.Ink2,
+    dim          = P.Ink3,
+    disabled     = Style.rgb("56657a"),
+    heading      = P.Holo,
+    subheading   = P.Holo,
+    panel        = P.Panel,
+    panelBorder  = P.Line,
+    band         = P.PanelHi,
+    bandRule     = P.Line,
+    button       = P.PanelHi,
+    buttonHover  = Style.rgb("263647"),
+    buttonBorder = Style.rgb("5a6c82"),
+    go           = Style.rgb("1f5236"),
+    goHover      = P.Go,
+    goBorder     = P.GoHi,
+    danger       = Style.rgb("55242a"),
+    dangerHover  = Style.rgb("742d34"),
+    dangerBorder = P.Down,
+    field        = P.Void,
+    fieldHover   = P.PanelHi,
+    fieldBorder  = Style.rgb("33424f"),
+    arrowBox     = P.Rail,
+    arrow        = P.Ink2,
+    listHover    = P.Raise,
+    listSelected = Style.rgb("16304a"),
+    selection    = Style.rgb("4aa3ff", 0.55), -- behind selected text in a field
     fieldText    = Color(1.00, 1.00, 1.00, 1.00), -- typed text: brighter than labels, easier to read
-    track        = Color(0.17, 0.19, 0.21, 1.00),
-    fill         = Color(0.14, 0.41, 0.87, 1.00),
-    fillHover    = Color(0.20, 0.50, 0.95, 1.00),
-    thumb        = Color(0.84, 0.85, 0.87, 1.00),
-    box          = Color(0.16, 0.17, 0.19, 1.00),
-    boxHover     = Color(0.21, 0.22, 0.25, 1.00),
-    check        = Color(0.20, 0.52, 1.00, 1.00),
-    overlay      = Color(0.00, 0.00, 0.00, 0.55),
-    cell         = Color(0.15, 0.165, 0.19, 1.00),
-    cellRule     = Color(0.23, 0.31, 0.42, 1.00),
+    track        = P.Raise,
+    fill         = Style.rgb("2463a6"),
+    fillHover    = Style.rgb("2f7bcb"),
+    thumb        = P.Ink,
+    box          = P.Void,
+    boxHover     = P.PanelHi,
+    check        = P.Holo,
+    overlay      = Color(4 / 255, 7 / 255, 11 / 255, 0.62),
+    cell         = P.PanelHi,
+    cellRule     = P.Line,
 }
 
 ---@class MenuContext

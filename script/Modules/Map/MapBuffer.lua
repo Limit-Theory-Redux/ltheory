@@ -1,10 +1,11 @@
 -- Writing the map's buffers: the galaxy's per-system and per-link styles, the territory's claims,
 -- and the player's system's bodies, footprints and orbits.
 
+local MapBattles = require("Modules.Map.MapBattles")
 local MapStyle = require("Modules.Map.MapStyle")
 
 -- Body kinds as the body shader draws them.
-local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8, asteroid = 9, wreck = 10, cargo = 11 }
+local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8, asteroid = 9, wreck = 10, cargo = 11, battle = 12 }
 local ZERO3 = { 0, 0, 0 }
 local ORBIT_COLOR = {
     planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 },
@@ -44,6 +45,42 @@ end
 local function resetLinkStyle(out)
     out.r, out.g, out.b, out.a = 0.45, 0.58, 0.78, 0.35
     out.width, out.flow, out.dash, out.pulse, out.gradient = 1.2, 0, 0, 0, 0
+end
+
+---The point of an orbit nearest to `w` (from the orbit's centre): its angle, and the point from the
+---centre. `u` and `v` are the orbit's axes, `radius` their scale.
+local function nearestOnOrbit(wx, wy, wz, radius, ux, uy, uz, vx, vy, vz)
+    local uu = math.max(ux * ux + uy * uy + uz * uz, 1e-30)
+    local vv = math.max(vx * vx + vy * vy + vz * vz, 1e-30)
+    local th = math.atan2((wx * vx + wy * vy + wz * vz) / vv, (wx * ux + wy * uy + wz * uz) / uu)
+    for _ = 1, 4 do
+        local c, s = math.cos(th), math.sin(th)
+        local px, py, pz = radius * (c * ux + s * vx), radius * (c * uy + s * vy), radius * (c * uz + s * vz)
+        local tx, ty, tz = radius * (c * vx - s * ux), radius * (c * vy - s * uy), radius * (c * vz - s * uz)
+        local qx, qy, qz = px - wx, py - wy, pz - wz
+        local slope = tx * tx + ty * ty + tz * tz - (qx * px + qy * py + qz * pz)
+        if slope <= 0 then break end
+        th = th - (qx * tx + qy * ty + qz * tz) / slope
+    end
+    local c, s = math.cos(th), math.sin(th)
+    return th, radius * (c * ux + s * vx), radius * (c * uy + s * vy), radius * (c * uz + s * vz)
+end
+
+---A link's style by what the player knows of its gates (`GalaxyRoute.knownGates`), over the mode's:
+---one that can be flown stands clear, one without a gate is faint and dashed, a damaged, closed,
+---derelict or unfinished gate shows in its state's colour.
+local function styleGates(out, state)
+    if state == "none" then
+        out.a = math.max(out.a * 0.5, 0.1)
+        out.width, out.dash, out.flow, out.pulse = math.min(out.width, 1.2), 10, 0, 0
+    elseif state == "active" then
+        out.a, out.width = math.max(out.a, 0.6), math.max(out.width, 1.4)
+    else
+        local c = MapStyle.GateStates[state].color
+        out.r, out.g, out.b, out.a, out.gradient = c[1], c[2], c[3], 0.75, 0
+        out.width, out.flow = math.max(out.width, 1.4), 0
+        out.dash = state == "damaged" and 0 or 5
+    end
 end
 
 ---Installs the buffer-writing methods on the map class (after its helpers are exported).
@@ -98,19 +135,37 @@ return function(MapView)
         -- The route to the selected system, over the mode's links.
         local onRoute = {}
         local sel = self.selected and self.selected.system
-        -- The route through systems the player knows (what the autopilot flies), else the shortest.
-        local path = sel and self.here and sel ~= self.here
-            and (require("Modules.Travel.Managers.GalaxyRoute").plan(d.graph, self.here, sel) or d:path(self.here, sel)) or nil
+        -- The route the autopilot flies, else the shortest; none where only closed links lead there.
+        local path, blocked
+        if sel and self.here and sel ~= self.here then
+            local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
+            path = GalaxyRoute.journey(d.graph, self.here, sel)
+            if not path then
+                blocked = GalaxyRoute.plan(d.graph, self.here, sel) ~= nil
+                path = not blocked and d:path(self.here, sel) or nil
+            end
+        end
+        self.routeBlocked = blocked
         if path then
             for k = 1, #path - 1 do onRoute[path[k] * 100003 + path[k + 1]] = 1 end
             for k = 1, #path - 1 do onRoute[path[k + 1] * 100003 + path[k]] = -1 end
         end
         self.route = path
+        -- What the lines shown say of their gates, for the key.
+        local linkStates = {}
+        self.linkStates = linkStates
+        local knownGates = require("Modules.Travel.Managers.GalaxyRoute").knownGates
         for j, l in ipairs(d.graph.links) do
             resetLinkStyle(out)
             if mode.link then mode.link(d, j, out) end
             -- A link shows once one of its ends is known.
-            if not d:linkKnown(j) then out.a = 0 end
+            if not d:linkKnown(j) then
+                out.a = 0
+            elseif l.kind ~= "wild" then
+                local state = knownGates(l.a, l.b)
+                if state then styleGates(out, state) end
+                linkStates[state or "unknown"] = true
+            end
             if match and not match[l.a] and not match[l.b] then out.a = out.a * 0.2 end
             local dir = onRoute[l.a * 100003 + l.b]
             if dir then
@@ -118,7 +173,7 @@ return function(MapView)
                 out.width, out.dash, out.flow, out.pulse, out.gradient = 2.6, 18, 40 * dir, 0, 0
             end
             local f = (self.linkBase + (j - 1) * 4) * 4
-            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = l.a - 1, l.b - 1, 0, out.gradient
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = l.a - 1, l.b - 1, dir and 1 or 0, out.gradient
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, out.a
             buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = out.width, out.flow, out.dash, out.pulse
             buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = 0, 0, 0, 0
@@ -177,10 +232,10 @@ return function(MapView)
     function MapView:modeMarks()
         local marks = self.markList or {}
         self.markList = marks
-        if self.markStamp == self.scanStamp and self.markMode == self.mode then return marks end
-        self.markStamp, self.markMode = self.scanStamp, self.mode
+        local mode = self:systemMode()
+        if self.markStamp == self.scanStamp and self.markMode == mode then return marks end
+        self.markStamp, self.markMode = self.scanStamp, mode
         for i = #marks, 1, -1 do marks[i] = nil end
-        local mode = self.modes[self.mode]
         if mode.zones or mode.lanes then
             local add = self.addMark or function(m) marks[#marks + 1] = m end
             self.addMark = add
@@ -216,7 +271,7 @@ return function(MapView)
         local k = self.sysScale
         -- Over the rendered scene the bodies keep their real heights: the scene cannot flatten.
         local hs = math.max(self.heightScale, self:worldAlpha())
-        local mode = self.modes[self.mode]
+        local mode = self:systemMode()
         local data, out = self.data, self.out
         local worldA = self:worldAlpha()
         local view = VIEWS[self.view]
@@ -250,18 +305,34 @@ return function(MapView)
                 width = Math.Clamp((o.width or 0) * k * cpx / depth, 2.5, 28)
                 -- Up close its single rocks (`MapRocks`) show where it is.
                 dash, a = 0, a * 0.45 * (1 - 0.85 * (self.rocksShown and self.rocksShown[o.entity.id] or 0))
+                -- A mode's zones (`MapAreas`) fill it: it would dull their colours.
+                if mode.areas then a = a * 0.15 end
             elseif o.kind == "field" then
                 -- An ore field's extent: a thin dashed ring, shown from a few pixels across.
-                width, dash, a = 1.1, 8, c[4] * smoothstep(3, 10, radiusPx)
+                width, dash, a = 1.1, 8, c[4] * smoothstep(3, 10, radiusPx) * (mode.areas and 0.15 or 1)
             end
             if o.body and sel and same(sel.entity, o.body.entity) then a, width = math.min(0.75, a * 1.5), width + 0.5 end
             if o.kind == "moon" and o.body then o.body.fade = smoothstep(5, 18, radiusPx) end
             local f = (orbitBase + (j - 1) * 5) * 4
+            local ux, uy, uz = o.u[1], o.u[2] * hs, o.u[3]
+            local vx, vy, vz = o.v[1], o.v[2] * hs, o.v[3]
+            -- Closer to the line than its radius, the strip is built from the orbit's point nearest the
+            -- view's focus, worked out here in doubles, with its segments bunched round that point.
+            local close, angle = 0, 0
+            if depth < 2 * radius then
+                local focus = cam.focus
+                local th, px, py, pz = nearestOnOrbit(focus[1] - ox, focus[2] - oy, focus[3] - oz, radius,
+                    ux, uy, uz, vx, vy, vz)
+                local nx, ny, nz = dx + px, dy + py, dz + pz
+                local near = math.max(math.sqrt(nx * nx + ny * ny + nz * nz), 1e-30)
+                close = Math.Clamp(math.log10(radius / near) / 2, 0, 1)
+                if close > 0 then dx, dy, dz, angle = nx, ny, nz, th end
+            end
             buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = dx, dy, dz, radius
-            buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = o.u[1], o.u[2] * hs, o.u[3], width
-            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = o.v[1], o.v[2] * hs, o.v[3], dash
+            buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = ux, uy, uz, width
+            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = vx, vy, vz, dash
             buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = c[1], c[2], c[3], a * orbitStrength
-            buf[f + 16], buf[f + 17], buf[f + 18], buf[f + 19] = 0, 0, 0, 0
+            buf[f + 16], buf[f + 17], buf[f + 18], buf[f + 19] = 0, 0, -2 * close, angle
         end
         local foot = nBodies
         for i, e in ipairs(entries) do
@@ -276,11 +347,15 @@ return function(MapView)
                 out.a = out.a * 0.25
             end
             if e.kind == "moon" and e.fade then out.a = out.a * e.fade end
+            if e.kind == "battle" then
+                -- In every mode its own colour, fainter as the report of it gets old.
+                out.r, out.g, out.b, out.a = c[1], c[2], c[3], MapBattles.strengthOf(e)
+            end
             e.shown = out.a
             -- Over the rendered scene the bodies are the scene's; stations, ships and gates keep a glyph,
             -- until the scene shows them larger than a glyph grows (24 pixels, in the body shader).
             local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player" or e.kind == "gate" or e.kind == "field"
-                or e.kind == "wreck" or e.kind == "cargo"
+                or e.kind == "wreck" or e.kind == "cargo" or e.kind == "battle"
             local strength = glyph and view.glyphs or view.bodies
             local a = out.a * (1 + (strength - 1) * worldA)
             if glyph and worldA > 0 then
@@ -288,11 +363,11 @@ return function(MapView)
                 a = a * (1 - worldA * smoothstep(24, 60, e.radius * k * cpx / depth))
             end
             local f = (i - 1) * 16
-            -- An ore field's mark keeps its glyph's size: its extent is its dashed ring.
-            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, e.kind == "field" and 0 or e.radius * k
+            -- An ore field's and a battle's mark keep their glyph's size.
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, (e.kind == "field" or e.kind == "battle") and 0 or e.radius * k
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, a
             local highlight = (sel and same(sel.entity, e.entity)) and 1 or ((hov and same(hov.entity, e.entity)) and 0.6 or 0)
-            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.kind], MIN_PX[e.kind], math.abs(e.entity.id or i) % 97 / 97, highlight
+            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.look or e.kind], MIN_PX[e.kind], math.abs(e.entity.id or i) % 97 / 97, highlight
             -- Light from the system's star.
             local lx, ly, lz = origin.x - p.x, origin.y - p.y, origin.z - p.z
             local ll = math.sqrt(lx * lx + ly * ly + lz * lz)

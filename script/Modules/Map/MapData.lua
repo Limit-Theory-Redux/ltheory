@@ -1,5 +1,7 @@
 local HistoryTimelapse = require("UI.HistoryTimelapse")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
+local Order = require("Shared.History.Civ.OrderProcess")
+local MapLeads = require("Modules.Map.MapLeads")
 
 -- What the map knows of the galaxy (doc/script/map.md), read by the map modes: the galaxy
 -- (`GalaxyGraph`), the history's model as it stood when the game began (`CivModel`: owners, holdings,
@@ -22,6 +24,7 @@ local UNOWNED = { 0.42, 0.46, 0.55 }
 ---@field names string[]
 ---@field wealth number[] 0..1
 ---@field security number[] 0..1, 1 safe
+---@field lawlessness number[] 0..1, by system; none without a history
 ---@field trade number[] By link index, 0..1
 ---@field tradeSign number[] By link index: 1 when goods flow from a to b, -1 the other way
 ---@field front boolean[] By link index: the two ends' owners are at war
@@ -86,20 +89,27 @@ function MapData:distanceFromHere(i)
     return math.sqrt((self.px[i] - self.px[h]) ^ 2 + (self.py[i] - self.py[h]) ^ 2 + (self.pz[i] - self.pz[h]) ^ 2)
 end
 
----What the history left in system `i` that the player knows of: a charted (surveyed) system's, and
----the player's own once one of its remnants' signals is located; nil otherwise.
+---What the history left in system `i` that the player knows of (`pastKnown`); nil otherwise.
 function MapData:remnantsOf(i)
     local r = self.remnants[i]
-    if not r then return nil end
-    if self:knownLevel(i) >= DiscoveryDefs.Level.Surveyed then return r end
+    return r and self:pastKnown(i) and r or nil
+end
+
+---Whether the player knows what the past left in system `i`: a charted (surveyed) system's, one a trail
+---told them of (`MapLeads`), and their own once one of its remnants' signals is located.
+---@param i integer
+---@return boolean
+function MapData:pastKnown(i)
+    if self:knownLevel(i) >= DiscoveryDefs.Level.Surveyed then return true end
+    if MapLeads.at(self, i) then return true end
     if i == self.here then
         local Knowledge = require("Modules.Discovery.Managers.Knowledge")
         local Signal = require("Modules.Discovery.Components").Signal
         for entity, signal in require("Core.ECS.Registry"):view(Signal) do
-            if signal.year and Knowledge:levelOf("entity", entity.id) >= DiscoveryDefs.Level.Located then return r end
+            if signal.year and Knowledge:entityLevel(entity) >= DiscoveryDefs.Level.Located then return true end
         end
     end
-    return nil
+    return false
 end
 
 ---The history's record of a system, or nil.
@@ -158,30 +168,24 @@ function MapData:deriveEconomy()
     for j = 1, #self.trade do self.trade[j] = best > 0 and self.trade[j] / best or 0 end
 end
 
----Security by system, 1 safe .. 0 lawless: the galaxy's danger, no one in control, a contest, a war
----front, all eased by the fleet of whoever holds it.
+---Security by system, 1 safe .. 0 lawless, as it is now (derived again each time the map opens): half
+---of the risk is the order the history's system lacks, half its lawlessness (in the player's system, the
+---live one), and a war front or a war inside it adds to that. Without a history, the galaxy's danger.
 function MapData:deriveSecurity()
-    self.security, self.atWar = {}, {}
+    self.security, self.atWar, self.lawlessness = {}, {}, {}
     local model = self.model
-    local mostFleet = 0
-    if model then
-        for i = 1, self.count do
-            local c = model.systems[i]
-            local h = c and c.holdings and c.holdings[1]
-            if h and h.fleet and h.fleet > mostFleet then mostFleet = h.fleet end
-        end
-    end
     for j, l in ipairs(self.graph.links) do
         if self.front[j] then self.atWar[l.a], self.atWar[l.b] = true, true end
     end
     for i, s in ipairs(self.graph.systems) do
         local c = self:civ(i)
-        local danger = (c and c.danger) or s.danger or 0
-        local risk = danger * 0.6
+        local risk = (s.danger or 0) * 0.6
         if c then
-            if not c.owner then risk = risk + ((c.stations or 0) > 0 and 0.3 or 0.18) end
-            if c.contested then risk = risk + 0.25 end
-            if self.atWar[i] then risk = risk + 0.3 end
+            local lawless = Order.lawlessness(c)
+            if i == self.here then lawless = require("Modules.Factions.Systems.LawlessnessSystem"):systemLevel() end
+            self.lawlessness[i] = lawless
+            risk = 0.5 * (1 - (c.order or 0)) + 0.5 * lawless
+            if self.atWar[i] then risk = risk + 0.2 end
             -- Holders at war with each other inside the system.
             local hs = c.holdings or {}
             for x = 1, #hs do
@@ -189,8 +193,6 @@ function MapData:deriveSecurity()
                     if model:atWar(hs[x].faction, hs[y].faction) then risk = risk + 0.2 end
                 end
             end
-            local h = hs[1]
-            if c.owner and h and mostFleet > 0 then risk = risk - 0.3 * math.sqrt((h.fleet or 0) / mostFleet) end
         end
         self.security[i] = Math.Clamp(1 - risk, 0, 1)
     end

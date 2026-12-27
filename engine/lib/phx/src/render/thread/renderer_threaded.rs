@@ -9,11 +9,13 @@ use tracing::{error, info};
 #[cfg(feature = "stats-server")]
 use crate::render::StatsSink;
 use crate::render::thread::RenderThread;
+use crate::render::thread::gpu_timing::capture_start;
 use crate::render::{
-    BindEntry, BindGroupId, BlockLayout, BufferId, PassCommands, PipelineDesc, PipelineId,
-    ReadSource, ReadbackSlot, ReadbackTicket, RenderCommand, RenderPassDesc, RenderStats,
-    RenderThreadConfig, RenderThreadError, RendererData, ResourceId, ReturnedChunk, SamplerCache,
-    SamplerDesc, SamplerId, ShaderLayout, TexDesc, TexFormat, TexRegion, TexView, VertexFormat,
+    BindEntry, BindGroupId, BlockLayout, BufferId, CubeFace, GpuCapture, PassCommands,
+    PipelineDesc, PipelineId, ReadSource, ReadbackSlot, ReadbackTicket, RenderCommand,
+    RenderPassDesc, RenderStats, RenderThreadConfig, RenderThreadError, RendererData, ResourceId,
+    ReturnedChunk, SamplerCache, SamplerDesc, SamplerId, ShaderLayout, TexDesc, TexFormat,
+    TexRegion, TexView, VertexFormat,
 };
 use crate::window::{PresentMode, WgpuStartupBundle};
 
@@ -97,6 +99,11 @@ impl Renderer {
             .as_ref()
             .map(|b| super::render_thread::wgpu_backend_info(&b.adapter, &b.surface_config))
             .unwrap_or_default();
+        let compressed_hdr = bundle.as_ref().is_some_and(|b| {
+            b.device
+                .features()
+                .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
+        });
         let backbuffer_size = bundle.as_ref().map_or((1, 1), |b| {
             (
                 b.surface_config.width.max(1),
@@ -144,6 +151,7 @@ impl Renderer {
             pending_resize: None,
             data: RendererData::new(destroy_tx, destroy_rx),
         };
+        renderer.data.compressed_hdr = compressed_hdr;
         for (id, desc) in SamplerCache::presets() {
             renderer.create_sampler(id, desc);
         }
@@ -442,6 +450,12 @@ impl Renderer {
         self.submit(RenderCommand::SetTexel2DByResource { id, x, y, color });
     }
 
+    /// Pack every level of the 2D texture `src` into `face` of the `BC6H` cube
+    /// `dst` (see `RenderCommand::CompressHdr`).
+    pub fn compress_hdr(&mut self, src: ResourceId, dst: ResourceId, face: CubeFace) {
+        self.submit(RenderCommand::CompressHdr { src, dst, face });
+    }
+
     /// Copy `size` texels (width, height, layers) from the origin of `src`
     /// to the origin of `dst` (see `RenderCommand::CopyTexture`).
     pub fn copy_texture(&mut self, src: TexView, dst: TexView, size: [u32; 3]) {
@@ -625,6 +639,17 @@ impl Renderer {
     /// instead of just being retried next frame like a dropped resize is.
     pub fn set_present_mode(&mut self, mode: PresentMode) {
         self.submit(RenderCommand::SetPresentMode { mode });
+    }
+
+    /// Start or stop timing the passes on their own (see `GpuCapture`).
+    pub fn set_gpu_capture(&mut self, capture: GpuCapture) {
+        // The totals start here and not when the render thread comes to it, or the last capture's would
+        // still be read as this one's meanwhile.
+        let serial = match capture {
+            GpuCapture::Off => 0,
+            _ => capture_start(),
+        };
+        self.submit(RenderCommand::SetGpuCapture { capture, serial });
     }
 
     /// Keep the pipeline cache in `dir` (see `RenderCommand::SetPipelineCacheDir`).

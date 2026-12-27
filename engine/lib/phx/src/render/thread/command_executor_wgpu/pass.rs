@@ -93,7 +93,13 @@ pub(super) type DumpSources = (Option<(wgpu::Texture, u32)>, Option<wgpu::Textur
 pub(super) struct PassRt {
     pub label: Arc<str>,
     /// GPU timing id of the label.
+    pub pass_label_id: u32,
+    /// The one the pass is timed under: its own, or in a capture by material the material's.
     pub label_id: u32,
+    /// Which of the frame's timed passes the open wgpu pass is.
+    pub timer: Option<usize>,
+    /// The open wgpu pass has drawn something.
+    pub drawn: bool,
     pub colors: Vec<AttachRt>,
     pub depth: Option<AttachRt>,
     pub extent: [u32; 2],
@@ -290,6 +296,10 @@ impl WgpuCommandExecutor {
     pub(super) fn cmd_begin_render_pass(&mut self, desc: &RenderPassDesc) {
         self.frame_counters.passes += 1;
         self.pass = None;
+        // A capture times the pass alone: the copies and uploads before it go first.
+        if self.capturing() != GpuCapture::Off {
+            self.submit_frame();
+        }
         let mut colors = Vec::new();
         let mut depth = None;
         let extent;
@@ -350,7 +360,10 @@ impl WgpuCommandExecutor {
         let label_id = self.timer_label(&desc.label);
         let mut pass = PassRt {
             label: desc.label.clone(),
+            pass_label_id: label_id,
             label_id,
+            timer: None,
+            drawn: false,
             colors,
             depth,
             extent,
@@ -385,7 +398,7 @@ impl WgpuCommandExecutor {
                 }
             }
         }
-        if self.diag.pass_submit {
+        if self.diag.pass_submit || self.capturing() != GpuCapture::Off {
             self.submit_frame();
         }
     }
@@ -466,6 +479,8 @@ impl WgpuCommandExecutor {
             .forget_lifetime();
         pass.rpass = Some(rpass);
         pass.opened = true;
+        pass.timer = timing.as_ref().map(|(_, first)| *first as usize / 2);
+        pass.drawn = false;
         // A new wgpu pass starts with nothing set.
         pass.set = [None; 4];
         pass.variant = None;
@@ -533,6 +548,9 @@ impl WgpuCommandExecutor {
     fn run_pass_cmd(&mut self, pass: &mut PassRt, cmd: &PassCmd) {
         match cmd {
             PassCmd::SetPipeline(id) => {
+                if pass.pipeline != Some(*id) && self.capturing() == GpuCapture::Materials {
+                    self.capture_material(pass, *id);
+                }
                 pass.pipeline = Some(*id);
                 self.frame_counters.state_changes += 1;
             }
@@ -899,6 +917,7 @@ impl WgpuCommandExecutor {
             }
         }
         let _ = is_dynamic_block;
+        pass.drawn = true;
         true
     }
 

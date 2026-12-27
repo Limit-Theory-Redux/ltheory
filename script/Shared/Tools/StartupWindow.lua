@@ -23,6 +23,10 @@ function StartupWindow.hold()
     Window:setHeld(true)
 end
 
+---Whether the window shows (it was never held, or is no longer).
+---@return boolean
+function StartupWindow.isShown() return not held end
+
 ---Counts a frame; call once a frame.
 function StartupWindow.frame()
     if frames >= HIDDEN_FRAMES + SETTLE_FRAMES then return end

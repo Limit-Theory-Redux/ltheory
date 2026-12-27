@@ -96,6 +96,8 @@ end
 
 Stops.jump = {
     name = "jump", title = "Gate and jump", place = "gate", limitS = 420,
+    -- Its costs are ordinary flight's, on the way to the gate.
+    costsAt = 15,
     -- On the nearest working gate's axis, before it, heading in; where the ship is when no gate works
     -- (the drive jumps from there).
     entry = function(game)
@@ -219,6 +221,7 @@ end
 
 Stops.shipyard = {
     name = "shipyard", title = "Shipyard", place = "shipyard", limitS = 400,
+    costsAt = 30,
     -- 5 km outside the docking reach (`PlayerDockingSystem:findInReach`), at least 8 km, heading in:
     -- the autopilot flies the ship into reach, and the docking flies it in to its port.
     entry = function(game)

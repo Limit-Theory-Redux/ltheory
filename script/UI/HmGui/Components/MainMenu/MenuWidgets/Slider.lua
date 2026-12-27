@@ -5,7 +5,7 @@ local C = MenuStyle.color
 local makeToolTip, widget = Common.makeToolTip, Common.widget
 
 ---A slider with its label above and its value to the right of the bar. Drag
----anywhere on the bar; the value snaps to `increment`.
+---anywhere on the bar; the value snaps to `increment`, while the thumb stays at the cursor.
 ---@param args { x: number, y: number, label: string, min: number, max: number, increment: number|nil, get: function, set: function, format: function|nil, toolTip: string|function|nil }
 local function Slider(args)
     local toolTip = makeToolTip(args.toolTip)
@@ -31,9 +31,11 @@ local function Slider(args)
         elseif not mouse:isDown(MouseControl.Left) then
             dragging = false
         end
+        local at = nil
         if dragging and range > 0 then
             local t = (mouse:position().x - pos.x) / (BAR_W * s) -- window pixels
             t = math.max(0, math.min(1, t))
+            at = t
             local v = args.min + t * range
             if args.increment and args.increment > 0 then
                 v = args.min + math.floor((v - args.min) / args.increment + 0.5) * args.increment
@@ -44,8 +46,8 @@ local function Slider(args)
             end
         end
 
-        local frac = 0
-        if range > 0 then
+        local frac = at or 0
+        if not at and range > 0 then
             frac = math.max(0, math.min(1, (args.get() - args.min) / range))
         end
         Gui:setBackgroundColor(C.track)

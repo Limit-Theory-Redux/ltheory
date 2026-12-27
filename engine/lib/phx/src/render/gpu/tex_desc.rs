@@ -151,6 +151,13 @@ impl TexDesc {
         let s = self.level_size(level);
         s[0] as usize * s[1] as usize * s[2] as usize * TexFormat::get_size(self.format) as usize
     }
+
+    /// Bytes of the whole texture: every level of every face.
+    pub fn total_bytes(&self) -> u64 {
+        let faces = if self.dim == TexDim::Cube { 6 } else { 1 };
+        let levels = 0..self.mips.max(1);
+        faces * levels.map(|l| self.level_bytes(l) as u64).sum::<u64>()
+    }
 }
 
 /// The part of a texture an update writes: one mip level, a box of texels.
@@ -235,6 +242,7 @@ fn native_layout(format: TexFormat) -> (usize, Scalar) {
         F::R32F | F::RG32F | F::RGBA32F | F::Depth32F => Scalar::Float,
         F::Depth24 => Scalar::Unorm32,
         F::RG11B10F => Scalar::PackedRg11b10,
+        F::BC6H => panic!("BC6H textures are generated, their texels can't be uploaded or read"),
     };
     (comps, scalar)
 }

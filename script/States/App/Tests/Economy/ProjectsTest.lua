@@ -201,6 +201,21 @@ function ProjectsTest:onInit()
     local acquireData = Manager:dataOf(acquire)
     Methods.plan(acquire, acquireData)
     self:check(acquireData.method == "Haul", "an Acquire project with no ships of its own hires haulers")
+
+    -- Stolen goods: the station takes what it has room for and pays for that; the raider keeps the rest.
+    acquireData.contract.kind = "steal"
+    local hold = market:get(Economy.Inventory)
+    local raider = Entity.Create("Raider", Economy.Inventory(1e9), Economy.Ownership(payee.id))
+    local loot = raider:get(Economy.Inventory)
+    InventoryManager:add(loot, iron, 8)
+    hold:setCapacity(hold:getCapacity() - InventoryManager:getFreeMass(hold) + 5 * Items.RefinedMaterials.Iron.mass)
+    local stock, paid = InventoryManager:count(hold, iron), balance(payee) + 5 * acquireData.contract.fee
+    self:check(Methods.payStolen(raider, iron, 8) == 5 and InventoryManager:count(hold, iron) == stock + 5
+        and InventoryManager:count(loot, iron) == 3 and balance(payee) == paid,
+        "a station takes the stolen goods it has room for")
+    self:check(Methods.payStolen(raider, iron, 3) == 0
+        and InventoryManager:count(loot, iron) == 3 and balance(payee) == paid,
+        "a full station takes and pays nothing")
     Manager:finish(acquire, "cancelled")
 
     -- Explore: a scouting contract, done once someone has been there.

@@ -20,6 +20,7 @@ function Loader.defineType()
             void            Renderer_Free                   (Renderer*);
             bool            Renderer_Sync                   (Renderer*);
             void            Renderer_GpuFinish              (Renderer*);
+            bool            Renderer_HasCompressedHdr       (Renderer const*);
             uint64          Renderer_StatsDrawCalls         (Renderer*);
             uint64          Renderer_StatsFrameTimeUs       (Renderer*);
             uint64          Renderer_StatsRecvWaitUs        (Renderer*);
@@ -48,6 +49,10 @@ function Loader.defineType()
             uint32          Renderer_StatsGpuPassUs         (Renderer*, uint32 i);
             uint32          Renderer_StatsGpuPassSmoothUs   (Renderer*, uint32 i);
             cstr            Renderer_StatsGpuSummary        (Renderer*, uint32 n);
+            void            Renderer_GpuCapture             (Renderer*, uint32 mode);
+            uint32          Renderer_GpuCaptureFrames       (Renderer const*);
+            cstr            Renderer_GpuCaptureReport       (Renderer const*);
+            cstr            Renderer_GpuCaptureTextures     (Renderer const*);
             uint64          Renderer_StatsUniformBytes      (Renderer const*);
             uint64          Renderer_StatsVertexBytes       (Renderer const*);
             cstr            Renderer_BackendInfo            (Renderer const*);
@@ -59,6 +64,7 @@ function Loader.defineType()
             void            Renderer_SwapBuffers            (Renderer*);
             void            Renderer_SetCamera              (Renderer*, Matrix const* view, Matrix const* proj, Vec3f const* starDir);
             void            Renderer_SetSpaceHaze           (Renderer*, float strength);
+            void            Renderer_SetSkyBrightness       (Renderer*, float brightness);
             void            Renderer_SetPipelineCacheDir    (Renderer*, cstr dir);
             void            Renderer_SetStarLight           (Renderer*, Vec3f const* color);
             void            Renderer_SetShaderTime          (Renderer*, float seconds);
@@ -81,6 +87,7 @@ function Loader.defineType()
             __index = {
                 sync                   = libphx.Renderer_Sync,
                 gpuFinish              = libphx.Renderer_GpuFinish,
+                hasCompressedHdr       = libphx.Renderer_HasCompressedHdr,
                 statsDrawCalls         = libphx.Renderer_StatsDrawCalls,
                 statsFrameTimeUs       = libphx.Renderer_StatsFrameTimeUs,
                 statsRecvWaitUs        = libphx.Renderer_StatsRecvWaitUs,
@@ -109,6 +116,10 @@ function Loader.defineType()
                 statsGpuPassUs         = libphx.Renderer_StatsGpuPassUs,
                 statsGpuPassSmoothUs   = libphx.Renderer_StatsGpuPassSmoothUs,
                 statsGpuSummary        = libphx.Renderer_StatsGpuSummary,
+                gpuCapture             = libphx.Renderer_GpuCapture,
+                gpuCaptureFrames       = libphx.Renderer_GpuCaptureFrames,
+                gpuCaptureReport       = libphx.Renderer_GpuCaptureReport,
+                gpuCaptureTextures     = libphx.Renderer_GpuCaptureTextures,
                 statsUniformBytes      = libphx.Renderer_StatsUniformBytes,
                 statsVertexBytes       = libphx.Renderer_StatsVertexBytes,
                 backendInfo            = libphx.Renderer_BackendInfo,
@@ -132,6 +143,7 @@ function Loader.defineType()
                 swapBuffers            = libphx.Renderer_SwapBuffers,
                 setCamera              = libphx.Renderer_SetCamera,
                 setSpaceHaze           = libphx.Renderer_SetSpaceHaze,
+                setSkyBrightness       = libphx.Renderer_SetSkyBrightness,
                 setPipelineCacheDir    = libphx.Renderer_SetPipelineCacheDir,
                 setStarLight           = libphx.Renderer_SetStarLight,
                 setShaderTime          = libphx.Renderer_SetShaderTime,

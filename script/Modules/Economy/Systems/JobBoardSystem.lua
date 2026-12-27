@@ -5,6 +5,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local FieldRock = require("Modules.CelestialObjects.Components").FieldRock
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local Prospecting = require("Modules.Economy.Managers.Prospecting")
 
 -- Design: doc/script/economy.md
 
@@ -18,14 +19,17 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---@field demand integer What the destination bids for in all
 ---@field contract table|nil A Supply project's haul contract on the route's destination and item: { project, data, fee }
 
----@class MiningOffer
----@field rock Entity
----@field station Entity A station that bids for the rock's item
+---@class OreBuyer
+---@field station Entity A station that bids for the ore, or an industry ship that takes it
 ---@field itemId integer
 ---@field sellPrice integer
----@field left integer What the rock holds
----@field demand integer What the station bids for in all
+---@field demand integer
 ---@field useRate number What the station's production uses of the item per simulated second
+---@field contract table|nil A Mine method's contract on it
+
+---@class MiningOffer: OreBuyer
+---@field rock { id: integer } The rock's entity, or a belt's or ring's rock by its number (`RockSite.id`)
+---@field left integer What the rock holds
 
 ---@class PatrolOffer
 ---@field station Entity The station to patrol at (a Secure or Guard project's)
@@ -75,12 +79,17 @@ function JobBoardSystem:registerVars()
     self.trades = {}
     ---@type MiningOffer[]
     self.mining = {}
+    ---@type table<integer, OreBuyer[]> Ore -> who a mining run can sell it to
+    self.oreBuyers = {}
     ---@type table<integer, SaleBid[]> Item id -> the stations that bid for it
     self.bids = {}
     ---@type PatrolOffer[]
     self.patrols = {}
     self.security = {}
     self.sweeps = {}
+    -- A rescue: how many captains may answer one call, and the seconds they reckon it takes.
+    self.rescueSlots = 2
+    self.rescueS = 90
 end
 
 function JobBoardSystem:registerEvents()
@@ -172,25 +181,36 @@ function JobBoardSystem:refresh()
         end
     end
 
-    -- The economy mines its ore fields; a belt's or ring's rocks are entities only while the player
-    -- is near them (`FieldRock`), so they are the player's to mine.
-    local mining = {}
-    for rock, _, item, quantity in Registry:iterEntities(Economy.Yield, Economy.Item, Economy.Quantity) do
-        local left = quantity:getQuantity()
-        if left > 0 and not rock:get(FieldRock) then
-            for _, bid in ipairs(bids[item:getItem()] or {}) do
-                local production = not bid.feed and bid.station:get(Economy.Production)
-                local useRate = production and production:getRates()[item:getItem()] or 0
-                -- A Mine method's contract pays its fee on mining runs to the station.
-                local contract = (not bid.feed and contracts[bid.station.id .. ":" .. item:getItem()]) or nil
-                if contract and not contract.data.contract.mine then contract = nil end
-                mining[#mining + 1] = {
-                    rock = rock, station = bid.station, itemId = item:getItem(), sellPrice = bid.price,
-                    left = left, demand = bid.demand, useRate = useRate, contract = contract,
-                }
-            end
+    -- Who buys each ore.
+    local oreBuyers = {}
+    for _, itemId in ipairs(Prospecting.ores()) do
+        for _, bid in ipairs(bids[itemId] or {}) do
+            local production = not bid.feed and bid.station:get(Economy.Production)
+            local useRate = production and production:getRates()[itemId] or 0
+            -- A Mine method's contract pays its fee on mining runs to the station.
+            local contract = (not bid.feed and contracts[bid.station.id .. ":" .. itemId]) or nil
+            if contract and not contract.data.contract.mine then contract = nil end
+            oreBuyers[itemId] = oreBuyers[itemId] or {}
+            table.insert(oreBuyers[itemId], { station = bid.station, itemId = itemId, sellPrice = bid.price,
+                demand = bid.demand, useRate = useRate, contract = contract })
         end
     end
+
+    -- Mining: the rocks of the ore fields, and of the belts' and rings' those a faction has found.
+    local mining = {}
+    local function offerRock(rock, itemId, left)
+        for _, buyer in ipairs(left > 0 and oreBuyers[itemId] or {}) do
+            mining[#mining + 1] = {
+                rock = rock, station = buyer.station, itemId = itemId, sellPrice = buyer.sellPrice,
+                left = left, demand = buyer.demand, useRate = buyer.useRate, contract = buyer.contract,
+            }
+        end
+    end
+    for rock, _, item, quantity in Registry:iterEntities(Economy.Yield, Economy.Item, Economy.Quantity) do
+        if not rock:get(FieldRock) then offerRock(rock, item:getItem(), quantity:getQuantity()) end
+    end
+    for _, found in ipairs(Prospecting.foundInBands()) do offerRock(found.site, found.itemId, found.units) end
+    self.oreBuyers = oreBuyers
 
     -- Salvage: what is left in wrecks (the scrap of their hulls, the cargo they carried and the parts
     -- that came through), for the stations that bid for it.
@@ -213,7 +233,8 @@ function JobBoardSystem:refresh()
         for itemId, quantity in pairs(data:getCargo()) do offerSalvage(wreck, itemId, quantity) end
     end
 
-    -- Security: the contracts of Secure, Guard and Escort projects (`SecurityProjectSystem` opens them).
+    -- Security: the contracts of Secure, Guard, Escort and Rescue projects (`SecurityProjectSystem` and
+    -- `RescueProjectSystem` open them).
     local patrols, sweeps = {}, {}
     local threats = require("Modules.Factions.Systems.ThreatSystem")
     local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -244,12 +265,13 @@ function JobBoardSystem:refresh()
                     slots = c.slots, contract = entry,
                 }
             end
-        elseif c.kind == "escort" then
-            local ward = Entity(c.ward)
+        elseif c.kind == "escort" or c.kind == "rescue" then
+            local ward, rescue = Entity(c.ward), c.kind == "rescue"
             if Registry:hasEntity(ward) then
                 sweeps[#sweeps + 1] = {
-                    ward = ward, faction = FactionManager:factionOf(ward), payout = c.payout, duration = c.duration,
-                    slots = 1, contract = entry,
+                    ward = ward, faction = FactionManager:factionOf(ward), payout = c.payout,
+                    duration = c.duration or self.rescueS, slots = rescue and self.rescueSlots or 1, rescue = rescue,
+                    contract = entry,
                 }
             end
         end
@@ -277,6 +299,12 @@ end
 ---@return MiningOffer[]
 function JobBoardSystem:getMining()
     return self.mining
+end
+
+---Who a mining run can sell each ore to.
+---@return table<integer, OreBuyer[]>
+function JobBoardSystem:getOreBuyers()
+    return self.oreBuyers
 end
 
 ---@return table[] The scrap in wrecks and the stations that bid for it

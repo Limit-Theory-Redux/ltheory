@@ -11,7 +11,8 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 
 ---Engine plumes: every ship whose hull generator marked its nozzles' exhausts (in its generator
 ---record, `HullBuilder:exhaust`) shows a plume out of each, back along its tail, in its hull
----material's engine colour, as long and as bright as its forward thrust. The record's `plume` (its
+---material's engine colour, as long and as bright as its forward thrust: next to nothing without any,
+---and longer, brighter and hotter still with its boost. The record's `plume` (its
 ---hull style's, `HullStyleDefs`) picks the drive's look (`Enums.PlumeType`) and stretches or narrows
 ---it; a hull without one burns chemical. Each plume is a glowing volume, sampled along each pixel's ray
 ---(`effect/engine_plume_draw`) as often as its size on screen asks; a nozzle seen from behind shows a
@@ -24,11 +25,23 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 local EngineExhaustSystem = Class("EngineExhaustSystem", function(self)
     -- The ship's plumes draw in a jump's lane too (`GameState.lane`).
     self.runsInLane = true
+    -- How hard each ship's engines burn as they are drawn (`burnOf`).
+    ---@type table<ControlInputComponent, { power: number, boost: number, at: number }>
+    self.burns = setmetatable({}, { __mode = "k" })
+    -- Seconds drawn: still while the game is paused, on while a jump holds the simulation.
+    self.time = 0
     self:registerEvents()
 end)
 
--- A plume's length in nozzle radii, idle and at full thrust; its half width at the nozzle in nozzle radii.
-local LENGTH_IDLE, LENGTH_FULL = 5, 30
+-- A plume's length in nozzle radii without thrust, at full thrust and at full boost; its half width at the
+-- nozzle in nozzle radii.
+local LENGTH_IDLE, LENGTH_FULL, LENGTH_BOOST = 1.5, 26, 48
+-- Its brightness likewise (shares of the brightest).
+local BRIGHT_IDLE, BRIGHT_FULL, BRIGHT_BOOST = 0.03, 0.7, 1
+-- The least the engines burn while the travel drive carries the ship, which takes no thrust.
+local DRIVE_POWER = 0.14
+-- Seconds the flame takes to follow the controls: it catches faster than it dies down.
+local CATCH_S, DIE_S = 0.1, 0.3
 local NOZZLE_WIDTH = 0.95
 -- How fast it opens, by the drive's type: its half width's growth over its length. Gas leaving a nozzle
 -- into empty space spreads wide, burnt fuel the most; ions leave nearly parallel.
@@ -55,8 +68,34 @@ local DEFAULT_COLOR = { 0.45, 0.7, 1.0 }
 -- The plume of a hull whose record names none.
 local DEFAULT_PLUME = { type = Enums.PlumeType.Chemical }
 
+local system -- the instance, for the render callback
 local quadMesh, plumeShader, flareShader
 local plumeList, flareList = InstanceList(), InstanceList()
+
+---How hard a ship's engines burn now: its forward thrust and the boost on it (`ShipFlightSystem`), followed
+---within moments, so a plume grows and dies down rather than jumps.
+---@param ship Entity
+---@param input ControlInputComponent
+---@param now number Seconds
+---@return number power 0..1
+---@return number boost 0..1
+function EngineExhaustSystem:burnOf(ship, input, now)
+    local thrust = Math.Clamp01(input:getThrustForward() or 0)
+    local boost = thrust * Math.Clamp01(input:getBoost() or 0)
+    local drive = ship:get(Constructs.TravelDrive)
+    if drive and drive:isActive() then thrust, boost = math.max(thrust, DRIVE_POWER), 0 end
+    local burn = self.burns[input]
+    if not burn then
+        burn = { power = thrust, boost = boost, at = now }
+        self.burns[input] = burn
+        return thrust, boost
+    end
+    local dt = math.max(0, now - burn.at)
+    burn.at = now
+    burn.power = burn.power + (thrust - burn.power) * (1 - math.exp(-dt / (thrust > burn.power and CATCH_S or DIE_S)))
+    burn.boost = burn.boost + (boost - burn.boost) * (1 - math.exp(-dt / (boost > burn.boost and CATCH_S or DIE_S)))
+    return burn.power, burn.boost
+end
 
 ---The radius of a ship's largest nozzle (unscaled), kept in its generator record.
 ---@param meta table The generator record, with `exhausts`
@@ -82,6 +121,7 @@ local function render(_, blendMode)
         flareShader = Cache.Shader("billboard/engine_flare", "effect/engine_flare")
     end
     local eye = CameraManager:getEye()
+    local now = system.time
     plumeList:reset()
     flareList:reset()
     -- A ship asleep (`DormantShipSystem`) has no flight controls and shows none; the view is a plain
@@ -102,7 +142,9 @@ local function render(_, blendMode)
         end
         if body then
             local input = ship:get(Constructs.ControlInput)
-            local throttle = input and math.max(0, math.min(1, input:getThrustForward() or 0)) or 0
+            local power, boost = system:burnOf(ship, input, now)
+            local lengthNow = LENGTH_IDLE + (LENGTH_FULL - LENGTH_IDLE) * power + (LENGTH_BOOST - LENGTH_FULL) * boost
+            local bright = BRIGHT_IDLE + (BRIGHT_FULL - BRIGHT_IDLE) * power + (BRIGHT_BOOST - BRIGHT_FULL) * boost
             local rot = body:getRot()
             local back = rot:mulV(Vec3f(0, 0, 1))
             local color = DEFAULT_COLOR
@@ -120,12 +162,12 @@ local function render(_, blendMode)
             end
             -- How far the eye stands behind the ship: a nozzle's glow is seen from there.
             local behind = -(dx * back.x + dy * back.y + dz * back.z) / math.max(distance, 1e-9)
-            local flare = math.max(0, math.min(1, (behind + 0.2) / 1.2)) * throttle
+            local flare = math.max(0, math.min(1, (behind + 0.2) / 1.2)) * power * bright
             for _, e in ipairs(exhausts) do
                 local radius = e.radius * scale
                 local angular = radius / math.max(distance, 1e-9)
                 if angular >= MIN_ANGULAR_SIZE then
-                    local length = radius * (LENGTH_IDLE + (LENGTH_FULL - LENGTH_IDLE) * throttle) * lengthScale
+                    local length = radius * lengthNow * lengthScale
                     local o = rot:mulV(Vec3f(e.x * scale, e.y * scale, e.z * scale))
                     local nozzle = radius * NOZZLE_WIDTH
                     local width = nozzle + length * (OPENING[plume.type] or 0.2) * widthScale
@@ -135,9 +177,9 @@ local function render(_, blendMode)
                     m[0], m[1], m[2], m[3] = x, y, z, plume.type
                     m[4], m[5], m[6], m[7] = back.x, back.y, back.z, length
                     local span = math.max(length, width * 2) / math.max(distance, 1e-9)
-                    m[8], m[9], m[10] = width, shipSeed, throttle
+                    m[8], m[9], m[10] = width, shipSeed, bright
                     m[11] = math.min(MAX_SAMPLES, math.ceil(MIN_SAMPLES + span * 12))
-                    m[12] = nozzle / width
+                    m[12], m[13] = nozzle / width, boost
                     tint[0], tint[1], tint[2] = color[1], color[2], color[3]
                     local shown = flare * math.min(1, angular / FLARE_ANGULAR_SIZE - 1)
                     if shown > 0.02 then
@@ -171,9 +213,12 @@ function EngineExhaustSystem:clear()
     self.drawer = nil
 end
 
----Keeps the render entity that draws the plumes (a new scene's registry starts without it).
-function EngineExhaustSystem:onPreRender()
+---Keeps the render entity that draws the plumes (a new scene's registry starts without it), and their time.
+---@param e EventData
+function EngineExhaustSystem:onPreRender(e)
+    if not GameState.paused then self.time = self.time + e:deltaTime() end
     if self.drawer and Registry:hasEntity(self.drawer) then return end
+    system = self
     self.drawer = Entity.Create("EngineExhausts", Rendering.Render(render))
 end
 

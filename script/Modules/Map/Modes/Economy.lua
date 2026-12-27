@@ -14,6 +14,7 @@ local JOBS = {
     trade = { 0.98, 0.698, 0.098, "Trading" },
     sale = { 1.0, 0.86, 0.52, "Selling" },
     mining = { 0.95, 0.5, 0.25, "Mining" },
+    search = { 0.95, 0.68, 0.5, "Prospecting" },
     salvage = { 0.6, 0.78, 0.9, "Salvaging" },
     patrol = { 0.45, 0.72, 1.0, "Patrolling" },
 }
@@ -176,7 +177,7 @@ return MapMode {
             return job and job.kind or nil
         end)
         local list = {}
-        for _, kind in ipairs({ "trade", "sale", "mining", "salvage", "patrol" }) do
+        for _, kind in ipairs({ "trade", "sale", "mining", "search", "salvage", "patrol" }) do
             local style = JOBS[kind]
             if counts[kind] then list[#list + 1] = { style[1], style[2], style[3], style[4], key = kind, count = counts[kind] } end
         end

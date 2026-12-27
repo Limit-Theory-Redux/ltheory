@@ -1,15 +1,48 @@
 # Docked station screens
 
-While the player's ship is docked, the docked station screens fill the window in place of the flight
-HUD. They follow the docked layouts' frame:
+When the player's ship docks, the view glides out to a camera that circles the station (the
+[station view](cameras.md#station-view)), with a small menu at the left:
+
+- the station's name, its owner and how the owner stands to the player, and what it is where its name
+  doesn't say it;
+- what is known of it (`StationInfo`): what it makes, what it needs and doesn't make with the shortest
+  first, a colony's people and when it was settled, and when the owner's faction was founded and by whom
+  (from the history). A line with nothing to say is left out;
+- at a station of the player's, how it works: its modules, each with its size and whether it runs, is
+  stocked up, is short of goods or has no room; its stock, the largest first; its guns, drones and the
+  ships on patrol at it, and what it sets aside for guards;
+- the tracked mission's step, while there is one and the mission tracker is on;
+- **Open station**: the docked screens, on the one used last;
+- a few screens directly: those the rail's list marks `quick` and this station has something for
+  (Loadout, Contracts, Commodities at a market, Finances at a station of the player's, Shipyard where
+  ships are sold);
+- at a station of the player's, **Extend station**, which opens the Projects screen on that task, and
+  whether it hires guards out of its takings;
+- **Undock**.
+
+At the right are the ships in the station's ports, read off the ports twice a second: the player's
+first, then by name, each with its kind where its name doesn't say it, its owner's faction, and whether
+it is arriving or leaving. A long list scrolls with the wheel. The missions' and discoveries' cards wait
+until a screen is open (the missions') or the ship flies again.
+
+The mouse, the up and down keys and Enter, or a gamepad's D-pad and A pick an entry (A undocks only
+from the Undock entry while the menu shows); the mouse beside the menu turns the camera and the wheel
+zooms. **Back** in the rail, or Escape, closes the screens again. With
+Settings > Interface > Station view off, the screens show as soon as the ship is docked and stay
+until it leaves.
+
+The docked station screens fill the window in place of the flight HUD. They follow the docked
+layouts' frame:
 
 - **The rail**, on the left: the station's name and owner, the player's credits (with the change since
   docking), the screens by section (Ship; Occupation with Contracts, the jobs the player does; Market
-  with Finances, the money moving) and the Undock button.
+  with Finances, the money moving) and the Back and Undock buttons.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades (as many as fit beside the rest), and short messages (an order
   placed, filled, expired or cancelled). While docked the game's notices (`InGame:notice`: a fleet
-  ship's answer to an order, a save written) show here too. A message shows for 9 seconds, waits
+  ship's answer to an order, a save written) show here too, and so do the missions' cards, as their
+  heading ("NEW MISSION: ..."): a card would cover the screen's heads. The discoveries' cards wait
+  until the screens are closed. A message shows for 9 seconds, waits
   while the mouse is on it and closes with its cross; **News** opens the feed of the session's
   messages, the newest first, with how long ago each came (the button counts the unread ones).
 - **The chosen screen**, in the rest.
@@ -77,13 +110,17 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   a running project where its run is.
 - **Task details**: its kind, its target (station, item and how many more for Supply; station for
   Secure and Guard; a hostile ship for a bounty; a role, and for Fleet how many, for Build ship and
-  Fleet; for Escort, the minutes escorts fly with the ship the player flies), when it is
+  Fleet; for Build station its kind and what it is built beside, for Extend station
+  which one and the module; for Escort, the minutes escorts fly with
+  the ship the player flies), when it is
   done in words and in the project manager's terms, how (its kind's methods, tried in order), who may
   take its contracts (own ships, allied, anyone), whether it runs always or only if not done yet (its
   turn is skipped when its done condition already holds), and, shown as a step of the chosen project,
   its Then (the next task, another task, or stop) and for a task going back its Loop (for ever, or until
   it has run 3 or 5 times), which of the player's ships it takes, the money it
-  puts in each run, and when it gives up.
+  puts in each run, and when it gives up. A Build or Extend station task shows what it costs, item by item, in
+  place of the last four: goods, haulage, a hired construction ship, a building depot, a permit, and the
+  money the station opens with.
 - **Ships / Fleets**: the player's ships (all, assigned, unassigned). A ship working for a project
   shows the project as a header, its steps under it on Show tasks (the one running now lit), and
   Edit (the project in Combine), See it running and Remove (a second click confirms: the ship leaves
@@ -141,7 +178,8 @@ operation's log.
   short lines, hull and hold as bars, its fleet groups, and what it earned with a sparkline of its
   last jobs; and the fleet groups at the foot as the HUD's group strip shows them, a cell a digit with
   a dot a ship and what they do; a click on a cell lists only that group. The panel: the ship's crew
-  as figures, what it is doing (Resume while on a direct order), its standing orders as five glyph
+  as figures, what it is doing (Resume while on a direct order), **Fly this ship** while it is docked
+  where the player is (`PlayerShipSwap`, doc/script/player.md), its standing orders as five glyph
   buttons (any work, trade, mine, security, escort), its fleet groups as ten digits, what its last
   eight jobs earned as bars, and its hull, hold and project. Its name is a text field: what the player
   types renames the ship (`PlayerFleet:rename`). An order the ship lacks the equipment
@@ -207,11 +245,15 @@ operation's log.
   at its column's edge.
 - **Finances** has two views. **Overview** (`PlayerFinancesSystem`): four tiles (credits with the
   change this session, the goods in the hold and warehouses at the best bids known, what the open
-  orders hold, and the net worth, their sum, with its change over 7 days); the net worth over the last
+  orders hold, and the net worth, their sum with the money in the player's stations, with its change over
+  7 days); the net worth over the last
   30 days (or
   since the book began); this period's income and expenses by category, each bar with a tick at the
   period before's, and the result (a period is an hour, `periodS`); and the recent transactions, the
-  newest first. Each ship's earnings are on Fleets. **Project reports** (`PlayerReportsSystem`,
+  newest first. Once the player has a station, their stations are listed beside the transactions
+  (`PlayerStations`): what each earns an hour and holds, with buttons that take 1,000 or 10,000 out of its
+  account or put them in; one in another system shows where it is and what it held when the player left.
+  Each ship's earnings are on Fleets. **Project reports** (`PlayerReportsSystem`,
   doc/script/player.md): on the left the player's projects (operations, and projects made outside
   one) or contracts, sorted by name, result or ships, each with its ships, a red dot while it is under
   threat (a ship attacked or lost within a day) and its result today. In the middle the picked one:
@@ -240,7 +282,9 @@ operation's log.
   charts its item.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
   threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
-  the stations the player knows.
+  the stations the player knows. Between them the intel broker of the station's faction
+  (`IntelBrokerPanel`): each piece of intel the player holds, how the faction sees it, and TRACK or
+  DECRYPT, and SELL with the price ([intel](intel.md)).
 - **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data
   the player can sell, by kind, with SELL ALL; charts to buy (the system's bodies, its stations, the
   outlines of the systems next to the known ones); the player's first discoveries. With discovery
@@ -263,6 +307,7 @@ autopilot flies there.
 | File | What it holds |
 |---|---|
 | `DockedScreen.lua` | The frame: the rail, the top strip with its messages, and which screen shows. `update` follows the docking (a new visit per docking), `draw` draws it. |
+| `StationMenu.lua` | What stands beside the station while the screens are closed: its menu and facts, and the ships in its ports. |
 | `Commodities.lua` | The commodity exchange: its groups, items, charts, order book and the player's orders. |
 | `CommoditiesOrder.lua` | The exchange's order form. |
 | `Projects.lua` | The Projects screen: the Builder / Running tabs, and how each view opens the other. |
@@ -281,8 +326,9 @@ autopilot flies there.
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, lists that scroll, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
 
-The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and draws the
-screens while docked; it hides the flight HUD meanwhile. World labels and the aim marker, which draw
+The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and, while
+docked, draws the screens when `DockedScreen.isOpen()` and the station's menu when not; it hides the
+flight HUD meanwhile. World labels and the aim marker, which draw
 after the GUI, are hidden too.
 
 The screens are raw HmGui, drawn every frame (immediate mode), since their lists change with the
@@ -326,7 +372,8 @@ at once, and `width`, the content area's width in design pixels (to size a colum
 fixed ones leave, and cut its text off there rather than widen the screen). `width` is taken at the
 scale the layout asks for, before any shrink to fit, so a column sized from it doesn't grow as the
 frame shrinks. `DockedScreen.show(name)` opens a built screen by its
-rail name.
+rail name. `quick` on a rail entry, a function of the station, puts the screen in the station's menu
+too where it returns true.
 
 What a screen needs is the sum of its widgets' minimums: a widget's fixed size if it has one, else
 its content's. A bare `Gui:rect()` (or shape) with no fixed size asks for 20 pixels a side, which

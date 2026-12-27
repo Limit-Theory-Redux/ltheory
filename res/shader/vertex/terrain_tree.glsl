@@ -5,7 +5,8 @@
    - Vertex: `vertex_position` xy the quad's corner (-1, 1), z which quad; `vertex_normal` x how many (1 its picture);
      `vertex_uv` its cell.
    - It stands on the ground as that patch draws it (include/terrain_place), turned at chance, and shrinks away as it
-     comes to span a couple of pixels and toward the end of its range.
+     comes to span a couple of pixels and, over a short way, at a distance of its own in the last part of its range:
+     the ground shows as many crowns as trees are gone (include/terrain_tree_shade `treesDrawn`).
    - The tree's space is include/tree_images'; `treeEast` its x axis in the world (its y is up).
    - `treeAt` xyz the corner from the ball's middle (tree's heights); w the sky a spray sees.
    - `treeCard` xy the place over the quad (-1..1); z a spray's picture, -1 a branch, -2 the whole tree; w a branch's
@@ -66,11 +67,12 @@ void main() {
     float unit = drawScale.x / drawUser[5].y;  // a metre in the world
     float distM = length(footEye) / unit;
     float pixelM = max(distM * drawUser[1].w, 1e-6);
-    float shown = smoothstep(1.5, 4.0, height / pixelM) * (1.0 - smoothstep(drawUser[2].x, drawUser[2].y, distM));
+    vec3 own = treeHash(vec3(texel % ivec2(kRockTile), drawUser[0].w));
+    float ends = mix(drawUser[2].x, drawUser[2].y, fract(own.x + 5.3 * own.y + 2.9 * own.z));
+    float shown = smoothstep(1.5, 4.0, height / pixelM) * (1.0 - smoothstep(0.97 * ends, ends, distM));
     TreeKind tree = treeUnpack(t.w);
     // A shrub right at the eye would hide all else.
     if (treeShrub(tree.kind)) shown *= smoothstep(1.5, 3.5, distM);
-    vec3 own = treeHash(vec3(texel % ivec2(kRockTile), drawUser[0].w));
     vec3 e = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     float turn = 6.2831853 * own.z;
     vec3 east = cos(turn) * e + sin(turn) * cross(up, e);

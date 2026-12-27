@@ -2,14 +2,16 @@
 -- knowing its home: the query's `known` gate and the `signal` kind; the first find offering to chart
 -- the system; a heard signal offering to investigate it, whose survey steps are done as the player
 -- comes to know it; an untaken offer lapsing quietly once its signal stays out of range; and a
--- distress call's mission going cold when the call ends. Logs each failed check and ends with a
--- failure exit code.
+-- distress call's mission going cold when the call ends. A survey mission whose body is gone keeps the
+-- body's name in its title and its end notice, also when it was saved and loaded in between. Logs each
+-- failed check and ends with a failure exit code.
 --
 --   LTHEORY_DISCOVERY_SEED   the universe seed (default 7)
 
 local Registry          = require('Core.ECS.Registry')
 local Scenarios         = require('Config.Scenarios')
 local Game              = require('States.App.LTheoryRedux')
+local GameSave          = require('States.GameSave')
 local Query             = require('Shared.Query.Query')
 local QueryKinds        = require('Shared.Query.QueryKinds')
 local WorldEvents       = require('Shared.Helpers.WorldEvents')
@@ -22,7 +24,7 @@ local Missions          = require('Modules.Missions')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
 
 local Level, Knowledge, Things = DiscoveryDefs.Level, Discovery.Knowledge, Discovery.Things
-local MissionManager, MissionSystem = Missions.Manager, Missions.System
+local MissionManager, MissionSystem, MissionSources = Missions.Manager, Missions.System, Missions.Sources
 
 ---@class DiscoveryMissionsTest: LimitTheoryRedux
 local DiscoveryMissionsTest = Subclass("DiscoveryMissionsTest", Game)
@@ -36,6 +38,7 @@ DiscoveryMissionsTest.autostartSeed = tonumber(os.getenv('LTHEORY_DISCOVERY_SEED
 
 local TIME_SCALE = 8
 local PHASE_S = 240
+local SLOT = "test-discovery-missions"
 
 function DiscoveryMissionsTest:check(ok, what, ...)
     if ok then
@@ -47,6 +50,8 @@ function DiscoveryMissionsTest:check(ok, what, ...)
 end
 
 function DiscoveryMissionsTest:finish()
+    self.phase = "done"
+    os.remove(GameSave.path(SLOT))
     Log.Info("DiscoveryMissionsTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
@@ -62,10 +67,15 @@ function DiscoveryMissionsTest:onInit()
     self.pacing:start()
     -- The end notices made, by mission: a lapsed offer makes none.
     self.ends = {}
+    -- The titles they had.
+    self.endTitles = {}
     local notify = MissionSystem.notify
     MissionSystem.notify = function(system, kind, view, text, outcome)
-        if kind == "end" then self.ends[view.entity.id] = outcome end
-        return notify(system, kind, view, text, outcome)
+        notify(system, kind, view, text, outcome)
+        if kind == "end" then
+            self.ends[view.entity.id] = outcome
+            self.endTitles[system.notices[#system.notices].title] = outcome
+        end
     end
     Game.onInit(self)
     self.phase = "start"
@@ -86,6 +96,12 @@ function DiscoveryMissionsTest:onInput(data)
         self:checkLapse()
     elseif self.phase == "distress" then
         self:checkDistress()
+    elseif self.phase == "gone" then
+        self:checkGone()
+    elseif self.phase == "loading" and not self.loadJob then
+        self:checkLoaded()
+    elseif self.phase == "goneLoaded" then
+        self:checkEndTitle("after a load", "Survey Test Moon B", self.finish)
     end
 end
 
@@ -197,7 +213,67 @@ function DiscoveryMissionsTest:checkDistress()
     local data = MissionManager:dataOf(self.distress)
     if data:isActive() and now() - self.since < 60 then return end
     self:check(data.status == "cold", "a distress call that ends goes cold (%s)", data.status)
-    self:finish()
+    self:loseBody("Test Moon A")
+    self.phase, self.since = "gone", now()
+end
+
+---Offers a survey of a thing by the player's ship that stands in for a body, and takes the thing away.
+function DiscoveryMissionsTest:loseBody(name)
+    local at = QueryKinds.positionOf(PlayerManager:getShip())
+    local reach = Discovery.System.reach
+    local body = Discovery.Signals:make(name, {
+        kind = "beacon", x = at.x + reach * 0.01, y = at.y, z = at.z, radius = reach * 0.001, strength = 1,
+    })
+    Knowledge:learn("entity", body.id, Level.Surveyed, "start", "signal")
+    local mission = MissionSources:offer("Test", { kind = "SurveyBody", key = body, given = { body = body } })
+    self:check(mission ~= nil, "a survey of %s is offered", name)
+    if not mission then return end
+    local view = MissionManager:viewOf(mission)
+    self:check(MissionManager:title(view) == "Survey " .. name, "its title names it (%s)", MissionManager:title(view))
+    Discovery.Signals:remove({ body })
+    self:check(not Registry:hasEntity(body), "%s is gone", name)
+    self:check(MissionManager:title(view) == "Survey " .. name, "the title still names it (%s)",
+        MissionManager:title(view))
+    -- One saved before titles were kept.
+    local kept = view.data.title
+    view.data.title = nil
+    self:check(MissionManager:title(view) == "Survey body", "a title never kept has the plain word (%s)",
+        MissionManager:title(view))
+    view.data.title = kept
+end
+
+---Waits for the end notice of `title`, then goes on with `after`.
+function DiscoveryMissionsTest:checkEndTitle(when, title, after)
+    if not self.endTitles[title] and now() - self.since < 60 then return end
+    local titles = {}
+    for t in pairs(self.endTitles) do titles[#titles + 1] = t end
+    table.sort(titles)
+    local all = table.concat(titles, " | ")
+    self:check(self.endTitles[title] == "cold", "%s, the end notice names what is gone (%s)", when, all)
+    self:check(not all:find("{", 1, true), "%s, no notice shows a placeholder (%s)", when, all)
+    after(self)
+end
+
+function DiscoveryMissionsTest:checkGone()
+    self:checkEndTitle("in play", "Survey Test Moon A", function()
+        -- Saved while its body is gone and it still runs.
+        self:loseBody("Test Moon B")
+        self:check(self:saveGame(SLOT, { now = true, quiet = true }), "the game saves")
+        self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
+        self.phase = "loading"
+    end)
+end
+
+function DiscoveryMissionsTest:checkLoaded()
+    local found
+    for _, mission in ipairs(MissionManager:all(true)) do
+        local view = MissionManager:viewOf(mission)
+        local title = view and MissionManager:title(view)
+        if title == "Survey Test Moon B" then found = view end
+    end
+    self:check(found ~= nil or self.endTitles["Survey Test Moon B"] ~= nil, "after a load, its title still names it")
+    self:check(found == nil or found.ctx.roles.body == nil, "and its body is gone")
+    self.phase, self.since = "goneLoaded", now()
 end
 
 return DiscoveryMissionsTest

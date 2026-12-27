@@ -12,6 +12,15 @@ if __perf_panel__ == nil then __perf_panel__ = false end
 ]]
 ffi = require('ffi')
 jit = require('jit')
+
+--[[
+    Lua hot reloading (doc/script/hot-reload.md), for development: LTHEORY_RELOAD=1 keeps each script's text from here
+    on, so that a script saved while the game runs can be put into it. LTHEORY_DEV_DIR turns it on as well.
+]]
+if os.getenv("LTHEORY_RELOAD") == "1" or (os.getenv("LTHEORY_DEV_DIR") or "") ~= "" then
+    require('Core.Reload.SourceRecord').install()
+end
+
 lfs = require('lfs_ffi')
 
 --[[
@@ -217,4 +226,13 @@ function Core.ManagedObject(instance, free_func)
     end
 
     return (ffi.gc(instance, GC.Finalizer(instance, free_func)))
+end
+
+---Frees an engine object (`Core.ManagedObject`) now, not when a collection finds it: for textures of tens of megabytes,
+---which the collector sees as a few bytes and gets to seconds later. Nothing may use the object afterwards.
+---@param instance ffi.cdata*
+---@param free_func function what it was made with
+function Core.FreeObject(instance, free_func)
+    ffi.gc(instance, nil)
+    free_func(instance)
 end

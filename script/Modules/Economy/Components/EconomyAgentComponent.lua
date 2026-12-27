@@ -1,12 +1,17 @@
 local Component = require("Core.ECS.Component")
 
 ---@class EconomyJob
----@field kind string "sale", "trade", "mining", "patrol", "raid" or "park"
----@field stage string What the job is at: "buy", "mine", "sell", "fight" or "park"
+---@field kind string "sale", "trade", "mining", "search", "patrol", "raid" or "park"
+---@field home boolean|nil Whether it parks at home, a raider: in a port, or beside it
+---@field defends boolean|nil Whether a patrol is a raider's defence of its home (`RaiderSystem:callOut`)
+---@field stage string What the job is at: "buy", "mine", "sell", "search", "fight" or "park"
 ---@field itemId integer|nil
 ---@field quantity integer|nil What the job plans to carry
 ---@field source integer|nil Entity id of the station it buys at, or the asteroid it mines
 ---@field destination integer|nil Entity id of the station it sells at, guards or parks at
+---@field placeId integer|nil The place it looks for ore from (`SearchPlace.id`), or lies in wait at (`RaidPlace.id`)
+---@field rockId integer|nil The rock it mines, by its number to the captains (`RockSite.id`)
+---@field site RockSite|nil The belt's or ring's rock it goes to, while it holds it (`EconomyAgentSystem:holdRock`)
 ---@field buyPrice integer|nil The price it plans to pay per unit
 ---@field sellPrice integer|nil The price it plans to get per unit
 ---@field payout number|nil What a patrol pays when it ends
@@ -59,18 +64,31 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     ---takes the project's contracts only (`JobPlanner`), whatever the standing orders
     self.projectId = nil
     ---@type string|nil Its owner's direct order (`AgentCommands`), over the standing orders: "hold",
-    ---"follow", "attack", "guard", "dock" or "jump"; nil when it has none
+    ---"follow", "attack", "assault", "guard", "dock" or "jump"; nil when it has none
     self.command = nil
-    ---@type integer|nil What the order is about: the ship it follows or attacks, what it guards, where it docks
+    ---@type integer|nil What the order is about: the ship it follows or attacks, what it guards, where it docks,
+    ---what the place of its "hold" moves with
     self.commandTargetId = nil
     ---@type integer|nil The galaxy's system a "jump" goes to
     self.commandSystem = nil
-    ---@type { x: number, y: number, z: number }|nil Where the ship was when ordered: a "hold" keeps to it
+    ---@type { x: number, y: number, z: number }|nil Where the ship was when ordered, or its place in a "hold" (from
+    ---what that moves with, if anything)
     self.commandAt = nil
+    ---@type boolean|nil Whether a hold picks no fight
+    self.commandHoldsFire = nil
+    ---@type integer|nil The wing of its fleet it patrols in under the order (`FleetOrders`)
+    self.commandWing = nil
     ---@type number|nil When it was ordered (economy seconds)
     self.commandIssuedAt = nil
     ---@type boolean|nil Whether the order flies yet (a docked ship leaves its port first)
     self.commandApplied = nil
+    ---@type boolean|nil The player left this ship docked to fly another (`PlayerShipSwap`): on its dock
+    ---order it keeps its port and stays through a jump, earning nothing, until ordered again
+    self.moored = nil
+    ---@type boolean|nil A raider back from a raid: it goes home and rests before the next
+    self.homeward = nil
+    ---@type number|nil Until when a raider rests at home, in economy seconds
+    self.restUntil = nil
     ---@type integer|nil Its turn among the agents `EconomyAgentSystem` steps in turn
     self.stepSlot = nil
     ---@type number|nil When it was last stepped, in simulated seconds

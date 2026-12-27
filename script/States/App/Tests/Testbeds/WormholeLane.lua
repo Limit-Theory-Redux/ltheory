@@ -1,12 +1,12 @@
 -- Wormhole lane testbed: the lane scene (`Modules/Travel/Managers/LaneScene`) as a jump has it, without a
--- game: a styled fighter under its travel drive flying at the wormhole's throat, seen from behind and
+-- game: a styled fighter under its travel drive flying through the wormhole, seen from behind and
 -- above, through the scene renderer with the lane's lights and effects and the crossing's overlay over
--- it. A made-up crossing runs its course in `LTHEORY_WORMHOLE_SECONDS`, then the plunge, then it starts
+-- it. A made-up crossing runs its course in `LTHEORY_WORMHOLE_SECONDS`, then the way out, then it starts
 -- again. For working on the lane's look without crossing a real galaxy.
 --
 --   LTHEORY_WORMHOLE_SECONDS  how long the crossing takes (default 12)
 --   LTHEORY_WORMHOLE_SHOTS    a folder: screenshots at LTHEORY_WORMHOLE_AT (seconds into the crossing,
---                             comma-separated; default 1,5,10 and the plunge), then it quits
+--                             comma-separated; default 1,5,10 and the way out), then it quits
 --   LTHEORY_WORMHOLE_YAW      the camera's yaw round the ship (radians; default 0: straight behind)
 --   LTHEORY_WORMHOLE_PITCH    its pitch (default 0.3)
 local Application = require('States.Application')
@@ -43,9 +43,9 @@ local SEED = 3
 local function shotTimes()
     local times = {}
     for v in (os.getenv('LTHEORY_WORMHOLE_AT') or "1,5,10"):gmatch("[^,]+") do times[#times + 1] = tonumber(v) end
-    -- The approach's middle, and the plunge's.
+    -- Twice in the approach: the far end coming up, and passing.
+    times[#times + 1] = SECONDS + LaneScene.APPROACH_SECONDS * 0.4
     times[#times + 1] = SECONDS + LaneScene.APPROACH_SECONDS * 0.6
-    times[#times + 1] = SECONDS + LaneScene.APPROACH_SECONDS + JumpTransit.EXIT_SECONDS * 0.5
     return times
 end
 
@@ -142,7 +142,7 @@ function WormholeLane:onInput(data)
     self:handleAppInput()
     local t = Engine:getTime() - self.start
     local job = self.job
-    -- The made-up build takes `SECONDS`; the lane cruises meanwhile, then approaches and plunges.
+    -- The made-up build takes `SECONDS`; the lane cruises meanwhile, then its far end comes up.
     if t < SECONDS then
         job.fraction = t / SECONDS
         job.label = format("Charting the system   %d / 43", math.floor(job.fraction * 43))
@@ -150,9 +150,8 @@ function WormholeLane:onInput(data)
         job.fraction, job.label = 1, "Entering " .. job.name
         job.charted = { star = "G-type", planets = 6, belts = 2 }
         self.lane:startApproach()
-    elseif self.lane:approached() and not job.exitAt then
         job.exitAt = Engine:getTime()
-    elseif job.exitAt and Engine:getTime() - job.exitAt > JumpTransit.EXIT_SECONDS + 1 then
+    elseif self.lane:approached() then
         if self.shots then return self:quit(Core.ExitCode.Success) end
         self:begin()
     end
@@ -166,9 +165,7 @@ function WormholeLane:onRender(data)
     local now = Engine:getTime()
     local dt = self.lastRender and math.min(now - self.lastRender, 0.1) or 0
     self.lastRender = now
-    local job = self.job
-    local leave = job.exitAt and math.min(1, (now - job.exitAt) / JumpTransit.EXIT_SECONDS) or 0
-    self.lane:update(dt, math.min(1, (now - self.start) / 1.2), leave)
+    self.lane:update(dt)
     RenderCoreSystem:render(data)
     self:immediateUI(function()
         JumpTransit.drawOverlay(self.resX, self.resY)

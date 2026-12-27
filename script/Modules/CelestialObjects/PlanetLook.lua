@@ -34,6 +34,9 @@ local AIR_HEIGHTS = 12
 -- The highest an air's top may reach (radii): within its shell's mesh (include/scattering2's `kAirTop`).
 local AIR_TOP = 1.45
 
+-- As thick an air as an Earth-like world's thinnest: clouds stand in it as thick as an Earth's.
+local FULL_CLOUDS_AIR = 0.8
+
 local Styles = { Terrain = 0, Bands = 1, Deck = 2 }
 PlanetLook.Styles = Styles
 
@@ -122,6 +125,28 @@ function PlanetLook.setAir(look, radii, gravity, temperature)
     look.atmoScale = math.min(1 + AIR_HEIGHTS * metres / (radii * 6.371e6), AIR_TOP)
 end
 
+-- include/scattering2's `kAirColumn` and `kRayleigh`, and material/atmosphere's `kBackdropVeil`.
+local AIR_COLUMN, RAYLEIGH, BACKDROP_VEIL = 0.00409, { 11.0, 26.0, 44.8 }, 132
+
+---How much of the backdrop (the sky's maps and stars) a body's air veils from `height` of its radii over its sea
+---level (0: nothing, 1: all of it): by the air's optical depth overhead, its Rayleigh column and haze as
+---include/scattering2's `planetAir` has them, thinning with height by the scale height.
+---@param look PlanetLookValues
+---@param height number
+---@return number
+function PlanetLook.backdropVeil(look, height)
+    local air = look.air or 0
+    if air <= 0 then return 0 end
+    local sky, haze = look.sky, look.haze or 0
+    local r, g, b = 1, 1, 1
+    if sky then r, g, b = sky.x, sky.y, sky.z end
+    local column = AIR_COLUMN * air * (RAYLEIGH[1] * r + RAYLEIGH[2] * g + RAYLEIGH[3] * b) / 3
+    local dust = (0.004 + 0.35 * haze * haze) * math.min(3 * air, 1)
+    local scale = ((look.atmoScale or 1.1) - 1) / AIR_HEIGHTS
+    local depth = (column + dust) * math.exp(-math.max(height, 0) / scale)
+    return 1 - math.exp(-BACKDROP_VEIL * depth * depth)
+end
+
 ---A look under no air: no sky, haze or clouds (a world whose atmosphere its star stripped, or that
 ---never had one).
 ---@param look PlanetLookValues
@@ -142,14 +167,14 @@ local function surfaceShader(look)
     local drainage, carve = require("Modules.CelestialObjects.PlanetChannelMap").of(look)
     return {
         seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
-        storms = look.storms, ocean = look.ocean, cracks = look.cracks,
+        storms = look.storms, ocean = look.ocean,
         maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
         lowlands = look.lowlands or 0, earthRadii = look.earthRadii or 1, carve = carve,
     }, { { drainage:view(), Samplers.Point } }
 end
 
----The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and crack
----lines (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
+---The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and the
+---share of water (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
 ---once its map is solved (`PlanetChannelMap`).
 ---@param look PlanetLookValues
 ---@param res integer|nil face size (default `PlanetLook.mapSize`)
@@ -178,6 +203,16 @@ function PlanetLook.water(look)
     return (look.lava or 0) > 0 and 0 or look.ocean or 0
 end
 
+---How thick a world's clouds are against an Earth's (1), as optical depths. Clouds of water or ice are thin where
+---the air is: it holds little to make them of (Mars's are veils of an optical depth of 0.1 to 0.5). A molten world's
+---are its volcanoes' ash, and a giant's its own deep air's, thick in any air.
+---@param look PlanetLookValues
+---@return number 0..1
+function PlanetLook.cloudDepth(look)
+    if (look.lava or 0) > 0 or (look.style or Styles.Terrain) ~= Styles.Terrain then return 1 end
+    return math.min((look.air or 0) / FULL_CLOUDS_AIR, 1) ^ 2
+end
+
 ---How the planet reflects the star's light, as one colour (its planetshine): its ground by its
 ---palette, under its sea, ice and clouds.
 ---@param look PlanetLookValues
@@ -191,7 +226,7 @@ function PlanetLook.albedo(look)
     local c = ground * (1 - sea) + look.oceanColor * sea
     local ice = Math.Saturate(look.ice * 0.6)
     c = c * (1 - ice) + Vec3f(0.8, 0.82, 0.85) * ice
-    local cloud = Math.Saturate(look.clouds * 0.8)
+    local cloud = Math.Saturate(look.clouds * 0.8) * (1 - math.exp(-12 * PlanetLook.cloudDepth(look)))
     return c * (1 - cloud) + look.cloudColor * cloud
 end
 

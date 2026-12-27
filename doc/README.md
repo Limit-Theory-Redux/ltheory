@@ -27,6 +27,7 @@
    - [Many ships, always smooth](script/scale.md)
    - [Benchmark tour and showcase](script/benchmark-tour.md)
    - [Performance panel](script/perf-panel.md)
+   - [Cost capture](script/cost-capture.md)
    - [Seeds and determinism](script/determinism.md)
    - [HmGui](../script/UI/HmGui/README.md)
    - [Sensors](script/sensors.md)

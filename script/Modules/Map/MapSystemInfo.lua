@@ -30,7 +30,7 @@ local MAX_HOLDERS = 4
 -- Ore kinds shown at most.
 local MAX_ORES = 4
 -- The market's goods shown, and the chronicle's lines.
-local MAX_GOODS, MAX_CHRONICLE = 3, 3
+local MAX_GOODS, MAX_CHRONICLE, MAX_ERAS = 3, 3, 2
 
 -- The stances of the traffic, in the order its bar shows them, with their colours (the panel's).
 local STANCES = {
@@ -125,7 +125,7 @@ local function gather(view)
         info.counts[e.kind] = (info.counts[e.kind] or 0) + 1
         if e.kind == "star" and not info.star then
             info.star = e
-            info.starKind = starKind(e.entity)
+            info.starKind = e.starKind or starKind(e.entity)
         elseif e.kind == "station" then
             -- Stations by who holds them; an unsurveyed one is nobody's the player knows of.
             local name = e.factionName and (e.factionName:gsub("^the ", "")) or "Unknown"
@@ -148,6 +148,11 @@ local function gather(view)
     end)
     for _, o in ipairs(view.orbits or {}) do
         if o.kind == "belt" then info.belts = info.belts + 1 end
+    end
+    -- What a remembered system's fields hold now the player can't know.
+    if view.away then
+        info.ores, info.unsurveyed, info.fields = {}, 0, info.counts.field or 0
+        return info
     end
     info.ores, info.unsurveyed = oresOf()
     info.fields = info.unsurveyed
@@ -226,7 +231,8 @@ end
 ---@param info table
 local function sectionsOf(view, info)
     local d = view.data
-    local here = view.here
+    -- Of a system the player left, only what they saw and what the galaxy's modes tell of it.
+    local here, live = view:localSystem(), not view.away
     local civ = here and d.count > 0 and d:civ(here) or nil
     local galaxy = here and d.count > 0 and d.graph.systems[here] or nil
     local n = info.counts
@@ -279,7 +285,7 @@ local function sectionsOf(view, info)
 
     -- Its colonies: each one's planet, size and people, in its owner's colour.
     local colonies = {}
-    for _, colony in ipairs(ColonyInfo.all()) do
+    for _, colony in ipairs(live and ColonyInfo.all() or {}) do
         local id = historyIds[(colony.ownerName:gsub("^the ", ""))]
         colonies[#colonies + 1] = { "swatch", colony.planetName,
             string.format("%s · %s", colony.sizeName, ColonyInfo.people(colony.people)),
@@ -304,7 +310,16 @@ local function sectionsOf(view, info)
             { "bar", "Security", security, sc, string.format("%d %%", math.floor(security * 100 + 0.5)) },
             { "row", "Danger", string.format("%d %%", math.floor(danger * 100 + 0.5)) },
         }
+        local lawless = d.lawlessness and d.lawlessness[here]
+        if lawless then
+            rows[#rows + 1] = { "row", "Lawlessness", string.format("%d %%", math.floor(lawless * 100 + 0.5)),
+                lawless >= 0.33 and C.DownInk or nil }
+        end
         if d.atWar and d.atWar[here] then rows[#rows + 1] = { "row", "War", "On a front", C.DownInk } end
+        -- When it was lawless, and who cleared it.
+        for _, era in ipairs(d.model and Chronicle.lawlessEras(d.model, here, MAX_ERAS) or {}) do
+            rows[#rows + 1] = { "text", Narrator.era(d.model, era) }
+        end
         sections[#sections + 1] = { "SECURITY", rows }
     end
 
@@ -325,9 +340,10 @@ local function sectionsOf(view, info)
             string.format("%s left", grouped(o.ore)) }
     end
     if #resources == 0 then
-        resources[1] = { "text", info.unsurveyed > 0 and "Survey its ore fields to learn their ore" or "No ore fields known here" }
+        resources[1] = { "text", not live and "Nothing known of its ore" or info.unsurveyed > 0 and "Survey its ore fields to learn their ore" or "No ore fields known here" }
     end
     sections[#sections + 1] = { "RESOURCES", resources }
+    if not live then return sections, civ end
 
     -- The ships in contact, by stance.
     local traffic = { { "traffic" } }
@@ -361,9 +377,12 @@ local function sectionsOf(view, info)
         sections[#sections + 1] = { "MARKET", market }
     end
     -- Its chronicle: what the history, and the live game since, recorded here.
-    if d.model and here and d.count > 0 and Chronicle.count(d.model, here) > 0 then
+    -- Its lawless eras are told under its security.
+    local told = d.model and here and d.count > 0
+        and Chronicle.events(d.model, here, MAX_CHRONICLE, Chronicle.LAWLESS) or {}
+    if #told > 0 then
         local lines = {}
-        for _, e in ipairs(Chronicle.events(d.model, here, MAX_CHRONICLE)) do
+        for _, e in ipairs(told) do
             local text = Narrator.line(d.model, e):gsub("^Year (%d+): ", "%1  ")
             lines[#lines + 1] = { "text", text }
         end
@@ -402,8 +421,9 @@ function MapSystemInfo.draw(overlay, x, y, w, measure, room)
     if measure then return hgt end
 
     local d = view.data
-    local title = (view.here and d.count > 0 and d.names[view.here]) or (info.star and info.star.label) or "This system"
-    local note = civ and civ.capital and "Capital system" or (view.here and d.count > 0 and d.graph.systems[view.here].region) or "This system"
+    local shown = view:localSystem()
+    local title = (shown and d.count > 0 and d.names[shown]) or (info.star and info.star.label) or "This system"
+    local note = civ and civ.capital and "Capital system" or (shown and d.count > 0 and d.graph.systems[shown].region) or "This system"
     MapStyle.panel(x, y, w, hgt, 0.92)
     local ly = MapStyle.head(x, y, w - 14 * k, title, note, C.Cyan)
     local ix, iw = x + 14 * k, w - 28 * k

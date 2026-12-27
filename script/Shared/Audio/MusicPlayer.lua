@@ -12,6 +12,7 @@ function MusicPlayer:init()
     self.queue = {}
     self.currentlyPlaying = nil
     self.currentTrackNum = 0
+    self.ambient = false
     self.loadList = {}
     self.volume = self:getEffectiveVolume()
     self.lastVolume = self.volume
@@ -68,10 +69,16 @@ function MusicPlayer:onPreRender(dt)
         self.volume = effectiveVolume
     end
 
-    if self.currentlyPlaying and not self.currentlyPlaying:IsPlaying() then
+    -- A track that ended makes way for the next in the same frame, so its name never blinks out. One
+    -- picked with the sound off has no sound to end: it stays, and starts once the sound is on.
+    if self.currentlyPlaying and self.currentlyPlaying:hasEnded() then
         self.currentlyPlaying = nil
         self.currentTrackNum = 0
-    elseif not self.currentlyPlaying and #self.queue > 0 then
+    elseif self.currentlyPlaying and not self.currentlyPlaying:isStarted() and GameState.audio.soundEnabled then
+        self.currentlyPlaying:play(self.volume, 2000)
+    end
+
+    if not self.currentlyPlaying and #self.queue > 0 then
         local trackNum = rng:getInt(1, #self.queue)
 
         if #self.queue > 1 then
@@ -88,8 +95,9 @@ function MusicPlayer:onPreRender(dt)
 end
 
 ---Queue every track except the main-menu theme and start playing one
----randomly (the in-game soundtrack).
+---randomly (the in-game soundtrack). Asked for while it plays already, the track that plays goes on.
 function MusicPlayer:playAmbient()
+    if self.ambient and self.currentlyPlaying then return end
     self:clearQueue()
 
     for _, soundObject in ipairs(self.trackList) do
@@ -101,6 +109,7 @@ function MusicPlayer:playAmbient()
     if #self.queue > 0 then
         local trackNum = RNG.FromTime():getInt(1, #self.queue)
         self:startTrack(self.queue[trackNum])
+        self.ambient = true
     else
         Log.Warn("MusicPlayer:playAmbient: no tracks queued")
     end
@@ -122,6 +131,7 @@ function MusicPlayer:queueTrack(query, clearQueue)
 end
 
 function MusicPlayer:clearQueue()
+    self.ambient = false
     if #self.queue > 0 then
         self.queue = {}
         if self.currentlyPlaying then
@@ -153,6 +163,57 @@ function MusicPlayer:startTrack(query, fadeInMS)
         track:play(self.volume, fadeInMS)
         self.currentlyPlaying = track
     end
+end
+
+---Plays a track from a point in it, in place of what plays and is queued.
+---@param query string|MusicObject
+---@param seconds number where in the track it starts
+---@param fadeInMS integer|nil
+---@return MusicObject|nil track
+function MusicPlayer:playFrom(query, seconds, fadeInMS)
+    local track = self:queueTrack(query, true)
+    if not track then return nil end
+    track:play(self:getEffectiveVolume(), fadeInMS)
+    track:seek(seconds)
+    self.currentlyPlaying, self.currentTrackNum = track, 1
+    return track
+end
+
+---A track's name as the player reads it: its file's name without its ending and the soundtrack's prefix.
+---@param track MusicObject
+---@return string
+local function titleOf(track)
+    if not track.title then
+        track.title = track.name:gsub("%.%w+$", ""):gsub("^LTR_", ""):gsub("_", " ")
+    end
+    return track.title
+end
+
+---The name of the track that plays.
+---@return string|nil
+function MusicPlayer:currentTitle()
+    return self.currentlyPlaying and titleOf(self.currentlyPlaying)
+end
+
+---Plays the track before or after the one that plays, by name, round the whole soundtrack. What is queued
+---stays, and goes on after it.
+---@param by integer 1: the next, -1: the one before
+function MusicPlayer:step(by)
+    local tracks = self.byTitle
+    if not tracks or #tracks ~= #self.trackList then
+        tracks = {}
+        for i, track in ipairs(self.trackList) do tracks[i] = track end
+        table.sort(tracks, function(a, b) return titleOf(a) < titleOf(b) end)
+        self.byTitle = tracks
+    end
+    if #tracks == 0 then return end
+    local at = 0
+    for i, track in ipairs(tracks) do
+        if track == self.currentlyPlaying then at = i end
+    end
+    if self.currentlyPlaying then self.currentlyPlaying:stop() end
+    self.currentlyPlaying = nil
+    self:startTrack(tracks[(at + by - 1) % #tracks + 1], 500)
 end
 
 function MusicPlayer:stopTrack(query)

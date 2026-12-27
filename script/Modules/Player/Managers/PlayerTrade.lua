@@ -151,6 +151,7 @@ end
 ---@field standingPercent number What standing with the market's realm adds to the tax (negative: takes off)
 ---@field standingTax number That on all of it (`Reputation`)
 ---@field standing string The standing level with the market's realm
+---@field riskPercent number What risk adds to the station's own price for the item (in the price already)
 ---@field fee number The contract fees on what sells at once
 ---@field total number What the player's account changes by when all of it trades: negative for a purchase
 ---@field cap string|nil What keeps the quantity below the one asked for: "credits", "room" (the
@@ -309,7 +310,7 @@ end
 ---@return PlayerTradeEstimate
 function PlayerTrade:estimate(station, itemId, side, quantity, limit, from)
     local estimate = { quantity = 0, now = 0, nowValue = 0, rest = 0, restValue = 0, value = 0, taxPercent = 0,
-        tax = 0, standingPercent = 0, standingTax = 0, fee = 0, total = 0 }
+        tax = 0, standingPercent = 0, standingTax = 0, riskPercent = 0, fee = 0, total = 0 }
     local ship = PlayerManager:getShip()
     local inventory = ship and ship:get(Economy.Inventory)
     local market = station and Registry:hasEntity(station) and station:get(Economy.Marketplace)
@@ -319,6 +320,8 @@ function PlayerTrade:estimate(station, itemId, side, quantity, limit, from)
     estimate.taxPercent = MarketplaceSystem:taxPercentFor(station, ship)
     estimate.standingPercent = MarketplaceSystem:standingPercentFor(station, ship)
     estimate.standing = require("Modules.Factions.Managers.Reputation"):levelAt(station).name
+    local maker = station:get(Economy.MarketMaker)
+    if maker then estimate.riskPercent = maker:getRisk(side == "buy" and "ask" or "bid", itemId) * 100 end
 
     local q = math.max(0, math.floor(quantity))
     local caps

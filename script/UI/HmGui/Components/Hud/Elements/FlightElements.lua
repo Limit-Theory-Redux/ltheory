@@ -10,7 +10,7 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 
 HudElement.define {
     id = "speed-tape", name = "Speed tape", kind = "speed",
-    about = "Your speed, on a tape round the reticle.",
+    about = "Your speed, and the speed you have set, on a tape round the reticle.",
     reads = { "flight" },
     anchor = "ret", home = { 960, 540 },
     box = { -490, -214, -344, 206 },
@@ -20,7 +20,7 @@ HudElement.define {
         local view
         local tape = UIComponent.SpeedTape {
             scale = function() return view.s * view.size end,
-            centre = function() return 0.5 * view.W + view.dx, 0.5 * view.H + view.dy end,
+            centre = function() return view.x, view.y end,
             opacity = function() return view.alpha end,
         }
         local element = {}
@@ -35,26 +35,26 @@ HudElement.define {
     end,
 }
 
-local SHIP_HOME = { 200, 858 } -- the ship panel's home: it grows round this point
+-- The ship panel's middle, as the panel draws itself from the window's bottom left corner: it goes to the
+-- element's place, and the panel grows round it.
+local SHIP_MIDDLE = { 200, 858 }
 
 HudElement.define {
     id = "ship-panel", name = "Your ship", kind = "ship",
     about = "Your ship's hologram, shields and hull, bottom left.",
     reads = { "ship" },
-    anchor = "bl", home = SHIP_HOME,
+    anchor = "bl", home = { 200, 858 },
     box = { -138, -136, 140, 187 },
     text = true,
     news = { "hit" },
     new = function()
         local view
-        -- The panel draws from the window's bottom left corner at its scale;
-        -- moved so that it grows round its home instead.
-        local function grown() return view.s * (view.size - 1) end
+        local function scale() return view.s * view.size end
         local panel = UIComponent.ShipPanel {
-            scale = function() return view.s * view.size end,
+            scale = scale,
             opacity = function() return view.alpha end,
             offset = function()
-                return view.dx - SHIP_HOME[1] * grown(), view.dy + (1080 - SHIP_HOME[2]) * grown()
+                return view.x - SHIP_MIDDLE[1] * scale(), view.y - view.H + (1080 - SHIP_MIDDLE[2]) * scale()
             end,
         }
         local element = {}
@@ -82,6 +82,8 @@ local DRIVE_BLUE, DRIVE_PALE, THROTTLE_BLUE = { 0.1, 0.6, 1 }, { 0.75, 0.88, 1 }
 local DRIVE_FADE_TIME = 0.5 -- seconds the bar takes to fade when the drive stops
 -- After the player changes the throttle its line shows bright this long, then dims.
 local THROTTLE_BRIGHT_S = 2.0
+-- Asked for too near a station, the drive stays off, and the empty bar says so this long before it fades.
+local REFUSED_S = 2.0
 
 --- Draws the drive's bar round the painter's anchor: filled to `fill` (0 to 1), brighter the fuller,
 --- with `label` on it.
@@ -99,7 +101,7 @@ end
 
 HudElement.define {
     id = "travel-drive", name = "Travel drive", kind = "drive",
-    about = "The travel drive under your ship: a bar that fills as it charges, and its speed while it runs.",
+    about = "The travel drive under your ship: a bar that fills as it charges, its speed while it runs, and why it stays off near a station.",
     reads = { "navigation", "flight" },
     anchor = "ret", home = { 960, 742 },
     box = { -180, -16, 180, 36 },
@@ -117,6 +119,8 @@ HudElement.define {
                 label, fill, alpha, fadeLeft = "TRAVEL DRIVE CHARGING", nav.driveCharge, 1, 0
             elseif state == "active" then
                 label, fill, alpha, fadeLeft = "TRAVEL DRIVE ACTIVE", 1, 1, DRIVE_FADE_TIME
+            elseif Engine:getTime() - nav.driveRefusedAt < REFUSED_S then
+                label, fill, alpha, fadeLeft = "TOO CLOSE TO A STATION", 0, 1, DRIVE_FADE_TIME
             elseif fadeLeft > 0 then -- just left travel mode
                 fadeLeft = math.max(0, fadeLeft - dt)
                 alpha = fadeLeft / DRIVE_FADE_TIME
@@ -150,7 +154,7 @@ HudElement.define {
         end
         function element:draw(view)
             if label == "" then return end
-            painter.begin(view.s * view.size, view.alpha * alpha)
+            painter.beginFrame(view.s * view.size, view.alpha * alpha)
             painter.anchor(view.x, view.y)
             Gui:beginStackContainer()
             Gui:setClipping(false)

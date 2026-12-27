@@ -14,6 +14,8 @@ The autopilot's route is drawn on all of them by `RouteOverlayRenderSystem` (UI 
 
 The passed legs are those of the current plan, so they start again when a new plan is made ([navigation orders](nav/navigation.md#queue-and-status)). `overlay.color` (a `Color`) draws the legs left to fly in it instead of white.
 
+Each leg is drawn as far as the mapping shows it. When one end is hidden (a ship behind the camera, a point far outside the screen), the renderer finds the edge of the view by bisection along the leg in world positions and draws the part up to it, so the route stays on the screen while the camera looks at the target from far away. A leg with both ends hidden is sampled along its length, and a visible part shorter than a sampling step is missed. The distance and ETA text sits on the first leg drawn, nearer the screen than its far end when the leg runs far off it.
+
 ### Many ships
 
 A map can show other ships too, through three fields of its state, which the caller sets:

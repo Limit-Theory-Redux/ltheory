@@ -1,24 +1,27 @@
 -- Renaming the player's ships (doc/script/player.md, "The fleet"): starts the game into the default
 -- scenario with its economy, buys a hauler, and names it and the ship the player flies. Checks that a
 -- name is tidied and cut to length, that an empty one and one for a ship that isn't the player's are
--- refused, that the fleet, the assets, the ship's summary, the world labels and what a loss is recorded
+-- refused, that the fleet, the assets, the ship's summary and what a loss is recorded
 -- under all have the new names, that they are there again after a save and a load, and that the hulls look
--- as worn as before they were named. Logs each failed check and ends with a failure exit code.
+-- as worn as before they were named. The hauler's hull is damaged to half: the fleet lists it so, a yard
+-- takes the damage off its price, and it stays so over the load. Logs each failed check and ends with a
+-- failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/ShipRenameTest
 
 local Scenarios        = require('Config.Scenarios')
 local Economy          = require('Modules.Economy.Components')
+local CoreComponents   = require('Modules.Core.Components')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local Items            = require('Shared.Registries.Items')
 local EntityName       = require('Shared.Helpers.EntityName')
 local HullMaterials    = require('Shared.Helpers.HullMaterials')
 local SpawnerSystem    = require('Modules.Spawning.Systems.SpawnerSystem')
-local DiscoveryThings  = require('Modules.Discovery.Managers.DiscoveryThings')
 local PlayerManager    = require('Modules.Player.Managers.PlayerManager')
 local PlayerAssets     = require('Modules.Player.Managers.PlayerAssets')
 local PlayerFleet      = require('Modules.Player.Managers.PlayerFleet')
 local PlayerShipInfo   = require('Modules.Player.Managers.PlayerShipInfo')
+local PlayerShipSales  = require('Modules.Player.Managers.PlayerShipSales')
 local GameSave         = require('States.GameSave')
 local Game             = require('States.App.LTheoryRedux')
 
@@ -84,15 +87,17 @@ function ShipRenameTest:checkNames(when)
     self:check(entry ~= nil and entry.name == HAULER, "%s: its loss would be recorded under it", when)
     local asset = PlayerAssets:rowOf(row.ship)
     self:check(asset ~= nil and asset.name == HAULER, "%s: the assets list it", when)
-    local label = nil
-    for _, labelled in ipairs(self.labeledEntities) do
-        if labelled.entity == row.ship then
-            label = labelled.ownName and DiscoveryThings.ownName(labelled.entity) or labelled.label
-        end
-    end
-    self:check(label == HAULER, "%s: its label in the world says so (%s)", when, tostring(label))
     self:check(PlayerShipInfo:summary().name == FLOWN, "%s: the ship flown is %s (%s)", when, FLOWN,
         PlayerShipInfo:summary().name)
+end
+
+---The fleet's row of the hauler shows half a hull.
+---@param when string
+function ShipRenameTest:checkHull(when)
+    local row = PlayerFleet:ships()[1]
+    if not row then return end
+    self:check(row.maxHealth > 0 and math.abs(row.health / row.maxHealth - 0.5) < 0.01,
+        "%s: the fleet lists half a hull (%s of %s)", when, row.health, row.maxHealth)
 end
 
 -- The steps, one a call; a step returns true when done (nil: call it again next frame).
@@ -105,6 +110,7 @@ steps[#steps + 1] = function(self)
         if station.kind == "Shipyard" then yard = station.entity end
     end
     if not yard then return end
+    self.yard = yard
     PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1000000)
     InventoryManager:add(yard:get(Economy.Inventory), Items.Constructs["ShipHull,Solo"].id, 1)
     self.hauler = PlayerFleet:buy(yard, "Hauler")
@@ -133,6 +139,16 @@ steps[#steps + 1] = function(self)
     self:check(PlayerFleet:rename(self.hauler, "  " .. HAULER:gsub(" ", "  ") .. " ") == HAULER, "a name is tidied")
     self:check(PlayerFleet:rename(self.playerShip, FLOWN) == FLOWN, "the ship flown is named")
     self:checkNames("renamed")
+    local whole = PlayerShipSales.saleOf(self.yard, PlayerFleet:ships()[1])
+    local health = self.hauler:get(CoreComponents.Health)
+    health:setCurrentHealth(health:getMaxHealth() / 2)
+    self:checkHull("damaged")
+    local damaged = PlayerShipSales.saleOf(self.yard, PlayerFleet:ships()[1])
+    if self:check(whole ~= nil and damaged ~= nil, "the yard quotes for the hauler") then
+        self:check(whole.damage == 0 and math.abs(damaged.damage - damaged.hull.price / 2) <= 1
+            and damaged.price < whole.price,
+            "the yard takes half the hull's price off (%d of %d)", damaged.damage, damaged.hull.price)
+    end
     self:check(self:saveGame(SLOT, { name = "ShipRenameTest" }), "the game starts saving")
     return true
 end
@@ -147,6 +163,7 @@ steps[#steps + 1] = function(self)
     if self.loadJob or not self.playerShip or #PlayerFleet:ownShips() < 1 then return end
     self:check(self.lastLoad ~= nil and not self.loadError, "the save loaded (%s)", tostring(self.loadError))
     self:checkNames("loaded")
+    self:checkHull("loaded")
     -- Their hulls are built anew by the load, and their wear worked out again.
     local worn = { hauler = wearOf(PlayerFleet:ownShips()[1]), flown = wearOf(self.playerShip) }
     for _, which in ipairs({ "hauler", "flown" }) do

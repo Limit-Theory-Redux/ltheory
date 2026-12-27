@@ -21,6 +21,15 @@ local ConstructManager = Class("ConstructManager", function(self, registry, phys
     self.handles = {}
 end)
 
+---A construct's moving parts (`StationPartEntity`, its root's children) go with it.
+---@param scope ConstructionScope
+---@param root Entity
+local function trackParts(scope, root)
+    local children = root:get(CoreComponents.Children)
+    if not children then return end
+    for child in children:iterChildren() do scope:trackEntity(child) end
+end
+
 local function isKnownShipType(shipType)
     return shipType == Enums.ShipType.Fighter
         or shipType == Enums.ShipType.Capital
@@ -45,6 +54,7 @@ function ConstructManager:createShip(args)
             "ship generator produced no generated mesh")
         scope:trackEntity(root, true)
         scope:addRigidBody(bodyComponent:getRigidBody())
+        trackParts(scope, root)
         return scope:commit({
             root = root,
             bodyComponent = bodyComponent,
@@ -81,11 +91,7 @@ function ConstructManager:createStation(args)
         assert(bodyComponent and bodyComponent:getRigidBody(), "station generator produced no rigid body")
         scope:trackEntity(root, true)
         scope:addRigidBody(bodyComponent:getRigidBody())
-        -- Its moving parts (`StationPartEntity`, children of the station) go with it.
-        local children = root:get(CoreComponents.Children)
-        if children then
-            for child in children:iterChildren() do scope:trackEntity(child) end
-        end
+        trackParts(scope, root)
         -- Its hull and hardpoints, as a ship's handle carries them: its turrets go on them
         -- (`ArmamentRecipes.Station`).
         return scope:commit({

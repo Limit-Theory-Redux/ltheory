@@ -5,6 +5,7 @@ local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 
 return NavigationSandbox.ScenarioApp {
     name = "PursueRock",
+    layoutScale = 0.2,
     timeLimit = 60,
     obstacles = {
         { radius = 300, circle = { centre = { 0, 0, -8000 }, radius = 4000, periodS = 120 } },

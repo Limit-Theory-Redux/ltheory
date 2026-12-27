@@ -5,6 +5,7 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local Spawning = require("Modules.Spawning.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -60,7 +61,7 @@ end
 
 local function nameOf(entity)
     local name = entity:get(NameComponent)
-    return name and name:getName() or nil
+    return name and name:getTrueName() or nil
 end
 
 ---What an asteroid base was built from, for its recipe: its type and its rock (the rest is its station's
@@ -132,9 +133,76 @@ SaveArchetypes.define("spawner.station", {
         s:announce(handle.root, recipe.name, "station")
         return handle.root
     end,
+    finish = function(station, recipe)
+        -- Its drones and turrets, for its owner's team, known once its components are loaded.
+        local entry = entryOf(spawner().stations, station)
+        local ownership = entry and station:get(Economy.Ownership)
+        local owner = ownership and ownership:getOwner()
+        if not owner then return end
+        entry.battery = spawner():defendStation(entry.handle, { seed = recipe.seed, kind = entry.kind,
+            style = HullStyles.forFactionType(recipe.factionType), name = recipe.name, owner = owner,
+            radius = entry.handle.rigidBody:getBoundingRadius() })
+    end,
 })
 -- v1 -> v2: `base` added; a station saved before bases is none.
 SaveMigrations.register("archetype.spawner.station", 1, function(recipe) return recipe end)
+
+-- A new station being built: its hull, from its seed, kind and owner's style; what it is built into and how far it
+-- is are its saved components (`Modules/Construction/Save.lua`).
+SaveArchetypes.define("spawner.site", {
+    version = 1,
+    save = function(entity, ctx)
+        local entry = entryOf(spawner().sites, entity, ctx)
+        return {
+            kind = entry and entry.kind, seed = entry and entry.handle.seed, factionType = factionTypeOf(entity),
+            name = entry and entry.name or nameOf(entity), body = SavedBody.capture(entity),
+        }
+    end,
+    build = function(recipe, ctx)
+        local s = spawner()
+        local kind = SaveContent.resolve("stationKind", recipe.kind)
+        if not StationEconomies[kind] then
+            ctx:missingContent("stationKind", tostring(recipe.kind))
+            return nil
+        end
+        local handle = s:buildStationHull({ kind = kind, position = SavedBody.position(recipe.body) }, recipe.seed,
+            HullStyles.forFactionType(recipe.factionType))
+        SavedBody.apply(handle.root, recipe.body, true)
+        s.sites[#s.sites + 1] = { entity = handle.root, handle = handle, name = recipe.name, kind = kind }
+        s:announce(handle.root, recipe.name, "site")
+        return handle.root
+    end,
+    finish = function(site) require("Modules.Construction").Managers.Depots.setDocks(site) end,
+})
+
+-- The depot beside a new station's site: its hull, from its seed and owner's style; which site it serves and whether
+-- it is open are its saved component.
+SaveArchetypes.define("spawner.depot", {
+    version = 1,
+    save = function(entity, ctx)
+        local entry = entryOf(spawner().depots, entity, ctx)
+        return {
+            seed = entry and entry.handle.seed, factionType = factionTypeOf(entity),
+            name = entry and entry.name or nameOf(entity), body = SavedBody.capture(entity),
+        }
+    end,
+    build = function(recipe)
+        -- One that was destroyed: its hulk isn't kept.
+        if not recipe.seed then return nil end
+        local s, r = spawner(), recipe.body and recipe.body.rot
+        local handle = s:buildDepotHull({ position = SavedBody.position(recipe.body),
+            rotation = r and Quat.Create(r[1], r[2], r[3], r[4]) or nil }, recipe.seed,
+            HullStyles.forFactionType(recipe.factionType))
+        SavedBody.apply(handle.root, recipe.body, true)
+        s.depots[#s.depots + 1] = { entity = handle.root, handle = handle, name = recipe.name }
+        s:announce(handle.root, recipe.name, "depot")
+        return handle.root
+    end,
+    finish = function(depot)
+        local Construction = require("Modules.Construction")
+        if depot:get(Construction.Components.Depot) then Construction.Managers.Depots.tie(depot) end
+    end,
+})
 
 -- An AI ship: its hull from its kind, seed, owner's style and name (its loadout); its crew, hold,
 -- agent and books from its saved components and the people it is crewed by. A ship that was
@@ -142,16 +210,22 @@ SaveMigrations.register("archetype.spawner.station", 1, function(recipe) return 
 SaveArchetypes.define("spawner.ship", {
     version = 1,
     save = function(entity, ctx)
+        -- The ship the player flies is none of the spawner's: the player keeps its entry.
         local entry = entryOf(spawner().agents, entity, ctx)
+            or require("Modules.Player.Managers.PlayerShipSwap"):flownEntry(entity)
         local body = SavedBody.capture(entity)
         local dormant = entity:get(require("Modules.Presence.Components").Dormant)
         if body and dormant and dormant.position then
             local p = dormant.position
             body.pos = { p.x, p.y, p.z }
         end
+        -- A captured ship keeps the look it was built with (`SpawnerSystem:keepStyle`).
+        local builtBy = entry and entry.builtBy
+        if builtBy == nil then builtBy = factionTypeOf(entity) end
         return {
             kind = entry and entry.kind, name = entry and entry.name or nameOf(entity), seed = entry and entry.seed,
-            factionType = factionTypeOf(entity), legacy = entry ~= nil and entry.generation == nil,
+            factionType = builtBy or nil, captured = entry ~= nil and entry.builtBy ~= nil or nil,
+            legacy = entry ~= nil and entry.generation == nil,
             body = body, dormant = dormant ~= nil,
         }
     end,
@@ -181,9 +255,12 @@ SaveArchetypes.define("spawner.ship", {
         if not ship:get(PhysicsComponents.GravityWell) then
             ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
         end
+        -- A carrier's drones, aboard again.
+        if kind.droneBay then ship:add(Drones.DroneBay(kind.droneBay)) end
         SavedBody.apply(ship, recipe.body)
         s.agents[#s.agents + 1] = { entity = ship, handle = handle, name = recipe.name, kind = kindName,
             battery = battery, seed = recipe.seed, generation = config.generation, hull = config.hull }
+        if recipe.captured then s.agents[#s.agents].builtBy = recipe.factionType or false end
         s:announce(ship, recipe.name, "ship")
         return ship
     end,
@@ -241,7 +318,7 @@ SaveGame.section {
             s:spawnOreField({
                 centre = Position(f.centre[1], f.centre[2], f.centre[3]), halfExtent = f.halfExtent, count = f.count,
                 minRadius = f.minRadius, maxRadius = f.maxRadius, gap = f.gap, quantity = f.quantity,
-                regrowPerSecond = f.regrowPerSecond, seed = f.seed,
+                regrowPerSecond = f.regrowPerSecond, seed = f.seed, name = f.name, legend = f.legend,
                 item = itemId and Items:getDefinition(itemId) or nil,
             })
         end
@@ -259,7 +336,8 @@ SaveGame.section {
         local factions = {}
         for i, f in ipairs(s.factions) do
             factions[i] = { entity = ctx:refOf(f.entity.id), leader = ctx:refOf(f.leader.id),
-                stations = refs(ctx, f.stations), history = f.history }
+                stations = refs(ctx, f.stations), history = f.history, defenseShare = f.defenseShare,
+                visiting = f.visiting }
         end
         local designs = {}
         for key, seeds in pairs(s.designs) do
@@ -273,7 +351,7 @@ SaveGame.section {
             local ref = ctx:refOf(p.entity.id)
             if ref ~= nil then
                 pending[#pending + 1] = { entity = ref, kind = p.kind, name = p.name,
-                    owner = p.owner and ctx:refOf(p.owner.id) }
+                    owner = p.owner and ctx:refOf(p.owner.id), awaitsOrders = p.awaitsOrders }
             end
         end
         return {
@@ -288,7 +366,7 @@ SaveGame.section {
             local entity, leader = ctx:entityOf(f.entity), ctx:entityOf(f.leader)
             if entity and leader then
                 s.factions[#s.factions + 1] = { entity = entity, leader = leader, stations = entities(ctx, f.stations),
-                    history = f.history }
+                    history = f.history, defenseShare = f.defenseShare, visiting = f.visiting }
             end
         end
         s.people, s.known = entities(ctx, data.people), {}
@@ -303,7 +381,7 @@ SaveGame.section {
             local entity = ctx:entityOf(p.entity)
             if entity then
                 s.pending[#s.pending + 1] = { entity = entity, kind = p.kind, name = p.name,
-                    owner = p.owner and ctx:entityOf(p.owner) }
+                    owner = p.owner and ctx:entityOf(p.owner), awaitsOrders = p.awaitsOrders }
             end
         end
         s.counts = data.counts or {}

@@ -45,19 +45,21 @@ local function hasRoles(spec, ctx)
 end
 
 ---A step from its spec: its references read now (and its functions of the roles called), nil when a
----role it names did not bind.
+---role it names did not bind or its `unless` holds.
 ---@param spec MissionStepSpec
 ---@param ctx QueryContext
 ---@return table|nil
 local function makeStep(spec, ctx)
     assert(MissionSteps.get(spec.kind), "MissionManager: no step kind " .. tostring(spec.kind))
     if not hasRoles(spec, ctx) then return nil end
+    if spec.unless and spec.unless(ctx) then return nil end
     local step = {}
     for k, v in pairs(spec) do
-        if isRef(v) then v = Query.resolve(v, ctx) end
-        if rawtype(v) == "function" then v = v(ctx) end
-        if k == "needs" then v = nil end
-        step[k] = v
+        if k ~= "needs" and k ~= "unless" then
+            if isRef(v) then v = Query.resolve(v, ctx) end
+            if rawtype(v) == "function" then v = v(ctx) end
+            step[k] = v
+        end
     end
     return step
 end
@@ -111,6 +113,8 @@ function MissionManager:create(spec)
     if #data.steps == 0 then return nil end
     local mission = Entity.Create("mission " .. def.id, data)
     data = mission:get(MissionComponent)
+    view.data = data
+    self:title(view)
     self.contexts[mission.id] = ctx
     self.activeList = nil
     Log.Debug("[Missions] %s offered (%d steps)", def.id, #data.steps)
@@ -123,6 +127,17 @@ end
 function MissionManager:insertSteps(view, specs)
     local steps = makeSteps(specs, view, RNG.Create(view.data.seed + 104729 + #view.data.steps))
     for i, step in ipairs(steps) do table.insert(view.data.steps, view.data.current + i, step) end
+end
+
+---Puts steps in place of those still to do, the current one first.
+---@param view MissionView
+---@param specs MissionStepSpec[]
+function MissionManager:replaceSteps(view, specs)
+    local data = view.data
+    for i = #data.steps, data.current, -1 do data.steps[i] = nil end
+    for _, step in ipairs(makeSteps(specs, view, RNG.Create(data.seed + 104729 + #data.steps))) do
+        data.steps[#data.steps + 1] = step
+    end
 end
 
 -- Roles ----------------------------------------------------------------------------------------------
@@ -190,8 +205,18 @@ local function itemName(id)
     return require("Modules.Player.Managers.PlayerTrade"):itemName(id)
 end
 
+---The player's keys for an action of the ship's or the general bindings, by its name there.
+---@param action string
+---@return string
+local function keysOf(action)
+    local binding = require("Input.ActionBindings.ShipActions")[action]
+        or require("Input.ActionBindings.GeneralActions")[action]
+    return binding and require("Input.ControlsHelp").keysOf(binding) or action
+end
+
 ---A line with its `{role}` names filled in from the mission's roles, `{role.prop}` with a property of
----a role (its kind's), and `{role}`, `{item}`, `{units}` and `{action}` from `step`.
+---a role (its kind's), `{key.Action}` with the player's keys for an action, and `{role}`, `{item}`,
+---`{units}` and `{action}` from `step`. A role whose thing is gone reads as the role's own word ("body").
 ---@param view MissionView
 ---@param template string
 ---@param step table|nil
@@ -199,6 +224,7 @@ end
 function MissionManager:fill(view, template, step)
     return (template:gsub("{([%w%.]+)}", function(word)
         local name, prop = word:match("^(%w+)%.(%w+)$")
+        if name == "key" then return keysOf(prop) end
         if name then
             local thing, kind = view.ctx.roles[name], view.ctx.kinds[name]
             local p = kind and kind.props[prop]
@@ -212,24 +238,35 @@ function MissionManager:fill(view, template, step)
         -- Any other plain argument of the step (`{count}`).
         local arg = step and step[word]
         if type(arg) == "number" or (type(arg) == "string" and word ~= "kind") then return tostring(arg) end
-        if view.ctx.roles[word] ~= nil then return nameOfThing(view.ctx, word) end
-        return nil
+        return nameOfThing(view.ctx, word)
     end))
 end
 
----A mission's title.
+---Whether every thing a line names is still there.
+local function namesAll(ctx, template)
+    for name in template:gmatch("{(%w+)") do
+        local thing, kind = ctx.roles[name], ctx.kinds[name]
+        if thing == nil or not kind or not kind.exists(thing) then return false end
+    end
+    return true
+end
+
+---A mission's title. It is kept as it read while the things it names were there, and reads so once one is gone.
 ---@param view MissionView
 ---@return string
 function MissionManager:title(view)
-    return self:fill(view, view.def.title)
+    local data, template = view.data, view.def.title
+    if namesAll(view.ctx, template) then data.title = self:fill(view, template) end
+    return data.title or self:fill(view, template)
 end
 
----A step's line.
+---A step's line: its kind's `line` where that has something to say now, else its text.
 ---@param view MissionView
 ---@param step table
 ---@return string
 function MissionManager:stepText(view, step)
-    return self:fill(view, step.text or MissionSteps.get(step.kind).text, step)
+    local kind = MissionSteps.get(step.kind)
+    return self:fill(view, kind.line and kind.line(step, view) or step.text or kind.text, step)
 end
 
 -- Listing and ending ---------------------------------------------------------------------------------
@@ -285,7 +322,7 @@ function MissionManager:finish(mission, outcome)
     local data = self:dataOf(mission)
     if not data or not data:isActive() then return end
     local view = self:viewOf(mission)
-    data.title = view and self:title(view) or nil
+    if view then self:title(view) end
     data.status, data.endedAt = outcome, MarketplaceSystem:now()
     self.contexts[mission.id] = nil
     self.activeList = nil

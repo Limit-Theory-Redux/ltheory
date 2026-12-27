@@ -1,0 +1,41 @@
+local Registry = require("Core.ECS.Registry")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local Reputation = require("Modules.Factions.Managers.Reputation")
+
+---How a ship or a station stands to the player, in the words the map and the sensor HUD colour by.
+---@class PlayerStance
+local PlayerStance = {}
+
+---@alias Stance "own"|"friendly"|"neutral"|"hostile"
+
+-- The disposition above which a faction counts as a friend.
+local FRIENDLY = 0.3
+
+---The stance between two factions, as the player's side sees it.
+---@param playerFaction Entity|nil The player's (nil: an independent)
+---@param faction Entity|nil The other's (nil: an independent)
+---@return Stance
+function PlayerStance.between(playerFaction, faction)
+    if playerFaction and faction and playerFaction.id == faction.id then return "own" end
+    if FactionManager:isHostile(playerFaction, faction) then return "hostile" end
+    if playerFaction and faction and FactionManager:relation(playerFaction, faction) > FRIENDLY then
+        return "friendly"
+    end
+    return "neutral"
+end
+
+---An entity's stance to the player in the ship they fly: a faction that hunts them is hostile, whatever
+---its relations.
+---@param entity Entity
+---@param playerShip Entity
+---@return Stance
+function PlayerStance.of(entity, playerShip)
+    if Reputation:isPlayersOwn(entity) then return "own" end
+    local faction = FactionManager:factionOf(entity)
+    if faction and Registry:hasEntity(playerShip) and FactionManager:engages(faction, playerShip) then
+        return "hostile"
+    end
+    return PlayerStance.between(FactionManager:factionOf(playerShip), faction)
+end
+
+return PlayerStance

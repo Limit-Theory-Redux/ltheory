@@ -1,14 +1,15 @@
 local Component = require("Core.ECS.Component")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 
 ---A mining laser on a ship: the ship can take mining jobs (`MiningSystem` runs them), and a laser
----fired by hand (`MiningSystem:beginManual`) works by its model's stats (`Config.game.mining.lasers`):
----its reach, the units of ore a second it takes on a vein, and its capacitor, which empties in
----`burnS` seconds of firing and refills in `rechargeS`. Without a model, or with one the config
----doesn't have, it is the first of them.
+---fired by hand (`MiningSystem:beginManual`) works by its model's stats (`LaserDesigns`): its
+---reach, the units of ore a second it takes on a vein, and its capacitor, which empties in `burnS`
+---seconds of firing and refills in `rechargeS`. Without a model, or with one the game doesn't have,
+---it is the first of `Config.game.mining.lasers`.
 ---@class MiningLaserComponent: Component
----@field model string The model's key in `Config.game.mining.lasers`
----@field count integer How many of them the ship fires at once on a mining run (an industry ship's several)
+---@field model string The model's key in `LaserDesigns`
+---@field count integer How many of them the ship fires at once, for a captain and by hand (an industry ship's several)
 ---@overload fun(self: MiningLaserComponent, model: string|nil, count: integer|nil): MiningLaserComponent subclass internal
 ---@overload fun(model: string|nil, count: integer|nil): MiningLaserComponent subclass external
 local MiningLaserComponent = Subclass("MiningLaserComponent", Component, function(self, model, count)
@@ -22,19 +23,15 @@ function MiningLaserComponent:getCount()
     return self.count or 1
 end
 
----The config's entry of a model: `{ model, name, price, rangeM, rate, burnS, rechargeS }`; nil for
----one it doesn't have.
+---The design of a model; nil for one the game doesn't have.
 ---@param model string
----@return table|nil
+---@return LaserDesign|nil
 function MiningLaserComponent.modelOf(model)
-    for _, entry in ipairs(Config.game.mining.lasers) do
-        if entry.model == model then return entry end
-    end
-    return nil
+    return LaserDesigns.get(model)
 end
 
 ---Its model's stats.
----@return table
+---@return LaserDesign
 function MiningLaserComponent:getStats()
     return MiningLaserComponent.modelOf(self.model) or Config.game.mining.lasers[1]
 end
@@ -44,7 +41,7 @@ function MiningLaserComponent:getModel()
     return self:getStats().model
 end
 
----@param model string A key in `Config.game.mining.lasers`
+---@param model string A key in `LaserDesigns`
 function MiningLaserComponent:setModel(model)
     self.model = model
 end

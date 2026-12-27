@@ -140,7 +140,8 @@ impl Shader {
         vs_name: Option<String>,
         fs_name: Option<String>,
     ) -> Shader {
-        let (layout, layout_errors) = ShaderLayout::merge(&[&vs_code.layout, &fs_code.layout]);
+        let (mut layout, layout_errors) = ShaderLayout::merge(&[&vs_code.layout, &fs_code.layout]);
+        layout.name = program_name(vs_name.as_deref(), fs_name.as_deref());
         let layout = Arc::new(layout);
 
         let compiled = if layout_errors.is_empty() {
@@ -241,7 +242,8 @@ impl Shader {
         // Reload and preprocess from disk
         let vs_code = GLSLCode::load(&vs_name);
         let fs_code = GLSLCode::load(&fs_name);
-        let (layout, layout_errors) = ShaderLayout::merge(&[&vs_code.layout, &fs_code.layout]);
+        let (mut layout, layout_errors) = ShaderLayout::merge(&[&vs_code.layout, &fs_code.layout]);
+        layout.name = program_name(Some(&vs_name), Some(&fs_name));
         let layout = Arc::new(layout);
 
         // Try compile (non-panicking)
@@ -380,6 +382,14 @@ fn create_error_shader_handle(r: &mut Renderer) -> ResourceHandle {
     create_shader_blocking(r, ERROR_VS, ERROR_FS, &Arc::new(ShaderLayout::default()))
         .expect("Failed to compile fallback error shader")
         .0
+}
+
+/// A program's name for `ShaderLayout::name`: its fragment shader's, with the vertex shader's behind it.
+fn program_name(vs: Option<&str>, fs: Option<&str>) -> String {
+    match (vs, fs) {
+        (Some(vs), Some(fs)) => format!("{fs} ({vs})"),
+        _ => String::new(),
+    }
 }
 
 /// Compile+link a shader on the render thread and block for the result,

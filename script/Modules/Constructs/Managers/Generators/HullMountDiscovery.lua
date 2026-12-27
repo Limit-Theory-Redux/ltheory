@@ -608,7 +608,7 @@ end
 ---@param seed integer Deterministic discovery seed
 ---@param mountSpecs table[] Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
 ---@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide, mirrorX, walledIn, skipUnfit
----(a pair that finds no place, too near another, is left out; without it, an error)}
+---(a hardpoint or pair that doesn't fit its socket or finds no place is left out; without it, an error)}
 ---@return table[] mounts A copy of the discovery for this mesh, seed, specifications and options, made
 ---once (discovery is deterministic in them)
 function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
@@ -762,6 +762,14 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
         return found, foundZoneMatch, foundSideMatch
     end
 
+    ---Whether a socket is big and clear enough. One that isn't is an error, unless `skipUnfit` leaves it out.
+    local function socketFits(socket, label)
+        local fits, why = pcall(assertStructuralSocketGeometry, socket, label, minimumFootprintRadius,
+            minimumForwardClearance, requireStructuralSockets)
+        if not fits and not options.skipUnfit then error(why, 0) end
+        return fits
+    end
+
     local processed = {}
     for index, spec in ipairs(mountSpecs) do
         -- A long discovery (a station's) goes on over frames in a task.
@@ -826,18 +834,8 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                         or starboardSocket.surfaceBand == nil
                         or portSocket.surfaceBand == starboardSocket.surfaceBand,
                         "structural hull mount pair sockets must share a surface band")
-                    assertStructuralSocketGeometry(
-                        portSocket,
-                        "port",
-                        minimumFootprintRadius,
-                        minimumForwardClearance,
-                        requireStructuralSockets)
-                    assertStructuralSocketGeometry(
-                        starboardSocket,
-                        "starboard",
-                        minimumFootprintRadius,
-                        minimumForwardClearance,
-                        requireStructuralSockets)
+                    local portFits = socketFits(portSocket, "port")
+                    local pairFits = socketFits(starboardSocket, "starboard") and portFits
                     if requireStructuralSockets then
                         assert(math.abs(portSocket.footprintRadius - starboardSocket.footprintRadius)
                                 <= mirrorTolerance,
@@ -846,34 +844,38 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                                 <= mirrorTolerance,
                             "strict structural pair sockets must share clearance metadata")
                     end
-                    local structuralPortCandidate = socketCandidateOf(
+                    local structuralPortCandidate = pairFits and socketCandidateOf(
                         geometry(),
                         portSocket,
                         normalForSpec(portSpec),
                         minNormalDot,
                         socketTolerance)
-                    local structuralStarboardCandidate = socketCandidateOf(
+                    local structuralStarboardCandidate = pairFits and socketCandidateOf(
                         geometry(),
                         starboardSocket,
                         normalForSpec(starboardSpec),
                         minNormalDot,
                         socketTolerance)
-                    assert(structuralPortCandidate and structuralStarboardCandidate,
-                        "structural hull mount sockets are not attached to matching mesh triangles: "
-                            .. tostring(spec.pairId))
-                    local mirroredSocketPosition = mirrorAcrossX(
-                        structuralPortCandidate.position,
-                        center)
-                    assert(distanceSquared(
-                            mirroredSocketPosition,
-                            structuralStarboardCandidate.position)
-                            <= mirrorTolerance * mirrorTolerance,
-                        "structural hull mount sockets are not mirrored: " .. tostring(spec.pairId))
-                    portCandidates = { structuralPortCandidate }
-                    starboardCandidates = { structuralStarboardCandidate }
+                    if structuralPortCandidate and structuralStarboardCandidate then
+                        local mirroredSocketPosition = mirrorAcrossX(
+                            structuralPortCandidate.position,
+                            center)
+                        assert(distanceSquared(
+                                mirroredSocketPosition,
+                                structuralStarboardCandidate.position)
+                                <= mirrorTolerance * mirrorTolerance,
+                            "structural hull mount sockets are not mirrored: " .. tostring(spec.pairId))
+                        portCandidates = { structuralPortCandidate }
+                        starboardCandidates = { structuralStarboardCandidate }
+                    else
+                        assert(options.skipUnfit,
+                            "structural hull mount sockets are not attached to matching mesh triangles: "
+                                .. tostring(spec.pairId))
+                        portCandidates, starboardCandidates = {}, {}
+                    end
                 end
 
-                local start = rng:getInt(1, #portCandidates)
+                local start = #portCandidates > 0 and rng:getInt(1, #portCandidates) or 1
                 local foundPort = nil
                 local foundStarboard = nil
                 local foundPortZoneMatch = false
@@ -1009,41 +1011,39 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                         spec,
                         "unpaired",
                         requireStructuralSockets)
-                    assertStructuralSocketGeometry(
-                        structuralSocket,
-                        "unpaired",
-                        minimumFootprintRadius,
-                        minimumForwardClearance,
-                        requireStructuralSockets)
-                    found = socketCandidateOf(geometry(), structuralSocket, normalForSpec(spec), minNormalDot,
-                        socketTolerance)
-                    assert(found,
+                    found = socketFits(structuralSocket, "unpaired")
+                        and socketCandidateOf(geometry(), structuralSocket, normalForSpec(spec), minNormalDot,
+                            socketTolerance)
+                        or nil
+                    assert(found or options.skipUnfit,
                         "structural hull mount socket is not attached to a matching mesh triangle: "
                             .. tostring(spec.mountId))
-                    foundZoneMatch = inZone(
-                        found.position,
-                        center,
-                        longitudinalRadius,
-                        spec.zone)
-                    foundSideMatch = onSide(found.position, center, transverseRadius, spec.side)
+                    if found then
+                        foundZoneMatch = inZone(
+                            found.position,
+                            center,
+                            longitudinalRadius,
+                            spec.zone)
+                        foundSideMatch = onSide(found.position, center, transverseRadius, spec.side)
+                    end
                 else
                     found, foundZoneMatch, foundSideMatch = findUnpairedCandidate(spec, candidates)
                 end
 
-                assert(found,
+                assert(found or options.skipUnfit,
                     string.format(
                         "unable to discover hull mount %s (zone=%s side=%s seed=%d)",
                         spec.mountId,
                         tostring(spec.zone),
                         tostring(spec.side),
                         seed))
-                if enforceZoneSide then
+                if found and enforceZoneSide then
                     assert(foundZoneMatch and foundSideMatch,
                         "unable to discover hull mount " .. spec.mountId
                             .. " with a matching zone/side candidate")
                 end
 
-                mounts[index] = createMount(spec, found, foundZoneMatch, foundSideMatch)
+                if found then mounts[index] = createMount(spec, found, foundZoneMatch, foundSideMatch) end
                 processed[index] = true
             end
         end

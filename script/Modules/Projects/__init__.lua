@@ -5,6 +5,8 @@ ProjectSystem:setPlanner(require("Modules.Projects.Managers.ProjectMethods"))
 require("Modules.Projects.Systems.SecurityProjectSystem")
 require("Modules.Projects.Systems.CaptainProjectSystem")
 require("Modules.Projects.Systems.RecoverProjectSystem")
+require("Modules.Projects.Systems.RescueProjectSystem")
+require("Modules.Projects.Systems.PhotoProjectSystem")
 return {
     Components = require("Modules.Projects.Components"),
     Manager = require("Modules.Projects.Managers.ProjectManager"),

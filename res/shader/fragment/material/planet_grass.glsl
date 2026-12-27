@@ -79,7 +79,7 @@ void main() {
     vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y;
     color += albedo * sunSky * skyLit * (0.5 + 0.5 * along) * vertPos.x;
   }
-  vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
+  vec3 skyLight = skyBrightness * linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;
 
   // The haze its weather puts before it, as over the ground.

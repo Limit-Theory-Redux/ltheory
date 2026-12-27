@@ -32,9 +32,11 @@ local KINDS = {
     patrol = { "PATROL", C.Warn, "Take it, then stay by the station for its duration.", true },
     sweep = { "SWEEP", C.Warn, "Take it, then stay at the hotspot for its duration.", true },
     escort = { "ESCORT", C.Warn, "Take it, then keep by the ship until it arrives.", true },
+    rescue = { "RESCUE", C.DownInk, "Drive its attacker off or destroy it: whoever saves the ship is paid." },
     scout = { "SCOUT", C.Cyan, "Be the first to reach the region." },
     recover = { "RECOVER", C.Holo,
         "Find the wreck in the region and sell its cargo there: the fee comes on top, a unit." },
+    photo = { "PHOTO", C.Cyan, "Take the picture in photo mode, then dock at the client. A better shot pays more." },
 }
 local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right },
     { "", 110 } }

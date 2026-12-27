@@ -24,10 +24,12 @@ and with it how much there is to see: ungathered, the gas is far too thin.
 ## The travel drive's moments
 
 The travel drive (`TravelDriveSystem`, `Config.game.travelDrive`) goes idle → charging → active →
-decelerating → idle. It snaps in: once charged, the ship whips up to the zone's cap in `1 / rampUpSpeed`
-seconds. Switched off at speed it snaps out, braking to its own top speed in `snapOutS`; the
+decelerating → idle. Every ship charges it for `chargeRequired` seconds. Then the ship builds up speed, doubling it again and
+again in the time its flight profile gives (`driveDoubleS`, longer for a heavier ship), so a hop within a place gains
+little and a long way much. Switched off at speed it snaps out, braking to its own top speed in `snapOutS`; the
 autopilot's braking law brings a ship onto its goal over a few seconds, slow enough to keep turning
-onto it, and releases the drive at the end; see [flight](flight.md). The changes that matter to the eye are reported to `JumpEvents`
+onto it, and releases the drive at the end. Near a station no drive runs or charges: a ship drops out
+a short flight before it, and leaves it the same way; see [flight](flight.md). The changes that matter to the eye are reported to `JumpEvents`
 (`Shared/Helpers/JumpEvents.lua`), a list of listeners told at once:
 
 | Moment | When | Reported by |
@@ -120,7 +122,38 @@ generator makes the hull, once for a design, whose ships all share it; a hull wh
 baked again the next time its gas is drawn. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
 sets them swirling where the flow leaves the hull's edges and behind its stern.
 
-Nothing else is drawn on the hull. Only the ships with their drive on (from `JumpEvents`) are looked at.
+Nothing else is drawn on the hull. Only the ships with their drive on (from `JumpEvents`) and those burning in a
+planet's air (`AirBurnSystem`, below) are looked at.
+
+### Flying fast through a planet's air: `AirBurnSystem`
+
+A ship far faster than sound squeezes the air before it until it glows. `AirBurnSystem` works out how hot
+(`Config.render.airBurn`), and it is only a look: nothing slows or harms the ship.
+
+- The heat at a blunt nose goes with the square root of (the air's density / the nose's radius) times the cube of
+  the speed ([Sutton and Graves](https://ntrs.nasa.gov/citations/19720003329)), and the nose grows hot until it
+  shines as much away. So the glow begins by itself high up and grows as the air thickens; without air, or at
+  rest over the ground, there is none. A bigger ship, blunter, heats up less.
+- The density falls with the height by the planet's own `air` and the thickness of its atmosphere.
+- Ships without the drive are far slower than a real entry, so their speed counts `flightSpeed` times: a boost
+  through thick air burns, cruising does not.
+- The colours (`include/air_burn.glsl`) follow the heat: dull red, orange, white, and blue-white to violet
+  where the air is torn into ions, cooling through pink to red in the wake.
+
+The two ways to fly burn differently:
+
+- without the drive the air strikes the hull. A thin layer glows on what faces the way the ship *moves* (not the
+  way it points: a ship sliding sideways burns along its side), tears off in tongues and closes into a wake. The
+  hull heats up over `heatS`, and glows on for a while after (`coolS`);
+- under the drive the front of the ship's gas catches the air first. The gas burns along its front, far hotter, the
+  hull stays cool, and a straight, thin streak glows behind the ship as a meteor's does (`streakS` seconds of
+  its way, in `effect/drive_path.glsl`), going out over `streakOutS` once the drive lets go.
+
+It is drawn by the march that draws the drives' gas (`light/travel_volume.glsl`), with its limits: the same hull
+fields, at most as many ships, none smaller than `minPixels`. A ship without gas is marched only in a cylinder along
+its way, from just ahead of it to the end of its wake. From the cockpit the burning air streams over the rim of
+the view and leaves the middle clear to aim (`ownBurn`); however hot it burns, it is about as bright. Every
+`lookS` seconds the system looks which ships are in some body's air; only those are worked on each frame.
 
 ### The traces a drive leaves: `DriveTraceSystem`
 
@@ -196,7 +229,8 @@ round it, so that would show as no more than a haze along the bottom of the view
 open space between pairs of the system's stations, clear of every station and of each other. A
 storm lives `lifeS`, grows in and dies down over `rampS`, and the sky stays clear of it for
 `clearS` before the next forms elsewhere. A new scene starts with its storms part way through their
-lives. `LTHEORY_NO_WEATHER=1` turns the weather off for a run.
+lives, and none of these reaches the place where the player comes into it, so a game never starts in
+one. `LTHEORY_NO_WEATHER=1` turns the weather off for a run.
 
 A storm is a sphere zone (`ZoneEntity`, tag `storm`) with a `Storm` component and a `PathCost`.
 

@@ -1156,8 +1156,8 @@ field was already a quad mesh (`pass:drawMesh`), so no point sprites were needed
 `shader` argument and `BSP.Create(mesh)` its (hidden) renderer; the BSP debug draws, which set `wireframe` through the old
 state stack, use `ImmDebugState { blend, depth_test, wireframe }` pipelines.
 
-*Fullscreen compute.* `Mesh:computeAO`/`computeOcclusion` (the asteroid meshes) draw their fullscreen quad in a pass with
-a `Params` block (their sizes and `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion*.glsl` declare them under
+*Fullscreen compute.* `Mesh:computeOcclusion` (the asteroid meshes) draws its fullscreen quad in a pass with a `Params`
+block (its `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion_sdf.glsl` declares them under
 `#group 2/3`).
 
 *Shaders.* `create_shader` rejects a program with an active uniform that is neither in a block nor a sampler, with the
@@ -1274,7 +1274,7 @@ ticket has `:ready()` (the read is over, successfully or not; it never blocks), 
 empty until ready or after a failure), `:getWidth()/getHeight()` and `:free()` (`release`; the garbage collector frees
 the ticket anyway, and a read still in flight just drops its pixels when it arrives). The Rust side is
 `Renderer::read_texture_sync/read_texture_async(ReadSource, TexRegion, TexFormat)`; `Tex1D/2D/3D/Cube::get_data` (and
-`getDataBytes`, `Tex2D:save`, `TexCube:save`, `Mesh::compute_ao/occlusion`, `SDF.FromTex3D`) are one `read_layout` call over
+`getDataBytes`, `Tex2D:save`, `TexCube:save`, `Mesh::compute_occlusion`, `SDF.FromTex3D`) are one `read_layout` call over
 it (`(PixelFormat, DataFormat)` mapped to a `TexFormat` by `format_for_layout`; a three-component layout has none and
 reads as zeros with a warning). `Tex2D.ScreenCapture` (and so `LTHEORY_CAPTURE`, which is Lua in `Application:captureTick`,
 not Rust) reads `ReadSource::Backbuffer` synchronously.
@@ -1674,6 +1674,11 @@ passes are labelled by their `Enums.RenderingPasses` name: `Scene.Opaque`, `Scen
   section shows total avg / max, and the five heaviest passes.
 - **Capture**: the `CAPTURE` line (and the JSON of `capture.py`) has `gpu_ms` (median of the measured frames, `-1` if
   n/a) and `gpu_top=label=ms,...` (the three heaviest, smoothed). Timing does not change any pixel.
+- **Capture by cost** (`GpuCapture`, `RenderCommand::SetGpuCapture`): the times above are of passes that overlap, so
+  they can't be compared with each other. `Renderer:gpuCapture(1)` submits each pass by itself and waits for it;
+  `gpuCapture(2)` also splits a pass wherever its program changes, under the label `pass: program`
+  (`ShaderLayout::name`); `gpuCapture(0)` ends it. `gpuCaptureFrames()` counts the frames measured, `gpuCaptureReport()`
+  lists the averages. The ordinary figures stand still meanwhile. See [Cost capture](../script/cost-capture.md).
 - **Opt out**: `LTHEORY_GPU_TIMING=0` (no queries are issued; the getters report n/a).
 - **Caveat**: the GPU clock covers the passes only; copies, mip generation and uploads between passes show up in
   `total_us - busy_us`. Time-slicing with other GPU users (the compositor) is included in the passes.

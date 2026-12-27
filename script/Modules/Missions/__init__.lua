@@ -10,5 +10,9 @@ return {
     Contracts = require("Modules.Missions.Sources.ContractMissions"),
     Wrecks = require("Modules.Missions.Sources.WreckMissions"),
     Tutorials = require("Modules.Missions.Sources.TutorialMissions"),
+    Guide = require("Modules.Missions.Sources.FirstMissions"),
     Discoveries = require("Modules.Missions.Sources.DiscoveryMissions"),
+    Photos = require("Modules.Missions.Sources.PhotoMissions"),
+    Trails = require("Modules.Missions.Sources.TrailMissions"),
+    NamedPlace = require("Modules.Missions.Sources.NamedPlaceMissions"),
 }

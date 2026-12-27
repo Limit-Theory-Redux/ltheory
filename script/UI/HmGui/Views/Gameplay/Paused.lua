@@ -5,59 +5,67 @@ local Paused = UICore.View {
 
 local GameSave = require("States.GameSave")
 local DevTools = require("Shared.Tools.DevTools")
-local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
 
--- NOTE: Escape handling is owned by LimitTheoryRedux:onInput (single
--- toggle point); the Paused view only provides the menu's actions. Pausing
--- and the cursor are owned by LimitTheoryRedux too (open/closePauseMenu), so
--- switching to the Settings view and back doesn't unpause the game.
+-- The pause menu: the main menu's list over the game that stands still.
+--
+-- Escape is `LimitTheoryRedux:onInput`'s (the one place that opens and closes the menu); the view only
+-- has the menu's actions. Pausing and the cursor are `LimitTheoryRedux`'s too, so going to Settings and
+-- back doesn't let the game run on.
 
 function Paused:onInput() end
-
 function Paused:onUpdate(dt) end
+function Paused:onViewOpen(isPageOpen)
+    PageKit.opened()
+end
 
-local logo = MenuStyle.logo()
+local LIST_Y = 380
+local list = { picked = 1, shown = {} }
 
--- The pause menu's rows, in the main menu's look: the Debug row only while the developer tools are
--- on (Settings > Interface).
+---@type ScenicItem[]
 local items = {
-    { title = "Return to Game", callback = function() LimitTheoryRedux:closePauseMenu() end },
+    { title = "RESUME", about = "Back to the game", run = function() LimitTheoryRedux:closePauseMenu() end },
     {
-        title = "Save Game",
-        callback = function()
+        title = "SAVE GAME", about = "A new save of the game as it is now",
+        run = function()
             if LimitTheoryRedux:saveGame(GameSave.newSlot(), { name = "Saved game" }) then
                 LimitTheoryRedux:closePauseMenu()
             end
-        end
+        end,
     },
-    { title = "Load Game", callback = function() LimitTheoryRedux:openSaves() end },
-    { title = "Settings",  callback = function() LimitTheoryRedux:openSettings() end },
-    { title = "Debug",     callback = function() LimitTheoryRedux:openDebug() end, dev = true },
-    { title = "Main Menu", callback = function() LimitTheoryRedux:returnToMainMenu() end },
-    { title = "Exit Game", callback = function() LimitTheoryRedux:exit() end }, -- pre-exit operations, then exit
+    { title = "LOAD GAME", about = "The saved games; this one stays paused",
+        run = function() LimitTheoryRedux:openSaves() end },
+    { title = "SETTINGS", about = "Interface, HUD, graphics, audio and controls",
+        run = function() LimitTheoryRedux:openSettings() end },
+    { title = "DEBUG", about = "The developer tools", visible = DevTools.enabled,
+        run = function() LimitTheoryRedux:openDebug() end },
+    { title = "MAIN MENU", about = "Leaves this game; what is not saved is lost",
+        run = function() LimitTheoryRedux:returnToMainMenu() end },
+    { title = "EXIT GAME", about = "To the desktop; what is not saved is lost",
+        run = function() LimitTheoryRedux:exit() end },
 }
 
-local shown = {}
-local function shownItems()
-    local dev = DevTools.enabled()
-    for i = #shown, 1, -1 do shown[i] = nil end
-    for _, item in ipairs(items) do
-        if dev or not item.dev then shown[#shown + 1] = item end
-    end
-    return shown
-end
+local HINTS = { { { "↑", "↓" }, "pick" }, { "Enter", "choose" }, { "Esc", "resume" } }
 
-Paused:addContent(UIComponent.MenuScreen {
-    contents = {
-        UIComponent.MenuSidebar {
-            contents = {
-                UIComponent.MenuImage { x = 32, y = 92, w = 268, image = logo },
-                UIComponent.MenuNav { y = 225, items = shownItems },
-                UIComponent.MenuVersion(),
-            }
-        },
-        UIComponent.MenuLabel { x = 440, y = 80, size = 34, text = "PAUSED", color = MenuStyle.color.text },
-    }
+Paused:addContent({
+    state = {},
+    render = function()
+        local ctx = PageKit.begin()
+        local keys = PageKit.keys()
+        PageKit.leftShade(ctx)
+        PageKit.footShade(ctx)
+        PageKit.masthead(ctx)
+        PageKit.beginRow({ ox = 0, oy = ctx.oy }, PageKit.LOGO.x, LIST_Y - 64, nil, 30, 14)
+        Style.chip("PAUSED", Style.Color.Warn, Style.Color.WarnDim, nil, 13)
+        Style.text(PageKit.playTime(LimitTheoryRedux.playTime or 0) .. " played", 14, Style.Color.Ink2,
+            Style.Font.Regular)
+        Gui:endContainer()
+        PageKit.scenicList(ctx, list, items, keys, PageKit.LOGO.x, LIST_Y)
+        PageKit.footLine(ctx, HINTS, true)
+        Gui:endContainer()
+        if keys.back then LimitTheoryRedux:closePauseMenu() end
+    end,
 })
 
 return Paused

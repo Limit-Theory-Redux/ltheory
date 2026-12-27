@@ -1,8 +1,8 @@
 -- Checks the navigation estimates: a flight in open space (with and without the travel drive), a stand-off
 -- to an entity, a destination or a start inside a hull and a target that is gone, the risk of a
--- cost zone on the line and how a cost profile weighs it, the slowdown in a planet's drive zone, and the
--- batch form on a worker (the same numbers as the single form, in the targets' order, and a discarded
--- request). Logs each failed check and ends with a failure exit code.
+-- cost zone on the line and how a cost profile weighs it, the slowdown in a planet's drive zone, a planet in the
+-- way and one beside it at a star system's scale, a goal just past a body, and the batch form on a worker (the
+-- same numbers as the single form, in the targets' order, and a discarded request). Logs each failed check and ends with a failure exit code.
 
 local Application          = require("States.Application")
 local Registry             = require("Core.ECS.Registry")
@@ -18,6 +18,7 @@ local CostProfileRegistry  = require("Shared.Registries.CostProfileRegistry")
 local PlanFlight           = require("Shared.Helpers.PlanFlight")
 local ApproachSpecs        = require("Shared.Helpers.ApproachSpecs")
 local TravelDriveMath      = require("Shared.Helpers.TravelDriveMath")
+local NavEstimate          = require("Shared.Helpers.NavEstimate")
 local FlightScene          = require("States.App.Tests.Support.FlightScene")
 
 ---@class NavigationEstimateTest: Application
@@ -42,6 +43,17 @@ local ZONE_AT, ZONE_RADIUS, ZONE_COST = 5000, 400, 2.5
 local PLANET_AT = { x = 3000, y = 300, z = 0 }
 local PLANET_RADIUS = 50
 local PLANET_SPEEDUP = 0.01
+-- A planet in the way: its radius, where it lies along the line and how far off it (inside its radius: the
+-- line runs through it), and how far an estimate may be from the plan's time.
+local BLOCKER_RADIUS = 600
+local BLOCKED = { { at = 8000, off = 0 }, { at = 8000, off = 500 }, { at = 630, off = 0 } }
+local BLOCKED_WITHIN = 0.3
+-- Beside the line, at a star system's scale (game units of 10 km): a flight of 2 AU by a planet of the Earth's size
+-- half way, this many of its radii off the line, the first just in its way; and how far an estimate may be from a
+-- fine integration of the drive's law along the line.
+local AU, EARTH_RADIUS, OPEN_CAP = 1.496e7, 637.1, 5e8
+local BESIDE = { 1.64, 1.66, 3, 10, 60 }
+local BESIDE_WITHIN = 0.1
 
 function EstimateTest:check(ok, what, detail)
     if ok then
@@ -95,14 +107,12 @@ local function lawTime(profile, length, arrival, driveUsed)
     local cfg = Config.game.travelDrive
     local openCap = cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
     local distance = length * NavConfig.estimateDetourFactor
-    local time = TravelDriveMath.travelTime(distance, arrival, profile.maxSpeed, cfg.rampDownSpeed, profile.linearDrag,
+    local time = TravelDriveMath.travelTime(distance, arrival, profile.maxSpeed, cfg.rampDownSpeed, cfg.drag,
         openCap, driveUsed)
     if not driveUsed then return time end
     -- A ship standing still with its drive idle: the jump out, charging and the climb.
-    local braking = TravelDriveMath.brakingTime(cfg.rampDownSpeed, profile.linearDrag)
-    local wanted = TravelDriveMath.brakingMultiplier(distance, profile.maxSpeed, braking)
-    local peak = TravelDriveMath.cappedMultiplier(wanted, openCap)
-    return time + TravelDriveMath.jumpOutDelay(cfg.chargeRequired, cfg.rampUpSpeed, peak)
+    return time + TravelDriveMath.jumpOutDelay(cfg.chargeRequired, 1, TravelDriveMath.climbRate(profile.driveDoubleS),
+        distance, profile.maxSpeed, cfg.rampDownSpeed, cfg.drag, openCap)
 end
 
 ---Flights in open space: the lengthened distance, top speed for a near point and the drive for a far
@@ -132,13 +142,16 @@ function EstimateTest:caseOpenSpace()
     self:check(same(noDrive.time, lawTime(profile, FAR, arrival, false)), name .. "a start that is a point flies with no drive")
     self:check(noDrive.time > far.time, name .. "the drive is faster")
 
-    -- The jump out: about the charge and the climb on a far flight; less while the drive charges,
-    -- none once it runs.
+    -- The jump out: the charge and the climb on a far flight; less while the drive charges or climbs,
+    -- none once it runs as fast as the braking law has it.
     local cfg = Config.game.travelDrive
     local lawOnly = TravelDriveMath.travelTime(FAR * NavConfig.estimateDetourFactor, arrival, profile.maxSpeed,
-        cfg.rampDownSpeed, profile.linearDrag, cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace], true)
+        cfg.rampDownSpeed, cfg.drag, cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace], true)
     local jumpOut = far.time - lawOnly
-    self:check(jumpOut > cfg.chargeRequired and jumpOut < cfg.chargeRequired + 1 / cfg.rampUpSpeed + 1e-6,
+    local lawMult = TravelDriveMath.brakingMultiplier(FAR * NavConfig.estimateDetourFactor, profile.maxSpeed,
+        TravelDriveMath.brakingTime(cfg.rampDownSpeed, cfg.drag))
+    local climbS = profile.driveDoubleS * math.log(lawMult) / math.log(2)
+    self:check(jumpOut > cfg.chargeRequired + climbS / 2 and jumpOut < cfg.chargeRequired + climbS,
         name .. "a standing start pays the jump out: the charge and the climb", tostring(jumpOut))
     local drive = ship.entity:get(ConstructComponents.TravelDrive)
     drive:setState("charging")
@@ -149,11 +162,17 @@ function EstimateTest:caseOpenSpace()
         name .. "a charging drive pays what is left",
         tostring(far.time - charging.time))
     drive:setState("active")
+    drive:setCurrentMult(math.sqrt(lawMult))
+    local climbing = Nav.estimate(ship.entity, Position(FAR, 0, 0))
+    self:check(climbing.time > lawOnly and climbing.time < charging.time - climbS / 4,
+        name .. "a drive half way up its climb pays the rest of it", tostring(climbing.time - lawOnly))
+    drive:setCurrentMult(lawMult)
     local running = Nav.estimate(ship.entity, Position(FAR, 0, 0))
     self:check(same(far.time - running.time, jumpOut), name .. "a running drive pays no jump out",
         tostring(far.time - running.time))
     drive:setState("idle")
     drive:setChargeTime(0)
+    drive:setCurrentMult(1)
 
     local here = Nav.estimate(ship.entity, ship.rb:getPos())
     self:check(here.reachable and here.time == 0 and here.distance == 0, name .. "a ship at its goal needs no time")
@@ -258,7 +277,7 @@ function EstimateTest:caseDriveZone()
     -- The planet holds the drive at least to its cap where the line passes closest (`TravelDriveMath.bodyCap`):
     -- the flight can't take longer than the whole line flown at that cap.
     local drive = Config.game.travelDrive
-    local ramp = TravelDriveMath.rampLength(drive.rampDownSpeed, profile.linearDrag, profile.maxSpeed)
+    local ramp = TravelDriveMath.rampLength(drive.rampDownSpeed, drive.drag, profile.maxSpeed)
     local closest = math.sqrt(PLANET_AT.y * PLANET_AT.y + PLANET_AT.z * PLANET_AT.z)
     local lowest = TravelDriveMath.bodyCap(drive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace],
         drive.maxSpeedByZone[Enums.GravityWellZone.Planet], PLANET_RADIUS, closest, ramp)
@@ -276,6 +295,121 @@ function EstimateTest:caseDriveZone()
     FlightScene.despawnWell(self.world, well)
     FlightScene.despawn(self.world, { well.planetBody })
     self:release({ ship })
+end
+
+---The seconds the planner's own path to a point takes; nil when no plan came.
+---@param ship table
+---@param goal Position
+---@return number|nil
+local function plannedTime(ship, goal)
+    local plan = PlanFlight.begin(ship.entity, ship.entity:get(PhysicsComponents.RigidBody):getRigidBody(), goal, 0,
+        NavConfig.pointArrival())
+    local start = InstantTime.Now()
+    while InstantTime.Now():durationSince(start) < WORKER_WAIT_S * MS_PER_S do
+        if PlanFlight.receive(plan) then return plan.result.times[#plan.result.times] end
+    end
+    return nil
+end
+
+---A planet in the way is flown round: the flight is timed on that way, about as the planner's own path is, from
+---far off and from low over the planet, and not along the line through the planet.
+function EstimateTest:caseBodyInTheWay()
+    local name = "a planet in the way: "
+    local goal = Position(FAR, 0, 0)
+    for _, case in ipairs(BLOCKED) do
+        local ship = self:ship(Position(0, 0, 0))
+        local well = FlightScene.buildWell(self.world, Position(case.at, case.off, 0), BLOCKER_RADIUS, PLANET_SPEEDUP)
+        self.world:update(1 / 60)
+        local estimate, planned = Nav.estimate(ship.entity, goal), plannedTime(ship, goal)
+        Log.Info("NavigationEstimateTest: %splanet at %g, %g off the line: estimated %.1f s, planned %.1f s", name,
+            case.at, case.off, estimate.time or -1, planned or -1)
+        self:check(planned ~= nil and estimate.reachable and math.abs(estimate.time / planned - 1) <= BLOCKED_WITHIN,
+            name .. "the estimate is about the plan's time", string.format("%.1f against %.1f", estimate.time or -1,
+                planned or -1))
+        FlightScene.despawnWell(self.world, well)
+        FlightScene.despawn(self.world, { well.planetBody })
+        self:release({ ship })
+    end
+end
+
+---A ship at a star system's scale, its drive at full speed already, and a body as the estimate's scene has it.
+local FAST = { maxSpeed = 0.03, detourFactor = 1, openCap = OPEN_CAP, rampDownSpeed = 2, driveDrag = 1, climbRate = 1,
+    startMult = OPEN_CAP }
+---@param x number
+---@param y number
+---@param radius number
+---@return NavEstimateScene
+local function sceneWith(x, y, radius)
+    local Body, body = NavEstimate.Body, {}
+    body[Body.X + 1], body[Body.Y + 1], body[Body.Z + 1] = x, y, 0
+    body[Body.Hull + 1], body[Body.ZoneRadius + 1] = radius, 3 * radius
+    body[Body.ZoneCap + 1], body[Body.Safe + 1] = 2, 1.5 * radius
+    return { bodies = body, bodyCount = 1, zones = {}, zoneCount = 0 }
+end
+
+---The estimated seconds from the origin to a point of the line's plane.
+---@return number
+local function secondsTo(scene, x, y)
+    return NavEstimate.many(scene, FAST, { 0, 0, 0 }, { x, y, 0, 0.1, 1 }, 1)[1].time
+end
+
+---The seconds the drive's law loses beside a body, integrated finely along the line.
+---@param off number Of the body from the line, half way
+---@param length number
+---@return number
+local function lostBeside(off, length)
+    local braking = TravelDriveMath.brakingTime(FAST.rampDownSpeed, FAST.driveDrag)
+    local ramp, lost, steps = braking * FAST.maxSpeed, 0, 20000
+    for side = -1, 1, 2 do
+        local before = 0
+        for k = 1, steps do
+            local to = (k / steps) ^ 4 * length * 0.5
+            local along = (before + to) * 0.5
+            local free = TravelDriveMath.cappedMultiplier(
+                TravelDriveMath.brakingMultiplier(length * 0.5 + side * along, FAST.maxSpeed, braking), OPEN_CAP)
+            if free >= TravelDriveMath.HANDOVER_MULT then
+                local held = TravelDriveMath.cappedMultiplier(free, TravelDriveMath.bodyCap(OPEN_CAP, 2, EARTH_RADIUS,
+                    math.sqrt(off * off + along * along), ramp))
+                lost = lost + (to - before) * (1 / held - 1 / free) / FAST.maxSpeed
+            end
+            before = to
+        end
+    end
+    return lost
+end
+
+---A planet beside the line holds the drive as low as one just in its way: the time doesn't jump as the line clears
+---it, and is about what the law gives.
+function EstimateTest:caseBodyBesideTheLine()
+    local name, length = "a planet beside the line: ", 2 * AU
+    local open = secondsTo(sceneWith(length * 0.5, 100 * AU, 1), length, 0)
+    local before
+    for _, radii in ipairs(BESIDE) do
+        local off = radii * EARTH_RADIUS
+        local time = secondsTo(sceneWith(length * 0.5, off, EARTH_RADIUS), length, 0)
+        if radii > 1.65 then
+            local law = open + lostBeside(off, length)
+            self:check(math.abs(time / law - 1) <= BESIDE_WITHIN, name .. "the drive's law's time",
+                string.format("%g radii off: %.1f against %.1f", radii, time, law))
+        end
+        if radii == 1.66 then
+            self:check(math.abs(time / before - 1) <= 0.05, name .. "no jump as the line clears it",
+                string.format("%.1f against %.1f", time, before))
+        end
+        before = time
+    end
+end
+
+---A goal just off a body's surface, on its far side, tens of AU out, has a time, though what is left of the way there
+---past the body is less than the numbers tell apart.
+function EstimateTest:caseGoalJustPastABody()
+    local without, far = 0, 30 * AU
+    for k = 0, 2000 do
+        local radius = 170 + k * 0.01
+        local time = secondsTo(sceneWith(far, 0, radius), far + radius * (1 + 1e-6 * (k % 7)), 1e-4 * k)
+        if time ~= time then without = without + 1 end
+    end
+    self:check(without == 0, "a goal just past a moon: every flight has a time", string.format("%d without", without))
 end
 
 ---Waits for the estimates of a request, for at most `WORKER_WAIT_S` of real time.
@@ -343,6 +477,9 @@ function EstimateTest:onInit()
     self:caseHull()
     self:caseRisk()
     self:caseDriveZone()
+    self:caseBodyInTheWay()
+    self:caseBodyBesideTheLine()
+    self:caseGoalJustPastABody()
     self:caseBatch()
 
     Log.Info("NavigationEstimateTest: %d checks passed, %d failed", self.passed, self.failed)

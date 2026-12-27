@@ -150,7 +150,8 @@ end
 ---The Solo's profile, and the height over a body its drive cap covers in one braking time.
 local function soloRamp()
     local profile = FlightProfileRegistry:get(Enums.FlightProfile.Solo)
-    return profile, TravelDriveMath.rampLength(Config.game.travelDrive.rampDownSpeed, profile.linearDrag, profile.maxSpeed)
+    local drive = Config.game.travelDrive
+    return profile, TravelDriveMath.rampLength(drive.rampDownSpeed, drive.drag, profile.maxSpeed)
 end
 
 -- The bodies are unit spheres.
@@ -176,6 +177,46 @@ function GravityWellTest:checkDriveCaps()
     local x = 1015
     local expected = math.max(cfg[Zone.Moon], (x - MOON_X - BODY_RADIUS) / ramp)
     self:check(near(capAt(x), expected), "where two bodies are near the lower cap applies", capAt(x) .. " vs " .. expected)
+end
+
+---Where a station keeps a ship's drive off, and how it slows a ship that flies toward it, not one that passes.
+function GravityWellTest:checkStations()
+    local profile, ramp = soloRamp()
+    local gap = FlightProfileHelper.stationGap(profile, 0)
+    local x = OPEN_X * 2
+    local station = Entity.CreateKind("StationEntity", ConstructComponents.SpaceStation())
+    self:giveBody(station, x)
+    GravityWellSystem:refreshStations()
+    local edge = BODY_RADIUS + gap
+    self:check(GravityWellSystem:isStationNear(Position(x + 0.99 * edge, 0, 0), gap)
+        and not GravityWellSystem:isStationNear(Position(x + 1.01 * edge, 0, 0), gap),
+        "no drive runs within the gap of a station's hull, and any does past it")
+
+    local away = 3 * ramp
+    local at = Position(x + edge + away, 0, 0)
+    local open = GravityWellSystem:getMaxDriveSpeedAt(at, profile)
+    local toward = GravityWellSystem:getMaxDriveSpeedAt(at, profile, Vec3f(-1, 0, 0), gap)
+    self:check(near(toward, math.min(open, 1 + away / ramp)), "a station ahead slows the ship onto the gap's edge",
+        toward .. " vs " .. 1 + away / ramp)
+    self:check(near(GravityWellSystem:getMaxDriveSpeedAt(at, profile, Vec3f(1, 0, 0), gap), open)
+        and near(GravityWellSystem:getMaxDriveSpeedAt(at, profile, Vec3f(0, 1, 0), gap), open),
+        "a station behind or beside the way doesn't slow it")
+
+    local ship = self:spawnShip(x + 0.5 * edge, false)
+    ship.entity:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Engage)
+    TravelDriveSystem:update(STEP)
+    self:check(ship.drive:getState() == "idle", "a drive near a station doesn't begin to charge", ship.drive:getState())
+    ship.rb:setPos(Position(x + 2 * edge, 0, 0))
+    ship.entity:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Engage)
+    TravelDriveSystem:update(STEP)
+    self:check(ship.drive:getState() == "charging", "farther off it does", ship.drive:getState())
+    ship.rb:setPos(Position(x + 0.5 * edge, 0, 0))
+    TravelDriveSystem:update(STEP)
+    self:check(ship.drive:getState() == "decelerating" or ship.drive:getState() == "idle",
+        "a ship that comes too near loses its charge", ship.drive:getState())
+    Registry:destroyEntity(ship.entity)
+    Registry:destroyEntity(station)
+    GravityWellSystem:refreshStations()
 end
 
 ---Step until `done()` holds; false if it still doesn't after `MAX_DRIVE_STEPS`.
@@ -290,6 +331,7 @@ function GravityWellTest:onInit()
     self:checkZones()
     self:checkDriveCaps()
     self:checkDrivesUseOwnCaps()
+    self:checkStations()
     self:checkCarry()
 
     Log.Info("PhysicsGravityWellTest: %d checks passed, %d failed", self.passed, self.failed)

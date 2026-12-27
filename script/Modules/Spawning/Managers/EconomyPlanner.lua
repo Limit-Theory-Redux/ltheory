@@ -109,7 +109,7 @@ end
 local RECIPES_SEED = 7919
 -- Offset the plan's seed for its industry rules (the kinds) and its stations' sizes: drawn apart from the
 -- rest of the plan, so that neither moves a station's place, a field or a ship.
-local KINDS_SEED, SIZES_SEED = 15485863, 104723
+local KINDS_SEED, SIZES_SEED, FIELDS_SEED = 15485863, 104723, 32452843
 
 ---The system's context with a faction's type in it (`factionType`), for the rules drawn for it.
 ---@param faction LayoutFaction
@@ -275,8 +275,11 @@ function EconomyPlanner.plan(economy, seed, planetCount, context, industry)
         if used[ore.id] then ores[#ores + 1] = ore end
     end
     if #ores == 0 then ores[1] = ORES[1] end
+    -- A field's rocks come from a seed of its own, so that they are the same ones on every visit.
+    local fieldRng = RNG.Create((seed + FIELDS_SEED) % 2147483647)
     for i = 1, math.max(evaluate(rng, rules.oreFields, context, 1), #ores) do
         layout.oreFields[i] = {
+            seed = fieldRng:get31(),
             item = ores[(i - 1) % #ores + 1],
             planet = (i - 1) % planetCount + 1,
             angleDeg = rng:getUniformRange(0, 360),

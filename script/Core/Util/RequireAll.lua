@@ -51,6 +51,11 @@ function requireAllGenerated(path)
     return results, genFiles, opaques, structs
 end
 
+-- Forgets the folders loaded so far, so that the next `requireAll` asks `require` for each file again.
+function requireAllForget()
+    requireAllCache = {}
+end
+
 -- Recursive walk through folders and Lua files.
 -- Parameters:
 -- @path - starting path

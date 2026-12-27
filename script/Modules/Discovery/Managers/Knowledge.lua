@@ -7,9 +7,9 @@ local Level = DiscoveryDefs.Level
 
 ---What the player knows of the world: a record per lasting thing the player has found (a body,
 ---station, zone or signal of the live system by its entity id, an ore field by its index, a galaxy
----system by its id), with its level, when and how it was learned and whether the player found it
----first. Ships are not kept: they are contacts that come and go. One table per key space, so a lookup
----is one index; none of it grows with the ship count.
+---system by its id, a legend of the history whose story they heard by its id), with its level, when and
+---how it was learned and whether the player found it first. Ships are not kept: they are
+---contacts that come and go. One table per key space, so a lookup is one index; none of it grows with the ship count.
 ---
 ---The live system's records of its lasting things are its `Atlas` entry's too, by keys a revisit
 ---gives them again: what was learned of a system outlives its entity ids.
@@ -21,11 +21,11 @@ local Knowledge = Class("Knowledge", function(self)
     self:clear()
 end)
 
----@alias KnowledgeSpace "entity"|"field"|"system"
+---@alias KnowledgeSpace "entity"|"field"|"system"|"legend"
 
 ---@class KnowledgeRecord
 ---@field level integer A `DiscoveryDefs.Level`
----@field what string What it is: "star", "planet", "moon", "station", "zone", "signal", "field" or "system"
+---@field what string What it is: "star", "planet", "moon", "station", "zone", "signal", "field", "system" or "legend"
 ---@field at number Simulated seconds it reached its level
 ---@field how string "start", "passive", "scan", "resolve", "survey", "docked", "bought", "told" or "examined"
 ---@field first boolean|nil The player found it before anyone else knew of it
@@ -42,12 +42,15 @@ function Knowledge:clear()
     ---@type string A `DiscoveryDefs.StartKnowledge` id
     self.mode = "everything"
     ---@type table<KnowledgeSpace, table<integer, KnowledgeRecord>>
-    self.records = { entity = {}, field = {}, system = {} }
+    self.records = { entity = {}, field = {}, system = {}, legend = {} }
     require("Modules.Discovery.Managers.Atlas"):clear()
     ---@type { at: number, counts: table<string, integer> }|nil What the last system scan counted
     self.scan = nil
     -- Whether the signals of the live system were placed (`Signals:place`); a save keeps it.
     self.signalsPlaced = false
+    -- The ore field the game's first find lies near, and its system (`SignalSystem:chooseFirstFind`); a save keeps it.
+    ---@type { system: integer|nil, field: integer }|nil
+    self.firstFind = nil
     -- Whether a save's knowledge was loaded into this game (it is not begun then).
     self.loaded = false
     -- Bumped whenever a record changes: a reader can tell whether to look again.
@@ -160,7 +163,7 @@ end
 
 ---Lets go of the live system as the player leaves it: its things' records by entity id and its ore
 ---fields' by index (the atlas keeps them, by keys a revisit gives them again), its last scan, and
----that its signals were placed. The galaxy's systems stay known.
+---that its signals were placed. The galaxy's systems and the legends stay known.
 function Knowledge:leaveSystem()
     require("Modules.Discovery.Managers.Atlas"):leave()
     self.records.entity = {}

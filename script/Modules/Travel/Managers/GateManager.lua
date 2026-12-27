@@ -235,7 +235,7 @@ function GateManager:materialize(game, systemId, model)
         if gate.state ~= "none" then
             local position, inward = game:systemEdgeToward(gate.toward)
             local entity = self:build(gate, model, position, inward)
-            game:addSceneEntity(entity, { label = gate.name, addBody = true })
+            game:addSceneEntity(entity, { occludes = true, addBody = true })
             built[gate.toward] = entity
             FrameScheduler:checkpoint()
         end

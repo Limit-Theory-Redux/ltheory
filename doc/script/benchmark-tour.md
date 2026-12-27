@@ -48,7 +48,7 @@ somewhere else has the ship put at its start; in the showcase the autopilot flie
 | `planets` | the nearest planet with terrain (one with a sea first), from three views: closing in from 4 to 3 radii out on its lit side, then a twentieth of its radius up (about 300 km on an Earth-sized one) at 2 km/s, the horizon's curve ahead, then 300 m over its highest ground or its sea at 120 m/s, looking ahead to the horizon; where the near views fly, the sun stands 25 degrees over the horizon (30 s) |
 | `saveload` | saves the game and loads it again |
 | `map` | opens the galaxy map, shows the whole galaxy, then the system, and closes it |
-| `shipyard` | from 5 km outside its docking reach, the autopilot flies to a shipyard and docks, then each docked screen is shown |
+| `shipyard` | from 5 km outside its docking reach, the autopilot flies to a shipyard and docks, then each docked screen is shown. The picture behind a docked screen stands still once the station view's camera has settled, so these stops measure the screens and not the scene behind them; captures from versions that drew the scene there can't be compared with them |
 
 The simulation runs on each frame's own time, as in play, so the ship flies at the same speed at
 any frame rate and a flight leg takes the same time on any machine; only the loading, the jump's
@@ -83,12 +83,15 @@ goes to the log. For each leg it gives:
 - the GPU's heaviest render passes (the passes of one label summed), each with its time a frame
   and its share of the GPU's frame;
 - its hitches (from the hitch recorder, `HitchRecorder`) and what caused them: the system or
-  marked section that took most of the frame, or else the part of the frame that did (the wait for
-  the render thread, the time outside the event loop);
+  marked section that took most of the frame, or else the part of the frame that did (all systems at
+  once, the wait for the render thread, the time outside the event loop);
 - the memory at its start and end, after a full collection: the process's (what a task manager
   shows), the Lua heap's, the entity count and the renderer's textures and meshes;
 - the world at its end: ships (and how many are virtual), stations, wrecks, debris, asteroids
-  spawned as bodies.
+  spawned as bodies;
+- what its frames cost, from a [cost capture](cost-capture.md) taken partway through: each system on
+  the main thread, each render pass and material on the GPU. Legs of loading and saving have none.
+  The heaviest passes above are timed while they overlap; the capture times each by itself.
 
 Then the whole tour's frames, its memory from start to end, the memory before the save and after the
 load (a leak shows here), every hitch, and, in a fixed-step run, the checksums (below).
@@ -179,6 +182,7 @@ settings: the asteroid detail decides how many rocks near the ship are bodies.
 | `LTHEORY_TOUR_COMPARE` | | an earlier fixed-step report to compare checksums with |
 | `LTHEORY_TOUR_DIGEST` | | `1`: the digest beside the report; a path: the digest there |
 | `LTHEORY_TOUR_LABEL` | | the digest's label for the run |
+| `LTHEORY_TOUR_COSTS` | | `0`: no cost captures |
 
 The game's own switches work in the tour too, for a harder run or to see what one feature costs:
 `LTHEORY_FOG_QUALITY=ultra`, `LTHEORY_NO_DORMANCY=1`, or an `LTHEORY_NO_*` switch (see

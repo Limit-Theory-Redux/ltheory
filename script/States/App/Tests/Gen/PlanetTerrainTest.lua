@@ -94,8 +94,8 @@ local function wallPatch(look)
         math.floor((d:dot(right) / ahead + 1) * 0.5 * tiles), math.floor((-d:dot(face.up) / ahead + 1) * 0.5 * tiles) }
 end
 
----Two patches side by side over the middle of `look`'s largest lake: round a cell of it whose neighbours are all its
----own.
+---Two patches side by side over the middle of `look`'s largest lake that has one: round a cell of its water whose
+---neighbours are all its water's. (The largest by its water: a closed lake's basin is far wider.)
 ---@return table|nil left as `PATCHES`'
 ---@return table|nil right
 ---@return PlanetDrainageLake|nil lake
@@ -103,24 +103,32 @@ local function lakePatches(look)
     local map = PlanetDrainage.prepare(look)
     if not map then return nil end
     local n = map.n
-    local largest
-    for i, l in ipairs(map.lakes) do
-        if not largest or l.cells > map.lakes[largest].cells then largest = i end
-    end
+    local function wet(c, lake) return map.lake[c] == lake and map.h[c] <= map.lakes[lake].level end
+    local size, middle = {}, {}
     for c = 0, map.count - 1 do
-        local x, y = c % n, math.floor(c / n) % n
-        if map.lake[c] == largest and x > 0 and x < n - 1 and y > 0 and y < n - 1 then
-            local whole = true
+        local lake = map.lake[c]
+        if lake > 0 and wet(c, lake) then
+            size[lake] = (size[lake] or 0) + 1
+            local x, y = c % n, math.floor(c / n) % n
+            local whole = not middle[lake] and x > 0 and x < n - 1 and y > 0 and y < n - 1
             for dy = -1, 1 do
-                for dx = -1, 1 do whole = whole and map.lake[c + dy * n + dx] == largest end
+                for dx = -1, 1 do whole = whole and wet(c + dy * n + dx, lake) end
             end
-            if whole then
-                -- Four of its patches a cell: the two in its first row.
-                local face, level = math.floor(c / (n * n)) + 1, math.floor(math.log(2 * n) / math.log(2) + 0.5)
-                return { face, level, 2 * x, 2 * y }, { face, level, 2 * x + 1, 2 * y }, map.lakes[largest]
-            end
+            if whole then middle[lake] = c end
         end
     end
+    local largest
+    for lake in pairs(middle) do
+        if not largest or size[lake] > size[largest] or size[lake] == size[largest] and lake < largest then
+            largest = lake
+        end
+    end
+    if not largest then return nil end
+    -- Four of its patches a cell: the two in its first row.
+    local c = middle[largest]
+    local face, level = math.floor(c / (n * n)) + 1, math.floor(math.log(2 * n) / math.log(2) + 0.5)
+    local x, y = c % n, math.floor(c / n) % n
+    return { face, level, 2 * x, 2 * y }, { face, level, 2 * x + 1, 2 * y }, map.lakes[largest]
 end
 
 function PlanetTerrainTest:onInit()

@@ -44,6 +44,20 @@ function GalaxySettings.galaxySeed(seed)
     return tonumber(seed % 2147483647ULL)
 end
 
+---The default settings (`Config.gen.galaxy`), with the size and the dimensions of a text as "Small,3".
+---@param text string|nil
+---@return table
+function GalaxySettings.fromText(text)
+    local settings = {}
+    for key, value in pairs(Config.gen.galaxy) do settings[key] = value end
+    local size, dimensions = (text or ""):match("^(%a+),?(%d?)$")
+    if size then
+        assert(byName(GalaxySettings.sizes, size), "GalaxySettings: there is no size '" .. size .. "'")
+        settings.size, settings.dimensions = size, tonumber(dimensions) or settings.dimensions
+    end
+    return settings
+end
+
 ---Scales a Weighted rule's weights by `factors` (by value).
 local function scaleWeights(rule, factors)
     if not rule or rule.type ~= Rule.Weighted then return end

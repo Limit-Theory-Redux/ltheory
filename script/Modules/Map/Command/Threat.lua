@@ -2,6 +2,7 @@ local MapMode = require("Modules.Map.MapMode")
 local SystemMarks = require("Modules.Map.Modes.SystemMarks")
 local CommandMarks = require("Modules.Map.Command.CommandMarks")
 local Security = require("Modules.Map.Modes.Security")
+local MapBattles = require("Modules.Map.MapBattles")
 
 -- What threatens the player's assets: every hostile ship and its weapons' reach, a line from each to
 -- the asset it is fighting, the danger hotspots where ships were attacked lately (`ThreatSystem`), the
@@ -69,6 +70,7 @@ return MapMode {
         if key == "hostile" then return entry.stance == "hostile" end
         if key == "risk" then return view ~= nil and picture(view).risk[entry] ~= nil end
         if key == "front" then return entry.kind == "gate" end
+        if key == "battle" then return entry.kind == "battle" end
         return false
     end,
     zones = function(view, add)
@@ -114,10 +116,12 @@ return MapMode {
         row(HOSTILE, "Hostile ships", "hostile", #pic.hostiles)
         row(WAR, "Danger zones", "danger", #pic.spots)
         row(WAR, "War fronts", "front", #pic.fronts)
+        row(WAR, "Battles", "battle", SystemMarks.count(view, function(e) return e.kind end).battle or 0)
         if #list == 0 then list[1] = { A[1], A[2], A[3], "No threat in the system" } end
         return list
     end,
     bodyInfo = function(view, entry)
+        if entry.kind == "battle" then return MapBattles.moreLines(entry) end
         local pic = picture(view)
         if CommandMarks.isAsset(entry) then
             local danger = pic.risk[entry]

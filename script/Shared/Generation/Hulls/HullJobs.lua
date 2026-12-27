@@ -3,16 +3,22 @@
 -- it blocks. `generate` is both at once for whoever builds in a task, `cut` a hull cut into the pieces it breaks
 -- into (`HullCutter`), `fit` an asteroid base's fittings. Meshes cross as files of their bytes in the user's files
 -- (`hulls/`), read back and removed here (`HullTransfer`). A task that fails is made here, on the main thread; so
--- is every task once the workers have answered nothing for `TIMEOUT_S` (they are taken for broken).
+-- is every task while the workers are taken for broken: when a `wait` has looked for `TIMEOUT_S` with no answer
+-- coming from any of them. They are given a hull again after `RETRY_S`, twice as long each further time they
+-- answer nothing, and any answer shows they work.
 
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local HullTransfer = require("Shared.Generation.Hulls.HullTransfer")
 
 local WORKER_NAME   = "HullWorker"
 local WORKER_SCRIPT = "script/Shared/Generation/Hulls/HullWorker.lua"
-local WORKER_COUNT  = 2
--- Seconds the workers may answer nothing, with a hull asked for, before they are taken for broken.
+-- (A loading system asks for all its hulls at once; the main and the render thread need cores of their own.)
+local WORKER_COUNT  = 3
+-- Seconds a `wait` looks, with no worker answering, before they are taken for broken. Time the main thread was
+-- busy before it looks doesn't count.
 local TIMEOUT_S     = 20
+-- Seconds until workers taken for broken are first given a hull again.
+local RETRY_S       = 60
 
 ---@class HullJobs
 local HullJobs = {
@@ -21,7 +27,8 @@ local HullJobs = {
 }
 
 local workerId = nil
-local broken = false
+-- When the workers were taken for broken (nil: they are not), and how long until they are tried again.
+local brokenAt, retryS = nil, RETRY_S
 local folder = nil
 local nextFile = 0
 ---Tasks sent and not yet taken, by task id: { request, result?, err? }.
@@ -52,6 +59,7 @@ end
 ---Keeps a result that has come.
 local function take(taskId, value, err)
     answeredAt = TimeStamp.Now()
+    brokenAt, retryS = nil, RETRY_S
     local job = pending[taskId]
     if not job then return end
     if err then job.err = err else job.result = value or {} end
@@ -79,14 +87,19 @@ end
 ---@param here fun(): any The same made on this thread
 ---@return integer job
 local function send(request, here)
-    if broken then
-        nextFile = nextFile + 1
-        pending[-nextFile] = { request = request, here = here, err = "the workers are broken" }
-        return -nextFile
+    if brokenAt then
+        -- An answer that came after all puts them back to work.
+        collect()
+        if brokenAt and brokenAt:getElapsed() < retryS then
+            nextFile = nextFile + 1
+            pending[-nextFile] = { request = request, here = here, err = "the workers are broken" }
+            return -nextFile
+        end
+        if brokenAt then brokenAt, retryS = nil, retryS * 2 end
     end
     local taskId = TaskQueue:sendTask(worker(), request)
     assert(taskId, "HullJobs: the hull request was not sent")
-    pending[taskId] = { request = request, here = here, sentAt = TimeStamp.Now() }
+    pending[taskId] = { request = request, here = here }
     return taskId
 end
 
@@ -124,11 +137,14 @@ end
 ---@return table
 function HullJobs.wait(job)
     local j = assert(pending[job], "HullJobs: no such job")
+    -- An answer that is there is taken, however long ago the hull was asked for.
+    collect()
+    local since = TimeStamp.Now()
     while not (j.result or j.err) do
-        local quiet = j.sentAt and j.sentAt:getElapsed() or 0
+        local quiet = since:getElapsed()
         if answeredAt then quiet = math.min(quiet, answeredAt:getElapsed()) end
-        if quiet > TIMEOUT_S then
-            broken = true
+        if brokenAt or quiet > TIMEOUT_S then
+            brokenAt = brokenAt or TimeStamp.Now()
             j.err = string.format("no answer in %d s; the workers are taken for broken", TIMEOUT_S)
             break
         end

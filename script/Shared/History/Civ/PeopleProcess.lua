@@ -1,10 +1,13 @@
 -- Design: doc/script/history.md
 
+local Strategy = require("Shared.History.Civ.StrategyProcess")
+
 ---The civilization model's rulers (`CivModel`): each faction has one, who ages and dies (more likely
----the older), and is followed by an heir of the same family (a dynasty), or, in hard times or under a
----cruel ruler, by an outsider in a coup. A ruler with a living rival who rules a faction at war with
----theirs may be assassinated. Every succession, coup and assassination is an event, caused by what
----ended the ruler before.
+---the older), and is followed by an heir of the same family (a dynasty), or by the best of the faction's
+---officers (`CivStrategyProcess.successor`), an outsider when it has none: in hard times or after a cruel
+---ruler, in a coup. A ruler with a living rival who rules a faction at war with theirs may be assassinated,
+---the less likely the better they are guarded. Every succession, coup and assassination is an event, caused
+---by what ended the ruler before.
 ---@class CivPeopleProcess
 local CivPeopleProcess = Class("CivPeopleProcess", function(self)
     self.name = "people"
@@ -30,7 +33,8 @@ function CivPeopleProcess:step(model, years)
             local rival = ruler.rival and model.figures[ruler.rival]
             local enemy = rival and model:living(rival) and model.factions[rival.faction]
             local murdered = enemy and enemy.alive and model:relation(faction.id, enemy.id).war
-                and model:happens(ruler, "murder", self.assassinationChance, years)
+                and model:happens(ruler, "murder",
+                    self.assassinationChance * (1.4 - Strategy.guarded(model, faction)), years)
             if murdered then
                 local event = model:record(model.Kind.Assassination, { actors = { faction.id, enemy.id }, figures = { ruler.id, rival.id },
                     magnitude = 2 + ruler.fame / 10, cause = faction.lastWar })
@@ -44,7 +48,8 @@ function CivPeopleProcess:step(model, years)
     end
 end
 
----The ruler's successor: an heir of the family, or an outsider (by a coup in hard times or after a
+---The ruler's successor: an heir of the family, or an officer of the faction or an outsider (by a coup
+---in hard times or after a
 ---cruel ruler), recorded as a succession or coup caused by `cause`.
 ---@param model CivModel
 ---@param faction CivFaction
@@ -57,7 +62,7 @@ function CivPeopleProcess:succeed(model, faction, ruler, cause)
     if heir then
         next = model:newFigure(faction, "ruler", { family = ruler.family, parent = ruler.id })
     else
-        next = model:newFigure(faction, "ruler", {})
+        next = Strategy.successor(model, faction, ruler) or model:newFigure(faction, "ruler", {})
     end
     ruler.successor = next.id
     faction.ruler = next.id

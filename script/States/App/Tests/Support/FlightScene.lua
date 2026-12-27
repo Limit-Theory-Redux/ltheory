@@ -1,5 +1,5 @@
 -- The bodies the flight test apps put in a physics world: Solo ships set up like the player's, fixed
--- spheres, and a planet with a gravity well on an orbit around a star. Distances are game units.
+-- spheres, stations, and a planet with a gravity well on an orbit around a star. Distances are game units.
 
 local Registry              = require("Core.ECS.Registry")
 local Entity                = require("Core.ECS.Entity")
@@ -26,7 +26,9 @@ local FlightScene = {
 ---A Solo ship set up like the player's, at `start`, in `world`.
 ---@param world Physics
 ---@param start Position
----@param options { inWell: boolean|nil, autoPilot: boolean|nil, profile: FlightProfile|nil }|nil `inWell`: a gravity well component lets a zone carry the ship; `autoPilot`: the autopilot component; `profile`: the ship's flight profile, the Solo one when nil (the hull stays Solo's)
+---@param options { inWell: boolean|nil, autoPilot: boolean|nil, profile: FlightProfile|nil, radius: gameunit|nil }|nil
+---`inWell`: a gravity well component lets a zone carry the ship; `autoPilot`: the autopilot component;
+---`profile`: the ship's flight profile, the Solo one when nil; `radius`: its hull's, the Solo hull's when nil
 ---@return { entity: Entity, rb: RigidBody }
 function FlightScene.spawnShip(world, start, options)
     options = options or {}
@@ -34,7 +36,7 @@ function FlightScene.spawnShip(world, start, options)
     local entity = Registry:createEntity()
     local rbCmp = entity:add(PhysicsComponents.RigidBody())
     local rb = RigidBody.CreateSphere()
-    rb:setScale(Config.game.shipHulls.scale[HULL])
+    rb:setScale(options.radius or Config.game.shipHulls.scale[HULL])
     FlightProfileHelper.applyToRigidBody(profile, rb)
     entity:add(ConstructComponents.FlightProfile(profile))
     rbCmp:setRigidBody(rb)
@@ -76,6 +78,18 @@ function FlightScene.spawnBody(world, position, radius)
     local entity = Entity.Create("FlightSceneBody", PhysicsComponents.RigidBody(rb))
     world:addRigidBody(rb)
     return { entity = entity, rb = rb }
+end
+
+---A space station, a fixed sphere of `radius` at `position`.
+---@param world Physics
+---@param position Position
+---@param radius gameunit
+---@return { entity: Entity, rb: RigidBody }
+function FlightScene.spawnStation(world, position, radius)
+    local station = FlightScene.spawnBody(world, position, radius)
+    station.entity:add(ConstructComponents.SpaceStation())
+    GravityWellSystem:refreshStations()
+    return station
 end
 
 ---A planet of `radius` at `planetPos` on a circular orbit around a star, with a gravity well, whose

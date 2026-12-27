@@ -116,7 +116,10 @@ the budget allows it.
   and a switch between its mesh and its dot cross-fades the two over the fade's time: the mesh's
   share goes to the shaders as `drawScale.y`, where the opaque materials drop that share of their
   pixels by a still screen-space dither (`include/fade.glsl`, no blending or sorting, the G-buffer
-  intact), and the dot's to its alpha. A body behind the eye keeps its presence, so turning round
+  intact), and the dot's to its alpha. While the game is paused or in slow motion (photo mode) the fades run by
+  the clock (`RenderCoreSystem:fadeTime`). A dot has the body's size, so a body suddenly near (a jump, a teleport)
+  shows as its mesh at once rather than fading out of a large flat square. A body behind the eye keeps its
+  presence, so turning round
   shows what was there; one not seen for a frame is gone, and fades in if it comes back. An entity
   that takes the place of something already drawn shows at once (`RenderComponent:appearAtOnce`,
   `SceneList:showNow`): a field's rock turned into a body, a ship's wreck.
@@ -129,8 +132,10 @@ the budget allows it.
   percentiles and hitches, `FrameTimeLog`), all in seconds between reports. `LTHEORY_HITCH_LOG=25`
   (`HitchRecorder`) names what made a single frame long: each frame over that many milliseconds and
   over twice the median is logged with the systems that took the most, the sections they mark, what
-  they allocated, the event loop's time outside them, the wait for the render thread and the render
-  thread's own times in the frames after it. `LTHEORY_GC_LOG=1` (`GcPacer`) logs every cycle of the Lua
+  they allocated, the event loop's time outside them, the wait for the render thread, what the Lua
+  compiler did (`JitWatch`: the traces it compiled, and whether it had just dropped all its code, after
+  which every system runs slower for a while) and the render thread's own times in the frames after
+  it. `LTHEORY_GC_LOG=1` (`GcPacer`) logs every cycle of the Lua
   garbage collector: the heap before and after, its time, its longest slice of a frame and its longest
   single step. The [benchmark tour](benchmark-tour.md) (`Perf/Tour`)
   runs the game through its heaviest places and reports each part's frames, hitches and memory.

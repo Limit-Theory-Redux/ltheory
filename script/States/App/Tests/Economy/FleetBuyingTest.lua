@@ -165,12 +165,12 @@ function FleetBuyingTest:checkHullClasses(leader, yard)
             HullClasses:classOf(kind), recipe and recipe.name or "no recipe")
     end
     local weights = {}
-    for _, class in ipairs({ "Fighter", "Frigate", "Freighter", "Battleship" }) do
+    for _, class in ipairs({ "Fighter", "Corvette", "Frigate", "Destroyer", "Cruiser", "Battleship" }) do
         weights[#weights + 1] = HullClasses:weightOf(class)
     end
-    self:check(weights[1] == 1 and weights[1] < weights[2] and weights[2] < weights[3] and weights[3] < weights[4],
-        "hull weights grow with the class: solo %d, medium %d, large %d, very large %d", table.unpack(weights))
-    Log.Info("EconomyFleetBuyingTest: hull weights: solo %d, medium %d, large %d, very large %d", table.unpack(weights))
+    local told = table.concat(weights, ", ")
+    self:check(told == "1, 2, 3, 5, 7, 9", "a warship's hull costs more solo hulls the larger it is: %s", told)
+    self:check(HullClasses:weightOf("Freighter") == weights[4], "a freighter's hull is of a destroyer's class")
 
     local inventory = yard:get(Economy.Inventory)
     local solo, medium = HullClasses:itemOf("Fighter"), HullClasses:itemOf("Frigate")

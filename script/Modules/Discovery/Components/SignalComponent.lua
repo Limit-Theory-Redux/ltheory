@@ -1,12 +1,14 @@
 local Component = require("Core.ECS.Component")
 
 ---A signal (doc/script/discovery.md): a place worth finding in the live system. Lasting ones come from
----the history (ruins, wreckage, battlefields, caches, a faction's cradle); transient ones from the live
+---the history (ruins, wreckage, battlefields, caches, a faction's cradle, what a war left: an old capital,
+---a lost fleet); transient ones from the live
 ---game (a distress call, a fresh wreck, an ion storm) end at `endsAt`. It is not a body: its place is
 ---its own, and what it holds is plain data an examination gives (credits, items, a log, a place it
 ---points at). `SignalSystem` places and ends signals; the discovery system finds them.
 ---@class SignalComponent: Component
----@field kind string "ruins", "wreckage", "battlefield", "cache", "beacon", "cradle", "distress", "wreck" or "storm"
+---@field kind string "ruins", "wreckage", "battlefield", "cache", "beacon", "cradle", "capital", "fleet",
+---"distress", "wreck" or "storm"
 ---@field x number Its place in the system
 ---@field y number
 ---@field z number
@@ -15,10 +17,14 @@ local Component = require("Core.ECS.Component")
 ---@field endsAt number|nil Simulated seconds it ends at; nil for a lasting one
 ---@field year number|nil The history's year it dates from
 ---@field faction string|nil The history faction it belonged to
----@field holds table What an examination gives: { credits, items = { [itemId] = units }, log = string, pointsAt = signal entity id }
+---@field holds { credits: number, items: table, log: string, pointsAt: integer, laser: LaserDesign } What an
+--- examination gives, each optional: items by id, the signal it points at by entity id
 ---@field examined boolean Whether the player examined it (what it holds was given)
 ---@field sourceId integer|nil What it came from in the live game (a wreck, a zone)
----@field place integer|nil A lasting one's placement index in its system: its key in the atlas
+---@field legend integer|nil The history's legend it is the place of (`CivLegend.id`)
+---@field key string|nil A lasting one's name in its system, the same on every visit: its key in the atlas
+---@field place integer|nil A lasting one's placement index in its system
+---@field lure boolean Whether it is a marauders' false call (`LureSystem`)
 ---@overload fun(self: SignalComponent, spec: table): SignalComponent subclass internal
 ---@overload fun(spec: table): SignalComponent subclass external
 local SignalComponent = Subclass("SignalComponent", Component, function(self, spec)
@@ -33,7 +39,10 @@ local SignalComponent = Subclass("SignalComponent", Component, function(self, sp
     self.holds = spec.holds or {}
     self.examined = spec.examined or false
     self.sourceId = spec.sourceId
+    self.key = spec.key
     self.place = spec.place
+    self.lure = spec.lure or false
+    self.legend = spec.legend
     -- What is physically there (`SiteSystem`): its age, how much was lost and who lost it (`SiteSpec`'s
     -- `age`, `amount`, `sides`); nil for one whose kind says enough.
     self.site = spec.site

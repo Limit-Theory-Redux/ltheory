@@ -12,6 +12,7 @@ local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 return NavigationSandbox.ScenarioApp {
     name = "CostZoneReplan",
     timeLimit = 90,
+    speedScaled = true,
     zones = {
         -- 1: the belt
         { position = { 0, 0, 0 }, radius = 12000, pathCost = 1, tags = { "AsteroidField" } },

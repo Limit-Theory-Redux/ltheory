@@ -2,6 +2,7 @@
 #include math
 #include lattice_noise
 #include drive_gas
+#include air_burn
 #include draw_block
 
 /* -- A drive's trail -----------------------------------------------------------------
@@ -21,6 +22,9 @@
    to its mean, so nothing shimmers: to a ship riding along, its threads are straight
    streams of light.
 
+   Through a planet's air (AirBurnSystem) the ship leaves a streak of glowing air down the trail's middle as a meteor
+   does: straight and thin, cooling and widening back from the ship.
+
    Worked in the trail's own frame (xy across, z along), in the ship's radii.
 
    mWorld       translation the stretch's point nearest the eye, x, y, z axes its frame
@@ -33,7 +37,9 @@
    drawUser[3]: the planes it meets its neighbours in: how far they lean, back xy and far zw
    drawUser[4]: x radii along it the eye passes in a frame, y seconds (wrapped), z what it is made
                 of (`driveGas`), w how far out its newest end the threads have not opened yet (radii)
-   drawUser[5]: the dust round it (0..1): x at its back end, y in its middle, z at its far end
+   drawUser[5]: the dust round it (0..1): x at its back end, y in its middle, z at its far end;
+                w how hot the air is its ship burns (K; 0: none)
+   drawUser[6]: x how far back from its newest end that glows (radii)
 ----------------------------------------------------------------------------- */
 
 #define reachBack (drawUser[0].x)
@@ -218,6 +224,15 @@ void main() {
   float drawn = 0.25 + 0.75 * exp(-age * 9.0);
   vec3 c = light * (0.8 * drawn) + driveGas(heat, driveKind(kind, hue / float(HAZE_SAMPLES))) * (mist * 1.1)
          + driveGas(min(heat + 0.3, 1.0), kind) * (hot * 0.25 * drawn);
+  float airBack = toHead / max(drawUser[6].x, 1e-3);
+  if (drawUser[5].w > 0.0 && airBack < 1.0) {
+    // Its light gathered along the ray, no thinner than a pixel.
+    float w = 0.25 + 0.75 * sqrt(airBack), shownW = max(w, 0.8 * pixel);
+    float core = exp(-off2 / (shownW * shownW)) * min(w / max(sine, 0.1), 2.5) * w / shownW;
+    float tears = mix(1.0, 0.35 + 1.3 * torn, smoothstep(0.1, 0.7, airBack));
+    c += airWake(drawUser[5].w * (1.0 - 0.7 * airBack)) * airShown(drawUser[5].w)
+       * (core * tears * exp(-2.0 * airBack) * (1.0 - smoothstep(0.6, 1.0, airBack)) * 0.6);
+  }
   c *= mix(vec3(1.0), DUST * 3.0, clamp(dust, 0.0, 1.0));
   outColor = vec4(c * fade, 0.0);
   gl_FragDepth = sceneDepthAt(-(mView * vec4(dir * (tc * shipRadius), 0.0)).z);

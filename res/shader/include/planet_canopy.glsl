@@ -4,9 +4,9 @@
 /* -- Woods as the ground shows them ----------------------------------------------------------
    The trees and shrubs of a world's woods (include/planet_plants) where none are drawn as such: from near the end of
    the trees' own range out to orbit.
-   - While a pixel is smaller than a crown, each tree's crown as the round body it is, at its height over the ground: it
-     hides what is behind it, takes the light by its shape, is darker toward its foot and lies in the shade of the crown
-     before it.
+   - While a pixel is smaller than a crown, each tree's crown as the round body it is, of its own height over the
+     ground: it hides what is behind it, takes the light by its shape and its boughs, is dark toward its foot and lies
+     in the shade of the crown before it. As bright and as uneven as the trees drawn before them.
      A shrub is a dome on the ground with its shadow beside it.
    - Past that their mean: more of the crowns and less of the ground between the lower the eye looks (a crown hides what
      is behind it), that ground in their shade.
@@ -27,6 +27,24 @@ vec2 crownMeets(vec3 d, float dz, vec3 ray, float wide, float deep) {
   float near = max(dot(d, d) * iw + dz * dz * id - b * b / a, 0.0);
   return vec2(near, (sqrt(max(1.0 - near, 0.0) * a) - b) / a);
 }
+
+#ifdef PLANET_GROUND_MARKS
+// The crown that the ground's cell at `p`, moved by `stray`, holds (all in cells, `apart` metres wide): `off` the place
+// there from its middle, along the ground; `wide` its half breadth; `mid` its middle's height, some `mid` for the wood.
+// `own` the cell's chances. A cell whose middle lies out of the ground's plane is cut small by it, and its crown is as
+// much smaller.
+struct Crown {
+  vec3 off;
+  float wide, mid;
+};
+
+Crown crownAt(PlanetPoint p, vec3 n, float apart, float radiusM, vec3 stray, float mid, uint salt, out vec3 own) {
+  vec3 c = groundCellPlace(p, apart, radiusM, stray, salt, own);
+  float aside = dot(c, n);
+  return Crown(c - n * aside, mix(0.46, 0.61, own.y) * sqrt(max(1.0 - 1.25 * aside * aside, 0.12)),
+               mid * mix(0.74, 1.08, fract(17.3 * own.x + 11.7 * own.y)));
+}
+#endif
 
 // The ground beneath a wood at `p`: a litter of leaves and needles over the share the crowns shade, mossy in places.
 vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, vec3 plant) {
@@ -91,6 +109,8 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
   vec3 crown = mix(crownColor(plant, 0.0, w.bare, w.autumn, saturate(0.5 + 0.5 * stand)),
                    crownColor(plant, 1.0, 0.0, 0.0, saturate(0.5 + 0.5 * stand)), w.conifer);
   crown = mix(crown, mix(crown, dry * 0.3, 0.25), w.umbrella);
+  // Its bark shows between the leaves (material/planet_tree).
+  crown = mix(crown, vec3(0.12, 0.1, 0.085), 0.1 * (1.0 - w.bare));
   float caught = smoothstep(0.0, 0.15, snowM) * mix(mix(0.35, 0.1, w.bare), 0.35, w.conifer);
   crown = mix(crown, kOldSnow, caught);
   bush = mix(bush, kOldSnow, smoothstep(0.1, 0.8, snowM));
@@ -127,10 +147,15 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
     float share = woodsShade(trees, w.height, broad, look), shade = woodsShade(trees, w.height, broad, high);
     // As bright as the trees drawn near the eye: less under a low star, which leaves more of them in each other's
     // shade.
-    vec3 lit = crown * mix(0.57, 0.71, smoothstep(0.0, 0.8, high));
+    vec3 lit = crown * mix(0.58, 0.72, smoothstep(0.0, 0.8, high));
     // An eye looking toward the star sees the crowns' shaded sides, one with the star behind it their lit ones.
     float facing = dot(toEye - n * dot(toEye, n), toStar - n * high);
-    vec3 mean = mix(seen * (1.0 - 0.7 * shade), lit * (1.0 + 0.43 * facing), share);
+    // What comes through its leaves, a yellower green, toward an eye that looks toward the star most
+    // (material/planet_tree); needles let little through.
+    float dried = w.autumn * (1.0 - w.conifer);
+    vec3 through = mix(vec3(0.95, 1.0, 0.45), vec3(1.0, 0.8, 0.35), dried) * (1.0 - w.bare) * (1.0 - 0.65 * w.conifer)
+                 * (1.0 - 0.75 * dried) * (0.45 + 0.5 * pow(saturate(-dot(toEye, toStar)), 3.0)) / max(high, 0.25);
+    vec3 mean = mix(seen * (1.0 - 0.7 * shade), lit * (1.08 + 0.27 * facing + (0.25 - 0.15 * facing) * through), share);
     vec3 fine = mean;
     float fineShare = share;
 #ifdef PLANET_GROUND_MARKS
@@ -139,42 +164,49 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
       // As many of the cells hold a tree as cover the ground so far: a crown fills some four fifths of its cell.
       float held = min(trees / 0.8, 1.0);
       float deep = w.height * mix(mix(0.32, 0.14, w.umbrella), 0.42, w.conifer) / apart, mid = w.height / apart - deep;
-      float soft = 0.15 + footM / apart;
+      float soft = 0.06 + 0.6 * footM / apart;
       // Down the line of sight through the crowns' heights, front to back.
       vec3 sight = (toEye - n * dot(toEye, n)) / max(look, 0.15);
       vec3 sun = (toStar - n * high) / max(high, 0.12);
-      float tops = 0.0, dome = 0.0;
+      vec3 tops = vec3(0.0);
+      float dome = 0.0;
       for (int i = 0; i < 5; ++i) {
-        float z = mid + deep * (0.8 - 0.35 * float(i));
+        float z = mid + deep * (0.9 - 0.375 * float(i));
         vec3 own;
-        vec4 c = groundCell(p, apart, radiusM, foot, sight * z, salt + 4u, own);
+        Crown c = crownAt(p, n, apart, radiusM, sight * z, mid, salt + 4u, own);
         if (own.x >= held) continue;
-        vec3 d = c.yzw - n * dot(c.yzw, n);
-        float wide = mix(0.4, 0.56, own.y);
-        vec2 meets = crownMeets(d, z - mid, sight, wide, deep);
-        float shows = (1.0 - dome) * (1.0 - smoothstep(1.0 - soft, 1.0 + 0.3 * soft, sqrt(meets.x)));
+        vec2 meets = crownMeets(c.off, z - c.mid, sight, c.wide, deep);
+        if (meets.x > 1.8) continue;
+        // Its boughs, where it is met: its side faces the eye, so a pixel is as narrow on it as it is across.
+        float over = (z + meets.y) * apart / radiusM;
+        PlanetPoint met = PlanetPoint(p.hi, p.lo + sight * over);
+        float boughs = groundNoiseValue(met, 0.28 * broad, radiusM, foot * max(look, 0.15), salt + 5u);
+        float edge = sqrt(meets.x) + 0.25 * boughs;
+        float shows = (1.0 - dome) * (1.0 - smoothstep(1.0 - soft, 1.0 + 0.6 * soft, edge));
         if (shows <= 0.0) continue;
-        // Where it is met: off the crown's middle, along the ground and in height.
-        vec3 at = d + sight * meets.y;
-        float up = z + meets.y - mid;
-        // The star's light on it to that on level ground, and what comes through its leaves.
-        float strikes = max(dot(normalize(at / (wide * wide) + n * up / (deep * deep)), toStar), 0.0);
-        float light = 0.35 + 0.65 * min(strikes / max(high, 0.25), 2.0);
+        // Off the crown's middle there, along the ground and in height.
+        vec3 at = c.off + sight * meets.y;
+        float up = z + meets.y - c.mid;
+        // The star's light on it to that on level ground, the sky's, and what comes through its leaves.
+        float strikes = dot(normalize(at / (c.wide * c.wide) + n * up / (deep * deep)), toStar);
+        vec3 light = 0.4 + 0.7 * min(max(strikes, 0.0) / max(high, 0.25), 2.0)
+                   + (0.1 + 0.6 * max(-strikes, 0.0)) * through;
         // The crown next to it toward the star shades it.
         vec3 nextOwn;
         vec3 reach = sun * min(1.0, 0.95 / max(length(sun), 1e-3));
-        vec4 s = groundCell(p, apart, radiusM, foot, sight * (z + meets.y) + reach, salt + 4u, nextOwn);
-        vec3 off = s.yzw - n * dot(s.yzw, n) - reach;
-        float passes = sqrt(crownMeets(off, up, sun, mix(0.4, 0.56, nextOwn.y), deep).x);
+        Crown next = crownAt(p, n, apart, radiusM, sight * (z + meets.y) + reach, mid, salt + 4u, nextOwn);
+        vec3 off = next.off - reach;
+        float passes = sqrt(crownMeets(off, up + c.mid - next.mid, sun, next.wide, deep).x);
         float dark = nextOwn.x < held && dot(off, sun) < -0.3 * length(sun) ? 1.0 - smoothstep(0.6, 1.1, passes) : 0.0;
         // (1.4: such crowns send back as much together as their mean does.)
-        tops += shows * 1.4 * light * mix(0.75, 1.25, own.z) * mix(0.45, 1.0, saturate(0.5 + 0.5 * up / deep))
-              * (1.0 - 0.5 * dark);
+        tops += shows * 1.4 * light * mix(0.75, 1.25, own.z) * mix(0.25, 1.0, smoothstep(-0.4, 1.0, up / deep))
+              * (1.0 - 0.5 * dark) * max(1.0 + 0.9 * boughs, 0.2);
         dome += shows;
         if (dome > 0.95) break;
       }
-      // Between them the ground in their shade, and for a low eye the sides of the crowns farther back.
-      vec3 between = mix(seen * (1.0 - 0.75 * shade), 0.5 * lit, share);
+      // Between them the ground in their shade, and the dark sides of the crowns farther back: lighter ones for a low
+      // eye, whose sight passes over more of them.
+      vec3 between = mix(seen * (1.0 - 0.75 * shade), mix(0.5, 0.12, smoothstep(0.1, 0.35, look)) * lit, share);
       fine = between * (1.0 - dome) + lit * tops;
       fineShare = max(dome, share);
     }

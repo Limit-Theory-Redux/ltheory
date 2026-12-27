@@ -8,6 +8,7 @@ local INTERRUPT_AFTER_S = 3
 return NavigationSandbox.ScenarioApp {
     name = "OrdersPriority",
     timeLimit = 60,
+    speedScaled = true,
     obstacles = {},
     ships = {
         {

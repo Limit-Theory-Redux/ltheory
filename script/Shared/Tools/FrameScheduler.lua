@@ -54,6 +54,8 @@ local FrameScheduler = Class("FrameScheduler", function(self)
     self.tasks = {}
     self.deadline = 0
     self.cursor = 1
+    -- How many `atOnce` calls run now.
+    self.unbroken = 0
 end)
 
 ---Starts a task: `fn(...)` runs in a coroutine from the next `run` on.
@@ -66,26 +68,57 @@ function FrameScheduler:spawn(name, fn, ...)
     return task
 end
 
----Yields when the frame's budget is spent; called by a task between pieces of its work. Outside a
----task, or with budget left, it does nothing.
+---Yields when the frame's budget is spent; called by a task between pieces of its work. On the main
+---coroutine, within `atOnce`, or with budget left, it does nothing.
 function FrameScheduler:checkpoint()
-    -- `coroutine.running` gives the main coroutine too (with `true`), where yielding is an error.
-    local co, main = coroutine.running()
-    if co and not main and Engine:getTime() >= self.deadline then coroutine.yield() end
+    if self:inTask() and Engine:getTime() >= self.deadline then coroutine.yield() end
 end
 
 ---Yields until the next frame's turn; called by a task that waits for something (a file a
 ---background thread reads). Outside a task it does nothing.
 function FrameScheduler:nextFrame()
-    local co, main = coroutine.running()
-    if co and not main then coroutine.yield() end
+    if self:inTask() then coroutine.yield() end
 end
 
----Whether the caller runs as a task (and its checkpoints may yield).
+---Whether the caller runs in a coroutine, a task's or another's, and its checkpoints may yield.
 ---@return boolean
 function FrameScheduler:inTask()
+    if self.unbroken > 0 then return false end
+    -- `coroutine.running` gives the main coroutine too (with `true`), where yielding is an error.
     local co, main = coroutine.running()
     return co ~= nil and not main
+end
+
+---Runs `fn(...)` whole within this frame, whatever coroutine calls it: its checkpoints don't yield. For
+---work that must see one moment's world while nothing holds the world still.
+---@param fn function
+---@return any result What `fn` returned, its first two values
+---@return any second
+function FrameScheduler:atOnce(fn, ...)
+    self.unbroken = self.unbroken + 1
+    local ok, result, second = pcall(fn, ...)
+    self.unbroken = self.unbroken - 1
+    if not ok then error(result, 0) end
+    return result, second
+end
+
+---Runs one task on for its turn, and notes its result or error once it ended.
+---@param task FrameTask
+local function resume(task)
+    local ok, value = coroutine.resume(task.co)
+    if not ok then
+        task.done, task.failed = true, tostring(value)
+        Log.Error("FrameScheduler: %s failed: %s\n%s", task.name, tostring(value), debug.traceback(task.co))
+    elseif coroutine.status(task.co) == "dead" then
+        task.done, task.result = true, value
+    end
+end
+
+---Runs what is left of a task whole, now, for a caller that can't wait for it (the scene it works in is about to
+---end). Not from within that task.
+---@param task FrameTask
+function FrameScheduler:finish(task)
+    while not task.done do self:atOnce(resume, task) end
 end
 
 ---Resumes the tasks in turn until the budget is spent or every task has had a turn; called once a
@@ -99,15 +132,10 @@ function FrameScheduler:run()
         if self.cursor > #tasks then self.cursor = 1 end
         local task = tasks[self.cursor]
         local t = Engine:getTime()
-        local ok, value = coroutine.resume(task.co)
+        -- One that another task finished (`finish`) only leaves the list.
+        if not task.done then resume(task) end
         -- The section's name is built only while sections are timed.
         if SubscriberProfile.enabled then SubscriberProfile:mark("scheduler: " .. task.name, t) end
-        if not ok then
-            task.done, task.failed = true, tostring(value)
-            Log.Error("FrameScheduler: %s failed: %s\n%s", task.name, tostring(value), debug.traceback(task.co))
-        elseif coroutine.status(task.co) == "dead" then
-            task.done, task.result = true, value
-        end
         if task.done then table.remove(tasks, self.cursor) else self.cursor = self.cursor + 1 end
     end
 end

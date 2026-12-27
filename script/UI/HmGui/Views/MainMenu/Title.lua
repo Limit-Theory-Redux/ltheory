@@ -1,3 +1,4 @@
+---The splash where the intro's own can't show (`UI/Intro/IntroSequence`): in test apps and captures.
 ---@type UIView
 local TitleView = UICore.View {
     name = "Title"
@@ -32,6 +33,12 @@ local function inOutCubic(t, b, c, d)
         return c / 2 * (t * t * t + 2) + b
     end
 end
+
+---The splash has been seen: from here on it goes straight to the main screen.
+function TitleView:pass() skipTitle = true end
+
+---@return boolean
+function TitleView:isPassed() return skipTitle end
 
 function TitleView:onInput()
     if Bindings.All:get() == 1 and timeOpened and timeOpened:getElapsed() > 1 then

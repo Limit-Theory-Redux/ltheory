@@ -15,11 +15,16 @@ Config.render.general = {
 
     -- Settings screen values the game applies through `Shared.UserSettings`
     vsync               = false, -- the game's presentation: VSync off
+    menuFps             = 60,    -- the frames a second in the menus and while paused (0: no limit); on a faster
+                                 -- screen the next rate up that it shows evenly: 72 at 144 Hz. While the left
+                                 -- mouse button is held, at the screen's own rate.
     brightness          = 0.5,   -- 0-1, 0.5 = the tonemap's own exposure
     textureQuality      = 3,     -- index into UserSettings.textureQualities (3 = High, 1024 px)
     effectQuality       = 3,     -- index into UserSettings.effectQualities (3 = High)
     volumeQuality       = 3,     -- index into UserSettings.volumeQualities (3 = High)
     asteroidDetail      = 3,     -- index into UserSettings.asteroidDetails (3 = Medium)
+    nebulaBrightness    = 1,     -- of the sky behind a star system, and of its light on everything
+    sky                 = 2,     -- index into UserSettings.skies (2 = Detailed)
 }
 
 Config.render.window = {

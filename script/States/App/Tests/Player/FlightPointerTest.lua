@@ -5,8 +5,15 @@
 -- - a right click on it opens its menu, and the menu's "Autopilot to it" engages the autopilot;
 -- - a click on a HUD panel does what its key does (the exploration strip: the system scan);
 -- - a right click on empty space steers again from the screen's middle, the ship not turning.
--- Last it turns the ship to the planet. With LTHEORY_POINTER_SHOTS (a folder) it saves a screenshot of
--- the flight's marker over space and over the planet, and of the free cursor on the ship and its menu.
+-- Then it turns the ship to the planet, and points at an object of each kind in turn (`TOUR`): what is under
+-- the pointer, that a click picks it, that its menu has the autopilot and the autopilot takes it, that the
+-- selection's mark outlasts the free cursor, that a ship in front of a planet wins, that a gate behind one can't
+-- be picked, and that a right click on a planet that fills the view steers again. It reports what pointing costs
+-- among a belt's rocks.
+-- The default scenario has no gates: with LTHEORY_POINTER_GALAXY=1 it makes the tour alone, in the Galaxy
+-- scenario.
+-- With LTHEORY_POINTER_SHOTS (a folder) it saves a screenshot of the flight's marker over space and over the
+-- planet, of the free cursor on the ship and its menu, and of each stop of the tour.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Player/FlightPointerTest
 -- Design: doc/script/player.md
@@ -23,7 +30,15 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local AutoPilotSystem = require('Modules.Constructs.Systems.AutoPilotSystem')
 local PlayerAim = require('Modules.Player.Managers.PlayerAim')
 local FlightPointer = require('Modules.Player.Managers.FlightPointer')
+local FlightObjects = require('Modules.Player.Managers.FlightObjects')
+local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
+local CanisterSystem = require('Modules.Salvage.Systems.CanisterSystem')
+local WreckSystem = require('Modules.Salvage.Systems.WreckSystem')
+local DiscoveryRenderSystem = require('Modules.UI.Systems.DiscoveryRenderSystem')
+local TravelComponents = require('Modules.Travel.Components')
+local QueryKinds = require('Shared.Query.QueryKinds')
 local DiscoverySystem = require('Modules.Discovery.Systems.DiscoverySystem')
+local ContactNames = require('Modules.Sensors.ContactNames')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
 
@@ -35,8 +50,19 @@ local SETTLE_FRAMES = 90
 -- How far ahead the other ship is held.
 local AHEAD_M = 500
 
-FlightPointerTest.autostartScenario = Scenarios.default
-FlightPointerTest.autostartSeed = 1
+-- With gates, only the tour.
+local GALAXY = os.getenv('LTHEORY_POINTER_GALAXY') == '1'
+
+if GALAXY then
+    local scenario = {}
+    for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+    scenario.historyYears = 100
+    FlightPointerTest.autostartScenario = scenario
+    FlightPointerTest.autostartSeed = 7
+else
+    FlightPointerTest.autostartScenario = Scenarios.default
+    FlightPointerTest.autostartSeed = 1
+end
 
 function FlightPointerTest:onInit()
     Game.onInit(self)
@@ -99,6 +125,233 @@ function FlightPointerTest:spawnTarget()
     self.target:remove(ConstructComponents.ControlInput)
 end
 
+---The first entity with `component`, or nil.
+local function first(component)
+    for entity in Registry:view(component) do return entity end
+end
+
+---Puts the ship at `at` and turns it to `to`.
+function FlightPointerTest:stand(at, to)
+    body(self.playerShip):setPos(at)
+    local d = to:relativeTo(at)
+    self.heldRot = Quat.FromLook(Vec3f(d.x, d.y, d.z):normalize(), Vec3f(0, 1, 0))
+end
+
+---Where a ship stands `radii` of an entity's radii from it, a little above its plane.
+function FlightPointerTest:awayFrom(entity, radii)
+    local rb = entity:get(PhysicsComponents.RigidBody)
+    local radius = rb and rb:getRigidBody():getBoundingRadius() or entity:get(PhysicsComponents.Transform):getScale()
+    local p, d = QueryKinds.positionOf(entity), radius * radii
+    return Position(p.x + d * 0.6, p.y + d * 0.25, p.z + d * 0.76)
+end
+
+---Puts the ship out in the open, above everything, and gives the place `AHEAD_M` ahead of it.
+---@return Position
+function FlightPointerTest:openAhead()
+    local p, d = body(self.playerShip):getPos(), ScaleConfig:toGameUnits(AHEAD_M, "starSystem")
+    local at = Position(p.x, p.y + 80 * d, p.z)
+    local to = Position(at.x + d, at.y, at.z)
+    self:stand(at, to)
+    return to
+end
+
+-- The tour's stops: `go(test)` puts the ship there and gives what to point at (a function, its place now), or nil
+-- when the system has none; `kind` is what should be under the pointer.
+local TOUR = {
+    { name = "planet", kind = "planet", go = function(test)
+        local planet = first(CelestialComponents.Planet)
+        test:stand(test:awayFrom(planet, 8), QueryKinds.positionOf(planet))
+        return function() return QueryKinds.positionOf(planet) end, planet
+    end },
+    { name = "ship-over-planet", kind = "target", go = function(test)
+        local planet = first(CelestialComponents.Planet)
+        local at, to = test:awayFrom(planet, 8), QueryKinds.positionOf(planet)
+        test:stand(at, to)
+        local d = to:relativeTo(at)
+        local k = ScaleConfig:toGameUnits(AHEAD_M, "starSystem") / math.sqrt(d.x ^ 2 + d.y ^ 2 + d.z ^ 2)
+        test.targetAt = Position(at.x + d.x * k, at.y + d.y * k, at.z + d.z * k)
+        return function() return body(test.target):getPos() end, test.target
+    end },
+    { name = "gate-behind-planet", kind = "planet", go = function(test)
+        local gate = first(TravelComponents.Gate)
+        if not gate then return nil end
+        test.targetAt = nil
+        body(test.target):setPos(test:awayFrom(first(CelestialComponents.Planet), 400))
+        local planet = first(CelestialComponents.Planet)
+        local p, g = QueryKinds.positionOf(planet), QueryKinds.positionOf(gate)
+        local d, reach = p:relativeTo(g), body(planet):getBoundingRadius() * 4
+        local k = reach / math.sqrt(d.x ^ 2 + d.y ^ 2 + d.z ^ 2)
+        test:stand(Position(p.x + d.x * k, p.y + d.y * k, p.z + d.z * k), g)
+        return function() return QueryKinds.positionOf(gate) end, planet
+    end },
+    { name = "world-fills-view", kind = "planet", fills = true, go = function(test)
+        local planet = first(CelestialComponents.Planet)
+        test:stand(test:awayFrom(planet, 1.4), QueryKinds.positionOf(planet))
+        return function() return QueryKinds.positionOf(planet) end, planet
+    end },
+    { name = "moon", kind = "moon", go = function(test)
+        local moon = first(CelestialComponents.Moon)
+        if not moon then return nil end
+        test:stand(test:awayFrom(moon, 10), QueryKinds.positionOf(moon))
+        return function() return QueryKinds.positionOf(moon) end, moon
+    end },
+    { name = "star", kind = "star", go = function(test)
+        local star = first(CelestialComponents.Star)
+        test:stand(test:awayFrom(star, 40), QueryKinds.positionOf(star))
+        return function() return QueryKinds.positionOf(star) end, star
+    end },
+    { name = "gate", kind = "gate", jumps = true, go = function(test)
+        local gate = first(TravelComponents.Gate)
+        if not gate then return nil end
+        test:stand(test:awayFrom(gate, 9), QueryKinds.positionOf(gate))
+        return function() return QueryKinds.positionOf(gate) end, gate
+    end },
+    -- Beyond the picking range.
+    { name = "far-station", kind = "station", go = function(test)
+        local station = first(ConstructComponents.SpaceStation)
+        if not station then return nil end
+        local p = QueryKinds.positionOf(station)
+        local d = ScaleConfig:toGameUnits(Config.game.playerAim.pickRangeM * 1.3, "starSystem")
+        test:stand(Position(p.x + d * 0.6, p.y + d * 0.8, p.z), p)
+        return function() return QueryKinds.positionOf(station) end, station
+    end },
+    { name = "wreck", kind = "wreck", go = function(test)
+        local to = test:openAhead()
+        local wreck = WreckSystem:wreck({ kind = "Hauler", seed = 7, name = "Test Hauler", position = to })
+        return function() return QueryKinds.positionOf(wreck) end, wreck
+    end },
+    { name = "signal", kind = "signal", go = function(test)
+        local mark = DiscoveryRenderSystem.marks()[1]
+        if not mark then return nil end
+        local p, d = mark.pos, ScaleConfig:toGameUnits(200000, "starSystem")
+        test:stand(Position(p.x + d * 0.6, p.y + d * 0.8, p.z), p)
+        return function()
+            local now = DiscoveryRenderSystem.markOf(mark.thing)
+            return now and now.pos or p
+        end
+    end },
+    { name = "cargo", kind = "cargo", go = function(test)
+        local to = test:openAhead()
+        local canister = CanisterSystem:place({ position = to, cargo = { [1] = 5 } })
+        return function() return QueryKinds.positionOf(canister) end, canister
+    end },
+    { name = "belt-rock", kind = "asteroid", times = true, go = function(test)
+        for field in Registry:view(CelestialComponents.AsteroidBeltData) do
+            local rocks = field:get(CelestialComponents.AsteroidBeltData):getAsteroidData()
+            local best
+            for i = 1, math.min(#rocks, 5000) do
+                if not rocks[i].cleared and (not best or rocks[i].scale > rocks[best].scale) then best = i end
+            end
+            if best then
+                local p, d = AsteroidFieldSystem.rockPosition(field, best), rocks[best].scale * 25
+                test:stand(Position(p.x + d * 0.8, p.y + d * 0.6, p.z), p)
+                return function() return AsteroidFieldSystem.rockPosition(field, best) end
+            end
+        end
+        return nil
+    end },
+}
+local STOP_FRAMES = 60
+-- Seconds the sensor may take to make a ship out.
+local SENSOR_S = 10
+
+---A frame of the tour, `f` from its start.
+---@return boolean done
+function FlightPointerTest:tour(f)
+    local stop = TOUR[math.floor(f / STOP_FRAMES) + 1]
+    if not stop then return true end
+    local player, actions, at = self.player, self:pointerActions(), f % STOP_FRAMES
+    if at == 0 then
+        FlightPointer:select(nil)
+        PlayerAim:clearTarget()
+        self.pointAt, self.pointEntity = stop.go(self)
+        if not self.pointAt then Log.Info("FlightPointerTest: no %s here", stop.name) end
+        if not player:isCursorFree() then player:freeCursor() end
+        return false
+    end
+    if not self.pointAt then return false end
+    local x, y = ScreenProjection.toScreen(ScreenProjection.active({}), self.pointAt())
+    if at < 50 then
+        if x then FlightPointer:pointTo(x, y) end
+        return false
+    end
+    if at == 50 and stop.kind == "target" and not ContactNames.of(self.pointEntity) then
+        -- A ship is "Contact" until the sensor has made it out: hold the tour a frame, for so long at most.
+        self.unknownAt = self.unknownAt or Engine:getTime()
+        if Engine:getTime() - self.unknownAt < SENSOR_S then
+            if x then FlightPointer:pointTo(x, y) end
+            self.frames = self.frames - 1
+            return false
+        end
+    end
+    if at == 50 then
+        local hover = FlightPointer.hover
+        self:check(x ~= nil, "%s is on screen", stop.name)
+        self:check(hover and hover.kind == stop.kind, "%s: the pointer is on a %s (%s)", stop.name, stop.kind,
+            hover and hover.kind .. " " .. hover.name or "nothing")
+        self:check(hover and (not self.pointEntity or (hover.entity and hover.entity.id == self.pointEntity.id)),
+            "%s: the right one", stop.name)
+        if hover then
+            if stop.kind == "target" or stop.kind == "station" then
+                -- As the sensor and the survey know it.
+                self:check(hover.name ~= "Contact" and hover.name == ContactNames.of(hover.entity),
+                    "%s: its name is what the player knows it by (%s)", stop.name, hover.name)
+            end
+            Log.Info("FlightPointerTest: %s: %s, %s away, %.0f px", stop.name, hover.name,
+                ScaleConfig:formatDistance(hover.distance), hover.half)
+        end
+        if hover and (stop.kind == "planet" or stop.kind == "moon") and not stop.fills then
+            -- Its top edge as the camera shows it.
+            local p, up = hover.where(), CameraManager:getUp()
+            local r = hover.radius
+            local _, ey = ScreenProjection.toScreen(ScreenProjection.active({}),
+                Position(p.x + up.x * r, p.y + up.y * r, p.z + up.z * r))
+            local edge = ey and math.abs(ey - hover.y) or 0
+            self:check(math.abs(hover.half / edge - 1) < 0.05, "%s: the bracket is as large as it (%.0f px, %.0f)",
+                stop.name, hover.half, edge)
+        end
+        if SHOTS then self.shot = SHOTS .. "/tour-" .. stop.name .. ".png" end
+        if stop.times then
+            local from, n = Engine:getTime(), 200
+            for i = 1, n do FlightObjects.at(self.playerShip, x + (i % 20) * 9, y + (i % 7) * 9) end
+            Log.Info("FlightPointerTest: pointing among %s costs %.3f ms", stop.name,
+                (Engine:getTime() - from) * 1000 / n)
+        end
+    elseif at == 52 and x then
+        FlightPointer:press(player, "primary", x, y, actions)
+        local selected, picked = FlightPointer.selected, PlayerAim:getPicked()
+        local entity = self.pointEntity
+        if entity and FlightObjects.ofEntity(entity, stop.kind).target then
+            self:check(picked and picked.id == entity.id and not selected, "%s: a click targets it", stop.name)
+        else
+            self:check(selected and selected.kind == stop.kind and not picked, "%s: a click selects it", stop.name)
+        end
+        FlightPointer:press(player, "secondary", x, y, actions)
+        if stop.fills then
+            self:check(not player:isCursorFree(), "%s: a right click on it steers again", stop.name)
+            self:check(FlightPointer.selected ~= nil, "%s: it stays selected", stop.name)
+            return false
+        end
+        local menu, row = FlightPointer.menu, nil
+        for _, item in ipairs(menu and menu.items or {}) do
+            if item[1] == (stop.jumps and "Jump through it" or "Autopilot to it") then row = item end
+        end
+        self:check(row ~= nil, "%s: a right click opens its menu, with the autopilot", stop.name)
+        if row and not stop.jumps then
+            row[2]()
+            self:check(AutoPilotSystem:isActive(self.playerShip), "%s: the autopilot flies to it", stop.name)
+            local cancels = FlightPointer:itemsFor(FlightObjects.at(self.playerShip, x, y), actions)[1][1]
+            self:check(cancels == "Cancel autopilot", "%s: and its menu cancels it (%s)", stop.name, cancels)
+            actions.pilot.cancel()
+        end
+        FlightPointer:close(player)
+    elseif at == 54 and FlightPointer.selected and stop.name == "planet" then
+        self:check(not player:isCursorFree(), "%s: it stays selected while the cursor steers", stop.name)
+        if SHOTS then self.shot = SHOTS .. "/tour-planet-selected.png" end
+    end
+    return false
+end
+
 function FlightPointerTest:steering()
     local flight = self.playerShip:get(ConstructComponents.ShipFlightControl)
     return flight:getYaw(), flight:getPitch()
@@ -117,6 +370,7 @@ function FlightPointerTest:onPreSim(data)
     if f == 0 then
         player:setMode(Enums.CameraMode.Chase)
         self:spawnTarget()
+        if GALAXY then self.frames = SETTLE_FRAMES + 209 end
     elseif f > 0 and f < 30 then
         player.cursorX, player.cursorY = 0.5, -0.4
     elseif f == 30 then
@@ -218,6 +472,8 @@ function FlightPointerTest:onPreSim(data)
         if SHOTS then self.shot = SHOTS .. "/pointer-planet.png" end
     elseif f == 208 then
         FlightPointer:close(player)
+        player.cursorX, player.cursorY = 0, 0
+    elseif f >= 210 and self:tour(f - 210) then
         FlightPointer:pointTo(nil)
         self:finish()
     end

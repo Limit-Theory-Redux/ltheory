@@ -62,14 +62,15 @@ use tracing::{debug, error, warn};
 use crate::render::thread::ExecutorStats;
 use crate::render::{
     BindEntry, BindGroupId, BlendMode, BlockLayout, BufferId, CommandReply, CompareFn, CullFace,
-    ImmLayout, InstanceData, LoadOp, MipFilter, PassCmd, PassCommands, PipelineDesc, PipelineId,
-    RenderCommand, RenderPassDesc, RenderStats, ResourceId, ReturnedChunk, SamplerDesc,
+    GpuCapture, ImmLayout, InstanceData, LoadOp, MipFilter, PassCmd, PassCommands, PipelineDesc,
+    PipelineId, RenderCommand, RenderPassDesc, RenderStats, ResourceId, ReturnedChunk, SamplerDesc,
     SamplerFilter, SamplerId, ShaderLayout, TexDesc, TexFormat, TexRegion, TexUsages, TexView,
     TexWrapMode, Topology, VertexFormat, ViewDim,
 };
 use crate::window::PresentMode;
 
 mod bind;
+mod compress;
 mod diag;
 mod formats;
 mod frame;
@@ -90,6 +91,8 @@ pub(crate) use shader::{READ_LOOSE_UNIFORM, adapt_single_stage, parse_adapted};
 /// A compiled shader program: the two modules, the layout it was declared
 /// with and what the executor reflected from it.
 pub(super) struct WgpuShader {
+    /// `ShaderLayout::name`.
+    name: String,
     vs: wgpu::ShaderModule,
     fs: wgpu::ShaderModule,
     /// The adapted fragment source and its outputs: the clamped fragment
@@ -194,6 +197,7 @@ pub struct WgpuCommandExecutor {
     pacing_tx: Option<Sender<u64>>,
     pending_reads: Vec<readback::WgpuPendingRead>,
     mip_blit: tex::MipBlit,
+    block_encoder: compress::BlockEncoder,
 
     // === Stats ===
     /// GPU time per pass (`None`: the device cannot, or `LTHEORY_GPU_TIMING=0`).
@@ -293,6 +297,7 @@ impl WgpuCommandExecutor {
             pacing_tx: None,
             pending_reads: Vec::new(),
             mip_blit: tex::MipBlit::default(),
+            block_encoder: compress::BlockEncoder::default(),
             stats: ExecutorStats::default(),
             timer,
             last_stats: RenderStats::default(),
@@ -464,6 +469,7 @@ impl WgpuCommandExecutor {
             TexFormat::Depth32F => (F::Depth32Float, 4),
             TexFormat::RG11B10F if self.rg11b10_renderable() => (F::Rg11b10Ufloat, 4),
             TexFormat::RG11B10F => (F::Rgba16Float, 8),
+            TexFormat::BC6H => (F::Bc6hRgbUfloat, 1),
         };
         (f, bpp)
     }
@@ -514,6 +520,7 @@ impl WgpuCommandExecutor {
         self.resources.insert(
             id,
             WgpuResource::Shader(Box::new(WgpuShader {
+                name: layout.name.clone(),
                 vs,
                 fs,
                 fs_code: pair.fs_code,
@@ -680,6 +687,7 @@ impl WgpuCommandExecutor {
                 self.cmd_set_texel(id, x, y, color);
             }
             RenderCommand::GenerateMips { id } => self.cmd_generate_mips(id),
+            RenderCommand::CompressHdr { src, dst, face } => self.cmd_compress_hdr(src, dst, face),
             RenderCommand::CopyTexture { src, dst, size } => {
                 self.cmd_copy_texture(&src, &dst, size)
             }
@@ -750,6 +758,9 @@ impl WgpuCommandExecutor {
             }
             RenderCommand::PacingFence { fence_id } => {
                 reply = self.cmd_pacing_fence(fence_id);
+            }
+            RenderCommand::SetGpuCapture { capture, serial } => {
+                self.cmd_set_gpu_capture(capture, serial)
             }
             RenderCommand::SetPipelineCacheDir { dir } => self.open_pipeline_cache(&dir),
             RenderCommand::Shutdown => self.save_pipeline_cache(true),

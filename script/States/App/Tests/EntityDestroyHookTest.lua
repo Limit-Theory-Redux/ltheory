@@ -87,6 +87,12 @@ function EntityDestroyHookTest:onSim(data)
     assert(Registry:getEntityCount() == baselineCount,
         "FAIL: entity count not restored after destroy")
 
+    -- Contract 5: a system asked about an entity that is gone answers no.
+    assert(require("Modules.Salvage.Systems.DestructionSystem"):isDying(parent) == false,
+        "FAIL: a destroyed hull is dying")
+    assert(require("Modules.Sites.Systems.SiteSystem"):isMade(parent) == false,
+        "FAIL: a destroyed signal's site is made")
+
     Log.Info("[EntityDestroyHookTest] cascade+once-only+no-op contracts PASS")
     Log.Info("[EntityDestroyHookTest] ALL PASS")
     self:quit()

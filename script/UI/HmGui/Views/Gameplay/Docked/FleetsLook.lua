@@ -65,10 +65,11 @@ FleetsLook.GLYPH = GLYPH
 local BY_STATE = {
     [State.DockingToBuy] = "fly", [State.DockingToSell] = "fly", [State.FlyingToMine] = "fly",
     [State.FlyingToSalvage] = "fly", [State.Undocking] = "fly", [State.Buying] = "dock", [State.Selling] = "dock",
-    [State.Mining] = "mine", [State.Salvaging] = "mine", [State.Fighting] = "fight",
+    [State.FlyingToSearch] = "fly", [State.Searching] = "mine", [State.Mining] = "mine", [State.Salvaging] = "mine",
+    [State.Fighting] = "fight",
 }
 -- The work a job kind is, for its colour.
-local WORK = { mining = "mine", salvage = "mine", sale = "trade", trade = "trade", patrol = "security",
+local WORK = { mining = "mine", search = "mine", salvage = "mine", sale = "trade", trade = "trade", patrol = "security",
     sweep = "security", raid = "security", escort = "security" }
 
 ---@class FleetsDoing
@@ -108,13 +109,13 @@ function FleetsLook.doing(row)
         line = capital(line), sub = sub }
 end
 
----Adds a hull size icon `size` across: its diamonds, one per hull size, in `color`, packed as the HUD
+---Adds a hull size icon `size` across: its diamonds, one per size tier, in `color`, packed as the HUD
 ---packs them (at least a pixel apart).
----@param hull integer|nil `Enums.ShipHulls`
+---@param tier integer|nil Its size tier (`ShipTierDefs`)
 ---@param size number
 ---@param color Color
-function FleetsLook.hullIcon(hull, size, color)
-    local icon = HullIconDefs.of(hull)
+function FleetsLook.hullIcon(tier, size, color)
+    local icon = HullIconDefs.of(tier)
     local step, diamond = HullIconDefs.measure(size, 1)
     local side = math.max(2.5, diamond / math.sqrt(2))
     Gui:beginStackContainer()

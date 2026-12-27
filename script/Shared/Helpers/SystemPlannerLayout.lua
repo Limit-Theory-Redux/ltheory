@@ -71,15 +71,19 @@ Layout.OUT_THROUGH      = 8
 Layout.OUT_STRIDE       = 9
 Layout.SYSTEM_FRAME     = -1
 -- Drive buffer: DRIVE_STRIDE doubles, in the order of these offsets. The multiplier in open
--- space, the seconds the drive charges at normal speed, and the rates at which its multiplier
--- rises (per second, times the multiplier above 1) and falls (the rate of an exponential), and
--- the length below which a leg is never flown under the drive.
+-- space, the seconds the drive charges at normal speed, the rates at which its multiplier
+-- climbs (`TravelDriveMath.climbRate`) and falls (each the rate of an exponential), the
+-- length below which a leg is never flown under the drive, the drag rate (per second) the ship's
+-- velocity follows the drive with, and how many zones at the end of the zone buffer are the spaces round
+-- the stations in which no drive runs or charges. Those only matter to a leg under the drive.
 Layout.DRIVE_OPEN_CAP   = 0
 Layout.DRIVE_CHARGE     = 1
-Layout.DRIVE_RAMP_UP    = 2
+Layout.DRIVE_CLIMB      = 2
 Layout.DRIVE_RAMP_DOWN  = 3
 Layout.DRIVE_MIN_LENGTH = 4
-Layout.DRIVE_STRIDE     = 5
+Layout.DRIVE_DRAG       = 5
+Layout.DRIVE_OFF_ZONES  = 6
+Layout.DRIVE_STRIDE     = 7
 -- Zone buffer: ZONE_STRIDE doubles per cost zone, in the order of these offsets. A zone is a sphere
 -- of `radius` at the offset (x, y, z) from the centre of body `frame` (the point itself for
 -- SYSTEM_FRAME), and each metre travelled inside costs `cost` extra. A zone has no hull: a leg is
@@ -105,8 +109,9 @@ Layout.Out = {
     Through = Layout.OUT_THROUGH,
 }
 Layout.Drive = {
-    OpenCap = Layout.DRIVE_OPEN_CAP, Charge = Layout.DRIVE_CHARGE, RampUp = Layout.DRIVE_RAMP_UP,
-    RampDown = Layout.DRIVE_RAMP_DOWN, MinLength = Layout.DRIVE_MIN_LENGTH,
+    OpenCap = Layout.DRIVE_OPEN_CAP, Charge = Layout.DRIVE_CHARGE, Climb = Layout.DRIVE_CLIMB,
+    RampDown = Layout.DRIVE_RAMP_DOWN, MinLength = Layout.DRIVE_MIN_LENGTH, Drag = Layout.DRIVE_DRAG,
+    OffZones = Layout.DRIVE_OFF_ZONES,
 }
 Layout.Zone = {
     Frame = Layout.ZONE_FRAME, X = Layout.ZONE_X, Y = Layout.ZONE_Y, Z = Layout.ZONE_Z,

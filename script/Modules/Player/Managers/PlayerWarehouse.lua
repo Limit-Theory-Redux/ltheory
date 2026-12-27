@@ -1,5 +1,6 @@
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
+local Construction = require("Modules.Construction.Components")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -372,7 +373,8 @@ function PlayerWarehouse:shelterFor(faction)
     local Reputation = require("Modules.Factions.Managers.Reputation")
     local best, bestRank
     for station in Registry:view(require("Modules.Constructs.Components").SpaceStation) do
-        if station:get(Economy.Marketplace) and not self:at(station) then
+        -- (A building depot stays only while its site is built.)
+        if station:get(Economy.Marketplace) and not self:at(station) and not station:get(Construction.Depot) then
             local same = faction ~= nil and EntityName.of(FactionManager:factionOf(station), nil) == faction
             local rank = (same and 2 or 0) + (Reputation:refusal(station) and 0 or 1)
             if not best or rank > bestRank or (rank == bestRank and station.id < best.id) then
@@ -387,9 +389,10 @@ end
 ---with none to take it (`shelterFor`), it is lost. A system's stations are made anew from its history on
 ---every arrival, so one may be missing, or have another name, though nothing happened to it.
 ---@param warehouse Entity
-function PlayerWarehouse:rehouse(warehouse)
+---@param to Entity|nil The station it goes to, unless one is there already
+function PlayerWarehouse:rehouse(warehouse, to)
     local cmp, units = warehouse:get(Player.Warehouse), self:unitsOf(warehouse)
-    local from, station = cmp.stationName, self:shelterFor(cmp.faction)
+    local from, station = cmp.stationName, to and not self:at(to) and to or self:shelterFor(cmp.faction)
     if not station then return self:lose(warehouse) end
     self:settle(warehouse, station)
     Log.Info("PlayerWarehouse: %s is gone, its %d units of the player's are at %s", from, units, cmp.stationName)
@@ -412,6 +415,18 @@ end
 function PlayerWarehouse:onStationLost(station)
     local warehouse = self:at(station)
     if warehouse then self:lose(warehouse) end
+end
+
+---Moves the warehouse at a building site that is no more to another station (`rehouse`): the goods stay the
+---player's to get at.
+---@param site Entity
+---@param to Entity|nil Where they go
+function PlayerWarehouse:onSiteLost(site, to)
+    local warehouse = self:at(site)
+    if not warehouse then return end
+    self:accrue(warehouse, MarketplaceSystem:now())
+    MarketplaceSystem:cancelOrdersOf(site, warehouse)
+    self:rehouse(warehouse, to)
 end
 
 return PlayerWarehouse()

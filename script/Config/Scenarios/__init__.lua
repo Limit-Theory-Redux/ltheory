@@ -21,6 +21,8 @@
 --   spawnShip(game)        where the player's ship starts: a Position, or nil
 --                          for the default (next to the belt rock nearest the
 --                          first planet)
+--   placeShip(game)        moves the ship there once the stations are made: a
+--                          Position and a Quat, or nil to leave it where it is
 --   setup(game)            spawns the scenario's own things; runs after the
 --                          star system, the player's ship and the stations
 --   update(game, dt)       each simulation step, before the physics step
@@ -38,7 +40,7 @@
 --                the star system's things their signatures (SensorSignatures)
 --   picksSensorTarget  true: the scenario sets the target of the player's
 --                ship's sensor itself; else it is what the player targets
---   controls     the scenario's own keys, a group of their own in Settings > Keybinding:
+--   controls     the scenario's own keys, a group of their own in Settings > Controls:
 --                { { keys = "B", action = "New planet" }, ... }
 --   teardown(game)         undo what setup changed outside the scene (things
 --                          added with `game:addSceneEntity` are removed anyway)
@@ -49,7 +51,7 @@
 --   PlayerController), game.weaponCombat (runs armed ships: add a ship's
 --   WeaponBattery with game.weaponCombat:addBattery(battery); it is cleared
 --   with the scene), game.scenarioData (a table of the scenario's own, new
---   for every start), game:addSceneEntity(entity, label),
+--   for every start), game:addSceneEntity(entity, options),
 --   game:removeSceneEntity(entity), game:setOrbitFocus(entity, distances),
 --   game:regenerate().
 
@@ -62,6 +64,7 @@
 ---@field orbits boolean|nil
 ---@field stations boolean|nil
 ---@field spawnShip fun(game: table): Position|nil
+---@field placeShip nil|fun(game: table): Position|nil, Quat|nil
 ---@field setup fun(game: table)|nil
 ---@field update fun(game: table, dt: number)|nil
 ---@field postUpdate fun(game: table, dt: number)|nil
@@ -86,6 +89,7 @@ local ids = {
     "DestructionShowcase",
     "SensorTestbed",
     "SpeedFeelTest",
+    "ShipSizes",
     "ShipShowcase",
     "StationShowcase",
     "MoonShowcase",

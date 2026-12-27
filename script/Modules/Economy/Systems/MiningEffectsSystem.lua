@@ -207,7 +207,8 @@ function MiningEffectsSystem:updateChips(dt)
         end
         local shipCmp = Registry:hasEntity(chip.ship) and chip.ship:get(PhysicsComponents.RigidBody)
         local shipBody = shipCmp and shipCmp:getRigidBody()
-        local alive = shipBody ~= nil and chip.life < self.chipLifeS
+        -- Its miner may be lost, and a jump destroys the chips of the system left behind.
+        local alive = shipBody and chip.life < self.chipLifeS and Registry:hasEntity(chip.entity)
         if alive then
             local pos, target = chip.rb:getPos(), shipBody:getPos()
             local to = Vec3f(target.x - pos.x, target.y - pos.y, target.z - pos.z)
