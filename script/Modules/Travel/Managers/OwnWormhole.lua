@@ -30,6 +30,7 @@ local GATHER_S, TEAR_S, CLOSE_S, TRACE_S = 60, 3, 4, 150
 ---@field side number|nil how far its hull reaches to the side (game units)
 ---@field to integer|nil The galaxy system it leads to; nil where ships only come out of it
 ---@field isLeft boolean|nil Whether it is to fall shut once nobody is in it
+---@field came integer How many ships have come out of it, besides the player's
 ---@field lingersS number How long it still stands open once it is let go of
 ---@field lane LaneScene|nil The tunnel that shows through it
 ---@field flownInto LaneScene|nil The same, once the player's ship flies on in it (`OwnWormholeSystem:handOver`)
@@ -42,7 +43,7 @@ local OwnWormhole = Class("OwnWormhole", function(self, spec)
     self.phase, self.at, self.bow, self.hull = "gather", 0, 0, 0
     -- How far on it was in each when it was let go of: from there it falls shut.
     self.gathered, self.torn = 0, 0
-    self.time, self.lingersS = 0, 0
+    self.time, self.lingersS, self.came = 0, 0, 0
     self.to = spec.to
     if spec.isOpen then self.phase, self.gathered, self.torn = "open", 1, 1 end
 end)

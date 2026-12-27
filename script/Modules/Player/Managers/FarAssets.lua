@@ -758,7 +758,10 @@ function FarAssets:placeArrival(ship, from, n, exit)
     local at
     local gate = exit or game.gates and game.gates[from]
     if exit then
-        at = require("Modules.Travel.Systems.WormholeDriveSystem"):placeAt(exit.frame, n + 1, body:getBoundingRadius())
+        -- Each has a place of its own, also those that come a little later.
+        exit.came = exit.came + 1
+        at = require("Modules.Travel.Systems.WormholeDriveSystem"):placeAt(exit.frame, exit.came,
+            body:getBoundingRadius())
     elseif gate then
         local mouth, r, f, right = require("Modules.Travel.Managers.GateManager"):frameOf(gate)
         local out, side = r * (2 + math.floor(n / 3)), r * 0.8 * ((n + 1) % 3 - 1)
@@ -1145,6 +1148,7 @@ function FarAssets:landCarried(leader, exit)
             out[#out + 1] = ship
         end
     end
+    if exit then exit.came = (self.landed or 0) + #carried end
     self.landed = 0
     if exit then require("Modules.Travel.Systems.WormholeDriveSystem"):keepBeside(leader, out) end
     Log.Info("FarAssets: %d ships came through the jump with the player", #out)

@@ -148,6 +148,14 @@ function GatePassageSystem:goneOf(ship)
     return passage and passage.cut.gone or 0
 end
 
+---Whether a ship is still on its way out.
+---@param ship Entity
+---@return boolean
+function GatePassageSystem:isComing(ship)
+    local passage = self.passages[ship.id]
+    return passage ~= nil and passage.way == "come"
+end
+
 ---The place a ship that comes out of a gate is brought to; nil for any other.
 ---@param ship Entity
 ---@return Position|nil
