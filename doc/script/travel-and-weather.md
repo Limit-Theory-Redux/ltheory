@@ -341,8 +341,8 @@ moved on and drawn by the same code. No ship holds it, so no streams tie its gas
   breathes and its gas churns slowly.
 - **Unstable.** Gathers for 8 s, tears open in 3 s, settles within a minute, stands open for 45 minutes and falls shut
   as a ship's does, never on a ship half through. How long it still has shows (`NaturalWormhole:trouble`): stretches of
-  its rim go and gas breaks outward in others (`fray`), about as much from ten minutes to three as from three to one. Near
-  the end it glows up in slow surges, seconds long.
+  its rim go and gas breaks outward in others (`fray`), about as much from ten minutes to three as from three to one.
+  Near the end it glows up in slow surges, seconds long.
 
 Nothing in the game adds one yet.
 
