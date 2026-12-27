@@ -110,8 +110,9 @@ function UniverseTabTest:tab()
     local numbers = 0
     for _, t in ipairs(self.texts) do if t[1] == tostring(unread) then numbers = numbers + 1 end end
     self:check(numbers >= 2, "the number %d stands on the tab and on the page's name (%d times)", unread, numbers)
-    self:check(self:find("NEWS") and self:find("YOUR STORY") and self:find("FINDS"), "a page's name is missing")
-    self:check(not self:find("REALMS"), "a page that isn't there has a name")
+    for _, name in ipairs({ "NEWS", "YOUR STORY", "FINDS", "REALMS" }) do
+        self:check(self:find(name), "the page's name %s is there", name)
+    end
     self:check(self:click("FINDS") and UniverseScreen.page == "finds", "a click on Finds shows it")
     -- With nothing to read it opens where it was.
     local waiting = {}
