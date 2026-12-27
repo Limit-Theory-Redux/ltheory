@@ -277,14 +277,19 @@ keeps up with it though it goes virtual on the way, and a group with some of its
   or the goal has moved well off.
 - **Into the virtual state and back**: a course can start at any speed, with the drive idle, charging or running, so a ship
   that goes virtual on its way starts its course where, and as fast as, it is. One that comes back has the speed and the
-  drive its course has there, and its order flies on from that. Charge that hits took is still missing, less what the
-  drive has made good since. A ship that goes to and fro arrives when it would have anyway.
+  drive its course has there, and its order flies on from that. A ship that goes to and fro arrives when it would have
+  anyway.
+- **Its drive**: at each decision the ship's drive is set to what it does on the way then: off, charging or running.
+  Hits take charge from it as they do in the scene, and it makes that good at the same rate; what is still missing when
+  the ship comes back is missing there too. A virtual ship isn't slowed or stopped by it, though: raiders hold it up by
+  the sum of their guns alone (`HoldUp:isHeld`). A jump ends, with an arrival for whoever listens (`JumpEvents`), once
+  the drive is off, a follower's as well.
 - **With a leader**: a follower that is near its leader keeps its place beside it, whatever that one does, the leader
   virtual or not. Back in the scene with their drives running, they are a wing again
   ([formations](formations.md#under-the-travel-drive)).
 
 `Presence/FarFlightTest` flies pairs of ships side by side, one of them virtual for all or a part of the way, and an
-escort beside a cargo ship.
+escort beside a cargo ship. It also hits a virtual ship's drive, and counts the arrivals of a follower.
 
 ### Steps
 

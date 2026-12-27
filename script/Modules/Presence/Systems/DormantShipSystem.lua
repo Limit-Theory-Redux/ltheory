@@ -537,6 +537,15 @@ function DormantShipSystem:legSpeed(ship, target, length)
     return seconds > 0 and length / seconds or self.minSpeed
 end
 
+---Has a virtual ship's drive do what it does on its way now, so that hits take charge from it as in the scene, and
+---ends its jump once the drive is off: a follower's, at rest beside its leader or slow behind it.
+---@param ship Entity
+---@param dormant DormantComponent
+function DormantShipSystem:tendDrive(ship, dormant)
+    local drive = FarFlight.setDrive(ship, dormant, self.clock)
+    if dormant.jumped and drive and drive:getState() ~= "active" then self:endJump(ship, dormant, dormant.body) end
+end
+
 ---Ends the jump a virtual ship's leg was under, where it is, if it was.
 ---@param ship Entity
 ---@param dormant DormantComponent
@@ -648,7 +657,6 @@ function DormantShipSystem:move(ship, dormant, dt)
     local spec = order and order:get(Nav.Components.MoveToOrder)
     local running = navOrder and not order:get(Nav.Components.OrderStatus):hasEnded()
     if running and (order:get(Nav.Components.FollowOrder) or order:get(Nav.Components.PatrolOrder)) then
-        if order:get(Nav.Components.FollowOrder) then self:endJump(ship, dormant, body) end
         dormant.anchorId, dormant.offset = nil, nil
         return self:moveAlong(ship, dormant, order, body)
     end
@@ -840,12 +848,14 @@ function DormantShipSystem:fight(ship, dormant, target, dt)
     return true
 end
 
----A virtual ship's turn: it moves on, fires at its foe, and tells its power what it does.
+---A virtual ship's turn: it moves on, with its drive, fires at its foe, and tells its power what it does.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param dt number seconds since its last one
 function DormantShipSystem:decide(ship, dormant, dt)
     self:move(ship, dormant, dt)
+    -- (one that has come back by its move flies on its own)
+    if ship:get(PresenceComponents.Dormant) == dormant then self:tendDrive(ship, dormant) end
     local foe = VirtualWork.foeOf(ship, self.fightRange)
     VirtualWork.report(ship, foe ~= nil and self:fight(ship, dormant, foe, dt), 2 * self.followGap)
 end

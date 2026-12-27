@@ -174,8 +174,18 @@ local function stop(drive)
     drive:setSettleTime(0)
 end
 
----Sets the ship's drive to what it does on its way now: a virtual ship's isn't run. One that left the scene a
----moment ago has the drive it left with.
+---What hits have knocked out of the charge of a drive since it was last set: what a course counts on comes in without
+---them, and its jump out waits for nothing.
+---@param dormant DormantComponent
+---@param drive TravelDriveComponent
+---@return number seconds
+local function knockedOut(dormant, drive)
+    if drive:getState() ~= "charging" or not dormant.charged then return drive:getLostCharge() end
+    return drive:getLostCharge() + math.max(0, dormant.charged - drive:getChargeTime())
+end
+
+---Sets the ship's drive to what it does on its way now: a virtual ship's isn't run. Set at each of its decisions, it
+---charges or runs as hits find it. One that left the scene a moment ago has the drive it left with.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param clock number
@@ -183,11 +193,11 @@ end
 function FarFlight.setDrive(ship, dormant, clock)
     local drive = ship:get(ConstructComponents.TravelDrive)
     if not drive then return nil end
-    local since = clock - dormant.drivenAt
-    dormant.drivenAt = clock
-    -- (its reactor makes good what hits knocked out of it)
-    drive:setLostCharge(math.max(0, drive:getLostCharge() - since))
+    local since, lost = clock - dormant.drivenAt, knockedOut(dormant, drive)
+    dormant.drivenAt, dormant.charged = clock, nil
     local required, state = Config.game.travelDrive.chargeRequired, drive:getState()
+    -- (its reactor makes good what hits knocked out of it)
+    drive:setLostCharge(math.max(0, lost - since))
     if dormant.leftScene then
         if state == "charging" then
             drive:setChargeTime(math.min(required, drive:getChargeTime() + since))
@@ -197,10 +207,11 @@ function FarFlight.setDrive(ship, dormant, clock)
         return drive
     end
     local top, speed = topSpeedOf(ship), FarFlight.speedOf(dormant, clock)
-    local course, held = dormant.course, 0
+    local course, held, charged = dormant.course, 0, 0
     if course then
         local t = clock - dormant.courseAt
         state, held = FlightCourse.driveOf(course, t)
+        charged = math.max(0, math.min(required, required - (course.driveAt - t)))
         -- What the drive gives runs ahead of a speed that rises, and behind one that falls.
         speed = speed * (1 + FlightCourse.slopeAt(course, t) / Config.game.travelDrive.drag)
     else
@@ -209,12 +220,18 @@ function FarFlight.setDrive(ship, dormant, clock)
     if state == "active" then
         run(drive, speed / top)
         drive:setActiveTime(held)
-    else
-        stop(drive)
-        if state == "charging" then
-            drive:setState("charging")
-            drive:setChargeTime(math.min(required, held))
-        end
+        -- (one that has only just jumped out has had less time for that)
+        if course then drive:setLostCharge(math.min(required, math.max(0, lost - math.min(since, held)))) end
+        return drive
+    end
+    stop(drive)
+    drive:setLostCharge(0)
+    if state == "charging" then
+        lost = math.min(lost, charged)
+        dormant.charged = charged - lost
+        drive:setState("charging")
+        drive:setChargeTime(dormant.charged)
+        drive:setLostCharge(lost)
     end
     return drive
 end
@@ -314,6 +331,11 @@ function FarFlight.begin(ship, dormant, key, target, length, heading, slower, ca
     FarFlight.rest(dormant)
     dormant.course, dormant.courseAt, dormant.courseKey, dormant.courseLength = course, clock, key, length
     dormant.stretch = 1
+    -- The course waits for the charge that is still missing.
+    if drive and drive:getState() == "charging" then
+        drive:setLostCharge(0)
+        dormant.charged = nil
+    end
 end
 
 ---Whether the ship needs a new course: it has none for `key`, its course is over, or its goal has moved off.
