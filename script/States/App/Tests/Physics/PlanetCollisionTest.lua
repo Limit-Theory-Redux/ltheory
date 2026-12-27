@@ -195,7 +195,9 @@ function PlanetCollisionTest:dive(ship, body, target, mode)
     local dx, dy, dz = target.x, target.y, target.z
     local profile = ship.profile
     local input = ship.entity:get(ConstructComponents.ControlInput)
-    local top = math.max(self:ground(body, dx, dy, dz), body.radius)
+    -- From over the ground and the sphere; into a valley, from over the ground alone.
+    local top = self:ground(body, dx, dy, dz)
+    if not target.low then top = math.max(top, body.radius) end
     local speed, gap, seconds, throttle, boost = 0, body.radius * 2, DRIVE_SECONDS, 1, 0
     if mode == "slow" then
         speed = 100 * METRE
@@ -329,6 +331,19 @@ function PlanetCollisionTest:valley(one, two, body)
     self:park(two)
 end
 
+---Both ships into a dry body's lowest ground, under its sphere, and rays there.
+function PlanetCollisionTest:low(ships, body)
+    local x, y, z = self:peak(body.look, -1)
+    local depth = body.radius - self:ground(body, x, y, z)
+    self:check(depth > 100 * METRE, "%s: its lowest ground lies %.0f m under the sphere", body.name, depth / METRE)
+    local target = { name = "lowest ground", x = x, y = y, z = z, low = true }
+    for _, ship in ipairs(ships) do
+        self:dive(ship, body, target, "slow")
+        self:dive(ship, body, target, "drive")
+    end
+    self:valley(ships[1], ships[2], body)
+end
+
 ---The autopilot from one side of a body to a station on the other.
 function PlanetCollisionTest:trip(ship, body)
     local c = body.center
@@ -354,7 +369,8 @@ function PlanetCollisionTest:trip(ship, body)
     self:park(ship)
 end
 
-function PlanetCollisionTest:run()
+---The two hulls and the three bodies, with their gravity wells.
+function PlanetCollisionTest:scene()
     local hauler = SpawnerSystem.hullConfigOf(ShipKinds.Hauler, {})
     hauler.scale = SpawnerSystem.scaleOf(hauler, 29)
     local ships = {
@@ -373,7 +389,11 @@ function PlanetCollisionTest:run()
         bodies[#bodies + 1] = body
     end
     GravityWellSystem:collectZones()
+    return ships, bodies
+end
 
+function PlanetCollisionTest:run()
+    local ships, bodies = self:scene()
     for _, body in ipairs(bodies) do
         local targets = { { name = "open spot", x = 0.6, y = 0.64, z = 0.48 } }
         local peak = nil
@@ -392,7 +412,7 @@ function PlanetCollisionTest:run()
             end
         end
     end
-    self:valley(ships[1], ships[2], bodies[1])
+    self:low(ships, bodies[3])
     self:trip(ships[1], bodies[1])
     self:idleCost(bodies[3].look, bodies[3].radius, 100)
 end
