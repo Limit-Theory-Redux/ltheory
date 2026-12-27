@@ -13,8 +13,10 @@
    round it (light/wormhole_gas) goes over that.
 
    The opening is a disc, seen from the side an ellipse, and space is bent round it in that shape. What stands nearer
-   than the opening is left where it is; where the way bent leads to such a thing, or off the screen, the sky
-   itself is read, under the haze that lies over it. The tunnel ends in a smooth circle; the torn edge its hole has
+   than the opening is left where it is. The sky is read from its map, as light/composite lays it under the haze and the
+   clouds: those lie mostly before the opening, and are left as they are at the pixel. So the sky here and the sky
+   where the bending ends are one, and no edge shows. A planet or a ship that the way bent leads to is read from the
+   picture. The tunnel ends in a smooth circle; the torn edge its hole has
    is made here, where both sides of it are known. Small on the screen its inside is drawn here too, a disc of the
    tunnel's mist.
 
@@ -27,6 +29,7 @@ in vec3 worldDir;
 uniform sampler2D texDepth;
 uniform sampler2D texScene; // the picture so far
 uniform sampler2D texGas;
+uniform sampler2D texDetail; // light/fog_detail, as light/composite takes it
 uniform sampler3D fogNoise; // gen/fog_noise: r smooth, g ridged, b billows, a a second smooth one
 
 #include wormhole_gas
@@ -34,6 +37,9 @@ uniform sampler3D fogNoise; // gen/fog_noise: r smooth, g ridged, b billows, a a
 // Where the bending ends (the opening's radii), and the most the light is turned back over the middle.
 const float kBentFar = 3.4;
 const float kMostBack = 3.0;
+// Nearer to the middle than this (the opening's radii) the haze before the sky is read this far out, clear of the
+// opening itself.
+const float kHazeFrom = 1.35;
 
 float sceneAt(vec2 at) {
   float d = texture(texDepth, at).x;
@@ -73,12 +79,44 @@ vec4 gasHere(float depth) {
   return sum / all;
 }
 
-// The sky the way `d`, under what the haze and the clouds lay over it at the screen's place `at`.
+bool isSky(float dist) { return dist >= 0.5 * farPlane; }
+
+// The nebulae's and clouds' part in what lies before the backdrop at `at`, from the texels round it that lie on the
+// backdrop too.
+vec4 detailAt(vec2 at) {
+  ivec2 size = textureSize(texDetail, 0), dsize = textureSize(texDepth, 0);
+  vec2 p = at * vec2(size) - 0.5;
+  ivec2 low = ivec2(floor(p));
+  vec2 f = p - vec2(low);
+  vec4 sum = vec4(0.0);
+  float all = 0.0;
+  for (int k = 0; k < 4; ++k) {
+    ivec2 o = ivec2(k % 2, k / 2);
+    ivec2 px = clamp(low + o, ivec2(0), size - 1);
+    float there = fogDepthOf(texelFetch(texDepth, fogDepthPixel((vec2(px) + 0.5) / vec2(size), dsize), 0).x);
+    vec2 b = mix(1.0 - f, f, vec2(o));
+    float w = (b.x * b.y + 1e-3) * (isSky(there) ? 1.0 : 1e-3);
+    sum += w * texelFetch(texDetail, px, 0);
+    all += w;
+  }
+  return sum / all;
+}
+
+// The sky the way `d`, under what lies before the backdrop at the screen's place `at` (as light/composite).
 vec3 skyThere(vec3 d, vec2 at) {
   vec3 sky = skyBrightness * linear(textureLod(envMap, d, skyLod(0.5)).rgb);
   sky = mix(sky, spaceBackdropHaze(d), spaceSkyHaze);
-  vec4 f = fogAt(clamp(at, 0.0, 1.0), fogGridFar);
-  return sky * f.a + f.rgb;
+  vec4 detail = detailAt(at);
+  sky = sky * pow(vec3(max(detail.a, 1e-5)), vec3(0.75, 1.0, 1.32))
+      + max(fogAt(at, fogGridFar).rgb + detail.rgb, vec3(0.0));
+  return max(mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 1.25), vec3(0.0));
+}
+
+// Where the point `p` (camera-relative) is on the screen; z whether it is on it.
+vec3 screenOf(vec3 p) {
+  vec4 clip = mProj * (mView * vec4(p, 1.0));
+  vec2 at = 0.5 + 0.5 * clip.xy / max(clip.w, 1e-9);
+  return vec3(at, clip.w > 0.0 && at == clamp(at, 0.002, 0.998) ? 1.0 : 0.0);
 }
 
 void main() {
@@ -100,7 +138,9 @@ void main() {
   // The picture behind it, bent.
   vec3 bent = vec3(0.0), toC = C / max(away, 1e-9);
   float shown = 0.0, E = drawUser[5].x, facing = dot(V, toC);
-  if (E > 0.0 && facing > 0.05 && away > 0.2 * R && isPast) {
+  // Without the picture bent, what isn't sky stays.
+  bool bendsAll = drawUser[5].w > 0.5;
+  if (E > 0.0 && facing > 0.05 && away > 0.2 * R && isPast && (bendsAll || isMouth || isSky(scene))) {
     vec3 p = (V * (away / facing) - C) / R;
     // Across the way the disc leans, and along it.
     float face = dot(toC, z);
@@ -116,13 +156,18 @@ void main() {
       float back = min(E * E / max(r * r, 1e-4), kMostBack) * (1.0 - smoothstep(0.45 * kBentFar, kBentFar, r));
       vec2 at = q * (1.0 - back);
       vec3 to = C + (e1 * (at.x * thin) + e2 * at.y) * R;
-      vec4 clip = mProj * (mView * vec4(to, 1.0));
-      vec2 there = 0.5 + 0.5 * clip.xy / max(clip.w, 1e-9);
-      bool inPicture = drawUser[5].w > 0.5 && clip.w > 0.0 && there == clamp(there, 0.002, 0.998);
-      if (inPicture && planeAt(normalize(to)).y < 0.5 && sceneAt(there) > away) {
-        bent = texture(texScene, there).rgb;
+      vec3 there = screenOf(to);
+      float stands = bendsAll && there.z > 0.5 && planeAt(normalize(to)).y < 0.5 ? sceneAt(there.xy) : farPlane;
+      if (stands > away && !isSky(stands)) {
+        bent = texture(texScene, there.xy).rgb;
       } else {
-        bent = skyThere(normalize(to), clip.w > 0.0 ? there : uv);
+        vec2 haze = uv;
+        if (r < kHazeFrom) {
+          vec2 out_ = q * (kHazeFrom / max(r, 1e-3));
+          vec3 clear = screenOf(C + (e1 * (out_.x * thin) + e2 * out_.y) * R);
+          if (clear.z > 0.5 && isSky(sceneAt(clear.xy))) haze = clear.xy;
+        }
+        bent = skyThere(normalize(to), haze);
       }
       // Turned too little to see further out: the picture itself, so its edge never shows.
       shown = 1.0 - smoothstep(0.8 * kBentFar, kBentFar, r);

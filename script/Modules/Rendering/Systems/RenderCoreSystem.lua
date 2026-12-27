@@ -1712,6 +1712,9 @@ function RenderCoreSystem:deferredLighting()
         if self.fogDetailTex then self.fogDetailTex.fresh = true end -- and the detail's
     end
 
+    -- What lies in front of the backdrop, for what draws the backdrop anew over the lit picture (`addOverLit`)
+    self.litDetail = detail
+
     -- 5. Composite: the light passes' radiance, through the fog -> buffer1 (reuse as temp)
     pass = Renderer:beginPass(self:colorPassDesc('Lighting.composite', buffer1, 0, false))
     local compShader = Cache.Shader('fullscreen_ray', 'light/composite')

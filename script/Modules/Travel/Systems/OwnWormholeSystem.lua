@@ -47,8 +47,9 @@ local DISC_FROM, DISC_ALL, POINT_FROM, POINT_ALL = 1 / 40, 1 / 52, 1 / 160, 1 / 
 -- colour, and the seconds of its swell.
 local POINT = { angle = 0.0045, size = 5, strength = 0.8, color = { 0.42, 0.52, 1.0 }, swellS = 7 }
 -- How finely its gas is drawn, by the volumes' quality (`RenderCoreSystem:travelVolumeQuality`): the most steps of a
--- ray for each it takes there, and the least of those it bends the picture itself from.
-local STEPS, BENDS_FROM = 1.5, 20
+-- ray for each it takes there and the least of them (fewer show as stripes in its thin edges), and the least of the
+-- volumes' it bends the picture itself from.
+local STEPS, LEAST_STEPS, BENDS_FROM = 1.5, 30, 20
 -- How far its gas reaches (its radii).
 local REACH = 3.4
 
@@ -226,7 +227,8 @@ local function fill(user, wormhole, quality)
     user[12], user[13], user[14], user[15] = look.gather, look.open, look.loose, look.old
     user[16], user[17], user[18], user[19] = wormhole.bow, wormhole.hull, wormhole.kind, look.streams
     local pixel = 2 * math.tan(math.rad(CameraManager:getFov()) * 0.5) / RenderCoreSystem.ssResY
-    user[20], user[21], user[22] = look.bend, math.floor(STEPS * quality.maxSteps), pixel
+    user[20], user[21], user[22] = look.bend,
+        math.max(math.floor(STEPS * quality.maxSteps), LEAST_STEPS), pixel
     user[23] = quality.maxSteps >= BENDS_FROM and 1 or 0
     user[24], user[25], user[26], user[27] = look.glow, look.ring, shape.disc, 1 - shape.point
 end
@@ -237,8 +239,8 @@ local target, gasBlock, openingBlock
 ---@param wormhole OwnWormhole
 local function drawOver(wormhole)
     local core, quality = RenderCoreSystem, RenderCoreSystem:travelVolumeQuality()
-    local noise = core:fogNoise()
-    if not noise then return end
+    local noise, detail = core:fogNoise(), core.litDetail
+    if not noise or not detail then return end
     local w = math.max(1, math.ceil(core.ssResX / quality.resolution))
     local h = math.max(1, math.ceil(core.ssResY / quality.resolution))
     if not target or target.w ~= w or target.h ~= h then
@@ -265,6 +267,7 @@ local function drawOver(wormhole)
         depth, Samplers.Point,                       -- texDepth
         scene:mipView(0), Samplers.LinearClamp,      -- texScene
         target.tex:mipView(0), Samplers.LinearClamp, -- texGas
+        detail:mipView(0), Samplers.LinearClamp,     -- texDetail
         noise:view(), Samplers.LinearMipRepeat)      -- fogNoise
     openingBlock = openingBlock or shader:blockType("DrawBlock")
     fill(pass:alloc(openingBlock).drawUser, wormhole, quality)

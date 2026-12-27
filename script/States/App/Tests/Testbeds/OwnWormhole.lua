@@ -8,6 +8,7 @@
 --
 --   LTHEORY_WORMHOLE_SHOTS   a folder: screenshots of every phase
 --   LTHEORY_WORMHOLE_KIND    the ship that opens it (default Dreadnought)
+--   LTHEORY_WORMHOLE_ROUNDS  the rounds to play, by name with commas between (default all)
 local Scenarios = require('Config.Scenarios')
 local UserSettings = require('Shared.UserSettings')
 local Registry = require('Core.ECS.Registry')
@@ -56,6 +57,13 @@ local ROUNDS = {
     { name = "full", quality = "high", after = "gathers" },
     { name = "low", quality = "low", after = "closing" },
 }
+
+local PLAYED = os.getenv('LTHEORY_WORMHOLE_ROUNDS')
+if PLAYED then
+    for i = #ROUNDS, 1, -1 do
+        if not ("," .. PLAYED .. ","):find("," .. ROUNDS[i].name .. ",", 1, true) then table.remove(ROUNDS, i) end
+    end
+end
 
 -- What is looked at while the wormhole is held at one moment: its phase, the seconds into it (or a share of the
 -- gathering), the view and the picture's name. `key`: only in that round; `low`: on the lowest quality too.
@@ -323,7 +331,8 @@ function Testbed.steps:gathers()
         return
     end
     if self.frames < 2 * #FLEET + 40 then return end
-    self:take("18-the-fleet-waits")
+    if self.frames == 2 * #FLEET + 40 then return self:take("18-the-fleet-waits") end
+    -- (The picture is saved after the step that asked for it: the camera moves on in the next one.)
     self:look("bow")
     self:go("fleet")
 end
