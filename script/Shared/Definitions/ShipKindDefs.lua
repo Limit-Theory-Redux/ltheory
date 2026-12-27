@@ -59,7 +59,7 @@ local ShipKinds = {
     Battleship = { name = "Battleship", capacity = 400, miningLaser = false, armed = true, credits = 60000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 4000,
         armament = "Capital", sizeClass = "large", hullHealth = 60000,
-        flightProfile = "Warship", virtualDps = 400, shield = 15000, shieldRegen = 250,
+        flightProfile = "Capital", virtualDps = 400, shield = 15000, shieldRegen = 250,
         droneBay = { kind = "Strike", capacity = 8 }, hullClass = "VeryLarge", upkeep = 10 },
     Dreadnought = { name = "Dreadnought", capacity = 1000, miningLaser = false, armed = true, credits = 150000,
         crew = { "Captain", "Mate", "Mate", "Mate", "Hand", "Hand", "Hand", "Hand" }, scrap = 1800,
