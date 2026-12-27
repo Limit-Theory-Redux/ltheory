@@ -4,8 +4,8 @@
 -- Top: what the sensor hears of the target per channel (EM, heat, light) as
 -- an SNR against the "heard" line (SNR 1), the strongest one bright; how much
 -- the background raises the noise, and why; how many resolution cells the
--- target fills against the T2 and T3 marks; the scan echo against the T3 and
--- T4 marks and the pulse echo against "found" (SNR 1); the tiers it has
+-- target fills against the L2 and L3 marks; the scan echo against the L3 and
+-- L4 marks and the pulse echo against "found" (SNR 1); the tiers it has
 -- reached and why. Bottom: the dials, each with ticks where the fighter,
 -- frigate and capital ship have it, the selected one framed.
 --
@@ -168,7 +168,7 @@ local function new(_, args)
         if reading then
             local p = reading.passive
             local class = SensorModel.shipClass(target)
-            text(string.format("T%d · %s · %s", reading.tier,
+            text(string.format("L%d · %s · %s", reading.tier,
                 class > 0 and "CLASS " .. SensorText.roman[class] or string.upper(SensorModel.kinds[target.kind].name),
                 string.upper(SensorText.distance(p.distance))),
                 COL.value, ROWS.title, 13, STYLE.pale, 1, "right", true)
@@ -200,10 +200,11 @@ local function new(_, args)
                 text(string.format("dims ×%s", SensorText.number(p.dimmed)), COL.value, ROWS.noise, 12, STYLE.pale, 1, "right")
             end
 
-            -- Its size in resolution cells, against T2 and T3
+            -- Its size in resolution cells, against L2 and L3
             text("CELLS", COL.label, ROWS.cells, 12, STYLE.grey)
             bar(STYLE.cyan, 0.8, ROWS.cells, SensorTuning.logBar(p.cells, CELLS_BAR[1], CELLS_BAR[2]))
-            for _, m in ipairs({ { SensorModel.constants.classCells, "T2" }, { SensorModel.constants.identifyCells, "T3" } }) do
+            local levels = { { SensorModel.constants.classCells, "L2" }, { SensorModel.constants.identifyCells, "L3" } }
+            for _, m in ipairs(levels) do
                 local mx = mark(STYLE.pale, COL.bar, ROWS.cells, SensorTuning.logBar(m[1], CELLS_BAR[1], CELLS_BAR[2]), 8)
                 text(m[2], mx, ROWS.cellMarks, 11, STYLE.pale, 0.9, "center")
             end
@@ -211,11 +212,12 @@ local function new(_, args)
 
             rect(STYLE.hud, 0.25, COL.label, ROWS.rule1, PANEL.w - 2 * COL.label, 1)
 
-            -- The active echoes: the scan against T3 and T4, the pulse against "found"
+            -- The active echoes: the scan against L3 and L4, the pulse against "found"
             local scan = SensorModel.scanEcho(state, p)
             text("SCAN", COL.label, ROWS.scan, 12, STYLE.amber)
             bar(STYLE.amber, 0.8, ROWS.scan, SensorTuning.logBar(scan.snr, SCAN_BAR[1], SCAN_BAR[2]))
-            for _, m in ipairs({ { SensorModel.constants.scanT3Snr, "T3" }, { SensorModel.constants.scanT4Snr, "T4" } }) do
+            local levels = { { SensorModel.constants.scanL3Snr, "L3" }, { SensorModel.constants.scanL4Snr, "L4" } }
+            for _, m in ipairs(levels) do
                 local mx = mark(STYLE.amberPale, COL.bar, ROWS.scan, SensorTuning.logBar(m[1], SCAN_BAR[1], SCAN_BAR[2]), 8)
                 text(m[2], mx, ROWS.scanMarks, 11, STYLE.amberPale, 0.9, "center")
             end

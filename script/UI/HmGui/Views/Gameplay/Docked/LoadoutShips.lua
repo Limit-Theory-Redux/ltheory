@@ -30,7 +30,7 @@ local LIST_ROWS = 8
 ---@class LoadoutShip
 ---@field ship Entity
 ---@field flown boolean Whether the player flies it
----@field hull integer|nil Its hull (`Enums.ShipHulls`), for its icon
+---@field sizeTier integer|nil Its size tier (`ShipTierDefs`), for its icon
 ---@field name string
 ---@field kind string What it is, in words ("Hauler")
 
@@ -39,12 +39,12 @@ local state = { shown = nil, open = false }
 
 ---@param ship Entity
 ---@param flown boolean
----@param hull integer|nil
+---@param sizeTier integer|nil
 ---@return LoadoutShip
-local function entryOf(ship, flown, hull)
+local function entryOf(ship, flown, sizeTier)
     local kind = PlayerShipInfo:kindOf(ship)
-    return { ship = ship, flown = flown, hull = hull, name = PlayerShipInfo:nameOf(ship, ship:get(NameComponent)),
-        kind = kind:sub(1, 1):upper() .. kind:sub(2) }
+    return { ship = ship, flown = flown, sizeTier = sizeTier,
+        name = PlayerShipInfo:nameOf(ship, ship:get(NameComponent)), kind = kind:sub(1, 1):upper() .. kind:sub(2) }
 end
 
 ---@param ship Entity The one flown
@@ -52,11 +52,11 @@ end
 ---@return LoadoutShip[]
 local function listShips(ship, station)
     local taken = PlayerShipSwap:flownEntry(ship)
-    local list = { entryOf(ship, true, taken and HullClasses:sizeOf(taken.kind) or nil) }
+    local list = { entryOf(ship, true, taken and HullClasses:tierOf(taken.kind) or nil) }
     if not station then return list end
     for _, row in ipairs(PlayerFleet:ships()) do
         if PlayerShipSales.isDockedAt(station, row.ship) then
-            list[#list + 1] = entryOf(row.ship, false, row.hull)
+            list[#list + 1] = entryOf(row.ship, false, row.sizeTier)
         end
     end
     return list
@@ -121,12 +121,12 @@ local function arrow(icon, on)
     return hover and Style.pressed()
 end
 
----A ship's hull icon, its name, and a line under it.
+---A ship's size icon, its name, and a line under it.
 ---@param entry LoadoutShip
 ---@param size number The name's
 ---@param sub string
 local function label(entry, size, sub)
-    FleetsLook.hullIcon(entry.hull, 24, entry.flown and C.Holo or C.Ink2)
+    FleetsLook.hullIcon(entry.sizeTier, 24, entry.flown and C.Holo or C.Ink2)
     Gui:beginVerticalContainer()
     Gui:setSpacing(3)
     Style.text(entry.name, size, C.Ink, F.Semibold)

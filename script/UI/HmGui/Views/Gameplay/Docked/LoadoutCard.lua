@@ -3,8 +3,8 @@
 -- type's stats); a weapon's name and mount; an empty slot's size. Under them what that kind of module or
 -- weapon does, and what the ship can't do without it (`ModuleTypeDefs`, `SlotDefs`); an empty slot that
 -- takes several kinds lists them instead. For the mining laser of the ship flown, the models it can be
--- refitted with here (`Config.game.mining.lasers`, bought from the station: `PlayerMining:fit`), each with
--- its stats, price and a button to fit it.
+-- refitted with here (`LaserDesigns`: bought from the station, or found by the player), each with its
+-- stats, price and a button to fit it (`PlayerMining:fit`).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
@@ -13,6 +13,7 @@ local ModuleTypes = require("Shared.Definitions.ModuleTypeDefs")
 local SlotDefs = require("Shared.Definitions.SlotDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerMining = require("Modules.Player.Managers.PlayerMining")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 
 local C = Style.Color
 local F = Style.Font
@@ -26,6 +27,13 @@ local SIDE_W = 240
 local TEXT_W = 1200
 local LASER_COLUMNS = { { "Laser", 280 }, { "Reach", 120 }, { "Ore a second", 150 }, { "Capacitor", 200 },
     { "Price", 150 }, { "", nil } }
+
+-- The lasers' rows take this much of the card: three at their full height, a fourth by all being lower. The
+-- wheel scrolls to more.
+local LASER_ROWS_H, LASER_ROW_H, LASER_ROWS = 96, 32, 4
+
+-- The first laser shown.
+local firstLaser = 1
 
 -- What the last refit came to: shown under the lasers until the next.
 local refitNote = nil
@@ -68,7 +76,7 @@ local function kindOf(row, data)
 end
 
 ---A mining laser model's figures: its reach, its rate and its charge.
----@param laser table A `Config.game.mining.lasers` entry
+---@param laser LaserDesign
 ---@return string reach, string rate, string charge
 local function laserFigures(laser)
     return string.format("%.1f km", laser.rangeM / 1000), string.format("%.1f on a vein", laser.rate),
@@ -196,23 +204,32 @@ local function side(row)
     Gui:endContainer()
 end
 
----Adds the row of a mining laser model: its stats, its price and a button to fit it.
-local function laserRow(ship, laser, isFitted, credits)
+---Adds a laser's row: its stats, price and a button to fit it.
+---@param laser LaserDesign
+---@param ship Entity
+---@param fitted LaserDesign
+---@param height number
+local function laserRow(laser, ship, fitted, height)
     Gui:beginHorizontalContainer()
-    Gui:setFixedHeight(32)
+    Gui:setFixedHeight(height)
     Gui:setPadding(16, 0)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    Style.cell(laser.name, 280, 14, isFitted and C.Cyan or C.Ink, F.Medium)
+    local isFitted, buttonH = laser.model == fitted.model, math.min(24, height - 3)
+    local name = laser.year and string.format("%s, Y%d", laser.name, laser.year) or laser.name
+    local price = laser.state and "yours" or laser.price > 0 and (Style.thousands(laser.price) .. " cr") or "-"
     local reach, rate, charge = laserFigures(laser)
+    Style.cell(name, 280, 14, isFitted and C.Cyan or C.Ink, F.Medium)
     Style.cell(reach, 120, 13, C.Ink, F.Number)
     Style.cell(rate, 150, 13, C.Ink, F.Number)
     Style.cell(charge, 200, 13, C.Ink, F.Number)
-    Style.cell(laser.price > 0 and (Style.thousands(laser.price) .. " cr") or "-", 150, 13, C.Ink, F.Number)
+    Style.cell(price, 150, 13, C.Ink, F.Number)
     Style.fill()
-    local affordable = credits >= laser.price
+    local affordable = PlayerManager:credits() >= laser.price
     if isFitted then
-        Style.button("FITTED", 96, 24, Style.Button.Off, 12)
-    elseif Style.button("FIT", 96, 24, affordable and Style.Button.Primary or Style.Button.Off, 12)
+        Style.button("FITTED", 96, buttonH, Style.Button.Off, 12)
+    elseif laser.state == "fitted" then
+        Style.button("IN USE", 96, buttonH, Style.Button.Off, 12)
+    elseif Style.button("FIT", 96, buttonH, affordable and Style.Button.Primary or Style.Button.Off, 12)
         and affordable then
         local ok, why = PlayerMining:fit(ship, laser.model)
         refitNote = ok and string.format("Fitted the %s.", laser.name) or why
@@ -220,22 +237,34 @@ local function laserRow(ship, laser, isFitted, credits)
     Gui:endContainer()
 end
 
----Adds the mining laser's card: a row for each model, and the note under them.
+---Adds the mining laser's card: the models and the note under them.
 local function laserCard(ship, height)
     local own = PlayerMining:laserOf(ship)
     local fitted = own and own:getStats() or { name = "broken" }
-    local credits = PlayerManager:credits()
+    local lasers = LaserDesigns.list()
+    local shown = math.min(LASER_ROWS, #lasers)
+    local last = #lasers - shown + 1
     Style.beginPanel(nil, height)
-    local kind = ModuleTypes["mining-laser"]
-    Style.panelHead("Mining laser", string.format("%s · %s Without one: %s", fitted.name, kind.about, kind.without))
-    Style.columnHeads(LASER_COLUMNS)
-    for _, laser in ipairs(Config.game.mining.lasers) do
-        laserRow(ship, laser, laser.model == fitted.model, credits)
+    if last > 1 and Gui:isMouseOver(FocusType.Scroll) then
+        local wheel = Input:mouse():scroll().y
+        if wheel ~= 0 then firstLaser = firstLaser + (wheel > 0 and -1 or 1) end
     end
+    firstLaser = math.max(1, math.min(last, firstLaser))
+    local kind = ModuleTypes["mining-laser"]
+    local about = string.format("%s · %s Without one: %s", fitted.name, kind.about, kind.without)
+    Style.panelHead("Mining laser", about, last > 1 and function()
+        Style.text(string.format("%d–%d of %d · the wheel scrolls", firstLaser, firstLaser + shown - 1, #lasers), 11,
+            C.Ink3, F.Regular)
+    end or nil)
+    Style.columnHeads(LASER_COLUMNS)
+    local rowH = math.min(LASER_ROW_H, LASER_ROWS_H / shown)
+    for i = firstLaser, firstLaser + shown - 1 do laserRow(lasers[i], ship, fitted, rowH) end
     Style.fill()
     Gui:beginVerticalContainer()
     Gui:setPadding(16, 8)
-    Style.text(refitNote or "A refit is paid to this station; the laser you take off isn't bought back.", 12,
+    local note = "A refit is paid to this station; the laser you take off isn't bought back."
+    if #lasers > #Config.game.mining.lasers then note = note .. " One you found stays yours." end
+    Style.text(refitNote or note, 12,
         refitNote and C.Ink2 or C.Ink3, F.Regular)
     Gui:endContainer()
     Style.endPanel()

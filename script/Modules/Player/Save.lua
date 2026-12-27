@@ -306,7 +306,7 @@ SaveGame.section {
 
 -- The records of the player's ships and stations in other systems, and of those flying between
 -- systems on an order: each as `EntitySerializer` wrote it, so its sections migrate as a save's do
--- when it comes back; and the unfinished stations others left in them. Version 2: a record a ship or station.
+-- when it comes back; and what others were building in them. Version 2: a record a ship or station.
 SaveGame.section {
     id = "player.farAssets",
     version = 2,

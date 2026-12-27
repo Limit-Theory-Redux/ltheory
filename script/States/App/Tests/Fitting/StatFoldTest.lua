@@ -11,6 +11,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
 - A module taken out leaves the ship lighter; one that doesn't fit its slot is refused.
 - Cargo makes a ship heavier and slower to turn, not slower; it counts once the hold has changed
   (`ShipLoadSystem`), and no longer when it is gone.
+- A mining laser the player found is a module like the others: one ship has it, broken or not, until it is
+  taken off or lost with the ship.
 - A hull built without a loadout keeps its profile and takes no module.
 
 Launch: ltr Fitting/StatFoldTest
@@ -26,6 +28,7 @@ local Fitting = require("Modules.Fitting")
 local Physics = require("Modules.Physics.Components")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
@@ -182,6 +185,48 @@ function StatFoldTest:checkCargo(style)
     destroy(ship)
 end
 
+---A mining laser the player found, on a miner and beside an industry ship.
+function StatFoldTest:checkFoundLaser(style)
+    local ShipFit, model = Fitting.ShipFit, "found:test"
+    local ship, large = build("Miner", style, "Miner"), build("IndustryShip", style, "IndustryShip")
+    LaserDesigns.clear()
+    LaserDesigns.add({ model = model, name = "Orrin Dynamics Rockbiter", maker = "Orrin Dynamics",
+        archetype = "Rockbiter", revision = 1, year = 60, price = 0, rangeM = 1200, rate = 2, burnS = 14,
+        rechargeS = 5 })
+    local found = LaserDesigns.get(model)
+    self:check(LaserDesigns.waitsFor(ship) and not LaserDesigns.waitsFor(large),
+        "a found laser waits for a ship with a single laser")
+
+    local function fit()
+        ShipFit.swapLasers(ship, model)
+        LaserDesigns.swapped("MkI", model)
+        return moduleOf(ship, "mining-laser")
+    end
+    local id, module = fit()
+    local laser = ship:get(Economy.MiningLaser)
+    self:check(module.stats.model == model and module.archetype == "Rockbiter" and module.year == 60,
+        "it goes into the miner's slot")
+    self:check(laser:getModel() == model and laser:getCount() == 1 and laser:getStats() == found,
+        "and the miner mines with it alone")
+    ShipFit.setHealth(ship, id, 0)
+    local count, on = ShipFit.lasersOf(ship)
+    self:check(not ship:get(Economy.MiningLaser) and count == 1 and on == model and not LaserDesigns.waitsFor(ship),
+        "broken, it is still the one the miner has")
+    ShipFit.setHealth(ship, id, module.health.max)
+    self:check(ship:get(Economy.MiningLaser):getModel() == model, "repaired, the miner mines with it again")
+
+    LaserDesigns.takeOff(ship)
+    local _, first = moduleOf(ship, "mining-laser")
+    self:check(found.state == "stored" and first.stats.model == "MkI"
+        and ship:get(Economy.MiningLaser):getModel() == "MkI", "taken off, it waits and a Mk I takes its place")
+    ShipFit.setHealth(ship, fit(), 0)
+    LaserDesigns.lose(ship)
+    self:check(found.state == "gone", "lost with the ship, broken or not")
+    LaserDesigns.clear()
+    destroy(ship)
+    destroy(large)
+end
+
 function StatFoldTest:checkBare(style)
     local ship, class = build("Frigate", style, nil), classOf(ShipKinds.Frigate)
     local module = Fitting.ShipModule.create(Fitting.FittingData.get().designs["engine-sm"])
@@ -207,6 +252,7 @@ function StatFoldTest:onInit()
     end
     self:checkDamage(styled)
     self:checkCargo(styled)
+    self:checkFoundLaser(styled)
     self:checkBare(styled)
 
     Log.Info("StatFoldTest: %d checks passed, %d failed", self.passed, #self.failures)
