@@ -82,8 +82,9 @@ function CommissionTest:joining()
     model.player.standing[self.history] = 0.3
     local enemy = FactionManager:create({ name = "The Other Side", type = Enums.FactionType.Kingdom, seed = 5 })
     self.enemy = enemy
+    -- A lasting war: a relation alone drifts back to its baseline.
+    FactionManager:setBaseline(entry.entity, enemy, -1)
     FactionManager:setRelation(entry.entity, enemy, -1)
-    FactionManager:setRelation(enemy, entry.entity, -1)
     local player, ship = PlayerManager:getPlayer(), PlayerManager:getShip()
     self:check(FactionManager:sideOf(player) == nil and not FactionManager:engages(enemy, ship),
         "the realm's enemy has nothing against the player before")
@@ -132,7 +133,8 @@ function CommissionTest:orders()
     local text = MissionManager:stepText(view, data.steps[1])
     self:check(text:find("^Admiral .+: defend ") ~= nil, "it says who wants what (%s)", text)
     MissionSystem:track(mission)
-    self:wait(CARD_FRAMES * 8)
+    -- The tracker shows a new order for a few seconds only.
+    self:wait(CARD_FRAMES)
     self:shoot("order")
     data.steps[#data.steps].seconds = 3
     local before, trust = balance(), PlayerManager:career().trust or 0.5

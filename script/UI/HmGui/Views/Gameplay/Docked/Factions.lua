@@ -48,6 +48,8 @@ local NOTE_SWORN = "Factions at war attack each other's ships and stations. A li
     .. " a realm's traders pay its markets the domestic tax."
 local NOTE_INDEPENDENT = "You fly as an independent: the factions are neutral toward you and marauders attack you."
     .. " Charter a faction of your own to join a realm."
+local NOTE_SERVING = "You serve %s: its enemies are yours, and marauders attack you."
+    .. " Charter a faction of your own and it swears to that realm."
 local NOTE_CHARTER = "Chartered here, your faction swears to the governor: its markets charge you the domestic tax,"
     .. " it takes your side when you are attacked, and it takes its levy of what you earn."
 local NOTE_WAR = "Declaring independence now means war: you have %s here against its %d."
@@ -339,7 +341,9 @@ local function drawList(ctx, all, own, colonies)
     Gui:setPadding(16, 12)
     -- As wide as the list's rows, inside the panel's border.
     local width = ctx.width - SIDE_W - GAP - 2 - 2 * 16
-    Style.wrapped(own and NOTE_SWORN or NOTE_INDEPENDENT, 12, C.Ink3, F.Regular, width)
+    local served = FactionManager:served()
+    Style.wrapped(own and NOTE_SWORN or served and string.format(NOTE_SERVING, nameOf(served)) or NOTE_INDEPENDENT, 12,
+        C.Ink3, F.Regular, width)
     Gui:endContainer()
     Style.endPanel()
 end
