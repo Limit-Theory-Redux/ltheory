@@ -390,6 +390,7 @@ end
 ---@field fees number Their haulage
 ---@field capital number What a new station opens with
 ---@field crew number A hired construction ship's pay, 0 with a drone bay of the owner's in reach
+---@field ownDrones boolean Whether a drone bay of the owner's is in reach, which builds it
 ---@field permit number Paid to the realm whose space it is in
 ---@field holder Entity|nil That realm
 ---@field total number
@@ -403,7 +404,7 @@ end
 function ConstructionSites.quote(spec, job)
     local _, purchases, fees, capital = ConstructionSites.budgetOf(spec)
     local quote = { goods = ConstructionSites.billOf(spec), purchases = purchases, fees = fees, capital = capital,
-        crew = 0, permit = 0 }
+        crew = 0, ownDrones = false, permit = 0 }
     local position, clear, allowed = spec.position, true, true
     if spec.kind then
         position = position or (spec.beside and ConstructionSites.placeBeside(spec.beside, spec.kind))
@@ -417,6 +418,7 @@ function ConstructionSites.quote(spec, job)
     local _, bays = 0, 1
     if position then _, bays = ConstructionSites.dronesNear(spec.owner.id, position) end
     if bays == 0 then quote.crew = ConstructionSites.crewPayOf(quote.goods) end
+    quote.ownDrones = position ~= nil and bays > 0
     quote.total = purchases + fees + capital + quote.crew + quote.permit
     if isBuilding(spec.owner, job) then
         quote.why = "building already"
