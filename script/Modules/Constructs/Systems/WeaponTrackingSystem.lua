@@ -575,6 +575,37 @@ function WeaponTrackingSystem:updateManual(state, dt)
     state.lastTargetPoint = nil
 end
 
+---A mount's inputs to the aim field (`aimIn`, refilled at the next call), but for the time and the target
+---point's drift.
+---@param turret table
+---@param weapon table
+---@param trackingConfig table
+---@param track table Its target's motion
+---@param dt number
+---@return ffi.cdata*
+local function aimInputsOf(turret, weapon, trackingConfig, track, dt)
+    local inp = aimIn
+    local p, v, a = track.position, track.velocity, track.acceleration
+    inp[IN_TRACK], inp[IN_TRACK + 1], inp[IN_TRACK + 2] = p.x, p.y, p.z
+    inp[IN_TRACK + 3], inp[IN_TRACK + 4], inp[IN_TRACK + 5] = v.x, v.y, v.z
+    inp[IN_TRACK + 6], inp[IN_TRACK + 7], inp[IN_TRACK + 8] = a.x, a.y, a.z
+    inp[IN_SHOT_SPEED], inp[IN_HORIZON], inp[IN_RANGE] = weapon.effect.speed or 0,
+        trackingConfig.predictionHorizon, weapon.range or 0
+    inp[IN_TURN_FLOOR], inp[IN_TURN_LIMIT], inp[IN_DAMPING] = trackingConfig.turnRateFloor,
+        trackingConfig.turnRateLimit, trackingConfig.predictionDamping
+    local accuracy = weapon.accuracy or EMPTY
+    inp[IN_SPREAD], inp[IN_JITTER] = accuracy.spread or 0, accuracy.trackingJitter or 0
+    local q = turret:getLocalRotation()
+    inp[IN_LOCAL_ROT], inp[IN_LOCAL_ROT + 1], inp[IN_LOCAL_ROT + 2], inp[IN_LOCAL_ROT + 3] = q.x, q.y, q.z, q.w
+    inp[IN_YAW_MIN], inp[IN_YAW_MAX] = turret.yawMin, turret.yawMax
+    inp[IN_PITCH_MIN], inp[IN_PITCH_MAX] = turret.pitchMin, turret.pitchMax
+    inp[IN_YAW], inp[IN_PITCH] = turret.yaw, turret.pitch
+    inp[IN_TRAVERSE] = trackingConfig.traverseRate or turret.traverseRate
+    inp[IN_TOLERANCE] = trackingConfig.aimTolerance or 0.01
+    inp[IN_DT] = dt
+    return inp
+end
+
 function WeaponTrackingSystem:update(state, dt)
     local control = state.control
     local focusBody = state.weaponTargetBody or state.targetBody
@@ -683,27 +714,9 @@ function WeaponTrackingSystem:update(state, dt)
             field:point(mountIndex - 1, sourcePosition, mountTargetBody, mountSurface, pointSeed, time, amplitude,
                 frequency, minFacing, out, OUT_SIZE)
         else
-            local inp = aimIn
+            local inp = aimInputsOf(turret, weapon, trackingConfig, mountTrack, dt)
             inp[IN_TIME], inp[IN_AMPLITUDE], inp[IN_FREQUENCY], inp[IN_MIN_FACING] = time, amplitude, frequency,
                 minFacing
-            local p, v, a = mountTrack.position, mountTrack.velocity, mountTrack.acceleration
-            inp[IN_TRACK], inp[IN_TRACK + 1], inp[IN_TRACK + 2] = p.x, p.y, p.z
-            inp[IN_TRACK + 3], inp[IN_TRACK + 4], inp[IN_TRACK + 5] = v.x, v.y, v.z
-            inp[IN_TRACK + 6], inp[IN_TRACK + 7], inp[IN_TRACK + 8] = a.x, a.y, a.z
-            inp[IN_SHOT_SPEED], inp[IN_HORIZON], inp[IN_RANGE] = effect.speed or 0,
-                trackingConfig.predictionHorizon, weapon.range or 0
-            inp[IN_TURN_FLOOR], inp[IN_TURN_LIMIT], inp[IN_DAMPING] = trackingConfig.turnRateFloor,
-                trackingConfig.turnRateLimit, trackingConfig.predictionDamping
-            local accuracy = weapon.accuracy or EMPTY
-            inp[IN_SPREAD], inp[IN_JITTER] = accuracy.spread or 0, accuracy.trackingJitter or 0
-            local q = turret:getLocalRotation()
-            inp[IN_LOCAL_ROT], inp[IN_LOCAL_ROT + 1], inp[IN_LOCAL_ROT + 2], inp[IN_LOCAL_ROT + 3] = q.x, q.y, q.z, q.w
-            inp[IN_YAW_MIN], inp[IN_YAW_MAX] = turret.yawMin, turret.yawMax
-            inp[IN_PITCH_MIN], inp[IN_PITCH_MAX] = turret.pitchMin, turret.pitchMax
-            inp[IN_YAW], inp[IN_PITCH] = turret.yaw, turret.pitch
-            inp[IN_TRAVERSE] = trackingConfig.traverseRate or turret.traverseRate
-            inp[IN_TOLERANCE] = trackingConfig.aimTolerance or 0.01
-            inp[IN_DT] = dt
             kind = field:aim(mountIndex - 1, mount.body, mount.parentBody, mountTargetBody, mountSurface, pointSeed,
                 state.aimStep * 17 + mountIndex, inp, AIM_INPUTS, out, OUT_SIZE)
         end
