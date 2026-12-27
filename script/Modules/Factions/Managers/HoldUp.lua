@@ -9,6 +9,7 @@ local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Construction = require("Modules.Construction.Components")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 
@@ -20,14 +21,17 @@ local function units(metres) return ScaleConfig:toGameUnits(metres, "starSystem"
 ---How raiders hold up an unarmed ship: its travel drive takes it away from them within seconds, so they need the
 ---guns to keep the drive from filling (`holds`). They go only for ships that those of them near can hold, take
 ---places round it, and strike together. Then they shoot to stop the drive, not to kill: at the shield, and past it
----only while the drive charges or runs.
+---only while the drive charges or runs. They fire in bursts, so that their damage is what the sum counts on.
 ---
 ---A ship that is virtual, far from the camera, has no drive to shoot at: there the same sum says whether they hold
 ---it.
 ---@class HoldUp
 ---@overload fun(self: HoldUp): HoldUp class internal
 ---@overload fun(): HoldUp class external
-local HoldUp = Class("HoldUp", function(self) self:clear() end)
+local HoldUp = Class("HoldUp", function(self)
+    self:clear()
+    DamageEvents:subscribe(function(victim, attacker, amount) self:onHit(victim, attacker, amount) end)
+end)
 
 ---@class HeldUpShip
 ---@field since number When the first raider was beside it, economy seconds
@@ -36,12 +40,20 @@ local HoldUp = Class("HoldUp", function(self) self:clear() end)
 ---@field countAt number When to look again whether enough are there
 ---@field paid boolean|nil Whether it gave up cargo: no one shoots at it then
 
+---@class RaiderFire
+---@field prey integer Whom it fires at
+---@field left number The damage it may still do now
+---@field at number When that was reckoned, economy seconds
+---@field pauses boolean Whether it waits for the next burst
+
 ---Forgets every hold-up, for a new world.
 function HoldUp:clear()
     ---@type table<integer, HeldUpShip> Prey id -> how far its hold-up is
     self.ships = {}
     ---@type table<integer, table|false> Ship id -> its `ShipKindDefs` entry
     self.kinds = {}
+    ---@type table<integer, RaiderFire> Raider id -> how it fires at its prey
+    self.fires = {}
 end
 
 ---Whether a raider holds its target up: an unarmed ship it is after, not one that shot at it nor a building depot.
@@ -197,6 +209,38 @@ local function firesAt(prey)
     return state == "active" or (state == "charging" and drive:getChargeProgress() >= RaiderConfig.leaveCharge)
 end
 
+---A raider's hit on its prey counts against its burst.
+---@param victim Entity
+---@param attacker Entity|nil
+---@param amount number
+function HoldUp:onHit(victim, attacker, amount)
+    local fire = attacker and self.fires[attacker.id]
+    if not fire then return end
+    local ship = DamageEvents:rootOf(victim)
+    if ship and ship.id == fire.prey then fire.left = fire.left - amount end
+end
+
+---Whether a raider's next burst is due, or goes on.
+---@param raider Entity
+---@param prey Entity
+---@param now number
+---@return boolean
+function HoldUp:bursts(raider, prey, now)
+    local rate, fire = self:rateOf(raider, prey), self.fires[raider.id]
+    if not fire or fire.prey ~= prey.id or now < fire.at or now - fire.at > RaiderConfig.matesS then
+        fire = { prey = prey.id, left = rate * RaiderConfig.burstS, at = now, pauses = false }
+        self.fires[raider.id] = fire
+    end
+    fire.left = math.min(rate * RaiderConfig.saveS, fire.left + rate * (now - fire.at))
+    fire.at = now
+    if fire.left <= 0 then
+        fire.pauses = true
+    elseif fire.left >= rate * RaiderConfig.againS then
+        fire.pauses = false
+    end
+    return not fire.pauses
+end
+
 ---The damage a second of the raiders beside a ship.
 ---@param prey Entity
 ---@param range number Game units
@@ -243,7 +287,8 @@ function HoldUp:step(raider, prey, range, now)
             ship.struckAt = now
         end
     end
-    HoldUp.aim(raider, ship.struckAt and not ship.paid and firesAt(prey) and prey or nil)
+    local fires = ship.struckAt and not ship.paid and firesAt(prey) and self:bursts(raider, prey, now)
+    HoldUp.aim(raider, fires and prey or nil)
     return ship.struckAt and "struck" or "waits"
 end
 

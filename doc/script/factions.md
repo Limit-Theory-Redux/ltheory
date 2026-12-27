@@ -144,7 +144,9 @@ A raider wants the cargo, not a wreck, and a travel drive takes a ship away with
 - **They gather** beside it, each at its own place, and strike once enough are there, `matesS` after the first, or
   as soon as its drive charges.
 - **They shoot to stop the drive**: at the shield, and past it only while the drive is charged to `leaveCharge` or
-  more, or runs. They hold fire at a hull below `spareHull`, at a ship under truce, and once it gave up cargo.
+  more, or runs. They fire in bursts (`HoldUp:bursts`) that come to the damage a second the sum counts on: beside
+  a ship that flies straight on, every shot would hit, and one fighter alone would hold a hauler. They hold fire
+  at a hull below `spareHull`, at a ship under truce, and once it gave up cargo.
 - **It ends** after `raidS` with a drive all but empty: the ship gives up part of its cargo. With its drive filling
   it doesn't, and once the drive has taken it out of their reach they all let it go.
 

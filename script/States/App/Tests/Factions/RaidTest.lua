@@ -244,8 +244,8 @@ function steps.alone(self)
     end
     if not self:over() then return end
     self:check(self.ended.outcome == "escaped" and self:cargo() == CARGO,
-        "one raider: %s after %.0f s, %d of %d cargo left, %.0f%% hull", self:outcome(), now() - self.begun,
-        self:cargo(), CARGO, self.leastHull * 100)
+        "one raider: %s after %.0f s, %d of %d cargo left, %.0f%% hull, charged up to %.0f%%", self:outcome(),
+        now() - self.begun, self:cargo(), CARGO, self.leastHull * 100, self.topCharge * 100)
     self:check((self.ran or 0) > 100, "the hauler ran: %.0f m in 5 s", self.ran or 0)
     self:check(self:called("raided") ~= nil, "it called for help over the radio")
     self:check(not HoldUp:canHold({ self.raider }, self.hauler), "one raider picks no such prey itself")
