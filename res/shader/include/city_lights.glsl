@@ -10,8 +10,11 @@
 // and after them the highways between them (`Settlements.roads`), a row each:
 //   0: one end (unit direction), its half-width (radians)
 //   1: the other end, its brightness
-//   2: how far out of each end's settlement it is built up along (radians), whether it crosses the sea
+//   2: how far out of each end's settlement it is built up along (radians), whether it crosses the sea, its number
 //   3, 4: unused
+// and after those a cap round every `kCityGroup` settlements, then round every as many highways, a row each, so a
+// place far from them reads none of them:
+//   0: its middle (unit direction), how far from it (a chord) any of their light reaches
 // Up close a settlement is its light map (`CityLights`): the lamps along its streets as grown on a
 // worker, sodium on its avenues and whiter on its local streets, brightest downtown, dark where no road
 // goes; its mips average it for the pixel, so it neither shimmers nor blurs. From afar, and until its
@@ -34,17 +37,29 @@ mat2x3 streetAxes(vec3 c, float heading) {
 const vec3 kSodium = vec3(1.0, 0.56, 0.18);
 const vec3 kWarmLed = vec3(1.0, 0.71, 0.42);
 
+const int kCityGroup = 8;
+
+// Whether the direction `n` lies outside the cap in row `row`, its light widened by `w` for the pixel.
+bool outsideCap(vec3 n, float w, int row) {
+  vec4 cap = texelFetch(cityData, ivec2(0, row), 0);
+  return length(n - cap.xyz) > cap.w + 6.0 * w;
+}
+
 // Of a settlement's light, the share its air scatters into a halo about twice its radius across.
 const float kCityHalo = 0.025;
 
 // The light of the settlements at the unit direction `n` (the planet's frame), a pixel spanning `foot`
-// radians: the first `count` records of `cityData`. `halo`: the light their air scatters round them
-// (seen over the sea as well).
-vec3 cityLights(vec3 n, float foot, int count, out vec3 halo) {
+// radians: the first `count` records of `cityData`, their caps from row `caps`. `halo`: the light their
+// air scatters round them (seen over the sea as well).
+vec3 cityLights(vec3 n, float foot, int count, int caps, out vec3 halo) {
   vec3 sum = vec3(0.0);
   halo = vec3(0.0);
   float w = 1.5 * foot;
   for (int i = 0; i < count; ++i) {
+    if (i % kCityGroup == 0 && outsideCap(n, w, caps + i / kCityGroup)) {
+      i += kCityGroup - 1;
+      continue;
+    }
     vec4 a = texelFetch(cityData, ivec2(0, i), 0);
     vec4 s = texelFetch(cityData, ivec2(2, i), 0);
     float radius = a.w;
@@ -92,14 +107,18 @@ const float kVillageShare = 0.5;
 const float kVillageRadius = 12.0;
 
 // The light of the highways at the unit direction `n`, a pixel spanning `foot` radians: the `count`
-// records of `cityData` from row `first`. Each winds gently about the great circle between its ends,
-// its light across it a Gaussian widened to the pixel and dimmed to match (its light per length stays
-// the same). Lit out of each city (its arms), dark between but for the villages along it, each a point
-// of light where its draw falls.
-vec3 roadLights(vec3 n, float foot, int first, int count) {
+// records of `cityData` from row `first`, their caps from row `caps`. Each winds gently about the great
+// circle between its ends, its light across it a Gaussian widened to the pixel and dimmed to match (its
+// light per length stays the same). Lit out of each city (its arms), dark between but for the villages
+// along it, each a point of light where its draw falls.
+vec3 roadLights(vec3 n, float foot, int first, int count, int caps) {
   vec3 sum = vec3(0.0);
   float w = 1.5 * foot;
   for (int k = 0; k < count; ++k) {
+    if (k % kCityGroup == 0 && outsideCap(n, w, caps + k / kCityGroup)) {
+      k += kCityGroup - 1;
+      continue;
+    }
     int row = first + k;
     vec4 a = texelFetch(cityData, ivec2(0, row), 0);
     vec4 b = texelFetch(cityData, ivec2(1, row), 0);
@@ -120,7 +139,7 @@ vec3 roadLights(vec3 n, float foot, int first, int count) {
     float along = clamp(fromA, 0.0, length_);
     // Its winding: away from the great circle by a few hundredths of its length, none at its ends.
     float t = along / length_;
-    across -= 0.06 * length_ * sin(3.14159 * t) * gradNoise(vec3(t * 2.5, float(row) * 1.7, 3.0), 43u);
+    across -= 0.06 * length_ * sin(3.14159 * t) * gradNoise(vec3(t * 2.5, c.w * 1.7, 3.0), 43u);
     float armA = exp(-along / max(c.x, 1e-6));
     float armB = exp(-(length_ - along) / max(c.y, 1e-6));
     float arms = 0.05 + armA + armB;
@@ -133,7 +152,7 @@ vec3 roadLights(vec3 n, float foot, int first, int count) {
     float vr = kVillageRadius * a.w;
     float vw = sqrt(vr * vr + w * w);
     for (int j = -1; j <= 1; ++j) {
-      vec3 h = cellHash(vec3(cell + float(j), float(row), 7.0), 41u);
+      vec3 h = cellHash(vec3(cell + float(j), c.w, 7.0), 41u);
       if (h.x > 0.6) continue;
       float at = (cell + float(j) + 0.2 + 0.6 * h.y) * spacing;
       float dv2 = across * across + (along - at) * (along - at);

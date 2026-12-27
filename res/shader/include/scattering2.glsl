@@ -155,6 +155,7 @@ vec4 atmosphereSpan(
   float shRlh,
   float shMie,
   float g,
+  int most,  // no more steps than this along it, up to `iSteps`
   out vec3 trans)
 {
   trans = vec3(1.0);
@@ -182,7 +183,7 @@ vec4 atmosphereSpan(
   // As many steps as the air changes along the ray: a short one (the ground a few kilometres off) crosses
   // air of about one density, a long one (the horizon, the sky) every height.
   float span = tAtmo.y - tAtmo.x;
-  int steps = clamp(int(ceil(float(iSteps) * span / (span + 6.0 * shMie))), 3, iSteps);
+  int steps = clamp(int(ceil(float(most) * span / (span + 6.0 * shMie))), 3, most);
   float t0 = tAtmo.x;
   for (int i = 0; i < iSteps; i++) {
     if (i >= steps) break;
@@ -211,6 +212,11 @@ vec4 atmosphereSpan(
   trans = exp(-(kRlh * passed.x + kMie * passed.y));
   vec3 mie = pMie * straightMie + pSpread * (totalMie - straightMie + againMie);
   return vec4(iSun * (kRlh * (pRlh * totalRlh + againRlh / (4.0 * PI)) + kMie * dust * mie), avg(1.0 - trans));
+}
+
+vec4 atmosphereSpan(vec3 rd, vec3 ro, float tMax, vec3 dSun, float iSun, float rClip, float rAtmos, vec3 kRlh,
+                    vec3 kMie, vec3 dust, float shRlh, float shMie, float g, out vec3 trans) {
+  return atmosphereSpan(rd, ro, tMax, dSun, iSun, rClip, rAtmos, kRlh, kMie, dust, shRlh, shMie, g, iSteps, trans);
 }
 
 vec4 atmosphere(
@@ -319,8 +325,9 @@ PlanetAir planetAir(float rPlanet, float rAtmo, vec3 sky, float haze, float air)
 // blue veil, and land shows its own colours through it.
 const float kPlanetAirSun = 3.14159265 * 1.5;
 
+// (In `most` steps at the most.)
 vec4 atmospherePlanetSpan(vec3 rd, vec3 ro, float dist, float rClip, float rPlanet, float rAtmo, vec3 sky,
-                          float haze, float air, out vec3 trans) {
+                          float haze, float air, int most, out vec3 trans) {
   trans = vec3(1.0);
   if (air <= 0.0) return vec4(0.0);
   PlanetAir k = planetAir(rPlanet, rAtmo, sky, haze, air);
@@ -338,11 +345,17 @@ vec4 atmospherePlanetSpan(vec3 rd, vec3 ro, float dist, float rClip, float rPlan
     k.shRlh,
     k.shMie,
     k.g,
+    most,
     trans
   );
   // In the star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
   a.xyz *= ubo_starLight.xyz / 1.5;
   return a;
+}
+
+vec4 atmospherePlanetSpan(vec3 rd, vec3 ro, float dist, float rClip, float rPlanet, float rAtmo, vec3 sky,
+                          float haze, float air, out vec3 trans) {
+  return atmospherePlanetSpan(rd, ro, dist, rClip, rPlanet, rAtmo, sky, haze, air, iSteps, trans);
 }
 
 // The share of the star's light, by colour, that reaches `p` (from the planet's centre, in the units of

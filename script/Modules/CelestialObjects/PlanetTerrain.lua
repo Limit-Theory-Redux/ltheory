@@ -342,6 +342,10 @@ local function rotate(q, x, y, z, inverse)
     return x + qw * tx + (qy * tz - qz * ty), y + qw * ty + (qz * tx - qx * tz), z + qw * tz + (qx * ty - qy * tx)
 end
 
+-- From afar (`PlanetTerrain:isAfar`) a frame's patches are the last one's until the eye has moved by this share of its
+-- height over the planet, or turned by this angle (radians).
+local KEPT_MOVE, KEPT_TURN = 1e-3, math.rad(3)
+
 local scratchPos, scratchRot = Position(), Quat.Identity()
 local function byNear(a, b) return a.near < b.near end
 local worldScratch = Matrix.Identity()
@@ -379,8 +383,18 @@ function PlanetTerrain:walk(rb, resY)
     local fov = CameraManager:getFov() * math.pi / 180
     local pxAngle = 2 * math.tan(fov * 0.5) / resY
     self.pxAngle = pxAngle
-    -- A patch's view cone: past the view's half diagonal (16:9) it is not seen.
-    local coneCos = math.cos(math.atan(math.tan(fov * 0.5) * 2.05))
+    local kept = self.keptView
+    if kept and self.afar and kept.pxAngle == pxAngle and kept.errorPx == self.errorPx then
+        local dx, dy, dz = ex - kept.ex, ey - kept.ey, ez - kept.ez
+        if dx * dx + dy * dy + dz * dz < (KEPT_MOVE * (eyeDist - 1)) ^ 2
+            and fx * kept.fx + fy * kept.fy + fz * kept.fz > math.cos(KEPT_TURN) then
+            return true
+        end
+    end
+    self.keptView = nil
+    -- A patch's view cone: past the view's half diagonal (16:9) it is not seen (nor as the view may turn while its
+    -- patches are kept).
+    local coneCos = math.cos(math.atan(math.tan(fov * 0.5) * 2.05) + (self.afar and KEPT_TURN or 0))
     local maxLevel = levelFor(r, FINEST_M)
     self.maxLevel = maxLevel
     self.colliderLevel = levelFor(r, COLLIDER_M)
@@ -521,7 +535,21 @@ function PlanetTerrain:walk(rb, resY)
     elseif need < SLOTS_LOW * SLOTS then
         self.lodScale = math.min(1, self.lodScale * (1 + LOD_EASE))
     end
+    if self.afar and all and wanted == 0 and self.lodScale == lodScale and self:rangesKnown() then
+        self.keptView = { ex = ex, ey = ey, ez = ez, fx = fx, fy = fy, fz = fz, pxAngle = pxAngle,
+            errorPx = self.errorPx }
+    end
     return all
+end
+
+---Whether every patch drawn has its ground's altitudes (`pollRange`).
+---@return boolean
+function PlanetTerrain:rangesKnown()
+    local drawn = self.drawn
+    for k = 1, drawn.n do
+        if drawn[k].tile.rangeTicket then return false end
+    end
+    return true
 end
 
 ---Its material's climate map once it has one (`PlanetMaterials.climate`), else false: what its grass grows by, and
@@ -947,6 +975,7 @@ function PlanetTerrain:claimSlot(key)
         local t = owner.terrain.tiles[owner.key]
         if t and t.rangeTicket then t.rangeTicket:release() end
         owner.terrain.tiles[owner.key] = nil
+        owner.terrain.keptView = nil
         -- Its collider goes with it; it is read again when its patch's tile is made again.
         local c = owner.terrain.colliders[owner.key]
         if c and c.ticket then c.ticket:release() end
@@ -1110,6 +1139,13 @@ local TURNS = { { 0, 0 }, { 1, 1 }, { 1, 0 }, { 0, 1 } }
 -- A view turned by more than this (its cosine) since the last frame, or moved by more than this share of the way to
 -- the planet's ground, is another view: its whole ground is shaded at once.
 local CUT_TURN, CUT_MOVE = math.cos(math.rad(20)), 0.5
+-- The ground's shaders (include/planet_terrain_shade): one with all it shows from near by, one for an eye over `AFAR_M`
+-- metres (include/planet_surface's `kFarShade`) whose pixels are all wider than `AFAR_PIXEL_M` there (`kGroundNear`).
+local NEAR_SHADER, AFAR_SHADER = 'material/planet_terrain', 'material/planet_terrain_afar'
+local AFAR_M, AFAR_PIXEL_M = 4e5, 300
+-- Where every pixel is wider than this (metres), a frame shades an eighth of them; nearer, a turning view would show
+-- it.
+local SPARSE_PIXEL_M = 2000
 
 ---@param core RenderCoreSystem
 ---@return table
@@ -1127,8 +1163,12 @@ local function seenTarget(core)
     local shade = RenderPassDesc.Create("Terrain.shade")
     shade:color(0, color:view(), LoadOp.Clear, 0, 0, 0, 0)
     shade:color(1, normal:view(), LoadOp.Clear, 0, 0, 0, 0)
-    local shadeGroup = BindGroupDesc.Create(Cache.Shader('fullscreen_ray', 'material/planet_terrain'), 2)
-    shadeGroup:texture("terrainSeen", tex:view(), Samplers.Point)
+    local shadeGroups = {}
+    for _, name in ipairs({ NEAR_SHADER, AFAR_SHADER }) do
+        local group = BindGroupDesc.Create(Cache.Shader('fullscreen_ray', name), 2)
+        group:texture("terrainSeen", tex:view(), Samplers.Point)
+        shadeGroups[name] = Renderer:createBindGroup(group)
+    end
 
     -- The ground's whole picture (material/planet_terrain_kept), this frame's and the last's by turns.
     local kept = {}
@@ -1142,7 +1182,7 @@ local function seenTarget(core)
     end
     seen = {
         w = w, h = h, zBuffer = zBuffer, tex = tex, desc = desc,
-        color = color, normal = normal, shadeDesc = shade, shadeGroup = Renderer:createBindGroup(shadeGroup),
+        color = color, normal = normal, shadeDesc = shade, shadeGroups = shadeGroups,
         kept = kept, cur = 1,
         frame = 0,  -- frames drawn: which pixels are shaded, and whether a terrain was in the last
         rows = nil, -- the last frame's view-projection, by rows
@@ -1156,7 +1196,8 @@ end
 ---@param core RenderCoreSystem
 function PlanetTerrain.warmGround(core)
     local t = seenTarget(core)
-    local made = { { t.shadeDesc, 'material/planet_terrain' }, { t.kept[1].desc, 'material/planet_terrain_kept' } }
+    local made = { { t.shadeDesc, NEAR_SHADER }, { t.shadeDesc, AFAR_SHADER },
+        { t.kept[1].desc, 'material/planet_terrain_kept' } }
     for _, one in ipairs(made) do
         local pass = Renderer:beginPass(one[1])
         pass:warmPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', one[2]), PlanetTerrain.shadeState()))
@@ -1199,21 +1240,24 @@ end
 ---@param shown table[] as `PlanetTerrain.see` takes them
 ---@param turn integer 1..4
 ---@param again boolean the last picture is this very frame's
-local function shadeGround(t, shown, turn, again)
+---@param cut boolean the view is another than the last's: of the ground far off, too, all of them
+local function shadeGround(t, shown, turn, again, cut)
     local sub = TURNS[turn]
-    local shader = Cache.Shader('fullscreen_ray', 'material/planet_terrain')
+    -- (Far off the ground hardly changes from frame to frame: every other square of them, by turns.)
+    local function squaresOf(terrain)
+        return terrain.sparse and not cut and 1 + math.floor(t.frame / 4) % 2 or 0
+    end
     local pass = Renderer:beginPass(t.shadeDesc)
-    pass:setPipeline(Pipelines.get(shader, PlanetTerrain.shadeState()))
     for _, one in ipairs(shown) do
         local self = one.terrain
-        if self.drawn.n > 0 then self:shade(pass, shader, sub) end
+        if self.drawn.n > 0 then self:shade(pass, sub, squaresOf(self)) end
     end
     for slot = 0, 6 do pass:clearInput(slot) end
     pass:finish()
 
     local last = t.kept[t.cur]
     t.cur = 3 - t.cur
-    shader = Cache.Shader('fullscreen_ray', 'material/planet_terrain_kept')
+    local shader = Cache.Shader('fullscreen_ray', 'material/planet_terrain_kept')
     local Params = PlanetTerrain.keptParams or shader:blockType('Params')
     PlanetTerrain.keptParams = Params
     pass = Renderer:beginPass(t.kept[t.cur].desc)
@@ -1239,10 +1283,25 @@ local function shadeGround(t, shown, turn, again)
                 p.eyeMove.x, p.eyeMove.y, p.eyeMove.z, p.eyeMove.w = 0, 0, 0, 0
             end
             p.turn.x, p.turn.y, p.turn.z, p.turn.w = sub[1], sub[2], self.firstRow, self.pastRow
+            p.squares.x = squaresOf(self)
             pass:drawFullscreen()
         end
     end
     pass:finish()
+end
+
+---Whether the eye stands so far over this terrain that its ground shows none of what `AFAR_SHADER` leaves out, and so
+---far that an eighth of its pixels a frame are enough.
+---@param f table its frame (`frameOf`)
+---@param height number the height in pixels the ground is seen at
+---@return boolean afar
+---@return boolean sparse
+function PlanetTerrain:isAfar(f, height)
+    local up = math.sqrt(f.px * f.px + f.py * f.py + f.pz * f.pz) / f.r - 1
+    if up * f.radiusM < AFAR_M then return false, false end
+    local pixel = 2 * math.tan(math.rad(CameraManager:getFov()) * 0.5) / height
+    local across = (up - 0.5 * self.relief) * f.radiusM * pixel
+    return across > AFAR_PIXEL_M, across > SPARSE_PIXEL_M
 end
 
 ---Draws the ground of these terrains, before the scene's passes: which patch each pixel shows, and how far off
@@ -1270,15 +1329,21 @@ function PlanetTerrain.see(core, shown)
         local started = TimeStamp.Now()
         local f, drawn = frameOf(self, one.rb, one.cloudTime), self.drawn
         self.firstRow = row
+        self.afar, self.sparse = self:isAfar(f, core.ssResY)
         for k = 1, math.min(drawn.n, MAX_SEEN + 1 - row) do
             local d = drawn[k]
             local b = pass:alloc(DrawBlock)
             fillPatch(b, d, f)
-            local slots, places, coarser = self.rocks:under(self, d, f.radiusM)
+            -- (From afar the shader looks for neither rocks nor trees.)
+            local slots, places, coarser, trees = 0, 0, 0, 0
+            if not self.afar then
+                slots, places, coarser = self.rocks:under(self, d, f.radiusM)
+                trees = self.trees:under(self, d, f.radiusM)
+            end
             local rowAt = frameRows + 32 * row
             ffi.copy(rowAt, b.drawUser, 112)
             rowAt[1], rowAt[3] = slots, coarser
-            rowAt[2] = places + 256 * self.trees:under(self, d, f.radiusM)
+            rowAt[2] = places + 256 * trees
             b.drawUser[1] = row
             ffi.copy(b.mWorldIT, f.it, 64)
             pass:drawMesh(grid(d.step))
@@ -1304,9 +1369,9 @@ function PlanetTerrain.see(core, shown)
     local look = CameraManager:getViewRot():getForward()
     if isCut(t, shown, look) then
         t.rows = nil
-        for turn = 1, 4 do shadeGround(t, shown, turn, turn > 1) end
+        for turn = 1, 4 do shadeGround(t, shown, turn, turn > 1, true) end
     else
-        shadeGround(t, shown, t.frame % 4 + 1, false)
+        shadeGround(t, shown, t.frame % 4 + 1, false, false)
     end
     t.rows, t.rowsNow = t.rowsNow, t.rows
     t.look = t.look or Vec3f()
@@ -1323,15 +1388,18 @@ function PlanetTerrain.see(core, shown)
 end
 
 ---Shades the pixels `sub` of every two by two of the ground seen of this terrain, into the open pass.
----@param pass RenderPass its pipeline set
----@param shader Shader material/planet_terrain's
+---@param pass RenderPass
 ---@param sub integer[] x and y, 0 or 1
-function PlanetTerrain:shade(pass, shader, sub)
+---@param squares integer which squares of two by two of those pixels, as on a chessboard: 1 or 2; 0 all
+function PlanetTerrain:shade(pass, sub, squares)
     local f = self.drawFrame
+    local name = self.afar and AFAR_SHADER or NEAR_SHADER
+    local shader = Cache.Shader('fullscreen_ray', name)
+    pass:setPipeline(Pipelines.get(shader, PlanetTerrain.shadeState()))
     local DrawBlock = PlanetTerrain.shadeBlockType or shader:blockType('DrawBlock')
     PlanetTerrain.shadeBlockType = DrawBlock
     pass:setMaterial(self.material.handle)
-    pass:setBindGroup(2, seen.shadeGroup)
+    pass:setBindGroup(2, seen.shadeGroups[name])
     self:bindShadow(pass, 0)
     pass:setInput(2, GroundNoise.volume():view(), Samplers.LinearMipRepeat)
     pass:setInput(3, GroundNoise.cells():view(), Samplers.LinearMipRepeat)
@@ -1342,7 +1410,7 @@ function PlanetTerrain:shade(pass, shader, sub)
     ffi.copy(b.mWorld, f.m, 64)
     ffi.copy(b.mWorldIT, f.it, 64)
     b.drawScale.x, b.drawScale.z, b.drawScale.w = f.r, self.firstRow, self.pastRow
-    b.drawUser[0], b.drawUser[1] = sub[1], sub[2]
+    b.drawUser[0], b.drawUser[1], b.drawUser[2] = sub[1], sub[2], squares
     pass:drawFullscreen()
 end
 
@@ -1442,6 +1510,14 @@ end
 function PlanetTerrain:drawShadow(pass, cas, light)
     local drawn, f = self.drawn, self.drawFrame
     if drawn.n == 0 or not atlas or not f then return end
+    -- It lies beside the cascade, or past its far end: it casts nothing there. (Before it, toward the star, it does,
+    -- however far off.)
+    local top = f.r * (1 + 0.5 * self.relief)
+    if math.abs(f.px * light.rx + f.py * light.ry + f.pz * light.rz - cas.x) > cas.half + top
+        or math.abs(f.px * light.ux + f.py * light.uy + f.pz * light.uz - cas.y) > cas.half + top
+        or f.px * light.fx + f.py * light.fy + f.pz * light.fz > cas.range + top then
+        return
+    end
     local started = TimeStamp.Now()
     local cpu = self.cpu
     local shader = Cache.Shader('terrain_shadow', 'light/shadow_depth')
@@ -1472,8 +1548,9 @@ function PlanetTerrain:drawShadow(pass, cas, light)
             local cx, cy, cz = patchCentre(d, f)
             local lx = cx * light.rx + cy * light.ry + cz * light.rz - cas.x
             local ly = cx * light.ux + cy * light.uy + cz * light.uz - cas.y
+            local lz = cx * light.fx + cy * light.fy + cz * light.fz
             local reach = cas.half + across
-            if math.abs(lx) <= reach and math.abs(ly) <= reach then
+            if math.abs(lx) <= reach and math.abs(ly) <= reach and lz <= cas.range + across then
                 local b = pass:alloc(DrawBlock)
                 fillPatch(b, d, f)
                 ffi.copy(b.mWorldIT, frame, 64)
