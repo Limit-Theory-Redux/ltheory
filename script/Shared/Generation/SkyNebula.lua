@@ -155,6 +155,7 @@ function SkyNebula.Create(shape, res, strength, sun)
         },
         mips = true,
     }
+    light:free()
     local inputs = {
         { noise:view(), Samplers.LinearMipRepeat }, -- fogNoise
         { gas:view(), Samplers.LinearMipClamp },    -- gas
@@ -165,6 +166,7 @@ function SkyNebula.Create(shape, res, strength, sun)
         inputs = inputs,
     }
     local level = (USUAL_LIGHT / math.max(meanLight(small), 1e-6)) ^ LEVELLING
+    small:free()
     shape.brightness = shape.strength * strength * Math.Clamp(level, DARKEST, BRIGHTEST)
     p.skyBack.w, p.skyFloor = shape.brightness, shape.floor * strength
     if sun then set(p.skySun, sun.x, sun.y, sun.z, 1) end
@@ -181,6 +183,7 @@ function SkyNebula.Create(shape, res, strength, sun)
         label = "Sky.nebula", shader = shader, size = res, format = compressed and TexFormat.BC6H or TexFormat.RG11B10F,
         params = p, inputs = inputs, mips = true,
     }
+    gas:free()
     return sky, through
 end
 

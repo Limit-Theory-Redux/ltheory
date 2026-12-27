@@ -600,7 +600,7 @@ return function(LimitTheoryRedux)
             if self.lane then
                 self.lane:holdEnvironment(self.oldSkybox, self.skybox)
             else
-                Registry:destroyEntity(self.oldSkybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
+                require("Shared.Generation.Skybox").Destroy(self.oldSkybox)
             end
             self.oldSkybox = nil
         end
