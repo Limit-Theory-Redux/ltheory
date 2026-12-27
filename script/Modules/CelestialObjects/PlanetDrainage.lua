@@ -158,6 +158,7 @@ function PlanetDrainage.grid(n, yield)
                 x[k], y[k], z[k] = direction(face, a, b)
                 area[k] = cell * cell * (1 + a * a + b * b) ^ -1.5
             end
+            if yield and j % 32 == 31 then yield() end
         end
     end
     for face = 1, 6 do
@@ -217,10 +218,16 @@ function PlanetDrainage.grid(n, yield)
                 dist[k * 8 + t] = math.acos(math.min(1, d))
             end
         end
+        if yield and k % SLICE == SLICE - 1 then yield() end
     end
     g.unpaired = unpaired
     grids[n] = g
     return g
+end
+
+---Lets go of the grids kept for the worlds of a system, tens of megabytes: the next world solved makes its own.
+function PlanetDrainage.forgetGrids()
+    grids = {}
 end
 
 -- A number (0..1) by chance for each whole number `k`, always the same one.
@@ -991,17 +998,16 @@ end
 -- Seconds of each frame a world's solve takes while it is materialized in a task (a load), as its bake's slices.
 PlanetDrainage.SLICE_SECONDS = 0.025
 
----Solves the drainage of a world of look `look` and keeps it for its height readers (`PlanetChannelMap`), once
+---Solves the drainage of a world of look `look` for its height readers (`PlanetChannelMap`), once
 ---a look, before its surface is baked, so its valleys never pop in. Run in a task (a load), the heights are read
 ---and the map solved a slice of each frame at a time (`SLICE_SECONDS`) while the frames go on; outside one, at
 ---once. A world without drainage (`wanted`) has none to solve.
 ---@param look PlanetLookValues
----@return PlanetDrainageMap|nil
+---@return PlanetDrainageMap|nil map Its map, unless it was solved before and nobody holds it (`mapOf`)
 function PlanetDrainage.prepare(look)
     local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
     if not PlanetDrainage.wanted(look) then return nil end
-    local kept = PlanetChannelMap.map(look)
-    if kept then return kept end
+    if PlanetChannelMap.has(look) then return PlanetChannelMap.map(look) end
     local FrameScheduler = require("Shared.Tools.FrameScheduler")
     local map
     if FrameScheduler:inTask() then
@@ -1028,6 +1034,17 @@ function PlanetDrainage.prepare(look)
     end
     PlanetChannelMap.set(look, map)
     return map
+end
+
+---The solved map of a world of look `look` for one who reads its cells (a test, a tool): solved again when
+---nobody has held it since.
+---@param look PlanetLookValues
+---@return PlanetDrainageMap|nil map Nil for a world without drainage
+function PlanetDrainage.mapOf(look)
+    local map = PlanetDrainage.prepare(look)
+    if map then return map end
+    require("Modules.CelestialObjects.PlanetChannelMap").clear(look)
+    return PlanetDrainage.prepare(look)
 end
 
 return PlanetDrainage

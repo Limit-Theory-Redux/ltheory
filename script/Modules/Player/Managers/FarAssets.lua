@@ -65,6 +65,7 @@ local FarStations = require("Modules.Player.Managers.FarStations")
 ---@field notices string[] What the player is told: orders that reached a ship, arrivals, no routes
 ---@field game LimitTheoryRedux|nil The running game: its galaxy and the system the player is in
 ---@field carried FarAssetsRecord[] Ships going through the player's jump with them, until they land
+---@field carriedFrom integer|nil The system they left
 local FarAssets = Class("FarAssets", function(self)
     self:clear()
 end)
@@ -718,7 +719,8 @@ function FarAssets:recall(system)
 end
 
 ---Puts a ship that came in on an order at the live system's edge toward the system it came from,
----out of that gate's mouth when there is one, a little apart from others.
+---before that gate's mouth when there is one, a little apart from others; it is seen to come out of it
+---(`GatePassageSystem`).
 ---@param ship Entity
 ---@param from integer
 ---@param n integer How many came in before it
@@ -731,8 +733,10 @@ function FarAssets:placeArrival(ship, from, n)
     local at
     local gate = game.gates and game.gates[from]
     if gate then
-        local mouth, mouthR = require("Modules.Travel.Managers.GateManager"):mouthOf(gate)
-        at = Position(mouth.x + mouthR * (0.5 + n), mouth.y + mouthR * 0.25, mouth.z)
+        local mouth, r, f, right = require("Modules.Travel.Managers.GateManager"):frameOf(gate)
+        local out, side = r * (2 + math.floor(n / 3)), r * 0.8 * ((n + 1) % 3 - 1)
+        at = Position(mouth.x + f.x * out + right.x * side, mouth.y + f.y * out + right.y * side,
+            mouth.z + f.z * out + right.z * side)
     else
         local edge = game:systemEdgeToward(from)
         local r = math.max(1, body:getBoundingRadius())
@@ -740,6 +744,7 @@ function FarAssets:placeArrival(ship, from, n)
     end
     body:setPos(at)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    require("Modules.Travel.Systems.GatePassageSystem"):come(ship, gate)
 end
 
 ---Carries out the orders that reached their ships, and brings in the ships that arrived: into the
@@ -831,10 +836,10 @@ function FarAssets:journeyToward(to)
 end
 
 ---The point a ship flies to on its way to system `to` (in front of the gate toward the next system on
----the route, else the system's edge that way) and how near it counts as there; nil when there is no
----route from the system the player is in.
+---the route, else the system's edge that way), how near it counts as there and the gate; nil when there is
+---no route from the system the player is in.
 ---@param to integer|nil
----@return Position|nil point, number reach
+---@return Position|nil point, number reach, Entity|nil gate
 function FarAssets:gateToward(to)
     local game = self.game
     local here = game and game.galaxySystem
@@ -847,9 +852,9 @@ function FarAssets:gateToward(to)
 end
 
 ---The point a ship flies to on its way out to the linked system `next` (in front of the gate there, else
----the system's edge that way) and how near it counts as there.
+---the system's edge that way), how near it counts as there and the gate.
 ---@param next integer
----@return Position point, number reach
+---@return Position point, number reach, Entity|nil gate
 function FarAssets:departure(next)
     local game = self.game
     local gate = game.gates and game.gates[next]
@@ -859,10 +864,27 @@ function FarAssets:departure(next)
         local body = gate:get(require("Modules.Physics.Components").RigidBody):getRigidBody()
         local inward = body:getRot():getForward()
         local out = radius * 2
-        return Position(mouth.x + inward.x * out, mouth.y + inward.y * out, mouth.z + inward.z * out), radius * 3
+        return Position(mouth.x + inward.x * out, mouth.y + inward.y * out, mouth.z + inward.z * out), radius * 3, gate
     end
     local edge = game:systemEdgeToward(next)
     return edge, require("Config.Gen.UniverseScaleConfig"):toGameUnits(5000, "starSystem")
+end
+
+---A ship on a jump order is near the gate it goes through (nil: the system's edge): it flies into its mouth where that
+---can be seen (`GatePassageSystem`), and goes on once it is through; else it goes on from where it is.
+---@param gate Entity|nil
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param to integer
+---@return boolean goes False while it still has to come round to the mouth, or wait for it
+function FarAssets:leaveThrough(gate, ship, agent, to)
+    local flies, waits = require("Modules.Travel.Systems.GatePassageSystem"):leave(ship, gate,
+        function() return agent.command == "jump" and agent.commandSystem == to end,
+        function() self:queueDeparture(ship, agent, to) end)
+    if flies then agent.activity = "going through the gate" return true end
+    if waits then return false end
+    self:queueDeparture(ship, agent, to)
+    return true
 end
 
 ---A ship on a jump order reached the gate: it goes on at the next step of
@@ -929,7 +951,7 @@ end
 ---@return table<integer, boolean> ids
 function FarAssets:carry(leader)
     local ids = {}
-    self.carried = {}
+    self.carried, self.carriedFrom = {}, self.game and self.game.galaxySystem
     if not leader or not Registry:hasEntity(leader) then return ids end
     local reach = require("Config.Gen.UniverseScaleConfig"):toGameUnits(self.carryM, "starSystem")
     local lp = EntityPosition.Get(leader)
@@ -953,8 +975,8 @@ function FarAssets:carry(leader)
 end
 
 ---Brings the ships that went through the jump with the player (`carry`) into the system they came
----to, beside `leader` as it comes out of the gate: behind it in a wedge, at its speed and heading,
----still following it (their order flies again on load).
+---to, after `leader` as it comes out of the gate: out of its mouth to their places behind it in a wedge, at its
+---speed and heading, still following it (their order flies again on load).
 ---@param leader Entity
 ---@return Entity[] ships
 function FarAssets:landCarried(leader)
@@ -970,6 +992,9 @@ function FarAssets:landCarried(leader)
     local forward, right = rot:getForward(), rot:getRight()
     local v = body:getVelocity()
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    local GatePassageSystem = require("Modules.Travel.Systems.GatePassageSystem")
+    local gates = self.game and self.game.gates
+    local gate = gates and gates[self.carriedFrom]
     for i, record in ipairs(carried) do
         record.paidTo = now
         local ship = self:load(record)
@@ -983,6 +1008,7 @@ function FarAssets:landCarried(leader)
                 p.z - forward.z * back + right.z * across))
             sb:setRot(rot)
             sb:setVelocity(v, Vec3f(0, 0, 0))
+            GatePassageSystem:come(ship, gate, nil, v)
             out[#out + 1] = ship
         end
     end

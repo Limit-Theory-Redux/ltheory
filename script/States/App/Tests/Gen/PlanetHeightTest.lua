@@ -296,7 +296,7 @@ function PlanetHeightTest:onInput(data)
         self:checkFirst(WORLDS[1])
         local dry = 0
         for _, look in ipairs(WORLDS) do
-            local map = look.rain and PlanetDrainage.prepare(look)
+            local map = look.rain and PlanetDrainage.mapOf(look)
             if look.rain and self:check(map, "%s: its drainage solved", look.name) then
                 dry = dry + self:checkShores(look, map)
                 self:checkMouths(look, map)

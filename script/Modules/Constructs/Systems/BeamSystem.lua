@@ -377,11 +377,13 @@ function BeamSystem:update(state, dt)
             local absorbed = DamageChain.deal(target, rawDamage, not onShield)
             -- Who hit whom (`DamageEvents`), once a damage tick: what the beam did since the last one.
             beam.unreported = (beam.unreported or 0) + rawDamage
+            beam.unreportedShield = (beam.unreportedShield or 0) + absorbed
             local tick = component.effect and component.effect.tickInterval or 0.25
             beam.reportIn = (beam.reportIn or 0) - damageDuration
             if beam.reportIn <= 0 or targetHealth:isDestroyed() then
-                DamageEvents:report(targetHealth:getEntityId(), component:getSource(), beam.unreported)
-                beam.unreported, beam.reportIn = 0, tick
+                DamageEvents:report(targetHealth:getEntityId(), component:getSource(), beam.unreported,
+                    beam.unreportedShield)
+                beam.unreported, beam.unreportedShield, beam.reportIn = 0, 0, tick
             end
             -- Impact flash keyed by shield vs hull, from the beam def.
             local tickInterval = component.effect and component.effect.tickInterval
@@ -456,12 +458,14 @@ function BeamSystem:updateFreeBeam(state, beam, index, dt, duration, destroyedTa
             * SizeDamage.shareOn(beam.mountRole, target)
         local absorbed = DamageChain.deal(target, rawDamage)
         beam.unreported = (beam.unreported or 0) + rawDamage
+        beam.unreportedShield = (beam.unreportedShield or 0) + absorbed
         local tick = component.effect and component.effect.tickInterval or 0.25
         beam.reportIn = (beam.reportIn or 0) - damageDuration
         if beam.reportIn <= 0 or targetHealth:isDestroyed() then
-            DamageEvents:report(targetHealth:getEntityId(), component:getSource(), beam.unreported)
+            DamageEvents:report(targetHealth:getEntityId(), component:getSource(), beam.unreported,
+                beam.unreportedShield)
             self:spawnImpactEffect(state, component.effect, hitPosition, absorbed > 0, target.id, beam.unreported)
-            beam.unreported, beam.reportIn = 0, tick
+            beam.unreported, beam.unreportedShield, beam.reportIn = 0, 0, tick
         end
         if targetHealth:isDestroyed() and not destroyedTargets[target] then
             destroyedTargets[target] = true

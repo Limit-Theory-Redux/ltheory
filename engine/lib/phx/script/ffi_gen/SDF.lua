@@ -17,15 +17,16 @@ function Loader.defineType()
 
     do -- C Definitions
         ffi.cdef [[
-            void  SDF_Free           (SDF*);
-            SDF*  SDF_Create         (int sx, int sy, int sz);
-            SDF*  SDF_FromTex3D      (Renderer* r, Tex3D* tex);
-            Mesh* SDF_ToMesh         (SDF const*);
-            void  SDF_Clear          (SDF*, float value);
-            int   SDF_DropLoose      (SDF*, float share);
-            void  SDF_ComputeNormals (SDF*);
-            void  SDF_Set            (SDF*, int x, int y, int z, float value);
-            void  SDF_SetNormal      (SDF*, int x, int y, int z, Vec3f const* normal);
+            void        SDF_Free           (SDF*);
+            SDF*        SDF_Create         (int sx, int sy, int sz);
+            SDF*        SDF_FromTex3D      (Renderer* r, Tex3D* tex);
+            SdfMeshJob* SDF_MeshJob        (Renderer* r, Tex3D const* tex, float loose);
+            Mesh*       SDF_ToMesh         (SDF const*);
+            void        SDF_Clear          (SDF*, float value);
+            int         SDF_DropLoose      (SDF*, float share);
+            void        SDF_ComputeNormals (SDF*);
+            void        SDF_Set            (SDF*, int x, int y, int z, float value);
+            void        SDF_SetNormal      (SDF*, int x, int y, int z, Vec3f const* normal);
         ]]
     end
 
@@ -38,6 +39,10 @@ function Loader.defineType()
             FromTex3D      = function(r, tex)
                 local _instance = libphx.SDF_FromTex3D(r, tex)
                 return (Core.ManagedObject(_instance, libphx.SDF_Free))
+            end,
+            MeshJob        = function(r, tex, loose)
+                local _instance = libphx.SDF_MeshJob(r, tex, loose)
+                return (Core.ManagedObject(_instance, libphx.SdfMeshJob_Free))
             end,
         }
 

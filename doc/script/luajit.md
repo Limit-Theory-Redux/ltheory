@@ -74,7 +74,8 @@ them.
 
 A line `[TRACE flush]` means LuaJIT dropped all its code: its memory (`maxMCode` in `Config/JIT.lua`) or its number of
 traces (`maxTrace`) was used up, and everything hot compiles again within the next frames. More than one after loading
-is a stutter each.
+is a stutter each. A jump drops it on purpose, in the lane (`LimitTheoryRedux:leaveSystem`): compiled code keeps the
+functions it was made from alive, and with them what they hold, so a left system's objects would stay with it.
 
 A healthy run compiles traces in the thousands, and no hot helper shows up as blacklisted. Compare the
 `LTHEORY_PROFILE_SUBSCRIBERS=1` Lua cost per frame with the JIT on and off; with the JIT on it should be lower.
