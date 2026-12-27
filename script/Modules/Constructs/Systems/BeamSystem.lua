@@ -19,8 +19,6 @@ local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local TICK_EPSILON = 1e-9
 local clearTable = require("table.clear")
 
--- The least an impact flash is of its preset's size, however small the gun: its light still shows on the hull.
-local LEAST_IMPACT = 0.5
 local EMPTY = {}
 
 -- Values a call works with and nobody keeps.
@@ -515,8 +513,9 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
     if not impact or not position then
         return
     end
+    local size = GunSize.hit(gunScale)
     -- A shield hit lights the target's shield bubble.
-    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage) end
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage, size) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return
@@ -535,7 +534,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         color = preset.color,
         intensity = preset.intensity,
         dim = share,
-        radius = preset.radius * math.max(LEAST_IMPACT, GunSize.glow(gunScale)),
+        radius = preset.radius * size,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,

@@ -15,13 +15,25 @@ in vec4 vFog;
 in float vAge;
 // along the trail, in noise cells
 in float vCell;
-// toward the piece's ends, where it is seen down its length
-in float vBeyond;
+// how far behind the missile, in the lengths the trail comes in over
+in float vNew;
+// how much of the trail is left, 0 where it began
+in float vLeft;
+// along the piece as seen from the eye, from its newer edge
+in float vRun;
+// how far it reaches past its newer end and past its older one, its length as seen, and how much smoke lies on
+// the ray for its slant
+flat in vec4 vSpan;
 
 void main() {
   float age = saturate(vAge);
   float x = uv.x;
-  float body = exp(-pow2(x * 1.7) - pow2(vBeyond * 1.6)) * saturate((1.1 - abs(x)) * 3.0)
+  // Where a piece reaches past an end the next one does too: it gives way to that one, their sum the same.
+  float here = smoothstep(0.0, 2.0 * vSpan.x, vRun)
+             - smoothstep(0.0, 2.0 * vSpan.y, vRun - vSpan.x - vSpan.z + vSpan.y);
+  // Nothing at its sides, at the missile, where it began and where it is old.
+  float body = exp(-1.9 * x * x) * saturate(1.0 - x * x) * saturate(here) * vSpan.w * smoothstep(0.0, 1.0, vNew)
+             * smoothstep(0.0, 1.0, vLeft)
              * (1.0 - age) / (1.0 + 4.0 * age);
   if (body < 0.004) discard;
 
