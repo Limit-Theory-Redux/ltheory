@@ -55,6 +55,8 @@ local BEFORE_S, NEARLY_S = 118, 165
 local REST_MS = 10
 -- Metres a second: a ship left at rest that gets faster than this was shoved, or carried off.
 local SHOVED_MS = 300
+-- Metres: how far astern of the captain's ship the frigate is as the wormhole opens.
+local ASTERN_M = 5000
 -- Milliseconds a frame for the hulls while the ships are made: a dreadnought's takes minutes at the game's own few when
 -- its worker doesn't answer in time.
 local BUDGET_MS = 100
@@ -435,6 +437,25 @@ function Test:watchSpeed(ship)
     self.speedWas, self.fastest = speed, math.max(self.fastest or 0, speed)
 end
 
+---Puts the frigate astern of the captain's ship until the wormhole stands open, and follows from then on how fast the
+---ship gets before its own way in, and whether the frigate goes in before it.
+---@param wormhole OwnWormhole
+function Test:keepAstern(wormhole)
+    local passages = Travel.PassageSystem
+    if passages:isPassing(self.capital) then return end
+    local isOpen = wormhole:standsOpen()
+    if wormhole.phase == "tear" or isOpen and not self.drifts then
+        local body, escort = bodyOf(self.capital), bodyOf(self.escort)
+        local at, forward = body:getPos(), body:getRot():getForward()
+        local back = units(ASTERN_M)
+        escort:setPos(Position(at.x - forward.x * back, at.y - forward.y * back, at.z - forward.z * back))
+        escort:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    end
+    if not isOpen then return end
+    self.drifts = math.max(self.drifts or 0, metres(bodyOf(self.capital):getSpeed()))
+    self.escortWent = self.escortWent or passages:isPassing(self.escort)
+end
+
 -- Only the captain's jump: the player goes over to a fighter where a wormhole can open.
 function steps.aboard(self)
     self.home = self.galaxy.systems[self.galaxySystem].links[1]
@@ -627,6 +648,9 @@ function steps.captain(self)
     end
     if not Registry:hasEntity(self.capital) then
         self:check(own == 2, "both are on their way through the wormhole, not the gate (%d of 2)", own)
+        self:check(self.drifts ~= nil and self.drifts < REST_MS and not self.escortWent,
+            "a frigate astern as it opens leaves the dreadnought alone (%.0f m/s at most) and goes on with it (%s)",
+            self.drifts or -1, self.escortWent and "it went ahead" or "it waited")
         local most = self.mostGone or 0
         self:check(most > 0.5, "the dreadnought flew into it itself (%.2f of it seen go through)", most)
         self:lookBack()
@@ -655,6 +679,7 @@ function steps.captain(self)
     end
     local wormhole = drive.wormhole
     if not wormhole then return end
+    self:keepAstern(wormhole)
     local gone = Travel.PassageSystem:goneOf(self.capital)
     self.mostGone = math.max(self.mostGone or 0, gone)
     -- From outside as soon as its gas shows, so the view has settled before the first picture.
