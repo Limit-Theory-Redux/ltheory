@@ -28,7 +28,8 @@ local ShipPower = require("Modules.Fitting.ShipPower")
 ---Follow to hold its slot round the carrier, an Orbit round the hostile it engages (its nose on it;
 ---its turrets track and fire on their own), a MoveTo back to the carrier. A drone lost breaks up
 ---(`WeaponCombatSystem`'s death effects) and is gone a moment later; its bay builds another in
----`rebuildS`. Drones only ever fly near the camera: a bay farther from it than the ships' sleep range
+---`rebuildS`. A bay of a kind that doesn't fight (`DroneKinds`' without an armament) keeps its drones aboard.
+---Drones only ever fly near the camera: a bay farther from it than the ships' sleep range
 ---(`DormantShipSystem`), or in a run without one, launches none and takes any out aboard at once (a
 ---carrier gone virtual too). A lost carrier leaves its drones to fight on until they have nothing to
 ---engage, then they go dark. Runs at PreSim.
@@ -185,6 +186,7 @@ end
 ---@param bay DroneBayComponent
 ---@param dt number
 function DroneSystem:updateBay(carrier, bay, dt)
+    if not (DroneKinds[bay.kind] or {}).armament then return end
     local now = self.now
     local building = rebuildLost(bay, now, dt)
     if building or bay.building then ShipPower.report(carrier, "drone-bay", building and 1 or 0) end

@@ -50,7 +50,7 @@ local categories = {
     { name = "HUD", reset = "hud" },
     rowsCategory("Graphics", SettingsRows.graphics, "graphics"),
     rowsCategory("Audio", SettingsRows.audio, "audio"),
-    { name = "Controls" },
+    { name = "Controls", rows = {}, list = MenuRows("settings-controls") },
 }
 local HUD, CONTROLS = categories[2], categories[5]
 local picked = 1
@@ -79,77 +79,56 @@ end
 ---@type ControlsHelpGroup[]
 local keyGroups = {}
 local keyGroup = 0 -- the group shown; 0: all of them
-local KEY_ROW_H = 34
-local KEY_COLUMNS = { { "Action" }, { "Keyboard and mouse", 460 }, { "Gamepad", 320 } }
--- The rows shown: a group's title (a text) or one of its bindings, for the groups they were made from.
-local keyRows, keyRowsOf = {}, nil
+local KEY_COLUMNS = { { "Action" }, { "Keyboard and mouse", 420 }, { "Gamepad", 300 } }
+local keyNames = {} -- what the group's choice offers
+local searchText = "" -- the words searched for, over every category
 
----@return (string|ControlsHelpRow)[]
-local function shownKeys()
-    if keyRowsOf == keyGroup then return keyRows end
-    keyRows, keyRowsOf = {}, keyGroup
-    for i, group in ipairs(keyGroups) do
-        if keyGroup == 0 or keyGroup == i then
-            keyRows[#keyRows + 1] = group.title
-            for _, row in ipairs(group.rows) do keyRows[#keyRows + 1] = row end
-        end
-    end
-    return keyRows
+---A group shows while it is the one picked or all are; a search looks through every group.
+---@param index integer
+local function groupShown(index)
+    return function() return keyGroup == 0 or keyGroup == index or searchText ~= "" end
 end
 
----@param row string|ControlsHelpRow
-local function keyRow(row)
-    Gui:beginHorizontalContainer()
-    Gui:setFixedHeight(KEY_ROW_H)
-    Gui:setPadding(20, 0)
-    Gui:setSpacing(type(row) == "string" and 14 or 0)
-    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    if type(row) == "string" then
-        Style.text(row:upper(), 11, C.Holo, F.Semibold)
-        Style.rect(nil, 1, C.Line3)
-    else
-        Style.cutText(row.action, 15, C.Ink2, F.Medium)
-        Style.cell(row.keys or "", KEY_COLUMNS[2][2], 14, C.Ink, F.Regular, nil, KEY_ROW_H)
-        Style.cell(row.gamepad or "", KEY_COLUMNS[3][2], 14, C.Ink, F.Regular, nil, KEY_ROW_H)
-    end
-    Gui:endContainer()
+---@param binding ControlsHelpRow
+---@param index integer its group's
+---@return MenuRow
+local function keyRow(binding, index)
+    local keys, gamepad = binding.keys or "", binding.gamepad or ""
+    return {
+        kind = "custom", label = binding.action, visible = groupShown(index),
+        help = string.format("Keyboard and mouse: %s. Gamepad: %s.", keys ~= "" and keys or "none",
+            gamepad ~= "" and gamepad or "none"),
+        draw = function()
+            Style.cell(keys, KEY_COLUMNS[2][2], 14, C.Ink, F.Regular)
+            Style.cell(gamepad, KEY_COLUMNS[3][2], 14, C.Ink, F.Regular)
+        end,
+    }
 end
 
-local function keyTable()
-    local rows = shownKeys()
-    Style.columnHeads(KEY_COLUMNS, 20)
-    local first, last = Style.beginList("settings-keys", #rows, KEY_ROW_H)
-    for i = first, last do keyRow(rows[i]) end
-    Style.endList("settings-keys")
-end
-
----The groups, to show one of them alone.
-local function keyFilter()
-    for i = 0, #keyGroups do
-        Gui:beginStackContainer()
-        Gui:setFixedHeight(40)
-        local on, hover = keyGroup == i, Style.hover()
-        if on then
-            Gui:setBackgroundColor(C.HoloDim)
-            Style.rect(3, 40, C.Holo)
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        end
-        local title = i == 0 and "Everything" or MenuStyle.sentenceCase(keyGroups[i].title)
-        Style.text(title, 15, (on or hover) and C.Ink or C.Ink2, F.Medium)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setMarginEx(24, 0, 0, 0)
-        Gui:endContainer()
-        if hover and Style.pressed() then
-            MenuStyle.playClick()
-            keyGroup = i
-        end
+---Fills the Controls category's rows: which group shows, then each group's bindings under its name.
+---@param groups ControlsHelpGroup[]
+local function fillKeys(groups)
+    keyGroups, keyGroup = groups, 0
+    local rows = CONTROLS.rows
+    for i = #rows, 1, -1 do rows[i] = nil end
+    keyNames = { "Everything" }
+    rows[1] = {
+        kind = "choice", label = "Show", help = "Every group of keys, or one of them alone.",
+        options = function() return keyNames end,
+        get = function() return keyGroup + 1 end,
+        set = function(index) keyGroup = index - 1 end,
+    }
+    for i, group in ipairs(groups) do
+        local name = MenuStyle.sentenceCase(group.title)
+        keyNames[i + 1] = name
+        rows[#rows + 1] = { kind = "section", label = name, visible = groupShown(i) }
+        for _, binding in ipairs(group.rows) do rows[#rows + 1] = keyRow(binding, i) end
     end
 end
 
 ------------------------------------------------------------------------------
 -- The search
 
-local searchText = ""
 local searchList = MenuRows("settings-search")
 local found, foundFor = {}, ""
 
@@ -199,7 +178,7 @@ end
 
 function SettingsView:onViewOpen(isPageOpen)
     takeSaved()
-    keyGroups, keyGroup, keyRowsOf = ControlsHelp.groups(LimitTheoryRedux.scenario), 0, nil
+    fillKeys(ControlsHelp.groups(LimitTheoryRedux.scenario))
     confirmBack, searchText = false, ""
     SettingsHud.reset()
     closeHudDialogs()
@@ -388,24 +367,22 @@ local function body(width, height, keys)
     if list and #rows == 0 then
         PageKit.about(width, "Nothing found", "No setting has “" .. searchText .. "” in its name or its text.")
     elseif list then
+        if rows == CONTROLS.rows then Style.columnHeads(KEY_COLUMNS, 20) end
         list:draw(rows, keys)
-    elseif categories[picked] == HUD then
-        hudBody(width, height)
     else
-        keyTable()
+        hudBody(width, height)
     end
 end
 
 ---@param width number
 local function side(width)
     local list = shownRows()
-    if list then list:help(width) elseif categories[picked] == CONTROLS then keyFilter() end
+    if list then list:help(width) end
 end
 
 ---@return number
 local function sideWidth()
-    if shownRows() then return 560 end
-    return categories[picked] == HUD and 0 or 320
+    return shownRows() and 560 or 0
 end
 
 ---@param keys PageKeys

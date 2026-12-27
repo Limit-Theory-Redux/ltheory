@@ -2,7 +2,8 @@
 -- order flies each flight profile to a point straight off the ship's side, near and far: the ship comes
 -- round to it, keeps its nose on it while the drive brakes, and arrives. A ship whose torque is too weak
 -- for its size flies past instead. From the moment the drive starts to charge, every profile's trip lasts
--- as long as the Solo's. The simulation is stepped by hand with `Nav.update`. Logs each trip's time and
+-- as long as the Solo's: to the same distance from the point, since a ship has arrived once the point is
+-- within its hull, which a huge ship reaches much sooner. The simulation is stepped by hand with `Nav.update`. Logs each trip's time and
 -- each failed check, and ends with a failure exit code.
 
 local Application           = require("States.Application")
@@ -10,6 +11,7 @@ local ConstructComponents   = require("Modules.Constructs.Components")
 local ShipFlightSystem      = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem     = require("Modules.Constructs.Systems.TravelDriveSystem")
 local Nav                   = require("Modules.Navigation")
+local NavConfig             = require("Config.Navigation.NavConfig")
 local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
@@ -71,7 +73,8 @@ end
 ---@param case { profile: string, radiusM: number }
 ---@param au number The trip's length
 ---@return number|nil turn Simulated seconds until the drive charged; nil when the ship did not arrive
----@return number trip Simulated seconds from then to the arrival
+---@return number trip Simulated seconds from then until the ship is, or at its top speed would be, within
+---`NavConfig.pointArrival` of the point
 function DriveTripTest:fly(case, au)
     local profile = FlightProfileRegistry:get(Enums.FlightProfile[case.profile])
     local ship = FlightScene.spawnShip(self.world, Position(0, 0, 0),
@@ -103,7 +106,8 @@ function DriveTripTest:fly(case, au)
     FlightScene.despawn(self.world, { ship })
     self.world:update(STEP)
     turn = turn or 0
-    return arrived and turn or nil, seconds - turn
+    local hullAhead = math.max(0, ScaleConfig:toGameUnits(case.radiusM, "starSystem") - NavConfig.pointArrival())
+    return arrived and turn or nil, seconds - turn + hullAhead / profile.maxSpeed
 end
 
 function DriveTripTest:onInit()

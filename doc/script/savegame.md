@@ -66,6 +66,9 @@ so the frame is drawn. What needs no Lua state runs on Rust threads.
   frame's render stages reach only the application (which draws the loading screen) and what runs
   whatever the scene (a subscriber with `runsWithoutScene`, the music), so no scene system (cameras,
   plumes, shields, fires) runs on a scene that has no camera or player yet.
+- **Work under way** that a save can't keep half done is waited for: a module names it with
+  `SaveGame.before(fn)`, called before the capture (a new station's hull:
+  [construction](construction.md)).
 - **Saving** (`SaveGame.startSave`, `LimitTheoryRedux:saveGame`): the capture (the components'
   records, the sections) and the encoding of each section to bytes run in slices; then the world
   runs on while a background thread compresses, checksums and writes the file (atomically). The HUD

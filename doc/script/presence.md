@@ -192,7 +192,8 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 - **Out of the scene**: its body leaves the physics world, its `ControlInput` and `GravityWell` come
   off (so the flight, drive, gravity and navigation systems pass it by; it keeps its `TravelDrive`,
   which its legs' estimates and its captain's planning count), its battery leaves the weapons' run,
-  its target is disabled and its render hidden.
+  its target is disabled and its render hidden. Its well comes back with the drag the ship has by then: it
+  may have loaded meanwhile (`Presence/VirtualWingTest`).
 - **Flight**: a virtual ship flies four kinds of head order, and no others. `move` flies a MoveTo (a
   job's leg or a docking's approach) straight at the order's goal (`OrderHandlers`' MoveTo goal), at
   the leg's length over the navigation estimate's time (`NavEstimate`), and ends it done on arrival

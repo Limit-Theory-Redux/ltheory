@@ -60,17 +60,6 @@ end
 -- design's for good.
 local COPIED = { "maker", "archetype", "revision", "year", "power", "heat", "mass", "volume", "traits" }
 
-local function same(a, b)
-    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
-    for key, value in pairs(a) do
-        if not same(value, b[key]) then return false end
-    end
-    for key in pairs(b) do
-        if a[key] == nil then return false end
-    end
-    return true
-end
-
 ---@class ModuleRecord A module as a save holds it
 ---@field design string Its design's id
 ---@field health number
@@ -84,7 +73,7 @@ end
 local function ownOf(module, design)
     local own, stats = {}, {}
     for _, field in ipairs(COPIED) do
-        if not same(module[field], design[field]) then own[field] = copy(module[field]) end
+        if not DeepEquals(module[field], design[field]) then own[field] = copy(module[field]) end
     end
     if module.health.max ~= design.health then own.health = module.health.max end
     for stat, value in pairs(module.stats) do

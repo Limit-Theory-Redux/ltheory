@@ -30,3 +30,18 @@ function DeepClone(obj, seen)
     setmetatable(copy, getmetatable(obj)) -- Preserve metatable
     return copy
 end
+
+---Whether two values are equal: tables by what they hold.
+---@param a any
+---@param b any
+---@return boolean
+function DeepEquals(a, b)
+    if rawtype(a) ~= "table" or rawtype(b) ~= "table" then return a == b end
+    for key, value in pairs(a) do
+        if not DeepEquals(value, b[key]) then return false end
+    end
+    for key in pairs(b) do
+        if a[key] == nil then return false end
+    end
+    return true
+end

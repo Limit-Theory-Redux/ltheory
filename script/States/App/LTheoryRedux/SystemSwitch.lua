@@ -42,6 +42,7 @@ local LiveHistorySystem = require('Modules.Strategy.Systems.LiveHistorySystem')
 local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
 local FarAssets = require('Modules.Player.Managers.FarAssets')
 local PlayerWarehouse = require('Modules.Player.Managers.PlayerWarehouse')
+local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
 local LeftWrecks = require('Modules.Salvage.Managers.LeftWrecks')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
@@ -220,6 +221,8 @@ return function(LimitTheoryRedux)
 
         -- The old system goes, unseen; then the drive engages in the lane.
         local clock = TimeStamp.Now()
+        -- A station whose hull is being made is waited for: it goes into the system's records whole.
+        ConstructionSites.settle()
         self:leaveSystem()
         Log.Info("Jump: left the system in %.0f ms", clock:getElapsed() * 1000)
         self.lane:setDrawn(self:laneDrawn())

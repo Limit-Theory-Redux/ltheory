@@ -223,7 +223,7 @@ function PowerBudgetTest:checkShedding(style)
     self:checkShed(ship, full, "and its capacitor", work, { recharge = { 0.1, 0.9 } })
     work.boost = 1
     self:checkShed(ship, full, "and boosting", work, { recharge = { 0.1, 0.9 }, boost = { 0, 0 } })
-    self:check(profileOf(ship).boost == 0, "its boost is out")
+    self:check(profileOf(ship).boostGain == 0, "its boost is out")
     work["maneuvering-thrusters"] = 1
     self:checkShed(ship, full, "and turning", work, { recharge = { 0, 0 }, boost = { 0, 0 }, thrust = { 0.5, 0.95 } })
     self:check(profileOf(ship).thrustForward < classOf(ship).thrustForward
@@ -277,13 +277,15 @@ function PowerBudgetTest:checkReports(style)
         return power:levelOf(engine), power:levelOf((slotOf(ship, "maneuvering-thrusters")))
     end
     local engines, thrusters = flown(0.3, 0, 0, 0)
-    local idle, range = power:drawsOf(slotsOf(ship):getModule(engine))
+    local module = slotsOf(ship):getModule(engine)
+    local idle, range = power:drawsOf(module)
     self:check(near(engines, 0.3) and thrusters == 0 and near(power:drawOf(engine), idle + 0.3 * range),
         "at 30%% throttle an engine draws 30%% of the way from idle to full (%.3f MW)", power:drawOf(engine))
     engines, thrusters = flown(-0.5, 0.2, 0.7, 0)
     self:check(engines == 0 and near(thrusters, 0.7), "astern and turning, the thrusters work (%.2f)", thrusters)
     engines = flown(1, 0, 0, 1)
-    self:check(engines == 1 and near(power:drawOf(engine), idle + 3 * range), "boost draws as it adds thrust")
+    self:check(engines == 1 and near(power:drawOf(engine), idle + (1 + module.stats.boost) * range),
+        "boost draws as it adds thrust")
     flown(0, 0, 0, 0)
 
     local defense, generator = ship:get(Constructs.Defense), (slotOf(ship, "shield-generator"))
