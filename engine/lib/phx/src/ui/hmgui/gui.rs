@@ -146,7 +146,13 @@ impl HmGui {
     pub fn begin_layer(&mut self) {
         let layer_index = self.layers.len();
         let scale = self.current_scale();
-        let layer = HmGuiLayer::new_fixed(self.layer_index, Vec2::ZERO, self.screen_size, scale);
+        let layer = HmGuiLayer::new_fixed(
+            self.layer_hash(self.container_hash()),
+            self.layer_index,
+            Vec2::ZERO,
+            self.screen_size,
+            scale,
+        );
 
         self.layers.push(layer);
         self.layer_index = layer_index;
@@ -160,7 +166,13 @@ impl HmGui {
         let layer_index = self.layers.len();
         // TODO: process situation when position is outside of the screen.
         let scale = self.current_scale();
-        let layer = HmGuiLayer::new_fixed(self.layer_index, pos, self.screen_size - pos, scale);
+        let layer = HmGuiLayer::new_fixed(
+            self.layer_hash(self.container_hash()),
+            self.layer_index,
+            pos,
+            self.screen_size - pos,
+            scale,
+        );
 
         self.layers.push(layer);
         self.layer_index = layer_index;
@@ -175,7 +187,8 @@ impl HmGui {
 
         let layer_index = self.layers.len();
         let scale = self.scale_of(&widget);
-        let layer = HmGuiLayer::new_below(self.layer_index, widget, scale);
+        let hash = self.layer_hash(widget.as_ref().hash);
+        let layer = HmGuiLayer::new_below(hash, self.layer_index, widget, scale);
 
         self.layers.push(layer);
         self.layer_index = layer_index;

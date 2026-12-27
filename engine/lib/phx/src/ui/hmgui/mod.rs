@@ -107,6 +107,107 @@ mod tests {
     }
 
     #[test]
+    fn test_hmgui_text_view_keeps_its_size_on_a_dense_screen() {
+        let (mut gui, input, mut r) = init_test();
+        let mut style = TextStyle::default();
+        style.set_font_family("Unageo-Medium");
+        style.set_font_size(14.0);
+        let color = crate::render::Color::WHITE;
+        let mut text = TextData::new(
+            "1234567890",
+            &style,
+            &color,
+            &color,
+            TextAlignment::Start,
+            false,
+        );
+
+        let mut size = |scale_factor| {
+            gui.set_scale_factor(scale_factor);
+            gui.begin_gui(300.0, 200.0);
+            gui.begin_vertical_container();
+            gui.set_alignment(AlignHorizontal::Left, AlignVertical::Top);
+            gui.text_view(&mut text, false);
+            gui.end_container();
+            gui.end_gui(&mut r, &input);
+
+            let root = gui.layer_root(0);
+            let root = root.as_ref();
+            let column = root.get_container_item().children[0].clone();
+            let column = column.as_ref();
+            column.get_container_item().children[0].as_ref().size
+        };
+
+        let (plain, dense) = (size(1.0), size(2.0));
+        assert!(
+            (plain - dense).abs().max_element() <= 2.0,
+            "{plain} {dense}"
+        );
+    }
+
+    #[test]
+    fn test_hmgui_centred_line_stands_in_the_middle() {
+        let (mut gui, input, mut r) = init_test();
+        let mut style = TextStyle::default();
+        style.set_font_family("Unageo-Medium");
+        style.set_font_size(14.0);
+        let color = crate::render::Color::WHITE;
+        let mut text = TextData::new("123", &style, &color, &color, TextAlignment::Middle, false);
+
+        gui.begin_gui(300.0, 200.0);
+        gui.begin_vertical_container();
+        gui.set_alignment(AlignHorizontal::Left, AlignVertical::Top);
+        gui.text_view(&mut text, false);
+        gui.set_fixed_width(200.0);
+        gui.end_container();
+        gui.end_gui(&mut r, &input);
+
+        // Centred, the text's picture spans the view: as much room on the left as on the right.
+        let root = gui.layer_root(0);
+        let root = root.as_ref();
+        let column = root.get_container_item().children[0].clone();
+        let column = column.as_ref();
+        let view = column.get_container_item().children[0].as_ref();
+        let WidgetItem::TextView(Some(image)) = &view.item else {
+            panic!("Expected a drawn text view");
+        };
+        let width = image.image.get_size().x as f32 / image.density;
+        assert!((width - 200.0).abs() <= 2.0, "{width}");
+    }
+
+    #[test]
+    fn test_hmgui_layers_number_their_widgets_apart() {
+        let (mut gui, input, mut r) = init_test();
+
+        // The hashes of the first widget of the page and of the list under it, with or without a
+        // layer (a tooltip) begun before the list.
+        let mut frame = |tooltip: bool| {
+            gui.begin_gui(300.0, 200.0);
+            gui.begin_stack_container();
+            gui.end_container();
+            if tooltip {
+                gui.begin_layer();
+                gui.end_layer();
+            }
+            gui.begin_layer_below();
+            gui.begin_stack_container();
+            gui.end_container();
+            gui.end_layer();
+            gui.end_gui(&mut r, &input);
+
+            let first = |index| {
+                let root = gui.layer_root(index);
+                let root = root.as_ref();
+                root.get_container_item().children[0].as_ref().hash
+            };
+            (first(0), first(if tooltip { 2 } else { 1 }))
+        };
+        let (page, list) = frame(false);
+        assert_ne!(page, list);
+        assert_eq!(frame(true), (page, list));
+    }
+
+    #[test]
     fn test_hmgui_stack_layout_basic() {
         let (mut gui, input, mut r) = init_test();
 
