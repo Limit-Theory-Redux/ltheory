@@ -5,7 +5,7 @@
 -- - a save and a load on the way keep the convoy, its ships' parts in it, its cargo and the contract;
 -- - marauders gather in front of the gate, set on its guards, and are let go once it is through or its
 --   guards are gone;
--- - its last cargo ship is at the gate while the first waits for it (`closeUpMostS`), and all of them cross; how each
+-- - its cargo ships get to the gate together (`TOGETHER_S`), and all of them cross; how each
 --   flew is logged, both ways: how long and how fast in the scene ("flown") and as a virtual ship;
 -- - there the player, who flew with it, is paid, and the ships go through as records with their cargo;
 -- - it trades in the other system out of and into that system's stock, comes back out of the gate, sells what
@@ -48,6 +48,8 @@ local TIME_SCALE, LOG_S = 16, 60
 -- a gate, more.
 local STEP_S, FLIGHT_S = 900, 2600
 local FLIGHTS = { load = true, outbound = true, home = true }
+-- Simulated seconds between the first cargo ship at the gate and the last, for a convoy that flies as one.
+local TOGETHER_S = 15
 -- Raiders put into the system.
 local RAIDERS = 3
 
@@ -425,7 +427,7 @@ function STEPS.outbound(self)
         ContractSystem.lastResult = nil
         return
     end
-    self:check(self.lagS ~= nil and self.lagS <= ConvoyConfig.closeUpMostS,
+    self:check(self.lagS ~= nil and self.lagS <= TOGETHER_S,
         "its last cargo ship is at the gate %.0f s after the first", self.lagS or -1)
     self.toCross = #self:members("cargo")
     self:check(self.gathered >= ConvoyConfig.raidersLeast, "raiders gathered for it (%d)", self.gathered)
@@ -529,6 +531,8 @@ end
 
 function STEPS.neighbour(self)
     if not self.sent then
+        -- What the stations here bid for differs from run to run, and is worth about `minValue` in all.
+        ConvoyConfig.minValue = 1000
         for _, there in ipairs(ConvoySystem:neighbours()) do
             local convoy = ConvoySystem:sendIn(there, MarketplaceSystem:now())
             if convoy then
@@ -538,7 +542,7 @@ function STEPS.neighbour(self)
             end
         end
         if not self.sent and self:elapsed() > 120 then
-            self:check(false, "a neighbour has a convoy worth sending")
+            self:check(false, "a neighbour has a convoy worth sending (%d neighbours)", #ConvoySystem:neighbours())
             return self:finish()
         end
         return

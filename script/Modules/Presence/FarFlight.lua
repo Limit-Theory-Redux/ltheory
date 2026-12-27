@@ -407,7 +407,7 @@ function FarFlight.comeBack(ship, dormant, clock, ordered)
     if drive and not ordered then stop(drive) end
     local controls = ship:get(ConstructComponents.ControlInput)
     if controls and drive and drive:getState() == "active" then
-        -- It keeps its speed until its order has a plan and the drive follows that.
+        -- It keeps its speed until its order steers the drive.
         controls:setDriveSpeedCap(drive:getCurrentMult())
         controls:setDriveRequest(Enums.TravelDriveRequest.None)
     end
