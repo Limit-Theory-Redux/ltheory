@@ -115,9 +115,10 @@ on its way, or that nobody saw, doesn't count.
 ## Cost
 
 A look at every fighting ship's target every `tickS`, `lookPerFrame` ships a frame, and the sums only for
-ships in a fight. A ship's weapons
-are added up once. Witnesses are looked for only when a battle has no recent report. A comparison before a fight is
-kept for a second, and the ships near a target come from the contact index.
+ships in a fight. A ship's weapons are added up once, when it is new to a fight, for about `newPerFrame` ships a
+frame. What share of the shots at a side's enemies lands is reckoned once for all its ships
+(`CombatPower.strength`). Witnesses are looked for only when a battle has no recent report. A comparison before
+a fight is kept for a second, and the ships near a target come from the contact index.
 
 ## Checks
 

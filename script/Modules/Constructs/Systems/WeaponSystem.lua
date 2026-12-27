@@ -721,7 +721,11 @@ local function bankSupportsWeapon(bank, weapon)
     return false
 end
 
-local function bankPreference(bank, weapon, declarationIndex)
+---How well a bank suits a weapon: the lower each, the sooner it is drawn from.
+---@return integer exact 0 for a bank made for its size
+---@return integer group 0 for one of its group
+---@return number flexibility How many sizes can use it
+local function preferenceOf(bank, weapon)
     local sizeClass = weapon.mountSizeClass and WeaponMountSizing:normalize(weapon.mountSizeClass)
     local supported = bank.supportedSizeClasses
     local exact = 1
@@ -734,7 +738,11 @@ local function bankPreference(bank, weapon, declarationIndex)
     if weapon.capacitorGroup ~= nil and bank.groupId == weapon.capacitorGroup then
         group = 0
     end
-    local flexibility = supported and #supported or math.huge
+    return exact, group, supported and #supported or math.huge
+end
+
+local function bankPreference(bank, weapon, declarationIndex)
+    local exact, group, flexibility = preferenceOf(bank, weapon)
     return {
         bank = bank,
         exact = exact,
@@ -887,6 +895,38 @@ local function byScarcity(left, right)
         return leftSize > rightSize
     end
     return left.order < right.order
+end
+
+---Pays for a single shot out of the bank it draws from first (`byPreference`), if nothing is reserved and that
+---bank holds enough: what `reserveFirePlan` and `commitFireReservation` do for such a shot, without their lists.
+---@param mode integer
+---@param weapon table
+---@param capacitor table
+---@return boolean paid False: nothing was taken
+local function payOne(mode, weapon, capacitor)
+    if next(getReservationLedger(capacitor)) ~= nil then return false end
+    validateCapacityPolicy(mode, weapon, capacitor)
+    local cost = math.max(0, weapon.capacitorCost or 0)
+    if cost <= ROOT_EPSILON then return false end
+    local banks = getCapacitorBanks(capacitor) or EMPTY
+    local best, bestExact, bestGroup, bestFlexibility = nil, 0, 0, 0
+    for i = 1, #banks do
+        local bank = banks[i]
+        ensureBankId(bank, i)
+        if bankSupportsWeapon(bank, weapon) then
+            local exact, group, flexibility = preferenceOf(bank, weapon)
+            local better = best == nil or exact < bestExact
+            if best and exact == bestExact then
+                better = group < bestGroup or group == bestGroup and (flexibility < bestFlexibility
+                    or flexibility == bestFlexibility and bank.id < best.id)
+            end
+            if better then best, bestExact, bestGroup, bestFlexibility = bank, exact, group, flexibility end
+        end
+    end
+    local free = best and math.max(0, best.charge or 0) or 0
+    if free <= ROOT_EPSILON or cost - math.min(free, cost) > ROOT_EPSILON then return false end
+    best.charge = math.max(0, best.charge - math.min(free, cost))
+    return true
 end
 
 ---@param mode integer
@@ -1112,6 +1152,11 @@ function WeaponSystem:fundStateFirePlan(state, mode, plan, weaponByMount)
         return false
     end
     if not state.weaponCapacitor then
+        return true
+    end
+    -- (A sequence pays for its first shot alone.)
+    if (#plan.shots == 1 or mode == Enums.Weapon.FireMode.Sequence)
+        and payOne(mode, weaponByMount[plan.shots[1]], state.weaponCapacitor) then
         return true
     end
     local requestId = self:getStateCapacitorRequestId(state)
@@ -1564,6 +1609,9 @@ function WeaponSystem:updateFromTracking(state)
         state.targetPointByMount = store.points
         state.lastTargetPoint = nil
         control.interShotGap = 0
+        -- Nothing sets these while a battery has no target: once is enough.
+        if state.mountsAtRest then return end
+        state.mountsAtRest = true
         for _, mount in ipairs(state.turrets or {}) do
             mount.component.burstRemaining = 0
             mount.component.burstGap = 0
@@ -1575,6 +1623,7 @@ function WeaponSystem:updateFromTracking(state)
         end
         return
     end
+    state.mountsAtRest = false
 
     for _, mount in ipairs(state.turrets or {}) do
         local turret = mount.component

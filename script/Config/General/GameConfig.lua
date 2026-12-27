@@ -126,6 +126,7 @@ Config.game = {
     battles = {
         tickS       = 2,
         lookPerFrame = 60, -- ships looked at a frame, so that a system full of them causes no hitch
+        newPerFrame = 8,   -- of those, at most about this many new to a fight, whose weapons are added up then
         minShips    = 10, -- armed ships in a fight that make it a battle, `minSide` of them on each side
         minSide     = 3,
         engageM     = 50e3, -- m: ships within this of the enemy they are after are in the fight

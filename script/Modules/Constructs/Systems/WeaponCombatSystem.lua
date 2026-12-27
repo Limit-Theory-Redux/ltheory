@@ -333,24 +333,44 @@ local function targetTeams(own, other)
     return remembered(targetMemo, isTarget, own, other)
 end
 
----The live targets by cell of a grid of `size` game units: grid[ix][iy][iz] is a list of records.
+-- Cells a grid axis wraps after: more than a search spans, so cells far apart that share a key only cost their
+-- contacts a distance test each.
+local WRAP = 131072
+
+---@param ix integer
+---@param iy integer
+---@param iz integer
+---@return number
+local function cellKey(ix, iy, iz)
+    return ((ix % WRAP + 1) * WRAP + (iy % WRAP)) * WRAP + (iz % WRAP)
+end
+
+-- The grid's cells by key, and the lists they are made of, filled anew each time.
+local grid, gridLists = {}, {}
+
+---Puts the live targets into the cells of a grid of `size` game units.
 ---@param live table[]
 ---@param size number
----@return table grid
 local function buildGrid(live, size)
-    local grid = {}
-    for _, record in ipairs(live) do
+    clearTable(grid)
+    local used = 0
+    for i = 1, #live do
+        local record = live[i]
         local p = record.position
-        local ix, iy, iz = math.floor(p.x / size), math.floor(p.y / size), math.floor(p.z / size)
-        local plane = grid[ix]
-        if not plane then plane = {} grid[ix] = plane end
-        local row = plane[iy]
-        if not row then row = {} plane[iy] = row end
-        local cell = row[iz]
-        if not cell then cell = {} row[iz] = cell end
+        local key = cellKey(math.floor(p.x / size), math.floor(p.y / size), math.floor(p.z / size))
+        local cell = grid[key]
+        if not cell then
+            used = used + 1
+            cell = gridLists[used]
+            if cell then clearTable(cell) else cell = {} gridLists[used] = cell end
+            grid[key] = cell
+        end
         cell[#cell + 1] = record
     end
-    return grid
+    -- The lists left over keep no contact that is gone.
+    for i = used + 1, #gridLists do
+        if #gridLists[i] > 0 then clearTable(gridLists[i]) end
+    end
 end
 
 ---Whether a battery engages missiles in flight: under AI, with a mount whose role weighs them above 0.
@@ -369,17 +389,17 @@ end
 
 ---The contacts one battery may engage: the hostile live targets, and those its ship defends itself
 ---against (`setDefence`), within its engagement range, looked
----up in the cells of `grid` (cells of `size`, at least that range) round its ship. Missiles in flight
+---up in the grid's cells (of `size`, at least that range) round its ship. Missiles in flight
 ---only for a battery that engages them (`engagesMunitions`).
 ---@param battery WeaponBattery
----@param grid table
 ---@param size number
-local function selectCandidates(battery, grid, size)
+local function selectCandidates(battery, size)
     local candidates = battery.targetCandidates
     for index = #candidates, 1, -1 do
         candidates[index] = nil
     end
     local origin = battery.shipBody:getPos(scratchPos)
+    local x, y, z = origin.x, origin.y, origin.z
     local rangeSquared = battery.engagementRange * battery.engagementRange
     local shipId = battery.ship.id
     local attackers = attackersOf and attackersOf(battery.defendsWith or shipId)
@@ -388,37 +408,25 @@ local function selectCandidates(battery, grid, size)
     -- Whether it takes missiles, found on the first one met.
     local munitions = nil
     local spared = battery.control:getSpared()
-    local cx, cy, cz = math.floor(origin.x / size), math.floor(origin.y / size), math.floor(origin.z / size)
-    for ix = cx - 1, cx + 1 do
-        local plane = grid[ix]
-        if plane then
-            for iy = cy - 1, cy + 1 do
-                local row = plane[iy]
-                if row then
-                    for iz = cz - 1, cz + 1 do
-                        local cell = row[iz]
-                        if cell then
-                            for _, record in ipairs(cell) do
-                                local take = record.id ~= shipId and ((targetTeams(battery.team, record.team)
-                                    and (record.armed or not armedOnly or record.id == heldUp))
-                                    or (attackers ~= nil and attackers[record.id] == true))
-                                if record.id == spared then take = false end
-                                if take and record.sizeClass == MUNITION then
-                                    if munitions == nil then munitions = engagesMunitions(battery) end
-                                    take = munitions
-                                end
-                                if take then
-                                    local dx = record.position.x - origin.x
-                                    local dy = record.position.y - origin.y
-                                    local dz = record.position.z - origin.z
-                                    if dx * dx + dy * dy + dz * dz <= rangeSquared then
-                                        candidates[#candidates + 1] = record
-                                    end
-                                end
-                            end
-                        end
-                    end
+    local cx, cy, cz = math.floor(x / size) - 1, math.floor(y / size) - 1, math.floor(z / size) - 1
+    -- JIT note: one loop over the 27 cells, z first, then y and x: three nested ones of three rounds each make
+    -- many more traces.
+    for i = 0, 26 do
+        local cell = grid[cellKey(cx + math.floor(i / 9), cy + math.floor(i / 3) % 3, cz + i % 3)]
+        for k = 1, cell and #cell or 0 do
+            local record = cell[k]
+            local at = record.position
+            local dx, dy, dz = at.x - x, at.y - y, at.z - z
+            if dx * dx + dy * dy + dz * dz <= rangeSquared then
+                local take = record.id ~= shipId and ((targetTeams(battery.team, record.team)
+                    and (record.armed or not armedOnly or record.id == heldUp))
+                    or (attackers ~= nil and attackers[record.id] == true))
+                if record.id == spared then take = false end
+                if take and record.sizeClass == MUNITION then
+                    if munitions == nil then munitions = engagesMunitions(battery) end
+                    take = munitions
                 end
+                if take then candidates[#candidates + 1] = record end
             end
         end
     end
@@ -468,8 +476,9 @@ function WeaponCombatSystem:preUpdate(dt)
         battery.shipTeams, battery.isHostileTeam = teams, hostileTeams
     end
     -- The live targets in a grid of the longest engagement range, built when a battery chooses.
-    local grid, size = nil, 0
+    local built, size = false, 0
     for _, battery in ipairs(self.batteries) do size = math.max(size, battery.engagementRange) end
+    size = math.max(size, 1e-6)
     for index, battery in ipairs(self.batteries) do
         -- Candidates and targets are chosen again every `ASSIGN_PERIOD_S`, the batteries staggered
         -- over it, and at once when a target it holds is gone; tracking and firing go on every frame
@@ -478,8 +487,8 @@ function WeaponCombatSystem:preUpdate(dt)
         if battery.assignIn <= 0 or self:holdsLostTarget(battery) then
             battery.assignIn = ASSIGN_PERIOD_S
             t, kb = clock()
-            grid = grid or buildGrid(live, math.max(size, 1e-6))
-            selectCandidates(battery, grid, math.max(size, 1e-6))
+            if not built then buildGrid(live, size) built = true end
+            selectCandidates(battery, size)
             SubscriberProfile:mark("weapons: candidates", t, kb) t, kb = clock()
             battery:assignTargets()
             SubscriberProfile:mark("weapons: assign", t, kb)
@@ -553,13 +562,22 @@ function WeaponCombatSystem:postUpdate(dt)
     ProjectileSystem:step(dt)
     SubscriberProfile:mark("weapons: shot step", t, kb)
     for _, battery in ipairs(self.batteries) do
-        t, kb = clock()
-        ProjectileSystem:update(battery, dt)
-        SubscriberProfile:mark("weapons: projectiles", t, kb) t, kb = clock()
-        BeamSystem:update(battery, dt)
-        SubscriberProfile:mark("weapons: beams", t, kb) t, kb = clock()
-        battery:pruneLightEffects()
-        SubscriberProfile:mark("weapons: prune lights", t, kb)
+        -- (Most have nothing in flight.)
+        if #battery.projectiles > 0 then
+            t, kb = clock()
+            ProjectileSystem:update(battery, dt)
+            SubscriberProfile:mark("weapons: projectiles", t, kb)
+        end
+        if #battery.beams > 0 then
+            t, kb = clock()
+            BeamSystem:update(battery, dt)
+            SubscriberProfile:mark("weapons: beams", t, kb)
+        end
+        if #battery.lightEffects > 0 then
+            t, kb = clock()
+            battery:pruneLightEffects()
+            SubscriberProfile:mark("weapons: prune lights", t, kb)
+        end
     end
     self:explodeDestroyedTargets()
 end

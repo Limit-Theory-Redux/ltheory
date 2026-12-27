@@ -630,6 +630,7 @@ function WeaponTrackingSystem:update(state, dt)
         state.trackingByMount = store.tracking
         state.targetPointByMount = store.points
         state.lastTargetPoint = nil
+        if state.mountsAtRest then return end
         -- Drop per-turret solutions so nothing remains fireable.
         for _, mount in ipairs(state.turrets or {}) do
             mount.component.ready = false
@@ -640,6 +641,7 @@ function WeaponTrackingSystem:update(state, dt)
         return
     end
 
+    state.mountsAtRest = false
     component.sampleTime = (component.sampleTime or 0) + dt
     state.targetPointTime = (state.targetPointTime or 0) + dt
     state.aimStep = (state.aimStep or 0) + 1
