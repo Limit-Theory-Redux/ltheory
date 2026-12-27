@@ -20,9 +20,9 @@ local LoadoutDefs = {
     Bomber = { internal = { "shield-sm", "capacitor-sm-light", "sensor-sm" } },
     -- Working ships of the small hulls fly on the haul machinery, made for their weight.
     Hauler = { engine = "engine-sm-haul", maneuvering = "thrusters-sm-haul",
-        internal = { "cargo-sm", "cargo-sm", "sensor-sm" } },
+        internal = { "shield-sm-haul", "cargo-sm", "cargo-sm", "sensor-sm" } },
     Miner = { engine = "engine-sm-haul", maneuvering = "thrusters-sm-haul",
-        internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
+        internal = { "shield-sm-miner", "mining-sm", "cargo-sm", "sensor-sm" } },
     Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
     -- A hunter's stronger drives behind a lighter shield than a frigate's.
     Corvette = { engine = "engine-m-hunter", maneuvering = "thrusters-m-hunter",
@@ -44,18 +44,18 @@ local LoadoutDefs = {
         "repair-m", "repair-m", "heatsink-m", "heatsink-m", "cargo-m", "cargo-sm", "comms-m",
     } },
 
-    -- Big working ships: holds of pods, a sensor to find their way and comms to deal. The largest fly on
-    -- the same machinery as the rest: a capital ship's would weigh more than they do.
-    Freighter = { internal = { "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
+    -- Big working ships: a shield to get away behind, holds of pods, a sensor to find their way and comms to
+    -- deal. The largest fly on the same machinery as the rest: a capital ship's would weigh more than they do.
+    Freighter = { internal = { "shield-m-freight", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
     ContainerShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",
-        internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
+        internal = { "shield-l-container", "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
     BulkFreighter = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",
-        internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    Tanker = { internal = { "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    MiningBarge = { internal = { "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
+        internal = { "shield-l-bulk", "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
+    Tanker = { internal = { "shield-m-tanker", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
+    MiningBarge = { internal = { "shield-m-barge", "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
     IndustryShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
-        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l", "dronebay-m-builder", "sensor-m",
-        "comms-m",
+        "shield-m-industry", "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l",
+        "dronebay-m-builder", "sensor-m", "comms-m",
     } },
 }
 

@@ -2,8 +2,8 @@ use glam::IVec3;
 
 use super::{DataFormat, PixelFormat, TexFormat};
 use crate::render::{
-    Renderer, ResourceHandle, ResourceId, TexDesc, TexRegion, TexUsages, TexView, ViewDim,
-    convert_slice, read_layout,
+    ReadSource, ReadbackTicket, Renderer, ResourceHandle, ResourceId, TexDesc, TexRegion,
+    TexUsages, TexView, ViewDim, convert_slice, read_layout,
 };
 use crate::rf::Rf;
 use crate::system::Bytes;
@@ -32,6 +32,13 @@ impl Tex3D {
         let this = self.shared.as_ref();
         let region = TexRegion::level(&this.desc, 0);
         read_layout(r, this.handle.id(), region, pf, df)
+    }
+
+    /// Starts reading the whole of the first level as `format` without waiting (`ReadbackTicket`).
+    pub fn read_async(&self, r: &mut Renderer, format: TexFormat) -> ReadbackTicket {
+        let this = self.shared.as_ref();
+        let region = TexRegion::level(&this.desc, 0);
+        r.read_texture_async(ReadSource::Texture(this.handle.id()), region, format)
     }
 
     pub fn set_data<T>(&mut self, r: &mut Renderer, data: &[T], pf: PixelFormat, df: DataFormat) {

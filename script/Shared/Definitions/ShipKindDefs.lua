@@ -16,6 +16,8 @@
 ---@field scrap number What its wreck yields to salvage, in units of scrap
 ---@field wreckIntegrity number The damage its wreck takes before it breaks up
 ---@field armament string|nil Its `ArmamentRecipeDefs` entry, for an armed kind ("Fighter" by default)
+---@field driveStrength number|nil The damage to its hull that empties its full travel drive (`travelDrive.hitShare` of the
+---hull when nil)
 ---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
 ---@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera (`DormantShipSystem`), for
@@ -82,24 +84,22 @@ local ShipKinds = {
     -- kind's size, from a large hull, or a very large one for the biggest holds.
     Freighter = { name = "Freighter", capacity = 8000, miningLaser = false, armed = false, credits = 40000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 300, wreckIntegrity = 2000, hullHealth = 12000,
-        sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true },
+        sizeClass = "large", flightProfile = "Bulk", driveStrength = 370, hullClass = "Large", big = true },
     ContainerShip = { name = "ContainerShip", capacity = 20000, miningLaser = false, armed = false, credits = 80000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 750, wreckIntegrity = 4500,
-        hullHealth = 25000, sizeClass = "large", flightProfile = "Bulk", hullClass = "VeryLarge",
-        big = true },
+        hullHealth = 25000, sizeClass = "large", flightProfile = "Bulk", hullClass = "VeryLarge", big = true },
     BulkFreighter = { name = "BulkFreighter", capacity = 25000, miningLaser = false, armed = false, credits = 90000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 900, wreckIntegrity = 5000,
-        hullHealth = 30000, sizeClass = "large", flightProfile = "Bulk", hullClass = "VeryLarge",
-        big = true },
+        hullHealth = 30000, sizeClass = "large", flightProfile = "Bulk", hullClass = "VeryLarge", big = true },
     -- Gases and liquids only. Not bought until trade planning knows what a hold takes.
     Tanker = { name = "Tanker", capacity = 15000, miningLaser = false, armed = false, credits = 60000,
         crew = { "Captain", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 3500, hullHealth = 20000,
-        sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true,
+        sizeClass = "large", flightProfile = "Bulk", driveStrength = 620, hullClass = "Large", big = true,
         accepts = { "Gases", "LiquidWater" }, buys = false },
     -- Mines as a miner does, a run capped by time, until it gets its own work: not bought yet.
     MiningBarge = { name = "MiningBarge", capacity = 6000, miningLaser = true, armed = false, credits = 20000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 260, wreckIntegrity = 1800, hullHealth = 10000,
-        sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true,
+        sizeClass = "large", flightProfile = "Bulk", driveStrength = 310, hullClass = "Large", big = true,
         buys = false },
     -- Mines with several lasers, refines its ore on board as it flies and sells the material
     -- (`OnboardRefining`); other miners feed it ore while it mines. The drones of its bay (its loadout's)

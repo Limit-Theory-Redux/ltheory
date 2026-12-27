@@ -20,6 +20,10 @@ local AsteroidProcMesh = {}
 local MAX_LOBES, MAX_PLANES, MAX_RUBBLE, MAX_CRATERS, MAX_BOULDERS, MAX_CHIPS = 8, 16, 32, 48, 32, 48
 -- A piece of a rock that hangs on nothing is dropped when it is under this share of the largest piece.
 local LOOSE_SHARE = 0.02
+-- How far round a vertex the rock shades it, in its volume (which is 1 across).
+local OCCLUSION_RADIUS = 0.1
+-- Texels of a volume drawn a frame, when the frames go on meanwhile.
+local TEXELS_A_FRAME = 300000
 
 --- Archetypes in a fixed order (weights tables are keyed by name; iterating a
 --- fixed list keeps the pick deterministic).
@@ -787,17 +791,22 @@ local function buildParams(shader, spec)
     return p
 end
 
---- One density volume of the spec at `res`^3.
----@return Tex3D
-function AsteroidProcMesh.density(spec, res)
+--- What `TexGen` draws the spec's density volume at `res`^3 with.
+local function densityOptions(spec, res)
     local shader = Cache.Shader('fullscreen_ndc', 'sdf/asteroid_proc')
-    return TexGen.Volume {
+    return {
         label  = 'AsteroidProcMesh.density',
         shader = shader,
         size   = res,
         format = TexFormat.R32F,
         params = buildParams(shader, spec),
     }
+end
+
+--- One density volume of the spec at `res`^3.
+---@return Tex3D
+function AsteroidProcMesh.density(spec, res)
+    return TexGen.Volume(densityOptions(spec, res))
 end
 
 --- A fingerprint of everything that shapes the spec's mesh (its shape numbers,
@@ -880,9 +889,54 @@ local function loadCached(dir, fp, lodRanges)
     return lodMesh
 end
 
+--- The mesh of the spec's surface out of a volume of `res`^3 texels, with its occlusion, made at once.
+---@return Mesh
+local function meshLevel(spec, res)
+    local volume = AsteroidProcMesh.density(spec, res)
+    local field = SDF.FromTex3D(volume)
+    -- Crumbs and boulders that the cuts and ridges left hanging in the open
+    field:dropLoose(LOOSE_SHARE)
+    field:computeNormals()
+    local mesh = field:toMesh()
+    mesh:computeOcclusion(volume, OCCLUSION_RADIUS)
+    return mesh
+end
+
+--- `meshLevel` of each of `sizes` in a task, over frames that go on meanwhile: some slices of the volumes are
+--- drawn a frame, a thread makes each surface, and a band of an occlusion is drawn a frame. A level's step
+--- starts while the ones before it are on their way back from the GPU.
+---@return Mesh[]
+local function meshLevels(spec, sizes)
+    local volumes, surfaces, meshes, shades = {}, {}, {}, {}
+    for i, res in ipairs(sizes) do
+        local job = TexGen.VolumeJob(densityOptions(spec, res))
+        while not job:drawSlices(Renderer, math.max(1, math.floor(TEXELS_A_FRAME / (res * res)))) do
+            FrameScheduler:nextFrame()
+        end
+        volumes[i] = job:volume()
+        surfaces[i] = SDF.MeshJob(volumes[i], LOOSE_SHARE)
+        FrameScheduler:nextFrame()
+    end
+    -- A task that is ended early (`FrameScheduler:finish`) has no more frames to wait for: its jobs are waited for.
+    for i, surface in ipairs(surfaces) do
+        while not surface:poll() do
+            if FrameScheduler:inTask() then FrameScheduler:nextFrame() else surface:wait(Renderer) end
+        end
+        meshes[i] = surface:takeMesh()
+        shades[i] = meshes[i]:occlusionJob(volumes[i], OCCLUSION_RADIUS)
+        shades[i]:poll(Renderer)
+        FrameScheduler:nextFrame()
+    end
+    for _, shade in ipairs(shades) do
+        while not shade:poll(Renderer) do
+            if FrameScheduler:inTask() then FrameScheduler:nextFrame() else shade:wait(Renderer) end
+        end
+    end
+    return meshes
+end
+
 --- Build the spec's LodMesh: one mesh per LOD range, each from a coarser volume. In a task
---- (`FrameScheduler`), the frames are drawn between the steps of each level: its volume, its
---- surface, its occlusion.
+--- (`FrameScheduler`), the frames go on while the meshes are made (`meshLevels`).
 --- All LODs share the most detailed one's centring and scale, so they line up.
 --- With `cacheDir`, the meshes are loaded from there when an earlier run saved
 --- them (keyed by `fingerprint`), and saved there after generating.
@@ -915,22 +969,15 @@ function AsteroidProcMesh.generate(spec, lodRanges, cacheDir)
     profiler:start()
     local lodMesh = LodMesh.Create()
     local resolutions = c.lodResolutions
+    local sizes = {}
+    for i = 1, #lodRanges do
+        sizes[i] = math.max(6, math.floor(resolutions[math.min(i, #resolutions)]))
+    end
+    local meshes = FrameScheduler:inTask() and meshLevels(spec, sizes)
     local center, scale
     local verts = 0
     for i = 1, #lodRanges do
-        local r = math.max(6, math.floor(resolutions[math.min(i, #resolutions)]))
-        -- The volume is read back in the frame it is drawn: read in a later one, it would wait on that
-        -- frame's whole queue.
-        local volume = AsteroidProcMesh.density(spec, r)
-        local field = SDF.FromTex3D(volume)
-        FrameScheduler:checkpoint()
-        -- Crumbs and boulders that the cuts and ridges left hanging in the open
-        field:dropLoose(LOOSE_SHARE)
-        field:computeNormals()
-        local mesh = field:toMesh()
-        FrameScheduler:checkpoint()
-        mesh:computeOcclusion(volume, 0.1)
-        FrameScheduler:checkpoint()
+        local mesh = meshes and meshes[i] or meshLevel(spec, sizes[i])
         if not center then
             center = Vec3f(0, 0, 0)
             mesh:getCenter(center)
@@ -945,6 +992,7 @@ function AsteroidProcMesh.generate(spec, lodRanges, cacheDir)
         -- Saved before `add`, which takes the mesh over
         if fp then mesh:save(cachePath(cacheDir, fp, i - 1)) end
         lodMesh:add(mesh, lodRanges[i][1], lodRanges[i][2])
+        FrameScheduler:checkpoint()
     end
     profiler:stop()
     local xform = { center.x, center.y, center.z, scale }
