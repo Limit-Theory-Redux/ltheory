@@ -59,6 +59,10 @@ const float kSnowDaily = 2.3;    // K: how far the days swing about a month's me
 // Snow's colour, as it falls and settled and thawing.
 const vec3 kFreshSnow = vec3(0.86, 0.88, 0.91);
 const vec3 kOldSnow = vec3(0.64, 0.655, 0.68);
+// A country's under snow, seen from high up: shaded hollows, rock, shrubs and wind-scoured ground take much of the
+// light that snow alone would send back. Between what satellites see of snowed-in mixed forest (0.39 of blue light)
+// and of barren land (0.87: Moody et al. 2007).
+const vec3 kSnowCountry = vec3(0.55, 0.585, 0.64);
 
 vec3 snowColor(float dense) {
   return mix(kFreshSnow, kOldSnow, smoothstep(110.0, 330.0, dense));

@@ -143,8 +143,8 @@ About 85% of what a hull draws is in the stretch it is heard by
 | Ship | At rest | Flying | Fighting |
 |---|---|---|---|
 | Fighter | 1.9 MW, 9 km | 7.2 MW, 18 km | 10 MW, 21 km |
-| Hauler | 1.7 MW, 8 km | 8.5 MW, 19 km | |
-| Freighter | 12 MW, 23 km | 76 MW, 57 km | |
+| Hauler | 2.3 MW, 10 km | 9.1 MW, 20 km | |
+| Freighter | 14 MW, 24 km | 78 MW, 58 km | |
 | Corvette | 7.1 MW, 17 km | 26 MW, 33 km | 42 MW, 42 km |
 | Frigate | 11 MW, 22 km | 27 MW, 34 km | 55 MW, 48 km |
 | Destroyer | 35 MW, 38 km | 81 MW, 59 km | 152 MW, 80 km |

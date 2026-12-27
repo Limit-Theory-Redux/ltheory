@@ -12,10 +12,42 @@ local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local DamageChain = require("Shared.Helpers.DamageChain")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local SizeDamage = require("Shared.Combat.SizeDamage")
+local GunSize = require("Shared.Helpers.GunSize")
 local ffi = require("ffi")
 
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local TICK_EPSILON = 1e-9
+local clearTable = require("table.clear")
+
+-- The least an impact flash is of its preset's size, however small the gun: its light still shows on the hull.
+local LEAST_IMPACT = 0.5
+local EMPTY = {}
+
+-- Values a call works with and nobody keeps.
+local scratchSource, scratchCenter = Position(), Position()
+local scratchLocal, scratchTurned, scratchRot = Vec3f(), Vec3f(), Quat()
+-- The contacts a battery's beams destroyed in the step under way, and the same in order.
+local destroyedTargets, destroyedTargetOrder = {}, {}
+
+---A beam's own position by the name `key`, written to each step instead of making a new one.
+---@param beam table The beam's record, or its component
+---@param key string
+---@return Position
+local function ownPosition(beam, key)
+    local position = beam[key]
+    if not position then
+        position = Position()
+        beam[key] = position
+    end
+    return position
+end
+
+---A position of its own, for what outlives the step.
+---@param p Position|Vec3f|nil
+---@return Position|nil
+local function copyOf(p)
+    return p and Position(p.x, p.y, p.z) or nil
+end
 
 ---@class BeamSystem
 ---@overload fun(): BeamSystem
@@ -62,7 +94,7 @@ local function updateBeamLightTransform(beam, component, sourcePosition, targetP
         return
     end
 
-    local visual = component:getVisual() or {}
+    local visual = component:getVisual() or EMPTY
     local radius = math.max(0, visual.lightRadius or 0)
     local standoff = radius > 0
         and math.max(0.01, math.min(radius * 0.25, 0.12))
@@ -71,19 +103,12 @@ local function updateBeamLightTransform(beam, component, sourcePosition, targetP
     local dy = (sourcePosition and sourcePosition.y or endpoint.y) - endpoint.y
     local dz = (sourcePosition and sourcePosition.z or endpoint.z) - endpoint.z
     local length = math.sqrt(dx * dx + dy * dy + dz * dz)
-    local endpointPosition = endpoint
-    if length > 1e-6 then
-        endpointPosition = Position(
-            endpoint.x + dx / length * standoff,
-            endpoint.y + dy / length * standoff,
-            endpoint.z + dz / length * standoff)
-    end
-
     if transform then
-        transform:setPos(Position(
-            endpointPosition.x,
-            endpointPosition.y,
-            endpointPosition.z))
+        -- (The transform keeps the position it is given: the beam's own.)
+        local k = length > 1e-6 and standoff / length or 0
+        local at = ownPosition(beam, "lightAt")
+        at.x, at.y, at.z = endpoint.x + dx * k, endpoint.y + dy * k, endpoint.z + dz * k
+        transform:setPos(at)
     end
     if not pointLight then
         return
@@ -117,17 +142,13 @@ local function updateTargetPoint(component)
     end
 
     local scale = targetBody.getScale and targetBody:getScale() or 1
-    local localPosition = Vec3f(
-        targetPointLocal.x * scale,
-        targetPointLocal.y * scale,
-        targetPointLocal.z * scale)
-    local rotation = targetBody.getRot and targetBody:getRot() or nil
-    local rotated = rotation and rotation:mulV(localPosition) or localPosition
-    local center = targetBody:getPos()
-    local targetPoint = Position(
-        center.x + rotated.x,
-        center.y + rotated.y,
-        center.z + rotated.z)
+    local localPosition = scratchLocal
+    localPosition.x, localPosition.y, localPosition.z = targetPointLocal.x * scale, targetPointLocal.y * scale,
+        targetPointLocal.z * scale
+    local rotated = targetBody:getRot(scratchRot):mulV(localPosition, scratchTurned)
+    local center = targetBody:getPos(scratchCenter)
+    local targetPoint = ownPosition(component, "ownBase")
+    targetPoint.x, targetPoint.y, targetPoint.z = center.x + rotated.x, center.y + rotated.y, center.z + rotated.z
     component.baseTargetPoint = targetPoint
     return targetPoint
 end
@@ -204,7 +225,7 @@ function BeamSystem:validateHit(world, sourceBody, targetBody, sourcePosition, t
         world,
         sourcePosition,
         targetPosition,
-        { ignoreBody = ignoreBody or sourceBody })
+        RaycastHelper.passing(ignoreBody or sourceBody))
     local hitBody = hit and hit.body
     if hitBody == nil or hitBody == NULL_RIGID_BODY then
         return false, "none", hit and hit.position
@@ -233,7 +254,7 @@ local function validateBeam(state, sourceBody, targetBody, sourcePosition, targe
     if FieldMark.is(targetBody) then
         -- A missile in flight is in no physics world: the beam strikes it when nothing stands between.
         local hit = RaycastHelper:castSegment(state.world, sourcePosition, targetPoint,
-            { ignoreBody = state.losIgnoreBody or sourceBody })
+            RaycastHelper.passing(state.losIgnoreBody or sourceBody))
         local hitBody = hit and hit.body
         if hitBody == nil or hitBody == NULL_RIGID_BODY then return true, "target", targetPoint end
         return false, "blocked", hit.position
@@ -290,14 +311,15 @@ end
 ---@param state table
 ---@param dt number
 function BeamSystem:update(state, dt)
-    local destroyedTargets = {}
-    local destroyedTargetOrder = {}
+    if #state.beams == 0 then return end
+    clearTable(destroyedTargets)
+    clearTable(destroyedTargetOrder)
     for index = #state.beams, 1, -1 do
         local beam = state.beams[index]
         local component = beam.component
         local duration = math.min(dt, math.max(0, component.remainingDuration))
         if beam.free then
-            self:updateFreeBeam(state, beam, index, dt, duration, destroyedTargets, destroyedTargetOrder)
+            self:updateFreeBeam(state, beam, index, dt, duration)
             goto continue
         end
         local baseTargetPoint = updateTargetPoint(component)
@@ -308,16 +330,16 @@ function BeamSystem:update(state, dt)
             or (targetBodyComponent and targetBodyComponent:getRigidBody())
         if beam.targetBody then
             -- A missile in flight (`FieldMark`): the beam stays on its centre as it flies.
-            baseTargetPoint = targetBody:getPos()
+            baseTargetPoint = targetBody:getPos(ownPosition(component, "ownBase"))
             component.baseTargetPoint = baseTargetPoint
         elseif not baseTargetPoint and targetBody and targetBody.getPos then
-            baseTargetPoint = targetBody:getPos()
+            baseTargetPoint = targetBody:getPos(ownPosition(component, "ownBase"))
             component.baseTargetPoint = baseTargetPoint
         end
 
         local sourceBody = beam.sourceBody or getRigidBody(component:getSource())
         local sourcePosition = beam.sourcePosition
-            or (sourceBody and sourceBody.getPos and sourceBody:getPos())
+            or (sourceBody and sourceBody.getPos and sourceBody:getPos(scratchSource))
             or getEntityPosition(component:getSource())
         local swayTime = component.swayTime or 0
         local targetPoint = baseTargetPoint
@@ -325,6 +347,7 @@ function BeamSystem:update(state, dt)
             local swayBasis = BeamAimHelper.getBasis(
                 sourcePosition,
                 baseTargetPoint,
+                component.swayBasis,
                 component.swayBasis)
             targetPoint = BeamAimHelper.computeEndpoint(
                 sourcePosition,
@@ -333,7 +356,8 @@ function BeamSystem:update(state, dt)
                 swayTime,
                 component.swayPhase or 0,
                 component.aimAngles,
-                swayBasis)
+                swayBasis,
+                ownPosition(component, "ownEnd"))
             component.swayBasis = swayBasis
         end
         component.swayTime = swayTime + duration
@@ -377,23 +401,25 @@ function BeamSystem:update(state, dt)
             local absorbed = DamageChain.deal(target, rawDamage, not onShield)
             -- Who hit whom (`DamageEvents`), once a damage tick: what the beam did since the last one.
             beam.unreported = (beam.unreported or 0) + rawDamage
+            beam.unreportedShield = (beam.unreportedShield or 0) + absorbed
             local tick = component.effect and component.effect.tickInterval or 0.25
             beam.reportIn = (beam.reportIn or 0) - damageDuration
             if beam.reportIn <= 0 or targetHealth:isDestroyed() then
-                DamageEvents:report(targetHealth:getEntityId(), component:getSource(), beam.unreported)
-                beam.unreported, beam.reportIn = 0, tick
+                DamageEvents:report(targetHealth:getEntityId(), component:getSource(), beam.unreported,
+                    beam.unreportedShield)
+                beam.unreported, beam.unreportedShield, beam.reportIn = 0, 0, tick
             end
             -- Impact flash keyed by shield vs hull, from the beam def.
             local tickInterval = component.effect and component.effect.tickInterval
             if tickInterval and damageDuration >= tickInterval then
                 self:spawnImpactEffect(state, component.effect,
                     hitPosition or targetPoint or (targetBody and targetBody:getPos()),
-                    absorbed > 0, target.id, rawDamage)
+                    absorbed > 0, target.id, rawDamage, component:getGunScale())
             end
             state.lastBeamImpact = {
                 shotSerial = beam.shotSerial,
                 mountId = beam.mountId,
-                position = hitPosition or targetPoint or (targetBody and targetBody:getPos()),
+                position = copyOf(hitPosition or targetPoint) or (targetBody and targetBody:getPos()),
             }
             if targetHealth:isDestroyed() and not destroyedTargets[target] then
                 destroyedTargets[target] = true
@@ -426,9 +452,7 @@ end
 ---@param index integer
 ---@param dt number
 ---@param duration number this step's share of the beam's time
----@param destroyedTargets table
----@param destroyedTargetOrder Entity[]
-function BeamSystem:updateFreeBeam(state, beam, index, dt, duration, destroyedTargets, destroyedTargetOrder)
+function BeamSystem:updateFreeBeam(state, beam, index, dt, duration)
     local component = beam.component
     local endpoint, contact, hitPosition = freeBeamLine(beam)
     if endpoint then
@@ -456,12 +480,15 @@ function BeamSystem:updateFreeBeam(state, beam, index, dt, duration, destroyedTa
             * SizeDamage.shareOn(beam.mountRole, target)
         local absorbed = DamageChain.deal(target, rawDamage)
         beam.unreported = (beam.unreported or 0) + rawDamage
+        beam.unreportedShield = (beam.unreportedShield or 0) + absorbed
         local tick = component.effect and component.effect.tickInterval or 0.25
         beam.reportIn = (beam.reportIn or 0) - damageDuration
         if beam.reportIn <= 0 or targetHealth:isDestroyed() then
-            DamageEvents:report(targetHealth:getEntityId(), component:getSource(), beam.unreported)
-            self:spawnImpactEffect(state, component.effect, hitPosition, absorbed > 0, target.id, beam.unreported)
-            beam.unreported, beam.reportIn = 0, tick
+            DamageEvents:report(targetHealth:getEntityId(), component:getSource(), beam.unreported,
+                beam.unreportedShield)
+            self:spawnImpactEffect(state, component.effect, hitPosition, absorbed > 0, target.id, beam.unreported,
+                component:getGunScale())
+            beam.unreported, beam.unreportedShield, beam.reportIn = 0, 0, tick
         end
         if targetHealth:isDestroyed() and not destroyedTargets[target] then
             destroyedTargets[target] = true
@@ -481,7 +508,8 @@ end
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param targetId integer|nil The entity hit (its impact lights are budgeted)
 ---@param damage number|nil What the beam did since its last flash (the flash's size, `ImpactEffectEntity`)
-function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId, damage)
+---@param gunScale number|nil The scale of the gun it leaves, which the flash follows too (`GunSize`)
+function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId, damage, gunScale)
     -- A beam keeps its impacts on itself (`BeamDefs`); its visual may be a laser profile's.
     local impact = effectDef and (effectDef.impact or effectDef.visual and effectDef.visual.impact)
     if not impact or not position then
@@ -493,8 +521,9 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
     if not preset then
         return
     end
-    -- A target lights a few impacts at once, the more lit the dimmer (`ImpactLightBudget`).
-    local share = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.duration, Engine:getTime())
+    -- A target lights a few impacts at once, the heaviest, the more lit the dimmer (`ImpactLightBudget`).
+    local share, place = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.duration,
+        Engine:getTime(), damage)
     if not share then
         return
     end
@@ -506,11 +535,12 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         color = preset.color,
         intensity = preset.intensity,
         dim = share,
-        radius = preset.radius,
+        radius = preset.radius * math.max(LEAST_IMPACT, GunSize.glow(gunScale)),
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,
         targetId = targetId,
+        place = place,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

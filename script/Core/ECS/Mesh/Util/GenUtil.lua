@@ -142,7 +142,8 @@ function GenUtil.GenerateCube(opts)
         if GenUtil.onStep then GenUtil.onStep(job:progress()) end
         FrameScheduler:nextFrame()
     end
-    return TexGen.FinishCubeJob(job, opts), job:rowSeconds()
+    local rowSeconds = job:rowSeconds()
+    return TexGen.FinishCubeJob(job, opts), rowSeconds
 end
 
 ---Creates a TexCube from a fullscreen generating shader, with its mip chain (`GenerateCube`).

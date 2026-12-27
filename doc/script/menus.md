@@ -8,16 +8,19 @@ The menu's screens are full pages over the scene, in the look of the docked stat
 | New Game, and its galaxy step | `Views/MainMenu/Newgame.lua`, `NewgameGalaxy.lua` |
 | Load Game, and in a game Save and Load | `Views/MainMenu/Loadgame.lua`, `Views/Gameplay/Saves.lua` |
 | Settings | `Views/MainMenu/Settings.lua`, its rows in `SettingsRows.lua` |
-| Credits | `Views/MainMenu/Credits.lua` |
+| Credits | `Views/MainMenu/Credits.lua`, its names in `Config/Credits.lua` |
 | Pause menu | `Views/Gameplay/Paused.lua` |
+| Debug, with the [developer tools](dev-tools.md) on | `Views/Gameplay/Debug.lua`, its rows in `DebugRows.lua` |
 
 (Under `script/UI/HmGui`.)
 
-## Two kinds of screen
+## Kinds of screen
 
 **Scenic:** the main menu and the pause menu. A list of words on the window's left over the scene, with a line about the picked one under it. There is no panel, only a shade behind the list and one behind the keys at the lower edge (`PageKit.leftShade`, `footShade`). The list stays at the left edge in a wide window.
 
-**Page:** everything else. A header with the title and the page's own tabs, one panel, a column beside it that says what the picked thing is, a footer with the page's buttons, and the keys at the lower edge.
+**Page:** everything else but the credits. A header with the title and the page's own tabs, one panel, a column beside it that says what the picked thing is, a footer with the page's buttons, and the keys at the lower edge.
+
+The credits are a third kind: a title sequence over the scene, between the intro's cinema bars, one card to a group of `Config/Credits.lua`. It plays by itself; the arrow keys, the wheel, a click and the marks under it go from card to card, and Space holds it.
 
 ## The parts
 
@@ -25,7 +28,11 @@ All in `Components/MainMenu/Pages`.
 
 - `PageKit.page` is a whole page: give it functions that add the header's tabs, the body, the side column and the footer. It draws the rest and hands each of them the keys pressed this frame.
 - `PageKit.scenicList` is the scenic screens' list.
-- `MenuRows` is a page's settings as rows: a toggle, a choice, a slider, checks, a button or a control of its own. The arrow keys pick and change them, and the page shows the picked one's help.
+- `MenuRows` is a page's settings as rows: a toggle, a choice, a slider, checks, a button or a control of its own. The arrow keys pick and change them, and the page shows the picked one's help. A row may add a picture of what it changes under its help (`picture`, drawn by `Render/PicturePreview.lua`: the menu's sky, or a test
+  scene of that sky and a few ships, finished with the post effects, grade and tone curve in force).
+- The screen setup (`Views/MainMenu/ScreenSetup`) shows once at a first start (`GameState.ui.screenSetupDue`), before
+  the main menu, and from Settings > Graphics. Its two values fit the finished picture to the screen as it is
+  presented (`res/shader/include/screen_fit.glsl`); the interface and photos saved in photo mode stay as they are.
 - `SavesPage` is the table of saved games. The main menu's Load Game and the game's Save and Load are the same page.
 
 Questions and dialogs over a page are the older widgets (`UIComponent.Menu*`, `Styles/MenuStyle`), in the same colours. While one is open, or a choice's list is, the page takes no keys and no clicks (`args.blocked`, `PageKit.coverPage`).

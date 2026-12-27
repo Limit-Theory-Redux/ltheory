@@ -387,6 +387,23 @@ local STEPS = {
         self:check(PhotoModeSystem:get("table") ~= self.table0, "C steps the colour look")
         self:check(fx().table == PhotoModeSystem:get("table"),
             string.format("the colour look reaches the post chain (%s)", tostring(fx().table)))
+        held[K.KeyboardShiftLeft] = true
+        tap(K.KeyboardC)
+    end },
+    { wait = 0.3, run = function(self)
+        held[K.KeyboardShiftLeft] = nil
+        self:check(PhotoModeSystem:get("table") == self.table0, "Shift + C steps the colour look back")
+        PhotoModeSystem:set("table", ColorTables.list()[1].key)
+        held[K.KeyboardShiftLeft] = true
+        tap(K.KeyboardC)
+    end },
+    { wait = 0.3, run = function(self)
+        held[K.KeyboardShiftLeft] = nil
+        local list = ColorTables.list()
+        self:check(PhotoModeSystem:get("table") == list[#list].key,
+            string.format("back from the first colour look is the last (%s)", PhotoModeSystem:get("table")))
+        PhotoModeSystem:act("Grade")
+        self:check(PhotoModeSystem:get("table") == list[1].key, "and the next after the last is the first")
         self.vig0 = PhotoModeSystem:get("vignette")
         tap(K.KeyboardX)
     end },
@@ -474,6 +491,15 @@ local STEPS = {
     { wait = 0.2, run = function(self)
         release()
         self:check(near(fx().tableStrength, 0.4, 0.03), string.format("its strength slider sets it (%.2f)", fx().tableStrength))
+        PhotoModeSystem:set("table", ColorTables.gradeKey("Neutral"))
+        click(self, "Strength", 0.9)
+    end },
+    { wait = 0.2, run = function(self)
+        release()
+        self:shot("09-neutral")
+        self:check(near(fx().tableStrength, 0.4, 0.03), "with Neutral the strength slider is off")
+        PhotoModeSystem:set("table", "ember")
+        self:check(PhotoModeSystem:hasTableStrength(), "with another colour look it is on")
         -- The player's folder: a strip and a .cube are in the choice, the four broken files are not
         local seen = {}
         for _, entry in ipairs(ColorTables.list()) do seen[entry.file] = entry end
@@ -602,7 +628,7 @@ local STEPS = {
         self:check(shipVisible(self), "and shows it again")
         click(self, "Take photo")
     end },
-    { wait = 2.5, run = function(self)
+    { wait = 5, run = function(self) -- a thread writes the file
         release()
         local note = PhotoModeSystem:currentNote()
         local path = note and note:match("Saved %d+x%d+: (.+)$")
@@ -648,7 +674,7 @@ local STEPS = {
         PhotoModeSystem:set("lamp1", true)
         tap(K.KeyboardEnter)
     end },
-    { wait = 2.5, run = function(self)
+    { wait = 5, run = function(self)
         local note = PhotoModeSystem:currentNote()
         self:check(note ~= nil and note:find("Saved") ~= nil, string.format("Enter saves a hi-res shot (%s)", tostring(note)))
         local path = note and note:match("Saved %d+x%d+: (.+)$")

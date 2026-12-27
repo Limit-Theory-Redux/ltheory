@@ -6,6 +6,9 @@
 ---@class SlotTypeDefinition
 ---@field name string
 ---@field takes string[] Module types (`ModuleTypeDefs`) and weapon families (`Enums.Weapon.Family`)
+---@field about string|nil A mount's: what the weapons it takes do, as `ModuleTypeDefinition` says of a module
+---@field without string|nil A mount's: what the ship can't do with nothing on it
+---@field planned boolean|nil Whether there are no weapons for it yet
 ---@field standard boolean|nil Whether a ship is always built with a module in it: the default design of
 ---the one module type it takes (`Loadouts.defaultDesign`)
 
@@ -55,9 +58,25 @@ local Slots = {
         production = { name = "Production", takes = {} },
         service = { name = "Service", takes = {} },
 
-        energy = { name = "Energy mount", takes = { "laser", "plasma" } },
-        ballistic = { name = "Ballistic mount", takes = {} },
-        missile = { name = "Missile mount", takes = { "missile" } },
+        energy = {
+            name = "Energy mount",
+            takes = { "laser", "plasma" },
+            about = "Fires bolts, pulses and beams. It needs no ammunition, but every shot draws on the capacitor.",
+            without = "this mount fires nothing.",
+        },
+        ballistic = {
+            name = "Ballistic mount",
+            takes = {},
+            about = "Fires solid slugs. They draw little power, but run on ammunition.",
+            without = "this mount fires nothing.",
+            planned = true,
+        },
+        missile = {
+            name = "Missile mount",
+            takes = { "missile" },
+            about = "Launches missiles that home in on their target. Each launch draws on the capacitor.",
+            without = "this mount launches nothing.",
+        },
     },
 
     -- A weapon mount's slot type, by the mount's role (`Enums.Weapon.MountRole`); `default` for the rest.
@@ -80,8 +99,8 @@ local Slots = {
             Player = { "capacitor", "sensor", "computer", "mining", "free" },
             Fighter = { "capacitor", "sensor", "free" },
             Bomber = { "shield", "capacitor", "sensor", "free" },
-            Hauler = { "cargo", "cargo", "sensor", "free" },
-            Miner = { "mining", "cargo", "sensor", "free" },
+            Hauler = { "shield", "cargo", "cargo", "sensor", "free" },
+            Miner = { "shield", "mining", "cargo", "sensor", "free" },
             Frigate = { "shield", "capacitor", "dronebay", "sensor", "computer", "armor", "free" },
             Corvette = { "shield", "capacitor", "sensor", "armor", "free" },
             Destroyer = { "shield", "capacitor", "sensor", "computer", "armor", "repair", "heatsink", "comms", "free" },
@@ -91,13 +110,13 @@ local Slots = {
                 "cargo", "comms", "free" },
             Dreadnought = { "shield", "capacitor", "dronebay", "dronebay", "sensor", "computer", "armor", "armor",
                 "repair", "repair", "heatsink", "heatsink", "cargo", "cargo", "comms", "free" },
-            Freighter = { "cargo", "cargo", "sensor", "comms", "free" },
-            ContainerShip = { "cargo", "cargo", "cargo", "cargo", "sensor", "comms", "free" },
-            BulkFreighter = { "cargo", "cargo", "cargo", "cargo", "sensor", "comms", "free" },
-            Tanker = { "cargo", "cargo", "cargo", "sensor", "comms", "free" },
-            MiningBarge = { "mining", "cargo", "cargo", "sensor", "comms", "free" },
-            IndustryShip = { "mining", "mining", "mining", "mining", "cargo", "cargo", "dronebay", "sensor", "comms",
-                "free" },
+            Freighter = { "shield", "cargo", "cargo", "sensor", "comms", "free" },
+            ContainerShip = { "shield", "cargo", "cargo", "cargo", "cargo", "sensor", "comms", "free" },
+            BulkFreighter = { "shield", "cargo", "cargo", "cargo", "cargo", "sensor", "comms", "free" },
+            Tanker = { "shield", "cargo", "cargo", "cargo", "sensor", "comms", "free" },
+            MiningBarge = { "shield", "mining", "cargo", "cargo", "sensor", "comms", "free" },
+            IndustryShip = { "shield", "mining", "mining", "mining", "mining", "cargo", "cargo", "dronebay", "sensor",
+                "comms", "free" },
         },
         further = { ship = { "free" }, station = { "production", "service", "free" } },
         perSizeClass = 2,

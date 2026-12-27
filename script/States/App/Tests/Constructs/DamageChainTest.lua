@@ -6,6 +6,7 @@
 -- - a shot from a point defence mount does a large ship its share of the damage, past each layer, and how much a
 --   ship can still take in a fight counts them all;
 -- - without armor, a hit does exactly what a hit on a shield and a hull does;
+-- - a shield that is down stays down while the hull is hit, also from inside it, and recharges after;
 -- - armor doesn't recover while the shield does; repair gives it back, up to what it can have;
 -- - a save keeps what is left of it, and one from before armor wore down loads.
 -- Then the capital's guns, free again, shoot down the testbed's gunship a few times, and then its armored
@@ -61,6 +62,8 @@ local SHOT_M, SHOT_S, STRIKES_WITHIN_S = 4000, 0.4, 5
 local RANDOM_HITS = 2000
 -- How long the shield may take to recharge, and a drone to be shot down (simulated seconds).
 local RECHARGES_WITHIN_S, KILLED_WITHIN_S = 30, 60
+-- The seconds under fire with the shield down, longer than its recharge waits after a hit, and between hits.
+local UNDER_FIRE_S, HIT_EVERY_S = 6, 1
 -- The testbed's gunship and its armored twin, how often each is shot down (how long one lasts depends on
 -- where it is met), and how much longer the armor makes it last at least.
 local PLAIN, ARMORED, KILLS, LASTS_LONGER = 3, 5, 3, 1.5
@@ -253,6 +256,27 @@ function DamageChainTest:testWithoutArmor()
         RANDOM_HITS)
 end
 
+function DamageChainTest:testUnderFire()
+    local defense, target = self.defense, self.target.root
+    for _, pastShield in ipairs({ false, true }) do
+        self:set(0, LAYER, LAYER)
+        defense:setShieldRegen(LAYER)
+        local most = 0
+        for _ = 1, UNDER_FIRE_S / HIT_EVERY_S do
+            DamageChain.deal(target, 1, pastShield)
+            wait(HIT_EVERY_S, function()
+                most = math.max(most, defense:getCurrentShield())
+                return false
+            end)
+        end
+        self:check(most == 0, "a shield that is down stays down under fire%s (%.2f at most)",
+            pastShield and " from inside it" or "", most)
+        self:check(wait(RECHARGES_WITHIN_S, function() return defense:getCurrentShield() >= LAYER end),
+            "and recharges after")
+        defense:setShieldRegen(0)
+    end
+end
+
 function DamageChainTest:testRepair()
     local defense = self.defense
     self:set(0, 30, LAYER)
@@ -291,6 +315,14 @@ function DamageChainTest:testSaves()
         _currentShield = 10, _armor = 0, _shieldRegen = 5 })
     self:check(armor == 80 and max == 80 and dropped == 0, "and one without armor keeps the hull's own (%g of %g)",
         armor, max)
+    -- A trader saved before it had a shield, laid over one built with 375.
+    local trader = Constructs.Defense(LAYER, 375, 0, 15)
+    local ctx = { dropField = function() end }
+    SaveSchema.apply(schema, trader, SaveMigrations.migrate(schema.id, 2, schema.version, { _maxHealth = LAYER,
+        _currentHealth = LAYER, _maxShield = 0, _currentShield = 0, _maxArmor = 0, _currentArmor = 0, _shieldRegen = 0 },
+        ctx), ctx)
+    self:check(trader:getMaxShield() == 375 and trader:getCurrentShield() == 375 and trader:getShieldRegen() == 15,
+        "a ship saved without a shield gets its kind's (%g of %g)", trader:getCurrentShield(), trader:getMaxShield())
 end
 
 ---Seconds from its first hit until the capital destroys the testbed's drone `slot`, alone in play: the
@@ -342,6 +374,7 @@ function DamageChainTest:run()
     self:testBeams()
     self:testOtherHits()
     self:testWithoutArmor()
+    self:testUnderFire()
     self:testRepair()
     self:testSaves()
 

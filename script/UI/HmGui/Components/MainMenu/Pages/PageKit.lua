@@ -513,11 +513,12 @@ local function backButton()
     return over and Style.pressed()
 end
 
+---A screen's header: Back, the title, and what `args` adds. True: go back.
 ---@param args MenuPageArgs
 ---@param ctx PageContext
 ---@param pageKeys PageKeys
 ---@return boolean back
-local function header(args, ctx, pageKeys)
+function PageKit.header(args, ctx, pageKeys)
     PageKit.beginRow(ctx, MARGIN, HEADER_Y, PageKit.WIDTH - 2 * MARGIN, HEADER_H, 18)
     local back = args.back and backButton()
     Style.rect(1, 28, C.Line)
@@ -557,7 +558,7 @@ function PageKit.page(args)
             if covered then answer(args) end
             local pageKeys = PageKit.keys(covered)
             local ctx = PageKit.begin(true)
-            local back = header(args, ctx, pageKeys)
+            local back = PageKit.header(args, ctx, pageKeys)
 
             local panel = PageKit.PANEL
             local w = args.width or panel.w
@@ -629,7 +630,7 @@ end
 ---@param title string
 ---@param text string|nil
 ---@param note string|nil
-function PageKit.about(width, title, text, note)
+function PageKit.about(width, title, text, note, picture)
     Gui:beginVerticalContainer()
     Gui:setPadding(28, 26)
     Gui:setSpacing(12)
@@ -637,6 +638,7 @@ function PageKit.about(width, title, text, note)
     Style.wrapped(title, 20, C.Ink, F.Medium, width - 56)
     if text and text ~= "" then Style.wrapped(text, 15, C.Ink2, F.Regular, width - 56) end
     if note then Style.wrapped(note, 13, C.Ink3, F.Regular, width - 56) end
+    if picture then picture(width - 56) end
     Gui:endContainer()
 end
 

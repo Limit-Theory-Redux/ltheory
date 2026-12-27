@@ -59,6 +59,7 @@ local LiveHistorySystem = Class("LiveHistorySystem", function(self)
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
     WorldEvents:subscribe("StationLost", function(e) self:onStationLost(e) end)
+    WorldEvents:subscribe("StationBuilt", function(e) self:onStationBuilt(e) end)
     WorldEvents:subscribe("Traded", function(e) self:onTraded(e) end)
     WorldEvents:subscribe("Offence", function(e) self:onOffence(e) end)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
@@ -197,6 +198,21 @@ function LiveHistorySystem:onShipLost(e)
     end
 end
 
+---Whether a station is the player's own.
+---@param station Entity
+---@return boolean
+local function isPlayersOwn(station)
+    return require("Modules.Factions.Managers.Reputation"):isPlayers(station)
+end
+
+---A station the player built is an event of its system's history; what the history's factions build it knows itself.
+---@param e table
+function LiveHistorySystem:onStationBuilt(e)
+    if not self.system or e.extension or not isPlayersOwn(e.station) then return end
+    local realm = require("Modules.Factions.Managers.TerritoryManager"):governorOf(e.station)
+    self.signals:emit("player.stationBuilt", realm and self.factionOf[realm.id] or 0, self.system)
+end
+
 ---@param victim Entity
 ---@param attacker Entity|nil
 function LiveHistorySystem:onHit(victim, attacker)
@@ -211,6 +227,7 @@ function LiveHistorySystem:onStationLost(e)
     local attacker = attackerId and Registry:getEntityById(attackerId)
     local killer = attacker and Registry:hasEntity(attacker) and self:historyFaction(attacker) or 0
     self.signals:emit("combat.stationLost", victim, killer, self.system)
+    if isPlayersOwn(e.station) then self.signals:emit("player.stationLost", killer, self.system) end
     if attacker then
         self:cleared(e.faction, Registry:hasEntity(attacker) and FactionManager:factionOf(attacker) or nil, killer,
             self.config.denWorth)
@@ -445,13 +462,18 @@ function LiveHistorySystem:effect_expand(d)
         if ownership and ownership:getOwner() == entry.leader.id then own[#own + 1] = s end
     end
     if #own == 0 then return "skipped", "no station to build beside" end
-    local home, fit = own[1].entity, {}
+    local homes, fit = own, {}
     for _, station in ipairs(d.good and own or {}) do
         if LiveMarket.makes(StationEconomies[station.kind].modules, d.good) then fit[#fit + 1] = station end
     end
     if #fit > 0 then own = fit end
     local model = own[(math.floor(d.year) % #own) + 1]
-    local position = ConstructionSites.placeBeside(home, model.kind)
+    -- Beside its first station with room for one.
+    local home, position
+    for _, station in ipairs(homes) do
+        home, position = station.entity, ConstructionSites.placeBeside(station.entity, model.kind)
+        if position then break end
+    end
     local why = "no room"
     if position then
         local site

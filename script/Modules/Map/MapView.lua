@@ -149,6 +149,9 @@ local MapView = Class("MapView", function(self, options)
     self.playerShip = options.playerShip
     ---@type MapPilot|nil
     self.pilot = options.pilot
+    -- Whether the player is in a port; with a screen's name it also closes the map and opens that screen there.
+    ---@type (fun(name: string|nil): boolean)|nil
+    self.openScreen = options.openScreen
     self.camera = MapCamera()
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
@@ -230,6 +233,7 @@ function MapView:close()
     self.hovered = nil
     self.menu = nil
     self.rightClick = nil
+    self:letGoList()
     self:useWorldCamera(false)
 end
 
@@ -283,15 +287,14 @@ function MapView:useModeSet(name)
     self.filter.key = nil
     self:startSweep(SWEEP_SECONDS, true)
     if name == "command" then
-        self.viewOutside, self.assetsOutside = self.view, self.overlay.assetsOpen
+        self.viewOutside = self.view
         local allowed = false
         for _, i in ipairs(self:views()) do allowed = allowed or i == self.view end
         if not allowed then self.view = 1 end
-        self.overlay.assetsOpen = true
     else
         if self.viewOutside then self.view = self.viewOutside end
-        if self.assetsOutside ~= nil then self.overlay.assetsOpen = self.assetsOutside end
-        self.viewOutside, self.assetsOutside = nil, nil
+        self.viewOutside = nil
+        self:letGoList()
     end
     if self.data.count > 0 then self.stylesDirty = "fade" end
     -- Command's orders are for the player's system.
@@ -808,6 +811,16 @@ function MapView:selectEntity(entity, keepView)
     if not keepView then self.selected = nil end
 end
 
+---The entry of `entity` in the shown system, or nil.
+---@param entity Entity|nil
+---@return table|nil
+function MapView:entryOf(entity)
+    for _, e in ipairs(self.entries) do
+        if same(e.entity, entity) then return e end
+    end
+    return nil
+end
+
 ---Moves the selection to the fresh entry of its entity, a discovery mark to where it is now (a scan
 ---narrows it); what the system or the player's knowledge no longer has is deselected (call after a scan).
 function MapView:refreshSelection()
@@ -866,7 +879,7 @@ end
 ---goes along with a selected body or ship from where it is, without a jump (`followEntry`).
 function MapView:select(target)
     local wasSystem = self.selected and self.selected.system
-    self.selected, self.zoomedAway = target, nil
+    self.selected, self.zoomedAway, self.listPicked = target, nil, nil
     self:followSelected(target)
     self.labelsDirty = true
     local nowSystem = target and target.system
@@ -1072,6 +1085,7 @@ function MapView:prepare(dt)
     self.camera.fovY = math.rad(CameraManager:getFov())
     self:updateTactical(dt)
     self.camera:update(dt, w, h)
+    self:updateFarGalaxy(dt, w, h)
     local shown = self:systemAlpha()
     self.inSystem = shown == 1
     local alpha, step = self.sysAlpha or shown, dt / SYSTEM_FADE
@@ -1247,7 +1261,7 @@ function MapView:draw(w, h)
     frame.territoryAlpha = territory
     frame.volumeAlpha = territory * self.heightScale * 0.9
     frame.volumeThickness = self:slabThickness()
-    self.mapRenderer:draw(frame)
+    self:drawWithFarGalaxy(frame)
 
     self.overlay:draw(w, h)
 end
@@ -1267,6 +1281,8 @@ MapView.smoothstep = smoothstep
 require("Modules.Map.MapRocks")(MapView)
 require("Modules.Map.MapAreas")(MapView)
 require("Modules.Map.MapPick")(MapView)
+require("Modules.Map.MapWings")(MapView)
+require("Modules.Map.MapBuild")(MapView)
 require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapPilot")(MapView)
 require("Modules.Map.MapFilter")(MapView)
@@ -1274,5 +1290,6 @@ require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
 require("Modules.Map.MapTactical")(MapView)
 require("Modules.Map.MapRemembered")(MapView)
+require("Modules.Map.MapFarGalaxy")(MapView)
 
 return MapView

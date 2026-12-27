@@ -1,11 +1,16 @@
--- The Loadout screen's card, under the stage: what the selected slot holds. A module's badge, name and
+-- The Loadout screen's card, at its foot: what the selected slot holds. A module's badge, name and
 -- revision, its type, size and year, its health and its numbers (power, heat, mass, space and its
--- type's stats); a weapon's name and mount; an empty slot's size and what it takes. For the mining
--- laser, the models it can be refitted with here (`LaserDesigns`: bought from the station, or found by
--- the player), each with its stats, price and a button to fit it (`PlayerMining:fit`).
+-- type's stats); a weapon's name and mount; an empty slot's size. Under them what that kind of module or
+-- weapon does, and what the ship can't do without it (`ModuleTypeDefs`, `SlotDefs`); an empty slot that
+-- takes several kinds lists them instead. For the mining laser of the ship flown, the models it can be
+-- refitted with here (`LaserDesigns`: bought from the station, or found by the player), each with its
+-- stats, price and a button to fit it (`PlayerMining:fit`).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
+local Economy = require("Modules.Economy.Components")
+local ModuleTypes = require("Shared.Definitions.ModuleTypeDefs")
+local SlotDefs = require("Shared.Definitions.SlotDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerMining = require("Modules.Player.Managers.PlayerMining")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
@@ -19,6 +24,7 @@ local LoadoutCard = {}
 
 local BADGE = 46
 local SIDE_W = 240
+local TEXT_W = 1200
 local LASER_COLUMNS = { { "Laser", 280 }, { "Reach", 120 }, { "Ore a second", 150 }, { "Capacitor", 200 },
     { "Price", 150 }, { "", nil } }
 
@@ -55,8 +61,30 @@ local function takesText(data, slotType)
     return list(modules)
 end
 
----A module's numbers as label and value pairs: its power (a reactor: what it supplies), heat, mass and
----space, then its type's stats.
+---What the module or weapon in a slot does, or the one kind an empty slot takes; nil for one that takes
+---several.
+---@param row LoadoutRow
+---@param data FittingTables
+---@return { about: string, without: string, planned: boolean|nil }|nil
+local function kindOf(row, data)
+    if row.module then return ModuleTypes[row.module.type] end
+    local mount = SlotDefs.slotTypes[row.slot.type]
+    if mount and mount.about then return mount end
+    local takes = data.slotTypes[row.slot.type] and data.slotTypes[row.slot.type].takes or {}
+    local only = next(takes)
+    return only and next(takes, only) == nil and ModuleTypes[only] or nil
+end
+
+---A mining laser model's figures: its reach, its rate and its charge.
+---@param laser LaserDesign
+---@return string reach, string rate, string charge
+local function laserFigures(laser)
+    return string.format("%.1f km", laser.rangeM / 1000), string.format("%.1f on a vein", laser.rate),
+        string.format("%d s, refills in %d s", laser.burnS, laser.rechargeS)
+end
+
+---A module's numbers as label and value pairs: its power (a reactor: what it supplies) and heat, unless it
+---has none, its mass and space, then its type's stats (a mining laser's: its model's).
 ---@param module ShipModule
 ---@param data FittingTables
 ---@return { [1]: string, [2]: string }[]
@@ -64,12 +92,20 @@ local function moduleStats(module, data)
     local list = {}
     if module.type == "reactor" then
         list[1] = { "Supplies", number(module.stats.output or 0) .. " MW" }
-    else
+    elseif module.power.full > 0 then
         list[1] = { "Power", string.format("%s–%s MW", number(module.power.idle), number(module.power.full)) }
     end
-    list[#list + 1] = { "Heat", number(module.heat) .. "/s" }
+    if module.heat > 0 then list[#list + 1] = { "Heat", number(module.heat) .. "/s" } end
     list[#list + 1] = { "Mass", number(module.mass / 1000) .. " t" }
     list[#list + 1] = { "Space", number(module.volume) .. " m³" }
+    local laser = module.type == "mining-laser" and Economy.MiningLaser.modelOf(module.stats.model)
+    if laser then
+        local reach, rate, charge = laserFigures(laser)
+        list[#list + 1] = { "Reach", reach }
+        list[#list + 1] = { "Ore a second", rate }
+        list[#list + 1] = { "Charge", charge }
+        return list
+    end
     local moduleType = data.types[module.type]
     for _, name in ipairs(moduleType and moduleType.statOrder or {}) do
         local value = module.stats[name]
@@ -95,25 +131,58 @@ local function statRow(pairs)
     Gui:endContainer()
 end
 
----Adds the card's middle: the name (and revision), the line under it, `body` (stats or a sentence),
----and a hint at the foot.
-local function middle(name, revision, subline, body, hint)
+---Adds what a kind of module does, and under it what the ship can't do without one.
+---@param kind { about: string, without: string }
+---@param vacant boolean Whether the slot is empty: then it is what the ship can't do now
+local function kindText(kind, vacant)
+    Style.wrapped(kind.about, 13, C.Ink2, F.Regular, TEXT_W)
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(5)
+    Style.text(vacant and "Empty:" or "Without one:", 13, vacant and C.Warn or C.Ink, F.Semibold)
+    Style.wrapped(kind.without, 13, C.Ink2, F.Regular, TEXT_W - 100)
+    Gui:endContainer()
+end
+
+---@class LoadoutCardText
+---@field name string
+---@field revision string|nil
+---@field subline string
+---@field stats { [1]: string, [2]: string }[]|nil
+---@field hint string At the card's foot
+
+---Adds the card's middle: the name (and revision), the line under it, its stats, what its kind does (or what
+---the slot takes), and a hint at the foot.
+---@param row LoadoutRow
+---@param text LoadoutCardText
+---@param data FittingTables
+local function middle(row, text, data)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(4)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(6)
     Gui:setChildrenVerticalAlignment(AlignVertical.Bottom)
-    Style.text(name, 17, C.Ink, F.Medium)
-    if revision then Style.text(revision, 13, C.Ink2, F.Number) end
+    Style.text(text.name, 17, C.Ink, F.Medium)
+    if text.revision then Style.text(text.revision, 13, C.Ink2, F.Number) end
     Gui:endContainer()
-    Style.text(subline, 12, C.Ink2, F.Regular)
-    Style.gap(nil, 12)
-    body()
+    Style.text(text.subline, 12, C.Ink2, F.Regular)
+    Style.gap(nil, 6)
+    if text.stats then
+        statRow(text.stats)
+        Style.gap(nil, 6)
+    end
+    local kind = kindOf(row, data)
+    if kind then
+        kindText(kind, row.name == nil)
+    else
+        Style.wrapped(string.format("Takes %s, up to size %s.", takesText(data, row.slot.type),
+            LoadoutLook.sizeLetter(row.size)), 13, C.Ink2, F.Regular, TEXT_W)
+    end
     Style.fill()
     Style.rule()
-    Style.gap(nil, 4)
-    Style.text(hint, 11, C.Ink3, F.Regular)
+    Style.gap(nil, 2)
+    Style.text(kind and kind.planned and "What it does isn't in the game yet, nor is refitting it." or text.hint, 11,
+        C.Ink3, F.Regular)
     Gui:endContainer()
 end
 
@@ -148,10 +217,11 @@ local function laserRow(laser, ship, fitted, height)
     local isFitted, buttonH = laser.model == fitted.model, math.min(24, height - 3)
     local name = laser.year and string.format("%s, Y%d", laser.name, laser.year) or laser.name
     local price = laser.state and "yours" or laser.price > 0 and (Style.thousands(laser.price) .. " cr") or "-"
+    local reach, rate, charge = laserFigures(laser)
     Style.cell(name, 280, 14, isFitted and C.Cyan or C.Ink, F.Medium)
-    Style.cell(string.format("%.1f km", laser.rangeM / 1000), 120, 13, C.Ink, F.Number)
-    Style.cell(string.format("%.1f on a vein", laser.rate), 150, 13, C.Ink, F.Number)
-    Style.cell(string.format("%d s, refills in %d s", laser.burnS, laser.rechargeS), 200, 13, C.Ink, F.Number)
+    Style.cell(reach, 120, 13, C.Ink, F.Number)
+    Style.cell(rate, 150, 13, C.Ink, F.Number)
+    Style.cell(charge, 200, 13, C.Ink, F.Number)
     Style.cell(price, 150, 13, C.Ink, F.Number)
     Style.fill()
     local affordable = PlayerManager:credits() >= laser.price
@@ -180,7 +250,9 @@ local function laserCard(ship, height)
         if wheel ~= 0 then firstLaser = firstLaser + (wheel > 0 and -1 or 1) end
     end
     firstLaser = math.max(1, math.min(last, firstLaser))
-    Style.panelHead("Mining laser", fitted.name, last > 1 and function()
+    local kind = ModuleTypes["mining-laser"]
+    local about = string.format("%s · %s Without one: %s", fitted.name, kind.about, kind.without)
+    Style.panelHead("Mining laser", about, last > 1 and function()
         Style.text(string.format("%d–%d of %d · the wheel scrolls", firstLaser, firstLaser + shown - 1, #lasers), 11,
             C.Ink3, F.Regular)
     end or nil)
@@ -198,6 +270,27 @@ local function laserCard(ship, height)
     Style.endPanel()
 end
 
+---The words on the card of a slot, by what is in it.
+---@param row LoadoutRow
+---@param data FittingTables
+---@return LoadoutCardText
+local function textOf(row, data)
+    local size = "size " .. LoadoutLook.sizeLetter(row.moduleSize or row.size)
+    local module = row.module
+    if module then
+        local laser = module.type == "mining-laser"
+        return { name = module.maker .. " " .. module.archetype, revision = row.revision,
+            subline = string.format("%s · %s · made Y%d", data.types[module.type].name, size, module.year),
+            stats = moduleStats(module, data),
+            hint = laser and "Its mining laser can be refitted while you fly it."
+                or "Refitting modules isn't in the game yet." }
+    elseif row.weapon then
+        return { name = row.name, subline = row.label .. " · slot " .. size,
+            hint = "Refitting weapons isn't in the game yet." }
+    end
+    return { name = row.label, subline = size .. ", empty", hint = "Fitting modules isn't in the game yet." }
+end
+
 ---Draws the card for `row`, `height` high, across the content area.
 ---@param row LoadoutRow|nil
 ---@param ship Entity
@@ -208,33 +301,18 @@ function LoadoutCard.draw(row, ship, data, height)
     Style.beginPanel(nil, height)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setPadding(22, 16)
+    Gui:setPadding(22, 14)
     Gui:setSpacing(18)
     if not row then
         Style.placeholder("This ship has no slots.", 600)
     else
-        local vacant = row.name == nil
         Gui:beginVerticalContainer()
         Gui:setPadding(0, 4)
-        LoadoutLook.beginDiamond(BADGE, Group[row.group], row.icon, vacant, false)
+        LoadoutLook.beginDiamond(BADGE, Group[row.group], row.icon, row.name == nil, false)
         Gui:endContainer()
         Gui:endContainer()
-        local size = "size " .. LoadoutLook.sizeLetter(row.moduleSize or row.size)
-        local takes = string.format("Takes %s up to size %s.", takesText(data, row.slot.type),
-            LoadoutLook.sizeLetter(row.size))
-        local function sentence() Style.wrapped(takes, 13, C.Ink2, F.Regular, 1000) end
-        if row.module then
-            local m = row.module
-            local subline = string.format("%s · %s · made Y%d", data.types[m.type].name, size, m.year)
-            middle(m.maker .. " " .. m.archetype, row.revision, subline, function() statRow(moduleStats(m, data)) end,
-                "Refitting modules isn't in the game yet.")
-            side(row)
-        elseif row.weapon then
-            middle(row.name, nil, row.label .. " · slot " .. size, sentence,
-                "Refitting weapons isn't in the game yet.")
-        else
-            middle(row.label, nil, size .. ", empty", sentence, "Fitting modules isn't in the game yet.")
-        end
+        middle(row, textOf(row, data), data)
+        if row.module then side(row) end
     end
     Gui:endContainer()
     Style.endPanel()

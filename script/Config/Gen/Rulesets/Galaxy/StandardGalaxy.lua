@@ -89,6 +89,18 @@ local Ruleset = {
                 { kind = "Noise",    weight = 0.9, frequency = 2, octaves = 4 },
             },
         },
+        -- How each shape's stars and dust look from far outside (`GalaxyLook`): over the terms its systems are
+        -- placed by, what is not named here as `GalaxyLook` has it.
+        looks = {
+            [Shapes.Spiral] = {},
+            [Shapes.BarredSpiral] = { bulge = { 17, 3.6, 0.8 } },
+            -- Old stars only: a spheroid without gas.
+            [Shapes.Elliptical] = { gas = 0, dust = 0, young = 0, thick = { 0.2, 0.05, 0.02, 0.95 },
+                bulge = { 60, 6.6, 0.42 }, disc = 0, core = { 0.35, 0.252 } },
+            [Shapes.Ring] = { dust = 0.45, wound = 2.6, bulge = { 20, 2.6, 0.8 } },
+            [Shapes.Clustered] = { dust = 0.8, wound = 0.8, thick = { 0.030, 0.012, 0.013, 0.42 } },
+            [Shapes.Irregular] = { dust = 0.7, wound = 0.6, thick = { 0.030, 0.012, 0.013, 0.36 } },
+        },
         -- Placement: uniform Poisson-disc candidates (this many per system), thinned by void and
         -- cluster (an energy of Gaussians `sigma` candidate spacings wide) until `count` remain, more
         -- where the density is high (`densityWeight` 1; 0 spreads them evenly).

@@ -13,6 +13,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local FlightProfile = require("Modules.Constructs.Components.FlightProfileComponent")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
+local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 local NavEstimate = require("Shared.Helpers.NavEstimate")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -38,6 +39,10 @@ local contractFaction
 local JobSnapshot = {}
 
 local L, Flag = JobPlanner.Layout, JobPlanner.Flag
+
+-- m: the step a ship's radius is rounded up to for where its drive stops near a station, so the ships of one
+-- kind share their estimates.
+local HULL_STEP_M = 50
 
 ---Appends a record's fields, in the layout's order, to `flat`.
 ---@param flat number[]
@@ -159,7 +164,7 @@ function JobSnapshot.build(ships, board, claims, params)
     s.params = params
     params.detourFactor = NavConfig.estimateDetourFactor
     -- A jump out of the drive (`NavEstimate`): every ship plans from a standing start.
-    params.driveCharge, params.driveRampUp = Config.game.travelDrive.chargeRequired, Config.game.travelDrive.rampUpSpeed
+    params.driveCharge = Config.game.travelDrive.chargeRequired
     s.claims = claims
     -- The player, and whether any thinking ship is theirs: only then are the stations that turn the
     -- player away looked up (`Reputation:refusal`, once a station a snapshot).
@@ -461,6 +466,7 @@ function JobSnapshot.build(ships, board, claims, params)
     -- The thinking captains' ships.
     local agents, cargo, badRocks = {}, {}, {}
     local driveOn = Config.game.autoPilot.enableTravelDrive ~= false
+    local hullStep = ScaleConfig:toGameUnits(HULL_STEP_M, "starSystem")
     -- A ship gone (or without a hold) since the list was made, while the snapshot waited between
     -- frames, is left out; `index` counts the ships in it.
     local index = 0
@@ -495,7 +501,9 @@ function JobSnapshot.build(ships, board, claims, params)
             Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed,
             OpenCap = driven and FlightProfileHelper.driveOpenCap(profile) or 0,
             Drag = Config.game.travelDrive.drag, RampDown = Config.game.travelDrive.rampDownSpeed,
-            DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
+            DriveClimb = TravelDriveMath.climbRate(profile.driveDoubleS), DriveMin = PlanFlight.driveMinLength(profile),
+            StationGap = FlightProfileHelper.stationGap(profile, hullStep * math.ceil(PlanFlight.radiusOf(ship) / hullStep)),
+            FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),
             Orders = Economy.EconomyAgent.Orders[agent.orders or "any"] or 0, Project = assignedProject(agent),

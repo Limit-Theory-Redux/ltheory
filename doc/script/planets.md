@@ -111,6 +111,18 @@ and sulphuric-acid clouds), low in saturation. The colour cast comes from the at
 scattering and the star's light, and the contrast from the lighting: the terminator, the limb,
 the slopes and their shadows.
 
+From within, the air hides what lies behind it (`material/atmosphere`): the nebula gets through by
+`exp(-light overhead / kSkyGlare - kBackdropVeil * depth² overhead)` on top of the air's extinction, and each
+direction's own light lies over it. A day sky hides it. At dusk the air's own light carries the sky, deep blue
+overhead and the sunset's orange low toward the star in a blue air, and the nebula is veiled twice as far. By
+night the air's thickness still veils the nebula to a faint even glow, and the air scatters some of its light,
+so the sky meets the ground at about its darkness. A thin air (a fifth of an Earth's) takes about a tenth; none,
+nothing. The stars are points: they are drawn brighter by what the veil takes (`Backdrop.starGain`), so only the
+air along the ray dims them. From sunset the nebula's light on ships and rocks is veiled with it, and the
+exposure holds back its brightening, in part from sunset and in full once the sun is well under
+(`PlanetTerrainSystem`, `PlanetLook.backdropVeil`); a night keeps the lift space has. Moons, the sun and ships
+are told from the sky by the scene's depth.
+
 The look lives on the planet (`CelestialComponents.Gen.Planet`). `SolarSystemVisualizer` bakes
 it and writes it into the materials (`PlanetMaterials.planet`); the map's planetshine reads its
 albedo (`PlanetLook.albedo`).
@@ -165,7 +177,7 @@ Each texel holds:
   finer swirl.
 - **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
   sixtieth parallels, less at the thirtieth. For a body with ray craters (and so no clouds), the rays.
-- **w**: crack lines across an icy crust. On a world with drainage, the share of the texel under its lakes and
+- **w**: on a world with drainage, the share of the texel under its lakes and
   rivers, just over 0 along a dry bed and below 0 on a playa. On a world with lava, the signed distance (hundredths of
   a radian) to its molten lava, below 0 within it (`lavaPlace` and
   `lavaSea`, in `include/lava_field`):
@@ -344,9 +356,11 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   up as it freezes; from afar they run together into one calm tone.
 
 A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
-in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
-in memory by look and solved again on the next load, never saved. `request` and `update` run it a slice at a
-time, `solve` at once for tests and tools. `LTHEORY_DRAINAGE=0` turns drainage off: no world is carved.
+in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on. Its texture is
+kept in memory by look and solved again on the next load, never saved; the map itself, tens of megabytes of
+arrays, goes once the texture is made (`mapOf` is for tests and tools that read its cells), and the grid of cells
+the maps are solved on goes with the system (`forgetGrids`). `request` and `update` run it a slice at a time, `solve`
+at once for tests and tools. `LTHEORY_DRAINAGE=0` turns drainage off: no world is carved.
 
 ## The terrain: the ground as geometry
 
@@ -418,6 +432,23 @@ Its air, clouds and shading stay the same material's.
   the ground's forms read from space, easing to the mesh's own as the eye comes down from about a
   third of the planet's radius over the ground to a fiftieth. The far body and the mesh shade alike
   at any height, so the ground does not jump when the mesh takes over.
+  Only the great forms are overstated: those as wide as the surface map's texels at its lowest
+  quality (`kBroadForm`) and the craters, and in ranges the finer relief with them. The hills on the
+  plains turn the light less from high up than they would by their slopes (`kPlainRelief`). Each octave
+  of them is steeper than the last, so what a pixel just shows of them would otherwise cover a plain
+  with one even pattern, like leather.
+- **Shades.** The map's variation ends a few texels wide. From afar `groundShade` carries it on down to
+  the pixel, every octave as strong as the last, each fading as a pixel grows past it. It breaks up the
+  edges of snow, plants and maria too, and shows snow of many ages. It eases in with the eye's height
+  over the world (`kFarShade`), not with the distance: a view's far ground is the same as that at its feet,
+  and none of it changes as the eye flies toward it.
+- **Lines on ice.** An icy crust's cracks are found by the pixel (`include/ice_lines`), after Europa's
+  lineae: great arcs up to a thousand kilometres long, tapering at their ends, the narrower the more of
+  them, with a pair of ridges and darker, reddish ground along them. They swell and thin along their way,
+  and the pair closes to one ridge in places.
+- **Shores.** Where the mesh is coarse (from about 250 m between vertices), the depth of the water is read
+  through the spline that gives the ground's slope (`terrainRise`), so a shore follows the ground's height
+  and not the triangles.
 - **Pressure.** When the atlas fills, the split distance shrinks a little each frame until it fits,
   and grows back when there is room.
 - **Colliders.** Ground for colliders is read back at the level that puts about one vertex every
@@ -473,6 +504,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
     So it deepens through the winter and lingers in spring, and what no summer melts piles up as an ice sheet. It
     settles from 180 kg a cubic metre in the cold to 320 as it thaws. A climate like Moscow's gets about 0.6 m by
     March, one like Paris's none.
+  - From high up a snowed-in country is darker than its snow (`kSnowCountry`), as its hollows, rock and shrubs are
+    (0.39 of blue light over snowed-in mixed forest, 0.87 over barren land: Moody et al. 2007), and its
+    cover ends in patches: uneven by the ground's
+    shades and height, its climate read off its place by noise down to a few tens of kilometres (`climatePlace`).
   - The weather lays new snow on it (`snowFallen`): what its clouds let fall over the last half day, found by turning
     their field back, so the ground stays white after a storm has passed and nothing has to be kept.
   - The share of the ground it hides is tanh(depth / (2.5 z (density / 100)^1.6)) (Niu and Yang 2007), z the ground's
@@ -501,11 +536,16 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - **Grass.** On the finest patches within about 70 m, `gen/terrain_scatter` makes a tile of tufts for
   each, half a metre or so apart: each on the patch's own ground, as tall as the plants layer there
   allows (none on rock, sand or bare patches), tinted as the ground's plants are. `vertex/terrain_grass`
-  draws each tuft as a fan of blades that lean, curve and sway in a drifting gust field. Farther
-  patches draw every second or fourth tuft with wider blades, blades stay at least part of a pixel
-  wide, and the grass thins out with distance into the ground's own plants. `material/planet_grass`
+  draws each tuft as a fan of blades that lean, curve and sway in a drifting gust field. Each blade's root
+  lies on the ground at its own place, its slope read from the tufts beside its own, a little under it, and
+  is slim there. Farther patches draw every second or fourth tuft with wider blades. The tufts such a patch
+  lacks sink into the ground just before it changes, one by one as the eye moves, so it stays as full and
+  nothing pops. Blades stay at least part of a pixel wide, and the grass thins out with distance into the
+  ground's own plants. `material/planet_grass`
   lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
-  light through a blade when the star is behind it. Grass stands out of the snow by what it is taller than it,
+  light through a blade when the star is behind it. A blade's root has the colour of the ground's plants, in the
+  ground's light, so it grows out of them without an edge. Snow round it lights it from below, as half of what a
+  standing blade sees is the ground. Grass stands out of the snow by what it is taller than it,
   catches new snow on its blades, and withers to straw in the cold half of the year, as the ground's plants do.
 - **Woods.** `include/planet_plants` says how much of the ground trees and shrubs cover, how high they stand and of
   which kind, from the climate there. The trees near the eye and the ground that shows them from farther off both
@@ -537,8 +577,14 @@ Within a few hundred metres, the ground's own material takes over from the far b
     which `material/planet_tree` fills from the three pictures nearest the eye's way, moved by their depths so that
     they agree. Either is lit as leaves are: through them as well as on them,
     and shaded by the crown toward the star and by the wood round it.
-  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to
-    cell toward the star.
+  - Under them lies a litter (`woodsFloor`, include/planet_canopy). Near the eye its leaves show one by one, 7 to 12 cm
+    long as a beech's are: brown old ones, this autumn's copper ones and a few still yellow, lying over each other in
+    two layers of the baked cells (`GroundNoise.cells`), two leaves to a cell. A cell's place is no good within a texel
+    of its border, where the volume blends two cells, so the leaves end short of it. In places
+    a metre or two wide they lie thin and the soil shows. Needles and moss hide them.
+  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), row by
+    row of cells toward the star. It looks at more cells beside the way than a crown's shadow is wide, and a tree's
+    shade fades before the edge of what is looked at, so no cell shows as a straight line in it.
   - Each tree ends at a distance of its own over the last quarter of their range, at close to its full size, and the
     ground shows as large a share of its painted crowns there as trees have ended: no line where one hands over to
     the other.
@@ -583,11 +629,16 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - Within the field, clouds have a structure of their own (`cloudPaint`): a baked noise volume (`CloudNoise`, 128
     texels a side) at seven sizes, its sides from 0.9 of a radian to 0.00032 (from 5,700 km to 2 on an Earth). The
     great sizes read its smooth noise, drawn out along the latitudes, and make fronts and streaks; the small ones read
-    its billows and make puffs. Smooth winds wind them round (`cloudWinds`), the great sizes farthest, so clouds bend
-    without breaking. The winds have three wavelengths of their own, each strong in some regions and still in others,
+    its billows and make puffs. Each size is turned its own way (`paintTurned`) and read smooth past its texels
+    (`paintSmooth`), or the volume's rows would show as straight lines and rows of like tufts. Smooth winds wind them
+    round (`cloudWinds`), the great sizes farthest, so clouds bend without breaking. The winds
+    have three wavelengths of their own, each strong in some regions and still in others,
     so no wave repeats over a world. In still air the clouds close to decks of cells tens of kilometres wide, as the
     low cloud under a sea's highs does. Each size shows as far as a pixel resolves it, and they close up deep in a
-    weather system.
+    weather system. From high up each size is weaker than the last (`kPaintAfar`), as clouds are from space: their
+    brightness has a spectrum of the wavenumber's -5/3 power. Their light is the rise of this structure toward the star,
+    taken over one and a half texels of each size's volume at least (`smoothReach`): over less, a texture read between
+    its texels rises in steps, which show as a grid.
   - Fourteen cyclones a world (`cyclones`), placed by its seed along a storm track in each hemisphere, gather the
     field into one broad spiral band each, with a slot of dry air beside it: against the clock in the north, with it
     in the south. The band's shape is the mean of 200 Atlantic storms' (Dacre et al. 2012). Their winds turn the
@@ -610,7 +661,7 @@ Within a few hundred metres, the ground's own material takes over from the far b
     1 / (1 + 0.11 depth)), so an overcast has dark bellies and pale gaps. They shade the ground by their own shape,
     and under an overcast the sky's light is white and even.
   - `PlanetClouds` marches them once a frame for the sky and the ground alike, a ray for each block of 2 x 2 pixels
-    (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:setOverLit`). They
+    (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:addOverLit`). They
     are then put over the ground and the ships on it (`light/clouds_apply`), each pixel taking the rays round it that
     ended as far off as it lies, so a ridge or a hull keeps its edge; the air's shell takes them over the sky as it
     draws, under every effect in front of them.
@@ -673,6 +724,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     round them. A few small, very hot vents outshine all of it, as on Io, where half of the volcanoes' heat comes from
     1.2 % of the ground and dark flows cover far more for little of it (Veeder et al. 2012);
   - it glows the same by day and by night, so on the night side its fissures and lakes show.
+  - on a world bright with sulphur, as Io, the joints show on young flows alone: these lie dark, pale frost gathers in
+    fields over the old ground between them, and the crust is smoother.
   The edges are smoothed over the pixel's footprint and follow the rock's detail close up; the
   cracks, joints and churn fade out where a pixel would cover them, so none of it aliases.
 - Active volcanoes (`ashAt`) pour out ash:

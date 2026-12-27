@@ -38,6 +38,20 @@ function Tex2D.ScreenCapture(r) end
 ---@param path string
 function Tex2D:save(r, path) end
 
+-- Like `save`, but only reads the texture here: a thread compresses and
+-- writes it. The file is there once `saves_running` no longer counts it,
+-- unless it could not be written.
+---@param r Renderer
+---@param path string
+function Tex2D:saveAsync(r, path) end
+
+-- How many pictures of `save_async` are still being written.
+---@return integer
+function Tex2D.SavesRunning() end
+
+-- Waits until every picture of `save_async` is written.
+function Tex2D.FinishSaves() end
+
 -- View of the whole texture: mip level 0 as a render attachment, every
 -- level when sampled (`TexView:mips` narrows it).
 ---@return TexView

@@ -2,8 +2,10 @@
 -- the main menu, New Game with its galaxy step, Load Game, each category of Settings, its search and the
 -- question before leaving it, Credits, and in a game the pause menu, its Settings and its saves. It also
 -- changes every setting through its row, and checks that each is saved to user.ini, read back from there and
--- put back by Undo and by Reset, and that the arrow keys, Enter and Escape do what the pages say. Logs each
--- failed check and ends with a failure exit code. The player's settings are as before afterwards.
+-- put back by Undo and by Reset, that the arrow keys, Enter and Escape do what the pages say, and that a pick
+-- from a list by mouse does no more than pick, and that the screen setup walks its steps, keeps what was set
+-- with Done and puts it back with Escape. Logs each failed check and ends with a failure exit code. The
+-- player's settings are as before afterwards.
 --
 --   ./target/release/ltr UI/MenuPagesTest
 --
@@ -19,8 +21,11 @@ local UIPageMainMenu  = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay  = require('UI.HmGui.Pages.Gameplay')
 local NewgameView     = require('UI.HmGui.Views.MainMenu.Newgame')
 local SettingsView    = require('UI.HmGui.Views.MainMenu.Settings')
+local CreditsView     = require('UI.HmGui.Views.MainMenu.Credits')
+local ScreenSetupView = require('UI.HmGui.Views.MainMenu.ScreenSetup')
 local PageKit         = require('UI.HmGui.Components.MainMenu.Pages.PageKit')
 local SettingsRows    = require('UI.HmGui.Views.MainMenu.SettingsRows')
+local Style           = require('UI.HmGui.Views.Gameplay.Docked.Style')
 
 ---@class MenuPagesTest: LimitTheoryRedux
 local MenuPagesTest = Subclass("MenuPagesTest", Game)
@@ -101,6 +106,8 @@ end
 function MenuPagesTest:pictures(frame)
     self:picture(frame, "main", show("Main"))
     self:picture(frame, "newgame", show("Newgame"))
+    for _ = 1, 12 do tap(frame, Button.KeyboardDown) end -- (the nebula's brightness, the last row)
+    self:picture(frame, "newgame-nebula")
     for i, scenario in ipairs(Scenarios) do
         if scenario.id == 'Galaxy' then NewgameView.setScenarioIndex(i) end
     end
@@ -122,7 +129,39 @@ function MenuPagesTest:pictures(frame)
     end)
     SettingsView:back()
     GameState.input.invertPitch = before
-    self:picture(frame, "credits", show("Credits"))
+    self:credits(frame)
+end
+
+---The credits' cards, each once it has come in, one on its way in, and a long list of contributors.
+function MenuPagesTest:credits(frame)
+    local names
+    for _, group in ipairs(Config.credits) do
+        if group.grid then names = group.names end
+    end
+    show("Main")()
+    wait(frame, 3)
+    show("Credits")()
+    self:picture(frame, "credits-coming", function() CreditsView:setCard(1, 0.9) end)
+    local count = CreditsView:getCardCount()
+    for i = 1, count do
+        self:picture(frame, "credits-" .. i, function() CreditsView:setCard(i) end)
+    end
+    CreditsView:setCard(1)
+    tap(frame, Button.KeyboardRight)
+    self:check(CreditsView:getCard() == 2, "the right arrow goes on to the next card (%d)", CreditsView:getCard())
+    tap(frame, Button.KeyboardLeft)
+    tap(frame, Button.GamepadDPadLeft)
+    self:check(CreditsView:getCard() == count, "back from the first card is the last (%d)", CreditsView:getCard())
+
+    local own = #names
+    for i = 1, 40 do names[#names + 1] = { name = "Contributor " .. i } end
+    show("Main")()
+    wait(frame, 3)
+    show("Credits")()
+    wait(frame, 3)
+    self:check(CreditsView:getCardCount() > count, "more contributors have more cards (%d, else %d)",
+        CreditsView:getCardCount(), count)
+    for i = #names, own + 1, -1 do names[i] = nil end
 end
 
 ------------------------------------------------------------------------------
@@ -156,7 +195,8 @@ end
 local function eachSetting(visit)
     for _, rows in ipairs({ SettingsRows.interface, SettingsRows.graphics, SettingsRows.audio }) do
         for _, row in ipairs(rows) do
-            if row.kind ~= "section" and not WINDOW_ROWS[row.label] then visit(row) end
+            -- (a button holds no value)
+            if row.kind ~= "section" and row.kind ~= "button" and not WINDOW_ROWS[row.label] then visit(row) end
         end
     end
 end
@@ -304,6 +344,61 @@ function MenuPagesTest:keys(frame)
     end
 end
 
+---Places the mouse and lets the left button go down for one frame.
+local function click(frame, x, y)
+    Input:setMousePosition(x, y)
+    wait(frame, 3) -- (the hover is the last frame's)
+    local real = RealInput:mouse()
+    local mouse = setmetatable({}, { __index = function(_, k)
+        return function(_, ...) return real[k](real, ...) end
+    end })
+    function mouse:isPressed(control) return control == MouseControl.Left end
+    function FakeInput:mouse() return mouse end
+    wait(frame, 1)
+    FakeInput.mouse = nil
+    wait(frame, 3)
+end
+
+---The first row of a list lies where the page's Back button does, each in its own layer.
+function MenuPagesTest:mouse(frame)
+    show("Settings")()
+    SettingsView:setCategory(3)
+    wait(frame, 5)
+    local rate = GameState.render.superSampleRate
+    GameState.render.superSampleRate = 1
+    for _ = 1, 12 do tap(frame, Button.KeyboardUp) end
+    for _ = 1, 2 do tap(frame, Button.KeyboardDown) end -- (the render resolution)
+    local resolution
+    for _, row in ipairs(SettingsRows.graphics) do
+        if row.label == "Render resolution" then resolution = row end
+    end
+    local first = resolution.options()[1]
+
+    -- where the list draws its first name
+    local text, at = Style.text, nil
+    Style.text = function(name, ...)
+        if name == first then
+            local pos, size = Gui:containerPos(), Gui:containerSize()
+            at = { pos.x + size.x / 2, pos.y + size.y / 2 }
+        end
+        text(name, ...)
+    end
+    local back, backs = SettingsView.back, 0
+    SettingsView.back = function(view)
+        backs = backs + 1
+        back(view)
+    end
+    tap(frame, Button.KeyboardSpace)
+    wait(frame, 3)
+    self:check(PageKit.hasList() and at ~= nil, "the render resolution's list is open")
+    if at then click(frame, at[1], at[2]) end
+    self:check(resolution.get() == 1 and not PageKit.hasList(), "a click picks the list's first row and closes it")
+    self:check(backs == 0, "and does not go back (%d)", backs)
+    Style.text, SettingsView.back = text, back
+    GameState.render.superSampleRate = rate
+    SettingsView:setCategory(1)
+end
+
 function MenuPagesTest:game(frame)
     frame(function() self:startGame(GAME_SEED, nil, { newGame = true }) end)
     wait(frame, GAME_SETTLE)
@@ -326,10 +421,41 @@ function MenuPagesTest:game(frame)
         tostring(viewOf(UIPageGameplay)))
 end
 
+function MenuPagesTest:screenSetup(frame)
+    local dark = GameState.render.screenDark
+    local function open()
+        show("Settings")()
+        wait(frame, 3)
+        ScreenSetupView:openFrom(UIPageMainMenu, show("Settings"))
+        wait(frame, SETTLE)
+    end
+    open()
+    self:check(ScreenSetupView:isOpen() and ScreenSetupView:getStep() == 1, "the screen setup opens on its first step")
+    GameState.render.screenDark = 0.5
+    tap(frame, Button.KeyboardEnter)
+    self:check(ScreenSetupView:getStep() == 2, "Enter goes on (step %d)", ScreenSetupView:getStep())
+    tap(frame, Button.KeyboardEscape)
+    self:check(viewOf(UIPageMainMenu) == "Settings", "Escape leaves the setup to Settings (%s)",
+        tostring(viewOf(UIPageMainMenu)))
+    self:check(same(GameState.render.screenDark, dark), "Escape puts the screen's values back")
+    open()
+    GameState.render.screenDark = 0.5
+    for _ = 1, 3 do tap(frame, Button.KeyboardEnter) end
+    self:check(viewOf(UIPageMainMenu) == "Settings", "Done after the last step leaves (%s)",
+        tostring(viewOf(UIPageMainMenu)))
+    self:check(same(GameState.render.screenDark, 0.5), "Done keeps what was set")
+    GameState.render.screenDark = dark
+    InitFiles:writeUserInits()
+    show("Main")()
+    wait(frame, 3)
+end
+
 function MenuPagesTest:run(frame)
     wait(frame, 30)
     self:keys(frame)
+    self:mouse(frame)
     self:settings(frame)
+    self:screenSetup(frame)
     local w, h = Window:width(), Window:height()
     for size in SIZES:gmatch("[^,]+") do
         local x, y = size:match("(%d+)x(%d+)")

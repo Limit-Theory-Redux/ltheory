@@ -13,6 +13,7 @@ local NavWorldComponent = Subclass("NavWorldComponent", Component, function(self
     self._capacity = 0
     self._axes = nil
     self._arrived = nil
+    self._lost = nil
     ---@type table<integer, EntityId> Slot to the id of the ship whose agent it is
     self._shipOfSlot = {}
 end)
@@ -29,6 +30,9 @@ function NavWorldComponent:getAxes() return self._axes end
 ---@return ffi.cdata* bool[], one per slot
 function NavWorldComponent:getArrived() return self._arrived end
 
+---@return ffi.cdata* bool[], one per slot
+function NavWorldComponent:getLost() return self._lost end
+
 ---Makes the buffers hold at least `slots` slots.
 ---@param slots integer
 function NavWorldComponent:reserve(slots)
@@ -36,6 +40,7 @@ function NavWorldComponent:reserve(slots)
     self._capacity = slots
     self._axes = ffi.new("double[?]", slots * NavWorld.AxisCount())
     self._arrived = ffi.new("bool[?]", slots)
+    self._lost = ffi.new("bool[?]", slots)
 end
 
 ---Records that a slot is a ship's agent.

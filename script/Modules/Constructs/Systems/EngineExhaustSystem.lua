@@ -9,6 +9,7 @@ local BoostCharge = require("Modules.Constructs.Managers.BoostCharge")
 local InstanceList = require("Render.InstanceList")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
+local HullCut = require("Shared.Rendering.HullCut")
 
 ---Engine plumes: every ship whose hull generator marked its nozzles' exhausts (in its generator
 ---record, `HullBuilder:exhaust`) shows a plume out of each, back along its tail, in its hull
@@ -19,7 +20,8 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 ---(`effect/engine_plume_draw`) as often as its size on screen asks; a nozzle seen from behind shows a
 ---faint lens flare (`effect/engine_flare`), stronger with its throttle. One render entity draws all of
 ---them in two instanced draws, additively, at the end of the alpha pass; plumes too small to see are
----skipped. Burnt hulks show none.
+---skipped. Burnt hulks show none, nor does a nozzle that went through an opening (`HullCut`); a plume ends at its
+---plane.
 ---@class EngineExhaustSystem
 ---@overload fun(self: EngineExhaustSystem): EngineExhaustSystem class internal
 ---@overload fun(): EngineExhaustSystem class external
@@ -165,12 +167,20 @@ local function render(_, blendMode)
             -- How far the eye stands behind the ship: a nozzle's glow is seen from there.
             local behind = -(dx * back.x + dy * back.y + dz * back.z) / math.max(distance, 1e-9)
             local flare = math.max(0, math.min(1, (behind + 0.2) / 1.2)) * power * bright
+            local cut = HullCut.of(ship.id)
+            local plane = cut and HullCut.distance(cut, eye) or 0
+            -- How fast a plume nears the plane that cuts the ship.
+            local nears = cut and -(back.x * cut.normal.x + back.y * cut.normal.y + back.z * cut.normal.z) or 0
             for _, e in ipairs(exhausts) do
                 local radius = e.radius * scale
                 local angular = radius / math.max(distance, 1e-9)
-                if angular >= MIN_ANGULAR_SIZE then
+                local o = angular >= MIN_ANGULAR_SIZE and rot:mulV(Vec3f(e.x * scale, e.y * scale, e.z * scale))
+                -- How far in front of the plane the nozzle is.
+                local before = o and cut and (dx + o.x) * cut.normal.x + (dy + o.y) * cut.normal.y
+                    + (dz + o.z) * cut.normal.z - plane or math.huge
+                if o and before > 0 then
                     local length = radius * lengthNow * lengthScale
-                    local o = rot:mulV(Vec3f(e.x * scale, e.y * scale, e.z * scale))
+                    if nears > 0 then length = math.min(length, before / nears) end
                     local nozzle = radius * NOZZLE_WIDTH
                     local width = nozzle + length * (OPENING[plume.type] or 0.2) * widthScale
                     local x, y, z = dx + o.x, dy + o.y, dz + o.z

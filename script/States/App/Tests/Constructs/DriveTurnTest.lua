@@ -6,8 +6,10 @@
 -- flown with the nose turned straight to the new heading: the time to realign, the lowest speed and
 -- how far the ship overshoots the corner, as the distance and the flight time by which a turn would
 -- have to start earlier. The numbers are logged, and checked against the model and against each
--- other (the times do not depend on the multiplier). Logs each failed check and ends with a failure
--- exit code.
+-- other (the times do not depend on the multiplier). It then has the autopilot fly corners along a
+-- plan, with the drive kept and with it released, and holds how far outside the second leg the ship
+-- gets, and how far the line a map draws for that plan is from the path flown. Logs each failed check
+-- and ends with a failure exit code.
 
 local Application         = require("States.Application")
 local Registry            = require("Core.ECS.Registry")
@@ -15,6 +17,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
 local FlightScene         = require("States.App.Tests.Support.FlightScene")
+local CornerFlight        = require("States.App.Tests.Support.CornerFlight")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 ---@class ConstructsDriveTurnTest: Application
@@ -49,6 +52,12 @@ local SPEED_RATIO_TOLERANCE = 0.02
 local STEADY_TOLERANCE      = 0.02
 local SCALE_TOLERANCE       = 0.05
 local KM = 1000
+-- The corners the autopilot flies, and how far outside the second leg it may end up, as seconds of
+-- flight at the run's speed.
+local FLOWN_DEGREES  = { 45, 90 }
+local FLOWN_OUTSIDE_S = 0.3
+-- How far a point of the line a map draws for the plan may be from the flown path, in the same measure.
+local DRAWN_OFF_S    = 0.3
 
 local Engage = Enums.TravelDriveRequest.Engage
 
@@ -93,7 +102,8 @@ function DriveTurnTest:check(ok, what, detail)
         self.passed = self.passed + 1
     else
         self.failed = self.failed + 1
-        Log.Error("ConstructsDriveTurnTest: %s failed%s", what, detail and (": " .. detail) or "")
+        -- Warn, not Error: Error raises, and a run should list every failed check.
+        Log.Warn("ConstructsDriveTurnTest: %s failed%s", what, detail and (": " .. detail) or "")
     end
 end
 
@@ -111,7 +121,8 @@ function DriveTurnTest:spawnAtSpeed(mult)
     local cfg = Config.game.travelDrive
     ship.input:setDriveSpeedCap(mult)
     ship.input:setDriveRequest(Engage)
-    self:steps(cfg.chargeRequired + 1 / cfg.rampUpSpeed + SETTLE_TIME_CONSTANTS / cfg.drag)
+    local climbS = ship.profile.driveDoubleS * math.log(mult) / math.log(2)
+    self:steps(cfg.chargeRequired + climbS + SETTLE_TIME_CONSTANTS / cfg.drag)
     ship.speed0 = ship.rb:getSpeed()
     ship.expected = mult * ship.profile.maxSpeed
     local ok = math.abs(ship.speed0 - ship.expected) <= SPEED_TOLERANCE * ship.expected
@@ -255,6 +266,32 @@ function DriveTurnTest:measureCorner(mult, degrees, nose)
     self:despawn(ship)
 end
 
+---A corner of `degrees` flown by the autopilot along a plan, at the drive's speed with the drive kept
+---(`mult`) or on thrust round the planner's arc (no `mult`): the ship leaves it on the second leg.
+---@param degrees number
+---@param mult number|nil
+function DriveTurnTest:measureFlownCorner(degrees, mult)
+    local ship
+    if mult then
+        ship = self:spawnAtSpeed(mult)
+    else
+        ship = FlightScene.spawnShip(self.world, Position(0, 0, 0))
+    end
+    if not ship then return end
+    local outside, radius, offLine = CornerFlight.fly(self.world, ship, degrees, mult ~= nil,
+        function() self:step() end, STEP)
+    local what = mult and string.format("a corner of %d deg under the drive", degrees)
+        or string.format("a corner of %d deg with the drive released", degrees)
+    Log.Info("ConstructsDriveTurnTest: %s, flown by the autopilot: %s s of flight outside the second leg, arc radius %.0f m",
+        what, outside and string.format("%.3f", outside) or "never past the corner,", kilometres(radius) * KM)
+    self:check(outside ~= nil and outside <= FLOWN_OUTSIDE_S, what .. " stays near the second leg",
+        outside and string.format("%.3f s of flight outside it, at most %.3f", outside, FLOWN_OUTSIDE_S))
+    Log.Info("ConstructsDriveTurnTest: %s: the line drawn for it is at most %.3f s of flight off the path", what, offLine)
+    self:check(offLine <= DRAWN_OFF_S, what .. " is drawn where it is flown",
+        string.format("the line is %.3f s of flight off the path, at most %.3f", offLine, DRAWN_OFF_S))
+    self:despawn(ship)
+end
+
 function DriveTurnTest:onInit()
     self.passed, self.failed = 0, 0
     self.corners = {}
@@ -273,6 +310,11 @@ function DriveTurnTest:onInit()
                 self:measureCorner(mult, degrees, nose)
             end
         end
+    end
+
+    for _, degrees in ipairs(FLOWN_DEGREES) do
+        self:measureFlownCorner(degrees, MULTIPLIERS[1])
+        self:measureFlownCorner(degrees, nil)
     end
 
     Log.Info("ConstructsDriveTurnTest: %d checks passed, %d failed", self.passed, self.failed)

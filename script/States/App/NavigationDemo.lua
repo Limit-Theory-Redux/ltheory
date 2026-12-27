@@ -434,7 +434,7 @@ function NavigationDemo:simStep(dt)
     self.simSteps = self.simSteps + 1
     OrbitalSystem:update(self.scene.orbiters, dt, self.scene.followers)
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     ShipFlightSystem:update()
     self.world:update(dt)
 end
@@ -474,9 +474,11 @@ function NavigationDemo:updateRoutes()
         overlay.shipPos = EntityPosition.Get(ship.entity)
         if order then
             overlay.route = Nav.route(order, overlay.route)
-            overlay.flown = Nav.routeFlown(order, overlay.flown)
+            overlay.line = Nav.routeLine(order, overlay.line)
+            overlay.flown = Nav.routeFlownLine(order, overlay.flown)
         else
             clear(overlay.route)
+            overlay.line = nil
             clear(overlay.flown)
         end
         if ship ~= selected then table.insert(self.otherRoutes, overlay) end

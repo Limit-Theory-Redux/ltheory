@@ -8,7 +8,7 @@ local Constructs = require("Modules.Constructs.Components")
 -- Rules: doc/script/savegame.md
 
 SaveSchema.component(Constructs.Defense, {
-    version = 2,
+    version = 3,
     fields = {
         _maxHealth = "number", _currentHealth = "number", _maxShield = "number", _currentShield = "number",
         _maxArmor = "number", _currentArmor = "number", _shieldRegen = "number",
@@ -20,6 +20,12 @@ SaveMigrations.register("DefenseComponent", 1, function(rec)
     local armor = rec._armor
     rec._armor = nil
     if armor and armor > 0 then rec._maxArmor, rec._currentArmor = armor, armor end
+    return rec
+end)
+
+-- v2 -> v3: traders got shields. A ship saved without one keeps what its rebuilt hull has, full.
+SaveMigrations.register("DefenseComponent", 2, function(rec)
+    if (rec._maxShield or 0) <= 0 then rec._maxShield, rec._currentShield, rec._shieldRegen = nil, nil, nil end
     return rec
 end)
 
@@ -42,7 +48,7 @@ SaveSchema.component(Constructs.Targetable, {
     incidental = true,
 })
 
-SaveSchema.component(Constructs.SpaceStation, { version = 1, fields = { noGuards = "boolean" }, incidental = true })
+SaveSchema.component(Constructs.SpaceStation, { version = 1, fields = { noGuards = "boolean", raidedAt = "number" }, incidental = true })
 
 -- Parts of a hull its archetype builds again: turrets are entities of their own (children of the
 -- ship), not saved.

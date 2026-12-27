@@ -41,6 +41,15 @@ local REFRESH_S = 0.5
 ---@field armed boolean
 ---@field miner boolean
 ---@field projectId integer|nil
+---@field command string|nil A fleet ship's direct order (`AgentCommands`)
+---@field state integer|nil Its captain's state (`Enums.EconomyAgentState`)
+---@field does string|nil What it does, as its captain says it (`reasonOf`)
+---@field why string|nil Why (`reasonOf`)
+---@field whyShort string|nil The same in a few words, for a ship that waits
+---@field said { w: number, lines: string[] }|nil Both as a card shows them, `w` wide
+---@field item integer|nil The goods its captain's job is about
+---@field hold number|nil How full a fleet ship's hold is, 0..1
+---@field site { built: number, waits: boolean }|nil A station still being built: the share done, and whether goods are missing
 
 ---@param entity Entity
 ---@return number
@@ -56,6 +65,17 @@ end
 local function nameOf(entity)
     local c = entity:get(NameComponent)
     return c and c:getOwnName()
+end
+
+---How far a station that is still being built is; nil for a finished one. It waits for goods when what lies there is
+---built in and more is missing.
+---@param station Entity
+---@return { built: number, waits: boolean }|nil
+local function siteOf(station)
+    if not station:get(Construction.ConstructionSite) then return nil end
+    local state = require("Modules.Construction.Managers.ConstructionSites").stateOf(station)
+    return { built = state.total > 0 and math.min(1, state.built / state.total) or 1,
+        waits = #state.missing > 0 and state.delivered - state.built < 1e-3 * math.max(1, state.total) }
 end
 
 ---Rebuilds the list now.
@@ -87,17 +107,21 @@ function PlayerAssets:rebuild()
             entity = row.ship, kind = "ship", name = row.name, class = kind.name or row.kind,
             activity = row.activity, orders = row.orders, earned = row.earned, cargo = row.cargo,
             hull = hullOf(row.ship), distance = distanceTo(row.ship), armed = kind.armed == true,
-            miner = kind.miningLaser == true, projectId = row.projectId,
+            miner = kind.miningLaser == true, projectId = row.projectId, command = row.command, state = row.state,
+            item = row.item,
+            hold = row.cargoCapacity > 0 and Math.Clamp(row.cargoMass / row.cargoCapacity, 0, 1) or nil,
         }
     end
     for station in Registry:view(ConstructsComponents.SpaceStation) do
         local ownership = station:get(Economy.Ownership)
         if ownership and ownership:getOwner() == player.id and not station:get(Construction.Depot) then
             ids[station.id] = true
+            local site = siteOf(station)
             rows[#rows + 1] = {
                 entity = station, kind = "station", name = nameOf(station) or "Station", class = "Station",
-                activity = "Operating", earned = 0, cargo = 0, hull = hullOf(station), distance = distanceTo(station),
-                armed = false, miner = false,
+                activity = not site and "Operating" or string.format("%d %% built%s", math.floor(site.built * 100 + 0.5),
+                    site.waits and ", waits for goods" or ""), site = site, earned = 0, cargo = 0,
+                hull = hullOf(station), distance = distanceTo(station), armed = false, miner = false,
             }
         end
     end
@@ -146,6 +170,20 @@ function PlayerAssets:rowOf(entity)
         if row.entity.id == entity.id then return row end
     end
     return nil
+end
+
+---What a fleet ship of the list does and why (`AgentReasons`), in words made once a rebuild; `why` nil when no
+---reason is known.
+---@param row PlayerAssetRow
+---@return string does
+---@return string|nil why
+---@return string|nil short Why in a few words, for a ship that waits
+function PlayerAssets.reasonOf(row)
+    if not row.does then
+        local does, why, short = require("Modules.Economy.Managers.AgentReasons").of(row.entity)
+        row.does, row.why, row.whyShort = does or row.activity, why, short
+    end
+    return row.does, row.why, row.whyShort
 end
 
 ---The standing orders a fleet ship can take, as `PlayerFleet:setOrders` names them, with a short

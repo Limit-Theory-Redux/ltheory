@@ -78,6 +78,7 @@ key and the station's name.
   cursor stays where it is as the drive starts, runs and stops. The ship is a bit harder to steer: it
   has `travelDrive.turnShare` of its turn rate, and goes to that and back smoothly
   (`PlayerController:driveTurnShare`), as the drive charges and in the ship's own time once it stops.
+  Charge that hits knock out doesn't make it easier to steer.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The ship swings after that target
@@ -380,8 +381,14 @@ refineries, ore works and power plants.
   lost or gone from the system is simply no longer in any group's list. The keys work in flight (not
   while typing, and not while the HUD modes' wheel is held: it reads the digits then) and on the
   map's Command tab, where the digits are the groups and Shift+digit picks a command mode (the
-  other tabs keep the digits for their views). The Fleets screen and the map's Assets panel show each
-  ship's groups as toggles.
+  other tabs keep the digits for their views). The Fleets screen and Command's card of a ship show its
+  groups as toggles.
+- **Wings** (`PlayerWings`): a group with a name; both are the same ten, so Ctrl+digit makes a wing too,
+  called by its number until it is named. A wing made on the Command screen ([map.md](map.md#command))
+  gets a name by what its ships are, which the player can type over, and stays when its last ship
+  leaves; one never named goes with its ships. `create`, `move`, `join`, `renumber`, `rename` and
+  `finish` also change the ships in other systems. Lists show a ship under its first wing. The names are
+  saved (`player.fleets`), the HUD strip and the orders' answers use them.
 - **Direct orders** (`command`, `commandOf`; `AgentCommands`, `EconomyAgentComponent.command`): on top
   of the standing orders, the player orders picked ships to **follow** them (a wedge led by the
   player's ship, unpaced, the Follow slots of `FormationSystem`; a follower more than 20 km behind,
@@ -440,7 +447,8 @@ While the player is docked, the Fleets screen offers **Fly this ship** for one o
 the same station (`PlayerShipSwap:blocker` says why not: "undocked", "none", "away", "wreck"). A ship
 elsewhere has to come to the station first. A [captured ship](surrender.md#a-ship-taken-over) is flown as any
 other and keeps the look it was built with. `PlayerShipSwap:fly` swaps the two, and calls off a departure
-either of them had asked for:
+either of them had asked for. (In open space only the [developer tools](dev-tools.md) swap ships, by
+`PlayerShipSwap:flyInSpace`: the same steps, and the ship left holds where it is.)
 
 - **The ship boarded** leaves the fleet: its captain's order, job, standing orders and project end with
   the crew, who stay on the player's books with no ship. A contract its captain worked is given up, and the
@@ -477,7 +485,8 @@ parts, cargo and crews, into a record of that system, as a save writes the world
 system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. A station
 they are building or extending goes on without them, and so does what the system's
 factions are building, kept in a list of their own ([construction](construction.md#while-the-player-is-away)). While
-the player is away it stays where it was, and each ship goes on earning and may be lost. Each ship
+the player is away it stays where it was, each ship goes on earning and may be lost, and each
+station goes on earning and may be robbed. Each ship
 and station is a record of its own (with its parts, cargo and crew), so each can take orders on its
 own.
 
@@ -495,6 +504,16 @@ own.
   [moored](#flying-another-of-your-ships) in its port). Past the threshold, the ship earns no
   more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), and the ship and
   its crew are gone when the player comes back.
+- **Stations away.** A working station goes on trading into its own account (`FarStations`, kept in its
+  record as `trade`). It makes what its modules make at start prices, less what they use, for the share of
+  the time they ran before the player left, at most a tenth (`StationRaidConfig.awayUptime`). A station
+  too new to tell gets that tenth. Raiders come at the risk a far ship has of being lost, once an hour at most, and only
+  when a station without guards would be worth it to them, as in a
+  [raid on a station here](factions.md#raids-on-stations). They take 30 % of what it made since they last came
+  and of its goods, of these no more than their holds carry, and the player is told (`takeNotices`). Each ship that
+  guarded the station when the player left saves a tenth of that (`guardsEnough`): with five guards half as much is
+  lost as with none, however long the player is away, and with ten nothing. It is never destroyed. When the player is
+  back, the station's account gets what it made, once: the record goes then.
 
 - **References.** A record names the player and the ship they fly (`game:player`, `game:ship`), so
   ownership, wages and an escort's ward hold. A reference to anything else outside it (a station of
@@ -529,8 +548,8 @@ with it:
 
 - **Money.** `move(station, amount)` puts credits into its account or takes them out, for a station in the
   player's system: no more than the giver has free (an operation's pool stays whole). Its takings stay in
-  its account until they are taken. The net worth counts what its account holds, in another system what it
-  held when the player left. The Finances screen lists the stations with what each holds and earns.
+  its account until they are taken. The net worth counts what its account holds, in another system with what
+  it made since the player left. The Finances screen lists the stations with what each holds and earns.
 - **Guards.** A station hires guards out of its takings when it is threatened, and one of its faction's has
   standing guards ([projects](projects.md)). `setHiresGuards(station, false)` has it stop
   (`SecurityProjectSystem:setHiring`): its contracts end, and what they held goes back to it. The choice is
@@ -553,15 +572,16 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
   activity. Under the rows, a line counts what they have in other systems (`FarAssets:counts`), and
   each ship lost there gets a red line for `alertS` seconds (the panel takes `FarAssets.losses`). It
   only reads.
-- **The map's Assets panel** (`MapAssets`, the Assets key, K, or its button under Missions): every
+- **The Command screen's list** (the Assets key, K; [map.md](map.md#command)): all of it in groups, with
+  each ship's and wing's orders. `AssetAlerts` tells it which were hit in the last seconds.
+- **The map's Assets panel** (`MapAssets`, its button under Missions on the Map tab): every
   asset with its hull, activity and distance; a click on a name selects it and flies the view there;
   a fleet ship's standing orders are toggles (any, trade, mine, patrol, escort; those its kit cannot
   carry out are dimmed); GO TO sends the autopilot. Under them, ELSEWHERE: a row for each other
   system the player has ships or stations in (`FarAssets:summary`), with the system's name, what is
   there, what it makes a minute, what it made since the player left, how many ships were lost, and
   RECALL (or, once ordered, when the order reaches them); then the ships on their way and when they
-  arrive (`FarAssets:journeys`). Pressed in flight, the key opens the map with the
-  panel open, as the Missions key does.
+  arrive (`FarAssets:journeys`).
 - **On the map** the player's own ships and stations are drawn in their own colour and named where
   there is room; own ships show wherever they are (other ships only in contact range), and their
   right-click menu gives standing orders besides the autopilot.
@@ -676,13 +696,14 @@ damaged data is dropped or reported.
 
 ## The ship and the system
 
-`PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens (its class is the fleet kind for a ship [taken from the
-fleet](#flying-another-of-your-ships)): hull, flight numbers, defense, engines, the afterburner's
+`PlayerShipInfo:summary(ship)` reads a ship of the player's, the one they fly by default, for the
+Ship overview and Loadout screens (its class is the fleet kind for a ship of the fleet, flown
+[or not](#flying-another-of-your-ships)): hull, flight numbers (how fast it speeds up and turns for the
+mass it has now, too), defense, engines, the afterburner's
 fuel against its tank, hold, its mounts (the hull's sockets, with the weapon its battery puts on
 each and the weapon group that fires it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read
 without changing the ship, so a ship never flown shows the default groups), its capacitor and the
-power its fitted modules supply and draw.
+power its fitted modules supply and draw. `kindOf(ship)` says what the ship is in words.
 `PlayerIntel` is what the player knows of the system, which so far is every market: `market()` (each
 item's prices at every market, best bid and ask), `stations()` (by distance from the player's ship,
 with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
@@ -697,7 +718,8 @@ with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
   take its contracts, the money it puts in each run, and when it gives up. Build ship and Fleet run
   for the player too: the ships come beside the shipyard, crewed by the player's employees, into the
   player's fleet. Build station founds one beside a station, a planet or a field the player knows
-  (`places`) through `ConstructionSites`, which says what it costs (`quoteOf`) and makes its project once
+  (`places`), or at a free spot chosen on the map (`buildAt`; the spot is only of use in its own system),
+  through `ConstructionSites`, which says what it costs (`quoteOf`) and makes its project once
   the site stands; its run waits while the player is in another system. Extend station does the same with
   a module of a station of theirs (`operationAt` finds or makes the operation for one). Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
   orders guard the player's ship); `problem(task)` says why a task can't start.

@@ -14,6 +14,7 @@ local RenderComp                  = require("Modules.Rendering.Components").Rend
 local AutoPilotSystem             = require("Modules.Constructs.Systems.AutoPilotSystem")
 local ShipFlightSystem            = require("Modules.Constructs.Systems.ShipFlightSystem")
 local ControlOwnerSystem          = require("Modules.Constructs.Systems.ControlOwnerSystem")
+local TravelDriveSystem           = require("Modules.Constructs.Systems.TravelDriveSystem")
 local SetSpeed                    = require("Modules.Constructs.Managers.SetSpeed")
 local CursorManager               = require("Input.CursorManager")
 local GeneralActions              = require("Input.ActionBindings.GeneralActions")
@@ -52,6 +53,8 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
     -- engagements, and when the player last changed it (wall-clock seconds), for the HUD.
     self.driveThrottle = 1
     self.throttleChangedAt = -math.huge
+    -- When the player last asked for a drive that can't charge so near a station (wall-clock seconds), for the HUD.
+    self.driveRefusedAt = -math.huge
     -- The speed the ship holds with the Throttle setting on Hold speed; kept across camera modes, zero
     -- again once anything else has had the controls (`update`) or the ship changes (`setShip`).
     self.setSpeed = SetSpeed()
@@ -292,10 +295,14 @@ function PlayerController:driveState()
 end
 
 --- Engages an idle travel drive or stops a running one, when the player flies the ship. Applied by
---- the drive system on its next update.
+--- the drive system on its next update. Near a station an idle drive stays off, which the HUD says.
 function PlayerController:toggleDrive()
     local state, canToggle = self:driveState()
     if not state or not canToggle then return end
+    if state == "idle" and TravelDriveSystem:isStationNear(self.ship) then
+        self.driveRefusedAt = Engine:getTime()
+        return
+    end
     self.ship:get(ConstructComponents.ControlInput):setDriveRequest(state == "idle"
         and Enums.TravelDriveRequest.Engage
         or Enums.TravelDriveRequest.Disengage)
@@ -313,6 +320,12 @@ end
 ---@return number
 function PlayerController:getThrottleChangedAt()
     return self.throttleChangedAt
+end
+
+--- When the player last asked for the drive too near a station, in wall-clock seconds (`Engine:getTime`).
+---@return number
+function PlayerController:getDriveRefusedAt()
+    return self.driveRefusedAt
 end
 
 --- Sets the travel drive's throttle (clamped to its range).
@@ -504,14 +517,20 @@ end
 
 --- The share of its turn rate the ship has: all of it without the travel drive, `travelDrive.turnShare`
 --- under it. It goes from one to the other as the drive charges and once it stops, no quicker than the
---- ship's own turns ease out and build up.
+--- ship's own turns ease out and build up. The charge that hits knock out doesn't give the turn rate back.
 ---@param dt number
 ---@param flightCtrl ShipFlightControlComponent
 ---@return number
 function PlayerController:driveTurnShare(dt, flightCtrl)
     local drive = self.ship:get(ConstructComponents.TravelDrive)
     local profile = ConstructComponents.FlightProfile.ProfileOf(self.ship)
-    local hold = SteeringResponse.slew(flightCtrl:getDriveHold(), drive and drive:getChargeProgress() or 0,
+    local state, before, held = drive and drive:getState(), flightCtrl:getDriveHold(), 0
+    if state == "active" then
+        held = 1
+    elseif state == "charging" then
+        held = math.max(before, drive:getChargeProgress())
+    end
+    local hold = SteeringResponse.slew(before, held,
         1 / profile.turnEaseS, 1 / profile.turnBuildS, dt)
     flightCtrl:setDriveHold(hold)
     return 1 - hold * (1 - Config.game.travelDrive.turnShare)

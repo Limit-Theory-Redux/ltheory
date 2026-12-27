@@ -17,7 +17,7 @@ local InstanceList = require("Render.InstanceList")
 ---Two instanced draws, however many there are: the shots and flashes in the additive pass
 ---(res/shader/vertex/billboard/shot.glsl, fragment/effect/shot.glsl), the smoke's pieces in the alpha
 ---pass (vertex/billboard/smoke_trail.glsl, fragment/effect/smoke_trail.glsl).
----Sizes come from the visual (`headSize`, `tailWidth`), the streak's length from the shot's speed;
+---Sizes come from the visual (`headSize`, `tailWidth`) and the shot's gun, the streak's length from its speed;
 ---anything smaller on screen than a few pixels is drawn at that size, so a shot stays visible far
 ---off, and nothing beyond `MAX_DISTANCE` is drawn.
 ---@class ProjectileRenderSystem
@@ -27,6 +27,7 @@ local ProjectileRenderSystem = Class("ProjectileRenderSystem", function(self)
     self.trails = {}   -- the smoke trails, oldest first (see `recordTrail`)
     self.trailOf = {}  -- Shot -> its trail
     self.flashes = {}  -- live muzzle flashes
+    self.spareFlashes = {} -- the tables of burnt out ones, to fill again
     self:registerEvents()
 end)
 
@@ -74,6 +75,10 @@ local SMOKE_CELL = 0.0025
 -- LTHEORY_PROJECTILE_DEBUG=1 logs, once a second, the projectiles drawn and the nearest one.
 local DEBUG = os.getenv('LTHEORY_PROJECTILE_DEBUG') ~= nil
 
+local EMPTY = {}
+-- Where a mount is (`mountPos`), and the flashes that burnt out in this frame (`addFlashes`).
+local mountAt, burnt = Position(), {}
+
 local quadMesh, shotShader, smokeShader
 local shotList, smokeList = InstanceList(), InstanceList()
 
@@ -120,7 +125,8 @@ end
 function ProjectileRenderSystem:recordTrail(component, pos, now, visual)
     local trail = self.trailOf[component]
     if not trail then
-        trail = { points = {}, visual = visual, seed = (#self.flashes + now * 7.31) % 97, component = component,
+        trail = { points = {}, visual = visual, glow = component.glow, component = component,
+            seed = (#self.flashes + now * 7.31) % 97,
             tip = { x = 0, y = 0, z = 0, t = 0 } }
         self.trailOf[component] = trail
         self.trails[#self.trails + 1] = trail
@@ -154,37 +160,41 @@ end
 ---@param size number|nil Its burst's size, the gun's (else the visual's `size`, else its shots')
 function ProjectileRenderSystem:addMuzzleFlash(mount, position, direction, visual, size)
     if not visual then return end
-    local flash = visual.muzzleFlash or {}
+    local flash = visual.muzzleFlash or EMPTY
     local color = flash.color or visual.bodyColor or visual.lightColor
     if not color then return end
     local origin = self:mountPos(mount)
     local style = styleOf(visual)
     if visual.kind == Enums.Weapon.Visual.Beam then style = BEAM_MUZZLE[visual.style or 0] or Style.Bolt end
-    self.flashes[#self.flashes + 1] = {
-        mount = origin and mount,
-        ox = origin and position.x - origin.x or 0,
-        oy = origin and position.y - origin.y or 0,
-        oz = origin and position.z - origin.z or 0,
-        x = position.x, y = position.y, z = position.z,
-        dx = direction.x, dy = direction.y, dz = direction.z,
-        r = color.r or color.x, g = color.g or color.y, b = color.b or color.z,
-        size = size or flash.size or math.max(0.0012, (visual.headSize or 0.03) * SIZE_SCALE * 1.4),
-        length = flash.length or 4,
-        style = style,
-        duration = flash.duration or 0.09,
-        born = Engine:getTime(),
-        seed = (#self.flashes * 13.7 + Engine:getTime() * 3.1) % 97,
-    }
+    local flashes, spare = self.flashes, self.spareFlashes
+    local f = spare[#spare]
+    if f then spare[#spare] = nil else f = {} end
+    f.mount = origin and mount
+    f.ox = origin and position.x - origin.x or 0
+    f.oy = origin and position.y - origin.y or 0
+    f.oz = origin and position.z - origin.z or 0
+    f.x, f.y, f.z = position.x, position.y, position.z
+    f.dx, f.dy, f.dz = direction.x, direction.y, direction.z
+    f.r, f.g, f.b = color.r or color.x, color.g or color.y, color.b or color.z
+    f.size = size or flash.size or math.max(0.0012, (visual.headSize or 0.03) * SIZE_SCALE * 1.4)
+    f.length = flash.length or 4
+    f.style = style
+    f.duration = flash.duration or 0.09
+    f.born = Engine:getTime()
+    f.seed = (#flashes * 13.7 + Engine:getTime() * 3.1) % 97
+    flashes[#flashes + 1] = f
 end
 
 ---Where a mount is, or nil once it is gone.
 ---@param mount Entity|nil
----@return Position|nil
+---@return Position|nil at Good until the next call
 function ProjectileRenderSystem:mountPos(mount)
     if not mount or not mount:isValid() then return nil end
     local rbc = mount:get(Physics.RigidBody)
     local body = rbc and rbc:getRigidBody()
-    return body and body:getPos()
+    if not body then return nil end
+    body:getPos(mountAt)
+    return mountAt
 end
 
 ---Draw the shots and flashes in the additive pass, and the smoke in the alpha pass.
@@ -256,7 +266,7 @@ function ProjectileRenderSystem:addShots(eye, now)
             else
                 vx, vy, vz = 0, 0, 1
             end
-            local share = shareSeen(dx, dy, dz, vx, vy, vz, length)
+            local share = shareSeen(dx, dy, dz, vx, vy, vz, length) * component.glow
             head = head * share
             local width = math.max((visual.tailWidth or visual.headSize or 0.02) * SIZE_SCALE * share,
                 distance * MIN_TAIL_ANGLE)
@@ -302,9 +312,16 @@ function ProjectileRenderSystem:addFlashes(eye, now)
                 addGlow(STYLE_MUZZLE + f.style, dx, dy, dz, f.dx, f.dy, f.dz, length, size,
                     length * (FLASH_OPENING[f.style] or 0.5), f.seed, 1, f.r, f.g, f.b, age / f.duration)
             end
+        else
+            burnt[#burnt + 1] = f
         end
     end
     for i = keep + 1, #flashes do flashes[i] = nil end
+    -- What `addMuzzleFlash` fills again.
+    for i = 1, #burnt do
+        self.spareFlashes[#self.spareFlashes + 1] = burnt[i]
+        burnt[i] = nil
+    end
 end
 
 ---The smoke trails' pieces; trails whose every point has aged out are dropped.
@@ -354,7 +371,7 @@ end
 function ProjectileRenderSystem:addTrail(trail, eye, now)
     local points, head, visual = trail.points, trail.head, trail.visual
     local color = visual.smokeColor or visual.bodyColor
-    local base = (visual.headSize or 0.03) * SIZE_SCALE * SMOKE_WIDTH
+    local base = (visual.headSize or 0.03) * SIZE_SCALE * SMOKE_WIDTH * trail.glow
     local ex, ey, ez = eye.x, eye.y, eye.z
     local count = #points + (head and 1 or 0)
     -- Distance along the trail from its oldest point, for the noise (`SMOKE_CELL`): the oldest point's

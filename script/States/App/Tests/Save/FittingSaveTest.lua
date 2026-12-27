@@ -11,8 +11,11 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
   there; one whose slot is gone is left out. Each is reported, and the ship's shield, hold and lasers follow.
 - A battleship whose hull has an engine more or less than the one it was saved with flies like a new one.
 - An old mining laser the player found stays that one, also broken, or from an older save.
+- A hauler saved before haulers had a shield gets one, full; one that lost its shield doesn't get it back.
 - A save from before ships' modules were saved has them with their default loadouts, and the mining laser
   they had.
+- A save from before a loadout got other designs: its ships keep the modules and the hold they had, and the
+  next ones are built with the new designs.
 - A later build with other numbers in a starting design: the ships of an older save have them too, and fly like
   the next one built.
 - Two games one after the other: the second one's ships have none of the first one's designs or modules.
@@ -44,6 +47,7 @@ local SEED = 5791
 local HOLD = 100
 local SLOTS_SECTION = "ecs.c.SlotsComponent"
 local DESIGNS_SECTION = Fitting.ModuleDesigns.SECTION
+local DEFENSE_SECTION = "ecs.c.DefenseComponent"
 
 -- The running game's test ships, by kind.
 local ships = {}
@@ -342,6 +346,48 @@ function FittingSaveTest:keepsAFoundLaser()
     LaserDesigns.clear()
 end
 
+---A hauler's shield, which haulers got with version 3 of the combat record.
+function FittingSaveTest:shieldsWorkingShips()
+    begin()
+    local built = stateOf(make("Hauler"))
+    self:save("hauler-new")
+    local ctx = self:load("hauler-new", function(sections)
+        sections[SLOTS_SECTION], sections[DESIGNS_SECTION] = nil, nil
+        local defense = sections[DEFENSE_SECTION]
+        defense.version = 2
+        for _, field in ipairs({ "_maxShield", "_currentShield", "_shieldRegen" }) do
+            defense.data.columns[field][1] = 0
+        end
+    end)
+    self:check(ctx.report.migrated.DefenseComponent ~= nil and stateOf(ships.Hauler) == built,
+        "a hauler from before haulers had a shield has one, full: %s, not %s", stateOf(ships.Hauler), built)
+
+    for _, health in ipairs({ 0.5, 0 }) do
+        begin()
+        local hauler = make("Hauler")
+        local slot = slotOf(hauler, "shield")
+        ShipFit.setHealth(hauler, slot, moduleIn(hauler, "shield").health.max * health)
+        hauler:get(Constructs.Defense):setCurrentShield(10)
+        local damaged = stateOf(hauler)
+        self:save("hauler-damaged")
+        self:load("hauler-damaged")
+        self:check(damaged ~= built and stateOf(ships.Hauler) == damaged,
+            "a hauler with its shield generator at %g is as it was: %s, not %s", health, stateOf(ships.Hauler),
+            damaged)
+    end
+
+    begin()
+    ShipFit.unfit(make("Hauler"), slotOf(ships.Hauler, "shield"))
+    local without = stateOf(ships.Hauler)
+    self:save("hauler-without")
+    for version = 2, 3 do
+        self:load("hauler-without", function(sections) sections[DEFENSE_SECTION].version = version end)
+        self:check(moduleIn(ships.Hauler, "shield") == nil and stateOf(ships.Hauler) == without,
+            "one whose shield was taken out has none (combat record %d): %s, not %s", version,
+            stateOf(ships.Hauler), without)
+    end
+end
+
 function FittingSaveTest:loadsOlderSaves()
     begin()
     local built = { Frigate = stateOf(make("Frigate")), Miner = "" }
@@ -361,6 +407,28 @@ function FittingSaveTest:loadsOlderSaves()
     end
     self:check(moduleIn(ships.Miner, "mining").stats.model == "MkII", "with the mining laser it had")
     self:check(designOf("test-engine") == nil, "and the starting designs")
+end
+
+---A freighter from before its loadout got larger pods: two of the smaller ones, in the same hold.
+function FittingSaveTest:keepsOlderLoadouts()
+    begin()
+    local freighter, hold = make("Freighter"), ShipKinds.Freighter.capacity
+    for n = 1, 2 do
+        ShipFit.fit(freighter, slotOf(freighter, "cargo", n), ShipModule.create(designOf("cargo-l")))
+    end
+    freighter:get(Economy.Inventory):setCapacity(hold)
+    local before = stateOf(freighter)
+    self:save("pods")
+    local ctx = self:load("pods")
+    freighter = ships.Freighter
+    self:check(#ctx:reportLines() == 0, "older pods have nothing to report (%s)",
+        table.concat(ctx:reportLines(), "; "))
+    self:check(stateOf(freighter) == before and freighter:get(Economy.Inventory):getCapacity() == hold,
+        "the freighter is as it was: %s, not %s", stateOf(freighter), before)
+    self:check(moduleIn(freighter, "cargo", 1).blueprint == "cargo-l"
+        and moduleIn(freighter, "cargo", 2).blueprint == "cargo-l", "with its own pods")
+    local pods = slotsOf(make("Freighter")):getStats().hold
+    self:check(pods == hold, "the game's next freighter has the pods of now (%g of %g)", pods, hold)
 end
 
 function FittingSaveTest:keepsGamesApart()
@@ -450,7 +518,9 @@ function FittingSaveTest:onInit()
     self:fallsBack()
     self:fitsAnotherHull()
     self:keepsAFoundLaser()
+    self:shieldsWorkingShips()
     self:loadsOlderSaves()
+    self:keepsOlderLoadouts()
     self:keepsGamesApart()
     self:followsDesigns()
     self:followsTheBuild()

@@ -16,9 +16,12 @@ builds one thing at a time in a system, and only with the credits for all of it.
 player build by the same rules and through the same functions; `ConstructionSites.quote` says what a
 building would cost an owner now and what keeps it from starting.
 
-A site keeps its distance to stations, sites, planets and ore fields (`isClear`); `placeBeside` finds
-the nearest clear place round a station, a planet (`placeRadii` of its radii out) or an ore or gas field
-(outside it).
+A site keeps its distance to stations, sites, planets, moons, gates and ore fields (`isClear`), and stands neither
+where ships are warned of the star's heat nor more than `edgeShare` farther out than the system's outermost planet,
+gate, station or field (`isWithin`). `placeBeside` finds the nearest such place round a station, a planet
+(`placeRadii` of its radii out) or an ore or gas field (outside it). A site can also be given a `position` of its own:
+as near to a planet as the outermost ring stations are built on round it, it is in that planet's space (`planetAt`),
+whose realm asks for its permit; elsewhere it is in the system's.
 
 A new station's hull takes several frames to make, and so does its depot's. Until the station's stands
 nothing is paid and there is no site: then the credits are taken and the site is there within one frame,
@@ -208,7 +211,8 @@ has, not how large they are.
   station, or extends one when it can't pay for a whole one or may not build there.
 - **The player**, with a *Build station* task on the Projects screen
   ([docked screens](docked-screens.md#projects)): they choose a kind (`ConstructionSites.kinds`: any but a
-  den or a colony's port) and what it is built beside. An *Extend station* task takes a station of theirs
+  den or a colony's port) and what it is built beside, or a free spot, chosen on the map
+  ([map](map.md#command)). An *Extend station* task takes a station of theirs
   and a module (`ConstructionSites.extensions`: one it has a size larger, or a new one of a recipe those
   kinds run). The task shows what it costs, and what is in the way.
 
@@ -236,5 +240,6 @@ the section `player.farAssets`.
 - `Economy/ConstructionSceneTest`: a living system's haulers supply a site until it is a working station.
 - `Player/PlayerStationTest`: the player's outpost from the task to the working station: the permit, the
   hired ship (lost on its way, then at work, paid and gone), a jump away and back, a save and a load, money in and out, the guard switch, an extension and
-  its first earnings; and a faction's site kept over the jump.
+  its first earnings; raiders who rob it and others who are beaten off; its takings while the player is away; what the
+  history and the admirals make of it; and a faction's site kept over the jump.
 - `Save/GameSaveTest`: a site and an extension under way are saved, loaded and go on.

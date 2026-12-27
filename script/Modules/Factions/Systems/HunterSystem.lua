@@ -277,6 +277,34 @@ function HunterSystem:wingReady(hunt)
     return ready
 end
 
+---A round of places to patrol about a centre.
+---@param centre Position
+---@return Position[]
+function HunterSystem:patrolRound(centre)
+    local patrol = {}
+    for i = 0, 3 do
+        local angle = i * math.pi / 2
+        patrol[#patrol + 1] = Position(centre.x + math.cos(angle) * self.patrolRadius, centre.y,
+            centre.z + math.sin(angle) * self.patrolRadius)
+    end
+    return patrol
+end
+
+---A warship of a realm after one ship: a crew, no trade, and its weapons on its prey while that lives.
+---@param spec { kind: string, position: Position, owner: Entity, seed: integer|nil }
+---@param prey Entity|nil
+---@param patrol Position[] Where it stays without its prey
+---@return Entity ship
+---@return CombatAgentComponent combat
+function HunterSystem:spawnHunter(spec, prey, patrol)
+    local ship = require("Modules.Spawning.Systems.SpawnerSystem"):spawnAgent({ kind = spec.kind,
+        position = spec.position, owner = spec.owner, seed = spec.seed, economy = false })
+    local combat = Factions.CombatAgent(Enums.CombatTask.Patrol, patrol)
+    combat.forcedTarget = prey and prey.id or nil
+    ship:add(combat)
+    return ship, combat
+end
+
 ---A hunt's wing comes into the player's system out of the gate it came through (any gate, from the
 ---realm's own system; the system's edge without gates), its weapons on the player's ship.
 ---@param key string
@@ -290,7 +318,6 @@ function HunterSystem:arrive(key, hunt)
         return
     end
     local GateManager = require("Modules.Travel.Managers.GateManager")
-    local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
     local gate = hunt.from and game.gates and game.gates[hunt.from]
     if not gate and game.gates then
         local first
@@ -305,14 +332,9 @@ function HunterSystem:arrive(key, hunt)
         mouth, radius = game:systemEdgeToward(hunt.from), self.spacing
         forward, right = Vec3f(-1, 0, 0), Vec3f(0, 0, 1)
     end
-    local patrol = {}
     local centre = Position(mouth.x + forward.x * radius * self.arriveAt, mouth.y + forward.y * radius * self.arriveAt,
         mouth.z + forward.z * radius * self.arriveAt)
-    for i = 0, 3 do
-        local angle = i * math.pi / 2
-        patrol[#patrol + 1] = Position(centre.x + math.cos(angle) * self.patrolRadius, centre.y,
-            centre.z + math.sin(angle) * self.patrolRadius)
-    end
+    local patrol = self:patrolRound(centre)
     local target = PlayerManager():getShip()
     local wingKey = string.format("hunt:%s:%d", key, hunt.wave)
     local kinds = hunt.ships or kindsOf(HunterWaveDefs.forWave(hunt.wave))
@@ -322,11 +344,9 @@ function HunterSystem:arrive(key, hunt)
         local side = (((count - 1) % 3) - 1) * self.spacing
         local position = Position(mouth.x + forward.x * along + right.x * side, mouth.y + forward.y * along + right.y * side,
             mouth.z + forward.z * along + right.z * side)
-        local ship = SpawnerSystem:spawnAgent({ kind = kind, position = position, owner = entry.leader, economy = false })
-        local combat = Factions.CombatAgent(Enums.CombatTask.Patrol, patrol)
+        local ship, combat = self:spawnHunter({ kind = kind, position = position, owner = entry.leader }, target, patrol)
         combat.wingKey = wingKey
-        combat.forcedTarget = target and target.id or nil
-        ship:add(combat)
+        require("Modules.Travel.Systems.GatePassageSystem"):come(ship, gate)
         ids[#ids + 1] = ship.id
     end
     self.wings = self.wings or {}
