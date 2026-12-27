@@ -6,6 +6,7 @@ local Docking = require("Modules.Docking.Components")
 local Economy = require("Modules.Economy.Components")
 local Physics = require("Modules.Physics.Components")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
@@ -163,12 +164,23 @@ end
 
 -- Going ----------------------------------------------------------------------------------------------
 
+---Gives a site what its depot took in: who sells there pays the market's tax to the depot.
+---@param site Entity
+function Depots.collect(site)
+    local depot = Depots.of(site)
+    local taken = depot and AccountManager:balanceOf(depot) or 0
+    if taken > 0 then
+        AccountManager:transfer(AccountManager:accountOf(depot), AccountManager:accountOf(site), taken, "projects")
+    end
+end
+
 ---A site's depot is needed no more: it closes and folds up for a ship to take away. What the player stores there goes
 ---to the site, if that stays.
 ---@param site Entity
 ---@param stays boolean Whether the site is still there afterwards
 ---@return Entity|nil depot The depot, now nobody's site's
 function Depots.fold(site, stays)
+    Depots.collect(site)
     local data, depot = site:get(Construction.ConstructionSite), Depots.of(site)
     data.depotId, data.awaitsDepot = nil, nil
     Depots.setDocks(site)
@@ -242,6 +254,7 @@ end
 function Depots.lost(depot)
     local site, data = Depots.siteOf(depot)
     if site and data then
+        Depots.collect(site)
         data.depotId, data.lostDepots = nil, (data.lostDepots or 0) + 1
         Depots.await(site)
     end

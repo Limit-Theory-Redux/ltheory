@@ -143,6 +143,7 @@ end
 ---@param made table<integer, boolean>
 function ConstructionSystem:order(site, data, market, made)
     MarketplaceSystem:cancelOrdersOf(market, site)
+    Depots.collect(site)
     local state = ConstructionSites.stateOf(site)
     local missing = state.missing
     if #missing == 0 then return end
