@@ -1,8 +1,10 @@
 local Registry = require("Core.ECS.Registry")
 local ConstructionConfig = require("Config.Economy.ConstructionConfig")
 local Items = require("Shared.Registries.Items")
+local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
+local Contractors = require("Modules.Construction.Managers.Contractors")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
@@ -34,8 +36,8 @@ end
 
 -- BuildStation, ExpandStation: the site's account gets what its goods cost and bids for them
 -- (`ConstructionSystem`); each one it misses is a Supply sub-project, whose haul contract pays whoever brings it;
--- the drones of the owner's stations and ships nearby build, or a hired ship's. The project fails once nothing has
--- come or been built for `giveUpS`. Its working capital goes to the station when it opens.
+-- the drones of the owner's stations and ships nearby build, or a hired ship's (a HireShip sub-project). The project
+-- fails once nothing has come or been built for `giveUpS`. Its working capital goes to the station when it opens.
 ProjectMethods.register("BuildWithDrones", {
     usable = function(data) return siteOf(data) ~= nil end,
     start = function(project, data)
@@ -65,7 +67,8 @@ ProjectMethods.register("BuildWithDrones", {
                     failIf = { "After", time = now + ConstructionConfig.supplyGiveUpS } })
             end
         end
-        local ship = ConstructionSites.shipNote(site)
+        local _, hire = ConstructionSites.hireOf(site)
+        local ship = hire and building.drones == 0 and hire.note
         data.note = string.format("%d %% built, %d %% of its goods there, %d drones%s%s",
             math.floor(100 * state.built / math.max(1, state.total)),
             math.floor(100 * state.delivered / math.max(1, state.total)), building.drones,
@@ -86,4 +89,51 @@ ProjectMethods.register("BuildWithDrones", {
     end,
     -- A good not supplied in time is ordered again.
     keepsOnFailedChild = true,
+})
+
+-- A ship hired to build a site: while the site stands. One that was lost is replaced unless its hirer has drones of
+-- its own in reach by then.
+Contractors.Jobs.build = {
+    ship = ConstructionConfig.crew.ship,
+    name = "Construction Ship",
+    goesOn = function(work) return work:get(Construction.ConstructionSite) ~= nil end,
+    again = function(beside, ownerId)
+        local _, bays = ConstructionSites.dronesNear(ownerId, EntityPosition.Get(beside))
+        return bays == 0
+    end,
+}
+
+-- HireShip: a ship from outside comes, works and leaves (`Contractors`), paid out of the escrow as it works. One lost
+-- costs what it had done, and another is sent `againS` later.
+ProjectMethods.register("SendShip", {
+    usable = function(data)
+        local work, beside = Contractors.workOf(data)
+        return work ~= nil and beside ~= nil and Contractors.Jobs[data.target.job] ~= nil
+    end,
+    start = function(_, data) data.note = "waiting for a ship" end,
+    step = function(project, data)
+        local target, job, now = data.target, Contractors.Jobs[data.target.job], MarketplaceSystem:now()
+        local work, beside = Contractors.workOf(data)
+        if not work or not beside or not job.goesOn(work) then
+            Contractors.pay(project, true)
+            return ProjectManager:finish(project, "done")
+        end
+        local ship, contract = Contractors.of(project)
+        if ship then
+            Contractors.pay(project)
+            data.note = contract.state == "coming" and "its ship is on its way" or "its ship is at work"
+            return
+        end
+        if target.sent then
+            Contractors.pay(project, true)
+            target.sent, target.nextAt = nil, now + ConstructionConfig.hired.againS
+            data.note = "its ship was lost, another is to come"
+        end
+        if target.nextAt and not job.again(beside, data.ownerId) then
+            return ProjectManager:finish(project, "cancelled")
+        end
+        if now >= (target.nextAt or 0) and Contractors.hire(project) then
+            target.sent, target.nextAt, data.note = true, nil, "its ship is on its way"
+        end
+    end,
 })

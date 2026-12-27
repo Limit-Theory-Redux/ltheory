@@ -11,21 +11,27 @@ local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 
 -- Design: doc/script/construction.md
 
----The ships hired for a job. One is an independent's: its captain owns it, so it is on nobody's fleet lists and its
----hirer can't order, sell or keep it. It comes into the system as a ship bought there does, flies to the place it is
----hired for on a captain's order (`AgentCommands`), parks there and works (`ContractorComponent.state`), and leaves
----the system once the work is over. On its way it is a ship like any other, and can be lost.
+---The ships hired for a job, each by a `HireShip` project, whoever's it is. One is an independent's: its captain owns
+---it, so it is on nobody's fleet lists and its hirer can't order, sell or keep it. It comes into the system as a ship
+---bought there does, flies to the place it is hired for on a captain's order (`AgentCommands`), parks there and works
+---(`ContractorComponent.state`), and leaves the system once its project has ended. On its way it is a ship like any
+---other, and can be lost.
 ---@class Contractors
 local Contractors = {}
 
----What a ship can be hired for: whether the work, the entity it was hired for, still goes on.
----@type table<string, fun(work: Entity): boolean>
-Contractors.Jobs = {
-    build = function(work) return work:get(Construction.ConstructionSite) ~= nil end,
-}
+---@class ContractorJob
+---@field ship string The `ShipKindDefs` key of the ship that does it
+---@field name string What such a ship is called, numbered
+---@field goesOn fun(work: Entity): boolean Whether there is still work to do
+---@field again fun(beside: Entity, ownerId: integer): boolean Whether another is sent for one that was lost
+
+---What a ship can be hired for (a `HireShip` project's `job`): the module whose work it is adds it.
+---@type table<string, ContractorJob>
+Contractors.Jobs = {}
 
 local function spawner() return require("Modules.Spawning.Systems.SpawnerSystem") end
 local function agentCommands() return require("Modules.Economy.Managers.AgentCommands") end
@@ -58,12 +64,27 @@ local function plain(p)
     return { x = p.x, y = p.y, z = p.z }
 end
 
----The ship hired for a work, on its way or at it; nil when there is none, or it was lost.
----@param work Entity
+---The open project a ship was hired by, or nil: its work is over.
+---@param contract ContractorComponent
+---@return ProjectComponent|nil
+function Contractors.projectOf(contract)
+    local data = ProjectManager:dataOf(Registry:alive(contract.project))
+    return data and data:isOpen() and data or nil
+end
+
+---What a `HireShip` project is for, and where its ship parks.
+---@param data ProjectComponent
+---@return Entity|nil work, Entity|nil beside
+function Contractors.workOf(data)
+    return Registry:alive(data.target.store or data.target.station), Registry:alive(data.target.station)
+end
+
+---The ship a `HireShip` project has hired, on its way or at work; nil when there is none, or it was lost.
+---@param project Entity
 ---@return Entity|nil ship, ContractorComponent|nil
-function Contractors.of(work)
-    for ship, data in Registry:view(Construction.Contractor) do
-        if data.work == work.id and data.state ~= "leaving" and whole(ship) then return ship, data end
+function Contractors.of(project)
+    for ship, contract in Registry:view(Construction.Contractor) do
+        if contract.project == project.id and contract.state ~= "leaving" and whole(ship) then return ship, contract end
     end
     return nil, nil
 end
@@ -72,8 +93,9 @@ end
 ---@param beside Entity
 ---@return Entity|nil ship, ContractorComponent|nil
 function Contractors.at(beside)
-    for ship, data in Registry:view(Construction.Contractor) do
-        if data.beside == beside.id and data.state == "working" and whole(ship) then return ship, data end
+    for ship, contract in Registry:view(Construction.Contractor) do
+        local data = contract.state == "working" and whole(ship) and Contractors.projectOf(contract)
+        if data and data.target.station == beside.id then return ship, contract end
     end
     return nil, nil
 end
@@ -170,27 +192,30 @@ local function spotAt(beside, ship)
         at.z + (right.z * best[1] + up.z * best[2] + forward.z * best[3]) * out)
 end
 
----Hires a ship for a work: it comes into the system and flies to where it is needed. Nil while its hull is being
----made: the caller asks again later. What it is paid is its hirer's business.
----@param spec { ship: string, job: string, employer: Entity, work: Entity, beside: Entity, name: string } `ship`: its `ShipKindDefs` key; `name`: what it is called, numbered
+---Hires the ship of a `HireShip` project: it comes into the system and flies to where it is needed. Nil while its
+---hull is being made: ask again later.
+---@param project Entity
 ---@return Entity|nil ship
-function Contractors.hire(spec)
-    assert(Contractors.Jobs[spec.job], "Contractors: no job " .. tostring(spec.job))
+function Contractors.hire(project)
+    local data = ProjectManager:dataOf(project)
+    local job, owner = Contractors.Jobs[data.target.job], Registry:alive(data.ownerId)
+    local _, beside = Contractors.workOf(data)
+    if not owner or not beside then return nil end
     local s = spawner()
-    local design = s:hireDesign(spec.ship)
+    local design = s:hireDesign(job.ship)
     if not design then return nil end
     -- Its captain has no savings to buy ships of their own with (`CaptainProjectSystem`), and waits for the order.
-    local ship = s:spawnAgent({ kind = spec.ship, seed = design, name = s:nextName(spec.name), credits = 0,
-        position = arrivalOf(spec.employer, spec.beside), awaitsOrders = true })
-    ship:add(Construction.Contractor({ job = spec.job, employer = spec.employer.id, work = spec.work.id,
-        beside = spec.beside.id, spot = plain(spotAt(spec.beside, ship)), since = MarketplaceSystem:now() }))
+    local ship = s:spawnAgent({ kind = job.ship, seed = design, name = s:nextName(job.name), credits = 0,
+        position = arrivalOf(owner, beside), awaitsOrders = true })
+    ship:add(Construction.Contractor({ project = project.id, spot = plain(spotAt(beside, ship)),
+        since = MarketplaceSystem:now() }))
     -- Marauders prey on independents: one that works for them flies as theirs.
-    local faction = FactionManager:factionOf(spec.employer)
+    local faction = FactionManager:factionOf(owner)
     if faction and FactionManager:isMarauders(faction) then
         ship:add(Factions.FactionMembership(faction.id))
         FactionManager:enlist(ship)
     end
-    Log.Debug("[Construction] %s is hired by %s", tostring(ship), tostring(spec.employer))
+    Log.Debug("[Construction] %s is hired by %s", tostring(ship), tostring(owner))
     return ship
 end
 
@@ -207,6 +232,27 @@ function Contractors.park(ship, data)
     data.state, data.since = "working", MarketplaceSystem:now()
 end
 
+-- Pay ------------------------------------------------------------------------------------------------
+
+---Counts a share of a `HireShip` project's work as done by its ship.
+---@param project Entity
+---@param share number Of all the work, 0 to 1
+function Contractors.earn(project, share)
+    local target = ProjectManager:dataOf(project).target
+    target.due = (target.due or 0) + target.pay * share
+end
+
+---Pays a hired ship out of its project for the work it has done since it was last paid, once that comes to an
+---instalment (`ConstructionConfig.hired.payShare`), or at once with `all`.
+---@param project Entity
+---@param all boolean|nil
+function Contractors.pay(project, all)
+    local data = ProjectManager:dataOf(project)
+    local due = math.floor(math.min(data.target.due or 0, data.escrow))
+    if due <= 0 or (not all and due < data.target.pay * ConstructionConfig.hired.payShare) then return end
+    data.target.due = data.target.due - ProjectManager:spend(project, due, "contractors")
+end
+
 -- Leaving --------------------------------------------------------------------------------------------
 
 ---Sends a ship off: its work is over, and its drones count for nobody.
@@ -219,7 +265,8 @@ function Contractors.dismiss(ship, data)
     if not out then
         -- On from its hull's far side, away from what it worked at.
         local spot = data.spot or plain(from)
-        local beside = Registry:alive(data.beside)
+        local order = ProjectManager:dataOf(Registry:alive(data.project))
+        local beside = order and Registry:alive(order.target.station)
         local at = beside and EntityPosition.Get(beside) or Position(spot.x, spot.y, spot.z - 1)
         local dx, dy, dz = spot.x - at.x, spot.y - at.y, spot.z - at.z
         local k = units(ConstructionConfig.hired.leaveM) / math.max(1e-9, math.sqrt(dx * dx + dy * dy + dz * dz))
@@ -260,12 +307,7 @@ end
 local function step(ship, data)
     if not whole(ship) then return end
     local config, now = ConstructionConfig.hired, MarketplaceSystem:now()
-    if data.state ~= "leaving" then
-        local work = Registry:alive(data.work)
-        if not work or not Registry:alive(data.beside) or not Contractors.Jobs[data.job](work) then
-            Contractors.dismiss(ship, data)
-        end
-    end
+    if data.state ~= "leaving" and not Contractors.projectOf(data) then Contractors.dismiss(ship, data) end
     local to = data.state == "leaving" and data.leaveTo or data.spot
     if not to then return end
     local place = Position(to.x, to.y, to.z)
@@ -283,11 +325,11 @@ function Contractors.step()
     for _, ship in ipairs(ships) do step(ship, ship:get(Construction.Contractor)) end
 end
 
----The ship hired for a work and its crew, which are written down with it when its system is left.
----@param work Entity
+---A `HireShip` project's ship and its crew, which are written down with it when its system is left.
+---@param project Entity
 ---@return Entity[]
-function Contractors.partsOf(work)
-    local ship = Contractors.of(work)
+function Contractors.partsOf(project)
+    local ship = Contractors.of(project)
     local parts = { ship }
     for _, member in ipairs(ship and PeopleManager:membersOf(ship) or {}) do parts[#parts + 1] = member.person end
     return parts

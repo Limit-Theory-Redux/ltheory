@@ -131,7 +131,7 @@ local function measure(site)
         local child = ProjectManager:dataOf(Registry:alive(id))
         fees = fees + (child and child.escrow or 0)
     end
-    local ship = Contractors.of(site)
+    local ship = ConstructionSites.shipOf(site)
     return { built = state.built, delivered = state.delivered, total = state.total, ship = ship and nameOf(ship),
         credits = AccountManager:balanceOf(site) + held + fees }
 end
@@ -148,7 +148,7 @@ function PlayerStationTest:checkKept(site, before, when)
         now.total, before.delivered, now.built, before.built)
     self:check(now.credits <= before.credits + 1 and now.credits > 0.5 * before.credits,
         "%s, its credits are there, and none from nowhere (%.0f, was %.0f)", when, now.credits, before.credits)
-    local ship, contract = Contractors.of(site)
+    local ship, contract = ConstructionSites.shipOf(site)
     self:check(ship ~= nil and nameOf(ship) == before.ship and contract.state == "working",
         "%s, so is its construction ship, at work (%s, was %s)", when, tostring(now.ship), tostring(before.ship))
 end
@@ -235,7 +235,10 @@ function PlayerStationTest:founding()
     -- What the ship is paid goes to nobody here: it is from outside.
     self.paidShip = 0
     ProjectManager:onPaid(function(project, payee, amount)
-        if project == self.run.project and not payee then self.paidShip = self.paidShip + amount end
+        local data = ProjectManager:dataOf(project)
+        if data.kind == "HireShip" and data.ownerId == PlayerManager:getPlayer().id and not payee then
+            self.paidShip = self.paidShip + amount
+        end
     end)
 end
 
@@ -247,8 +250,8 @@ function PlayerStationTest:hiring()
         return self:finish()
     end
     local elapsed = self:follow(site)
-    local ship, contract = Contractors.of(site)
-    if self.theirs and Registry:hasEntity(self.theirs.site) and Contractors.of(self.theirs.site) then
+    local ship, contract = ConstructionSites.shipOf(site)
+    if self.theirs and Registry:hasEntity(self.theirs.site) and ConstructionSites.shipOf(self.theirs.site) then
         self.theirs.hired = true
     end
     if not self.lost then
@@ -264,7 +267,7 @@ function PlayerStationTest:hiring()
         end
     elseif ship and nameOf(ship) ~= self.lost then
         local data = site:get(Construction.ConstructionSite)
-        self:check(data.built == 0 and (data.crewDue or 0) == 0, "lost on its way, it costs nothing; %s comes after %.0f s",
+        self:check(data.built == 0 and self.paidShip == 0, "lost on its way, it costs nothing; %s comes after %.0f s",
             nameOf(ship), elapsed)
         self.phase = "supplying"
     end
@@ -314,13 +317,15 @@ function PlayerStationTest:supplying()
     if m.built < 0.2 * m.total and elapsed < BUILD_S / 2 then return end
     if not self.checkedShip then
         self.checkedShip = true
-        local ship, contract = Contractors.of(site)
+        local ship, contract = ConstructionSites.shipOf(site)
         local data = site:get(Construction.ConstructionSite)
-        local earned, due = (data.crewPay or 0) * m.built / m.total, data.crewDue or 0
+        local _, hire = ConstructionSites.hireOf(site)
+        local pay, due = hire and hire.target.pay or 0, hire and hire.target.due or 0
+        self:check(hire ~= nil and hire.parentId == data.projectId, "its hire is a project under the station's")
         self:check(m.built > 0 and ship ~= nil and contract.state == "working" and data.drones == Contractors.dronesOf(ship),
             "the ship's %d drones build (%.0f %% after %.0f s)", data.drones, 100 * m.built / m.total, elapsed)
-        self:check(self.paidShip > 0 and math.abs(self.paidShip + due - earned) < 1,
-            "it is paid as it builds (%d paid, %.0f due, of %d in all)", self.paidShip, due, data.crewPay or 0)
+        self:check(self.paidShip > 0 and math.abs(self.paidShip + due - pay * m.built / m.total) < 1,
+            "it is paid as it builds (%d paid, %.0f due, of %d in all)", self.paidShip, due, pay)
         self:check(self.theirs ~= nil and self.theirs.hired == true, "the faction has hired one as well")
     end
     -- The site and the ship at it, from two sides.

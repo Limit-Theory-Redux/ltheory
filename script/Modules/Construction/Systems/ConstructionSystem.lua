@@ -69,24 +69,20 @@ function ConstructionSystem:stepSite(site, dt, made)
     local now = MarketplaceSystem:now()
     if state.delivered > (data.delivered or 0) then data.progressAt = now end
     data.delivered = state.delivered
-    local drones, bays, hired = self:dronesFor(site, market)
-    if hired > 0 and not ConstructionSites.payShip(site) then hired = 0 end
+    local drones, hired = self:dronesFor(site, market)
     data.drones = drones + hired
     if ConstructionSites.build(site, drones, dt, hired, dt) then data.progressAt = now end
     if #state.missing == 0 and data.built >= state.total then return ConstructionSites.finish(site) end
-    self:mindShip(site, data, state, now, bays)
+    self:mindShip(site, data, state, now)
 end
 
----Keeps a site's hired ship coming (`ConstructionSites.sendShip`), and hires one for a site whose goods nobody has
----built for a while: its owner's drones are gone.
+---Hires a construction ship for a site whose goods nobody has built for a while: its owner's drones are gone.
 ---@param site Entity
 ---@param data ConstructionSiteComponent
 ---@param state table `ConstructionSites.stateOf`'s, before this step
 ---@param now number
----@param bays integer Its owner's bays in reach
-function ConstructionSystem:mindShip(site, data, state, now, bays)
-    if data.hires then return ConstructionSites.sendShip(site, bays) end
-    if data.drones > 0 or data.built >= state.delivered then
+function ConstructionSystem:mindShip(site, data, state, now)
+    if ConstructionSites.hireOf(site) or data.drones > 0 or data.built >= state.delivered then
         data.idleSince = nil
         return
     end
@@ -99,7 +95,7 @@ function ConstructionSystem:mindShip(site, data, state, now, bays)
     local rest = math.ceil(pay * (1 - ConstructionSites.share(site)))
     if not owner or AccountManager:balanceOf(owner) < rest then return end
     ProjectManager:fund(Registry:alive(data.projectId), rest)
-    ConstructionSites.hireShip(site, pay)
+    ConstructionSites.hireShip(site, pay, rest)
 end
 
 ---Orders the goods a site misses: a bid for each the system makes, the rest from outside at once. Prices that rose
@@ -144,9 +140,10 @@ end
 ---The drones that build at a site: those aboard its owner's bays in reach, and those of the ship it hired.
 ---@param site Entity
 ---@param at Entity Where it stands: itself, or the station it extends
----@return integer drones, integer bays, integer hired
+---@return integer drones, integer hired
 function ConstructionSystem:dronesFor(site, at)
-    return ConstructionSites.dronesNear(site:get(Economy.Ownership):getOwner(), EntityPosition.Get(at))
+    local drones = ConstructionSites.dronesNear(site:get(Economy.Ownership):getOwner(), EntityPosition.Get(at))
+    return drones, ConstructionSites.hiredAt(site)
 end
 
 return ConstructionSystem()

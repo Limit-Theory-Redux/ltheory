@@ -1280,6 +1280,8 @@ function PlayerOperations:projectName(data)
         return "Build " .. nameOf(t.station):gsub(" %(under construction%)$", "")
     elseif kind == "ExpandStation" then
         return "Extend " .. nameOf(t.station)
+    elseif kind == "HireShip" then
+        return "Hire a ship for " .. nameOf(t.station):gsub(" %(under construction%)$", "")
     elseif kind == "BuildShip" then
         return "Buy a " .. tostring(t.role)
     elseif kind == "Fleet" then

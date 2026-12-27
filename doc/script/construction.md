@@ -66,33 +66,37 @@ to the hull.
 
 An owner with no bay in reach hires a **construction ship** with the site, an industry ship
 (`crew.ship`) with its own drones. A site whose goods have lain there for `crew.afterS` with no drone to
-build them, its owner's stations lost, hires one too, if its owner can pay it. The factions and the
-player hire by this one rule.
+build them, its owner's stations lost, hires one too, if its owner can pay it. The hire is a project of
+its own under the building's, `HireShip` ([projects](projects.md)), the same for the factions and the
+player.
 
 - **It comes** into the system by the nearest shipyard that isn't its hirer's enemy; with none, as a ship
   bought there does: by the first station of its hirer's faction, or of the system; with no station,
   out of a gate. It flies to a spot off the hull, on the side farthest from the ports' approaches, and
   parks (`hired.gapM`).
-- **It works**: there its drones count for its hirer (`ConstructionSites.dronesNear`).
-- **It leaves** through the nearest gate once the work is over, finished or given up.
+- **It works**: there its drones build at that site (`ConstructionSites.hiredAt`).
+- **It leaves** through the nearest gate once its project has ended, finished or called off.
 
 It is an independent's ship: its captain owns it, so its hirer can't order, sell or keep it, and it is on
 none of the player's ship lists. On its way it can be attacked as any other ship. One hired by marauders
 flies as theirs.
 
-Its pay for a whole site is `crew.share` of the goods' start prices, held by the project and paid as the
-work is done, in instalments of `crew.payShare`. A ship lost costs only what it had built, and another comes
-`crew.againS` later, unless the owner has a bay in reach by then.
+Its pay for a whole site is `crew.share` of the goods' start prices, held in the `HireShip` project's escrow
+and paid as the work is done, in instalments of `hired.payShare`. What is left goes back to the building's
+project. A ship lost costs only what it had built, and another comes `hired.againS` later; when the owner has
+a bay in reach by then, the hire is called off instead. A building its owner calls off pays no instalment
+that is not full yet.
 
-`Contractors` runs the ships: a contract (`ContractorComponent`) names the job, who hired the ship, what for
-and where it parks. It knows nothing of what is built: a further job is an entry of `Contractors.Jobs`,
-which says whether its work still goes on.
+`Contractors` runs the ships, and the project's method, `SendShip`, sends and pays them. A ship's
+`ContractorComponent` names its project, which says whose it is, for what and where. Neither knows what is
+built: a further job is an entry of `Contractors.Jobs`, with the ship that does it and whether its work still
+goes on.
 
 ## Money
 
 The owner's project (`BuildStation`, `ExpandStation`) holds the building's budget
 (`ConstructionSites.budgetOf`): the goods with a reserve for rising prices, the haulers' fees, and for a
-new station the working capital its kind starts with. A hired ship's pay is held by it too; a permit is
+new station the working capital its kind starts with. A hired ship's pay comes out of it too; a permit is
 paid from the owner's account. The project's method, `BuildWithDrones`, pays the
 goods' share to the site's account, which bids with it. If prices rise past the reserve, the owner tops
 it up as far as it can. What is left when it is finished goes back.
@@ -115,7 +119,7 @@ it up as far as it can. What is left when it is finished goes back.
 A jump tears the system down, but what is being built there is kept in its records (`FarAssets`, see
 [player](player.md)): the player's sites and extensions, with their goods, credits and project, and the
 new stations of the factions the history knows. A hired ship on its way or at work goes
-with its site, its crew and hull as they are. A faction's extension is not kept: its station is made
+with its site, its project, crew and hull as they are. A faction's extension is not kept: its station is made
 anew from the history. Its bids and haul contracts end first and their credits come back to it
 (`packUp`).
 

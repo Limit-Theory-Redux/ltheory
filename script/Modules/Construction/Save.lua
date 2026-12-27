@@ -18,7 +18,6 @@ SaveSchema.component(Construction.ConstructionSite, {
         kind = "string", size = "number", recipes = "any", extends = "entityId", recipe = "string",
         goods = SaveTypes.plainWith({}, { "item" }),
         built = "number", progressAt = "number", delivered = "number", drones = "number", projectId = "entityId",
-        hires = "boolean", ship = "entityId", hireAt = "number", crewPay = "number", crewDue = "number",
         idleSince = "number",
     },
     afterLoad = function(cmp)
@@ -31,8 +30,7 @@ SaveSchema.component(Construction.Contractor, {
     version = 1,
     create = function() return Construction.Contractor({}) end,
     fields = {
-        job = "string", employer = "entityId", work = "entityId", beside = "entityId", spot = "any",
-        state = "string", leaveTo = "any", since = "number",
+        project = "entityId", spot = "any", state = "string", leaveTo = "any", since = "number",
     },
 })
 
