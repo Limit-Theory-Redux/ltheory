@@ -1,6 +1,6 @@
 -- Checks signals' sites (`SiteSystem`, doc/script/sites.md) in a game with discovery on: a signal of
--- each kind with a site (a battlefield, a station's wreckage, ruins, a cache, a pirates' den, a game's first find) is put far apart from the
--- others, and the player's ship is put at each in turn:
+-- each kind with a site (a battlefield, a station's wreckage, ruins, a cache, a pirates' den, a game's
+-- first find) is put far apart from the others, and the player's ship is put at each in turn:
 -- - its site is made over frames, no frame's site work over `FRAME_MS`, with the pieces its kind has
 --   (wrecks of both sides; a broken station and ships; a station barely drifted apart; canisters;
 --   a den's station and ships the pirates' own);
