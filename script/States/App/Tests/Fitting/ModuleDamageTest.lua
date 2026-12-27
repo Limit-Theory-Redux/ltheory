@@ -6,13 +6,16 @@
 --   ship has it a moment after the hit, and at once when a module breaks. A broken one is offline: it draws
 --   nothing and gives nothing.
 -- - What strikes nowhere in particular wears them all in time, and a hull with nothing left to break takes hits.
+-- - Hits all over a larger warship reach its mounts, its engines and what is inside, and break them one by one.
+-- - A mining laser the player found wears, breaks and is mended as any other, and stays the one it is.
+-- - A ship that loses one of its two drone bays keeps the drones of the other.
 -- - A worn drone bay loses drones, and builds them again once it is mended, also one whose drones don't fight.
 -- - A crew patches worn modules with the hull, to 80% at most: a broken one works again, one that has more keeps it.
 -- - A docked ship's modules mend, a flying one's don't, also those a crew has patched; its hull and armor are left
 --   as they are.
 -- - A convoy's ship comes out of a jump with the modules it went in with.
 -- - The wreck of a destroyed ship knows its modules' health.
--- - The game's save keeps the wear of the player's ship, and what the wreck knows.
+-- - The game's save keeps the wear of the player's ship, its found laser's too, and what the wreck knows.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr Fitting/ModuleDamageTest
 --
@@ -32,6 +35,7 @@ local ConvoyShips = require('Modules.Convoys.Managers.ConvoyShips')
 local Docking = require('Modules.Docking.Components')
 local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local Drones = require('Modules.Drones.Components')
+local LaserDesigns = require('Modules.Economy.Managers.LaserDesigns')
 local Economy = require('Modules.Economy.Components')
 local CombatTacticsSystem = require('Modules.Factions.Systems.CombatTacticsSystem')
 local Fitting = require('Modules.Fitting')
@@ -70,6 +74,11 @@ local SETTLE_FRAMES = 60
 local ABOVE_M, SHOT_M, SHOT_S, STRIKES_WITHIN_S = 60000, 3000, 0.4, 5
 -- Hits from random sides, and hits from nowhere in particular.
 local SIDES, NOWHERE = 200, 600
+-- Larger warships, and the hits that take the whole of one's hull.
+local WARSHIPS, HITS = { "Corvette", "Destroyer", "Cruiser", "Battleship", "Dreadnought" }, 200
+-- A mining laser the player found.
+local FOUND = { model = "found:damage", name = "Orrin Dynamics Rockbiter", maker = "Orrin Dynamics",
+    archetype = "Rockbiter", revision = 1, year = 60, price = 0, rangeM = 1200, rate = 2, burnS = 14, rechargeS = 5 }
 -- How long a wreck may take to be left, how long a ship lies docked, and how soon a bay has its drones again when
 -- it builds one each half second (simulated seconds).
 local LOST_WITHIN_S, DOCKED_S, BUILT_WITHIN_S = 90, 6, 10
@@ -225,6 +234,55 @@ function ModuleDamageTest:testSides()
     DamageChain.deal(ship, 300, nil, nil, nil, c)
     local _, lost = worn(ship)
     self:check(near(lost, wearFor(ship, 200)), "one that breaks lets the rest through (%.2f)", lost)
+end
+
+---A random place on the rounded box a ship's hull fills, in the world.
+local function onHull(ship, rng)
+    local body = ship:get(Physics.RigidBody)
+    local box, c = body:getBoundingBoxLocal(), body:getPos()
+    local x, y, z = rng:getUniform() * 2 - 1, rng:getUniform() * 2 - 1, rng:getUniform() * 2 - 1
+    local k = 0.5 / math.max(1e-3, math.sqrt(x * x + y * y + z * z))
+    local d = body:getRot():mulV(Vec3f(
+        (box.upperx + box.lowerx) / 2 + (box.upperx - box.lowerx) * k * x,
+        (box.uppery + box.lowery) / 2 + (box.uppery - box.lowery) * k * y,
+        (box.upperz + box.lowerz) / 2 + (box.upperz - box.lowerz) * k * z))
+    return Position(c.x + d.x, c.y + d.y, c.z + d.z)
+end
+
+---Takes the whole of a ship's hull with hits all over it.
+---@return table<string, integer> hits How many the slots of a kind took
+---@return integer broken The modules that broke
+---@return integer|nil first The hits until the first one did
+local function batter(ship, rng)
+    local health, hits, broken, first = ship:get(CoreComponents.Health), { mount = 0, engine = 0, internal = 0 }, 0, nil
+    for i = 1, HITS do
+        local id = ModuleDamage.strike(ship, health:getMaxHealth() / HITS, onHull(ship, rng))
+        local slot = id and slotsOf(ship):getSlot(id)
+        if slot then
+            hits[slot.kind] = hits[slot.kind] + 1
+            if ShipModule.condition(slotsOf(ship):getModule(id)) == 0 then broken, first = broken + 1, first or i end
+        end
+    end
+    return hits, broken, first
+end
+
+function ModuleDamageTest:testWarships()
+    local rng = RNG.Create(1475)
+    for _, kindName in ipairs(WARSHIPS) do
+        local handle = self:place(-20000, kindName)
+        local ship = handle.root
+        local modules, hits, broken, first = fitted(ship), batter(ship, rng)
+        self:check(hits.mount > 0 and hits.engine > 0 and hits.internal > 0,
+            "%s: %d hits reach its mounts, %d its engines, %d what is inside", kindName, hits.mount, hits.engine,
+            hits.internal)
+        self:check(broken > 0 and broken < #modules and first > HITS / 20,
+            "the first of its %d modules breaks at %.0f%% of its hull, %d by the end", #modules,
+            100 * (first or HITS) / HITS, broken)
+        ShipFit.refresh(ship)
+        self:check(Constructs.FlightProfile.ProfileOf(ship).thrustForward > 0, "and what is left still flies")
+        self.constructManager:destroy(handle)
+        coroutine.yield()
+    end
 end
 
 ---Turns the frigate so that `way` of its hull (+z its stern, -z its bow) faces the shooter, at +x.
@@ -408,22 +466,71 @@ function ModuleDamageTest:testRest()
 end
 
 ---A frigate's strike drones, and the builders of an industry ship, which never leave their bay.
+---A dreadnought has its strike drones in two bays.
 function ModuleDamageTest:testDrones()
-    for _, kindName in ipairs({ "Frigate", "IndustryShip" }) do
-        local handle = self:place(-10000, kindName)
+    for _, kindName in ipairs({ "Frigate", "Dreadnought", "IndustryShip" }) do
+        local handle = self:place(-20000, kindName)
         local ship = handle.root
-        local bay, id, module = ship:get(Drones.DroneBay), slotOf(ship, "dronebay")
-        local drones = bay.aboard
-        ShipFit.setHealth(ship, id, module.health.max / 2)
-        self:check(drones > 0 and bay.aboard < drones, "%s: half a bay holds %d of its %d drones", kindName, bay.aboard,
-            drones)
+        local bay, bays = ship:get(Drones.DroneBay), {}
+        for _, entry in ipairs(fitted(ship)) do
+            if entry.slot.type == "dronebay" then
+                bays[#bays + 1] = entry
+                entry.module.stats.rebuildS = 0.5
+            end
+        end
+        local drones, id, most = bay.aboard, bays[1].slot.id, bays[1].module.health.max
+        self:check(drones > 0 and drones == bay.capacity, "%s: %d drones in %d bay(s)", kindName, drones, #bays)
+        ShipFit.setHealth(ship, id, most / 2)
+        self:check(bay.aboard == drones - math.ceil(drones / #bays / 2), "half a bay holds half of its own (%d left)",
+            bay.aboard)
         ShipFit.repairModules(ship, 1)
-        bay.rebuildS = 0.5
         self:check(wait(BUILT_WITHIN_S, function() return bay.aboard == drones end), "%s: mended, it builds them again"
             .. " (%d)", kindName, bay.aboard)
+        ShipFit.setHealth(ship, id, 0)
+        local others = drones - drones / #bays
+        self:check(bay.aboard == others and (others == 0 or bay.on), "a broken bay holds none (%d left)", bay.aboard)
+        for _, entry in ipairs(bays) do ShipFit.setHealth(ship, entry.slot.id, 0) end
+        self:check(bay.aboard == 0 and bay.capacity == 0, "and with none left there are no drones")
+        ShipFit.repairModules(ship, 1)
+        self:check(wait(PowerDefs.resetS + BUILT_WITHIN_S, function() return bay.aboard == drones end),
+            "but mended, it builds them all (%d)", bay.aboard)
         self.constructManager:destroy(handle)
         coroutine.yield()
     end
+end
+
+---The mining laser in a ship's slot, whether it is `FOUND`, and what the ship mines with (nil when it doesn't).
+local function laserOf(ship)
+    local id, module = slotOf(ship, "mining")
+    local laser = ship:get(Economy.MiningLaser)
+    return id, module, module.stats.model == FOUND.model and module.maker == FOUND.maker
+        and module.archetype == FOUND.archetype and module.year == FOUND.year, laser and laser:getModel()
+end
+
+function ModuleDamageTest:testFoundLaser()
+    local handle = self:place(-10000, "Miner")
+    local ship = handle.root
+    LaserDesigns.clear()
+    LaserDesigns.add(FOUND)
+    ShipFit.swapLasers(ship, FOUND.model)
+    local id, module, found, minesWith = laserOf(ship)
+    self:check(found and minesWith == FOUND.model, "a miner mines with a found laser")
+    local at = placeOf(ship, slotsOf(ship):getSlot(id))
+    local perHull = wearFor(ship, 1)
+    DamageChain.deal(ship, 0.5 * module.health.max / perHull, true, nil, nil, at)
+    self:check(near(ShipModule.condition(module), 0.5, 1e-4), "a hit wears it (%.2f)", ShipModule.condition(module))
+    DamageChain.deal(ship, 0.51 * module.health.max / perHull, true, nil, nil, at)
+    wait(2 * DamageDefs.foldS)
+    id, module, found, minesWith = laserOf(ship)
+    self:check(ShipModule.condition(module) == 0 and minesWith == nil and found and ShipFit.lasersOf(ship) == 1,
+        "it breaks, and the miner still has it (%s)", id)
+    ShipFit.repairModules(ship, 0.8)
+    wait(PowerDefs.resetS + 1)
+    id, module, found, minesWith = laserOf(ship)
+    self:check(near(ShipModule.condition(module), 0.8) and found and minesWith == FOUND.model,
+        "mended to %.2f, it mines again (%s)", ShipModule.condition(module), id)
+    self.constructManager:destroy(handle)
+    coroutine.yield()
 end
 
 function ModuleDamageTest:testDock()
@@ -527,6 +634,10 @@ function ModuleDamageTest:testSave(wreckEngine, wreckLeft)
     ShipFit.setHealth(ship, engine, module.health.max * 0.4)
     local capacitor = slotOf(ship, "capacitor")
     ShipFit.setHealth(ship, capacitor, 0)
+    ShipFit.swapLasers(ship, FOUND.model)
+    LaserDesigns.swapped("MkI", FOUND.model)
+    local laser, laserModule = laserOf(ship)
+    ShipFit.setHealth(ship, laser, laserModule.health.max * 0.6)
     local thrust = Constructs.FlightProfile.ProfileOf(ship).thrustForward
     self:check(self:saveGame(SLOT, { name = "ModuleDamageTest", now = true }), "the game is saved")
     while self.saveJob do coroutine.yield() end
@@ -541,6 +652,9 @@ function ModuleDamageTest:testSave(wreckEngine, wreckLeft)
     self:check(near(Constructs.FlightProfile.ProfileOf(ship).thrustForward, thrust, 1e-3),
         "and give the ship as little (%.3f of %.3f)", Constructs.FlightProfile.ProfileOf(ship).thrustForward, thrust)
     self:check(ShipPower.of(ship):stateOf(capacitor) == "offline", "the capacitor is still offline")
+    local _, mended, found, minesWith = laserOf(ship)
+    self:check(found and minesWith == FOUND.model and near(ShipModule.condition(mended), 0.6),
+        "its found laser is the one it was, and as worn (%.2f)", ShipModule.condition(mended))
     local data = wreckOf()
     local modules = data and data:getModules() or {}
     self:check(modules[wreckEngine] ~= nil and near(modules[wreckEngine].health, wreckLeft),
@@ -558,9 +672,11 @@ function ModuleDamageTest:run()
     self:testSides()
     self:testStats()
     self:testNowhere()
+    self:testWarships()
     self:testWeapons()
     self:testRest()
     self:testDrones()
+    self:testFoundLaser()
     local ship, owner = self:testDock()
     ship = self:testConvoy(ship, owner)
     local engine, left = self:testWreck(ship)

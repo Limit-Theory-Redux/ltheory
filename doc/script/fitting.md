@@ -280,7 +280,8 @@ is its own, so a load barely changes how long a trip takes.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
-- `Fitting/ModuleDamageTest` hits a ship from all sides, with a shot and with a beam, and checks which module
+- `Fitting/ModuleDamageTest` hits a ship from all sides, with a shot and with a beam, the larger warships all
+  over, and a miner at a mining laser the player found, and checks which module
   wears and by how much, what half a module and a broken one still give, that a mended drone bay builds its lost
   drones again, that a crew patches modules to 80% and a dock makes them whole, and that the wear goes through a
   convoy's jump, to a wreck and through a save.
