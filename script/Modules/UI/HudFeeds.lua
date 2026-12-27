@@ -116,6 +116,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field onShip boolean the camera is on the ship: flying it, or the orbit camera following it
 ---@field names boolean the marks in the view have names (Settings > Interface)
 ---@field pointed table<integer, boolean> the entities the free cursor names itself (`FlightPointer:named`)
+---@field inWormhole boolean|nil the ship goes into its own wormhole, whose tunnel hides what the marks stand on
 
 ---@class HudAimLead
 ---@field kind string "projectile", "beam" or "missile"
@@ -347,6 +348,7 @@ local function viewOf(player)
         onShip = player:isPiloting() or player:getOrbitTarget() == player:getShip(),
         names = GameState.ui.showIndicatorNames,
         pointed = FlightPointer:named(player),
+        inWormhole = require("Modules.Travel.Systems.WormholeDriveSystem"):isGoingIn(player:getShip()),
     }
 end
 

@@ -487,6 +487,8 @@ function WormholeDriveSystem:step(ship, drive, dt)
     local travel = ship:get(Constructs.TravelDrive)
     -- The same drive does both: while it charges for a wormhole it takes the ship nowhere else.
     if travel then travel:setReserved(drive.to ~= nil) end
+    -- Out at the far end the wing keeps its places beside the bow until the way out is shut (`keepBeside`).
+    if not drive.to and drive.shape and not next(self.exits) then self:dismiss(ship, drive) end
     if not drive.to or not body then return end
     if health and health:isDestroyed() then
         if drive.wormhole then OwnWormholeSystem:close(drive.wormhole) end
@@ -548,6 +550,26 @@ function WormholeDriveSystem:placeAt(frame, n, reach)
     local x, y, z = side * math.cos(angle) * d, math.sin(angle) * d, 2 * frame.radius + 1.5 * reach
     return Position(m.x + r.x * x + u.x * y + f.x * z, m.y + r.y * x + u.y * y + f.y * z,
         m.z + r.z * x + u.z * y + f.z * z)
+end
+
+---Has ships that wait at the far end keep to their side of the ship that leads them, beside its bow, rather than fly
+---past it to their places in its wing while it comes out.
+---@param leader Entity
+---@param ships Entity[] In the order they were placed (`placeAt`)
+function WormholeDriveSystem:keepBeside(leader, ships)
+    local drive = self:driveOf(leader)
+    if not drive or #ships == 0 then return end
+    local wing = require("Modules.Economy.Managers.AgentCommands"):wingOf(leader)
+    for _, ship in ipairs(ships) do FormationSystem:join(wing, ship) end
+    self:call(leader, drive)
+end
+
+---Whether the player's ship is on its way into a wormhole of its own, its bow through: the tunnel fills the view.
+---@param ship Entity|nil
+---@return boolean
+function WormholeDriveSystem:isGoingIn(ship)
+    local drive = self:driveOf(ship)
+    return drive ~= nil and drive.isGoing == true and GatePassageSystem:goneOf(ship) > 0
 end
 
 ---Opens the far end of a wormhole from `from`, which falls shut once nobody comes out of it any more.

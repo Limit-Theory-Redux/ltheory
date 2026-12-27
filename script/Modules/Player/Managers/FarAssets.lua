@@ -409,15 +409,15 @@ end
 ---How many ships and stations the player has away, in how many systems.
 ---@return integer ships, integer stations, integer systems
 function FarAssets:counts()
-    local ships, stations, systems = 0, 0, 0
+    local ships, stations, systems, onWay = 0, 0, 0, 0
     for _, records in pairs(self.bySystem) do
         if #records > 0 then systems = systems + 1 end
         for _, r in ipairs(records) do
             ships, stations = ships + r.ships - (r.lost or 0), stations + r.stations
         end
     end
-    for _, t in ipairs(self.travelling) do ships = ships + t.record.ships - (t.record.lost or 0) end
-    return ships, stations, systems
+    for _, t in ipairs(self.travelling) do onWay = onWay + t.record.ships - (t.record.lost or 0) end
+    return ships + onWay, stations, systems, onWay
 end
 
 ---The losses the player has not been told of, taken off the list.
@@ -1070,7 +1070,7 @@ function FarAssets:landFleet(from, frame)
     local here, now = self.game.galaxySystem, require("Modules.Economy.Systems.MarketplaceSystem"):now()
     local PhysicsComponents = require("Modules.Physics.Components")
     local WormholeDriveSystem = require("Modules.Travel.Systems.WormholeDriveSystem")
-    local rot, count, waiting = Quat.FromLookUp(frame.f, frame.u), 0, {}
+    local rot, count, waiting, landed = Quat.FromLookUp(frame.f, frame.u), 0, {}, {}
     for _, t in ipairs(self.travelling) do
         if t.isLed and t.from == from and t.to == here then
             t.record.paidTo = now
@@ -1082,12 +1082,14 @@ function FarAssets:landFleet(from, frame)
                 body:setPos(WormholeDriveSystem:placeAt(frame, count, body:getBoundingRadius()))
                 body:setRot(rot)
                 body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+                landed[count] = ship
             end
         else
             waiting[#waiting + 1] = t
         end
     end
     self.travelling, self.landed = waiting, count
+    if self.game.playerShip then WormholeDriveSystem:keepBeside(self.game.playerShip, landed) end
     if count > 0 then Log.Info("FarAssets: %d ships wait for the player at the far end of the wormhole", count) end
     return count
 end
@@ -1138,6 +1140,7 @@ function FarAssets:landCarried(leader, exit)
         end
     end
     self.landed = 0
+    if exit then require("Modules.Travel.Systems.WormholeDriveSystem"):keepBeside(leader, out) end
     Log.Info("FarAssets: %d ships came through the jump with the player", #out)
     return out
 end

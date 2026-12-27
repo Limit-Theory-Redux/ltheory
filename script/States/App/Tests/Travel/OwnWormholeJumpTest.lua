@@ -88,6 +88,17 @@ local function shipsOf(kind)
     return out
 end
 
+local function agentOf(ship) return PeopleManager:commandOf(ship, Economy.EconomyAgent) end
+---The player's ships that follow theirs.
+---@return Entity[]
+local function followers()
+    local out = {}
+    for _, ship in ipairs(PlayerFleet:ownShips()) do
+        if PlayerFleet:commandOf(ship) == "follow" then out[#out + 1] = ship end
+    end
+    return out
+end
+
 -- Where a camera of its own looks from and at, in a wormhole's frame: along its right, up and forward axes, in
 -- lengths of the ship that opened it, or in the opening's radii.
 local VIEWS = {
@@ -241,6 +252,30 @@ function Test:logDrawn(wormhole)
     end
 end
 
+---Follows the ships that wait while the way out stands open: the least gap to the player's ship (from its box to the
+---sphere round theirs, so the true gap is no smaller), what they lose, and whether one starts its travel drive.
+function Test:watchFleet()
+    local own, box = bodyOf(self.playerShip), Box3f()
+    own:getBoundingBoxLocal(box)
+    local q, rot = own:getPos(), own:getRot()
+    local r, u, f = rot:getRight(), rot:getUp(), rot:getForward()
+    local w = self.waits or { gap = math.huge, health = {}, lost = 0, drives = 0 }
+    self.waits = w
+    for _, ship in ipairs(followers()) do
+        local p, reach = bodyOf(ship):getPos(), bodyOf(ship):getBoundingRadius()
+        local x, y, z = p.x - q.x, p.y - q.y, p.z - q.z
+        local a, b, c = x * r.x + y * r.y + z * r.z, x * u.x + y * u.y + z * u.z, -(x * f.x + y * f.y + z * f.z)
+        a = math.max(box.lowerx - a, 0, a - box.upperx)
+        b = math.max(box.lowery - b, 0, b - box.uppery)
+        c = math.max(box.lowerz - c, 0, c - box.upperz)
+        w.gap = math.min(w.gap, metres(math.sqrt(a * a + b * b + c * c) - reach))
+        local health = ship:get(CoreComponents.Health):getCurrentHealth()
+        w.lost = w.lost + math.max(0, (w.health[ship.id] or health) - health)
+        w.health[ship.id] = health
+        if ship:get(Constructs.TravelDrive):getState() ~= "idle" then w.drives = w.drives + 1 end
+    end
+end
+
 function Test:check(ok, what, ...)
     if ok then
         self.passed = (self.passed or 0) + 1
@@ -265,17 +300,6 @@ function Test:go(step)
 end
 
 function Test:elapsed() return MarketplaceSystem:now() - self.stepStart end
-
-local function agentOf(ship) return PeopleManager:commandOf(ship, Economy.EconomyAgent) end
----The player's ships that follow theirs.
----@return Entity[]
-local function followers()
-    local out = {}
-    for _, ship in ipairs(PlayerFleet:ownShips()) do
-        if PlayerFleet:commandOf(ship) == "follow" then out[#out + 1] = ship end
-    end
-    return out
-end
 
 ---Puts the player's ship at a place, at rest, with its fleet beside it.
 ---@param at Position
@@ -511,6 +535,7 @@ end
 
 function steps.shuts(self)
     local _, exit = next(Travel.WormholeDriveSystem.exits)
+    if exit then self:watchFleet() end
     if not self.eyeUpAt then
         local isUp = not SHOTS or self:followEye() > 0.49 or self:elapsed() > EYE_S
         if self:elapsed() > 1.5 then self:shoot("5-bridge-out") end
@@ -529,6 +554,10 @@ function steps.shuts(self)
     end
     if exit then return end
     self:lookBack()
+    local w = self.waits
+    self:check(w ~= nil and w.gap > 0 and w.lost == 0 and w.drives == 0,
+        "the fleet keeps clear of it meanwhile (%.0f m at least, %.0f damage, %d frames under the travel drive)",
+        w and w.gap or 0, w and w.lost or 0, w and w.drives or 0)
     self:check(self:elapsed() < 60, "it falls shut once all are out (%.0f s)", self:elapsed())
     if PART == "player" or not self:goOver() then return self:finish() end
     self:go("order")

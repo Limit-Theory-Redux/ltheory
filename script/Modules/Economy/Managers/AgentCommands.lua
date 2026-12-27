@@ -374,7 +374,9 @@ function AgentCommands:apply(ship, agent)
         if not leader then return self:lift(ship, agent) end
         agent.commandApplied = true
         if metresBetween(ship, leader) > self.catchUpM then return self:catchUp(ship, agent, leader) end
-        FormationSystem:join(self:wingOf(leader), ship)
+        -- One in its wing already keeps its slot.
+        local lead = FormationSystem:leaderOf(ship)
+        if not lead or lead.id ~= leader.id then FormationSystem:join(self:wingOf(leader), ship) end
         agent.activity = "following " .. nameOf(leader)
     elseif kind == "attack" then
         local target = Registry:alive(agent.commandTargetId)
