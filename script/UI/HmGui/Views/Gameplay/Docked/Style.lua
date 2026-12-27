@@ -96,6 +96,13 @@ Style.Icon = {
     Trash = "\u{f1f8}",
     Bars = "\u{f0c9}",
     Pencil = "\u{f303}",
+    User = "\u{f007}",
+    Star = "\u{f005}",
+    Building = "\u{f1ad}",
+    Crosshairs = "\u{f05b}",
+    Flag = "\u{f024}",
+    Handshake = "\u{f2b5}",
+    Book = "\u{f02d}",
 }
 
 -- Colours told apart in charts, one a series (a station's line), in this order.

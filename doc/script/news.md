@@ -97,6 +97,25 @@ with that key is its next chapter: it is on top again and unheard, and the headl
 
 On docking the lines go to the docked screen's NEWS feed (`DockedScreen.tell`), without the message in the top strip.
 
+## The page
+
+The page News of the game menu's Universe tab (`Modules/Map/Screens/NewsPage.lua`) shows what the player heard and
+never more. `NewsFront.lay` decides what stands where:
+
+- **The big place** (`News/NewsReader.lua`) opens with the best big story that was not read. Without one the day is
+  quiet, and a documentary that waits takes it. The story counts as read after `Front.readS`, one that is clicked at once.
+- **The list** (`News/NewsRows.lua`) has every unread story and the best of those read lately, then the last
+  documentaries. The rest is under EARLIER, and the messages of the docked screen under YOUR MESSAGES. The order is made
+  when the page opens or a new story is heard, so reading moves nothing.
+- **The picture** (`News/NewsPicture.lua`) is the map itself. The page turns the map's camera so that the place lies in
+  the part of the screen that stays bright, and gives the map its own view back when it is left. A war as a whole has no
+  place; the map then shows the seat of the realm it came to.
+- **For you** (`Modules/News/Managers/NewsForYou.lua`) says only facts: whose it was, which of the player's ships are there, what
+  they have on board, whether their course leads there. It names no profit.
+
+The number on the tab is the stories heard and not read. The tab opens on News while there are any, else on the page used
+last. Articles are written while the page is open, each once.
+
 ## When a documentary comes
 
 At most one every `Documentary.everyS` of play, not while one waits to be read, and only on a quiet day: no big story
@@ -136,6 +155,10 @@ ships.
 `News/NewsTextTest` runs a history of its own and writes its events for three papers each. It looks for gaps and
 broken grammar, for names and years that are not in the facts, and for texts that change when written again. Documentaries of all four kinds go through
 the same checks.
+
+`News/UniverseTabTest` draws the tab without a game and checks what it writes: Finds has all the Codex had, reading counts
+the number down and moves nothing, every text stays inside its panel at three window sizes and can be scrolled to its end,
+and the map has its own view back afterwards.
 
 `News/NewsGameTest` plays them in the running game: the history's years go by fast, the player docks, a documentary
 comes, and the game is saved with a full list and loaded, and once more from a save without news. With
