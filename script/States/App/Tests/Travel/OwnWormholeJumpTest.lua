@@ -1,0 +1,410 @@
+-- A dreadnought's own wormhole (doc/script/travel-and-weather.md, "A ship's own wormhole"): starts the game into the
+-- Galaxy scenario, has the player fly a dreadnought and makes a small fleet that follows it. Checks that no charge
+-- starts by a station and that one does clear of it, that hits knock charge out, that it can be broken off and starts
+-- from nothing again, and that a save and a load keep it. Then the wormhole opens: the fleet goes in first, the player
+-- last, and at the far end the fleet waits, still following, while the way out falls shut. After that the player goes
+-- over to a fighter and orders the dreadnought and a frigate back to where they came from: its captain opens the way,
+-- both go through it as records in transit, and come out of a wormhole there once the player is back too. Most of each
+-- charge is skipped. Logs each failed check and ends with a failure exit code.
+--
+--   LTHEORY_JUMP_SHOTS   a folder: screenshots of the charge, the open wormhole, the way in and both far ends
+--
+--   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Travel/OwnWormholeJumpTest
+
+local Scenarios         = require('Config.Scenarios')
+local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
+local Registry          = require('Core.ECS.Registry')
+local EntityPosition    = require('Shared.Helpers.EntityPosition')
+local DamageEvents      = require('Shared.Helpers.DamageEvents')
+local CoreComponents    = require('Modules.Core.Components')
+local PhysicsComponents = require('Modules.Physics.Components')
+local Constructs        = require('Modules.Constructs.Components')
+local Economy           = require('Modules.Economy.Components')
+local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
+local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
+local PeopleManager     = require('Modules.People.Managers.PeopleManager')
+local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
+local PlayerShipSwap    = require('Modules.Player.Managers.PlayerShipSwap')
+local FarAssets         = require('Modules.Player.Managers.FarAssets')
+local DevSpawner        = require('Shared.Tools.DevSpawner')
+local Travel            = require('Modules.Travel')
+local GameSave          = require('States.GameSave')
+local Game              = require('States.App.LTheoryRedux')
+
+---@class OwnWormholeJumpTest: LimitTheoryRedux
+local Test = Subclass("OwnWormholeJumpTest", Game)
+
+local SLOT = "test-own-wormhole-jump"
+local SHOTS = os.getenv('LTHEORY_JUMP_SHOTS')
+-- Simulated seconds a step may take before it counts as failed (a jump holds the clock still), and real ones the
+-- whole test may.
+local STEP_S, TEST_S = 240, 560
+-- The ships that follow the dreadnought: kinds and how many of each.
+local FLEET = { { "Fighter", 2 }, { "Frigate", 1 } }
+-- The charge the wait is cut short to: a little before the wormhole begins to show, and most of the way through that.
+local BEFORE_S, NEARLY_S = 118, 165
+-- How far the ships that went first may be from the player's at the far end (metres).
+local WAITS_M = 6000
+
+local scenario = {}
+for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+scenario.economyDensity = 1
+scenario.historyYears = 100
+Test.autostartScenario = scenario
+Test.autostartSeed = 1
+
+function Test:onInit()
+    Game.onInit(self)
+    if SHOTS then self.captureMode = true end
+end
+
+function Test:captureTick()
+    if not self.shot then return end
+    local path = self.shot
+    self.shot = nil
+    self:captureSave(path)
+    Log.Info("OwnWormholeJumpTest: saved %s", path)
+end
+
+---Has one picture taken under a name, the first time it is asked for.
+---@param name string
+function Test:shoot(name)
+    self.shots = self.shots or {}
+    if not SHOTS or self.shots[name] then return end
+    self.shots[name] = true
+    self.shot = string.format("%s/%s.png", SHOTS, name)
+end
+
+function Test:check(ok, what, ...)
+    if ok then
+        self.passed = (self.passed or 0) + 1
+        Log.Info("OwnWormholeJumpTest: ok - " .. what, ...)
+    else
+        self.failed = (self.failed or 0) + 1
+        Log.Warn("OwnWormholeJumpTest: FAILED: " .. what, ...)
+    end
+    return ok
+end
+
+function Test:finish()
+    os.remove(GameSave.path(SLOT))
+    Log.Info("OwnWormholeJumpTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+    self.done = true
+    self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+function Test:go(step)
+    Log.Info("OwnWormholeJumpTest: %s (%.0f s in)", step, self.clock:getElapsed())
+    self.step, self.stepStart = step, MarketplaceSystem:now()
+end
+
+function Test:elapsed() return MarketplaceSystem:now() - self.stepStart end
+
+local function units(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+local function metres(u) return ScaleConfig:toRealMeters(u, "starSystem") end
+local function agentOf(ship) return PeopleManager:commandOf(ship, Economy.EconomyAgent) end
+local function bodyOf(ship) return ship:get(PhysicsComponents.RigidBody):getRigidBody() end
+
+---@return WormholeDriveComponent
+local function driveOf(ship) return Travel.WormholeDriveSystem:driveOf(ship) end
+
+---Whether there is an open one, or its gas, at a far end.
+local function hasExit() return next(Travel.WormholeDriveSystem.exits) ~= nil end
+
+---The player's ships of one kind, live here.
+---@param kind string
+---@return Entity[]
+local function shipsOf(kind)
+    local out = {}
+    for _, entry in ipairs(SpawnerSystem:getAgents()) do
+        if entry.kind == kind and PlayerFleet:owns(entry.entity) then out[#out + 1] = entry.entity end
+    end
+    return out
+end
+
+---The player's ships that follow theirs.
+---@return Entity[]
+local function followers()
+    local out = {}
+    for _, ship in ipairs(PlayerFleet:ownShips()) do
+        if PlayerFleet:commandOf(ship) == "follow" then out[#out + 1] = ship end
+    end
+    return out
+end
+
+---Puts the player's ship at a place, at rest, with its fleet beside it.
+---@param at Position
+function Test:putAt(at)
+    local rot = bodyOf(self.playerShip):getRot()
+    self:placeShip(self.playerShip, at, rot:getForward(), 0)
+    for i, ship in ipairs(self.fleet) do
+        bodyOf(ship):setPos(Position(at.x + units(1500) * (i % 2 == 0 and 1 or -1), at.y,
+            at.z - units(1200) * math.ceil(i / 2)))
+        bodyOf(ship):setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    end
+end
+
+---Has ships of the player's made beside theirs; nil until they are there.
+---@param order DevShipOrder
+---@return Entity[]|nil
+function Test:make(order)
+    if DevSpawner:isBusy() then return nil end
+    self.asked, self.ready = self.asked or {}, self.ready or {}
+    if self.ready[order.kind] then return self.ready[order.kind] end
+    if not self.asked[order.kind] then
+        self.asked[order.kind] = DevSpawner:spawn(order)
+        return nil
+    end
+    self.ready[order.kind] = DevSpawner.made
+    return DevSpawner.made
+end
+
+local steps = {}
+
+-- The player flies a new dreadnought.
+function steps.place(self)
+    if #SpawnerSystem:getStations() == 0 then return end
+    local order = { kind = "Dreadnought", side = DevSpawner.Side.Mine, count = 1, distanceM = 3000, fly = true }
+    local made = self:make(order)
+    if not made then return end
+    if not self:check(made[1] ~= nil and made[1] == self.playerShip and driveOf(self.playerShip) ~= nil,
+        "the player flies a dreadnought, which has a drive for wormholes (%s)", tostring(DevSpawner:status())) then
+        return self:finish()
+    end
+    self:go("fleet")
+end
+
+-- With two fighters and a frigate behind it.
+function steps.fleet(self)
+    local fleet = {}
+    for _, row in ipairs(FLEET) do
+        local made = self:make({ kind = row[1], side = DevSpawner.Side.Mine, count = row[2], distanceM = 1500 })
+        if not made then return end
+        for _, ship in ipairs(made) do fleet[#fleet + 1] = ship end
+    end
+    for _, ship in ipairs(fleet) do if not agentOf(ship) then return end end
+    self.fleet = fleet
+    local result = PlayerFleet:command(self.fleet, "follow")
+    self:check(#result.ordered == 3, "three ships take the order to follow it (%d)", #result.ordered)
+    self:go("near")
+end
+
+-- By a station no charge starts; clear of it one does.
+function steps.near(self)
+    local WormholeDriveSystem = Travel.WormholeDriveSystem
+    self.home, self.away = self.galaxySystem, self.galaxy.systems[self.galaxySystem].links[1]
+    if not self:check(self.away ~= nil, "a system lies next door") then return self:finish() end
+    local station = SpawnerSystem:getStations()[1].entity
+    local p, r = EntityPosition.Get(station), bodyOf(station):getBoundingRadius()
+    self:putAt(Position(p.x, p.y + r + units(12000), p.z))
+    local ok, why, centre, reach = WormholeDriveSystem:begin(self.playerShip, self.away)
+    self:check(not ok and centre ~= nil, "12 km from a station no charge starts (%s)", tostring(why))
+    ok, why = WormholeDriveSystem:begin(self.playerShip, self.home)
+    self:check(not ok, "nor one to the system it is in (%s)", tostring(why))
+    -- Away from whatever is too near, one after the other.
+    local tries = 0
+    while centre and tries < 8 do
+        self:putAt(WormholeDriveSystem:clearOf(self.playerShip, centre, reach))
+        why, centre, reach = WormholeDriveSystem:blockedWhy(self.playerShip, self.away)
+        tries = tries + 1
+    end
+    WormholeDriveSystem:beginForPlayer(self.away)
+    if not self:check(driveOf(self.playerShip).to == self.away, "clear of it the charge starts (%s)",
+        tostring(why)) then
+        return self:finish()
+    end
+    self:go("charge")
+end
+
+-- The charge grows, a hit takes some of it, and it can be broken off.
+function steps.charge(self)
+    if self:elapsed() < 5 then return end
+    local ship, drive = self.playerShip, driveOf(self.playerShip)
+    self:check(math.abs(drive.charge - self:elapsed()) < 1, "it charges a second a second (%.1f in %.1f s)",
+        drive.charge, self:elapsed())
+    self:check(not drive.wormhole, "and shows nothing yet")
+    self:check(ship:get(Constructs.TravelDrive):isReserved() == true, "the travel drive is kept off meanwhile")
+    drive.charge = 60
+    local cfg = Config.game.wormholeDrive
+    -- Damage worth half of what empties it.
+    local hit = ship:get(CoreComponents.Health):getMaxHealth() * cfg.hitShare * 0.5
+    DamageEvents:report(ship.id, nil, hit)
+    self:check(drive.charge < 1, "damage worth half a charge leaves nothing of a third (%.1f)", drive.charge)
+    drive.charge = cfg.chargeS - 20
+    DamageEvents:report(ship.id, nil, hit)
+    self:check(math.abs(drive.charge - (cfg.chargeS * 0.5 - 20)) < 1, "and half of one of a fuller one (%.1f)",
+        drive.charge)
+    self:check(Travel.WormholeDriveSystem:stop(ship) and drive.to == nil and drive.charge == 0,
+        "broken off, the charge is gone")
+    Travel.WormholeDriveSystem:beginForPlayer(self.away)
+    self:check(drive.charge == 0 and drive.to == self.away, "the next starts from nothing")
+    drive.charge = 90
+    self:check(self:saveGame(SLOT, { name = "OwnWormholeJumpTest" }), "the game starts saving while it charges")
+    self:go("saved")
+end
+
+function steps.saved(self)
+    self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
+    self:go("loaded")
+end
+
+function steps.loaded(self)
+    self:check(self.lastLoad ~= nil and not self.loadError, "the save loaded (%s)", tostring(self.loadError))
+    local drive = driveOf(self.playerShip)
+    if not self:check(drive ~= nil and drive.to == self.away and drive.charge >= 89 and drive.charge < 100,
+        "it charges on from where it was (%s s, system %s)", tostring(drive and drive.charge),
+        tostring(drive and drive.to)) then
+        return self:finish()
+    end
+    self.fleet = followers()
+    self:check(#self.fleet == 3, "three still follow it (%d)", #self.fleet)
+    drive.charge = BEFORE_S
+    self:go("gather")
+end
+
+-- The wormhole gathers, the wing takes its places, and it opens.
+function steps.gather(self)
+    local drive = driveOf(self.playerShip)
+    local wormhole = drive.wormhole
+    if not wormhole then return end
+    if not self.gathers then
+        self.gathers = true
+        self:check(math.abs(drive.charge - (Config.game.wormholeDrive.chargeS - Config.game.wormholeDrive.gatherS)) < 1,
+            "it shows for the last minute only (from %.0f s)", drive.charge)
+    end
+    if drive.charge > 150 then self:shoot("1-gather") end
+    if self:elapsed() > 35 and drive.charge < NEARLY_S then drive.charge = NEARLY_S end
+    if not wormhole:standsOpen() then return end
+    self:check(not Travel.WormholeDriveSystem:stop(self.playerShip), "once it is open it can't be broken off")
+    self.leads = wormhole
+    self:go("fleetIn")
+end
+
+-- The fleet goes in, then the player.
+function steps.fleetIn(self)
+    if self.galaxySystem == self.away then
+        self:check(self.playerGoes == true, "the player's ship went in after them")
+        self:check(self.through == self.leads, "the jump went through the wormhole, to system %d", self.away)
+        self:go("landed")
+        return steps.landed(self)
+    end
+    local drive = driveOf(self.playerShip)
+    if self:elapsed() > 1 then self:shoot("2-open") end
+    local gone = 0
+    for _, t in ipairs(FarAssets.travelling) do if t.isLed then gone = gone + 1 end end
+    if not drive.isGoing then return end
+    if not self.playerGoes then
+        self.playerGoes = true
+        self:check(gone == 3, "the fleet is through before the player's ship goes (%d of 3)", gone)
+        self:check(gone < 3 or FarAssets.travelling[1].record.ships == 1, "each as a record in transit")
+    end
+    if Travel.PassageSystem:goneOf(self.playerShip) > 0.3 then self:shoot("3-in") end
+end
+
+-- At the far end.
+function steps.landed(self)
+    self:shoot("4-landed")
+    local drive = driveOf(self.playerShip)
+    if not self:check(drive ~= nil, "in the dreadnought") then return self:finish() end
+    local fleet, far = followers(), 0
+    for _, ship in ipairs(fleet) do
+        far = math.max(far, metres(EntityPosition.Get(ship):distance(EntityPosition.Get(self.playerShip))))
+    end
+    self:check(#fleet == 3 and far <= WAITS_M, "the fleet waits there, still following (%d of 3, farthest %.0f m)",
+        #fleet, far)
+    local gate = self.gates and self.gates[self.home]
+    if gate then
+        local off = metres(EntityPosition.Get(gate):distance(EntityPosition.Get(self.playerShip)))
+        self:check(off > 30000, "it came out beside the gate, not from it (%.0f km off)", off / 1000)
+    end
+    self:check(hasExit(), "the wormhole it came out of stands open")
+    self:check(drive.to == nil and drive.charge == 0, "the drive starts from nothing")
+    self:go("shuts")
+end
+
+function steps.shuts(self)
+    if hasExit() then return end
+    self:check(self:elapsed() < 60, "it falls shut once all are out (%.0f s)", self:elapsed())
+    local ship = self.playerShip
+    self.capital, self.escort = ship, shipsOf("Frigate")[1]
+    local fighter = shipsOf("Fighter")[1]
+    if not self:check(fighter ~= nil and self.escort ~= nil, "a fighter to go over to, and a frigate") then
+        return self:finish()
+    end
+    self:check(PlayerShipSwap:flyInSpace(fighter), "the player goes over to a fighter")
+    self:go("order")
+end
+
+-- Its captain opens the way on the order to jump, and the frigate goes with it.
+function steps.order(self)
+    if not agentOf(self.capital) or self:elapsed() < 2 then return end
+    local result = PlayerFleet:command({ self.capital, self.escort }, "jump", self.home)
+    self:check(#result.ordered == 2, "the dreadnought and the frigate take the order to jump (%d; %s)", #result.ordered,
+        tostring(result.ack))
+    self:go("captain")
+end
+
+function steps.captain(self)
+    local going, own = 0, 0
+    for _, t in ipairs(FarAssets.travelling) do
+        if t.to == self.home then
+            going = going + 1
+            if t.wormhole then own = own + 1 end
+        end
+    end
+    if going == 2 then
+        self:check(own == 2, "both are on their way through the wormhole, not the gate (%d of 2)", own)
+        for _, t in ipairs(FarAssets.travelling) do t.arriveAt = MarketplaceSystem:now() + 30 end
+        local ok, why = self:switchSystem(self.home)
+        if not self:check(ok, "the player jumps after them (%s)", tostring(why)) then return self:finish() end
+        return self:go("home")
+    end
+    local drive = Registry:hasEntity(self.capital) and driveOf(self.capital)
+    if not drive then return end
+    if drive.to and not self.captainCharges then
+        self.captainCharges = true
+        self:check(drive.to == self.home, "its captain charges for the system in the order (%s)", tostring(drive.to))
+    end
+    if drive.to and drive.charge < NEARLY_S and self:elapsed() > 20 then drive.charge = NEARLY_S end
+    if drive.wormhole and drive.wormhole:standsOpen() then self:shoot("5-captain") end
+end
+
+-- They come out of a wormhole where the player is.
+function steps.home(self)
+    self:check(self.galaxySystem == self.home, "the player is back (%s)", tostring(self.galaxySystem))
+    self:go("arrive")
+end
+
+function steps.arrive(self)
+    if hasExit() then self.sawExit = true end
+    if #shipsOf("Dreadnought") == 0 or #shipsOf("Frigate") == 0 then return end
+    self:shoot("6-arrive")
+    self:check(self.sawExit == true, "a wormhole opens for them")
+    self:check(#FarAssets.travelling == 0, "nobody is left on the way (%d)", #FarAssets.travelling)
+    if self:elapsed() < 2 then return end
+    self:finish()
+end
+
+function Test:switchSystem(systemId, through)
+    self.through = through
+    return Game.switchSystem(self, systemId, through)
+end
+
+function Test:onPreSim(data)
+    Game.onPreSim(self, data)
+    if self.done or not self.playerShip or self.saveJob then return end
+    self.clock = self.clock or TimeStamp.Now()
+    if self.clock:getElapsed() > TEST_S then
+        self:check(false, "the test in time (at '%s')", tostring(self.step))
+        return self:finish()
+    end
+    if self.loadJob ~= nil and not self.loadJob.done then return end
+    self.stepStart = self.stepStart or MarketplaceSystem:now()
+    if self:elapsed() > STEP_S then
+        self:check(false, "step '%s' in time", tostring(self.step))
+        return self:finish()
+    end
+    steps[self.step or "place"](self)
+end
+
+return Test

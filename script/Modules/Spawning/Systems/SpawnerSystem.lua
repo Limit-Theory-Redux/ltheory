@@ -35,6 +35,7 @@ local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
 local DestructionSystem   = require("Modules.Salvage.Systems.DestructionSystem")
 local Salvage             = require("Modules.Salvage.Components")
+local Travel              = require("Modules.Travel.Components")
 local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local ShipRemoval         = require("Modules.Spawning.Managers.ShipRemoval")
@@ -1075,6 +1076,7 @@ function SpawnerSystem:spawnAgent(spec)
     end
     local drive = kind.driveStrength and ship:get(ConstructComponents.TravelDrive)
     if drive then drive:setStrength(kind.driveStrength) end
+    if kind.wormholeDrive then ship:add(Travel.WormholeDrive()) end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }
     -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).

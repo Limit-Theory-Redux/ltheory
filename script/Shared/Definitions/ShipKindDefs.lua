@@ -40,6 +40,7 @@
 ---@field buys boolean|nil False for a kind that isn't bought yet: a big one whose work is still to come, a dreadnought
 ---until it has a price of its own (its hull is a battleship's)
 ---@field lasers integer|nil Mining lasers it fires at once (1 by default): a run takes ore that many times as fast
+---@field wormholeDrive boolean|nil It opens wormholes to the systems next door by itself (`WormholeDriveSystem`)
 ---@field refineLines integer|nil Lines of an on-board refinery (`OnboardRefineryComponent`); none when nil
 
 ---@type table<string, ShipKindDefinition>
@@ -85,7 +86,8 @@ local ShipKinds = {
         crew = { "Captain", "Mate", "Mate", "Mate", "Hand", "Hand", "Hand", "Hand" }, scrap = 1800,
         wreckIntegrity = 12000, armament = "Capital", sizeClass = "large", hullHealth = 150000,
         flightProfile = "Dreadnought", shield = 37500, shieldRegen = 600,
-        droneBay = { kind = "Strike", capacity = 16 }, hullClass = "VeryLarge", upkeep = 25, buys = false },
+        droneBay = { kind = "Strike", capacity = 16 }, hullClass = "VeryLarge", upkeep = 25, wormholeDrive = true,
+        buys = false },
     -- The working ships' shields let them get away from a pirate or two, not from a raid: about four fighters hold a
     -- freighter near a station, about ten a bulk freighter.
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its

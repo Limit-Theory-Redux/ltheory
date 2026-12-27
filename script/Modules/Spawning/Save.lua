@@ -6,6 +6,7 @@ local Spawning = require("Modules.Spawning.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Drones = require("Modules.Drones.Components")
+local Travel = require("Modules.Travel.Components")
 local Economy = require("Modules.Economy.Components")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -257,6 +258,7 @@ SaveArchetypes.define("spawner.ship", {
         end
         -- A carrier's drones, aboard again.
         if kind.droneBay then ship:add(Drones.DroneBay(kind.droneBay)) end
+        if kind.wormholeDrive then ship:add(Travel.WormholeDrive()) end
         SavedBody.apply(ship, recipe.body)
         s.agents[#s.agents + 1] = { entity = ship, handle = handle, name = recipe.name, kind = kindName,
             battery = battery, seed = recipe.seed, generation = config.generation, hull = config.hull }

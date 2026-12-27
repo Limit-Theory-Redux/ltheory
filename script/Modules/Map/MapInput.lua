@@ -165,6 +165,11 @@ return function(MapView)
                     function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
             end
         end
+        local wormhole = self:wormholeAction()
+        if wormhole then
+            items[#items + 1] = { wormhole == "stop" and "Break off the wormhole" or "Open a wormhole there",
+                function() self:runWormholeAction() end }
+        end
         local sel = self.selected and self.selected.entry
         local fleet = self:menuShips()
         local command = self.modeSet == "command"

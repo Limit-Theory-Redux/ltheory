@@ -418,7 +418,10 @@ refineries, ore works and power plants.
   its speed, still following. **Jump to** (the map's menu, a row for each linked system; the order
   "jump" with a system) sends ships without the player: each flies to the gate toward the next system
   on the route (else that edge of the system) and there goes on as a record in transit (`jumpS`, 180 s
-  a jump), queued for `FarAssetsSystem` so no ship goes inside the economy's step. It is live again
+  a jump), queued for `FarAssetsSystem` so no ship goes inside the economy's step. A dreadnought needs no
+  gate: it opens [a wormhole of its own](travel-and-weather.md#a-ships-own-wormhole), and ships sent with
+  it go through that (`queueOwn`); a fleet that follows the player's own dreadnought goes in before it and
+  waits at the far end (`landFleet`). A ship is live again
   when it arrives where the player is, or one of that system's records elsewhere, on its standing
   orders. In transit it is saved with the far fleet.
 - **Order wheel** (`FleetGroupKeys`, `FleetOrderWheel`, `orderSlots`): in flight, holding a group's

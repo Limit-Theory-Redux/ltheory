@@ -57,6 +57,8 @@ local function combatSystem() return require("Modules.Factions.Systems.CombatAge
 local function combatComponent() return require("Modules.Factions.Components").CombatAgent end
 -- A jump order flies to the gate and goes on as a record in transit (`FarAssets:depart`).
 local function farAssets() return require("Modules.Player.Managers.FarAssets") end
+-- A ship that opens wormholes by itself needs no gate for one.
+local function wormholes() return require("Modules.Travel.Systems.WormholeDriveSystem") end
 local function passages() return require("Modules.Travel.Systems.GatePassageSystem") end
 
 ---How far apart two entities are, in metres.
@@ -200,6 +202,10 @@ function AgentCommands:lift(ship, agent, quiet)
     agent.catchingUp, agent.catchUpAt, agent.moored = nil, nil, nil
     if ship and Registry:hasEntity(ship) then
         if kind == "follow" then self:leaveWing(ship) end
+        if kind == "jump" then
+            wormholes():stop(ship)
+            if FormationSystem:isWingman(ship) then self:leaveWing(ship) end
+        end
         if ship:get(combatComponent()) then combatSystem():release(ship) end
         -- One on its way to a port lets it go; one docked stays until its work flies it out.
         local phase = kind == "dock" and DockingSystem:phaseOf(ship)
@@ -411,12 +417,48 @@ function AgentCommands:apply(ship, agent)
         agent.commandTargetId = station.id
         agent.activity = "docking at " .. nameOf(station)
     elseif kind == "jump" then
+        if wormholes():driveOf(ship) then return self:openWay(ship, agent) end
+        local opener = wormholes():openerFor(ship, agent.commandSystem)
+        if opener then
+            -- One of its own opens a wormhole there: through that, at its side.
+            agentSystem():dropOrder(agent)
+            FormationSystem:join(self:wingOf(opener), ship)
+            agent.activity = "jumping with " .. nameOf(opener)
+            agent.commandApplied = true
+            return
+        end
         local point = farAssets():gateToward(agent.commandSystem)
         if not point then return self:lift(ship, agent) end
         agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = point })
         agent.activity = "jumping to " .. farAssets():systemName(agent.commandSystem)
     end
     agent.commandApplied = true
+end
+
+---A ship that opens wormholes by itself has the order to jump: it flies clear of what is too near for one, then holds
+---there while it charges (`WormholeDriveSystem`), which takes it and its wing through.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+function AgentCommands:openWay(ship, agent)
+    agent.commandApplied = true
+    local drives = wormholes()
+    if drives:isBusy(ship) then return end
+    local next = farAssets():nextToward(agent.commandSystem)
+    if not next then return self:lift(ship, agent) end
+    local ok, _, centre, reach = drives:begin(ship, next)
+    if ok then
+        agentSystem():dropOrder(agent)
+        agent.order = Nav.order(ship, Nav.Orders.Hold {})
+        agent.activity = "opening a wormhole to " .. farAssets():systemName(next)
+        return
+    end
+    -- What else keeps it from that (its travel drive runs, say) passes.
+    local order = agent.order
+    local status = order and Registry:hasEntity(order) and order:get(Nav.Components.OrderStatus)
+    if not centre or status and not status:hasEnded() then return end
+    agentSystem():dropOrder(agent)
+    agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = drives:clearOf(ship, centre, reach) })
+    agent.activity = "flying clear to open a wormhole"
 end
 
 ---Out of the wing and after the leader on the ship's own plan (the travel drive takes it there). An
@@ -502,6 +544,16 @@ function AgentCommands:step(ship, agent)
     elseif kind == "jump" then
         -- At the gate it goes on as a record in transit; if the way is gone, back to standing orders.
         if passages():isPassing(ship) then return end
+        if wormholes():driveOf(ship) then return self:openWay(ship, agent) end
+        local opener, leader = wormholes():openerFor(ship, agent.commandSystem), FormationSystem:leaderOf(ship)
+        local isWith = leader ~= nil and leader.id ~= ship.id
+        if opener and isWith and leader.id == opener.id then return end
+        if opener or isWith then
+            -- One of its own opens a wormhole there now, or no longer does.
+            if isWith then self:leaveWing(ship) end
+            agent.commandApplied = false
+            return
+        end
         local point, reach, gate = farAssets():gateToward(agent.commandSystem)
         if not point then return self:lift(ship, agent) end
         local at = EntityPosition.Get(ship)

@@ -327,6 +327,43 @@ function GravityWellSystem:wayFromStations(position, gap)
     return most
 end
 
+--- The body (star, planet or moon) a place is closest to, for its size, when that is within `radii` of the body's own
+--- radii of its surface.
+---@param position Position
+---@param radii number
+---@return table|nil zone Its entry in `zones`
+---@return Position|nil centre Good until the next call
+---@return gameunit reach How far from its centre a place is clear of it
+function GravityWellSystem:bodyNear(position, radii)
+    local best, nearest = nil, 1 + radii
+    for _, zone in ipairs(self.zones) do
+        local at = zone.bodyRadius > 0 and bodyPosition(zone)
+        local d = at and position:distance(at) / zone.bodyRadius
+        if d and d < nearest then best, nearest = zone, d end
+    end
+    if not best then return nil, nil, 0 end
+    return best, bodyPosition(best), (1 + radii) * best.bodyRadius
+end
+
+--- The station whose hull is nearest to a place, when that is nearer than `gap`.
+---@param position Position
+---@param gap gameunit
+---@return Position|nil centre
+---@return gameunit reach How far from its centre a place is clear of it
+function GravityWellSystem:stationNear(position, gap)
+    if not self.stations then self:refreshStations() end
+    local stations, best, nearest = self.stations, nil, gap
+    for i = 0, self.stationCount - 1 do
+        local dx, dy, dz = stations[i * 4 + 1] - position.x, stations[i * 4 + 2] - position.y,
+            stations[i * 4 + 3] - position.z
+        local d = math.sqrt(dx * dx + dy * dy + dz * dz) - stations[i * 4 + 4]
+        if d < nearest then best, nearest = i, d end
+    end
+    if not best then return nil, 0 end
+    return Position(stations[best * 4 + 1], stations[best * 4 + 2], stations[best * 4 + 3]),
+        stations[best * 4 + 4] + gap
+end
+
 --- How far a ship can fly straight on before a station is too near for its drive.
 ---@param position Position The ship's
 ---@param dir Vec3f Unit; the way it flies
