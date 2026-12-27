@@ -29,6 +29,7 @@ local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
 local PlayerShipSwap    = require('Modules.Player.Managers.PlayerShipSwap')
 local FarAssets         = require('Modules.Player.Managers.FarAssets')
 local DevSpawner        = require('Shared.Tools.DevSpawner')
+local FrameScheduler    = require('Shared.Tools.FrameScheduler')
 local Travel            = require('Modules.Travel')
 local GameSave          = require('States.GameSave')
 local Game              = require('States.App.LTheoryRedux')
@@ -45,6 +46,9 @@ local STEP_S, TEST_S = 240, 560
 local FLEET = { { "Fighter", 2 }, { "Frigate", 1 } }
 -- The charge the wait is cut short to: a little before the wormhole begins to show, and most of the way through that.
 local BEFORE_S, NEARLY_S = 118, 165
+-- Milliseconds a frame for the hulls while the ships are made: a dreadnought's takes minutes at the game's own few when
+-- its worker doesn't answer in time.
+local BUDGET_MS = 100
 -- How far the ships that went first may be from the player's at the far end (metres).
 local WAITS_M = 6000
 
@@ -221,10 +225,15 @@ function Test:make(order)
     if DevSpawner:isBusy() then return nil end
     self.asked, self.ready = self.asked or {}, self.ready or {}
     if self.ready[order.kind] then return self.ready[order.kind] end
-    if not self.asked[order.kind] then
-        self.asked[order.kind] = DevSpawner:spawn(order)
+    local asked = self.asked[order.kind] or 0
+    -- Asked once more when a hull took too long: it goes on being made meanwhile.
+    if asked == 0 or asked == 1 and #DevSpawner.made == 0 then
+        self.budgetMs = self.budgetMs or FrameScheduler.budgetMs
+        FrameScheduler.budgetMs = BUDGET_MS
+        if DevSpawner:spawn(order) then self.asked[order.kind] = asked + 1 end
         return nil
     end
+    FrameScheduler.budgetMs = self.budgetMs
     self.ready[order.kind] = DevSpawner.made
     return DevSpawner.made
 end
