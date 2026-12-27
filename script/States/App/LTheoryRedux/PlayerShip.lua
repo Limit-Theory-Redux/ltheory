@@ -10,6 +10,7 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local HullStyles = require('Shared.Definitions.HullStyleDefs')
 local ShipKinds = require('Shared.Definitions.ShipKindDefs')
 local SaveArchetypes = require('Core.Save.SaveArchetypes')
+local StartPlace = require('States.App.LTheoryRedux.StartPlace')
 
 -- How far from the old ship a hull looks for room, in halves of its radius: for the largest hulls, well
 -- clear of a station.
@@ -89,6 +90,22 @@ local function roomFor(game, body, radius)
     return nil
 end
 
+---Puts the player's ship somewhere, at rest.
+---@param ship Entity
+---@param at Position
+---@param rotation Quat
+local function place(ship, at, rotation)
+    local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+    body:setPos(at)
+    body:setRot(rotation)
+    body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    -- What reads the start before the first physics step reads the Transform.
+    local transform = ship:get(PhysicsComponents.Transform)
+    transform:setPos(at)
+    transform:setRot(rotation)
+    Log.Info("Player ship placed at (%.1f, %.1f, %.1f)", at.x, at.y, at.z)
+end
+
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
 
@@ -106,16 +123,25 @@ return function(LimitTheoryRedux)
     function LimitTheoryRedux:placePlayerShip()
         if not self.scenario.placeShip or not self.playerShip then return end
         local at, rotation = self.scenario.placeShip(self)
-        if not at then return end
-        local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
-        body:setPos(at)
-        body:setRot(rotation)
-        body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
-        -- What reads the start before the first physics step reads the Transform.
-        local transform = self.playerShip:get(PhysicsComponents.Transform)
-        transform:setPos(at)
-        transform:setRot(rotation)
-        Log.Info("Player ship placed at (%.1f, %.1f, %.1f)", at.x, at.y, at.z)
+        if at then place(self.playerShip, at, rotation) end
+    end
+
+    --- A plain fighter for the player to go on in (`Succession`), before `station`, else where a new game starts.
+    --- It is the player's ship at once; the one they flew stays where it is.
+    ---@param station Entity|nil
+    ---@param seed integer
+    ---@return Entity ship
+    function LimitTheoryRedux:createNextShip(station, seed)
+        local at, rotation
+        if station then at, rotation = StartPlace.before(self, station) end
+        if not at and self.scenario.placeShip then at, rotation = self.scenario.placeShip(self) end
+        at = at or self.scenario.spawnShip and self.scenario.spawnShip(self) or self:defaultShipSpawn()
+        -- The weapons of the ship they flew fire no more.
+        PlayerArmament:release()
+        self:createPlayerShip(at, Enums.ShipType.Fighter, 1, seed,
+            HullStyles.generationOf(HullStyles.forFactionType(nil), "Fighter"))
+        if rotation then place(self.playerShip, at, rotation) end
+        return self.playerShip
     end
 
     --- Build a ship that flies as a fighter for the player.

@@ -20,7 +20,7 @@
 
 ---@class MissionKindDefinition
 ---@field id string
----@field source "tutorial"|"lead"|"contract"|"discovery" What offers it
+---@field source "tutorial"|"lead"|"contract"|"discovery"|"orders" What offers it
 ---@field title string Its name, with `{role}` names and `{role.prop}` properties filled in
 ---@field text string|nil What it is about, the same way
 ---@field roles QueryRole[] What it needs from the world; a role the source gives (the wreck it heard of) is bound already
@@ -52,14 +52,14 @@ local MissionDefs = {}
 ---@type table<string, MissionKindDefinition>
 local kinds = {}
 
-local SOURCES = { tutorial = true, lead = true, contract = true, discovery = true }
+local SOURCES = { tutorial = true, lead = true, contract = true, discovery = true, orders = true }
 
 ---Adds a mission kind.
 ---@param def MissionKindDefinition
 ---@return MissionKindDefinition
 function MissionDefs.register(def)
     assert(def.id and not kinds[def.id], "MissionDefs: a kind needs an id not registered already")
-    assert(SOURCES[def.source], "MissionDefs: " .. def.id .. " has no source (tutorial, lead, contract or discovery)")
+    assert(SOURCES[def.source], "MissionDefs: " .. def.id .. " needs a source of `SOURCES`")
     assert(not def.range or (def.range.role and def.range.offer), "MissionDefs: " .. def.id .. ": a range needs a role and an offer")
     assert(def.title and def.roles and def.steps and #def.steps > 0, "MissionDefs: " .. def.id .. " needs a title, roles and steps")
     local problem = require("Shared.Query.Query").check(def.roles)

@@ -12,7 +12,7 @@ local Look = {}
 local KIND_COLOR = {
     Supply = C.Warn, BuildShip = C.Warn, Fleet = C.Warn, BuildStation = C.Warn, ExpandStation = C.Warn,
     HireShip = C.Warn,
-    Secure = C.UpInk, Guard = C.UpInk, Escort = C.UpInk, Destroy = C.UpInk,
+    Secure = C.UpInk, Guard = C.UpInk, Escort = C.UpInk, Destroy = C.UpInk, Commission = C.UpInk,
 }
 
 local KIND_LABEL = {

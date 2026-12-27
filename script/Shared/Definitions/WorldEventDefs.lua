@@ -37,11 +37,14 @@
 ---| "PhotoTaken"     a photo passed a commission: `mission` is its mission, `score` 0 to 1, `path` the file
 ---| "ZoneEntered"    a ship flying a navigation order came into a zone
 ---| "ZoneLeft"       it left one
+---| "PlayerDied"     the person the player is died with the `ship` they flew, by `by`'s attack, if anyone's
+---| "PlayerWentOn"   the player is someone else now, in `ship`: `as` "captain", "heir", "free" or "newcomer" (`Succession`)
 ---| "PlayerUsed"     the player used an action or opened a screen (`action` names it)
 ---| "Discovered"     what the player knows of a thing rose (`Knowledge`): `space` and `key` name it, `level` is its new level
 ---| "SystemScanned"  the player's system scan swept the system (`found` things newly detected)
 ---| "DataSold"       the player sold exploration data at a station's cartographic agency
 ---| "WarStrike"      a war front's enemy sent a strike wing through its gate (`WarFrontSystem`)
+---| "FleetOrderEnded" an admiral's `plan` ("attack" or "defend") is over: `outcome` "reached" or "failed"
 ---| "Offence"        a witnessed crime went into the law's books (`LawSystem`): `owner` is the offender's key, `realm` the faction whose law it broke
 
 ---@type table<WorldEventKind, table<string, string>>
@@ -79,10 +82,14 @@ return {
     PhotoTaken = { mission = "entity", score = "number", path = "string" },
     ZoneEntered = { ship = "entity", zone = "entity" },
     ZoneLeft = { ship = "entity", zone = "entity" },
+    PlayerDied = { name = "string", ship = "entity", by = "entity?" },
+    PlayerWentOn = { as = "string", name = "string", ship = "entity" },
     PlayerUsed = { action = "string" },
     Discovered = { space = "string", key = "number", entity = "entity?", what = "string", level = "number", how = "string", first = "boolean" },
     SystemScanned = { found = "number" },
     DataSold = { station = "entity?", credits = "number", count = "number" },
+    FleetOrderEnded = { leader = "entity", plan = "string", outcome = "string" },
+
     WarStrike = { attacker = "entity", target = "entity", ships = "number", wave = "string" },
     Offence = { offender = "entity?", owner = "string", realm = "entity?", crime = "string", fine = "number", bounty = "number" },
 }

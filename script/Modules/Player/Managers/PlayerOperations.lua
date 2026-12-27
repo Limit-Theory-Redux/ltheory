@@ -245,13 +245,15 @@ function PlayerOperations:itemsWanted(stationId)
     return list
 end
 
----The ships hostile to the player (marauders), by name: what a bounty can be put on.
+---The ships hostile to the player (marauders, and the enemies of the realm they serve), by name: what a bounty can
+---be put on.
 ---@return Entity[]
 function PlayerOperations:hostileShips()
     local list = {}
     for _, agent in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
         local ship = agent.entity
-        if Registry:hasEntity(ship) and FactionManager:isHostile(nil, FactionManager:factionOf(ship)) then
+        if Registry:hasEntity(ship)
+            and FactionManager:isHostile(FactionManager:served(), FactionManager:factionOf(ship)) then
             list[#list + 1] = ship
         end
     end
@@ -1378,6 +1380,9 @@ function PlayerOperations:projectName(data)
         return string.format("Keep %d %s", t.count or 0, tostring(t.role))
     elseif kind == "Escort" then
         return "Escort " .. nameOf(t.ward)
+    elseif kind == "Commission" then
+        local player = PlayerManager:getPlayer()
+        return player and player.id == t.person and "Your commission" or "Commission of " .. nameOf(t.person)
     end
     return kind
 end

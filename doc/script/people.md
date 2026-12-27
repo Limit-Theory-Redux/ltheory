@@ -13,7 +13,7 @@ roles, command, careers and traits.
 
 A person is an entity (`NpcEntity`) of its own, apart from any ship:
 
-- `PersonComponent`: their name, their traits (values by trait id, `TraitDefs`) and their morale
+- `PersonComponent`: their name, the year they were born and the system they come from (where known), their traits (values by trait id, `TraitDefs`) and their morale
   (0 to 1). A captain's caution weighs danger in the job planner (`JobPlanner`) and makes an owner
   hire before risking its own ships (`ProjectMethods`); aggression, caution, discipline and morale
   shift how a captain fights (`CombatTacticsSystem`).
@@ -23,6 +23,9 @@ A person is an entity (`NpcEntity`) of its own, apart from any ship:
 - `MemoryComponent`: the events they lived through that count, and an opinion (-1 to 1) of each
   person, faction or other entity an event was about.
 - A wallet (`PlayerBankAccount`), and a `FactionMembershipComponent` when they belong to a faction.
+
+The player is one of them ([player.md](player.md#the-player)): `PeopleManager:embody` puts a person on their entity,
+and another when they die and [go on as someone else](player.md#when-your-ship-is-lost).
 
 ## Posts, roles and command
 
@@ -57,7 +60,8 @@ from their career: experience of "war" counts the ships theirs destroyed.
 - An **independent** ship is owned by its captain (`PeopleManager:manIndependent`): it trades from
   the captain's wallet, and the captain employs and pays the rest of the crew. An independent has no
   faction: it is neutral to the factions, hostile to marauders, and its weapons' team is
-  `FactionManager.INDEPENDENT_TEAM`. Star systems plan a few (`EconomyDefaults.independents`).
+  `FactionManager.INDEPENDENT_TEAM`. Star systems plan a few (`EconomyDefaults.independents`). One in an armed ship may
+  take [service with a realm](careers.md#in-a-realms-service) at war.
 
 ## What happens to people
 

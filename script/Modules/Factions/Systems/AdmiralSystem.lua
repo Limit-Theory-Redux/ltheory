@@ -2,6 +2,7 @@ local Registry = require("Core.ECS.Registry")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
+local Economy = require("Modules.Economy.Components")
 local Factions = require("Modules.Factions.Components")
 local BattleSystem = require("Modules.Factions.Systems.BattleSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -32,9 +33,14 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 ---patrol round the faction's stations and to its gate, while there is no enemy. Each group flies as a wing of its
 ---own; with two, the first stays when the other goes.
 ---
----The officer the history has for the system leads, or whoever has fought best (`choose`): experience of war (`CareerComponent`) comes from kills, so a fighter
----pilot can rise to admiral. An admiral who loses their ship loses the fleet to the next captain, if not
----their life.
+---The officer the history has for the system leads, or whoever has fought best (`choose`): experience of war
+---(`CareerComponent`) comes from kills, so a fighter pilot can rise to admiral. An admiral who loses their ship
+---loses the fleet to the next captain, if not their life.
+---
+---Captains in the realm's service (`Commissions`) fly in its fleet: one with ships lent to them has a wing of their
+---own. The player among them has no captain to order: what they are to do is theirs to ask for (`orderFor`). One who
+---has earned it leads the fleet (`compete`); the player then chooses the plan (`direct`), and the fleet's captains
+---have their orders by it as from any admiral.
 ---
 ---Cost: an admiral decides every `thinkS`, as a task spread over frames, one at a time; orders go out a wing a
 ---frame.
@@ -63,6 +69,7 @@ end)
 ---@field thinkAt number
 ---@field relieved table<integer, boolean>|nil Who had the command and lost it, by person id
 ---@field awaits boolean|nil A wing of theirs is on its way through a gate
+---@field threat boolean|nil The station the player defends with it has been under threat since they chose to
 
 ---@class SeenEnemy: Combatant
 ---@field at number When it was seen last
@@ -184,18 +191,28 @@ local function muster(command)
     command.order, command.wings = kept, nil
 end
 
----The fleet's wings: each battle group (`HomeFleetSystem:groupOf`) is one, by its number, then the rest by `wingSize`.
+---The fleet's wings: each battle group (`HomeFleetSystem:groupOf`) is one, by its number, then those of the captains
+---in the realm's service (`ServiceComponent`), each behind their own ship, then the rest by `wingSize`.
 ---@param command FleetCommand
 ---@param wingSize integer
 ---@return { ids: integer[], group: integer|nil }[]
 local function wingsOf(command, wingSize)
     if command.wings then return command.wings end
     local HomeFleetSystem = require("Modules.Factions.Systems.HomeFleetSystem")
-    local wings, groups, most, rest = {}, {}, 0, {}
+    local wings, groups, most, rest, served, captains = {}, {}, 0, {}, {}, {}
     for _, id in ipairs(command.order) do
         local ship = Registry:alive(id)
-        local group = ship and HomeFleetSystem:groupOf(ship)
-        if group then
+        local service = ship and ship:get(Factions.Service)
+        local group = ship and not service and HomeFleetSystem:groupOf(ship)
+        if service then
+            local ids = served[service.wing]
+            if not ids then
+                ids = {}
+                served[service.wing], captains[#captains + 1] = ids, ids
+            end
+            local ownership = ship:get(Economy.Ownership)
+            table.insert(ids, ownership and ownership:getOwner() == service.wing and 1 or #ids + 1, id)
+        elseif group then
             groups[group], most = groups[group] or {}, math.max(most, group)
             table.insert(groups[group], id)
         else
@@ -214,6 +231,7 @@ local function wingsOf(command, wingSize)
             wings[#wings + 1] = { ids = ids, group = group }
         end
     end
+    for _, ids in ipairs(captains) do wings[#wings + 1] = { ids = ids } end
     for first = 1, #rest, wingSize do
         local ids = {}
         for i = first, math.min(first + wingSize - 1, #rest) do ids[#ids + 1] = rest[i] end
@@ -251,9 +269,33 @@ function AdmiralSystem:groupsOf(entry)
     return groups
 end
 
+---@param person Entity
+---@return string
+local function nameOf(person)
+    return require("Modules.Factions.Managers.Commissions").nameOf(person)
+end
+
+---Whether a person is the player.
+---@param person Entity|nil
+---@return boolean
+local function isPlayer(person)
+    local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+    return player ~= nil and person ~= nil and person.id == player.id
+end
+
+---The player, when they serve under a leader and fly a ship.
+---@param leader Entity
+---@return Entity|nil
+local function playerUnder(leader)
+    local players = require("Modules.Player.Managers.PlayerManager")
+    local player = players:getShip() and players:getPlayer()
+    local _, data = require("Modules.Factions.Managers.Commissions"):of(player)
+    return data and data.ownerId == leader.id and player or nil
+end
+
 ---The captain to lead the fleet. One that comes in is led by the officer the history gave the system to, on its
----largest ship. Later the best of its captains takes over (`Careers.pick`), of equals the one with the largest
----ship; one who was relieved only when there is no other.
+---largest ship, or from the player's own when they are that officer. Later the best of its captains takes over
+---(`Careers.pick`), of equals the one with the largest ship; one who was relieved only when there is no other.
 ---@param command FleetCommand
 ---@return Entity|nil
 function AdmiralSystem:choose(command)
@@ -270,14 +312,20 @@ function AdmiralSystem:choose(command)
         return a.id < b.id
     end)
     local OfficerSystem = require("Modules.Factions.Systems.OfficerSystem")
+    local player = playerUnder(command.leader)
     if not command.admiral.plan and captains[1] and not captains[1]:get(People.Career).figureId then
         local officer = OfficerSystem:awaited(command.leader)
-        if officer then
+        if officer and officer.player then
+            if player then return player end
+        elseif officer then
             OfficerSystem:cast(captains[1], officer)
             return captains[1]
         end
     end
     local relieved = command.relieved or {}
+    if player and player:get(People.Career):getExperience("war") >= Config.game.commissions.admiralAt then
+        captains[#captains + 1] = player
+    end
     return Careers.pick(captains, "Admiral", OfficerSystem:characterOf(command.leader), function(captain)
         return not relieved[captain.id] and captain:get(People.Career):getRecord() or nil
     end) or captains[1]
@@ -293,42 +341,91 @@ function AdmiralSystem:relieve(entry)
     if not person or #command.order < 2 then return false end
     command.relieved = command.relieved or {}
     command.relieved[person.id] = true
-    if person:get(Factions.Admiral) then person:remove(Factions.Admiral) end
-    PeopleManager:promote(person, "Captain")
-    command.person = nil
-    Log.Info("[Admiral] %s is relieved of the fleet of %s", person:get(People.Person):getFullName(),
+    self:standDown(command)
+    Log.Info("[Admiral] %s is relieved of the fleet of %s", nameOf(person),
         tostring(FactionManager:factionOf(command.leader)))
     self:keepLed(command)
     return true
 end
 
----Sees to it that a captain of the fleet leads it.
+---Who leads the fleet leads it no more: they are a captain again.
+---@param command FleetCommand
+function AdmiralSystem:standDown(command)
+    local person = Registry:alive(command.person)
+    command.person = nil
+    if not person then return end
+    if person:get(Factions.Admiral) then person:remove(Factions.Admiral) end
+    PeopleManager:promote(person, "Captain")
+    if isPlayer(person) then
+        require("Modules.Factions.Systems.OfficerSystem"):letGo(person)
+        require("Modules.Player.Managers.PlayerCommission"):onRank()
+    end
+end
+
+---Gives a fleet to a person.
+---@param command FleetCommand
+---@param person Entity
+function AdmiralSystem:appoint(command, person)
+    command.person = person
+    person:add(command.admiral)
+    PeopleManager:promote(person, "Admiral")
+    -- A new admiral makes up their own mind.
+    command.thinkAt = 0
+    Log.Info("[Admiral] %s leads the fleet of %s (%d ships)", nameOf(person),
+        tostring(FactionManager:factionOf(command.leader)), #command.order)
+    if isPlayer(person) then require("Modules.Player.Managers.PlayerCommission"):onRank() end
+end
+
+---Sees to it that a captain of the fleet leads it, or the player in its realm's service from their own ship.
 ---@param command FleetCommand
 function AdmiralSystem:keepLed(command)
     local person = Registry:alive(command.person)
-    local ship = person and PeopleManager:postOf(person)
-    local commander = PeopleManager:commanderOf(ship)
-    if ship and command.admiral.ships[ship.id] and commander and commander.id == person.id then return end
+    if person and isPlayer(person) then
+        if playerUnder(command.leader) then return end
+    else
+        local ship = person and PeopleManager:postOf(person)
+        local commander = PeopleManager:commanderOf(ship)
+        if ship and command.admiral.ships[ship.id] and commander and commander.id == person.id then return end
+    end
     if person and person:get(Factions.Admiral) then person:remove(Factions.Admiral) end
     local captain = self:choose(command)
-    command.person = captain
-    if not captain then return end
-    captain:add(command.admiral)
-    PeopleManager:promote(captain, "Admiral")
-    -- A new admiral makes up their own mind.
-    command.thinkAt = 0
-    Log.Info("[Admiral] %s leads the fleet of %s (%d ships)", captain:get(People.Person):getFullName(),
-        tostring(FactionManager:factionOf(command.leader)), #command.order)
+    command.person = nil
+    if captain then self:appoint(command, captain) end
 end
 
----The crew of a ship that destroyed another has that much more experience of war, its captain the most.
+---One in a realm's service has the experience to lead its fleet here: they get it when they are clearly the better
+---choice (`Careers.score`) than who has it.
+---@param leader Entity The realm's
+---@param person Entity
+---@return boolean appointed
+function AdmiralSystem:compete(leader, person)
+    local command = self:commandOf(leader.id)
+    local current = command and Registry:alive(command.person)
+    if not current or current.id == person.id or (command.relieved or {})[person.id] then return false end
+    local character = require("Modules.Factions.Systems.OfficerSystem"):characterOf(leader)
+    local theirs = Careers.score(person:get(People.Career):getRecord(), "Admiral", character)
+    local now = Careers.score(current:get(People.Career):getRecord(), "Admiral", character)
+    if theirs < now * self.config.betterBy then return false end
+    self:standDown(command)
+    self:appoint(command, person)
+    return true
+end
+
+---The crew of a ship that destroyed another has that much more experience of war, its captain the most. The ship
+---the player flies has no crew: they learn as its captain.
 ---@param e table
 function AdmiralSystem:onShipLost(e)
     local record = e.record or {}
     local ship = record.killer and Registry:alive(record.killer.id)
-    local captain = ship and PeopleManager:commanderOf(ship)
-    if not captain then return end
+    if not ship then return end
     local worth = HullClasses:weightOf(record.kind)
+    local players = require("Modules.Player.Managers.PlayerManager")
+    if ship == players:getShip() then
+        players:career():addExperience("war", worth)
+        return
+    end
+    local captain = PeopleManager:commanderOf(ship)
+    if not captain then return end
     for _, member in ipairs(PeopleManager:membersOf(ship)) do
         local career = member.person:get(People.Career)
         career:addExperience("war", member.person.id == captain.id and worth or worth * self.config.crewLearns)
@@ -587,6 +684,7 @@ end
 ---@return number
 local function boldnessOf(person)
     local p = person:get(People.Person)
+    if not p then return 0 end
     local bold = (p:getTrait("aggression") or 0.5) - (p:getTrait("caution") or 0.5) + (p:getMorale() - 0.6) * 0.5
     return math.max(-1, math.min(1, bold))
 end
@@ -639,6 +737,122 @@ function AdmiralSystem:baseFor(command, entry, now)
     return { id = base.id, stops = stops, there = there, sinceS = math.max(0, now - since) }
 end
 
+---Tells how the plan that stood came out, when another takes its place (`FleetOrderEnded`): "reached" once what they
+---attacked is gone, or the station they defended is no longer threatened, "failed" when that one is lost.
+---@param command FleetCommand
+---@param s AdmiralSituation
+function AdmiralSystem:tellEnd(command, s)
+    local admiral, outcome = command.admiral, nil
+    local gone = require("Modules.Economy.Managers.AgentCommands").targetGone(admiral.targetId)
+    if admiral.plan == "attack" then
+        outcome = gone and "reached" or nil
+    elseif admiral.plan == "defend" then
+        outcome = gone and "failed" or nil
+        for _, post in ipairs(s.posts) do
+            if post.id == admiral.targetId and post.enemy <= 0 then outcome = "reached" end
+        end
+    end
+    if outcome then
+        WorldEvents:report("FleetOrderEnded", { leader = command.leader, plan = admiral.plan, outcome = outcome })
+    end
+end
+
+---The plan of a fleet from now on; its captains have their orders by it.
+---@param command FleetCommand
+---@param plan string
+---@param targetId integer|nil
+---@param since number When it was taken up
+function AdmiralSystem:adopt(command, plan, targetId, since)
+    local admiral, target = command.admiral, Registry:alive(targetId)
+    admiral.plan, admiral.targetId, admiral.since, command.thereAt = plan, targetId, since, nil
+    local at = target and EntityPosition.Get(target)
+    command.at = at and { x = at.x, y = at.y, z = at.z } or nil
+    command.number = command.number + 1
+end
+
+---The player's plan for the fleet they lead stands until they choose another, or it is over: they hold when what
+---they attacked is gone, and a patrol goes on from stop to stop. What a station they defend is worth to those who
+---serve with them is told once the threat to it is over.
+---@param command FleetCommand
+---@param s AdmiralSituation
+---@param now number
+function AdmiralSystem:follow(command, s, now)
+    local admiral = command.admiral
+    local plan, gone = admiral.plan, require("Modules.Economy.Managers.AgentCommands").targetGone(admiral.targetId)
+    if plan == "patrol" and s.base then
+        local stop = AdmiralPlan.nextStop(s.base, admiral.targetId, self.config)
+        if stop ~= admiral.targetId then self:adopt(command, stop and "patrol" or "anchor", stop or s.base.id, now) end
+        return
+    end
+    if plan == "defend" and not gone then
+        for _, post in ipairs(s.posts) do
+            if post.id == admiral.targetId then
+                if command.threat and post.enemy <= 0 then self:tellEnd(command, s) end
+                command.threat = post.enemy > 0
+            end
+        end
+    end
+    if plan and plan ~= "patrol" and not (gone and admiral.targetId) then
+        -- The orders to attack a ship are for where it was: they are given anew as it moves off.
+        local at = plan == "attack" and EntityPosition.Get(Registry:alive(admiral.targetId))
+        if at and command.at and metres(at, command.at) > self.config.fightM / 3 then
+            self:adopt(command, plan, admiral.targetId, admiral.since)
+        end
+        return
+    end
+    self:tellEnd(command, s)
+    local post = s.posts[1]
+    self:adopt(command, s.base and "anchor" or "hold", s.base and s.base.id or post and post.id, now)
+end
+
+---What the player tells the fleet they lead to do.
+---@param plan "attack"|"defend"|"hold"|"patrol"
+---@param target Entity|nil What to attack or defend; where to hold
+---@return boolean taken False when they lead none, or have no base here to patrol from
+function AdmiralSystem:direct(plan, target)
+    for _, command in ipairs(self.commands) do
+        if isPlayer(command.person) then
+            local now, targetId = SimClock:now(), target and target.id or nil
+            if plan == "patrol" then
+                if not self:canPatrol(command) then return false end
+                targetId = self:baseFor(command, entryOf(command.leader), now).stops[1]
+            end
+            command.threat = nil
+            self:adopt(command, plan, targetId, now)
+            return true
+        end
+    end
+    return false
+end
+
+---Whether a fleet has a base here to patrol from.
+---@param command FleetCommand
+---@return boolean
+function AdmiralSystem:canPatrol(command)
+    local entry = entryOf(command.leader)
+    local base = entry and self:baseFor(command, entry, SimClock:now())
+    return base ~= nil and base ~= false and #base.stops > 0
+end
+
+---What a captain of the fleet who flies by no wing's orders, the player, is to do by the admiral's plan. Nil while
+---there is nothing to do, or no one to say so.
+---@param leader Entity The realm's
+---@return { number: integer, order: string, target: Entity, battle: boolean, from: Entity }|nil
+function AdmiralSystem:orderFor(leader)
+    local command = self:commandOf(leader.id)
+    local person, entry = command and Registry:alive(command.person), entryOf(leader)
+    if not person or not entry or not command.admiral.plan then return nil end
+    local plan, target = command.admiral.plan, Registry:alive(command.admiral.targetId)
+    if plan == "withdraw" then
+        target = require("Modules.Factions.Systems.WarFrontSystem"):gateOf(entry)
+    elseif plan == "anchor" then
+        target = require("Modules.Factions.Systems.HomeFleetSystem"):baseOf(entry)
+    end
+    if not target then return nil end
+    return { number = command.number, order = plan, target = target, from = person,
+        battle = plan == "attack" or plan == "defend" or plan == "withdraw" }
+end
+
 ---An admiral looks at how things stand and decides; the orders follow (`giveOrders`).
 ---@param command FleetCommand
 function AdmiralSystem:think(command)
@@ -663,8 +877,9 @@ function AdmiralSystem:think(command)
     local decision = AdmiralPlan.decide(s, self.config)
     command.decision = decision
     if decision.call and WarFrontSystem:callHelp(entry) then
-        Log.Info("[Admiral] %s calls for ships from next door", person:get(People.Person):getFullName())
+        Log.Info("[Admiral] %s calls for ships from next door", nameOf(person))
     end
+    if isPlayer(person) then return self:follow(command, s, now) end
     local target = decision.targetId
     if decision.plan == "hold" and not target then
         local gate = WarFrontSystem:gateOf(entry)
@@ -674,12 +889,13 @@ function AdmiralSystem:think(command)
     local at = target and Registry:alive(target) and EntityPosition.Get(Registry:alive(target))
     local moved = at and command.at and decision.plan == "attack" and metres(at, command.at) > self.config.fightM / 3
     if decision.plan == admiral.plan and target == admiral.targetId and not moved then return end
-    if not moved then admiral.since = now end
-    admiral.plan, admiral.targetId, command.thereAt = decision.plan, target, nil
-    command.at = at and { x = at.x, y = at.y, z = at.z } or nil
-    command.number = command.number + 1
-    Log.Info("[Admiral] %s: %s %s with %d ships (odds %.2f)", person:get(People.Person):getFullName(), decision.plan,
+    self:tellEnd(command, s)
+    self:adopt(command, decision.plan, target, moved and admiral.since or now)
+    Log.Info("[Admiral] %s: %s %s with %d ships (odds %.2f)", nameOf(person), decision.plan,
         target and tostring(Registry:alive(target)) or "", #command.order, decision.odds)
+    if decision.plan == "withdraw" then
+        require("Modules.Factions.Managers.Commissions"):onWithdraw(command.leader)
+    end
 end
 
 -- What they order ----------------------------------------------------------------------------------

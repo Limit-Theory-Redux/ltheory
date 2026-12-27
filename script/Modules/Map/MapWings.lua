@@ -451,7 +451,7 @@ return function(MapView)
         if self.drag then
             -- Ships lost or sold meanwhile are no longer dragged; with the last of them the drag ends.
             local left = {}
-            for _, ship in ipairs(self.drag.ships) do if PlayerFleet:owns(ship) then left[#left + 1] = ship end end
+            for _, ship in ipairs(self.drag.ships) do if PlayerFleet:commands(ship) then left[#left + 1] = ship end end
             if #left == 0 and #self.drag.ships > 0 then return self:letGoKeys() end
             self.drag.ships = left
         end

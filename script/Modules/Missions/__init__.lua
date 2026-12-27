@@ -8,6 +8,7 @@ return {
     System = require("Modules.Missions.Systems.MissionSystem"),
     Hud = require("Modules.Missions.Managers.MissionHud"),
     Contracts = require("Modules.Missions.Sources.ContractMissions"),
+    Commissions = require("Modules.Missions.Sources.CommissionMissions"),
     Wrecks = require("Modules.Missions.Sources.WreckMissions"),
     Tutorials = require("Modules.Missions.Sources.TutorialMissions"),
     Guide = require("Modules.Missions.Sources.FirstMissions"),

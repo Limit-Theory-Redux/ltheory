@@ -26,7 +26,7 @@ function ContactNames.of(entity)
         local shown = DiscoveryThings.shownName(entity, own or DiscoveryThings.kindName(what, entity))
         if shown then return shown end
     end
-    if own and require("Modules.Player.Managers.PlayerFleet"):owns(entity) then return own end
+    if own and require("Modules.Player.Managers.PlayerFleet"):commands(entity) then return own end
     local contact = contactOf(entity)
     if not contact then return nil end
     local known = math.max(contact.reading.tier, contact.known)

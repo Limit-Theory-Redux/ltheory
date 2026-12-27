@@ -669,17 +669,19 @@ function ProjectMethods.register(name, method)
     Methods[name] = method
 end
 
----The owner's caution (0..1; 0.5 when it has none): its person's trait, or the person who owns it.
+---The owner's caution (0..1; 0.5 when it has none): its person's trait, or the person who owns it. The
+---player's own is 0.5 whoever they are: what they are careful with is theirs to say.
 ---@param ownerId integer
 ---@return number
 function ProjectMethods.cautionOf(ownerId)
     local People = require("Modules.People.Components")
     local owner = Registry:alive(ownerId)
-    local person = owner and owner:get(People.Person)
+    local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+    local person = owner and owner ~= player and owner:get(People.Person)
     if not person and owner then
         local ownership = owner:get(Economy.Ownership)
         local holder = ownership and Registry:alive(ownership:getOwner())
-        person = holder and holder:get(People.Person)
+        person = holder and holder ~= player and holder:get(People.Person)
     end
     return person and person:getTrait("caution") or 0.5
 end

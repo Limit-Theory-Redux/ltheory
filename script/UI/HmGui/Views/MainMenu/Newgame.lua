@@ -143,6 +143,34 @@ local function getSeedView()
     return seedView
 end
 
+---The TextView for the player's name, made when first drawn; it stays as typed for the next new game.
+local nameView
+local function getNameView()
+    nameView = nameView or UIComponent.TextView {
+        text = "",
+        editable = true,
+        multiline = false,
+        style = {
+            font = { size = 14, family = "Unageo", weight = 500 },
+            brush = Style.Color.Ink,
+            selectionBrush = MenuStyle.color.selection,
+            cursorBrush = Style.Color.Ink,
+        },
+        alignment = TextAlignment.Middle,
+        width = MenuRows.FIELD_MIDDLE_W,
+        align = { AlignHorizontal.Center, AlignVertical.Center },
+        callback = function() end,
+    }
+    return nameView
+end
+
+---The name typed for the player, or nil while the field is empty.
+---@return string|nil
+local function typedName()
+    local name = nameView and textOf(nameView):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "") or ""
+    return name ~= "" and name or nil
+end
+
 ---The player's own seed text (also while a test seed hides it).
 local function getOwnSeedText()
     if seedView and not usingTestSeed() then
@@ -208,6 +236,7 @@ local function startNewGame()
     -- Route through the app state's scene builder (UniverseManager +
     -- Rulesets + SolarSystemVisualizer) via the seam the state exposes
     -- in onInit (GameState.startGame).
+    GameState.player.newName = typedName()
     if GameState.startGame then
         GameState.startGame(seed, Scenarios[scenarioIndex])
     end
@@ -221,16 +250,20 @@ end
 ------------------------------------------------------------------------------
 -- The page
 
+-- Whether the seed and the name are typed into, as of the last frame.
+local seedLit, nameLit = false, false
+
 ---The seed's field, framed as the page's choices are: the seed between their ends, and a button for a new one
 ---where their next arrow stands.
 local function drawSeed()
     local test = usingTestSeed()
-    MenuRows.beginField(not test and Gui:hasActiveInput())
+    MenuRows.beginField(not test and seedLit)
     Style.gap(MenuRows.FIELD_BUTTON_W)
     Gui:beginStackContainer()
     Gui:setFixedSize(MenuRows.FIELD_MIDDLE_W, MenuRows.FIELD_H)
     Gui:setClipping(true)
     getSeedView():render()
+    seedLit = Gui:hasFocus()
     Gui:endContainer()
     if MenuRows.fieldButton(ROLL_ICON, not test) then
         MenuStyle.playClick()
@@ -246,6 +279,20 @@ local function drawSky(width)
     local scale = Gui:containerScale()
     Gui:image(PicturePreview.sky(math.floor(width * scale), math.floor(high * scale), RenderCoreSystem:skyGain()))
     Gui:setFixedSize(width, high)
+end
+
+---The player's name, framed as the seed is.
+local function drawName()
+    MenuRows.beginField(nameLit)
+    Style.gap(MenuRows.FIELD_BUTTON_W)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(MenuRows.FIELD_MIDDLE_W, MenuRows.FIELD_H)
+    Gui:setClipping(true)
+    getNameView():render()
+    nameLit = Gui:hasFocus()
+    Gui:endContainer()
+    Style.gap(MenuRows.FIELD_BUTTON_W)
+    Gui:endContainer()
 end
 
 ---The index of the entry of `list` whose `key` is `value`; the first without one.
@@ -285,6 +332,10 @@ local rows = {
         options = scenarioNames,
         get = function() return scenarioIndex end,
         set = function(index) scenarioIndex = index end,
+    },
+    {
+        kind = "custom", label = "Your name", draw = drawName,
+        help = "Who you are when the game starts. Leave it empty and your home realm names you.",
     },
     {
         kind = "custom", label = "Universe seed", draw = drawSeed,

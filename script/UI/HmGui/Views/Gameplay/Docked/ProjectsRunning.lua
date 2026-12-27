@@ -66,7 +66,7 @@ end
 ---@return string
 local function groupOf(data)
     local info = PlayerOperations:kindInfo(data.kind)
-    return info and info.group or "industry"
+    return info and info.group or data.kind == "Commission" and "security" or "industry"
 end
 
 ---Whether a top-level project belongs in the preset and the kind filter.

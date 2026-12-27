@@ -42,18 +42,20 @@ function CaptainProjectSystem:onPreSim(e)
     self.profiler:stop()
 end
 
----The independents' fleets: owner id -> { ships, kind } (the kind of its first ship).
+---The independents' fleets: owner id -> { ships, kind } (the kind of its first ship). Without the player's: they
+---are a person with ships too, and order theirs themselves.
 ---@return table<integer, { ships: integer, kind: string }>
 local function independents()
     local fleets = {}
     local spawner = require("Modules.Spawning.Systems.SpawnerSystem")
+    local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
     for _, entry in ipairs(spawner:getAgents()) do
         local ship = entry.entity
         local ownership = Registry:hasEntity(ship) and ship:get(Economy.Ownership)
         local owner = ownership and Registry:getEntityById(ownership:getOwner())
         -- An independent's ship is owned by a person with an account and no faction to serve.
         local FactionManager = require("Modules.Factions.Managers.FactionManager")
-        if owner and owner:get(Economy.PlayerBankAccount) and owner:get(require("Modules.People.Components").Person)
+        if owner and owner ~= player and owner:get(Economy.PlayerBankAccount) and owner:get(require("Modules.People.Components").Person)
             and not FactionManager:factionOf(owner) then
             local fleet = fleets[owner.id] or { ships = 0, kind = entry.kind }
             fleet.ships = fleet.ships + 1
