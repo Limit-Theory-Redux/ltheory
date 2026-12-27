@@ -326,7 +326,29 @@ way in, it bursts out of that and leaps through. The largest takes six seconds f
 - From far off: a point of light with a slow swell, from any distance.
 - Behind the eye: nothing.
 
+The tunnel covers what stands right behind the opening, so the picture there can't be read. A planet or a station behind
+it is therefore bent less the nearer to the edge, and goes on to the rim without a gap. Round one without a back the sky
+is bent the same way, so that no bright place behind it is drawn out to a ring.
+
 Volumetric Quality sets the gas's resolution and steps. On Low only the sky is bent, not what stands before it.
+
+### Natural wormholes
+
+A wormhole nobody made (`OwnWormholeSystem:addNatural`) is the same opening, with the same gas and the same tunnel,
+moved on and drawn by the same code. No ship holds it, so no streams tie its gas to a hull. What sets it apart
+(`OwnWormhole.nature`, a `NaturalWormhole`):
+
+- **It has no back.** Nothing pushes it open from one side, so the way in shows from both (`OwnWormhole:frameFrom`). The
+  tunnel turns to the eye as that passes the opening's plane, where it is seen from its edge. Its gas stays as it is.
+- **Its light is blue and white** (`pale`) instead of blue, violet and rose.
+- **Stable.** Stays for good. It has come to rest (`calm`): its rim is narrower, softer and more even, it hardly
+  breathes and its gas churns slowly.
+- **Unstable.** Gathers for 8 s, tears open in 3 s, settles within a minute, stands open for 45 minutes and falls shut
+  as a ship's does, never on a ship half through. How long it still has shows (`NaturalWormhole:trouble`): stretches of
+  its rim go and gas breaks outward in others (`fray`), about as much from ten minutes to three as from three to one.
+  Near the end it glows up in slow surges, seconds long.
+
+Nothing in the game adds one yet.
 
 ## Space weather: ion storms
 
@@ -403,6 +425,9 @@ premium pays them for the risk.
   with a HUD screenshot at full and at half throttle.
 - `Testbeds/GatePassage` (`LTHEORY_PASSAGE_SHOTS`): a frigate out through the home system's gate and back, seen half
   through from every side, and a wing that comes out; checks that nothing is left of it afterwards.
+- `Testbeds/NaturalWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_VIEWS`): a stable one from far off to right
+  before it, from the side and behind, with a ship and before a planet; an unstable one as it tears open, with less and
+  less time left, and as it falls shut; a few of them on Low
 - `Testbeds/OwnWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_KIND`): a dreadnought opens its own wormhole for a
   small fleet: every phase, from near and far and from every side, the fleet and the dreadnought going through; then
   some of it again on the lowest Volumetric Quality. Checks each step.
