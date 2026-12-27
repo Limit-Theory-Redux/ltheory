@@ -2,7 +2,7 @@
 -- not the marauders keep a battle group (`SpawnerSystem:keepBattleGroup`, as a budget that pays for one
 -- does). The test funds the faction's leader and keeps the shipyard's hulls stocked, so the group's
 -- ships are bought as soon as the project orders them, and runs the clock fast until the group is
--- mustered and flying. Checks that the project musters a battleship, its frigates and fighters, that an
+-- mustered and flying. Checks that the project musters a battleship, its destroyer, frigate and fighters, that an
 -- admiral leads them, that they lie at anchor by its station and go on patrol as one wing the battleship
 -- leads, and saves screenshots of the group to LTHEORY_GROUP_SHOTS (default: the working folder). Logs
 -- each failed check and ends with a failure exit code.
@@ -26,6 +26,7 @@ local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local FormationSystem   = require('Modules.Formations.Systems.FormationSystem')
 local Formations        = require('Modules.Formations.Components')
+local BattleGroups      = require('Shared.Definitions.BattleGroupDefs')
 local Items             = require('Shared.Registries.Items')
 local Game              = require('States.App.LTheoryRedux')
 
@@ -65,7 +66,7 @@ function BattleGroupTest:finishTest()
 end
 
 ---The shipyard's hulls of every class topped up to `HULLS` (a battleship takes a very large hull, a
----frigate a medium one, a fighter a solo one: `HullClasses`).
+---destroyer a large one, a frigate a medium one, a fighter a solo one: `HullClasses`).
 local function stockYard()
     for _, class in ipairs({ "Solo", "Medium", "Large", "VeryLarge" }) do
         local hullId = Items.Constructs["ShipHull," .. class].id
@@ -124,7 +125,8 @@ end
 function BattleGroupTest:groupState()
     local members = membersOf(self.project)
     local battleship = members.Battleship and members.Battleship[1]
-    local whole = battleship ~= nil and #(members.Frigate or {}) >= 2 and #(members.Fighter or {}) >= 4
+    local whole = battleship ~= nil
+    for _, ships in ipairs(BattleGroups.Line.ships) do whole = whole and #(members[ships.kind] or {}) >= ships.count end
     if not whole then return false, battleship, members end
     if not self.atAnchor then
         for _, ships in pairs(members) do
@@ -223,7 +225,10 @@ function BattleGroupTest:checkGroup()
     self:check(battleship ~= nil, "a battleship was built and mustered")
     local targetable = battleship and battleship:get(ConstructComponents.Targetable)
     self:check(targetable ~= nil and targetable:getSizeClass() == "large", "the battleship is a large hull")
-    self:check(#(members.Frigate or {}) == 2 and #(members.Fighter or {}) == 4, "two frigates and four fighters mustered")
+    for _, ships in ipairs(BattleGroups.Line.ships) do
+        local count = #(members[ships.kind] or {})
+        self:check(count == ships.count, string.format("%d of its %d %ss mustered", count, ships.count, ships.kind))
+    end
     self:check(whole, "the group flies as one wing the battleship leads")
     self:check(self.atAnchor == true, "at first the group lay at anchor")
     local command = AdmiralSystem:commandOf(self.entry.leader.id)

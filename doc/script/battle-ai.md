@@ -42,9 +42,14 @@ dogfights, a medium or larger one fights as a gunship, and an unarmed ship has n
 | Dogfighter | armed small hulls | attack runs through a point past the target, overshoot and extend, turn back for the next run, the tactical maneuvers below; jink when hit; break off when its hull is low |
 | Wingman | a dogfighter flying in a lead's wing | covers its lead (goes for an enemy on the lead's tail), brackets the lead's target from the other side while the lead makes its run, else holds its slot beside and behind the lead |
 | Bomber | ship kinds with a bomber's doctrine | stand off, line up on a large target, run in straight to release range, egress straight out past it, come round for another pass; prefers large targets |
-| Gunship | armed medium and larger hulls | holds a range from the target (`holdM`, between `holdMinM` and `holdMaxM`) at a slow combat speed, turning in when too far and backing off when too near; never closes like a fighter |
+| Gunship | armed medium and larger hulls | holds a range from the target (`holdM`, between `holdMinM` and `holdMaxM`) at a slow combat speed, turning in when too far and backing off when too near; never closes like a fighter. It circles with its nose on the target, or with its side to it when more of its guns bear that way |
 
-Planned: a Capital doctrine for large hulls (long range, broadside, staying with its escorts), an
+Which way a gunship circles comes from its guns (`GunBearing`): each gun but the light ones counts with its damage
+a second for the lines of fire its arc and its own hull leave clear, ahead and to the side the target will be on.
+Most large hulls have masses before their guns and show their side; a hull with a clear foredeck keeps its nose on
+the target. It is worked out once, when a ship first circles.
+
+Planned: a Capital doctrine for large hulls (long range, staying with its escorts), an
 Evader doctrine for unarmed ships (fleeing to a friendly station or patrol), and choosing by the
 weapons' roles (`MountRole`) rather than the size alone.
 

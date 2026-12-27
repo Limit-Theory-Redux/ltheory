@@ -172,7 +172,18 @@ local ModuleDesigns = {
         health = 300, power = { idle = 0.5, full = 6 }, heat = 4, mass = 1000, volume = 5,
         stats = { capacity = 54, recharge = 26 },
         traits = {} },
-    -- The capital ships': the pool `ArmamentRecipes.Capital` gives a hull of their middle size.
+    -- A destroyer's and a cruiser's: the pool `ArmamentRecipes.Capital` gives them for their guns.
+    { id = "capacitor-m-deep", type = "capacitor", size = "m",
+        maker = "Orrin Dynamics", archetype = "Deep stack capacitor", revision = 1.0, year = 140,
+        health = 550, power = { idle = 0.9, full = 11 }, heat = 7, mass = 1800, volume = 9,
+        stats = { capacity = 99, recharge = 47.7 },
+        traits = {} },
+    { id = "capacitor-m-double", type = "capacitor", size = "m",
+        maker = "Orrin Dynamics", archetype = "Double stack capacitor", revision = 1.0, year = 140,
+        health = 600, power = { idle = 1, full = 12 }, heat = 8, mass = 2000, volume = 10,
+        stats = { capacity = 108, recharge = 52 },
+        traits = {} },
+    -- A battleship's and a dreadnought's: the pool it gives a hull of their middle size.
     { id = "capacitor-l", type = "capacitor", size = "l",
         maker = "Orrin Dynamics", archetype = "Tower capacitor", revision = 1.0, year = 140,
         health = 1200, power = { idle = 1.5, full = 20 }, heat = 13, mass = 4000, volume = 20,

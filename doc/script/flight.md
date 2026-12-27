@@ -66,6 +66,9 @@ Definitions are authored in real metres and compressed to game units once. The f
 | `Drone` | drones | 240 m/s | 1 s | 140°/s | 0.25 s, 0.13 s | 72°/s |
 | `Freighter` | haulers, miners | 150 m/s | 2 s | 26°/s | 1.5 s, 1.2 s | 42°/s |
 | `Warship` | frigates | 120 m/s | 4 s | 15°/s | 2.4 s, 2 s | 24°/s |
+| `Corvette` | corvettes | 170 m/s | 2.5 s | 22°/s | 1.7 s, 1.4 s | 35°/s |
+| `Destroyer` | destroyers | 100 m/s | 5 s | 10°/s | 3.1 s, 2.6 s | 16°/s |
+| `Cruiser` | cruisers | 80 m/s | 7 s | 6°/s | 4.1 s, 3.4 s | 10°/s |
 | `Capital` | battleships | 60 m/s | 10 s | 3°/s | 6 s, 5 s | 5°/s |
 | `Dreadnought` | dreadnoughts | 50 m/s | 13 s | 2°/s | 8 s, 6.5 s | 3°/s |
 | `Bulk` | big working ships | 60 m/s | 8 s | 6°/s | 4 s, 3.2 s | 10°/s |

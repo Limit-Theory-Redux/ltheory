@@ -24,6 +24,14 @@ local LoadoutDefs = {
     Miner = { engine = "engine-sm-haul", maneuvering = "thrusters-sm-haul",
         internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
     Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
+    Corvette = { internal = { "shield-m", "capacitor-m", "sensor-m", "armor-m" } },
+    Destroyer = { internal = {
+        "shield-l", "capacitor-m-deep", "sensor-l", "computer-l", "armor-l", "heatsink-m", "repair-m", "comms-m",
+    } },
+    Cruiser = { internal = {
+        "shield-l", "capacitor-m-double", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
+        "heatsink-m", "cargo-m", "comms-m",
+    } },
     Battleship = { internal = {
         "shield-l", "capacitor-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
         "heatsink-m", "cargo-sm", "comms-m",
