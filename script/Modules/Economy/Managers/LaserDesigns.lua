@@ -95,9 +95,9 @@ function LaserDesigns.add(design)
     found[#found + 1] = own
 end
 
----Notes that a ship's laser of the model `from` was replaced with one of `to`.
----@param from string
----@param to string
+---Notes that a ship's laser of the model `from` was replaced with one of `to`; nil for no laser.
+---@param from string|nil
+---@param to string|nil
 function LaserDesigns.swapped(from, to)
     local off, on = foundOf(from), foundOf(to)
     if off then off.state = "stored" end

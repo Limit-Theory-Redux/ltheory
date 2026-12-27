@@ -51,6 +51,7 @@ local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
 local MiningGuide         = require('Modules.Player.Managers.MiningGuide')
 local PlayerMining        = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting   = require('Modules.Player.Managers.PlayerProspecting')
+local PlayerRefit         = require('Modules.Player.Managers.PlayerRefit')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
 local ProjectManager      = require('Modules.Projects.Managers.ProjectManager')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -559,7 +560,7 @@ function GuideTest:on_port()
     elseif step == "Use" and SHOTS and not self.loadoutShown then
         self.loadoutShown = true
         DockedScreen.show("Loadout")
-        Loadout.select("mining-laser")
+        Loadout.offer(self.station, PlayerRefit.designOf(FOUND))
         self:picture("5-loadout", "port")
     elseif step == "Use" then
         if self.loadoutShown then DockedScreen.close() end
@@ -575,17 +576,16 @@ function GuideTest:on_port()
     end
 end
 
----Fits the laser found, takes it off for the first one and fits it again: free, and the player's all along.
+---Fits the laser found, takes it out and fits it again: free, and the player's all along.
 function GuideTest:fitFound()
-    local ship, first, before = PlayerManager:getShip(), Config.game.mining.lasers[1], balance()
-    local laser, design = PlayerMining:laserOf(ship), LaserDesigns.get(FOUND)
+    local ship, laser, design = PlayerManager:getShip(), LaserDesigns.get(FOUND), PlayerRefit.designOf(FOUND)
+    local quote = PlayerRefit.quote(self.station, ship, PlayerRefit.bestSlot(ship, design).id, design)
+    local after = balance() + quote.refund
+    local function refit(new) return (PlayerRefit.refit(self.station, ship, quote.slot.id, new)) end
     self:at("GuideDock", "Use")
-    self:check(PlayerMining:fit(ship, FOUND) and laser:getModel() == FOUND and laser:getRate() == design.rate,
-        "the laser found is fitted and works by its own numbers (%.1f a second)", laser:getRate())
-    self:check(not LaserDesigns.waitsFor(ship), "none waits any more")
-    self:check(PlayerMining:fit(ship, first.model) and design.state == "stored", "taken off, it stays the player's")
-    self:check(PlayerMining:fit(ship, FOUND) and design.state == "fitted", "and goes on again")
-    self:check(balance() == before, "for nothing (%d, %d before)", balance(), before)
+    self:check(refit(design) and PlayerMining:laserOf(ship):getRate() == laser.rate, "the laser found works as itself")
+    self:check(refit(nil) and laser.state == "stored" and refit(design), "taken out, it's theirs, and goes on again")
+    self:check(not LaserDesigns.waitsFor(ship) and balance() == after, "none waits any more, and it was free")
 end
 
 function GuideTest:on_sell()

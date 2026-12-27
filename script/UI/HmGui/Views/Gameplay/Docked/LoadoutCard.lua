@@ -251,13 +251,21 @@ local function offerSide(row, plan)
         if quote.old then Style.text("In place of: " .. quote.old.archetype, 12, C.Ink2, F.Regular) end
     end
     Style.fill()
-    bill("Price", plan.price or 0, 13)
+    if plan.yours then
+        Style.text("You found it: fitting it is free.", 12, C.Ink2, F.Regular)
+    else
+        bill("Price", plan.price or 0, 13)
+    end
     if quote and quote.old then
-        bill("Paid for the old one", -quote.refund, 13)
+        if quote.keeps then
+            Style.text("The old one stays yours.", 12, C.Ink2, F.Regular)
+        else
+            bill("Paid for the old one", -quote.refund, 13)
+        end
         bill(quote.net < 0 and "You get" or "To pay", math.abs(quote.net), 16)
     end
     if plan.why then Style.text(plan.why, 12, C.DownInk, F.Regular) end
-    return wideButton("BUY AND FIT", not plan.why, Style.Button.Primary) and "buy" or nil
+    return wideButton(plan.yours and "FIT IT" or "BUY AND FIT", not plan.why, Style.Button.Primary) and "buy" or nil
 end
 
 ---The right side for a module in its slot: the slot and its health, and the button that takes it out, which
@@ -275,11 +283,17 @@ local function fittedSide(row, plan)
     Gui:endContainer()
     Style.fill()
     if not plan or not plan.quote then return nil end
-    bill("Sells here for", plan.quote.refund, 13)
+    local keeps = plan.quote.keeps
+    if keeps then
+        Style.text("You found it: it stays yours.", 12, C.Ink2, F.Regular)
+    else
+        bill("Sells here for", plan.quote.refund, 13)
+    end
     if not plan.after then return wideButton("TAKE OUT", true, Style.Button.Plain) and "takeOut" or nil end
     if plan.why then Style.text(plan.why, 12, C.DownInk, F.Regular) end
     local action = nil
-    if wideButton("SELL IT", not plan.why, Style.Button.Sell) then action = "sell" end
+    local title, look = keeps and "TAKE IT OUT" or "SELL IT", keeps and Style.Button.Primary or Style.Button.Sell
+    if wideButton(title, not plan.why, look) then action = "sell" end
     if wideButton("KEEP IT", true, Style.Button.Plain) then action = "keep" end
     return action
 end

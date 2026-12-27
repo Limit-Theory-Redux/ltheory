@@ -302,9 +302,9 @@ further, take more ore a second and hold a longer burn. Docked, they are modules
 laser was sold has none (`ShipFit.minesFromSlots`).
 
 **Old lasers** the player finds ([Signals](discovery.md#signals)) are designs of their own in the same list
-(`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: the
-Loadout screen fits it for nothing, to one ship at a time, one that fires a single laser. Taken off, or its ship sold, it
-is the player's again; it is gone with a ship that is lost or taken from them.
+(`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: any station
+fits it for nothing ([Refitting](#refitting)), to one ship at a time and as that ship's only laser. Taken out or
+replaced, or its ship sold, it is the player's again; it is gone with a ship that is lost or taken from them.
 
 **Selling**: iron, silicate and aluminum ore sell to the chain's refineries and ore works, and water
 ice to colonies; copper, beryllium and thorium ore to their sidelines (doc/script/economy.md):
@@ -318,19 +318,21 @@ station. `PlayerRefit` does it:
 
 - **The store** (`offers`): every station sells a module of every design the game has, but the drone's
   capacitor, at its market's prices: a module costs what a part of its type and size does in a new ship
-  (`ShipPrices.modulePrice`), a mining laser what its model does.
+  (`ShipPrices.modulePrice`), a mining laser what its model does. The old lasers the player found are listed first,
+  for nothing (`foundOf`).
 - **One step** (`refit`): the module bought goes straight into the slot, by the rules of what fits where, and the
   station buys the one that comes out. A module can also be taken out and sold, which leaves the slot empty. The
   difference is paid between the player's account and the station owner's, booked under `equipment`.
 - **Which slot** (`bestSlot`), when the player picks a module and no slot: an empty one it fits, else in place of a
   module of another design. A mining laser goes in place of one of another model first: a ship's lasers all work as
   its first one does (`StatFold`), so a better one beside the old would mine no better.
-- **Selling back** (`worthOf`): `WORTH` (70%, to tune) of what the module costs there, by its health. The market
-  counts for no more than `PlayerShipSales.MOST_FACTOR`, as when a ship is sold, so a module bought and sold back
-  always loses credits.
+- **Selling back** (`worthOf`): `WORTH` (70%, to tune) of what the module costs there, by its health; a laser the
+  player found isn't sold, but theirs again. The market counts for no more than `PlayerShipSales.MOST_FACTOR`, as
+  when a ship is sold, so a module bought and sold back always loses credits.
 - **Refused** (`blocker`): a module that doesn't fit the slot, or that the slot has already, whole; a ship that
-  isn't docked there, isn't the player's, or has its mining laser on; a player or a station that can't pay; and a
-  hold that would be too small for what it carries.
+  isn't docked there, isn't the player's, or has its mining laser on; a player or a station that can't pay; a
+  hold that would be too small for what it carries; and a laser the player found that is on a ship already, or
+  another laser beside one.
 
 The ship has the new module's numbers at once (`ShipFit`), and its modules are saved with it. Modules aren't
 goods: they can't be carried, stored or traded on the exchange, and a station never runs out of them.

@@ -207,6 +207,20 @@ function Loadout.plan()
     return state.plan
 end
 
+---What a change made is told as.
+---@param quote RefitQuote
+---@return string
+local function toldAs(quote)
+    if not quote.design then
+        if quote.keeps then return string.format("Took out the %s. It stays yours.", quote.old.archetype) end
+        return string.format("Sold the %s for %s cr.", quote.old.archetype, Style.thousands(quote.refund))
+    end
+    local name = quote.design.archetype
+    if quote.net == 0 then return string.format("Fitted the %s.", name) end
+    return string.format(quote.net < 0 and "Fitted the %s, and got %s cr back." or "Fitted the %s for %s cr.", name,
+        Style.thousands(math.abs(quote.net)))
+end
+
 ---Makes the change planned, and tells what came of it.
 ---@param ctx DockedContext
 ---@param ship Entity
@@ -218,12 +232,8 @@ local function refit(ctx, ship, plan)
     LoadoutPick.clear(state)
     ctx.refresh()
     if not ok then return ctx.notify(why or "It can't be done") end
-    if not plan.design then
-        return ctx.notify(string.format("Sold the %s for %s cr.", quote.old.archetype, Style.thousands(quote.refund)))
-    end
-    state.fitsOf = nil
-    ctx.notify(string.format(quote.net < 0 and "Fitted the %s, and got %s cr back." or "Fitted the %s for %s cr.",
-        plan.design.archetype, Style.thousands(math.abs(quote.net))))
+    if plan.design then state.fitsOf = nil end
+    ctx.notify(toldAs(quote))
 end
 
 ---Does what was clicked on the card (`LoadoutCard.draw`).

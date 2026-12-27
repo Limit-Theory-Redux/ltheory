@@ -252,11 +252,12 @@ operation's log.
     ship's other numbers it changes (`LoadoutPlan`), where it goes, what comes out, the bill, and Buy and
     fit; when it can't be done the button is dim, with why. A fitted module has Take out, which shows the ship
     without it before Sell it or Keep it.
-  - The **store** (`LoadoutStore`): the modules the station sells, with maker, size and price, narrowed by a
-    group's chip, or to what fits the slot picked until Show all. A click puts one on offer: the slots it fits
-    light up, and it goes to the one picked, else an empty one, else one it can replace (`LoadoutPick`). Another
-    lit slot can be picked instead. Or it is dragged: over a lit slot the screen shows what it does there, and
-    dropped on it, it is bought (`LoadoutDrag`).
+  - The **store** (`LoadoutStore`): the modules the station sells, with maker, size and price, and before them the
+    old mining lasers the player found (`LaserDesigns`), as "yours" or "in use" on a ship; narrowed by a group's
+    chip, or to what fits the slot picked until Show all. A click puts one on offer: the slots it fits light up,
+    and it goes to the one picked, else an empty one, else one it can replace (`LoadoutPick`). Another lit slot
+    can be picked instead. Or it is dragged: over a lit slot the screen shows what it does there, and dropped on
+    it, it is bought (`LoadoutDrag`).
 - **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`): the factions as realms, each
   sub-faction under its liege with its loyalty, each with its kind, stations, ships, what it governs
   here and its levy, its stance toward the player (or the player's faction), the player's standing

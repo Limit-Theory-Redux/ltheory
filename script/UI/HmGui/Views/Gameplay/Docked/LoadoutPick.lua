@@ -13,7 +13,7 @@ local LoadoutPick = {}
 ---@field hotNext string|nil This frame's, filled in while drawing
 ---@field seen string|nil The row the slot list last scrolled into view
 ---@field middles table<string, number>|nil Where the slot list's rows were last frame (`LoadoutStage`)
----@field offer string|nil The id of the design on offer
+---@field offer string|nil The design on offer (`PlayerRefit.keyOf`)
 ---@field lit table<string, boolean>|nil The slots the offer fits, by id; nil without one
 ---@field takeOut boolean|nil Whether the selected slot's module is about to be taken out
 ---@field plan LoadoutPlan|nil What that comes to, as last drawn
@@ -43,7 +43,7 @@ end
 ---@param design ModuleDesign
 function LoadoutPick.offer(state, ship, design)
     LoadoutPick.clear(state)
-    state.offer, state.lit = design.id, {}
+    state.offer, state.lit = PlayerRefit.keyOf(design), {}
     for _, slot in ipairs(PlayerRefit.slotsFor(ship, design)) do state.lit[slot.id] = true end
     if state.lit[state.selected or ""] then return end
     local best = PlayerRefit.bestSlot(ship, design)

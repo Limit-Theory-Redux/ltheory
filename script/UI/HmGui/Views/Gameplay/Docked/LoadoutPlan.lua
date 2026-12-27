@@ -3,13 +3,11 @@
 -- for the tiles, and the ship's other numbers it changes, for the card. The ship itself is left as it is.
 
 local FittingComponents = require("Modules.Fitting.Components")
-local FittingData = require("Modules.Fitting.FittingData")
 local ShipFit = require("Modules.Fitting.ShipFit")
 local ShipModule = require("Modules.Fitting.ShipModule")
 local Economy = require("Modules.Economy.Components")
 local PlayerRefit = require("Modules.Player.Managers.PlayerRefit")
 local PlayerShipInfo = require("Modules.Player.Managers.PlayerShipInfo")
-local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
@@ -25,6 +23,7 @@ local LoadoutPlan = {}
 ---@class LoadoutPlan
 ---@field design ModuleDesign|nil What goes into the slot; nil: its module comes out
 ---@field price integer|nil What the design costs
+---@field yours boolean Whether the design is a laser the player found
 ---@field quote RefitQuote|nil Nil while the design fits no slot of the ship
 ---@field why string|nil Why it can't be done, as the player reads it
 ---@field after PlayerShipSummary|nil The ship after it; nil while nothing is about to change
@@ -118,13 +117,14 @@ end
 ---@return LoadoutPlan|nil
 local function planFor(station, ship, s, id, design, tried)
     local quote = id and PlayerRefit.quote(station, ship, id, design)
+    local yours = design ~= nil and PlayerRefit.foundOf(design) ~= nil
     if not quote then
         if not design then return nil end
-        return { design = design, price = ShipPrices.modulePrice(design, station), changes = {},
+        return { design = design, price = PlayerRefit.priceOf(station, design), yours = yours, changes = {},
             why = "No slot of this ship takes it" }
     end
-    local plan = { design = design, price = design and quote.price or nil, quote = quote, changes = {},
-        why = PlayerRefit.blocker(station, ship, quote) }
+    local plan = { design = design, price = design and quote.price or nil, yours = yours, quote = quote,
+        changes = {}, why = PlayerRefit.blocker(station, ship, quote) }
     local trial = tried and ShipFit.try(ship, id, design and ShipModule.create(design) or nil)
     if trial then
         plan.after = PlayerShipInfo:tried(s, trial)
@@ -143,7 +143,7 @@ end
 ---@return LoadoutPlan|nil
 function LoadoutPlan.of(station, ship, s, state)
     if not station then return nil end
-    local design = state.offer and FittingData.get().designs[state.offer]
+    local design = state.offer and PlayerRefit.designOf(state.offer) or nil
     local id = state.selected
     if design and not (state.lit and state.lit[id or ""]) then id = nil end
     local tried = design ~= nil or state.takeOut == true

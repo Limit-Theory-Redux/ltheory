@@ -47,9 +47,10 @@ end
 local function verdict(over, plan)
     if not over then return "Drop it on a lit slot", C.Ink3 end
     if not plan or plan.why or not plan.quote then return plan and plan.why or "", C.DownInk end
-    local net = plan.quote.net
-    return string.format(net < 0 and "Buy and fit · you get %s cr" or "Buy and fit · %s cr",
-        Style.thousands(math.abs(net))), C.UpInk
+    local net, act = plan.quote.net, plan.yours and "Fit it" or "Buy and fit"
+    if net == 0 then return act, C.UpInk end
+    return string.format(net < 0 and "%s · you get %s cr" or "%s · %s cr", act, Style.thousands(math.abs(net))),
+        C.UpInk
 end
 
 ---Draws the module dragged beside the mouse. Call in the screen's outermost container.

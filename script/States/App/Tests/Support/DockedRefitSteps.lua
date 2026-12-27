@@ -1,12 +1,16 @@
 -- The steps of the docked screens testbed that refit a ship on the Loadout screen (`Testbeds/DockedScreens.lua`,
 -- whose methods these become), with the player's fighter docked at the yard: the ship flown with the store
--- narrowed to a slot, a module on offer, one that fits nowhere; then, with the card's own buttons, a cargo pod
+-- narrowed to a slot, a module on offer, a mining laser the player found on offer and about to be taken out, a
+-- module that fits nowhere; then, with the card's own buttons, a cargo pod
 -- bought for the fighter's free slot, taken out and kept, and taken out and sold. The credits and the slots
 -- follow, a button asks once before a module is sold, and each state fits the window.
 
 local FittingComponents = require('Modules.Fitting.Components')
 local FittingData       = require('Modules.Fitting.FittingData')
+local LaserDesigns      = require('Modules.Economy.Managers.LaserDesigns')
 local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
+local PlayerRefit       = require('Modules.Player.Managers.PlayerRefit')
+local ShipFit           = require('Modules.Fitting.ShipFit')
 local DockedSaleSteps   = require('States.App.Tests.Support.DockedSaleSteps')
 local Loadout           = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local LoadoutShips      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutShips')
@@ -14,6 +18,8 @@ local LoadoutStore      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutStore')
 
 local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 local POD, LASER = "cargo-sm", "mining-sm-mk2"
+local FOUND = { model = "found:screens", name = "Orrin Dynamics Rockbiter", maker = "Orrin Dynamics",
+    archetype = "Rockbiter", revision = 1, year = 60, price = 0, rangeM = 1200, rate = 2, burnS = 14, rechargeS = 5 }
 
 local DockedRefitSteps = {}
 
@@ -63,48 +69,76 @@ local ACTS = {
         show(self, "Loadout offer")
     end,
     [20] = function(self)
+        LaserDesigns.add(FOUND)
+        Loadout.offer(self.yard, PlayerRefit.designOf(FOUND.model))
+    end,
+    [26] = function(self)
+        local plan = Loadout.plan()
+        self:check(plan ~= nil and plan.yours and plan.why == nil and plan.quote.net < 0,
+            "a laser the player found is on offer for nothing, and the old one is paid for")
+        show(self, "Loadout offer found laser")
+    end,
+    [28] = function(self)
+        self.laserWas = select(2, ShipFit.lasersOf(self.playerShip))
+        ShipFit.swapLasers(self.playerShip, FOUND.model)
+        LaserDesigns.swapped(self.laserWas, FOUND.model)
+        Loadout.select(slotId(self.playerShip, "mining"))
+    end,
+    [30] = function() DockedSaleSteps.click("TAKE OUT") end,
+    [36] = function(self)
+        local plan = Loadout.plan()
+        self:check(plan ~= nil and plan.after ~= nil and plan.quote.keeps and plan.quote.net == 0,
+            "about to be taken out, it stays the player's")
+        show(self, "Loadout take out found laser")
+        DockedSaleSteps.click("KEEP IT")
+    end,
+    [40] = function(self)
+        LaserDesigns.takeOff(self.playerShip)
+        LaserDesigns.clear()
+    end,
+    [44] = function(self)
         LoadoutStore.showGroup("defense")
         offer(self, "shield-xl")
     end,
-    [26] = function(self)
+    [50] = function(self)
         self:check(Loadout.plan() ~= nil and Loadout.plan().why ~= nil, "a module too big for the ship says so")
         show(self, "Loadout offer refused")
     end,
-    [28] = function(self) LoadoutShips.show(self.fighter.id) end,
-    [32] = function(self)
+    [52] = function(self) LoadoutShips.show(self.fighter.id) end,
+    [56] = function(self)
         LoadoutStore.showGroup("cargo")
         offer(self, POD)
     end,
-    [38] = function(self)
+    [62] = function(self)
         show(self, "Loadout offer docked ship")
         self.credits, self.net = PlayerManager:credits(), Loadout.plan().quote.net
         DockedSaleSteps.click("BUY AND FIT")
     end,
-    [42] = function(self)
+    [66] = function(self)
         self:check(inFree(self) == POD and PlayerManager:credits() == self.credits - self.net,
             "Buy and fit buys the module for the fighter's free slot")
         Loadout.select(slotId(self.fighter, "free"))
     end,
-    [44] = function() DockedSaleSteps.click("TAKE OUT") end,
-    [50] = function(self)
+    [68] = function() DockedSaleSteps.click("TAKE OUT") end,
+    [74] = function(self)
         self:check(inFree(self) == POD and Loadout.plan().after ~= nil, "Take out first shows the ship without it")
         show(self, "Loadout take out")
         DockedSaleSteps.click("KEEP IT")
     end,
-    [54] = function(self)
+    [78] = function(self)
         self:check(inFree(self) == POD and Loadout.plan().after == nil, "Keep it leaves it where it is")
         DockedSaleSteps.click("TAKE OUT")
     end,
-    [58] = function(self)
+    [82] = function(self)
         self.credits, self.net = PlayerManager:credits(), Loadout.plan().quote.net
         DockedSaleSteps.click("SELL IT")
     end,
-    [62] = function(self)
+    [86] = function(self)
         self:check(inFree(self) == nil and self.net < 0 and PlayerManager:credits() == self.credits - self.net,
             "Sell it takes it out and pays for it")
         show(self, "Loadout refitted")
     end,
-    [64] = function(self)
+    [88] = function(self)
         LoadoutStore.showGroup(nil)
         self:leaveLoadout()
     end,

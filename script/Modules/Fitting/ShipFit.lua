@@ -304,25 +304,23 @@ function ShipFit.lasersOf(ship)
     return laser:getCount(), laser:getModel()
 end
 
----A new mining laser of `model` (`LaserDesigns`); nil for one the game doesn't have. A laser the player found is
----built as the catalogue's first one, with its own maker, name, year and model.
+---The design a mining laser of `model` (`LaserDesigns`) is built from; nil for one the game doesn't have. A laser
+---the player found has the catalogue's first one, with its own maker, name, year and model.
 ---@param model string
----@return ShipModule|nil
-local function newLaser(model)
+---@return ModuleDesign|nil
+function ShipFit.laserDesign(model)
     local data, first = FittingData.get(), nil
     for _, id in ipairs(data.designOrder) do
         local design = data.designs[id]
         if design.type == LASER then
-            if design.stats.model == model then return ShipModule.create(design) end
+            if design.stats.model == model then return design end
             first = first or design
         end
     end
     local found = first and LaserDesigns.get(model)
     if not (found and found.state) then return nil end
-    local module = ShipModule.create(first, { year = found.year })
-    module.maker, module.archetype = found.maker or module.maker, found.archetype or found.name
-    module.revision, module.stats.model = found.revision or module.revision, model
-    return module
+    return ShipModule.designOf({ own = { maker = found.maker, archetype = found.archetype or found.name,
+        revision = found.revision, year = found.year, stats = { model = model } } }, first)
 end
 
 ---Puts a new laser of `model` (`LaserDesigns`) in place of each of the ship's mining lasers that is of another model
@@ -336,9 +334,9 @@ function ShipFit.swapLasers(ship, model)
     for _, slot in ipairs(slots and slots:getSlots() or {}) do
         local module = slots:getModule(slot.id)
         local new = module and module.type == LASER
-            and (module.stats.model ~= model or ShipModule.condition(module) < 1) and newLaser(model)
+            and (module.stats.model ~= model or ShipModule.condition(module) < 1) and ShipFit.laserDesign(model)
         if new and FitRules.fits(FittingData.get(), slot, new) then
-            slots:setModule(slot.id, new)
+            slots:setModule(slot.id, ShipModule.create(new))
             changed = true
         end
     end

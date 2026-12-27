@@ -1,6 +1,7 @@
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local FittingComponents = require("Modules.Fitting.Components")
 local FitRules = require("Modules.Fitting.FitRules")
 local FittingData = require("Modules.Fitting.FittingData")
@@ -11,14 +12,16 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerShipSales = require("Modules.Player.Managers.PlayerShipSales")
 local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/player.md
 
 ---Refits a ship of the player's at the station it is docked at: a module bought there goes straight into one
 ---of its slots, and the station buys the one that comes out; or a module is taken out and sold. One sum
 ---changes hands, between the player and the station's owner. Any station sells a module of every design the
----game has, at its market's prices (`ShipPrices.modulePrice`). `quote` says what a change costs and
----`blocker` why it can't be made; `refit` makes it.
+---game has, at its market's prices (`ShipPrices.modulePrice`), and fits the lasers the player found
+---(`LaserDesigns`) for nothing: those stay the player's when they come out. `quote` says what a change costs
+---and `blocker` why it can't be made; `refit` makes it.
 ---@class PlayerRefit
 local PlayerRefit = {}
 
@@ -31,15 +34,51 @@ local LASER = "mining-laser"
 -- Designs no station sells, by id: made for a drone, not a ship.
 local NOT_SOLD = { ["capacitor-sm-drone"] = true }
 
----@class RefitOffer A design a station sells
+---The laser the player found that a module is, or that a design is of; nil for any other.
+---@param module ShipModule|ModuleDesign
+---@return LaserDesign|nil
+function PlayerRefit.foundOf(module)
+    local laser = module.type == LASER and LaserDesigns.get(module.stats.model)
+    return laser and laser.state and laser or nil
+end
+
+---What a module of `design` costs at `station`: nothing for a laser the player found.
+---@param station Entity
+---@param design ModuleDesign
+---@return integer
+function PlayerRefit.priceOf(station, design)
+    return PlayerRefit.foundOf(design) and 0 or ShipPrices.modulePrice(design, station)
+end
+
+---What tells one design on offer from another: its id, or a found laser's model, as all of those are built on
+---one design.
+---@param design ModuleDesign
+---@return string
+function PlayerRefit.keyOf(design)
+    local found = PlayerRefit.foundOf(design)
+    return found and found.model or design.id
+end
+
+---@param key string By `keyOf`
+---@return ModuleDesign|nil
+function PlayerRefit.designOf(key)
+    return FittingData.get().designs[key] or ShipFit.laserDesign(key)
+end
+
+---@class RefitOffer A design a station fits
 ---@field design ModuleDesign
 ---@field price integer
+---@field found LaserDesign|nil The laser the player found that it is
 
----The modules `station` sells, in the catalogue's order.
+---What `station` fits: the lasers the player found, then the modules it sells, in the catalogue's order.
 ---@param station Entity
 ---@return RefitOffer[]
 function PlayerRefit.offers(station)
     local offers, factors = {}, {}
+    for _, laser in ipairs(LaserDesigns.list()) do
+        local design = laser.state and ShipFit.laserDesign(laser.model)
+        if design then offers[#offers + 1] = { design = design, price = 0, found = laser } end
+    end
     for _, design in ipairs(ModuleDesigns.list()) do
         if not NOT_SOLD[design.id] then
             offers[#offers + 1] = { design = design, price = ShipPrices.modulePrice(design, station, factors) }
@@ -48,11 +87,13 @@ function PlayerRefit.offers(station)
     return offers
 end
 
----What `station` pays for a module: a share of its price there (`WORTH`), by its health.
+---What `station` pays for a module: a share of its price there (`WORTH`), by its health. Nothing for a laser
+---the player found, which isn't sold.
 ---@param station Entity
 ---@param module ShipModule
 ---@return integer
 function PlayerRefit.worthOf(station, module)
+    if PlayerRefit.foundOf(module) then return 0 end
     local price = ShipPrices.modulePrice(module, station, nil, PlayerShipSales.MOST_FACTOR)
     return math.floor(price * PlayerRefit.WORTH * ShipModule.condition(module))
 end
@@ -76,6 +117,13 @@ function PlayerRefit.slotsFor(ship, design)
     return list
 end
 
+---@param module ShipModule
+---@param design ModuleDesign
+---@return boolean
+local function isOf(module, design)
+    return module.blueprint == design.id and module.stats.model == design.stats.model
+end
+
 ---Where a module of `design` would go when the player names no slot: into an empty one it fits, else in place
 ---of a module of another design, else of its own. Nil when it fits none. A mining laser goes in place of one of
 ---another model even with a slot empty: a ship's lasers all work as its first one does (`StatFold`), so beside
@@ -89,18 +137,19 @@ function PlayerRefit.bestSlot(ship, design)
     local function first(isFree) return FitRules.slotFor(data, fitting, design, isFree) end
     local function isOtherLaser(slot)
         local module = slots:getModule(slot.id)
-        return module ~= nil and module.type == LASER and module.blueprint ~= design.id
+        return module ~= nil and module.type == LASER and not isOf(module, design)
     end
     return design.type == LASER and first(isOtherLaser)
         or first(function(slot) return slots:getModule(slot.id) == nil end)
-        or first(function(slot) return slots:getModule(slot.id).blueprint ~= design.id end)
+        or first(function(slot) return not isOf(slots:getModule(slot.id), design) end)
         or fitting[1]
 end
 
 ---@class RefitQuote
 ---@field slot HullSlot
 ---@field design ModuleDesign|nil What goes into it; nil: it is left empty
----@field old ShipModule|nil What comes out of it, which the station buys
+---@field old ShipModule|nil What comes out of it, which the station buys, unless the player `keeps` it
+---@field keeps boolean Whether what comes out is a laser the player found
 ---@field price integer What the module bought costs
 ---@field refund integer What the station pays for the old one
 ---@field net integer What the player pays in all; under 0, what they are paid
@@ -117,9 +166,10 @@ function PlayerRefit.quote(station, ship, id, design)
     local slot = slots and slots:getBuilt() and slots:getSlot(id)
     local old = slot and slots:getModule(id)
     if not slot or not (design or old) then return nil end
-    local price = design and ShipPrices.modulePrice(design, station) or 0
+    local price = design and PlayerRefit.priceOf(station, design) or 0
     local refund = old and PlayerRefit.worthOf(station, old) or 0
-    return { slot = slot, design = design, old = old, price = price, refund = refund, net = price - refund }
+    return { slot = slot, design = design, old = old, keeps = old ~= nil and PlayerRefit.foundOf(old) ~= nil,
+        price = price, refund = refund, net = price - refund }
 end
 
 ---How much more the ship carries than its hold would take after the change, kg; 0 when it all fits.
@@ -139,6 +189,24 @@ local function overload(ship, quote)
     return math.max(0, InventoryManager:getMass(inventory) - after)
 end
 
+---Why a mining laser can't go into its slot, as the player reads it; nil when it can. One the player found is a
+---single laser, on one ship at a time, and that ship's only one: all of a ship's lasers work as its first one
+---does (`StatFold`).
+---@param ship Entity
+---@param quote RefitQuote
+---@return string|nil
+local function laserBlocker(ship, quote)
+    local found, slots = PlayerRefit.foundOf(quote.design), ship:get(FittingComponents.Slots)
+    if found and found.state ~= "stored" then return "It is in use on one of your ships" end
+    for _, slot in ipairs(slots:getSlots()) do
+        local other = slot.id ~= quote.slot.id and slots:getModule(slot.id)
+        if other and other.type == LASER and (found or PlayerRefit.foundOf(other)) then
+            return "A laser you found has to be a ship's only one"
+        end
+    end
+    return nil
+end
+
 ---Why the ship itself can't take the change, as the player reads it; nil when it can.
 ---@param ship Entity
 ---@param quote RefitQuote
@@ -147,9 +215,11 @@ local function shipBlocker(ship, quote)
     local design, old = quote.design, quote.old
     if ship:get(Economy.Mining) then return "Turn the mining laser off first" end
     if design and not FitRules.fits(FittingData.get(), quote.slot, design) then return "It doesn't fit this slot" end
-    if design and old and old.blueprint == design.id and ShipModule.condition(old) >= 1 then
+    if design and old and isOf(old, design) and ShipModule.condition(old) >= 1 then
         return "This slot has one already"
     end
+    local why = design and design.type == LASER and laserBlocker(ship, quote)
+    if why then return why end
     local over = overload(ship, quote)
     if over > 0 then return string.format("Its hold would be %.1f t too small for its cargo", over / 1000) end
     return nil
@@ -182,7 +252,7 @@ local function pay(station, net)
 end
 
 ---Puts a new module of `design` into the slot `id` of a ship docked at `station`, or empties that slot (nil).
----What comes out is sold to the station.
+---What comes out is sold to the station; a laser the player found is theirs again.
 ---@param station Entity
 ---@param ship Entity
 ---@param id string
@@ -195,8 +265,15 @@ function PlayerRefit.refit(station, ship, id, design)
     local why = PlayerRefit.blocker(station, ship, quote)
     if why then return false, why end
     if not pay(station, quote.net) then return false, "The payment didn't go through" end
-    if design then return ShipFit.fit(ship, id, ShipModule.create(design)) end
-    ShipFit.unfit(ship, id)
+    local _, before = ShipFit.lasersOf(ship)
+    if design then
+        ShipFit.fit(ship, id, ShipModule.create(design))
+    else
+        ShipFit.unfit(ship, id)
+    end
+    local _, after = ShipFit.lasersOf(ship)
+    if after ~= before then LaserDesigns.swapped(before, after) end
+    if design and design.type == LASER then WorldEvents:report("PlayerUsed", { action = "fitLaser" }) end
     return true, nil
 end
 

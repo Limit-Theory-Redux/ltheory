@@ -1,7 +1,8 @@
 -- The Loadout screen's store, the column on its right: the modules the station sells (`PlayerRefit.offers`), each
 -- with its maker, its price (red when the player can't pay it) and its size, and "no room" when no slot of the
--- ship takes it. Chips narrow it to one group of modules; a slot picked on the ship narrows it to what fits
--- there, until "Show all". A press on a module puts it on offer (`LoadoutPick.offer`), and holds it to be
+-- ship takes it. The mining lasers the player found are listed before them, each with its year, as theirs or in use
+-- on one of their ships. Chips narrow it to one group of modules; a slot picked on the ship narrows it to what
+-- fits there, until "Show all". A press on a module puts it on offer (`LoadoutPick.offer`), and holds it to be
 -- dragged onto a slot (`LoadoutDrag`).
 
 local FitRules = require("Modules.Fitting.FitRules")
@@ -136,6 +137,17 @@ local function narrowed(slot, state)
     Gui:endContainer()
 end
 
+---What it costs, red when the player can't pay it; a laser they found is theirs, or in use on a ship.
+---@param offer RefitOffer
+---@param credits number
+local function price(offer, credits)
+    if not offer.found then
+        return Style.money(offer.price, 13, offer.price > credits and C.DownInk or C.Ink)
+    end
+    local stored = offer.found.state == "stored"
+    Style.text(stored and "yours" or "in use", 13, stored and C.UpInk or C.Ink3, F.Medium)
+end
+
 ---@param offer RefitOffer
 ---@param ship Entity
 ---@param credits number
@@ -169,14 +181,15 @@ local function storeRow(offer, ship, credits, on)
     Gui:endContainer()
     Gui:beginHorizontalContainer()
     Gui:setSpacing(6)
-    Style.text(design.maker, 11.5, C.Ink3, F.Regular)
+    Style.text(offer.found and string.format("%s · Y%d", design.maker, design.year) or design.maker, 11.5, C.Ink3,
+        F.Regular)
     if not fits then Style.text("no room", 11.5, C.DownInk, F.Regular) end
     Gui:endContainer()
     Gui:endContainer()
     Gui:beginVerticalContainer()
     Gui:setSpacing(4)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Right)
-    Style.money(offer.price, 13, offer.price > credits and C.DownInk or C.Ink)
+    price(offer, credits)
     local rank = LoadoutLook.sizeRank(design.size)
     LoadoutLook.pips(rank, rank)
     Gui:endContainer()
@@ -211,7 +224,7 @@ function LoadoutStore.draw(station, ship, state)
     Gui:setSpacing(ROW_GAP)
     for i = first, last do
         local offer = listed[i]
-        if storeRow(offer, ship, credits, state.offer == offer.design.id) then
+        if storeRow(offer, ship, credits, state.offer == PlayerRefit.keyOf(offer.design)) then
             LoadoutPick.offer(state, ship, offer.design)
             LoadoutDrag.press(offer)
         end
