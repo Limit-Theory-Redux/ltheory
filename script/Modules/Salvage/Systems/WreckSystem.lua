@@ -191,6 +191,7 @@ function WreckSystem:buildHulk(wreck)
     end
     local hulk = handle.root
     hulk:get(NameComponent):setName(data:getName())
+    hulk:add(Salvage.Hulk())
     -- Burnt: the hull material chars it, embers cooling from when it was lost.
     hulk:add(Salvage.Burnt(data:getLostAt()))
     -- Still burning: its fires burn on (built again later, the time left).
@@ -345,6 +346,7 @@ function WreckSystem:salvageLaser(ship, job, wreck, on)
         job.beam = require("Modules.Constructs.Entities").Beam(hulkEntity, {}, {
             source = job.emitter, target = hulkEntity, effect = MiningLaser.effect,
             visual = MiningLaser.effect.visual, targetPoint = hit,
+            gunScale = require("Shared.Helpers.GunSize").emitterOf(r),
         })
     end
     local beam = job.beam:get(require("Modules.Constructs.Components").Beam)

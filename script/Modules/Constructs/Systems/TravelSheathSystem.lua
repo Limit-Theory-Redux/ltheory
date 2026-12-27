@@ -20,6 +20,8 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- How fast the gas's glow on the shield comes and goes as it comes up or fails (1/s).
 local SHIELD_RATE = 5
+-- How far the gas of a drive that hits have shaken as hard as they can goes dark in its flickers.
+local FLICKER = 0.7
 -- How far the ship has gone from a cocoon it left behind when that begins to show, and shows whole (radii).
 local LEFT_FROM, LEFT_TO = 0.8, 4
 
@@ -56,6 +58,9 @@ function TravelSheathSystem:registerEvents()
         if kind == JumpEvents.Spool then
             -- The gas gathers round it while its drive charges.
             self.sheaths[ship.id] = { ship = ship, age = 0, charging = true }
+        elseif kind == JumpEvents.Resume then
+            -- It was under way before: the gas is there at once.
+            self.sheaths[ship.id] = { ship = ship, age = math.huge }
         elseif kind == JumpEvents.Abort then
             self:forget(ship.id)
         elseif kind == JumpEvents.Depart then
@@ -98,7 +103,7 @@ end
 
 ---Whether the sheath `s` still belongs to a drive that is on: its ship is there and not virtual, and,
 ---unless it is dissolving after the arrival (`out`), its drive is not idle. A ship may stop without
----telling (a ship that goes virtual keeps its drive, and wakes with it idle), so this is checked, not
+---telling (one that goes virtual, or whose drive runs out as it wakes), so this is checked, not
 ---only heard from `JumpEvents`.
 ---@param s { ship: Entity, out: number|nil }
 ---@return boolean
@@ -200,6 +205,22 @@ local function fieldOf(ship)
     return HullField.of(meshes[1].mesh)
 end
 
+---How hard hits shake the gas of `ship` (0..1), and how much of its light its flicker leaves it now (0..1): it
+---gutters unevenly, each ship's in its own time.
+---@param ship Entity
+---@return number shake
+---@return number light
+local function shaken(ship)
+    local drive = Registry:hasEntity(ship) and ship:get(Constructs.TravelDrive)
+    local shake = drive and drive:getShake() or 0
+    if shake < 0.005 then return 0, 1 end
+    -- A light hit still shows.
+    shake = math.sqrt(shake)
+    local t = Engine:getTime() + ship.id * 0.731
+    local dark = 0.5 + 0.25 * math.sin(t * 23) + 0.25 * math.sin(t * 37.7 + 2 * math.sin(t * 9.1))
+    return shake, 1 - FLICKER * shake * dark
+end
+
 ---What the gas of ship `id` is made of (include/drive_gas.glsl's `kind`, 0..1).
 ---@param id integer
 ---@return number
@@ -224,6 +245,9 @@ function TravelSheathSystem:ownGas(id, s, body, radius)
     local rot = body:getRot()
     local f, u = rot:getForward(), rot:getUp()
     local strength, _, dissolve, ball = envelope(s)
+    local shake, light = shaken(s.ship)
+    -- It fills the view here: it flickers half as deep.
+    strength = strength * (0.5 + 0.5 * light)
     return {
         fx = f.x, fy = f.y, fz = f.z, ux = u.x, uy = u.y, uz = u.z,
         seed = (id % 97) * 0.731, radius = radius,
@@ -231,6 +255,7 @@ function TravelSheathSystem:ownGas(id, s, body, radius)
             * SpeedFeelSystem:getDriveIntensity(),
         shield = s.shield or 0, dissolve = dissolve, ball = ball,
         size = gasSize(radius), density = Config.render.travelFx.sheath.volume.density, kind = gasKind(id),
+        shake = shake,
     }
 end
 
@@ -292,8 +317,9 @@ function TravelSheathSystem:fillVolumes()
             elseif d < cfg.maxDistance * r and px >= q.minPixels then
                 local rot = body:getRot()
                 local strength, drift, dissolve, ball = envelope(s)
+                local shake, light = shaken(s.ship)
                 order[#order + 1] = { ship = s.ship, pixels = px, x = p.x, y = p.y, z = p.z, radius = r,
-                    scale = rbc:getScale(), forward = rot:getForward(), up = rot:getUp(), strength = strength,
+                    scale = rbc:getScale(), forward = rot:getForward(), up = rot:getUp(), strength = strength * light, shake = shake,
                     drift = drift, dissolve = dissolve, ball = ball, shield = s.shield or 0, air = burning[id] }
             end
         end
@@ -359,6 +385,7 @@ function TravelSheathSystem:fillVolumes()
                 density = cfg.volume.density,
                 kind = gasKind(id),
                 shield = g.shield,
+                shake = g.shake or 0,
                 air = g.air,
             }
         end

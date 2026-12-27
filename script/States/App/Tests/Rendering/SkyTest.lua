@@ -5,7 +5,6 @@
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr Rendering/SkyTest
 local Application = require("States.Application")
-local Registry = require("Core.ECS.Registry")
 local CoreComponents = require("Modules.Core.Components")
 local Skies = require("Config.Gen.Rulesets.Shared.Skies")
 local Skybox = require("Shared.Generation.Skybox")
@@ -76,13 +75,14 @@ function SkyTest:checkSkies(look)
     local second, b = skyOf(12)
     self:check(a ~= b and a.envMap ~= b.envMap and a.stars ~= b.stars, look .. ": another seed makes a sky of its own")
     self:check(not sameLight(a, b), look .. ": with its own light direction")
-    Registry:destroyEntity(first)
+    Skybox.Destroy(first)
+    self:check(a.envMap == nil and a.irMap == nil and a.through == nil, look .. ": a sky's maps go with it")
     self:check(b.envMap ~= nil and second:get(CoreComponents.Empty) == b,
-        look .. ": which stays when the first one goes")
+        look .. ": another one's stay")
     local third, again = skyOf(11)
     self:check(sameLight(a, again), look .. ": the first seed makes the same sky again")
-    Registry:destroyEntity(second)
-    Registry:destroyEntity(third)
+    Skybox.Destroy(second)
+    Skybox.Destroy(third)
 end
 
 function SkyTest:onInit()

@@ -11,10 +11,11 @@ local function hasValue(value)
     return value ~= nil
 end
 
+---Fails unless `identity` holds exactly one of a numeric `weaponId` and a procedural `weaponRef`. (`rawtype` is
+---the built-in `type`: a component, which may be an identity, goes by its class's name with the other.)
 ---@param identity table
----@return table {weaponId?: integer, weaponRef?: table}
-function WeaponResolver:normalize(identity)
-    assert(type(identity) == "table", "weapon identity must be a table")
+local function check(identity)
+    assert(rawtype(identity) == "table", "weapon identity must be a table")
     local hasWeaponId = hasValue(identity.weaponId)
     local hasWeaponRef = hasValue(identity.weaponRef)
     assert(hasWeaponId ~= hasWeaponRef,
@@ -22,22 +23,29 @@ function WeaponResolver:normalize(identity)
     if hasWeaponId then
         assert(type(identity.weaponId) == "number",
             "weaponId identity must use a numeric Enums.Weapon.Type value")
-        return { weaponId = identity.weaponId }
+        return
     end
     assert(type(identity.weaponRef) == "table"
         and type(identity.weaponRef.canonicalKey) == "string"
         and #identity.weaponRef.canonicalKey > 0,
         "weaponRef identity requires a canonical procedural key")
-    return { weaponRef = identity.weaponRef }
 end
 
 ---@param identity table
+---@return table {weaponId?: integer, weaponRef?: table}
+function WeaponResolver:normalize(identity)
+    check(identity)
+    if hasValue(identity.weaponId) then return { weaponId = identity.weaponId } end
+    return { weaponRef = identity.weaponRef }
+end
+
+---The weapon an identity names: a table with a `weaponId` or a `weaponRef`, which may be a turret's component
+---itself.
+---@param identity table
 ---@return table|nil
 function WeaponResolver:resolve(identity)
-    local normalized = self:normalize(identity)
-    return WeaponRegistry:resolveIdentity(
-        normalized.weaponId,
-        normalized.weaponRef)
+    check(identity)
+    return (WeaponRegistry:resolveIdentity(identity.weaponId, identity.weaponRef))
 end
 
 return WeaponResolver

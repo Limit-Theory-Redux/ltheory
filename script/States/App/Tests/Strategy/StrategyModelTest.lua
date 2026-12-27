@@ -89,6 +89,8 @@ function StrategyModelTest:rules()
     local fleet, worth = model.factions[a].fleet, held[1].fleet / 10
     sig:emit("combat.stationLost", b, a, system.id)
     sig:emit("player.shipKill", a, system.id)
+    sig:emit("player.stationBuilt", a, system.id)
+    sig:emit("player.stationLost", b, system.id)
     sig:emit("economy.traded", a, system.id, nil, 100000)
     local tension = model:relation(a, b).tension
     local treasury = model.factions[a].treasury
@@ -112,6 +114,16 @@ function StrategyModelTest:rules()
     local kinds = {}
     for id = events + 1, #model.events do kinds[model.events[id].kind] = true end
     self:check(kinds.battle and kinds.stationLost and kinds.deed, "a battle, a lost station and the player's deed are recorded")
+    local stations = {}
+    for id = events + 1, #model.events do
+        local e = model.events[id]
+        if e.kind == "deed" and (e.outcome == "built" or e.outcome == "lost") then
+            stations[e.outcome] = History.Narrator.line(model, e)
+        end
+    end
+    self:check(stations.built ~= nil and stations.built:find("Captain Test", 1, true) ~= nil
+        and stations.lost ~= nil and stations.lost:find("Captain Test", 1, true) ~= nil,
+        string.format("so are the station they built and lost (%s; %s)", tostring(stations.built), tostring(stations.lost)))
     self:check((model.player.standing[a] or 0) < 0, "the player's kill costs their standing")
     local lines = Chronicle.lines(model, system.id, 5)
     local told = table.concat(lines, " | ")

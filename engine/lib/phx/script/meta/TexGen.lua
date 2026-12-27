@@ -37,3 +37,12 @@ function TexGen.CubeInto(r, desc, cube) end
 ---@param format TexFormat
 ---@return Tex3D
 function TexGen.Volume(r, desc, size, format) end
+
+-- A new `size`^3 volume of `format`, to be generated with `desc` some slices at a time
+-- (`TexGenVolumeJob:drawSlices`).
+---@param r Renderer
+---@param desc GenDesc
+---@param size integer
+---@param format TexFormat
+---@return TexGenVolumeJob
+function TexGen.VolumeJob(r, desc, size, format) end

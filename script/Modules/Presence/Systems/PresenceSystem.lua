@@ -34,6 +34,8 @@ function PresenceSystem:registerVars()
     self.materializers = {}
     ---@type table<integer, RigidBody> Entity id -> the body of its construct, while materialized
     self.bodies = {}
+    ---@type table<integer, boolean> Entity id -> its construct is being built, over frames (`materialize`)
+    self.building = {}
 end
 
 function PresenceSystem:registerEvents()
@@ -123,9 +125,18 @@ end
 ---@param presence PresenceComponent
 function PresenceSystem:materialize(entity, presence)
     local materializer = self.materializers[presence.kind]
-    if not materializer then return end
-    local body = materializer.materialize(entity)
+    -- Built in a task, a construct takes some frames: it is not started again meanwhile.
+    if not materializer or self.building[entity.id] then return end
+    self.building[entity.id] = true
+    local ok, body = pcall(materializer.materialize, entity)
+    self.building[entity.id] = nil
+    if not ok then error(body, 0) end
     if not body then return end
+    -- Gone while it was built.
+    if not Registry:hasEntity(entity) then
+        materializer.dematerialize(entity)
+        return
+    end
     self.bodies[entity.id] = body
     presence:setMaterialized(true)
     Log.Debug("[Presence] materialized %s (%s)", tostring(entity), presence.kind)

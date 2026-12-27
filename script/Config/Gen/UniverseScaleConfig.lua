@@ -155,15 +155,21 @@ function UniverseScaleConfig:debugSize(label, gameUnits, objectType)
     print("-------------------------")
 end
 
---- Format a game-unit distance as a human-readable real-world string
+--- Format a game-unit distance as a human-readable real-world string; from 10,000 km on to the nearest hundred or
+--- thousand km.
 ---@param gameUnits number Distance in game units
 ---@return string
 function UniverseScaleConfig:formatDistance(gameUnits)
     local realMeters = gameUnits / self.globalScale
     if realMeters > self.units.AU_TO_METERS * 0.01 then
         return string.format("%.2f AU", realMeters / self.units.AU_TO_METERS)
-    elseif realMeters > 1e9 then
+    elseif realMeters >= 9.995e8 then
         return string.format("%.1f Mkm", realMeters / 1e9)
+    elseif realMeters >= 1e7 then
+        local km = realMeters / 1e3
+        local step = km >= 1e5 and 1000 or 100
+        local whole = math.floor(km / step + 0.5) * step
+        return string.format("%d,%03d km", math.floor(whole / 1000), whole % 1000)
     elseif realMeters > 1e6 then
         return string.format("%.0f km", realMeters / 1e3)
     elseif realMeters > 1000 then

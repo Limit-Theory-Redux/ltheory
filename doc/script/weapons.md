@@ -39,7 +39,7 @@ deterministic identity in `ProceduralCatalog`.
   its `style` (`Enums.Weapon.ProjectileStyle`), colours, head and tail sizes, a
   `muzzleFlash`, a `firingLight` and its `impact` presets for hull and shield.
 - **Beams** (`BeamDefs.lua`): tick interval, sway, a `duration`, a `visual` with
-  its `style` (`Enums.Weapon.BeamStyle`) and width, and `impact` presets on the
+  its `style` (`Enums.Weapon.BeamStyle`) and width (from a gun of `GunSize`'s reference), and `impact` presets on the
   beam itself. A laser's visual is its laser profile's presentation.
 
 | Kind | Effect | Look |
@@ -85,7 +85,15 @@ deterministic identity in `ProceduralCatalog`.
   where it passed close to the eye.
 - **Beams**: `BeamEntity` picks its fragment shader by the visual's style and
   passes the time. They share `include/beam.glsl`: light round a segment, like the
-  shots', with fine structure left out where a pixel cannot show it.
+  shots', with fine structure left out where a pixel cannot show it. However thin, a beam is drawn a
+  pixel or so wide and keeps nearly half its light, so it is seen from far off; the fewer pixels it
+  covers, the more of its core takes its own colour, so its weapon is told by it from any distance.
+- **The gun's size**: a visual's widths are authored for a gun of one size, and `Shared/Helpers/GunSize.lua`
+  fits them to the gun that fires: a beam is as much thinner as its gun is smaller (`GunSize.beam`), and
+  thicker by the square root for a larger one. Shots' glow, their smoke, and the reach of shots', beams' and
+  firing guns' lights shrink by the square root and never grow (`GunSize.glow`); so do a beam's impact flashes,
+  to half at the least (a shot's go by its damage). A muzzle flash is as large as its turret. A mining laser
+  counts as a gun of a twentieth of its ship's radius (`GunSize.emitterOf`), and is wider the stronger its model.
 - **Impacts**: `ImpactEffectEntity` throws off what was hit, out of its surface
   (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy
   (metal boiled off in a jet), kinetic (a flash and molten drops), shield (thin plasma;
@@ -107,14 +115,18 @@ deterministic identity in `ProceduralCatalog`.
   is hit (`effect/shield_draw.glsl`): a wave runs out from the hit through a hexagonal lattice,
   cell by cell, wider for a harder hit, and loads the panels round it (large groups of cells)
   faintly. The hit that breaks it lights the whole bubble, whose panels then fail one after
-  another from there to its far side. Where neither a hit nor the rim gives any
+  another from there to its far side. A shield that is down recharges only once its ship
+  has not been hit for a few seconds, wherever the hits land (`ShieldSystem:struck`): it stays down
+  under fire instead of breaking again and again. Where neither a hit nor the rim gives any
   light, a pixel stops before the lattice. The nearer the eye is to a bubble, the
   less of it lights (`ImpactGlare.bubbleDim`), and a hit's patch dims once it
   covers much of the screen (`ImpactGlare.patchDim`). Debris a ship runs into
   strikes the bubble too, where its way in meets the shell (`ShieldSystem:shellAt`),
   or the hull's plates once the shield is down (`DebrisImpact`). `ImpactGlareTest` holds the
   player's ship under a hail of hits and checks that the picture stays near
-  its brightness without them.
+  its brightness without them. While a ship's travel drive charges, its whole bubble shows faintly and draws in
+  toward the hull (`ShieldSystem:drawIn`), as far as the charge; it stays there until the drive lets go. Shots
+  stop at it where it is.
 - **Explosions**: `Shared/Helpers/VacuumBlast.lua` draws every one, from its age alone: hot gas,
   marched (`effect/vacuum_blast.glsl`), and solid pieces
   (`include/flying_piece.glsl`, `effect/blast_pieces.glsl`): from near by a tumbling stone broken into flat
@@ -164,7 +176,7 @@ and the fights of virtual ships.
 
 | Layer | Held by | Comes back |
 | --- | --- | --- |
-| Shield | `DefenseComponent` | by itself, a while after the last hit it took (`ShieldSystem`) |
+| Shield | `DefenseComponent` | by itself, a while after the last hit (`ShieldSystem`) |
 | Armor | `DefenseComponent` | only by repair (`repairArmor`) |
 | Hull | `HealthComponent` | by repair; at 0 the ship is destroyed |
 
@@ -173,7 +185,10 @@ and the fights of virtual ships.
 - `shieldMultiplier` counts for what the shield takes, `hullMultiplier` for the
   armor and the hull.
 - `DamageChain.deal` returns what each layer took. Who hit whom
-  (`DamageEvents`), sparks and lights are the caller's.
+  (`DamageEvents`, with the shield's part of the damage), sparks and lights are
+  the caller's.
+- A hit knocks charge out of a travel drive that charges or runs, less when the
+  shield takes it ([flight](flight.md#hits-on-the-drive)).
 - A ship made without armor (`getMaxArmor()` 0) has a shield and a hull only.
 - A new way to hurt a ship calls `DamageChain.deal` rather than setting the hull.
 

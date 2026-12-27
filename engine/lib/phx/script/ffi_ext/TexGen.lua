@@ -15,7 +15,7 @@ local libphx = require('libphx').lib
 -- Fields: `shader` (required), `size`, `format`, `params` (a `Params` struct),
 -- `inputs` (a list of `{ view, sampler }`, group-3 slots 0..3), `label`,
 -- `mips` (cubes: generate the mip chain). `TexGen.CubeJob` generates a cube a step at a time
--- (spread over frames). `TexGen.CubeInto` fills an existing
+-- (spread over frames), `TexGen.VolumeJob` a volume some slices at a time. `TexGen.CubeInto` fills an existing
 -- cube: `TexGen.CubeInto(cube, { shader = ..., params = ..., inputs = ... })`.
 
 local function describe(opts)
@@ -44,7 +44,7 @@ function onDef_TexGen(t, mt)
     end
 
     -- A cube generated a step at a time (`job:step(Renderer, seconds)` until it returns true), then
-    -- `TexGen.FinishCubeJob(job, opts)` for the cube (its mip chain made when `opts.mips`).
+    -- `TexGen.FinishCubeJob(job, opts)` for the cube (its mip chain made when `opts.mips`), which ends the job.
     t.CubeJob = function(opts)
         local desc = describe(opts)
         local _instance = libphx.TexGen_CubeJob(Renderer, desc, opts.size, opts.format, opts.mips and 0 or 1)
@@ -53,6 +53,8 @@ function onDef_TexGen(t, mt)
 
     t.FinishCubeJob = function(job, opts)
         local cube = Core.ManagedObject(libphx.TexGenJob_Cube(job), libphx.TexCube_Free)
+        -- (with it goes what it drew into, for a compressed cube larger than the cube itself)
+        Core.FreeObject(job, libphx.TexGenJob_Free)
         if opts.mips then cube:genMipmap() end
         return cube
     end
@@ -65,5 +67,11 @@ function onDef_TexGen(t, mt)
         local desc = describe(opts)
         local _instance = libphx.TexGen_Volume(Renderer, desc, opts.size, opts.format)
         return (Core.ManagedObject(_instance, libphx.Tex3D_Free))
+    end
+
+    t.VolumeJob = function(opts)
+        local desc = describe(opts)
+        local _instance = libphx.TexGen_VolumeJob(Renderer, desc, opts.size, opts.format)
+        return (Core.ManagedObject(_instance, libphx.TexGenVolumeJob_Free))
     end
 end

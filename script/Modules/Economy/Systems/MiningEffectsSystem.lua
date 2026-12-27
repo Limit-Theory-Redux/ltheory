@@ -91,14 +91,16 @@ function MiningEffectsSystem:updateLaser(ship, mining, dt)
     local spot = beam:getTargetPoint()
     if not spot then return end
 
-    -- A laser of its own, whose width and light flicker.
+    -- A laser of its own, whose width flickers: the stronger its model, the wider.
     local base = MiningLaser.effect.visual
     mining.visual = mining.visual or {
         bodyColor = base.bodyColor, lightColor = base.lightColor, beamWidth = base.beamWidth,
         lightRadius = base.lightRadius, lightIntensity = base.lightIntensity,
     }
     local flicker = 0.9 + 0.1 * math.sin(self.time * 41 + mining.rock % 7) + 0.05 * self.rng:getUniformRange(-1, 1)
-    mining.visual.beamWidth = base.beamWidth * flicker
+    local laser = ship:get(Economy.MiningLaser)
+    local strength = laser and math.sqrt(laser:getRate() / Config.game.mining.lasers[1].rate) or 1
+    mining.visual.beamWidth = base.beamWidth * strength * flicker
     beam.visual = mining.visual
 
     self:spray(ship, mining, beam:getBaseTargetPoint() or spot, dt)
@@ -107,6 +109,16 @@ function MiningEffectsSystem:updateLaser(ship, mining, dt)
         mining.chipTimer = mining.chipTimer - self.chipEveryS
         self:spawnChip(ship, mining, spot)
     end
+end
+
+---Ends what the lasers threw up, and forgets the rocks (the scene goes).
+function MiningEffectsSystem:clear()
+    for _, list in ipairs({ self.chips, self.sprays }) do
+        for _, piece in ipairs(list) do
+            if Registry:hasEntity(piece.entity) then Registry:destroyEntity(piece.entity) end
+        end
+    end
+    self.chips, self.sprays, self.rocks = {}, {}, {}
 end
 
 ---Keeps the spray of `ship`'s laser on its spot, one of its own for each spot it comes to.

@@ -51,6 +51,14 @@ local function ships(n)
     return n == 1 and "1 ship" or string.format("%d ships", n)
 end
 
+---What group `n` is called: "Group 2", with its wing's name when it has one (`PlayerWings`).
+---@param n integer
+---@return string
+local function groupName(n)
+    local name = require("Modules.Player.Managers.PlayerWings"):ownName(n)
+    return name and string.format("Group %d, %s", n, name) or string.format("Group %d", n)
+end
+
 ---Whether a Ctrl key is held.
 ---@return boolean
 function FleetGroupKeys.ctrlDown()
@@ -68,7 +76,7 @@ function FleetGroupKeys:press(n, ctrl)
         local count = PlayerFleet:assignGroup(n, picked)
         if count > 0 then PlayerFleet.selection.group = n end
         self.lastGroup = nil
-        if count == 0 then notice("Group %d emptied", n) else notice("Group %d: %s", n, ships(count)) end
+        if count == 0 then notice("%s emptied", groupName(n)) else notice("%s: %s", groupName(n), ships(count)) end
         return { kind = "assign", group = n, ships = PlayerFleet:group(n) }
     end
     local again = self.lastGroup == n and self.clock - self.lastAt <= self.DOUBLE_TAP_S
@@ -80,8 +88,8 @@ function FleetGroupKeys:press(n, ctrl)
         return { kind = "all", group = n, ships = all }
     end
     local picked = PlayerFleet:selectGroup(n)
-    if #picked == 0 then notice("Group %d is empty (Ctrl+%d makes it the picked ships)", n, n)
-    else notice("Group %d picked: %s", n, ships(#picked)) end
+    if #picked == 0 then notice("%s is empty (Ctrl+%d makes it the picked ships)", groupName(n), n)
+    else notice("%s picked: %s", groupName(n), ships(#picked)) end
     return { kind = "pick", group = n, ships = picked }
 end
 
@@ -100,7 +108,7 @@ end
 ---What the open wheel's ships are called in the answer: "Group 2", "All ships", or nothing.
 ---@return string|nil
 local function wheelLabel(group)
-    if type(group) == "number" then return string.format("Group %d", group) end
+    if type(group) == "number" then return groupName(group) end
     if group == "all" then return "All ships" end
     return nil
 end

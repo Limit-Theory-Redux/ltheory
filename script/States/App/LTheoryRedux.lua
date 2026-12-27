@@ -22,6 +22,7 @@ local UIRouter            = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu      = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay      = require('UI.HmGui.Pages.Gameplay')
 local SettingsView        = require('UI.HmGui.Views.MainMenu.Settings')
+local DebugView           = require('UI.HmGui.Views.Gameplay.Debug')
 local UIViewInGame        = require('UI.HmGui.Views.Gameplay.InGame')
 local ApplicationBindings = require('States.ApplicationBindings')
 
@@ -47,6 +48,7 @@ local CelestialLightingSystem  = require('Modules.Rendering.Systems.CelestialLig
 local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
 local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
+local PhotoContractRenderSystem = require('Modules.UI.Systems.PhotoContractRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local GameMenu                 = require('Modules.Map.GameMenu')
 local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
@@ -101,6 +103,7 @@ local RadioSystem              = require('Modules.Comms').Radio -- what ships an
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local Intel                    = require('Modules.Intel') -- what the player learned that brokers buy
 local DevTools                 = require('Shared.Tools.DevTools')
+local DevSwitches              = require('Shared.Tools.DevSwitches')
 local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
 local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
 local PlayerArmament           = require('Modules.Player.Managers.PlayerArmament') -- the player's ship's weapons
@@ -264,6 +267,7 @@ function LimitTheoryRedux:onInit()
     -- compiled pipelines are kept across runs where it keeps them (Vulkan).
     Renderer:setPipelineCacheDir(Config.paths.files)
     require('Modules.Travel.Managers.LaneScene').prewarm()
+    require('Modules.Travel.Systems.OwnWormholeSystem').prewarm()
     RenderCoreSystem:warmLearned()
 
     self:initMainMenu(true)
@@ -440,7 +444,7 @@ function LimitTheoryRedux:cleanupMenuBackground()
 
     -- The skybox entity is standalone (not attached to the universe).
     if self.skybox then
-        Registry:destroyEntity(self.skybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        Skybox.Destroy(self.skybox)
         self.skybox = nil
     end
     CameraManager:destroyCamera("MenuCamera")
@@ -562,6 +566,7 @@ function LimitTheoryRedux:endGame()
     self.pausedFromMap = nil
     GalaxyRoute:clear()
     self:closePauseMenu()
+    DevSwitches.reset()
 
     self:destroyScene()
     self.weaponCombat = nil
@@ -571,7 +576,7 @@ function LimitTheoryRedux:endGame()
     RenderCoreSystem:setDebugPhysics(nil)
     -- The menu makes a skybox of its own
     if self.skybox then
-        Registry:destroyEntity(self.skybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        Skybox.Destroy(self.skybox)
         self.skybox = nil
     end
 
@@ -599,6 +604,9 @@ function LimitTheoryRedux:endGame()
     MissionSystem:clear()
     PlayerAssets:clear()
     require('Modules.Player.Managers.PlayerFleet'):clearSelection()
+    require('Modules.Player.Managers.PlayerWings'):clear()
+    require('Modules.Player.Managers.CommandList'):clear()
+    require('Modules.Player.Managers.AssetAlerts'):clear()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Salvage.Managers.LeftWrecks'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
@@ -1174,6 +1182,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
     require('Modules.Factions.Systems.RaidSystem'):clear()
     require('Modules.Factions.Systems.RaiderSystem'):clear()
+    require('Modules.Factions.Systems.StationRaidSystem'):clear()
     require('Modules.Factions.Systems.LureSystem'):clear()
     require('Modules.Factions.Systems.SurrenderSystem'):clear()
     require('Modules.Projects.Systems.RescueProjectSystem'):clear()
@@ -1407,7 +1416,10 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     local overlay = autopilotOverlay
     overlay.targetPos = targetPos
     overlay.route = AutoPilotSystem:getRoute(ship, overlay.route)
-    overlay.flown = AutoPilotSystem:getRouteFlown(ship, overlay.flown)
+    -- Only the map draws the lines.
+    local onMap = self.mapMode == 2
+    overlay.line = onMap and AutoPilotSystem:getRouteLine(ship, overlay.line) or nil
+    overlay.flown = onMap and AutoPilotSystem:getRouteFlownLine(ship, overlay.flown) or nil
     overlay.progress = AutoPilotSystem:getProgress(ship)
     overlay.planning = AutoPilotSystem:isPlanning(ship)
     overlay.shipPos = EntityPosition.Get(ship)
@@ -1558,6 +1570,8 @@ function LimitTheoryRedux:onRender(data)
             local th = Engine:getTime()
             if not flaresInPicture then self:drawFlares() end
             SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
+            -- What a photo commission asks for, under the photo panel.
+            if PhotoModeSystem:isActive() then PhotoContractRenderSystem:draw(Window:width(), Window:height()) end
             Gui:draw()
             -- How to leave the cinematic camera, for a moment after it starts.
             if filming then CinematicDirector:drawHint(Window:width(), Window:height()) end
@@ -1848,7 +1862,7 @@ function LimitTheoryRedux:onInput(data)
     -- pause menu.
     if Input:isPressed(ApplicationBindings.Escape) then
         if self.debugOpen then
-            self:closeDebug()
+            DebugView:escape()
         elseif self.settingsOpen then
             SettingsView:escape() -- asks about unsaved changes first, like Back
         elseif self.savesOpen then
@@ -1856,8 +1870,10 @@ function LimitTheoryRedux:onInput(data)
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif self:capturesText() then
-            -- Escape leaves the map's search, not the map; a docked text field reads it itself.
-            if self.mapMode == 2 then self.gameMap:endSearch(true) end
+            -- Escape leaves the map's search, a name typed there or a drag, not the map; a docked text field reads it itself.
+            if self.mapMode == 2 then self.gameMap:letGoKeys() end
+        elseif self.mapMode == 2 and self.gameMap:closeBattle() then
+            -- The window on a battle closes first.
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)
@@ -1867,6 +1883,7 @@ function LimitTheoryRedux:onInput(data)
     end
     if self.pauseMenuOpen then return end
     DevTools:update(self)
+    DevSwitches.update()
 
     GeneralActions.CycleMapMode:update(dt)
     GeneralActions.Missions:update(dt)
@@ -2072,7 +2089,7 @@ function LimitTheoryRedux:onSim(data)
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("gravity wells", t) t = Engine:getTime()
 
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("travel drive", t) t = Engine:getTime()
     ShipFlightSystem:update()
     SubscriberProfile:mark("ship flight", t) t = Engine:getTime()

@@ -14,6 +14,7 @@
 local PhysicsComponents = require("Modules.Physics.Components")
 local Registry = require("Core.ECS.Registry")
 local SizeDamage = require("Shared.Combat.SizeDamage")
+local GunSize = require("Shared.Helpers.GunSize")
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function() end)
 
@@ -84,6 +85,9 @@ local LightManager = require("Modules.Rendering.Managers.LightManager")
 local DamageChain = require("Shared.Helpers.DamageChain")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EMPTY = {}
+local clearTable = require("table.clear")
+-- Where a shot was at the start and the end of the step it struck in (read in `strike`, kept by nobody).
+local scratchFrom, scratchTo = Position(), Position()
 
 local SHOT_HIT = 1 -- A `ShotField` event's kind; any other is a shot that ran out.
 
@@ -106,6 +110,7 @@ local SHOT_HIT = 1 -- A `ShotField` event's kind; any other is a shot that ran o
 ---@field hullMultiplier number|nil and hulls
 ---@field mountRole string|nil the role of the mount that fired it (`SizeDamage`)
 ---@field seed number its look's noise phase (`ProjectileRenderSystem`)
+---@field glow number how wide it glows and its light reaches, against its visual's: its gun's (`GunSize.glow`)
 ---@field slot integer|nil its slot in the shot field while it flies
 ---@field fade number|nil 1 to 0 as it fades
 local Shot = {}
@@ -124,7 +129,8 @@ end
 ---slot, and for a guided shot its contact (`entity`). Every record is in `ProjectileSystem.shots` from
 ---`launch` until its battery removes it.
 ---@param config table source, sourceShip, position, velocity, damage, lifetime, guidance, targetBody,
----  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountRole, mountId, shotSerial
+---  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountRole, mountId, shotSerial,
+---  gunScale (the scale of the gun it leaves)
 ---@return table
 function ProjectileSystem:newShot(config)
     local visual = config.visual or {}
@@ -147,6 +153,7 @@ function ProjectileSystem:newShot(config)
         hullMultiplier = config.hullMultiplier,
         mountRole = config.mountRole,
         seed = config.seed or 0,
+        glow = GunSize.glow(config.gunScale),
     }, Shot)
     local pos = Position(p.x, p.y, p.z)
     return {
@@ -154,7 +161,7 @@ function ProjectileSystem:newShot(config)
         pos = pos,
         light = {
             color = visual.lightColor,
-            radius = visual.lightRadius or 0,
+            radius = (visual.lightRadius or 0) * shot.glow,
             intensity = visual.lightIntensity or 1,
             dim = 1,
         },
@@ -342,7 +349,10 @@ function ProjectileSystem:refreshContacts(dt)
     local field = self:field()
     field:clearContacts()
     local rows, count = ContactIndex:all()
-    local contacts, byId = {}, {}
+    -- The frame's lists are the system's own, filled anew each time.
+    local contacts, byId = self.contacts or {}, self.contactById or {}
+    clearTable(contacts)
+    clearTable(byId)
     for i = 1, count do
         local row = rows[i]
         local munition = row.source == "field" and self.recordOf[row.id]
@@ -385,7 +395,7 @@ local function strike(self, field, i, record, entity)
     -- Destroyed by an earlier shot this step: it is passed by.
     local impactHealth = entity:get(Components.Core.Health)
     if impactHealth and impactHealth:isDestroyed() then return false, false end
-    local from, to, at = Position(), Position(), Position()
+    local from, to, at = scratchFrom, scratchTo, Position()
     field:getEventFrom(i, from)
     field:getEventTo(i, to)
     field:getEventAt(i, at)
@@ -402,7 +412,7 @@ local function strike(self, field, i, record, entity)
     local totalDamage = component:getDamage() * SizeDamage.shareOn(component.mountRole, entity)
     local absorbed, armor, hull = DamageChain.deal(entity, totalDamage, not onShield, component.shieldMultiplier,
         component.hullMultiplier)
-    DamageEvents:report(entity.id, component:getSource(), absorbed + armor + hull)
+    DamageEvents:report(entity.id, component:getSource(), absorbed + armor + hull, absorbed)
     -- Impact effect: shield shimmer or hull strike, from the projectile visual's impact def.
     local battery = record.battery
     self:spawnImpactEffect(battery, component.visual, hitPosition, absorbed > 0, entity.id, totalDamage)

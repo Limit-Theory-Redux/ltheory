@@ -5,10 +5,13 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   the turning and the boost its machines give are the profile's, whatever number of nozzles its hull has,
   and its modules leave a fifth of its class's mass to its hull, with the most nozzles a design can have.
   It flies by the profile itself, its body at that mass.
-- A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers.
+- A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers. A working
+  ship's shield is the one its fights with pirates are tuned for.
+- A ship saved before its kind had a shield is loaded with its module's, full, and loses it with the module.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
   part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
-  class's profile again.
+  class's profile again. With an engine or all of them out, an order gets the thrust it counts on, ahead and
+  astern.
 - A module taken out leaves the ship lighter; one that doesn't fit its slot is refused.
 - Cargo makes a ship heavier and slower to turn, not slower; it counts once the hold has changed
   (`ShipLoadSystem`), and no longer when it is gone.
@@ -33,10 +36,15 @@ local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenera
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
+local BareHull = require("Shared.Definitions.BareHullDefs")
 local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local Items = require("Shared.Registries.Items")
+local SaveMigrations = require("Core.Save.SaveMigrations")
+local SaveSchema = require("Core.Save.SaveSchema")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local NavAgentHelper = require("Shared.Helpers.NavAgentHelper")
 local ShipBodyRules = require("Config.Gen.Rulesets.Ships.ShipBodies")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
@@ -47,6 +55,12 @@ local StatFoldTest = Subclass("StatFoldTest", Application)
 local SEED = 5791
 -- A profile's field -> the fold's: the forces in newtons, then the torques, in the profile's own units.
 local FORCES = { thrustForward = "thrust", thrustReverse = "reverse", thrustRight = "strafe", thrustUp = "lift" }
+-- A working ship's shield and what it recharges a second: how many pirates hold each of them hangs on these
+-- (doc/script/flight.md).
+local WORKING_SHIELDS = {
+    Hauler = { 375, 15 }, Miner = { 300, 12 }, MiningBarge = { 1600, 45 }, Freighter = { 1900, 50 },
+    IndustryShip = { 3000, 65 }, Tanker = { 3150, 65 }, ContainerShip = { 4200, 80 }, BulkFreighter = { 5000, 90 },
+}
 local TORQUES = { torquePitch = "pitch", torqueYaw = "yaw", torqueRoll = "roll" }
 
 function StatFoldTest:check(ok, what, ...)
@@ -97,6 +111,19 @@ local function moduleOf(ship, moduleType)
     return nil, nil
 end
 
+---Gives each engine of the ship `share` of its health.
+---@param ship Entity
+---@param share number
+local function setEngines(ship, share)
+    local slots = ship:get(Fitting.Components.Slots)
+    for _, slot in ipairs(slots:getSlots()) do
+        local module = slots:getModule(slot.id)
+        if module and module.type == "engine" then
+            Fitting.ShipFit.setHealth(ship, slot.id, module.health.max * share)
+        end
+    end
+end
+
 ---@param kind ShipKindDefinition
 ---@return FlightProfile
 local function classOf(kind)
@@ -142,6 +169,10 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     local defense, bay = ship:get(Constructs.Defense), ship:get(Drones.DroneBay)
     self:check(defense:getMaxShield() == stats.maxShield and defense:getCurrentShield() == stats.maxShield,
         "%s: its shield, full (%g of %g)", name, defense:getCurrentShield(), stats.maxShield)
+    local shield = WORKING_SHIELDS[kindName]
+    self:check(kind.armed or shield ~= nil, "%s: a working ship with a shield of its own", name)
+    self:check(not shield or defense:getMaxShield() == shield[1] and defense:getShieldRegen() == shield[2],
+        "%s: a shield of %g, %g a second", name, defense:getMaxShield(), defense:getShieldRegen())
     self:check((bay and bay.capacity or 0) == (stats.droneBay and stats.droneBay.capacity or 0),
         "%s: its drone bay", name)
     local laser = ship:get(Economy.MiningLaser)
@@ -149,6 +180,21 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
         "%s: its mining lasers (%d)", name, stats.lasers)
     self:check(not kind.miningLaser or stats.lasers == (kind.lasers or 1), "%s: as many lasers as its kind", name)
     destroy(ship)
+end
+
+---An order steers a ship by one thrust, ahead and astern, also when its engines and its thrusters have not the same.
+---@param ship Entity
+---@param profile FlightProfile The ship's, its engines weaker than its thrusters
+function StatFoldTest:checkSteeredThrust(ship, profile)
+    local axes, input = ffi.new("double[?]", NavWorld.AxisCount()), Constructs.ControlInput()
+    local steered = FlightProfileHelper.steeredThrust(profile)
+    self:check(profile.thrustForward < profile.thrustReverse, "its engines are weaker than its thrusters")
+    for way, thrust in pairs({ [1] = profile.thrustForward, [-1] = profile.thrustReverse }) do
+        axes[tonumber(NavAxis.ThrustForward)] = way
+        NavAgentHelper.writeAxes(axes, 0, ship, input, 1 / 60)
+        local push = input:getThrustForward() * thrust
+        self:check(near(push, way * steered), "an order's full axis %d pushes with %g of %g", way, push, steered)
+    end
 end
 
 function StatFoldTest:checkDamage(style)
@@ -169,12 +215,17 @@ function StatFoldTest:checkDamage(style)
     local engines = Fitting.SlotLayout.count(slots:getSlots(), "engine")
     local engineId, engine = moduleOf(ship, "engine")
     ShipFit.setHealth(ship, engineId, 0)
-    local profile, share = Constructs.FlightProfile.ProfileOf(ship), math.max(0.1, 1 - 1 / engines)
+    local profile, share = Constructs.FlightProfile.ProfileOf(ship), math.max(BareHull.thrust, 1 - 1 / engines)
     self:check(near(profile.thrustForward, class.thrustForward * share)
         and near(profile.maxSpeed, class.maxSpeed * share) and profile.thrustReverse == class.thrustReverse,
         "one of its %d engines out takes its part of the thrust", engines)
     self:check(near(profile.driveSpeed, class.driveSpeed * share), "and of its speed with the travel drive")
-    ShipFit.setHealth(ship, engineId, engine.health.max)
+    self:checkSteeredThrust(ship, profile)
+    setEngines(ship, 0)
+    profile = Constructs.FlightProfile.ProfileOf(ship)
+    self:check(near(profile.thrustForward, class.thrustForward * BareHull.thrust), "with none left, the hull's own")
+    self:checkSteeredThrust(ship, profile)
+    setEngines(ship, 1)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "repaired, it flies by its class's profile again")
 
     self:check(ShipFit.unfit(ship, engineId) == engine and near(body:getMass(), class.mass - engine.mass, 1e-3),
@@ -202,6 +253,25 @@ function StatFoldTest:checkCargo(style)
     Fitting.Systems.ShipLoad:update()
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class and near(body:getMass(), class.mass, 1e-3),
         "unloaded, it flies as built")
+    destroy(ship)
+end
+
+---A hauler saved when haulers had no shield, laid over one built with its generator as a load does.
+function StatFoldTest:checkOldTrader(style)
+    SaveGame.loadSchemas()
+    local ship = build("Hauler", style, "Hauler")
+    local defense, schema = ship:get(Constructs.Defense), SaveSchema.byId.DefenseComponent
+    local full, regen = defense:getMaxShield(), defense:getShieldRegen()
+    local ctx = { dropField = function() end }
+    local record = SaveSchema.record(schema, defense, ctx)
+    record._maxShield, record._currentShield, record._shieldRegen = 0, 0, 0
+    SaveSchema.apply(schema, defense, SaveMigrations.migrate(schema.id, 2, schema.version, record, ctx), ctx)
+    self:check(full > 0 and defense:getMaxShield() == full and defense:getCurrentShield() == full
+        and defense:getShieldRegen() == regen, "an old hauler gets its module's shield, full (%g of %g)",
+        defense:getCurrentShield(), full)
+    Fitting.ShipFit.unfit(ship, (moduleOf(ship, "shield-generator")))
+    self:check(defense:getMaxShield() == 0 and defense:getShieldRegen() == 0, "and loses it with the module (%g)",
+        defense:getMaxShield())
     destroy(ship)
 end
 
@@ -290,6 +360,7 @@ function StatFoldTest:onInit()
     end
     self:checkDamage(styled)
     self:checkCargo(styled)
+    self:checkOldTrader(styled)
     self:checkFoundLaser(styled)
     self:checkBare(styled)
     self:checkChangedDesign(styled)

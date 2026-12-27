@@ -230,6 +230,7 @@ function MapView:close()
     self.hovered = nil
     self.menu = nil
     self.rightClick = nil
+    self:letGoList()
     self:useWorldCamera(false)
 end
 
@@ -283,15 +284,14 @@ function MapView:useModeSet(name)
     self.filter.key = nil
     self:startSweep(SWEEP_SECONDS, true)
     if name == "command" then
-        self.viewOutside, self.assetsOutside = self.view, self.overlay.assetsOpen
+        self.viewOutside = self.view
         local allowed = false
         for _, i in ipairs(self:views()) do allowed = allowed or i == self.view end
         if not allowed then self.view = 1 end
-        self.overlay.assetsOpen = true
     else
         if self.viewOutside then self.view = self.viewOutside end
-        if self.assetsOutside ~= nil then self.overlay.assetsOpen = self.assetsOutside end
-        self.viewOutside, self.assetsOutside = nil, nil
+        self.viewOutside = nil
+        self:letGoList()
     end
     if self.data.count > 0 then self.stylesDirty = "fade" end
     -- Command's orders are for the player's system.
@@ -808,6 +808,16 @@ function MapView:selectEntity(entity, keepView)
     if not keepView then self.selected = nil end
 end
 
+---The entry of `entity` in the shown system, or nil.
+---@param entity Entity|nil
+---@return table|nil
+function MapView:entryOf(entity)
+    for _, e in ipairs(self.entries) do
+        if same(e.entity, entity) then return e end
+    end
+    return nil
+end
+
 ---Moves the selection to the fresh entry of its entity, a discovery mark to where it is now (a scan
 ---narrows it); what the system or the player's knowledge no longer has is deselected (call after a scan).
 function MapView:refreshSelection()
@@ -866,7 +876,7 @@ end
 ---goes along with a selected body or ship from where it is, without a jump (`followEntry`).
 function MapView:select(target)
     local wasSystem = self.selected and self.selected.system
-    self.selected, self.zoomedAway = target, nil
+    self.selected, self.zoomedAway, self.listPicked = target, nil, nil
     self:followSelected(target)
     self.labelsDirty = true
     local nowSystem = target and target.system
@@ -1267,6 +1277,7 @@ MapView.smoothstep = smoothstep
 require("Modules.Map.MapRocks")(MapView)
 require("Modules.Map.MapAreas")(MapView)
 require("Modules.Map.MapPick")(MapView)
+require("Modules.Map.MapWings")(MapView)
 require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapPilot")(MapView)
 require("Modules.Map.MapFilter")(MapView)

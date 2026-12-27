@@ -20,10 +20,18 @@
 --                             LTHEORY_JUMP_RIDE=1 the camera rides with the fleet (on its middle ship)
 --   LTHEORY_JUMP_SHOT=player  the player's own ship spools up, jumps out and, `DROP_S` seconds
 --                             later, drops out again, in third person
+--   LTHEORY_JUMP_SHOT=station the player flies their ship straight at the nearest station under the drive, which
+--                             has to stop before it. Logged (`[JumpDrive] station`): the ship's speed where the
+--                             drive has to be off and how near it came in the next seconds, against its top speed.
+--                             Then the key is pressed again, too near now. With LTHEORY_CAPTURE set, pictures are
+--                             taken on the way, as the drive stops and of the refusal, which ends the run
+--                             (give LTHEORY_CAPTURE_FRAME a high frame, only for a flight that never gets there)
 --   LTHEORY_JUMP_SHOT=storm   the player's ship waits outside the nearest ion storm, facing it
 --                             (LTHEORY_JUMP_STORM_AT: its distance from the storm's centre, in storm
 --                             radii, 2 by default; under 1 is inside), then flies into it
 --
+-- LTHEORY_JUMP_HITS=<share> hits the ship that jumps out twice a second, each time for that share of its hull:
+-- its drive loses charge, and its gas flickers and sparks.
 -- LTHEORY_JUMP_CLEAN=1 hides the HUD and this testbed's own line, for clips to share.
 -- LTHEORY_JUMP_VIEW=first watches the player shot from the cockpit instead.
 -- LTHEORY_JUMP_ANGLE=<degrees> turns the side-on view of the player, leave and approach shots round
@@ -41,8 +49,13 @@ local ConstructComponents = require('Modules.Constructs.Components')
 local Scenarios          = require('Config.Scenarios')
 local SpawnerSystem      = require('Modules.Spawning.Systems.SpawnerSystem')
 local JumpEvents         = require('Shared.Helpers.JumpEvents')
+local DamageEvents       = require('Shared.Helpers.DamageEvents')
+local CoreComponents     = require('Modules.Core.Components')
 local WeatherSystem      = require('Modules.Weather.Systems.WeatherSystem')
 local CameraManager      = require('Modules.Cameras.Managers.CameraManager')
+local GravityWellSystem  = require('Modules.Physics.Systems.GravityWellSystem')
+local FlightProfileHelper = require('Shared.Helpers.FlightProfileHelper')
+local clearOfStations    = require('States.App.Tests.Support.ClearOfStations')
 local Game               = require('States.App.LTheoryRedux')
 
 ---@class JumpDriveTestbed: LimitTheoryRedux
@@ -51,6 +64,8 @@ local JumpDrive = Subclass("JumpDriveTestbed", Game)
 local SHOT = os.getenv('LTHEORY_JUMP_SHOT') or 'depart'
 local CLEAN = os.getenv('LTHEORY_JUMP_CLEAN') == '1'
 local FIRST_PERSON = os.getenv('LTHEORY_JUMP_VIEW') == 'first'
+-- The share of the hull each hit on the ship that jumps out takes, and the seconds between them.
+local HITS, HIT_EVERY_S = tonumber(os.getenv('LTHEORY_JUMP_HITS')) or 0, 0.5
 -- Seconds after the setup at which the shot's drive is started.
 local START_S = 2.0
 -- Seconds after its jump out at which the player shot's ship drops out of its drive.
@@ -60,6 +75,13 @@ local ANGLE = math.rad(tonumber(os.getenv('LTHEORY_JUMP_ANGLE')) or 0)
 -- The approach shot: where the hauler starts and where it is to stop (player-ship radii ahead of
 -- the player's ship), and the seconds it takes to come in at full speed.
 local APPROACH_FROM, APPROACH_TO, APPROACH_S = 3000, 6, 2.4
+
+-- The station shot: how far before the place where the drive has to be off the flight starts, in seconds at the
+-- ship's top speed, and the seconds after the drive stopped at which the key is pressed again.
+local STATION_FROM_S, PRESS_AGAIN_S = 200, 2
+-- How long before that place a picture shows the drive's bar saying a station is ahead, in seconds of flight, and how
+-- many frames after a moment its picture is taken.
+local AHEAD_S, PICTURE_FRAMES = 5, 12
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -85,6 +107,7 @@ end
 
 scenario.setup = function(game)
     if Scenarios.default.setup then Scenarios.default.setup(game) end
+    clearOfStations(game.playerShip)
     local data = game.scenarioData
     data.t = 0
     data.unsubscribe = JumpEvents:subscribe(function(kind, ship, pos)
@@ -118,6 +141,8 @@ scenario.setup = function(game)
         game:setOrbitFocus(game.playerShip, distances)
         -- The camera's side is chosen once the star is known (`observerView`); the haulers wait there.
         data.observer = SHOT
+    elseif SHOT == 'station' then
+        data.station = { phase = "start" }
     elseif SHOT == 'storm' then
         data.stormShot = true
     elseif SHOT == 'fleet' then
@@ -173,6 +198,87 @@ local function placeByStorm(game)
     Log.Info("[JumpDrive] placed %.0f from a storm of radius %.0f (ship radius %.2f)", r, best.storm.radius,
         game.playerShip:get(PhysicsComponents.RigidBody):getRadius())
     return true
+end
+
+---Takes a picture a few frames from now, into its own file beside the run's.
+local function picture(game, what)
+    if not game.capturePath then return end
+    local frame = game.frameCount + PICTURE_FRAMES
+    game.captureExtraFrames[frame] = true
+    Log.Info("[JumpDrive] station: %s in frame %d", what, frame)
+end
+
+---Turns a ship's nose at `target`, and stops its turn.
+local function lookAt(body, target)
+    local p = body:getPos()
+    local x, y, z = target.x - p.x, target.y - p.y, target.z - p.z
+    local d = math.sqrt(x * x + y * y + z * z)
+    body:setRot(Quat.FromLookUp(Vec3f(x / d, y / d, z / d), math.abs(y / d) > 0.9 and Vec3f(1, 0, 0) or Vec3f(0, 1, 0)))
+    body:setVelocity(body:getVelocity(), Vec3f(0, 0, 0))
+end
+
+---The station shot: starts the flight, and follows it to where the drive stops and is refused.
+local function flyAtStation(game, data)
+    local ship, shot = game.playerShip, data.station
+    local body, profile = ship:get(PhysicsComponents.RigidBody):getRigidBody(), ConstructComponents.FlightProfile.ProfileOf(ship)
+    local gap = FlightProfileHelper.stationGap(profile, body:getBoundingRadius())
+    local drive, top = ship:get(ConstructComponents.TravelDrive), profile.maxSpeed
+    if shot.phase == "start" then
+        if data.t < START_S then return end
+        local p, best, bestD = body:getPos(), nil, math.huge
+        for _, station in ipairs(SpawnerSystem:getStations()) do
+            local at = station.entity:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+            if p:distance(at) < bestD then best, bestD = station, p:distance(at) end
+        end
+        if not best then return end
+        -- On the side it is on already, its nose at the station.
+        local hull = best.entity:get(PhysicsComponents.RigidBody)
+        local at = hull:getRigidBody():getPos()
+        local x, y, z = (p.x - at.x) / bestD, (p.y - at.y) / bestD, (p.z - at.z) / bestD
+        local from = hull:getRadius() + gap + STATION_FROM_S * top
+        body:setPos(Position(at.x + x * from, at.y + y * from, at.z + z * from))
+        body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+        shot.phase, shot.fastest, shot.target = "charge", 0, hull
+        Log.Info("[JumpDrive] station: at %s from %.0f s of flight before its space, which is %.1f s wide", best.name,
+            STATION_FROM_S, gap / top)
+        return
+    end
+    -- As a player who keeps the nose on it, wherever the mouse is.
+    lookAt(body, shot.target:getRigidBody():getPos())
+    -- The first time a step after the ship is placed, once the drive knows where it is.
+    if shot.phase == "charge" then
+        if drive:getState() == "idle" then game.player:toggleDrive() end
+        if drive:getState() == "active" then shot.phase = "fly" end
+        return
+    end
+    local speed = body:getSpeed()
+    local ahead = GravityWellSystem:distanceToStation(body:getPos(), body:getRot():getForward(), gap)
+    if shot.phase == "fly" then
+        shot.fastest = math.max(shot.fastest, speed)
+        if not shot.seen and ahead < AHEAD_S * speed and speed > 2 * top then
+            shot.seen = true
+            picture(game, "the station ahead")
+        end
+        if drive:getState() == "active" then
+            shot.before = speed
+            return
+        end
+        shot.phase, shot.t = "stopped", data.t
+        Log.Info("[JumpDrive] station: the drive stops at %.2f times the ship's top speed (%.0f at the fastest), %.1f s of flight inside its space",
+            shot.before / top, shot.fastest / top, GravityWellSystem:wayFromStations(body:getPos(), gap) / top)
+        picture(game, "the drive stopped")
+    elseif shot.phase == "stopped" and data.t >= shot.t + PRESS_AGAIN_S then
+        shot.phase = "refused"
+        local left = gap - GravityWellSystem:wayFromStations(body:getPos(), gap)
+        Log.Info("[JumpDrive] station: %.0f s later at %.2f times its top speed, %.1f s of flight from its hull", PRESS_AGAIN_S,
+            speed / top, left / top)
+        game.player:toggleDrive()
+        Log.Info("[JumpDrive] station: the drive is %s when asked for there", drive:getState())
+        picture(game, "the drive refused")
+        shot.lastFrame = game.frameCount and game.frameCount + 2 * PICTURE_FRAMES
+    elseif shot.phase == "refused" and game.capturePath and game.frameCount >= shot.lastFrame then
+        game:quit()
+    end
 end
 
 -- Seconds after the arrival at which the bystanders' push is logged.
@@ -306,7 +412,13 @@ scenario.update = function(game, dt)
     if SHOT == 'player' and before < drop and data.t >= drop then
         game.playerShip:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Disengage)
     end
+    if data.jumper and HITS > 0 and math.floor(before / HIT_EVERY_S) < math.floor(data.t / HIT_EVERY_S) then
+        -- Only told, not dealt: the ship stays whole.
+        local health = data.jumper:get(CoreComponents.Health)
+        DamageEvents:report(data.jumper.id, nil, health:getMaxHealth() * HITS, 0, false)
+    end
     if data.watch then watchPush(data, dt) end
+    if data.station then flyAtStation(game, data) end
     if data.approacher and Registry:hasEntity(data.approacher) then flyApproach(game, data) end
     if before < START_S and data.t >= START_S then
         if data.approacher then
