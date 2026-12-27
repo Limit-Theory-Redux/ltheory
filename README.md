@@ -119,6 +119,7 @@ Map, menus, HUD
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [command-battles](interface/command-battles) | 4 | 2026-12-27 | 2026-12-27 | [`5e5d06c4e`](https://github.com/Limit-Theory-Redux/ltheory/commit/5e5d06c4e) | 0 | [#1577](https://github.com/Limit-Theory-Redux/ltheory/issues/1577) |
 | [command-screen](interface/command-screen) | 6 | 2026-12-27 | 2026-12-27 | [`55090c112`](https://github.com/Limit-Theory-Redux/ltheory/commit/55090c112) | 0 | [#1576](https://github.com/Limit-Theory-Redux/ltheory/issues/1576) |
 | [debug-menu-tools](interface/debug-menu-tools) | 9 | 2026-12-27 | 2026-12-27 | [`9f7dcb498`](https://github.com/Limit-Theory-Redux/ltheory/commit/9f7dcb498) | 5 | [#1552](https://github.com/Limit-Theory-Redux/ltheory/issues/1552) |
 | [debug-menu](interface/debug-menu) | 5 | 2026-12-27 | 2026-12-27 | [`c20ddb806`](https://github.com/Limit-Theory-Redux/ltheory/commit/c20ddb806) | 6 | [#1542](https://github.com/Limit-Theory-Redux/ltheory/issues/1542) |
