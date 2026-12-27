@@ -7,6 +7,8 @@ use kira::effect::{Effect, EffectBuilder};
 use kira::info::Info;
 use kira::{Frame, Parameter, Tween, Value};
 
+use super::bus::settle;
+
 /// The cutoff in Hz from which on nothing is taken out.
 pub(crate) const OPEN: f32 = 20_000.0;
 
@@ -83,6 +85,8 @@ impl Effect for Filter {
             self.low = low * 2.0 - self.low;
             *frame = low;
         }
+        settle(&mut self.band);
+        settle(&mut self.low);
     }
 }
 

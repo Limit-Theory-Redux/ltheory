@@ -9,6 +9,13 @@
 //! local done, total = SoundBank.progress()
 //! ```
 //!
+//! In place of `recipe`, `blend` puts several recipes together to one sound: over each other, or in a row.
+//!
+//! ```lua
+//! blend = { seconds = 0.36, looped = true, loudness = -17, parts = {
+//!     { recipe = shot, take = 0 }, { recipe = shot, take = 1, at = 0.18, gain = -2, pitch = 0.98 } } }
+//! ```
+//!
 //! With `LTHEORY_MUTE` or `LTHEORY_BACKGROUND` set, `cook` checks the recipes and gives their ids, but
 //! computes nothing: nobody would hear it. The same goes for a computer on which `Audio` found no output device.
 //! `progress` then counts all sounds as done.
@@ -21,7 +28,7 @@ use serde::de::{Deserializer, IntoDeserializer, Visitor};
 use serde::{Deserialize, forward_to_deserialize_any};
 
 use super::bank;
-use super::synth::Recipe;
+use super::synth::{Blend, Recipe};
 
 /// A Lua value as serde reads it. A table is a list or a map, as what is read asks for.
 struct LuaValue(Value);
@@ -132,17 +139,30 @@ pub fn recipe_from_lua(name: &str, value: Value) -> Result<Recipe, String> {
     Ok(recipe)
 }
 
+/// Reads what a sound of the bank is made from: one `recipe`, or the `parts` of a blend.
+fn sound_from_lua(name: &str, entry: Table) -> Result<Blend, String> {
+    let wrong = |err: &dyn Display| format!("sound '{name}': {err}");
+    let recipe: Value = entry.get("recipe").map_err(|err| wrong(&err))?;
+    if !recipe.is_nil() {
+        return recipe_from_lua(name, recipe).map(Blend::from);
+    }
+    let blend: Value = entry.get("blend").map_err(|err| wrong(&err))?;
+    let blend = Blend::deserialize(LuaValue(blend)).map_err(|err| wrong(&err))?;
+    blend.check().map_err(|err| wrong(&err))?;
+    Ok(blend)
+}
+
 fn cook(lua: &Lua, list: Table) -> mlua::Result<Table> {
     let ids = lua.create_table()?;
-    let mut recipes = Vec::new();
+    let mut sounds = Vec::new();
     for entry in list.sequence_values::<Table>() {
         let entry = entry?;
         let name: String = entry.get("name")?;
-        let recipe = recipe_from_lua(&name, entry.get("recipe")?).map_err(mlua::Error::runtime)?;
-        ids.set(name.as_str(), recipes.len())?;
-        recipes.push((name, recipe));
+        let sound = sound_from_lua(&name, entry).map_err(mlua::Error::runtime)?;
+        ids.set(name.as_str(), sounds.len())?;
+        sounds.push((name, sound));
     }
-    bank::fill(recipes);
+    bank::fill(sounds);
     Ok(ids)
 }
 
@@ -193,6 +213,23 @@ mod tests {
             recipe.layers[1].body.as_ref().map(|body| body.ring),
             Some(1.5)
         );
+    }
+
+    #[test]
+    fn a_sound_is_one_recipe_or_a_blend_of_several() {
+        let lua = Lua::new();
+        let entry = |code: &str| {
+            let hiss = "local hiss = { seconds = 1, takes = 2, layers = { { source = 'noise' } } } return ";
+            let table = lua.load(format!("{hiss}{code}")).eval::<Table>();
+            sound_from_lua("test", table.expect("valid Lua"))
+        };
+        let one = entry("{ recipe = hiss }").expect("a sound");
+        assert_eq!((one.parts.len(), one.takes()), (1, 2));
+        let two = entry("{ blend = { takes = 1, parts = { { recipe = hiss }, { recipe = hiss, gain = -6 } } } }")
+            .expect("a sound");
+        assert_eq!((two.parts[1].gain, two.takes()), (-6.0, 1));
+        assert!(entry("{ blend = { parts = {} } }").is_err());
+        assert!(entry("{}").is_err());
     }
 
     #[test]

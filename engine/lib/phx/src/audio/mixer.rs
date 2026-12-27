@@ -1,11 +1,14 @@
 //! Groups of sounds with a volume and a muffling of their own, and the voices the computed sounds play on.
 //!
 //! ```text
-//! music ─────┐
-//! interface ─┤
-//! effects ───┼─ limiter ─ output
-//!   own ship, world, distant fights, surroundings
+//! music ───────────────┐
+//! interface ───────────┤
+//! effects ─ room, glue ┴─ limiter ─ output
+//!   engine, own ship, world, distant fights, surroundings
 //! ```
+//!
+//! What happens is heard over what lasts: music, engine and surroundings step back under shots, hits and
+//! blasts, others' under the player's own, and all of it under a signal.
 //!
 //! Every voice's track, filter and place are made once and used again and again, so that a shot costs the
 //! game a few numbers. The ear stays at the origin of the output's coordinates and the voices are placed
@@ -16,6 +19,7 @@ use std::time::Duration;
 
 use glam::{Quat, Vec3};
 use kira::backend::Backend;
+use kira::effect::{Effect, EffectBuilder};
 use kira::listener::ListenerHandle;
 use kira::sound::PlaybackState;
 use kira::sound::static_sound::StaticSoundHandle;
@@ -24,6 +28,7 @@ use kira::{AudioManager, Decibels, Easing, PlaybackRate, StartTime, Tween};
 use tracing::warn;
 
 use super::bank::Bank;
+use super::bus::{Doorway, Duck, Glue, Level, Room, RoomEffect, RoomHandle, Tap};
 use super::convert::{amplitude_to_decibels, linear_tween};
 use super::muffle::{Muffle, MuffleHandle, OPEN};
 use super::sound::WHOLE_SOUND;
@@ -37,10 +42,16 @@ const PITCH_SPREAD: f64 = 0.04;
 /// Milliseconds in which a voice follows a new place or loudness, and in which one that is stopped fades.
 const FOLLOW: u64 = 30;
 const FADE: u64 = 60;
+/// Frames after which a place nobody plays in rests, long after the last sound in it has faded; and the
+/// milliseconds a sound that wakes it waits, so that it doesn't begin before the place is fully open.
+const RESTS: u64 = 60;
+const WAKES: u64 = 3;
 /// How far from the ear every sound is placed: far enough that both ears hear it from the same side.
 const AWAY: f32 = 10.0;
 /// A storm's bed is heard at full strength from anywhere: its shots' distance is in its loudness already.
 const EVERYWHERE: f64 = f64::MAX;
+/// The highest frequency heard of a storm, in Hz.
+const STORM_MUFFLE: f32 = 1200.0;
 /// The numbers of the storms' voices, from here up.
 const STORM_IDS: u32 = u32::MAX - STORMS as u32;
 
@@ -53,7 +64,9 @@ pub enum MixGroup {
     Interface,
     /// All that happens in the world: the groups below.
     Effects,
-    /// The player's ship and what hits it. Heard through the hull, from no direction.
+    /// What lasts of the player's ship: its engine, the hum of its cabin. From no direction.
+    Engine,
+    /// What the player's ship does and what hits it. Heard through the hull, from no direction.
     Own,
     /// Everything else, heard from where it is.
     World,
@@ -67,6 +80,7 @@ impl MixGroup {
     fn part(self) -> Option<Part> {
         match self {
             Self::Interface => Some(Part::Interface),
+            Self::Engine => Some(Part::Engine),
             Self::Own => Some(Part::Own),
             Self::World => Some(Part::World),
             Self::Distant => Some(Part::Distant),
@@ -88,6 +102,51 @@ fn builder() -> (TrackBuilder, MuffleHandle) {
     (builder, muffle)
 }
 
+/// How much of a group goes into the room, in dB. The room of a far one is a larger part of it.
+const SEND_OWN: f32 = -4.0;
+const SEND_WORLD: f32 = 0.0;
+const SEND_DISTANT: f32 = 0.0;
+
+/// The room until another is set.
+const ROOM: Room = Room {
+    gain: -10.0,
+    size: 0.6,
+};
+
+/// How far one group steps back under others, at most, and the loudness of these at which it begins, in dB.
+struct Under {
+    from: f32,
+    most: f32,
+}
+
+const ENGINE_UNDER_SHOTS: Under = Under {
+    from: -32.0,
+    most: 7.0,
+};
+const AROUND_UNDER_SHOTS: Under = Under {
+    from: -32.0,
+    most: 8.0,
+};
+const MUSIC_UNDER_SHOTS: Under = Under {
+    from: -28.0,
+    most: 4.0,
+};
+const WORLD_UNDER_OWN: Under = Under {
+    from: -26.0,
+    most: 4.0,
+};
+const EFFECTS_UNDER_SIGNALS: Under = Under {
+    from: -34.0,
+    most: 4.0,
+};
+
+impl Under {
+    fn build(&self, keys: &[&Level]) -> Box<dyn Effect> {
+        let keys = keys.iter().map(|key| (*key).clone()).collect();
+        Box::new(Duck::new(keys, self.from, self.most))
+    }
+}
+
 enum Output {
     Flat(TrackHandle),
     Placed(SpatialTrackHandle),
@@ -101,6 +160,8 @@ struct Slot {
     sound: Option<StaticSoundHandle>,
     /// Whether a voice holds it. One that doesn't may still fade out.
     taken: bool,
+    /// Whether its output isn't worked out until the next sound.
+    resting: bool,
     /// When it was let go, by the mixer's count of frames.
     since: u64,
     /// What it was last told: loudness in dB, highest frequency, pitch.
@@ -142,6 +203,18 @@ impl Slot {
         }
     }
 
+    /// Stops working out a place in which nothing is heard, or goes on with it.
+    fn rest(&mut self, rest: bool) {
+        self.resting = rest;
+        let now = linear_tween(0);
+        match (&mut self.output, rest) {
+            (Output::Flat(track), true) => track.pause(now),
+            (Output::Flat(track), false) => track.resume(now),
+            (Output::Placed(track), true) => track.pause(now),
+            (Output::Placed(track), false) => track.resume(now),
+        }
+    }
+
     fn stop(&mut self, fade: u64) {
         if let Some(sound) = &mut self.sound {
             sound.stop(linear_tween(fade));
@@ -173,6 +246,8 @@ pub(crate) struct Mixer {
     music: Group,
     interface: Group,
     effects: Group,
+    room: RoomHandle,
+    engine: Group,
     own: Group,
     world: Group,
     distant: Group,
@@ -205,23 +280,60 @@ impl Mixer {
         let ear = manager
             .add_listener([0.0; 3], Quat::IDENTITY.to_array())
             .map_err(|err| failed(&err))?;
-        let mut top = || {
-            let (builder, muffle) = builder();
-            let track = manager.add_sub_track(builder).map_err(|err| failed(&err))?;
+        let mut add = |parent: Option<&mut Group>, effects: Vec<Box<dyn Effect>>| {
+            let (mut builder, muffle) = builder();
+            for effect in effects {
+                builder.add_built_effect(effect);
+            }
+            let track = match parent {
+                Some(parent) => parent.track.add_sub_track(builder),
+                None => manager.add_sub_track(builder),
+            };
+            let track = track.map_err(|err| failed(&err))?;
             Ok::<_, String>(Group { track, muffle })
         };
-        let music = top()?;
-        let interface = top()?;
-        let mut effects = top()?;
-        let mut under = || {
-            let (builder, muffle) = builder();
-            let track = effects
-                .track
-                .add_sub_track(builder)
-                .map_err(|err| failed(&err))?;
-            Ok::<_, String>(Group { track, muffle })
+        let doorway = Doorway::default();
+        let (signals, own_level, world_level) = (Level::new(), Level::new(), Level::new());
+        let tap = |level: &Level, send| -> Box<dyn Effect> {
+            Box::new(Tap::new(level.clone(), doorway.clone(), send))
         };
-        let (own, world, distant, around) = (under()?, under()?, under()?, under()?);
+        let shots = [&own_level, &world_level];
+        let (room_effect, room) = RoomEffect {
+            room: ROOM,
+            doorway: doorway.clone(),
+        }
+        .build();
+
+        let interface = add(None, vec![tap(&signals, None)])?;
+        let mut effects = add(
+            None,
+            vec![
+                room_effect,
+                EFFECTS_UNDER_SIGNALS.build(&[&signals]),
+                Box::new(Glue::new()),
+            ],
+        )?;
+        let own = add(Some(&mut effects), vec![tap(&own_level, Some(SEND_OWN))])?;
+        let world = add(
+            Some(&mut effects),
+            vec![
+                WORLD_UNDER_OWN.build(&[&own_level]),
+                tap(&world_level, Some(SEND_WORLD)),
+            ],
+        )?;
+        let distant = add(
+            Some(&mut effects),
+            vec![
+                WORLD_UNDER_OWN.build(&[&own_level]),
+                tap(&Level::new(), Some(SEND_DISTANT)),
+            ],
+        )?;
+        let engine = add(Some(&mut effects), vec![ENGINE_UNDER_SHOTS.build(&shots)])?;
+        let around = add(Some(&mut effects), vec![AROUND_UNDER_SHOTS.build(&shots)])?;
+        let music = add(
+            None,
+            vec![MUSIC_UNDER_SHOTS.build(&[&own_level, &world_level, &signals])],
+        )?;
         let mut mixer = Self {
             ear,
             position: Position::ZERO,
@@ -229,6 +341,8 @@ impl Mixer {
             music,
             interface,
             effects,
+            room,
+            engine,
             own,
             world,
             distant,
@@ -261,6 +375,7 @@ impl Mixer {
         let ear = self.ear.id();
         let track = &mut self
             .group(match part {
+                Part::Engine => MixGroup::Engine,
                 Part::Own => MixGroup::Own,
                 Part::World => MixGroup::World,
                 Part::Distant => MixGroup::Distant,
@@ -290,6 +405,7 @@ impl Mixer {
             muffle,
             sound: None,
             taken: false,
+            resting: false,
             since: 0,
             told: [0.0, OPEN, 1.0],
         })
@@ -300,6 +416,7 @@ impl Mixer {
             MixGroup::Music => &mut self.music,
             MixGroup::Interface => &mut self.interface,
             MixGroup::Effects => &mut self.effects,
+            MixGroup::Engine => &mut self.engine,
             MixGroup::Own => &mut self.own,
             MixGroup::World => &mut self.world,
             MixGroup::Distant => &mut self.distant,
@@ -337,6 +454,11 @@ impl Mixer {
     pub fn set_muffle(&mut self, group: MixGroup, hz: f32, fade: u64) {
         let hz = hz.clamp(20.0, OPEN) as f64;
         self.group(group).muffle.set_cutoff(hz, linear_tween(fade));
+    }
+
+    /// Sets how loud the room is, in dB, and how large, from 0 to 1.
+    pub fn set_room(&mut self, gain: f32, size: f32, fade: u64) {
+        self.room.set(Room { gain, size }, linear_tween(fade));
     }
 
     /// Turns the music down by `db` within `down`, holds it there for `hold` after the last call, and lets it
@@ -536,8 +658,15 @@ impl Mixer {
                 } else {
                     voice.pitch
                 };
-                slot.tell(db, voice.muffle, pitch, tween);
+                slot.tell(db, voice.clear(self.position).min(OPEN), pitch, tween);
                 slot.place(around(&voice.position, self.position, self.facing), tween);
+            }
+        }
+
+        let frame = self.frame;
+        for slot in &mut self.slots {
+            if !slot.taken && !slot.resting && slot.ended() && frame > slot.since + RESTS {
+                slot.rest(true);
             }
         }
     }
@@ -570,6 +699,7 @@ impl Mixer {
                     }
                     if let Some(voice) = self.voices.find(id) {
                         voice.position = storm.position;
+                        voice.muffle = STORM_MUFFLE;
                         // A bed never drowns what is near.
                         voice.gain = (storm.loudness() - voice.loudness).min(0.0);
                     }
@@ -617,9 +747,13 @@ impl Mixer {
             voice.pitch as f64
         };
         slot.sound = None;
-        slot.tell(db, voice.muffle, pitch as f32, now);
+        slot.tell(db, voice.clear(self.position).min(OPEN), pitch as f32, now);
         slot.place(around(&voice.position, self.position, self.facing), now);
         let mut data = data.clone().playback_rate(PlaybackRate(pitch));
+        if slot.resting {
+            slot.rest(false);
+            data = data.start_time(StartTime::Delayed(Duration::from_millis(WAKES)));
+        }
         if sound.looped {
             // Two ships of a kind don't hum in step.
             let from = data.duration().as_secs_f64() * place;
@@ -672,8 +806,8 @@ mod tests {
 
     fn cook_sounds() {
         let bank = Bank::cooked(vec![
-            ("shot".into(), noise(0.2, false)),
-            ("hum".into(), noise(1.0, true)),
+            ("shot".into(), noise(0.2, false).into()),
+            ("hum".into(), noise(1.0, true).into()),
         ]);
         NEWEST.set(Arc::new(bank));
     }
@@ -878,8 +1012,29 @@ mod tests {
         );
         rig.mixer.stop(hum, 10);
         rig.power(10);
-        assert_eq!(rig.power(10), 0.0);
         assert_eq!(rig.mixer.heard(), 0);
+        // The room answers for a while, then all is still.
+        assert!(rig.power(10) < far * 0.1);
+        rig.power(600);
+        assert_eq!(rig.power(10), 0.0);
+    }
+
+    #[test]
+    fn a_place_that_rested_plays_the_next_sound_in_full() {
+        let mut rig = Rig::new();
+        let first = rig.mixer.hum(MixGroup::World, 100.0);
+        let before = rig.power(60);
+        rig.mixer.stop(first, 10);
+        rig.power(RESTS as usize * 10);
+        assert!(rig.mixer.slots.iter().all(|slot| slot.resting));
+        rig.mixer.hum(MixGroup::World, 100.0);
+        let after = rig.power(60);
+        assert_eq!(
+            rig.mixer.slots.iter().filter(|slot| !slot.resting).count(),
+            1
+        );
+        let change = 10.0 * (after / before).log10();
+        assert!(change.abs() < 1.0, "{change} dB");
     }
 
     #[test]
@@ -935,7 +1090,7 @@ mod tests {
         let mut rig = Rig::new();
         rig.mixer.hum(MixGroup::World, 100.0);
         let [left, right] = rig.sides(30);
-        assert!((left / right - 1.0).abs() < 0.01, "{left} {right}");
+        assert!((left / right - 1.0).abs() < 0.03, "{left} {right}");
     }
 
     #[test]

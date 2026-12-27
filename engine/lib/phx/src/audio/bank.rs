@@ -9,7 +9,7 @@ use kira::Frame;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundSettings};
 use tracing::{error, info};
 
-use super::synth::{Recipe, SAMPLE_RATE, cook};
+use super::synth::{Blend, SAMPLE_RATE};
 
 /// Threads that cook, at most: the game goes on starting meanwhile.
 const MOST_COOKS: usize = 4;
@@ -54,37 +54,37 @@ impl Bank {
 
     /// A bank with every take cooked before it returns.
     #[cfg(test)]
-    pub fn cooked(recipes: Vec<(String, Recipe)>) -> Self {
-        let (bank, jobs) = Self::empty(recipes);
+    pub fn cooked(sounds: Vec<(String, Blend)>) -> Self {
+        let (bank, jobs) = Self::empty(sounds);
         for job in &jobs {
             bank.cook(job);
         }
         bank
     }
 
-    fn empty(recipes: Vec<(String, Recipe)>) -> (Self, Vec<Job>) {
-        let mut sounds = Vec::with_capacity(recipes.len());
+    fn empty(sounds: Vec<(String, Blend)>) -> (Self, Vec<Job>) {
+        let mut made = Vec::with_capacity(sounds.len());
         let mut jobs = Vec::new();
-        for (sound, (name, recipe)) in recipes.into_iter().enumerate() {
-            let takes = recipe.takes.max(1);
-            sounds.push(BankSound {
-                looped: recipe.looped,
-                loudness: recipe.loudness,
-                level: recipe.level,
+        for (sound, (name, blend)) in sounds.into_iter().enumerate() {
+            let takes = blend.takes();
+            made.push(BankSound {
+                looped: blend.looped,
+                loudness: blend.loudness(),
+                level: blend.level(),
                 takes: (0..takes).map(|_| OnceLock::new()).collect(),
             });
-            let (name, recipe) = (Arc::new(name), Arc::new(recipe));
+            let (name, blend) = (Arc::new(name), Arc::new(blend));
             jobs.extend((0..takes).map(|take| Job {
                 sound,
                 take,
                 name: name.clone(),
-                recipe: recipe.clone(),
+                blend: blend.clone(),
             }));
         }
         // The first take of every sound, then the second: each sound can be heard as early as possible.
         jobs.sort_by_key(|job| job.take);
         let bank = Self {
-            sounds,
+            sounds: made,
             cooked: AtomicUsize::new(0),
             total: jobs.len(),
         };
@@ -92,7 +92,7 @@ impl Bank {
     }
 
     fn cook(&self, job: &Job) {
-        match cook(&job.recipe, job.take) {
+        match job.blend.cook(job.take) {
             Ok(sound) => {
                 let data = StaticSoundData {
                     sample_rate: SAMPLE_RATE,
@@ -116,7 +116,7 @@ struct Job {
     sound: usize,
     take: u32,
     name: Arc<String>,
-    recipe: Arc<Recipe>,
+    blend: Arc<Blend>,
 }
 
 static CURRENT: RwLock<Option<Arc<Bank>>> = RwLock::new(None);
@@ -146,14 +146,14 @@ fn heard() -> bool {
 }
 
 /// Puts these sounds in place of the ones there were, and starts to cook them.
-pub(crate) fn fill(recipes: Vec<(String, Recipe)>) {
-    let bank = start(recipes, heard());
+pub(crate) fn fill(sounds: Vec<(String, Blend)>) {
+    let bank = start(sounds, heard());
     *CURRENT.write().unwrap_or_else(|err| err.into_inner()) = Some(bank);
 }
 
 /// A bank that is being cooked; or one that stays silent, if nobody listens.
-fn start(recipes: Vec<(String, Recipe)>, heard: bool) -> Arc<Bank> {
-    let (bank, jobs) = Bank::empty(recipes);
+fn start(sounds: Vec<(String, Blend)>, heard: bool) -> Arc<Bank> {
+    let (bank, jobs) = Bank::empty(sounds);
     let bank = Arc::new(bank);
     if !heard {
         bank.cooked.store(bank.total, Ordering::Release);
@@ -194,24 +194,27 @@ mod tests {
 
     use super::*;
 
-    fn recipes() -> Vec<(String, Recipe)> {
+    fn sounds() -> Vec<(String, Blend)> {
         let recipe = "{ seconds = 0.05, takes = 3, layers = { { source = 'noise' } } }";
         let lua = mlua::Lua::new();
         let table = lua.load(recipe).eval().expect("valid Lua");
         let recipe = super::super::recipe_from_lua("test", table).expect("a valid recipe");
-        vec![("one".into(), recipe.clone()), ("two".into(), recipe)]
+        vec![
+            ("one".into(), recipe.clone().into()),
+            ("two".into(), recipe.into()),
+        ]
     }
 
     #[test]
     fn sounds_nobody_hears_are_done_without_being_made() {
-        let bank = start(recipes(), false);
+        let bank = start(sounds(), false);
         assert_eq!(bank.progress(), (6, 6));
         assert!(bank.sounds.iter().all(|sound| sound.take(0, 0).is_none()));
     }
 
     #[test]
     fn sounds_are_made_in_the_background() {
-        let bank = start(recipes(), true);
+        let bank = start(sounds(), true);
         let started = Instant::now();
         while bank.progress().0 < 6 && started.elapsed() < Duration::from_secs(30) {
             std::thread::sleep(Duration::from_millis(5));

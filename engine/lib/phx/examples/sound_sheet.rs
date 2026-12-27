@@ -2,7 +2,8 @@
 //! listened to and checked without the game.
 //!
 //! ```text
-//! cargo run --release -p phx --example sound_sheet -- <folder> [--score <file.lua>] [--only <text>]
+//! cargo run --release -p phx --example sound_sheet -- <folder> [--score <file.lua>] [--game <file.lua>]
+//!     [--only <text>]
 //! ```
 //!
 //! Run it in the repository's folder. Every take of every recipe in `Config.Gen.Rulesets.Sound.StandardSounds`
@@ -19,6 +20,11 @@
 //!         gain = -3, pitch = { { 0, 0.8 }, { 2, 1 } }, muffle = 900, pan = 0.4 },
 //! } } }
 //! ```
+//!
+//! `--game <file.lua>` plays a piece of the game instead: the file runs the game's own sound code, and what
+//! that asks of the game's mixer is written as `<name>.wav`. The file returns a list of
+//! `{ name, seconds, frame = function(dt) end }`, with the mixer in the global `Rehearsal`. A place is a list of
+//! three numbers there, a group its name, and the methods those of `Audio`.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -28,10 +34,11 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use mlua::{Lua, Table, Value};
-use phx::audio::recipe_from_lua;
+use mlua::{Lua, Table, UserData, UserDataMethods, Value};
 use phx::audio::synth::measure::{BANDS, Report, difference, print};
 use phx::audio::synth::{Cooked, Recipe, SAMPLE_RATE, cook, master};
+use phx::audio::{MixGroup, Rehearsal, recipe_from_lua, register_lua};
+use phx::math::Position;
 
 const RATE: f32 = SAMPLE_RATE as f32;
 
@@ -212,23 +219,163 @@ fn row(file: &str, report: &Report, faults: &[String], kilobytes: usize) -> Stri
     row
 }
 
+/// The mixer as Lua sees it.
+struct Stage(Rehearsal);
+
+fn group(name: &str) -> mlua::Result<MixGroup> {
+    Ok(match name {
+        "Music" => MixGroup::Music,
+        "Interface" => MixGroup::Interface,
+        "Effects" => MixGroup::Effects,
+        "Engine" => MixGroup::Engine,
+        "Own" => MixGroup::Own,
+        "World" => MixGroup::World,
+        "Distant" => MixGroup::Distant,
+        "Around" => MixGroup::Around,
+        _ => return Err(mlua::Error::runtime(format!("no group {name}"))),
+    })
+}
+
+fn place([x, y, z]: [f64; 3]) -> Position {
+    Position::new(x, y, z)
+}
+
+type At = [f64; 3];
+
+impl UserData for Stage {
+    fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method_mut(
+            "emit",
+            |_, this, (sound, to, source, at, gain, pitch, reach): (u32, String, u32, At, f32, f32, f32)| {
+                this.0
+                    .emit(sound, group(&to)?, source, place(at), gain, pitch, reach);
+                Ok(())
+            },
+        );
+        methods.add_method_mut(
+            "startVoice",
+            |_, this, (sound, to, at, gain, pitch, reach): (u32, String, At, f32, f32, f32)| {
+                Ok(this
+                    .0
+                    .start_voice(sound, group(&to)?, place(at), gain, pitch, reach))
+            },
+        );
+        methods.add_method_mut(
+            "setVoice",
+            |_, this, (voice, at, gain, pitch, muffle): (u32, At, f32, f32, f32)| {
+                this.0.set_voice(voice, place(at), gain, pitch, muffle);
+                Ok(())
+            },
+        );
+        methods.add_method_mut("stopVoice", |_, this, (voice, fade): (u32, u64)| {
+            this.0.stop_voice(voice, fade);
+            Ok(())
+        });
+        methods.add_method_mut(
+            "setGroupVolume",
+            |_, this, (to, volume, fade): (String, f64, u64)| {
+                this.0.set_group_volume(group(&to)?, volume, fade);
+                Ok(())
+            },
+        );
+        methods.add_method_mut(
+            "setGroupMuffle",
+            |_, this, (to, hz, fade): (String, f32, u64)| {
+                this.0.set_group_muffle(group(&to)?, hz, fade);
+                Ok(())
+            },
+        );
+        methods.add_method_mut(
+            "dipMusic",
+            |_, this, (db, down, hold, back): (f32, u64, u64, u64)| {
+                this.0.dip_music(db, down, hold, back);
+                Ok(())
+            },
+        );
+        methods.add_method_mut("setRoom", |_, this, (gain, size, fade): (f32, f32, u64)| {
+            this.0.set_room(gain, size, fade);
+            Ok(())
+        });
+        methods.add_method_mut("setDistantSound", |_, this, sound: u32| {
+            this.0.set_distant_sound(sound);
+            Ok(())
+        });
+        methods.add_method("getVoiceCount", |_, this, ()| Ok(this.0.voice_count()));
+        methods.add_method("hasDevice", |_, _, ()| Ok(true));
+        for name in ["setListenerPos", "setListenerRot", "update"] {
+            methods.add_method(name, |_, _, _: Value| Ok(()));
+        }
+    }
+}
+
+/// Plays the pieces of a file that runs the game's sound code.
+fn rehearse(lua: &Lua, file: &str, folder: &Path) -> Fallible<()> {
+    const STEP: f64 = 1.0 / 60.0;
+    register_lua(lua)?;
+    lua.globals().set("Rehearsal", Stage(Rehearsal::new()?))?;
+    let pieces = lua
+        .load(std::fs::read_to_string(file)?)
+        .set_name(file)
+        .eval::<Vec<Table>>()?;
+    let progress: mlua::Function = lua.load("return require('SoundBank').progress").eval()?;
+    loop {
+        let (done, all): (usize, usize) = progress.call(())?;
+        if done == all {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    for piece in pieces {
+        let (name, seconds): (String, f64) = (piece.get("name")?, piece.get("seconds")?);
+        let frame: mlua::Function = piece.get("frame")?;
+        let mut out = Vec::new();
+        let (mut most, mut spent) = (0, 0.0);
+        for _ in 0..(seconds / STEP) as usize {
+            frame.call::<()>(STEP)?;
+            let stage = lua.globals().get::<mlua::AnyUserData>("Rehearsal")?;
+            let mut stage = stage.borrow_mut::<Stage>()?;
+            let started = Instant::now();
+            stage.0.frame(STEP, &mut out);
+            spent += started.elapsed().as_secs_f64();
+            most = most.max(stage.0.voice_count());
+        }
+        let report = Report::new(&Cooked {
+            frames: out.clone(),
+            looped: false,
+        });
+        println!(
+            "{name}: {seconds} s, {:.1} LUFS, peak {:.1} dB, up to {most} voices, {:.1} % of one core",
+            report.loudness,
+            report.peak,
+            spent / seconds * 100.0
+        );
+        write_wav(&folder.join(format!("{name}.wav")), &out)?;
+    }
+    Ok(())
+}
+
 fn main() -> Fallible<()> {
     let mut args = std::env::args().skip(1);
-    let (mut folder, mut score, mut only) = (None, None, String::new());
+    let (mut folder, mut score, mut game, mut only) = (None, None, None, String::new());
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--score" => score = args.next(),
+            "--game" => game = args.next(),
             "--only" => only = args.next().unwrap_or_default(),
             _ => folder = Some(PathBuf::from(arg)),
         }
     }
-    let folder =
-        folder.ok_or("usage: sound_sheet <folder> [--score <file.lua>] [--only <text>]")?;
+    let folder = folder.ok_or(
+        "usage: sound_sheet <folder> [--score <file.lua>] [--game <file.lua>] [--only <text>]",
+    )?;
     std::fs::create_dir_all(&folder)?;
 
     let lua = Lua::new();
     lua.load("package.path = 'script/?.lua;' .. package.path")
         .exec()?;
+    if let Some(game) = game {
+        return rehearse(&lua, &game, &folder);
+    }
     let sounds = sounds(&lua)?;
     let jobs: Vec<(String, &Sound, u32)> = sounds
         .iter()

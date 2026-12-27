@@ -40,6 +40,7 @@ function Loader.defineType()
             void           Audio_SetGroupVolume  (Audio*, MixGroup group, double volume, uint64 fadeMillis);
             void           Audio_SetGroupMuffle  (Audio*, MixGroup group, float hz, uint64 fadeMillis);
             void           Audio_DipMusic        (Audio*, float db, uint64 downMillis, uint64 holdMillis, uint64 backMillis);
+            void           Audio_SetRoom         (Audio*, float gain, float size, uint64 fadeMillis);
             void           Audio_SetDistantSound (Audio*, uint32 sound);
         ]]
     end
@@ -90,6 +91,7 @@ function Loader.defineType()
                 setGroupVolume  = libphx.Audio_SetGroupVolume,
                 setGroupMuffle  = libphx.Audio_SetGroupMuffle,
                 dipMusic        = libphx.Audio_DipMusic,
+                setRoom         = libphx.Audio_SetRoom,
                 setDistantSound = libphx.Audio_SetDistantSound,
             },
         }

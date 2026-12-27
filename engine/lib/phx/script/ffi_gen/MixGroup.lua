@@ -26,10 +26,11 @@ function Loader.defineType()
             Music     = 0,
             Interface = 1,
             Effects   = 2,
-            Own       = 3,
-            World     = 4,
-            Distant   = 5,
-            Around    = 6,
+            Engine    = 3,
+            Own       = 4,
+            World     = 5,
+            Distant   = 6,
+            Around    = 7,
 
             ToString  = libphx.MixGroup_ToString,
         }

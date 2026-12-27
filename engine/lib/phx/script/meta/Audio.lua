@@ -145,6 +145,13 @@ function Audio:setGroupMuffle(group, hz, fadeMillis) end
 ---@param backMillis integer
 function Audio:dipMusic(db, downMillis, holdMillis, backMillis) end
 
+-- Sets the room that shots, hits and blasts are heard in: how loud it answers, in dB, and how large it is,
+-- from 0, a cabin, to 1, a hall without end.
+---@param gain number
+---@param size number
+---@param fadeMillis integer
+function Audio:setRoom(gain, size, fadeMillis) end
+
 -- Sets the looped sound in which the World sounds that get no voice are heard: up to three beds, where
 -- most of them are, as loud as they would be together.
 ---@param sound integer

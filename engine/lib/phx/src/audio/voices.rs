@@ -12,6 +12,9 @@ const TOGETHER: f64 = 0.05;
 const VOLLEY_DB: f32 = 4.0;
 /// How far a sound reaches, in the distance up to which it is at full strength.
 const FARTHEST: f64 = 100.0;
+/// The highest frequency of a sound just beyond its reach, in Hz, and how fast that sinks with the distance.
+const DULL_FROM: f64 = 16_000.0;
+const DULL_BY: f64 = 0.65;
 /// Quieter than this at the ear a sound gets no voice, in LUFS.
 const INAUDIBLE: f32 = -66.0;
 
@@ -22,7 +25,9 @@ const STORM_SECONDS: f64 = 1.5;
 /// Who makes a sound; each has voices of its own, which the others can't take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Part {
-    /// The player's ship, and what hits it.
+    /// What lasts of the player's ship: its engine, the hum of its cabin.
+    Engine,
+    /// What happens to the player's ship and what it does.
     Own,
     /// Everything else, heard from where it is.
     World,
@@ -34,11 +39,12 @@ pub(crate) enum Part {
     Interface,
 }
 
-pub(crate) const PARTS: [(Part, usize); 5] = [
-    (Part::Own, 10),
-    (Part::World, 24),
+pub(crate) const PARTS: [(Part, usize); 6] = [
+    (Part::Engine, 7),
+    (Part::Own, 9),
+    (Part::World, 19),
     (Part::Distant, STORMS),
-    (Part::Around, 3),
+    (Part::Around, 2),
     (Part::Interface, 4),
 ];
 
@@ -85,6 +91,16 @@ pub(crate) fn falloff(distance: f64, reach: f64) -> f32 {
     (20.0 * (edge / far).log10()) as f32
 }
 
+/// The highest frequency left of a sound at `distance`, in Hz: far ones are duller, which tells them from quiet
+/// near ones. All of it up to `reach`.
+pub(crate) fn dull(distance: f64, reach: f64) -> f32 {
+    let far = distance / reach.max(1e-6);
+    if far <= 1.0 {
+        return f32::MAX;
+    }
+    (DULL_FROM * far.powf(-DULL_BY)) as f32
+}
+
 impl Voice {
     /// What a volley adds to one shot, in dB.
     pub fn volley(&self) -> f32 {
@@ -94,8 +110,18 @@ impl Voice {
     /// How far it is weakened on its way to the ear, in dB.
     pub fn loss(&self, ear: Position) -> f32 {
         match self.part {
-            Part::Own | Part::Around | Part::Interface => 0.0,
+            Part::Engine | Part::Own | Part::Around | Part::Interface => 0.0,
             Part::World | Part::Distant => falloff(self.position.distance(ear), self.reach),
+        }
+    }
+
+    /// The highest frequency heard of it at the ear, in Hz.
+    pub fn clear(&self, ear: Position) -> f32 {
+        match self.part {
+            Part::World => self
+                .muffle
+                .min(dull(self.position.distance(ear), self.reach)),
+            _ => self.muffle,
         }
     }
 
@@ -309,6 +335,13 @@ mod tests {
         assert!(falloff(10_000.0, 100.0) < -100.0);
     }
 
+    fn room(part: Part) -> usize {
+        PARTS
+            .iter()
+            .find(|(other, _)| *other == part)
+            .map_or(0, |(_, room)| *room)
+    }
+
     #[test]
     fn the_nearest_get_the_voices_and_the_rest_feeds_a_storm() {
         let mut voices = Voices::default();
@@ -316,14 +349,25 @@ mod tests {
             voices.want(voice(Part::World, 100.0 + i as f64 * 20.0));
         }
         let changes = choose(&mut voices, 0.016);
-        assert_eq!(changes.start.len(), 24);
+        assert_eq!(changes.start.len(), room(Part::World));
         assert!(
             voices
                 .list
                 .iter()
-                .all(|v| v.position.v.x < 100.0 + 24.0 * 20.0)
+                .all(|v| v.position.v.x < 100.0 + room(Part::World) as f64 * 20.0)
         );
         assert!(voices.storms.iter().any(Option::is_some));
+    }
+
+    #[test]
+    fn what_is_far_is_duller() {
+        assert!(dull(50.0, 100.0) >= 20_000.0);
+        let (near, far) = (dull(300.0, 100.0), dull(5000.0, 100.0));
+        assert!((6000.0..12_000.0).contains(&near), "{near}");
+        assert!((800.0..2000.0).contains(&far), "{far}");
+        let mut own = voice(Part::Own, 5000.0);
+        own.muffle = 3000.0;
+        assert_eq!(own.clear(Position::ZERO), 3000.0);
     }
 
     #[test]
@@ -347,7 +391,7 @@ mod tests {
     #[test]
     fn a_slightly_louder_newcomer_takes_no_place() {
         let mut voices = Voices::default();
-        for _ in 0..24 {
+        for _ in 0..room(Part::World) {
             voices.want(voice(Part::World, 200.0));
         }
         choose(&mut voices, 0.016);

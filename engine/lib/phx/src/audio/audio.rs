@@ -4,13 +4,12 @@ use kira::track::{MainTrackBuilder, SpatialTrackBuilder, SpatialTrackDistances};
 use kira::{AudioManager, AudioManagerSettings, Tween};
 use tracing::warn;
 
-use super::bank;
 use super::convert::{amplitude_to_decibels, linear_tween};
 use super::limiter::Limiter;
 use super::mixer::{MixGroup, Mixer};
 use super::sound::SoundPlayer;
 use super::sound_instance::SoundHandle;
-use super::{Sound, SoundInstance};
+use super::{Sound, SoundInstance, bank};
 use crate::math::Position;
 
 /// How far 3D sounds pan between the ears: the ear facing away from a sound
@@ -314,6 +313,14 @@ impl Audio {
         }
     }
 
+    /// Sets the room that shots, hits and blasts are heard in: how loud it answers, in dB, and how large it is,
+    /// from 0, a cabin, to 1, a hall without end.
+    pub fn set_room(&mut self, gain: f32, size: f32, fade_millis: u64) {
+        if let Some(output) = &mut self.output {
+            output.mixer.set_room(gain, size, fade_millis);
+        }
+    }
+
     /// Sets the looped sound in which the World sounds that get no voice are heard: up to three beds, where
     /// most of them are, as loud as they would be together.
     pub fn set_distant_sound(&mut self, sound: u32) {
@@ -365,6 +372,7 @@ mod tests {
         audio.stop_voice(voice, 10);
         audio.set_group_volume(MixGroup::Music, 0.5, 0);
         audio.dip_music(6.0, 300, 1000, 4000);
+        audio.set_room(-12.0, 0.5, 100);
         audio.update(0.016);
         assert_eq!(audio.get_voice_count(), 0);
         assert_eq!(audio.get_loaded_count(), 0);
