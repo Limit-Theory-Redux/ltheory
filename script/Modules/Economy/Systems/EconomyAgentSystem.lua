@@ -192,7 +192,9 @@ function EconomyAgentSystem:update(dt)
     self.stepFrame = self.stepFrame + 1
     local phase = self.stepFrame % stride
     local ships, agents, n = self.stepShips, self.stepAgents, 0
-    for commander, agent in Registry:view(Economy.EconomyAgent) do
+    local kept, count = Registry:arraysOf(Economy.EconomyAgent)
+    for i = 1, count do
+        local agent = kept[i]
         total = total + 1
         all[total] = agent
         local slot = agent.stepSlot
@@ -202,7 +204,7 @@ function EconomyAgentSystem:update(dt)
             agent.stepSlot = slot
         end
         if slot % stride == phase or agent.state == State.Salvaging then
-            local ship = PeopleManager:postOf(commander)
+            local ship = PeopleManager:postOf(Registry:handleOf(agent.entityId))
             if ship then
                 n = n + 1
                 ships[n], agents[n] = ship, agent

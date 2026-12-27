@@ -8,6 +8,7 @@ local NearbySignatures    = require("Modules.Sensors.NearbySignatures")
 local SubscriberProfile   = require("Shared.Tools.SubscriberProfile")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RaycastHelper       = require("Shared.Helpers.RaycastHelper")
+local clearTable          = require("table.clear")
 
 --- SensorSystem: runs every `Sensor` against every `SensorSignature`.
 ---
@@ -139,7 +140,9 @@ end
 --- Updates every sensor against every signature.
 ---@param dt number seconds since the last update
 function SensorSystem:update(dt)
-    local signatures = {}
+    -- The list is the system's own, filled anew each time.
+    local signatures, n = self.placed or {}, 0
+    self.placed = signatures
     for entity, signature in Registry:view(SensorComponents.SensorSignature) do
         if signature:getRadius() == nil then
             signature:setRadius(self:radiusOf(entity))
@@ -147,9 +150,16 @@ function SensorSystem:update(dt)
         SensorModel.stepObjectHeat(signature:getObject(), dt)
         local pos = self:positionOf(entity)
         if pos then
-            signatures[#signatures + 1] = { entity = entity, signature = signature, pos = pos }
+            n = n + 1
+            local s = signatures[n]
+            if not s then
+                s = {}
+                signatures[n] = s
+            end
+            s.entity, s.signature, s.pos = entity, signature, pos
         end
     end
+    for i = #signatures, n + 1, -1 do signatures[i] = nil end
 
     for entity, sensor in Registry:view(SensorComponents.Sensor) do
         local origin = self:positionOf(entity)
@@ -164,6 +174,9 @@ function SensorSystem:update(dt)
     end
 end
 
+-- The views a sensor placed in its turn (`place`).
+local seen = {}
+
 --- Places every signature but the sensor entity's own relative to the sensor
 --- (`origin`, game units), in a view of the sensor's own; forgets the views of
 --- signatures that are gone.
@@ -175,7 +188,9 @@ function SensorSystem:place(entity, sensor, signatures, origin)
     local state = sensor:getState()
     local toMetres = 1 / UniverseScaleConfig.globalScale
 
-    local objects, seen = {}, {}
+    -- The sensor's list of objects, filled anew.
+    local objects, count = state.objects, 0
+    clearTable(seen)
     for _, s in ipairs(signatures) do
         if s.entity.id ~= entity.id then
             local view = sensor:getView(s.signature)
@@ -189,7 +204,8 @@ function SensorSystem:place(entity, sensor, signatures, origin)
             view.pos.y = (s.pos.y - origin.y) * toMetres
             view.pos.z = (s.pos.z - origin.z) * toMetres
             view.world = s.pos
-            objects[#objects + 1] = view
+            count = count + 1
+            objects[count] = view
             seen[view] = true
         end
     end
@@ -199,7 +215,7 @@ function SensorSystem:place(entity, sensor, signatures, origin)
             sensor:setView(signature, nil)
         end
     end
-    state.objects = objects
+    for i = #objects, count + 1, -1 do objects[i] = nil end
 end
 
 --- What the player has read of a thing with a scan, whichever ship and however

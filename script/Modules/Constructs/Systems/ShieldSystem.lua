@@ -388,9 +388,11 @@ function ShieldSystem:onPreSim(data)
     if dt <= 0 then return end
     self.time = self.time + dt
     self:drawIn(dt)
-    for entity, defense in Registry:iterEntities(Constructs.Defense) do
+    local defenses, count = Registry:arraysOf(Constructs.Defense)
+    for i = 1, count do
+        local defense = defenses[i]
         if defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
-            and self.time - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S then
+            and self.time - (self.lastHitAt[defense.entityId] or -math.huge) >= RECHARGE_DELAY_S then
             defense:update(dt)
         end
     end
