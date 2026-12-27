@@ -14,7 +14,8 @@ local C, F = Style.Color, Style.Font
 -- The panel's columns (the second takes what the others leave), the band across its top, a name's line and
 -- how many names a grid sets side by side.
 local COLUMN_W = { 420, false, 500 }
-local LEAD_H, NAME_H, GRID_ACROSS = 210, 38, 3
+local LEAD_H, NAME_H, GRID_ACROSS = 250, 38, 3
+local ABOUT_W = 960
 local PAD = 20
 local LIST = "menu-credits"
 
@@ -30,17 +31,21 @@ function CreditsView:onViewOpen(isPageOpen)
 end
 function CreditsView:onViewClose(isPageClose) end
 
----The group across the top: its title over its names, large.
+---The group across the top: its title over its names, large, and the quiet text about them.
 ---@param group table
 ---@param width number
 local function lead(group, width)
     Gui:beginVerticalContainer()
     Gui:setFixedSize(width, LEAD_H)
-    Gui:setSpacing(18)
+    Gui:setSpacing(16)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Center)
     Style.fill()
     PageKit.spaced(group.title:upper(), 15, 0.2, C.Holo, F.Medium)
     for _, person in ipairs(group.names) do PageKit.spaced(person.name, 56, 0.06, C.Ink, F.Medium) end
+    if group.about then
+        Style.wrapped(group.about, 16, C.Ink2, F.Regular, ABOUT_W)
+        Gui:setTextAlign(AlignHorizontal.Center)
+    end
     Style.fill()
     Gui:endContainer()
 end
@@ -54,7 +59,8 @@ local function list(group, width)
     for _, person in ipairs(group.names) do
         Style.cell(person.name, width - 2 * PAD, 20, C.Ink, F.Medium, AlignHorizontal.Left, NAME_H)
         if person.note then
-            Style.cell(person.note, width - 2 * PAD, 14, C.Ink3, F.Regular, AlignHorizontal.Left, 22)
+            Style.wrapped(person.note, 14, C.Ink3, F.Regular, width - 2 * PAD)
+            Style.gap(nil, 6)
         end
     end
     if group.foot then
