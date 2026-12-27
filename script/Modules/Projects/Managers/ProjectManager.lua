@@ -96,7 +96,7 @@ end
 ---@param payee Entity
 ---@param amount number
 ---@param category string The payee's ledger category
----@param whole boolean|nil Whether it pays for a whole contract, finished (`Reputation:credit`)
+---@param whole boolean|number|nil Whether it pays for a whole contract, finished, or what share of it (`Reputation:credit`)
 ---@return number
 function ProjectManager:pay(project, payee, amount, category, whole)
     local data = self:dataOf(project)
@@ -124,7 +124,7 @@ end
 ---@param amount number
 ---@param category string|nil
 ---@param payer Entity|nil Who pays when the project can't
----@param whole boolean|nil Whether it pays for a whole contract, finished (`Reputation:credit`)
+---@param whole boolean|number|nil Whether it pays for a whole contract, finished, or what share of it (`Reputation:credit`)
 ---@return number paid
 function ProjectManager:payContract(project, payee, amount, category, payer, whole)
     local data = project and self:dataOf(project)
