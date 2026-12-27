@@ -102,6 +102,11 @@ rm -rf bin && mkdir -p bin
 cp "${target_dir}/ltr${binsuffix}" "bin/ltr${binsuffix}"
 cp "${target_dir}/${libprefix}phx${libsuffix}" "bin/${libprefix}phx${libsuffix}"
 
+if [[ "$OSTYPE" == "darwin"* ]]; then
+    echo "Stripping binary..."
+    strip -u -r "bin/ltr"
+fi
+
 if [[ $licenses == true ]]; then
     write_third_party_licenses "bin/THIRD_PARTY_LICENSES.txt"
 fi
