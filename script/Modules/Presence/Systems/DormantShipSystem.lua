@@ -860,6 +860,15 @@ function DormantShipSystem:kindOf(ship)
     return nil
 end
 
+---Gives a ship back the components it lacked while virtual, with the drag of the modules and cargo it has now.
+---@param ship Entity
+---@param stashed Component[]
+local function unstash(ship, stashed)
+    for _, component in ipairs(stashed) do ship:add(component) end
+    local well, profile = ship:get(PhysicsComponents.GravityWell), ConstructComponents.FlightProfile.ProfileOf(ship)
+    if well and profile then well:setLinearDrag(profile.linearDrag) end
+end
+
 ---Brings a virtual ship back into the scene where it is (nothing for one that is not virtual). A
 ---ship in a port or on a mining run is placed by those systems.
 ---@param ship Entity
@@ -867,7 +876,7 @@ function DormantShipSystem:wake(ship)
     local dormant = ship:get(PresenceComponents.Dormant)
     if not dormant then return end
     local body = bodyOf(ship)
-    for _, component in ipairs(dormant.stashed) do ship:add(component) end
+    unstash(ship, dormant.stashed)
     -- Its controls come back at rest: the axes are the last a navigation step left before it went virtual, and a ship
     -- that wakes with no order would fly off on them. The next order's step sets them again.
     local controls = ship:get(ConstructComponents.ControlInput)

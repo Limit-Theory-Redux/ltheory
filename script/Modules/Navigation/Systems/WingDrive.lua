@@ -158,7 +158,8 @@ local function takeIn(record, ship, own)
 end
 
 ---Takes the followers into the wing's drive while it charges, and holds the leader's jump until those it waits for
----are full.
+---are full. A leader that flies by orders also holds it for those that have fallen out of place since: the drive would
+---carry them straight to their slots, through each other when they have changed sides.
 ---@param record WingRecord
 ---@param drive TravelDriveComponent The leader's
 ---@param followers WingFollower[]
@@ -166,7 +167,9 @@ end
 local function charge(record, drive, followers, dt)
     local full = drive:getChargeProgress() >= 1
     record.full = full and record.full + dt or 0
-    local wait = false
+    local wait, astray = false, false
+    local ordered = ControlOwnerSystem:ownerOf(record.leader) == Enums.ControlOwner.Orders
+        and not underFire[record.leader.id]
     -- Those that set the wing's pace come first: whether the others can keep up depends on it.
     for _, first in ipairs({ true, false }) do
         for _, f in ipairs(followers) do
@@ -177,14 +180,15 @@ local function charge(record, drive, followers, dt)
                     takeIn(record, ship, own)
                     input:setDriveRequest(Enums.TravelDriveRequest.Engage)
                 end
-                if first and record.members[ship.id] and not underFire[ship.id] and own:getChargeProgress() < 1 then
-                    wait = true
+                if first and record.members[ship.id] and not underFire[ship.id] then
+                    wait = wait or own:getChargeProgress() < 1
+                    astray = astray or ordered and not inPlace(f)
                 end
             end
         end
         if first then pace(record, drive) end
     end
-    drive:setHeld(wait and record.full < CHARGE_WAIT_S)
+    drive:setHeld(wait and record.full < CHARGE_WAIT_S or astray and record.full < PLACE_WAIT_S)
 end
 
 ---Takes followers whose own drives run beside their leader's into the wing's: ships that come back into the scene

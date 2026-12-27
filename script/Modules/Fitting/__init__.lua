@@ -6,5 +6,8 @@ return {
     FitRules = require("Modules.Fitting.FitRules"),
     Loadouts = require("Modules.Fitting.Loadouts"),
     ShipModule = require("Modules.Fitting.ShipModule"),
+    ShipFit = require("Modules.Fitting.ShipFit"),
     SlotLayout = require("Modules.Fitting.SlotLayout"),
+    StatFold = require("Modules.Fitting.StatFold"),
+    Systems = require("Modules.Fitting.Systems"),
 }

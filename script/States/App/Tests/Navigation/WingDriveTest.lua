@@ -4,8 +4,9 @@
 --   2. a ship out of its place holds the leader's drive only for a while;
 --   3. a ship whose drive hits empty drops out alone, and the others fly on;
 --   4. a ship that pursues another (a Follow of a higher priority) is not of its wing;
---   5. a ship that escorts a wingman flies with its ward's wing, on its place by the ward;
---   6. a stranger's ship is not waited for and doesn't slow the leader.
+--   5. ships that find themselves in each other's places as the wing charges change back without touching;
+--   6. a ship that escorts a wingman flies with its ward's wing, on its place by the ward;
+--   7. a stranger's ship is not waited for and doesn't slow the leader.
 -- Logs each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Navigation/WingDriveTest
@@ -37,6 +38,10 @@ local ASTRAY_M = 3000
 local LEAVE_S, FLIGHT_S = 60, 240
 -- The most a leader waits for a ship out of its place, with the time it takes to turn (seconds).
 local WAITED_S = 25
+-- The share of its charge at which the leader's drive is about to jump.
+local NEARLY_FULL = 0.9
+-- A ship closer to its slot than this is on its own side of the leader (the slots are 600 m to each side).
+local OWN_SIDE_M = 600
 -- Real seconds a plan may take.
 local PLAN_WAIT_S = 10
 
@@ -59,8 +64,9 @@ local function driveOf(ship) return ship.entity:get(ConstructComponents.TravelDr
 ---@param at number metres across, so the wings of the checks don't meet
 ---@param astray number|nil How far behind its slot the second ship starts (metres)
 ---@param priority integer|nil The second ship's order's
+---@param second integer|nil The second ship's flight profile, `SLOW` when nil
 ---@return table wing
-function WingDriveTest:wing(at, astray, priority)
+function WingDriveTest:wing(at, astray, priority, second)
     local function spawn(kind, x, z)
         local ship = FlightScene.spawnShip(self.world, Position(units(at + x), 0, units(z)),
             { profile = FlightProfileRegistry:get(kind) })
@@ -72,7 +78,7 @@ function WingDriveTest:wing(at, astray, priority)
     -- Where the leader's own level frame puts its slots.
     self.world:update(STEP)
     local ships, orders = {}, {}
-    for i, kind in ipairs({ FAST, SLOW }) do
+    for i, kind in ipairs({ FAST, second or SLOW }) do
         local slot = Nav.slotPoint(wing.leader.entity, { x = units(SLOTS[i].x), y = 0, z = units(SLOTS[i].z) })
         local ship = spawn(kind, 0, 0)
         ship.rb:setPos(Position(slot.x, slot.y, slot.z - (i == 2 and units(astray or 0) or 0)))
@@ -187,15 +193,52 @@ function WingDriveTest:runPursuer()
     self:endWing(wing)
 end
 
+---The two ships change places as the wing is about to leave, as when a leader on the move turns round and its
+---slots go with it: the wing leaves once each is back in its own, and they pass each other on the way.
+function WingDriveTest:runChangeSides()
+    -- Two ships nimble enough to cross within the time the leader waits.
+    local wing = self:wing(400e3, 0, nil, FAST)
+    local leader, one, other = wing.leader, wing.ships[1], wing.ships[2]
+    self:check(self:flyUntil(LEAVE_S, function()
+        return driveOf(one):getWing() and driveOf(other):getWing() and driveOf(leader):getChargeProgress() >= NEARLY_FULL
+    end), "the wing charges")
+    local a, b = one.rb:getPos(), other.rb:getPos()
+    a, b = Position(a.x, a.y, a.z), Position(b.x, b.y, b.z)
+    one.rb:setPos(b)
+    other.rb:setPos(a)
+    local reach = one.rb:getBoundingRadius() + other.rb:getBoundingRadius()
+    local nearest = math.huge
+    local function watch()
+        nearest = math.min(nearest, one.rb:getPos():distance(other.rb:getPos()))
+        return false
+    end
+    local left = self:flyUntil(LEAVE_S, function()
+        watch()
+        return driveOf(leader):isActive()
+    end)
+    self:check(left, "the leader's drive runs")
+    self:check(driveOf(one):isActive() and driveOf(other):isActive(), "its wing leaves with it")
+    local offOne, offOther = offSlot(wing, one), offSlot(wing, other)
+    self:check(math.max(offOne, offOther) < OWN_SIDE_M, "it leaves when its ships are back (%.0f and %.0f m off)",
+        offOne, offOther)
+    self:flyUntil(8, watch)
+    self:check(nearest > reach, "ships that change sides don't touch (%.0f m apart at least, spheres reach %.0f m)",
+        nearest / units(1), reach / units(1))
+    Log.Info("NavigationWingDriveTest: sides changed, left after %.1f s, %.0f m apart at least, spheres reach %.0f m",
+        left or -1, nearest / units(1), reach / units(1))
+    self:endWing(wing)
+end
+
 ---A guard beside the slow ship of a wing: a convoy's.
 function WingDriveTest:runGuarded()
-    local wing = self:wing(400e3)
+    local wing = self:wing(600e3)
     local ward = wing.ships[2]
     local slot = Nav.slotPoint(ward.entity, { x = units(SLOTS[2].x), y = 0, z = units(SLOTS[2].z) })
     local guard = FlightScene.spawnShip(self.world, slot, { profile = FlightProfileRegistry:get(FAST) })
     guard.rb:setRot(Quat.FromLook(Vec3f(0, 0, 1), Vec3f(0, 1, 0)))
     local order = Nav.order(guard.entity, Nav.Orders.Follow { target = ward.entity, offset = SLOTS[2] })
-    self:check(self:flyUntil(LEAVE_S, function() return driveOf(wing.leader):isActive() end), "a leader with a guarded wingman leaves")
+    self:check(self:flyUntil(LEAVE_S, function() return driveOf(wing.leader):isActive() end),
+        "a leader with a guarded wingman leaves")
     local own = driveOf(guard):getWing()
     self:check(driveOf(guard):isActive() and own ~= nil and own.lead.id == wing.leader.entity.id,
         "the wingman's guard jumps out with the leader (%s)", driveOf(guard):getState())
@@ -243,6 +286,7 @@ function WingDriveTest:onInit()
     self:runAstray()
     self:runKnockedOut()
     self:runPursuer()
+    self:runChangeSides()
     self:runGuarded()
     self:runStranger()
     Nav.detach()

@@ -6,15 +6,15 @@ The autopilot's route is drawn on all of them by `RouteOverlayRenderSystem` (UI 
 
 ## The route
 
-`RouteOverlayRenderSystem:draw(overlay, toScreen, ctx)` takes an overlay table (`shipPos`, `targetPos`, `route`, `flown`, `progress`, `planning`) and draws:
+`RouteOverlayRenderSystem:draw(overlay, toScreen, ctx)` takes an overlay table (`shipPos`, `targetPos`, `route`, `line`, `flown`, `progress`, `planning`) and draws:
 
 - the target, the next waypoint, and at the first leg the distance from the ship to the target (`overlay.targetPos`) with the ETA;
-- the legs the ship has left to fly (`overlay.route`, from `Nav.route`), in white;
-- the legs it has already passed (`overlay.flown`, from `Nav.routeFlown`), in a dimmer blue-grey, ending at the ship.
+- the path the ship has left to fly, in white: `overlay.line` (from `Nav.routeLine`, with the arcs and turns at the corners), or without it the corners of `overlay.route` (from `Nav.route`), whose first point also marks the next waypoint;
+- what it has already passed (`overlay.flown`, from `Nav.routeFlownLine`), in a dimmer blue-grey, ending at the ship.
 
 The passed legs are those of the current plan, so they start again when a new plan is made ([navigation orders](nav/navigation.md#queue-and-status)). `overlay.color` (a `Color`) draws the legs left to fly in it instead of white.
 
-Each leg is drawn as far as the mapping shows it. When one end is hidden (a ship behind the camera, a point far outside the screen), the renderer finds the edge of the view by bisection along the leg in world positions and draws the part up to it, so the route stays on the screen while the camera looks at the target from far away. A leg with both ends hidden is sampled along its length, and a visible part shorter than a sampling step is missed. The distance and ETA text sits on the first leg drawn, nearer the screen than its far end when the leg runs far off it.
+A point too close on screen to the last one drawn to give a visible leg is joined to the next, so a curve of short pieces shows whole. Each leg is drawn as far as the mapping shows it. When one end is hidden (a ship behind the camera, a point far outside the screen), the renderer finds the edge of the view by bisection along the leg in world positions and draws the part up to it, so the route stays on the screen while the camera looks at the target from far away. A leg with both ends hidden is sampled along its length, and a visible part shorter than a sampling step is missed. The distance and ETA text sits on the first leg drawn, nearer the screen than its far end when the leg runs far off it.
 
 ### Many ships
 
