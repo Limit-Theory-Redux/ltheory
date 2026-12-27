@@ -11,7 +11,9 @@ uniform sampler3D fogNoise; // gen/fog_noise: r smooth, g ridged, b billows, a a
 
 /* -- The gas round a wormhole a ship holds open (`OwnWormholeSystem`) --------------
    Marched at a share of the screen's resolution, up to what stands before or in it; light/wormhole_opening puts it
-   over the picture. rgb its light, a what it leaves of what lies behind it. */
+   over the picture. rgb its light, a what it leaves of what lies behind it.
+
+   The normal matrix's first value: how many times farther off than the opening its tunnel is drawn. */
 
 void main() {
   vec3 V = normalize(worldDir), C = drawUser[0].xyz;
@@ -25,8 +27,8 @@ void main() {
   float end = scene / R;
   // Toward the opening's edge the gas behind its plane shows too, as it does just outside: the tunnel's rags let it.
   float t = -o.z / (abs(d.z) > 1e-4 ? d.z : 1e-4);
-  if (t > 0.0 && abs(end / t - 1.0) < 0.004) {
-    end += 1.5 * smoothstep(0.35, 0.95, length((o + d * t).xy) / max(whOpen, 1e-3));
+  if (t > 0.0 && abs(end / (t * max(mWorldIT[0].x, 1.0)) - 1.0) < 0.004) {
+    end = t + 1.5 * smoothstep(0.35, 0.95, length((o + d * t).xy) / max(whOpen, 1e-3));
   }
   outColor = marchGas(o, d, end, jitter);
 }

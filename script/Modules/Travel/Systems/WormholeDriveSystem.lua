@@ -458,6 +458,7 @@ function WormholeDriveSystem:takePlayer(ship, drive)
     if flies then
         drive.isGoing = true
         GatePassageSystem:showInside(ship)
+        game.player:eyeToAxis()
     end
     local isIn = flies and (eyeBefore(wormhole) < EYE_NEAR or GatePassageSystem:goneOf(ship) > MOSTLY)
     if isIn or not flies and not waits then jump() end

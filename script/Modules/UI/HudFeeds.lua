@@ -582,6 +582,8 @@ function HudFeeds:update(player, dt)
         FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
     local drive = ship:get(ConstructComponents.TravelDrive)
     local driveState = drive and drive:getState() or "idle"
+    -- One that charges on the way into the ship's own wormhole takes it nowhere else: the action line tells of that.
+    if driveState == "charging" and drive:isReserved() then driveState = "idle" end
     self.flight = flightOf(ship, profile, driveState, player:getSetSpeed())
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)

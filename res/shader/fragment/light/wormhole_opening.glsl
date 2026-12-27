@@ -140,7 +140,15 @@ void main() {
 
   // The picture behind it, bent.
   vec3 bent = vec3(0.0), toC = C / max(away, 1e-9);
-  float shown = 0.0, E = drawUser[5].x, facing = dot(V, toC);
+  // The way in shows through a hole with a torn edge, from close by and beside it too, where nothing is bent.
+  float shown = 0.0;
+  if (isMouth) {
+    vec3 in_ = V * plane.x - C;
+    vec3 x = drawUser[2].xyz;
+    shown = mouthEdge(vec2(dot(in_, x), dot(in_, cross(z, x))) / (R * max(drawUser[3].y, 1e-3)));
+    if (shown > 0.0) bent = skyThere(V, uv);
+  }
+  float E = drawUser[5].x, facing = dot(V, toC);
   // Without the picture bent, what isn't sky stays.
   bool bendsAll = drawUser[5].w > 0.5;
   if (E > 0.0 && facing > 0.05 && away > 0.2 * R && isPast && (bendsAll || isMouth || isSky(scene))) {
@@ -173,13 +181,7 @@ void main() {
         bent = skyThere(normalize(to), haze);
       }
       // Turned too little to see further out: the picture itself, so its edge never shows.
-      shown = 1.0 - smoothstep(0.8 * kBentFar, kBentFar, r);
-      // The way in shows through a hole with a torn edge.
-      if (isMouth) {
-        vec3 in_ = V * plane.x - C;
-        vec3 x = drawUser[2].xyz;
-        shown = mouthEdge(vec2(dot(in_, x), dot(in_, cross(z, x))) / (R * max(drawUser[3].y, 1e-3)));
-      }
+      if (!isMouth) shown = 1.0 - smoothstep(0.8 * kBentFar, kBentFar, r);
     }
   }
 

@@ -7,6 +7,8 @@
 -- both go through it as records in transit, and come out of a wormhole there once the player is back too. Most of each
 -- charge is skipped. Logs each failed check and ends with a failure exit code.
 --
+--   LTHEORY_JUMP_PART    half of it, with one jump instead of two: "player" ends once the player is through; "captain"
+--                        starts with the captain's jump, from the system the game starts in to one next door
 --   LTHEORY_JUMP_SHOTS   a folder: screenshots of the charge, the open wormhole, the way in and both far ends
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Travel/OwnWormholeJumpTest
@@ -39,6 +41,7 @@ local Test = Subclass("OwnWormholeJumpTest", Game)
 
 local SLOT = "test-own-wormhole-jump"
 local SHOTS = os.getenv('LTHEORY_JUMP_SHOTS')
+local PART = os.getenv('LTHEORY_JUMP_PART')
 -- Simulated seconds a step may take before it counts as failed (a jump holds the clock still), and real ones the
 -- whole test may.
 local STEP_S, TEST_S = 240, 840
@@ -59,13 +62,31 @@ scenario.historyYears = 100
 Test.autostartScenario = scenario
 Test.autostartSeed = 1
 
+local function bodyOf(ship) return ship:get(PhysicsComponents.RigidBody):getRigidBody() end
+
+---@return WormholeDriveComponent
+local function driveOf(ship) return Travel.WormholeDriveSystem:driveOf(ship) end
+
+---Whether there is an open one, or its gas, at a far end.
+local function hasExit() return next(Travel.WormholeDriveSystem.exits) ~= nil end
+
+---The player's ships of one kind, live here.
+---@param kind string
+---@return Entity[]
+local function shipsOf(kind)
+    local out = {}
+    for _, entry in ipairs(SpawnerSystem:getAgents()) do
+        if entry.kind == kind and PlayerFleet:owns(entry.entity) then out[#out + 1] = entry.entity end
+    end
+    return out
+end
+
 -- Where a camera of its own looks from and at, in a wormhole's frame: along its right, up and forward axes, in
 -- lengths of the ship that opened it, or in the opening's radii.
 local VIEWS = {
     whole = { L = true, { 1.25, 0.42, 1.15 }, { 0, 0, 0.75 } },
     fleet = { { 1.0, 0.5, 3.0 }, { 0, 0, 0.5 } },
     half = { L = true, { 0.9, 0.32, 0.8 }, { 0, 0, 0.12 } },
-    out = { L = true, { 1.0, 0.45, 1.7 }, { 0, 0, 0.5 } },
 }
 
 function Test:onInit()
@@ -116,6 +137,23 @@ function Test:look(name, wormhole, half)
     CameraManager:setActiveCamera("OwnWormholeJump")
 end
 
+---Looks at the far end past the largest ship that went ahead: that one near the eye, the player's ship and the wormhole
+---it came out of behind it.
+---@param wormhole OwnWormhole
+function Test:lookOut(wormhole)
+    local near = shipsOf("Frigate")[1]
+    if not SHOTS or not near then return end
+    self:look("half", wormhole, wormhole.half or self.leads.half)
+    local f, u = wormhole.frame.f, wormhole.frame.u
+    local p, q, m = EntityPosition.Get(near), EntityPosition.Get(self.playerShip), wormhole.frame.mouth
+    local out, up = 5 * bodyOf(near):getBoundingRadius(), 1.2 * bodyOf(near):getBoundingRadius()
+    local from = Position(p.x + f.x * out + u.x * up, p.y + f.y * out + u.y * up, p.z + f.z * out + u.z * up)
+    local to = Position((p.x + q.x + m.x) / 3, (p.y + q.y + m.y) / 3, (p.z + q.z + m.z) / 3)
+    local transform = self.camera:get(PhysicsComponents.Transform)
+    transform:setPos(from)
+    transform:setRot(Quat.FromLookUp(Vec3f(to.x - from.x, to.y - from.y, to.z - from.z):normalize(), u))
+end
+
 ---Gives the view back to the player's ship.
 ---@param mode integer|nil The camera mode, the chase view by default
 function Test:lookBack(mode)
@@ -141,7 +179,11 @@ function Test:shootWayIn()
     end
     -- The picture is taken at the frame's end.
     if self.shot then return end
-    if gone < 0.6 then self:look("half", wormhole, wormhole.half) end
+    if gone < 0.6 then
+        -- The first person view hides the hull it looks out of.
+        if self.player:getMode() ~= Enums.CameraMode.Chase then self:lookBack() end
+        self:look("half", wormhole, wormhole.half)
+    end
     if gone > 0.45 and self.looks then self:shoot("4-half") end
     if self.shots["4-half"] and not self.shot or gone >= 0.6 then
         self.isSeenIn = true
@@ -177,25 +219,6 @@ function Test:elapsed() return MarketplaceSystem:now() - self.stepStart end
 local function units(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 local function metres(u) return ScaleConfig:toRealMeters(u, "starSystem") end
 local function agentOf(ship) return PeopleManager:commandOf(ship, Economy.EconomyAgent) end
-local function bodyOf(ship) return ship:get(PhysicsComponents.RigidBody):getRigidBody() end
-
----@return WormholeDriveComponent
-local function driveOf(ship) return Travel.WormholeDriveSystem:driveOf(ship) end
-
----Whether there is an open one, or its gas, at a far end.
-local function hasExit() return next(Travel.WormholeDriveSystem.exits) ~= nil end
-
----The player's ships of one kind, live here.
----@param kind string
----@return Entity[]
-local function shipsOf(kind)
-    local out = {}
-    for _, entry in ipairs(SpawnerSystem:getAgents()) do
-        if entry.kind == kind and PlayerFleet:owns(entry.entity) then out[#out + 1] = entry.entity end
-    end
-    return out
-end
-
 ---The player's ships that follow theirs.
 ---@return Entity[]
 local function followers()
@@ -265,7 +288,44 @@ function steps.fleet(self)
     self.fleet = fleet
     local result = PlayerFleet:command(self.fleet, "follow")
     self:check(#result.ordered == 3, "three ships take the order to follow it (%d)", #result.ordered)
-    self:go("near")
+    self:go(PART == "captain" and "aboard" or "near")
+end
+
+---Puts the player's ship and its fleet where a wormhole can open.
+---@param to integer
+---@return string|nil why It still can't
+function Test:goClear(to)
+    local WormholeDriveSystem = Travel.WormholeDriveSystem
+    local why, centre, reach = WormholeDriveSystem:blockedWhy(self.playerShip, to)
+    -- Away from whatever is too near, one after the other.
+    local tries = 0
+    while centre and tries < 8 do
+        self:putAt(WormholeDriveSystem:clearOf(self.playerShip, centre, reach))
+        why, centre, reach = WormholeDriveSystem:blockedWhy(self.playerShip, to)
+        tries = tries + 1
+    end
+    return why
+end
+
+---The player leaves the dreadnought to its captain and goes over to a fighter.
+---@return boolean ok
+function Test:goOver()
+    self.capital, self.escort = self.playerShip, shipsOf("Frigate")[1]
+    local fighter = shipsOf("Fighter")[1]
+    if not self:check(fighter ~= nil and self.escort ~= nil, "a fighter to go over to, and a frigate") then
+        return false
+    end
+    return self:check(PlayerShipSwap:flyInSpace(fighter), "the player goes over to a fighter")
+end
+
+-- Only the captain's jump: the player goes over to a fighter where a wormhole can open.
+function steps.aboard(self)
+    self.home = self.galaxy.systems[self.galaxySystem].links[1]
+    local why = self:goClear(self.home)
+    if not self:check(why == nil, "clear of all that is too near (%s)", tostring(why)) or not self:goOver() then
+        return self:finish()
+    end
+    self:go("order")
 end
 
 -- By a station no charge starts; clear of it one does.
@@ -276,17 +336,11 @@ function steps.near(self)
     local station = SpawnerSystem:getStations()[1].entity
     local p, r = EntityPosition.Get(station), bodyOf(station):getBoundingRadius()
     self:putAt(Position(p.x, p.y + r + units(12000), p.z))
-    local ok, why, centre, reach = WormholeDriveSystem:begin(self.playerShip, self.away)
+    local ok, why, centre = WormholeDriveSystem:begin(self.playerShip, self.away)
     self:check(not ok and centre ~= nil, "12 km from a station no charge starts (%s)", tostring(why))
     ok, why = WormholeDriveSystem:begin(self.playerShip, self.home)
     self:check(not ok, "nor one to the system it is in (%s)", tostring(why))
-    -- Away from whatever is too near, one after the other.
-    local tries = 0
-    while centre and tries < 8 do
-        self:putAt(WormholeDriveSystem:clearOf(self.playerShip, centre, reach))
-        why, centre, reach = WormholeDriveSystem:blockedWhy(self.playerShip, self.away)
-        tries = tries + 1
-    end
+    why = self:goClear(self.away)
     WormholeDriveSystem:beginForPlayer(self.away)
     if not self:check(driveOf(self.playerShip).to == self.away, "clear of it the charge starts (%s)",
         tostring(why)) then
@@ -410,19 +464,13 @@ end
 function steps.shuts(self)
     local _, exit = next(Travel.WormholeDriveSystem.exits)
     if exit and exit.wormhole:standsOpen() and self:elapsed() > 1 then
-        self:look("out", exit.wormhole, self.leads.half)
+        self:lookOut(exit.wormhole)
         if self:elapsed() > 2 then self:shoot("6-fleet-waits") end
     end
     if exit then return end
     self:lookBack()
     self:check(self:elapsed() < 60, "it falls shut once all are out (%.0f s)", self:elapsed())
-    local ship = self.playerShip
-    self.capital, self.escort = ship, shipsOf("Frigate")[1]
-    local fighter = shipsOf("Fighter")[1]
-    if not self:check(fighter ~= nil and self.escort ~= nil, "a fighter to go over to, and a frigate") then
-        return self:finish()
-    end
-    self:check(PlayerShipSwap:flyInSpace(fighter), "the player goes over to a fighter")
+    if PART == "player" or not self:goOver() then return self:finish() end
     self:go("order")
 end
 
