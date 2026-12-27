@@ -107,6 +107,57 @@ local function pickStart(graph)
     return best
 end
 
+---The density field systems are placed by: the ruleset's terms for `shape`, their rules drawn from `rng`.
+---@return GalaxyField
+local function densityOf(ruleset, shape, rng, context, dims, thickness)
+    local terms = ruleset.galaxy.shapes and ruleset.galaxy.shapes[shape]
+    if not terms then
+        Log.Warn("GalaxyGenerator: no shape '%s' in ruleset '%s'; using a plain disc", tostring(shape), ruleset.name)
+        terms = { { kind = "Disc", weight = 1 } }
+    end
+    return GalaxyField(terms, rng, { dims = dims, context = context, thickness = thickness })
+end
+
+-- The stages, in the order their seeds are drawn from the galaxy's.
+local STAGES = { "layout", "placement", "links", "clusters", "wild", "fields", "systems", "names" }
+
+---Each stage's seed, drawn up front: a stage drawing more or less leaves the others as they were.
+---@param seed integer The galaxy's
+---@return table<string, integer>
+local function stageSeeds(seed)
+    local master, seeds = RNG.Create(seed), {}
+    for _, stage in ipairs(STAGES) do seeds[stage] = master:get31() end
+    return seeds
+end
+
+-- How far a system's density may lie from the one kept with it (0..1, the mean of all) for the field to be its
+-- galaxy's.
+local SAME_DENSITY = 0.03
+
+---The density field a galaxy's systems were placed by, made again from its seed and its ruleset; nil when it
+---is not theirs any more (the ruleset's shapes have changed since the galaxy was generated).
+---@param graph GalaxyGraph
+---@return GalaxyField|nil
+function GalaxyGenerator.densityOf(graph)
+    local ruleset = require("Config.Gen.Rulesets").Galaxies[graph.ruleset]
+    if not ruleset or not ruleset.galaxy or graph.radius <= 0 then return nil end
+    local context = GenerationContext()
+    context:set("systemCount", #graph.systems)
+    context:set("dimensions", graph.dims)
+    context:set("shape", graph.shape)
+    context:set("galaxyRadius", graph.radius)
+    local rng = RNG.Create(stageSeeds(graph.seed).placement)
+    local field = densityOf(ruleset, graph.shape, rng, context, graph.dims, graph.thickness)
+    local values, peak, off = {}, 0, 0
+    for i, s in ipairs(graph.systems) do
+        values[i] = field:sample(s.x / graph.radius, s.y / graph.radius, s.z / graph.radius)
+        peak = math.max(peak, values[i])
+    end
+    if peak <= 0 then return nil end
+    for i, s in ipairs(graph.systems) do off = off + math.abs(values[i] / peak - s.density) end
+    return off / #graph.systems <= SAME_DENSITY and field or nil
+end
+
 ---Inside a `FrameScheduler` task it yields between stages when the frame's budget is spent.
 ---@param ruleset Ruleset A ruleset with a `galaxy` section
 ---@param seed integer
@@ -115,12 +166,7 @@ function GalaxyGenerator.generate(ruleset, seed)
     local g = ruleset.galaxy
     assert(g, "GalaxyGenerator: the ruleset has no galaxy section")
     local total = TimeStamp.Now()
-    local master = RNG.Create(seed)
-    -- One seed per stage, drawn up front: a stage drawing more or less leaves the others as they were.
-    local seeds = {}
-    for _, stage in ipairs({ "layout", "placement", "links", "clusters", "wild", "fields", "systems", "names" }) do
-        seeds[stage] = master:get31()
-    end
+    local seeds = stageSeeds(seed)
     local context = GenerationContext()
 
     -- Layout: how many, flat or with height, what shape, how thick (by shape), how big.
@@ -154,12 +200,7 @@ function GalaxyGenerator.generate(ruleset, seed)
     -- Placement.
     local t = TimeStamp.Now()
     rng = RNG.Create(seeds.placement)
-    local terms = g.shapes and g.shapes[shape]
-    if not terms then
-        Log.Warn("GalaxyGenerator: no shape '%s' in ruleset '%s'; using a plain disc", tostring(shape), ruleset.name)
-        terms = { { kind = "Disc", weight = 1 } }
-    end
-    local density = GalaxyField(terms, rng, { dims = dims, context = context, thickness = thickness })
+    local density = densityOf(ruleset, shape, rng, context, dims, thickness)
     local xs, ys, zs, ds
     if count == 1 then
         xs, ys, zs, ds = { 0 }, { 0 }, { 0 }, { 1 }

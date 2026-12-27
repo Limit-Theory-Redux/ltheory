@@ -1086,6 +1086,7 @@ function MapView:prepare(dt)
     self.camera.fovY = math.rad(CameraManager:getFov())
     self:updateTactical(dt)
     self.camera:update(dt, w, h)
+    self:updateFarGalaxy(dt, w, h)
     local shown = self:systemAlpha()
     self.inSystem = shown == 1
     local alpha, step = self.sysAlpha or shown, dt / SYSTEM_FADE
@@ -1261,7 +1262,7 @@ function MapView:draw(w, h)
     frame.territoryAlpha = territory
     frame.volumeAlpha = territory * self.heightScale * 0.9
     frame.volumeThickness = self:slabThickness()
-    self.mapRenderer:draw(frame)
+    self:drawWithFarGalaxy(frame)
 
     self.overlay:draw(w, h)
 end
@@ -1290,5 +1291,6 @@ require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
 require("Modules.Map.MapTactical")(MapView)
 require("Modules.Map.MapRemembered")(MapView)
+require("Modules.Map.MapFarGalaxy")(MapView)
 
 return MapView
