@@ -147,9 +147,10 @@ end
 ---none, else ahead of it; to another side when there is no room.
 ---@param radii number[] Game units
 ---@param distance number Game units
+---@param near Entity|nil Something else with a body to place them by
 ---@return Position[] places Fewer than asked for when no side has room for all
-function DevSpawner.placesBy(radii, distance)
-    local ship = players():getShip()
+function DevSpawner.placesBy(radii, distance, near)
+    local ship = near or players():getShip()
     if not ship then return {} end
     local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
     local at, rotation = body:getPos(), body:getRot()
@@ -182,6 +183,8 @@ end
 ---@field distanceM number Metres from the player's ship, between the hulls; 0: beside it
 ---@field sameDesign boolean|nil All built on one design; each on its own by default
 ---@field fly boolean|nil The player flies the first of their own ones
+---@field entry SpawnedFaction|nil The faction whose they are, instead of `side`'s
+---@field near Entity|nil What they appear by, instead of the player's ship
 
 ---The designs of the ships to come: the owner's few of the kind first (a faction's fleet is built on those), new
 ---ones after.
@@ -233,16 +236,34 @@ local function ownerOf(side)
     return entry.leader, "of " .. DevRealms.nameOf(entry)
 end
 
----The ships of an order, over frames as their hulls are ready.
----@param self DevSpawner
+---Makes the ships of an order, over frames as their hulls are ready: within `run`.
 ---@param order DevShipOrder
-local function make(self, order)
+---@return Entity[] ships
+function DevSpawner:makeShips(order)
+    local before = #self.made
+    self:make(order)
+    local ships = {}
+    for i = before + 1, #self.made do
+        if Registry:hasEntity(self.made[i]) then ships[#ships + 1] = self.made[i] end
+    end
+    return ships
+end
+
+---The ships of an order, over frames as their hulls are ready, after those in `made`.
+---@private
+---@param order DevShipOrder
+function DevSpawner:make(order)
     local s, ship, words = spawner(), players():getShip(), DevSpawner.wordsFor(order.kind)
     local world = s.world
     local function gone()
         return s.world ~= world or not Registry:hasEntity(ship)
     end
-    local owner, whose = ownerOf(order.side)
+    local owner, whose
+    if order.entry then
+        owner, whose = order.entry.leader, "of " .. DevRealms.nameOf(order.entry)
+    else
+        owner, whose = ownerOf(order.side)
+    end
     if not whose then return self:say("Nothing made: no such realm is known here") end
     local seeds, radii = designsFor(owner, order), {}
     local config = s.hullConfigOf(ShipKinds[order.kind], { owner = owner })
@@ -260,12 +281,13 @@ local function make(self, order)
 
     local Hunters = require("Modules.Factions.Systems.HunterSystem")
     local hunts = order.side == Side.Enemy and ShipKinds[order.kind].armed
-    local places = DevSpawner.placesBy(radii, ScaleConfig:toGameUnits(order.distanceM, "starSystem"))
+    local places = DevSpawner.placesBy(radii, ScaleConfig:toGameUnits(order.distanceM, "starSystem"), order.near)
     local patrol = hunts and places[1] and Hunters:patrolRound(places[1])
     for i, place in ipairs(places) do
         local spec = { kind = order.kind, position = place, owner = owner, seed = seeds[i],
             awaitsOrders = order.side == Side.Mine or nil }
-        self.made[i] = hunts and Hunters:spawnHunter(spec, players():getShip(), patrol) or s:spawnAgent(spec)
+        self.made[#self.made + 1] = hunts and Hunters:spawnHunter(spec, players():getShip(), patrol)
+            or s:spawnAgent(spec)
         FrameScheduler:checkpoint()
         if gone() then return end
     end
@@ -341,7 +363,7 @@ function DevSpawner:spawn(order)
     end
     return self:run(function()
         self.made = {}
-        make(self, order)
+        self:make(order)
     end)
 end
 

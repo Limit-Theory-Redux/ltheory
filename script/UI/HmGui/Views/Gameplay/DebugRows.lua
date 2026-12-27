@@ -3,6 +3,11 @@ local DevSpawner       = require("Shared.Tools.DevSpawner")
 local DevThings        = require("Shared.Tools.DevThings")
 local DevCheats        = require("Shared.Tools.DevCheats")
 local DevRealms        = require("Shared.Tools.DevRealms")
+local DevWorld         = require("Shared.Tools.DevWorld")
+local DevBuild         = require("Shared.Tools.DevBuild")
+local DevEvents        = require("Shared.Tools.DevEvents")
+local DevOrders        = require("Shared.Tools.DevOrders")
+local DevSwitches      = require("Shared.Tools.DevSwitches")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 local StandingDefs     = require("Shared.Definitions.StandingDefs")
 local HullClasses      = require("Shared.Economy.HullClasses")
@@ -10,15 +15,19 @@ local Items            = require("Shared.Registries.Items")
 local Celestial        = require("Modules.CelestialObjects.Components")
 require("Shared.Definitions.ItemDefs") -- (the goods, in the registry before they are listed)
 
--- The rows of the Debug screen's tabs (`Views/Gameplay/Debug`): `travel`, `ships`, `things`, `me` and `world`.
+-- The rows of the Debug screen's tabs (`Views/Gameplay/Debug`).
 -- What a row does is in `Shared/Tools/Dev*`.
 
 ---@class DebugRows
 ---@field travel MenuRow[]
 ---@field ships MenuRow[]
 ---@field things MenuRow[]
+---@field build MenuRow[]
+---@field events MenuRow[]
 ---@field me MenuRow[]
 ---@field world MenuRow[]
+---@field display MenuRow[]
+---@field files MenuRow[]
 ---@field said string|nil What was done last, or why it wasn't; nil: what `DevSpawner` says
 local DebugRows = { said = nil }
 
@@ -46,6 +55,28 @@ end
 ---@return fun()
 local function saying(action)
     return function() DebugRows.said = action() end
+end
+
+---Runs `action`, shows what it says and goes back to the game, unless it could not be done.
+---@param action fun(): boolean, string
+---@return fun()
+local function sayAndPlay(action)
+    return function()
+        local done, says = action()
+        DebugRows.said = says
+        if done then LimitTheoryRedux:closePauseMenu() end
+    end
+end
+
+---A switch that shows what it is set to.
+---@param label string
+---@param get fun(): boolean
+---@param set fun(on: boolean)
+---@param help string|fun(): string
+---@param enabled (fun(): boolean)|nil
+---@return MenuRow
+local function switch(label, get, set, help, enabled)
+    return { kind = "toggle", label = label, get = get, set = set, help = help, enabled = enabled }
 end
 
 ---@param label string
@@ -86,7 +117,14 @@ local function named(list, words)
 end
 
 ------------------------------------------------------------------------------
--- Travel and render
+-- Travel
+
+local jump = { list = 1, system = 1, wanted = 1 }
+---@type { name: string, systems: { id: integer, name: string }[], names: string[] }[]
+local systemLists, systemListNames = {}, {}
+
+---@return boolean
+local function hasSystems() return #systemLists > 0 end
 
 ---@param component table
 ---@return fun(): boolean
@@ -109,6 +147,36 @@ DebugRows.travel = {
         local gate = DevTools:nextGate()
         return gate ~= nil and DevTools:teleportToGate(gate)
     end), "Puts the ship in front of a gate's mouth, facing it."),
+    button("My target", "Go there", andPlay(function()
+        local picked = require("Modules.Player.Managers.PlayerAim"):getPicked()
+        return picked ~= nil and DevTools:teleportTo(picked)
+    end), "Puts the ship next to what you have targeted."),
+    button("Nearest moon", "Go there", andPlay(toNearest(Celestial.Moon)),
+        "Puts the ship next to the nearest moon, at rest."),
+    button("Star", "Go there", andPlay(toNearest(Celestial.Star)), "Puts the ship next to the nearest star, at rest."),
+    button("Nearest ore field", "Go there", andPlay(DevWorld.toField),
+        "Puts the ship next to a rock of the nearest field with ore."),
+    button("Nearest building site", "Go there", andPlay(function()
+        local _, place = DevBuild.nearestSite()
+        return place ~= nil and DevTools:teleportTo(place)
+    end), "Puts the ship next to the nearest station that is being built or extended.",
+        function() return DevBuild.nearestSite() ~= nil end),
+
+    section("Another system"),
+    { kind = "choice", label = "Names", options = function() return systemListNames end,
+        get = function() return jump.list end, enabled = hasSystems,
+        set = function(index) jump.list, jump.system = index, 1 end, help = "The galaxy's systems, by name." },
+    { kind = "choice", label = "System",
+        options = function() return hasSystems() and systemLists[jump.list].names or {} end,
+        get = function() return jump.system end, set = function(index) jump.system = index end, enabled = hasSystems,
+        help = "The number is the system's own, as the map and the log have it." },
+    button("Jump to that system", "Jump", sayAndPlay(function()
+        return DevWorld.jumpTo(systemLists[jump.list].systems[jump.system].id)
+    end), "Jumps straight there, without a gate.", hasSystems),
+    choice("Nearest system with", jump, "wanted", named(DevWorld.Wanted, function(w) return w.name end),
+        "Counted in gates from here; the system you are in is left out."),
+    button("Jump to the nearest one", "Jump", sayAndPlay(function() return DevWorld.jumpToNearest(jump.wanted) end),
+        "Jumps straight there, without a gate.", hasSystems),
 
     section("Gates"),
     button("Jump through next gate", "Jump", andPlay(function()
@@ -125,17 +193,6 @@ DebugRows.travel = {
         "Jumps through ten gates in a row, each to a system not visited yet."),
     button("Stop gate chain", "Stop", function() DevTools:stopChain() end,
         "Stops the gate chain after the jump under way.", function() return DevTools.chain ~= nil end),
-
-    section("Render"),
-    button("Render info", "Show or hide", function() require("Shared.Tools.RenderInfoOverlay"):toggle() end,
-        "Shows or hides the renderer's statistics (Ctrl+Shift+F3)."),
-    button("Reload shaders", "Reload", function()
-        Cache.ReloadShaders()
-        require("Shared.Rendering.Material").ReloadAll()
-    end, "Compiles the shaders again from res/shader (F5)."),
-    button("Regenerate system", "Build again", andPlay(function()
-        (DevTools.game or LimitTheoryRedux):regenerateScenario()
-    end), "Builds the star system again (B)."),
 }
 
 ------------------------------------------------------------------------------
@@ -282,11 +339,108 @@ DebugRows.things = {
 }
 
 ------------------------------------------------------------------------------
--- Me and my target
+-- Build and economy
 
 local MONEY = { 10000, 100000, 1000000 }
 local MONEY_NAMES = { "10,000", "100,000", "1,000,000" }
 local ADD_UNITS, ADD_NAMES = { 10, 100, 1000 }, { "10", "100", "1,000", "As much as fits" }
+local stock = { group = 1, item = 1, units = 4, money = 2 }
+local stockKind, stockItem = goodsRows(stock)
+
+---@return boolean
+local function hasSite() return DevBuild.nearestSite() ~= nil end
+
+---@return boolean
+local function hasStation() return DevBuild.station() ~= nil end
+
+---@param doing string
+---@return fun(): string
+local function onStation(doing)
+    return function()
+        local station = DevBuild.station()
+        if not station then return "There is no station in this system." end
+        return string.format(doing, DevCheats.nameOf(station)) .. " Target another station to pick that one."
+    end
+end
+
+---@param doing string
+---@return fun(): string
+local function onSite(doing)
+    return function()
+        local _, place = DevBuild.nearestSite()
+        if not place then return "Nothing is being built in this system." end
+        return string.format(doing, DevCheats.nameOf(place))
+    end
+end
+
+DebugRows.build = {
+    section("What is being built nearest to you"),
+    button("Deliver its goods", "Deliver", saying(DevBuild.deliver),
+        onSite("Puts all the goods still missing into %s. It goes on being built at its own pace."), hasSite),
+    button("Finish it", "Finish", saying(DevBuild.finish),
+        onSite("Finishes %s at once, with all its goods: a new station, or an extension of one."), hasSite),
+
+    section("Ships on order"),
+    button("Hulls for the ships on order", "Deliver", saying(DevBuild.stockHulls),
+        "Gives the shipyard a hull for each ship that you or a realm has on order here. A ship that is paid for "
+        .. "leaves the yard soon after."),
+
+    section("A station's stock"),
+    stockKind, stockItem,
+    choice("Units", stock, "units", ADD_NAMES, "How many to put in; no more than fit."),
+    button("Put them in", "Put in", saying(function() return DevBuild.stock(itemOf(stock), ADD_UNITS[stock.units]) end),
+        onStation("Puts them into the stock of %s."), hasStation),
+    button("Empty the stock", "Empty", saying(DevBuild.empty),
+        onStation("Takes everything out of the stock of %s that no order has set aside."), hasStation),
+    choice("Credits", stock, "money", MONEY_NAMES, "How many to give the station."),
+    button("Give it the credits", "Give", saying(function() return DevBuild.addMoney(MONEY[stock.money]) end),
+        onStation("Puts them on the account of %s."), hasStation),
+}
+
+------------------------------------------------------------------------------
+-- Events
+
+local event = { signal = 1 }
+
+DebugRows.events = {
+    section("Fights"),
+    button("Raid on a station", "Start", andPlay(making(DevEvents.raidStation)),
+        onStation("Pirates appear and attack %s."), hasStation),
+    button("Raid on a convoy", "Start", andPlay(making(DevEvents.raidConvoy)),
+        "Pirates appear and attack the nearest convoy that flies through this system."),
+    button("Battle between two realms", "Start", andPlay(making(DevEvents.battle)),
+        "Ships of two realms appear near you and fight. Realms at peace become enemies for it; in time their "
+        .. "relation goes back to what it was."),
+    button("Patrol", "Start", andPlay(making(DevEvents.patrol)),
+        onStation("Ships of the friendliest realm here fly a patrol round %s."), hasStation),
+    button("Bounty hunters after me", "Start", andPlay(making(DevEvents.hunters)),
+        "A realm here puts a bounty on you that is worth a hunt, and its hunters come at once. You can end it "
+        .. "under Me and my target."),
+
+    section("Signals"),
+    choice("Kind of signal", event, "signal", named(DevEvents.Signals, function(s) return s.name end),
+        "Each has its place to visit, with its wrecks or ruins. A beacon and a distress call are only heard."),
+    button("Place the signal", "Place", making(function() DevEvents.makeSignal(event.signal) end),
+        "20 km ahead of you, and on your map. It holds something to find, as the game's own do."),
+
+    section("Weather"),
+    button("Ion storm round me", "Start", saying(DevEvents.startStorm), "A storm at its full strength."),
+    button("End all storms", "End", saying(DevEvents.endStorms), "The weather brings new ones in its own time.",
+        function() return DevSwitches.isWeatherOn() end),
+
+    section("Missions"),
+    button("Finish the current step", "Finish", saying(DevEvents.finishStep), function()
+        local view = DevEvents.mission()
+        if not view then return "You follow no mission." end
+        return "The step of the mission you follow counts as done, and the next one begins."
+    end, function() return DevEvents.mission() ~= nil end),
+    button("Skip the guided start", "Skip", saying(DevEvents.skipGuide), "Ends the missions that lead a new player.",
+        DevEvents.isGuided),
+}
+
+------------------------------------------------------------------------------
+-- Me and my target
+
 local me = { money = 2, group = 1, item = 1, units = 4, realm = 1 }
 local myKind, myItem = goodsRows(me)
 ---@type SpawnedFaction[], string[]
@@ -308,6 +462,10 @@ end
 ---@return boolean
 local function hasTarget() return target() ~= nil end
 
+---Whether the target is a ship with a captain to order.
+---@return boolean
+local function hasCaptain() return DevOrders.hasCaptain(target()) end
+
 ---@param doing string
 ---@return fun(): string
 local function onTarget(doing)
@@ -323,6 +481,9 @@ DebugRows.me = {
     { kind = "toggle", label = "No damage to me", get = DevCheats.isSafe,
         set = function(on) DebugRows.said = DevCheats.setSafe(on) end,
         help = "Nothing hurts the ship you fly, whichever that is, until you switch this off or leave the game." },
+    switch("Weapons and drive always charged", function() return DevSwitches.fullPower end,
+        function(on) DevSwitches.fullPower = on end, "The weapons of the ship you fly never run out of energy, and "
+        .. "its travel drive charges at once, until you switch this off or leave the game."),
     button("Repair my ship", "Repair", saying(function() return DevCheats.repair(myShip()) end),
         "Fills its hull, armor and shield.", function() return DevCheats.hasHull(myShip()) end),
     choice("Credits", me, "money", MONEY_NAMES, "How many to add."),
@@ -353,19 +514,135 @@ DebugRows.me = {
         onTarget("Takes a quarter of all %s can take, through its shield and armor as a hit does."), hasTarget),
     button("Destroy the target", "Destroy", saying(function() return DevCheats.damage(target(), 2) end),
         onTarget("Destroys %s. It breaks up when the game runs on."), hasTarget),
+    button("Have it attack me", "Attack me", saying(function() return DevOrders.attackMe(target()) end),
+        onTarget("%s comes for the ship you fly, and its realm wants you."), hasCaptain),
+    switch("It stands still", function() return DevOrders.standsStill(target()) end,
+        function(on) DebugRows.said = DevOrders.standStill(target(), on) end,
+        onTarget("%s stops where it is and holds its fire. Off: it goes back to its work."), hasCaptain),
+    button("Have it surrender", "Surrender", saying(function() return DevOrders.giveUp(target()) end),
+        onTarget("%s gives up to you, and the game goes on from there as after a fight."), hasCaptain),
+    button("Make it mine", "Take it", saying(function() return DevOrders.makeMine(target()) end),
+        onTarget("%s joins your fleet with its crew, and follows you."),
+        function() return DevOrders.canBeMine(target()) end),
+    button("Bring it here", "Bring it", saying(function() return DevOrders.bringHere(target()) end),
+        onTarget("Puts %s beside you, at rest."), hasCaptain),
+    switch("Show what it is doing", function() return DevSwitches.watching end, DevSwitches.setWatching,
+        function() return DevOrders.describe(target()) .. "\nOn: this shows in flight too." end),
 }
 
 ------------------------------------------------------------------------------
 -- World
 
+local SPEEDS = named(DevSwitches.Speeds, function(n) return n == 1 and "As usual" or n .. " times as fast" end)
+
 DebugRows.world = {
+    section("Time"),
+    { kind = "choice", label = "Speed of the game", options = SPEEDS, get = DevSwitches.speed,
+        set = DevSwitches.setSpeed,
+        help = "For the whole game, until you leave it. At the high speeds ships steer less exactly." },
+
     section("Map"),
     button("Show the whole system", "Show", saying(DevCheats.revealSystem),
         "Puts every planet, station, ore field and signal of this system on the map, as if you had surveyed them. "
         .. "In a game without exploring, the map shows them already.", DevCheats.canReveal),
+    button("Show the whole galaxy", "Show", saying(DevWorld.chartGalaxy),
+        "Puts every system on the galaxy map, as bought star charts do.", DevCheats.canReveal),
+
+    section("This system"),
+    button("Regenerate system", "Build again", andPlay(function()
+        (DevTools.game or LimitTheoryRedux):regenerateScenario()
+    end), "Builds the star system again (B)."),
 }
 
----Reads what is in the system now: the realms to pick from. The page calls it as a tab opens.
+------------------------------------------------------------------------------
+-- Display
+
+local EFFECTS = {
+    nebulaClouds = { "Clouds", "Nebula and dust clouds in space." },
+    volumetricFog = { "Fog", "The haze that light shines through." },
+    godRays = { "Light shafts", "The rays round the star." },
+    ambientOcclusion = { "Soft shadows in corners", "The shading where surfaces meet." },
+    starShadows = { "Shadows from the star", "What ships and stations cast on themselves and on others." },
+}
+
+DebugRows.display = {
+    section("Information"),
+    switch("Performance panel", DevSwitches.isPanelOn, DevSwitches.setPanel, "Frame times and what takes them."),
+    switch("Render info", DevSwitches.isRenderInfoOn, DevSwitches.setRenderInfo,
+        "The renderer's statistics (Ctrl+Shift+F3)."),
+    switch("Outlines of the physics bodies", DevSwitches.areOutlinesOn, DevSwitches.setOutlines,
+        "What things collide with, as lines."),
+    switch("Flight display", DevSwitches.isHudOn, DevSwitches.setHud, "Everything drawn over the game in flight."),
+
+    section("What is drawn"),
+}
+for _, id in ipairs(DevSwitches.Effects) do
+    local words = EFFECTS[id]
+    DebugRows.display[#DebugRows.display + 1] = switch(words[1], function() return DevSwitches.isEffectOn(id) end,
+        function(on) DevSwitches.setEffect(id, on) end, words[2] .. " Back to your settings when you leave the game.")
+end
+for _, row in ipairs({
+    switch("Weather", DevSwitches.isWeatherOn, DevSwitches.setWeather,
+        "Ion storms. Off: those there are end, and no new ones form until you leave the game."),
+
+    section("Shaders"),
+    button("Reload shaders", "Reload", function()
+        Cache.ReloadShaders()
+        require("Shared.Rendering.Material").ReloadAll()
+    end, "Compiles the shaders again from res/shader (F5)."),
+}) do DebugRows.display[#DebugRows.display + 1] = row end
+
+------------------------------------------------------------------------------
+-- Files
+
+---Copies a text, and says so.
+---@param textOf fun(): string
+---@return fun()
+local function copying(textOf)
+    return function()
+        local text = textOf()
+        Gui:setClipboardText(text)
+        DebugRows.said = "Copied: " .. text
+    end
+end
+
+local function savesFolder() return require("States.GameSave").dir() end
+local function picturesFolder() return Config.paths.files .. "screenshots/" end
+
+DebugRows.files = {
+    section("Copy"),
+    button("Where I am", "Copy", copying(DevWorld.whereText),
+        "The seed of this universe, the system and the position of your ship, to paste into a report."),
+    button("Folder of the saved games", "Copy", copying(savesFolder), savesFolder),
+    button("Folder of the screenshots", "Copy", copying(picturesFolder), picturesFolder),
+
+    section("Take"),
+    button("Screenshot", "Take", andPlay(function()
+        local FrameScheduler = require("Shared.Tools.FrameScheduler")
+        FrameScheduler:spawn("DebugScreenshot", function()
+            -- The menu is off the screen by then.
+            for _ = 1, 3 do FrameScheduler:nextFrame() end
+            LimitTheoryRedux.doScreenshot = true
+        end)
+    end), "Of the game, without this menu."),
+
+    section("Lua"),
+    button("Reload scripts", "Reload", saying(function()
+        local reports, failed = require("Core.Reload.LuaReload"):check(), 0
+        for _, report in ipairs(reports) do if not report.ok then failed = failed + 1 end end
+        if #reports == 0 then return "No script in use has changed" end
+        return failed == 0 and string.format("Reloaded %d scripts", #reports)
+            or string.format("%d of %d scripts failed: the log says why", failed, #reports)
+    end), "Puts in the scripts that have changed on disk. Only when the game was started with script reloading on.",
+        function() return require("Core.Reload.LuaReload").active end),
+    button("Free memory now", "Free it", saying(function()
+        local before = GC.GetMemory()
+        GC.Collect()
+        return string.format("Freed %.0f MB; %.0f MB in use", (before - GC.GetMemory()) / 1024, GC.GetMemory() / 1024)
+    end), "Collects what Lua no longer uses. The game stands still for a moment."),
+}
+
+---Reads what is there now: the realms and the systems to pick from. The page calls it as a tab opens.
 function DebugRows.refresh()
     local last = realm()
     realms = DevRealms.here()
@@ -373,6 +650,12 @@ function DebugRows.refresh()
     me.realm = 1
     for i, entry in ipairs(realms) do
         if entry == last then me.realm = i end
+    end
+    local before = hasSystems() and systemLists[jump.list]
+    systemLists = DevWorld.systemLists()
+    systemListNames = named(systemLists, function(list) return list.name end)
+    if not before or not systemLists[jump.list] or systemLists[jump.list].name ~= before.name then
+        jump.list, jump.system = 1, 1
     end
 end
 
