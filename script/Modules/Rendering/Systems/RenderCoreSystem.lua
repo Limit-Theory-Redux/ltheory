@@ -3152,25 +3152,90 @@ function RenderCoreSystem:previewPass(name, target, src, lut, fill, x, y)
     pass:finish()
 end
 
---- A small picture's light as the screen would show it: through the colour grade and the tone curve in force,
---- without what belongs to the whole screen (the vignette). `graded` is a buffer of `light`'s size between them.
----@param light Tex2D
----@param graded Tex2D
----@param shown Tex2D
-function RenderCoreSystem:finishPreview(light, graded, shown)
+---A small picture's light as the screen would show it: through the bloom, the smoothing, the sharpening, the
+---colour grade and the tone curve in force, without what belongs to the whole screen (the vignette, the grain).
+---The picture counts as a piece of the screen at its own pixels, so the effects reach as far as on the screen.
+---@param light Tex2D RGBA16F
+---@param shown Tex2D RGBA8 of its size
+function RenderCoreSystem:finishPreview(light, shown)
     local post = self.postSettings
+    local work = self:previewWork(light:getSize())
     local source = light
+    local function into(name, fill, ...)
+        local target = source == work.a and work.b or work.a
+        self:previewFilter(name, target, fill, source:view(), Samplers.LinearClamp, ...)
+        source = target
+    end
+    if post.bloom.enable then
+        local bloom, tint = post.bloom, post.bloom.glowTint
+        self:previewFilter('bloompre', work.bright, function(p) p.size.x, p.size.y = work.width, work.height end,
+            light:view(), Samplers.LinearClamp)
+        for i = 1, 3 do
+            self:blur(work.across, i == 1 and work.bright or work.rounds[i - 1], 1, 0, bloom.radius, bloom.radius * 0.2)
+            self:blur(work.rounds[i], work.across, 0, 1, bloom.radius, bloom.radius * 0.2)
+        end
+        into('bloomcomposite', function(p)
+            p.spread, p.haze, p.glow = bloom.spread, bloom.haze, bloom.glow / 3
+            p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
+        end, work.rounds[1]:view(), Samplers.LinearClamp, work.rounds[2]:view(), Samplers.LinearClamp,
+            work.rounds[3]:view(), Samplers.LinearClamp)
+    end
+    if post.fxaa.enable then
+        local fxaa = post.fxaa
+        into('fxaa', function(p)
+            p.fxaaQualitySubpix = fxaa.strength
+            p.fxaaQualityEdgeThreshold = fxaa.edgeThreshold or 0.125
+            p.fxaaQualityEdgeThresholdMin = fxaa.edgeThresholdMin or 0.0312
+            p.size.x, p.size.y = work.width, work.height
+        end)
+    end
+    if post.sharpen.enable then
+        into('sharpen_cas', function(p)
+            p.casSharpness = post.sharpen.strength
+            p.size.x, p.size.y = work.width, work.height
+        end)
+    end
     if post.colorgrade.enable then
-        self:previewPass('colorgrade', graded, light:mipView(0), nil,
-            function(p) self:fillColorgrade(p, post.colorgrade.mode, 1) end)
-        source = graded
+        into('colorgrade', function(p) self:fillColorgrade(p, post.colorgrade.mode, 1) end)
     end
     local lut, lutSize = self:colorLut(post.tonemap.lut.file)
-    self:previewPass('tonemap', shown, source:mipView(0), lut, function(p)
+    self:previewFilter('tonemap', shown, function(p)
         self:fillTonemap(p, lutSize > 2 and post.tonemap.lut.strength or 0, lutSize)
         p.exposure = self:postExposure()
         p.vignette.x = 0
-    end)
+    end, source:view(), Samplers.LinearClamp, lut:view(), Samplers.LinearClamp)
+end
+
+---The textures `finishPreview` works in, for a picture of `size`.
+---@private
+function RenderCoreSystem:previewWork(size)
+    local work = self.previewTextures
+    if work and work.width == size.x and work.height == size.y then return work end
+    local down = self.settings.downSampleRate
+    local function texture(w, h)
+        return Tex2D.Create(math.max(1, math.floor(w)), math.max(1, math.floor(h)), TexFormat.RGBA16F)
+    end
+    work = {
+        width = size.x, height = size.y,
+        a = texture(size.x, size.y), b = texture(size.x, size.y),
+        bright = texture(size.x / down, size.y / down), across = texture(size.x / down, size.y / down),
+        rounds = {},
+    }
+    for i = 1, 3 do work.rounds[i] = texture(size.x / down, size.y / down) end
+    self.previewTextures = work
+    return work
+end
+
+---One filter over a whole target of `finishPreview`, its inputs as `setInputs` takes them.
+---@private
+function RenderCoreSystem:previewFilter(name, target, fill, ...)
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/' .. name)
+    local pass = Renderer:beginPass(self:colorPassDesc('Preview.' .. name, target, 0, false))
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(...)
+    fill(allocParams(pass, shader, name))
+    pass:drawFullscreen()
+    pass:finish()
 end
 
 --- The previews, of the kept copy: each colour grade as the picture's grade and tone curve would have it, the game's
