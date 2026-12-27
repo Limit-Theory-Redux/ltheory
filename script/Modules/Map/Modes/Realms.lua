@@ -196,7 +196,7 @@ return MapMode {
             local r, g, b = data.factionColor(realm.id)
             local label = data:factionName(realm.id) or "?"
             if realm.members > 0 then label = string.format("%s +%d sworn", label, realm.members) end
-            list[#list + 1] = { r, g, b, label, key = realm.id, count = realm.systems }
+            list[#list + 1] = { r, g, b, label, key = realm.id, count = realm.systems, emblem = realm.id }
         end
         list[#list + 1] = { NONE[1], NONE[2], NONE[3], "Unclaimed", key = 0 }
         return list
@@ -252,7 +252,7 @@ return MapMode {
                 local head = realmOf(data, c.owner)
                 local r = byHead[head]
                 if not r then
-                    r = { key = head, label = data:factionName(head) or "?", ids = {} }
+                    r = { key = head, label = data:factionName(head) or "?", ids = {}, emblem = head }
                     byHead[head] = r
                     list[#list + 1] = r
                 end
