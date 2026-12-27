@@ -406,10 +406,12 @@ function SpawnerSystem:offerShipyard()
         return nil
     end
     require("Modules.Projects.Managers.ProjectMethods").setShipyard({
-        -- What an owner can spend on a ship (`shipMoneyOf`).
+        -- What an owner can spend on a ship (`shipMoneyOf`), and what it keeps back.
         spendable = function(ownerId)
             local owner = Registry:getEntityById(ownerId)
-            return owner and spawner:shipMoneyOf(owner) or 0
+            if not owner then return 0, 0 end
+            local money = spawner:shipMoneyOf(owner)
+            return money, AccountManager:balanceOf(owner) - money
         end,
         -- The hull a ship of the kind takes, built and on hand at a shipyard now.
         ready = function(role) return yardWithHull(role) ~= nil end,

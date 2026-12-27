@@ -66,13 +66,16 @@ function ProjectMethods.setShipyard(hook)
 end
 
 ---The budget a Build ship order opens with: `budget` as far as its owner can spend it on a ship (the
----shipyard's `spendable`), so the order leaves the owner what its working ships need.
+---shipyard's `spendable`), so the order leaves the owner what its working ships need. Nil when the owner has
+---nothing but that left: no order is opened until it has more.
 ---@param ownerId integer
 ---@param budget number
----@return number
+---@return number|nil
 function ProjectMethods.shipBudget(ownerId, budget)
     if not (shipyard and shipyard.spendable) then return budget end
-    return math.min(budget, shipyard.spendable(ownerId))
+    local money, kept = shipyard.spendable(ownerId)
+    if money <= 0 and kept > 0 then return nil end
+    return math.min(budget, money)
 end
 
 ---What a ship of a kind (or a light one) costs now, a shipyard's hull or the spawner's price, or nil with nobody
@@ -349,9 +352,13 @@ local Methods = {
             local now = MarketplaceSystem:now()
             if have + building < t.count and building == 0 and now >= (data.nextOrderAt or 0) then
                 data.nextOrderAt = now + ProjectMethods.orderEveryS
+                local budget = ProjectMethods.shipBudget(data.ownerId, math.ceil(shipyard.estimate(t.role) * 1.1))
+                if not budget then
+                    data.note = data.note .. ", waiting for credits"
+                    return
+                end
                 ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
-                    fundFromOwner = true,
-                    budget = ProjectMethods.shipBudget(data.ownerId, math.ceil(shipyard.estimate(t.role) * 1.1)),
+                    fundFromOwner = true, budget = budget,
                     target = { role = t.role }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
             end
         end,
@@ -386,9 +393,13 @@ local Methods = {
             local now = MarketplaceSystem:now()
             if short and building == 0 and now >= (data.nextOrderAt or 0) then
                 data.nextOrderAt = now + ProjectMethods.orderEveryS
+                local budget = ProjectMethods.shipBudget(data.ownerId, math.ceil(shipyard.estimate(short) * 1.1))
+                if not budget then
+                    data.note = data.note .. ", waiting for credits"
+                    return
+                end
                 ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
-                    fundFromOwner = true,
-                    budget = ProjectMethods.shipBudget(data.ownerId, math.ceil(shipyard.estimate(short) * 1.1)),
+                    fundFromOwner = true, budget = budget,
                     target = { role = short }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
             end
         end,

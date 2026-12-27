@@ -159,7 +159,10 @@ function FleetBuyingTest:onInit()
     local least = cost + 4 * SpawnerSystem.reservePerShip
     local account = AccountManager:accountOf(leader)
     AccountManager:withdraw(account, AccountManager:balanceOf(leader), "test")
-    AccountManager:deposit(account, least - 1, "test")
+    AccountManager:deposit(account, least - cost, "test")
+    local Methods = require("Modules.Projects.Managers.ProjectMethods")
+    self:check(Methods.shipBudget(leader.id, 100) == nil, "with only its reserve a realm opens no ship order")
+    AccountManager:deposit(account, cost - 1, "test")
     unfilled.mining = demand.mining * 3
     upkeep()
     self:check(count("Miner") == 2, "a ship that would take from the reserve is not bought (%d)", count("Miner"))
