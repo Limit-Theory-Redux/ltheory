@@ -24,6 +24,8 @@ pub struct Part {
     pub pitch: f32,
     /// Which take of the recipe; without it the blend's own take.
     pub take: Option<u32>,
+    /// The only take of the blend it is in; without it, it is in all of them.
+    pub only: Option<u32>,
 }
 
 fn one() -> f32 {
@@ -62,6 +64,7 @@ impl From<Recipe> for Blend {
                 gain: 0.0,
                 pitch: 1.0,
                 take: None,
+                only: None,
             }],
         }
     }
@@ -92,8 +95,17 @@ impl Blend {
                 Err(format!("seconds must be above 0 and at most {MAX_SECONDS}"))
             }
             None if self.looped => Err("a looped blend needs seconds".into()),
-            _ => Ok(()),
+            _ => match (0..self.takes()).find(|&take| self.parts_of(take).next().is_none()) {
+                Some(take) => Err(format!("take {take} has no parts")),
+                None => Ok(()),
+            },
         }
+    }
+
+    fn parts_of(&self, take: u32) -> impl Iterator<Item = &Part> {
+        self.parts
+            .iter()
+            .filter(move |part| part.only.is_none_or(|only| only == take))
     }
 
     fn first(&self) -> &Recipe {
@@ -117,7 +129,8 @@ impl Blend {
         let part = &self.parts[0];
         self.parts.len() == 1
             && self.seconds.is_none_or(|s| s == part.recipe.seconds)
-            && (part.at, part.gain, part.pitch, part.take) == (0.0, 0.0, 1.0, None)
+            && (part.at, part.gain, part.pitch) == (0.0, 0.0, 1.0)
+            && (part.take, part.only) == (None, None)
             && self.looped == part.recipe.looped
             && self.loudness.is_none()
             && self.crush.is_none()
@@ -129,12 +142,13 @@ impl Blend {
         if self.plain() {
             return cook(self.first(), take);
         }
+        let take = take % self.takes();
+        let parts: Vec<&Part> = self.parts_of(take).collect();
         // Equal recipes in a row are made once.
         let mut made: HashMap<(usize, u32), Cooked> = HashMap::new();
-        let mut sources = Vec::with_capacity(self.parts.len());
-        for part in &self.parts {
-            let same = self
-                .parts
+        let mut sources = Vec::with_capacity(parts.len());
+        for part in &parts {
+            let same = parts
                 .iter()
                 .position(|other| other.recipe == part.recipe)
                 .unwrap_or(0);
@@ -145,7 +159,7 @@ impl Blend {
             sources.push(key);
         }
 
-        let ends = self.parts.iter().zip(&sources).map(|(part, source)| {
+        let ends = parts.iter().zip(&sources).map(|(part, source)| {
             part.at as f64 * RATE + made[source].frames.len() as f64 / part.pitch as f64
         });
         let len = match self.seconds {
@@ -153,7 +167,7 @@ impl Blend {
             None => ends.fold(0.0, f64::max).min(MAX_SECONDS as f64 * RATE),
         } as usize;
         let mut out = vec![[0.0f32; 2]; len.max(1)];
-        for (part, source) in self.parts.iter().zip(&sources) {
+        for (part, source) in parts.iter().zip(&sources) {
             self.add(part, &made[source], &mut out);
         }
         if !self.looped {
@@ -223,6 +237,7 @@ mod tests {
             gain: 0.0,
             pitch: 1.0,
             take: None,
+            only: None,
         }
     }
 
@@ -260,6 +275,20 @@ mod tests {
         assert!(loudest(0.35, 0.45) == 0.0 && loudest(0.5, 0.6) > 0.01);
         let loudness = measure::loudness(&cooked.frames, false);
         assert!((loudness + 26.0).abs() < 0.5, "{loudness}");
+    }
+
+    #[test]
+    fn a_part_can_be_in_one_take_only() {
+        let versions = [0.1, 0.4].map(|at| Part {
+            only: Some((at > 0.2) as u32),
+            ..part(shot(), at)
+        });
+        let mut blend = blend(versions.into(), None, false);
+        blend.takes = Some(2);
+        let seconds = [0, 1].map(|take| blend.cook(take).expect("a take").seconds());
+        assert!((seconds[0] - 0.4).abs() < 0.01 && (seconds[1] - 0.7).abs() < 0.01);
+        blend.takes = Some(3);
+        assert!(blend.check().unwrap_err().contains("take 2"));
     }
 
     #[test]

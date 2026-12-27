@@ -3,6 +3,7 @@
 -- sound by its name here.
 
 local sounds = require("Config.Gen.Rulesets.Sound.StandardSounds")
+local shots = require("Config.Gen.Rulesets.Sound.GunShots")
 
 local list = {}
 
@@ -50,6 +51,34 @@ local function burst(name, shots, every, sound, character, detail, more)
     blend(name, parts, made)
 end
 
+---A gun of `GunShots`: each of its versions is a take of the sound.
+---@param name string
+---@param versions table[]
+local function gun(name, versions)
+    local parts = {}
+    for i, recipe in ipairs(versions) do parts[i] = { recipe = recipe, only = i - 1 } end
+    blend(name, parts, { takes = #versions })
+end
+
+---Its burst, as `burst`: the versions in turn, so that neighbours differ.
+---@param name string
+---@param versions table[]
+---@param count integer
+---@param every number Seconds between two shots
+---@param more table
+local function volley(name, versions, count, every, more)
+    local parts = {}
+    for i = 0, count - 1 do
+        parts[#parts + 1] = {
+            recipe = versions[(i * 5) % #versions + 1], gain = (i * 5) % 3 * -0.6, at = i * every,
+            pitch = 1 + ((i * 7) % 5 - 2) * 0.008,
+        }
+    end
+    local made = { seconds = count * every, looped = true, takes = 1 }
+    for key, value in pairs(more) do made[key] = value end
+    blend(name, parts, made)
+end
+
 -- The ship. Weight from the heavy engine; current hums in it.
 one("CabinHum", "mass")
 one("EngineIdle", "mass")
@@ -73,9 +102,9 @@ one("ScanEcho", "mass")
 one("DockClamp", "mass")
 one("Undock", "mass")
 
--- Guns: the heavy shot, with the bite of the electric one on it.
-blend("Autocannon", { part("GunAutocannon", "mass"), part("GunAutocannon", "energy", -8) })
-burst("AutocannonBurst", 12, 0.09, "GunAutocannon", "mass", "GunDetail", { loudness = -14, level = -1 })
+-- Guns: a row of small events, or the heavy shot with the bite of the electric one on it.
+gun("Autocannon", shots.Autocannon)
+volley("AutocannonBurst", shots.Autocannon, 12, 0.09, { loudness = -14, level = -1 })
 one("Laser", "mass", "GunLaser")
 burst("LaserBurst", 8, 0.12, "GunLaser", "mass", nil, { loudness = -15, level = -3 })
 blend("Railgun", { part("GunRailgun", "mass"), part("GunRailgun", "energy", -7) })

@@ -16,6 +16,8 @@
 //!     { recipe = shot, take = 0 }, { recipe = shot, take = 1, at = 0.18, gain = -2, pitch = 0.98 } } }
 //! ```
 //!
+//! With `takes` a blend comes in several versions, and a part with `only = 2` is in the third of them alone.
+//!
 //! With `LTHEORY_MUTE` or `LTHEORY_BACKGROUND` set, `cook` checks the recipes and gives their ids, but
 //! computes nothing: nobody would hear it. The same goes for a computer on which `Audio` found no output device.
 //! `progress` then counts all sounds as done.

@@ -6,6 +6,8 @@ cooks it on worker threads while the game loads, and the mixer plays it.
 - `Config/Gen/Rulesets/Sound/StandardSounds.lua`: the recipes, each sound in several characters.
 - `Config/Gen/Rulesets/Sound/GameSounds.lua`: the set the game plays, by name; some are blends of several recipes,
   mastered as one.
+- `Config/Gen/Rulesets/Sound/GunShots.lua`: guns as a row of small events, each in versions that differ like the
+  shots of a real mechanism.
 - `Config/Audio/MixConfig.lua` (`Config.audio.mix`): how loud, how far, how muffled, and which weapon sounds like
   what.
 - `Modules/Audio`: `SoundSystem` reads the game once a frame and hands plain values on; `ShipSound`, `FightSound`
