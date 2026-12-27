@@ -242,10 +242,12 @@ struct Drive {
     min_length: f64,
     /// The drag the ship follows the drive's speed with, per second.
     drag: f64,
+    /// How many zones at the end of the zone buffer are spaces round stations where no drive runs.
+    off_zones: f64,
 }
 
 impl Drive {
-    fn block(self) -> [f64; 6] {
+    fn block(self) -> [f64; 7] {
         [
             self.open_cap,
             self.charge,
@@ -253,6 +255,7 @@ impl Drive {
             self.ramp_down,
             self.min_length,
             self.drag,
+            self.off_zones,
         ]
     }
 }
@@ -1023,6 +1026,7 @@ const DRIVE: Drive = Drive {
     ramp_down: 1.5,
     min_length: 0.0,
     drag: SHIP.drag,
+    off_zones: 0.0,
 };
 /// The multiplier the drive is released below, and the braking law's margin: the values of
 /// `TravelDriveMath`, which `the_body_cap_is_the_games` holds the kernel's to.
@@ -1090,6 +1094,27 @@ fn drive_run_leg(
     beyond: f64,
     carried: Option<RunState>,
 ) -> (Vec<(f64, f64)>, RunState) {
+    let whole = (0.0, distance(from, to));
+    drive_part_leg(bodies, from, to, t0, drive, beyond, carried, whole)
+}
+
+/// `drive_run_leg` for a leg on which the drive can only be used from `first` to `last` along it: the
+/// ship flies out of the space round a station at the planning speed and charges there, and brakes so
+/// that it is down to that speed where it enters one.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a leg, its drive, and the run and the stations it lies between"
+)]
+fn drive_part_leg(
+    bodies: &[Body],
+    from: Vec3,
+    to: Vec3,
+    t0: f64,
+    drive: Drive,
+    beyond: f64,
+    carried: Option<RunState>,
+    (first, last): (f64, f64),
+) -> (Vec<(f64, f64)>, RunState) {
     let length = distance(from, to);
     let direction = unit(sub(to, from));
     let braking_time = BRAKING_LAG_MARGIN * (1.0 / drive.ramp_down + 1.0 / SHIP.drag);
@@ -1097,9 +1122,10 @@ fn drive_run_leg(
     let release = if continues {
         length
     } else {
-        length - HANDOVER_MULT * braking_time * SPEED
+        last.min(length - HANDOVER_MULT * braking_time * SPEED)
     };
-    let (mut t, mut s, mut m, mut v) = (t0 + drive.charge, SPEED * drive.charge, 1.0, SPEED);
+    let charged = first / SPEED + drive.charge;
+    let (mut t, mut s, mut m, mut v) = (t0 + charged, SPEED * charged, 1.0, SPEED);
     let mut samples = vec![(t0, 0.0), (t, s)];
     if let Some((carried_m, carried_v)) = carried {
         (t, s, m, v) = (t0, 0.0, carried_m, carried_v);
@@ -1107,7 +1133,14 @@ fn drive_run_leg(
     }
     while s < release {
         let point = plus(from, scaled(direction, s));
-        let wanted = (length - s + beyond) / (braking_time * SPEED);
+        let to_goal = (length - s + beyond) / (braking_time * SPEED);
+        // Down to the planning speed at the station's edge, where one ends the drive's part.
+        let to_edge = if last < length {
+            1.0 + (last - s) / (braking_time * SPEED)
+        } else {
+            f64::INFINITY
+        };
+        let wanted = to_goal.min(to_edge);
         let target = zones_allow(bodies, point, t, drive, braking_time)
             .min(wanted)
             .max(1.0);
