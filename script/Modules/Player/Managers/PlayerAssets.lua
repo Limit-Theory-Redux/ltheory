@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local Economy = require("Modules.Economy.Components")
 local CoreComponents = require("Modules.Core.Components")
+local Construction = require("Modules.Construction.Components")
 local ConstructsComponents = require("Modules.Constructs.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local QueryKinds = require("Shared.Query.QueryKinds")
@@ -91,7 +92,7 @@ function PlayerAssets:rebuild()
     end
     for station in Registry:view(ConstructsComponents.SpaceStation) do
         local ownership = station:get(Economy.Ownership)
-        if ownership and ownership:getOwner() == player.id then
+        if ownership and ownership:getOwner() == player.id and not station:get(Construction.Depot) then
             ids[station.id] = true
             rows[#rows + 1] = {
                 entity = station, kind = "station", name = nameOf(station) or "Station", class = "Station",

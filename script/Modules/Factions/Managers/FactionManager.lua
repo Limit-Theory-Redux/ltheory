@@ -384,9 +384,14 @@ function FactionManager:setTruce(shipId, on)
     if ship then self:enlist(ship) end
 end
 
----Forgets every truce, for a new world.
+---Ends every truce, where the world is left or made anew: each ship still there is on its own team again.
 function FactionManager:clearTruces()
+    local truces = FactionManager.truces
     FactionManager.truces = {}
+    for shipId in pairs(truces) do
+        local ship = Registry:alive(shipId)
+        if ship then self:enlist(ship) end
+    end
 end
 
 ---Sets which teams hold their fire at each other whatever their factions' relations, save where one
