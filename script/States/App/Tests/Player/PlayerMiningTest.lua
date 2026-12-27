@@ -1,6 +1,6 @@
 -- The player's mining laser fired by hand (`PlayerMining`, `MiningSystem:beginManual`), in a running
 -- game: starts the Galaxy scenario and, with the player's ship pointed at a rock with ore,
---   1. the HUD's line offers to mine it (its ore by name), once no scan is under way;
+--   1. the HUD's line offers to mine it (its ore by name), once no scan is under way and no station is in reach;
 --   2. the mine key turns the laser on; the ship stays the player's (its controls manual), and the
 --      laser takes ore into the hold, faster on a vein than off one;
 --   3. an empty capacitor stops the laser until it has refilled;
@@ -25,6 +25,7 @@ local ControlOwnerSystem = require('Modules.Constructs.Systems.ControlOwnerSyste
 local MiningSystem = require('Modules.Economy.Systems.MiningSystem')
 local PlayerMining = require('Modules.Player.Managers.PlayerMining')
 local PlayerActions = require('Modules.Player.Managers.PlayerActions')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerWeaponGroups = require('Modules.Player.Managers.PlayerWeaponGroups')
 local Prospecting = require('Modules.Economy.Managers.Prospecting')
 local RockKnowledge = require('Modules.Economy.Managers.RockKnowledge')
@@ -181,6 +182,9 @@ function PlayerMiningTest:onPreSim(data)
         -- A scan under way, of a rock the ship pointed at by itself, has the action line until it ends.
         self:pointAt(self.rock, self.offVein)
         if PlayerProspecting:scanning() then return end
+        -- Docking looks for a station in reach a few times a second: until it has, the line can still offer the one
+        -- the ship was near before.
+        if PlayerDockingSystem.inReach ~= PlayerDockingSystem:findInReach(ship) then return end
         local action = PlayerActions:current(ship) or {}
         local name = require('Shared.Registries.Items'):displayName(self.rock:get(Economy.Item):getItem())
         self:check(action.text == name and action.verb == "mine" and action.key ~= nil,
