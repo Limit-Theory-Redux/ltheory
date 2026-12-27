@@ -38,10 +38,10 @@ return {
     leaveCharge = 0.15,
     spareHull = 0.3,
     -- They fire in bursts that come to the damage a second of a fight far from the camera (`HoldUp:rateOf`): beside a
-    -- ship that flies straight on every shot would hit. Seconds of that damage they begin with, save up at most, and
-    -- have before they fire again.
+    -- ship that flies straight on nearly every shot hits. All beside a ship share one budget. Seconds of that damage
+    -- they begin with, save up at most, and have before they fire again.
     burstS = 1,
-    saveS = 2,
+    saveS = 4,
     againS = 0.25,
     -- A ship whose drive is charged less than this gives up its cargo when their time beside it is over;
     -- one they shouldn't be able to hold, by their number, only `standS` after they struck.

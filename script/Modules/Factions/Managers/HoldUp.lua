@@ -38,13 +38,12 @@ end)
 ---@field seenAt number When one was last
 ---@field struckAt number|nil When they struck
 ---@field countAt number When to look again whether enough are there
+---@field rate number The damage a second of the raiders beside it (`rateBeside`), when last counted
+---@field left number The damage they may still do now, since they struck
+---@field reckonedAt number When that was
+---@field pauses boolean Whether they wait for the next burst
+---@field dealt number The damage they did since they struck
 ---@field paid boolean|nil Whether it gave up cargo: no one shoots at it then
-
----@class RaiderFire
----@field prey integer Whom it fires at
----@field left number The damage it may still do now
----@field at number When that was reckoned, economy seconds
----@field pauses boolean Whether it waits for the next burst
 
 ---Forgets every hold-up, for a new world.
 function HoldUp:clear()
@@ -52,12 +51,10 @@ function HoldUp:clear()
     self.ships = {}
     ---@type table<integer, table|false> Ship id -> its `ShipKindDefs` entry
     self.kinds = {}
-    ---@type table<integer, RaiderFire> Raider id -> how it fires at its prey
-    self.fires = {}
     self.pruneAt = 0
 end
 
----Drops, once in `pruneS`, what is past or gone: hold-ups and bursts of a while ago, the kinds of ships that are no
+---Drops, once in `pruneS`, what is past or gone: hold-ups of a while ago, the kinds of ships that are no
 ---more.
 ---@param now number Economy seconds
 function HoldUp:prune(now)
@@ -65,9 +62,6 @@ function HoldUp:prune(now)
     self.pruneAt = now + RaiderConfig.pruneS
     for id, ship in pairs(self.ships) do
         if now - ship.seenAt > RaiderConfig.matesS then self.ships[id] = nil end
-    end
-    for id, fire in pairs(self.fires) do
-        if now - fire.at > RaiderConfig.matesS then self.fires[id] = nil end
     end
     for id in pairs(self.kinds) do
         if not Registry:alive(id) then self.kinds[id] = nil end
@@ -228,36 +222,34 @@ local function firesAt(prey)
     return state == "active" or (state == "charging" and drive:getChargeProgress() >= RaiderConfig.leaveCharge)
 end
 
----A raider's hit on its prey counts against its burst.
+---A hit by one of its raiders on a ship held up counts against their burst.
 ---@param victim Entity
 ---@param attacker Entity|nil
 ---@param amount number
 function HoldUp:onHit(victim, attacker, amount)
-    local fire = attacker and self.fires[attacker.id]
-    if not fire then return end
-    local ship = DamageEvents:rootOf(victim)
-    if ship and ship.id == fire.prey then fire.left = fire.left - amount end
+    if not attacker or not next(self.ships) then return end
+    local prey = DamageEvents:rootOf(victim)
+    local ship = prey and self.ships[prey.id]
+    local agent = ship and ship.struckAt and attacker:get(Factions.CombatAgent)
+    if agent and agent.target == prey.id and HoldUp.isPrey(agent, prey) then
+        ship.left, ship.dealt = ship.left - amount, ship.dealt + amount
+    end
 end
 
----Whether a raider's next burst is due, or goes on.
----@param raider Entity
----@param prey Entity
+---Whether the raiders beside a ship fire now. They have one budget of damage together: each beside it adds its rate,
+---and any of them spends it, so that the others make up for one that turns or misses.
+---@param ship HeldUpShip
 ---@param now number
 ---@return boolean
-function HoldUp:bursts(raider, prey, now)
-    local rate, fire = self:rateOf(raider, prey), self.fires[raider.id]
-    if not fire or fire.prey ~= prey.id or now < fire.at or now - fire.at > RaiderConfig.matesS then
-        fire = { prey = prey.id, left = rate * RaiderConfig.burstS, at = now, pauses = false }
-        self.fires[raider.id] = fire
+function HoldUp:bursts(ship, now)
+    ship.left = math.min(ship.rate * RaiderConfig.saveS, ship.left + ship.rate * (now - ship.reckonedAt))
+    ship.reckonedAt = now
+    if ship.left <= 0 then
+        ship.pauses = true
+    elseif ship.left >= ship.rate * RaiderConfig.againS then
+        ship.pauses = false
     end
-    fire.left = math.min(rate * RaiderConfig.saveS, fire.left + rate * (now - fire.at))
-    fire.at = now
-    if fire.left <= 0 then
-        fire.pauses = true
-    elseif fire.left >= rate * RaiderConfig.againS then
-        fire.pauses = false
-    end
-    return not fire.pauses
+    return not ship.pauses
 end
 
 ---The damage a second of the raiders beside a ship.
@@ -296,18 +288,20 @@ function HoldUp:step(raider, prey, range, now)
         return "waits"
     end
     if not ship then
-        ship = { since = now, seenAt = now, countAt = now }
+        ship = { since = now, seenAt = now, countAt = now, rate = 0, left = 0, reckonedAt = now, pauses = false,
+            dealt = 0 }
         self.ships[prey.id] = ship
     end
     ship.seenAt = now
-    if not ship.struckAt and now >= ship.countAt then
+    if now >= ship.countAt then
         ship.countAt = now + 0.5
-        if now - ship.since >= RaiderConfig.matesS or (drive and drive:getState() == "charging")
-            or self:holds(prey, self:rateBeside(prey, range)) then
-            ship.struckAt = now
+        ship.rate = self:rateBeside(prey, range)
+        if not ship.struckAt and (now - ship.since >= RaiderConfig.matesS
+            or (drive and drive:getState() == "charging") or self:holds(prey, ship.rate)) then
+            ship.struckAt, ship.reckonedAt, ship.left = now, now, ship.rate * RaiderConfig.burstS
         end
     end
-    local fires = ship.struckAt and not ship.paid and firesAt(prey) and self:bursts(raider, prey, now)
+    local fires = ship.struckAt and self:bursts(ship, now) and not ship.paid and firesAt(prey)
     HoldUp.aim(raider, fires and prey or nil)
     return ship.struckAt and "struck" or "waits"
 end

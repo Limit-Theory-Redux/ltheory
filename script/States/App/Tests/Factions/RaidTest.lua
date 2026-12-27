@@ -131,15 +131,31 @@ function RaidTest:holdUp(at, count, playerM, startM)
     end
     self.raider = self.raiders[1]
     self.begun, self.ended, self.ran, self.farthest, self.start = nil, nil, nil, 0, now()
-    self.leastHull, self.topCharge = 1, 0
+    self.leastHull, self.topCharge, self.chargeAt, self.fire = 1, 0, nil, nil
     self:movePlayer(off(at, 0, playerM))
 end
 
----What the hauler of a hold-up went through: the least of its hull, the most of its drive's charge.
+---What the hauler of a hold-up went through: the least of its hull, the most of its drive's charge, and until the
+---raid's end the raiders' damage since they struck.
 function RaidTest:watch()
     local health, drive = self.hauler:get(CoreComponents.Health), self.hauler:get(ConstructComponents.TravelDrive)
     self.leastHull = math.min(self.leastHull, health:getCurrentHealth() / health:getMaxHealth())
-    if drive:getState() == "charging" then self.topCharge = math.max(self.topCharge, drive:getChargeProgress()) end
+    if drive:getState() == "charging" then
+        self.chargeAt = self.chargeAt or now()
+        self.topCharge = math.max(self.topCharge, drive:getChargeProgress())
+    end
+    local ship = HoldUp.ships[self.hauler.id]
+    if ship and ship.struckAt and not self.ended then
+        self.fire = { at = ship.struckAt, seconds = now() - ship.struckAt, dealt = ship.dealt }
+    end
+end
+
+function RaidTest:logFire()
+    local fire = self.fire
+    if not fire then return Log.Info("RaidTest: they never struck") end
+    Log.Info("RaidTest: they did %.0f damage in %.1f s, %.0f a second; the drive began to charge %.1f s after they "
+        .. "struck and came to %.0f%%", fire.dealt, fire.seconds, fire.dealt / math.max(fire.seconds, 0.1),
+        (self.chargeAt or math.huge) - fire.at, self.topCharge * 100)
 end
 
 ---A patrol of the hauler's faction, off to the side of the raider's way to it. It comes once the raid has begun:
@@ -243,6 +259,7 @@ function steps.alone(self)
         self.ran = EntityPosition.Get(self.hauler):distance(self.raidAt) / ScaleConfig:toGameUnits(1, "starSystem")
     end
     if not self:over() then return end
+    self:logFire()
     self:check(self.ended.outcome == "escaped" and self:cargo() == CARGO,
         "one raider: %s after %.0f s, %d of %d cargo left, %.0f%% hull, charged up to %.0f%%", self:outcome(),
         now() - self.begun, self:cargo(), CARGO, self.leastHull * 100, self.topCharge * 100)
@@ -259,6 +276,7 @@ function steps.three(self)
     if not self:over() then return end
     if not self.robbedAt then
         self.robbedAt = now()
+        self:logFire()
         self:check(self.ended.outcome == "robbed" and self:cargo() < CARGO,
             "three raiders: %s after %.0f s, %d of %d cargo left, its drive never over %.0f%%", self:outcome(),
             now() - self.begun, self:cargo(), CARGO, self.topCharge * 100)
