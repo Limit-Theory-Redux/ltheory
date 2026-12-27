@@ -25,8 +25,9 @@ local archetype = {
 return {
     -- The one every game has, a gutted hauler near the ore field the first flight goes to.
     first = {
-        -- How far from the field, as a share of the system's reach, and how far it is heard.
-        distance = { type = Rule.Range, min = 0.03, max = 0.05 },
+        -- How far from the field, as a share of the system's reach, and how far it is heard. A scan at the field
+        -- hears it but doesn't locate it (`DiscoveryDefs.Scan.locate`): pinpointing it is the player's to do.
+        distance = { type = Rule.Range, min = 0.06, max = 0.09 },
         strength = { type = Rule.Fixed, value = 0.6 },
         -- Years since its ship was lost.
         age = { type = Rule.Range, min = 90, max = 300 },
