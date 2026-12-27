@@ -140,7 +140,8 @@ local function label(text, ry, shortcut)
     end
 end
 
----A slider's row: MenuSliderRow's `args`, with its `shortcut` and, where two have one label, the `name` it is found by.
+---A slider's row: MenuSliderRow's `args`, with its `shortcut` (a binding, text or a function giving it) and, where two
+---have one label, the `name` it is found by.
 local function slider(args)
     local shortcut = args.shortcut
     args.shortcut = nil
@@ -153,7 +154,8 @@ local function slider(args)
     if shortcut then
         add(UIComponent.MenuLabel {
             x = PAD + LABEL_W - 8, y = y, h = ROW, size = 13, align = "right", w = 84, color = C.dim,
-            text = type(shortcut) == "string" and shortcut or function() return shortKeys(shortcut) end,
+            text = (type(shortcut) == "string" or type(shortcut) == "function") and shortcut
+                or function() return shortKeys(shortcut) end,
         })
     end
     y = y + ROW + GAP
@@ -420,10 +422,12 @@ end
 begin("COLOUR", false)
 slider {
     label = "Strength", min = 0, max = 1, increment = 0.01, get = get("tableStrength"), set = set("tableStrength"),
-    format = percent, shortcut = PhotoActions.Grade,
+    format = percent, enabled = function() return PhotoModeSystem:hasTableStrength() end,
+    shortcut = function() return shortKeys(PhotoActions.Grade) .. ", " .. shortKeys(PhotoActions.GradeBack) end,
     toolTip = function()
-        return "How much of the colour look chosen below. " .. keys(PhotoActions.Grade)
-            .. " takes the next one. Your own (.cube, or a PNG strip) go in " .. ColorTables.folder()
+        return "How much of the colour look chosen below (Neutral has none). " .. keys(PhotoActions.Grade)
+            .. " takes the next one, " .. keys(PhotoActions.GradeBack):match("^[^,]+")
+            .. " the one before. Your own (.cube, or a PNG strip) go in " .. ColorTables.folder()
     end,
 }
 previews(y)
