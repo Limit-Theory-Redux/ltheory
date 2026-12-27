@@ -3,6 +3,7 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 local GamepadCursorActions = require("Input.ActionBindings.GamepadCursorActions")
 local PlayerAim = require("Modules.Player.Managers.PlayerAim")
 local FlightObjects = require("Modules.Player.Managers.FlightObjects")
+local LockPick = require("Modules.Player.Managers.LockPick")
 local MapStyle = require("Modules.Map.MapStyle")
 local DrawEx = require("UI.DrawEx")
 
@@ -54,6 +55,8 @@ function FlightPointer:clear()
     self.hover = nil
     ---@type FlightObject|nil the object the player selected (`select`)
     self.selected = nil
+    ---@type string|nil where a walk of the lock into depth began (`LockPick.choose`)
+    self.walkedFrom = nil
     ---@type string|nil the key of the object the autopilot was last sent to from here
     self.pointKey = nil
     ---@type table|nil the spot under the pointer
@@ -122,6 +125,21 @@ function FlightPointer:pick(object)
     else
         self:select(object)
     end
+end
+
+---Locks onto what the player looks at, whatever its kind: the thing at the middle of the view, or at the
+---pointer while it is free. Asked again, the one behind it; with nothing there, what is locked stays.
+---@param player PlayerController
+function FlightPointer:lockAhead(player)
+    local x, y = Window:width() / 2, Window:height() / 2
+    if player:isCursorFree() then x, y = self:position() end
+    local cone = math.rad(Config.game.playerAim.lockConeDeg)
+    local picked = PlayerAim:getPicked()
+    local current = picked and "entity:" .. tostring(picked.id) or self.selected and self.selected.key
+    local found
+    found, self.walkedFrom = LockPick.choose(FlightObjects.near(player:getShip(), x, y, cone), cone, current,
+        self.walkedFrom)
+    if found then self:pick(found.object) end
 end
 
 ---The spot under `x`, `y` (the last frame's), the one drawn last when they overlap.
@@ -399,9 +417,13 @@ function FlightPointer:draw(player, w, h, shown)
     local selected, hover = self.selected, free and not self.menu and self.hover or nil
     if not (free or selected) then return end
     MapStyle.setWindow(w, h)
-    if selected and not (hover and hover.key == selected.key) and FlightObjects.onScreen(selected)
-        and not fillsView(selected) then
-        drawBracket(selected, k, w, h, SELECTED_ALPHA)
+    if selected and not (hover and hover.key == selected.key) and FlightObjects.onScreen(selected) then
+        -- One that fills the view has no bracket: its name stands by the view's middle.
+        if fillsView(selected) then
+            drawName(selected, w / 2 + 18 * k, h / 2 + 18 * k, k, w, h, SELECTED_ALPHA)
+        else
+            drawBracket(selected, k, w, h, SELECTED_ALPHA)
+        end
     end
     if not free then return end
     -- The frame: a faint line round the screen, inset a little.

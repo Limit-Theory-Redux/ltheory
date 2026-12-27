@@ -146,3 +146,8 @@ heavier(Enums.FlightProfile.Drone, "Drone",
 heavier(Enums.FlightProfile.Bulk, "Bulk",
     { mass = 200000, maxSpeed = 60, driveSpeed = 120, responseS = 8, turn = 5, pilotTurnRate = 6, pilotRollRate = 10,
         buildS = 4, easeS = 3.2 })
+-- A dreadnought, four kilometres long: the heaviest and the slowest, most of a minute to turn a quarter round. (Its
+-- torque has all of that length to move.)
+heavier(Enums.FlightProfile.Dreadnought, "Dreadnought",
+    { mass = 800000, maxSpeed = 50, driveSpeed = 100, responseS = 13, turn = 60, pilotTurnRate = 2, pilotRollRate = 3,
+        buildS = 8, easeS = 6.5 })

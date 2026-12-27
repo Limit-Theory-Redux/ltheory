@@ -8,11 +8,12 @@
    would show as lines between them where the light changes with the view.
 
    outColor: its light, and the root of its distance (0: no ground); outMore: its normal (`encodeNormal`), how white it
-   is (`setGroundWhite`).
+   is (include/ground_white, in 8 bits).
 ----------------------------------------------------------------------------- */
 
 #include common
 #include view_block
+#include ground_white
 
 in vec3 worldDir;
 layout(location = 0) out vec4 outColor;
@@ -32,8 +33,10 @@ uniform sampler2D shadedNormal;  // its normal, how white it is (`setNormal`, `s
 uniform sampler2D lastColor;     // this pass's the frame before
 uniform sampler2D lastMore;
 
-// `setGroundWhite` counts from 2.
-const vec4 kMoreOffset = vec4(0.0, 0.0, 2.0, 0.0);
+// A shaded pixel's normal and whiteness as `outMore` keeps them.
+vec4 keptMore(vec4 shaded) {
+  return vec4(shaded.xy, packGroundWhite(groundWhiteOfLane(shaded.z)), shaded.w);
+}
 
 // The last picture's light at `at` (texels), sharp: Catmull-Rom's curve through the four by four texels round it, kept
 // within the nearest four, so nothing rings.
@@ -76,7 +79,7 @@ void main() {
   float far = sqrt(seen.y);
   if (all(equal(px - 2 * half2, ivec2(turn.xy)))) {
     outColor = vec4(texelFetch(shaded, half2, 0).xyz, far);
-    outMore = texelFetch(shadedNormal, half2, 0) - kMoreOffset;
+    outMore = keptMore(texelFetch(shadedNormal, half2, 0));
     return;
   }
 
@@ -122,7 +125,7 @@ void main() {
 
   // This frame's round it.
   vec3 sum = vec3(0.0), any0 = vec3(0.0);
-  vec4 more = vec4(0.5, 0.5, 0.0, 0.0);
+  vec4 more = vec4(0.5, 0.5, packGroundWhite(0.0), 0.0);
   float weights = 0.0, most = 0.0;
   ivec2 size2 = textureSize(shaded, 0);
   for (int y = -1; y <= 1; ++y) {
@@ -136,7 +139,7 @@ void main() {
       float w = exp(-0.5 * dot(off, off)) * (abs(d - seen.y) < 0.01 * seen.y + 4.0 * slant ? 1.0 : 1e-3);
       sum += w * c.xyz;
       weights += w;
-      if (w > most) { most = w; more = texelFetch(shadedNormal, t, 0) - kMoreOffset; }
+      if (w > most) { most = w; more = keptMore(texelFetch(shadedNormal, t, 0)); }
     }
   }
   outColor = vec4(weights > 0.0 ? sum / weights : vec3(0.0), far);

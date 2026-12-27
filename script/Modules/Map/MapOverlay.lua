@@ -1163,10 +1163,11 @@ function MapOverlay:drawFlight(x, y, w, measure)
     local tx, tw, bx = x + 14 * k, w - bw - 36 * k, x + w - bw - 14 * k
     -- The autopilot: where it flies, and a button that cancels it.
     local ry = y + pad
-    local active = pilot.active()
-    MapStyle.text("AUTOPILOT", 11, tx, ry, tw, rowH * 0.5, C.Ink3, 1, F.Semibold)
+    local active, waiting = pilot.active(), pilot.waiting()
+    MapStyle.text(waiting and "AUTOPILOT AFTER UNDOCKING" or "AUTOPILOT", 11, tx, ry, tw, rowH * 0.5, C.Ink3, 1,
+        F.Semibold)
     MapStyle.text(active and pilot.targetName() or "Off", 13, tx, ry + rowH * 0.45, tw, rowH * 0.55,
-        active and C.Cyan or C.Ink2, 1, F.Medium)
+        active and not waiting and C.Cyan or C.Ink2, 1, F.Medium)
     if active then
         self:pilotButton(bx, ry + (rowH - bh) * 0.5, bw, bh, "CANCEL", GeneralActions.AutoPilotToggle, pilot.cancel)
     end
@@ -1175,7 +1176,7 @@ function MapOverlay:drawFlight(x, y, w, measure)
     local state, canToggle = pilot.drive()
     MapStyle.text("TRAVEL DRIVE", 11, tx, ry, tw, rowH * 0.5, C.Ink3, 1, F.Semibold)
     local text = state and (DRIVE_STATE[state] or (state:gsub("^%l", string.upper))) or "None"
-    if state and not canToggle and active then text = text .. " · autopilot's" end
+    if state and not canToggle and active and not waiting then text = text .. " · autopilot's" end
     MapStyle.text(text, 13, tx, ry + rowH * 0.45, tw, rowH * 0.55, state == "active" and C.Cyan or C.Ink2, 1, F.Medium)
     if state and canToggle then
         self:pilotButton(bx, ry + (rowH - bh) * 0.5, bw, bh, state == "idle" and "ENGAGE" or "STOP",
