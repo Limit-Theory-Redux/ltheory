@@ -23,10 +23,10 @@ local LoadoutDefs = {
     Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
     Corvette = { internal = { "shield-m", "capacitor-m", "sensor-m", "armor-m" } },
     Destroyer = { internal = {
-        "shield-l", "capacitor-m", "sensor-l", "computer-l", "armor-l", "heatsink-m", "repair-m", "comms-m",
+        "shield-l", "capacitor-m-deep", "sensor-l", "computer-l", "armor-l", "heatsink-m", "repair-m", "comms-m",
     } },
     Cruiser = { internal = {
-        "shield-l", "capacitor-m", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
+        "shield-l", "capacitor-m-double", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
         "heatsink-m", "cargo-m", "comms-m",
     } },
     Battleship = { internal = {
