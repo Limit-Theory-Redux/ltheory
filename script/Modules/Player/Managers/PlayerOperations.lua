@@ -575,8 +575,13 @@ function PlayerOperations:problem(task)
     if kind and kind.built then
         local quote = self:quoteOf(task)
         if not quote then
-            return task.kind == "ExpandStation" and #PlayerStations.here() == 0 and "You have no station in this system."
-                or "Choose what to build and where."
+            if task.kind == "ExpandStation" then
+                if #PlayerStations.here() == 0 then return "You have no station in this system." end
+                local station = Registry:alive(task.station)
+                -- `fillTarget` leaves no recipe only where there is none to choose.
+                if PlayerStations.isOwn(station) and not task.recipe then return HINDRANCE.full end
+            end
+            return "Choose what to build and where."
         end
         return hindranceText(quote.why, quote)
     end
