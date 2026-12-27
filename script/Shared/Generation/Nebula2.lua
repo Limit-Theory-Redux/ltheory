@@ -5,10 +5,7 @@ local function generateNebulaLightTransport(rng, res, starDir)
     -- Either cube ends up as the result, so both get a mip chain.
     local buffDst = TexCube.Create(res, TexFormat.RGBA16F, { mips = true })
     local buffSrc = TexCube.Create(res, TexFormat.RGBA16F, { mips = true })
-    -- The brightness setting, relative to its default (the IFS nebula takes it
-    -- as an absolute scale of its background density).
-    local brightness = GameState.gen.nebulaBrightnessScale / math.max(Config.gen.nebulaBrightnessScale, 1e-6)
-    buffSrc:clear(0.05 * brightness, 0.05 * brightness, 0.05 * brightness, 0)
+    buffSrc:clear(0.05, 0.05, 0.05, 0)
 
     local emit   = Cache.Shader('fullscreen_ndc', 'gen/nebula_emit')
     local absorb = Cache.Shader('fullscreen_ndc', 'gen/nebula_absorb')
@@ -22,7 +19,7 @@ local function generateNebulaLightTransport(rng, res, starDir)
             local dir = rng:getDir3()
             local T = rng:getUniform()
             local K = Math.Lerp(1600.0, 15000.0, T)
-            local C = Color.FromTemperature(K, 2.5):toVec3():normalize():scale((1.0 + rng:getExp()) * brightness)
+            local C = Color.FromTemperature(K, 2.5):toVec3():normalize():scale(1.0 + rng:getExp())
             p.color.x, p.color.y, p.color.z = C.x, C.y, C.z
             p.rot.x, p.rot.y, p.rot.z, p.rot.w = rot.x, rot.y, rot.z, rot.w
             TexGen.CubeInto(buffDst, {

@@ -388,7 +388,7 @@ function PlayerShipSwap:buildParked(game, recipe, generation)
         entity = ship, handle = handle, name = recipe.name, kind = recipe.kind, seed = recipe.seed,
         generation = config.generation, hull = generation and Enums.ShipHulls.Solo or recipe.hullIdx,
         playerBuild = { shipType = recipe.shipType, hullIdx = recipe.hullIdx, styled = recipe.styled },
-    }, PlayerArmament.build(game.constructManager, handle, config, recipe.seed))
+    }, PlayerArmament.build(game.constructManager, handle, config, recipe.seed, PlayerArmament.OWN_BUILD))
     SavedBody.apply(ship, recipe.body)
     spawner():announce(ship, recipe.name, "ship")
     return ship
