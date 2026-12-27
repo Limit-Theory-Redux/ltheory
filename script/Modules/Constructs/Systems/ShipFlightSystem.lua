@@ -116,7 +116,7 @@ local function actuate(shipEntity, input, rb)
         easeOut(rb, profile, pitch, yaw, roll)
     end
     if math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)) > 1e-6 then
-        local gain = torqueGain(shipEntity)
+        local gain = input:getTurnGain() or torqueGain(shipEntity)
         local localTorque = Vec3f(
             pitch * profile.torquePitch * gain,
             -yaw  * profile.torqueYaw * gain,
@@ -124,6 +124,15 @@ local function actuate(shipEntity, input, rb)
         )
         rb:applyTorque(rot:mulV(localTorque))
     end
+end
+
+--- The share of its torque the ship turns with now. A writer of the turning axes that gives it along
+--- (`ControlInput:setTurnGain`) gets the turn it asked for when the travel drive starts or stops before
+--- the axes act.
+---@param shipEntity Entity
+---@return number
+function ShipFlightSystem:turnGain(shipEntity)
+    return torqueGain(shipEntity)
 end
 
 --- The pitch, yaw and roll rates a full axis settles the ship at: the torque against the angular

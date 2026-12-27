@@ -14,8 +14,8 @@ local Territory = require("Modules.Map.Render.Territory")
 -- Texel layout (four texels an instance, MapRenderer.TEX_W wide):
 --   galaxy system i  at i*4:            position xyz, base size px | colour rgb, intensity | ring rgb, alpha
 --                                       | size scale, haze, marker, pulse
---   galaxy link j    at linkBase+j*4:   system a, system b, kind, takes its ends' colours 0..1 | colour rgba
---                                       | width px, flow px/s, dash px, pulse | (unused)
+--   galaxy link j    at linkBase+j*4:   system a, system b, on the route 0|1, takes its ends' colours 0..1
+--                                       | colour rgba | width px, flow px/s, dash px, pulse | (unused)
 --   system body i    at i*4:            position relative to the eye, radius | colour rgb, intensity
 --                                       | kind, smallest px, seed, highlight | direction to the star, unused
 --   area zone n      at n*5 (a texture of its own, written when the areas change): `vertex/map/area`
@@ -456,6 +456,7 @@ end
 ---@field hiddenSystem integer|nil A system whose point fades (the one the system layer stands in for)
 ---@field hiddenAlpha number
 ---@field systemAlpha number
+---@field linkFade number How far the view has changed to the system's (0..1): the links off the route fade with it
 ---@field bodies integer Bodies in the system texture
 ---@field orbits integer Orbits in the system texture, after the bodies
 ---@field orbitBase integer The texel of the first orbit
@@ -546,8 +547,11 @@ function MapRenderer:draw(frame)
 
         local lines = g.links + (frame.stalks and g.systems or 0)
         if lines > 0 then
+            -- The lines read `mapFade.w` as the view's change to the system, the points as how hidden theirs is.
+            p.mapFade.w = frame.linkFade or 0
             self:submit(pass, s.line, ADDITIVE, groups.line, origin, frame.galaxyAlpha, counts)
             pass:drawInstancedIndices(self.quad, self:indicesFor(lines), lines)
+            p.mapFade.w = frame.hiddenAlpha or 0
         end
 
         self:submit(pass, s.point, ADDITIVE, groups.point, origin, frame.galaxyAlpha, counts)

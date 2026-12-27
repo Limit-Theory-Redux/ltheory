@@ -50,8 +50,8 @@ local BATTLEFIELD_SHIPS = 2
 ---@class LocalPlace
 ---@field kind string A `CivModel.Remnant`, or "contested"
 ---@field system integer
----@field hops integer
----@field weight number How much it is worth going to
+---@field hops integer|nil Links away from the story's system
+---@field weight number|nil How much it is worth going to
 ---@field remnant CivRemnant|nil
 
 ---@class LocalStory
@@ -400,13 +400,14 @@ end
 
 local AWAY = { "one jump away", "two jumps away", "three jumps away" }
 
----What there is to find at a place.
+---What there is to find at a place, and how far away it is when the place says (`hops`).
 ---@param model CivModel
 ---@param place LocalPlace
 ---@return string
 function LocalHistory.placeText(model, place)
     local name, r = LocalHistory.systemName(model, place.system), place.remnant
-    local where = place.hops == 0 and "here in " .. name .. "," or "in " .. name .. ", " .. AWAY[place.hops] .. ","
+    local where = place.hops == 0 and "here in " .. name .. ","
+        or "in " .. name .. (place.hops and ", " .. AWAY[place.hops] or "") .. ","
     local who = r and model.factions[r.faction].name
     local text
     if place.kind == Remnant.Ruins then
@@ -424,6 +425,18 @@ function LocalHistory.placeText(model, place)
             place.hops > 0 and ", " .. AWAY[place.hops] .. "," or "", model.factions[s.rival].name)
     end
     return capitalise(text) .. "."
+end
+
+---What a remnant is called: "the ruins of the Vellan Concord".
+---@param model CivModel
+---@param remnant CivRemnant
+---@return string
+function LocalHistory.remnantName(model, remnant)
+    local who = model.factions[remnant.faction].name
+    if remnant.kind == Remnant.Ruins then return "the ruins of " .. who end
+    if remnant.kind == Remnant.Haven then return "the old pirate den" end
+    if remnant.kind == Remnant.Battlefield then return "the battlefield of " .. floor(remnant.last) end
+    return "the wrecked stations of " .. who
 end
 
 ---A faction's name as a list has it.

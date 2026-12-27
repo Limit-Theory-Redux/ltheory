@@ -4,6 +4,7 @@ local Items = require("Shared.Registries.Items")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
+local Depots = require("Modules.Construction.Managers.Depots")
 local Contractors = require("Modules.Construction.Managers.Contractors")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
@@ -55,14 +56,15 @@ ProjectMethods.register("BuildWithDrones", {
         end
         local state = ConstructionSites.stateOf(site)
         local made, open, waiting = ConstructionSites.madeHere(), onOrder(data), nil
+        local market = ConstructionSites.marketOf(site)
         for _, g in ipairs(state.missing) do
             waiting = waiting or Items:getDefinition(g.item).name
-            if made[g.item] and not open[g.item] then
-                local fee = math.ceil(g.count * ProjectMethods.feeCap(g.item, data.target.station))
+            if market and made[g.item] and not open[g.item] then
+                local fee = math.ceil(g.count * ProjectMethods.feeCap(g.item, market.id))
                 local want = 0
                 for _, all in ipairs(building.goods) do if all.item == g.item then want = all.count end end
                 ProjectManager:create({ kind = "Supply", ownerId = data.ownerId, parentId = project.id, budget = fee,
-                    target = { station = data.target.station, store = data.target.store, item = g.item,
+                    target = { station = market.id, store = market ~= site and site.id or nil, item = g.item,
                         quantity = want },
                     failIf = { "After", time = now + ConstructionConfig.supplyGiveUpS } })
             end
@@ -91,16 +93,55 @@ ProjectMethods.register("BuildWithDrones", {
     keepsOnFailedChild = true,
 })
 
--- A ship hired to build a site: while the site stands. One that was lost is replaced unless its hirer has drones of
--- its own in reach by then.
+-- What the ships at a new station's site have in common: they bring its depot if it waits for one, and work from there.
+local function spotAtDepot(work, ship)
+    local data = work:get(Construction.ConstructionSite)
+    if data and not data.awaitsDepot and not data.depotId then return nil end
+    return Depots.spotFor(work, ship)
+end
+
+local function unfold(work, _, _, order)
+    if order.target.brings then Depots.unfold(work) end
+end
+
+-- A ship hired to build a site: while the site stands. It works docked, at the site's depot or at a large berth of the
+-- station it extends. One that was lost is replaced unless its hirer has drones of its own in reach by then.
 Contractors.Jobs.build = {
     ship = ConstructionConfig.crew.ship,
     name = "Construction Ship",
     goesOn = function(work) return work:get(Construction.ConstructionSite) ~= nil end,
-    again = function(beside, ownerId)
-        local _, bays = ConstructionSites.dronesNear(ownerId, EntityPosition.Get(beside))
+    spotFor = spotAtDepot,
+    step = unfold,
+    hostOf = function(work, beside)
+        if work:get(Construction.ConstructionSite).extends then return beside end
+        local depot = Depots.of(work)
+        return depot and Depots.isOpen(depot) and depot or nil
+    end,
+    again = function(beside, order)
+        if order.target.brings then return true end
+        local _, bays = ConstructionSites.dronesNear(order.ownerId, EntityPosition.Get(beside))
         return bays == 0
     end,
+}
+
+-- A ship hired to bring a site its depot, which its owner's own drones work from: until that is open.
+Contractors.Jobs.depot = {
+    ship = ConstructionConfig.crew.ship,
+    name = "Construction Ship",
+    goesOn = function(work, order) return work:get(Construction.ConstructionSite) ~= nil and order.target.brings end,
+    spotFor = spotAtDepot,
+    step = unfold,
+    again = function() return true end,
+}
+
+-- A ship that takes a folded depot away, where the one that brought it is gone: until the depot is.
+Contractors.Jobs.fetch = {
+    ship = ConstructionConfig.crew.ship,
+    name = "Construction Ship",
+    goesOn = function(work) return work:get(Construction.Depot) ~= nil end,
+    spotFor = Depots.spotFor,
+    step = function(work, _, contract) Contractors.take(contract, work) end,
+    again = function() return true end,
 }
 
 -- HireShip: a ship from outside comes, works and leaves (`Contractors`), paid out of the escrow as it works. One lost
@@ -114,7 +155,7 @@ ProjectMethods.register("SendShip", {
     step = function(project, data)
         local target, job, now = data.target, Contractors.Jobs[data.target.job], MarketplaceSystem:now()
         local work, beside = Contractors.workOf(data)
-        if not work or not beside or not job.goesOn(work) then
+        if not work or not beside or not job.goesOn(work, data) then
             Contractors.pay(project, true)
             return ProjectManager:finish(project, "done")
         end
@@ -129,7 +170,7 @@ ProjectMethods.register("SendShip", {
             target.sent, target.nextAt = nil, now + ConstructionConfig.hired.againS
             data.note = "its ship was lost, another is to come"
         end
-        if target.nextAt and not job.again(beside, data.ownerId) then
+        if target.nextAt and not job.again(beside, data) then
             return ProjectManager:finish(project, "cancelled")
         end
         if now >= (target.nextAt or 0) and Contractors.hire(project) then
