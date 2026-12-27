@@ -170,9 +170,25 @@ function FleetBuyingTest:onInit()
     unfilled.mining = 0
 
     board.unfilledValue = realUnfilled
+    self:checkQuietPrice(yard)
     self:checkHullClasses(leader, yard)
     Log.Info("EconomyFleetBuyingTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+---The price of a good with no open order goes back to its start price.
+---@param station Entity
+function FleetBuyingTest:checkQuietPrice(station)
+    local Marketplace = EconomySystems.Marketplace
+    local market = station:get(Economy.Marketplace)
+    local item = Items.RawMaterials.IronOre.id
+    local start = Marketplace:getStartPrice(item)
+    market:setMarketPrice(item, 1)
+    market:setLastUpdated(Marketplace.time)
+    Marketplace.time = Marketplace.time + 100 * Marketplace.quietRelaxS
+    Marketplace:updateMarketplace(market)
+    self:check(math.abs(market:getMarketPrice(item) - start) < 1,
+        "a good without orders is back at its start price (%s of %d)", tostring(market:getMarketPrice(item)), start)
 end
 
 ---Every kind's hull is made by a drydock of the shipyard's template; the classes' weights grow with size;

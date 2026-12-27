@@ -56,7 +56,8 @@ and `equipAgent(ship, { role, capacity, credits | owner, name })`.
   toward the item's start price and the market's shifting equilibrium, clamped to a band around the
   history, with noise that lessens as the market matures. A trade far from the shifting equilibrium
   starts a pull timeout, during which the pull is off. `getSuggestedBidPrice`/`getSuggestedAskPrice`
-  and `quote(market, item, exclude)` read the state.
+  and `quote(market, item, exclude)` read the state. The price of a good with no open order goes back to its
+  start price over about `quietRelaxS`, so an order taken back doesn't leave the price where it had it.
 
 ## Stations
 
