@@ -53,6 +53,24 @@ rock's room) or its lane.
 
 The rocks yield nothing. The field gives off no light of its own.
 
+## Flying in one
+
+- **No travel drive.** `DenseFieldLayout.driveOff` gives the spheres a field's drives are off in, a ring of them
+  about its flat shape, so a ship above it is out sooner than one flying across. `GravityWellSystem` reads them with
+  the stations: a drive in one stops and doesn't charge, one that flies toward it is slowed onto its edge, and the
+  HUD says "ROCKS AHEAD". It holds for every ship.
+- **Rocks hurt.** The big rocks near the player are bodies; one the player's ship meets at more than 80 m/s hurts it
+  by its speed, to the shield first, as [rubble](asteroid-debris.md) does. Slower, it only pushes.
+- **Debris and rubble.** The field's knots are rubble pockets (`AsteroidPockets`), and its big rocks have debris
+  round them like a belt's.
+- **The lane is free of all of it.** Neither rocks, rubble nor debris lie in it. What was swept out lies along its
+  edge (`Config.render.asteroidDebris.lane`), so it reads as a clear way through the dust without any lamp.
+- **The map** shows a dense field with its name, its extent as a dashed ring, and its lane's width. One with a lane
+  is charted, any other shows once the player's ship is near. The autopilot flies to the lane's mouth, outside the
+  field, where the drive still runs.
+
+AI ships feel no rubble, and only near the player are the field's rocks solid for them.
+
 ## Games and saves
 
 `GenConfig.spaceVersion` is the version a system is laid out by. A new game takes the config's; it is saved with
@@ -64,4 +82,5 @@ its `keepOut` and `lane`.
 
 ## Tests
 
-`Economy/DensePlacesTest` checks the plans of 200 seeds, the places in a stand-in scene, and a field's rocks.
+`Economy/DensePlacesTest` checks the plans of 200 seeds, the places in a stand-in scene, a field's rocks, where
+drives stop, and that its lane is free of rubble.

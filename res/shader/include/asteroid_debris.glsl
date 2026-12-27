@@ -49,9 +49,12 @@ layout(std140) uniform DebrisParams {
   vec4 shadowF;       // xyz along the light, w the depth range (+-)
   vec4 shadowExtent;  // x the cascade's half extent
   vec4 fieldParams;   // x the band's density from which a place has all of it, y the rubble's reach beyond a rock (units),
-                      // z debug (DB_DEBUG only): 1 every slot is there, 2 the band alone, 3 the clusters alone, 4 the rubble alone
+                      // z debug (DB_DEBUG only): 1 every slot is there, 2 the band alone, 3 the clusters alone,
+                      // 4 the rubble alone, w how much debris lies along a lane's edge
   vec4 pocketParams;  // x 1: this tier is only in rubble pockets, y pockets, z the other tiers' boost in them, w core
   vec4 pockets[8];      // rubble pockets (AsteroidPockets): xyz centre (camera-relative), w radius
+  vec4 laneFrom;        // the lane swept free (DenseFieldLayout): xyz where it begins (camera-relative), w its radius
+  vec4 laneAxis;        // xyz its direction (unit), w its length
 };
 
 #define dbCell (tier.x)
@@ -179,6 +182,20 @@ float dbPockets(vec3 p) {
   return d;
 }
 
+// What a swept lane leaves of the field at p (0 inside it), and the debris that was
+// swept to its edge: from outside the station at its beginning to the field's rim.
+float dbLane(vec3 p, out float swept) {
+  swept = 0.0;
+  if (laneFrom.w <= 0.0) return 1.0;
+  vec3 q = p - laneFrom.xyz;
+  float t = max(dot(q, laneAxis.xyz), 0.0);
+  float off = length(q - laneAxis.xyz * t) / laneFrom.w;
+  float along = t / laneAxis.w;
+  swept = fieldParams.w * exp(-4.0 * max(off - 1.0, 0.0))
+        * smoothstep(0.1, 0.2, along) * (1.0 - smoothstep(0.85, 1.0, along));
+  return smoothstep(1.02, 1.1, off);
+}
+
 // How much of the field there is at the copy (k, u) at camera-relative p.
 // Below `least` it only matters that it is below: the clusters (the costly
 // part) are left out when even all of them would not reach it.
@@ -186,6 +203,9 @@ float dbPresence(vec3 p, vec3 k, vec3 u, float least) {
   float outside;
   float halo = dbHalos(p, outside);
   float pocket = dbPockets(p);
+  float swept;
+  outside *= dbLane(p, swept);
+  halo += swept;
   if (pocketParams.x > 0.5) {
     // A pocket tier: only in the pockets, in their clusters
     float most = pocket * outside * sizes.w;

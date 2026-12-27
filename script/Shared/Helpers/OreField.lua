@@ -60,11 +60,19 @@ function OreField.createRock(world, seed, position, radius, item, quantity, regr
     return entity
 end
 
+---@class OreFieldLayout
+---@field halfExtent gameunit
+---@field flatten number|nil
+---@field count integer
+---@field minRadius gameunit
+---@field maxRadius gameunit
+---@field gap gameunit
+---@field keepOut gameunit|nil No rock comes within this of the middle
+---@field lane DenseFieldLane|nil Nor into this way out from it
+
 ---Where a field's rocks are: spread through a flat box around its middle, not touching.
 ---@param rng RNG
----@param spec { halfExtent: gameunit, flatten: number|nil, count: integer, minRadius: gameunit, maxRadius: gameunit, gap: gameunit, keepOut: gameunit|nil, lane: table|nil }
----`keepOut`: no rock comes within this of the middle; `lane`: nor into this way out from it
----(`DenseFieldSpec.lane`)
+---@param spec OreFieldLayout
 ---@return { x: number, y: number, z: number, r: number, seed: integer }[] rocks Relative to the middle; up to
 ---`count`, fewer when the box has no room for more
 function OreField.layOut(rng, spec)

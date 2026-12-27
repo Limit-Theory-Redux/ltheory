@@ -9,7 +9,9 @@
 --   its middle and a lane to the station; ore fields and dens elsewhere have loose rocks round them;
 -- - a dense field has the asked rocks, no two in each other, none in its lane, its mine's clearance or an ore
 --   rock, a share of them in its knots, and the same ones for the same spec, also one read back from a save;
--- - its culling boxes hold every rock once, and travel drives are off in all of it.
+-- - its culling boxes hold every rock once, and travel drives are off in all of it;
+-- - as an entity it stops drives inside and is seen ahead, its knots are pockets of rubble, and none of that is in
+--   its lane.
 -- Logs each failed check and ends with a failure exit code. Design: doc/script/dense-places.md
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Economy/DensePlacesTest
@@ -24,6 +26,9 @@ local DensePlaces = require("Modules.Spawning.Managers.DensePlaces")
 local DenseScene = require("Modules.Spawning.Managers.DenseScene")
 local DenseFieldLayout = require("Modules.CelestialObjects.Managers.DenseFieldLayout")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
+local AsteroidPockets = require("Modules.CelestialObjects.Systems.AsteroidPockets")
+local AsteroidRubbleSystem = require("Modules.CelestialObjects.Systems.AsteroidRubbleSystem")
+local GravityWellSystem = require("Modules.Physics.Systems.GravityWellSystem")
 local OreField = require("Shared.Helpers.OreField")
 
 ---@class EconomyDensePlacesTest: Application
@@ -294,11 +299,76 @@ function DensePlacesTest:field(spec)
         #rocks, #spheres)
 end
 
+---The rubble of a pocket's middle, some cells across.
+---@param pocket AsteroidPocket
+---@return { x: number, y: number, z: number, r: number }[]
+local function rubbleOf(pocket)
+    local rubble, rocks = CelestialComponents.AsteroidRubble(), {}
+    local cell = Config.render.asteroidDebris.rubble.cell
+    local cx, cy, cz = math.floor(pocket.x / cell), math.floor(pocket.y / cell), math.floor(pocket.z / cell)
+    local c = { n = 0, key = {}, fx = {}, fy = {}, fz = {}, r = {}, hj = {}, d2 = {}, rock = {},
+        ix = {}, iy = {}, iz = {} }
+    for ix = cx - 6, cx + 6 do
+        for iy = cy - 6, cy + 6 do
+            for iz = cz - 6, cz + 6 do
+                AsteroidRubbleSystem:cellRocks(rubble, pocket, ix, iy, iz, pocket.x, pocket.y, pocket.z, math.huge, c)
+            end
+        end
+    end
+    for i = 1, c.n do rocks[i] = { x = c.fx[i], y = c.fy[i], z = c.fz[i], r = c.r[i] } end
+    return rocks
+end
+
+---The field as an entity: where drives stop, and where its rubble lies.
+---@param spec DenseFieldSpec
+function DensePlacesTest:inScene(spec)
+    if not spec then return end
+    local _, knots = DenseFieldLayout.build(spec)
+    local entity = standIn(CelestialComponents.DenseField(spec, knots, DenseFieldLayout.driveOff(spec)), 0, 0, 0, 1)
+    local R, c = spec.radiusM / 1e4, Position(spec.centre[1], spec.centre[2], spec.centre[3])
+    entity:get(PhysicsComponents.Transform):setPos(c)
+    entity:add(CelestialComponents.AsteroidBeltData({}, R, 0))
+    GravityWellSystem:refreshStations()
+    local function at(x, y, z) return Position(c.x + x * R, c.y + y * R, c.z + z * R) end
+    local function isOff(x, y, z) return GravityWellSystem:isStationNear(at(x, y, z), 0) end
+    self:check(isOff(0.1, 0, 0.2) and isOff(-0.8, 0, 0),
+        "no drive runs inside")
+    self:check(not isOff(1.3, 0, 0) and not isOff(0, 1, 0),
+        "it runs outside and above")
+    local far, isRocks = GravityWellSystem:distanceToStation(at(5, 0, 0), Vec3f(-1, 0, 0), 0)
+    self:check(isRocks and far > 3.6 * R and far < 4.4 * R, "the rocks ahead are seen (%.2f of the radius)", far / R)
+    self:check(GravityWellSystem:distanceToStation(at(5, 0, 0), Vec3f(1, 0, 0), 0) == math.huge, "not those behind")
+    local way = GravityWellSystem:wayFromStations(at(0.5, 0, 0), 0)
+    self:check(way > 0.3 * R and not isOff(0.5 + way / R + 0.01, 0, 0),
+        "flying out by the way asked the drive runs again")
+
+    local pockets = AsteroidPockets.of(entity)
+    self:check(#pockets == #knots and #pockets <= 8, "its knots are pockets of rubble (%d of %d)", #pockets, #knots)
+    -- A pocket laid over the lane on purpose: the way stays free, the rest doesn't.
+    local lane, dt = spec.lane, 0.4 * R
+    local over = { x = lane.x * dt, y = lane.y * dt, z = lane.z * dt, radius = pockets[1].radius, seed = 5,
+        spec = spec }
+    local rocks = rubbleOf(over)
+    local free = { x = over.x, y = over.y, z = over.z, radius = over.radius, seed = 5 }
+    local all = rubbleOf(free)
+    local blocked = 0
+    for _, p in ipairs(rocks) do
+        if inLane(lane, lane.radiusM / 1e4, p.x, p.y, p.z, p.r * 0.999) then blocked = blocked + 1 end
+    end
+    self:check(#all > #rocks and blocked == 0, "no rubble in the lane (%d of %d rocks left, %d in it)", #rocks, #all,
+        blocked)
+    Registry:destroyEntity(entity)
+    GravityWellSystem:refreshStations()
+    self:check(not isOff(0, 0, 0), "with the field gone drives run there again")
+end
+
 function DensePlacesTest:onInit()
     self.passed, self.failed = 0, 0
     self:plans()
     self:ore()
-    self:field(self:scenes())
+    local sample = self:scenes()
+    self:field(sample)
+    self:inScene(sample)
     Log.Info("DensePlacesTest: %d passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and 0 or 1)
 end

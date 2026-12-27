@@ -52,7 +52,7 @@ local _                   = require("Modules.People.Systems")
 -- Design: doc/script/spawning.md
 
 ---@class SpawnHooks
----@field onSpawned fun(entity: Entity, label: string|nil, kind: string)|nil Told of every station, ship and ore field spawned
+---@field onSpawned fun(entity: Entity, label: string|nil, kind: string)|nil Told of what it spawns
 ---@field weaponCombat WeaponCombatSystem|nil The scene's weapons: armed ships are built with turrets when there is one
 
 local function homeFleets() return require("Modules.Factions.Systems.HomeFleetSystem") end

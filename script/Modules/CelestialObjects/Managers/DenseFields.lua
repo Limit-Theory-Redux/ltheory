@@ -67,6 +67,32 @@ function DenseFields.create(spec)
     return entity
 end
 
+---The dense field whose rocks come within `reach` of a point, the nearest one for its size; nil without any.
+---@param x number
+---@param y number
+---@param z number
+---@param reach number
+---@return Entity|nil entity
+---@return number dx Its middle relative to the point
+---@return number dy
+---@return number dz
+function DenseFields.near(x, y, z, reach)
+    local best, least, bx, by, bz = nil, math.huge, 0, 0, 0
+    for entity in Registry:view(CelestialComponents.DenseField) do
+        local transform = entity:get(PhysicsComponents.Transform)
+        local data = entity:get(CelestialComponents.AsteroidBeltData)
+        if transform and data then
+            local p, radius = transform:getPos(), data:getOrbitRadius()
+            local dx, dy, dz = p.x - x, p.y - y, p.z - z
+            local off = math.sqrt(dx * dx + dy * dy + dz * dz) - radius
+            if off < reach and off / radius < least then
+                best, least, bx, by, bz = entity, off / radius, dx, dy, dz
+            end
+        end
+    end
+    return best, bx, by, bz
+end
+
 ---Takes a field out of the scene, with those of its rocks that are entities.
 ---@param entity Entity
 ---@param physicsWorld Physics
