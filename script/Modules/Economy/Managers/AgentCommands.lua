@@ -160,7 +160,8 @@ function AgentCommands:issue(ship, agent, kind, target, wing, hold)
     assert(not self:canTake(ship, kind, target), "AgentCommands: the ship can't take this order")
     if agent.command then self:lift(ship, agent, true) end
     local gaveUp = self:stopWork(ship, agent)
-    local at = hold and hold.at or EntityPosition.Get(ship)
+    -- One that still comes out of a gate holds where it will be let go.
+    local at = hold and hold.at or passages():comesTo(ship) or EntityPosition.Get(ship)
     agent.command = kind
     agent.commandHoldsFire = hold and hold.holdFire or nil
     if self.Kinds[kind] == "system" then

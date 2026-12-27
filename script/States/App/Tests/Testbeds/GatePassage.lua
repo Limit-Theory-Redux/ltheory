@@ -88,6 +88,14 @@ function GatePassage:at(p)
         m.z + r.z * a + u.z * b + f.z * c)
 end
 
+---How far in front of the mouth a place is (game units; below 0: behind it).
+---@param p Position
+---@return number
+function GatePassage:front(p)
+    local m, _, f = Travel.GateManager:frameOf(self.gate)
+    return (p.x - m.x) * f.x + (p.y - m.y) * f.y + (p.z - m.z) * f.z
+end
+
 ---Looks from one of `VIEWS`.
 ---@param name string
 function GatePassage:look(name)
@@ -152,8 +160,14 @@ function GatePassage.steps:settle()
     self:look("wide")
     self.ship = SpawnerSystem:spawnAgent({ kind = KIND, position = self:at({ 0.6, 0.3, 5.5 }),
         owner = PlayerManager:getPlayer(), awaitsOrders = true })
+    self:go("order")
+end
+
+function GatePassage.steps:order()
+    -- Its captain is at work after the next step of the simulation.
     local agent = PeopleManager:commandOf(self.ship, Economy.EconomyAgent)
-    local why = agent and AgentCommands:canTake(self.ship, "jump", self.toward) or not agent and "no captain" or nil
+    if not agent or not agent.command then return end
+    local why = AgentCommands:canTake(self.ship, "jump", self.toward)
     if not self:check(not why, "a %s takes the order to jump (%s)", KIND, tostring(why)) then return self:finish() end
     AgentCommands:issue(self.ship, agent, "jump", self.toward)
     self:go("leave")
@@ -243,6 +257,15 @@ function GatePassage.steps:wing()
     end
     if out < #WING then return end
     self:check(true, "all %d are out", out)
+    local held = 0
+    for _, ship in ipairs(self.wing) do
+        local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+        local at = agent and agent.commandAt
+        local d = at and Position(at.x, at.y, at.z):distance(ship:get(Physics.RigidBody):getRigidBody():getPos())
+        local _, radius = Travel.GateManager:mouthOf(self.gate)
+        if d and d < 1.5 * radius and self:front(Position(at.x, at.y, at.z)) > 0 then held = held + 1 end
+    end
+    self:check(held == #WING, "and hold before the gate, not behind it (%d of %d)", held, #WING)
     self:look("behind")
     self:go("close")
 end

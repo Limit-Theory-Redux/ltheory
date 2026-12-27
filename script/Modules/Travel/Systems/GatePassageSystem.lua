@@ -100,6 +100,17 @@ function GatePassageSystem:isPassing(ship)
     return self.passages[ship.id] ~= nil
 end
 
+---The place a ship that comes out of a gate is brought to; nil for any other.
+---@param ship Entity
+---@return Position|nil
+function GatePassageSystem:comesTo(ship)
+    local passage = self.passages[ship.id]
+    if not passage or passage.way ~= "come" then return nil end
+    local m, r, u, f, p = passage.frame.mouth, passage.frame.r, passage.frame.u, passage.frame.f, passage.from
+    return Position(m.x + r.x * p.x + u.x * p.y + f.x * p.z, m.y + r.y * p.x + u.y * p.y + f.y * p.z,
+        m.z + r.z * p.x + u.z * p.y + f.z * p.z)
+end
+
 ---@param ship Entity
 ---@return RigidBody|nil
 local function bodyOf(ship)
