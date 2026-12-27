@@ -3,6 +3,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ConstructionConfig = require("Config.Economy.ConstructionConfig")
 local Construction = require("Modules.Construction.Components")
 local Docking = require("Modules.Docking.Components")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -97,12 +98,23 @@ function Depots.step(site)
     Depots.tie(depot)
 end
 
+---Gives a site what its depot took in: who sells there pays the market's tax to the depot.
+---@param site Entity
+function Depots.collect(site)
+    local depot = Depots.of(site)
+    local taken = depot and AccountManager:balanceOf(depot) or 0
+    if taken > 0 then
+        AccountManager:transfer(AccountManager:accountOf(depot), AccountManager:accountOf(site), taken, "projects")
+    end
+end
+
 ---Takes a site's depot out of the scene, if it has one: ships in its docks are let go, and what others store there
 ---goes to the site.
 ---@param site Entity
 function Depots.takeDown(site)
     local depot = Depots.of(site)
     if not depot then return end
+    Depots.collect(site)
     part(site)
     WorldEvents:report("SiteLost", { station = depot, to = site })
     spawner():removeDepot(depot)
@@ -112,7 +124,12 @@ end
 ---@param depot Entity
 function Depots.lost(depot)
     local site = Registry:alive(depot:get(Construction.Depot).siteId)
-    if site and site:get(Construction.ConstructionSite) then part(site) else site = nil end
+    if site and site:get(Construction.ConstructionSite) then
+        Depots.collect(site)
+        part(site)
+    else
+        site = nil
+    end
     WorldEvents:report("SiteLost", { station = depot, to = site })
     depot:remove(Construction.Depot)
 end

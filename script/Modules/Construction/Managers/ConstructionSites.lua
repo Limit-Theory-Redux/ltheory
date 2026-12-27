@@ -655,10 +655,11 @@ local function cancelBids(site)
     if market and market:get(Economy.Marketplace) then MarketplaceSystem:cancelOrdersOf(market, site) end
 end
 
----Gives what a site's account holds back to its owner.
+---Gives what a site's account holds, and its depot's, back to its owner.
 ---@param site Entity
 function ConstructionSites.refund(site)
     cancelBids(site)
+    Depots.collect(site)
     local ownership = site:get(Economy.Ownership)
     local owner = ownership and Registry:alive(ownership:getOwner())
     local left = AccountManager:balanceOf(site)
