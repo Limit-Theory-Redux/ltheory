@@ -4,6 +4,7 @@ local FilmCamera          = require("Modules.Cameras.Managers.FilmCamera")
 local CinematicShot       = require("Modules.Cameras.Managers.CinematicShot")
 local PlanetEdgeShot      = require("Modules.Cameras.Managers.PlanetEdgeShot")
 local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
+local ExposureManager     = require("Modules.Rendering.Managers.ExposureManager")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local CoreComponents      = require("Modules.Core.Components")
@@ -108,6 +109,7 @@ function CinematicDirector:start(attract, opening)
 
     self.film:take()
     self.active = true
+    if self.attract then RenderCoreSystem.spaceHazeShare = Config.render.cinematic.attractLook.haze end
     self.startedAt = Engine:getTime()
     self.shot, self.edge, self.roaming = nil, nil, false
     self.scanTimer = 0
@@ -143,6 +145,7 @@ end
 function CinematicDirector:stop()
     if not self.active then return end
     self.active = false
+    if self.attract then RenderCoreSystem.spaceHazeShare = nil end
     self.shot, self.opening, self.edge = nil, nil, nil
     self.film:release()
     Log.Info("CinematicDirector: off")
@@ -473,6 +476,8 @@ function CinematicDirector:filmEdge(dt)
     local eye, look, fov, up, state = self.edge:pose(self.shotTime)
     self.eye, self.look, self.up, self.fov = eye, look, up, fov
     self:place(eye, look, up, fov, state, false)
+    -- Half of the picture is sky, the other half a planet's night side that should stay dark
+    ExposureManager:exposeAsSpace()
     return true
 end
 

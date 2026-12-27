@@ -47,6 +47,11 @@ It is then shown, searched, saved, undone and reset like the others.
 
 After a while without input the menu fades and the camera films the rest of the system, shot after shot (`Views/MainMenu/Background`, `CinematicDirector:setRoaming`).
 
+Two things keep the sky's clouds and stars in view there, though the picture looks not far past the star:
+
+- **The haze is thin.** The space haze glows round the star, and behind the menu that glow would lie over the whole sky. So both of the menu's films have a small share of the player's Space Haze (`Config.render.cinematic.attractLook.haze`, `RenderCoreSystem.spaceHazeShare`). The game and its photo mode have all of it.
+- **The exposure is open space's.** The planet's dark side fills half of the menu's own shot, and the automatic exposure would brighten the picture for it until the sky is pale (`ExposureManager:exposeAsSpace`).
+
 ## Testing
 
 `UI/MenuPagesTest` opens every page at several window shapes and saves a picture of each. It changes every setting through its row and checks that it is saved, read back, undone and reset, and it presses the keys above.
