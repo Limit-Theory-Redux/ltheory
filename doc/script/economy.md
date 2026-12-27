@@ -242,7 +242,8 @@ stateDiagram-v2
 - **working**: the prices its job was chosen by, a hold filled by mining or salvage, a contract's pay;
 - **ordered**: "your order"; **fighting**: whom, and the task it is on.
 
-A captain only notes a code; the words are made when they are shown.
+A captain only notes a code; the words are made when they are shown. A long reason to wait has a short form beside it
+("no buyer") for the narrow list.
 
 ## Price history
 

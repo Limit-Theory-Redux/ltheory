@@ -69,6 +69,7 @@ end)
 ---One kind of ship on a side of a battle.
 ---@class BattleKind
 ---@field name string
+---@field own boolean Whether it is the ship the player flies, not a kind
 ---@field count integer
 ---@field lost integer
 ---@field hull number What is left of their hulls and armor
@@ -320,6 +321,9 @@ function BattleReports:write(battle, source, by, now)
         members = before and before.members or {} }
 end
 
+-- What the ship the player flies is called among the kinds of a battle.
+local FLOWN = "Your ship"
+
 ---What each ship in the system is, in words, by id.
 ---@return table<integer, string>
 local function shipKinds()
@@ -327,8 +331,9 @@ local function shipKinds()
     for _, record in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
         kinds[record.entity.id] = ShipKinds[record.kind] and ShipKinds[record.kind].name
     end
+    for drone in Registry:view(ConstructComponents.StationDrone) do kinds[drone.id] = "Drone" end
     local flown = PlayerManager:getShip()
-    if flown then kinds[flown.id] = "Your ship" end
+    if flown then kinds[flown.id] = FLOWN end
     return kinds
 end
 
@@ -348,7 +353,7 @@ function BattleReports:detail(report)
         local function entryOf(name)
             local entry = byKind[name]
             if not entry then
-                entry = { name = name, count = 0, lost = 0, hull = 0, full = 0, strength = 0 }
+                entry = { name = name, own = name == FLOWN, count = 0, lost = 0, hull = 0, full = 0, strength = 0 }
                 byKind[name], out.kinds[#out.kinds + 1] = entry, entry
             end
             return entry
@@ -360,8 +365,7 @@ function BattleReports:detail(report)
             if health and not exact and (tiers[member.id] or 0) < 2 then
                 out.unknown = out.unknown + 1
             elseif health then
-                local name = kindOf[member.id]
-                    or ship:get(ConstructComponents.StationDrone) and "Drone" or "Ship"
+                local name = kindOf[member.id] or "Ship"
                 local h = health:getCurrentHealth() + (defense and defense:getArmor() or 0)
                 local full = health:getMaxHealth() + (defense and defense:getMaxArmor() or 0)
                 hull, hullFull, out.rate = hull + h, hullFull + full, out.rate + member.rate

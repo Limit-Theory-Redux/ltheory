@@ -156,6 +156,14 @@ function MapBattleWindow.open(view, report)
     view.battle = { id = report.id, report = report }
 end
 
+---How many ships of a kind there are, in words that can't be read as a ship's name ("6 fighters").
+---@param kind BattleKind
+---@return string
+local function kindText(kind)
+    if kind.own then return kind.name end
+    return OutlinerRows.counted(kind.count, (kind.name:gsub("(%l)(%u)", "%1 %2"):lower()))
+end
+
 ---What the two sides are compared by, a row each: a label, and both sides' values.
 ---@param facing table
 ---@param a BattleSideDetail|nil The left side's
@@ -339,7 +347,7 @@ function MapBattleWindow.draw(overlay, sw, sh)
                 local hx = left and x + pad or x + w - pad - half
                 local kind = detail.kinds[i]
                 if kind then
-                    local label = kind.count == 1 and kind.name or string.format("%d x %s", kind.count, kind.name)
+                    local label = kindText(kind)
                     local lw = MapStyle.font(F.Medium, 13):getSize2(label).x
                     MapStyle.text(label, 13, hx, ly, half, rowH, kind.count > 0 and C.Ink or C.Ink3, 1, F.Medium,
                         left and 0 or 1)

@@ -41,8 +41,7 @@ local NO_WORK = { any = "no work here pays", trade = "no trade here pays", mine 
 ---@param itemId integer
 ---@return string
 local function itemName(itemId)
-    local definition = Items:getDefinition(itemId)
-    return definition and definition.name or tostring(itemId)
+    return Items:displayName(itemId)
 end
 
 ---@param id integer|nil
@@ -76,6 +75,7 @@ end
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 ---@return string
+---@return string|nil short
 local function noWork(ship, agent)
     local board = require("Modules.Economy.Systems.JobBoardSystem")
     local project = projectOf(agent)
@@ -83,32 +83,39 @@ local function noWork(ship, agent)
     local cargo = (project or SELLS[orders]) and cargoOf(ship)
     if cargo then
         return string.format(#board:getBids(cargo) == 0 and "nobody here buys its %s" or "it finds no buyer for its %s",
-            itemName(cargo))
+            itemName(cargo)), "no buyer"
     end
     if project then
         local item = project.kind == "Supply" and project.target.item
-        if item and not board:isSold(item) then return string.format("no %s for sale here", itemName(item)) end
-        return "its project has no work for it"
+        if item and not board:isSold(item) then
+            return string.format("no %s for sale here", itemName(item)), "none for sale"
+        end
+        return "its project has no work for it", "no project work"
     end
     if orders == "escort" then
-        return Registry:alive(agent.escortWardId) and "it has no weapons to escort with" or "nobody to escort"
+        if not Registry:alive(agent.escortWardId) then return "nobody to escort" end
+        return "it has no weapons to escort with", "no weapons"
     end
-    return NO_WORK[orders]
+    return NO_WORK[orders], orders == "mine" and "no mining pays" or nil
 end
 
----Why a captain waits, by what it noted; nil when it noted nothing that still holds.
+---Why a captain waits, by what it noted, and the same in a few words where it is long; nil when it noted nothing that
+---still holds.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
----@return string|nil
+---@return string|nil why
+---@return string|nil short
 local function whyWaits(ship, agent)
     local why, about = agent.why, nameOf(agent.whyAbout, "a station")
     if why == Why.NoWork then return noWork(ship, agent) end
-    if why == Why.NoFit then return "too big for the ports of " .. about end
-    if why == Why.GaveUp then return "it gave up its flight" .. (agent.whyAbout and " to " .. about or "") end
+    if why == Why.NoFit then return "too big for the ports of " .. about, "too big to dock" end
+    if why == Why.GaveUp then
+        return "it gave up its flight" .. (agent.whyAbout and " to " .. about or ""), "gave up its flight"
+    end
     -- These two are about the job it goes on with.
     if not agent.resume or not agent.job then return nil end
-    if why == Why.NoPort then return "no free port at " .. about end
-    if why == Why.DockingFailed then return "it couldn't dock at " .. about end
+    if why == Why.NoPort then return "no free port at " .. about, "no free port" end
+    if why == Why.DockingFailed then return "it couldn't dock at " .. about, "couldn't dock" end
     return nil
 end
 
@@ -153,6 +160,7 @@ end
 ---@param ship Entity
 ---@return string|nil does
 ---@return string|nil why
+---@return string|nil short Why a waiting ship waits, in a few words, where `why` is long
 function AgentReasons.of(ship)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if not agent then return nil, nil end
@@ -161,7 +169,9 @@ function AgentReasons.of(ship)
         local foe = agent.command ~= "attack" and foeOf(ship)
         return foe and "fights " .. foe or agent.activity, "your order"
     end
-    if agent.state == State.Idle or agent.state == State.Waiting then return "waits", whyWaits(ship, agent) end
+    if agent.state == State.Idle or agent.state == State.Waiting then
+        return "waits", whyWaits(ship, agent)
+    end
     local job = agent.job
     if not job then return agent.activity, nil end
     if job.stage == "park" then return agent.activity, whyWaits(ship, agent) end
