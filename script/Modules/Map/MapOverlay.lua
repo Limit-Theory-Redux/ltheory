@@ -473,6 +473,8 @@ local function markPx(view, e, depth)
 end
 
 local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, field = 4, ship = 6, battle = 1 }
+-- The kinds whose label tries every side of its mark before it is left out.
+local BODY_LABEL = { star = true, planet = true, moon = true }
 
 function MapOverlay:drawBodyLabels(alpha)
     local view = self.view
@@ -530,7 +532,21 @@ function MapOverlay:drawBodyLabels(alpha)
                 local isSel = sel and view.same(e.entity, sel.entity)
                 local left = e.kind == "player" and not isSel
                 local lx, ly = left and (x - px - 6 * k - lw) or (x + px + 6 * k), y - lh * 0.5
-                if self:place(lx, ly, lw, lh) or rank == 0 then
+                local placed = self:place(lx, ly, lw, lh) or rank == 0
+                -- A body keeps its name where there is room on another side of its mark.
+                if not placed and BODY_LABEL[e.kind] then
+                    lx, ly = x - px - 6 * k - lw, y - lh * 0.5
+                    placed = self:place(lx, ly, lw, lh)
+                    if not placed then
+                        lx, ly = x - lw * 0.5, y + px + 4 * k
+                        placed = self:place(lx, ly, lw, lh)
+                    end
+                    if not placed then
+                        ly = y - px - 4 * k - lh
+                        placed = self:place(lx, ly, lw, lh)
+                    end
+                end
+                if placed then
                     local c = isSel and C.Cyan or ((e.kind == "player" or e.own) and e.color) or (rank <= 2 and C.Ink or C.Ink2)
                     self:addLabel("body", e, text, size, x, y, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
                     self.labelList[#self.labelList].textW = lw
