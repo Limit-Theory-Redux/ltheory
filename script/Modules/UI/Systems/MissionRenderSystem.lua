@@ -113,6 +113,24 @@ local function label(x, y, text, distance, alpha, color)
     if distance then MapStyle.text(distance, 11, lx, y + 1 * k, w, 14 * k, C.Ink2, alpha, F.Number, ax) end
 end
 
+---A flag pointing out of the screen at the thing off it, `text` beside it (`ScreenProjection.edgeOf`).
+---@param x number
+---@param y number
+---@param angle number
+---@param text string
+---@param color Color
+---@param alpha number|nil
+function MissionRenderSystem.drawFlag(x, y, angle, text, color, alpha)
+    alpha = alpha or 1
+    local k = MapStyle.scale
+    local h = DIAMOND_HALF * k
+    local cx, cy = math.cos(angle), math.sin(angle)
+    DrawEx.SimpleTri(x + cx * h * 1.6, y + cy * h * 1.6, x - cy * h, y + cx * h, x + cy * h, y - cx * h,
+        MapStyle.color(color, 0.9 * alpha))
+    MapStyle.text(text, 11, x - cx * 30 * k - 60 * k, y - cy * 22 * k - 8 * k, 120 * k, 16 * k, color, alpha,
+        F.Number, 0.5)
+end
+
 ---Draws a step's mark through `toScreen(ctx, pos)` (a pixel, or nil when it can't be shown). In the
 ---flight view `projector` puts a mark off the screen on its edge; on the map a hidden mark is left out.
 ---@param mark MissionMark|{ position: Position, color: Color|nil }
@@ -139,14 +157,7 @@ function MissionRenderSystem:drawMark(mark, text, toScreen, ctx, alpha, projecto
         label(x, y, mark.radius and ("Search  " .. text) or text, distance, alpha, color)
     elseif projector then
         local ex, ey, angle = ScreenProjection.edgeOf(projector, pos, EDGE_MARGIN * k)
-        local h = DIAMOND_HALF * k
-        local cx, cy = math.cos(angle), math.sin(angle)
-        -- A flag pointing out of the screen, the mark's distance beside it.
-        DrawEx.SimpleTri(ex + cx * h * 1.6, ey + cy * h * 1.6, ex - cy * h, ey + cx * h, ex + cy * h, ey - cx * h,
-            MapStyle.color(color, 0.9 * alpha))
-        local tx = ex - cx * 30 * k - 60 * k
-        local ty = ey - cy * 22 * k - 8 * k
-        MapStyle.text(distance or text, 11, tx, ty, 120 * k, 16 * k, color, alpha, F.Number, 0.5)
+        MissionRenderSystem.drawFlag(ex, ey, angle, distance or text, color, alpha)
     end
 end
 

@@ -11,6 +11,8 @@
 -- Photo mode's live check is held against the judge in each of those: a pass, each failure, a battle. With
 -- the planet's and the station's commissions both accepted, it follows the tracked one, turns to the other
 -- where only that one's picture would pass, and with neither tracked goes by what is in the picture.
+-- The card's list and its next step (`PhotoAdvice`) are held against the verdict in each case, and the ring
+-- drawn against the judge's while the camera turns.
 --
 --   LTHEORY_PHOTO_SEED    the universe seed (default 7)
 --   LTHEORY_PHOTO_SHOTS   a folder: saves a picture of the screen, panel and ring, for each case
@@ -35,6 +37,8 @@ local MissionSystem       = require('Modules.Missions.Systems.MissionSystem')
 local ContractMissions    = require('Modules.Missions.Sources.ContractMissions')
 local PhotoMissions       = require('Modules.Missions.Sources.PhotoMissions')
 local CameraManager       = require('Modules.Cameras.Managers.CameraManager')
+local PhotoAdvice         = require('Modules.Cameras.Managers.PhotoAdvice')
+local PhotoContract       = require('Modules.UI.Systems.PhotoContractRenderSystem')
 local PhotoJudge          = require('Modules.Cameras.Managers.PhotoJudge')
 local PhotoScene          = require('Modules.Cameras.Managers.PhotoScene')
 local PhotoModeSystem     = require('Modules.Cameras.Systems.PhotoModeSystem')
@@ -298,6 +302,17 @@ function PhotoCommissionTest:live(name, mission, verdict)
     if verdict.fill > 0 then
         self:check(aim ~= nil and aim.verdict.ring ~= nil, "%s: the live check rings the subject", name)
     end
+    if aim then
+        local open = 0
+        for _, row in ipairs(PhotoAdvice.rows(aim.verdict)) do open = open + (row.ok == false and 1 or 0) end
+        self:check(verdict.ok and open == 0 or not verdict.ok and (open > 0 or not aim.verdict.subject),
+            "%s: the card's list has something open only while the picture would fail (%d)", name, open)
+        local step = PhotoAdvice.step(aim)
+        self:check(#step > 0 and (step:find("Press", 1, true) == 1) == (verdict.ok and
+            not (aim.kept and verdict.score <= aim.kept.score + 0.005)), "%s: it says what to do (%s)", name, step)
+        self:check((aim.pay > 0) == verdict.ok and aim.pay <= aim.most, "%s: it says what it pays (%d of %d)", name,
+            aim.pay, aim.most)
+    end
     self:picture(name)
 end
 
@@ -339,6 +354,11 @@ function PhotoCommissionTest:judgeChecks()
     until inside < 0.45 * full or x > 400
     self:expect(judge(at(100, x, 0, 20)), "cut off", "one over the frame's edge")
     self:expect(judge(at(100, 0, 0, 0.5)), "too small", "a small one")
+    local few = 0
+    shot.blocked, shot.lit = function() return true end, function() return 0.1 end
+    for _, row in ipairs(PhotoAdvice.rows(judge(at(100, 0, 0, 0.5)))) do few = few + (row.ok == false and 1 or 0) end
+    self:check(few == 3, "a small, covered and dark one has all three open in the list (%d)", few)
+    shot.blocked, shot.lit = function() return false end, function() return 1 end
 
     shot.blocked = function() return true end
     self:expect(judge(at(100, 0, 0, 20)), "hidden", "a covered one")
@@ -528,9 +548,9 @@ function PhotoCommissionTest:twoCommissions()
 end
 
 ---Puts a station close before the camera at `eye`, looking at `p`, until the planet is hidden, pictures
----it and puts the station back.
+---it and puts the station back. The client: a picture of the other one is a commission's too, which passes.
 function PhotoCommissionTest:hiddenPlanet(eye, p)
-    local body = bodyOf(self.other)
+    local body = bodyOf(self.client)
     local home = body:getPos()
     home = Position(home.x, home.y, home.z)
     local size = body:getBoundingRadius()
@@ -598,6 +618,7 @@ function PhotoCommissionTest:planetPictures()
     self:expect(verdict, "cut off", "the planet over the frame's edge")
     self:live("05-cut-off", mission, verdict)
 
+    self:ringFollows(lit, p, side, radius)
     self:hiddenPlanet(lit, p)
 
     self:aim(lit, p)
@@ -622,6 +643,30 @@ function PhotoCommissionTest:planetPictures()
     record = PhotoMissions.recordOf(mission)
     self:check(record ~= nil and record.score >= score, "a worse picture does not replace it (%s, %s)",
         tostring(record and record.score), tostring(score))
+end
+
+---Turns the camera past the planet, a step a frame: the ring drawn stays where the judge rings it, also in
+---the frames in which the live check does not judge.
+function PhotoCommissionTest:ringFollows(eye, p, side, radius)
+    MissionSystem:track(self.missions.planet)
+    self:aim(eye, p)
+    wait(AIM_FRAMES)
+    local first, last, worst, frames = nil, nil, 0, 0
+    for i = 1, 40 do
+        local d = direction(eye, along(p, side, i * radius * 0.02))
+        PhotoModeSystem.controller:place(eye, Quat.FromLookUp(Vec3f(d.x, d.y, d.z), Vec3f(0, 1, 0)))
+        -- Neighbouring frames' pictures, in which a ring that lags would be off.
+        if SHOTS and i >= 20 and i <= 22 then self.pendingShot = string.format("%s/turning-%d.png", SHOTS, i) end
+        coroutine.yield()
+        local drawn, judged = PhotoContract.ring, verdictOf(self.planetSubject, self.planet).ring
+        if drawn and judged then
+            frames, first, last = frames + 1, first or judged, judged
+            worst = math.max(worst, math.abs(drawn.x - judged.x), math.abs(drawn.y - judged.y))
+        end
+    end
+    local way = first and math.max(math.abs(last.x - first.x), math.abs(last.y - first.y)) or 0
+    self:check(frames >= 35 and way > 40 and worst <= 2 * way / frames,
+        "the ring follows the planet each frame (%.1f px off at most, over %.0f px in %d frames)", worst, way, frames)
 end
 
 function PhotoCommissionTest:stationPicture()

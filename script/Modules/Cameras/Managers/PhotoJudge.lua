@@ -50,6 +50,20 @@ local PhotoJudge = {}
 ---@field framed integer|nil Ships in the frame, shown or not ("ships")
 ---@field ring { x: number, y: number, r: number }|nil Where the subject is on the screen (pixels), while
 --- any of it is in the frame
+---@field problem string|nil What failed, by name: "frame", "cut", "inside", "size", "clear", "light", for ships
+--- "fewShips", "tinyShips", "hiddenShips" too
+---@field checks PhotoCheck[]|nil Every check, in the order they decide, also those after the one that failed
+---@field subject PhotoSubject|nil What was judged
+---@field sunward { x: number, y: number, z: number }|nil The unit direction from the subject to the star it
+--- is lit by
+---@field eclipsed boolean|nil Another world stands between it and that star
+
+---One thing a picture has to have.
+---@class PhotoCheck
+---@field id "outside"|"frame"|"size"|"clear"|"light"|"ships"|"wide"|"shown"
+---@field ok boolean|nil nil while it can't be told, as the subject is not (or not whole) in the frame
+---@field value number|nil What the picture has: a share, or a count of ships
+---@field need number|nil The least it has to have
 
 -- Points round a subject's outline.
 local RIM = 24
@@ -211,9 +225,13 @@ end
 
 local TOO_SMALL = "too small: %s of the picture, %s needed"
 
-local function fail(verdict, reason)
-    verdict.ok, verdict.reason, verdict.score = false, reason, 0
+local function fail(verdict, problem, reason)
+    verdict.ok, verdict.problem, verdict.reason, verdict.score = false, problem, reason, 0
     return verdict
+end
+
+local function check(verdict, id, ok, value, need)
+    verdict.checks[#verdict.checks + 1] = { id = id, ok = ok, value = value, need = need }
 end
 
 local function pass(verdict, subject)
@@ -226,36 +244,86 @@ end
 ---@param subject PhotoSubject
 ---@return PhotoVerdict
 local function judgeSphere(shot, subject)
-    local verdict = { ok = false, fill = 0, clear = 0, light = 0, score = 0 }
+    local verdict = { ok = false, fill = 0, clear = 0, light = 0, score = 0, checks = {}, subject = subject }
     local s = subject.sphere
     local e = shot.eye
     if subject.outside then
         local dx, dy, dz = s.x - e.x, s.y - e.y, s.z - e.z
         if dx * dx + dy * dy + dz * dz <= s.radius * s.radius then
-            return fail(verdict, "you are inside it: stand off to take it in")
+            check(verdict, "outside", false)
+            return fail(verdict, "inside", "you are inside it: stand off to take it in")
         end
+        check(verdict, "outside", true)
     end
     local inside, full, width, x, y = PhotoJudge.outline(shot, s)
     local picture = shot.crop.w * shot.crop.h
-    if inside <= 0 then return fail(verdict, "not in the frame") end
+    local seen = inside > 0
+    local whole = seen and (inside >= MIN_INSIDE * full or inside >= COVERS * picture)
+    local fill = math.min(1, inside / picture)
+    local clear = seen and PhotoJudge.clearShare(shot, s) or 0
+    local light = 1
+    if not subject.selfLit then light, verdict.sunward, verdict.eclipsed = shot.lit(subject) end
+    local large, open = fill >= subject.minFill, clear >= PhotoJudge.minClear - 1e-9
+    local lit = light >= PhotoJudge.minLight
+    check(verdict, "frame", whole)
+    -- Without the subject in the frame there is nothing to tell of these two.
+    local sized, sighted
+    if whole then sized = large end
+    if seen then sighted = open end
+    check(verdict, "size", sized, fill, subject.minFill)
+    check(verdict, "clear", sighted, clear, PhotoJudge.minClear)
+    if not subject.selfLit then check(verdict, "light", lit, light, PhotoJudge.minLight) end
+
+    if not seen then return fail(verdict, "frame", "not in the frame") end
     verdict.ring = { x = x, y = y, r = width * 0.5 }
-    if inside < MIN_INSIDE * full and inside < COVERS * picture then
-        return fail(verdict, "cut off by the frame's edge")
+    if not whole then return fail(verdict, "cut", "cut off by the frame's edge") end
+    verdict.fill = fill
+    if not large then
+        return fail(verdict, "size", string.format(TOO_SMALL, percent(fill), percent(subject.minFill)))
     end
-    verdict.fill = math.min(1, inside / picture)
-    if verdict.fill < subject.minFill then
-        return fail(verdict, string.format(TOO_SMALL, percent(verdict.fill), percent(subject.minFill)))
-    end
-    verdict.clear = PhotoJudge.clearShare(shot, s)
-    if verdict.clear < PhotoJudge.minClear - 1e-9 then
-        return fail(verdict, string.format("hidden: only %s in sight", percent(verdict.clear)))
-    end
-    verdict.light = subject.selfLit and 1 or shot.lit(subject)
-    if verdict.light < PhotoJudge.minLight then
+    verdict.clear = clear
+    if not open then return fail(verdict, "clear", string.format("hidden: only %s in sight", percent(clear))) end
+    verdict.light = light
+    if not lit then
         local needed = percent(PhotoJudge.minLight)
-        return fail(verdict, string.format("in shadow: %s lit, %s needed", percent(verdict.light), needed))
+        return fail(verdict, "light", string.format("in shadow: %s lit, %s needed", percent(light), needed))
     end
     return pass(verdict, subject)
+end
+
+---Whether a ship's middle is in the frame, and where on the screen.
+---@return boolean inFrame, number|nil px, number|nil py
+local function middleInFrame(shot, s)
+    local e, f, o, crop = shot.eye, shot.forward, shot.proj.origin, shot.crop
+    if (s.x - e.x) * f.x + (s.y - e.y) * f.y + (s.z - e.z) * f.z <= 0 then return false end
+    local px, py = ScreenProjection.relativeToScreen(shot.proj, s.x - o.x, s.y - o.y, s.z - o.z)
+    if not px then return false end
+    return px >= crop.x and px <= crop.x + crop.w and py >= crop.y and py <= crop.y + crop.h, px, py
+end
+
+---The ring round the ships in the frame: half the diagonal of the box their middles span.
+local function groupRing(shot, ships)
+    local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+    for _, s in ipairs(ships) do
+        local inFrame, px, py = middleInFrame(shot, s)
+        if inFrame then
+            minX, maxX = math.min(minX, px), math.max(maxX, px)
+            minY, maxY = math.min(minY, py), math.max(maxY, py)
+        end
+    end
+    if minX > maxX then return nil end
+    local r = sqrt((maxX - minX) ^ 2 + (maxY - minY) ^ 2) * 0.5
+    return { x = (minX + maxX) * 0.5, y = (minY + maxY) * 0.5, r = r }
+end
+
+---Where a judged subject is on the screen, seen as `shot` sees it: a verdict's `ring`, without judging again.
+---@param shot PhotoShot Its projector, eye, forward and crop do
+---@param subject PhotoSubject
+---@return { x: number, y: number, r: number }|nil ring nil while none of it is in the frame
+function PhotoJudge.ringOf(shot, subject)
+    if subject.shape == "ships" then return groupRing(shot, subject.ships) end
+    local inside, _, width, x, y = PhotoJudge.outline(shot, subject.sphere)
+    return inside > 0 and { x = x, y = y, r = width * 0.5 } or nil
 end
 
 ---A group of ships: those in the frame, wide enough and in sight are counted, and their outlines together
@@ -264,21 +332,14 @@ end
 ---@param subject PhotoSubject
 ---@return PhotoVerdict
 local function judgeShips(shot, subject)
-    local verdict = { ok = false, fill = 0, clear = 0, light = 1, score = 0, shown = 0 }
+    local verdict = { ok = false, fill = 0, clear = 0, light = 1, score = 0, shown = 0, checks = {}, subject = subject }
     local crop, e = shot.crop, shot.eye
     local least = subject.minShipSize * crop.h
     local inFrame, wide, total = 0, 0, 0
-    local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
     for _, s in ipairs(subject.ships) do
-        local dx, dy, dz = s.x - e.x, s.y - e.y, s.z - e.z
-        local px, py = ScreenProjection.relativeToScreen(shot.proj, s.x - shot.proj.origin.x, s.y - shot.proj.origin.y,
-            s.z - shot.proj.origin.z)
-        local f = shot.forward
-        if px and dx * f.x + dy * f.y + dz * f.z > 0 and px >= crop.x and px <= crop.x + crop.w
-            and py >= crop.y and py <= crop.y + crop.h then
+        if middleInFrame(shot, s) then
             inFrame = inFrame + 1
-            minX, maxX = math.min(minX, px), math.max(maxX, px)
-            minY, maxY = math.min(minY, py), math.max(maxY, py)
+            local dx, dy, dz = s.x - e.x, s.y - e.y, s.z - e.z
             local inside, _, width = PhotoJudge.outline(shot, s)
             if width >= least then
                 wide = wide + 1
@@ -292,26 +353,27 @@ local function judgeShips(shot, subject)
             end
         end
     end
-    if inFrame > 0 then
-        -- Round all of them: half the diagonal of the box their middles span.
-        local r = sqrt((maxX - minX) ^ 2 + (maxY - minY) ^ 2) * 0.5
-        verdict.ring = { x = (minX + maxX) * 0.5, y = (minY + maxY) * 0.5, r = r }
-    end
+    verdict.ring = groupRing(shot, subject.ships)
     verdict.fill = math.min(1, total / (crop.w * crop.h))
     verdict.framed = inFrame
-    local need = subject.minShips
+    local need, large = subject.minShips, verdict.fill >= subject.minFill
+    check(verdict, "ships", inFrame >= need, inFrame, need)
+    check(verdict, "wide", wide >= need, wide, need)
+    check(verdict, "shown", verdict.shown >= need, verdict.shown, need)
+    check(verdict, "size", large, verdict.fill, subject.minFill)
     if inFrame < need then
-        return fail(verdict, string.format("too few ships of the battle in the frame: %d of %d", inFrame, need))
+        return fail(verdict, "fewShips",
+            string.format("too few ships of the battle in the frame: %d of %d", inFrame, need))
     end
     if wide < need then
-        return fail(verdict, string.format("too small: %d of %d ships are more than dots", wide, need))
+        return fail(verdict, "tinyShips", string.format("too small: %d of %d ships are more than dots", wide, need))
     end
     verdict.clear = verdict.shown / wide
     if verdict.shown < need then
-        return fail(verdict, string.format("hidden: only %d of %d ships in sight", verdict.shown, need))
+        return fail(verdict, "hiddenShips", string.format("hidden: only %d of %d ships in sight", verdict.shown, need))
     end
-    if verdict.fill < subject.minFill then
-        return fail(verdict, string.format(TOO_SMALL, percent(verdict.fill), percent(subject.minFill)))
+    if not large then
+        return fail(verdict, "size", string.format(TOO_SMALL, percent(verdict.fill), percent(subject.minFill)))
     end
     return pass(verdict, subject)
 end
