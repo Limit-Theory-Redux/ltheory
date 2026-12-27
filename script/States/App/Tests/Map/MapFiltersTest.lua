@@ -115,6 +115,27 @@ function MapFiltersTest:checkGates(map)
     map:writeStyles(false)
 end
 
+---The view changes from the galaxy's to the system's by the system's size on the screen, and back at a
+---smaller size; the system's bodies come in before it does.
+function MapFiltersTest:checkSwitch(map)
+    self:check(map:systemAlpha() == 1, "the map opens on the system's view")
+    local x, y, z = map:systemCenter()
+    local framed = map:systemDistance()
+    map.camera:set(x, y, z, framed)
+    local full = map:systemSize()
+    local steps = { { 0.3, 0 }, { 0.75, 0 }, { 0.9, 1 }, { 0.75, 1 }, { 0.6, 0 }, { 0.75, 0 } }
+    map.inSystem = false
+    for _, step in ipairs(steps) do
+        local size, shown = step[1], step[2]
+        map.camera:set(x, y, z, framed * full / size)
+        self:check(map:systemAlpha() == shown, "%.2f of the screen's height: the %s view", size,
+            shown == 1 and "system" or "galaxy")
+        map.inSystem = map:systemAlpha() == 1
+        if size == 0.3 then self:check(map:bodiesAlpha() > 0.5, "its planets and orbits show already") end
+    end
+    map.camera:set(x, y, z, framed)
+end
+
 ---The next set of modes, from the galaxy; done after the last.
 function MapFiltersTest:nextSet(map)
     self.set = self.set + 1
@@ -138,6 +159,7 @@ function MapFiltersTest:onInput(data)
         map = self:map()
         map:select({ system = map.here })
         self:checkGates(map)
+        self:checkSwitch(map)
         map.follow = nil
         self.set = 0
         self:nextSet(map)

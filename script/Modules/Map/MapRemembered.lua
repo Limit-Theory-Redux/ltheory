@@ -81,7 +81,7 @@ return function(MapView)
     ---ended at.
     function MapView:trackSystem()
         local cam, d = self.camera, self.data
-        local alpha = self:systemAlpha()
+        local alpha = self:bodiesAlpha()
         if d.count == 0 or cam:flying() then return end
         local flown = self.flownToSystem
         self.flownToSystem = nil

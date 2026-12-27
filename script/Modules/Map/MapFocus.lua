@@ -212,7 +212,7 @@ return function(MapView)
         local planeY = self.data.planeY or 0
         if self:planeShown() then
             planeY = self:planeMapY()
-        elseif self:systemAlpha() > 0.5 then
+        elseif self:bodiesAlpha() > 0.5 then
             local _, cy = self:systemCenter()
             planeY = cy
         end

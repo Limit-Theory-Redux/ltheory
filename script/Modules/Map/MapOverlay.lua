@@ -586,7 +586,7 @@ function MapOverlay:drawReticles()
             return x, y, 11 * k
         end
         local e = target.entry
-        if not e.mx or sysA < 0.3 then return nil end
+        if not e.mx or (view.bodyAlpha or 1) < 0.3 then return nil end
         local x, y, depth = cam:project(e.mx, e.my, e.mz)
         if not x then return nil end
         return x, y, markPx(view, e, depth) + 7 * k

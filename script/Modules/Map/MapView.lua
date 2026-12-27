@@ -83,6 +83,12 @@ local VIEWS = {
 }
 -- The system's outermost orbit on the galaxy map, in median link lengths.
 local SYSTEM_SCALE = 0.16
+-- The galaxy's view gives way to the system's by how large the system's disc is on the screen (its width
+-- over the screen's height): into the system at `SYSTEM_INTO`, back out below `SYSTEM_OUT`. A flight to a
+-- system leaves its disc `SYSTEM_FRAMED` wide; the lines and panels change over in `SYSTEM_FADE` seconds.
+local SYSTEM_INTO, SYSTEM_OUT = 0.85, 0.65
+local SYSTEM_FRAMED = 0.95
+local SYSTEM_FADE = 0.2
 -- Seconds between scans for bodies and ships that came or went.
 local RESCAN_SECONDS = 1.0
 -- The closest the view comes to a point it does not follow, game units (about a small ship's length).
@@ -207,10 +213,12 @@ function MapView:open()
     end
     local d = self.data
     local cx, cy, cz = self:systemCenter()
+    self.camera.fovY = math.rad(CameraManager:getFov())
+    self.sysAlpha = nil
     self:limitZoom(d.count > 0 and d.radius * 8 or self.sysRadius * 40)
     if not self.opened then
         -- It opens centred on the player's ship.
-        self.camera:set(cx, cy, cz, self.sysRadius * 3.2)
+        self.camera:set(cx, cy, cz, self:systemDistance())
         local ship = self:playerEntry()
         if ship then self:followEntry(ship) end
         self.opened = true
@@ -908,7 +916,7 @@ function MapView:flyTo(target)
             self:showSystem(id)
             self.flownToSystem = true
             local x, y, z = self:systemCenter()
-            cam:flyTo(x, y, z, self.sysRadius * 3.2, 1.6)
+            cam:flyTo(x, y, z, self:systemDistance(), 1.6)
         else
             cam:flyTo(d.px[id], d.py[id], d.pz[id], d.medianLink * 5, 1.3)
         end
@@ -919,7 +927,7 @@ function MapView:flyTo(target)
         -- Ships and stations fill about half the view; bodies show what orbits them as well.
         local radii = (e.kind == "ship" or e.kind == "player" or e.kind == "station" or e.kind == "asteroid") and 5 or 8
         local radius = math.max(e.radius * radii, around * 1.6) * self.sysScale
-        if e.kind == "star" then radius = self.sysRadius * 2.4 end
+        if e.kind == "star" then radius = self:systemDistance() end
         cam:flyTo(x, y, z, math.max(radius, NEAREST_UNITS * self.sysScale), 1.3)
         if e.kind ~= "star" then self:followEntry(e) else self:letGo() end
     end
@@ -982,11 +990,33 @@ end
 
 -- Frame ---------------------------------------------------------------------------------------
 
----How much the system layer shows, from the camera's distance.
-function MapView:systemAlpha()
+---How much of the system's bodies and orbits shows, from the camera's distance: they come in well before
+---the view changes over to the system.
+function MapView:bodiesAlpha()
     if self.data.count == 0 then return 1 end
     local r = self.sysRadius or 1
     return 1 - smoothstep(r * 7, r * 32, self.camera.dist)
+end
+
+---The width of the system's disc on the screen, over the screen's height. A focus off the disc counts as
+---that much farther away.
+function MapView:systemSize()
+    local cam = self.camera
+    local cx, _, cz = self:systemCenter()
+    local r = self.sysRadius or 1
+    local off = math.max(0, math.sqrt((cam.focus[1] - cx) ^ 2 + (cam.focus[3] - cz) ^ 2) - r)
+    return r / math.max(math.sqrt(cam.dist ^ 2 + off ^ 2) * math.tan(cam.fovY * 0.5), 1e-30)
+end
+
+---The camera's distance that frames the system.
+function MapView:systemDistance()
+    return (self.sysRadius or 1) / (SYSTEM_FRAMED * math.tan(self.camera.fovY * 0.5))
+end
+
+---1 while the map shows the system's view (its panels, names and marks), 0 while it shows the galaxy's.
+function MapView:systemAlpha()
+    if self.data.count == 0 then return 1 end
+    return self:systemSize() >= (self.inSystem and SYSTEM_OUT or SYSTEM_INTO) and 1 or 0
 end
 
 
@@ -1042,14 +1072,18 @@ function MapView:prepare(dt)
     self.camera.fovY = math.rad(CameraManager:getFov())
     self:updateTactical(dt)
     self.camera:update(dt, w, h)
-    self.sysAlpha = self:systemAlpha()
+    local shown = self:systemAlpha()
+    self.inSystem = shown == 1
+    local alpha, step = self.sysAlpha or shown, dt / SYSTEM_FADE
+    self.sysAlpha = alpha + Math.Clamp(shown - alpha, -step, step)
+    self.bodyAlpha = self:bodiesAlpha()
     self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = 0, 0, 0, 0
-    self:findRocks(self.sysAlpha)
+    self:findRocks(self.bodyAlpha)
     r:beginRocks()
     -- The areas before the bodies: a mode colours a field's mark by what its area is thought to hold.
     self:areaDraws(1 + (VIEWS[self.view].orbits - 1) * self:worldAlpha())
-    if self.sysAlpha > 0.001 then
-        self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.sysAlpha)
+    if self.bodyAlpha > 0.001 then
+        self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.bodyAlpha)
     end
     r:drawRocks(cam.view, cam.proj, w, h, cam.dist * ROCKS_NEAREST, self.time, self.rocks.count > 0)
     -- The labels' layout, the galaxy's projection and picking run only when they could change: the
@@ -1061,7 +1095,7 @@ function MapView:prepare(dt)
     local layout = self.labelsDirty
         or (moved and self.framesSinceLayout >= 3)
         or (not moved and self.layoutStale)
-        or (self.sysAlpha > 0.05 and self.framesSinceLayout >= 15)
+        or (self.bodyAlpha > 0.05 and self.framesSinceLayout >= 15)
     if moved then self.layoutStale = true end
     if layout then
         self:projectGalaxy()
@@ -1155,7 +1189,8 @@ function MapView:draw(w, h)
     if not self.isOpen or not self.mapRenderer then return end
     local cam, d = self.camera, self.data
     local ex, ey, ez = cam.eye[1], cam.eye[2], cam.eye[3]
-    local sysA = self.sysAlpha or 1
+    -- `sysA` is the view's change to the system, `bodyA` how much of its bodies shows.
+    local sysA, bodyA = self.sysAlpha or 1, self.bodyAlpha or 1
     local frame = self.frame or {}
     self.frame = frame
     frame.view, frame.proj, frame.w, frame.h, frame.time = cam.view, cam.proj, w, h, self.time
@@ -1181,8 +1216,8 @@ function MapView:draw(w, h)
     -- Many systems on screen add up: their glow and haze weaken with the galaxy's size.
     frame.glow = Math.Clamp(math.sqrt(150 / math.max(d.count, 1)), 0.3, 1)
     frame.hiddenSystem = self:localSystem()
-    frame.hiddenAlpha = smoothstep(0.15, 0.7, sysA)
-    frame.systemAlpha = sysA
+    frame.hiddenAlpha = smoothstep(0.15, 0.7, bodyA)
+    frame.systemAlpha = bodyA
     frame.bodies, frame.orbits, frame.orbitBase = self.frameBodies or 0, self.frameOrbits or 0, self.frameOrbitBase or 0
     frame.realBodies = self.frameRealBodies or 0
     frame.areas, frame.areaCount, frame.areaKey = self.areaDrawList, self.areasDrawn or 0, self.areaKeyDrawn
@@ -1204,7 +1239,7 @@ function MapView:draw(w, h)
     placeGrid(grids[1], 0, d.planeY or 0, 0, (d.radius or 1) * 1.35, (1 - sysA) * (d.count > 0 and 1 or 0), 0,
         cam, frame.gridSpacing)
     -- The system's plane as a lit disc out to its outermost orbit.
-    placeGrid(grids[2], cx, cy, cz, (self.sysRadius or 1) * 1.8, sysA * (1 + (view.grid - 1) * worldA),
+    placeGrid(grids[2], cx, cy, cz, (self.sysRadius or 1) * 1.8, bodyA * (1 + (view.grid - 1) * worldA),
         (self.sysRadius or 1) * 1.04, cam, frame.gridSpacing)
     -- The territory floor and its volumes: in the galaxy view, the volumes as the map rises into 3D.
     local territory = (1 - sysA) * (d.count > 0 and 1 or 0)

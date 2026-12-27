@@ -17,6 +17,9 @@ maps hard to use:
 
 - **One map, not two.** The system and the galaxy are the same camera at different distances, with
   a continuous zoom between them, from the galaxy down to a ship's hull. Nothing switches screens.
+  The galaxy's lines, names and panels stay until the system's disc almost fills the screen's height
+  (`MapView:systemSize`), and come back when it is under two thirds of it; the system's planets and
+  orbits show well before.
 - **Depth reads.** A 3D galaxy is hard to read from points alone. Every system stands on a faint
   stalk down to the galactic plane, the plane has a grid that fades out with distance, far things are
   dimmer than near ones, and points keep a minimum size so nothing vanishes.
@@ -98,7 +101,7 @@ R (or the buttons at the top right) picks what lies under the hologram in the sy
 | Rendered | the rendered scene, with only the orbits, labels, glyphs of stations and ships, and the controls over it |
 
 The scene exists only for the player's system, so zoomed out to the galaxy every view is the
-hologram, and the scene fades in as the system does.
+hologram, and the scene fades in as the view changes over to the system.
 
 What is under the cursor (`Modules/Map/MapPick`) is what a click selects, a double click flies to and the
 wheel closes on. A star, planet or moon is all of its drawn disc. Everything else is a mark: the nearest
