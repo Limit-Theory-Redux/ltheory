@@ -89,7 +89,7 @@ the budget allows it.
 ## What there is today
 
 - **Presence** (`presence.md`): a far ship is data, not a physics construct. `DormantShipSystem`
-  flies its head order straight at its estimated speed and steps the virtual ships in turn, a
+  flies its head order straight, at the speeds a flown ship has on the way, and steps the virtual ships in turn, a
   share of them each frame along straight legs, so a virtual ship within `showRange` of the camera
   is drawn (a dot there) and moves smoothly. Fights nobody watches go virtual too and are fought by
   rates (`DormantShipSystem:fight`), shield first, calibrated against the same battle in the scene
