@@ -291,11 +291,12 @@ premium pays them for the risk.
 
 ## Testing
 
-- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|storm`;
+- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|station|storm`;
   see its header for the camera, view and hull switches): the moments and the
   storms on real drives in the default scenario, for screenshots. The `arrive` shot logs how far
   the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
-  arriving ship's radii, and the fastest they moved.
+  arriving ship's radii, and the fastest they moved. The `station` shot flies the player's ship straight at a
+  station and logs how fast it is where the drive has to stop (`[JumpDrive] station`).
 - `Testbeds/DriveThrottle` (`LTHEORY_THROTTLE_SHOTS`): the player's drive throttle on the wheel,
   its speeds and the chase camera's zoom meanwhile (see [flight](flight.md#writers)), and who has the
   wheel once the drive stops (the weapon groups while steering, the camera with the cursor freed),
