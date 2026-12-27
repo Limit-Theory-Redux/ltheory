@@ -11,9 +11,9 @@ local Config = require("Config.Economy.StationRaidConfig")
 ---kept in the station's record (`FarAssets`) and settled with it. The takings are the station's: they go into its own
 ---account when the player is back (`finish`), once, as the record goes then.
 ---
----Raiders come as they do in a system the player is in: when the loot is worth it to them, by the odds against what
----guards the station, and once in `everyS` at most. They take a share of its goods and of what it made since
----raiders last came. No raid destroys it.
+---Raiders come when a station without guards would be worth it to them, and once in `everyS` at most. They take a share
+---of its goods and of what it made since raiders last came. Each of its guards saves the same part of that, and
+---`guardsEnough` keep them off. No raid destroys it.
 ---@class FarStations
 local FarStations = {}
 
@@ -76,30 +76,35 @@ function FarStations.begin(station, guards, minAge, threshold)
         stores = StationRaids.worthOf(station), kept = 1, guards = guards, hazard = 0, threshold = threshold, raids = 0 }
 end
 
----Raiders come to a station: they take their share, unless they find too little there.
+---Raiders come to a station: they take their share, less what its guards save of it, unless they find too little there.
+---Each guard saves as much as the next, however long the player is away: what is lost of the goods is always that part
+---of what a station without guards would have lost by now.
 ---@param trade FarStationTrade
 ---@param now number
 ---@return number|nil taken What it was worth
 local function raid(trade, now)
-    local loot = Config.share * (trade.stores * trade.kept + trade.open)
-    if StationRaids.sent(trade.guards, loot) == 0 then return nil end
-    trade.kept, trade.made, trade.open = trade.kept * (1 - Config.share), trade.made - Config.share * trade.open, 0
+    local part = 1 - trade.guards / Config.guardsEnough
+    if part <= 0 then return nil end
+    -- The share of its goods it would still have without guards.
+    local bare = math.max(0, 1 - (1 - trade.kept) / part)
+    local goods, takings = Config.share * bare, Config.share * trade.open
+    if StationRaids.sent(0, goods * trade.stores + takings) == 0 then return nil end
+    trade.kept, trade.made, trade.open = trade.kept - part * goods, trade.made - part * takings, 0
     trade.raidedAt, trade.raids = now, trade.raids + 1
-    return loot
+    return part * (goods * trade.stores + takings)
 end
 
----Moves a station on by `dt`: what it makes, and its risk, eased by what guards it.
+---Moves a station on by `dt`: what it makes, and its risk.
 ---@param trade FarStationTrade
 ---@param dt number
 ---@param now number
----@param perS number The chance of a raid a second on a station without guards
+---@param perS number The chance of a raid a second
 ---@param draw fun(): number The hazard at which the next raid comes
 ---@return number|nil taken What raiders took, when they came
 function FarStations.settle(trade, dt, now, perS, draw)
     trade.made, trade.open = trade.made + trade.rate * dt, trade.open + trade.rate * dt
     if trade.raidedAt and now - trade.raidedAt < Config.everyS then return nil end
-    local ships = math.min(require("Config.Economy.ConvoyConfig").raidersMost, trade.guards + 2)
-    trade.hazard = trade.hazard + perS * StationRaids.odds(ships, trade.guards) * dt
+    trade.hazard = trade.hazard + perS * dt
     if trade.hazard < trade.threshold then return nil end
     trade.hazard, trade.threshold = 0, draw()
     return raid(trade, now)

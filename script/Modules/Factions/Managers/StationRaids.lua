@@ -64,14 +64,6 @@ function StationRaids.worthOf(station)
     return sum
 end
 
----The odds of `ships` raiders against `guards`.
----@param ships integer
----@param guards number
----@return number 0..1
-function StationRaids.odds(ships, guards)
-    return ships * ships / math.max(ships * ships + guards * guards, 1e-6)
-end
-
 ---How many ships a chief of ordinary boldness, with ships enough, sends for loot worth `value`; 0 when it isn't
 ---worth it.
 ---@param guards integer

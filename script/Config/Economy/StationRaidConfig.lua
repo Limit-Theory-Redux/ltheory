@@ -9,4 +9,7 @@ return {
     -- The share of the time a station's modules run while the player is away, at most: what the stations of a system
     -- that trades on its own reach.
     awayUptime = 0.1,
+    -- So many guards keep raiders off a station while the player is away; each fewer lets them have that part more of
+    -- their share.
+    guardsEnough = 10,
 }
