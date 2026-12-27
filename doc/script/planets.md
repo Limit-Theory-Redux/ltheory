@@ -660,7 +660,7 @@ Within a few hundred metres, the ground's own material takes over from the far b
     1 / (1 + 0.11 depth)), so an overcast has dark bellies and pale gaps. They shade the ground by their own shape,
     and under an overcast the sky's light is white and even.
   - `PlanetClouds` marches them once a frame for the sky and the ground alike, a ray for each block of 2 x 2 pixels
-    (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:setOverLit`). They
+    (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:addOverLit`). They
     are then put over the ground and the ships on it (`light/clouds_apply`), each pixel taking the rays round it that
     ended as far off as it lies, so a ridge or a hull keeps its edge; the air's shell takes them over the sky as it
     draws, under every effect in front of them.

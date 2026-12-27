@@ -266,6 +266,7 @@ function LimitTheoryRedux:onInit()
     -- compiled pipelines are kept across runs where it keeps them (Vulkan).
     Renderer:setPipelineCacheDir(Config.paths.files)
     require('Modules.Travel.Managers.LaneScene').prewarm()
+    require('Modules.Travel.Systems.OwnWormholeSystem').prewarm()
     RenderCoreSystem:warmLearned()
 
     self:initMainMenu(true)
