@@ -4,6 +4,7 @@ mod convert;
 mod limiter;
 mod lua;
 mod mixer;
+mod muffle;
 mod sound;
 mod sound_instance;
 pub mod synth;

@@ -16,7 +16,6 @@ use std::time::Duration;
 
 use glam::{Quat, Vec3};
 use kira::backend::Backend;
-use kira::effect::filter::{FilterBuilder, FilterHandle};
 use kira::listener::ListenerHandle;
 use kira::sound::PlaybackState;
 use kira::sound::static_sound::StaticSoundHandle;
@@ -26,12 +25,11 @@ use tracing::warn;
 
 use super::bank::{self, Bank};
 use super::convert::{amplitude_to_decibels, linear_tween};
+use super::muffle::{Muffle, MuffleHandle, OPEN};
 use super::sound::WHOLE_SOUND;
 use super::voices::{Changes, PARTS, Part, STORMS, Voice, Voices};
 use crate::math::Position;
 
-/// The highest frequency of an unmuffled sound, in Hz.
-const OPEN: f32 = 20_000.0;
 /// How far a sound pans between the ears: the ear facing away keeps this much less of its amplitude.
 const PANNING: f32 = 0.6;
 /// How much two playings of the same sound differ in pitch, up and down.
@@ -79,12 +77,12 @@ impl MixGroup {
 /// A group's track with the filter that muffles it.
 struct Group {
     track: TrackHandle,
-    muffle: FilterHandle,
+    muffle: MuffleHandle,
 }
 
-fn builder() -> (TrackBuilder, FilterHandle) {
+fn builder() -> (TrackBuilder, MuffleHandle) {
     let mut builder = TrackBuilder::new();
-    let muffle = builder.add_effect(FilterBuilder::new().cutoff(OPEN as f64));
+    let muffle = builder.add_effect(Muffle);
     (builder, muffle)
 }
 
@@ -97,7 +95,7 @@ enum Output {
 struct Slot {
     part: Part,
     output: Output,
-    muffle: FilterHandle,
+    muffle: MuffleHandle,
     sound: Option<StaticSoundHandle>,
     /// Whether a voice holds it. One that doesn't may still fade out.
     taken: bool,
@@ -263,21 +261,20 @@ impl Mixer {
                 Part::Interface => MixGroup::Interface,
             })
             .track;
-        let filter = FilterBuilder::new().cutoff(OPEN as f64);
         let (output, muffle) = if matches!(part, Part::World | Part::Distant) {
             let mut builder = SpatialTrackBuilder::new()
                 .attenuation_function(None)
                 .spatialization_strength(PANNING)
                 .sound_capacity(SOUNDS)
                 .sub_track_capacity(0);
-            let muffle = builder.add_effect(filter);
+            let muffle = builder.add_effect(Muffle);
             let track = track.add_spatial_sub_track(ear, [0.0; 3], builder)?;
             (Output::Placed(track), muffle)
         } else {
             let mut builder = TrackBuilder::new()
                 .sound_capacity(SOUNDS)
                 .sub_track_capacity(0);
-            let muffle = builder.add_effect(filter);
+            let muffle = builder.add_effect(Muffle);
             (Output::Flat(track.add_sub_track(builder)?), muffle)
         };
         Ok(Slot {
