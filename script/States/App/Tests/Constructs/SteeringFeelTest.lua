@@ -241,20 +241,21 @@ local function fullRollTime(angles)
 end
 
 ---Fly the roll a roll key held for `holdTime` seconds (all the flight when nil) asks for, as
----PlayerController:writeAxes makes it: the roll target, slewed, as a share of the roll rate.
+---PlayerController:writeAxes makes it: the roll target, slewed, as a share of the pilot roll rate.
 function SteeringFeelTest:flyRollKey(holdTime)
     local cfg, current = Config.game.playerFlight, 0
+    local pilotRate = FlightProfileRegistry:get(Enums.FlightProfile.Solo).pilotRollRate
     return self:flyRoll(function(ship, i)
         local key = (not holdTime or i * STEP <= holdTime) and 1 or 0
         current = SteeringResponse.slew(current, SteeringResponse.rollTarget(key), cfg.rollSlewRate,
             cfg.slewReturnRate, STEP)
         local _, _, maxRoll = ShipFlightSystem:maxTurnRates(ship.entity)
-        return Math.Clamp(current * cfg.rollRate / maxRoll, -1, 1)
+        return Math.Clamp(current * pilotRate / maxRoll, -1, 1)
     end)
 end
 
 function SteeringFeelTest:checkRoll()
-    local cfg = Config.game.playerFlight
+    local pilotRate = FlightProfileRegistry:get(Enums.FlightProfile.Solo).pilotRollRate
     local probe = self:spawnFighter()
     local _, _, predicted = ShipFlightSystem:maxTurnRates(probe.entity)
     self.world:removeRigidBody(probe.rb)
@@ -275,10 +276,10 @@ function SteeringFeelTest:checkRoll()
         "as a rate %.1f deg/s (90%% after %.2f s), a full roll in %s s; a %.1f s tap rolls %.1f deg",
         fullRate, fullRollTime(fullAngles) or -1, rate, rise, once and string.format("%.2f", once) or "-",
         TAP_TIME, tap)
-    self:check(math.abs(rate - cfg.rollRate) <= 0.03 * cfg.rollRate, "a held roll key rolls at the roll rate",
-        string.format("%.1f vs %.1f deg/s", rate, cfg.rollRate))
+    self:check(math.abs(rate - pilotRate) <= 0.03 * pilotRate, "a held roll key rolls at the roll rate",
+        string.format("%.1f vs %.1f deg/s", rate, pilotRate))
     -- At the roll rate, give or take the slew's build-up.
-    self:check(once ~= nil and once >= 360 / cfg.rollRate and once <= 360 / cfg.rollRate + 1,
+    self:check(once ~= nil and once >= 360 / pilotRate and once <= 360 / pilotRate + 1,
         "a held roll key rolls the ship once round in the roll rate's time", tostring(once))
     self:check(tap < 0.1 * 360, "a tap of a roll key rolls the ship a little", string.format("%.1f deg", tap))
     self.fullRollRate, self.rollRate = fullRate, rate
