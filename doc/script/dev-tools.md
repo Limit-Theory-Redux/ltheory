@@ -6,7 +6,7 @@ open. Its lower edge says what was done last, or why it wasn't.
 
 | Tab | What it does | Code (`script/Shared/Tools`) |
 |---|---|---|
-| Travel and render | Teleports, jumps and gate chains; renderer statistics, shaders, the system built again | `DevTools` |
+| Travel and render | Teleports, jumps and gate chains; renderer statistics, shaders, a new system | `DevTools` |
 | Ships | Any ship type, one, five or twenty of them, for any side | `DevSpawner`, `DevRealms` |
 | Things | Stations, ore fields, wrecks, lost cargo | `DevThings` |
 | Me and my target | No damage, repair, credits, goods, a realm's trust; what is done to the target | `DevCheats` |
