@@ -57,7 +57,7 @@ local ShipKinds = {
     Battleship = { name = "Battleship", capacity = 400, miningLaser = false, armed = true, credits = 60000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 4000,
         armament = "Frigate", style = "Frigate", sizeClass = "large", hullHealth = 60000,
-        flightProfile = "Warship", virtualDps = 400, shield = 15000, shieldRegen = 250,
+        flightProfile = "Capital", virtualDps = 400, shield = 15000, shieldRegen = 250,
         droneBay = { kind = "Strike", capacity = 8 }, hullClass = "VeryLarge", upkeep = 10 },
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its
     -- kind's size, from a large hull, or a very large one for the biggest holds.
@@ -83,10 +83,11 @@ local ShipKinds = {
         sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true,
         buys = false },
     -- Mines with several lasers, refines its ore on board as it flies and sells the material
-    -- (`OnboardRefining`); other miners feed it ore while it mines.
+    -- (`OnboardRefining`); other miners feed it ore while it mines. Its drones build for its owner, or for
+    -- whoever hires it (`Contractors`).
     IndustryShip = { name = "IndustryShip", capacity = 10000, miningLaser = true, lasers = 4, refineLines = 4,
         armed = false, credits = 60000, crew = { "Captain", "Mate", "Mate", "Hand", "Hand" }, scrap = 500,
-        wreckIntegrity = 3000, hullHealth = 18000, sizeClass = "large",
+        wreckIntegrity = 3000, hullHealth = 18000, sizeClass = "large", droneBay = { kind = "Builder", capacity = 3 },
         flightProfile = "Bulk", hullClass = "Large", big = true },
 }
 

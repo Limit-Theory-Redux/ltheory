@@ -438,7 +438,7 @@ function EconomyAgentSystem:applyThoughts(values)
                     -- A guard leaves its station for security work beyond it, paid for the time it guarded.
                     local guard = agent.job
                     local served = 1 - math.max(0, agent.waitUntil - now) / math.max(1, guard.duration)
-                    guard.payout = math.floor(guard.payout * served)
+                    guard.payout, guard.cutShort = math.floor(guard.payout * served), true
                     self:endFight(ship, agent)
                     agent.job = job
                     self:startStage(ship, agent, now)
@@ -1146,7 +1146,8 @@ function EconomyAgentSystem:endFight(ship, agent)
     local paid = 0
     if earned and job then
         local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
-        paid = ProjectManager:payContract(Registry:alive(job.projectId), ship, job.payout, "patrol", payer)
+        paid = ProjectManager:payContract(Registry:alive(job.projectId), ship, job.payout, "patrol", payer,
+            not job.cutShort)
     end
     if paid > 0 then
         agent:addEarnings("patrol", paid)

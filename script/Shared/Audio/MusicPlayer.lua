@@ -12,6 +12,7 @@ function MusicPlayer:init()
     self.queue = {}
     self.currentlyPlaying = nil
     self.currentTrackNum = 0
+    self.ambient = false
     self.loadList = {}
     self.volume = self:getEffectiveVolume()
     self.lastVolume = self.volume
@@ -68,11 +69,18 @@ function MusicPlayer:onPreRender(dt)
         self.volume = effectiveVolume
     end
 
-    if self.currentlyPlaying and not self.currentlyPlaying:IsPlaying() then
+    -- A track that ended makes way for the next in the same frame, so its name never blinks out. One
+    -- picked with the sound off has no sound to end: it stays, and starts once the sound is on.
+    if self.currentlyPlaying and self.currentlyPlaying:hasEnded() then
         self.currentlyPlaying = nil
         self.currentTrackNum = 0
-    -- Without an output device no track ever plays, and every frame would start another.
-    elseif not self.currentlyPlaying and #self.queue > 0 and GameState.audio.manager:hasDevice() then
+    -- Without an output device no track ever starts, and it would be tried again every frame.
+    elseif self.currentlyPlaying and not self.currentlyPlaying:isStarted() and GameState.audio.soundEnabled
+        and GameState.audio.manager:hasDevice() then
+        self.currentlyPlaying:play(self.volume, 2000)
+    end
+
+    if not self.currentlyPlaying and #self.queue > 0 then
         local trackNum = rng:getInt(1, #self.queue)
 
         if #self.queue > 1 then
@@ -89,8 +97,9 @@ function MusicPlayer:onPreRender(dt)
 end
 
 ---Queue every track except the main-menu theme and start playing one
----randomly (the in-game soundtrack).
+---randomly (the in-game soundtrack). Asked for while it plays already, the track that plays goes on.
 function MusicPlayer:playAmbient()
+    if self.ambient and self.currentlyPlaying then return end
     self:clearQueue()
 
     for _, soundObject in ipairs(self.trackList) do
@@ -102,6 +111,7 @@ function MusicPlayer:playAmbient()
     if #self.queue > 0 then
         local trackNum = RNG.FromTime():getInt(1, #self.queue)
         self:startTrack(self.queue[trackNum])
+        self.ambient = true
     else
         Log.Warn("MusicPlayer:playAmbient: no tracks queued")
     end
@@ -123,6 +133,7 @@ function MusicPlayer:queueTrack(query, clearQueue)
 end
 
 function MusicPlayer:clearQueue()
+    self.ambient = false
     if #self.queue > 0 then
         self.queue = {}
         if self.currentlyPlaying then

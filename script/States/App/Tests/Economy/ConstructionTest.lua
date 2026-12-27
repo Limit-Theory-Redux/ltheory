@@ -4,7 +4,8 @@
 -- nobody makes come from outside; the drones of its owner's stations build no more than has been brought;
 -- finished, it is a working station with its kind's modules, its working capital and an owner's guns and
 -- drones, its project is done, and no credits came or went but what the goods from outside cost. Then a
--- station grows by a module size and gets a new module out of goods sold at its own market; a site given up
+-- station grows by a module size and gets a new module out of goods sold at its own market; a site bids more for a
+-- good that doesn't come, enough for its last unit to be worth a trip, within what its owner set aside; a site given up
 -- pays its owner back and leaves its goods; a destroyed one ends its project; and one whose scene ends pays its
 -- owner back and leaves nothing behind. Logs each failed check and ends with a failure exit code.
 --
@@ -25,6 +26,8 @@ local Salvage = require("Modules.Salvage.Components")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local EconomyAgentSystem = require("Modules.Economy.Systems.EconomyAgentSystem")
+local MarketMakerSystem = require("Modules.Economy.Systems.MarketMakerSystem")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
@@ -34,6 +37,7 @@ local Recipes = require("Shared.Definitions.RecipeDefs")
 local Items = require("Shared.Registries.Items")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 
+local LateGoods = Construction.Managers.LateGoods
 local Sites, System = Construction.Managers.ConstructionSites, Construction.Systems.ConstructionSystem
 
 ---@class EconomyConstructionTest: Application
@@ -107,6 +111,7 @@ function ConstructionTest:onInit()
 
     self:checkFounding(faction)
     self:checkExtension()
+    self:checkLate()
     self:checkAbandoned()
     self:checkDestroyed()
     self:checkLeft()
@@ -233,6 +238,71 @@ function ConstructionTest:checkExtension()
     while #lines < ConstructionConfig.maxModules do station:get(Economy.Production):addRecipe(Recipes.Hydroponics) end
     site, why = Sites.expand({ station = station, recipe = Recipes.GlassironWorks, owner = leader })
     self:check(site == nil and why == "full", "a full station gets none (%s)", tostring(why))
+end
+
+---What a site bids for an item on its own market, and what it would without a raise.
+local function bidFor(site, item)
+    local usual = math.ceil(MarketMakerSystem:referencePrice(site:get(Economy.Marketplace), item)
+        * ConstructionConfig.bidFactor)
+    for _, order in ipairs(MarketplaceSystem:getOrdersOf(site, site)) do
+        if order:get(Economy.Item):getItem() == item then return order:get(Economy.Price):getPrice(), usual end
+    end
+    return 0, usual
+end
+
+---A site bids more for its steel when that doesn't come, and most for its last unit.
+function ConstructionTest:checkLate()
+    local leader, late, steel = self.leader, ConstructionConfig.late, Items.RefinedMaterials.Steel.id
+    self:check(late.share * ConstructionConfig.bidFactor < ProjectMethods.feeShare,
+        "the raise is less than a haul contract pays anyway")
+    local before, budget = AccountManager:balanceOf(leader), Sites.budgetOf({ kind = "Refinery" })
+    local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
+    if not self:check(site ~= nil, "a site is founded whose steel is late") then return end
+    run(20)
+    local price, usual = bidFor(site, steel)
+    self:check(price == usual, "it bids as usual at first (%d, %d)", price, usual)
+    run(late.afterS)
+    price, usual = bidFor(site, steel)
+    self:check(price > usual and price <= usual * (1 + late.share) + late.trip / late.steps,
+        "it bids more once its steel hasn't come for a while (%d over %d)", price, usual)
+
+    -- All of it but one unit of steel, at what the site bids.
+    local inventory = self.trader:get(Economy.Inventory)
+    for _, g in ipairs(Sites.stateOf(site).missing) do
+        local count = g.item == steel and g.count - 1 or g.count
+        InventoryManager:add(inventory, g.item, count)
+        local units = MarketplaceSystem:sellNow(site, self.trader, g.item, count, (bidFor(site, g.item)))
+        self:check(units == count, "its %s is brought (%d of %d)", Items:getDefinition(g.item).name, units, count)
+        ProjectMethods.payHaul(self.trader, site.id, g.item, units)
+    end
+    run(2 * late.endAfterS)
+    price, usual = bidFor(site, steel)
+    -- As in a game: steel asked at 88 where a site bids 95 and pays a fee of 13.
+    local contract = ProjectMethods.contracts("haul", self.trader)[site.id .. ":" .. steel]
+    local fee, ask, least = contract and contract.fee or 0, usual - 7, EconomyAgentSystem.minProfit
+    self:check(usual + fee - ask < least and price + fee - ask >= least,
+        "its last unit is worth a trip (%d credits, %d without the raise, %d at least)", price + fee - ask,
+        usual + fee - ask, least)
+    run((late.steps + 2) * late.endAfterS)
+    price, usual = bidFor(site, steel)
+    local extra = price - usual
+    self:check(extra > late.trip / 2 and extra <= late.trip + late.share * usual,
+        "the raise ends at its most (%d)", extra)
+    run(late.afterS)
+    self:check(bidFor(site, steel) == price, "and stays there")
+    local own = { item = steel, count = 1, missing = 1, steps = late.steps }
+    self:check(LateGoods.extra(own, usual, 0) == 0 and LateGoods.extra(own, usual, 5) == 5,
+        "it never bids more than it has to spare")
+    self:check(AccountManager:balanceOf(leader) >= before - budget, "its owner paid no more than was said (%d of %d)",
+        before - AccountManager:balanceOf(leader), budget)
+
+    self:bring(site, site, 1)
+    run(3000)
+    local credits = StationEconomies.Refinery.credits
+    self:check(site:get(Construction.Components.ConstructionSite) == nil
+        and AccountManager:balanceOf(site) == credits and AccountManager:balanceOf(leader) > before - budget,
+        "finished, it has its working capital, and its owner what was left (%d of %d)",
+        AccountManager:balanceOf(leader) - before + budget, budget)
 end
 
 ---The canisters of building material adrift.

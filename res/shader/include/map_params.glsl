@@ -18,9 +18,11 @@ layout(std140) uniform Params {
   vec4 mapFade;     // x: blend from the old style to the new; y: layer alpha; z: a hidden instance (-1: none); w: how hidden
   vec4 mapScale;    // x: the camera's distance to its focus; y: the plane's height; z: haze radius; w: grid extent
   vec4 mapGrid;     // x: grid spacing; y: blend towards the next decade; z: grid alpha; w: stalk alpha
-  vec4 mapCenter;   // xyz: the grid's centre relative to the eye; w: a lit disc's radius (0: none)
-  vec4 mapShape;    // x: height scale (1: as they are, 0: flat on the plane); y: volume alpha; z: volume half thickness; w: unused
+  vec4 mapCenter;   // xyz: the grid quad's middle relative to the eye; w: a lit disc's radius (0: none)
+  vec4 mapShape;    // x: height scale (1: as they are, 0: flat on the plane); y: volume alpha; z: volume half thickness; w: 1 while the territory is drawn into its texture
   vec4 mapSweep;    // x: the sweep's radius, px from the screen's centre; y: its front's width, px; z: the palette behind it (0: the Map's cyan, 1: Command's amber); w: the front's strength
+  vec4 mapAnchor;   // the grid: xy: its quad's middle from its centre, in the plane; z: that distance less the lit disc's radius; w: the grid's extent
+  vec4 mapPhase;    // the grid's pattern at its quad's middle: xyz: past a ring of each spacing, in spacings (fine, coarse, major); w: past a spoke
 };
 
 const int MAP_TEX_W = 1024;
