@@ -3,7 +3,7 @@
 -- hitch recorder (`HitchRecorder`, LTHEORY_HITCH_LOG) or a cost capture (`CostCapture`) is on, which
 -- get each timing as it is taken. With
 -- LTHEORY_PROFILE_SUBSCRIBERS it logs, every `REPORT_S` seconds, the costliest subscribers in
--- milliseconds per frame, with the total. A subscriber is named by its context's class and the event
+-- milliseconds and KB allocated per frame, with the total. A subscriber is named by its context's class and the event
 -- (`SubscriberName`). For measuring what the simulation costs at a scale (`Testbeds/EconomyGame` with
 -- LTHEORY_ECONOMY_SHIPS), apart from the renderer's GPU time.
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
@@ -41,8 +41,9 @@ local allocated = {}
 local counts = {}
 local count = collectgarbage
 -- Named sections inside a subscriber (`mark`), reported apart, with the longest single mark of each (a
--- part that runs once a second shows its cost there, not in the average).
-local sections, worst = {}, {}
+-- part that runs once a second shows its cost there, not in the average), and the KB allocated in those
+-- whose caller read the heap too.
+local sections, worst, sectionKB = {}, {}, {}
 
 ---Calls the tunnel and adds its time to its subscriber.
 ---@param tunnelId integer
@@ -64,13 +65,26 @@ function SubscriberProfile:call(tunnelId, tunnel, ...)
     end
 end
 
+---Where a section starts: the time and the KB on the Lua heap, both 0 while disabled (a clock read for each
+---ship is a real cost in a large battle). `mark` takes both:
+---`local t, kb = SubscriberProfile:clock() ... SubscriberProfile:mark("weapons: AI", t, kb)`.
+---@return number t0
+---@return number kb0
+function SubscriberProfile:clock()
+    if not self.enabled then return 0, 0 end
+    return Engine:getTime(), count("count")
+end
+
 ---Adds the wall time since `t0` (an `Engine:getTime()`) to the named section; nothing while disabled. A caller
----times a part of its work: `local t = Engine:getTime() ... SubscriberProfile:mark("physics", t)`.
+---times a part of its work: `local t = Engine:getTime() ... SubscriberProfile:mark("physics", t)`. With `kb0`
+---(`clock`) the report also says what the section allocated.
 ---@param name string
 ---@param t0 number
-function SubscriberProfile:mark(name, t0)
+---@param kb0 number|nil
+function SubscriberProfile:mark(name, t0, kb0)
     -- A start of 0 is a clock that was off (profiling began between the read and the mark).
     if not self.enabled or t0 == 0 then return end
+    if kb0 and self.reporting then sectionKB[name] = (sectionKB[name] or 0) + count("count") - kb0 end
     self:add(name, Engine:getTime() - t0)
 end
 
@@ -107,7 +121,7 @@ function SubscriberProfile:frame()
     -- Sections are parts of subscribers' time: listed, not added to the total.
     for name, seconds in pairs(sections) do
         list[#list + 1] = { name = "  section " .. name, ms = seconds * 1000 / frames,
-            worst = worst[name] * 1000 }
+            worst = worst[name] * 1000, sectionKB = sectionKB[name] and sectionKB[name] / frames }
     end
     for id, seconds in pairs(spent) do
         list[#list + 1] = { name = SubscriberName(id), ms = seconds * 1000 / frames,
@@ -115,8 +129,10 @@ function SubscriberProfile:frame()
         total = total + seconds
     end
     table.sort(list, function(a, b) return a.ms > b.ms end)
-    Log.Info("SubscriberProfile: %.2f ms a frame in subscribers over %d frames (wall time)", total * 1000 / frames,
-        frames)
+    local kbTotal = 0
+    for _, kb in pairs(allocated) do kbTotal = kbTotal + kb end
+    Log.Info("SubscriberProfile: %.2f ms and %.1f KB a frame in subscribers over %d frames (wall time)",
+        total * 1000 / frames, kbTotal / frames, frames)
     local names = {}
     for name in pairs(counts) do names[#names + 1] = name end
     table.sort(names)
@@ -129,6 +145,9 @@ function SubscriberProfile:frame()
         local kb = list[i].kb
         if kb then
             Log.Info("SubscriberProfile: %7.3f ms  %s (%.1f KB allocated)", list[i].ms, list[i].name, kb)
+        elseif list[i].sectionKB then
+            Log.Info("SubscriberProfile: %7.3f ms  %s (at most %.1f ms at once, %.1f KB allocated)", list[i].ms,
+                list[i].name, list[i].worst, list[i].sectionKB)
         elseif list[i].worst then
             Log.Info("SubscriberProfile: %7.3f ms  %s (at most %.1f ms at once)", list[i].ms, list[i].name,
                 list[i].worst)
@@ -137,7 +156,7 @@ function SubscriberProfile:frame()
         end
         ::next::
     end
-    spent, sections, worst, allocated, counts, frames, since = {}, {}, {}, {}, {}, 0, now
+    spent, sections, worst, sectionKB, allocated, counts, frames, since = {}, {}, {}, {}, {}, {}, 0, now
 end
 
 return SubscriberProfile()

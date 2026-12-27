@@ -18,7 +18,7 @@ Four definition tables under `script/Shared/Definitions/`, checked once:
 - `ModuleDesignDefs` (`FittingData`): the **designs** modules are built from, every number a module
   starts with, in catalogue order.
 - `SlotDefs` (`FittingData`): the **slot types** (what each takes), the slot type of each weapon
-  mount role, and the rules for a hull's length step, internal slot count and slot sizes.
+  mount role, each blueprint's internal slots, and the rules for a hull's length step and slot sizes.
 - `LoadoutDefs` (`Loadouts`): the **default loadouts**, below.
 
 A new design is one more entry in `ModuleDesignDefs`:
@@ -34,9 +34,8 @@ A new design is one more entry in `ModuleDesignDefs`:
 `type` is a `ModuleTypeDefs` id and `size` is `sm`, `m`, `l` or `xl`. `power` is the MW drawn idle
 and fully working, `heat` a second fully working, `mass` in kg and `volume` in m3.
 
-A stat's kind is `number` (at least 0), `flag`, `text` or `banks`. A capacitor's `banks` is a list of
-`{ id, group, sizes, charge, rate }`: each bank charges the weapons of its group (`laser` or
-`plasma`) on mounts of the listed sizes, so one capacitor can feed both groups.
+A stat's kind is `number` (at least 0), `flag` or `text`. A capacitor's are its `capacity` and its
+`recharge` a second: a ship has one pool of charge, and all its weapons draw on it.
 
 `FittingData.get()` stops the game with a list of every problem when the data doesn't check: an
 unknown type, a missing or extra stat, a bad size, an id used twice, a slot type that takes nothing
@@ -55,6 +54,10 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
 
 - **Fit.** A module fits a slot whose type takes its module type, and whose size is its own or
   larger. A weapon fits a mount whose type takes its family (laser, plasma or missile).
+- **Slot types.** Each takes one kind of module: a shield slot a shield generator, a cargo slot a
+  cargo pod. The **free** slot takes any that isn't the ship's own machinery (reactor, thrusters,
+  engine), so every ship has room for one thing its kind wasn't built for. `production` and `service`
+  are a station's own; no module type goes in them yet.
 - **Mount types.** A weapon mount's slot type comes from its role: missile mounts are `missile`,
   the rest `energy`. `ballistic` takes nothing yet.
 - **Length step** (`sizeClass`; not a ship's [size tier](ship-generators.md#sizes)). 0 for a hull
@@ -63,9 +66,11 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
   drones (30–36 m) are at step 1, bombers and haulers (50 m) at 1, corvettes (100 m) at 2, frigates (180 m) at 3,
   destroyers (350 m) at 4, cruisers (750 m) at 5, battleships (2 km) at 7,
   dreadnoughts (4 km) at 8.
-- **Internal slots.** The slots reserved on its kind of hull, then two internal slots for each
-  step, and at least three in all. A ship reserves a reactor slot and a maneuvering thruster slot, so
-  a ship at step 1 has 4 and a frigate 8. A station reserves only a reactor slot, for its power.
+- **Internal slots.** The slots reserved on its kind of hull (a ship's reactor and maneuvering
+  thrusters, a station's reactor), then the ones its **blueprint** has (`internal.byBlueprint`, by ship
+  kind, or `Player`): one for each module of its default loadout, and a free one. A hull without a
+  blueprint there (a station, a drone, a test's hull) has two for each step instead, and at least
+  three in all, of its kind of hull's `further` types in turn. A slot may be empty.
 - **Slot sizes.** A hull's engine and internal slots are `sm` at step 0 and 1, `m` at 2 and 3, `l`
   at 4 and 5, `xl` from 6.
 
@@ -92,21 +97,20 @@ A ship is built with modules in its slots (`Loadouts.fit`, from `ShipGenerator`)
 config names (`config.loadout`): a ship kind's name (`ShipKindDefs`) for the ships the spawner
 builds, `Player` for the player's ship. Every slot of a type that takes one module type (the
 reactor, maneuvering thruster and engine slots) gets the first design of that type at the slot's
-size, or the largest smaller one; then the loadout's internal modules go, in order, into the first
-free internal slot each fits. Weapon mounts are left to the ship's weapons, and stations get no
-modules.
+size, or the largest smaller one, unless the loadout names another for the slot type; then the
+loadout's internal modules go, in order, each into an empty slot of its own type, or the free slot when
+there is none. Weapon mounts are left to the ship's weapons, and stations get no modules.
 
 ```lua
 Frigate = {
-    internal = { "shield-m", "capacitor-m-twin", "dronebay-m", "sensor-m", "computer-m", "armor-m" },
+    internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" },
     reactor = "reactor-m",       -- optional: a design for a slot type, in place of its default
 },
 ```
 
 `Loadouts.get()` stops the game when a loadout names an unknown design, a design for a slot type that
-doesn't take it, or an internal module no internal slot takes. A module that finds no free slot on a
-smaller hull is left out. Like the slots, the modules are rebuilt with the hull when a game is
-loaded.
+doesn't take it, or an internal module its blueprint has no slot for. Like the slots, the modules are
+rebuilt with the hull when a game is loaded.
 
 ## Seeing it
 

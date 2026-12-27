@@ -34,8 +34,9 @@ function WeaponTrackingComponent:reset(targetKey)
     self.targetKey = targetKey
     self.sampleTime = 0
     self.confidence = 0
-    self.mountSolutions = {}
-    self.targetPointByMount = {}
+    -- (They may be a battery's own tables: replaced, not cleared.)
+    if next(self.mountSolutions) ~= nil then self.mountSolutions = {} end
+    if next(self.targetPointByMount) ~= nil then self.targetPointByMount = {} end
     self.lastTargetPoint = nil
 end
 

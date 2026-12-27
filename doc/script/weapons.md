@@ -17,7 +17,7 @@ registered in `WeaponRegistry` by `script/Shared/Definitions/WeaponDefs.lua`
 | `range` | Reach in game units (authored in metres, converted once with `ScaleConfig`). |
 | `damage` / `damagePerSecond` | A shot's damage, or a beam's per second. |
 | `cooldown`, `interShotGap` | Seconds between a mount's shots, and between the mounts of a volley. |
-| `capacitorCost`, `capacitorGroup` | What a shot draws, and from which bank (laser or plasma). |
+| `capacitorCost`, `capacitorGroup` | What a shot draws from the ship's capacitor, and its kind of weapon (laser or plasma). |
 | `mountSizeClass`, `combatRole` | The smallest mount it fits (`sm` < `m` < `l` < `xl`) and its role (line, heavy, point defence, missile, capital heavy). |
 | `accuracy`, `tracking` | Spread and jitter; turret traverse rate and aim tolerance. |
 | `firePolicy`, `capacityPolicy` | Volley or sequence fire by hull size, and how a battery spends its capacitor. |
@@ -190,7 +190,8 @@ the layers go in order.
 ## What each style fits
 
 `ArmamentRecipeDefs` builds a ship kind's armament (`ArmedShipBuilder` recipe):
-mounts from the hull's sockets, the weapons on them and the capacitor banks.
+mounts from the hull's sockets, the weapons on them and the capacitor: one pool all its weapons draw
+on.
 Each hull style (`HullStyleDefs`) has a doctrine there: the guns its fighters
 roll (by shares, per design: every ship of a design gets the same), its
 bombers' launchers, its drones' guns and its frigates' point defence, heavy and

@@ -1,6 +1,10 @@
 -- Raids (`RaidSystem`, doc/script/factions.md): starts the Galaxy scenario with a history and, out in space,
--- lets a marauders' fighter hunt an unarmed hauler with cargo three times:
--- - nobody comes: the raid begins, the hauler runs and calls over the radio, and in the end its cargo is taken;
+-- lets marauders' fighters hunt an unarmed hauler with cargo:
+-- - one fighter alone: the raid begins, the hauler runs and calls over the radio, charges its travel drive under
+--   fire, and gets away with its cargo;
+-- - three: they keep the drive from filling and take cargo, and the hauler's hull is not shot down;
+-- - three, with the hauler beside a station: it makes for a port there, and keeps its cargo;
+-- - one, then three, all of them virtual, far from the player: it ends as it does in the scene;
 -- - a patrol of the hauler's faction comes close during the raid: the raider leaves without cargo;
 -- - the player's armed ship comes close: the raider leaves, the hauler thanks the player, and their standing
 --   with the hauler's realm rises, but only once for the same ship.
@@ -29,6 +33,9 @@ local RaidSystem = require('Modules.Factions.Systems.RaidSystem')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
 local Radio = require('Modules.Comms').Radio
+local HoldUp = require('Modules.Factions.Managers.HoldUp')
+local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
+local DormantShips = require('Modules.Presence').DormantShips
 local EntityPosition = require('Shared.Helpers.EntityPosition')
 local Items = require('Shared.Registries.Items')
 local WorldEvents = require('Shared.Helpers.WorldEvents')
@@ -41,6 +48,9 @@ local RaidTest = Subclass("RaidTest", Game)
 local RAID_S, START_M, CARGO = 240, 20e3, 20
 -- How far from the hauler a patrol turns up, in metres.
 local GUARD_M = 5e3
+-- Metres the raiders start from the hauler in the hold-ups: in the scene, and where all of them are virtual before the
+-- alarm. The player's from it then. How much of its hull a robbed hauler has left at least.
+local CLOSE_M, VIRTUAL_M, FAR_M, HULL_LEFT = 5e3, 25e3, 400e3, 0.25
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -81,11 +91,14 @@ local function metres(a, b)
     return EntityPosition.Get(a):distance(EntityPosition.Get(b)) / ScaleConfig:toGameUnits(1, "starSystem")
 end
 
-function RaidTest:spawn(kind, owner, at, task)
+---@param frail boolean|nil Whether it keeps its kind's hull
+function RaidTest:spawn(kind, owner, at, task, frail)
     local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = owner, economy = false, position = at })
-    local health = ship:get(CoreComponents.Health)
-    health:setMaxHealth(1e7)
-    health:setCurrentHealth(1e7)
+    if not frail then
+        local health = ship:get(CoreComponents.Health)
+        health:setMaxHealth(1e7)
+        health:setCurrentHealth(1e7)
+    end
     if task then ship:add(Factions.CombatAgent(task, { off(at, 500), off(at, -500) })) end
     return ship
 end
@@ -101,6 +114,48 @@ function RaidTest:raid(y)
     self.raider:get(Factions.CombatAgent).target = self.hauler.id
     self.begun, self.ended, self.farthest, self.start = nil, nil, 0, now()
     self:movePlayer(off(at, 0, 30e3))
+end
+
+---A hauler with cargo at `at` and `count` raiders after it, `startM` metres off, all with their kinds' hulls. The
+---player is `playerM` metres off.
+function RaidTest:holdUp(at, count, playerM, startM)
+    self.hauler = self:spawn("Hauler", self.entry.leader, at, nil, true)
+    self.item, self.raidAt = Items.RawMaterials.IronOre.id, at
+    InventoryManager:add(self.hauler:get(Economy.Inventory), self.item, CARGO)
+    self.raiders = {}
+    for i = 1, count do
+        local from = off(at, startM or CLOSE_M, (i - 1) * 300)
+        local raider = self:spawn("Fighter", self.marauders, from, Enums.CombatTask.Raid, true)
+        raider:get(Factions.CombatAgent).target = self.hauler.id
+        self.raiders[i] = raider
+    end
+    self.raider = self.raiders[1]
+    self.begun, self.ended, self.ran, self.farthest, self.start = nil, nil, nil, 0, now()
+    self.leastHull, self.topCharge, self.chargeAt, self.fire = 1, 0, nil, nil
+    self:movePlayer(off(at, 0, playerM))
+end
+
+---What the hauler of a hold-up went through: the least of its hull, the most of its drive's charge, and until the
+---raid's end the raiders' damage since they struck.
+function RaidTest:watch()
+    local health, drive = self.hauler:get(CoreComponents.Health), self.hauler:get(ConstructComponents.TravelDrive)
+    self.leastHull = math.min(self.leastHull, health:getCurrentHealth() / health:getMaxHealth())
+    if drive:getState() == "charging" then
+        self.chargeAt = self.chargeAt or now()
+        self.topCharge = math.max(self.topCharge, drive:getChargeProgress())
+    end
+    local ship = HoldUp.ships[self.hauler.id]
+    if ship and ship.struckAt and not self.ended then
+        self.fire = { at = ship.struckAt, seconds = now() - ship.struckAt, dealt = ship.dealt }
+    end
+end
+
+function RaidTest:logFire()
+    local fire = self.fire
+    if not fire then return Log.Info("RaidTest: they never struck") end
+    Log.Info("RaidTest: they did %.0f damage in %.1f s, %.0f a second; the drive began to charge %.1f s after they "
+        .. "struck and came to %.0f%%", fire.dealt, fire.seconds, fire.dealt / math.max(fire.seconds, 0.1),
+        (self.chargeAt or math.huge) - fire.at, self.topCharge * 100)
 end
 
 ---A patrol of the hauler's faction, off to the side of the raider's way to it. It comes once the raid has begun:
@@ -119,7 +174,11 @@ function RaidTest:movePlayer(at)
 end
 
 function RaidTest:retire()
-    for _, ship in ipairs({ self.hauler, self.raider, self.patrol }) do
+    local ships = { self.hauler, self.raider }
+    ships[#ships + 1] = self.patrol
+    for i = 2, #(self.raiders or {}) do ships[#ships + 1] = self.raiders[i] end
+    self.raiders = nil
+    for _, ship in ipairs(ships) do
         if Registry:hasEntity(ship) then
             if ship:get(Factions.CombatAgent) then
                 require('Modules.Factions.Systems.CombatAgentSystem'):release(ship)
@@ -190,21 +249,95 @@ function steps.start(self)
             if self.hauler and e.ship.id == self.hauler.id then self.ended = self.ended or e end
         end),
     }
-    self:raid(0)
+    self:holdUp(self.at, 1, 20e3)
     self.step = "alone"
 end
 
 function steps.alone(self)
+    self:watch()
     if self.begun and not self.ran and now() - self.begun > 5 then
         self.ran = EntityPosition.Get(self.hauler):distance(self.raidAt) / ScaleConfig:toGameUnits(1, "starSystem")
     end
     if not self:over() then return end
-    self:check(self.ended.outcome == "robbed" and self:cargo() < CARGO,
-        "nobody comes: %s after %.0f s, %d of %d cargo left", self:outcome(), now() - self.begun, self:cargo(),
-        CARGO)
+    self:logFire()
+    self:check(self.ended.outcome == "escaped" and self:cargo() == CARGO,
+        "one raider: %s after %.0f s, %d of %d cargo left, %.0f%% hull, charged up to %.0f%%", self:outcome(),
+        now() - self.begun, self:cargo(), CARGO, self.leastHull * 100, self.topCharge * 100)
     self:check((self.ran or 0) > 100, "the hauler ran: %.0f m in 5 s", self.ran or 0)
     self:check(self:called("raided") ~= nil, "it called for help over the radio")
+    self:check(not HoldUp:canHold({ self.raider }, self.hauler), "one raider picks no such prey itself")
     self:retire()
+    self:holdUp(off(self.at, 0, 4e6), 3, 20e3)
+    self.step = "three"
+end
+
+function steps.three(self)
+    self:watch()
+    if not self:over() then return end
+    if not self.robbedAt then
+        self.robbedAt = now()
+        self:logFire()
+        self:check(self.ended.outcome == "robbed" and self:cargo() < CARGO,
+            "three raiders: %s after %.0f s, %d of %d cargo left, its drive never over %.0f%%", self:outcome(),
+            now() - self.begun, self:cargo(), CARGO, self.topCharge * 100)
+    end
+    -- What they have fired still lands.
+    if now() - self.robbedAt < 10 then return end
+    self:check(self.leastHull > HULL_LEFT, "they don't shoot it down: %.0f%% of its hull left", self.leastHull * 100)
+    self:retire()
+    self:station()
+end
+
+---A hauler beside a station of its own faction, and three raiders.
+function RaidTest:station()
+    local at = off(self.at, 0, 5e6)
+    local station = SpawnerSystem:spawnStation({ kind = "Outpost", owner = self.entry.leader, position = at })
+    local radius = station:get(PhysicsComponents.RigidBody):getRigidBody():getBoundingRadius()
+        / ScaleConfig:toGameUnits(1, "starSystem")
+    self:holdUp(off(at, radius + 800), 3, 20e3)
+    self.refuge = station
+    self.step = "station"
+end
+
+function steps.station(self)
+    self.waited = (self.waited or 0) + 1
+    if self.waited < 5 then return end
+    if self.waited == 5 then
+        self:check(HoldUp.refugeOf(self.hauler) == self.refuge, "beside a station, its port is nearer than the way out")
+    end
+    local docked = DockingSystem:isDocked(self.hauler)
+    if not docked and self:cargo() == CARGO and now() - self.start < RAID_S then return end
+    self:check(docked and self:cargo() == CARGO, "it makes port after %.0f s with %d of %d cargo (raid: %s)",
+        now() - self.start, self:cargo(), CARGO, self.ended and self:outcome() or "none")
+    self.waited = nil
+    DockingSystem:release(self.hauler)
+    self:retire()
+    self:far(1)
+end
+
+---A hold-up by `count` raiders far from the player.
+function RaidTest:far(count)
+    self:holdUp(off(self.at, 0, (6 + count) * 1e6), count, FAR_M, VIRTUAL_M)
+    DormantShips:allow(self.hauler)
+    for _, raider in ipairs(self.raiders) do DormantShips:allow(raider) end
+    self.step = "far"
+end
+
+function steps.far(self)
+    local count, asleep = #self.raiders, DormantShips:isDormant(self.hauler)
+    for _, raider in ipairs(self.raiders) do asleep = asleep and DormantShips:isDormant(raider) end
+    self.slept = self.slept or asleep
+    local robbed, gone = self:cargo() < CARGO, self.raider:get(Factions.CombatAgent).target == nil
+    if not robbed and not gone and now() - self.start < RAID_S then return end
+    self:check(self.slept and robbed == (count > 1) and (robbed or gone),
+        "far from the player, %d raider(s): %s after %.0f s, %d of %d cargo left (virtual: %s)", count,
+        robbed and "robbed" or gone and "let go" or "undecided", now() - self.start, self:cargo(), CARGO,
+        tostring(self.slept))
+    self.slept = nil
+    for _, raider in ipairs(self.raiders) do DormantShips:wake(raider) end
+    DormantShips:wake(self.hauler)
+    self:retire()
+    if count == 1 then return self:far(3) end
     self:raid(1e6)
     self.step = "patrol"
 end

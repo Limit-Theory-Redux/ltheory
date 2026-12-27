@@ -23,15 +23,16 @@ local StationRaids = {}
 ---@field count integer
 ---@field price number Its start price
 
----The ships that guard a station: those on patrol at it. Its own guns and drones keep raiders off its docks, not from
----lying off it out of their reach.
+---The ships that guard a station: those on patrol at it, and those with a direct order to guard it. Its own guns and
+---drones keep raiders off its docks, not from lying off it out of their reach.
 ---@param station Entity
 ---@return Entity[]
 function StationRaids.guardsOf(station)
     local ships = {}
     for commander, agent in Registry:view(Economy.EconomyAgent) do
         local job = agent.job
-        if job and job.kind == "patrol" and job.destination == station.id then
+        if (job and job.kind == "patrol" and job.destination == station.id)
+            or (agent.command == "guard" and agent.commandTargetId == station.id) then
             local ship = PeopleManager:postOf(commander)
             local health = ship and ship:get(CoreComponents.Health)
             if ship and not (health and health:isDestroyed()) then ships[#ships + 1] = ship end
@@ -138,14 +139,6 @@ function StationRaids.load(station, ship, item, count)
     if count <= 0 or not InventoryManager:remove(store, item, count) then return 0 end
     InventoryManager:add(hold, item, count)
     return count
-end
-
----The odds of `ships` raiders against `guards`.
----@param ships integer
----@param guards number
----@return number 0..1
-function StationRaids.odds(ships, guards)
-    return ships * ships / math.max(ships * ships + guards * guards, 1e-6)
 end
 
 ---How many ships a chief of ordinary boldness, with ships enough, sends for loot worth `value`; 0 when it isn't

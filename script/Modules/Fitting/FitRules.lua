@@ -1,7 +1,7 @@
 ---What fits where, from the slot rules (`FittingData`): a module fits a slot whose type takes its module
 ---type and whose size is its own or larger, with no penalty for a smaller module; a weapon fits a mount
----whose type takes its family, by the same size rule. And the rules that size a hull's slots: its size
----class from its length, how many internal slots it has, and their size.
+---whose type takes its family, by the same size rule. And the rules that give a hull its slots: its size
+---class from its length, its internal slots by its blueprint, and their size.
 ---Design: doc/script/fitting.md
 
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
@@ -81,15 +81,43 @@ function FitRules.sizeClassOf(data, lengthM)
     return math.max(0, math.floor(doublings + 0.5))
 end
 
----How many internal slots a hull of `sizeClass` and `hullKind` has, the reserved ones of its kind
----included.
+---The types of a hull's internal slots, in order: the reserved ones of its kind, then its blueprint's;
+---a hull without a blueprint in the data has as many as its size class gives, of its kind's further
+---types in turn.
 ---@param data FittingTables
 ---@param sizeClass integer
 ---@param hullKind string ship or station
----@return integer
-function FitRules.internalSlotCount(data, sizeClass, hullKind)
+---@param blueprint string|nil A ship kind's name, or `Player`
+---@return string[]
+function FitRules.internalSlotTypes(data, sizeClass, hullKind, blueprint)
     local reserved = assert(data.reserved[hullKind], "FitRules: no hull kind " .. tostring(hullKind))
-    return math.max(data.least, #reserved + data.perSizeClass * sizeClass)
+    local types = {}
+    for i, slotType in ipairs(reserved) do types[i] = slotType end
+    local own = blueprint and data.byBlueprint[blueprint]
+    if own then
+        for _, slotType in ipairs(own) do types[#types + 1] = slotType end
+        return types
+    end
+    local further = data.further[hullKind]
+    local count = math.max(data.least, #reserved + data.perSizeClass * sizeClass)
+    for i = 1, count - #reserved do types[#types + 1] = further[(i - 1) % #further + 1] end
+    return types
+end
+
+---The free one of `slots` that `module` fits and that takes the fewest other things: a slot of its own
+---type before one that takes several, the first of them in the list. Nil when there is none.
+---@param data FittingTables
+---@param slots HullSlot[]
+---@param module ShipModule|ModuleDesign
+---@param isFree fun(slot: HullSlot): boolean
+---@return HullSlot|nil
+function FitRules.slotFor(data, slots, module, isFree)
+    local best, breadth = nil, math.huge
+    for _, slot in ipairs(slots) do
+        local takes = data.slotTypes[slot.type].breadth
+        if takes < breadth and isFree(slot) and FitRules.fits(data, slot, module) then best, breadth = slot, takes end
+    end
+    return best
 end
 
 ---The size of a hull's engine and internal slots.
