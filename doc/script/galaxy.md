@@ -55,6 +55,14 @@ then has a galaxy step (`NewgameGalaxy`): the settings next to a live 3D preview
 the game will generate from the Universe Seed (`GalaxySettings.galaxySeed`), generated again as a
 setting changes; drag it to turn it.
 
+**Where the ship starts** (`StartPlace`, the scenario's `placeShip`, once the stations are made): a few
+kilometres before a station of the first planet that isn't hostile, facing it with the planet behind it. Of the
+planet's stations it takes the one whose planet is lit most as seen from there, and turns its place toward
+the sun a little. The place is lit, has 1 km of room, and no hull or rock is in the way of the view (the rocks of
+belts and rings count too, though they have no bodies yet). Without such a place it is the nearest planet's that
+has one, and without any the ship stays where other scenarios start it, beside the belt rock nearest the first
+planet. A load, a jump and other scenarios place no ship. `Core/StartPlaceTest` starts ten galaxies and checks it.
+
 ## Three dimensions
 
 A galaxy is flat (`dimensions` 2: every system on the plane) or has height (3). In 3D systems are

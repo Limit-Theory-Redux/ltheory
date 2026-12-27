@@ -48,6 +48,9 @@ function Knowledge:clear()
     self.scan = nil
     -- Whether the signals of the live system were placed (`Signals:place`); a save keeps it.
     self.signalsPlaced = false
+    -- The ore field the game's first find lies near, and its system (`SignalSystem:chooseFirstFind`); a save keeps it.
+    ---@type { system: integer|nil, field: integer }|nil
+    self.firstFind = nil
     -- Whether a save's knowledge was loaded into this game (it is not begun then).
     self.loaded = false
     -- Bumped whenever a record changes: a reader can tell whether to look again.

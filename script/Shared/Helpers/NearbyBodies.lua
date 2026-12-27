@@ -14,6 +14,10 @@ local NearbyBodies = {
     GATE_GROUP = 0x40000000,
     -- The collision mask that matches every body but the gates.
     ALL_BUT_GATES = 0xBFFFFFFF,
+    -- The collision group a terrain body's sphere is in, alone: ships whose mask leaves it out
+    -- (`ALL_BUT_GROUND`) are held over its ground instead (`GroundContactSystem`).
+    GROUND_GROUP = 0x20000000,
+    ALL_BUT_GROUND = 0xDFFFFFFF,
 }
 
 ---One body near a ship.

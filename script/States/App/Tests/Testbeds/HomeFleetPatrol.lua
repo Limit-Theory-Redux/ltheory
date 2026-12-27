@@ -5,6 +5,7 @@
 -- attacks it with them. Saves screenshots to LTHEORY_FLEET_SHOTS (none without it). Logs each failed check and
 -- ends with a failure exit code.
 --
+--   LTHEORY_FLEET_WAR=1   only the two fights, without the anchorage and the patrol before them
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/HomeFleetPatrol
 --
 -- Design: doc/script/factions.md ("Admirals")
@@ -92,7 +93,7 @@ function PatrolTest:checkAnchor(entry, base)
     self:check(off < 3500, "each keeps its berth (%.0f m off at most)", off)
     local lead = Registry:alive(group.ids[1])
     local brief = ShipBrief.of(lead, nil)
-    self:check(brief.group == "Line group: 1 Battleship, 2 Frigates, 4 Fighters",
+    self:check(brief.group == "Line group: 1 Battleship, 1 Destroyer, 1 Frigate, 2 Fighters",
         "its flagship tells of the group (%s)", tostring(brief.group))
     self:check(brief.work:find("At anchor at ", 1, true) == 1, "and what it does (%s)", tostring(brief.work))
     self:check(brief.rank == "Adm.", "with its admiral aboard (%s %s, of %s)", brief.rank, brief.captain, brief.faction)
@@ -310,7 +311,10 @@ function PatrolTest:checkDefence(entry, base, other)
     take(enemies, 1)
 end
 
----A line of frigates that waits in the open with orders to hold their fire, out from the side of the base the
+-- Metres between two of the fleet's ships, by their middles: a battleship is 2 km long.
+local LINE_GAP_M = 3000
+
+---A line of battleships that waits in the open with orders to hold their fire, out from the side of the base the
 ---group lies on: well past what counts as an attack on the base, within sight of the group.
 ---@param base Entity
 ---@param other SpawnedFaction Whose they are
@@ -322,8 +326,8 @@ local function fleetInTheOpen(base, other, count)
     local off = at:distance(berth) + ScaleConfig:toGameUnits(Config.game.admirals.sightM * 0.85, "starSystem")
     local ships = {}
     for i = 1, count do
-        local side = ScaleConfig:toGameUnits(400, "starSystem") * (i - count / 2)
-        local ship = SpawnerSystem:spawnAgent({ kind = "Frigate", owner = other.leader, awaitsOrders = true,
+        local side = ScaleConfig:toGameUnits(LINE_GAP_M, "starSystem") * (i - count / 2)
+        local ship = SpawnerSystem:spawnAgent({ kind = "Battleship", owner = other.leader, awaitsOrders = true,
             position = Position(at.x + out.x * off - out.z * side, at.y, at.z + out.z * off + out.x * side) })
         FleetOrders.give(other.leader, { ship }, "hold", nil, nil, nil, { [ship.id] = { holdFire = true } })
         ships[i] = ship
@@ -346,11 +350,15 @@ function PatrolTest:checkCall(entry, base, other)
     local more = 120 * LiveHistory:shipRatio(entry.history)
     there.fleet, model.factions[entry.history].fleet = there.fleet + more, model.factions[entry.history].fleet + more
     local ships = #command.order
-    local enemies = fleetInTheOpen(base, other, 8)
+    -- Their admiral sees them all at once: one that sees the first alone goes for it.
+    command.awaits, command.decision = true, nil
+    local enemies = fleetInTheOpen(base, other, 3)
+    command.awaits = nil
     self:check(self:wait(300, function() return command.decision ~= nil and command.decision.call end),
         "against more than they can beat they call for help (%s)", tostring(command.admiral.plan))
-    self:check(self:wait(300, function() return #command.order > ships and not command.awaits end),
-        "and ships come from next door (%d, %d before)", #command.order, ships)
+    -- (Once the hulls of their kinds are built, in the background.)
+    if not self:check(self:wait(900, function() return #command.order > ships and not command.awaits end),
+        "and ships come from next door (%d, %d before)", #command.order, ships) then return end
     self:check(self:decides(entry, "attack", 300), "with those they attack it (%s)", tostring(command.admiral.plan))
     self:check(self:wait(600, function() return lost(enemies, other) > 0 end),
         "and an enemy ship is destroyed or gives up (%d of %d)", lost(enemies, other), #enemies)
@@ -367,9 +375,11 @@ function PatrolTest:run()
     for _, front in ipairs(WarFrontSystem:getFronts()) do front.nextWaveAt = math.huge end
     WarFrontSystem.reinforce = function() return false end
     Config.game.admirals.patrolStops = 2
-    self:checkAnchor(entry, base)
-    self:checkPatrol(entry, base)
-    self.pace = 4
+    if not os.getenv('LTHEORY_FLEET_WAR') then
+        self:checkAnchor(entry, base)
+        self:checkPatrol(entry, base)
+        self.pace = 4
+    end
     local front = WarFrontSystem:getFronts()[1]
     if not self:check(front ~= nil, "their realm has an enemy next door") then return end
     self:checkDefence(entry, base, front.enemyEntry)

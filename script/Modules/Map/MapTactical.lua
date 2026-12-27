@@ -119,16 +119,22 @@ return function(MapView)
     end
 
     ---Steps the active plane up (`dir` 1) or down (-1): a round step of what the view spans (a tenth
-    ---of that with `fine`), stopping at the ecliptic or a body's height when one lies on the way.
+    ---of that with `fine`), stopping at the ecliptic or a body's height when one lies on the way. A step
+    ---moves by more than a thousandth of itself, so a height that near the ecliptic counts as on it.
     function MapView:stepPlane(dir, fine)
         local span = self.camera.dist / math.max(self.sysScale or 1, 1e-30)
         local step = niceStep(span * (fine and 0.01 or 0.1))
         local from = self:planeHeight()
         local to = from + dir * step
+        local near = step * 1e-3
+        local function level(hgt)
+            return math.abs(hgt) <= near and 0 or hgt
+        end
         -- What lies between: the ecliptic and every entry's height.
         local best = nil
         local function consider(hgt)
-            if (dir > 0 and hgt > from + step * 1e-3 and hgt < to) or (dir < 0 and hgt < from - step * 1e-3 and hgt > to) then
+            hgt = level(hgt)
+            if (dir > 0 and hgt > from + near and hgt < to) or (dir < 0 and hgt < from - near and hgt > to) then
                 if not best or math.abs(hgt - from) < math.abs(best - from) then best = hgt end
             end
         end
@@ -138,7 +144,7 @@ return function(MapView)
             local p = o and (e.where or e.pos or e.rb or e.transform) and self.posOf(e)
             if p then consider(p.y - o.y) end
         end
-        self:setPlane(best or to)
+        self:setPlane(level(best or to))
     end
 
     ---The active plane's height to read: "Ecliptic" or "+12.4 km".

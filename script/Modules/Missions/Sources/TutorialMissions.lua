@@ -7,7 +7,8 @@ local MissionSources = require("Modules.Missions.Managers.MissionSources")
 ---becomes relevant (the first dock, the first wreck reached, the first contract taken), each step an
 ---action to use or a screen to open (`PlayerUsed`). They pay nothing and can't fail; each is handed
 ---once a game, and none while Settings > Interface > Tutorials is off. The first dock's waits while the
----guided start leads the player (`GuideMissions`), which has a docking of its own.
+---guided start leads the player (`GuideMissions`), which has a docking of its own, and so does a wreck's
+---when what they examined is a signal: the guide leads to one.
 ---@class TutorialMissions
 local TutorialMissions = {}
 
@@ -53,7 +54,9 @@ MissionSources:register(SOURCE, {
         if GameState.ui.tutorials == false then return end
         local ship = require("Modules.Player.Managers.PlayerManager"):getShip()
         if (e.ship or e.by) ~= ship then return end
-        if kind == "Docked" and require("Modules.Missions.Sources.GuideMissions").isLeading() then return end
+        local waits = kind == "Docked"
+            or kind == "Examined" and e.entity:get(require("Modules.Discovery.Components").Signal) ~= nil
+        if waits and require("Modules.Missions.Sources.GuideMissions").isLeading() then return end
         local id = FOR_EVENT[kind]
         sources:offer(SOURCE, { kind = id, key = id })
     end,
