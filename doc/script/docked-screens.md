@@ -119,7 +119,7 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   its Then (the next task, another task, or stop) and for a task going back its Loop (for ever, or until
   it has run 3 or 5 times), which of the player's ships it takes, the money it
   puts in each run, and when it gives up. A Build or Extend station task shows what it costs, item by item, in
-  place of the last four: goods, haulage, a hired crew, a permit, and the money the station opens with.
+  place of the last four: goods, haulage, a hired construction ship, a permit, and the money the station opens with.
 - **Ships / Fleets**: the player's ships (all, assigned, unassigned). A ship working for a project
   shows the project as a header, its steps under it on Show tasks (the one running now lit), and
   Edit (the project in Combine), See it running and Remove (a second click confirms: the ship leaves
