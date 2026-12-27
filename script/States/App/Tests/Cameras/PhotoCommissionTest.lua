@@ -14,6 +14,9 @@
 -- The card's list and its next step (`PhotoAdvice`) are held against the verdict in each case, and the ring
 -- drawn against the judge's while the camera turns.
 --
+-- The shutter's pictures go to a folder of the test's, emptied at its end. A commission's is saved apart from the
+-- player's own, and with no room left the picture is judged all the same but not saved.
+--
 --   LTHEORY_PHOTO_SEED    the universe seed (default 7)
 --   LTHEORY_PHOTO_SHOTS   a folder: saves a picture of the screen, panel and ring, for each case
 --   LTHEORY_PHOTO_FIRST=1 instead, a new game in a galaxy (LTHEORY_GALAXY, as "Small,3") waits for the
@@ -38,6 +41,7 @@ local ContractMissions    = require('Modules.Missions.Sources.ContractMissions')
 local PhotoMissions       = require('Modules.Missions.Sources.PhotoMissions')
 local CameraManager       = require('Modules.Cameras.Managers.CameraManager')
 local PhotoAdvice         = require('Modules.Cameras.Managers.PhotoAdvice')
+local PhotoFolder         = require('Modules.Cameras.Managers.PhotoFolder')
 local PhotoContract       = require('Modules.UI.Systems.PhotoContractRenderSystem')
 local PhotoJudge          = require('Modules.Cameras.Managers.PhotoJudge')
 local PhotoScene          = require('Modules.Cameras.Managers.PhotoScene')
@@ -66,6 +70,7 @@ local PhotoCommissionTest = Subclass("PhotoCommissionTest", Game)
 
 local FIRST = os.getenv('LTHEORY_PHOTO_FIRST') == "1"
 local TWO = os.getenv('LTHEORY_PHOTO_TWO') == "1"
+local SHOT_DIR = "./screenshot/photo-commission-test/"
 
 local scenario = {}
 for key, value in pairs(FIRST and Scenarios.find("Galaxy") or Scenarios.default) do scenario[key] = value end
@@ -102,6 +107,9 @@ end
 
 function PhotoCommissionTest:finish()
     self.done = true
+    for _, path in ipairs(self.saved) do os.remove(path) end
+    Directory.Remove(SHOT_DIR .. "contracts")
+    Directory.Remove(SHOT_DIR:sub(1, -2))
     Log.Info("PhotoCommissionTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
@@ -123,6 +131,8 @@ end
 
 function PhotoCommissionTest:onInit()
     self.passed, self.failed, self.done = 0, 0, false
+    self.saved = {}
+    Config.render.photo.shotDir = SHOT_DIR
     GameState.ui.tutorials = false
     self.pacing = SimPacing(TIME_SCALE)
     self.pacing:start()
@@ -263,6 +273,8 @@ function PhotoCommissionTest:shutter()
     PhotoModeSystem:act("HiResShot")
     local text = PhotoModeSystem:currentVerdict() or ""
     waitUntil("the picture", 30, function() return not RenderCoreSystem:isHiResShotPending() end)
+    self.lastSaved = (PhotoModeSystem:currentNote() or ""):match("^Saved %d+x%d+: (.+)$")
+    if self.lastSaved then self.saved[#self.saved + 1] = self.lastSaved end
     return text
 end
 
@@ -617,7 +629,18 @@ function PhotoCommissionTest:planetPictures()
         eye:distance(far) / radius, CameraManager:getFov(), t:getScale() / radius,
         verdictOf(self.planetSubject, self.planet).fill * 100)
     case("03-too-small", "too small", "the planet from far off")
+    local room, count = GameState.render.photoSpace, PhotoFolder.count()
+    GameState.render.photoSpace = 0
+    self:check(self:shutter():find("too small", 1, true) ~= nil and self.lastSaved == nil
+        and (PhotoModeSystem:currentNote() or ""):find("Not saved", 1, true) == 1 and PhotoFolder.count() == count,
+        "with no room for pictures it is judged, not saved, and says so")
+    GameState.render.photoSpace = room
     self:check(self:shutter():find("too small", 1, true) ~= nil, "the shutter tells why")
+    local path = self.lastSaved
+    self:check(path ~= nil and path:find("/contracts/photo .+%.webp$") ~= nil and File.Exists(path)
+        and PhotoFolder.count() == count + 1 and PhotoFolder.used() > 0,
+        "a commission's picture is saved apart, and counted (%s, %s)", tostring(path),
+        PhotoFolder.sizeText(PhotoFolder.used()))
     self:picture("04-shutter-too-small")
     self:check(stepKind(mission) == "Photograph" and not PhotoMissions.recordOf(mission),
         "a failed picture leaves the mission waiting")

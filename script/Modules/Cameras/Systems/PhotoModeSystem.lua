@@ -13,6 +13,7 @@ local CursorManager        = require("Input.CursorManager")
 local ScaleConfig          = require("Config.Gen.UniverseScaleConfig")
 local ColorTables          = require("Modules.Rendering.Managers.ColorTables")
 local PhotoLight           = require("Modules.Cameras.Managers.PhotoLight")
+local PhotoFolder          = require("Modules.Cameras.Managers.PhotoFolder")
 
 local MAX_CAMERA_DT = 0.1   -- seconds of camera motion one frame moves at most
 local APERTURE_STEP = 1.25  -- per press of the aperture keys
@@ -151,6 +152,7 @@ function PhotoModeSystem:enter(subject)
     self.look = self.look or self:defaultLook()
     -- The player's folder as it is now: a file mended or added since is in, one taken out is not
     ColorTables.refresh()
+    PhotoFolder.refresh()
     if not ColorTables.index(self.look.table) then self.look.table = self:defaultLook().table end
     PhotoLight.reset()
     local picked = Config.render.looks.order[self.look.lookIndex]
@@ -521,6 +523,7 @@ function PhotoModeSystem:get(name)
         return PhotoLight.lamps[at.lamp][at.field]
     elseif name == "frame" then return look.frameIndex
     elseif name == "showShip" then return self.showShip
+    elseif name == "photoSpace" then return GameState.render.photoSpace
     end
     return look[name]
 end
@@ -612,6 +615,8 @@ function PhotoModeSystem:set(name, value)
         look.frameIndex = Math.Clamp(math.floor(value), 1, #photo.letterboxes)
     elseif name == "showShip" then
         self.showShip = value and true or false
+    elseif name == "photoSpace" then
+        GameState.render.photoSpace = Math.Clamp(value, photo.space.min, photo.space.max)
     elseif LOOK_RANGES[name] then
         look[name] = Math.Clamp(value, LOOK_RANGES[name]())
     else
@@ -716,25 +721,28 @@ function PhotoModeSystem:formatDistance(d)
     return string.format("%.0f m", m)
 end
 
---- Saves the next frame at `Config.render.photo.shotScale` times the window's resolution.
+--- Judges the picture for the running photo commissions, then saves the next frame at
+--- `Config.render.photo.shotScale` times the window's resolution, while the pictures have room (`PhotoFolder`).
 function PhotoModeSystem:takeHiResShot()
-    local dir = Config.render.photo.shotDir
-    Directory.Create(dir)
-    local t = Time.GetLocal()
-    local stamp = string.format("%04d-%02d-%02d %02d-%02d-%02d",
-        t.year, t.month, t.dayOfMonth, t.hour, t.minute, t.second)
-    local path = string.format("%sphoto %s.png", dir, stamp)
-    local n = 1
-    while File.Exists(path) do
-        n = n + 1
-        path = string.format("%sphoto %s (%d).png", dir, stamp, n)
-    end
-    -- Judged as the camera stands now, for the commissions being run.
-    local verdict = require("Modules.Missions.Sources.PhotoMissions").judgeShot(path)
+    local PhotoMissions = require("Modules.Missions.Sources.PhotoMissions")
+    PhotoFolder.refresh()
+    local path = PhotoFolder.hasRoom() and PhotoFolder.newPath(PhotoMissions.inPicture()) or nil
+    -- Judged as the camera stands now. A commission needs the verdict, not the file.
+    local verdict = PhotoMissions.judgeShot(path or "")
     self.verdict, self.verdictUntil = verdict, Engine:getTime() + VERDICT_SECONDS
     if verdict then Log.Info("PhotoModeSystem: %s", verdict) end
+    if not path then
+        self:showNote("Not saved: your pictures fill their " .. PhotoFolder.sizeText(PhotoFolder.limit()))
+        return
+    end
     RenderCoreSystem:requestHiResShot(path, Config.render.photo.shotScale, function(saved, w, h)
-        self:showNote(string.format("Saved %dx%d: %s", w, h, saved))
+        if File.Exists(saved) then
+            local deleted = PhotoFolder.trim(saved)
+            self:showNote(deleted > 0 and string.format("Saved. For room, old contract pictures deleted: %d", deleted)
+                or string.format("Saved %dx%d: %s", w, h, saved))
+        else
+            self:showNote("Could not save the picture: " .. saved)
+        end
         -- Saving can hold the game up for longer than the verdict shows: its time starts now.
         self.verdictUntil = Engine:getTime() + VERDICT_SECONDS
     end)

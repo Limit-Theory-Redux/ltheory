@@ -48,7 +48,11 @@ The look goes through RenderCoreSystem's `photoFx` table, which the post chain r
   **glow** are the look's split tone and bloom glow (see [the game's looks](post-fx.md)). Their ranges are in
   `Config.render.photo`.
 - **Vignette** (X), **film grain** (N) and **letterbox** (L, 1.85 or 2.39 : 1). The grain and the bars are the `filter/film` pass at the end of the chain.
-- **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image, with the lens flares, without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
+- **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image, with the lens flares, without the HUD or the panel, to `screenshot/photo <date>.webp` (WebP, lossless). That frame reallocates the scene buffers for its size and back afterwards.
+- **Room for pictures** (`PhotoFolder`): the panel's PICTURES section shows what the pictures take on the disk and sets
+  the most they may (`GameState.render.photoSpace`, kept in `user.ini`). A picture that shows what a running photo
+  commission asks for goes to `screenshot/contracts/`; over the limit the oldest of those are deleted. The player's own
+  pictures never are: once they alone fill the room, the shutter saves no more and says so.
 - **Photo commissions**: while one runs, a ring marks its subject and a card at the top left lists what the picture
   needs, what to do next and what it pays; the shutter judges the picture for every running commission, and the
   card says how it did ([photo commissions](missions.md#photo-commissions)).

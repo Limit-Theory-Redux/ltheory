@@ -388,7 +388,8 @@ that comes while the commission is open.
 
 **Judging** has one code path, so the panel and the shutter cannot disagree: `PhotoScene` reads the camera
 and the world and `PhotoJudge` judges a commission's subject. The shutter asks `PhotoMissions.judgeShot`, which
-judges every running commission, so a picture counts for each it passes, tracked or not, and names them.
+judges every running commission, so a picture counts for each it passes, tracked or not, and names them. Only the
+verdict counts: the file may be deleted, or not saved for want of [room](cameras.md).
 While photo mode is open with one, `PhotoMissions.aim` judges 4 times a second: the tracked commission; with
 none tracked, the one whose subject is in the picture, else the oldest; and where the picture would not pass
 for that one but would for another, the other, said to be not the tracked mission.
@@ -474,7 +475,8 @@ through `MissionHud`, which knows nothing of how it is drawn.
 - `Missions/RescueTest`: a call for help answered, paid and thanked for; one answered by a guard; one that
   comes too late; a lure and its tells; a save and load with a rescue and a lure under way.
 - `Cameras/PhotoCommissionTest`: each way a picture passes or fails; commissions posted, tracked and
-  photographed (a planet, a station, a staged battle, a storm); a save and load; the hand-in and a lapse.
+  photographed (a planet, a station, a staged battle, a storm); a save and load; the hand-in and a lapse; no room
+  for pictures.
 - `Testbeds/Missions`: the default scenario with keys that make what missions come from (F4 a laden
   ship lost nearby, F7 the nearest wreck examined, Page Up the best contract tracked or taken, R
   the ship moved to the tracked mark), for watching the HUD, the map and the panel. Not in New Game.

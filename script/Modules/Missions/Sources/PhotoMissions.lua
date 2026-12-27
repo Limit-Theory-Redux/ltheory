@@ -190,8 +190,19 @@ function PhotoMissions.aim()
     }
 end
 
+---Whether the picture being taken shows what a running commission asks for, good enough or not.
+---@return boolean
+function PhotoMissions.inPicture()
+    local shot
+    for _, c in ipairs(commissions()) do
+        shot = shot or require("Modules.Cameras.Managers.PhotoScene").shot()
+        if judge(shot, c).fill > 0 then return true end
+    end
+    return false
+end
+
 ---Judges the picture being taken for every running commission and keeps what passes.
----@param path string The file it is saved to
+---@param path string The file it is saved to, "" if it isn't
 ---@return string|nil text A line a commission, to show; nil without one
 function PhotoMissions.judgeShot(path)
     local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
