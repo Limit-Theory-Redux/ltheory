@@ -85,7 +85,38 @@ function PlayerStationTest:finish()
     self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 
+-- Where the test goes on when a phase ends in an error; it ends for one not named here.
+local AFTER = { hiring = "supplying", supplying = "building", away = "building", back = "building",
+    built = "screens", extending = "screens" }
+
+---Runs a phase. An error in it is a failed check, and the test goes on behind it.
+---@param phase string
+function PlayerStationTest:runPhase(phase)
+    local ok, why = xpcall(self[phase], debug.traceback, self)
+    if ok then return end
+    self:check(false, "%s runs without an error: %s", phase, tostring(why))
+    if self.phase ~= phase then return end
+    if not AFTER[phase] or (AFTER[phase] == "screens" and not SHOTS) then return self:finish() end
+    self.phase, self.frames = AFTER[phase], 0
+end
+
+---Has a system's method tell of its first error as a failed check, where it would end the game.
+---@param system table
+---@param method string
+function PlayerStationTest:watch(system, method)
+    local run, told = system[method], false
+    system[method] = function(...)
+        local ok, why = xpcall(run, debug.traceback, ...)
+        if ok or told then return end
+        told = true
+        self:check(false, "%s runs without an error: %s", method, tostring(why))
+    end
+end
+
 function PlayerStationTest:onInit()
+    self:watch(require('Modules.Projects.Systems.ProjectSystem'), "check")
+    self:watch(require('Modules.Construction.Systems.ConstructionSystem'), "step")
+    self:watch(require('Modules.Constructs.Systems.StationDroneSystem'), "pick")
     self.pacing = SimPacing(TIME_SCALE)
     self.pacing:start()
     Game.onInit(self)
@@ -247,7 +278,7 @@ function PlayerStationTest:hiring()
     local site = ownSite()
     if not site then
         self:check(false, "the site stands while its ship comes")
-        return self:finish()
+        return self:toBuilding()
     end
     local elapsed = self:follow(site)
     local ship, contract = ConstructionSites.shipOf(site)
@@ -273,7 +304,7 @@ function PlayerStationTest:hiring()
     end
     if elapsed > BUILD_S / 4 then
         self:check(false, "a construction ship comes, and another when it is lost (%s)", tostring(self.lost))
-        return self:finish()
+        self.phase = "supplying"
     end
 end
 
@@ -290,6 +321,18 @@ function PlayerStationTest:lookAt(station, radii, yaw)
     self.player:setMode(Enums.CameraMode.Orbit)
     self.player:setOrbitAngles(yaw or 0.9, 0.35)
     self.hudHidden = true
+end
+
+---Turns the camera on the ship hired for a site, the site behind it, for the pictures.
+---@param site Entity
+function PlayerStationTest:lookPast(site)
+    local ship = ConstructionSites.shipOf(site)
+    if not ship then return end
+    local at, there = EntityPosition.Get(ship), EntityPosition.Get(site)
+    local r = ship:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
+    self.player:setOrbitTarget(ship, { distance = r * 5, minDistance = r, maxDistance = r * 20 })
+    self.player:setOrbitAngles(math.atan2(at.x - there.x, at.z - there.z) + 0.5,
+        math.max(-1.2, math.min(1.2, math.asin((at.y - there.y) / at:distance(there)))) + 0.15)
 end
 
 ---Logs the site's progress every `LOG_S`. Returns its time since it was founded.
@@ -311,7 +354,7 @@ function PlayerStationTest:supplying()
     local site = ownSite()
     if not site then
         self:check(false, "the site stands while it is supplied")
-        return self:finish()
+        return self:toBuilding()
     end
     local elapsed, m = self:follow(site), measure(site)
     if m.built < 0.2 * m.total and elapsed < BUILD_S / 2 then return end
@@ -328,11 +371,11 @@ function PlayerStationTest:supplying()
             "it is paid as it builds (%d paid, %.0f due, of %d in all)", self.paidShip, due, pay)
         self:check(self.theirs ~= nil and self.theirs.hired == true, "the faction has hired one as well")
     end
-    -- The site and the ship at it, from two sides.
+    -- The site, and the ship at it with the site behind it.
     if SHOTS then
         self.shotFrames = (self.shotFrames or 0) + 1
         if self.shotFrames == 5 then self.shot = "site" end
-        if self.shotFrames == 10 then self:lookAt(site, 5, 0.9 + math.pi / 2) end
+        if self.shotFrames == 10 then self:lookPast(site) end
         if self.shotFrames == 60 then self.shot = "ship" end
         if self.shotFrames < 65 then return end
     end
@@ -343,8 +386,10 @@ end
 ---@param to integer
 function PlayerStationTest:jump(to)
     self.hudHidden = false
+    -- What the pictures looked at stays behind.
+    if SHOTS then self.player:setOrbitTarget(nil) end
     local ok, why = self:switchSystem(to)
-    if not self:check(ok, "the jump to system %d starts (%s)", to, tostring(why)) then return self:finish() end
+    if not self:check(ok, "the jump to system %d starts (%s)", to, tostring(why)) then return self:toBuilding() end
     self.jumpJob, self.phase = self.loadJob, "jumping"
 end
 
@@ -424,7 +469,9 @@ function PlayerStationTest:building()
         local elapsed = self:follow(site)
         if elapsed < BUILD_S then return end
         self:check(false, "it is built within %d s", BUILD_S)
-        return self:finish()
+        -- As if it were, for what comes after.
+        ConstructionSites.finish(site)
+        return
     end
     local station = ownStation()
     if not self:check(station ~= nil, "the outpost works, and is the player's") then return self:finish() end
@@ -487,11 +534,13 @@ function PlayerStationTest:extend(station)
     self:check(PlayerOperations:operationAt("ExpandStation", station) == op, "its page opens the same project again")
     local quote = PlayerOperations:quoteOf(task)
     if not self:check(quote ~= nil and quote.why == nil, "it can be extended (%s)", tostring(quote and quote.why)) then
-        return self:finish()
+        return self:toScreens(station)
     end
     Log.Info("PlayerStationTest: %s, %d credits", PlayerOperations:taskName(task), quote.total)
     self.work = PlayerOperations:start(op)
-    if not self:check(self.work ~= nil and self.work.project ~= nil, "the extension starts") then return self:finish() end
+    if not self:check(self.work ~= nil and self.work.project ~= nil, "the extension starts") then
+        return self:toScreens(station)
+    end
     self.extendedAt, self.earned, self.phase = MarketplaceSystem:now(), 0, "extending"
 end
 
@@ -522,6 +571,12 @@ function PlayerStationTest:extending()
     self:check(self.work.status == "done" and self:sizeOf(station) == self.sizes + 1, "it is extended by a module (%s, %.0f s)",
         self.work.status, elapsed)
     self:check(self.earned > 0, "it earns (%.0f credits an hour at most)", self.earned * 3600)
+    self:toScreens(station)
+end
+
+---The pictures of the screens come last; with none asked for, the test is over.
+---@param station Entity
+function PlayerStationTest:toScreens(station)
     if not SHOTS then return self:finish() end
     local at, r = EntityPosition.Get(station), station:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
     self.playerShip:get(Physics.RigidBody):getRigidBody():setPos(Position(at.x + r * 3, at.y + r * 0.5, at.z))
@@ -561,11 +616,13 @@ function PlayerStationTest:onInput(data)
     Game.onInput(self, data)
     self.pacing:apply()
     if self.phase == "done" then return end
-    if self.phase == "jumping" or self.phase == "saving" or self.phase == "loading" then return self[self.phase](self) end
+    if self.phase == "jumping" or self.phase == "saving" or self.phase == "loading" then
+        return self:runPhase(self.phase)
+    end
     if not self.playerShip or self.loadJob or self.historyTimelapse then return end
-    if self.phase then return self[self.phase](self) end
+    if self.phase then return self:runPhase(self.phase) end
     self.warm = (self.warm or 0) + 1
-    if self.warm > WARM_FRAMES then self:found() end
+    if self.warm > WARM_FRAMES then self.phase = "found" end
 end
 
 return PlayerStationTest
