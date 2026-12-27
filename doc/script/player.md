@@ -368,7 +368,8 @@ goods: they can't be carried, stored or traded on the exchange, and a station ne
   that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), though no
   more than `MOST_FACTOR` times what each costs at the goods' start prices (a market's price stays
   where an order put it, the player's own too, also when it is taken back), less the
-  share of its hull's price its hull is damaged by, less its wear: a share of the rest (`WEAR`, to
+  share of its hull's price its hull is damaged by, less the share of each module's price that
+  its health lacks (`moduleDamage`), less its wear: a share of the rest (`WEAR`, to
   tune), more than a yard's hull price moves when its last hull is sold, so a ship bought and sold
   back at once loses credits. The yard pays from its own account, booked under `ships`, and buys
   nothing it can't pay for. The ship's job ends (a contract it worked is given up) and it leaves the

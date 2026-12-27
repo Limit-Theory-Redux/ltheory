@@ -19,8 +19,8 @@ local ShipRemoval = require("Modules.Spawning.Managers.ShipRemoval")
 
 ---The player's ships sold back to a shipyard: any ship of their fleet (not the one they fly) docked at
 ---the yard. The yard pays what the ship would cost new there, its hull and its parts (`ShipPrices`), up
----to a little over their usual worth (`MOST_FACTOR`), less the damage to its hull and less its wear
----(`WEAR`). The ship leaves the scene and the fleet; its hull goes into the yard's stock, its cargo
+---to a little over their usual worth (`MOST_FACTOR`), less the damage to its hull and its modules and less
+---its wear (`WEAR`). The ship leaves the scene and the fleet; its hull goes into the yard's stock, its cargo
 ---into the hold of the ship the player flies, a mining laser the player found stays theirs
 ---(`LaserDesigns`), and its crew stays on the player's books to man the next ship they buy.
 ---@class PlayerShipSales
@@ -118,8 +118,18 @@ end
 ---@field damage integer What the damage to its hull takes off
 ---@field parts ShipOfferPart[] The guns and modules it carries, at the station's market (likewise)
 ---@field modules integer What its parts cost together
+---@field moduleDamage integer What the damage to its modules takes off: of each, its price by the health it lacks
 ---@field wear integer What its wear takes off (`WEAR`)
 ---@field price integer What the yard pays
+
+---What the damage to a ship's modules takes off its price.
+---@param parts ShipOfferPart[]
+---@return integer
+local function moduleDamageOf(parts)
+    local off = 0
+    for _, part in ipairs(parts) do off = off + part.price * (1 - (part.condition or 1)) end
+    return math.floor(off + 0.5)
+end
 
 ---What a yard pays for one of the player's ships, item by item; nil at a station that is no shipyard,
 ---or for a ship that isn't in the player's fleet. The ship need not be docked there (`blocker`).
@@ -143,8 +153,8 @@ function PlayerShipSales.saleOf(station, row)
         local carried = row.armed and gunsOf(entry, player) or {}
         sale.parts = ShipPrices.partsOf(slots, carried, station, most)
     end
-    sale.modules = ShipPrices.total(sale.parts)
-    local worth = hullPrice - sale.damage + sale.modules
+    sale.modules, sale.moduleDamage = ShipPrices.total(sale.parts), moduleDamageOf(sale.parts)
+    local worth = hullPrice - sale.damage + sale.modules - sale.moduleDamage
     sale.wear = math.floor(worth * PlayerShipSales.WEAR + 0.5)
     sale.price = worth - sale.wear
     return sale
