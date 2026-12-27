@@ -206,12 +206,12 @@ local function designsFor(owner, order)
     return seeds
 end
 
----Whether the hull of a design is made; the first ask starts it.
+---Whether the hull of a ship's design is made; the first ask starts it.
 ---@param owner Entity|nil
 ---@param kind string
 ---@param seed integer
 ---@return boolean
-local function isHullMade(owner, kind, seed)
+function DevSpawner.isHullMade(owner, kind, seed)
     local s = spawner()
     if owner then return s:designsReady(owner, kind, seed) end
     local key = "dev:" .. kind .. ":" .. seed
@@ -244,10 +244,7 @@ local function make(self, order)
         return s.world ~= world or not Registry:hasEntity(ship)
     end
     local owner, whose = ownerOf(order.side)
-    if not whose then
-        self.report = "Nothing made: no such realm is known here"
-        return
-    end
+    if not whose then return self:say("Nothing made: no such realm is known here") end
     local seeds, radii = designsFor(owner, order), {}
     local config = s.hullConfigOf(ShipKinds[order.kind], { owner = owner })
     for i, seed in ipairs(seeds) do radii[i] = s.scaleOf(config, seed) end
@@ -255,14 +252,11 @@ local function make(self, order)
     repeat
         ready = 0
         for _, seed in ipairs(seeds) do
-            if isHullMade(owner, order.kind, seed) then ready = ready + 1 end
+            if DevSpawner.isHullMade(owner, order.kind, seed) then ready = ready + 1 end
         end
         self.report = string.format("Building %s: %d of %d hulls ready", words, ready, order.count)
         if ready < order.count then FrameScheduler:nextFrame() end
-        if gone() then
-            self.report = "Nothing made: you left before the ships were ready"
-            return
-        end
+        if gone() then return self:say("Nothing made: you left before the ships were ready") end
     until ready == order.count
 
     local Hunters = require("Modules.Factions.Systems.HunterSystem")
@@ -277,16 +271,16 @@ local function make(self, order)
         if gone() then return end
     end
     if hunts and #places > 0 then DevRealms.makeEnemy(owner) end
+    if order.fly and self.made[1] then return self:board(self.made[1], words) end
     if #places == 0 then
-        self.report = "Nothing made: there is no free place that far away"
+        self:say("Nothing made: there is no free place that far away")
     elseif #places < order.count then
-        self.report = string.format("Made %d of %d %s, %s: no free place for more", #places, order.count, words, whose)
+        self:say(string.format("Made %d of %d %s, %s: no free place for more", #places, order.count, words, whose))
     elseif order.side == Side.Enemy and not hunts then
-        self.report = string.format("Made %d %s, %s. It has no weapons, so it won't attack", #places, words, whose)
+        self:say(string.format("Made %d %s, %s. It has no weapons, so it won't attack", #places, words, whose))
     else
-        self.report = string.format("Made %d %s, %s", #places, words, whose)
+        self:say(string.format("Made %d %s, %s", #places, words, whose))
     end
-    if order.fly and self.made[1] then self:board(self.made[1], words) end
 end
 
 ---The player goes over to a ship just made, once the game has run on and it has its captain.
@@ -300,11 +294,11 @@ function DevSpawner:board(ship, words)
     if not Registry:hasEntity(ship) then return end
     local why = PlayerShipSwap:spaceBlocker(ship)
     if not why and PlayerShipSwap:flyInSpace(ship) then
-        self.report = string.format("You fly the new %s; your last ship waits where you left it", words)
+        self:say(string.format("You fly the new %s; your last ship waits where you left it", words))
     elseif why == "travel" then
-        self.report = string.format("Made 1 %s. Leave the travel drive before you change ships", words)
+        self:say(string.format("The %s is made. Leave the travel drive before you change ships", words))
     else
-        self.report = string.format("Made 1 %s, but you can't change ships now", words)
+        self:say(string.format("The %s is made, but you can't change ships now", words))
     end
 end
 
@@ -314,33 +308,48 @@ function DevSpawner:isBusy()
     return self.job ~= nil and not self.job:isDone()
 end
 
----Makes ships over the coming frames; `report` says how it went, `made` holds them.
----@param order DevShipOrder
+---Says how something went: in the menu's lower edge, and as a notice while the game runs.
+---@param text string
+function DevSpawner:say(text)
+    self.report = text
+    if not GameState.paused then require("UI.HmGui.Views.Gameplay.InGame"):noticef("%s", text) end
+end
+
+---Makes something over the coming frames, one after the other.
+---@param work fun()
 ---@return boolean started
-function DevSpawner:spawn(order)
+function DevSpawner:run(work)
     if self:isBusy() then
-        self.report = "The last ships are still being made"
+        self.report = "Wait: the last one is still being made"
         return false
     end
     if not players():getShip() or not players():getPlayer() or not spawner():isAttached() then
         self.report = "Nothing made: you fly no ship"
         return false
     end
-    if order.fly and require("Modules.Docking.Systems.DockingSystem"):phaseOf(players():getShip()) then
+    self.job = FrameScheduler:spawn("DevSpawner", work)
+    return true
+end
+
+---Makes ships over the coming frames; `status` says how it went, `made` holds them.
+---@param order DevShipOrder
+---@return boolean started
+function DevSpawner:spawn(order)
+    local ship = players():getShip()
+    if order.fly and ship and require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) then
         self.report = "Undock first: you change ships in open space"
         return false
     end
-    self.made = {}
-    self.job = FrameScheduler:spawn("DevSpawner", function()
+    return self:run(function()
+        self.made = {}
         make(self, order)
     end)
-    return true
 end
 
 ---What was made last, or why it wasn't, for the menu's lower edge.
 ---@return string|nil
 function DevSpawner:status()
-    if self.job and self.job:getError() then return "Making the ships failed: the log says why" end
+    if self.job and self.job:getError() then return "Making it failed: the log says why" end
     return self.report
 end
 

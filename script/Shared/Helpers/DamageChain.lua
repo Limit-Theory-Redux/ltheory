@@ -7,7 +7,8 @@ local Constructs = require("Modules.Constructs.Components")
 ---Who hit whom (`DamageEvents`) and how the hit looks are up to what dealt it.
 ---Design: doc/script/weapons.md
 ---@class DamageChain
-local DamageChain = {}
+---@field spares (fun(entity: Entity): boolean)|nil Whom no damage reaches (the developer tools' switch, `DevCheats`)
+local DamageChain = { spares = nil }
 
 ---Deals `damage` to `entity`. Nothing goes past the shield of one without a hull, or already destroyed.
 ---@param entity Entity
@@ -19,6 +20,7 @@ local DamageChain = {}
 ---@return number armor What the armor took
 ---@return number hull What was left for the hull: all of it, also when the hull had less
 function DamageChain.deal(entity, damage, pastShield, shieldMultiplier, hullMultiplier)
+    if DamageChain.spares and DamageChain.spares(entity) then return 0, 0, 0 end
     local defense = entity:get(Constructs.Defense)
     local absorbed, rest = 0, math.max(0, damage)
     if defense and not pastShield then

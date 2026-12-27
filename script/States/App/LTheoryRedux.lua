@@ -22,6 +22,7 @@ local UIRouter            = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu      = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay      = require('UI.HmGui.Pages.Gameplay')
 local SettingsView        = require('UI.HmGui.Views.MainMenu.Settings')
+local DebugView           = require('UI.HmGui.Views.Gameplay.Debug')
 local UIViewInGame        = require('UI.HmGui.Views.Gameplay.InGame')
 local ApplicationBindings = require('States.ApplicationBindings')
 
@@ -1843,7 +1844,7 @@ function LimitTheoryRedux:onInput(data)
     -- pause menu.
     if Input:isPressed(ApplicationBindings.Escape) then
         if self.debugOpen then
-            self:closeDebug()
+            DebugView:escape()
         elseif self.settingsOpen then
             SettingsView:escape() -- asks about unsaved changes first, like Back
         elseif self.savesOpen then
