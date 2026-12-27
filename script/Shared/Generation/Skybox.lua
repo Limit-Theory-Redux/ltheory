@@ -6,8 +6,6 @@
 local Backdrop = require("Render.Backdrop")
 local CoreComponents = require("Modules.Core.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
-local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
-local Pipelines = require("Render.Pipelines")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local SkyboxEntity = require("Modules.CelestialObjects.Entities.SkyboxEntity")
 local Generator = require("Shared.Generation.Generator")
@@ -19,21 +17,14 @@ local UserSettings = require("Shared.UserSettings")
 
 local Skybox = {}
 
--- Texels per side of a face of a small sky (`Skybox.CreateSmall`).
-local SMALL_RES = 1024
--- Its stars add their light onto it.
----@type PipelineState
-local AddStars = { blend = BlendMode.Additive, depthWrite = false }
-
 ---The nebula and the stars of the "Classic" sky (`UserSettings.skies`), drawn from the sky's own stream.
 ---@param maps EmptyComponent
 ---@param rng RNG
 ---@param sun Vec3f|nil
----@param res integer|nil texels per side of a face
-local function generateClassic(maps, rng, sun, res)
+local function generateClassic(maps, rng, sun)
     require("Shared.Generation.Nebula1")
-    maps.envMap = Generator.Get('Nebula', rng)(rng, res or Config.gen.nebulaRes, sun or Vec3f(0, 0, 0))
-    maps.stars  = not res and Starfield(rng, Config.gen.nStars(rng)) or nil
+    maps.envMap = Generator.Get('Nebula', rng)(rng, Config.gen.nebulaRes, sun or Vec3f(0, 0, 0))
+    maps.stars  = Starfield(rng, Config.gen.nStars(rng))
 end
 
 ---What the "Detailed" sky of a seed is made of: its colours, banks of gas, dust and stars, without making it.
@@ -57,11 +48,6 @@ local function generateDetailed(maps, seed, sun)
     maps.shape = shape
 end
 
----@return boolean # whether the player chose the "Classic" sky
-local function isClassic()
-    return UserSettings.skies[GameState.render.sky or 0] == UserSettings.skies.classic
-end
-
 ---Generates a seed's nebula, stars and light direction. In a task (`FrameScheduler`) the nebula is
 ---generated over frames (`GenUtil.GenerateCube`). Without a sun baked in (`noBakedStar`) it has no glow
 ---round the light direction: a system with a star entity draws its star where it is, and the space fog
@@ -75,61 +61,13 @@ local function generate(seed, noBakedStar)
     local starAngle = rng:getDir2()
     maps.starDir    = Vec3f(starAngle.x, 0, starAngle.y)
     local sun       = not noBakedStar and maps.starDir or nil
-    if isClassic() then
+    if UserSettings.skies[GameState.render.sky or 0] == UserSettings.skies.classic then
         generateClassic(maps, rng, sun)
     else
         generateDetailed(maps, seed, sun)
     end
     maps.irMap = maps.envMap:genIRMap(256)
     return maps
-end
-
----Draws a sky's stars into its cube map.
----@param sky TexCube linear light
----@param stars Mesh `SkyStars`
----@param through TexCube
-local function drawStarsInto(sky, stars, through)
-    local shader = Cache.Shader("gen/sky_star", "gen/sky_star")
-    local block = shader:blockType("Params")
-    for i, face in ipairs(require("Modules.CelestialObjects.PlanetHeight").FACES) do
-        local desc = RenderPassDesc.Create("Sky.stars")
-        desc:color(0, sky:faceMipView(i - 1, 0), LoadOp.Load, 0, 0, 0, 0)
-        local pass = Renderer:beginPass(desc)
-        pass:setPipeline(Pipelines.get(shader, AddStars))
-        pass:setInputs(through:view(), Samplers.LinearClamp)
-        local p, look, up = pass:alloc(block), face.look, face.up
-        p.faceLook.x, p.faceLook.y, p.faceLook.z = look.x, look.y, look.z
-        p.faceUp.x, p.faceUp.y, p.faceUp.z = up.x, up.y, up.z
-        p.faceSize, p.brightness = SMALL_RES, Config.gen.skyStarBrightness
-        pass:drawMesh(stars)
-        pass:finish()
-    end
-end
-
----A seed's sky and its stars in one small cube map, for where it shows in a small part of the view: the same gas and
----the same stars as `Create`'s, coarser. The "Classic" sky comes without its stars. Run in a task, it goes over frames.
----@param seed integer
----@return TexCube # linear light, HDR
-function Skybox.CreateSmall(seed)
-    local maps = {}
-    if isClassic() then
-        local rng = RNG.Create(seed + 0xC0104FULL)
-        rng:getDir2()
-        generateClassic(maps, rng, nil, SMALL_RES)
-    else
-        local shape, rng = Skybox.shapeOf(seed)
-        maps.envMap, maps.through = SkyNebula.Create(shape, SMALL_RES, Config.gen.skyBrightness, nil, true)
-        maps.stars = SkyStars.Create(rng, Config.gen.nSkyStars, shape)
-    end
-    local sky = GenUtil.GenerateCube {
-        label = "Sky.linear", shader = Cache.Shader("fullscreen_ndc", "gen/sky_linear"), size = SMALL_RES,
-        format = TexFormat.RG11B10F, inputs = { { maps.envMap:view(), Samplers.LinearClamp } }, mips = true,
-    }
-    if maps.stars then
-        drawStarsInto(sky, maps.stars, maps.through)
-        sky:genMipmap()
-    end
-    return sky
 end
 
 ---@param entity Entity

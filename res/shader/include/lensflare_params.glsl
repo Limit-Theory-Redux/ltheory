@@ -18,5 +18,4 @@ layout(std140) uniform Params {
   float depthRadius;  // its disc's radius there, screen heights
   float depthLimit;   // what the scene has nearer to the eye than this hides it
   float visible;      // the share of its disc its planets and moons leave, in `intensity` already
-  float glowWidth;    // where its glow is down to half, screen heights (a small light's)
 };

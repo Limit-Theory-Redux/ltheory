@@ -62,10 +62,6 @@ gets 2048 a side, uncompressed. It is kept in display gamma, as its readers take
 A mip level of that map is a different blur at each resolution, so the haze and the reflections ask for theirs with
 `skyLod` (`include/sky_lod`): as soft as that level is at 2048 texels a side.
 
-`Skybox.CreateSmall(seed)` gives the same sky in one map of 1024 texels a side, uncompressed, in linear light, with its
-stars drawn into it (`gen/sky_star`): for where it shows in a small part of the view, as at the far end of a wormhole.
-Its gas has 512 texels a side, a ninth of the marches of a whole sky's.
-
 ## For what stands in the same gas
 
 `Skybox.shapeOf(seed)` gives the shape of a seed's sky before anything is made: its colours (`palette`), its banks of

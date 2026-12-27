@@ -184,10 +184,6 @@ the star's surface, and one off the screen counts as open. The share shown is th
 moons' exact cover, and the veiling glare follows it. An explosion's flash is hidden the same way, but not by what lies
 within its own size.
 
-A star that is no entity of the scene gets its flare from its look alone (`LensFlareSystem:drawStarAt`): the one of the
-next system, seen through a wormhole (`LaneScene:drawFlare`). `StarLook.expected` draws that look from the star's type
-before its system is built.
-
 ## Heat
 
 Close to a star its light burns (`StarHeatSystem`, `Config.game.starHeat`). The flux, L / d² in solar

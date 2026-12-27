@@ -41,12 +41,7 @@ LensFlareSystem.depthHides = true
 ---@field streakTint number[]|nil { r, g, b } the anamorphic streak's colour (default: the tint)
 ---@field spikes number|nil 0-1, the starburst round the light (default 0)
 ---@field veil number|nil 0-1, the veiling glare over the frame (default 0)
----@field glowWidth number|nil how far from a small light its glow is down to half, in screen heights (default, and at
----most, `GLOW_WIDTH`)
 ---@field beyondClouds boolean|nil whether a planet's clouds, where the eye is under or among them, hide it
-
--- How far from a small light the glow round it is down to half, in screen heights.
-local GLOW_WIDTH = math.sqrt(1 / 300)
 
 local function smoothstep(a, b, x)
     local t = Math.Clamp((x - a) / (b - a), 0, 1)
@@ -196,7 +191,6 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local clear = opts.clear or (opts.radius or 0) * 1.1
     p.depthLimit = math.max(dist - clear - dist * 1e-3, 0)
     p.visible = visible
-    p.glowWidth = math.min(opts.glowWidth or GLOW_WIDTH, GLOW_WIDTH)
     local empty = PlanetMaterials.emptyClouds():mipView(0)
     pass:setInputs(depth or empty, Samplers.Point, clouds and clouds:mipView(0) or empty, Samplers.Point)
     pass:drawFullscreen()
@@ -221,47 +215,7 @@ local ADAPTED_DISC, ADAPT_MIN, GLOW_FLOOR, LUMA_FLOOR = 0.08, 0.05, 0.9, 0.6
 -- (at the longest streak).
 local LENS_BLUE, STREAK_BLUE = { 0.55, 0.72, 1.0 }, 0.4
 
-local starOptions = { color = { 1, 1, 1 }, streakTint = { 1, 1, 1 } }
-
----The options of a star's flare that come from its look and its strength (`starOptions`, reused).
----@param look StarLookValues
----@param strength number
----@return LensFlareOptions
-local function optionsOf(look, strength)
-    local c = look.color
-    local o = starOptions
-    o.color[1], o.color[2], o.color[3] = c.x, c.y, c.z
-    local streak = look.streak or 0.5
-    local blue = STREAK_BLUE * streak
-    o.streakTint[1] = c.x + (LENS_BLUE[1] - c.x) * blue
-    o.streakTint[2] = c.y + (LENS_BLUE[2] - c.y) * blue
-    o.streakTint[3] = c.z + (LENS_BLUE[3] - c.z) * blue
-    o.strength = strength
-    -- A photo's streaks (`photoFx.streak`) are the star's too
-    o.streak = streak * Math.Clamp(0.5 + 0.5 * strength, 0, 1.2) * math.min(RenderCoreSystem:streakShare(), 2)
-    o.spikes = (look.spikes or 0) * Math.Clamp(strength - 0.2, 0, 1)
-    o.ghosts = Math.Clamp(strength - 0.3, 0, 1.2)
-    o.halo = Math.Clamp(strength - 0.7, 0, 1)
-    o.veil, o.occluders, o.clear, o.beyondClouds, o.glowWidth = 0, nil, nil, false, nil
-    return o
-end
-
----The flare of a star that is no entity of the scene, by its look, at `pos` on the way to it: whatever the scene has
----nearer to the eye than that hides it.
----@param pos Position
----@param radius number how large its disc looks there
----@param clear number how far short of `pos` the scene's depth doesn't hide it
----@param look StarLookValues
----@param strength number
----@param share number how much of it shows (0..1)
----@param glowWidth number|nil as in `LensFlareOptions`
-function LensFlareSystem:drawStarAt(pos, radius, clear, look, strength, share, glowWidth)
-    -- No light comes from a black hole's middle, where the flare would sit
-    if look.style == 2 or strength * share < 0.01 then return end
-    local o = optionsOf(look, strength)
-    o.intensity, o.radius, o.clear, o.glowWidth = share, radius, clear, glowWidth
-    self:drawAt(pos, o)
-end
+local starOptions = { beyondClouds = true, color = { 1, 1, 1 }, streakTint = { 1, 1, 1 } }
 
 ---A star's lens flare, from its look (`StarLook`) and its light at the camera: its black body's colour,
 ---its strength by its flux at the camera and its disc's apparent size, its anamorphic streak's length and
@@ -320,8 +274,20 @@ function LensFlareSystem:drawStar(star, occluders, exposureOnly, share)
     local veil = smoothstep(VEIL_FROM, VEIL_TO, angular) * (1 - (1 - VEIL_ADAPTED) * adapted)
     if strength < 0.01 and veil < 0.01 then return end
 
-    local o = optionsOf(look, strength)
-    o.beyondClouds = true
+    local c = look.color
+    local o = starOptions
+    o.color[1], o.color[2], o.color[3] = c.x, c.y, c.z
+    local streak = look.streak or 0.5
+    local blue = STREAK_BLUE * streak
+    o.streakTint[1] = c.x + (LENS_BLUE[1] - c.x) * blue
+    o.streakTint[2] = c.y + (LENS_BLUE[2] - c.y) * blue
+    o.streakTint[3] = c.z + (LENS_BLUE[3] - c.z) * blue
+    o.strength = strength
+    -- A photo's streaks (`photoFx.streak`) are the star's too
+    o.streak = streak * Math.Clamp(0.5 + 0.5 * strength, 0, 1.2) * math.min(RenderCoreSystem:streakShare(), 2)
+    o.spikes = (look.spikes or 0) * Math.Clamp(strength - 0.2, 0, 1)
+    o.ghosts = Math.Clamp(strength - 0.3, 0, 1.2)
+    o.halo = Math.Clamp(strength - 0.7, 0, 1)
     o.veil = veil
     o.intensity = share or 1
     o.radius = radius

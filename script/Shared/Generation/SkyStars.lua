@@ -2,12 +2,7 @@
 --- band of far stars and in a few clusters, most behind the sky's gas and some before it. The young stars that
 --- light the gas are among them, each in a small cluster of its own. A star is a quad whose corners all share
 --- its direction; the shaders make it as large on the screen as it is bright.
-local FrameScheduler = require("Shared.Tools.FrameScheduler")
-
 local SkyStars = {}
-
--- In a task, how many stars are made between two looks at the frame's time.
-local AT_ONCE = 500
 
 -- The faintest star's light, and how much brighter than it the brightest can be.
 local FAINTEST, BRIGHTEST = 1.0, 3000
@@ -91,8 +86,7 @@ function SkyStars.Create(rng, count, shape)
     for i = 1, CLUSTERS do
         clusters[i] = { at = rng:getDir3(), width = CLUSTER_WIDTH * (0.4 + rng:getExp()) }
     end
-    for i = 1, count do
-        if i % AT_ONCE == 0 then FrameScheduler:checkpoint() end
+    for _ = 1, count do
         local where, dir = rng:getUniform(), nil
         if where < IN_BAND then
             local a, off = rng:getUniformRange(0, 2 * math.pi), BAND_WIDTH * rng:getGaussian()

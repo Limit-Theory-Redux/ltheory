@@ -305,28 +305,21 @@ one looks like a mere zoom, so the tunnel between them is made up, for the sense
   ship. A gate's opens once a ship comes near its front, whole and by itself, and stays open until the ship has
   left. The tunnel shows through it, and the old system round it in its own light, until the eye has passed.
   Seen from outside the tunnel stands still in the ring: its gas churns and turns slowly in place, and the lights on
-  its walls are points. The rush comes up as the ship flies in, and draws them out. A stretch of tunnel begins where
-  its bends leave the star in view to who looks straight in.
+  its walls are points. The rush comes up as the ship flies in, and draws them out. It runs on into the deep there
+  too: no end shows through a gate.
   Nothing cuts: only once the eye has passed is the old system torn down, unseen.
 - **The tunnel** (`include/wormhole_tunnel`): walls of glowing gas, with the light of the sky the ship left and
   of stars drawn out along them, in long bends. How far the ship has flown only ever grows, and the walls are
   made from that, so they run past one way and never come round again, however long the crossing takes.
-- **The next system ahead**: the far end is in view from the start, and shows what the ship will come out into:
-  the next system's sky with its stars, thin mist, and its star, which shines in the lens as any star does
-  (`LaneScene:drawFlare`). All of it is known before the system is built: the sky from the system's seed, the way it
-  is looked at from where the arrival gate will stand, the star's kind and temperature from the galaxy. The sky is a
-  small copy (`NextSky`, `Skybox.CreateSmall`), made over frames as the ship comes toward the gate; until it is there
-  the far end holds mist alone. The far end bends a wide part of that sky together, as a wormhole's mouth does, so its
-  gas and stars show though the opening is small. Before it the star's glow, in the mist and in the lens, keeps close
-  to the star, or it would lie over the whole opening. At the arrival gate the sky unfolds to its own size, and the
-  system itself takes its place there. The far end comes nearer all the time, ever more slowly, so it neither arrives early
-  nor turns back. From outside, the same shows through a gate's ring.
-  Where a bend of the tunnel lies across the way, the gas of its walls hides it (`tunnelClear`): first the star,
-  which only shines straight, then the light of the mist round it.
-- **The next system** shows once it is built and has been drawn once behind the walls: the star takes the real
-  one's place, size and colour, the mist clears from it outward, and the far end is the arrival gate's ring with
-  the system itself inside. From then on the star shines through it, and comes to its full light over the whole
-  way out.
+- **No end in sight** until the next system is there: the tunnel winds on, and the light along it is its own. What
+  lies at its end is not known before, and a stand-in would change into the real thing before the player's eyes.
+- **The next system** shows once it is built, has been drawn once behind the walls, and the crossing has lasted long
+  enough: the gas far ahead parts, the mist in the opening, lit by the system's star, clears from the star outward, and
+  the far end is the arrival gate's ring with the system itself inside, its own sky, star and light. It lies at one
+  place along the way, so it comes nearer as fast as the walls stream by. The star shines through it from then on, in
+  the lens too, and comes to its full light over the whole way out. Where a bend of the tunnel lies across the way, the
+  gas of its walls hides it (`tunnelClear`): first the star, which only shines straight, then the light of the mist
+  round it. Without a gate to arrive at, the end holds the mist and the star in it.
 - **The way out**: the ring comes up and passes the eye at the speed the ship leaves the gate with. The lane's
   light gives way to the system's meanwhile (its first light goes out before the other's comes in, so no
   shadow or glow swings round), and the overlay is gone before.

@@ -3,7 +3,8 @@
 
 /* -- A wormhole seen from inside ---------------------------------------------------
    The tunnel a ship flies through between two systems, worked out along one view ray: gently winding
-   walls of glowing gas and starlight drawn out along the way, at whose far end the next system lies.
+   walls of glowing gas and starlight drawn out along the way. They wind on out of sight; only once the next
+   system is there does the tunnel have an end (`shown`), an opening ahead in which that system lies.
    Lengths are in tunnel radii (the opening's own), directions in the lane's frame: +z from the eye to
    the middle of the opening ahead.
 
@@ -49,7 +50,7 @@ struct Lane {
   bool cut;      // the opening is a hole: the next system shows through it
   float mist;    // how much of the mist is left in the opening (1..0)
   float width;   // how wide the way in stands open (0..1 of its ring)
-  vec3 star;     // the next system's star: its light's colour
+  vec3 star;     // the next system's star: its light's colour, as far as the end is in sight
   float starAng; // its angular radius (radians)
   vec3 toStar;   // the way to it (unit)
   float glow;    // how much of its glow in the mist is left (1..0)
@@ -58,7 +59,7 @@ struct Lane {
   float fixedAt; // the place along the way the gas in the opening is told by: the way in's while it is ahead
   float rush;    // how far the ship is taken along (0..1)
   float stir;    // the seconds the gas has churned
-  float lens;    // how far the opening bends the sky beyond it together (1..0)
+  float shown;   // how far the tunnel's end is in sight (0: it winds on, 1)
 };
 
 Lane laneNow() {
@@ -77,10 +78,9 @@ Lane laneNow() {
   w.mouthAside = drawUser[6].yz;
   w.glow = drawUser[6].w;
   w.fixedAt = w.s + max(w.mouth, 0.0);
-  // (carried in the lengths of the lane's directions)
-  w.rush = clamp(length(drawUser[1].xyz) - 1.0, 0.0, 1.0);
-  w.lens = clamp(length(drawUser[2].xyz) - 1.0, 0.0, 1.0);
-  w.stir = max(length(drawUser[3].xyz) - 1.0, 0.0);
+  w.shown = drawUser[4].x;
+  w.rush = drawUser[4].y;
+  w.stir = drawUser[4].z;
   // While the way in is ahead the star is in the middle of the opening; after it, where it is said to be.
   w.toStar = normalize(w.mouth > 0.0 ? vec3(w.aside, max(w.ahead, 1e-3)) : vec3(drawUser[6].yz, 1.0));
   return w;
@@ -134,8 +134,8 @@ vec2 tunnelMiddle(Lane w, float z) {
 // How far outside wall `k` (0..2, one round the other) the ray along `d` is after `t`: < 0 inside it.
 float wallMiss(vec3 d, Lane w, float t, int k) {
   float z = d.z * t;
-  // The walls draw together at the opening.
-  float open = 1.0 - exp(-0.35 * max(w.ahead - z, 0.0));
+  // The walls draw together at the opening, once there is one.
+  float open = 1.0 - w.shown * exp(-0.35 * max(w.ahead - z, 0.0));
   float radius = 1.0 + (k == 0 ? -0.18 : k == 1 ? 0.22 : 0.80) * open;
   return length(d.xy * t - tunnelMiddle(w, z)) - radius;
 }
@@ -205,8 +205,9 @@ float starShine(Lane w, float z) {
 vec3 tunnelLight(vec3 d, Lane w, float px) {
   // From the way in on: before it there are no walls.
   float from = max(w.mouth, 0.0) / max(d.z, 1e-4);
-  float reach = d.z > 0.0 ? from + min((max(w.ahead, 0.0) - max(w.mouth, 0.0)) / max(d.z, 1e-4), kWallReach)
-      : kWallReach;
+  // They end at the opening once it shows.
+  float end = min((max(w.ahead, 0.0) - max(w.mouth, 0.0)) / max(d.z, 1e-4), kWallReach);
+  float reach = d.z > 0.0 ? from + mix(kWallReach, end, w.shown) : kWallReach;
   // The ray meets three walls, one round the other: the first two are torn veils. Found in growing
   // steps, then closed in on.
   float t0 = max(from, 0.12);

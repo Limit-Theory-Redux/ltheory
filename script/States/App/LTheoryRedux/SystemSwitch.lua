@@ -56,22 +56,6 @@ local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local GPU_RELEASE_FRAMES = 4
 -- How far past the outermost body's travel-drive zone the ship comes out, as a share of its distance.
 local EDGE_MARGIN = 0.05
-
----The way (unit length) from the galaxy's system `hereId` to `thereId` as it lies in the first of them: the galaxy's
----plane is a system's ecliptic (x, z), its height the system's up (y). Along +x when either is none.
----@param galaxy GalaxyGraph|nil
----@param hereId integer|nil
----@param thereId integer|nil
----@return number x, number y, number z
-local function wayBetween(galaxy, hereId, thereId)
-    local here = galaxy and hereId and galaxy.systems[hereId]
-    local there = galaxy and thereId and galaxy.systems[thereId]
-    if not here or not there then return 1, 0, 0 end
-    local dx, dy, dz = there.x - here.x, (there.z or 0) - (here.z or 0), there.y - here.y
-    local len = math.sqrt(dx * dx + dy * dy + dz * dz)
-    if len <= 0 then return 1, 0, 0 end
-    return dx / len, dy / len, dz / len
-end
 -- Where the ship comes out of the arrival gate (mouth radii in front of it), and how fast it is carried
 -- out (metres a second).
 local ARRIVAL_OUT, ARRIVAL_SPEED_M = 1.6, 400
@@ -81,7 +65,7 @@ local ARRIVAL_FADE = 0.7
 local SPOOL_SECONDS = 2.0
 -- How long a crossing lasts at least, in seconds: a base and so much a light year of the link, within
 -- its bounds (the next system usually takes longer to build; the crossing then cruises on).
-local TRANSIT = { base = 4, perLy = 1.5, min = 6, max = 16 }
+local TRANSIT = { base = 2.6, perLy = 1.5, min = 4.6, max = 14.6 }
 
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
@@ -136,7 +120,7 @@ return function(LimitTheoryRedux)
         -- Which stretch of tunnel it runs along; and the destination's star ahead.
         job.skyFrom = (self.galaxy.systems[from].seed or from) % 997
         job.skyTo = (target.seed or systemId) % 997
-        job.star, job.sky = self:starLightOf(target), self:skyBeyond(from, systemId)
+        job.star = self:starLightOf(target)
         -- How long the crossing lasts at least: by the link's length.
         local ly = self.galaxy:distance(from, systemId) or 0
         job.transitS = math.min(TRANSIT.max, math.max(TRANSIT.min, TRANSIT.base + TRANSIT.perLy * ly))
@@ -173,25 +157,13 @@ return function(LimitTheoryRedux)
     --- The light of the first star of the galaxy's system `target`, known before the system is built: its black
     --- body's colour at its temperature, a dim star's made up halfway as the scene's star light is.
     ---@param target GalaxySystem
-    ---@return number[] # { r, g, b, brightness }, and its look (`StarLook.expected`) as `look`
+    ---@return number[] # { r, g, b, brightness }
     function LimitTheoryRedux:starLightOf(target)
         local star = require('Shared.Galaxy.GalaxyGenerator').primaryStar(self.galaxy, target)
         if not star then return UIPageJumpTransit.DEFAULT_STAR end
         local c = require('Shared.Rendering.Blackbody').color(star.temperature)
         local up = 1 / math.sqrt(math.max(0.05, 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z))
-        local look = require('Modules.CelestialObjects.StarLook').expected(
-            require('Config.Gen.Rulesets')[target.ruleset], star, target.seed)
-        return { c.x * up, c.y * up, c.z * up, UIPageJumpTransit.DEFAULT_STAR[4], look = look }
-    end
-
-    --- The sky of the galaxy's system `toId` as a ship that comes from `fromId` sees it on its way in, known before
-    --- the system is built: its seed, and the way the ship looks as it comes out (`systemEdgeToward`'s way in).
-    ---@param fromId integer
-    ---@param toId integer
-    ---@return { seed: integer, axis: Vec3f }
-    function LimitTheoryRedux:skyBeyond(fromId, toId)
-        local x, y, z = wayBetween(self.galaxy, toId, fromId)
-        return { seed = self:systemSeed(toId), axis = Vec3f(-x, -y, -z) }
+        return { c.x * up, c.y * up, c.z * up, UIPageJumpTransit.DEFAULT_STAR[4] }
     end
 
     --- The steps of a jump, run as `switchSystem`'s task.
@@ -275,12 +247,13 @@ return function(LimitTheoryRedux)
         job.charted = { star = UIPageJumpTransit.starClass(temperature and temperature:getTemperature(),
             starType and starType:getSubtype()),
             planets = #(self.planets or {}), belts = #(self.beltEntities or {}) }
-        -- The tunnel's far end opens onto the new system, through its arrival gate, once the system has been
-        -- drawn once behind the lane; the scene runs again (the world still holds still).
-        self:openPortal(job)
+        -- The ship stands before its arrival gate, and the system is drawn once behind the lane; the scene runs
+        -- again (the world still holds still).
+        self:readyPortal(job)
         repeat FrameScheduler:nextFrame() until Engine:getTime() - job.laneAt >= job.transitS
 
-        -- The approach: the opening comes up and passes, the overlay fades out first.
+        -- The approach: only now the tunnel's end comes in sight, onto the new system through its arrival gate,
+        -- comes up and passes; the overlay fades out first.
         job.label = "Entering " .. job.name
         self.lane:startApproach()
         job.exitAt = Engine:getTime()
@@ -308,12 +281,12 @@ return function(LimitTheoryRedux)
         end
     end
 
-    --- Opens the lane's far end onto the new system at the gate that leads back to where the ship came
-    --- from: the scene runs again, the ship is set there and the system is drawn once behind the lane
-    --- (`LaneScene:arrive`, over frames), then the mist in it clears (`LaneScene:open`). Without
-    --- such a gate the mist stays and the ship comes out at the system's edge.
+    --- Readies the lane's far end at the gate that leads back to where the ship came from: the scene runs
+    --- again, the ship is set there and the system is drawn once behind the lane (`LaneScene:arrive`, over
+    --- frames), for the approach to open onto it (`LaneScene:startApproach`). Without such a gate the end
+    --- holds mist and the ship comes out at the system's edge.
     ---@param job table
-    function LimitTheoryRedux:openPortal(job)
+    function LimitTheoryRedux:readyPortal(job)
         local gate = self.gates and self.gates[job.from]
         if not self.lane or not gate or not GateManager:isGate(gate) then return end
         local mouth, radius, ring = GateManager:mouthOf(gate)
@@ -331,23 +304,19 @@ return function(LimitTheoryRedux)
         self:faceLane(dx, dy, dz)
         local clock = TimeStamp.Now()
         repeat FrameScheduler:nextFrame() until not self.lane or self.lane:warmed()
-        if not self.lane then return end
         Log.Info("Jump: the new system drawn once in %.0f ms", clock:getElapsed() * 1000)
-        self.lane:open()
     end
 
     --- The star of the system the player is in, as the lane's opening shows it: where it is, its radius and its
-    --- light's colour (as `starLightOf`), and its look.
-    ---@return { position: Position, radius: number, color: Vec3f, look: StarLookValues|nil }|nil
+    --- light's colour (as `starLightOf`).
+    ---@return { position: Position, radius: number, color: Vec3f }|nil
     function LimitTheoryRedux:starSeen()
         local star = self.starEntity
         local transform = star and star:get(PhysicsComponents.Transform)
         if not transform then return nil end
-        local gen = star:get(require('Modules.CelestialObjects.Components').Gen.Star)
         local light = self:starLightOf(self.galaxy.systems[self.galaxySystem])
         return { position = transform:getPos(), radius = transform:getScale(),
-            color = Vec3f(light[1], light[2], light[3]),
-            look = gen and gen:getLook() }
+            color = Vec3f(light[1], light[2], light[3]) }
     end
 
     --- Turns an orbit camera round the ship to look down the lane, behind the ship and a little above
@@ -675,7 +644,15 @@ return function(LimitTheoryRedux)
     ---@return Position point
     ---@return Vec3f inward Unit length
     function LimitTheoryRedux:systemEdgeToward(fromId)
-        local dx, dy, dz = wayBetween(self.galaxy, self.galaxySystem, fromId)
+        local here = self.galaxy and self.galaxy.systems[self.galaxySystem]
+        local there = fromId and self.galaxy and self.galaxy.systems[fromId]
+        -- The galaxy's plane is the system's ecliptic (x, z); its height is the system's up (y).
+        local dx, dy, dz = 1, 0, 0
+        if here and there then
+            dx, dy, dz = there.x - here.x, (there.z or 0) - (here.z or 0), there.y - here.y
+            local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if len > 0 then dx, dy, dz = dx / len, dy / len, dz / len else dx, dy, dz = 1, 0, 0 end
+        end
         local cx, cy, cz = 0, 0, 0
         if self.starEntity then
             local p = self.starEntity:get(PhysicsComponents.Transform):getPos()

@@ -2,7 +2,6 @@ local Physics = require("Modules.Physics.Components")
 local Travel = require("Modules.Travel.Components")
 local AutoPilotSystem = require("Modules.Constructs.Systems.AutoPilotSystem")
 local GateManager = require("Modules.Travel.Managers.GateManager")
-local NextSky = require("Modules.Travel.Managers.NextSky")
 local GalaxyGates = require("Shared.Galaxy.GalaxyGates")
 
 -- Design: ai/inter-system-travel.md
@@ -32,9 +31,6 @@ local THROUGH = { approach = 4, past = 3 }
 -- The wormhole opens in the mouth of a gate a ship is this near the front of (mouth radii along its axis and off
 -- it), and closes once the ship is so much farther off, or behind it.
 local MOUTH = { ahead = 4, aside = 1.6, again = 2 }
--- The sky of the system behind a gate is made (`NextSky`) once the ship is this near its front (mouth radii along its
--- axis and off it): there by the time the wormhole opens.
-local SKY = { ahead = 25, aside = 10 }
 -- A ship that moved this many times farther in a tick than its speed carries it was put there.
 local TELEPORT = 3
 local VELOCITY = Vec3f()
@@ -52,8 +48,6 @@ function GateEntrySystem:reset(gates)
     self.last = nil
     ---@type table<integer, boolean> The gates the ship was told of, until it leaves their approach
     self.told = {}
-    ---@type integer|nil The system whose sky was asked for last (`NextSky`)
-    self.skyFor = nil
     ---@type { toward: integer, action: PlayerAction }|nil The toll of the gate the ship is near the front of
     self.asking = nil
     ---@type { toward: integer, lane: LaneScene }|nil The wormhole open in a gate's mouth (`LaneScene:openIn`)
@@ -100,26 +94,11 @@ function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
         local at, _, ring = GateManager:mouthOf(gate)
         mouth = { toward = toward, lane = LaneScene() }
         mouth.lane:openIn({ mouth = at, ring = ring, inward = frame.forward },
-            game:starLightOf(game.galaxy.systems[toward]), LaneScene.seedOf(game.galaxySystem, toward),
-            game:skyBeyond(game.galaxySystem, toward))
+            game:starLightOf(game.galaxy.systems[toward]), LaneScene.seedOf(game.galaxySystem, toward))
         self.mouth = mouth
     end
     mouth.lane:setOpen(true)
     GateGuideSystem:showHorizons(1 - mouth.lane.width)
-end
-
----Has the sky of the system behind the gate to `toward` made once the ship comes toward its front.
-function GateEntrySystem:readySky(toward, frame, ahead, aside)
-    local radius = frame.radius
-    if ahead <= 0 or ahead > SKY.ahead * radius or aside > SKY.aside * radius or self.skyFor == toward then return end
-    if self:closedWhy(toward) then return end
-    self.skyFor = toward
-    NextSky:want(self.game:systemSeed(toward))
-end
-
----The lens flare of the star seen through the wormhole open in a gate's mouth, into the open pass.
-function GateEntrySystem:drawFlare()
-    if self.mouth then self.mouth.lane:drawFlare() end
 end
 
 function GateEntrySystem:registerEvents()
@@ -136,7 +115,6 @@ end
 ---Stops watching (the game ended).
 function GateEntrySystem:clear()
     self:reset(nil)
-    NextSky:clear()
     self.game = nil
 end
 
@@ -349,7 +327,6 @@ function GateEntrySystem:onPreSim(e)
             local ax, ay, az = dx - f.x * ahead, dy - f.y * ahead, dz - f.z * ahead
             local aside = math.sqrt(ax * ax + ay * ay + az * az)
             self:tellNear(gate, toward, frame, ahead, aside)
-            self:readySky(toward, frame, ahead, aside)
             self:openMouth(gate, toward, frame, ahead, aside)
         end
     end

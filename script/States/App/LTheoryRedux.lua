@@ -793,13 +793,11 @@ function LimitTheoryRedux:createSkybox()
     self.skybox = Skybox.Create(self:systemSeed(), self.starEntity ~= nil)
 end
 
---- The seed of a star system (the one the player is in by default), which its sky is made from: the game's own for the
+--- The seed of the star system the player is in, which its sky is made from: the game's own for the
 --- system it started in (or a scenario without a galaxy), the galaxy's for any other.
----@param id integer|nil
 ---@return integer
-function LimitTheoryRedux:systemSeed(id)
-    local graph = self.galaxy
-    id = id or self.galaxySystem
+function LimitTheoryRedux:systemSeed()
+    local graph, id = self.galaxy, self.galaxySystem
     if not graph or not id or id == graph.start then return self.seed end
     return graph.systems[id].seed
 end
@@ -1442,9 +1440,8 @@ function LimitTheoryRedux:onRender(data)
         RenderCoreSystem:render(data)
         local lane = self.lane
         self:immediateUI(function()
-            -- The star at the tunnel's end shines in the lens, then the new system's own as the lane's light gives
-            -- way to it, unless a bend of the tunnel hides it.
-            lane:drawFlare()
+            -- The new system's star shines in the lens as the lane's light gives way to its own, unless a bend of
+            -- the tunnel hides it.
             if lane.portalAt and lane.share < 1 then
                 local shown = (1 - lane.share) * lane:starSeen()
                 for _, star in ipairs(self.starEntities or {}) do
@@ -1623,13 +1620,12 @@ function LimitTheoryRedux:onRender(data)
     PhotoLight.putBack()
 end
 
---- The lens flares of the stars (one seen through an open gate too) and of explosions, into the open pass.
+--- The lens flares of the stars and of explosions, into the open pass.
 ---@private
 function LimitTheoryRedux:drawFlares()
     for _, star in ipairs(self.starEntities or {}) do
         LensFlareSystem:drawStar(star, self.occluders)
     end
-    GateEntrySystem:drawFlare()
     ExplosionEffectSystem:drawFlares()
 end
 
