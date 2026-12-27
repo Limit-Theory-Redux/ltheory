@@ -9,6 +9,7 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerWings = require("Modules.Player.Managers.PlayerWings")
 local CommandList = require("Modules.Player.Managers.CommandList")
 local FarAssets = require("Modules.Player.Managers.FarAssets")
+local FleetOdds = require("Modules.Player.Managers.FleetOdds")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 
@@ -191,15 +192,21 @@ local function wingCard(overlay, n, ships, x, y, w, measure, room)
         tx = tx + 24 * k
     end
     local title = (n and PlayerWings:nameOf(n) or OutlinerRows.counted(#ships, "ship") .. " picked"):upper()
-    title = MapStyle.fit(title, F.Semibold, 15, w - (n and 130 or 40) * k)
+    local strength = FleetOdds:strengthOf(ships)
+    local note = n and OutlinerRows.counted(#ships, "ship") or nil
+    if strength >= 0.5 then
+        note = (note and note .. ", " or "") .. string.format("strength %d", math.floor(strength + 0.5))
+    end
+    local noteW = note and MapStyle.font(F.Regular, 12):getSize2(note).x or 0
+    title = MapStyle.fit(title, F.Semibold, 15, w - noteW - (n and 80 or 40) * k)
     MapStyle.text(title, 15, tx, y, w, 34 * k, C.Ink, 1, F.Semibold)
     if n then
         local px = tx + MapStyle.font(F.Semibold, 15):getSize2(title).x + 6 * k
         local hot = over(px, y + 7 * k, 20 * k, 20 * k)
         MapOutliner.icon(Style.Icon.Pencil, 11, px, y + 7 * k, 20 * k, 20 * k, hot and C.Ink or accent)
         push(overlay, px, y + 7 * k, 20 * k, 20 * k, function() view:nameWing(n) end)
-        MapStyle.text(OutlinerRows.counted(#ships, "ship"), 12, x, y, w - pad, 34 * k, C.Ink3, 1, F.Regular, 1)
     end
+    if note then MapStyle.text(note, 12, x, y, w - pad, 34 * k, C.Ink3, 1, F.Regular, 1) end
     if #ships == 0 then
         MapStyle.text("No ships yet. Drag some in.", 12, x + pad, ly, w, rowH, C.Ink3, 1, F.Italic)
     end

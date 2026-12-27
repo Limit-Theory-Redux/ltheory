@@ -328,7 +328,8 @@ Command gives orders in the player's system and shows no other.
   orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
   (`MapAssets`) under Missions lists them all on the Map tab (`doc/script/player.md`), Command's list there.
 - **Battles** the player knows of are entries of kind "battle" (`MapBattles`): crossed swords in every mode,
-  fainter as the report gets old; see [battles.md](battles.md).
+  fainter as the report gets old. On Command each has a plate with both sides' strengths, which opens a window with
+  the details; see [battles.md](battles.md).
 - **Layers**: three toggles over the legend (bottom left) show or hide the asteroids (fields and
   belts), the player's assets and everyone else's ships (`MapView:toggleLayer`); on Command they are in
   its legend.

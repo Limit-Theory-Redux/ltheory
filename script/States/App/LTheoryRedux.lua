@@ -1864,6 +1864,8 @@ function LimitTheoryRedux:onInput(data)
         elseif self:capturesText() then
             -- Escape leaves the map's search, a name typed there or a drag, not the map; a docked text field reads it itself.
             if self.mapMode == 2 then self.gameMap:letGoKeys() end
+        elseif self.mapMode == 2 and self.gameMap:closeBattle() then
+            -- The window on a battle closes first.
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)

@@ -10,6 +10,7 @@ local MapAssets = require("Modules.Map.MapAssets")
 local MapSystemInfo = require("Modules.Map.MapSystemInfo")
 local MapOutliner = require("Modules.Map.MapOutliner")
 local MapCommandCard = require("Modules.Map.MapCommandCard")
+local MapBattleWindow = require("Modules.Map.MapBattleWindow")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
@@ -331,6 +332,7 @@ function MapOverlay:draw(w, h)
     end
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
+    if command then MapBattleWindow.draw(self, w, h) end
     self:drawMenu(w, h)
     if command then
         MapOutliner.drawDrag(self)
@@ -680,6 +682,18 @@ function MapOverlay:drawReticles()
             end
         end
     end
+    -- On Command: each battle's sides, and how the picked ships compare with what is pointed at.
+    if view.modeSet == "command" and sysA > 0.3 then
+        for _, e in ipairs(view.entries) do
+            if e.kind == "battle" then
+                local x, y, s = at({ entry = e })
+                if x then MapBattleWindow.plate(self, e, x, y + s) end
+            end
+        end
+        if hx and view.hovered.entry and not view.menu and not view.drag then
+            MapBattleWindow.compare(self, view.hovered.entry, hx, hy + hs)
+        end
+    end
     local box = view.box
     if box and math.abs(box.x2 - box.x) + math.abs(box.y2 - box.y) > 4 * k then
         local bx, by = math.min(box.x, box.x2), math.min(box.y, box.y2)
@@ -775,7 +789,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         elseif e.kind == "asteroid" then
             lines = view:rockLines(e)
         elseif e.kind == "battle" then
-            lines = MapBattles.lines(e)
+            lines = MapBattles.lines(e, view.modeSet == "command")
         elseif e.kind == "wreck" or e.kind == "cargo" then
             lines[#lines + 1] = { "Found", e.kind == "wreck" and "Fly close to salvage it" or "Fly close to take it aboard" }
         elseif e.kind == "field" and (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
@@ -861,6 +875,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     local sendTitle, send
     if s and s.entry and s.entry.kind == "battle" then sendTitle, send = MapBattles.sendAction(s.entry) end
     if send then footer = footer + (pilotAction and 30 or 40) * k end
+    local battle = view.modeSet == "command" and s and s.entry and MapBattles.reportOf(s.entry) or nil
+    if battle then footer = footer + ((pilotAction or send) and 30 or 40) * k end
     -- One of the player's fleet, on Command: what it can be told.
     local ordered = view.modeSet == "command" and s and s.entry and s.entry.own and s.entry.kind == "ship"
         and PlayerFleet:owns(s.entry.entity) and { s.entry.entity } or nil
@@ -925,6 +941,12 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             local over = mp.x >= bx and mp.x <= bx + bw and mp.y >= by and mp.y <= by + bh
             MapStyle.button(bx, by, bw, bh, sendTitle:upper(), MapStyle.Button.Plain, over, 12)
             self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh, action = send }
+            by = by + 30 * k
+        end
+        if battle then
+            MapStyle.button(bx, by, bw, bh, "BOTH SIDES IN DETAIL", GameMenu.selectedLook(), pointerIn(bx, by, bw, bh), 12)
+            self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh,
+                action = function() MapBattleWindow.open(view, battle) end }
         end
     end
     return hgt

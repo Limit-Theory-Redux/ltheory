@@ -8,6 +8,7 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerWings = require("Modules.Player.Managers.PlayerWings")
 local CommandList = require("Modules.Player.Managers.CommandList")
 local FarAssets = require("Modules.Player.Managers.FarAssets")
+local FleetOdds = require("Modules.Player.Managers.FleetOdds")
 
 -- What the player does with the Command screen's list (`MapOutliner`) and with ships by the mouse (doc/script/map.md,
 -- "Command"): clicks on its rows, drags of ships and wings onto each other and onto things on the map, the menus a
@@ -187,8 +188,16 @@ return function(MapView)
     ---Lets go of all the list has under way: the map leaves Command, or closes.
     function MapView:letGoList()
         self:endTyping()
-        self.drag, self.press, self.adding, self.listPicked = nil, nil, nil, nil
+        self.drag, self.press, self.adding, self.listPicked, self.battle = nil, nil, nil, nil, nil
         CommandList.changed = true
+    end
+
+    ---Closes the window on a battle. Returns whether one was open.
+    ---@return boolean
+    function MapView:closeBattle()
+        local open = self.isOpen and self.battle ~= nil
+        self.battle = nil
+        return open
     end
 
     ---Lets go of the keyboard or the drag the map has (Escape): the drag stops without a change, a name typed is
@@ -259,7 +268,12 @@ return function(MapView)
         if #ships == 0 or entry.remembered then return items end
         local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
         local suffix = string.format(" (%s)", shipsText(#ships))
-        local function offer(kind, target, label)
+        ---How the ships would do against a target, in words.
+        local function chance(target)
+            local odds = FleetOdds:against(ships, target)
+            return odds and (odds.known and FleetOdds.WORDS[odds.standing] or "strength unknown") or nil
+        end
+        local function offer(kind, target, label, hint)
             local note = PlayerFleet:passNote(kind, target)
             for _, ship in ipairs(ships) do
                 local why = AgentCommands:canTake(ship, kind, target)
@@ -267,7 +281,7 @@ return function(MapView)
                     items[#items + 1] = { label .. suffix .. (note and ", " .. note or ""), function()
                         PlayerFleet:command(ships, kind, target)
                         PlayerAssets:rebuild()
-                    end }
+                    end, hint = hint }
                     return true
                 end
             end
@@ -275,16 +289,19 @@ return function(MapView)
         end
         if entry.kind == "battle" then
             local title, send = MapBattles.sendAction(entry)
-            if send then items[1] = { title, send } end
+            local report = MapBattles.reportOf(entry)
+            local odds = send and FleetOdds:joining(MapBattles.shipsToSend(), report)
+            if send then items[1] = { title, send, hint = odds and FleetOdds.WORDS[odds.standing] } end
         elseif entry.kind == "gate" then
             if entry.gateToward then offer("jump", entry.gateToward, "Jump to " .. FarAssets:systemName(entry.gateToward)) end
         elseif entry.kind == "player" then
             offer("follow", entry.entity, "Follow you")
             offer("guard", entry.entity, "Guard you")
         elseif entry.kind == "ship" or entry.kind == "station" then
-            local hostile = offer("attack", entry.entity, "Attack it")
+            local odds = entry.stance == "hostile" and chance(entry.entity) or nil
+            local hostile = offer("attack", entry.entity, "Attack it", odds)
             if hostile then
-                offer("assault", entry.entity, "Assault it and its defenders")
+                offer("assault", entry.entity, "Assault it and its defenders", odds)
             else
                 offer("guard", entry.entity, "Guard it")
             end
@@ -369,9 +386,10 @@ return function(MapView)
         for _, ship in ipairs(drag.ships) do
             if MapView.same(ship, entry.entity) then return nil end
         end
-        if #self:sendRows(drag.ships, entry) == 0 then return nil end
+        local rows = self:sendRows(drag.ships, entry)
+        if #rows == 0 then return nil end
         local label = entry.label or "it"
-        return { text = "Orders for " .. label, apply = function()
+        return { text = "Orders for " .. label .. (rows[1].hint and ": " .. rows[1].hint or ""), apply = function()
             PlayerFleet:select(drag.ships, drag.wing)
             local mp = Input:mouse():position()
             self:openItems(label, function() return self:sendRows(drag.ships, entry) end, mp.x, mp.y)
