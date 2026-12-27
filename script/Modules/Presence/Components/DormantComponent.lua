@@ -3,8 +3,8 @@ local Component = require("Core.ECS.Component")
 ---Marks a ship as virtual (`DormantShipSystem`): out of the physics scene, the flight and weapon
 ---systems and the view while it is far from the camera, its order flown as data. It holds what the
 ---ship gives up meanwhile, to have it back when it comes back, where it is (kept relative to a
----station while it waits with no order, so it moves with it), and its leg: a line it moves along
----every frame between decisions.
+---station while it waits with no order, so it moves with it), and its leg: how it moves every frame between
+---decisions (`FarFlight`).
 ---@class DormantComponent: Component
 ---@field stashed Component[] The flight components taken off the ship
 ---@field battery WeaponBattery|nil Its weapon battery, out of the weapons' run
@@ -13,26 +13,45 @@ local Component = require("Core.ECS.Component")
 ---@field position Position Where it is
 ---@field hidden boolean|nil Its render was hidden (and is shown again when it comes back)
 ---@field showRange number|nil How far off it is drawn (`DormantShipSystem:showRangeOf`, by its size)
----@field orderId integer|nil The order whose leg `speed` is for
----@field speed number|nil Game units a second along that leg
----@field jumped boolean|nil That leg is long enough to be a jump (`JumpEvents`): its end is an arrival
----@field legKey string|nil The Follow or Patrol leg `speed` is for
+---@field speed number|nil Game units a second along its leg behind a leader
+---@field jumped boolean|nil Its drive runs on its leg (`JumpEvents`): that ends with an arrival
+---@field legKey string|nil The Follow leg `speed` is for
 ---@field alongLength number|nil The way left when that leg was last timed
 ---@field kindDef table|false|nil Its `ShipKindDefs` entry (false: none), for its fights' rate
 ---@field luck number|nil Its fire's factor in fights by rates (`DormantShipSystem:fight`), drawn once
----@field velocity Vec3f|nil How it moves now (given to its body when it comes back)
 ---@field goal table|nil Its MoveTo leg's goal, as last worked out
 ---@field goalAge number|nil Seconds since `goal` was worked out
 ---@field body RigidBody|nil Its body (out of the physics world while it is virtual)
----@field lx number|nil Its leg's start (`DormantShipSystem:setLeg`), x
----@field ly number|nil Its leg's start, y
----@field lz number|nil Its leg's start, z
----@field vx number|nil Its leg's velocity, x
----@field vy number|nil Its leg's velocity, y
----@field vz number|nil Its leg's velocity, z
----@field t0 number|nil When its leg began (the system's clock); nil: no leg, it rests
+---@field t0 number|nil When its leg began, or was last aimed (the system's clock); nil: no leg, it rests
 ---@field tEnd number|nil When its leg ends (nil: it goes on until the next decision)
 ---@field legEnded boolean|nil Its leg has ended: it decides this frame
+---@field lx number|nil Where it was at `t0` (`FarFlight`), x
+---@field ly number|nil The same, y
+---@field lz number|nil The same, z
+---@field vx number|nil Its velocity on a line, or the motion that carries it on a course, x
+---@field vy number|nil The same, y
+---@field vz number|nil The same, z
+---@field course FlightCourse|nil How fast it is where on its way to a goal
+---@field courseAt number|nil When that began
+---@field courseKey string|integer|nil The order, or the point of a patrol, it is for
+---@field courseLength number|nil The way to the goal it was worked out for
+---@field stretch integer|nil The course's stretch it is on
+---@field along number|nil How far along the course it was at `t0`
+---@field gx number|nil Where the course ended at `t0`, x
+---@field gy number|nil The same, y
+---@field gz number|nil The same, z
+---@field gvx number|nil The goal's velocity, x
+---@field gvy number|nil The same, y
+---@field gvz number|nil The same, z
+---@field cx number|nil The motion of what it set out from, x
+---@field cy number|nil The same, y
+---@field cz number|nil The same, z
+---@field leader Entity|nil The leader it keeps its place beside
+---@field ox number|nil That place from the leader, x
+---@field oy number|nil The same, y
+---@field oz number|nil The same, z
+---@field leftScene boolean|nil It still moves as it did in the scene: it has made no decision since
+---@field drivenAt number|nil When its drive was last set to its way (`FarFlight.setDrive`)
 ---@field decideDt number|nil Seconds since its last decision
 ---@field facing Vec3f|nil The heading its body was last turned to
 ---@overload fun(self: DormantComponent): DormantComponent subclass internal
