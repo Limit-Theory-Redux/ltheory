@@ -721,7 +721,10 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The stations are built here, in the start's task, so their hulls and bakes spread over frames
     -- like the bodies'; the timelapse only shows the history. A load's stations and ships are the
     -- save's.
-    if not load then self:populateScene() end
+    if not load then
+        self:populateScene()
+        self:placePlayerShip()
+    end
     -- The system's gates to its linked systems (a galaxy's), at its edge.
     GravityWellSystem:collectZones()
     self:materializeGates()
@@ -2124,6 +2127,7 @@ function LimitTheoryRedux:finishRegenerate()
     self:attachNavigation()
     self:buildScene()
     self:populateScene()
+    self:placePlayerShip()
     self.player:setShip(self.playerShip)
     UIViewInGame:setPlayer(self.player)
     self:setupScenario()
