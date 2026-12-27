@@ -18,7 +18,8 @@
 -- than the test shoots down.
 --
 --   LTHEORY_GUIDE_SEED   the universe seed (default 7)
---   LTHEORY_GUIDE_SHOTS  a folder: each mission's first line as the player sees it
+--   LTHEORY_GUIDE_SHOTS  a folder: each mission's first line as the player sees it, the find's site, the bought
+--                        and the found laser cutting, and the Loadout screen's laser card
 -- Design: doc/script/missions.md
 
 local Registry            = require('Core.ECS.Registry')
@@ -53,6 +54,8 @@ local PlayerProspecting   = require('Modules.Player.Managers.PlayerProspecting')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
 local ProjectManager      = require('Modules.Projects.Managers.ProjectManager')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
+local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local Loadout             = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local SimPacing           = require('States.App.Tests.Support.SimPacing')
 
 local Guide, MissionManager, MissionSystem = Missions.Guide, Missions.Manager, Missions.System
@@ -80,6 +83,10 @@ local SHOT_FRAMES = 45
 local PHASE_S = 90
 -- How far off a rock's surface the ship mines it from, in metres.
 local MINE_GAP_M = 300
+-- How far off a find's site its picture is taken, in metres, and the simulated seconds its making may take.
+local SITE_VIEW_M, SITE_S = 1200, 60
+-- Frames of mining after which the bought laser's picture is taken, and the found one's.
+local CUT_FRAMES, CUT_FOUND_FRAMES = 20, 45
 local SLOT = "test-guide"
 -- The old mining laser every new game has to find.
 local FOUND = "found:" .. require('Shared.Definitions.DiscoveryDefs').FirstFind
@@ -391,7 +398,19 @@ function GuideTest:on_find()
     self:check(Guide.isDone("GuideFind"), "surveying the find completes its mission")
     self:check(LaserDesigns.get(FOUND) ~= nil and LaserDesigns.waitsFor(PlayerManager:getShip()),
         "its old mining laser is the player's")
-    self:picture("3-find", "found")
+    self:picture("3-find", SHOTS and "site" or "found")
+end
+
+---The find's hulk, from near by.
+function GuideTest:on_site()
+    if not self.tried then
+        self.tried = true
+        placeAt(self:signalAt(self.find), units(SITE_VIEW_M))
+    end
+    local made = require('Modules.Sites').System:isMade(self.find)
+    if not made and MarketplaceSystem:now() - self.since < SITE_S then return end
+    self:check(made, "the find's site is made")
+    self:picture("3-site", "found")
 end
 
 function GuideTest:signalAt(signal)
@@ -440,6 +459,20 @@ function GuideTest:fieldRock()
     return best, vein
 end
 
+---Takes a picture of the ship's own laser cutting, then one of the found one in its place.
+function GuideTest:cutPictures(ship)
+    self.cutFrames = (self.cutFrames or 0) + 1
+    if self.cutFrames == CUT_FRAMES then
+        self.shot = SHOTS .. "/4-cut-bought.png"
+    elseif self.cutFrames == CUT_FRAMES + 2 then
+        local laser = PlayerMining:laserOf(ship)
+        self.boughtLaser = laser:getModel()
+        laser:setModel(FOUND)
+    elseif self.cutFrames == CUT_FOUND_FRAMES then
+        self.shot = SHOTS .. "/4-cut-found.png"
+    end
+end
+
 function GuideTest:on_mine()
     local kind, view, step = current()
     local ship = PlayerManager:getShip()
@@ -460,7 +493,9 @@ function GuideTest:on_mine()
         body:setRot(Quat.FromLookUp(Vec3f(-v.x, -v.y, -v.z), math.abs(v.y) > 0.9 and Vec3f(1, 0, 0) or Vec3f(0, 1, 0)))
         body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
         if not ship:get(Economy.Mining) then PlayerMining:toggle(ship) end
+        if SHOTS then self:cutPictures(ship) end
     else
+        if self.boughtLaser then PlayerMining:laserOf(ship):setModel(self.boughtLaser) end
         self:check(held(self.item) >= self.oreWanted, "the ore asked for is in the hold (%d of %d)", held(self.item),
             self.oreWanted)
         if ship:get(Economy.Mining) then PlayerMining:toggle(ship) end
@@ -503,13 +538,19 @@ end
 function GuideTest:on_port()
     local kind, _, step = current()
     local radius = bodyOf(self.station):getBoundingRadius()
-    if not self.tried then
+    if not self.tried and not PlayerDockingSystem:isDocked() then
         self.tried = true
         placeAt(QueryKinds.positionOf(self.station), radius * 3)
     elseif step == "Dock" and PlayerDockingSystem.inReach == self.station and self.tried ~= "asked" then
         self.tried = "asked"
         self:check(PlayerDockingSystem:dock(), "the player asks to dock")
+    elseif step == "Use" and SHOTS and not self.loadoutShown then
+        self.loadoutShown = true
+        DockedScreen.show("Loadout")
+        Loadout.select("mining-laser")
+        self:picture("5-loadout", "port")
     elseif step == "Use" then
+        if self.loadoutShown then DockedScreen.close() end
         self:fitFound()
     elseif step == "Deliver" then
         self:check(PlayerDockingSystem:isDocked(), "docking does the step")
