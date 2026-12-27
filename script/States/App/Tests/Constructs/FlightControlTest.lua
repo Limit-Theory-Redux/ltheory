@@ -1,7 +1,7 @@
 -- Checks that ships fly from their ControlInput alone: thrust, boost, torque, the travel
 -- drive requests and ramps, and frame-rate independence; that each flight profile gives its
 -- response time, the turn rate an order steers at, and a drive engaged only once lined up; that
--- every profile answers its drive, and slows down after it, alike; that
+-- every profile answers its drive, and slows down after it, alike, from the drive's highest speed too; that
 -- a collision's spin is soon gone, and a nose that follows a moving facing rests on it; that the set-speed
 -- throttle (`SetSpeed`) reaches and holds its speed, stops, boosts and answers the keys as fast as
 -- thrust held on the input; and that a movement of the mouse steers alike in every window and at every DPI
@@ -47,6 +47,8 @@ local HIGH_MULT       = 20000
 local LOW_CAP         = 100
 -- Radians: how far a ship's nose is off the way it flies as its drive drops out.
 local DROP_OUT_TURN   = 0.1
+-- The same, far off.
+local FAR_OFF_TURN    = math.rad(30)
 -- A hard collision's spin, in full turn rates of the ship.
 local COLLISION_RATES = 5
 -- deg/s: how fast a facing sweeps round a battleship, well above the spin a turn of its own may end with.
@@ -264,6 +266,7 @@ function FlightControlTest:onInit()
     self:checkResponseTimes()
     self:checkDriveResponse()
     self:checkDriveRelease()
+    self:checkDropOut()
     self:checkCollisionSpin()
     self:checkSweepingFacing()
     self:checkSteeredTurns()
@@ -532,6 +535,24 @@ function FlightControlTest:flyDriven(ship, mult, seconds)
     ship.drive:setCurrentMult(mult)
     ship.input:setDriveSpeedCap(mult)
     for _ = 1, math.floor(seconds / STEP + 0.5) do self:step(STEP) end
+end
+
+---A ship that drops out at the drive's highest speed, its nose well off the way it flies, is at its own top
+---speed as the drive lets go, however heavy.
+function FlightControlTest:checkDropOut()
+    self:eachSizedShip(function(ship, profile, name)
+        local mult = FlightProfileHelper.driveOpenCap(profile)
+        ship.drive:setState("active")
+        ship.drive:setCurrentMult(mult)
+        ship.rb:setVelocity(ship.rb:getRot():getForward():scale(mult * profile.maxSpeed), Vec3f(0, 0, 0))
+        ship.rb:setRot(ship.rb:getRot():mul(Quat.FromAxisAngle(Vec3f(0, 1, 0), FAR_OFF_TURN)))
+        ship.input:setDriveRequest(Disengage)
+        self:step(STEP)
+        self:check(self:stepUntil(function() return ship.drive:getState() == "idle" end), name .. ": the drop-out ends")
+        local left = ship.rb:getSpeed() / profile.maxSpeed
+        self:check(left <= 1 + RELATIVE_TOLERANCE, name .. ": a drop-out from the highest speed ends at the top speed",
+            string.format("%.3g times it", left))
+    end)
 end
 
 ---A ship steered by an order loses the spin of a collision to its drag, not in the time its turns take.
