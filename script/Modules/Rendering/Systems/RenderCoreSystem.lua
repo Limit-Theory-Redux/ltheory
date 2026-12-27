@@ -414,6 +414,14 @@ function RenderCoreSystem:setOnly(ids)
     self.only = ids
 end
 
+--- Lets go of what the last frame's lists hold, which the next frame's reuse (the scene goes): a shorter
+--- list would keep the drawing functions past its end, and with them a belt's or a planet's arrays.
+function RenderCoreSystem:forgetScene()
+    self.passRenderFns = { n = 0 }
+    self.shadowCasters = { n = 0 }
+    self.shadowFns     = { n = 0 }
+end
+
 ---@return { culled: integer, submitted: integer, visible: integer }
 function RenderCoreSystem:getCullStats()
     return self.cullStats

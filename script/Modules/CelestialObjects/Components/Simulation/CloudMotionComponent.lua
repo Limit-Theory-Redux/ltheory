@@ -25,7 +25,13 @@ function CloudMotionComponent:getTime()
 end
 
 function CloudMotionComponent:registerEvents()
-    EventBus:subscribe(Event.PreRender, self, self.onPreRender) --TODO: move to a system
+    self.tunnel = EventBus:subscribe(Event.PreRender, self, self.onPreRender) --TODO: move to a system
+end
+
+---The entity goes (its system was left, say): its motion ends, and the event bus lets go of it.
+function CloudMotionComponent:onDestroy()
+    if self.tunnel then EventBus:unsubscribe(self.tunnel) end
+    self.tunnel = nil
 end
 
 ---@param data EventData
