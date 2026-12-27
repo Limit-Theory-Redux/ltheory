@@ -208,6 +208,15 @@ local function picture(game, what)
     Log.Info("[JumpDrive] station: %s in frame %d", what, frame)
 end
 
+---Turns a ship's nose at `target`, and stops its turn.
+local function lookAt(body, target)
+    local p = body:getPos()
+    local x, y, z = target.x - p.x, target.y - p.y, target.z - p.z
+    local d = math.sqrt(x * x + y * y + z * z)
+    body:setRot(Quat.FromLookUp(Vec3f(x / d, y / d, z / d), math.abs(y / d) > 0.9 and Vec3f(1, 0, 0) or Vec3f(0, 1, 0)))
+    body:setVelocity(body:getVelocity(), Vec3f(0, 0, 0))
+end
+
 ---The station shot: starts the flight, and follows it to where the drive stops and is refused.
 local function flyAtStation(game, data)
     local ship, shot = game.playerShip, data.station
@@ -228,13 +237,14 @@ local function flyAtStation(game, data)
         local x, y, z = (p.x - at.x) / bestD, (p.y - at.y) / bestD, (p.z - at.z) / bestD
         local from = hull:getRadius() + gap + STATION_FROM_S * top
         body:setPos(Position(at.x + x * from, at.y + y * from, at.z + z * from))
-        body:setRot(Quat.FromLookUp(Vec3f(-x, -y, -z), math.abs(y) > 0.9 and Vec3f(1, 0, 0) or Vec3f(0, 1, 0)))
         body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
-        shot.phase, shot.fastest = "charge", 0
+        shot.phase, shot.fastest, shot.target = "charge", 0, hull
         Log.Info("[JumpDrive] station: at %s from %.0f s of flight before its space, which is %.1f s wide", best.name,
             STATION_FROM_S, gap / top)
         return
     end
+    -- As a player who keeps the nose on it, wherever the mouse is.
+    lookAt(body, shot.target:getRigidBody():getPos())
     -- The first time a step after the ship is placed, once the drive knows where it is.
     if shot.phase == "charge" then
         if drive:getState() == "idle" then game.player:toggleDrive() end
@@ -264,7 +274,10 @@ local function flyAtStation(game, data)
             speed / top, left / top)
         game.player:toggleDrive()
         Log.Info("[JumpDrive] station: the drive is %s when asked for there", drive:getState())
-        game.captureFrame = game.frameCount and game.frameCount + PICTURE_FRAMES
+        picture(game, "the drive refused")
+        shot.lastFrame = game.frameCount and game.frameCount + 2 * PICTURE_FRAMES
+    elseif shot.phase == "refused" and game.capturePath and game.frameCount >= shot.lastFrame then
+        game:quit()
     end
 end
 
