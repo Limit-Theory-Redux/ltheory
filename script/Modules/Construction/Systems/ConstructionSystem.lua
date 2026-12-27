@@ -45,13 +45,29 @@ end
 ---Moves every site on by `dt` simulated seconds.
 ---@param dt number
 function ConstructionSystem:step(dt)
-    Contractors.step()
     local sites = {}
     for site in Registry:view(Construction.ConstructionSite) do sites[#sites + 1] = site end
-    if #sites == 0 then return end
-    table.sort(sites, function(a, b) return a.id < b.id end)
-    local made = ConstructionSites.madeHere()
-    for _, site in ipairs(sites) do self:stepSite(site, dt, made) end
+    if #sites > 0 then
+        table.sort(sites, function(a, b) return a.id < b.id end)
+        local made = ConstructionSites.madeHere()
+        for _, site in ipairs(sites) do self:stepSite(site, dt, made) end
+    end
+    -- The ships after the sites, so that one whose site ended now takes its depot along.
+    Contractors.step()
+    self:fetchDepots()
+end
+
+---Sends a ship for each depot that is no longer needed and that no ship at work there takes along. That is part of what
+---bringing it cost.
+function ConstructionSystem:fetchDepots()
+    for _, depot in ipairs(Depots.leftOver()) do
+        if not Contractors.isTaken(depot) then
+            local hire = ProjectManager:create({ kind = "HireShip", ownerId = depot:get(Economy.Ownership):getOwner(),
+                target = { station = depot.id, job = "fetch", pay = 0 } })
+            -- With its owner gone it is nobody's.
+            if not hire then require("Modules.Spawning.Systems.SpawnerSystem"):removeDepot(depot) end
+        end
+    end
 end
 
 ---@param site Entity
@@ -59,17 +75,20 @@ end
 ---@param made table<integer, boolean> The items the system makes
 function ConstructionSystem:stepSite(site, dt, made)
     local data = site:get(Construction.ConstructionSite)
-    Depots.step(site)
+    if Depots.step(site) then
+        data.progressAt = MarketplaceSystem:now()
+        ConstructionSites.payForDepot(site)
+    end
     local market = ConstructionSites.marketOf(site)
     local project = ProjectManager:dataOf(Registry:alive(data.projectId))
     -- Until its depot is open it has no market.
-    local closed = not market and Depots.of(site) ~= nil
+    local closed = not market and not data.extends
     if not project or not project:isOpen() or not (closed or market and market:get(Economy.Marketplace)) then
         return ConstructionSites.abandon(site)
     end
     -- Its project pays for its goods once it is planned.
     if not project.method then return end
-    if market then self:order(site, data, market, made) end
+    if market then self:order(site, data, market, made) else self:mindDepot(site, data) end
     local state = ConstructionSites.stateOf(site)
     local now = MarketplaceSystem:now()
     if state.delivered > (data.delivered or 0) then data.progressAt = now end
@@ -79,6 +98,17 @@ function ConstructionSystem:stepSite(site, dt, made)
     if ConstructionSites.build(site, drones, dt, hired, dt) then data.progressAt = now end
     if #state.missing == 0 and data.built >= state.total then return ConstructionSites.finish(site) end
     self:mindShip(site, data, state, now)
+end
+
+---Hires a ship to bring a site the depot it waits for, when none is hired for that, as far as its owner can pay it.
+---@param site Entity
+---@param data ConstructionSiteComponent
+function ConstructionSystem:mindDepot(site, data)
+    if not data.awaitsDepot or ConstructionSites.hireOf(site) then return end
+    local owner, credits = Registry:alive(site:get(Economy.Ownership):getOwner()), ConstructionConfig.depot.credits
+    if not owner or AccountManager:balanceOf(owner) < credits then return end
+    ProjectManager:fund(Registry:alive(data.projectId), credits)
+    ConstructionSites.hireShip(site, 0)
 end
 
 ---Hires a construction ship for a site whose goods nobody has built for a while: its owner's drones are gone.

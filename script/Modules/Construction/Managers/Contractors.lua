@@ -6,6 +6,8 @@ local Construction = require("Modules.Construction.Components")
 local ParkingSpot = require("Modules.Construction.Managers.ParkingSpot")
 local CoreComponents = require("Modules.Core.Components")
 local Docking = require("Modules.Docking.Components")
+local Depots = require("Modules.Construction.Managers.Depots")
+local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Drones = require("Modules.Drones.Components")
 local Physics = require("Modules.Physics.Components")
 local Factions = require("Modules.Factions.Components")
@@ -18,8 +20,9 @@ local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 
 ---The ships hired for a job, each by a `HireShip` project, whoever's it is. One is an independent's: its captain owns
 ---it, so it is on nobody's fleet lists and its hirer can't order, sell or keep it. It comes into the system as a ship
----bought there does, flies to the place it is hired for on a captain's order (`AgentCommands`), parks there and works
----(`ContractorComponent.state`), and leaves the system once its project has ended. On its way it is a ship like any
+---bought there does, flies to the place it is hired for on a captain's order (`AgentCommands`), and works there
+---(`ContractorComponent.state`), docked where its job has a berth for it, else parked. It leaves the system once its
+---project has ended, with the depot it takes along, if it takes one. On its way it is a ship like any
 ---other, and can be lost.
 ---@class Contractors
 local Contractors = {}
@@ -29,6 +32,9 @@ local Contractors = {}
 ---@field name string What such a ship is called, numbered
 ---@field goesOn fun(work: Entity): boolean Whether there is still work to do
 ---@field again fun(beside: Entity, ownerId: integer): boolean Whether another is sent for one that was lost
+---@field spotFor nil|fun(work: Entity, ship: Entity): Position|nil Where it stops; off the hull of `beside` without one
+---@field hostOf nil|fun(work: Entity, beside: Entity): Entity|nil The station it docks at while it works
+---@field step nil|fun(work: Entity, ship: Entity, contract: ContractorComponent) What it does each step at work
 
 ---What a ship can be hired for (a `HireShip` project's `job`): the module whose work it is adds it.
 ---@type table<string, ContractorJob>
@@ -99,6 +105,18 @@ function Contractors.at(beside)
         if data and data.target.station == beside.id then return ship, contract end
     end
     return nil, nil
+end
+
+---The contract of the ship at work beside a station or site, though its project may have just ended; or nil.
+---@param beside Entity
+---@return ContractorComponent|nil
+function Contractors.workerAt(beside)
+    for ship, contract in Registry:view(Construction.Contractor) do
+        local data = contract.state == "working" and whole(ship)
+            and ProjectManager:dataOf(Registry:alive(contract.project))
+        if data and data.target.station == beside.id then return contract end
+    end
+    return nil
 end
 
 ---The drones a ship has aboard.
@@ -209,16 +227,16 @@ end
 function Contractors.hire(project)
     local data = ProjectManager:dataOf(project)
     local job, owner = Contractors.Jobs[data.target.job], Registry:alive(data.ownerId)
-    local _, beside = Contractors.workOf(data)
-    if not owner or not beside then return nil end
+    local work, beside = Contractors.workOf(data)
+    if not owner or not work or not beside then return nil end
     local s = spawner()
     local design = s:hireDesign(job.ship)
     if not design then return nil end
     -- Its captain has no savings to buy ships of their own with (`CaptainProjectSystem`), and waits for the order.
     local ship = s:spawnAgent({ kind = job.ship, seed = design, name = s:nextName(job.name), credits = 0,
         position = arrivalOf(owner, beside), awaitsOrders = true })
-    ship:add(Construction.Contractor({ project = project.id, spot = plain(spotAt(beside, ship)),
-        since = MarketplaceSystem:now() }))
+    local spot = job.spotFor and job.spotFor(work, ship) or spotAt(beside, ship)
+    ship:add(Construction.Contractor({ project = project.id, spot = plain(spot), since = MarketplaceSystem:now() }))
     -- Marauders prey on independents: one that works for them flies as theirs.
     local faction = FactionManager:factionOf(owner)
     if faction and FactionManager:isMarauders(faction) then
@@ -250,6 +268,14 @@ end
 function Contractors.earn(project, share)
     local target = ProjectManager:dataOf(project).target
     target.due = (target.due or 0) + target.pay * share
+end
+
+---Counts credits as owed to a `HireShip` project's ship, over what it earns by its work.
+---@param project Entity
+---@param credits number
+function Contractors.owe(project, credits)
+    local target = ProjectManager:dataOf(project).target
+    target.due = (target.due or 0) + credits
 end
 
 ---Pays a hired ship out of its project for the work it has done since it was last paid, once that comes to an
@@ -312,12 +338,50 @@ end
 
 -- Each step ------------------------------------------------------------------------------------------
 
+---Has a ship dock at a station, or stay docked there.
+---@param ship Entity
+---@param host Entity
+---@return boolean docks False without a free berth that takes it
+local function dock(ship, host)
+    local agent = convoyShips().agentOf(ship)
+    if not agent then return false end
+    if agent.command == "dock" and agent.commandTargetId == host.id and ship:get(Docking.Docking) then return true end
+    if DockingSystem:countPorts(host, DockingSystem:sizeOf(ship)) == 0 then return false end
+    agentCommands():issue(ship, agent, "dock", host)
+    return true
+end
+
+---Has a ship do its job's work, docked at its berth when there is one free.
+---@param ship Entity
+---@param data ContractorComponent
+---@param order ProjectComponent
+---@return boolean docked Whether it has a berth, or is on its way in
+local function work(ship, data, order)
+    local job, on, beside = Contractors.Jobs[order.target.job], Contractors.workOf(order)
+    if not job or not on or not beside then return false end
+    if job.step then job.step(on, ship, data) end
+    local host = job.hostOf and job.hostOf(on, beside)
+    return host ~= nil and dock(ship, host)
+end
+
 ---@param ship Entity
 ---@param data ContractorComponent
 local function step(ship, data)
     if not whole(ship) then return end
     local config, now = ConstructionConfig.hired, MarketplaceSystem:now()
-    if data.state ~= "leaving" and not Contractors.projectOf(data) then Contractors.dismiss(ship, data) end
+    local order = Contractors.projectOf(data)
+    if data.state ~= "leaving" and not order then Contractors.dismiss(ship, data) end
+    if data.state == "working" and work(ship, data, order) then return end
+    if data.takes then
+        -- It waits where it is until the depot has folded up.
+        local depot = Registry:alive(data.takes)
+        if depot and not Depots.isFolded(depot) then
+            data.since = now
+            return
+        end
+        if depot then spawner():removeDepot(depot) end
+        data.takes = nil
+    end
     local to = data.state == "leaving" and data.leaveTo or data.spot
     if not to then return end
     local place = Position(to.x, to.y, to.z)
@@ -325,6 +389,27 @@ local function step(ship, data)
     if data.state == "leaving" and (there or now - data.since > config.leaveMostS) then return takeOut(ship) end
     if data.state == "coming" and there then data.state, data.since = "working", now end
     convoyShips().send(ship, place)
+end
+
+---Has a ship take a depot along when it leaves.
+---@param contract ContractorComponent
+---@param depot Entity
+function Contractors.take(contract, depot)
+    contract.takes = depot.id
+end
+
+---Whether a ship is there, or on its way, to take a depot away.
+---@param depot Entity
+---@return boolean
+function Contractors.isTaken(depot)
+    for ship, contract in Registry:view(Construction.Contractor) do
+        if contract.takes == depot.id and whole(ship) then return true end
+    end
+    for _, project in ipairs(ProjectManager:all()) do
+        local data = ProjectManager:dataOf(project)
+        if data and data:isOpen() and data.kind == "HireShip" and data.target.station == depot.id then return true end
+    end
+    return false
 end
 
 ---Moves every hired ship on (`ConstructionSystem`): each flies to its spot, works there, and leaves.

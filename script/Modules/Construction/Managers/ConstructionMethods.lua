@@ -4,6 +4,7 @@ local Items = require("Shared.Registries.Items")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
+local Depots = require("Modules.Construction.Managers.Depots")
 local Contractors = require("Modules.Construction.Managers.Contractors")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
@@ -92,16 +93,52 @@ ProjectMethods.register("BuildWithDrones", {
     keepsOnFailedChild = true,
 })
 
--- A ship hired to build a site: while the site stands. One that was lost is replaced unless its hirer has drones of
--- its own in reach by then.
+-- What the ships at a new station's site have in common: they bring its depot if it waits for one, and work from there.
+local function spotAtDepot(work, ship)
+    local data = work:get(Construction.ConstructionSite)
+    if data and not data.awaitsDepot and not data.depotId then return nil end
+    return Depots.spotFor(work, ship)
+end
+
+-- A ship hired to build a site: while the site stands. It works docked, at the site's depot or at a large berth of the
+-- station it extends. One that was lost is replaced unless its hirer has drones of its own in reach by then.
 Contractors.Jobs.build = {
     ship = ConstructionConfig.crew.ship,
     name = "Construction Ship",
     goesOn = function(work) return work:get(Construction.ConstructionSite) ~= nil end,
+    spotFor = spotAtDepot,
+    step = function(work) Depots.unfold(work) end,
+    hostOf = function(work, beside)
+        if work:get(Construction.ConstructionSite).extends then return beside end
+        local depot = Depots.of(work)
+        return depot and Depots.isOpen(depot) and depot or nil
+    end,
     again = function(beside, ownerId)
+        local data = beside:get(Construction.ConstructionSite)
+        if data and Depots.isAwaited(beside) then return true end
         local _, bays = ConstructionSites.dronesNear(ownerId, EntityPosition.Get(beside))
         return bays == 0
     end,
+}
+
+-- A ship hired to bring a site its depot, which its owner's own drones work from: until that is open.
+Contractors.Jobs.depot = {
+    ship = ConstructionConfig.crew.ship,
+    name = "Construction Ship",
+    goesOn = function(work) return work:get(Construction.ConstructionSite) ~= nil and Depots.isAwaited(work) end,
+    spotFor = spotAtDepot,
+    step = function(work) Depots.unfold(work) end,
+    again = function() return true end,
+}
+
+-- A ship that takes a folded depot away, where the one that brought it is gone: until the depot is.
+Contractors.Jobs.fetch = {
+    ship = ConstructionConfig.crew.ship,
+    name = "Construction Ship",
+    goesOn = function(work) return work:get(Construction.Depot) ~= nil end,
+    spotFor = Depots.spotFor,
+    step = function(work, _, contract) Contractors.take(contract, work) end,
+    again = function() return true end,
 }
 
 -- HireShip: a ship from outside comes, works and leaves (`Contractors`), paid out of the escrow as it works. One lost

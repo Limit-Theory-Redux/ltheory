@@ -20,10 +20,10 @@ A site keeps its distance to stations, sites, planets and ore fields (`isClear`)
 the nearest clear place round a station, a planet (`placeRadii` of its radii out) or an ore or gas field
 (outside it).
 
-The hulls of a new station and its depot take several frames to make. Until they stand nothing is paid and there is no site:
-then the credits are taken and the site is there within one frame, or, if its owner can't build it any
-more, the hulls go and nothing was paid. A jump and a save wait for hulls that are being made
-(`ConstructionSites.settle`), so neither meets half a station.
+A new station's hull takes several frames to make, and so does its depot's. Until the station's stands
+nothing is paid and there is no site: then the credits are taken and the site is there within one frame,
+or, if its owner can't build it any more, the hull goes and nothing was paid. A jump and a save wait for
+a hull that is being made (`ConstructionSites.settle`), so neither meets half a station.
 
 ## The depot
 
@@ -34,11 +34,15 @@ depot the site's own docks are closed (`DockingPortsComponent:setOpen`), so nobo
 - It stands `depot.gapM` off the site's hull; by a large station farther, outside `depot.clearRadii` of its radii,
   where ships fly round it. Site and depot share an axis, and the large berths lie along it: a ship in one points
   past the site, and none crosses the space between the two.
-- It opens `depot.unfoldS` after it was put there. Until then nothing is ordered.
+- **A hired ship brings it** for `depot.credits`, part of the price of the station, paid when it opens. The ship that
+  will build the station brings it along; with drones of the owner's own in reach one comes just for that, and leaves.
+- It unfolds in `depot.unfoldS` once the ship is there. Until it is open nothing is ordered.
 - The site buys at the depot's market in its own name (`ConstructionSites.marketOf`), and the goods are the site's:
   they are in its inventory and go where it goes. The player docks at the depot and sells there as at any market.
 - Drones carry the goods from the depot to the hull.
-- It goes when its site is finished or given up. What the player stores there moves to the site.
+- **When its site ends**, finished, given up or destroyed, it closes and folds up in `depot.unfoldS`: ships in its docks
+  leave, and what the player stores there moves to the site. The ship at work there takes it along; without one, or
+  when that is lost, another comes for it (job `fetch`), at no further cost.
 - One that is destroyed isn't replaced: the site opens its own docks and takes its goods itself. So does the site of
   a save from before there were depots.
 
@@ -107,12 +111,16 @@ player.
 
 - **It comes** into the system by the nearest shipyard that isn't its hirer's enemy; with none, as a ship
   bought there does: by the first station of its hirer's faction, or of the system; with no station,
-  out of a gate. It flies to a spot off the hull and parks (`ParkingSpot`): `hired.gapM` from hull to hull, clear
+  out of a gate. To a new station's site it flies to a spot by the depot's place, on the axis of its large berths
+  (`Depots.spotFor`). At an extension it parks off the hull (`ParkingSpot`): `hired.gapM` from hull to hull, clear
   of the ports' ways in, of other stations, sites and planets, and of the spots of other hired ships. The spot is
   on the side the ship comes from, so its straight way there never comes nearer the hull than the spot, and
   stopping short of it, by up to two of its radii, only leaves more room.
-- **It works**: there its drones build at that site (`ConstructionSites.hiredAt`).
-- **It leaves** through the nearest gate once its project has ended, finished or called off.
+- **It works**: there its drones build at that site (`ConstructionSites.hiredAt`). It brings the depot first if the site
+  waits for one. It docks at a large berth of the depot, or of the station that is extended; with none free it works
+  from its spot.
+- **It leaves** through the nearest gate once its project has ended, finished or called off, with the depot if there
+  is one, once that has folded up.
 
 It is an independent's ship: its captain owns it, so its hirer can't order, sell or keep it, and it is on
 none of the player's ship lists. On its way it can be attacked as any other ship. One hired by marauders
@@ -126,8 +134,9 @@ that is not full yet.
 
 `Contractors` runs the ships, and the project's method, `SendShip`, sends and pays them. A ship's
 `ContractorComponent` names its project, which says whose it is, for what and where. Neither knows what is
-built: a further job is an entry of `Contractors.Jobs`, with the ship that does it and whether its work still
-goes on.
+built: a further job is an entry of `Contractors.Jobs`, with the ship that does it, whether its work still goes on,
+and, where it needs them, where it stops, where it docks and what it does each step. The jobs are `build`, `depot`
+(bring a depot, for an owner whose own drones build) and `fetch`.
 
 ## Money
 
@@ -157,11 +166,13 @@ A jump tears the system down, but what is being built there is kept in its recor
 [player](player.md)): the player's sites and extensions, with their depot, goods, credits and project, and the
 new stations of the factions the history knows. A hired ship on its way or at work goes
 with its site, its project, crew and hull as they are. A faction's extension is not kept: its station is made
-anew from the history. Its bids and haul contracts end first and their credits come back to it
+anew from the history. Nor is a folded depot. Its bids and haul contracts end first and their credits come back to it
 (`packUp`).
 
 When the player is back, the site stands where it was and has moved on by the time passed (`advance`):
 
+- its depot, if it still waited for one, was there and open `hired.flightS` and `depot.unfoldS` after they left, and
+  nothing came before that;
 - its drones built as fast as when the player left, in what was there; a hired ship that was on its way
   is at its spot, and built from `hired.flightS` after they left;
 - the goods made in the system came at a rate that brings a whole site's in `awaySupplyS`, paid at what
@@ -193,7 +204,7 @@ the section `player.farAssets`.
 
 - Station module kits as items of their own, made at a kit yard: a module's `kit` lists the goods a
   kit would be made of.
-- A construction ship of one's own to buy, and other jobs for a hired one.
+- A construction ship of one's own to buy.
 - A hull that grows piece by piece: the hologram lights up from one end to the
   other as it is built.
 - Module slots and a reactor budget: `maxModules` is the limit.
