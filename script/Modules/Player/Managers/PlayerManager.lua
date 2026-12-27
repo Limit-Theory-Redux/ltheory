@@ -4,6 +4,7 @@ local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local NameComponent = require("Modules.Core.Components.NameComponent")
+local People = require("Modules.People.Components")
 
 -- What the ship flown is called wherever a player reads its name.
 local FLOWN_LABEL = "You"
@@ -14,7 +15,8 @@ local FLOWN_LABEL = "You"
 ---the ship they fly, its hold their cargo. Projects, contracts and markets take the player as any
 ---other owner: a project the player sets is owned by the player entity, and what their ship earns is
 ---paid into the player's account through the ship's ownership. The player is independent (no
----faction), so only marauders are hostile to them.
+---faction), so only marauders are hostile to them, and in a realm's service its enemies (`Commissions`).
+---Like anyone else they have a record of what they did (`career`).
 ---@class PlayerManager
 local PlayerManager = Class("PlayerManager", function(self)
     ---@type Entity|nil
@@ -45,8 +47,18 @@ function PlayerManager:begin(ship, spec)
     local player = CoreEntities.Player(spec.name or config.name, true)
     player:get(Economy.PlayerBankAccount):setAccountBalance(spec.credits or config.startCredits)
     self.player = player
+    self:career()
     self:setShip(ship, spec.holdCapacity)
     return player
+end
+
+---What the player has done so far, as for any person (`CareerComponent`): their experience, and the trust of the
+---realm they serve. A player of a save without one starts it here.
+---@return CareerComponent|nil
+function PlayerManager:career()
+    local player = self:getPlayer()
+    if not player then return nil end
+    return player:get(People.Career) or player:add(People.Career())
 end
 
 ---Gives the player a ship (a new one after a swap): the player owns it, and it has a hold, its own

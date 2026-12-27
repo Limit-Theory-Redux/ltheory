@@ -368,7 +368,8 @@ function CombatAgentSystem:strengthNear(ship, pos, own, range)
         local faction = FactionManager:factionOf(other)
         if own and faction and faction.id == own.id then
             mates = mates + 1
-        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid) and FactionManager:isHostile(own, faction)
+        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid)
+            and FactionManager:isHostile(own, faction or FactionManager:sideOf(other))
             and not FactionManager:atPeace(own or ship, other) then
             foes = foes + 1
             if d2 < nearestD2 or (d2 == nearestD2 and other.id < guard.id) then guard, nearestD2 = other, d2 end
@@ -481,7 +482,7 @@ function CombatAgentSystem:findPrey(ship, pos, own)
         local economic = PeopleManager:commandOf(other, Economy.EconomyAgent)
         if not economic or other:get(ConstructComponents.WeaponControl) then return false end
         if FactionManager:inTruce(other.id) then return false end
-        if not FactionManager:isHostile(own, FactionManager:factionOf(other)) then return false end
+        if not FactionManager:isHostile(own, FactionManager:sideOf(other)) then return false end
         if PirateRealmSystem:spares(own, other) then return false end
         local phase = DockingSystem:phaseOf(other)
         if phase ~= nil and phase ~= Enums.DockingPhase.Approaching then return false end

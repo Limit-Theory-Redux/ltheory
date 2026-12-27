@@ -105,6 +105,19 @@ function Careers.settle(trust, outcome)
     return now + ((TRUST_OF[outcome] or 0.5) - now) * TRUST_STEP
 end
 
+-- What an enemy destroyed adds to the trust in whoever did it, of what is missing: a share for each solo hull it was
+-- worth, up to the most one can add.
+local KILL_STEP, KILL_MOST = 0.02, 0.3
+
+---The trust in someone who destroyed an enemy of whoever judges them.
+---@param trust number|nil
+---@param worth number In solo hulls
+---@return number
+function Careers.earn(trust, worth)
+    local now = trust or Careers.START_TRUST
+    return now + (1 - now) * math.min(KILL_MOST, KILL_STEP * worth)
+end
+
 ---Whether an officer is relieved of their post, for the trust left in them. A cruel or impatient superior does so
 ---sooner.
 ---@param trust number|nil
