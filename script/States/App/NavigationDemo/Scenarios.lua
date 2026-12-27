@@ -155,8 +155,9 @@ local bodies = {
 }
 
 ---A chaser's next `MoveTo` is worth giving only when its leader is outside the reach of the last one:
----the target's stand-off plus the arrival radius. Within it the order would be done in its first
----update, and the ship would be given the same order again every frame.
+---the target's stand-off plus the arrival radius, and the spacing of the places that chasers of one leader
+---stop at, since a ship's own place can lie farther out than its stand-off point. Within it the order would
+---be done in its first update, and the ship would be given the same order again every frame.
 ---@param ctx NavigationDemoContext
 ---@param ship NavigationDemoShip
 ---@return boolean
@@ -167,8 +168,9 @@ local function leaderOutOfReach(ctx, ship)
     local spec = ApproachSpecs.For(leader.entity, nil, profile)
     local radius, shipRadius = PlanFlight.radiusOf(leader.entity), PlanFlight.radiusOf(ship.entity)
     local gap, radii = spec:getGap(), spec:getRadii()
-    local reach = PlanFlight.standOff(radius, shipRadius, profile, gap, radii)
-        + PlanFlight.arrivalRadius(radius, shipRadius, profile, gap, radii)
+    local arrival = PlanFlight.arrivalRadius(radius, shipRadius, profile, gap, radii)
+    local reach = PlanFlight.standOff(radius, shipRadius, profile, gap, radii) + arrival
+        + PlanFlight.placeSpacing(shipRadius, arrival)
     return EntityPosition.Get(ship.entity):distance(EntityPosition.Get(leader.entity)) > reach
 end
 
