@@ -104,12 +104,16 @@ interface/map-asteroids/rock-selected-overlay.jpg	2026-12-24	d7ce2ca74	1155
 interface/map-asteroids/rock-selected-rendered.jpg	2026-12-24	d7ce2ca74	1155
 interface/map-asteroids/rock-selected.jpg	2026-12-24	d7ce2ca74	1155
 interface/map-asteroids/wreck.jpg	2026-12-24	d7ce2ca74	1155
+interface/map-bugs/borders-meet-close.jpg	2026-12-27	1cf392dad	1488
+interface/map-bugs/borders-meet.jpg	2026-12-27	1cf392dad	1488
 interface/map-bugs/galaxy-before-after.jpg	2026-12-27	9e2c6c551	1488
 interface/map-bugs/galaxy-near.jpg	2026-12-27	9e2c6c551	1488
+interface/map-bugs/lines-far.jpg	2026-12-27	1cf392dad	1488
 interface/map-bugs/menu-music-line.jpg	2026-12-27	9e2c6c551	1488
 interface/map-bugs/planet-100000km.jpg	2026-12-27	9e2c6c551	1488
 interface/map-bugs/planet-moons.jpg	2026-12-27	9e2c6c551	1488
 interface/map-bugs/system-before-after.jpg	2026-12-27	9e2c6c551	1488
+interface/map-bugs/view-switch.jpg	2026-12-27	1cf392dad	1488
 interface/map-ore-zones/iron-picked.jpg	2026-12-24	9a2eab3b4	1256
 interface/map-ore-zones/ring-stages.jpg	2026-12-24	9a2eab3b4	1256
 interface/map-ore-zones/system-surveyed.jpg	2026-12-24	9a2eab3b4	1256
