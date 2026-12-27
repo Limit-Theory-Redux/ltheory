@@ -22,8 +22,8 @@ local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 --- between its nearest bay and the ship's side instead, carrying a crate each way the cargo goes.
 --- At a station being built (`ConstructionSite`) its builders carry crates from its depot, or its bays
 --- without one, to points on its hull and come back empty; none fly while no drone builds there. A
---- construction ship hired for it (`Contractors`), or for a station's extension, sends its own drones
---- from where it is parked.
+--- construction ship hired for it (`Contractors`) sends its own drones the same way, and one hired for
+--- a station's extension sends them from where it is.
 ---@class StationDroneSystem
 ---@overload fun(): StationDroneSystem
 local StationDroneSystem = Class("StationDroneSystem", function(self)
@@ -223,23 +223,25 @@ end
 ---@param station Entity
 ---@param ports DockingPort[]
 ---@param old table|nil What it returned last time
----@return { count: integer, routes: table[], ship: integer, at: Position }|nil
+---@return { count: integer, routes: table[], from: RigidBodyComponent, at: Position }|nil
 local function shipCrewOf(station, ports, old)
     local Contractors = require("Modules.Construction.Managers.Contractors")
     local ship, contract = Contractors.at(station)
     local order = contract and Contractors.projectOf(contract)
     local work = order and Contractors.workOf(order)
     local site = work and work:get(Construction.ConstructionSite)
-    local rigid = ship and ship:get(Physics.RigidBody)
+    -- They fetch the goods from the site's depot, where the ship docks, or fly from the ship itself.
+    local depot = site and site.depotId and Registry:alive(site.depotId)
+    local rigid = ship and (depot or ship):get(Physics.RigidBody)
     local hull = rigid and rigid:getRigidBody()
     local count = site and math.min(Contractors.dronesOf(ship), site.drones) or 0
     if count == 0 or not hull then return nil end
     local at = hull:getPos()
-    if old and old.ship == ship.id and old.at:distance(at) < ScaleConfig:toGameUnits(SHIP_MOVED_M, "starSystem") then
+    if old and old.from == rigid and old.at:distance(at) < ScaleConfig:toGameUnits(SHIP_MOVED_M, "starSystem") then
         old.count = count
         return old
     end
-    return { count = count, routes = routesFrom(station, ports, rigid), ship = ship.id,
+    return { count = count, routes = routesFrom(station, ports, rigid), from = rigid,
         at = Position(at.x, at.y, at.z) }
 end
 

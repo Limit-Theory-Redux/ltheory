@@ -1,15 +1,15 @@
--- The player's own station (doc/script/construction.md): starts the Galaxy scenario with its history and
--- economy and has the player build an outpost from the Projects screen's library (`PlayerOperations`).
--- Checks that a realm lets them build in its space only once they are Friendly with it, that the site costs
--- what was quoted, the permit included, and that a hired construction ship flies in and builds it: the first is
--- lost on its way and costs nothing, the next is paid for what it builds, is on no list of the player's ships, and
--- leaves when the work is done. A faction far from its own drones hires one too. Then the player leaves the system
--- and comes back, and saves and loads: the site has at least the goods and the share built that it had, its
--- money adds up, and the run follows it again. An unfinished station of a faction's is kept too, and one
--- that had the time is a working station on the return, which the history counts; another faction's extension goes
--- on at its station, made anew, and makes it larger. In the end the outpost works, and is the player's:
--- money goes in and out of it, it stops and starts hiring guards, its page tells of its modules and stock, it
--- is extended by a module, and it earns.
+-- The player's own station (doc/script/construction.md): starts the Galaxy scenario with its history and economy and
+-- has the player build an outpost from the Projects screen's library (`PlayerOperations`). Checks that a realm lets
+-- them build in its space only once they are Friendly with it, that the site costs what was quoted, the permit
+-- included, and that a hired construction ship flies in, brings the depot and builds from it: the first is lost on
+-- its way and costs nothing, the next is paid for the depot and for what it builds, is on no list of the player's
+-- ships, and leaves with the depot when the work is done. A faction far from its own drones hires one too. Then the
+-- player leaves the system and comes back, and saves and loads: the site has at least the goods and the share built
+-- that it had, its money adds up, and the run follows it again. An unfinished station of a faction's is kept too, and
+-- one that had the time is a working station on the return, which the history counts; another faction's extension
+-- goes on at its station, made anew, and makes it larger. In the end the outpost works, and is the player's: money
+-- goes in and out of it, it stops and starts hiring guards, its page tells of its modules and stock, it is extended
+-- by a module, and it earns.
 --
 -- Environment (all optional):
 --   LTHEORY_STATION_S      simulated seconds the outpost may take (default 5400)
@@ -26,6 +26,9 @@ local ConstructionConfig = require('Config.Economy.ConstructionConfig')
 local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
 local StationEconomies  = require('Shared.Definitions.StationEconomyDefs')
 local EntityPosition    = require('Shared.Helpers.EntityPosition')
+local Depots            = require('Modules.Construction.Managers.Depots')
+local Docking           = require('Modules.Docking.Components')
+local DockingSystem     = require('Modules.Docking.Systems.DockingSystem')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local AccountManager    = require('Modules.Economy.Managers.AccountManager')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
@@ -436,8 +439,15 @@ function PlayerStationTest:supplying()
         local gapM = ship and ScaleConfig:toRealMeters(EntityPosition.Get(ship):distance(EntityPosition.Get(site))
             - ship:get(Physics.RigidBody):getRadius() - site:get(Physics.RigidBody):getRadius(), "starSystem") or 0
         self:check(gapM >= 0.9 * ConstructionConfig.hired.gapM, "it stands off the hull (%.0f m between them)", gapM)
-        self:check(self.paidShip > 0 and math.abs(self.paidShip + due - pay * m.built / m.total) < 1,
-            "it is paid as it builds (%d paid, %.0f due, of %d in all)", self.paidShip, due, pay)
+        local brought = ConstructionConfig.depot.credits
+        self:check(self.paidShip > 0 and math.abs(self.paidShip + due - brought - pay * m.built / m.total) < 1,
+            "it is paid for the depot and as it builds (%d paid, %.0f due, of %d in all)", self.paidShip, due,
+            brought + pay)
+        local depot = Depots.of(site)
+        self:check(depot ~= nil and Depots.isOpen(depot), "it brought the site's depot")
+        local docking = ship and ship:get(Docking.Docking)
+        self:check(docking ~= nil and depot ~= nil and docking:getStation() == depot.id and DockingSystem:atBerth(ship),
+            "and works from a berth of it")
         self:check(self.theirs ~= nil and self.theirs.hired == true, "the faction has hired one as well")
     end
     -- The site, and the ship at it with the site behind it.
@@ -635,6 +645,7 @@ function PlayerStationTest:extending()
     for _ in Registry:view(Construction.Contractor) do hired = hired + 1 end
     if hired > 0 and elapsed < ConstructionConfig.hired.leaveMostS + 60 then return end
     self:check(hired == 0, "the hired ships have left (%d are here)", hired)
+    self:check(#Depots.leftOver() == 0, "and took the depots along (%d are here)", #Depots.leftOver())
     self:check(self.work.status == "done" and self:sizeOf(station) == self.sizes + 1, "it is extended by a module (%s, %.0f s)",
         self.work.status, elapsed)
     self:check(self.earned > 0, "it earns (%.0f credits an hour at most)", self.earned * 3600)

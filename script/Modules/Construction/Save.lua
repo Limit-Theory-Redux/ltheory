@@ -4,7 +4,7 @@ local SaveContent = require("Core.Save.SaveContent")
 local SaveTypes = require("Core.Save.SaveTypes")
 local Construction = require("Modules.Construction.Components")
 
--- A new station whose hull is being made is waited for: a save has it whole.
+-- A new station or depot whose hull is being made is waited for: a save has it whole.
 SaveGame.before(function() require("Modules.Construction.Managers.ConstructionSites").settle() end)
 
 -- What the Construction module saves: what each site is built into and how far it is, and what each hired ship is
@@ -18,7 +18,7 @@ SaveSchema.component(Construction.ConstructionSite, {
         kind = "string", size = "number", recipes = "any", extends = "entityId", recipe = "string",
         goods = SaveTypes.plainWith({}, { "item" }),
         built = "number", progressAt = "number", delivered = "number", drones = "number", projectId = "entityId",
-        idleSince = "number", depotId = "entityId",
+        idleSince = "number", depotId = "entityId", awaitsDepot = "boolean",
     },
     afterLoad = function(cmp)
         if cmp.kind then cmp.kind = SaveContent.resolve("stationKind", cmp.kind) end
@@ -29,7 +29,7 @@ SaveSchema.component(Construction.ConstructionSite, {
 SaveSchema.component(Construction.Depot, {
     version = 1,
     create = function() return Construction.Depot({}) end,
-    fields = { siteId = "entityId", openAt = "number", open = "boolean" },
+    fields = { siteId = "entityId", openAt = "number", open = "boolean", foldedAt = "number" },
 })
 
 SaveSchema.component(Construction.Contractor, {
@@ -37,6 +37,7 @@ SaveSchema.component(Construction.Contractor, {
     create = function() return Construction.Contractor({}) end,
     fields = {
         project = "entityId", spot = "any", state = "string", leaveTo = "any", since = "number",
+        takes = "entityId",
     },
 })
 

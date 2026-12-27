@@ -1249,9 +1249,8 @@ function SpawnerSystem:loseStation(station)
     local DockingComponents = require("Modules.Docking.Components")
     local Site = Construction.Components.ConstructionSite
     if entity:get(Site) then
-        -- Its goods burn with it; the credits set aside for them go back to its owner. No station is lost yet.
-        Construction.Managers.ConstructionSites.refund(entity)
-        Construction.Managers.Depots.takeDown(entity)
+        -- No station is lost yet.
+        Construction.Managers.ConstructionSites.lose(entity)
         entity:remove(Site)
         WorldEvents:report("SiteLost", { station = entity })
     elseif entity:get(Construction.Components.Depot) then

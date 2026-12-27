@@ -34,10 +34,10 @@ return {
     -- The depot a new station's goods are brought to while it is built (`Depots`): built as a station of the kind
     -- `body`, `radiusM` large (metres), with large berths for ships up to `berthLengthM` long. It stands `gapM` off
     -- the site's hull, and at least `clearRadii` of the site's radii from its centre: navigation keeps ships that
-    -- near to a station from flying on. It opens `unfoldS` simulated seconds after it was put there, and has
-    -- `hullShare` of a station's hull strength.
-    depot = { body = "Outpost", radiusM = 200, gapM = 1000, clearRadii = 1.5, berthLengthM = 1000, berthBeamM = 300,
-        unfoldS = 60, hullShare = 0.1 },
+    -- near to a station from flying on. A hired ship brings it for `credits`; it unfolds and folds up in `unfoldS`
+    -- simulated seconds, and has `hullShare` of a station's hull strength.
+    depot = { body = "Outpost", radiusM = 200, gapM = 1000, clearRadii = 1.5, berthLengthM = 1100, berthBeamM = 300,
+        credits = 500, unfoldS = 60, hullShare = 0.1 },
     -- What the realm that holds a place asks of an owner that is none of its own: the standing
     -- (`StandingDefs`) its ruler has to have of them, and the credits a new station pays it once it is founded.
     permit = { level = "Friendly", fee = 5000 },

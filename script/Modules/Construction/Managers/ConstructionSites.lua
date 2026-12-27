@@ -189,17 +189,37 @@ function ConstructionSites.hiredAt(site)
     return ship and contract.state == "working" and Contractors.dronesOf(ship) or 0
 end
 
----Has a site built by a hired construction ship: a `HireShip` project under the site's own.
+---Hires a construction ship for a site: a `HireShip` project under the site's own. It brings the depot the site waits
+---for, if it does, and builds, if it is paid for that.
 ---@param site Entity
----@param pay number What such a ship gets for building the whole site
----@param budget number|nil What is set aside for it out of the site's project; `pay` by default
+---@param pay number What such a ship gets for building the whole site; 0 when the owner's drones do
+---@param budget number|nil What is set aside for that out of the site's project; `pay` by default
 function ConstructionSites.hireShip(site, pay, budget)
     local data = site:get(Construction.ConstructionSite)
     ProjectManager:create({ kind = "HireShip", ownerId = site:get(Economy.Ownership):getOwner(),
-        parentId = data.projectId, budget = budget or pay,
-        target = { station = data.extends or site.id, store = data.extends and site.id or nil, job = "build",
-            pay = pay } })
+        parentId = data.projectId,
+        budget = (budget or pay) + (data.awaitsDepot and ConstructionConfig.depot.credits or 0),
+        target = { station = data.extends or site.id, store = data.extends and site.id or nil,
+            job = pay > 0 and "build" or "depot", pay = pay } })
     data.idleSince = nil
+end
+
+---Pays the ship that brought a site's depot, now that it is open.
+---@param site Entity
+function ConstructionSites.payForDepot(site)
+    local hire = ConstructionSites.hireOf(site)
+    if not hire then return end
+    Contractors.owe(hire, ConstructionConfig.depot.credits)
+    Contractors.pay(hire, true)
+end
+
+---Has the depot of a site that ends fold up and leave with the ship at work there, or with one that comes for it
+---(`ConstructionSystem`).
+---@param site Entity
+---@param stays boolean Whether the site is still there afterwards
+local function foldDepot(site, stays)
+    local contract, depot = Contractors.workerAt(site), Depots.fold(site, stays)
+    if depot and contract then Contractors.take(contract, depot) end
 end
 
 ---Ends the hire of a site's ship, if it has one, with what it has done paid.
@@ -358,9 +378,10 @@ end
 ---@type FoundingJob[]
 local foundings = {}
 
----Waits until no new station's hull is being made and whoever founds it has it, over frames in a task; outside one
----the rest is made now. A jump and a save call it first, so neither meets half a station.
+---Waits until no new station's or depot's hull is being made and whoever founds a station has it, over frames in a
+---task; outside one the rest is made now. A jump and a save call it first, so neither meets half a station.
 function ConstructionSites.settle()
+    Depots.settle()
     while #foundings > 0 do
         if FrameScheduler:inTask() then
             FrameScheduler:nextFrame()
@@ -400,6 +421,7 @@ end
 ---@field capital number What a new station opens with
 ---@field crew number A hired construction ship's pay, 0 with a drone bay of the owner's in reach
 ---@field ownDrones boolean Whether a drone bay of the owner's is in reach, which builds it
+---@field depot number What a ship gets for bringing a new station's depot, and taking it away again
 ---@field permit number Paid to the realm whose space it is in
 ---@field holder Entity|nil That realm
 ---@field total number
@@ -413,7 +435,7 @@ end
 function ConstructionSites.quote(spec, job)
     local _, purchases, fees, capital = ConstructionSites.budgetOf(spec)
     local quote = { goods = ConstructionSites.billOf(spec), purchases = purchases, fees = fees, capital = capital,
-        crew = 0, ownDrones = false, permit = 0 }
+        crew = 0, ownDrones = false, depot = spec.kind and ConstructionConfig.depot.credits or 0, permit = 0 }
     local position, clear, allowed = spec.position, true, true
     if spec.kind then
         position = position or (spec.beside and ConstructionSites.placeBeside(spec.beside, spec.kind))
@@ -428,7 +450,7 @@ function ConstructionSites.quote(spec, job)
     if position then _, bays = ConstructionSites.dronesNear(spec.owner.id, position) end
     if bays == 0 then quote.crew = ConstructionSites.crewPayOf(quote.goods) end
     quote.ownDrones = position ~= nil and bays > 0
-    quote.total = purchases + fees + capital + quote.crew + quote.permit
+    quote.total = purchases + fees + capital + quote.crew + quote.depot + quote.permit
     if isBuilding(spec.owner, job) then
         quote.why = "building already"
     elseif not allowed then
@@ -448,22 +470,20 @@ local function link(site, project)
     data.projectId, data.progressAt = project.id, MarketplaceSystem:now()
 end
 
----Makes the hulls of a new station and its depot, and once they stand, all within that frame, its site and the project
----that pays for it.
+---Makes a new station's hull, and once it stands, all within that frame, its site, the project that pays for it, and
+---the hire of the ship that brings its depot.
 ---Nothing is paid, and nothing is there, until then.
 ---@param spec table `found`'s, with its `position`
 ---@param job FoundingJob|nil
 ---@return Entity|nil site, string|nil why
 local function raise(spec, job)
     local handle = spawner():buildSiteHull(spec)
-    local depotHandle = Depots.build(handle, spec.owner)
     -- The frames it took may have changed what its owner can do, or taken the owner or the place.
     local beside = spec.beside
     local there = Registry:hasEntity(spec.owner) and (not beside or isField(beside) or Registry:hasEntity(beside))
     local quote = there and ConstructionSites.quote(spec, job) or { why = "gone" }
     if quote.why then
         spawner():dropHull(handle)
-        spawner():dropHull(depotHandle)
         return nil, quote.why
     end
     local site = spawner():spawnSite({ kind = spec.kind, owner = spec.owner,
@@ -474,12 +494,12 @@ local function raise(spec, job)
     local planet = place and not isField(place)
         and (place:get(Celestial.Planet) and place or TerritoryManager:planetOf(place)) or nil
     if planet then TerritoryManager:place(site, planet) end
-    Depots.raise(site, depotHandle)
+    Depots.await(site)
     local project = ProjectManager:create({ kind = "BuildStation", ownerId = spec.owner.id,
         budget = quote.total - quote.permit,
         target = { station = site.id, purchases = quote.purchases, capital = quote.capital } })
     link(site, project)
-    if quote.crew > 0 then ConstructionSites.hireShip(site, quote.crew) end
+    ConstructionSites.hireShip(site, quote.crew)
     if quote.permit > 0 then
         AccountManager:payUpTo(spec.owner, quote.holder, quote.permit, "permits", { project = project.id })
     end
@@ -599,15 +619,14 @@ end
 -- While it is built -----------------------------------------------------------------------------------
 
 ---The station whose market a site's goods are bid for on: the one it extends, or a new station's depot, once that is
----open. A site without a depot is its own market.
+---open. A site that has none, and waits for none, is its own market.
 ---@param site Entity
 ---@return Entity|nil
 function ConstructionSites.marketOf(site)
     local data = site:get(Construction.ConstructionSite)
     if data.extends then return Registry:alive(data.extends) end
-    local depot = Depots.of(site)
-    if depot then return Depots.isOpen(depot) and depot or nil end
-    return site
+    if Depots.isAwaited(site) then return nil end
+    return Depots.of(site) or site
 end
 
 ---@param itemId integer
@@ -668,11 +687,19 @@ function ConstructionSites.refund(site)
     end
 end
 
+---A site was destroyed: its goods burn with it, its credits go back to its owner, and its depot leaves.
+---@param site Entity
+function ConstructionSites.lose(site)
+    ConstructionSites.refund(site)
+    foldDepot(site, false)
+end
+
 ---A site with all its goods built in becomes what it was for: a working station, or a larger one.
 ---@param site Entity
 function ConstructionSites.finish(site)
     local data, inventory = site:get(Construction.ConstructionSite), site:get(Economy.Inventory)
     cancelBids(site)
+    if not data.extends then foldDepot(site, true) end
     endHire(site, "done")
     for _, g in ipairs(data.goods) do InventoryManager:remove(inventory, g.item, g.count) end
     local project = Registry:alive(data.projectId)
@@ -689,7 +716,6 @@ function ConstructionSites.finish(site)
         ConstructionSites.refund(site)
         Registry:destroyEntity(site)
     else
-        Depots.takeDown(site)
         site:remove(Construction.ConstructionSite)
         spawner():commissionSite(site, data.size, data.recipes)
     end
@@ -783,8 +809,8 @@ end
 
 ---Moves a site on by the time its owner was away from it, `seconds`: its drones, those that built at it when the
 ---owner left and those of a hired ship that had the time to get there, built in what lay there; the goods the
----system makes came at a steady rate that brings a whole site's in `ConstructionConfig.awaySupplyS`, at the price
----it bids, their haulers paid; the rest came from outside at once.
+---system makes came, once its depot was there, at a steady rate that brings a whole site's in
+---`ConstructionConfig.awaySupplyS`, at the price it bids, their haulers paid; the rest came from outside at once.
 ---`ConstructionSystem` finishes it at its next step when that was all.
 ---@param site Entity
 ---@param seconds number
@@ -797,8 +823,15 @@ function ConstructionSites.advance(site, seconds)
     if seconds <= 0 or not projectData or not projectData:isOpen() then return end
     -- Its project had not paid for its goods yet: it still does, and all waits for that.
     if not projectData.method then return end
+    -- Nothing came before its depot was there and open.
+    local wait = 0
+    if data.awaitsDepot then
+        wait = ConstructionConfig.hired.flightS + ConstructionConfig.depot.unfoldS
+        if seconds < wait then return end
+        Depots.raise(site, true)
+    end
     local made = ConstructionSites.madeHere()
-    local share = math.min(1, seconds / ConstructionConfig.awaySupplyS)
+    local share = math.min(1, (seconds - wait) / ConstructionConfig.awaySupplyS)
     for _, g in ipairs(ConstructionSites.stateOf(site).missing) do
         local whole = 0
         for _, all in ipairs(data.goods) do if all.item == g.item then whole = all.count end end
@@ -822,7 +855,7 @@ function ConstructionSites.advance(site, seconds)
     if ship and contract.state == "working" then
         drones, hiredS = math.max(0, drones - hired), seconds
     elseif ship then
-        hiredS = math.max(0, seconds - ConstructionConfig.hired.flightS)
+        hiredS = math.max(0, seconds - math.max(wait, ConstructionConfig.hired.flightS))
         if hiredS > 0 then Contractors.park(ship, contract) end
     end
     ConstructionSites.build(site, drones, seconds, hired, hiredS)
@@ -861,8 +894,9 @@ end
 ---@param site Entity
 function ConstructionSites.abandon(site)
     local data, inventory = site:get(Construction.ConstructionSite), site:get(Economy.Inventory)
-    endHire(site, "cancelled")
     ConstructionSites.refund(site)
+    if not data.extends then foldDepot(site, false) end
+    endHire(site, "cancelled")
     local project = Registry:alive(data.projectId)
     local projectData = ProjectManager:dataOf(project)
     if projectData and projectData:isOpen() then ProjectManager:finish(project, "failed") end
@@ -879,7 +913,6 @@ function ConstructionSites.abandon(site)
         return
     end
     local at = EntityPosition.Get(site)
-    Depots.takeDown(site)
     spawner():removeSite(site)
     local CanisterSystem = require("Modules.Salvage.Systems.CanisterSystem")
     CanisterSystem:place({ position = at, cargo = cargo, name = "Building material" })

@@ -172,6 +172,7 @@ SaveArchetypes.define("spawner.site", {
         s:announce(handle.root, recipe.name, "site")
         return handle.root
     end,
+    finish = function(site) require("Modules.Construction").Managers.Depots.setDocks(site) end,
 })
 
 -- The depot beside a new station's site: its hull, from its seed and owner's style; which site it serves and whether
