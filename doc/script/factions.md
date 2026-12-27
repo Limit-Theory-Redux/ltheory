@@ -405,6 +405,11 @@ allows.
 - **Character**: a bold admiral (aggression over caution, high morale) takes worse odds and stays longer. The
   longer one holds, the less they ask for, so a stand-off ends.
 - Marauders are not their business: security ships see to those.
+- **Stations of sworn factions** are theirs to watch too, the player's as any other's: a fleet of the liege sees from
+  them, defends them when an enemy is near, for `swornValue` of what one of its own is worth, and calls at them on
+  patrol. They are no reason to stay when nothing of their own is here. The stations of a player at war with a faction
+  are its admirals' targets. Only so is a station of the player's destroyed: raiders rob it
+  ([raids on stations](#raids-on-stations)).
 
 #### In peace
 
@@ -416,7 +421,7 @@ each a wing of its own that its largest ship leads. While no enemy is known of (
   beside it, each in its berth, which moves with the base on its orbit, holding their fire. When an enemy comes the
   admiral decides as in any war.
 - After `anchorS` the last group goes **on patrol** (a bold admiral sends it sooner, a careful one later): to the
-  faction's stations by their distance, one of several close together and `patrolStops` at most, to the nearest gate,
+  faction's stations and those of factions sworn to it by their distance, one of several close together and `patrolStops` at most, to the nearest gate,
   and home. It stays `lookS` at each. Where there are two groups the first stays at anchor.
 - An admiral keeps their post when a war begins: the history gives them its goal here (`CivStrategyProcess:enlist`), and
   remembers who leads a home fleet (`CivHolding.admiral`), who is there again when the player comes back.
