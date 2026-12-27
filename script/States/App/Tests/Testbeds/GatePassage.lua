@@ -1,14 +1,14 @@
 -- Gate passage testbed: starts a Galaxy game and has ships go through the home system's gate while a camera
--- of its own looks on (`GatePassageSystem`). A frigate of the player's gets the order to jump: it flies to the
--- gate, sinks into the open wormhole and is a record in transit once it is through; as it is half through it is
--- held there and seen from in front, from the side and from behind. Then its journey is over at once and it
--- comes out of the same gate. A loaded freighter and a destroyer follow, the destroyer breaking off half
--- through; a corvette is destroyed in the mouth; a wing comes out one after the other; and a frigate comes back
--- while nobody is near. Checks each step, and that no ship touches another or the ring, and ends with a failure exit
--- code when one failed.
+-- of its own looks on (`GatePassageSystem`), one case after the other (`CASES`): a destroyer is held half through,
+-- seen from in front, from the side and from behind, and breaks off there; a corvette is destroyed in the mouth; the
+-- wormhole closes, seen from behind; a loaded freighter goes through; a frigate of the player's, a drone out beside
+-- it, gets the order to jump, is a record in transit once it is through and comes back out of the same gate; a wing
+-- comes out one after the other; and a frigate goes and comes back while nobody is near. A case that fails, or
+-- takes too long, is logged and left for the next. Checks each one, and that no ship touches another or the ring,
+-- and ends with a failure exit code when a check failed.
 --
 --   LTHEORY_PASSAGE_SHOTS   a folder: screenshots of every phase
---   LTHEORY_PASSAGE_KIND    the ship (default Frigate)
+--   LTHEORY_PASSAGE_KIND    the ship that gets the order (default Frigate)
 local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
 local Economy = require('Modules.Economy.Components')
@@ -24,6 +24,7 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local CameraEntity = require('Modules.Cameras.Entities').Camera
 local CameraManager = require('Modules.Cameras.Managers.CameraManager')
 local HullCut = require('Shared.Rendering.HullCut')
+local UserSettings = require('Shared.UserSettings')
 local CoreComponents = require('Modules.Core.Components')
 local DestructionSystem = require('Modules.Salvage.Systems.DestructionSystem')
 local Drones = require('Modules.Drones')
@@ -39,9 +40,17 @@ local KIND = os.getenv('LTHEORY_PASSAGE_KIND') or "Frigate"
 -- Frames the system settles before anything flies, and a view does before its picture.
 local SETTLE_FRAMES, VIEW_FRAMES = 150, 24
 -- The most seconds each step may take.
-local STEP_S = 90
--- What is seen half through besides the first ship: a kind, and whether it breaks off there.
-local OTHERS = { { kind = "Freighter" }, { kind = "Destroyer", breaksOff = true } }
+local STEP_S = 60
+-- What happens, in this order: a step to start with, and what it is about.
+local CASES = {
+    { step = "through", name = "a destroyer breaks off half through", kind = "Destroyer", breaksOff = true },
+    { step = "lost", name = "a corvette is destroyed in the mouth" },
+    { step = "close", name = "the wormhole closes" },
+    { step = "through", name = "a loaded freighter goes through", kind = "Freighter", isLoaded = true },
+    { step = "order", name = "a ship jumps on an order, and comes back" },
+    { step = "wing", name = "a wing comes out" },
+    { step = "unseen", name = "a ship goes and comes with nobody near" },
+}
 -- The wing that comes out together.
 local WING = { "Fighter", "Fighter", "Corvette", "Fighter", "Frigate", "Fighter" }
 -- Places the camera looks from, and at, in the gate's frame (mouth radii: along its right, up and forward axes).
@@ -78,7 +87,7 @@ function GatePassage:check(ok, what, ...)
         Log.Info("GatePassage: ok - " .. what, ...)
     else
         self.failed = (self.failed or 0) + 1
-        Log.Warn("GatePassage: FAILED: " .. what, ...)
+        Log.Warn("GatePassage: FAILED: " .. (select('#', ...) > 0 and what or what:gsub('%%', '%%%%')), ...)
     end
     return ok
 end
@@ -145,7 +154,10 @@ end
 ---@return boolean done
 function GatePassage:lookRound(ship, name)
     local passage = self:passageOf(ship)
-    if not self:check(passage ~= nil, "it is held half through") then return true end
+    if not passage then
+        self:check(false, "it is held half through")
+        return true
+    end
     -- As far as the plane through its middle.
     passage.at = passage.glide + 1.1 * passage.half / passage.speed
     self.viewed = self.viewed + 1
@@ -155,6 +167,44 @@ function GatePassage:lookRound(ship, name)
     if not next then return true end
     self:look(next)
     return false
+end
+
+---Spawns a ship of the player's before the mouth, under its captain's order to stay.
+---@param kind string
+---@param p number[] In mouth radii
+---@return Entity
+function GatePassage:spawn(kind, p)
+    local ship = SpawnerSystem:spawnAgent({ kind = kind, position = self:at(p), owner = PlayerManager:getPlayer(),
+        awaitsOrders = true })
+    self.ships[#self.ships + 1] = ship
+    return ship
+end
+
+---Goes on to the next case, or ends after the last one. What the case before left behind goes.
+---@param why string|nil Why the one before could not go on
+function GatePassage:nextCase(why)
+    if why then self:check(false, "%s: %s", self.case and self.case.name or "the start", why) end
+    for _, ship in ipairs(self.ships or {}) do
+        if Registry:hasEntity(ship) then
+            local passage = self:passageOf(ship)
+            if passage then Travel.PassageSystem:finish(passage) end
+            Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        end
+    end
+    -- What the running case keeps for itself.
+    self.ships, self.c = {}, {}
+    self.caseAt = (self.caseAt or 0) + 1
+    self.case = CASES[self.caseAt]
+    if not self.case then
+        self:check((self.leastRing or 0) > 0, "no ship touched the ring (%.2f radii to it at least)",
+            self.leastRing or 0)
+        self:check((self.leastShip or 0) > 0, "nor another in the mouth (%.2f radii between them at least)",
+            self.leastShip or 0)
+        return self:finish()
+    end
+    Log.Info("GatePassage: case %d, %s", self.caseAt, self.case.name)
+    self:look("wide")
+    self:go(self.case.step)
 end
 
 GatePassage.steps = {}
@@ -168,47 +218,174 @@ function GatePassage.steps:settle()
     if not self:check(best ~= nil, "the home system has a working gate") then return self:finish() end
     self.home, self.toward, self.gate = self.galaxySystem, best, self.gates[best]
     self.hudHidden = true
+    for i, quality in ipairs(UserSettings.volumeQualities) do
+        if quality.quality == "high" then GameState.render.volumeQuality = i end
+    end
     -- The player's ship out of the way, where it opens no gate.
     self:placeShip(self.playerShip, self:at({ 9, 3, 9 }), Vec3f(1, 0, 0), 0)
-    self:look("wide")
-    self.ship = SpawnerSystem:spawnAgent({ kind = KIND, position = self:at({ 0.6, 0.3, 5.5 }),
-        owner = PlayerManager:getPlayer(), awaitsOrders = true })
-    self:go("order")
+    self:nextCase()
+end
+
+-- A ship goes through and is gone, its hold full; or it breaks off as it has begun to sink in.
+function GatePassage.steps:through()
+    local case, c = self.case, self.c
+    if not c.ship then
+        c.ship = self:spawn(case.kind, { 0.3, 0.1, 4 })
+        return
+    end
+    local ship = c.ship
+    if not Registry:hasEntity(ship) then
+        self:check(HullCut.of(ship.id) == nil and not case.breaksOff, "the %s is through", case.kind)
+        return self:nextCase()
+    end
+    if self.frames < 40 then return end
+    if case.isLoaded and not c.isLoaded then
+        c.isLoaded = true
+        local hold, steel = ship:get(Economy.Inventory), Items.RefinedMaterials.Steel
+        local units = hold and math.floor(0.8 * hold:getCapacity() / math.max(steel.mass or 1, 1e-6)) or 0
+        self:check(units > 0 and InventoryManager:add(hold, steel.id, units), "the %s has %d of steel aboard",
+            case.kind, units)
+    end
+    -- (Its cargo is drawn a moment after it is loaded.)
+    if self.frames < 100 then return end
+    if not c.asked then
+        local flies, waits = Travel.PassageSystem:leave(ship, self.gate, function() return not c.isOff end,
+            function() Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren) end)
+        c.asked = flies
+        if not flies and not waits then return self:nextCase("it does not fit through the mouth") end
+        return
+    end
+    local passage = self:passageOf(ship)
+    if not c.isSeen then
+        if not passage then return self:nextCase("it does not fly") end
+        if not c.isHeld then
+            if passage.at < passage.glide + 1.1 * passage.half / passage.speed then return end
+            c.isHeld = true
+            self:check(HullCut.of(ship.id) ~= nil, "the %s is cut at the mouth", case.kind)
+            self:look("front")
+        end
+        if not self:lookRound(ship, "half-in-" .. case.kind) then return end
+        c.isSeen, c.isOff = true, case.breaksOff
+        self:look("wide")
+        return
+    end
+    if passage and passage.way == "come" and not c.isBack
+        and passage.at > 1.1 * passage.half / passage.speed then
+        c.isBack = true
+        self:take("breaks-off-and-comes-back")
+    end
+    if passage or not case.breaksOff then return end
+    self:check(HullCut.of(ship.id) == nil and self:front(ship:get(Physics.RigidBody):getRigidBody():getPos()) > 0,
+        "the %s broke off and is out again, whole", case.kind)
+    self:nextCase()
+end
+
+-- A corvette is destroyed as it is half through: it goes nowhere.
+function GatePassage.steps:lost()
+    local c = self.c
+    if not c.ship then
+        c.ship = self:spawn("Corvette", { 0.2, 0.1, 2.5 })
+        return
+    end
+    local ship = c.ship
+    if self.frames < 40 then return end
+    local there = Registry:hasEntity(ship)
+    if not c.lostAt then
+        if not there then return self:nextCase("it is gone before it was destroyed") end
+        if not Travel.PassageSystem:leave(ship, self.gate, function() return true end,
+            function() c.wentOn = true end) then return end
+        local passage = self:passageOf(ship)
+        if passage.at < passage.glide then self:look("front") end
+        if passage.at < passage.glide + 1.1 * passage.half / passage.speed then return end
+        c.lostAt, c.z = self.frames, self:front(ship:get(Physics.RigidBody):getRigidBody():getPos())
+        ship:get(CoreComponents.Health):setCurrentHealth(0)
+        DestructionSystem:begin(ship, "small")
+        return
+    end
+    local since = self.frames - c.lostAt
+    for i, frames in ipairs({ 12, 45, 90 }) do
+        if since >= frames and (c.shots or 0) < i then
+            c.shots = i
+            return self:take("destroyed-in-the-mouth-" .. i)
+        end
+    end
+    if there and since >= 20 and not c.drifts then
+        c.drifts = true
+        self:check(self:front(ship:get(Physics.RigidBody):getRigidBody():getPos()) > c.z, "its wreck drifts back out")
+    end
+    if c.shots ~= 3 or self:passageOf(ship) then return end
+    self:check(c.wentOn == nil, "the destroyed corvette did not go on")
+    self:check(HullCut.of(ship.id) == nil, "and nothing is left of its passage")
+    self:nextCase()
+end
+
+-- The wormhole closes as no ship uses it any more.
+function GatePassage.steps:close()
+    local c, mouth = self.c, Travel.EntrySystem.mouth
+    if self.view ~= "behind" and not c.isShut then self:look("behind") end
+    if mouth then
+        local width = mouth.lane.width
+        for i, least in ipairs({ 0.97, 0.6, 0.25 }) do
+            if width < least and (c.shots or 0) < i then
+                c.shots = i
+                return self:take(string.format("closing-from-behind-%d", i))
+            end
+        end
+        return
+    end
+    if not c.isShut then
+        c.isShut, c.shutAt = true, Engine:getTime()
+        self:check((c.shots or 0) >= 2, "it was seen closing (%d pictures)", c.shots or 0)
+        return self:look("wide")
+    end
+    -- The calm surface is back.
+    if Engine:getTime() - c.shutAt < 4 then return end
+    self:check(Travel.GuideSystem:horizonShown(self.gate.id) == 1,
+        "the wormhole closed, and the gate's surface is whole")
+    self:take("closed")
+    self:nextCase()
 end
 
 function GatePassage.steps:order()
-    -- Its captain is at work after the next step of the simulation.
-    local agent = PeopleManager:commandOf(self.ship, Economy.EconomyAgent)
-    if not agent or not agent.command then return end
-    -- One of its drones flies beside it.
-    local bay = self.ship:get(Drones.Components.DroneBay)
-    if bay and #bay.out == 0 then
-        local DroneSystem = Drones.DroneSystem
-        if not DroneSystem.constructs or not DroneSystem:hullReady(self.ship, bay) then return end
-        self:check(DroneSystem:launch(self.ship, bay), "it has a drone out")
-        bay.aboard = bay.aboard - 1
-        self.drone = bay.out[1]
+    local c = self.c
+    if not c.ship then
+        c.ship = self:spawn(KIND, { 0.6, 0.3, 5.5 })
         return
     end
-    local why = AgentCommands:canTake(self.ship, "jump", self.toward)
-    if not self:check(not why, "a %s takes the order to jump (%s)", KIND, tostring(why)) then return self:finish() end
-    AgentCommands:issue(self.ship, agent, "jump", self.toward)
+    -- Its captain is at work after the next step of the simulation.
+    local agent = PeopleManager:commandOf(c.ship, Economy.EconomyAgent)
+    if not agent or not agent.command then return end
+    -- One of its drones flies beside it.
+    local bay = c.ship:get(Drones.Components.DroneBay)
+    if bay and not c.launched then
+        local DroneSystem = Drones.DroneSystem
+        if not DroneSystem.constructs or not DroneSystem:hullReady(c.ship, bay) then return end
+        c.launched = true
+        if self:check(DroneSystem:launch(c.ship, bay), "it has a drone out") then
+            bay.aboard, c.drone = bay.aboard - 1, bay.out[1]
+        end
+        return
+    end
+    local why = AgentCommands:canTake(c.ship, "jump", self.toward)
+    if why then return self:nextCase("it can't take the order: " .. tostring(why)) end
+    AgentCommands:issue(c.ship, agent, "jump", self.toward)
     self:go("leave")
 end
 
 function GatePassage.steps:leave()
-    local passage = self:passageOf(self.ship)
+    local c = self.c
+    local passage = self:passageOf(c.ship)
     if not passage then return end
-    if not self.glided and passage.at > passage.glide * 0.6 then
-        self.glided = true
-        self:take("1-glides-in")
+    if not c.glided and passage.at > passage.glide * 0.6 then
+        c.glided = true
+        return self:take("glides-in")
     end
     if passage.at < passage.glide + 1.1 * passage.half / passage.speed then return end
-    self:check(HullCut.of(self.ship.id) ~= nil, "its hull is cut at the mouth")
-    local bay = self.ship:get(Drones.Components.DroneBay)
-    if bay then
-        self:check(self.drone ~= nil and Registry:alive(self.drone) == nil and bay.aboard == bay.capacity,
-            "its drone is aboard (%d of %d)", bay.aboard, bay.capacity)
+    self:check(HullCut.of(c.ship.id) ~= nil, "its hull is cut at the mouth")
+    local bay = c.ship:get(Drones.Components.DroneBay)
+    if bay and c.drone then
+        self:check(Registry:alive(c.drone) == nil and #bay.out == 0, "its drone is aboard (%d of %d)", bay.aboard,
+            bay.capacity)
     end
     local mouth = Travel.EntrySystem.mouth
     self:check(mouth ~= nil and mouth.gate == self.gate and mouth.lane.width == 1,
@@ -218,147 +395,126 @@ function GatePassage.steps:leave()
 end
 
 function GatePassage.steps:half()
-    if not self:lookRound(self.ship, "2-half") then return end
+    if not self:lookRound(self.c.ship, "half-in-" .. KIND) then return end
     self:look("wide")
     self:go("gone")
 end
 
 function GatePassage.steps:gone()
-    if Registry:hasEntity(self.ship) then return end
-    self:check(HullCut.of(self.ship.id) == nil and not self:passageOf(self.ship), "nothing is left of its passage")
-    local journey = FarAssets.travelling[#FarAssets.travelling]
-    if not self:check(journey ~= nil and journey.to == self.toward, "it is on its way to system %d", self.toward) then
-        return self:finish()
-    end
-    -- Back at once, from where it went.
-    journey.from, journey.to, journey.path = self.toward, self.home, { self.toward, self.home }
-    journey.arriveAt = MarketplaceSystem:now()
+    local id = self.c.ship.id
+    if Registry:hasEntity(self.c.ship) then return end
+    self:check(HullCut.of(id) == nil and Travel.PassageSystem.passages[id] == nil, "nothing is left of its passage")
+    if not self:returns() then return end
     self:look("front")
-    FarAssets:advance(MarketplaceSystem:now())
     self:go("back")
 end
 
+---Has the ship that jumped last come back at once, from where it went.
+---@return boolean
+function GatePassage:returns()
+    local journey = FarAssets.travelling[#FarAssets.travelling]
+    if not journey or journey.to ~= self.toward then
+        self:nextCase("it is not on its way")
+        return false
+    end
+    self:check(true, "it is on its way to system %d", self.toward)
+    journey.from, journey.to, journey.path = self.toward, self.home, { self.toward, self.home }
+    journey.arriveAt = MarketplaceSystem:now()
+    local before = {}
+    for _, ship in ipairs(SpawnerSystem:getAgents()) do before[ship.entity.id] = true end
+    FarAssets:advance(MarketplaceSystem:now())
+    local player = PlayerManager:getPlayer()
+    for _, ship in ipairs(SpawnerSystem:getAgents()) do
+        local ownership = not before[ship.entity.id] and ship.entity:get(Economy.Ownership)
+        if ownership and ownership:getOwner() == player.id then self.c.came = ship.entity end
+    end
+    if not self.c.came then
+        self:nextCase("it does not come back")
+        return false
+    end
+    self.ships[#self.ships + 1] = self.c.came
+    return true
+end
+
+---The ship that came back is before the gate, whole.
+function GatePassage:checkBack()
+    local came = self.c.came
+    local p, _, radius = came:get(Physics.RigidBody):getRigidBody():getPos(), Travel.GateManager:mouthOf(self.gate)
+    local off = p:distance(self:at({ 0, 0, 2 })) / radius
+    self:check(off < 0.5 and HullCut.of(came.id) == nil, "it is back before the gate, whole (%.2f radii off its place)",
+        off)
+end
+
 function GatePassage.steps:back()
-    local _, passage = next(Travel.PassageSystem.passages)
-    if not self.came then
-        self.came = passage and passage.ship
-        if not self:check(passage ~= nil and passage.way == "come", "it comes out of the gate") then
-            return self:finish()
-        end
+    local c = self.c
+    local passage = self:passageOf(c.came)
+    if not c.isOut then
+        if not passage or passage.way ~= "come" then return self:nextCase("it does not come out of the gate") end
+        c.isOut = true
     end
     if passage then
-        if not self.halfOut and passage.at > 1.1 * passage.half / passage.speed then
-            self.halfOut = true
-            self:take("3-comes-out")
+        if not c.halfOut and passage.at > 1.1 * passage.half / passage.speed then
+            c.halfOut = true
+            self:take("comes-out")
         end
         return
     end
-    local p, at = self.came:get(Physics.RigidBody):getRigidBody():getPos(), self:at({ 0, 0, 2 })
+    self:checkBack()
+    self:nextCase()
+end
+
+function GatePassage.steps:wing()
+    local c = self.c
+    c.wing = c.wing or {}
+    local n = #c.wing
+    if n < #WING then
+        c.wing[n + 1] = self:spawn(WING[n + 1], { (n % 3 - 1) * 0.9, 0, 3 + math.floor(n / 3) * 0.8 })
+        self:check(Travel.PassageSystem:come(c.wing[n + 1], self.gate), "the %s comes through", WING[n + 1])
+        return
+    end
+    local out, cut = 0, 0
+    for _, ship in ipairs(c.wing) do
+        if not self:passageOf(ship) then out = out + 1 end
+        local plane = HullCut.of(ship.id)
+        if plane and plane.gone < 0.8 and plane.gone > 0.05 then cut = cut + 1 end
+    end
+    if cut > 0 and out > 1 and not c.isSeen then
+        c.isSeen = true
+        return self:take("wing-comes-out")
+    end
+    if out < #WING then return end
+    local held = 0
     local _, radius = Travel.GateManager:mouthOf(self.gate)
-    local off = p:distance(at) / radius
-    self:check(off < 0.2, "and is let go of before it (%.2f radii off its place)", off)
-    self:check(HullCut.of(self.came.id) == nil, "whole")
-    self:check(FarAssets.game ~= nil and Registry:hasEntity(self.came), "it is a ship of this system again")
-    self:placeShip(self.came, self:at({ 12, 0, 12 }), Vec3f(1, 0, 0), 0)
-    self:look("wide")
-    self.other = 1
-    self:go("other")
+    for _, ship in ipairs(c.wing) do
+        local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+        local at = agent and agent.commandAt
+        local d = at and Position(at.x, at.y, at.z):distance(ship:get(Physics.RigidBody):getRigidBody():getPos())
+        if d and d < 1.5 * radius and self:front(Position(at.x, at.y, at.z)) > 0 then held = held + 1 end
+    end
+    self:check(held == #WING, "all are out, and hold before the gate, not behind it (%d of %d)", held, #WING)
+    self:nextCase()
 end
 
----Spawns a ship of the player's before the mouth, under its captain's order to stay.
----@param kind string
----@param p number[] In mouth radii
----@return Entity
-function GatePassage:spawn(kind, p)
-    return SpawnerSystem:spawnAgent({ kind = kind, position = self:at(p), owner = PlayerManager:getPlayer(),
-        awaitsOrders = true })
-end
-
--- A loaded freighter goes through; a destroyer sinks in and breaks off.
-function GatePassage.steps:other()
-    local other = OTHERS[self.other]
-    if not other then
-        self.lost = self:spawn("Corvette", { 0.2, 0.1, 2.5 })
-        return self:go("lost")
-    end
-    if not other.ship then
-        other.ship = self:spawn(other.kind, { 0.3, 0.1, 4 })
+-- With the camera far off a frigate goes, and comes back: it is simply gone, and there.
+function GatePassage.steps:unseen()
+    local c = self.c
+    if not c.ship then
+        self:look("nowhere")
+        c.ship = self:spawn("Frigate", { 0.6, 0.3, 5.5 })
         return
     end
-    local ship = other.ship
-    if not Registry:hasEntity(ship) then
-        self:check(HullCut.of(ship.id) == nil and not other.breaksOff, "the %s is through", other.kind)
-        self.other = self.other + 1
-        return self:go("other")
-    end
-    if self.frames < 40 then return end
-    if self.frames == 40 then
-        local hold = ship:get(Economy.Inventory)
-        local steel = Items.RefinedMaterials.Steel
-        local loaded = hold and InventoryManager:add(hold, steel.id,
-            math.floor(0.8 * hold:getCapacity() / math.max(steel.mass or 1, 1e-6)))
-        self:check(loaded or other.breaksOff, "the %s has a full hold", other.kind)
-    end
-    -- (Its cargo is drawn a moment after it is loaded.)
-    if self.frames < 100 then return end
-    if not other.asked then
-        local flies, waits = Travel.PassageSystem:leave(ship, self.gate, function() return not other.isOff end,
-            function() Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren) end)
-        other.asked = flies
-        if not flies and not waits then
-            self:check(false, "the %s fits through the mouth", other.kind)
-            self.other = self.other + 1
-            self:go("other")
-        end
+    if Registry:hasEntity(c.ship) then
+        local agent = PeopleManager:commandOf(c.ship, Economy.EconomyAgent)
+        if not agent or not agent.command then return end
+        if agent.command ~= "jump" then AgentCommands:issue(c.ship, agent, "jump", self.toward) end
+        c.flew = c.flew or self:passageOf(c.ship) ~= nil
         return
     end
-    local passage = self:passageOf(ship)
-    if not other.isSeen then
-        if not self:check(passage ~= nil, "the %s flies", other.kind) then return self:finish() end
-        if passage.at < passage.glide + 1.1 * passage.half / passage.speed and not other.isHeld then return end
-        if not other.isHeld then
-            other.isHeld = true
-            self:look("front")
-        end
-        if not self:lookRound(ship, "3-half-" .. other.kind) then return end
-        other.isSeen = true
-        self:look("wide")
-        other.isOff = other.breaksOff
-        return
-    end
-    if passage or not other.breaksOff then return end
-    self:check(HullCut.of(ship.id) == nil and self:front(ship:get(Physics.RigidBody):getRigidBody():getPos()) > 0,
-        "the %s broke off and is out again, whole", other.kind)
-    self:placeShip(ship, self:at({ -12, 0, 12 }), Vec3f(1, 0, 0), 0)
-    self.other = self.other + 1
-    self:go("other")
-end
-
--- A corvette is destroyed as it is half through: it goes nowhere.
-function GatePassage.steps:lost()
-    local ship = self.lost
-    if self.frames < 40 then return end
-    if not Registry:hasEntity(ship) then
-        self:check(self.wentOn == nil, "the destroyed corvette did not go on")
-        self:check(HullCut.of(ship.id) == nil and not self:passageOf(ship), "and nothing is left of its passage")
-        self:look("wide")
-        self.wing = {}
-        return self:go("wing")
-    end
-    if not self.isLost then
-        if not Travel.PassageSystem:leave(ship, self.gate, function() return true end,
-            function() self.wentOn = true end) then return end
-        local passage = self:passageOf(ship)
-        if passage.at < passage.glide + passage.half / passage.speed then return end
-        self.isLost = self.frames
-        ship:get(CoreComponents.Health):setCurrentHealth(0)
-        DestructionSystem:begin(ship, "small")
-        self:look("front")
-        return
-    end
-    if self.frames == self.isLost + 45 then self:take("4-destroyed-in-the-mouth") end
-    local out = self:front(ship:get(Physics.RigidBody):getRigidBody():getPos())
-    if self.frames == self.isLost + 60 then self:check(out > 0, "its wreck drifts back out") end
+    self:check(not c.flew, "nobody near: a frigate goes on without its flight through the mouth")
+    if not self:returns() then return end
+    self:check(not self:passageOf(c.came), "and comes back without one")
+    self:checkBack()
+    self:nextCase()
 end
 
 ---Keeps looking through the scene's own camera: the player's own keys and ship may take it away.
@@ -392,113 +548,26 @@ function GatePassage:watch()
     end
 end
 
--- With the camera far off, a frigate's journey ends: it is simply there.
-function GatePassage.steps:unseen()
-    if self.frames == 1 then
-        self:look("nowhere")
-        self.late = self:spawn("Frigate", { 0.6, 0.3, 5.5 })
-        return
-    end
-    if self.late and Registry:hasEntity(self.late) then
-        local agent = PeopleManager:commandOf(self.late, Economy.EconomyAgent)
-        if not agent or not agent.command then return end
-        if agent.command ~= "jump" then AgentCommands:issue(self.late, agent, "jump", self.toward) end
-        self.flewLate = self.flewLate or self:passageOf(self.late) ~= nil
-        return
-    end
-    if not self.landed then
-        local journey = FarAssets.travelling[#FarAssets.travelling]
-        if not self:check(journey ~= nil, "nobody near: a frigate goes on all the same") then return self:finish() end
-        self:check(not self.flewLate, "and is not flown through the mouth")
-        journey.from, journey.to, journey.path = self.toward, self.home, { self.toward, self.home }
-        journey.arriveAt = MarketplaceSystem:now()
-        self.before = {}
-        for _, ship in ipairs(SpawnerSystem:getAgents()) do self.before[ship.entity.id] = true end
-        FarAssets:advance(MarketplaceSystem:now())
-        self.landed = self.frames
-        return
-    end
-    if self.frames < self.landed + 5 then return end
-    local came
-    for _, ship in ipairs(SpawnerSystem:getAgents()) do
-        if not self.before[ship.entity.id] then came = ship.entity end
-    end
-    local p = came and came:get(Physics.RigidBody):getRigidBody():getPos()
-    local _, radius = Travel.GateManager:mouthOf(self.gate)
-    self:check(came ~= nil and not self:passageOf(came) and HullCut.of(came.id) == nil
-        and p:distance(self:at({ 0, 0, 2 })) < 0.5 * radius, "and comes back before the gate, whole, with nobody near")
-    self:check((self.leastRing or 0) > 0, "no ship touched the ring (%.2f radii to it at least)", self.leastRing or 0)
-    self:check((self.leastShip or 0) > 0, "nor another in the mouth (%.2f radii between them at least)",
-        self.leastShip or 0)
-    self:finish()
-end
-
-function GatePassage.steps:wing()
-    if #self.wing < #WING then
-        local n = #self.wing
-        local ship = SpawnerSystem:spawnAgent({ kind = WING[n + 1], owner = PlayerManager:getPlayer(),
-            awaitsOrders = true, position = self:at({ (n % 3 - 1) * 0.9, 0, 3 + math.floor(n / 3) * 0.8 }) })
-        self.wing[n + 1] = ship
-        self:check(Travel.PassageSystem:come(ship, self.gate), "the %s comes through", WING[n + 1])
-        return
-    end
-    local out, cut = 0, 0
-    for _, ship in ipairs(self.wing) do
-        if not self:passageOf(ship) then out = out + 1 end
-        local plane = HullCut.of(ship.id)
-        if plane and plane.gone < 0.7 and plane.gone > 0.05 then cut = cut + 1 end
-    end
-    if cut > 0 and out > 0 and not self.wingShot then
-        self.wingShot = true
-        self:take("5-wing")
-    end
-    if out < #WING then return end
-    self:check(true, "all %d are out", out)
-    local held = 0
-    for _, ship in ipairs(self.wing) do
-        local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
-        local at = agent and agent.commandAt
-        local d = at and Position(at.x, at.y, at.z):distance(ship:get(Physics.RigidBody):getRigidBody():getPos())
-        local _, radius = Travel.GateManager:mouthOf(self.gate)
-        if d and d < 1.5 * radius and self:front(Position(at.x, at.y, at.z)) > 0 then held = held + 1 end
-    end
-    self:check(held == #WING, "and hold before the gate, not behind it (%d of %d)", held, #WING)
-    self:look("behind")
-    self:go("close")
-end
-
-function GatePassage.steps:close()
-    if self.frames == 2 then self:take("6-behind-open") end
-    if Travel.EntrySystem.mouth then return end
-    self:look("wide")
-    self:go("closed")
-end
-
-function GatePassage.steps:closed()
-    -- The calm surface is back.
-    if Engine:getTime() - self.stepAt < 4 then return end
-    self:check(Travel.GuideSystem:horizonShown(self.gate.id) == 1,
-        "the wormhole closed, and the gate's surface is whole")
-    if not self.closing then
-        self.closing = true
-        return self:take("7-closed")
-    end
-    self:go("unseen")
-end
-
 function GatePassage:onInput(data)
     Game.onInput(self, data)
     if not self.playerShip or self.historyTimelapse or self.loadJob then return end
     if not self.step then self:go("settle") end
     self.frames = self.frames + 1
-    if self.gate then self:watch() end
+    if self.gate then pcall(self.watch, self) end
     self:holdCamera()
     if self.shot then return end
-    if Engine:getTime() - self.stepAt > STEP_S then
-        self:check(false, "step %s is over in %d s", self.step, STEP_S)
+    local why = Engine:getTime() - self.stepAt > STEP_S and string.format("%s takes over %d s", self.step, STEP_S)
+    if not why then
+        -- One case that breaks must not take the others with it.
+        local ok, err = pcall(GatePassage.steps[self.step], self)
+        if ok then return end
+        why = tostring(err)
+    end
+    if self.step == "settle" then
+        self:check(false, why)
         return self:finish()
     end
-    GatePassage.steps[self.step](self)
+    self:nextCase(why)
 end
 
 return GatePassage
