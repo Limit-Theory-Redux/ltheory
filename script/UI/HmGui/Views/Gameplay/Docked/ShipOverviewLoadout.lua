@@ -190,7 +190,7 @@ local function banksOf(banks)
     for _, bank in ipairs(banks) do most = math.max(most, bank.maxCharge) end
     for _, bank in ipairs(banks) do
         Gui:beginHorizontalContainer()
-        Gui:setFixedHeight(18)
+        Gui:setFixedHeight(16)
         Gui:setPadding(PAD + 30, 0)
         Gui:setSpacing(10)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
@@ -208,7 +208,6 @@ local function banksOf(banks)
             bank.used and C.Ink2 or C.Ink3, F.Number, AlignHorizontal.Right)
         Gui:endContainer()
     end
-    Style.gap(nil, 4)
 end
 
 ---How many of a section's rows are filled, as "n/m".

@@ -321,8 +321,8 @@ refineries, ore works and power plants.
   design the player's next ship of it is built on: their ships of a kind take its designs in turn
   (`designOf`, `SpawnerSystem:designsOf`), and the ship bought is built on that design's seed, so it
   is the ship shown. Its price is its hull's (the yard's asking price, or `shipCost` from afar) plus
-  its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it), its
-  mining laser and the modules in its slots. A part is priced as other goods are
+  its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it) and
+  the modules in its slots, its mining laser among them. A part is priced as other goods are
   (`ShipPrices.partPrice`): a base price by its type and size, moved by the station's market. Each
   part type follows one good, the item it is (a ship computer, sensor or thruster) or the hub
   intermediate it is mostly made of (circuitry, structural alloy), and its price moves as that good's

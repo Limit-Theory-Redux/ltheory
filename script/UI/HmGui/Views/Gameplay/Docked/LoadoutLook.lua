@@ -45,36 +45,39 @@ local TYPES = {
     ["heat-sink"] = { "utility", ICON.snowflake },
     ["drone-bay"] = { "utility", ICON.plane },
     ["cargo-pod"] = { "cargo", ICON.cube },
+    ["mining-laser"] = { "utility", ICON.gem },
 }
 
--- Slot type -> the icon its empty slot shows: the module type it takes, or a dot for any.
-local SLOT_TYPES = {
-    reactor = ICON.sun, maneuvering = ICON.arrows, engine = ICON.fire,
-    energy = ICON.bolt, ballistic = ICON.crosshairs, missile = ICON.rocket,
+-- Slot type -> the module type an empty slot of it is shown as; none for a free slot.
+local SLOT_MODULES = {
+    reactor = "reactor", maneuvering = "maneuvering-thrusters", engine = "engine", shield = "shield-generator",
+    armor = "armor-plating", capacitor = "capacitor", sensor = "sensor-array", computer = "computer",
+    comms = "comms-relay", cloak = "cloak", repair = "repair-module", heatsink = "heat-sink", cargo = "cargo-pod",
+    dronebay = "drone-bay", mining = "mining-laser",
 }
+-- Mount type -> the icon an empty mount of it shows.
+local MOUNT_ICONS = { energy = ICON.bolt, ballistic = ICON.crosshairs, missile = ICON.rocket }
 
 LoadoutLook.Icon = { miningLaser = ICON.gem, weapon = ICON.crosshairs }
 
----A module type's group (a `GroupColor` key) and icon.
----@param moduleType string
+---A module type's group (a `GroupColor` key) and icon; systems and a dot for one it doesn't know.
+---@param moduleType string|nil
 ---@return string group
 ---@return string icon
 function LoadoutLook.ofType(moduleType)
-    local entry = TYPES[moduleType]
+    local entry = moduleType and TYPES[moduleType]
     if not entry then return "systems", ICON.dot end
     return entry[1], entry[2]
 end
 
----A slot's group and icon while it is empty: a mount's are a weapon's, the rest by the one type they
----take (an internal slot, any: systems).
+---A slot's group and icon while it is empty: a mount's are a weapon's, the rest those of the one module
+---type they take (a free slot, which takes several: systems, a dot).
 ---@param slot HullSlot
 ---@return string group
 ---@return string icon
 function LoadoutLook.ofSlot(slot)
-    if slot.kind == "mount" then return "weapon", SLOT_TYPES[slot.type] or ICON.crosshairs end
-    if slot.type == "reactor" then return "power", ICON.sun end
-    if slot.kind == "engine" or slot.type == "maneuvering" then return "engine", SLOT_TYPES[slot.type] end
-    return "systems", ICON.dot
+    if slot.kind == "mount" then return "weapon", MOUNT_ICONS[slot.type] or ICON.crosshairs end
+    return LoadoutLook.ofType(SLOT_MODULES[slot.type])
 end
 
 local SIZE_LETTERS = { sm = "S", m = "M", l = "L", xl = "XL" }
