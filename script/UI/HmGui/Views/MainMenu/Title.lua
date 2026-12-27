@@ -83,7 +83,7 @@ function TitleView:onUpdate(dt)
     end
 
     if skipTitle then
-        UIRouter:getCurrentPage():setView("Main")
+        UIRouter:getCurrentPage():setView(require("UI.HmGui.Views.MainMenu.ScreenSetup").menuView())
     end
 end
 

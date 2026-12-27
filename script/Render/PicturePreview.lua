@@ -4,7 +4,9 @@
 ---
 ---   PicturePreview.show(width, PicturePreview.scene)    -- the test scene, `width` GUI units wide, 16:9
 ---
---- The scene is the sky with its haze, a star, a ship near by, one far off and a dark one in clear space.
+--- The scene is the sky with its haze, a star, a ship near by, one far off and a dark one in clear space; the
+--- screen setup's two marks are one ship of exact screen values on black or before white. Every picture is fitted
+--- to the screen as the game's own is (include/screen_fit).
 local Cache = require("Render.Cache")
 local Pipelines = require("Render.Pipelines")
 
@@ -20,6 +22,13 @@ local SCENE_HALF_WIDE = math.tan(math.rad(30))
 local NEAR = { at = { -0.5, -0.05, 3.4 }, nose = { 0.75, 0, 0.66 }, up = { 0, 1, -0.45 }, kind = 1 }
 local FAR = { at = { 2.9, 1.5, 13 }, nose = { -0.8, 0.05, 0.6 }, up = { 0, 1, -0.3 }, kind = 2 }
 local DARK = { at = { 2.25, -1.3, 7.5 }, nose = { -0.9, 0, 0.45 }, up = { 0, 1, -0.3 }, kind = 3 }
+-- The screen setup's ship: large in the middle. The dark mark's value is the "slightly lighter" stripe of the
+-- black level signal of ITU-R BT.814, 2 % of the way from black to white: 5 of 255. The patches round the
+-- marks: shade, radius and edge against the picture's height.
+local MARK = { at = { 0, -0.05, 2.9 }, nose = { 0.8, 0.05, 0.45 }, up = { 0, 1, -0.5 }, kind = 3 }
+local BRIGHT_MARK = { at = MARK.at, nose = MARK.nose, up = MARK.up, kind = 4 }
+local DARK_MARK_VALUE = 5 / 255
+local DARK_PATCH, BRIGHT_PATCH = { 0, 0.42, 0.35 }, { 1, 0.4, 0.3 }
 -- The far ship's distance for the haze, world units; the dark one's light; the direction to the star.
 local FAR_AWAY, DARK_LIGHT, TO_STAR = 700, 0.006, { -0.65, 0.5, -0.45 }
 -- The star's place and radius in the picture, and the clear space round the dark ship: middle, radius, edge.
@@ -83,41 +92,6 @@ local function fill(shaderName, name, target, params, src)
     pass:finish()
 end
 
----The picture drawn into `t`: `from`, turned the way the page shows it.
-local function finished(t, from)
-    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
-    t.ready = t.ready or Tex2D.Create(t.width, t.height, TexFormat.RGBA8)
-    local shader = Cache.Shader('fullscreen_ndc', 'filter/preview_show')
-    local pass = Renderer:beginPass(RenderCoreSystem:colorPassDesc('Preview.show', t.ready, 0, false))
-    pass:setPipeline(Pipelines.get(shader, pipelineStates().fill))
-    pass:setInputs(from:view(), Samplers.Point)
-    pass:drawFullscreen()
-    pass:finish()
-    t.last = t.ready
-    return t.ready
-end
-
----The sky of the scene's environment, as bright as `gain` makes it, under the haze in force.
----@param width integer pixels
----@param height integer
----@param gain number
----@return Tex2D
-function PicturePreview.sky(width, height, gain)
-    -- (asked for here: `Render` is loaded at boot, before what the renderer needs is there)
-    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
-    local t = targets(width, height)
-    local forward, right, up = camera()
-    local high = SKY_HALF_WIDE * height / width
-    fill('filter/preview_sky', 'sky', t.light, function(p)
-        set(p.forward, forward.x, forward.y, forward.z)
-        set(p.right, right.x * SKY_HALF_WIDE, right.y * SKY_HALF_WIDE, right.z * SKY_HALF_WIDE)
-        set(p.up, up.x * high, up.y * high, up.z * high)
-        p.gain, p.haze = gain, RenderCoreSystem:hazeStrength()
-    end)
-    RenderCoreSystem:finishPreview(t.light, t.shown)
-    return finished(t, t.shown)
-end
-
 ---Makes the scene's hull, over frames in a task.
 local function makeShip()
     if making then return end
@@ -145,8 +119,9 @@ local function unit(a)
     return { a[1] / l, a[2] / l, a[3] / l }
 end
 
----The ships, lit, into the picture's own layer.
-local function drawShips(t, gain)
+---The ships of `places`, lit, into the picture's own layer.
+---@param darkValue number what the flat ship (kind 3) is
+local function drawShips(t, gain, places, darkValue)
     if not t.ship then
         t.ship = Tex2D.Create(t.width, t.height, TexFormat.RGBA16F)
         t.depth = Tex2D.Create(t.width, t.height, TexFormat.Depth32F)
@@ -167,7 +142,7 @@ local function drawShips(t, gain)
         local ty, near, far = tx * t.height / t.width, 0.1, 100
         local k = far / (far - near)
         local toStar = unit(TO_STAR)
-        for _, place in ipairs({ NEAR, FAR, DARK }) do
+        for _, place in ipairs(places) do
             -- The hull's axes in the camera's space: its nose is -z, its back +y.
             local nose = unit(place.nose)
             local lean = dot(place.up, nose)
@@ -190,7 +165,7 @@ local function drawShips(t, gain)
             set(p.columnY, wx, wy, wz, 0)
             wx, wy, wz = world(axes[3])
             set(p.columnZ, wx, wy, wz, 0)
-            set(p.kind, place.kind, DARK_LIGHT, 0, 0)
+            set(p.kind, place.kind, darkValue, 0, 0)
             set(p.paint, ship.paint[1], ship.paint[2], ship.paint[3], 0)
             set(p.accent, ship.accent[1], ship.accent[2], ship.accent[3], 0)
             wx, wy, wz = world(toStar)
@@ -199,6 +174,72 @@ local function drawShips(t, gain)
         end
     end
     pass:finish()
+end
+
+---The sky's light into `t.light`, then through the post effects into `t.shown`.
+local function drawSky(t, gain)
+    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
+    local forward, right, up = camera()
+    local high = SKY_HALF_WIDE * t.height / t.width
+    fill('filter/preview_sky', 'sky', t.light, function(p)
+        set(p.forward, forward.x, forward.y, forward.z)
+        set(p.right, right.x * SKY_HALF_WIDE, right.y * SKY_HALF_WIDE, right.z * SKY_HALF_WIDE)
+        set(p.up, up.x * high, up.y * high, up.z * high)
+        p.gain, p.haze = gain, RenderCoreSystem:hazeStrength()
+    end)
+    RenderCoreSystem:finishPreview(t.light, t.shown)
+end
+
+---The picture drawn into `t`: `from`, turned the way the page shows it and fitted to the screen.
+local function finished(t, from)
+    local dark, bright = require("Modules.Rendering.Systems.RenderCoreSystem"):screenFit()
+    t.ready = t.ready or Tex2D.Create(t.width, t.height, TexFormat.RGBA8)
+    fill('filter/preview_show', 'show', t.ready, function(p) p.fit.x, p.fit.y = dark, bright end, from:view())
+    t.last = t.ready
+    return t.ready
+end
+
+---The sky of the scene's environment, as bright as `gain` makes it, under the haze in force.
+---@param width integer pixels
+---@param height integer
+---@param gain number
+---@return Tex2D
+function PicturePreview.sky(width, height, gain)
+    -- (asked for here: `Render` is loaded at boot, before what the renderer needs is there)
+    local t = targets(width, height)
+    drawSky(t, gain)
+    return finished(t, t.shown)
+end
+
+---A mark of the screen setup: the ship of `place` in exact screen values, in a patch of `patch` in the sky.
+local function marked(width, height, gain, place, patch)
+    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
+    local t = targets(width, height)
+    if not ship then makeShip() end
+    drawSky(t, gain)
+    drawShips(t, gain, { place }, DARK_MARK_VALUE)
+    t.marked = t.marked or Tex2D.Create(width, height, TexFormat.RGBA8)
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/preview_mark')
+    local pass = Renderer:beginPass(RenderCoreSystem:colorPassDesc('Preview.mark', t.marked, 0, false))
+    pass:setPipeline(Pipelines.get(shader, pipelineStates().fill))
+    pass:setInputs(t.shown:view(), Samplers.Point, t.ship:view(), Samplers.Point)
+    local p = pass:alloc(block(shader, 'mark'))
+    set(p.hole, patch[1], patch[2], patch[3], width / height)
+    pass:drawFullscreen()
+    pass:finish()
+    return finished(t, t.marked)
+end
+
+---The screen setup's dark end: a ship a shade above black.
+---@return Tex2D
+function PicturePreview.darkEnd(width, height, gain)
+    return marked(width, height, gain, MARK, DARK_PATCH)
+end
+
+---The screen setup's bright end: a ship of near-white plates before white.
+---@return Tex2D
+function PicturePreview.brightEnd(width, height, gain)
+    return marked(width, height, gain, BRIGHT_MARK, BRIGHT_PATCH)
 end
 
 ---The test scene: the sky as bright as `gain` makes it with the haze in force, and the ships, once their hull
@@ -211,7 +252,7 @@ function PicturePreview.scene(width, height, gain)
     local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
     local t = targets(width, height)
     if not ship then makeShip() end
-    drawShips(t, gain)
+    drawShips(t, gain, { NEAR, FAR, DARK }, DARK_LIGHT)
     local forward, right, up = camera()
     local high = SCENE_HALF_WIDE * height / width
     fill('filter/preview_scene', 'scene', t.light, function(p)
@@ -241,7 +282,7 @@ function PicturePreview.enlarged(u, v, factor)
     return t.zoom
 end
 
----Lays out a picture of `draw` (`sky` or `scene`), `width` GUI units wide and 16:9, at the screen's pixels.
+---Lays out a picture of `draw` (one of the above), `width` GUI units wide and 16:9, at the screen's pixels.
 ---@param width number
 ---@param draw fun(width: integer, height: integer, gain: number): Tex2D
 function PicturePreview.show(width, draw)

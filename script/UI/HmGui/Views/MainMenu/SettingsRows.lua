@@ -359,6 +359,15 @@ SettingsRows.graphics = {
     pictured(slider("render", "brightness", "Brightness", { 0, 1, 0.05 },
         "Brightens or darkens the picture (the exposure). Aim for a dark ship, at the picture's lower right, that "
             .. "is only just visible against black.", UserSettings.applyBrightness)),
+    {
+        kind = "button", label = "Screen setup", title = "Set up your screen",
+        help = "Fits the dark and the bright end of the picture to your screen, each on a picture of its own.",
+        run = function()
+            local UIRouter = require("UI.HmGui.UICore.UIRouter")
+            local page = UIRouter:getCurrentPage()
+            require("UI.HmGui.Views.MainMenu.ScreenSetup"):openFrom(page, function() page:setView("Settings") end)
+        end,
+    },
     slider("render", "fov", "Field of view",
         { 60, 120, 1, format = function(v) return string.format("%d°", math.floor(v + 0.5)) end },
         "How much of the scene you see from side to side, in degrees. Lower shows things larger, as they are to "

@@ -388,7 +388,8 @@ function LimitTheoryRedux:createMenuBackground(introPart)
 
     -- The intro films it first, and hands over to the cinematic camera.
     if introPart and IntroSequence:start({ world = self.world, star = self.starEntity, seed = self.menuSeed },
-        function() UIPageMainMenu:setView("Main") end, introPart == "splash") then return end
+        function() UIPageMainMenu:setView(require("UI.HmGui.Views.MainMenu.ScreenSetup").menuView()) end,
+        introPart == "splash") then return end
 
     -- Attract mode: the cinematic camera films the menu's star system. Render
     -- validation captures keep the fixed orbit: they must not depend on time.

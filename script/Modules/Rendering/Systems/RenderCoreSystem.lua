@@ -3397,6 +3397,16 @@ function RenderCoreSystem:finishHiResShot()
     if shot.done then shot.done(shot.path, shot.w, shot.h) end
 end
 
+---The fit of the finished picture to the screen (include/screen_fit), from the player's screen setup; both 0
+---while the screen is taken as it is.
+---@return number dark
+---@return number bright
+function RenderCoreSystem:screenFit()
+    local reach = Config.render.screenFit.reach
+    local dark, bright = tonumber(GameState.render.screenDark) or 0, tonumber(GameState.render.screenBright) or 0
+    return Math.Clamp(dark, -1, 1) * reach, -Math.Clamp(bright, -1, 1) * reach
+end
+
 --- Draw the final image over the whole window. The `fullscreen_ndc` quad has
 --- uv.y = 0 at the bottom row, which is how the window is y-up in GL: no flip
 --- is needed (the old y-down flipped rectangle did exactly this).
@@ -3410,10 +3420,13 @@ function RenderCoreSystem:present(pass)
         local p = allocParams(pass, upscale, 'upscale')
         p.size.x, p.size.y = self.resX, self.resY
         p.stretch = Config.render.general.upscaleStretch
+        p.fit.x, p.fit.y = self:screenFit()
         pass:drawFullscreen()
         return
     end
-    local sh = Cache.Shader('fullscreen_ndc', 'filter/identity')
+    local dark, bright = self:screenFit()
+    local fitted = dark ~= 0 or bright ~= 0
+    local sh = Cache.Shader('fullscreen_ndc', fitted and 'filter/screen_fit' or 'filter/identity')
     pass:setPipeline(Pipelines.get(sh, FullscreenState))
     -- The buffer is the size of the window, so this is a copy: sample exactly one texel per
     -- pixel. (A linear filter at texel centres is a copy only up to the rounding of the
@@ -3422,6 +3435,10 @@ function RenderCoreSystem:present(pass)
     -- On a hi-res shot's frame the image is larger than the window: filter it down.
     local sampler = self.shotFrame and Samplers.LinearClamp or Samplers.Point
     pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), sampler)
+    if fitted then
+        local p = allocParams(pass, sh, 'screen_fit')
+        p.fit.x, p.fit.y = dark, bright
+    end
     pass:drawFullscreen()
 end
 
