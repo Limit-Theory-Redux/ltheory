@@ -2438,6 +2438,7 @@ function RenderCoreSystem:travelVolumesMarch()
         p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.drift, v.dissolve, v.ball
         p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2], p.volumeShape[b + 3] = v.size, v.density, v.kind,
             v.shield
+        p.volumeShake[b] = v.shake
         -- The air it burns through (AirBurnSystem)
         local air = v.air
         p.airWay[b + 3], p.airLook[b + 2] = 0, 0
@@ -2458,7 +2459,7 @@ function RenderCoreSystem:travelVolumesMarch()
         p.ownFwd.x, p.ownFwd.y, p.ownFwd.z, p.ownFwd.w = own.fx, own.fy, own.fz, own.seed
         p.ownUp.x, p.ownUp.y, p.ownUp.z, p.ownUp.w = own.ux, own.uy, own.uz, own.radius
         p.ownLook.x, p.ownLook.y, p.ownLook.z, p.ownLook.w = own.strength, own.shield, own.dissolve, own.ball
-        p.ownShape.x, p.ownShape.y, p.ownShape.z = own.size, own.density, own.kind
+        p.ownShape.x, p.ownShape.y, p.ownShape.z, p.ownShape.w = own.size, own.density, own.kind, own.shake
     end
     p.time = Engine:getTime() % 1000
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1

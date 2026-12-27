@@ -22,8 +22,9 @@
 //   drawUser[1]: xyz the bubble's centre (camera-relative), w seconds (wrapped)
 //   drawUser[2..5]: a hit each: xyz direction from the centre (the mesh's axes, in the bubble's half
 //                   extents: on the unit sphere it is stretched from), as long as the hit is strong (1 a
-//                   ship's gun's), w seconds since, in its life (>= 1: none; 2 and up: where and when
-//                   the shield broke, 2 past its share, as long as its breaking is bright)
+//                   ship's gun's), w seconds since, in its life (>= 1: none, and between 1 and 2 the whole
+//                   bubble shows, the more the larger; 2 and up: where and when the shield broke, 2 past
+//                   its share, as long as its breaking is bright)
 //   drawUser[6]: xyz the bubble's half extents (along its axes), w a metre (game units)
 
 #define color (drawUser[0].xyz)
@@ -147,7 +148,10 @@ void main() {
       breaking = age - 2.0;
       breakBright = length(hit.xyz);
     }
-    if (age >= 1.0) continue;
+    if (age >= 1.0) {
+      if (age < 2.0) faint = max(faint, age - 1.0);
+      continue;
+    }
     float force = length(hit.xyz);
     // Straight through from the hit, not across the shell: the far side of the bubble is far.
     vec3 at = normalize(hit.xyz) * extents / metre;

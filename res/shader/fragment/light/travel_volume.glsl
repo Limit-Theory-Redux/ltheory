@@ -75,13 +75,14 @@ layout(std140) uniform Params {
     vec4 fieldSlot[8];   // xy where its slot starts in the atlas (cells), zw its cells along x and y
     vec4 volumeLook[8];  // x strength (0..1), y how far the gas has run on ahead of the hull (half lengths), z dissolve (0..1), w ball (0..1)
     vec4 volumeShape[8]; // x the ship's size (0 a fighter's .. 1 a capital ship's), y the gas's density, z what it is made of (`driveGas`), w how much of its shield is up (0..1)
+    vec4 volumeShake[8]; // x how hard hits shake the drive's field (0..1): arcs run over the gas
     vec4 airWay[8];      // xyz the way the ship moves through the air (unit), w how hot the air is it strikes (K; 0: none)
     vec4 airLook[8];     // x how far that stands off the hull (radii), y how far its wake reaches (radii), z how hot the hull itself is (K)
     vec4 ownAir;         // `airWay` of the ship the eye is in
     vec4 ownFwd;         // the ship the eye is in: its forward, w a seed
     vec4 ownUp;          // its up, w its radius (world units; 0: the eye is in none)
     vec4 ownLook;        // x strength, y how much of its shield is up, z dissolve, w ball (as `volumeLook`)
-    vec4 ownShape;       // x its size, y its gas's density, z what it is made of (as `volumeShape`)
+    vec4 ownShape;       // x its size, y its gas's density, z what it is made of (as `volumeShape`), w how hard hits shake its drive's field
 };
 
 #group 3
@@ -208,6 +209,15 @@ float smoke(Place g, float row, float seed, float torn, float stream, out float 
   return (0.04 + sheet) * (0.12 + 1.25 * puffs);
 }
 
+// The arcs hits send over a drive's gas at `p` (radii): thin threads, somewhere else 14 times a second (0..1).
+float arcs(vec3 p, float seed) {
+  float jump = floor(time * 14.0);
+  vec4 n = noise4(p * vec3(1.7, 1.7, 0.9) + seed * 5.0 + jump * vec3(3.7, 5.3, 7.9));
+  float thread = 1.0 - smoothstep(0.0, 0.07, abs(n.x - 0.5));
+  // Only some of them at a time.
+  return thread * smoothstep(0.5, 0.72, n.y);
+}
+
 // Volume k's gas between two steps of the march, `q` (its place `f`) and `p` (its place `g`), eye-relative: how
 // much of it there is on average (0 none) and its light (`col`).
 float hullGas(int k, vec3 q, Place f, vec3 p, Place g, vec4 cyl, float rad, out vec3 col) {
@@ -266,6 +276,13 @@ float hullGas(int k, vec3 q, Place f, vec3 p, Place g, vec4 cyl, float rad, out 
                + skin * (0.25 + 0.9 * dense);
   float heat = mix(0.56 + 0.28 * exp(-c.down * 3.5), 0.95, max(struck, 0.8 * skin)) * (1.0 - 0.62 * dissolve) - 0.05 * row;
   col = driveGas(clamp(heat, 0.0, 1.0), driveKind(volumeShape[k].z, hue)) * volumeLook[k].x;
+  if (volumeShake[k].x > 0.0) {
+    // Sparks where the front of it lies, white-blue.
+    float spark = volumeShake[k].x * arcs(vec3(c.across, c.along), seed) * min(2.0 * all + haze, 1.0) * (1.0 - c.wake)
+                * (1.0 - dissolve);
+    col = (col * amount + vec3(1.6, 2.3, 3.4) * spark) / max(amount + spark, 1e-5);
+    amount += spark;
+  }
   if (airWay[k].w > 0.0) {
     // The air burns where the front meets it squarely, deep into it and soft on its outside, and tears off along the sides in tongues.
     float outside = 0.35 * (veilIntegral(f.height - 0.9, between - 0.9, 0.7, 0.6) + veilIntegral(between - 0.9, g.height - 0.9, 0.7, 0.6));
@@ -458,6 +475,9 @@ vec3 ownGas(vec3 V, float dist, out float through) {
     float struck = exp(-0.9 * max(tip - ahead * t, 0.0) / spread) * (1.0 - ball) + (i == 0 ? 0.2 * shield : 0.0);
     float heat = (0.58 + 0.24 * struck) * (1.0 - 0.62 * dissolve) - 0.03 * fi;
     light += through * a * strength * driveGas(clamp(heat, 0.0, 1.0), driveKind(ownShape.z, hue));
+    if (ownShape.w > 0.0 && i < 2)
+      light += through * ownShape.w * arcs(vec3(g.across, ahead * t), seed + fi) * clear * step(t * ownUp.w, dist) * (1.0 - dissolve)
+             * strength * vec3(0.5, 0.75, 1.1);
     through *= 1.0 - 0.35 * a * strength;
   }
   return light;

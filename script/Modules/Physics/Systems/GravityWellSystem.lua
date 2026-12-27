@@ -307,7 +307,7 @@ end
 ---@param dir Vec3f Unit; the way it flies
 ---@param gap gameunit As in `isStationNear`
 ---@return gameunit distance Infinite when no station is in the way
-function GravityWellSystem:_toStation(position, dir, gap)
+function GravityWellSystem:distanceToStation(position, dir, gap)
     if not self.stations then self:refreshStations() end
     local stations, x, y, z = self.stations, position.x, position.y, position.z
     local nearest = math.huge
@@ -344,7 +344,7 @@ function GravityWellSystem:getMaxDriveSpeedAt(position, profile, dir, gap)
     end
     if dir then
         multiplier = math.min(multiplier,
-            TravelDriveMath.stationCap(openCap, self:_toStation(position, dir, gap or 0), rampLength))
+            TravelDriveMath.stationCap(openCap, self:distanceToStation(position, dir, gap or 0), rampLength))
     end
 
     return multiplier
