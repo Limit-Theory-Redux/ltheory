@@ -3,7 +3,7 @@ local CombatPower = require("Shared.Combat.CombatPower")
 ---What an admiral decides for their fleet, from what they know: plain data in, plain data out, so it can be
 ---tested alone. They weigh their fleet against what they know of the enemy at each place and
 --- - **withdraw** when the fight they are in is clearly lost and there is a way home, or none is left here;
---- - **defend** a station of their own that is threatened;
+--- - **defend** a station of their own that is threatened, or one of a faction sworn to theirs;
 --- - **attack** the most valuable place whose defenders they can probably beat;
 --- - **hold** otherwise, by their most valuable station or where they came in.
 ---
@@ -25,6 +25,7 @@ local AdmiralPlan = {}
 ---@field own number Their fleet's strength there (`CombatPower.strength`)
 ---@field enemy number The enemy's, as far as they know
 ---@field distance number From the fleet, in metres
+---@field sworn boolean|nil A station of a faction sworn to theirs
 
 ---@class AdmiralBase A naval base here
 ---@field id integer
@@ -35,7 +36,7 @@ local AdmiralPlan = {}
 ---@class AdmiralSituation
 ---@field base AdmiralBase|nil
 ---@field fight { own: number, enemy: number }|nil The enemies within reach of the fleet now
----@field posts AdmiralPlace[] Their faction's stations
+---@field posts AdmiralPlace[] Their faction's stations, and those of the factions sworn to it
 ---@field targets AdmiralPlace[]
 ---@field help boolean Whether ships next door could come now
 ---@field home boolean Whether there is a system to withdraw to
@@ -98,8 +99,10 @@ function AdmiralPlan.decide(s, cfg)
         - math.min(1, s.heldS / cfg.patienceS) * cfg.patienceShift
     if s.goal then accept = accept + (s.goal == "take" and -cfg.goalShift or cfg.goalShift) end
     local quit = cfg.quitOdds - s.boldness * cfg.boldShift
-    -- With stations here to lose they stay longer.
-    if #s.posts > 0 then quit = quit * cfg.homeStand end
+    -- With stations of their own here to lose they stay longer.
+    local own = 0
+    for _, post in ipairs(s.posts) do own = own + (post.sworn and 0 or 1) end
+    if own > 0 then quit = quit * cfg.homeStand end
 
     -- One with their base here has nowhere else to go.
     local home = s.home and not s.base
@@ -109,7 +112,7 @@ function AdmiralPlan.decide(s, cfg)
     end
 
     -- Nobody left to fight, and nothing of their own to watch over: home.
-    if #s.targets == 0 and #s.posts == 0 and home then return { plan = "withdraw", call = false, odds = 1 } end
+    if #s.targets == 0 and own == 0 and home then return { plan = "withdraw", call = false, odds = 1 } end
 
     local threatened = best(s.posts, function(place) return place.enemy > 0 and place.value or nil end)
     if threatened then

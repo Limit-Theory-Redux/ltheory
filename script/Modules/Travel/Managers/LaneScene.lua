@@ -35,6 +35,7 @@ local TravelSheathSystem = require("Modules.Constructs.Systems.TravelSheathSyste
 
 ---@class LaneScene
 ---@field ship Entity|nil Who flies it; nil while it only shows in a gate's mouth (`openIn`)
+---@field rough number|nil How rough its edge is (0..1): 1 with no ring to hold it
 ---@overload fun(self: LaneScene): LaneScene class internal
 ---@overload fun(): LaneScene class external
 local LaneScene = Class("LaneScene", function(self) end)
@@ -193,7 +194,9 @@ local function renderLane(lane)
         pass:setInputs(noise:view(), Samplers.LinearMipRepeat)
         -- The lane's values in the draw block's free slots (include/wormhole_tunnel, `laneNow`):
         -- `vec4 drawUser[7]` is 28 floats in the block's FFI struct, slot i, lane k at i * 4 + k.
-        local u, v = pass:alloc(d.block).drawUser, lane.view
+        local b, v = pass:alloc(d.block), lane.view
+        local u = b.drawUser
+        b.mWorldIT[0] = lane.rough or 0
         local a, up, ea, star = lane.axis, lane.up, lane.envAxis, lane.star
         local shown = lane:shown()
         u[0], u[1], u[2], u[3] = lane.way, v.ahead, v.asideX, v.asideY
@@ -270,9 +273,20 @@ function LaneScene:lookIn()
     v.shell = v.mouth * r
 end
 
+---Holds the wormhole that shows (`openIn`) as whoever keeps it open has it now.
+---@param radius number How large it is (game units)
+---@param width number How wide it stands open (0..1 of that)
+function LaneScene:hold(radius, width)
+    self.radius, self.held = radius, width
+end
+
 ---The wormhole's mouth goes on opening, or closing.
 ---@param dt number
 function LaneScene:widen(dt)
+    if self.held then
+        self.width = self.held
+        return
+    end
     local step = dt / (self.ship and OPEN_IN_S or OPEN_S)
     self.opened = Math.Clamp01(self.opened + (self.opens and step or -step))
     self.width = smooth(self.opened)

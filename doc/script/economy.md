@@ -230,6 +230,21 @@ stateDiagram-v2
   up (its escrow back to the station) after 30 minutes. The board adds the fee to every route to that
   station's bid, so a route the spread alone wouldn't pay opens when `bid + fee > ask`.
 
+### Why a ship does what it does
+
+`AgentReasons.of(ship)` says in words what a ship does and why; the Command screen shows it of the player's
+([map.md](map.md#command)). The reason is the one the captain decided by, and there is none when it isn't known:
+
+- **waiting**: what the captain noted as it began to wait (`EconomyAgentComponent.why`, a code and the station it is
+  about): no work it may take pays, no free port, a station whose ports are too small, a leg given up, a failed
+  docking. "No work" is told by what bounds the choice: a hold full of goods nobody buys, the project it is
+  assigned to (and whether anyone sells what that wants), or its standing orders;
+- **working**: the prices its job was chosen by, a hold filled by mining or salvage, a contract's pay;
+- **ordered**: "your order"; **fighting**: whom, and the task it is on.
+
+A captain only notes a code; the words are made when they are shown. A long reason to wait has a short form beside it
+("no buyer") for the narrow list.
+
 ## Price history
 
 `PriceHistorySystem` samples every market's mid price of each item it trades (halfway between the

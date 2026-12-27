@@ -9,7 +9,8 @@
    Fragment stage, on the terrain's mesh (vertex/terrain), whose drawUser[0] holds as well:
      y  the slots of the patch's rocks in the atlas by size, each plus 1 (0: none), in base 200
      z  the patch's place in the patches the larger two sizes lie on: x and y in the second's (0..1), then in the
-        third's (0..7), as bits 0, 1, 2..4 and 5..7; over those the trees' (include/terrain_tree_shade)
+        third's (0..7), as bits 0, 1, 2..4 and 5..7; over those the trees' (include/terrain_tree_shade).
+        A whole number up to 2^24, read as it is: past 2^23 a float has no halves, and adding one would round it up
      w  how many levels the patch is above the finest
 ----------------------------------------------------------------------------- */
 
@@ -63,7 +64,7 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 turned, vec3 toStar, float radiusM, float
   vec2 left = vec2(1.0);
   int slots = int(drawUser[0].y + 0.5);
   if (slots == 0) return left;
-  int places = int(drawUser[0].z + 0.5) & 255;
+  int places = int(drawUser[0].z) & 255;
   int finest = 1 << int(drawUser[0].w + 0.5);
   float quads = drawUser[1].z;
   GroundGrid r = groundGrid(n, toStar, radiusM);
@@ -83,9 +84,11 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 turned, vec3 toStar, float radiusM, float
                                              : ivec2(places >> 2 & 7, places >> 5 & 7);
     float perCell = float(cells) / (quads * float(wide));
     vec2 here = (vec2(place) * quads + grid) * perCell;
-    // The four cells about halfway along the largest rock's shadow.
+    // The four cells about halfway along the largest rock's shadow. A rock's shade fades out before its cell is no
+    // longer one of them, so none ends in a straight line.
     vec2 reach = r.way * (kRockMost[k] * kRockFlat / max(high, 0.05) * perCell);
-    ivec2 first = ivec2(floor(here + 0.5 * reach / max(length(reach), 1.0) - 0.5));
+    vec2 middle = here + 0.5 * reach / max(length(reach), 1.0) - 0.5;
+    ivec2 first = ivec2(floor(middle));
     ivec2 origin0 = ivec2(slot % kRockPerRow, slot / kRockPerRow) * kRockTile + ivec2(1);
     for (int i = 0; i < 4; ++i) {
       ivec2 cell = first + ivec2(i & 1, i >> 1);
@@ -104,7 +107,8 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 turned, vec3 toStar, float radiusM, float
       if (along > 0.0) {
         float blur = 0.12 * radius + 0.006 * along + 0.5 * footM;
         float dark = 1.0 - smoothstep(radius - blur, radius + blur, length(d - along * L));
-        dark *= 1.0 - smoothstep(0.9, 1.4, length(vec2(cell) + 0.5 - here));
+        vec2 aside = abs(vec2(cell) - middle);
+        dark *= 1.0 - smoothstep(0.8, 1.0, max(aside.x, aside.y));
         left.x = min(left.x, 1.0 - near * dark);
       }
       left.y *= 1.0 - near * max(dot(turned, d) / sqrt(far2), 0.0) * min(radius * radius / far2, 1.0);

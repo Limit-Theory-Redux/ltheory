@@ -2,10 +2,11 @@
 -- which side, and how strengths compare. Then starts the Galaxy scenario with a history and, far from
 -- everyone, lets two hostile bands of fighters meet, eight against four:
 -- - it is found as one battle with two sides, the larger one stronger and ahead;
--- - nobody told of it, so the player knows nothing and the maps show no mark;
+-- - nobody told of it, so the player knows nothing, the maps show no mark, and a comparison with it says so;
 -- - a trader near it tells of it: a guess with its age, and a mark on the map;
 -- - the player's ship comes close: what its sensor makes out, as it is now;
--- - the player shoots at one side: their ship is counted in the battle, and the strengths are as they are;
+-- - the player shoots at one side: their ship is counted in the battle, and the strengths are as they are,
+--   the window reads both sides' ships, and the player's ship is compared with them;
 -- - with weaker hulls the fight is fought out: the side that was ahead wins, and the battle and its mark end.
 -- Logs each failed check and ends with a failure exit code.
 --
@@ -21,6 +22,7 @@ local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local BattleSystem = require('Modules.Factions.Systems.BattleSystem')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local BattleReports = require('Modules.Player.Managers.BattleReports')
+local FleetOdds = require('Modules.Player.Managers.FleetOdds')
 local MapBattles = require('Modules.Map.MapBattles')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
@@ -322,6 +324,8 @@ function steps.unknown(self)
     if self:elapsed() < 10 then return end
     self:check(self:battle() ~= nil and self:battle().id == self.id, "it goes on as the same battle")
     self:check(BattleReports.reports[self.id] == nil and self:marks() == 0, "nobody told: no report, no mark")
+    local odds = FleetOdds:against({ self.playerShip }, self.manyShips[1])
+    self:check(odds ~= nil and not odds.known and odds.others == 0, "and their strength is unknown to the player")
     self.trader = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = self.entry.leader, economy = false,
         position = off(self.at, 0, 0, 80e3) })
     setHull(self.trader, STRONG)
@@ -389,6 +393,23 @@ function steps.joined(self)
         exact = exact and side.low == side.high and side.ships ~= nil and math.abs(side.low - real) <= real * 0.1
     end
     self:check(exact, "in it, the strengths are as they are (%s)", report.source)
+    local details, counted, mine, whole = BattleReports:detail(report), 0, 0, true
+    for i, detail in ipairs(details or {}) do
+        for _, kind in ipairs(detail.kinds) do counted = counted + kind.count end
+        mine = mine + #detail.own
+        whole = whole and detail.hull > 0.9 and detail.rate > 0 and report.sides[i] ~= nil
+    end
+    local ships = 0
+    for _, side in ipairs(battle and battle.sides or {}) do ships = ships + #side.ships end
+    self:check(counted == ships and mine == 1 and whole, "the window counts %d of %d ships, %d the player's", counted,
+        ships, mine)
+    self:check(#report.track > 1, "it kept how the balance went (%d times)", #report.track)
+    local facing = MapBattles.facing(report)
+    self:check(facing ~= nil and facing.left.stance == "own", "the player's side is at the left")
+    local odds = FleetOdds:against({ self.playerShip }, self.fewShips[1])
+    self:check(odds ~= nil and odds.known and odds.own > 0 and odds.high > 0 and FleetOdds.WORDS[odds.standing] ~= nil,
+        "the player's ship compared with them: %.0f to %.0f and %d near it", odds and odds.own or 0,
+        odds and odds.high or 0, odds and odds.others or 0)
     for _, ships in ipairs({ self.manyShips, self.fewShips }) do
         for _, ship in ipairs(ships) do if Registry:hasEntity(ship) then setHull(ship, WEAK) end end
     end
