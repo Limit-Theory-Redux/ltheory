@@ -123,14 +123,16 @@ return {
             broken = { type = Rule.Chance, value = 0.7 },
         },
 
-        -- A pirates' den, broken up as a wrecked station is, the ships lost with it round it.
+        -- A pirates' den, shot to pieces, the ships lost with it round it.
         haven = {
             station = { type = Rule.Fixed, value = "Den" },
+            -- How far its pieces drifted apart, against a fresh break (1): torn open, but still seen to be a den.
+            spread = { type = Rule.Range, min = 0.08, max = 0.13 },
             left = {
-                type = Rule.Range, min = 0.35, max = 0.5,
+                type = Rule.Range, min = 0.5, max = 0.65,
                 condition = byAge {
-                    { max = 100, from = 0.5, to = 0.65 },
-                    { max = 300, from = 0.42, to = 0.57 },
+                    { max = 100, from = 0.65, to = 0.8 },
+                    { max = 300, from = 0.58, to = 0.72 },
                 },
             },
             -- The pirates' ships, more of them where the history had more stations live beside the den.

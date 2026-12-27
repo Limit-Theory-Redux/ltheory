@@ -199,12 +199,13 @@ SiteGenerators.register("battlefield", function(spec, rng, rules)
     return pieces
 end)
 
--- A station wrecked in a war: broken up and scattered, most of it gone, its defenders' and attackers'
--- ships round it.
+-- A station wrecked in a war: broken up and scattered (by its kind's `spread` where it has one), most of
+-- it gone, its defenders' and attackers' ships round it.
 local function wreckage(spec, rng, rules)
     local w = weathering(spec.age)
     local own = spec.sides[1]
-    local pieces = { brokenStation(rng, rules, own, spec, 1.2 + w, string.format("%s station", own.name or "a lost")) }
+    local spread = rules.kind.spread and rules:draw(rng, "spread") or 1.2 + w
+    local pieces = { brokenStation(rng, rules, own, spec, spread, string.format("%s station", own.name or "a lost")) }
     for s, side in ipairs(spec.sides) do
         for _ = 1, rules:draw(rng, s == 1 and "ownShips" or "otherShips") do
             local ship = side.ships[rng:getInt(1, #side.ships)]
@@ -214,7 +215,7 @@ local function wreckage(spec, rng, rules)
     return pieces
 end
 SiteGenerators.register("wreckage", wreckage)
--- A pirates' den that was broken: their station and their ships, wrecked as in a war.
+-- A pirates' den that was broken: their station, torn open where it stood, and their ships.
 SiteGenerators.register("haven", wreckage)
 
 -- A station left behind: whole in its shape but dark, its pieces barely drifted apart and some of them
