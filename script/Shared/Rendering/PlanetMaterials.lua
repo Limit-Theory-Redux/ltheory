@@ -19,7 +19,7 @@ end
 
 -- Texels a settlement's record takes (include/city_lights), and the records of a world without any.
 local RECORD_TEXELS = 5
-local noSettlements, noLights, noClimate, noClouds
+local noSettlements, noLights, noClimate, noClouds, noDepth
 
 ---A climate cube of one texel a face, all zero: a world's until its map comes (`PlanetClimate`).
 ---@return TexCube
@@ -45,6 +45,16 @@ local function emptyClouds()
         noClouds:clear(0, 0, 0, 3)
     end
     return noClouds
+end
+
+---A depth of one texel with nothing at the far plane, an air's until the scene's is given.
+---@return Tex2D
+local function emptyDepth()
+    if not noDepth then
+        noDepth = Tex2D.Create(1, 1, TexFormat.R32F)
+        noDepth:clear(0, 0, 0, 0)
+    end
+    return noDepth
 end
 PlanetMaterials.emptyClouds = emptyClouds
 
@@ -259,6 +269,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
         matAtmo:setTexture("climate", matPlanet.textures.climate, nil, false)
         matAtmo:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
         matAtmo:setTexture("cloudScreen", emptyClouds(), nil, false)
+        matAtmo:setTexture("sceneDepth", emptyDepth(), nil, false)
         matAtmo:commit()
         airOf[matPlanet], sizeOf[matPlanet] = matAtmo, nil
     end
@@ -310,6 +321,18 @@ function PlanetMaterials.weather(matPlanet, radiusM, reliefM, groundM)
     matAtmo:commit()
     matPlanet:params().eyeGroundM = groundM
     matPlanet:commit()
+end
+
+--- Gives every air the scene's linear depth, by which it tells the sky behind it from what has a place in the
+--- world. Not while a pass is open.
+---@param depth Tex2D
+function PlanetMaterials.sceneDepth(depth)
+    for _, matAtmo in pairs(airOf) do
+        if matAtmo.textures.sceneDepth ~= depth then
+            matAtmo:setTexture("sceneDepth", depth, nil, false)
+            matAtmo:commit()
+        end
+    end
 end
 
 --- The marched clouds a planet's sky shows this frame (`PlanetClouds.draw`), none with nil. Not while a pass is open.

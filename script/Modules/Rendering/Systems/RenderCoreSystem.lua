@@ -21,6 +21,7 @@ local FrameScheduler     = require("Shared.Tools.FrameScheduler")
 local DustCloudVolumes   = require("Modules.Rendering.Systems.DustCloudVolumes")
 local StormVolumes       = require("Modules.Rendering.Systems.StormVolumes")
 local UserSettings       = require("Shared.UserSettings")
+local PlanetMaterials    = require("Shared.Rendering.PlanetMaterials")
 local ffi                = require("ffi")
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
@@ -649,6 +650,7 @@ function RenderCoreSystem:render(data)
 
     -- Alpha Pass
     Profiler.Begin('Render.Alpha')
+    PlanetMaterials.sceneDepth(self.buffers[Enums.BufferName.zBufferL])
     self.currentPass = Enums.RenderingPasses.Alpha
     do
         local pass = self:beginScenePass(self.currentPass)
@@ -1446,6 +1448,12 @@ function RenderCoreSystem:setAmbientScale(diffuse, reflection)
     self.ambientScaleDiffuse, self.ambientScaleReflection = diffuse, reflection
 end
 
+--- What the air round the eye lets through of the sky's light: the share of the ambient light lit things take.
+---@param share number 1: no air
+function RenderCoreSystem:setAirShare(share)
+    self.airShare = share
+end
+
 ---A soft ellipsoid of gas or of dust in the space fog.
 ---@class NebulaRenderBlob
 ---@field x number its middle, camera-relative
@@ -1620,8 +1628,9 @@ function RenderCoreSystem:deferredLighting()
     packMaterialLanes(gp.ambientReflection, ambient.reflection)
     -- The scene's share of it (`setAmbientScale`), over every material's weights
     local scale = Config.render.spaceLight.ambientScale
-    local sd = self.ambientScaleDiffuse or scale.diffuse
-    local sr = self.ambientScaleReflection or scale.reflection
+    local air = self.airShare or 1 -- what the air round the eye lets through of the sky (`setAirShare`)
+    local sd = (self.ambientScaleDiffuse or scale.diffuse) * air
+    local sr = (self.ambientScaleReflection or scale.reflection) * air
     local d, r = gp.ambientDiffuse, gp.ambientReflection
     d.x, d.y, d.z, d.w = d.x * sd, d.y * sd, d.z * sd, d.w * sd
     r.x, r.y, r.z, r.w = r.x * sr, r.y * sr, r.z * sr, r.w * sr
