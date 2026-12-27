@@ -255,7 +255,7 @@ CivModel.Kind = {
     -- war, and a system coming under another faction without a war.
     Foothold = "foothold", Raid = "raid", Seizure = "seizure", Dominance = "dominance",
     -- What the live game wrote into the history (`Modules/Strategy`): a battle fought in a system, a
-    -- station lost in one, and the player's deeds.
+    -- station lost in one, and the player's deeds (outcome station: one destroyed; built, lost: one of their own).
     Battle = "battle", StationLost = "stationLost", Deed = "deed",
     -- Order and piracy (`CivOrderProcess`): a system falling into lawlessness and cleared again, and a
     -- pirate haven rising in one, becoming a pirate realm, or falling (`outcome` rose, realm or fell).

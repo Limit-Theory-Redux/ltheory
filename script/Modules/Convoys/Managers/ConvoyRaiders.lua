@@ -18,12 +18,10 @@ local ConvoyRaiders = {}
 ---@field faction Entity
 ---@field ships Entity[] Its armed ships free for a raid
 
----The marauder bands in the system hostile to a convoy, with their ships that are free for a raid; not a
----pirate realm the convoy's faction holds a pass of.
----@param faction Entity The convoy's
+---The marauder bands in the system, with their ships that are free for a raid.
+---@param accepts (fun(band: Entity): boolean)|nil Which bands; all without it
 ---@return RaiderBand[]
-function ConvoyRaiders.bands(faction)
-    local realm = require("Modules.Factions.Systems.PirateRealmSystem")
+function ConvoyRaiders.freeBands(accepts)
     local list, of = {}, {}
     for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
         local ship = entry.entity
@@ -31,8 +29,7 @@ function ConvoyRaiders.bands(faction)
         if agent and not agent.command and not ship:get(Convoys.Member)
             and ship:get(ConstructComponents.WeaponControl) then
             local own = FactionManager:factionOf(ship)
-            if own and FactionManager:isMarauders(own) and FactionManager:isHostile(own, faction)
-                and not realm:passHeld(own, faction.id) then
+            if own and FactionManager:isMarauders(own) and (not accepts or accepts(own)) then
                 local band = of[own.id]
                 if not band then
                     band = { faction = own, ships = {} }
@@ -45,10 +42,20 @@ function ConvoyRaiders.bands(faction)
     return list
 end
 
+---The bands hostile to a convoy (`freeBands`); not a pirate realm the convoy's faction holds a pass of.
+---@param faction Entity The convoy's
+---@return RaiderBand[]
+function ConvoyRaiders.bands(faction)
+    local realm = require("Modules.Factions.Systems.PirateRealmSystem")
+    return ConvoyRaiders.freeBands(function(own)
+        return FactionManager:isHostile(own, faction) and not realm:passHeld(own, faction.id)
+    end)
+end
+
 ---How bold a band's chief is, -1 to 1: the ruler of a pirate realm as the history knows them, 0 for any other.
 ---@param band Entity
 ---@return number
-local function boldnessOf(band)
+function ConvoyRaiders.boldnessOf(band)
     local live = require("Modules.Strategy.Systems.LiveHistorySystem")
     local model, id = live:model(), live.factionOf[band.id]
     local realm = model and id and model.factions[id]
@@ -61,10 +68,11 @@ end
 ---@param ships integer They have
 ---@param guards integer
 ---@param value number The cargo's worth
+---@param carriers integer|nil The ships it takes to carry it, when that says how many go too
 ---@return integer count
 ---@return number loot The cargo's worth times the odds
-function ConvoyRaiders.choose(boldness, ships, guards, value)
-    local count = math.min(ships, Config.raidersMost, guards + 2)
+function ConvoyRaiders.choose(boldness, ships, guards, value, carriers)
+    local count = math.min(ships, Config.raidersMost, math.max(guards + 2, carriers or 0))
     if count < Config.raidersLeast then return 0, 0 end
     local odds = count * count / (count * count + guards * guards)
     local loot = value * odds
@@ -84,7 +92,7 @@ end
 function ConvoyRaiders.gather(convoy, faction, guards, ambush)
     local band, count, most
     for _, other in ipairs(ConvoyRaiders.bands(faction)) do
-        local ships, loot = ConvoyRaiders.choose(boldnessOf(other.faction), #other.ships, guards, convoy.value)
+        local ships, loot = ConvoyRaiders.choose(ConvoyRaiders.boldnessOf(other.faction), #other.ships, guards, convoy.value)
         if ships > 0 and (not most or loot > most) then band, count, most = other, ships, loot end
     end
     if not band then return false end

@@ -7,6 +7,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local SimClock = require("Shared.Helpers.SimClock")
+local GunSize = require("Shared.Helpers.GunSize")
 
 local beamMesh
 -- Each beam style's shader and its draw block type (`Enums.Weapon.BeamStyle`).
@@ -90,15 +91,16 @@ local function render(entity, blendMode)
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = color.r, color.g, color.b, 1.0 -- color, alpha
     -- Size, seed (each beam its own), seconds (wrapped: the beams' looks move).
-    user[4], user[5], user[6], user[7] = visual.beamWidth or 0.0005, length, (tonumber(entity.id) or 0) % 97,
-        SimClock:now() % 1000
+    user[4], user[5] = (visual.beamWidth or 0.0005) * GunSize.beam(beam:getGunScale()), length
+    user[6], user[7] = (tonumber(entity.id) or 0) % 97, SimClock:now() % 1000
     user[8], user[9], user[10], user[11] = axis.x / length, axis.y / length, axis.z / length, MIN_ANGULAR_WIDTH
     pass:drawMesh(beamMesh)
 end
 
 ---@param seed integer
 ---@param meshes MeshWithMaterial[]|nil
----@param config table
+---@param config table What `BeamComponent` takes, and `gunScale`: the scale of the gun it leaves, which its width and
+---its light's reach follow (`GunSize`)
 ---@return Entity
 return function(seed, meshes, config)
     config = config or {}
@@ -114,7 +116,7 @@ return function(seed, meshes, config)
         Physics.Mass(),
         Rendering.PointLight(
             visual.lightColor,
-            visual.lightRadius,
+            visual.lightRadius and visual.lightRadius * GunSize.glow(config.gunScale),
             visual.lightIntensity),
         Rendering.Render(render),
         Constructs.Beam(
@@ -132,6 +134,7 @@ return function(seed, meshes, config)
             config.swayBasis
         )
     )
+    entity:get(Constructs.Beam).gunScale = config.gunScale
     entity:get(Rendering.PointLight):setLimited(true)
     return entity
 end

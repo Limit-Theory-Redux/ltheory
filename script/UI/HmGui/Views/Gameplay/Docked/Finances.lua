@@ -484,8 +484,10 @@ local function stationRow(ctx, row)
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     Style.cutText(row.name, 14, C.Ink, F.Medium)
-    Style.cutText(row.station and string.format("earns %s an hour", Style.thousands(math.floor(row.rate)))
-        or "in " .. row.where, 11, C.Ink3, F.Regular)
+    local about = {}
+    if row.where then about[1] = "in " .. row.where end
+    if row.rate then about[#about + 1] = string.format("earns %s an hour", Style.thousands(math.floor(row.rate))) end
+    Style.cutText(table.concat(about, ", "), 11, C.Ink3, F.Regular)
     Gui:endContainer()
     Style.cell(Style.thousands(math.floor(row.credits)), 90, 14, C.Ink, F.Number, AlignHorizontal.Right)
     if row.station then

@@ -117,6 +117,22 @@ local function charge(record, drive, heads, dt)
     drive:setHeld(wait and record.full < CHARGE_WAIT_S)
 end
 
+---Takes followers whose own drives run beside their leader's into the wing's: ships that come back into the scene
+---under way (`DormantShipSystem`), and one that has caught up.
+---@param record WingRecord
+---@param heads OrderHead[] Its followers'
+local function joinRunning(record, heads)
+    for _, head in ipairs(heads) do
+        local own, input = driveOf(head.ship)
+        if own and input and own:isActive() and not own:getWing() then
+            own:setWing({ lead = record.leader, x = 0, y = 0, z = 0 })
+            -- (its order has just let go of a drive that was its own)
+            input:setDriveRequest(Enums.TravelDriveRequest.None)
+            record.members[head.ship.id] = head.ship
+        end
+    end
+end
+
 ---What the wing's slowest ship can do, for the leader's drive.
 ---@param record WingRecord
 ---@param drive TravelDriveComponent The leader's
@@ -160,6 +176,7 @@ local function tend(record, heads, dt)
         waitForPlaces(record, input, heads, dt)
     end
     if state == "charging" then charge(record, drive, heads, dt) else drive:setHeld(false) end
+    if state == "active" then joinRunning(record, heads) end
 
     local running = state == "charging" or state == "active"
     local following = {}
@@ -201,8 +218,10 @@ function WingDrive.update(heads, dt)
         local leader = head.goal and leaderOf(head)
         if leader and (wings[leader.id] or driveOf(leader)) then
             local drive, input = driveOf(leader)
+            local own = driveOf(head.ship)
+            local both = drive and own and drive:isActive() and own:isActive()
             if wings[leader.id] or drive and input
-                and (drive:getState() == "charging" or input:getDriveRequest() == Enums.TravelDriveRequest.Engage) then
+                and (both or drive:getState() == "charging" or input:getDriveRequest() == Enums.TravelDriveRequest.Engage) then
                 wings[leader.id] = wings[leader.id] or { leader = leader, members = {}, waited = 0, asked = 0, full = 0 }
                 followers[leader.id] = followers[leader.id] or {}
                 table.insert(followers[leader.id], head)

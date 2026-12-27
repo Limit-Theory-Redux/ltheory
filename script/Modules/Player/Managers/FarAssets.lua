@@ -13,6 +13,7 @@ local ConstructionSites = require("Modules.Construction.Managers.ConstructionSit
 local Contractors = require("Modules.Construction.Managers.Contractors")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local SaveKeys = require("Core.Save.SaveKeys")
+local FarStations = require("Modules.Player.Managers.FarStations")
 
 -- Design: doc/script/player.md
 
@@ -41,6 +42,8 @@ local SaveKeys = require("Core.Save.SaveKeys")
 ---has a hazard threshold drawn when the player leaves; once its summed hazard passes it, the ship is
 ---lost: it earns no more, the player is told (`losses`), and it and its crew are gone when the player
 ---comes back.
+---
+---A working station goes on trading into its own account, and raiders may rob it at the same risk (`FarStations`).
 ---
 ---Fleet jumps: ships of the player's following them (`AgentCommands`, "follow") within `carryM` go
 ---with them through a jump (`carry` as they leave, `landCarried` as they come out of the far gate),
@@ -80,6 +83,7 @@ end)
 ---@field root integer|nil The ship's or station's index in the record
 ---@field leftAt number|nil A station's or site's: the economy's time it was written down
 ---@field credits number|nil A working station's: what its account held when it was written down
+---@field trade FarStationTrade|nil A working station's: what it makes, and what raiders take
 ---@field planet string|nil A station's or site's: the planet it is placed at, by its key (`SaveKeys`)
 ---@field holder integer|nil A site that is not the player's: its faction in the history
 ---@field extends { kind: string, recipe: string, x: number, y: number, z: number }|nil Such an extension's station
@@ -267,6 +271,15 @@ local function ownRate(agent, keep, now)
     return (agent.earned * keep - agent.spent) / age
 end
 
+---What a ship of the player's has made a second by its own books, or nil while it has worked too short a time.
+---@param ship Entity
+---@param now number The economy's time
+---@return number|nil
+function FarAssets:ownRateOf(ship, now)
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    return agent and ownRate(agent, keepOf(ship), now) or nil
+end
+
 ---What a ship of the player's makes a second while away: its own rate, or, new, the mean of the
 ---system's ships of its kind that have worked long enough (theirs with this ship's wages); 0 without.
 ---@param ship Entity
@@ -308,7 +321,8 @@ function FarAssets:settle(now)
     self:advance(now)
 end
 
----Pays the player what one record's ships made since its last payment, and sums their risk.
+---Pays the player what one record's ships made since its last payment, and sums their risk; a station's takings stay
+---its own.
 ---@param system integer
 ---@param record FarAssetsRecord
 ---@param account PlayerBankAccount|nil
@@ -328,7 +342,31 @@ function FarAssets:pay(system, record, account, now)
         end
     end
     if dt > 0 then self:risk(system, record, dt, now) end
+    if dt > 0 and record.trade then self:trade(system, record, dt, now) end
     record.paidTo = now
+end
+
+---The hazard at which raiders come to a far station, drawn anew for each raid.
+---@param system integer
+---@param index integer The station's
+---@param now number
+---@return number
+local function raidThreshold(system, index, now)
+    return -math.log(uniform(system * 7919 + index * 104729 + now * 1000))
+end
+
+---Moves a far station on by `dt` (`FarStations`), and tells the player when it was robbed.
+---@param system integer
+---@param record FarAssetsRecord
+---@param dt number
+---@param now number
+function FarAssets:trade(system, record, dt, now)
+    local taken = FarStations.settle(record.trade, dt, now, self.lossPerS * self:danger(system),
+        function() return raidThreshold(system, record.root or 0, now) end)
+    if not taken then return end
+    self.notices[#self.notices + 1] = format("Raiders robbed %s in %s of %d cr of goods and takings",
+        record.names[1] or "a station", self:systemName(system), math.floor(taken))
+    Log.Info("FarAssets: raiders robbed %s in system %d (%d credits)", record.names[1] or "?", system, math.floor(taken))
 end
 
 ---Sums each far ship's loss hazard over `dt` and loses those past their threshold.
@@ -435,6 +473,11 @@ function FarAssets:leave(systemId, game, skip)
     SaveGame.loadSchemas()
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     self:leaveSites(systemId, now)
+    -- What guards the player's stations, while their guards are still hired.
+    local guards = {}
+    for _, station in ipairs(require("Modules.Player.Managers.PlayerStations").here()) do
+        guards[station.id] = #require("Modules.Factions.Managers.StationRaids").guardsOf(station)
+    end
     -- Before their projects are written down, which end with the system here.
     require("Modules.Player.Managers.PlayerOperations"):leave(systemId)
     local roots = self:collect(nil, skip, true)
@@ -444,6 +487,10 @@ function FarAssets:leave(systemId, game, skip)
     local ships, stations, entities, dangling, rate = 0, 0, 0, 0, 0
     for _, r in ipairs(roots) do
         local record, ctx = self:write(systemId, r.root, r.only, now)
+        if guards[r.root.id] then
+            record.trade = FarStations.begin(r.root, guards[r.root.id], self.minAge,
+                raidThreshold(systemId, r.root.id, now))
+        end
         records[#records + 1] = record
         ships, stations, rate = ships + record.ships, stations + record.stations, rate + record.rate
         entities = entities + record.sections[EntitySerializer.ENTITIES].data.count
@@ -538,8 +585,8 @@ function FarAssets:enterSites(systemId, now)
     end
 end
 
----Takes a station or site that is back up again: its team, its planet's space, and what was being built
----there, moved on by the time passed.
+---Takes a station or site that is back up again: its team, its planet's space, what it made and lost, and what was
+---being built there, moved on by the time passed.
 ---@param root Entity
 ---@param record FarAssetsRecord
 ---@param now number
@@ -547,6 +594,7 @@ local function resumeStation(root, record, now)
     require("Modules.Factions.Managers.FactionManager"):enlist(root)
     local planet = record.planet and Registry:alive(SaveKeys.idOf(record.planet))
     if planet then require("Modules.Factions.Managers.TerritoryManager"):place(root, planet) end
+    if record.trade then FarStations.finish(root, record.trade, now) end
     ConstructionSites.unpack(root, math.max(0, now - (record.leftAt or now)))
 end
 
@@ -985,6 +1033,22 @@ function FarAssets:takeNotices()
     return list
 end
 
+---Changes the fleet groups (`FleetGroupComponent`) of the ships kept in records: `change` gets each ship's mask
+---and gives the one it has from then on.
+---@param change fun(mask: integer): integer
+function FarAssets:eachGroupMask(change)
+    local id = EntitySerializer.PREFIX .. tostring(require("Modules.Player.Components").FleetGroup)
+    local function visit(record)
+        local section = record.sections and record.sections[id]
+        local masks = section and section.data and section.data.columns and section.data.columns.mask
+        for i, mask in pairs(masks or {}) do masks[i] = change(mask) end
+    end
+    for _, records in pairs(self.bySystem) do
+        for _, record in ipairs(records) do visit(record) end
+    end
+    for _, travel in ipairs(self.travelling) do visit(travel.record) end
+end
+
 ---What the player has in each system they are not in, for their lists.
 ---@return { system: integer, name: string, ships: integer, stations: integer, names: string[], rate: number, earned: number, lost: integer, ordered: integer, reachAt: number|nil }[]
 function FarAssets:summary()
@@ -994,7 +1058,10 @@ function FarAssets:summary()
             earned = 0, lost = 0, ordered = 0 }
         for _, r in ipairs(records) do
             row.ships, row.stations = row.ships + r.ships - (r.lost or 0), row.stations + r.stations
-            row.rate, row.earned, row.lost = row.rate + (r.rate or 0), row.earned + (r.earned or 0), row.lost + (r.lost or 0)
+            local trade = r.trade
+            row.rate, row.earned = row.rate + (r.rate or 0) + (trade and trade.rate or 0),
+                row.earned + (r.earned or 0) + (trade and trade.made or 0)
+            row.lost = row.lost + (r.lost or 0)
             for _, n in ipairs(r.names) do row.names[#row.names + 1] = n end
             if r.order then
                 row.ordered = row.ordered + 1
@@ -1007,8 +1074,8 @@ function FarAssets:summary()
     return out
 end
 
----The player's working stations in the systems they are not in, by system.
----@return { name: string, where: string, credits: number }[]
+---The player's working stations in the systems they are not in, by system: what each holds, and makes an hour.
+---@return { name: string, where: string, credits: number, rate: number|nil }[]
 function FarAssets:stations()
     local systems, out = {}, {}
     for system in pairs(self.bySystem) do systems[#systems + 1] = system end
@@ -1017,7 +1084,8 @@ function FarAssets:stations()
         for _, record in ipairs(self.bySystem[system]) do
             if record.credits then
                 out[#out + 1] = { name = record.names[1] or "Station", where = self:systemName(system),
-                    credits = record.credits }
+                    credits = record.credits + (record.trade and math.floor(record.trade.made) or 0),
+                    rate = record.trade and record.trade.rate * 3600 }
             end
         end
     end

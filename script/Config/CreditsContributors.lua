@@ -12,8 +12,10 @@ return {
     "philip-uk",
     "Samrobbo",
     "funky-tm",
+    "jwiedeman",
     "BlackxSnow",
     "nikodemak",
-    "jwiedeman",
+    "andrusmario",
+    "StrillexC",
     "MotorcycleEnjoyer",
 }

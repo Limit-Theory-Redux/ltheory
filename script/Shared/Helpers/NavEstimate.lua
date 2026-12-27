@@ -9,6 +9,7 @@
 --- Design: doc/script/nav/navigation.md.
 local sqrt, min, max, abs, atan2 = math.sqrt, math.min, math.max, math.abs, math.atan2
 local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
+local FlightCourse = require("Shared.Helpers.FlightCourse")
 
 ---@class NavEstimateScene
 ---@field bodies number[] `bodyCount * BODY_STRIDE` numbers, laid out by `NavEstimate.Body`
@@ -25,6 +26,7 @@ local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 ---@field driveDrag number|nil The drag rate the ship's velocity follows the drive with, per second
 ---@field climbRate number|nil The drive multiplier's climb rate (`TravelDriveMath.climbRate`), for a ship with a drive
 ---@field charge number|nil Seconds of charging left before the drive engages (none when nil)
+---@field startSpeed number|nil The speed a ship whose drive runs starts at, for its course (`NavEstimate.course`)
 ---@field startMult number|nil The multiplier the drive climbs from (1 when nil); a running drive's own
 ---@field stationGap number|nil How far from a station's hull the drive stops, for a ship with a drive (`FlightProfileHelper.stationGap`)
 ---@field detourFactor number Path length over straight distance, 1 or more
@@ -33,6 +35,7 @@ local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 ---@field reachable boolean False when the start or the goal is inside a body's hull
 ---@field time number|nil Seconds until the ship is within the arrival radius of the goal
 ---@field distance gameunit|nil The path's length
+---@field course FlightCourse|nil Only when asked for (`NavEstimate.course`)
 ---@field risk number|nil Cost zone cost times the length crossed, summed (0 with no zones)
 
 local BODY_X, BODY_Y, BODY_Z, BODY_HULL, BODY_ZONE_RADIUS, BODY_ZONE_CAP, BODY_SAFE = 0, 1, 2, 3, 4, 5, 6
@@ -284,8 +287,9 @@ end
 
 ---The time lost on `step` of the line about `s`: at the zones' multiplier instead of the one the braking law and the
 ---climb out of the start give in open space, where the drive is on (they allow the hand-over multiplier or more).
----The drive is off on the first `out` of the way, and the ship brakes for a point `inset` before its end.
-local function lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, out, inset, s, step)
+---The drive is off on the first `out` of the way, and the ship brakes for a point `inset` before its end. The share
+---of the open space's speed it has there goes to `samples`, when given (`FlightCourseSpec`).
+local function lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, out, inset, samples, s, step)
     local free = TravelDriveMath.cappedMultiplier(TravelDriveMath.brakingMultiplier(
         (length - s) * ship.detourFactor - inset, ship.maxSpeed, braking), ship.openCap)
     free = min(free, TravelDriveMath.climbLimit(s * ship.detourFactor - out, ship.charge or 0, ship.startMult or 1,
@@ -294,12 +298,13 @@ local function lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, brak
     local zone, stretch = zoneMultiplier(scene, detours, ax + ux * s, ay + uy * s, az + uz * s, s, ship.openCap,
         braking * ship.maxSpeed) -- `TravelDriveMath.rampLength`
     local held = TravelDriveMath.cappedMultiplier(free, zone)
+    if samples then samples[#samples + 1] = { s * ship.detourFactor, held / (free * stretch) } end
     return step * ship.detourFactor * (stretch / held - 1 / free) / ship.maxSpeed
 end
 
 ---The seconds a flight under the drive loses in the drive zones the line crosses, and on the way round the bodies in
----its way (`out` and `inset` as in `lostOn`).
-local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length, out, inset)
+---its way (`out`, `inset` and `samples` as in `lostOn`).
+local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length, out, inset, samples)
     local braking = TravelDriveMath.brakingTime(ship.rampDownSpeed, ship.driveDrag)
     local rampLength = braking * ship.maxSpeed -- `TravelDriveMath.rampLength`
     local detours = detoursOf(scene, ax, ay, az, ux, uy, uz, length)
@@ -311,7 +316,7 @@ local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length, out, inset
             local before, reach = 0, part.far - part.near
             for k = 1, part.samples do
                 local share = (k / part.samples) ^ 3
-                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, out, inset,
+                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, out, inset, samples,
                     part.near + reach * (before + share) * 0.5, abs(reach) * (share - before))
                 before = share
             end
@@ -319,7 +324,7 @@ local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length, out, inset
         if #parts == 0 then
             local step = (interval[2] - interval[1]) / ZONE_SAMPLES
             for k = 0, ZONE_SAMPLES - 1 do
-                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, out, inset,
+                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, out, inset, samples,
                     interval[1] + (k + 0.5) * step, step)
             end
         end
@@ -333,8 +338,9 @@ end
 ---@param start number[] { x, y, z }
 ---@param goals number[] `NavEstimate.Goal` layout, `GOAL_STRIDE` numbers per goal, 1-based
 ---@param index integer 0-based goal index
+---@param withCourse boolean|nil Whether its course is wanted
 ---@return NavEstimateResult
-local function estimateOne(scene, ship, start, goals, index)
+local function estimateOne(scene, ship, start, goals, index, withCourse)
     local base = index * GOAL_STRIDE + 1
     local gx, gy, gz = goals[base + GOAL_X], goals[base + GOAL_Y], goals[base + GOAL_Z]
     local ax, ay, az = start[1], start[2], start[3]
@@ -360,15 +366,23 @@ local function estimateOne(scene, ship, start, goals, index)
     if not driveUsed then out = 0 end
     local time = out / ship.maxSpeed + TravelDriveMath.travelTime(distance - out, goals[base + GOAL_ARRIVAL],
         ship.maxSpeed, ship.rampDownSpeed or 1, ship.driveDrag or 1, ship.openCap or 1, driveUsed, stretch)
+    local samples = withCourse and driveUsed and {} or nil
     if driveUsed then
         local ramp = TravelDriveMath.rampLength(ship.rampDownSpeed, ship.driveDrag, ship.maxSpeed)
         local inset = TravelDriveMath.brakingInset(stretch, ramp)
-        time = time + zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length, out, inset)
+        time = time + zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length, out, inset, samples)
         -- The jump out: charging, then the climb to where the braking law holds the ship.
         time = time + TravelDriveMath.jumpOutDelay(ship.charge or 0, ship.startMult or 1, ship.climbRate,
             distance - out - inset, ship.maxSpeed, ship.rampDownSpeed, ship.driveDrag, ship.openCap)
     end
-    return { reachable = true, time = time, distance = distance, risk = riskAlong(scene, ax, ay, az, ux, uy, uz, length) }
+    local course = withCourse and FlightCourse.of({
+        length = max(0, distance - goals[base + GOAL_ARRIVAL]), distance = distance, seconds = time,
+        maxSpeed = ship.maxSpeed, driven = driveUsed, out = out, stretch = stretch, samples = samples,
+        charge = ship.charge, startSpeed = ship.startSpeed, climbRate = ship.climbRate,
+        rampDownSpeed = ship.rampDownSpeed, drag = ship.driveDrag, openCap = ship.openCap,
+    }) or nil
+    return { reachable = true, time = time, distance = distance, course = course,
+        risk = riskAlong(scene, ax, ay, az, ux, uy, uz, length) }
 end
 
 ---The point a flight is estimated from or to for a ship that flies straight through bodies (a virtual one,
@@ -392,6 +406,17 @@ function NavEstimate.outside(scene, x, y, z)
         end
     end
     return x, y, z
+end
+
+---The course of a flight from `start` to a goal (`FlightCourse`): how fast the ship is where on the way the estimate
+---times. Its lengths are the way flown, `detourFactor` times the straight line.
+---@param scene NavEstimateScene
+---@param ship NavEstimateShip
+---@param start number[] { x, y, z }
+---@param goal number[] `NavEstimate.Goal` layout
+---@return FlightCourse|nil course Nil for a goal that can't be reached
+function NavEstimate.course(scene, ship, start, goal)
+    return estimateOne(scene, ship, start, goal, 0, true).course
 end
 
 ---Estimates a flight from `start` to each goal.
