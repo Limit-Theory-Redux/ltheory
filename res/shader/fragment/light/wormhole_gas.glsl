@@ -1,6 +1,8 @@
 #include fragment
 #include math
 
+in vec3 worldDir;
+
 #group 3
 uniform sampler2D texDepth;
 uniform sampler3D fogNoise; // gen/fog_noise: r smooth, g ridged, b billows, a a second smooth one

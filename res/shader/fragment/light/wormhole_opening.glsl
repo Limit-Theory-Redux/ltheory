@@ -19,6 +19,8 @@
    The values are include/wormhole_gas's, and drawUser[6]: z how much of its inside is drawn here, w how much of all
    this is (0..1: from far off a point of light takes its place). */
 
+in vec3 worldDir;
+
 #group 3
 uniform sampler2D texDepth;
 uniform sampler2D texScene; // the picture so far
