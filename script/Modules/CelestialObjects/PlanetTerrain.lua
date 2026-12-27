@@ -1073,7 +1073,8 @@ local function seenTarget(core)
         local k = { color = Tex2D.Create(w, h, TexFormat.RGBA16F), more = Tex2D.Create(w, h, TexFormat.RGBA8) }
         k.desc = RenderPassDesc.Create("Terrain.kept")
         k.desc:color(0, k.color:view(), LoadOp.Clear, 0, 0, 0, 0)
-        k.desc:color(1, k.more:view(), LoadOp.Clear, 0, 0, 0, 0)
+        -- Empty, the ground is neither white nor black (include/ground_white: 0 is 128 of 255).
+        k.desc:color(1, k.more:view(), LoadOp.Clear, 0, 0, 128 / 255, 0)
         kept[i] = k
     end
     seen = {
