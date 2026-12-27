@@ -6,6 +6,7 @@ local Economy = require("Modules.Economy.Components")
 local FittingComponents = require("Modules.Fitting.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 
 -- Design: doc/script/player.md
@@ -188,6 +189,18 @@ local function agilityOf(profile)
     if not profile then return 0, 0 end
     local perMetre = ScaleConfig:toGameUnits(1, "starSystem")
     return profile.thrustForward / profile.mass / perMetre, profile.pilotTurnRate
+end
+
+---What the nimblest kinds of ship reach, as they are built: what a ship's own figures compare with.
+---@return number acceleration m/s2, along the nose at full thrust
+---@return number turnRate deg/s of full steering
+function PlayerShipInfo:nimblest()
+    local acceleration, turnRate = 0, 0
+    for _, kind in pairs(ShipKinds) do
+        local a, t = agilityOf(FlightProfileRegistry:get(Enums.FlightProfile[kind.flightProfile or "Solo"]))
+        acceleration, turnRate = math.max(acceleration, a), math.max(turnRate, t)
+    end
+    return acceleration, turnRate
 end
 
 ---Adds the hull's type and class and its flight numbers to `s`.
