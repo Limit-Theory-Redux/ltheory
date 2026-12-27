@@ -96,6 +96,12 @@ sets `hitPoints` and `contactRadius`.
   contact whose owner is the shot's ship.
 - The shot field takes a missile where it will be after the field's step, as it takes a ship after the
   physics step.
+- A missile steers for where its target will be 0.35 s later, or when it gets there if that is sooner
+  (`ShotField`), so it meets a small ship that crosses its way. `Config.weapons.munition.leastLeadS` is the
+  least it looks ahead: above 0, a small ship fast enough can dodge it.
+- A missile strikes its own target within its fuse (`proximityRadius`, 80 m from the target's middle), or at
+  its hull's bounding sphere if that is wider. A shield up has to be met itself. Its burst is on the hull's
+  plates (`HullSide.platesAt`): where it flew on to, or else toward the hull's middle.
 - A missile whose health is gone bursts where it is and leaves the field. Its damage goes through
   `DamageEvents` like any hit, so the kill goes to the shooter.
 - Its entity is destroyed when the shot leaves the field, and it is never saved: `FieldBody` makes its

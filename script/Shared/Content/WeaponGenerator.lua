@@ -7,6 +7,7 @@
 local ProceduralContentIdentity = require("Shared.Content.ProceduralContentIdentity")
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local LaserProfileRegistry = require("Shared.Registries.LaserProfileRegistry")
 
 local function isEnumValue(enum, value)
@@ -56,6 +57,10 @@ end
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
+
+-- How near its target's middle a missile goes off, where the target's hull does not reach as far: near enough that it
+-- is seen to strike the ship.
+local FUSE = ScaleConfig:toGameUnits(80, "starSystem")
 
 local IDENTITY_ARGUMENTS = {
     "baseWeaponId",
@@ -337,8 +342,7 @@ function WeaponGenerator:generate(args)
                 or effect.speed * (isRocket and 1.85
                     or (isTorpedo and 1.35 or rng:getUniformRange(1.65, 1.95))),
             fuelLifetime = args.fuelLifetime or effect.lifetime,
-            proximityRadius = args.proximityRadius or (isTorpedo and 0.22
-                or rng:getUniformRange(0.10, 0.16)),
+            proximityRadius = args.proximityRadius or FUSE,
         }
         effect.speed = args.launchSpeed
             or effect.speed * launchSpeedMultiplier

@@ -38,6 +38,8 @@ struct Guide {
     /// 0: none (the speed may grow by `accel` a step, at least a tenth of a second's worth).
     max_speed: f64,
     lead: f64,
+    /// The least of the lead, however near the target is.
+    least_lead: f64,
     /// Seconds of steering left; negative: unlimited.
     fuel: f64,
 }
@@ -99,9 +101,16 @@ impl ShotField {
             return;
         };
         let c = self.contacts[ci];
-        let desired = (c.pos + c.vel * g.lead - from).normalize_or(DVec3::NEG_Z);
         let v = self.vel[s];
         let speed = v.length();
+        // No further ahead than the time left to fly: near a fast target it would pass in front of it.
+        let lead = if speed > 0.0 {
+            g.lead
+                .min(((c.pos - from).length() / speed).max(g.least_lead))
+        } else {
+            g.lead
+        };
+        let desired = (c.pos + c.vel * lead - from).normalize_or(DVec3::NEG_Z);
         let current = v.normalize_or(DVec3::NEG_Z);
         let dir = rotate_toward(current, desired, g.turn_rate * dt);
         let max_speed = if g.max_speed > 0.0 {
@@ -261,9 +270,10 @@ impl ShotField {
         slot as u32
     }
 
-    /// Makes the shot at `slot` guided: it turns toward its target's place `lead` seconds ahead at
-    /// up to `turn_rate` radians a second, speeding up by `accel` up to `max_speed` (0: no limit),
-    /// for `fuel` seconds (negative: as long as it flies).
+    /// Makes the shot at `slot` guided: it turns toward its target's place `lead` seconds ahead (or
+    /// when it gets there, if that is sooner, but at least `least_lead`) at up to `turn_rate`
+    /// radians a second, speeding up by `accel` up to `max_speed` (0: no limit), for `fuel` seconds
+    /// (negative: as long as it flies).
     #[bind(name = "SetGuidance")]
     pub fn set_guidance(
         &mut self,
@@ -272,6 +282,7 @@ impl ShotField {
         accel: f64,
         max_speed: f64,
         lead: f64,
+        least_lead: f64,
         fuel: f64,
     ) {
         if let Some(g) = self.guide.get_mut(slot as usize) {
@@ -281,6 +292,7 @@ impl ShotField {
                 accel,
                 max_speed,
                 lead,
+                least_lead,
                 fuel,
             };
         }
@@ -546,7 +558,7 @@ mod tests {
         let mut f = ShotField::new();
         f.add_contact(7, 0.0, 1000.0, 0.0, 0.0, 0.0, 0.0, 1.0, true, 0);
         let s = f.add(0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 30.0, 1, 2, 7, 0.0);
-        f.set_guidance(s, std::f64::consts::FRAC_PI_4, 0.0, 0.0, 0.0, -1.0);
+        f.set_guidance(s, std::f64::consts::FRAC_PI_4, 0.0, 0.0, 0.0, 0.0, -1.0);
         f.step(1.0);
         let v = f.get_velocity(s);
         // 45 degrees of the 90 to the target, at the same speed.
@@ -556,6 +568,29 @@ mod tests {
         f.clear_contacts();
         f.step(1.0);
         assert!(!f.is_steering(s));
+    }
+
+    /// Whether a missile meets a target 20 in radius that crosses its way at 400 a second.
+    fn meets_a_crosser(rate: f64, least_lead: f64) -> bool {
+        let (dt, speed) = (1.0 / rate, 400.0);
+        let mut f = ShotField::new();
+        let s = f.add(0.0, 0.0, 0.0, 16_000.0, 0.0, 0.0, 4.0, 1, 2, 7, 0.0);
+        f.set_guidance(s, 1.0, 34_000.0, 37_000.0, 0.35, least_lead, 4.0);
+        (1..=(2.0 * rate) as i32).any(|i| {
+            f.clear_contacts();
+            let y = speed * dt * f64::from(i);
+            f.add_contact(7, 20_000.0, y, 0.0, 0.0, speed, 0.0, 20.0, true, 0);
+            f.step(dt) == 1
+        })
+    }
+
+    #[test]
+    fn a_guided_shot_meets_a_small_fast_target_crossing_its_way() {
+        for rate in [20.0, 60.0, 240.0] {
+            assert!(meets_a_crosser(rate, 0.0), "at {rate} steps a second");
+            // Always looking the whole lead ahead, it passes in front of it.
+            assert!(!meets_a_crosser(rate, 0.35), "at {rate} steps a second");
+        }
     }
 
     #[test]
