@@ -342,7 +342,7 @@ end
 ---@return table|nil
 function AdmiralSystem:measure(entity)
     if not entity or not entity:get(ConstructComponents.WeaponControl) then return nil end
-    local staying = BattleSystem.stayingOf(entity)
+    local staying, hull, shield = BattleSystem.stayingOf(entity)
     if not staying then return nil end
     local rates = self.rates[entity.id]
     if not rates then
@@ -350,7 +350,7 @@ function AdmiralSystem:measure(entity)
         self.rates[entity.id] = rates
     end
     local at, targetable = EntityPosition.Get(entity), entity:get(ConstructComponents.Targetable)
-    return { rate = rates[1], rateLarge = rates[2], staying = staying,
+    return { rate = rates[1], light = rates[2], lightGun = rates[3], staying = staying, hull = hull, shield = shield,
         size = targetable and targetable:getSizeClass() or "small", x = at.x, y = at.y, z = at.z }
 end
 

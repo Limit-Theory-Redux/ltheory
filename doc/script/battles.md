@@ -46,9 +46,8 @@ the product decides who wins, so its root grows evenly with the number of ships.
 strong, and a frigate can be compared with a wing of fighters. The share that hits depends on the enemies'
 sizes, as small ships are hard to hit.
 
-A ship's damage a second is counted twice: against large ships, its point defence deals only part of its damage
-(`SizeDamage`, [weapons.md](weapons.md)). So a side's strength counts each of the two by how much of the enemy is
-large.
+A ship's point defence counts only against the enemies it would pick: those one of its guns can bring down in reasonable
+time (`CombatPower.canKill`, [weapons.md](weapons.md)), by how much of the enemy they are.
 
 The **balance** is the first main side's part of the two squares. How it **stands** (even, ahead, far ahead)
 goes by the balance and by how it moved in the last `trendS`: a side that is even but losing ground is behind.

@@ -1,9 +1,9 @@
 -- Warships of one style in duels, each against the next larger class, all at once and far apart in the Battle testbed's
 -- scene; and two fights of a class at its own job: a corvette against a pair of fighters, whose price and upkeep it
 -- has, and a destroyer against five. Every ship is ordered on its foe and its captain fights as in the game. Checks
--- that both sides of each fight hit, and that the larger ship of a duel has the larger share of its hull and shield
--- left when one is lost or the time is up. Logs what each side has left, each failed check, and ends with a failure
--- exit code.
+-- that both sides of each fight hit, that the larger ship of a duel has the larger share of its hull and shield left
+-- when one is lost or the time is up, and that point defence aims only at what it can bring down in reasonable time.
+-- Logs what each side has left, each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_DUELS_SECONDS   simulated seconds the fights have at most (default 240)
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./bin/ltr Testbeds/WarshipDuels
@@ -18,6 +18,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents      = require("Modules.Core.Components")
 local DamageEvents        = require("Shared.Helpers.DamageEvents")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+local CombatPower         = require("Shared.Combat.CombatPower")
 
 ---@class WarshipDuels: BattleTestbed
 local WarshipDuels = Subclass("WarshipDuels", BattleTestbed)
@@ -63,7 +64,7 @@ function WarshipDuels:check(ok, fmt, ...)
 end
 
 function WarshipDuels:onInit()
-    self.passed, self.failed = 0, 0
+    self.passed, self.failed, self.aims = 0, 0, { small = 0, large = 0, hopeless = 0 }
     self:createScene()
     local leaders, teams = {}, {}
     -- Both of one style: each style has weapons of its own, and here only the classes differ.
@@ -150,10 +151,33 @@ function WarshipDuels:settle(fight)
     end
 end
 
+---Counts what the light guns (`LightGuns`: point defence) aim at: small and medium ships, large ones they can bring
+---down in time, and any they can't (by more than what recharges between two choices).
+function WarshipDuels:watchLightGuns()
+    local aims = self.aims
+    for _, battery in ipairs(SpawnerSystem.hooks.weaponCombat.batteries) do
+        for mountId, group in pairs(battery.lightGuns) do
+            local body = battery.mountTargetByMount and battery.mountTargetByMount[mountId]
+            local record = body and battery.mountTargetEntities[body]
+            local ship = record and record.entity
+            local defense = ship and Registry:hasEntity(ship) and ship:get(ConstructComponents.Defense)
+            if defense then
+                local hull, shield = ship:get(CoreComponents.Health):getCurrentHealth(), defense:getCurrentShield()
+                local what = CombatPower.LARGE[record.sizeClass] and "large" or "small"
+                if not CombatPower.canKill(group.gun, record.sizeClass, hull * 0.9, shield * 0.9) then
+                    what = "hopeless"
+                end
+                aims[what] = aims[what] + 1
+            end
+        end
+    end
+end
+
 ---@param data EventData
 function WarshipDuels:onPostSim(data)
     BattleTestbed.onPostSim(self, data)
     if self.done then return end
+    self:watchLightGuns()
     local open = 0
     for _, fight in ipairs(self.fights) do
         if not fight.over then
@@ -173,6 +197,10 @@ function WarshipDuels:onPostSim(data)
     end
     if open == 0 then
         self.done = true
+        local aims = self.aims
+        self:check(aims.small > 0 and aims.hopeless == 0, "point defence aims at what it can bring down: %d looks at "
+            .. "small and medium ships, %d at large ones nearly lost, %d at ones it can't", aims.small, aims.large,
+            aims.hopeless)
         Log.Info("WarshipDuels: %d checks passed, %d failed", self.passed, self.failed)
         self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
     end

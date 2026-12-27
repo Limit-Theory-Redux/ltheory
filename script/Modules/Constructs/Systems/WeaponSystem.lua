@@ -1352,6 +1352,7 @@ function WeaponSystem:chooseBestTarget(
     local priorities = Config.weapons.targetPriorityByRole
     local weights = (combatRole and priorities[combatRole])
         or priorities[Enums.Weapon.CombatRole.Line]
+    local matches = combatRole and Config.weapons.sizeMatchByRole[combatRole]
 
     -- Focus override: external systems can command this mount onto a
     -- specific contact; validity and range are still enforced.
@@ -1398,24 +1399,7 @@ function WeaponSystem:chooseBestTarget(
 
                 -- Role match: PD guns value small prey, capital guns value
                 -- big hulls; mismatched pairings are penalized.
-                local roleMatch = 1.0
-                if combatRole == Enums.Weapon.CombatRole.PointDefense then
-                    roleMatch = candidate.sizeClass == Enums.Target.SizeClass.Munition and 2.5
-                        or candidate.sizeClass == Enums.Target.SizeClass.Small and 2.0
-                        or candidate.sizeClass == Enums.Target.SizeClass.Medium and 1.0
-                        or 0.35
-                elseif combatRole == Enums.Weapon.CombatRole.CapitalHeavy then
-                    roleMatch = candidate.sizeClass == Enums.Target.SizeClass.Capital and 2.2
-                        or candidate.sizeClass == Enums.Target.SizeClass.Large and 1.6
-                        or 0.5
-                elseif combatRole == Enums.Weapon.CombatRole.Line
-                    or combatRole == Enums.Weapon.CombatRole.Heavy
-                then
-                    roleMatch = candidate.sizeClass == Enums.Target.SizeClass.Capital and 1.8
-                        or candidate.sizeClass == Enums.Target.SizeClass.Large and 1.6
-                        or candidate.sizeClass == Enums.Target.SizeClass.Medium and 1.2
-                        or 0.8
-                end
+                local roleMatch = matches and (matches[candidate.sizeClass] or matches.other) or 1.0
 
                 -- Distance: soft falloff so it breaks ties but doesn't
                 -- dominate the threat decision.

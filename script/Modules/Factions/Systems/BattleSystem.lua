@@ -138,14 +138,15 @@ local function teamOf(entity)
     return faction.id, faction
 end
 
----The damage a second an entity's turrets deal when every shot hits, and that to a large target (`SizeDamage`).
+---The damage a second an entity's turrets deal when every shot hits, the part of it from its light guns
+---(`LightGuns`), and the strongest of those.
 ---@param entity Entity
----@return number rate, number rateLarge
+---@return number rate, number light, LightGun|nil lightGun
 function BattleSystem.weaponRate(entity)
-    local SizeDamage = require("Shared.Combat.SizeDamage")
+    local LightGuns = require("Shared.Combat.LightGuns")
     local WeaponResolver = require("Shared.Content.WeaponResolver")
     local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
-    local rate, rateLarge, children = 0, 0, entity:get(CoreComponents.Children)
+    local rate, light, lightGun, children = 0, 0, nil, entity:get(CoreComponents.Children)
     if not children then return 0, 0 end
     for child in children:iterChildren() do
         local turret = Registry:hasEntity(child) and child:get(ConstructComponents.Turret)
@@ -153,21 +154,27 @@ function BattleSystem.weaponRate(entity)
             local weapon = WeaponResolver:resolve({ weaponId = turret.weaponId, weaponRef = turret.weaponRef })
             if weapon then
                 local each = CombatPower.weaponRate(weapon, WeaponRegistry:getDamagePerSecond(weapon))
-                rate, rateLarge = rate + each, rateLarge + each * SizeDamage.toLarge(turret.mountRole)
+                local gun = LightGuns.gunOf(weapon, turret.mountRole)
+                rate = rate + each
+                if gun then
+                    light = light + each
+                    if not lightGun or gun.rate > lightGun.rate then lightGun = gun end
+                end
             end
         end
     end
-    return rate, rateLarge
+    return rate, light, lightGun
 end
 
----How much an entity can still take (`CombatPower.staying`); nil for one without a hull, or destroyed.
+---How much an entity can still take (`CombatPower.staying`), and its hull and shield now; nil for one without a hull,
+---or destroyed.
 ---@param entity Entity
----@return number|nil
+---@return number|nil staying, number|nil hull, number|nil shield
 function BattleSystem.stayingOf(entity)
     local health, defense = entity:get(CoreComponents.Health), entity:get(ConstructComponents.Defense)
     if not health or health:isDestroyed() then return nil end
-    return CombatPower.staying(health:getCurrentHealth(), defense and defense:getCurrentShield(),
-        defense and defense:getShieldRegen())
+    local hull, shield = health:getCurrentHealth(), defense and defense:getCurrentShield() or 0
+    return CombatPower.staying(hull, shield, defense and defense:getShieldRegen()), hull, shield
 end
 
 ---What is known of an armed ship in a fight, its state as of now; nil for one that can't fight.
@@ -175,20 +182,21 @@ end
 ---@return table|nil
 function BattleSystem:look(entity)
     if not entity or not entity:get(ConstructComponents.WeaponControl) then return nil end
-    local staying, at = BattleSystem.stayingOf(entity), positionOf(entity)
+    local staying, hull, shield = BattleSystem.stayingOf(entity)
+    local at = positionOf(entity)
     if not staying or not at then return nil end
     local known = self.known[entity.id]
     if not known then
         local targetable = entity:get(ConstructComponents.Targetable)
-        local rate, rateLarge = BattleSystem.weaponRate(entity)
-        known = { id = entity.id, entity = entity, rate = rate, rateLarge = rateLarge, strength = 0,
+        local rate, light, lightGun = BattleSystem.weaponRate(entity)
+        known = { id = entity.id, entity = entity, rate = rate, light = light, lightGun = lightGun, strength = 0,
             size = targetable and targetable:getSizeClass() or "small" }
         self.known[entity.id] = known
     end
     if known.lookedAt == self.stamp then return known end
     known.lookedAt = self.stamp
     known.team, known.faction = teamOf(entity)
-    known.staying = staying
+    known.staying, known.hull, known.shield = staying, hull, shield
     known.x, known.y, known.z = at.x, at.y, at.z
     return known
 end
