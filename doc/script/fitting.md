@@ -235,8 +235,9 @@ it is built.
 
 A ship weighs its hull, its modules and its cargo (an item's mass is in kilograms). A class's `mass` is a
 ship as built with an empty hold, so its hull is what is left after its modules, and has to stay well
-above zero: a class's mass must be more than its ships' modules weigh. Broken modules weigh what whole
-ones do.
+above zero: its modules weigh at most four fifths of its class's mass. Every nozzle has an engine of its own,
+so that counts for the design with the most of them: the most the kind's rules draw
+([ship bodies](ship-bodies.md)), and the pods some families add. Broken modules weigh what whole ones do.
 
 The drag is a force of the hull's shape: more mass doesn't raise it. So a heavier ship speeds up, slows
 down and turns more slowly and slides further, but reaches the same top speed. The travel drive's response

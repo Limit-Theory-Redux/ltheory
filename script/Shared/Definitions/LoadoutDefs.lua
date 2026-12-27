@@ -31,7 +31,7 @@ local LoadoutDefs = {
     Destroyer = { engine = "engine-l-light", maneuvering = "thrusters-l-light", internal = {
         "shield-l-light", "capacitor-m-deep", "sensor-l", "computer-l", "armor-l", "heatsink-m", "repair-m", "comms-m",
     } },
-    Cruiser = { engine = "engine-l-heavy", maneuvering = "thrusters-l-heavy", internal = {
+    Cruiser = { reactor = "reactor-l", engine = "engine-l-heavy", maneuvering = "thrusters-l-heavy", internal = {
         "shield-l-mid", "capacitor-m-double", "dronebay-l-light", "sensor-l", "computer-l", "armor-l", "repair-m",
         "heatsink-m", "cargo-sm", "comms-m",
     } },
