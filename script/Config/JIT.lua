@@ -14,7 +14,9 @@ if (Config.jit.profile or Config.jit.verbose or Config.jit.loom) and Config.jit.
 end
 
 Config.jit.tune = {
-    maxTrace   = 10000,  -- [1000] Max traces in the cache
+    -- (When there are as many, LuaJIT drops all its code and compiles everything anew, a stutter each time. A battle or
+    -- a full system needs far more than 10,000. LuaJIT's own most is 65,535.)
+    maxTrace   = 60000,  -- [1000] Max traces in the cache
     maxRecord  = 10000,  -- [4000] Max recorded IR instructions in trace
     maxConst   = 1000,   -- [500] Max IR constants of a trace
     maxSide    = 100,    -- [100] Max side traces per trace
@@ -27,9 +29,10 @@ Config.jit.tune = {
     callUnroll = 3,      -- [3] Max unroll factor for pseudo-recursive calls
     recUnroll  = 2,      -- [2] Min unroll factor for true recursion
     sizeMCode  = 2 ^ 13, -- [32] Size (KB) of each mcode area
-    -- (When it is full LuaJIT drops all its code and compiles everything anew, a stutter each time. A battle needs more
-    -- than 8 MB; 64 is within reach of one jump on every platform.)
-    maxMCode   = 2 ^ 16, -- [512] Total size (KB) of all mcode areas
+    -- (When it is full, LuaJIT drops all its code too: it holds what `maxTrace` allows. All of it must lie within one
+    -- jump: 128 MB on ARM64, 2 GB on x64. 12 areas of 8 MB fit there; when an area does not, LuaJIT drops the code
+    -- and goes on in another place.)
+    maxMCode   = 96 * 1024, -- [512] Total size (KB) of all mcode areas
 }
 
 return Config
