@@ -1,6 +1,7 @@
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local StarBodies = require("Config.Gen.Rulesets.Shared.StarBodies")
 local Blackbody = require("Shared.Rendering.Blackbody")
+local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 
 --- A star's look: drawn from its type's look rules (`stars.bodies[type].look`, see
 --- `Config/Gen/Rulesets/Shared/StarBodies`) when the star is generated, its colour its black body's at
@@ -77,6 +78,21 @@ function StarLook.draw(rng, rules, context, kelvin, label)
     look.oblate = math.floor(look.oblate * 100 + 0.5) / 100
     look.color = Blackbody.color(kelvin)
     return look
+end
+
+---The look of a system's first star before the system is built: drawn from its type's rules, so its kind, its colour
+---and about its spikes and streak, though not its very own.
+---@param cfg Ruleset|nil the system's ruleset
+---@param primary { age: number, type: string, temperature: number } `StarLook.primary`'s
+---@param seed integer the system's seed
+---@return StarLookValues
+function StarLook.expected(cfg, primary, seed)
+    local context = GenerationContext()
+    context:set("systemAge", primary.age)
+    context:set("starType", primary.type)
+    context:set("starTemperature", primary.temperature)
+    local rules = StarLook.body(cfg, primary.type).look or {}
+    return StarLook.draw(RNG.Create(seed), rules, context, primary.temperature, "stars.expected")
 end
 
 return StarLook

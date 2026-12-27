@@ -10,6 +10,9 @@ local CoreComponents = require("Modules.Core.Components")
 local RenderComponents = require("Modules.Rendering.Components")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local GateGuideSystem = require("Modules.Travel.Systems.GateGuideSystem")
+local LensFlareSystem = require("Modules.Rendering.Systems.LensFlareSystem")
+local NextSky = require("Modules.Travel.Managers.NextSky")
+local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local TravelSheathSystem = require("Modules.Constructs.Systems.TravelSheathSystem")
 
 -- The lane: the flight through a wormhole that takes the player's ship to another star system
@@ -31,6 +34,10 @@ local TravelSheathSystem = require("Modules.Constructs.Systems.TravelSheathSyste
 -- The gates' rings, the walls and the opening are one tunnel: its radius is the ring's, so nothing jumps
 -- where one takes over from another. How it looks never waits on the build: that only says when the
 -- approach starts.
+--
+-- What shows in the opening is the next system as the ship comes out into it, from the start: its sky and stars
+-- (`NextSky`, a small copy made ahead), turned as they lie at the arrival gate, and its star, which shines in the lens
+-- (`drawFlare`). The system itself takes their place where they are.
 
 ---@class LaneScene
 ---@field ship Entity|nil Who flies it; nil while it only shows in a gate's mouth (`openIn`)
@@ -51,7 +58,12 @@ local LANE_SPEED = 2000
 local FLOW = 4.5
 -- The opening ahead (tunnel radii): how far off it is at first, where it comes to at most while the ship
 -- cruises, and in how many seconds it covers about two thirds of that way.
-local FAR, NEAR, NEARING_S = 34, 13, 40
+local FAR, NEAR, NEARING_S = 26, 13, 40
+-- The strength of the lens flare of the star in the opening (a Sun's), how much stronger it gets as the opening nears,
+-- and how far off the way in is (its radii) where half of that is left, seen from outside.
+local FLARE, FLARE_NEAR, FLARE_HALF = 0.6, 0.35, 9
+-- How far short of the tunnel's shell something must be to hide that star (share of the way).
+local FLARE_CLEAR = 0.03
 -- The tunnel's radius without a gate (ship radii).
 local RADIUS = 14
 -- The way in: the seconds the eye takes through a gate's ring, and a mouth without a gate takes to open and
@@ -141,18 +153,25 @@ local function renderLane(lane)
         if not d or not noise then return end
         if blendMode == BlendMode.Disabled and not lane.ship then lane:lookIn() end
         if not lane.view or (not lane.ship and lane.view.mouth <= 0) then return end
+        local sky, shown = NextSky:of(lane.beyond and lane.beyond.seed)
         local pass = Renderer:currentPass()
         pass:setPipeline(d.pipeline)
-        pass:setInputs(noise:view(), Samplers.LinearMipRepeat)
+        if blendMode == BlendMode.Disabled then
+            pass:setInputs(noise:view(), Samplers.LinearMipRepeat)
+        else
+            pass:setInputs(noise:view(), Samplers.LinearMipRepeat, sky, Samplers.LinearClamp)
+        end
         -- The lane's values in the draw block's free slots (include/wormhole_tunnel, `laneNow`):
         -- `vec4 drawUser[7]` is 28 floats in the block's FFI struct, slot i, lane k at i * 4 + k.
         local u, v = pass:alloc(d.block).drawUser, lane.view
-        local a, up, ea, eu, star = lane.axis, lane.up, lane.envAxis, lane.envUp, lane.star
+        local a, up, ea, star = lane.axis, lane.up, lane.envAxis, lane.star
+        local na = lane.beyond and lane.beyond.axis or ea
         u[0], u[1], u[2], u[3] = lane.way, v.ahead, v.asideX, v.asideY
         u[4], u[5], u[6], u[7] = a.x, a.y, a.z, v.offX
         u[8], u[9], u[10], u[11] = up.x, up.y, up.z, v.offY
         u[12], u[13], u[14], u[15] = ea.x, ea.y, ea.z, lane.portalAt and -v.shell or v.shell
-        u[16], u[17], u[18], u[19] = eu.x, eu.y, eu.z, v.mouth > 0 and lane.width or lane:mistLeft()
+        u[16], u[17], u[18] = na.x * shown, na.y * shown, na.z * shown
+        u[19] = v.mouth > 0 and lane.width or lane:mistLeft()
         u[20], u[21], u[22], u[23] = star.x, star.y, star.z, star.angle
         u[24], u[27] = v.mouth, lane.share
         if v.mouth > 0 then u[25], u[26] = v.mouthX, v.mouthY else u[25], u[26] = v.starX, v.starY end
@@ -165,28 +184,33 @@ end
 ---behind what stands before it, while the system goes on as ever. It opens whole by itself, however the ship flies, and
 ---stays so (`setOpen`). `begin` flies on from what it shows; `close` takes it away.
 ---@param gate { mouth: Position, ring: number, inward: Vec3f } As `begin`'s
----@param star number[] The light of the next system's star { r, g, b }
+---@param star number[] The light of the next system's star { r, g, b }, and its look as `look`
 ---@param seed number Which stretch of tunnel it is
-function LaneScene:openIn(gate, star, seed)
+---@param beyond { seed: integer, axis: Vec3f }|nil The next system's sky: its seed, and the way it is looked at
+function LaneScene:openIn(gate, star, seed, beyond)
     self.gateIn = gate
     self.axis = Vec3f(-gate.inward.x, -gate.inward.y, -gate.inward.z)
     self.mouthIn, self.radius = gate.mouth, gate.ring
     self.up = Quat.FromLookUp(self.axis, Vec3f(0, 1, 0)):getUp()
-    self:start(star, seed)
+    self:start(star, seed, beyond)
 end
 
 ---What every lane starts with, however it is entered: its star, its stretch of tunnel, and what draws it.
 ---@param star number[]
 ---@param seed number
-function LaneScene:start(star, seed)
+---@param beyond { seed: integer, axis: Vec3f }|nil
+function LaneScene:start(star, seed, beyond)
+    self.beyond = beyond
+    if beyond then NextSky:want(beyond.seed) end
     self.time, self.share = 0, 0
     -- Whether the way in is to be open, how far on it is in opening (0..1), and how wide that makes it.
     self.opens, self.opened, self.width = true, 0, 0
     self.way = seed % 900
-    local a, u = self.axis, self.up
-    -- The frame the sky the ship left is seen in, kept when the lane turns (`arrive`).
-    self.envAxis, self.envUp = Vec3f(a.x, a.y, a.z), Vec3f(u.x, u.y, u.z)
-    self.star = { x = star[1], y = star[2], z = star[3], angle = 0.006 }
+    local a, look = self.axis, star.look
+    -- The way the sky the ship left is seen, kept when the lane turns (`arrive`).
+    self.envAxis = Vec3f(a.x, a.y, a.z)
+    self.star = { x = star[1], y = star[2], z = star[3], angle = 0.006, look = look and { style = look.style,
+        temperature = look.temperature, color = look.color, streak = look.streak, spikes = look.spikes } }
     self.sky = SkyboxEntity(0, renderLane(self))
 end
 
@@ -235,7 +259,8 @@ end
 
 ---Starts the lane round `ship`; one that is open in a gate's mouth already (`openIn`) is flown into as it is.
 ---@param ship Entity
----@param job table The jump (`star`: the destination star's light's colour { r, g, b }; `from`, `to`: the systems)
+---@param job table The jump (`star`: the destination star's light's colour { r, g, b } and `look`; `sky`: its
+---  system's sky, as in `openIn`; `from`, `to`: the systems)
 ---@param keep table<integer, boolean> The entities the renderer still draws besides the lane's own, once inside
 ---@param gate { mouth: Position, ring: number, inward: Vec3f }|nil The gate it flies into: its mouth, the
 ---  radius of the ring round it, and its way into the system the ship leaves; nil: a mouth opens ahead
@@ -260,7 +285,7 @@ function LaneScene:begin(ship, job, keep, gate)
         self.mouthIn, self.turnTo = nil, nil
     end
     self.up, self.isIn = up, false
-    if not self.sky then self:start(job.star, LaneScene.seedOf(job.from, job.to)) end
+    if not self.sky then self:start(job.star, LaneScene.seedOf(job.from, job.to), job.sky) end
     if not gate then self.opened, self.width = 1, 1 end
     self.ship, self.time, self.opens = ship, 0, true
     -- Everything the scene has drawn so far still shows round the way in, in its own light.
@@ -358,7 +383,7 @@ end
 ---@param inward Vec3f Unit length: through the mouth, into the system
 ---@param exit number How far past the mouth the approach ends
 ---@param speed number How fast the ship leaves the mouth (game units a second)
----@param star { position: Position, radius: number, color: Vec3f }|nil The system's star
+---@param star { position: Position, radius: number, color: Vec3f, look: StarLookValues|nil }|nil The system's star
 function LaneScene:arrive(mouth, radius, inward, exit, speed, star)
     local ship = self.ship
     if not ship or not Registry:hasEntity(ship) then return end
@@ -652,6 +677,12 @@ function LaneScene:lookAtStar(dt, eye, v)
         s.x, s.y, s.z = s.x + (real.color.x - s.x) * k, s.y + (real.color.y - s.y) * k, s.z + (real.color.z - s.z) * k
         s.angle = s.angle + (math.atan(real.radius / along) - s.angle) * k
         v.starX, v.starY = v.starX + (tx - v.starX) * k, v.starY + (ty - v.starY) * k
+        local look, its = s.look, real.look
+        if look and its then
+            look.style = its.style
+            look.streak = look.streak + (its.streak - look.streak) * k
+            look.spikes = look.spikes + (its.spikes - look.spikes) * k
+        end
     else
         v.starX, v.starY = tx, ty
     end
@@ -672,19 +703,65 @@ end
 function LaneScene:starSeen()
     local v = self.view
     if not v or v.ahead <= 0 then return 1 end
+    -- From the way in on: before it there are no walls.
+    local from = math.max(v.mouth, 0)
+    local way = v.ahead - from
+    local starX, starY = self:starWay()
     local hereX, hereY = winds(self.way)
     hereX, hereY = hereX + v.offX, hereY + v.offY
     local endX, endY = winds(self.way + v.ahead)
     endX, endY = endX - v.asideX, endY - v.asideY
     local steps, gas = 12, 0
     for i = 1, steps do
-        local z = (i - 0.5) / steps * v.ahead
+        local z = from + (i - 0.5) / steps * way
         local k, x, y = z / v.ahead, winds(self.way + z)
-        x, y = v.starX * z - (x - (hereX + (endX - hereX) * k)), v.starY * z - (y - (hereY + (endY - hereY) * k))
+        x, y = starX * z - (x - (hereX + (endX - hereX) * k)), starY * z - (y - (hereY + (endY - hereY) * k))
         local inner = 1 - 0.18 * (1 - math.exp(-0.35 * (v.ahead - z)))
         gas = gas + smooth((math.sqrt(x * x + y * y) - inner) / 0.35)
     end
-    return math.exp(-gas * v.ahead / steps * GAS_DEPTH)
+    return math.exp(-gas * way / steps * GAS_DEPTH)
+end
+
+---The way to the star from the eye, across the lane for each step along it (include/wormhole_tunnel `toStar`): in the
+---opening's middle while the way in is ahead.
+---@return number x
+---@return number y
+function LaneScene:starWay()
+    local v = self.view
+    if v.mouth > 0 then return v.asideX / math.max(v.ahead, 1e-3), v.asideY / math.max(v.ahead, 1e-3) end
+    return v.starX, v.starY
+end
+
+---The lens flare of the star in the opening, into the open pass: all along the lane, and from outside through the ring
+---the wormhole is open in. The gas in the tunnel's bends hides it, and so does what stands before the tunnel. It gives
+---way to the new system's own as the lane's light does (`share`).
+function LaneScene:drawFlare()
+    local v, star = self.view, self.star
+    local look = star and star.look
+    if not v or not look or v.ahead <= 0 or not self.ship and v.mouth <= 0 then return end
+    local x, y = self:starWay()
+    local near = smooth((FAR - (v.ahead - v.mouth)) / (FAR - NEAR))
+    local share = self.portalAt and self.share or 1
+    if v.mouth > 0 then
+        -- Only through the ring, as far as it stands open.
+        local ex, ey = x * v.mouth - v.mouthX, y * v.mouth - v.mouthY
+        local off = math.sqrt(ex * ex + ey * ey) / math.max(self.width, 1e-3)
+        share = share * self.width * (1 - smooth((off - 0.85) / 0.15)) / (1 + (v.mouth / FLARE_HALF) ^ 2)
+    end
+    if share > 0 then share = share * self:starSeen() end
+    if share < 0.01 then return end
+    -- On the way to it at the tunnel's shell, which lies before all it hides; once that has a hole, at the star.
+    local eye, a, u = CameraManager:getEye(), self.axis, self.up
+    local rx, ry, rz = u.y * a.z - u.z * a.y, u.z * a.x - u.x * a.z, u.x * a.y - u.y * a.x
+    local ux, uy, uz = a.y * rz - a.z * ry, a.z * rx - a.x * rz, a.x * ry - a.y * rx
+    local dx, dy, dz = a.x + rx * x + ux * y, a.y + ry * x + uy * y, a.z + rz * x + uz * y
+    local l = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local dist = v.mouth > 0 and v.shell * l or v.shell
+    local real = self.portalAt and self.realStar
+    if real then dist = math.max(real.position:distance(eye), dist) end
+    local k = dist / l
+    LensFlareSystem:drawStarAt(Position(eye.x + dx * k, eye.y + dy * k, eye.z + dz * k), dist * math.sin(star.angle),
+        dist * FLARE_CLEAR, look, FLARE * PlanetMaterials.starGlow(look) * (1 + FLARE_NEAR * near), share)
 end
 
 ---The entities of the lane itself (its sky), which a jump's sweep keeps.
@@ -816,6 +893,7 @@ function LaneScene:finish()
         Registry:destroyEntity(self.sky, Enums.Registry.EntityDestroyMode.DestroyChildren)
     end
     self.sky = nil
+    NextSky:clear()
     local ship = self.ship
     if ship and Registry:hasEntity(ship) then
         local drive = ship:get(Constructs.TravelDrive)

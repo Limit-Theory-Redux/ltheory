@@ -308,9 +308,13 @@ one looks like a mere zoom, so the tunnel between them is made up, for the sense
 - **The tunnel** (`include/wormhole_tunnel`): walls of glowing gas, with the light of the sky the ship left and
   of stars drawn out along them, in long bends. How far the ship has flown only ever grows, and the walls are
   made from that, so they run past one way and never come round again, however long the crossing takes.
-- **The star ahead**: the far end is in view from the start, mist in it lit by the next system's star. Its colour
-  is known before the system is built (the galaxy has each star's temperature). The far end comes nearer all
-  the time, ever more slowly, so it neither arrives early nor turns back.
+- **The next system ahead**: the far end is in view from the start, and shows what the ship will come out into:
+  the next system's sky with its stars, thin mist, and its star, which shines in the lens as any star does
+  (`LaneScene:drawFlare`). All of it is known before the system is built: the sky from the system's seed, the way it
+  is looked at from where the arrival gate will stand, the star's kind and temperature from the galaxy. The sky is a
+  small copy (`NextSky`, `Skybox.CreateSmall`), made over frames as the ship comes toward the gate; until it is there
+  the far end holds mist alone. The far end comes nearer all the time, ever more slowly, so it neither arrives early
+  nor turns back. From outside, the same shows through a gate's ring.
   Where a bend of the tunnel lies across the way, the gas of its walls hides it (`tunnelClear`): first the star,
   which only shines straight, then the light of the mist round it.
 - **The next system** shows once it is built and has been drawn once behind the walls: the star takes the real

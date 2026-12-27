@@ -104,7 +104,9 @@ function WormholeLane:begin()
     if self.lane then self.lane:finish() end
     self.job = {
         kind = "jump", name = "Soupisond", fraction = 0, label = "Charting the system", skyFrom = SEED, skyTo = SEED + 17,
-        star = { 1.0, 0.86, 0.7, 2.2 },
+        star = { 1.0, 0.86, 0.7, 2.2,
+            look = { style = 0, temperature = 5600, color = Vec3f(1.0, 0.86, 0.7), streak = 0.55, spikes = 0.5 } },
+        sky = { seed = SEED + 17, axis = Vec3f(0.8, 0.0, 0.6) },
         describe = {
             name = "Soupisond",
             line = "Sausoux Cluster   ·   held by Briast Directorate",
@@ -168,6 +170,7 @@ function WormholeLane:onRender(data)
     self.lane:update(dt)
     RenderCoreSystem:render(data)
     self:immediateUI(function()
+        self.lane:drawFlare()
         JumpTransit.drawOverlay(self.resX, self.resY)
     end)
 end

@@ -2,6 +2,7 @@
 
 #group 3
 uniform sampler3D fogNoise; // gen/fog_noise: r smooth, g ridged, b billows, a a second smooth one
+uniform samplerCube nextSky; // the next system's sky and stars (`NextSky`), linear light
 
 #include draw_block
 #include gamma
@@ -10,14 +11,24 @@ uniform sampler3D fogNoise; // gen/fog_noise: r smooth, g ridged, b billows, a a
 #include wormhole_tunnel
 
 /* What fills the opening at the far end of a jump's lane (include/wormhole_tunnel, over
-   effect/wormhole_lane's walls): glowing mist with the next system's star in it. It clears from the star
-   outward once that system can show. Its light is drawn over the walls' far end too, so no edge
+   effect/wormhole_lane's walls): the next system's sky as the ship will come out into it, its star, and thin mist
+   that star lights; mist alone until that sky is made. It clears from the star outward once the system itself can
+   show, in the same place. Its light is drawn over the walls' far end too, so no edge
    shows where they meet. Where the tunnel bends across the way, the gas of its walls lies before the
    opening: it dims the star, its glow and the mist, and is drawn over whatever shows through the hole.
    Premultiplied: rgb the light, a how much of what lies behind it hides. */
 
 // The star's glow in the mist is left out below this share of its light.
 const float kLeastGlow = 0.002;
+// How much of the mist's light is left before the next system's sky.
+const float kThinMist = 0.35;
+
+// The next system's sky in the direction `d` of the lane's frame, and in a how far it has come up.
+vec4 laneNextSky(vec3 d) {
+  float shown = length(drawUser[4].xyz);
+  if (shown < 0.004) return vec4(0.0);
+  return vec4(skyBrightness * textureLod(nextSky, alongWay(drawUser[4].xyz / shown, d), 0.0).rgb, shown);
+}
 
 void main() {
   vec3 V = normalize(vertPos);
@@ -44,7 +55,8 @@ void main() {
     float gone = 2.3 * (1.0 - w.mist);
     // Whole up to the walls' end, then thinning unevenly over them.
     cover = (1.0 - smoothstep(1.0, 1.35 + 0.5 * a.x, u)) * smoothstep(gone - 0.6, gone, u + 0.5 * a.x);
-    c = farMist(w, u, n) * cover;
+    vec4 sky = laneNextSky(d);
+    c = (farMist(w, u, n) * mix(1.0, kThinMist, sky.a) + sky.rgb * sky.a) * cover;
     // Torn as the walls are, and streaming by with them.
     clear = tunnelClear(d, w, tunnelNoise(vec3(n * u * 0.6, w.s * 0.12 + 7.0), 0.02 * max(w.ahead, 1.0)).x).x;
   }

@@ -13,6 +13,8 @@ local SkyNebula = {}
 local LIGHT_CELLS, LIGHT_SLICES_PER_FRAME = 128, 8
 -- Texels per side of a face of the gas's map: as fine as the gas's own forms, not as the finished sky.
 local GAS_RES = 1536
+-- A small sky's gas and light through it (`small`), against its own texels per side.
+local SMALL_GAS, SMALL_THROUGH = 0.5, 0.25
 -- Texels per side of the map of how much light comes through the gas: the stars behind it read it.
 local THROUGH_RES = 512
 -- The most texels per side of a face where the adapter can't hold the sky compressed: four times the memory each.
@@ -130,9 +132,11 @@ end
 ---@param res integer texels per side of a face
 ---@param strength number how bright the sky is, times its shape's own
 ---@param sun Vec3f|nil the way to the system's own star, for a sky that holds it
+---@param small boolean|nil a sky to be seen only in a small part of the view: all its maps as coarse as `res`, no
+---mips, uncompressed
 ---@return TexCube sky in display gamma, HDR; the shape's `brightness` is set with it
 ---@return TexCube through how much light comes through its gas from behind
-function SkyNebula.Create(shape, res, strength, sun)
+function SkyNebula.Create(shape, res, strength, sun, small)
     local noise = noiseVolume()
     local light = bakeLight(shape, noise)
 
@@ -148,7 +152,8 @@ function SkyNebula.Create(shape, res, strength, sun)
     setVec(p.skyBand, shape.axis, shape.far)
     setVec(p.skyBack, palette.back, 1)
     local gas = GenUtil.GenerateCube {
-        label = "Sky.gas", shader = gasShader, size = math.min(res, GAS_RES), format = TexFormat.RGBA16F, params = p,
+        label = "Sky.gas", shader = gasShader, size = small and res * SMALL_GAS or math.min(res, GAS_RES),
+        format = TexFormat.RGBA16F, params = p,
         inputs = {
             { noise:view(), Samplers.LinearMipRepeat }, -- fogNoise
             { light:view(), Samplers.LinearClamp },     -- lightVolume
@@ -171,15 +176,18 @@ function SkyNebula.Create(shape, res, strength, sun)
 
     p.onlyThrough = 1
     local through = GenUtil.GenerateCube {
-        label = "Sky.through", shader = shader, size = THROUGH_RES, format = TexFormat.RGBA8, params = p,
-        inputs = inputs,
+        label = "Sky.through", shader = shader, size = small and res * SMALL_THROUGH or THROUGH_RES,
+        format = TexFormat.RGBA8, params = p, inputs = inputs,
     }
     p.onlyThrough = 0
-    local compressed = Config.gen.skyCompressed and Renderer:hasCompressedHdr()
+    local compressed = not small and Config.gen.skyCompressed and Renderer:hasCompressedHdr()
     if not compressed then res = math.min(res, UNCOMPRESSED_RES) end
+    local format = compressed and TexFormat.BC6H or TexFormat.RG11B10F
+    -- A compressed sky is drawn in this format first: the same pipeline, so none is made while the player flies.
+    if small and Renderer:hasCompressedHdr() then format = TexFormat.RGBA16F end
     local sky = GenUtil.GenerateCube {
-        label = "Sky.nebula", shader = shader, size = res, format = compressed and TexFormat.BC6H or TexFormat.RG11B10F,
-        params = p, inputs = inputs, mips = true,
+        label = "Sky.nebula", shader = shader, size = res, format = format,
+        params = p, inputs = inputs, mips = not small,
     }
     return sky, through
 end

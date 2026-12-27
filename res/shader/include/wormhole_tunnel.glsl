@@ -27,7 +27,7 @@
      laneDepth(d, w)         how far from the eye the tunnel is drawn
      tunnelLight(d, w, px)   HDR light of the walls along `d`; px a pixel's angle
      tunnelClear(d, w, torn) what the gas in the tunnel's bends leaves of the opening's light, and of the mist's
-     farMist(w, u, n)        the light in the opening before the next system shows, `u` from its middle toward `n`
+     farMist(w, u, n)        the light of the mist in the opening, `u` from its middle toward `n`
      farStar(d, w)           the next system's star in it: rgb its disc, and its glow in the mist
 ----------------------------------------------------------------------------------- */
 
@@ -277,7 +277,9 @@ vec3 farMist(Lane w, float u, vec2 n) {
   // Dark lanes and lit folds, as the walls have, bluer toward them.
   float folds = smoothstep(0.35, 0.8, a.y) * body;
   vec3 gas = mix(vec3(0.05, 0.06, 0.15), vec3(0.16, 0.13, 0.34), smoothstep(0.2, 1.1, u));
-  return gas * (0.35 + body + 1.2 * folds) + w.star * (0.05 + 0.25 * body + 0.35 * folds) * exp(-1.6 * u);
+  // The star lights it, by far the most right round it.
+  float shine = 0.45 * exp(-1.6 * u) + 0.10 / (0.05 + u * u);
+  return gas * (0.35 + body + 1.2 * folds) + w.star * (0.05 + 0.25 * body + 0.35 * folds) * shine;
 }
 
 // x: how much of the star's disc is there, y: its glow in the mist.
