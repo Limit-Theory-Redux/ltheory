@@ -25,6 +25,7 @@ local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
 local PlayerContracts   = require('Modules.Player.Managers.PlayerContracts')
 local FormationSystem   = require('Modules.Formations.Systems.FormationSystem')
+local clearOfStations   = require('States.App.Tests.Support.ClearOfStations')
 local Game              = require('States.App.LTheoryRedux')
 
 ---@class FleetCommandTest: LimitTheoryRedux
@@ -152,6 +153,8 @@ function FleetCommandTest:onPreSim(data)
                 "%s follows, with no job and no thought pending", tostring(ship))
         end
         self:check(agentOf(self.fighterB).projectId == self.guard.id, "the guard's assignment waits")
+        -- They form up where the player's drive can run.
+        clearOfStations(self.playerShip)
         self:go("forming")
     elseif step == "forming" then
         local spacing = self:spacing()

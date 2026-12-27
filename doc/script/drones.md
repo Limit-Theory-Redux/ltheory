@@ -30,7 +30,8 @@ All drones aboard build, the strike drones too.
   for hostiles within its range of the carrier and keeps the nearest three. With
   any, it launches a drone every `launchS` until all are out (once their hull
   is made, over frames from the bay's first scan near the camera); with none for
-  `quietS`, its drones return. A drone lost is rebuilt after `rebuildS`.
+  `quietS`, its drones return. A drone lost is rebuilt after `rebuildS`. Drones out when the
+  player leaves the system are taken aboard.
 - **Drone**: thinks every half second (staggered) and never scans: it takes its
   pick among its bay's targets by its slot, so the drones spread over them. It
   flies navigation orders: a `Follow` slot round the carrier while it escorts,

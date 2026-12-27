@@ -160,6 +160,8 @@ function SpawnerSystem:reset()
     self.sites = {}
     ---@type SpawnedStation[] The building depots beside the sites (`Depots`)
     self.depots = {}
+    ---@type table[] The construct handles of the stations that were lost: their hulks stay as long as the scene
+    self.hulks = {}
     ---@type SpawnedShip[]
     self.agents = {}
     ---@type Entity[]
@@ -476,6 +478,7 @@ function SpawnerSystem:clear()
     WreckSystem:clear()
     require("Modules.Salvage.Systems.CanisterSystem"):clear()
     require("Modules.Colonies.Systems.ColonyPortSystem"):clear()
+    require("Modules.Drones.Systems.DroneSystem"):clear()
     for _, ship in ipairs(self.agents) do
         if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
         self.constructs:destroy(ship.handle)
@@ -486,6 +489,8 @@ function SpawnerSystem:clear()
     end
     for _, site in ipairs(self.sites) do self.constructs:destroy(site.handle) end
     for _, depot in ipairs(self.depots) do self.constructs:destroy(depot.handle) end
+    for _, handle in ipairs(self.hulks) do self.constructs:destroy(handle) end
+    require("Modules.Economy.Systems.MiningEffectsSystem"):clear()
     for _, rock in ipairs(self.rocks) do
         if Registry:hasEntity(rock) then
             local rbCmp = rock:get(PhysicsComponents.RigidBody)
@@ -1060,6 +1065,8 @@ function SpawnerSystem:spawnAgent(spec)
         health:setMaxHealth(kind.hullHealth)
         health:setCurrentHealth(kind.hullHealth)
     end
+    local drive = kind.driveStrength and ship:get(ConstructComponents.TravelDrive)
+    if drive then drive:setStrength(kind.driveStrength) end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }
     -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).
@@ -1235,6 +1242,7 @@ end
 function SpawnerSystem:loseStation(station)
     local entity = station.entity
     Log.Debug("[Spawner] station %s was destroyed", station.name)
+    self.hulks[#self.hulks + 1] = station.handle
     -- Its death plays out on its hull (it burns out), whatever destroyed it; once only. Its turrets
     -- fall silent.
     DestructionSystem:begin(entity)

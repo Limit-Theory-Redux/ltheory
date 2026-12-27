@@ -7,6 +7,7 @@
 #include noise
 #include draw_block
 #include fade
+#include hull_cut
 
 // A generated ship's hull, procedural over the metal texture (material type `ShipHull`):
 //   * plating: staggered plates of mixed sizes and shapes (some split, some joined into L and T shapes
@@ -41,6 +42,7 @@
 //     replaced, in fresh paint or bare primer, a patchwork. Large, faint patches of tone on every
 //     hull, the newest too: no hull is one even colour. A turret (drawUser[2].w 1) wears as its ship,
 //     its muzzles sooted and heat-tinted in place of the engines.
+//   * the cut at an opening it flies through (per draw: drawUser[5], drawUser[6], include/hull_cut).
 //   * emitters (per draw: drawUser[3] rgb, w brightness): a laser turret's inlays glow in its beam's
 //     colour (emissive), one look tinted per laser.
 // Sizes are in metres: the mesh is drawn at `scale` game units and a game unit is 10 km, so a detail
@@ -270,6 +272,7 @@ vec3 nozzleGlow(vec2 q, vec3 v, float burn, float heat) {
 
 void main() {
   fadeOut();
+  cutHull();
   vec3 N = normalize(normal);
   // The normal in the mesh's own space (the world normal is mWorldIT's; back through mWorld's
   // transpose): faces, sides and the tail are told apart in the mesh's frame, as positions are.
@@ -795,6 +798,13 @@ void main() {
   if (ember > 0.12) {
     // Hotter is whiter: a fresh rim or break glows yellow-white, a cooling one deep red.
     c = mix(vec3(1.0, 0.33, 0.07), vec3(1.0, 0.75, 0.45), smoothstep(0.8, 2.0, ember)) * ember * 5.0;
+    material = Material_NoShade;
+  }
+
+  // The gas of the opening the ship sinks into, along the cut.
+  vec3 gas;
+  if (cutGlow(vertPos, gas)) {
+    c = gas;
     material = Material_NoShade;
   }
 

@@ -7,12 +7,15 @@ local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
+local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 ---Shields: a ship's shield (`DefenseComponent`) recharges at its rate once it has gone
----`RECHARGE_DELAY_S` without a hit, and a hit the shield takes lights a bubble stretched round the
----hull: a faint rim, a hot spot where it struck and a wave running out from it through the shell's
----cells, fading a moment after. The hit that takes the last of it breaks the bubble: it lights up whole
----and fails, panel after panel, from there to its far side.
+---`RECHARGE_DELAY_S` without a hit; while it is down, a hit on the hull counts too. A hit the shield
+---takes lights a bubble stretched round the hull: a faint rim, a hot spot where it struck and a wave
+---running out from it through the shell's cells, fading a moment after. The hit that takes the last of
+---it breaks the bubble: it lights up whole and fails, panel after panel, from there to its far side.
+---While a ship's travel drive charges, its bubble shows faintly and draws in toward the hull, where it stays until
+---the drive lets go.
 ---The weapons stop at the bubble (`ShieldSystem:surface`) and report shield hits (`ShieldSystem:hit`);
 ---one render entity draws the bubbles.
 ---@class ShieldSystem
@@ -36,6 +39,12 @@ local FORCE_DAMAGE, FORCE_MIN, FORCE_MAX = 20, 0.6, 1.8
 -- sides and its needles its ends, and its box's corners are empty.
 local BUBBLE_ACROSS, BUBBLE_ALONG = 1.6, 1.2
 local STATION_ACROSS, STATION_ALONG = 1.12, 1.08
+-- The same of a ship under its travel drive: drawn in as far as its hull's corners allow.
+local DRAWN_ACROSS, DRAWN_ALONG = 1.3, 1.12
+-- How fast a bubble follows the drive's charge, and how fast its light comes and goes (1/s).
+local DRAW_RATE, GLOW_RATE = 1.5, 3
+-- How bright the whole of it shows while it draws in: a hit's light round it is 1.
+local DRAW_GLOW = 0.9
 local COLOR = { 0.35, 0.8, 1.6 }
 -- The patch a hit lights round it: its radius in metres, at most a share of the bubble
 -- (`shield_draw.glsl`'s PATCH_M and PATCH_SHARE).
@@ -46,24 +55,53 @@ local LARGE_BUBBLE = ScaleConfig:toGameUnits(150, "starSystem")
 
 local sphereMesh, largeSphereMesh, shieldShader, DrawBlock
 local system -- the instance, for the render callback
+-- A bubble without hits, for one that only shows as it draws in.
+local NO_HITS = {}
+
+-- The bubble `bubbleOf` gives and what it is worked out with, written anew at each call.
+local bubble = { x = 0, y = 0, z = 0, r = Vec3f(), u = Vec3f(), f = Vec3f(), hx = 0, hy = 0, hz = 0 }
+local boxOf, middleOf, turnedOf = Box3f(), Vec3f(), Vec3f()
+local rotOf, posOf = Quat(), Position()
 
 ---A hull's shield bubble: its centre (world), its axes (right, up, forward) and half extents along
----right, up and back, round the hull's box.
+---right, up and back, round the hull's box. Good until the next call: it is the system's own.
 ---@param body RigidBody
 ---@param hull Entity The hull's entity (a station's bubble fits it closer)
 local function bubbleOf(body, hull)
-    local box = Box3f()
+    local box = boxOf
     body:getBoundingBoxLocal(box)
     local station = hull:get(Constructs.SpaceStation) ~= nil
     local across, along = station and STATION_ACROSS or BUBBLE_ACROSS, station and STATION_ALONG or BUBBLE_ALONG
+    local drawn = system and system.drawn[hull.id]
+    if drawn then
+        across = across + (DRAWN_ACROSS - across) * drawn.share
+        along = along + (DRAWN_ALONG - along) * drawn.share
+    end
     local hx = (box.upperx - box.lowerx) / 2 * across
     local hy = (box.uppery - box.lowery) / 2 * across
     local hz = (box.upperz - box.lowerz) / 2 * along
-    local local0 = Vec3f((box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2)
-    local rot, pos = body:getRot(), body:getPos()
-    local c = rot:mulV(local0)
-    return { x = pos.x + c.x, y = pos.y + c.y, z = pos.z + c.z, r = rot:getRight(), u = rot:getUp(), f = rot:getForward(),
-        hx = hx, hy = hy, hz = hz }
+    local middle = middleOf
+    middle.x, middle.y, middle.z = (box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2,
+        (box.lowerz + box.upperz) / 2
+    local rot, pos = body:getRot(rotOf), body:getPos(posOf)
+    local c = rot:mulV(middle, turnedOf)
+    local b = bubble
+    b.x, b.y, b.z = pos.x + c.x, pos.y + c.y, pos.z + c.z
+    rot:getRight(b.r)
+    rot:getUp(b.u)
+    rot:getForward(b.f)
+    b.hx, b.hy, b.hz = hx, hy, hz
+    return b
+end
+
+---A point in a bubble's frame, scaled so the bubble is the unit sphere (along right, up and back).
+---@param b table `bubbleOf`'s
+---@param p Position|Vec3f World
+---@return number x, number y, number z
+local function toUnit(b, p)
+    local dx, dy, dz = p.x - b.x, p.y - b.y, p.z - b.z
+    return (dx * b.r.x + dy * b.r.y + dz * b.r.z) / b.hx, (dx * b.u.x + dy * b.u.y + dz * b.u.z) / b.hy,
+        -(dx * b.f.x + dy * b.f.y + dz * b.f.z) / b.hz
 end
 
 ---How far through its glow a hit struck at `at` is, 0 to 1: an old one stays at 1, since the shader reads
@@ -77,13 +115,13 @@ local function render(_, blendMode)
     if blendMode ~= BlendMode.Additive or not system then return end
     local now = Engine:getTime()
     local pass
-    for id, hits in pairs(system.hits) do
+    local function draw(id, hits, glow)
         local ship = Registry:getEntityById(id)
         local rbc = ship and ship:get(Physics.RigidBody)
         local body = rbc and rbc:getRigidBody()
         local last = hits[#hits]
         local broken = hits.broken and now - hits.broken.at < BREAK_S and hits.broken
-        if body and last and (broken or now - last.at < HIT_S) then
+        if body and (glow > 0 or last and (broken or now - last.at < HIT_S)) then
             if not sphereMesh then
                 sphereMesh = Primitive.IcoSphere(4, 1)
                 largeSphereMesh = Primitive.IcoSphere(5, 1)
@@ -135,11 +173,17 @@ local function render(_, blendMode)
                 else
                     user[base], user[base + 1], user[base + 2], user[base + 3] = 0, 0, 1, 1
                 end
+                -- No hit in the last place: there it says how bright the whole bubble shows.
+                if k == MAX_HITS and user[base + 3] == 1 then user[base + 3] = 1 + DRAW_GLOW * glow end
             end
             -- Its size in metres: its lattice's cells and its hits are as large on any bubble.
             user[24], user[25], user[26], user[27] = hx, hy, hz, METRE
             pass:drawMesh(math.max(hx, hy, hz) > LARGE_BUBBLE and largeSphereMesh or sphereMesh)
         end
+    end
+    for id, hits in pairs(system.hits) do draw(id, hits, system.drawn[id] and system.drawn[id].glow or 0) end
+    for id, drawn in pairs(system.drawn) do
+        if drawn.glow > 0 and not system.hits[id] then draw(id, NO_HITS, drawn.glow) end
     end
 end
 
@@ -147,8 +191,12 @@ function ShieldSystem:registerVars()
     ---@type table<integer, table[]> Entity id -> its recent hits {dir (mesh axes, in the bubble's half
     ---extents, as long as the hit is strong), at}, and as `broken` the one that broke it
     self.hits = {}
-    ---@type table<integer, number> Entity id -> when its shield last absorbed damage (`time`)
+    ---@type table<integer, number> Entity id -> when its shield last took damage, or it with its shield down
+    ---(`time`)
     self.lastHitAt = {}
+    ---@type table<integer, { ship: Entity, share: number, glow: number }> Ship id -> its bubble as its travel
+    ---drive draws it in: how far (0 wide .. 1 on the hull), and how bright it shows (0..1)
+    self.drawn = {}
     -- Simulated seconds, advanced at PreSim: the recharge delay runs with the game's time, so it
     -- stretches with time acceleration as the recharge does, and stops while the game is paused.
     self.time = 0
@@ -158,12 +206,17 @@ end
 function ShieldSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
+    JumpEvents:subscribe(function(kind, ship, _, _, virtual)
+        if not virtual and (kind == JumpEvents.Spool or kind == JumpEvents.Depart) and not self.drawn[ship.id] then
+            self.drawn[ship.id] = { ship = ship, share = 0, glow = 0 }
+        end
+    end)
 end
 
----A ship's shield absorbed damage: its recharge waits `RECHARGE_DELAY_S` of simulated time. Called
----where the damage is applied, whatever the shot looks like.
+---A ship's shield took damage, or the ship did with its shield down: its recharge waits
+---`RECHARGE_DELAY_S` of simulated time. Called where the damage is applied, whatever the shot looks like.
 ---@param targetId integer|nil
-function ShieldSystem:absorbed(targetId)
+function ShieldSystem:struck(targetId)
     if targetId then self.lastHitAt[targetId] = self.time end
 end
 
@@ -210,7 +263,7 @@ function ShieldSystem:shellAt(entity, position)
 end
 
 ---A shot struck a ship's shield at `position`: its bubble shows the hit (the recharge is held off by
----`absorbed`, where the damage is applied).
+---`struck`, where the damage is applied).
 ---@param targetId integer|nil
 ---@param position Position|Vec3f|nil World
 ---@param damage number|nil The hit's (a ship's gun's when nil)
@@ -281,18 +334,12 @@ function ShieldSystem:surface(targetId, from, to, origin)
     local body = rbc and rbc:getRigidBody()
     if not body then return nil end
     local b = bubbleOf(body, ship)
-    -- Into the bubble's frame, scaled so the bubble is the unit sphere.
-    local function toUnit(p)
-        local dx, dy, dz = p.x - b.x, p.y - b.y, p.z - b.z
-        return (dx * b.r.x + dy * b.r.y + dz * b.r.z) / b.hx, (dx * b.u.x + dy * b.u.y + dz * b.u.z) / b.hy,
-            -(dx * b.f.x + dy * b.f.y + dz * b.f.z) / b.hz
-    end
     if origin then
-        local sx, sy, sz = toUnit(origin)
+        local sx, sy, sz = toUnit(b, origin)
         if sx * sx + sy * sy + sz * sz < 1 then return nil end
     end
-    local ox, oy, oz = toUnit(from)
-    local tx, ty, tz = toUnit(to)
+    local ox, oy, oz = toUnit(b, from)
+    local tx, ty, tz = toUnit(b, to)
     local dx, dy, dz = tx - ox, ty - oy, tz - oz
     local a = dx * dx + dy * dy + dz * dz
     if a < 1e-18 then return nil end
@@ -308,12 +355,32 @@ function ShieldSystem:surface(targetId, from, to, origin)
         b.z + b.r.z * ux + b.u.z * uy - b.f.z * uz)
 end
 
+---Moves the bubbles of the ships whose travel drive charges or runs in toward their hulls, and lets the others
+---out again.
+---@param dt number
+function ShieldSystem:drawIn(dt)
+    for id, drawn in pairs(self.drawn) do
+        local drive = Registry:hasEntity(drawn.ship) and drawn.ship:get(Constructs.TravelDrive)
+        local state = drive and drive:getState()
+        local charging = state == "charging"
+        local share = state == "active" and 1 or charging and Math.SmoothStep3(Math.Clamp01(drive:getChargeProgress())) or 0
+        local glow = charging and self:raised(drawn.ship) and 1 or 0
+        local step, fade = dt * DRAW_RATE, dt * GLOW_RATE
+        drawn.share = drawn.share + math.max(-step, math.min(step, share - drawn.share))
+        drawn.glow = drawn.glow + math.max(-fade, math.min(fade, glow - drawn.glow))
+        if not drive or not (charging or state == "active") and drawn.share <= 0 and drawn.glow <= 0 then
+            self.drawn[id] = nil
+        end
+    end
+end
+
 ---Recharges the shields that have rested long enough, and forgets hits that have faded.
 ---@param data EventData
 function ShieldSystem:onPreSim(data)
     local dt = data:deltaTime()
     if dt <= 0 then return end
     self.time = self.time + dt
+    self:drawIn(dt)
     for entity, defense in Registry:iterEntities(Constructs.Defense) do
         if defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
             and self.time - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S then
