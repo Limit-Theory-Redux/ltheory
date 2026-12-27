@@ -6,7 +6,7 @@
 --   4. a ship that pursues another (a Follow of a higher priority) is not of its wing;
 --   5. ships that find themselves in each other's places as the wing charges change back without touching;
 --   6. a ship that escorts a wingman flies with its ward's wing, on its place by the ward;
---   7. a stranger's ship is not waited for and doesn't slow the leader.
+--   7. a stranger's ship is not waited for and doesn't slow the leader; one that keeps up leaves with it.
 -- Logs each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Navigation/WingDriveTest
@@ -275,6 +275,29 @@ function WingDriveTest:runStranger()
     self:endWing(wing)
 end
 
+---Two ships of other owners on their places, one with the leader's drive and one with twice that, and no ship the
+---leader waits for: they leave with it all the same.
+function WingDriveTest:runStrangersAlong()
+    local wing = self:wing(700e3, 0, nil, LEADER)
+    local leader, same, twice = wing.leader, wing.ships[1], wing.ships[2]
+    local profile = {}
+    for k, v in pairs(twice.profile) do profile[k] = v end
+    profile.driveSpeed, profile.driveDoubleS = 2 * profile.driveSpeed, profile.driveDoubleS / 2
+    twice.entity:get(ConstructComponents.FlightProfile):setProfile(profile)
+    leader.entity:add(Economy.Ownership(leader.entity.id))
+    for _, ship in ipairs(wing.ships) do ship.entity:add(Economy.Ownership(ship.entity.id)) end
+    self:check(self:flyUntil(LEAVE_S, function() return driveOf(leader):isActive() end), "a leader beside strangers leaves")
+    self:flyUntil(1, function() return false end)
+    self:check(driveOf(same):isActive() and driveOf(same):getWing(), "a stranger with the same drive leaves with it (%s)",
+        driveOf(same):getState())
+    self:check(driveOf(twice):isActive() and driveOf(twice):getWing(), "one with twice the drive too (%s)",
+        driveOf(twice):getState())
+    self:flyUntil(10, function() return false end)
+    self:check(math.max(offSlot(wing, same), offSlot(wing, twice)) < OFF_SLOT_M, "they keep their places (%.0f and %.0f m off)",
+        offSlot(wing, same), offSlot(wing, twice))
+    self:endWing(wing)
+end
+
 function WingDriveTest:onInit()
     self.passed, self.failed = 0, 0
     local tuning = Config.game.physics
@@ -289,6 +312,7 @@ function WingDriveTest:onInit()
     self:runChangeSides()
     self:runGuarded()
     self:runStranger()
+    self:runStrangersAlong()
     Nav.detach()
     Log.Info("NavigationWingDriveTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

@@ -11,6 +11,9 @@ local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 -- Seconds a leader that flies by orders waits for its wing to be in place before its drive charges, and, with
 -- its own charge full, for the others' to fill.
 local PLACE_WAIT_S, CHARGE_WAIT_S = 15, 3
+-- A ship the leader doesn't wait for comes along when its charge is full this many seconds after the leader's jump: it
+-- hears a step later that the wing charges.
+local LATE_S = 0.25
 -- A ship is in place within this share of its slot's distance from the leader.
 local IN_PLACE = 0.6
 -- A ship hit in the last seconds is not waited for, and a leader hit then waits for nobody to be in place.
@@ -248,7 +251,8 @@ local function tend(record, followers, dt)
         -- (One that has just been told to charge is idle until its drive hears of it.)
         local with = own and (own:getState() == state or own:getState() == "idle" and state == "charging"
             and ship:get(ConstructComponents.ControlInput):getDriveRequest() == Enums.TravelDriveRequest.Engage
-            or own:getState() == "charging" and state == "active" and own:getChargeProgress() >= 1)
+            or own:getState() == "charging" and state == "active"
+            and own:getChargeTime() + LATE_S >= Config.game.travelDrive.chargeRequired)
         if not running or not with then
             release(record, id)
         else

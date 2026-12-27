@@ -55,7 +55,7 @@ along while its drive is a match for the wing's, and otherwise flies after it wi
    first wants to. It doesn't wait for a ship under fire, nor when it is under fire itself. The player's ship charges
    as soon as the player says so.
 2. **Charge.** All charge together. The leader's jump is held until every drive it waits for is full, at most
-   `CHARGE_WAIT_S` longer than its own needs. A ship that isn't ready by then stays behind. A
+   `CHARGE_WAIT_S` longer than its own needs. A ship that isn't ready within `LATE_S` of the jump stays behind. A
    leader that flies by orders also holds it, at most `PLACE_WAIT_S`, while a ship it waits for has fallen out of its
    place since: the slots go with the leader when it turns, and the drive would carry ships that changed
    sides through each other.
