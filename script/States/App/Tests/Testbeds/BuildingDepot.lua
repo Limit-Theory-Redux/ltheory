@@ -1,15 +1,14 @@
 -- A building depot at work, for looking at (doc/script/construction.md, "The depot"): starts the default scenario with
 -- its economy and has a faction found a station out of its own drones' reach. The hired ship is put at the site at
--- once; it brings the depot and docks at it by itself, and so does a hauler. Pictures: the depot folded, half open, and with
--- crates in its racks, from near and from far, from the star's side and from the other, and the construction ship at
--- it, for its size.
+-- once; it brings the depot and docks at it by itself, and so does a hauler. Pictures: the depot folded, half open, and
+-- open with empty and with full racks, from near and from far, with the star behind the camera and before it, and with
+-- the construction ship and the site, for its size.
 --
 --   LTHEORY_DEPOT_SHOTS=<folder> LTHEORY_BACKGROUND=1 ./bin/ltr Testbeds/BuildingDepot
 
 local Physics            = require('Modules.Physics.Components')
 local Rendering          = require('Modules.Rendering.Components')
-local CelestialObjects   = require('Modules.CelestialObjects.Components')
-local Registry           = require('Core.ECS.Registry')
+local RenderCoreSystem   = require('Modules.Rendering.Systems.RenderCoreSystem')
 local Construction       = require('Modules.Construction.Components')
 local ConstructionConfig = require('Config.Economy.ConstructionConfig')
 local ConstructionSites  = require('Modules.Construction.Managers.ConstructionSites')
@@ -35,9 +34,9 @@ local BuildingDepot = Subclass("BuildingDepotTestbed", Game)
 local SHOTS = os.getenv('LTHEORY_DEPOT_SHOTS')
 local KIND, TIME_SCALE = "PowerPlant", 8
 -- Frames a view settles before its picture, and simulated seconds the ships may take to dock.
-local SETTLE, DOCK_S = 40, 900
--- The share of the site's goods that lies there for the last pictures.
-local GOODS = 0.18
+local SETTLE, DOCK_S = 60, 900
+-- The share of the site's goods that lies there for the last pictures: its racks are full.
+local GOODS = ConstructionConfig.depot.fullShare
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -101,56 +100,81 @@ local function found()
     return nil
 end
 
----The way from a place to the nearest star, whose light falls on what is there.
----@param at Position
+---The way to the star whose light falls on the hulls.
 ---@return Vec3f
-local function starward(at)
-    local best, least = Vec3f(0, 0, 1), math.huge
-    for star in Registry:view(CelestialObjects.Star) do
-        local p = star:get(Physics.Transform):getPos()
-        local d = p:distance(at)
-        if d < least then best, least = Vec3f((p.x - at.x) / d, (p.y - at.y) / d, (p.z - at.z) / d), d end
-    end
-    return best
+local function sunward()
+    local light = RenderCoreSystem.directionalLights and RenderCoreSystem.directionalLights[1]
+    return light and Vec3f(-light.dir.x, -light.dir.y, -light.dir.z):normalize() or Vec3f(0, 0, 1)
 end
 
----Turns the camera on the depot, from the side a hauler is docked at.
+---The direction from one hull to another.
+---@return Vec3f
+local function towards(from, to)
+    local a, b = bodyOf(from):getPos(), bodyOf(to):getPos()
+    return Vec3f(b.x - a.x, b.y - a.y, b.z - a.z):normalize()
+end
+
+---`v` with `share` of what it has along the unit vector `axis` taken away.
+local function without(v, axis, share)
+    local along = v:dot(axis) * share
+    return Vec3f(v.x - axis.x * along, v.y - axis.y * along, v.z - axis.z * along)
+end
+
+---Turns the camera on the depot.
 ---@param metres number How far away
----@param lit boolean From the star's side
----@param across boolean|nil Square to the large berths, else to the line to the site
-function BuildingDepot:look(metres, lit, across)
-    local hull = bodyOf(self.depot)
-    local at, there, up = hull:getPos(), bodyOf(self.site):getPos(), hull:getRot():getUp()
-    local sun, high = starward(at), up
-    if self.hauler and not across then
-        local p = bodyOf(self.hauler):getPos()
-        high = Vec3f(p.x - at.x, p.y - at.y, p.z - at.z):normalize()
+---@param lit boolean With the star behind the camera, else before it
+---@param axis Vec3f|nil Square to this, so that what lies along it stands side by side
+function BuildingDepot:look(metres, lit, axis)
+    local dir, sign = sunward(), lit and 1 or -1
+    dir = Vec3f(dir.x * sign, dir.y * sign, dir.z * sign)
+    -- A little from where the hauler docks.
+    if self.hauler and not axis then
+        local way = towards(self.depot, self.hauler)
+        dir = Vec3f(dir.x + way.x * 0.35, dir.y + way.y * 0.35, dir.z + way.z * 0.35):normalize()
     end
-    local site = Vec3f(there.x - at.x, there.y - at.y, there.z - at.z):normalize()
-    local axis = across and up or site
-    -- From far, square to the axis, so that neither hull stands before the other; from near, as the light falls.
+    if axis then dir = without(dir, axis, 1) end
+    -- Not in or behind the construction ship.
+    local ship = not axis and ConstructionSites.shipOf(self.site)
+    if ship then
+        local way = towards(self.depot, ship)
+        local along = dir:dot(way)
+        if along > 0.4 then dir = without(dir, way, 1 - 0.4 / along) end
+    end
+    dir = dir:length() > 0.1 and dir:normalize() or bodyOf(self.depot):getRot():getForward()
     local r = units(metres)
-    local along = sun:dot(axis) * ((across or r > at:distance(there)) and 1 or 0.3)
-    local side = Vec3f(sun.x - axis.x * along, sun.y - axis.y * along, sun.z - axis.z * along)
-    side = side:length() > 0.1 and side:normalize() or hull:getRot():getForward()
-    local sign = lit and 1 or -1
-    local dir = Vec3f(side.x * sign + high.x * 0.4, side.y * sign + high.y * 0.4, side.z * sign + high.z * 0.4)
-        :normalize()
     self.player:setOrbitTarget(self.depot, { distance = r, minDistance = r * 0.5, maxDistance = r * 2 })
     self.player:setMode(Enums.CameraMode.Orbit)
-    self.player:setOrbitAngles(math.atan2(dir.x, dir.z), math.asin(dir.y))
+    self.player:setOrbitAngles(math.atan2(dir.x, dir.z), math.asin(math.max(-1, math.min(1, dir.y))))
     self.hudHidden = true
 end
 
----The pictures of the open depot, in turn: name, and how to look.
+-- How far the camera stands off for the near pictures: the depot fills about half of the picture's height.
+local NEAR_M = ConstructionConfig.depot.radiusM * 1.9
+
+---The pictures of the open depot, in turn: name, how to look, and the share of the site's goods that lies there.
 function BuildingDepot:views()
-    local near = ConstructionConfig.depot.radiusM * 3.4
     local apart = bodyOf(self.depot):getPos():distance(bodyOf(self.site):getPos())
     apart = ScaleConfig:toRealMeters(apart, "starSystem")
     local ship = ConstructionSites.shipOf(self.site)
     local length = ship and ScaleConfig:toRealMeters(bodyOf(ship):getBoundingRadius() * 2, "starSystem") or 1000
-    return { { "3-near-light", near, true }, { "4-near-shadow", near, false }, { "5-far-light", apart * 2, true },
-        { "6-far-shadow", apart * 2, false }, { "7-with-construction-ship", length * 1.8, true, true } }
+    local site, up = towards(self.depot, self.site), bodyOf(self.depot):getRot():getUp()
+    return { { "3-near-light", NEAR_M, true, nil, 0 }, { "4-near-shadow", NEAR_M, false, nil, 0 },
+        { "5-far-light", apart * 2, true, site, GOODS }, { "6-far-shadow", apart * 2, false, site, GOODS },
+        { "7-with-construction-ship", length * 1.8, true, up, GOODS }, { "8-near-goods", NEAR_M, true, nil, GOODS } }
+end
+
+---Has a share of the site's goods lie at the depot, all else built in.
+---@param share number
+function BuildingDepot:stock(share)
+    local site, inventory = self.site, self.site:get(Economy.Inventory)
+    local data = site:get(Construction.ConstructionSite)
+    if share > 0 and not self.stocked then
+        self.stocked = true
+        for _, g in ipairs(data.goods) do InventoryManager:add(inventory, g.item, math.ceil(g.count * share)) end
+    end
+    local state = ConstructionSites.stateOf(site)
+    data.built = math.max(0, state.delivered - share * state.total)
+    Depots.fill(site, state.delivered - data.built, state.total)
 end
 
 function BuildingDepot:go(step)
@@ -180,7 +204,7 @@ function steps.coming(self)
     self.depot = Depots.of(self.site)
     if not self.depot then return end
     self:pace(1)
-    self:look(ConstructionConfig.depot.radiusM * 3.4, true)
+    self:look(NEAR_M, true)
     self:go("folded")
 end
 
@@ -215,10 +239,6 @@ function steps.docking(self)
     Log.Info("BuildingDepot: after %.0f s the hauler is %s and the construction ship %s", waited,
         docked and "docked" or "NOT docked", works and "docked" or "NOT docked")
     self:pace(1)
-    local inventory = self.site:get(Economy.Inventory)
-    for _, g in ipairs(self.site:get(Construction.ConstructionSite).goods) do
-        InventoryManager:add(inventory, g.item, math.ceil(g.count * GOODS))
-    end
     self.pictures, self.at = self:views(), 0
     self:go("pictures")
 end
@@ -233,6 +253,7 @@ function steps.pictures(self)
             self.done = true
             return self:quit(Core.ExitCode.Success)
         end
+        self:stock(view[5])
         self:look(view[2], view[3], view[4])
     elseif self.frames == SETTLE * 2 then
         self.shot = self.pictures[self.at][1]
