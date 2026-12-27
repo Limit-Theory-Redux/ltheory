@@ -4,8 +4,8 @@
 -- for its size flies past instead. From the moment the drive starts to charge, the trip lasts as long as
 -- the estimate from rest says, which counts the charge and the ship's own climb: to the same distance from the
 -- point, since a ship has arrived once the point is within its hull, which a huge ship reaches much sooner. A
--- heavier ship builds up speed more slowly, so its trip is the longer one. The simulation is stepped by hand with `Nav.update`. Logs each trip's time and
--- each failed check, and ends with a failure exit code.
+-- heavier ship builds up speed more slowly, so its trip is the longer one. The simulation is stepped by hand with
+-- `Nav.update`. Logs each trip's time and each failed check, and ends with a failure exit code.
 
 local Application           = require("States.Application")
 local ConstructComponents   = require("Modules.Constructs.Components")
@@ -16,6 +16,7 @@ local NavConfig             = require("Config.Navigation.NavConfig")
 local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
+local TravelDriveMath       = require("Shared.Helpers.TravelDriveMath")
 
 ---@class NavigationDriveTripTest: Application
 local DriveTripTest = Subclass("NavigationDriveTripTest", Application)
@@ -75,7 +76,7 @@ end
 ---@param case { profile: string, radiusM: number }
 ---@param au number The trip's length
 ---@return number|nil turn Simulated seconds until the drive charged; nil when the ship did not arrive
----@return number trip Simulated seconds from then until the ship is, or at its top speed would be, within
+---@return number trip Simulated seconds from then until the ship is, or flying on would be, within
 ---`NavConfig.pointArrival` of the point
 ---@return number estimated Seconds the estimate gives the trip, from rest
 function DriveTripTest:fly(case, au)
@@ -110,8 +111,12 @@ function DriveTripTest:fly(case, au)
     FlightScene.despawn(self.world, { ship })
     self.world:update(STEP)
     turn = turn or 0
-    local hullAhead = math.max(0, ScaleConfig:toGameUnits(case.radiusM, "starSystem") - NavConfig.pointArrival())
-    return arrived and turn or nil, seconds - turn + hullAhead / profile.maxSpeed, estimated
+    -- What is left inside a hull larger than the arrival distance, as the braking law flies it.
+    local arrival, tuning = NavConfig.pointArrival(), Config.game.travelDrive
+    local hullAhead = TravelDriveMath.travelTime(math.max(arrival, ScaleConfig:toGameUnits(case.radiusM, "starSystem")),
+        arrival, profile.maxSpeed, tuning.rampDownSpeed, tuning.drag,
+        tuning.maxSpeedByZone[Enums.GravityWellZone.OpenSpace], true)
+    return arrived and turn or nil, seconds - turn + hullAhead, estimated
 end
 
 function DriveTripTest:onInit()
