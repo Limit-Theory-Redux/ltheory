@@ -1013,6 +1013,19 @@ function SpawnerSystem.scaleOf(config, seed)
     return Config.game.shipHulls.scale[config.hull or Enums.ShipHulls.Solo]
 end
 
+---Gives a ship what its kind has beyond its built hull and its loadout: hull strength and drive strength.
+---@param ship Entity
+---@param kind ShipKindDefinition
+function SpawnerSystem:equip(ship, kind)
+    local health = kind.hullHealth and ship:get(CoreComponents.Health)
+    if health then
+        health:setMaxHealth(kind.hullHealth)
+        health:setCurrentHealth(kind.hullHealth)
+    end
+    local drive = kind.driveStrength and ship:get(ConstructComponents.TravelDrive)
+    if drive then drive:setStrength(kind.driveStrength) end
+end
+
 ---Builds a hull (`buildHull`) from its design: its kind, its config (size, flight profile, style) and
 ---its seed, which also picks an armed kind's weapons, so every ship of a design has the same; its name
 ---is for the log. An armed kind's weapons fire for `team`. A styled hull whose mounts don't build falls
@@ -1130,13 +1143,7 @@ function SpawnerSystem:spawnAgent(spec)
         ship:add(Factions.Doctrine(kind.doctrine))
         ship:add(Factions.CombatTactics(kind.doctrine))
     end
-    local health = kind.hullHealth and ship:get(CoreComponents.Health)
-    if health then
-        health:setMaxHealth(kind.hullHealth)
-        health:setCurrentHealth(kind.hullHealth)
-    end
-    local drive = kind.driveStrength and ship:get(ConstructComponents.TravelDrive)
-    if drive then drive:setStrength(kind.driveStrength) end
+    self:equip(ship, kind)
     if kind.wormholeDrive then ship:add(Travel.WormholeDrive()) end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }
