@@ -35,13 +35,24 @@ return {
         Frigate = { long = 2300, crewed = true, engines = count(3, 6),
             families = { Lance = 6, Blades = 1, Twin = 1, Manta = 1, Claw = 0.4 },
             extras = { spear = 0.2, halo = 0.12, hood = 0.12, dish = 0.4 } },
+        -- The capital ships: families of their own, each faction's one it builds most.
+        Battleship = { long = 3400, crewed = true, engines = count(3, 6),
+            families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {} },
+        -- A dreadnought's `reactors` stand in the open, in what its family has room for (`CapitalParts.reactor`).
+        Dreadnought = { long = 4600, crewed = true, engines = count(4, 8), reactors = count(2, 4),
+            families = { Bastion = 1, Rampart = 1, Talon = 1, Carapace = 1 }, extras = {},
+            build = { gap = 2.5, core = 0.85 } },
     },
     -- How much more, or less, a style's form likes a family (1 without one): the outline a faction is known by.
     likes = {
-        industrial = { Blades = 0.1, Manta = 0.6, Barge = 1.5, Twin = 2, Lance = 0.6 },
-        crystalline = { Blades = 6, Dart = 2, Lance = 0.35, Twin = 0.3, Barge = 0.5, Pod = 0.6, Claw = 0.5 },
-        organic = { Manta = 4, Claw = 4, Twin = 0.1, Lance = 0.6, Dart = 0.5, Blades = 0.3, Barge = 0.5 },
-        ancient = { Lance = 1.2, Dart = 0.8, Twin = 1.8, Blades = 0.1, Manta = 0.7 },
+        industrial = { Blades = 0.1, Manta = 0.6, Barge = 1.5, Twin = 2, Lance = 0.6,
+            Bastion = 6, Rampart = 0.6, Talon = 0.1, Carapace = 0 },
+        crystalline = { Blades = 6, Dart = 2, Lance = 0.35, Twin = 0.3, Barge = 0.5, Pod = 0.6, Claw = 0.5,
+            Talon = 7, Rampart = 0.3, Bastion = 0.6, Carapace = 0 },
+        organic = { Manta = 4, Claw = 4, Twin = 0.1, Lance = 0.6, Dart = 0.5, Blades = 0.3, Barge = 0.5,
+            Carapace = 7, Talon = 1, Bastion = 0, Rampart = 0 },
+        ancient = { Lance = 1.2, Dart = 0.8, Twin = 1.8, Blades = 0.1, Manta = 0.7,
+            Rampart = 6, Bastion = 1, Talon = 0.1, Carapace = 0 },
     },
     -- A form's own rules for a family, over everyone's, and for what its haulers carry (`cargo`).
     forms = {
@@ -192,6 +203,69 @@ return {
                 arms = weighted({ { 2, 3 }, { 4, 2 } }),
             reach = range(0.5, 0.75), armSweep = range(-0.2, 0.35), podded = chance(0.55), podR = range(0.09, 0.14),
             blade = range(0.3, 0.6),
+        },
+        -- `masses` along it, `gap` apart, the largest at `heavy`; `under`: how deep each is below its middle against
+        -- above it. Its armour: from `belt` up a flank to its `shoulder` (shares of the height), in to its `roof` (of
+        -- the width), its edges swept by `chevron`. `below`: decks under it too; `side`: how broad the blocks along its
+        -- flanks are, `sideFrom` where on the mass they start. `bow`: a fork round a gun, a ram or jaws, `bowLong`.
+        Bastion = {
+            masses = weighted({ { 2, 2 }, { 3, 3 }, { 4, 1 } }), gap = range(0.05, 0.11),
+            heavy = weighted({ { "aft", 3 }, { "ends", 2 }, { "middle", 1 }, { "fore", 1 } }),
+            width = range(0.17, 0.27), height = range(0.12, 0.19), under = range(0.65, 1),
+            below = weighted({ { 1, 2 }, { 0, 1 } }), side = weighted({ { 0, 2 }, { 0.3, 2 }, { 0.5, 1 } }),
+            sideFrom = range(-0.1, 0.35),
+            belt = range(0.12, 0.3), shoulder = range(0.5, 0.72), roof = range(0.45, 0.68),
+            chevron = weighted({ { 0, 2 }, { 0.05, 2 }, { -0.05, 1 } }), front = range(0.55, 0.8),
+            core = range(0.45, 0.62), tiers = count(1, 3), step = range(0.055, 0.085), deckHigh = range(0.2, 0.36),
+            bow = weighted({ { "fork", 3 }, { "ram", 2 }, { "jaws", 2 } }), bowLong = range(0.18, 0.4),
+            bowTip = range(0.3, 0.55), bore = range(0.1, 0.17), towerFore = chance(0.35), tower = range(0.22, 0.4),
+            keel = weighted({ { 0, 1 }, { 0.5, 1 }, { 0.8, 1 } }),
+            pod = weighted({ { 0, 2 }, { 0.32, 1 }, { 0.45, 1 } }),
+        },
+        -- Its walls `apart` either side of the axis, each half a `wall` thick, of `blocks` whose heights follow the
+        -- `crest`; `under`: how deep they go against how high. The `prow` as long, drawn in to `prowTip` of its breadth
+        -- and `prowHigh` of its height, with `ribs`; `keep` tiers at `keepAt`, `counter` below it; `transept` wings
+        -- out,
+        -- a tower (`pylon` of the walls' height) at the end of each.
+        Rampart = {
+            apart = range(0.075, 0.13), wall = range(0.03, 0.055), height = range(0.15, 0.24), blocks = count(3, 6),
+            crest = weighted({ { "aft", 3 }, { "peak", 2 }, { "saddle", 1 }, { "fore", 1 } }), under = range(0.5, 1),
+            buttress = range(0.85, 1.12), nave = range(0.5, 0.78), arches = count(0, 5), prow = range(0.24, 0.5),
+            prowTip = range(0.14, 0.45), prowHigh = range(0.35, 0.95), prowCurve = range(0.7, 1.5), ribs = count(0, 4),
+            keep = count(2, 4), keepAt = range(0.35, 0.75), keepLong = range(0.34, 0.6), keepHigh = range(0.2, 0.36),
+            counter = weighted({ { 0, 1 }, { 1, 2 }, { 2, 2 } }),
+            transept = weighted({ { 0, 2 }, { 0.14, 1 }, { 0.26, 2 } }), transeptAft = range(-0.05, 0.12),
+            pylon = range(0.6, 1.3),
+        },
+        -- Blades at `angles` (degrees up from level), the others `lesser` than the first and up to `stagger` off its
+        -- place, `reach` off the axis, broadest at `peak` along them; `fins` aft; a `gun` forward, its `muzzle` that
+        -- far behind the blades' points (`gape` apart), its `bore` against the `core`.
+        Talon = {
+            angles = weighted({ { { 32, -32 }, 2 }, { { 0, 90, -90 }, 1 }, { { 90, -22 }, 2 }, { { 14, 62, -42 }, 2 },
+                { { -28, 48 }, 1 }, { { 0, 48, -48 }, 2 } }),
+            lesser = range(0.4, 0.95), stagger = range(0, 0.36), from = range(-1, -0.6), gape = range(0.4, 0.95),
+                to = range(0.5, 0.95),
+            reach = range(0.11, 0.24), width = weighted({ { 0.1, 2 }, { 0.14, 2 }, { 0.21, 2 } }),
+                thick = range(0.03, 0.05), peak = range(0.45, 0.78),
+            core = range(0.06, 0.09), squash = range(0.8, 1.2), gun = range(0.24, 0.45), bore = range(0.24, 0.36),
+            muzzle = range(0.06, 0.24),
+            rings = count(6, 12), fins = weighted({ { 0, 2 }, { 0.3, 2 }, { 0.5, 2 }, { 0.72, 2 } }),
+            sweep = weighted({ { 0.6, 2 }, { 1.1, 2 }, { -0.8, 2 } }), rise = range(-0.35, 0.35), curve = range(1, 1.6),
+            deckAt = range(0.05, 0.45),
+        },
+        -- `shells` over its back, wrapping `wrap` degrees down either side, lifting by `flare` behind, their hind edges
+        -- drawn out in points; `waistAt` along it a `waist`, its hind part `second` as broad; `jaws` as long as `jaw`.
+        Carapace = {
+            width = weighted({ { 0.15, 2 }, { 0.22, 2 }, { 0.31, 2 } }), height = range(0.11, 0.21),
+                arch = range(0, 0.16), waistAt = range(0.34, 0.7),
+            waist = range(0.42, 0.85), second = range(0.6, 1.1), shells = count(4, 8), wrap = range(72, 104),
+                flare = range(0.14, 0.34),
+            point = range(0, 0.7), jaw = range(0.14, 0.5), jaws = weighted({ { 2, 1 }, { 3, 2 }, { 4, 2 } }),
+            gape = range(0.1, 0.5), jawWide = range(0.2, 0.34), ribs = count(0, 7), belly = range(0.05, 0.3),
+            fins = weighted({ { 0, 1 }, { 1, 2 }, { 2, 2 }, { 3, 1 } }), finAt = range(0.2, 0.62),
+                fin = weighted({ { 0.24, 1 }, { 0.44, 2 }, { 0.7, 2 } }), finRoot = range(0.18, 0.5),
+                trail = range(0.8, 1.6),
+            curl = weighted({ { 0.4, 2 }, { -0.4, 2 } }), comb = weighted({ { 0, 2 }, { 3, 1 }, { 5, 1 } }),
         },
     },
     -- The parts laid on any family.

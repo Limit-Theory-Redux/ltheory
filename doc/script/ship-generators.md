@@ -199,6 +199,8 @@ Each mount socket is modelled on its hull (`Shared/Generation/Hulls/MountPads`),
   is a barbette standing further out, braced back to the hull on either side along the axis. Each
   brace reaches as far as the hull is there under it (a ray into the hull before its pads), so none
   hangs past a rim's edge.
+- **A hull's own plinth.** Where a hull models what its guns stand on (a socket's `plinth`: a capital
+  ship's, `ShipBodies`), no pad is built: the socket stays on the plinth and is marked `padded` too.
 - **An empty mount.** A gun's pad with nothing fitted shows a bearing ring, a bolt circle, a cable port
   and a capped centre in the accent colour. These are no part of the hull: a ship's empty mounts are a
   mesh of their own, drawn with its hull (`TurretLoadoutGenerator:showEmpty`, called by
@@ -370,10 +372,25 @@ battleships.
 
 ## Sizes
 
-A hull's radius is `Config.game.shipHulls.scale`, by hull class, authored in metres and converted to game units:
-Solo 15 m (the player's ship and fighters, some 30 m long), Small 25 m (haulers, miners, bombers),
-Compact 45 m, Medium 90 m (frigates), Large 400 m and VeryLarge 1 km (capital ships, 800 m to 2 km
-long). A station's radius comes from its kind's `radiusM` range (`StationEconomyDefs`), drawn by its
+A ship's length puts it in one of seven **size tiers** (`ShipTierDefs`), each known by the warship of that size:
+
+| Tier | Length | Warship | Others |
+|---|---|---|---|
+| T1 | up to 60 m | Fighter | the player's first ship, hauler, miner, bomber |
+| T2 | 60 to 150 m | Corvette (none yet) | |
+| T3 | 150 to 250 m | Frigate | |
+| T4 | 250 to 500 m | Destroyer (none yet) | freighter, tanker, mining barge |
+| T5 | 500 m to 1 km | Cruiser (none yet) | bulk freighter, container ship, industry ship, constructor |
+| T6 | 1 to 3 km | Battleship, about 2 km | |
+| T7 | over 3 km | Dreadnought, about 4 km | |
+
+A length on a border counts to the tier above it, except 1 km, which is still T5. A tier is a size and nothing else: a
+ship that isn't a warship shows its own kind with it ("Tanker, T4"). `HullClasses:tierOf` reads a kind's tier from its
+own definition, so a new kind needs no code: a kind whose generator sets its size (`radiusM` in `HullStyleDefs`: the
+battleship, the dreadnought and the big working ships) has that one, and its seed draws a size from the range; the
+others have their hull class's radius (`Config.game.shipHulls.scale`, authored in metres and converted to game units):
+Solo 15 m, Small 25 m, Compact 45 m, Medium 90 m, Large 400 m and VeryLarge 1 km. `SpawnerSystem.scaleOf` gives a
+ship's radius either way. The hull class is the hull a shipyard sells, not the ship's size. A station's radius comes from its kind's `radiusM` range (`StationEconomyDefs`), drawn by its
 seed (`SpawnerSystem:stationRadiusM`): outposts 400–700 m, factories about 1 km, colonies and power
 plants up to 2.5 km, shipyards, which build capital ships, 2.5–4 km. `Tests/Core/ScaleProbe` logs the
 sizes of a running game.

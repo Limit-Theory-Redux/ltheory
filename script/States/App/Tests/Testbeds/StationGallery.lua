@@ -33,7 +33,7 @@ local BerthGuideSystem    = require('Modules.Docking.Systems.BerthGuideSystem')
 local WeatherSystem       = require('Modules.Weather.Systems.WeatherSystem')
 local HullStyles          = require('Shared.Definitions.HullStyleDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
-local HullGenerators      = require('Modules.Constructs.Managers.Generators.HullGenerators')
+local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
 local Construction        = require('Modules.Construction.Components')
 local ConstructionConfig  = require('Config.Economy.ConstructionConfig')
 local MarketplaceSystem   = require('Modules.Economy.Systems.MarketplaceSystem')
@@ -112,9 +112,7 @@ local function buildShips(game, style, eye, dir)
         n = n + 1
         local seed, at = SEED0 + n * SEED_STEP, SHIP_AT[n]
         local generation = assert(HullStyles.generationOf(style, kind), "StationGallery: no ship kind " .. kind)
-        local size = generation.id == "freighter"
-            and ScaleConfig:toGameUnits(HullGenerators:get("freighter").radiusOf(seed, generation.params), "starSystem")
-            or Config.game.shipHulls.scale[HullClasses:sizeOf(kind)]
+        local size = SpawnerSystem.scaleOf({ hull = HullClasses:sizeOf(kind), generation = generation }, seed)
         local d = size * SHIP_FAR
         local function off(axis) return -dir[axis] * d + right[axis] * at[1] * d + above[axis] * at[2] * d end
         -- Its nose to the left and toward the camera, its own up the grid's.

@@ -1212,8 +1212,9 @@ function MapView:draw(w, h)
     frame.hazeRadius = (d.medianLink or 1) * 0.95
     frame.galaxyOrigin = frame.galaxyOrigin or {}
     frame.galaxyOrigin[1], frame.galaxyOrigin[2], frame.galaxyOrigin[3] = -ex, -ey, -ez
-    -- Zoomed into the system, the galaxy round it steps back.
+    -- Zoomed into the system, the galaxy round it steps back, and its links go.
     frame.galaxyAlpha = d.count > 0 and (1 - 0.55 * sysA) or 0
+    frame.linkFade = sysA
     -- Many systems on screen add up: their glow and haze weaken with the galaxy's size.
     frame.glow = Math.Clamp(math.sqrt(150 / math.max(d.count, 1)), 0.3, 1)
     frame.hiddenSystem = self:localSystem()
