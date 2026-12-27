@@ -4,8 +4,9 @@
 -- every profile answers its drive, and slows down after it, alike, from the drive's highest speed too; that
 -- a collision's spin is soon gone, and a nose that follows a moving facing rests on it; that the set-speed
 -- throttle (`SetSpeed`) reaches and holds its speed, stops, boosts and answers the keys as fast as
--- thrust held on the input; and that a movement of the mouse steers alike in every window and at every DPI
--- (with the sensitivity to match). Logs each failed check and ends with a failure exit code.
+-- thrust held on the input; that a movement of the mouse steers alike in every window and at every DPI
+-- (with the sensitivity to match); and that the travel drive leaves the cursor and the stick to steer, with
+-- the ship a bit harder to turn. Logs each failed check and ends with a failure exit code.
 local Application           = require("States.Application")
 local Registry              = require("Core.ECS.Registry")
 local PhysicsComponents     = require("Modules.Physics.Components")
@@ -19,6 +20,7 @@ local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
 local NavAgentHelper        = require("Shared.Helpers.NavAgentHelper")
 local PlanFlight            = require("Shared.Helpers.PlanFlight")
 local PlayerController      = require("Modules.Constructs.Systems.PlayerController")
+local ShipActions           = require("Input.ActionBindings.ShipActions")
 
 ---@class ConstructsFlightControlTest: Application
 local FlightControlTest = Subclass("ConstructsFlightControlTest", Application)
@@ -68,6 +70,10 @@ local SIZED_PROFILES  = {
 -- Steps after which a turn that has built up has settled at its rate (the angular drag settles it in a few).
 local TURN_STEPS      = 60
 local TURN_TOLERANCE  = 0.03
+-- Steering under the drive: a turn has settled after this many of the ship's times to build one up, and its
+-- rate never changes by more than this share of the full one from one step to the next.
+local SETTLE_BUILDS   = 3
+local SMOOTH_STEP     = 0.03
 -- Set speed: a held speed is within this share of the top speed, and a ship at rest below it.
 local HELD            = 0.01
 -- Seconds a ship has to reach a set speed from any speed flown here.
@@ -274,57 +280,106 @@ function FlightControlTest:onInit()
     self:checkLineUp()
     self:checkSetSpeed()
     self:checkMouse()
+    self:checkDriveSteering()
 
     Log.Info("ConstructsFlightControlTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 
 ---The same movement of the hand steers the ship alike in every window, and one of a mouse with four times
----the counts does at a quarter of the sensitivity: in the chase and first-person flight and by the aim of
----the travel drive.
+---the counts does at a quarter of the sensitivity.
 function FlightControlTest:checkMouse()
     local input, window, sensitivity = Input, Window, GameState.input.mouseSensitivity
     ---The yaw and pitch asked for after ten frames of the mouse moving `x` right and `y` down.
-    local function steer(width, height, scale, x, y, drive)
-        local pilot = setmetatable({ cursorX = 0, cursorY = 0, cursorFree = false,
-            aimsByMovement = function() return drive end }, { __index = PlayerController })
-        local control = ConstructComponents.ShipFlightControl()
+    local function steer(width, height, scale, x, y)
+        local pilot = setmetatable({ cursorX = 0, cursorY = 0, cursorFree = false }, { __index = PlayerController })
         local yaw, pitch
         for _ = 1, 10 do
             Window = { width = function() return width / scale end, height = function() return height / scale end,
                 physicalWidth = function() return width end, physicalHeight = function() return height end }
             Input = { mouse = function() return { delta = function() return { x = x, y = y } end } end }
             pilot:moveCursor()
-            -- (the cursor's flight also reads the gamepad)
-            if not drive then Input = input end
-            yaw, pitch = pilot:steeringTargets(STEP, control)
+            -- (the steering also reads the gamepad)
+            Input = input
+            yaw, pitch = pilot:steeringTargets()
         end
         return yaw, pitch
     end
     local ok, why = pcall(function()
-        for _, drive in ipairs({ false, true }) do
-            local how = drive and "under the drive" or "by the cursor"
-            GameState.input.mouseSensitivity = 0.5
-            local yaw, pitch = steer(1920, 1080, 1, 30, -20, drive)
-            self:check(yaw > 0.02 and yaw < 0.9 and pitch > 0.02 and pitch < 0.9, "the mouse steers " .. how,
-                string.format("%.3f, %.3f", yaw, pitch))
-            for _, size in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 3840, 2160 } }) do
-                for _, scale in ipairs({ 1, 2 }) do
-                    local yaw2, pitch2 = steer(size[1], size[2], scale, 30, -20, drive)
-                    self:check(close(yaw2, yaw, 1e-9) and close(pitch2, pitch, 1e-9),
-                        string.format("a movement steers alike %s at %dx%d, scale %d", how, size[1], size[2], scale),
-                        string.format("%.4f, %.4f vs %.4f, %.4f", yaw2, pitch2, yaw, pitch))
-                end
+        GameState.input.mouseSensitivity = 0.5
+        local yaw, pitch = steer(1920, 1080, 1, 30, -20)
+        self:check(yaw > 0.02 and yaw < 0.9 and pitch > 0.02 and pitch < 0.9, "the mouse steers",
+            string.format("%.3f, %.3f", yaw, pitch))
+        for _, size in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 3840, 2160 } }) do
+            for _, scale in ipairs({ 1, 2 }) do
+                local yaw2, pitch2 = steer(size[1], size[2], scale, 30, -20)
+                self:check(close(yaw2, yaw, 1e-9) and close(pitch2, pitch, 1e-9),
+                    string.format("a movement steers alike at %dx%d, scale %d", size[1], size[2], scale),
+                    string.format("%.4f, %.4f vs %.4f, %.4f", yaw2, pitch2, yaw, pitch))
             end
-            GameState.input.mouseSensitivity = 0.125
-            local yaw4, pitch4 = steer(1920, 1080, 1, 120, -80, drive)
-            self:check(close(yaw4, yaw, 1e-9) and close(pitch4, pitch, 1e-9),
-                "four times the counts at a quarter of the sensitivity steer alike " .. how,
-                string.format("%.4f, %.4f vs %.4f, %.4f", yaw4, pitch4, yaw, pitch))
         end
+        GameState.input.mouseSensitivity = 0.125
+        local yaw4, pitch4 = steer(1920, 1080, 1, 120, -80)
+        self:check(close(yaw4, yaw, 1e-9) and close(pitch4, pitch, 1e-9),
+            "four times the counts at a quarter of the sensitivity steer alike",
+            string.format("%.4f, %.4f vs %.4f, %.4f", yaw4, pitch4, yaw, pitch))
     end)
     Input, Window, GameState.input.mouseSensitivity = input, window, sensitivity
     self:check(ok, "the mouse's steering can be worked out", tostring(why))
+end
+
+---With the cursor left at the edge, a ship steered by hand turns on through the drive's whole run: a bit
+---slower while it runs, as fast as before after it, and smoothly in between. The cursor stays where it is.
+function FlightControlTest:checkDriveSteering()
+    local share = Config.game.travelDrive.turnShare
+    self:eachSizedShip(function(ship, profile, name)
+        ship.entity:add(ConstructComponents.ShipFlightControl())
+        ship.input:setDriveSpeedCap(2)
+        local pilot = setmetatable({ cursorX = 1, cursorY = 0, cursorFree = false, ship = ship.entity,
+            setSpeed = SetSpeed() }, { __index = PlayerController })
+        local full = math.rad(profile.pilotTurnRate)
+        local last, jump, moved = 0, 0, false
+        ---Flies for as long as a turn takes to settle, and `seconds` more; returns the turn rate then.
+        local function fly(seconds)
+            for _ = 1, math.ceil((SETTLE_BUILDS * profile.turnBuildS + seconds) / STEP) do
+                pilot:writeAxes(STEP, ship.input)
+                self:step(STEP)
+                local rate = length(ship.rb:getVelocityA())
+                last, jump = rate, math.max(jump, math.abs(rate - last))
+                moved = moved or pilot.cursorX ~= 1 or pilot.cursorY ~= 0
+            end
+            return last
+        end
+        local before = fly(0)
+        jump = 0
+        ship.input:setDriveRequest(Engage)
+        local under = fly(Config.game.travelDrive.chargeRequired)
+        self:check(ship.drive:isActive(), name .. ": the drive runs while the ship is steered")
+        self:check(close(under / before, share, TURN_TOLERANCE), name .. ": the ship turns a bit slower under the drive",
+            string.format("%.3f of its rate", under / before))
+        ship.input:setDriveRequest(Disengage)
+        local after = fly(Config.game.travelDrive.snapOutS)
+        self:check(ship.drive:getState() == "idle" and close(after, before, TURN_TOLERANCE),
+            name .. ": and as fast as before once it stops", string.format("%.3f of its rate", after / before))
+        self:check(jump <= SMOOTH_STEP * full, name .. ": the turn rate changes smoothly",
+            string.format("%.3f of the full rate in a step", jump / full))
+        self:check(not moved, name .. ": the drive leaves the cursor where it is")
+    end)
+
+    -- The stick alone, and the free cursor, under a running drive.
+    local ship = self:spawnShip()
+    ship.drive:setState("active")
+    local pilot = setmetatable({ cursorX = 0, cursorY = 0, cursorFree = false, ship = ship.entity },
+        { __index = PlayerController })
+    local binding = ShipActions.Yaw
+    ShipActions.Yaw = { deviceBindings = { gamepad = {} }, readDeviceBindings = function() return 0.8 end }
+    local ok, yaw = pcall(pilot.steeringTargets, pilot)
+    pilot.cursorX, pilot.cursorFree = 1, true
+    local _, free = pcall(pilot.steeringTargets, pilot)
+    ShipActions.Yaw = binding
+    self:check(ok and yaw > 0.1, "the stick steers under the drive", tostring(yaw))
+    self:check(free == 0, "with the cursor free the ship holds its heading under the drive", tostring(free))
+    self:despawn(ship)
 end
 
 ---Register a profile like Solo, with thrust and torque scaled by `factor`.

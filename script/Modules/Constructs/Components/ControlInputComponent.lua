@@ -18,6 +18,9 @@ local ControlInputComponent = Subclass("ControlInputComponent", Component, funct
     self._roll          = 0
     self._boost         = 0 -- [0, 1]
 
+    -- The share of the ship's torque the turning axes were worked out for; nil for the one it has as they act.
+    self._turnGain      = nil
+
     self._driveRequest  = Enums.TravelDriveRequest.None
     self._driveSpeedCap = nil -- speed multiplier >= 1 the drive may reach, nil for no cap
     -- The share of the drive's local top multiplier the pilot asks for, on a log scale (0: the ship's
@@ -40,6 +43,8 @@ function ControlInputComponent:getYaw() return self._yaw end
 function ControlInputComponent:getRoll() return self._roll end
 ---@return number
 function ControlInputComponent:getBoost() return self._boost end
+---@return number|nil
+function ControlInputComponent:getTurnGain() return self._turnGain end
 ---@return integer
 function ControlInputComponent:getDriveRequest() return self._driveRequest end
 ---@return number|nil
@@ -62,6 +67,8 @@ function ControlInputComponent:setYaw(v) self._yaw = v end
 function ControlInputComponent:setRoll(v) self._roll = v end
 ---@param v number
 function ControlInputComponent:setBoost(v) self._boost = v end
+---@param v number|nil
+function ControlInputComponent:setTurnGain(v) self._turnGain = v end
 ---@param v integer Enums.TravelDriveRequest
 function ControlInputComponent:setDriveRequest(v) self._driveRequest = v end
 ---@param v number|nil
@@ -78,6 +85,7 @@ function ControlInputComponent:clearAxes()
     self._yaw           = 0
     self._roll          = 0
     self._boost         = 0
+    self._turnGain      = nil
 end
 
 return ControlInputComponent
