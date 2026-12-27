@@ -47,6 +47,7 @@ impl ApplicationHandler for MainLoop {
                 .set("__perf_panel__", self.settings.perf_panel)
                 .unwrap();
             crate::system::save::register_lua(&lua).unwrap();
+            crate::audio::register_lua(&lua).unwrap();
 
             if !self.settings.app_name.is_empty() {
                 globals

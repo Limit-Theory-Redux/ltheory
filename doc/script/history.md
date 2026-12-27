@@ -122,6 +122,27 @@ another.
 About one war in three is over a good; the rest are over borders, grudges and faith as
 before. `Strategy/NeedsTest` holds all of this.
 
+### What play writes
+
+The running game writes into the same record (`Shared/History/LiveEntries`, from `Mind`:
+[strategy.md](strategy.md)): battles, stations lost, the player's kills. A war of small fights would fill it with
+lines that say the same, so what happens again is one entry with a number: the same kind of thing between the same
+ones, in the same system and the same year. The entry's `magnitude` adds up, a battle's `lost` keeps what each side
+lost, and `times` counts the fights. The telling gives the number ("fight 4 times at", "destroys 3 stations of").
+Nothing is left out for being small: a battle of `battleLosses` ships or more makes an entry, and a smaller one counts
+in the entry its sides have that year.
+
+A fight that became a [legend](#the-players-deeds) goes on in its entry (`legend`) until it is over. What comes after it
+is another entry, so a battle with a name is told with its own losses.
+
+Everything written while the game runs, by the history's own processes too, has the seconds of play it was
+written at (`played`) and was last added to (`grew`). The past before the game has neither. An event that happened in no
+one system (a war declared, a treaty, a new leader) has the system it is about in `near`: the capital of the
+faction concerned, the one attacked or the one who sued for peace. `place` stays empty for those, as the
+telling of a place's own past goes by it.
+
+All of these fields are optional, so an older save's events stay as they are.
+
 ### The chronicle
 
 `Shared.History.Chronicle` indexes the model's events by the system they happened at, newest first,
@@ -533,6 +554,8 @@ They are what the player sees of its power in times of peace.
 - **What they lose:** a battle in the system costs them their share of the ships lost there, the lightest first.
   The realm's fleet is refilled as ever (`Investment`); a group takes what it is short of from it at
   `hullsPerHour`, the largest ship first.
+
+In the live game the base mends their ships at anchor for the faction's credits ([Repairs](docking.md#repairs)).
 
 They are the holding's `home`: the groups and the ships there are of them, by kind. A holding's `fleet` counts them.
 

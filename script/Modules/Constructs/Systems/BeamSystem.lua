@@ -9,6 +9,7 @@ local RenderingComponents = require("Modules.Rendering.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 local DamageChain = require("Shared.Helpers.DamageChain")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local SizeDamage = require("Shared.Combat.SizeDamage")
@@ -19,8 +20,6 @@ local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local TICK_EPSILON = 1e-9
 local clearTable = require("table.clear")
 
--- The least an impact flash is of its preset's size, however small the gun: its light still shows on the hull.
-local LEAST_IMPACT = 0.5
 local EMPTY = {}
 
 -- Values a call works with and nobody keeps.
@@ -510,13 +509,15 @@ end
 ---@param damage number|nil What the beam did since its last flash (the flash's size, `ImpactEffectEntity`)
 ---@param gunScale number|nil The scale of the gun it leaves, which the flash follows too (`GunSize`)
 function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId, damage, gunScale)
+    CombatEvents:impact(targetId, position, shieldUp, damage, true)
     -- A beam keeps its impacts on itself (`BeamDefs`); its visual may be a laser profile's.
     local impact = effectDef and (effectDef.impact or effectDef.visual and effectDef.visual.impact)
     if not impact or not position then
         return
     end
+    local size = GunSize.hit(gunScale)
     -- A shield hit lights the target's shield bubble.
-    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage) end
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage, size) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return
@@ -535,7 +536,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         color = preset.color,
         intensity = preset.intensity,
         dim = share,
-        radius = preset.radius * math.max(LEAST_IMPACT, GunSize.glow(gunScale)),
+        radius = preset.radius * size,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,

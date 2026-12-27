@@ -65,6 +65,8 @@ SystemSim.Defaults = {
     -- When the first round is (after one interval without it): the first hulls of a kind take time to design.
     firstFleetAt = nil,
     shipCost = 4000,
+    reservePerShip = 2000,
+    surplusPerMinute = 0.02,
     tradeDemand = 500,
     miningDemand = 1500,
     maxPerKind = 8,
@@ -245,7 +247,7 @@ function SystemSim:makeStation(entry, index)
     local flows = MarketRules.flows(lines)
     local station = {
         index = index, kind = entry.kind, owner = entry.owner, place = entry,
-        credits = entry.credits or def.credits * size,
+        credits = entry.credits or def.credits * size, startCredits = def.credits * size,
         lines = lines, flows = flows, stock = stock, cap = def.stockCapCycles or 16, shift = {}, history = {},
         inbound = {}, promised = {}, at = 0, booked = -math.huge, bids = {}, asks = {}, orders = {},
     }
@@ -778,6 +780,27 @@ function SystemSim:yardWith(kind)
     return nil, hull
 end
 
+---What a faction can pay for a ship: its account less `reservePerShip` for each of its working ships
+---(`SpawnerSystem:shipMoneyOf`).
+---@param index integer
+---@return number
+function SystemSim:shipMoneyOf(index)
+    local working = 0
+    for _, count in pairs(self.shipCount[index] or {}) do working = working + count end
+    return math.max(0, self.accounts[index].credits - working * self.config.reservePerShip)
+end
+
+---A faction's stations pay it part of what they hold above their starting money
+---(`SpawnerSystem:paySurplus`).
+function SystemSim:paySurplus()
+    local share = self.config.surplusPerMinute * self.config.fleetIntervalS / 60
+    for _, station in ipairs(self.stations) do
+        local account = station.owner and self.accounts[station.owner]
+        local due = account and math.floor((station.credits - station.startCredits) * share) or 0
+        if due >= 1 then station.credits, account.credits = station.credits - due, account.credits + due end
+    end
+end
+
 ---Buys a ship of a kind for a faction: a hull on hand at the shipyard, else (a light kind) one from outside.
 ---@param index integer
 ---@param kind string
@@ -788,14 +811,14 @@ function SystemSim:buyShip(index, kind, light)
     local yard, hull = self:yardWith(kind)
     if yard then
         local price = self:askOf(yard, hull)
-        if account.credits < price then return false end
+        if self:shipMoneyOf(index) < price then return false end
         account.credits, yard.credits = account.credits - price, yard.credits + price
         yard.stock[hull] = yard.stock[hull] - 1
         yard.asks[hull] = nil
         self.stats.fromYard = self.stats.fromYard + 1
     else
         local price = self.config.shipCost * HullClasses:weightOf(kind)
-        if account.credits < price or (self.hasYard and not light) then return false end
+        if self:shipMoneyOf(index) < price or (self.hasYard and not light) then return false end
         account.credits = account.credits - price
         self.stats.spentOutside = self.stats.spentOutside + price
         self.stats.imported = self.stats.imported + 1
@@ -806,16 +829,16 @@ end
 
 ---A faction's fighters: one on order at a time while it has fewer than it keeps, the price set aside meanwhile
 ---(the Fleet project, `ProjectMethods.BuildEach`).
----@param account table
+---@param index integer The faction
 ---@param wanted integer
-function SystemSim:orderFighters(account, wanted)
-    local config = self.config
+function SystemSim:orderFighters(index, wanted)
+    local config, account = self.config, self.accounts[index]
     local order = account.order
     if order then
         local yard, hull = self:yardWith("Fighter")
         local price = yard and self:askOf(yard, hull) + config.fighterParts
         if not self.hasYard then price = config.shipCost + config.fighterParts end
-        if price and order.escrow + account.credits >= price then
+        if price and order.escrow + self:shipMoneyOf(index) >= price then
             account.credits = account.credits + order.escrow - price
             if yard then
                 yard.credits, yard.stock[hull] = yard.credits + price, yard.stock[hull] - 1
@@ -829,7 +852,7 @@ function SystemSim:orderFighters(account, wanted)
         end
     elseif account.fighters < wanted and self.now >= account.nextOrderAt then
         account.nextOrderAt = self.now + config.orderEveryS
-        local escrow = math.min(account.credits, config.shipCost + config.fighterParts)
+        local escrow = math.min(self:shipMoneyOf(index), config.shipCost + config.fighterParts)
         account.credits = account.credits - escrow
         account.order = { escrow = escrow, until_ = self.now + config.orderGiveUpS }
     end
@@ -839,6 +862,7 @@ end
 ---for or its unarmed ships need, and buys the ship the most valuable open work calls for.
 function SystemSim:upkeepFleets()
     local config = self.config
+    self:paySurplus()
     local trade, mining, load = self:unfilled()
     for index = 1, self.factionCount do
         local account = self.accounts[index]
@@ -857,7 +881,7 @@ function SystemSim:upkeepFleets()
         for _, count in pairs(fleet) do unarmed = unarmed + count end
         local paid = math.floor(self:earningRate(account) * HOUR * config.defenseShare / config.fighterUpkeepPerHour)
         local guards = math.ceil(unarmed / config.unarmedPerFighter)
-        self:orderFighters(account, math.min(config.maxPerKind, math.max(paid, guards)))
+        self:orderFighters(index, math.min(config.maxPerKind, math.max(paid, guards)))
 
         local kind, best = nil, 1
         local tradeShare, miningShare = trade / config.tradeDemand, mining / config.miningDemand

@@ -18,7 +18,7 @@ flat out vec2 vMeta;
    `caps` 0 the quad stops at the ends: the segments of a closed curve meet there, and caps would add
    their light again where they overlap. */
 bool mapLineVertex(vec3 va, vec3 vb, float t, float side, float width, float along0, float caps, out vec4 position) {
-  float nearZ = -max(mapScale.x * 1e-4, 1e-9);
+  float nearZ = -max(mapScale.x * 1e-4, 1e-20);
   if (va.z > nearZ && vb.z > nearZ) {
     position = MAP_CULLED;
     return false;

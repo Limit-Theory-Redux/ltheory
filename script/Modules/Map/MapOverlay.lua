@@ -11,6 +11,7 @@ local MapSystemInfo = require("Modules.Map.MapSystemInfo")
 local MapOutliner = require("Modules.Map.MapOutliner")
 local MapCommandCard = require("Modules.Map.MapCommandCard")
 local MapBattleWindow = require("Modules.Map.MapBattleWindow")
+local MapCloseMarks = require("Modules.Map.MapCloseMarks")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
@@ -679,22 +680,24 @@ function MapOverlay:drawReticles()
     end
     local sx, sy, ss = at(view.selected)
     if sx then brackets(sx, sy, ss + 4 * k, C.Cyan, 0.95, t) end
-    -- The player's ships picked to take orders (`PlayerFleet`): a ring each, and the box being dragged.
-    local picked = PlayerFleet.selection.ids
-    if #picked > 0 and sysA > 0.3 then
+    MapCloseMarks.draw(view)
+    -- The player's ships picked to take orders (`PlayerFleet`): a ring each, and the box being dragged. The close look
+    -- marks them and their orders its own way.
+    local picked, far = PlayerFleet.selection.ids, 1 - view:closeAlpha()
+    if #picked > 0 and sysA > 0.3 and far > 0.01 then
         local ids = {}
         for _, id in ipairs(picked) do ids[id] = true end
         for _, e in ipairs(view.entries) do
             if e.own and e.kind == "ship" and e.entity and ids[e.entity.id] then
                 local x, y, s = at({ entry = e })
                 if x then
-                    DrawEx.Ring(x, y, s + 2 * k, MapStyle.color(C.UpInk, 0.9), false)
+                    DrawEx.Ring(x, y, s + 2 * k, MapStyle.color(C.UpInk, 0.9 * far), false)
                     -- Under a direct order about something: a line there.
                     local target = PlayerFleet:orderTarget(e.entity)
                     local entry = target and view:entryOf(target)
                     local tx, ty
                     if entry then tx, ty = at({ entry = entry }) end
-                    if tx then DrawEx.SimpleLine(x, y, tx, ty, MapStyle.color(C.UpInk, 0.45), 1) end
+                    if tx then DrawEx.SimpleLine(x, y, tx, ty, MapStyle.color(C.UpInk, 0.45 * far), 1) end
                 end
             end
         end
@@ -850,6 +853,11 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             if asset.orders and view.modeSet ~= "command" then
                 lines[#lines + 1] = { "Orders", AssetsRenderSystem.OrderNames[asset.orders] or asset.orders, color = C.UpInk }
             end
+            local defense = e.entity:get(ConstructsComponents.Defense)
+            if defense and defense:getMaxShield() > 0 then
+                lines[#lines + 1] = { "Shield", string.format("%d%%",
+                    math.floor(defense:getCurrentShield() / defense:getMaxShield() * 100 + 0.5)), color = C.Holo }
+            end
             lines[#lines + 1] = { "Hull", string.format("%d%%", math.floor(asset.hull * 100 + 0.5)),
                 color = AssetsRenderSystem.hullColor(asset.hull) }
         end
@@ -896,15 +904,18 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     local rowH = math.floor(22 * k)
     local pilotAction = s and (s.entry or (s.system and view:pilotTarget())) and view:pilotAction()
     local footer = pilotAction and 40 * k or 0
+    -- A system next door, for a ship that opens wormholes by itself.
+    local wormhole = view:wormholeAction()
+    if wormhole then footer = footer + (pilotAction and 30 or 40) * k end
     -- A battle: the player's ships can be sent there.
     local sendTitle, send
     if s and s.entry and s.entry.kind == "battle" then sendTitle, send = MapBattles.sendAction(s.entry) end
-    if send then footer = footer + (pilotAction and 30 or 40) * k end
+    if send then footer = footer + ((pilotAction or wormhole) and 30 or 40) * k end
     local battle = view.modeSet == "command" and s and s.entry and MapBattles.reportOf(s.entry) or nil
-    if battle then footer = footer + ((pilotAction or send) and 30 or 40) * k end
+    if battle then footer = footer + ((pilotAction or wormhole or send) and 30 or 40) * k end
     -- One of the player's fleet, on Command: what it can be told.
     local ordered = view.modeSet == "command" and s and s.entry and s.entry.own and s.entry.kind == "ship"
-        and PlayerFleet:owns(s.entry.entity) and { s.entry.entity } or nil
+        and PlayerFleet:commands(s.entry.entity) and { s.entry.entity } or nil
     local ordersH = ordered and MapCommandCard.orders(self, ordered, 0, 0, w - 28 * k, true) + 6 * k or 0
     footer = footer + ordersH
     -- No taller than its room: its lines scroll (`MapScroll`), the title and the footer stay.
@@ -918,7 +929,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     MapStyle.panel(x, y, w, hgt)
     if view.modeSet == "command" then
         -- A click between the card's buttons is none on the map under it.
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, action = function() end }
+        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, ground = true,
+            action = function() end }
     end
     local ly = MapStyle.head(x, y, w - 14 * k, title, note, accent)
     MapScroll.bar(scrollId, x, ly, w, linesH, first, count, #lines)
@@ -961,6 +973,14 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
                 pilotAction == "engage" and (view:pilotJumps() and "JUMP THROUGH THE GATE" or "AUTOPILOT TO IT") or "CANCEL AUTOPILOT",
                 GeneralActions.AutoPilotToggle,
                 function() view:runPilotAction() end, pilotAction == "engage")
+            by = by + 30 * k
+        end
+        if wormhole then
+            local isStop = wormhole == "stop"
+            MapStyle.button(bx, by, bw, bh, isStop and "BREAK OFF THE WORMHOLE" or "OPEN A WORMHOLE THERE",
+                MapStyle.Button.Plain, pointerIn(bx, by, bw, bh), 12)
+            self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh,
+                action = function() view:runWormholeAction() end }
             by = by + 30 * k
         end
         if send then
@@ -1107,7 +1127,8 @@ function MapOverlay:drawLegend(x, bottom, measure)
     local title = inSystem and (mode.name .. " · " .. (view.here and view.data.names[view.here] or "this system")) or mode.name
     local ly
     if command then
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, action = function() end }
+        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, ground = true,
+            action = function() end }
         ly = MapStyle.head(x, y, w, "Show on map", view.filter.key ~= nil and "filtered" or nil)
         -- The active plane's height, which Shift and the wheel move.
         if view:planeShown() then
@@ -1250,6 +1271,8 @@ end
 function MapOverlay:drawPlane(onControl)
     local view = self.view
     if not view:planeShown() then return end
+    -- The close look's rings show the plane while it goes along with the lead ship.
+    if view.planeRides and view:closeAlpha() > 0.5 then return end
     local k, cam = MapStyle.scale, view.camera
     local accent = GameMenu.accent()
     -- The patch, while the cursor is over the map and not over a control (`view.planeProbe`: a fixed
@@ -1317,7 +1340,8 @@ function MapOverlay:drawMenu(sw, sh)
     local x = math.min(menu.x + 6 * k, sw - w - 8 * k)
     local y = math.min(menu.y + 6 * k, sh - hgt - 8 * k)
     MapStyle.panel(x, y, w, hgt)
-    self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, action = function() end }
+    self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, ground = true,
+        action = function() end }
     MapStyle.text(title:upper(), 11, x + 12 * k, y, w - 24 * k, headH, C.Ink3, 1, F.Semibold)
     local mp = Input:mouse():position()
     for i, item in ipairs(items) do

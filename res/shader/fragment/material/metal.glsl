@@ -30,7 +30,6 @@ uniform sampler2D texSpec;
 
 void main() {
   fadeOut();
-  cutHull();
   vec3 N = normalize(normal);
   vec3 uvw = abs(vertPos.xyz) * (scale * 1.0e4 / METAL_TILE_M);
   vec3 diff = linear(texture(texDiffuse, triplanarCoords(uvw)).xyz);
@@ -97,4 +96,5 @@ void main() {
   setNormal(N);
   setRoughness(gloss);
   setMaterial(material);
+  cutHull();
 }

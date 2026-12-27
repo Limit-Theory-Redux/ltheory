@@ -1,5 +1,6 @@
 local CivModel = require("Shared.History.CivModel")
 local LiveLegends = require("Shared.History.LiveLegends")
+local LiveEntries = require("Shared.History.LiveEntries")
 local Order = require("Shared.History.Civ.OrderProcess")
 local HomeFleets = require("Shared.History.HomeFleets")
 local Needs = require("Shared.History.Needs")
@@ -44,6 +45,7 @@ local Mind = {}
 ---@field signals table The folded signals (`StrategySignals:fold`)
 ---@field years number The model years the tick covers
 ---@field who string|nil How the chronicle names the player
+---@field played number|nil Seconds of play so far, for what the tick writes
 ---@field lossAt table<integer, number[]>|nil Where each faction lost most of its ships there (`LiveLegends.mark`)
 ---@field lossReach number|nil How far apart ships are lost in one place
 
@@ -241,11 +243,10 @@ local function restrictFacts(model, s, cfg)
     for _, key in ipairs(order) do
         local b = battles[key]
         if model.systems[b.system] then
-            local event = b.lost >= cfg.battleLosses and model:record(CivModel.Kind.Battle,
-                { actors = { b.a, b.b }, place = b.system, magnitude = b.lost }) or nil
-            LiveLegends.fought(model, { system = b.system, event = event, sides = { b.a, b.b },
-                lost = { b.of[b.a], b.of[b.b] }, at = lossAt[b.of[b.b] > b.of[b.a] and b.b or b.a],
-                reach = s.lossReach })
+            local fight = { system = b.system, sides = { b.a, b.b }, lost = { b.of[b.a], b.of[b.b] } }
+            LiveLegends.fought(model, { system = b.system, sides = fight.sides, lost = fight.lost,
+                event = LiveEntries.battle(model, fight, cfg.battleLosses, s.played),
+                at = lossAt[b.of[b.b] > b.of[b.a] and b.b or b.a], reach = s.lossReach })
         end
     end
     each(signals, "combat.stationLost", function(victim, killer, system, count)
@@ -255,9 +256,9 @@ local function restrictFacts(model, s, cfg)
             local rel = model:relation(victim, killer)
             rel.tension = math.min(1, rel.tension + count * cfg.tensionPerStation)
         end
-        for _ = 1, count do
-            model:record(CivModel.Kind.StationLost, { actors = { victim, known(killer) and killer or nil }, place = system })
-        end
+        LiveEntries.add(model, CivModel.Kind.StationLost,
+            { actors = { victim, known(killer) and killer or nil }, place = system, magnitude = count },
+            { played = s.played })
     end)
     -- Ships lost to enemies are gone from their faction's fleet, wherever it goes next (what a ship meets in
     -- peace is the model's own attrition).
@@ -277,8 +278,9 @@ local function restrictFacts(model, s, cfg)
     each(signals, "player.shipKill", function(victim, system, _, count)
         if not known(victim) or not model.systems[system] then return end
         player.standing[victim] = math.max(-1, (player.standing[victim] or 0) - 0.05 * count)
-        local event = model:record(CivModel.Kind.Deed,
-            { actors = { victim }, place = system, magnitude = count, who = s.who })
+        local on = LiveLegends.underWay(model, { system = system, sides = { victim }, player = true }) ~= nil
+        local event = LiveEntries.add(model, CivModel.Kind.Deed,
+            { actors = { victim }, place = system, magnitude = count, who = s.who }, { played = s.played, on = on })
         LiveLegends.fought(model, { system = system, event = event, sides = { victim }, lost = { count },
             player = true, who = s.who, at = lossAt[victim], reach = s.lossReach })
     end)
@@ -298,7 +300,8 @@ local function restrictFacts(model, s, cfg)
     each(signals, "player.stationKill", function(victim, system, _, count)
         if not known(victim) or not model.systems[system] then return end
         player.standing[victim] = math.max(-1, (player.standing[victim] or 0) - 0.3 * count)
-        model:record(CivModel.Kind.Deed, { actors = { victim }, place = system, magnitude = count, outcome = "station", who = s.who })
+        LiveEntries.add(model, CivModel.Kind.Deed, { actors = { victim }, place = system, magnitude = count,
+            outcome = "station", who = s.who }, { played = s.played })
     end)
     each(signals, "economy.traded", function(faction, _, _, _, credits)
         if known(faction) then model.factions[faction].treasury = model.factions[faction].treasury + credits * cfg.tradeTax end
@@ -447,12 +450,17 @@ function Mind.tick(model, state, s, cfg, pause)
     local decisions = {}
     if s.system and model.systems[s.system] then restrictHoldings(model, s) end
     restrictMarket(model, s, cfg, state)
+    local events = #model.events
     restrictFacts(model, s, cfg)
     state.ticks = (state.ticks or 0) + 1
-    if s.years <= 0 then return decisions end
+    if s.years <= 0 then
+        LiveEntries.stamp(model, events, s.played)
+        return decisions
+    end
     local live = s.system and model.systems[s.system] and #s.live > 0
     local before = live and capture(model, s)
     Mind.step(model, s.years, pause)
+    LiveEntries.stamp(model, events, s.played)
     if live then lift(model, s, before, decisions, state, cfg) end
     return decisions
 end

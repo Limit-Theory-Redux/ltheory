@@ -78,7 +78,7 @@ local function consumeRequest(drive, input, rb, profile)
 
     local state = drive:getState()
     if request == Enums.TravelDriveRequest.Engage then
-        if state == "idle" and (drive:getWing() or not stationNear(rb, profile)) then
+        if state == "idle" and not drive:isReserved() and (drive:getWing() or not stationNear(rb, profile)) then
             drive:setState("charging")
             drive:setChargeTime(0)
             return JumpEvents.Spool

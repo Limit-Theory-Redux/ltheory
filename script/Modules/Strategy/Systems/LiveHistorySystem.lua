@@ -387,7 +387,7 @@ function LiveHistorySystem:tick(seconds)
     if not model then return end
     local snapshot = {
         system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
-        years = seconds / self.config.yearS, who = playerName(), lossAt = self.lossAt,
+        years = seconds / self.config.yearS, who = playerName(), played = self.game and self.game.playTime, lossAt = self.lossAt,
         lossReach = self:lossReach(),
         routes = require("Modules.Convoys.Systems.ConvoySystem"):neighbours(),
     }
@@ -506,9 +506,11 @@ function LiveHistorySystem:effect_fleet(d)
     local role = (model.factions[d.faction].wars or 0) > 0 and "Fighter" or "Hauler"
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
     local made = 0
+    local Methods = require("Modules.Projects.Managers.ProjectMethods")
     for _ = 1, math.min(d.count or 1, 3) do
-        local project = ProjectManager:create({ kind = "BuildShip", ownerId = entry.leader.id, fundFromOwner = true,
-            budget = self.config.shipBudget, target = { role = role },
+        local budget = Methods.shipBudget(entry.leader.id, self.config.shipBudget)
+        local project = budget and ProjectManager:create({ kind = "BuildShip", ownerId = entry.leader.id,
+            fundFromOwner = true, budget = budget, target = { role = role },
             failIf = { "After", time = MarketplaceSystem:now() + 3600 } })
         if project then made = made + 1 end
     end

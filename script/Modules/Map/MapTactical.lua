@@ -45,6 +45,7 @@ return function(MapView)
         if mode == self.cameraMode then return end
         local cam = self.camera
         if self.cameraMode == "3d" then self.pitch3d = cam.pitchTarget end
+        if self.cameraMode == "tactical" then self:leaveClose() end
         self.cameraMode = mode
         self.flat = mode == "2d"
         if mode == "2d" then
@@ -52,7 +53,8 @@ return function(MapView)
         elseif mode == "3d" then
             cam.pitchTarget = self.pitch3d or 0.75
         else
-            self.toPlane = true
+            self.toPlane, self.planeRides = true, true
+            self:askClose()
         end
     end
 
@@ -75,9 +77,14 @@ return function(MapView)
         return self.modeSet == "command" and (self.sysAlpha or 0) > 0.5 and self.entries ~= nil
     end
 
-    ---The active plane's height above the ecliptic (game units; 0: the ecliptic).
+    ---The active plane's height above the ecliptic (game units; 0: the ecliptic). In the close look (`MapClose`) it goes
+    ---along with the lead ship until it is stepped.
     ---@return number
     function MapView:planeHeight()
+        if self.planeRides and self:closeAlpha() > 0 and self.originPos then
+            local lead = self:closeLead()
+            if lead then return self.posOf(lead).y - self.originPos.y end
+        end
         return self.plane or 0
     end
 
@@ -91,7 +98,7 @@ return function(MapView)
 
     ---Puts the active plane at a height above the ecliptic (game units).
     function MapView:setPlane(height)
-        self.plane = height
+        self.plane, self.planeRides = height, false
         self.toPlane = true
     end
 
@@ -151,16 +158,23 @@ return function(MapView)
     ---@return string
     function MapView:planeText()
         local hgt = self:planeHeight()
+        -- In the close look the lead's height is what it is told from, in the measure of the rings.
+        local lead = self:closeAlpha() > 0.5 and self.originPos and self:closeLead()
+        if lead then
+            hgt = hgt - (self.posOf(lead).y - self.originPos.y)
+            if math.abs(hgt) < 1e-6 then return "LEVEL WITH " .. (lead.label or "YOU"):upper() end
+        end
         if math.abs(hgt) < 1e-12 then return "ECLIPTIC" end
         return (hgt > 0 and "+" or "-") .. UniverseScaleConfig:formatDistance(math.abs(hgt))
     end
 
-    ---The tactical camera's pitch at its distance: held in a system, steepening out to the galaxy.
+    ---The tactical camera's pitch at its distance: held in a system, steepening out to the galaxy, the close look's
+    ---own near the player's ships.
     ---@return number
     function MapView:tacticalPitch()
         local r = self.sysRadius or 1
         local t = smoothstep(math.log(r * 0.05), math.log(r * 40), math.log(math.max(self.camera.dist, 1e-30)))
-        return TACTICAL_PITCH + (TOP_PITCH - TACTICAL_PITCH) * t
+        return self:closePitch(TACTICAL_PITCH + (TOP_PITCH - TACTICAL_PITCH) * t)
     end
 
     ---Holds the tactical camera to its pitch and to the active plane, and pans it at the screen's

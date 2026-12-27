@@ -20,6 +20,7 @@ local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSyste
 local People = require("Modules.People.Components")
 local ShipTierDefs = require("Shared.Definitions.ShipTierDefs")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local CargoList = require("Shared.Helpers.CargoList")
 local EntityName = require("Shared.Helpers.EntityName")
 
 local HoldUp = require("Modules.Factions.Managers.HoldUp")
@@ -368,7 +369,8 @@ function CombatAgentSystem:strengthNear(ship, pos, own, range)
         local faction = FactionManager:factionOf(other)
         if own and faction and faction.id == own.id then
             mates = mates + 1
-        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid) and FactionManager:isHostile(own, faction)
+        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid)
+            and FactionManager:isHostile(own, faction or FactionManager:sideOf(other))
             and not FactionManager:atPeace(own or ship, other) then
             foes = foes + 1
             if d2 < nearestD2 or (d2 == nearestD2 and other.id < guard.id) then guard, nearestD2 = other, d2 end
@@ -481,7 +483,7 @@ function CombatAgentSystem:findPrey(ship, pos, own)
         local economic = PeopleManager:commandOf(other, Economy.EconomyAgent)
         if not economic or other:get(ConstructComponents.WeaponControl) then return false end
         if FactionManager:inTruce(other.id) then return false end
-        if not FactionManager:isHostile(own, FactionManager:factionOf(other)) then return false end
+        if not FactionManager:isHostile(own, FactionManager:sideOf(other)) then return false end
         if PirateRealmSystem:spares(own, other) then return false end
         local phase = DockingSystem:phaseOf(other)
         if phase ~= nil and phase ~= Enums.DockingPhase.Approaching then return false end
@@ -721,7 +723,7 @@ function CombatAgentSystem:raid(ship, agent, now)
     if victimFaction and own then FactionManager:adjust(victimFaction, own, -self.raidPenalty) end
     require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim, ship)
     if taken > 0 then require("Modules.Factions.Systems.LawSystem"):onRaid(victim, ship) end
-    RaidSystem():robbed(ship)
+    RaidSystem():robbed(ship, { cargo = CargoList.of(loot) })
     -- Loot an owner's Steal contract wants goes to its station, for the contract's fee. The rest stays
     -- in the raider's hold: it goes home with it and sells it there, or at a den, whose fence pays from its
     -- own account. A raider with no home has nowhere to sell it, and keeps it; no credits are made for

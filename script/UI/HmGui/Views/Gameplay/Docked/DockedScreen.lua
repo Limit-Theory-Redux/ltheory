@@ -35,7 +35,9 @@ local GlobalMarket = require("UI.HmGui.Views.Gameplay.Docked.GlobalMarket")
 local DataIntel = require("UI.HmGui.Views.Gameplay.Docked.DataIntel")
 local CartographicsScreen = require("UI.HmGui.Views.Gameplay.Docked.CartographicAgency")
 local EntityName = require("Shared.Helpers.EntityName")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local LegendLore = require("Modules.Discovery.Managers.LegendLore")
+local NewsSystem = require("Modules.News.Systems.NewsSystem")
 
 local C = Style.Color
 local F = Style.Font
@@ -141,7 +143,9 @@ end
 ---Opens a screen as the player does (nil: the one used last).
 ---@param name string|nil
 function DockedScreen.open(name)
+    local wasOpen = DockedScreen.isOpen()
     if DockedScreen.show(name or screen) then
+        ScreenEvents:report(wasOpen and "tab" or "menuOpen")
         require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "screen:" .. screen })
     end
 end
@@ -153,6 +157,7 @@ function DockedScreen.close()
     opened, newsOpen = false, false
     if message then message.hover = false end
     TextField.reset()
+    ScreenEvents:report("menuClose")
     return true
 end
 
@@ -183,13 +188,27 @@ function DockedScreen.quick(station)
     return names
 end
 
----Shows a short message for a few seconds, in the top strip or by the station's menu.
+---Adds a line to the news feed alone.
 ---@param text string
-function DockedScreen.notify(text)
-    message = { text = text, left = MESSAGE_S, hover = false }
+function DockedScreen.tell(text)
     table.insert(news, 1, { text = text, at = clock and clock:getElapsed() or 0 })
     if #news > NEWS_KEPT then news[#news] = nil end
     if not newsOpen then unread = unread + 1 end
+end
+
+---The messages in the news feed, the latest first, each with how many seconds ago it came.
+---@return { text: string, ago: number }[]
+function DockedScreen.messages()
+    local now, out = clock and clock:getElapsed() or 0, {}
+    for i, item in ipairs(news) do out[i] = { text = item.text, ago = now - item.at } end
+    return out
+end
+
+---Shows a short message for a few seconds, in the top strip or by the station's menu, and keeps it in the feed.
+---@param text string
+function DockedScreen.notify(text)
+    message = { text = text, left = MESSAGE_S, hover = false }
+    DockedScreen.tell(text)
 end
 
 ---The message showing, and how much of it (0..1, it fades out), its time moved on by `dt` seconds.
@@ -222,6 +241,9 @@ function DockedScreen.update(station)
     local data = faction and faction:get(Factions.Faction)
     ownerName = data and data:getName() or "Independent"
     Commodities.resetVisit()
+    -- What happened in the galaxy, the most important on top.
+    local articles = NewsSystem:hearAt(station)
+    for i = #articles, 1, -1 do DockedScreen.tell(articles[i].paper .. ": " .. articles[i].paras[1]) end
     -- The docks tell a story of the place's past the player has not heard.
     local story = LegendLore.heardAt(station)
     if story then DockedScreen.notify(story) end
@@ -353,10 +375,11 @@ local function drawRail()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setMarginLeft(40)
             Gui:endContainer()
-            if hover and Style.pressed() then
+            if hover and Style.clicked() then
                 if item.draw then
                     DockedScreen.open(item.name)
                 else
+                    ScreenEvents:report("deny")
                     DockedScreen.notify(string.format("%s: not built yet", item.name))
                 end
             end

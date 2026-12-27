@@ -65,7 +65,7 @@ local StationEconomies = {
     Foundry = {
         radiusM = { 900, 1600 },
         name = "Foundry",
-        modules = { M("Foundry", "SteelFoundry"), M("Smelter", "ScrapSmelter") },
+        modules = { M("Foundry", "SteelFoundry", 2), M("Smelter", "ScrapSmelter") },
         credits = 40000,
         stock = { { item = Items.RefinedMaterials.Iron, count = 12 }, { item = Items.Miscellaneous.EnergyCell, count = 10 } },
     },

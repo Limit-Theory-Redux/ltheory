@@ -418,7 +418,7 @@ function MapBattleWindow.draw(overlay, sw, sh)
     local mark = view:entryOf({ id = MapBattles.idOf(report) })
     if mark then button("SHOW ON MAP", Look.Plain, function() view:flyTo({ entry = mark }) end) end
     local fleet = {}
-    for _, ship in ipairs(own) do if PlayerFleet:owns(ship) then fleet[#fleet + 1] = ship end end
+    for _, ship in ipairs(own) do if PlayerFleet:commands(ship) then fleet[#fleet + 1] = ship end end
     if #fleet > 0 then
         button(#fleet == 1 and "PICK YOUR SHIP" or string.format("PICK YOUR %d SHIPS", #fleet), Look.Plain, function()
             PlayerFleet:select(fleet)

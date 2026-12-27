@@ -60,6 +60,7 @@ end
 
 return MapMode {
     name = "Logistics",
+    legs = true,
     hint = "Your fleet's work: its routes, holds and earnings",
     system = Economy.system,
     link = Economy.link,

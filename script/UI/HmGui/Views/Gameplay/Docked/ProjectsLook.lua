@@ -12,7 +12,7 @@ local Look = {}
 local KIND_COLOR = {
     Supply = C.Warn, BuildShip = C.Warn, Fleet = C.Warn, BuildStation = C.Warn, ExpandStation = C.Warn,
     HireShip = C.Warn,
-    Secure = C.UpInk, Guard = C.UpInk, Escort = C.UpInk, Destroy = C.UpInk,
+    Secure = C.UpInk, Guard = C.UpInk, Escort = C.UpInk, Destroy = C.UpInk, Commission = C.UpInk,
 }
 
 local KIND_LABEL = {
@@ -178,7 +178,7 @@ local function drawList(choices, width, rows)
         Gui:endContainer()
         if rowOver then
             over = true
-            if Style.pressed() then picked = choice[1] end
+            if Style.clicked() then picked = choice[1] end
         end
     end
     Gui:endContainer()
@@ -219,7 +219,7 @@ function Look.picker(id, current, choices, width)
     -- the list has under and over the field.
     local pos, scale = Gui:containerPos(), Gui:containerScale()
     local hover = Style.hover()
-    if hover and Style.pressed() then
+    if hover and Style.clicked() then
         if picker.open == id then picker.open = nil else picker.open, picker.scroll = id, 0 end
     end
     local open = picker.open == id

@@ -27,12 +27,19 @@ local VALUE_W = 56
 -- A row of the hull and parts, with the space between rows.
 local ROW_H = 30
 local PRICE_BAR_W = 180
+local ICON_LOCK = "\u{f023}"
 
 -- What each kind is for, at the card's foot.
 local ROLE = {
     Hauler = "Carries goods between stations: trade runs, sales and delivery contracts.",
     Miner = "Mines rocks and salvages wrecks with its laser, and sells what it takes.",
     Fighter = "Armed: patrols, sweeps, escorts and bounties, or escorts your own ship.",
+    Bomber = "Heavy missiles against large ships.",
+    Corvette = "A fast hunter and escort: it catches what a frigate can't and outlasts fighters.",
+    Frigate = "A warship for long fights: far more hull than any light ship, but slower.",
+    Destroyer = "Guards large ships: point defence all round against fighters, bombers and missiles.",
+    Cruiser = "Leads a group where there is no battleship, with drones of its own.",
+    Battleship = "The largest warship for sale: slow and heavily armed, it leads a battle group.",
 }
 
 -- Each kind's hologram lenses (`LoadoutStage.lenses`), made at its first card.
@@ -199,6 +206,7 @@ local WHY = {
 
 ---The line under the price: why it can't be bought, or what it is for.
 local function why(offer, blocked, kind)
+    if blocked == "trust" then return offer.needs, C.Warn end
     if blocked == "credits" then
         local short = offer.price - PlayerManager:credits()
         return string.format("Not enough credits: %s short.", Style.thousands(short)), C.DownInk
@@ -218,8 +226,9 @@ local function price(offer)
     Gui:endContainer()
 end
 
----The foot: the price, Buy (dim when it can't be bought) and why not; or, once Buy is clicked, the
----question with Confirm and Cancel. Returns "buy", "confirm" or "cancel" for a click.
+---The foot: the price, Buy (dim when it can't be bought, a lock beside it when the realm doesn't sell it to the
+---player) and why not; or, once Buy is clicked, the question with Confirm and Cancel. Returns "buy", "confirm"
+---or "cancel" for a click.
 local function foot(offer, kind, asking, width)
     local blocked = PlayerShipyard.blocker(offer)
     local action = nil
@@ -242,6 +251,7 @@ local function foot(offer, kind, asking, width)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         price(offer)
         Style.fill()
+        if blocked == "trust" then Style.icon(ICON_LOCK, 14, C.Warn) end
         if Style.button("BUY", 96, 34, blocked and Style.Button.Off or Style.Button.Primary, 13) then
             action = "buy"
         end

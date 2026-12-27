@@ -250,13 +250,15 @@ function PlayerOperations:itemsWanted(stationId)
     return list
 end
 
----The ships hostile to the player (marauders), by name: what a bounty can be put on.
+---The ships hostile to the player (marauders, and the enemies of the realm they serve), by name: what a bounty can
+---be put on.
 ---@return Entity[]
 function PlayerOperations:hostileShips()
     local list = {}
     for _, agent in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
         local ship = agent.entity
-        if Registry:hasEntity(ship) and FactionManager:isHostile(nil, FactionManager:factionOf(ship)) then
+        if Registry:hasEntity(ship)
+            and FactionManager:isHostile(FactionManager:served(), FactionManager:factionOf(ship)) then
             list[#list + 1] = ship
         end
     end
@@ -274,6 +276,17 @@ function PlayerOperations:roles()
     end
     table.sort(list)
     return list
+end
+
+---Why no one here sells the player a ship of a kind, or nil when they can order one (`ShipTrust`).
+---@param role string|nil
+---@return string|nil reason, string|nil level The standing it takes
+function PlayerOperations:roleBarred(role)
+    if not role then return nil, nil end
+    local ShipTrust = require("Modules.Factions.Managers.ShipTrust")
+    local level, seller = ShipTrust.shortHere(PlayerManager:getPlayer(), role)
+    if not level then return nil, nil end
+    return ShipTrust.reason(level, seller), level
 end
 
 -- A task's `place` for a field: this and its number in `SpawnerSystem.fields`.
@@ -633,6 +646,10 @@ function PlayerOperations:problem(task)
         return hindranceText(quote.why, quote)
     end
     if task.kind == "Destroy" and not Registry:alive(task.entity) then return "Choose a target that is still there." end
+    if task.kind == "BuildShip" or task.kind == "Fleet" then
+        local barred = self:roleBarred(task.role)
+        if barred then return barred end
+    end
     if task.budget <= 0 and task.kind ~= "Guard" then return "Put money in: its contract pays out of it." end
     if task.budget > PlayerManager:credits() then return "You don't have that much money to put in." end
     return nil
@@ -1409,6 +1426,9 @@ function PlayerOperations:projectName(data)
         return string.format("Keep %d %s", t.count or 0, tostring(t.role))
     elseif kind == "Escort" then
         return "Escort " .. nameOf(t.ward)
+    elseif kind == "Commission" then
+        local player = PlayerManager:getPlayer()
+        return player and player.id == t.person and "Your commission" or "Commission of " .. nameOf(t.person)
     end
     return kind
 end

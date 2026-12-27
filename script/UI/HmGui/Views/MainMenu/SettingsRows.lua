@@ -1,4 +1,5 @@
 local MusicPlayer = require("Shared.Audio.MusicPlayer")
+local SoundVolumes = require("Shared.Audio.SoundVolumes")
 local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
@@ -441,14 +442,20 @@ SettingsRows.graphics = {
 -- Audio
 
 local VOLUME = { 0, 1, 0.01 }
-local function applyVolume() MusicPlayer:setGlobalVolume() end
+local function applyVolume()
+    MusicPlayer:setGlobalVolume()
+    SoundVolumes.apply()
+end
 
 SettingsRows.audio = {
     section("Volume"),
     toggle("audio", "soundEnabled", "Sound", "Turns all game audio off and on.", applyVolume),
     slider("audio", "masterVolume", "Master volume", VOLUME, "Scales the music and the sound effects.", applyVolume),
     slider("audio", "musicVolume", "Music volume", VOLUME, "How loud the music is.", applyVolume),
-    slider("audio", "effectsVolume", "Effects volume", VOLUME, "How loud the sound effects are."),
+    slider("audio", "effectsVolume", "Effects volume", VOLUME, "How loud engines, guns and explosions are.",
+        applyVolume),
+    slider("audio", "interfaceVolume", "Interface volume", VOLUME, "How loud clicks, the radio and signals are.",
+        applyVolume),
 }
 
 return SettingsRows

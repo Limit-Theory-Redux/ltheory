@@ -12,6 +12,7 @@ local GateManager = require("Modules.Travel.Managers.GateManager")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local OrbitMath = require("Shared.Helpers.OrbitMath")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local MapCamera = require("Modules.Map.MapCamera")
 local MapBattles = require("Modules.Map.MapBattles")
 local MapData = require("Modules.Map.MapData")
@@ -32,6 +33,9 @@ local Economy = require("Modules.Economy.Components")
 local Items = require("Shared.Registries.Items")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local PlayerStance = require("Modules.Player.Managers.PlayerStance")
+local Sight = require("Modules.Presence.Sight")
+local RenderComponent = require("Modules.Rendering.Components").Render
+local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 
 -- The in-game map (doc/script/map.md): the star system the player is in and the galaxy round it as
 -- one instrument, one camera from a moon's orbit out to the whole galaxy, recoloured by map modes.
@@ -302,23 +306,58 @@ function MapView:useModeSet(name)
     if self.away and name == "command" then self:flyTo({ system = self.here }) end
 end
 
----How much of the rendered scene shows under the map now (0: none, the hologram alone). The scene is of
----the player's system: a remembered one is a hologram in every view.
+---How much of the rendered scene shows under the map now (0: none, the hologram alone): the picked view's, or the
+---close look's (`MapClose`).
 ---@return number
 function MapView:worldAlpha()
+    return math.max(self:viewAlpha(), self:closeAlpha())
+end
+
+---How much of the rendered scene the picked view shows. The scene is of the player's system: a remembered one is a
+---hologram in every view.
+---@return number
+function MapView:viewAlpha()
     if not self.isOpen or self.away or not VIEWS[self.view].world then return 0 end
     return smoothstep(0.05, 0.5, self.sysAlpha or 0)
+end
+
+---Draws the hull of the player's ship while the map looks at the scene: flown in first person it isn't drawn.
+---@param on boolean
+function MapView:showFlownHull(on)
+    local ship = self.playerShip
+    local render = ship and Registry:hasEntity(ship) and ship:get(RenderComponent)
+    if not render then return end
+    if on and not render:isVisible() then
+        render:setVisible(true)
+        self.hullShown = true
+    elseif not on and self.hullShown then
+        self.hullShown = nil
+        if CameraManager:getActiveCameraName() == "PlayerFirstPerson" then render:setVisible(false) end
+    end
 end
 
 ---Puts the scene's camera where the map's eye is (the scene's frame: the system's world), or with
 ---`on` false gives the camera back to whichever had it.
 ---@param on boolean
 function MapView:useWorldCamera(on)
+    -- Round the player's ship all goes on as if the camera were with it; the tactical camera shows no ship the
+    -- player's sensors never found.
+    if on then
+        local tactical = self.cameraMode == "tactical"
+        Sight.lookFrom(self.playerShip, tactical and self:sceneSight() or nil)
+        local f = self.follow
+        Sight.goAlong(f and f.entity, self.camera.dist / self.sysScale)
+        RenderCoreSystem:setUnseen(tactical and self.unseen or nil)
+    else
+        Sight.reset()
+        RenderCoreSystem:setUnseen(nil)
+    end
     if not on then
         if self.prevCamera then
             CameraManager:setActiveCamera(self.prevCamera)
             self.prevCamera = nil
         end
+        self:showFlownHull(false)
         return
     end
     if not self.cameraEntity then
@@ -329,6 +368,7 @@ function MapView:useWorldCamera(on)
         self.prevCamera = CameraManager:getActiveCameraName()
         CameraManager:setActiveCamera("Map")
     end
+    self:showFlownHull(true)
     local cam = self.camera
     local cx, cy, cz = self:systemCenter()
     local o, k = self.originPos, self.sysScale
@@ -388,6 +428,8 @@ function MapView:scanBodies()
     local playerFaction = self.playerShip and FactionManager:factionOf(self.playerShip)
     local historyColor, historyId = self:historyFactionColors()
     local layers = self.layers
+    ---@type table<integer, boolean> The ships and wrecks the map keeps to itself, by entity id
+    self.unseen = {}
 
     local function add(e)
         if not e then return end
@@ -435,6 +477,7 @@ function MapView:scanBodies()
             local kind = same(entity, self.playerShip) and "player" or "ship"
             local own = kind == "ship" and PlayerAssets:owns(entity)
             local show = kind == "player" or (own and layers.own) or (not own and layers.traffic)
+            if not show and not own then self.unseen[entity.id] = true end
             local e = show and add(entryOf(entity, kind, kind == "player" and "You" or (nameOf(entity) or "Ship")))
             if e then
                 e.color = own and OWN or NATURAL[kind]
@@ -628,8 +671,8 @@ end
 
 ---Of the system's entries and orbits, what the player knows (`Knowledge`; all with discovery off):
 ---bodies and stations once located, named once surveyed; other ships only as contacts within
----`DiscoveryDefs.ContactRange` of the system's reach from the player's ship, and a station's ships only
----once it is surveyed; an orbit once its body (a belt's parent) is known. The scale is the whole
+---`DiscoveryDefs.ContactRange` of the system's reach from the player's ship or in a fight with a ship of theirs, and a
+---station's ships only once it is surveyed; an orbit once its body (a belt's parent) is known. The scale is the whole
 ---system's: it does not change as the player finds more.
 ---@return table[] entries, table[] orbits
 function MapView:knownOnly(entries, orbits, reach)
@@ -639,6 +682,7 @@ function MapView:knownOnly(entries, orbits, reach)
     end
     local here = self.playerShip and Registry:hasEntity(self.playerShip) and QueryKinds.positionOf(self.playerShip) or nil
     local contact = DiscoveryDefs.ContactRange * reach
+    local fought, own = self:foughtByOwn(entries)
     local kept, keep = {}, {}
     for _, e in ipairs(entries) do
         local ok
@@ -648,6 +692,11 @@ function MapView:knownOnly(entries, orbits, reach)
         elseif e.kind == "ship" then
             local p = posOf(e)
             ok = here ~= nil and (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2 <= contact * contact
+            if not ok then
+                -- One that fights a ship of the player's: that one reports it.
+                local combat = e.entity:get(Factions.CombatAgent)
+                ok = fought[e.entity.id] or (combat ~= nil and own[combat.target or -1]) or false
+            end
         elseif e.kind == "field" then
             local level = Knowledge:levelOf("field", e.fieldIndex)
             ok = level >= DiscoveryDefs.Level.Located
@@ -677,6 +726,8 @@ function MapView:knownOnly(entries, orbits, reach)
         if ok then
             kept[#kept + 1] = e
             keep[e.entity.id] = true
+        elseif e.kind == "ship" or e.kind == "wreck" then
+            self.unseen[e.entity.id] = true
         end
     end
     local keptOrbits = {}
@@ -784,6 +835,7 @@ end
 function MapView:setMode(index)
     if index < 1 or index > #self.modes or index == self.mode then return end
     self.mode = index
+    ScreenEvents:report("tab")
     if self.modeSet == "command" then self:startSweep(MODE_SWEEP_SECONDS) end
     -- A filter belongs to its mode's legend.
     self.filter.key = nil
@@ -921,6 +973,7 @@ end
 function MapView:flyTo(target)
     local cam, d = self.camera, self.data
     if not target then return end
+    ScreenEvents:report("mapFly")
     self.zoomedAway = nil
     if target.system then
         self:letGo()
@@ -997,6 +1050,7 @@ end
 function MapView:overview()
     local d = self.data
     if d.count == 0 then return end
+    ScreenEvents:report("mapFly")
     self:letGo()
     self.camera:flyTo(0, d.planeY, 0, d.radius * 1.7, 1.6)
 end
@@ -1084,6 +1138,7 @@ function MapView:prepare(dt)
     local w, h = Window:width(), Window:height()
     -- The game's field of view, so the hologram lies on the rendered scene.
     self.camera.fovY = math.rad(CameraManager:getFov())
+    self:openCloseAsked()
     self:updateTactical(dt)
     self.camera:update(dt, w, h)
     self:updateFarGalaxy(dt, w, h)
@@ -1091,12 +1146,13 @@ function MapView:prepare(dt)
     self.inSystem = shown == 1
     local alpha, step = self.sysAlpha or shown, dt / SYSTEM_FADE
     self.sysAlpha = alpha + Math.Clamp(shown - alpha, -step, step)
+    self:updateClose(dt)
     self.bodyAlpha = self:bodiesAlpha()
     self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = 0, 0, 0, 0
     self:findRocks(self.bodyAlpha)
     r:beginRocks()
     -- The areas before the bodies: a mode colours a field's mark by what its area is thought to hold.
-    self:areaDraws(1 + (VIEWS[self.view].orbits - 1) * self:worldAlpha())
+    self:areaDraws(self:strengthOf("orbits"))
     if self.bodyAlpha > 0.001 then
         self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.bodyAlpha)
     end
@@ -1241,11 +1297,10 @@ function MapView:draw(w, h)
     frame.heightScale = self.heightScale
     local _, scy = self:systemCenter()
     frame.systemPlane = scy - ey
-    frame.dropAlpha = 0.5 * self.heightScale * (1 + (VIEWS[self.view].grid - 1) * self:worldAlpha())
+    frame.dropAlpha = 0.5 * self.heightScale * self:strengthOf("grid")
     frame.stalks = d.count > 0 and not d.flat
     frame.stalkAlpha = 0.22 * (1 - sysA) * Math.Clamp(math.sqrt(150 / math.max(d.count, 1)) * 1.5, 0.35, 1)
-    local view, worldA = VIEWS[self.view], self:worldAlpha()
-    frame.backdropAlpha = 1 + (view.backdrop - 1) * worldA
+    frame.backdropAlpha = self:strengthOf("backdrop")
     frame.gridSpacing, frame.gridBlend = gridSpacing(cam.dist)
     frame.hazeAlpha = 1 - 0.75 * sysA
     -- The galaxy's grid, round its centre, gives way to the system's round its star.
@@ -1255,7 +1310,7 @@ function MapView:draw(w, h)
     placeGrid(grids[1], 0, d.planeY or 0, 0, (d.radius or 1) * 1.35, (1 - sysA) * (d.count > 0 and 1 or 0), 0,
         cam, frame.gridSpacing)
     -- The system's plane as a lit disc out to its outermost orbit.
-    placeGrid(grids[2], cx, cy, cz, (self.sysRadius or 1) * 1.8, bodyA * (1 + (view.grid - 1) * worldA),
+    placeGrid(grids[2], cx, cy, cz, (self.sysRadius or 1) * 1.8, bodyA * self:strengthOf("grid"),
         (self.sysRadius or 1) * 1.04, cam, frame.gridSpacing)
     -- The territory floor and its volumes: in the galaxy view, the volumes as the map rises into 3D.
     local territory = (1 - sysA) * (d.count > 0 and 1 or 0)
@@ -1288,6 +1343,7 @@ require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapPilot")(MapView)
 require("Modules.Map.MapFilter")(MapView)
 require("Modules.Map.MapInput")(MapView)
+require("Modules.Map.MapClose")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
 require("Modules.Map.MapTactical")(MapView)
 require("Modules.Map.MapRemembered")(MapView)

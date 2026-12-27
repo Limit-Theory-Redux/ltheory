@@ -71,7 +71,8 @@ deterministic identity in `ProceduralCatalog`.
   few pixels on screen far off, where their detail is left out, and are not drawn
   beyond 100 km. Guided shots leave a trail of motor dust, lit by the star,
   that widens evenly as each grain flies on (`effect/smoke_trail.glsl`), kept after the shot is gone and drawn
-  premultiplied in the alpha pass so it can darken. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a
+  premultiplied in the alpha pass so it can darken. It comes in behind the missile and fades out toward where it
+  began; its pieces give way to one another where they overlap, so no seam shows from any side. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a
   second.
 - **Muzzle flashes**: firing adds what that weapon lets out
   (`ProjectileRenderSystem:addMuzzleFlash`, `muzzleFlash` in `effect/shot.glsl`): a gun
@@ -90,9 +91,11 @@ deterministic identity in `ProceduralCatalog`.
   covers, the more of its core takes its own colour, so its weapon is told by it from any distance.
 - **The gun's size**: a visual's widths are authored for a gun of one size, and `Shared/Helpers/GunSize.lua`
   fits them to the gun that fires: a beam is as much thinner as its gun is smaller (`GunSize.beam`), and
-  thicker by the square root for a larger one. Shots' glow, their smoke, and the reach of shots', beams' and
-  firing guns' lights shrink by the square root and never grow (`GunSize.glow`); so do a beam's impact flashes,
-  to half at the least (a shot's go by its damage). A muzzle flash is as large as its turret. A mining laser
+  thicker by the square root for a larger one. A shot, its smoke, and the reach of shots', beams' and firing guns'
+  lights shrink by the square root and never grow (`GunSize.glow`), but a ball or ring of plasma (`grows` in its
+  visual) does grow with a capital gun (`GunSize.shot`). Missiles don't. Hits shrink likewise, to half
+  at the least, on a hull and on a shield (`GunSize.hit`), and are larger the more damage they do. As a rule what
+  shows of a shot is no wider than its gun's ring. A muzzle flash is as large as its turret. A mining laser
   counts as a gun of a twentieth of its ship's radius (`GunSize.emitterOf`), and is wider the stronger its model.
 - **Impacts**: `ImpactEffectEntity` throws off what was hit, out of its surface
   (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy

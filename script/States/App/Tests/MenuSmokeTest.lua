@@ -9,14 +9,14 @@ Elements page with the example mod (res/mods) and the disclaimer, and
 the editor's Add and Replace lists and a mod's element with its options,
 kept), then a new game with its HUD, the pause menu (also from the map), each
 tab of the game menu (with a drop and a vent from the hold), the Settings
-screen's Controls tab and the game over screen (the player's ship at no
-health). It catches a screen that throws while it is built or drawn, like a
+screen's Controls tab, the player's ship at no health, the choice of who to
+go on as and the next ship. It catches a screen that throws while it is built or drawn, like a
 setting that no longer exists.
 
 Then every scenario in New Game's Scenario list (Config/Scenarios) is started
 from the main menu and regenerated once (B), so a scenario that throws while
 it is built, run, drawn or rebuilt fails the test too. The first one starts
-from the game over screen, through the main menu as its button does. A scenario
+from the main menu as well. A scenario
 with keys of its own opens Settings > Controls, which must end with them.
 
 Run it from the repository root after a build:
@@ -57,6 +57,7 @@ local Scenarios = require('Config.Scenarios')
 local CoreComponents = require('Modules.Core.Components')
 local Economy = require('Modules.Economy.Components')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
+local Succession = require('Modules.Player.Managers.Succession')
 local GameMenu = require('Modules.Map.GameMenu')
 local Items = require('Shared.Registries.Items')
 local PlayerCargo = require('Modules.Player.Managers.PlayerCargo')
@@ -247,6 +248,12 @@ for _, tab in ipairs({ "ship", "command", "missions", "codex", "map" }) do
         assert(Game.mapMode == 2 and GameMenu.current == tab, "the menu shows the " .. tab .. " tab")
     end)
 end
+screen('Game > Menu > codex > Finds', function()
+    GameMenu.show("codex")
+    local UniverseScreen = require('Modules.Map.Screens.UniverseScreen')
+    UniverseScreen.show("finds")
+    assert(UniverseScreen.page == "finds", "the Universe tab shows what the player found")
+end)
 screen('Game > Menu > Ship > drop and vent', function()
     GameMenu.show("ship")
     local ship = Game.playerShip
@@ -273,10 +280,19 @@ screen('Game > Menu > close', function()
     Game:toggleMenu("map")
     assert(Game.mapMode == 0, "the map's key on the map tab closes the menu")
 end)
-screen('Game > Game over', function()
+screen('Game > Ship lost', function()
     Game:setMapMode(0)
     Game.playerShip:get(CoreComponents.Health):setCurrentHealth(0)
+    Succession:update(Game, 0)
+    assert(Succession:isBetween(), "the player's ship at no health is noticed")
 end)
+screen('Game > Who to go on as', function()
+    Succession:tell(Game, Succession.life)
+    Succession:ask(Game, Succession.life)
+end)
+screen('Game > Next life', function()
+    assert(Succession:choose(Succession.life.choices[1]), "the first choice can be taken")
+end, 90)
 
 -- From the main menu, as a player would (a frame or more apart: tearing a
 -- big star system down and building the next one in one frame needs GPU

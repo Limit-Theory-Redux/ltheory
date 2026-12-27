@@ -90,6 +90,7 @@ GameState.audio = {
     soundEnabled  = Config.audio.general.soundEnabled,
     masterVolume  = Config.audio.general.masterVolume,
     effectsVolume = Config.audio.general.effectsVolume,
+    interfaceVolume = Config.audio.general.interfaceVolume,
     musicVolume   = Config.audio.general.musicVolume,
     menuTheme     = Config.audio.general.mainMenu
 }
@@ -142,6 +143,7 @@ GameState.ui = {
 GameState.player = {
     humanPlayer          = nil,
     humanPlayerName      = "[Human Player Name]",
+    newName              = nil, -- the name New Game was given for the player; nil: the start's people name them
     humanPlayerShipName  = "[Human Player Ship Name]",
 
     playerFactionName    = "[Human Player Faction]",

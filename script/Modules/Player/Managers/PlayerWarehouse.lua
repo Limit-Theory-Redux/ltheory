@@ -18,8 +18,8 @@ local EntityName = require("Shared.Helpers.EntityName")
 ---(`take`). A warehouse is an entity the player owns with an inventory of its own, so it sells at the
 ---station's market as a ship does (`PlayerTrade`), paid into the player's account.
 ---
----The ship's orders and the warehouse's are one trader's, so they never trade with each other
----(`Traders:treatAsOne`): the player can't sell to themself for a contract's fee.
+---The orders of the player's ships, the one they fly and the rest, and of their warehouses are one trader's, so
+---they never trade with each other (`Traders:treatAsOne`): the player can't sell to themself for a contract's fee.
 ---
 ---Storage costs `feePerUnitHour` a unit and hour at a station of the player's realm, `foreignFactor`
 ---times as much at any other, and nothing at the player's own. It is paid to the station every `billS`,
@@ -84,14 +84,23 @@ function PlayerWarehouse:isWarehouse(entity)
     return entity:get(Player.Warehouse) ~= nil
 end
 
----Whether an entity holds goods the player trades with: their ship, or a warehouse.
+---Whether an entity holds goods the player trades with: the ship they fly, another of their ships, or a
+---warehouse. Their stations and sites are not: their ships sell to those as to any other.
 ---@param id integer Entity id
 ---@return boolean
 function PlayerWarehouse:isStore(id)
     local ship = PlayerManager:getShip()
     if ship and ship.id == id then return true end
     local entity = Registry:alive(id)
-    return entity ~= nil and self:isWarehouse(entity)
+    if not entity then return false end
+    if self:isWarehouse(entity) then return true end
+    local player = PlayerManager:getPlayer()
+    local ownership = player and entity:get(Economy.Ownership)
+    if not ownership or ownership:getOwner() ~= player.id then return false end
+    for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
+        if entry.entity.id == id then return true end
+    end
+    return false
 end
 
 ---What a warehouse holds, less what is out on open orders.

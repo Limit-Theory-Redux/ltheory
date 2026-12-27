@@ -6,7 +6,8 @@ local People = require("Modules.People.Components")
 
 SaveSchema.component(People.Person, {
     version = 1,
-    fields = { givenName = "string", familyName = "string", traits = "any", morale = "number" },
+    fields = { givenName = "string", familyName = "string", traits = "any", morale = "number", born = "number",
+        home = "number" },
 })
 
 SaveSchema.component(People.Assignment, {

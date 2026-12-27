@@ -179,7 +179,14 @@ function CommandTest:onInput(data)
             self:check(map.cameraMode == "tactical" and not map.flat, "X steps 3D -> Tactical (%s)", map.cameraMode)
             self:check(map:planeShown(), "Command in the system shows the active plane")
             self:check(map:planeHeight() == 0 and map:planeText() == "ECLIPTIC", "the plane starts on the ecliptic (%s)", map:planeText())
-        elseif self.frames == 20 then
+        elseif self.frames == 3 then
+            -- It flies in on the player's ship (`TacticalCloseTest`): out again, for the view of the whole system.
+            self:check(map.follow ~= nil and map.follow.kind == "player", "Tactical goes to the player's ship")
+            map:letGo()
+            local cx, cy, cz = map:systemCenter()
+            cam:flyTo(cx, cy, cz, map:systemDistance(), 0.1)
+        elseif self.frames == 60 then
+            self:check(map:closeAlpha() == 0, "zoomed out it is the hologram (%.2f)", map:closeAlpha())
             self:check(math.abs(cam.pitchTarget - map:tacticalPitch()) < 1e-6, "Tactical holds its pitch (%.2f)", cam.pitchTarget)
             local before = cam.yawTarget
             cam:turn(0.3, 0.5)
@@ -199,14 +206,14 @@ function CommandTest:onInput(data)
             map:stepPlane(-1)
             map:stepPlane(-1)
             self:check(map:planeHeight() < 0, "and on below it (%s)", map:planeText())
-        elseif self.frames == 45 then
+        elseif self.frames == 85 then
             self:check(math.abs(cam.pitch - map:tacticalPitch()) < 0.05, "Tactical keeps its pitch after a tilt (%.2f)", cam.pitch)
             Log.Info("CommandTest: tactical, plane %s, pitch %.2f", map:planeText(), cam.pitch)
             if SHOTS then
                 map.planeProbe = { x = cam.w * 0.62, y = cam.h * 0.55 }
                 self.shot = string.format("%s/command-tactical.png", SHOTS)
             end
-        elseif self.frames == 50 then
+        elseif self.frames == 90 then
             map:cycleCamera()
             self:check(map.cameraMode == "2d" and map.flat, "X steps Tactical -> 2D (%s)", map.cameraMode)
             map:cycleCamera()

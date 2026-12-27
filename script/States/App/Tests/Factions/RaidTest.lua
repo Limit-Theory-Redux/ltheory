@@ -280,6 +280,9 @@ function steps.three(self)
         self:check(self.ended.outcome == "robbed" and self:cargo() < CARGO,
             "three raiders: %s after %.0f s, %d of %d cargo left, its drive never over %.0f%%", self:outcome(),
             now() - self.begun, self:cargo(), CARGO, self.topCharge * 100)
+        local took = 0
+        for _, line in ipairs(self.ended.cargo or {}) do took = took + line.count end
+        self:check(took == CARGO - self:cargo(), "the raid's end tells what they took: %d units", took)
     end
     -- What they have fired still lands.
     if now() - self.robbedAt < 10 then return end

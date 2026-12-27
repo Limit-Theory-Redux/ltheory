@@ -9,6 +9,7 @@
 -- there this frame.
 
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 
 local Style = {}
 
@@ -95,6 +96,13 @@ Style.Icon = {
     Trash = "\u{f1f8}",
     Bars = "\u{f0c9}",
     Pencil = "\u{f303}",
+    User = "\u{f007}",
+    Star = "\u{f005}",
+    Building = "\u{f1ad}",
+    Crosshairs = "\u{f05b}",
+    Flag = "\u{f024}",
+    Handshake = "\u{f2b5}",
+    Book = "\u{f02d}",
 }
 
 -- Colours told apart in charts, one a series (a station's line), in this order.
@@ -306,6 +314,15 @@ end
 ---@return boolean
 function Style.pressed()
     return Input:mouse():isPressed(MouseControl.Left)
+end
+
+---Whether the widget under the mouse was clicked this frame: `pressed`, with the sound of a click.
+---@param moment ScreenMoment|nil What the click does; "click" when nil
+---@return boolean
+function Style.clicked(moment)
+    if not Style.pressed() then return false end
+    ScreenEvents:report(moment or "click")
+    return true
 end
 
 ------------------------------------------------------------------------------
@@ -568,13 +585,14 @@ function Style.button(title, width, height, look, size)
     if width then Gui:setFixedWidth(width) else Gui:setPadding(14, 0) end
     Gui:setFixedHeight(height)
     local hover = look ~= Style.Button.Off and Style.hover()
+    if hover then ScreenEvents:hover(title) end
     Gui:setBackgroundColor(hover and look.hover or look.ground)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(look.border)
     Style.text(title, size or 13, look.text, Style.Font.Medium)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
-    return hover and Style.pressed()
+    return hover and Style.clicked((look == Style.Button.Primary or look == Style.Button.Sell) and "confirm" or nil)
 end
 
 ---Adds a button with an icon; returns true when it was clicked this frame.
@@ -593,7 +611,7 @@ function Style.iconButton(icon, size, look)
     Style.icon(icon, math.floor(size * 0.45), look.text)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
-    return hover and Style.pressed()
+    return hover and Style.clicked()
 end
 
 ---Adds a row of joined toggle buttons, one chosen. `options` lists `{ value, label, off }` (`off`: shown
@@ -653,7 +671,10 @@ function Style.slider(id, value, min, max, width)
     if dragging == id and max > min then
         at = math.max(0, math.min(1, (Input:mouse():position().x - pos.x) / (scale * width)))
         local new = math.floor(min + at * (max - min) + 0.5)
-        if new ~= value then moved, value = new, new end
+        if new ~= value then
+            moved, value = new, new
+            ScreenEvents:report("step")
+        end
     end
     -- While dragged, the thumb and the fill are at the cursor; the value snaps to its whole steps.
     local share = at or max > min and math.max(0, math.min(1, (value - min) / (max - min))) or 1

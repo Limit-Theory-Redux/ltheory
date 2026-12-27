@@ -69,6 +69,11 @@ local MAX_DISTANCE = 10
 local TRAIL_SPACING, TRAIL_LIFE, TRAIL_POINTS = 0.004, 2.2, 64
 local TRAIL_STEP_S = TRAIL_LIFE / (TRAIL_POINTS - 2)
 local SMOKE_WIDTH, SMOKE_SPREAD = 0.45, 5
+-- The trail comes in behind its missile over this many of its half widths there, and goes out over this share of its
+-- length toward where it began. The first is handed to the shader with a point's age, in steps
+-- (vertex/billboard/smoke_trail.glsl).
+local SMOKE_COMES_IN, SMOKE_GOES_OUT = 3, 0.3
+local NEW_STEPS, NEW_MOST = 64, 100
 -- The smoke's noise cell, in game units (as vertex/billboard/smoke_trail.glsl has it).
 local SMOKE_CELL = 0.0025
 
@@ -367,6 +372,29 @@ local function direction(x0, y0, z0, x1, y1, z1, ox, oy, oz)
     return dx / l, dy / l, dz / l
 end
 
+---A trail's length, from its oldest point to its missile.
+local function lengthOf(points, head)
+    local length, a = 0, points[1]
+    for i = 2, #points + (head and 1 or 0) do
+        local b = points[i] or head
+        local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+        length = length + math.sqrt(dx * dx + dy * dy + dz * dz)
+        a = b
+    end
+    return length
+end
+
+---An age (0..1) as the shader takes it, with how far `behind` the missile it is.
+local function packAge(age, behind, comesIn)
+    return age + 2 * math.floor(math.min(math.max(behind, 0) / comesIn, NEW_MOST) * NEW_STEPS)
+end
+
+---A colour in one number: 8 bits a channel of 0 .. 4.
+local function packColor(color)
+    local function channel(v) return math.floor(math.min(math.max(v, 0), 4) * (255 / 4) + 0.5) end
+    return channel(color.r) * 65536 + channel(color.g) * 256 + channel(color.b)
+end
+
 ---A trail's pieces, oldest first, each end turned halfway between the pieces that meet there.
 function ProjectileRenderSystem:addTrail(trail, eye, now)
     local points, head, visual = trail.points, trail.head, trail.visual
@@ -376,7 +404,9 @@ function ProjectileRenderSystem:addTrail(trail, eye, now)
     local count = #points + (head and 1 or 0)
     -- Distance along the trail from its oldest point, for the noise (`SMOKE_CELL`): the oldest point's
     -- own distance is kept as it drops off, so the pattern stays put.
-    local along = trail.dropped or 0
+    local along, from = trail.dropped or 0, 0
+    local whole, ember = lengthOf(points, head), packColor(color)
+    local goesOut, comesIn = math.max(whole * SMOKE_GOES_OUT, 1e-9), base * SMOKE_COMES_IN
     local seed = trail.seed * 7.0
     local a = points[1]
     -- The trail's direction at its older end, toward older smoke.
@@ -397,15 +427,18 @@ function ProjectileRenderSystem:addTrail(trail, eye, now)
         if distance < MAX_DISTANCE and length > 1e-9 then
             local ageNew = math.min(1, (now - b.t) / TRAIL_LIFE)
             local ageOld = math.min(1, (now - a.t) / TRAIL_LIFE)
+            local behind = whole - from
             -- The smoke widens as it ages.
             local least = distance * MIN_TAIL_ANGLE
             local m, tint = smokeList:add()
             m[0], m[1], m[2], m[3] = rx, ry, rz, math.max(base * (1 + SMOKE_SPREAD * ageNew), least)
             m[4], m[5], m[6], m[7] = a.x - ex, a.y - ey, a.z - ez, math.max(base * (1 + SMOKE_SPREAD * ageOld), least)
-            m[8], m[9], m[10], m[11] = bx, by, bz, ageNew
-            m[12], m[13], m[14], m[15] = ax, ay, az, ageOld
-            tint[0], tint[1], tint[2], tint[3] = color.r, color.g, color.b, along / SMOKE_CELL + seed
+            m[8], m[9], m[10], m[11] = bx, by, bz, packAge(ageNew, behind - length, comesIn)
+            m[12], m[13], m[14], m[15] = ax, ay, az, packAge(ageOld, behind, comesIn)
+            tint[0], tint[1], tint[2] = ember, (from + length) / goesOut, from / goesOut
+            tint[3] = along / SMOKE_CELL + seed
         end
+        from = from + length
         a, ax, ay, az = b, bx, by, bz
     end
 end

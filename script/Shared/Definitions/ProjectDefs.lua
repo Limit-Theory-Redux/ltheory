@@ -151,6 +151,15 @@ local Kinds = {
         done = function() return nil end,
         methods = { "PostPhoto" },
     },
+    -- A captain (`person`) in the owner's service (standing: until they resign or are discharged, `Commissions`), by
+    -- `rank`; `due` is the pay they are owed, paid as the owner has it.
+    Commission = {
+        id = "Commission",
+        target = { "person", "rank", "due" },
+        done = function() return nil end,
+        methods = { "Serve" },
+        standing = true,
+    },
 }
 
 ---@class ProjectDefs

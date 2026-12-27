@@ -260,7 +260,7 @@ local function drawTemplates(ctx)
         Gui:endContainer()
         Gui:endContainer()
         Style.rule()
-        if hover and Style.pressed() then
+        if hover and Style.clicked() then
             if state.tab == "ops" then Builder.select(entry.id, entry.steps[1]) else state.taskId = entry.id end
         end
     end
@@ -392,7 +392,7 @@ local function drawSlots(op)
                 Style.text(own.next == "stop" and "■" or string.format("→%d", own.next), 11, C.Warn, F.Number)
             end
             Gui:endContainer()
-            if hover and Style.pressed() then state.slot, state.taskId = i, task.id end
+            if hover and Style.clicked() then state.slot, state.taskId = i, task.id end
             if selected then
                 if Style.iconButton(Style.Icon.ArrowUp, 24, i > 1 and Style.Button.Plain or Style.Button.Off) and i > 1 then move = { i, i - 1 } end
                 if Style.iconButton(Style.Icon.ArrowDown, 24, i < #op.steps and Style.Button.Plain or Style.Button.Off)
@@ -745,7 +745,10 @@ local function drawTarget(task)
     elseif kind == "BuildShip" or kind == "Fleet" then
         Look.field("Ship", function()
             local choices = {}
-            for _, role in ipairs(PlayerOperations:roles()) do choices[#choices + 1] = { role, role } end
+            for _, role in ipairs(PlayerOperations:roles()) do
+                local _, level = PlayerOperations:roleBarred(role)
+                choices[#choices + 1] = { role, level and string.format("%s (needs %s standing)", role, level) or role }
+            end
             local picked = Look.picker("role", task.role or "Choose a ship", choices, CONTROL_W)
             if picked then task.role = picked end
         end)

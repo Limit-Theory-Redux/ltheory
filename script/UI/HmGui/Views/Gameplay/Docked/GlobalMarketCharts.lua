@@ -324,7 +324,7 @@ local function drawCell(price, average, width)
     Style.text(Style.thousands(price), 12, C.Ink, F.Number)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
-    return hover and Style.pressed()
+    return hover and Style.clicked()
 end
 
 ---The price map's head: the column names, the station the player is at marked "docked".

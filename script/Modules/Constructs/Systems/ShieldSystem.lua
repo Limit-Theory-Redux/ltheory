@@ -7,6 +7,7 @@ local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 ---Shields: a ship's shield (`DefenseComponent`) recharges at its rate once it has gone
@@ -268,7 +269,8 @@ end
 ---@param targetId integer|nil
 ---@param position Position|Vec3f|nil World
 ---@param damage number|nil The hit's (a ship's gun's when nil)
-function ShieldSystem:hit(targetId, position, damage)
+---@param size number|nil Its patch's size against that of its damage: its gun's (`GunSize.hit`; default 1)
+function ShieldSystem:hit(targetId, position, damage, size)
     if not targetId then return end
     local now = Engine:getTime()
     local ship = Registry:getEntityById(targetId)
@@ -284,13 +286,17 @@ function ShieldSystem:hit(targetId, position, damage)
     local r, u, f = b.r, b.u, b.f
     local dir = Vec3f((dx * r.x + dy * r.y + dz * r.z) / b.hx, (dx * u.x + dy * u.y + dz * u.z) / b.hy,
         -(dx * f.x + dy * f.y + dz * f.z) / b.hz)
-    local force = math.max(FORCE_MIN, math.min(FORCE_MAX, math.sqrt(math.max(damage or FORCE_DAMAGE, 0) / FORCE_DAMAGE)))
+    local force = math.sqrt(math.max(damage or FORCE_DAMAGE, 0) / FORCE_DAMAGE)
+    force = math.max(FORCE_MIN, math.min(FORCE_MAX, force)) * (size or 1)
     local l = math.max(math.sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z), 1e-6)
     dir = Vec3f(dir.x / l * force, dir.y / l * force, dir.z / l * force)
     local hits = self.hits[targetId] or {}
     hits[#hits + 1] = { dir = dir, at = now }
     local defense = ship:get(Constructs.Defense)
-    if defense and defense:getCurrentShield() <= 0 then hits.broken = { dir = dir, at = now } end
+    if defense and defense:getCurrentShield() <= 0 then
+        hits.broken = { dir = dir, at = now }
+        CombatEvents:shieldBroken(targetId, position)
+    end
     while #hits > MAX_HITS do table.remove(hits, 1) end
     self.hits[targetId] = hits
 end

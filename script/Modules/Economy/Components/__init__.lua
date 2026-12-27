@@ -17,5 +17,6 @@ return {
     Price = require('Modules.Economy.Components.PriceComponent'),
     Production = require('Modules.Economy.Components.ProductionComponent'),
     Quantity = require('Modules.Economy.Components.QuantityComponent'),
+    Shortage = require('Modules.Economy.Components.ShortageComponent'),
     Yield = require('Modules.Economy.Components.YieldComponent'),
 }

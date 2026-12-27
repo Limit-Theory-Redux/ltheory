@@ -39,6 +39,10 @@ local function overWhat(e)
     return e.outcome and " over " .. e.outcome or ""
 end
 
+---@param n integer
+---@return string
+local function stations(n) return n > 1 and string.format("%d stations", n) or "a station" end
+
 -- A template per kind: a function of the model and the event, to a line.
 local TEMPLATES = {
     founding = function(m, e)
@@ -174,17 +178,20 @@ local TEMPLATES = {
     battle = function(m, e)
         local lost = math.floor((e.magnitude or 0) + 0.5)
         if e.actors[2] then
-            return string.format("%s and %s fight at %s; %d ships are lost", factionName(m, e.actors[1]),
-                factionName(m, e.actors[2]), systemName(m, e.place), lost)
+            local often = (e.times or 1) > 1 and string.format(" %d times", e.times) or ""
+            return string.format("%s and %s fight%s at %s; %d ships are lost", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), often, systemName(m, e.place), lost)
         end
         return string.format("%s loses %d ships at %s", factionName(m, e.actors[1]), lost, systemName(m, e.place))
     end,
     stationLost = function(m, e)
+        local n = math.floor((e.magnitude or 1) + 0.5)
         if e.actors[2] then
-            return string.format("%s destroys a station of %s at %s", factionName(m, e.actors[2]), factionName(m, e.actors[1]),
-                systemName(m, e.place))
+            return string.format("%s destroys %s of %s at %s", factionName(m, e.actors[2]), stations(n),
+                factionName(m, e.actors[1]), systemName(m, e.place))
         end
-        return string.format("a station of %s is destroyed at %s", factionName(m, e.actors[1]), systemName(m, e.place))
+        return string.format("%s of %s %s destroyed at %s", stations(n), factionName(m, e.actors[1]),
+            n > 1 and "are" or "is", systemName(m, e.place))
     end,
     deed = function(m, e)
         local who = e.who or "a lone captain"
@@ -199,8 +206,13 @@ local TEMPLATES = {
             end
             return string.format("a station of %s is destroyed at %s", who, systemName(m, e.place))
         end
+        if e.outcome == "died" then
+            return string.format("%s dies at %s%s", who, systemName(m, e.place),
+                e.actors[1] and ", killed by " .. factionName(m, e.actors[1]) or "")
+        end
         if e.outcome == "station" then
-            return string.format("%s destroys a station of %s at %s", who, factionName(m, e.actors[1]), systemName(m, e.place))
+            return string.format("%s destroys %s of %s at %s", who, stations(n), factionName(m, e.actors[1]),
+                systemName(m, e.place))
         end
         return string.format("%s destroys %d %s of %s at %s", who, n, n == 1 and "ship" or "ships",
             factionName(m, e.actors[1]), systemName(m, e.place))
