@@ -29,9 +29,31 @@ local RenderComponent = Subclass("RenderComponent", Component, function(self, me
     self.atOnce = false
 end)
 
+---Has its look (`look`) made anew; the level of detail it draws stays.
+---@param self RenderComponent
+local function dropLook(self)
+    self.lodAt, self.look = self:getLodAt(), nil
+end
+
 ---@param meshes MeshWithMaterial[]
 function RenderComponent:setMeshes(meshes)
-    self.meshes, self.look = meshes, nil
+    self.meshes = meshes
+    dropLook(self)
+end
+
+---Draws another mesh in place of one of its list's.
+---@param entry MeshWithMaterial Of its meshes
+---@param mesh Mesh
+function RenderComponent:swapMesh(entry, mesh)
+    entry.mesh = mesh
+    dropLook(self)
+end
+
+---The level of detail it was last drawn in: 0 its own mesh, else the place in `lods` from 1.
+---@return integer
+function RenderComponent:getLodAt()
+    local scene = self.look and self.look.scene
+    return scene and scene.lodAt or self.lodAt or 0
 end
 
 ---@return MeshWithMaterial[]
@@ -42,7 +64,8 @@ end
 ---@param renderFn function `renderFn(entity, blendMode)`, called in each scene pass it draws in
 ---@param blendModes BlendMode[]|nil The blend modes of the passes it draws in; every pass when nil
 function RenderComponent:setRenderFn(renderFn, blendModes)
-    self.renderFn, self.look = renderFn, nil
+    self.renderFn = renderFn
+    dropLook(self)
     self.passes = nil
     if not blendModes then return end
     self.passes = {}
@@ -59,7 +82,8 @@ end
 --- pass (RenderCoreSystem:starShadows).
 ---@param shadowFn function|nil
 function RenderComponent:setShadowFn(shadowFn)
-    self.shadowFn, self.look = shadowFn, nil
+    self.shadowFn = shadowFn
+    dropLook(self)
 end
 
 ---@return function|nil
@@ -73,7 +97,8 @@ end
 ---in a cascade it covers too few texels of. Nil draws its meshes in every cascade.
 ---@param lods Mesh[]|nil
 function RenderComponent:setShadowLods(lods)
-    self.shadowLods, self.look = lods, nil
+    self.shadowLods = lods
+    dropLook(self)
 end
 
 ---@return Mesh[]|nil
@@ -82,7 +107,7 @@ function RenderComponent:getShadowLods()
 end
 
 ---Coarser meshes of its first mesh (the hull), finest first, finished as the hull was: it draws the one its
----size on screen asks for (`RenderCoreSystem:lodOf`, `Config.render.lods`), and leaves out its meshes marked
+---size on screen asks for (`SceneList:addBodies`, `Config.render.lods`), and leaves out its meshes marked
 ---`detail` while it draws the coarsest. Nil draws the hull always.
 ---@param lods Mesh[]|nil
 ---@param px number[]|nil The radius on screen below which each is drawn, in pixels, in place of the config's

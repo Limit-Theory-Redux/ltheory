@@ -57,6 +57,14 @@ local LIGHT_VIEW = os.getenv('LTHEORY_LIGHT_VIEW')
 -- supersampled scene buffers must fit in it.
 local MAX_TEXTURE_DIMENSION = 8192
 
+-- What `SceneList:addBodies` reads: declared with it (ffi_ext/SceneList.lua).
+local PartArray   = ffi.typeof("ScenePart[?]")
+local MeshArray   = ffi.typeof("Mesh*[?]")
+local DoubleArray = ffi.typeof("double[?]")
+local BodyArray   = ffi.typeof("SceneBody[?]")
+local LookStruct  = ffi.typeof("SceneLook")
+local FrameStruct = ffi.typeof("SceneFrame")
+
 -- `Params` struct types of the filters, by shader name.
 local paramsTypes = {}
 
@@ -72,22 +80,6 @@ local function allocParams(pass, shader, name)
         paramsTypes[name] = T
     end
     return pass:alloc(T)
-end
-
--- Scratch for `buildPassLists`: out-param of RigidBody:getPos (double precision),
--- reused across entities and frames to avoid per-entity allocation.
-local scratchPos = Position()
--- The transform of a body `SceneList:addBody` leaves out, for its shadow alone.
-local scratchCaster = { world = Matrix.Identity(), cx = 0, cy = 0, cz = 0, scale = 1 }
-
---- Camera-relative centre, scale and matrix of a body, in `scratchCaster`.
-local function casterTransform(rb, eye)
-    local t = scratchCaster
-    rb:getPos(scratchPos)
-    t.cx, t.cy, t.cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
-    t.scale = rb:getScale()
-    rb:getToWorldMatrixInto(eye, t.world)
-    return t
 end
 
 -- What the speed effects (`motionFx`) do to the post filters, per 1.0 of
@@ -184,6 +176,11 @@ function RenderCoreSystem:registerVars()
     -- table can have stale entries past the current frame's count).
     self.scene         = SceneList.Create()
     self.passRenderFns = { n = 0 }
+    -- The bodies of the frame for `SceneList:addBodies`: `sceneBodies[i - 1]` is the entity `sceneIds[i]` with the
+    -- look `sceneLooks[i]`, up to `sceneCount`; and what they share.
+    self.sceneBodies, self.sceneRoom = BodyArray(1024), 1024
+    self.sceneIds, self.sceneLooks, self.sceneCount = {}, {}, 0
+    self.sceneFrame = FrameStruct()
     -- The meshes that cast the star's shadow this frame (`buildPassLists`),
     -- entries reused like `passRenderFns`: { world = float[16] (camera-relative
     -- to-world matrix), meshes, cx, cy, cz, radius }.
@@ -429,6 +426,7 @@ function RenderCoreSystem:forgetScene()
     self.passRenderFns = { n = 0 }
     self.shadowCasters = { n = 0 }
     self.shadowFns     = { n = 0 }
+    self.sceneIds, self.sceneLooks, self.sceneCount = {}, {}, 0
 end
 
 ---@return { culled: integer, submitted: integer, visible: integer }
@@ -947,6 +945,21 @@ function RenderCoreSystem:fittingSuperSampleRate(rx, ry)
     return rate
 end
 
+---Fills the draw values of the meshes that survived the culling and whose material asks for it (`Material.perDraw`),
+---in the order they were added.
+---@param self RenderCoreSystem
+---@param due ffi.cdata* `SceneDue`, from 0
+---@param count integer
+---@param users ffi.cdata* Seven `Vec4f` an item
+local function fillDue(self, due, count, users)
+    local ids, looks = self.sceneIds, self.sceneLooks
+    for k = 0, count - 1 do
+        local d = due[k]
+        local at = d.body + 1
+        looks[at].perDraw[d.part + 1](Registry:handleOf(ids[at]), users + d.item * 7)
+    end
+end
+
 --- Draw one scene pass: the custom render fns, then the scene list's bucket
 --- of the pass's blend mode.
 ---@param pass RenderPass the open pass
@@ -974,7 +987,7 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
     -- Frustum cull, sort by (pipeline, material, mesh) (alpha keeps insertion
     -- order), per-draw callbacks of the survivors, then the draws.
     Profiler.Begin('Render.Scene')
-    self.scene:submit(pass, blendMode, self.settings.frustumCulling)
+    self.scene:submit(pass, blendMode, self.settings.frustumCulling, fillDue, self)
     Profiler.End()
 
     if fnsLast then self:renderFns(blendMode) end
@@ -1019,10 +1032,50 @@ end
 ---@field shadowFn function|nil
 ---@field passes table<integer, true>|nil
 ---@field meshes MeshWithMaterial[]|nil
----@field n integer How many meshes; they themselves are kept from 1 on, to notice one swapped in the list
----@field reach number Of its meshes (`reachOf`)
+---@field n integer How many meshes; they themselves are kept from 1 on, so that what `scene` points to lives on
 ---@field lods Mesh[]|nil
 ---@field shadowLods Mesh[]|nil
+---@field perDraw (function|false)[] What fills the draw values of each mesh (`Material.perDraw`)
+---@field scene ffi.cdata* The same for `SceneList:addBodies` (`SceneLook`), and the level of detail drawn last
+---@field parts ffi.cdata* The arrays `scene` points to
+---@field levels ffi.cdata*|nil
+---@field levelPx ffi.cdata*|nil
+
+---@param numbers number[]
+---@return ffi.cdata*, integer
+local function doublesOf(numbers)
+    local n = #numbers
+    local out = DoubleArray(math.max(n, 1))
+    for i = 1, n do out[i - 1] = numbers[i] end
+    return out, n
+end
+
+---@param look RenderLook
+---@param rend RenderComponent
+local function fillLook(look, rend)
+    local meshes, lods, n = look.meshes, look.lods, look.n
+    local parts, perDraw, materials = PartArray(math.max(n, 1)), {}, {}
+    for mi = 1, n do
+        local part, material = meshes[mi], meshes[mi].material
+        local p = parts[mi - 1]
+        look[mi], materials[mi], perDraw[mi] = part.mesh, material, material.perDraw or false
+        p.mesh, p.material = part.mesh, material.handle
+        p.detail, p.perDraw = part.detail and 1 or 0, material.perDraw and 1 or 0
+    end
+    local scene = LookStruct()
+    scene.parts, scene.partCount, scene.reach = parts, n, reachOf(meshes)
+    scene.lodAt = rend:getLodAt()
+    if lods and #lods > 0 then
+        local levels = MeshArray(#lods)
+        for i = 1, #lods do levels[i - 1] = lods[i] end
+        scene.lods, scene.lodCount, look.levels = levels, #lods, levels
+        if rend.lodPx then
+            local px, count = doublesOf(rend.lodPx)
+            scene.lodPx, scene.lodPxCount, look.levelPx = px, count, px
+        end
+    end
+    look.parts, look.perDraw, look.materials, look.scene = parts, perDraw, materials, scene
+end
 
 ---@param rend RenderComponent
 ---@return RenderLook
@@ -1030,28 +1083,12 @@ local function makeLook(rend)
     local meshes = rend:getMeshes()
     local look = {
         fn = rend:getRenderFn() or false, shadowFn = rend:getShadowFn(), passes = rend.passes,
-        meshes = meshes or false, n = meshes and #meshes or 0, reach = 0,
+        meshes = meshes or false, n = meshes and #meshes or 0,
         lods = rend.lods or false, shadowLods = rend:getShadowLods(),
     }
-    if meshes and not look.fn then
-        look.reach = reachOf(meshes)
-        for mi = 1, look.n do look[mi] = meshes[mi].mesh end
-    end
+    if meshes and not look.fn then fillLook(look, rend) end
     rend.look = look
     return look
-end
-
----Whether a look's meshes are still those in its list: a field's rock and a station's asteroid get another level of
----detail put into the list they have.
----@param look RenderLook
----@return boolean
-local function isCurrent(look)
-    local meshes = look.meshes
-    if #meshes ~= look.n then return false end
-    for mi = 1, look.n do
-        if not rawequal(meshes[mi].mesh, look[mi]) then return false end
-    end
-    return true
 end
 
 --- How long a frame counts for what follows the camera, the fades and the exposure: its simulated time, or the
@@ -1066,34 +1103,96 @@ function RenderCoreSystem:viewTime(dt)
     return (GameState.paused or GameState.timeScale < 1) and real or dt
 end
 
+---Notes an entity's render function for this frame's passes, and its shadow function for the shadow map.
+---@param self RenderCoreSystem
+---@param look RenderLook
+---@param id integer
+---@param casts boolean
+local function addRenderFn(self, look, id, casts)
+    local fns = self.passRenderFns
+    local n = fns.n + 1
+    fns.n = n
+    local fnEntry = fns[n]
+    if not fnEntry then
+        fnEntry = {}
+        fns[n] = fnEntry
+    end
+    local entity = Registry:handleOf(id)
+    fnEntry.fn, fnEntry.passes, fnEntry.entity = look.fn, look.passes, entity
+    if not (casts and look.shadowFn) then return end
+    local shadowFns = self.shadowFns
+    local k = shadowFns.n + 1
+    shadowFns.n = k
+    local e = shadowFns[k]
+    if not e then
+        e = {}
+        shadowFns[k] = e
+    end
+    e.fn, e.entity = look.shadowFn, entity
+end
+
+---What all bodies of the frame share (`SceneFrame`): the eye, the levels of detail and the star's shadow map as it
+---was last drawn, by which `SceneList:addBodies` leaves out casters that can't show in it.
+---@param casts boolean
+---@return ffi.cdata*
+function RenderCoreSystem:sceneFrameOf(casts)
+    local f = self.sceneFrame
+    local eye, forward = CameraManager:getEye(), CameraManager:getViewRot():getForward()
+    f.eye[0], f.eye[1], f.eye[2] = eye.x, eye.y, eye.z
+    f.forward[0], f.forward[1], f.forward[2] = forward.x, forward.y, forward.z
+
+    local cfg = Config.render.lods
+    f.pxPerUnit = cfg and self.pxPerUnit or 0
+    if cfg and self.lodPxOf ~= cfg.px then
+        self.lodPxOf = cfg.px
+        self.lodPx, f.lodPxCount = doublesOf(cfg.px)
+        f.lodPx = self.lodPx
+    end
+    f.hysteresis = cfg and cfg.hysteresis or 0
+
+    local shadow = self.shadowFrameData
+    f.casters, f.cascades = casts and 1 or 0, shadow and shadow.count or 0
+    f.casterMaxRadius = Config.render.spaceLight.shadows.casterMaxRadius
+    if f.cascades > 0 then
+        f.right[0], f.right[1], f.right[2] = shadow.rx, shadow.ry, shadow.rz
+        f.up[0], f.up[1], f.up[2] = shadow.ux, shadow.uy, shadow.uz
+        for k = 1, shadow.count do
+            f.half[k - 1], f.texel[k - 1] = shadow.cascades[k].half, shadow.cascades[k].texel
+        end
+    end
+    return f
+end
+
 --- Collect what the scene passes draw, once per frame (the passes run 3x and
---- each submits its own bucket). One transform per mesh entity, written in
---- place by the rigid body, and one item per mesh. An entity wholly behind the
---- eye is left out before its transform is made; the frustum culling, sorting
---- and per-draw values happen in `SceneList:submit`.
+--- each submits its own bucket). The bodies to draw go into one array, in the
+--- order they draw, and `SceneList:addBodies` does the rest for all of them in
+--- one call: a transform each, its level of detail, an item per mesh and
+--- whether it casts the star's shadow. The frustum culling, sorting and
+--- per-draw values happen in `SceneList:submit`.
 ---@param dt number|nil The frame's time for the fades (`viewTime`, `Config.render.fade`)
 function RenderCoreSystem:buildPassLists(dt)
     local scene = self.scene
-    local passRenderFns = self.passRenderFns
 
     -- Bodies fade in as they appear and cross-fade between mesh and dot (none in a jump's lane scene).
     local fade = Config.render.fade
     scene:setFade(dt or 0, (fade and fade.enabled and not self.only and dt) and fade.seconds or 0)
     scene:reset()
-    passRenderFns.n = 0
-
-    local eye = CameraManager:getEye()
-    local forward = CameraManager:getViewRot():getForward()
-    local collectCasters = self.settings.deferredLighting and self.settings.starShadows
-    self:setFarDots()
+    self.passRenderFns.n = 0
     self.shadowCasters.n = 0
     self.shadowFns.n = 0
+    self:setFarDots()
 
+    local casts = self.settings.deferredLighting and self.settings.starShadows or false
     local only, unseen = self.only, self.unseen
     -- The components themselves and their fields, not `view`, `get` and the getters: this runs for every hull,
-    -- turret, wreck and rock each frame.
+    -- turret, wreck and rock each frame. Its loop calls nothing in the engine.
     local drawn, count = Registry:arraysOf(RenderComp)
     local _, _, bodies = Registry:arraysOf(RigidBodyComponent)
+    if count > self.sceneRoom then
+        self.sceneRoom = 2 * count
+        self.sceneBodies = BodyArray(self.sceneRoom)
+    end
+    local list, ids, looks, n = self.sceneBodies, self.sceneIds, self.sceneLooks, 0
     for di = 1, count do
         local rend = drawn[di]
         if not rend.visibleMesh then goto next_entity end
@@ -1104,116 +1203,43 @@ function RenderCoreSystem:buildPassLists(dt)
 
         local look = rend.look or makeLook(rend)
         if look.fn then
-            local n = passRenderFns.n + 1
-            passRenderFns.n = n
-            local fnEntry = passRenderFns[n]
-            if not fnEntry then
-                fnEntry = {}
-                passRenderFns[n] = fnEntry
-            end
-            local entity = Registry:handleOf(id)
-            fnEntry.fn, fnEntry.passes = look.fn, look.passes
-            fnEntry.entity = entity
-            local shadowFn = collectCasters and look.shadowFn
-            if shadowFn then
-                local fns = self.shadowFns
-                local k = fns.n + 1
-                fns.n = k
-                local e = fns[k]
-                if not e then
-                    e = {}
-                    fns[k] = e
-                end
-                e.fn, e.entity = shadowFn, entity
-            end
+            addRenderFn(self, look, id, casts)
         elseif look.meshes then
-            if not isCurrent(look) then look = makeLook(rend) end
-            -- All meshes of an entity (hull/turrets/thrusters) share the same
-            -- rigid-body transform: one transform, written straight into the
-            -- list, serves them all (mWorldIT is derived once per transform
-            -- when it draws).
-            --
-            -- Cull sphere centre: the rigid body's position, camera-relative
-            -- to match the camera-relative render (CameraManager:beginDraw
-            -- pushes eye = (0,0,0)). Plain double subtraction rather than
-            -- Position:relativeTo(), which returns a boxed Vec3 by value.
-            --
-            -- `scale` is the factor mWorld carries (RigidBody::get_to_world_matrix
-            -- multiplies by get_scale), so mesh-local extents are scaled by it
-            -- to get world extents. No rigid body -> `scale = -1`, the "never
-            -- cull" sentinel, and an identity transform.
+            -- (A mesh swapped or added in the list itself makes the look anew.)
+            local meshes = look.meshes
+            if #meshes ~= look.n or look.n > 0 and not rawequal(meshes[1].mesh, look[1]) then look = makeLook(rend) end
+            -- All meshes of an entity (hull, thrusters) share its rigid body's transform. Without a body it is drawn
+            -- at the eye's origin and never culled.
             local rbc = bodies[id]
-            local rb = rbc and rbc.rigidBody
-            local t
-            if rb then
-                if rend.atOnce and rend:takeAppearAtOnce() then scene:showNow(rb) end
-                -- Its centre, scale and matrix in one call; nothing for a body behind the eye.
-                t = scene:addBody(rb, eye, forward, look.reach)
-                if collectCasters then
-                    -- A body behind the eye still shadows what is in front of it.
-                    local radius = look.reach * (t and t.scale or rb:getScale())
-                    if self:mayCastShadow(rb, radius, t, eye) then
-                        self:addShadowCaster(t or casterTransform(rb, eye), look, radius, HullCut.of(id))
-                    end
-                end
-                if not t then goto next_entity end
-            else
-                t = scene:addTransform()
-                t.cx, t.cy, t.cz = 0, 0, 0
-                t.scale = -1
-                local m = t.world.m
-                m[0], m[5], m[10], m[15] = 1, 1, 1, 1
+            local b = list[n]
+            n = n + 1
+            b.body, b.look, b.showNow = rbc and rbc.rigidBody or nil, look.scene, 0
+            if rend.atOnce and b.body ~= nil then
+                rend.atOnce = false
+                b.showNow = 1
             end
-
-            local index = t.index
-            local meshes, lods = look.meshes, look.lods
-            -- A hull with levels of detail draws the one its size on screen asks for (`lodOf`), and leaves
-            -- out what is only detail (`detail`: a big ship's cargo) while it draws the coarsest.
-            local hullMesh = lods and t.scale > 0 and self:lodOf(rend, look[1], t) or nil
-            local coarse = hullMesh ~= nil and hullMesh == lods[#lods]
-            local entity = Registry:handleOf(id)
-            for mi = 1, look.n do
-                local meshmat = meshes[mi]
-                if not (coarse and meshmat.detail) then
-                    scene:addItem(index, (mi == 1 and hullMesh) or look[mi], meshmat.material, entity)
-                end
-            end
+            ids[n], looks[n] = id, look
         end
         ::next_entity::
     end
+    -- What was drawn past this frame's end is let go of.
+    for i = n + 1, self.sceneCount do ids[i], looks[i] = nil, nil end
+    self.sceneCount = n
+
+    scene:addBodies(list, n, self:sceneFrameOf(casts))
+    if casts then
+        local casters, found = scene:casters()
+        for k = 0, found - 1 do
+            local c = casters[k]
+            local at = c.body + 1
+            self:addShadowCaster(c, looks[at], HullCut.of(ids[at]))
+        end
+    end
     SubscriberProfile:count("render: far bodies as dots", tonumber(scene:getDottedCount()))
     SubscriberProfile:count("render: shadow casters", self.shadowCasters.n)
-    SubscriberProfile:count("render: entity render functions", passRenderFns.n)
+    SubscriberProfile:count("render: entity render functions", self.passRenderFns.n)
     SubscriberProfile:count("render: scene items", tonumber(scene:getItemCount()))
     SubscriberProfile:count("render: scene transforms", tonumber(scene:getTransformCount()))
-end
-
---- The mesh a hull with levels of detail (`RenderComponent:setLods`) draws: its own while its radius
---- covers its first threshold's pixels or more (its own, else `Config.render.lods.px`), else the coarsest level
---- whose threshold it still covers. A level is kept until the size passes its threshold by the hysteresis share either way, so a
---- hull at the threshold doesn't flicker between them.
----@param rend RenderComponent
----@param mesh Mesh the finest
----@param t table the body's scene transform (camera-relative centre, scale)
----@return Mesh
-function RenderCoreSystem:lodOf(rend, mesh, t)
-    local cfg, ppu = Config.render.lods, self.pxPerUnit
-    if not cfg or not ppu then return mesh end
-    local d = math.sqrt(t.cx * t.cx + t.cy * t.cy + t.cz * t.cz)
-    local px = d > 0 and mesh:getRadius() * t.scale / d * ppu or math.huge
-    local levels, thresholds, at = rend.lods, rend.lodPx or cfg.px, rend.lodAt or 0
-    local want = 0
-    for k = 1, math.min(#levels, #thresholds) do
-        if px < thresholds[k] then want = k end
-    end
-    if want ~= at then
-        -- Moving finer needs the size above the threshold by the share; coarser, below it by the share.
-        local edge = thresholds[math.max(want, at)]
-        local h = cfg.hysteresis or 0
-        if (want < at and px > edge * (1 + h)) or (want > at and px < edge * (1 - h)) then at = want end
-        rend.lodAt = at
-    end
-    return at == 0 and mesh or levels[at]
 end
 
 --- The scene list's rule for far bodies as dots (`Config.render.farDots`), in the scene pass's pixels
@@ -1244,50 +1270,13 @@ function RenderCoreSystem:drawFarDots()
     self.scene:drawDots(Renderer, r, g, b, 1, cfg.footprint, cfg.minPx * ss)
 end
 
---- Whether a body can show in the star's shadow map: across the light, within the largest cascade it
---- covers more than a texel of, the test `starShadows` draws a caster by (with the light's frame of the
---- last frame, and a texel's slack). Most ships far from the eye cover less than a texel of any
---- cascade they are in, and are left out before their transform is made. Before the first shadow
---- frame, every body may.
----@param rb RigidBody
----@param radius number how far its meshes reach from its centre
----@param t ffi.cdata*|nil its SceneTransform, when it has one
----@param eye Position
----@return boolean
-function RenderCoreSystem:mayCastShadow(rb, radius, t, eye)
-    local frame = self.shadowFrameData
-    if not frame or not frame.count then return true end
-    if radius > Config.render.spaceLight.shadows.casterMaxRadius then return false end
-    local cascade = nil
-    for k = frame.count, 1, -1 do
-        if radius > frame.cascades[k].texel then
-            cascade = frame.cascades[k]
-            break
-        end
-    end
-    if not cascade then return false end
-    local cx, cy, cz
-    if t then
-        cx, cy, cz = t.cx, t.cy, t.cz
-    else
-        rb:getPos(scratchPos)
-        cx, cy, cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
-    end
-    local limit = cascade.half + radius + 2 * cascade.texel
-    return math.abs(cx * frame.rx + cy * frame.ry + cz * frame.rz) <= limit
-        and math.abs(cx * frame.ux + cy * frame.uy + cz * frame.uz) <= limit
-end
-
---- Remember an entity's meshes as a caster of the star's shadow, unless it is
---- too big for the shadow map (planets, moons: their shadows are the analytic
---- occluders of the directional light).
----@param t ffi.cdata* the entity's SceneTransform, filled
+--- Remember an entity's meshes as a caster of the star's shadow. (Planets and
+--- moons are too big for the shadow map, `casterMaxRadius`: their shadows are
+--- the analytic occluders of the directional light.)
+---@param from ffi.cdata* its SceneCaster
 ---@param look RenderLook its meshes, and the same body by level of detail (RenderComponent:setShadowLods)
----@param radius number how far its meshes reach from its centre
 ---@param cut HullCutPlane|nil the plane that cuts it
-function RenderCoreSystem:addShadowCaster(t, look, radius, cut)
-    if radius > Config.render.spaceLight.shadows.casterMaxRadius then return end
-
+function RenderCoreSystem:addShadowCaster(from, look, cut)
     local casters = self.shadowCasters
     local n = casters.n + 1
     casters.n = n
@@ -1296,12 +1285,12 @@ function RenderCoreSystem:addShadowCaster(t, look, radius, cut)
         c = { world = ffi.new('float[16]') }
         casters[n] = c
     end
-    ffi.copy(c.world, t.world.m, 64)
+    ffi.copy(c.world, from.world, 64)
     c.meshes = look.meshes
     c.lods = look.shadowLods
     c.cut = cut
-    c.cx, c.cy, c.cz = t.cx, t.cy, t.cz
-    c.radius = radius
+    c.cx, c.cy, c.cz = from.cx, from.cy, from.cz
+    c.radius = from.radius
 end
 
 -- Post-processing helpers

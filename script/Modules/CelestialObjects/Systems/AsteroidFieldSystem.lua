@@ -72,7 +72,7 @@ local function spawnedOf(beltEntity)
     return nil
 end
 
--- Spawned rocks' levels of detail: [entity id] = { lods = Mesh[], meshmat, scale, lod }
+-- Spawned rocks' levels of detail: [entity id] = { lods = Mesh[], meshmat, render, scale, lod }
 local spawnedLods = {}
 
 
@@ -337,7 +337,7 @@ local function spawnAsteroid(beltEntity, beltCmp, idx, a, beltPosX, beltPosY, be
         render:setShadowLods(lods)
         -- It takes the place of the field's instance of it: no fade in.
         render:appearAtOnce()
-        spawnedLods[entity.id] = { lods = lods, meshmat = meshmat, scale = a.scale, lod = #lods }
+        spawnedLods[entity.id] = { lods = lods, meshmat = meshmat, render = render, scale = a.scale, lod = #lods }
     end
 
     -- Sphere collider
@@ -582,7 +582,7 @@ function AsteroidFieldSystem:updateLods()
     for i = 1, nFinest do finest[i] = nil end
     for _, l in pairs(spawnedLods) do
         local mesh = l.lods[l.lod]
-        if mesh and l.meshmat.mesh ~= mesh then l.meshmat.mesh = mesh end
+        if mesh and l.meshmat.mesh ~= mesh then l.render:swapMesh(l.meshmat, mesh) end
     end
 end
 

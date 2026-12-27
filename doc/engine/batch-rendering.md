@@ -16,19 +16,26 @@ local scene = SceneList.Create()
 
 -- once per frame (buildPassLists)
 scene:reset()
-for each mesh entity do
-    local t = scene:addTransform()           -- SceneTransform* written in place
-    t.cx, t.cy, t.cz, t.scale = ...          -- cull sphere centre (camera-relative) and the body's scale
-    rb:getToWorldMatrixInto(eye, t.world)    -- straight into the list
-    for each mesh do scene:addItem(t.index, mesh, material, entity) end
+for each mesh entity, i do
+    bodies[i].body = rigidBody               -- SceneBody, an array kept between frames
+    bodies[i].look = component.look.scene    -- SceneLook: its meshes, materials and levels of detail
 end
+scene:addBodies(bodies, count, frame)        -- everything else, for all of them
 
 -- once per scene pass (renderInOrder)
-scene:submit(pass, BlendMode.Disabled, frustumCulling)
+scene:submit(pass, BlendMode.Disabled, frustumCulling, fill, owner)
 ```
 
-`addItem` puts the item in the bucket of its material's blend mode (opaque, additive, alpha) and
-commits the material if it changed, so it must not run inside an open pass. `scale < 0` is the "never
+`addBodies` (`render/gpu/scene_bodies.rs`) is one call for all bodies, because a call for each body, mesh and shadow
+caster costs more than the work in it. For each body, in the array's order: its transform, camera-relative; whether it
+is a far dot and how far it has faded; its level of detail by its size on screen; one item a mesh; and whether it can
+show in the star's shadow map (`scene:casters()`). The `SceneLook` belongs to the `RenderComponent` and is made anew
+only when its setters change something; to swap one mesh of the list use `RenderComponent:swapMesh`. The engine reads
+the pointers during the call and keeps none. `addTransform`, `addBody` and `addItem` add one thing each, with the same
+result.
+
+An item goes in the bucket of its material's blend mode (opaque, additive, alpha), and adding it
+commits the material if it changed, so nothing is added inside an open pass. `scale < 0` is the "never
 cull" sentinel for entities without a rigid body.
 
 `submit` for a bucket does, in this order:
@@ -40,7 +47,8 @@ cull" sentinel for entities without a rigid body.
 3. **Per-draw callbacks**: `MaterialType.perDraw(entity, user)` runs for each surviving item whose
    material has one, so culled entities never have per-draw values computed. `user` is a `Vec4f[7]`, the
    item's `drawUser`. The callback is called by the Lua wrapper between Rust's prepare and emit steps
-   (`SceneList_Prepare`, `SceneList_Emit`), so no C-to-Lua call exists.
+   (`SceneList_Prepare`, `SceneList_Emit`), so no C-to-Lua call exists. For what `addBodies` added, the engine hands
+   over the list of the items to fill (`SceneDue`), and `fill` goes through that alone.
 4. **Emit** into the open pass: `SetPipeline` when the pipeline changes, `SetBindGroup(1, ...)` when the
    material changes, then per draw one `SetDraw` (a 256-byte `DrawBlock` written into the uniform ring)
    and one `DrawMesh`. `mWorldIT` is computed once per transform, for survivors only.

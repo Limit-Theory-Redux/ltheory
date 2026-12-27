@@ -162,7 +162,7 @@ function StationMotionSystem:update()
         if render then
             local levels = ownerRender.lods
             local shown = ownerRender:isVisible()
-                and (render.lods ~= nil or not levels or (ownerRender.lodAt or 0) < #levels)
+                and (render.lods ~= nil or not levels or ownerRender:getLodAt() < #levels)
                 and (not part.load or depot ~= nil and depot.filled > part.load)
             if render:isVisible() ~= shown then render:setVisible(shown) end
         end
