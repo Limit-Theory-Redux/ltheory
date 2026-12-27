@@ -98,7 +98,8 @@ function FirstHourTest:checkDockmasters()
 end
 
 function FirstHourTest:checkLines(sender)
-    local names = { who = "Orsa Venn", why = "We buy Iron Ore.", ore = "Iron Ore", pirate = "Fighter 3" }
+    local names = { who = "Orsa Venn", why = "We buy Iron Ore.", ore = "Iron Ore", pirate = "Fighter 3",
+        attacker = "The Vel Empire", defender = "The Shodau Union", place = "Shodau Refinery", system = "Tarn" }
     for kind, line in pairs(require('Config.Gen.Radio.DockmasterLines')) do
         for i = 1, 6 do
             local text = RadioVoice.line(kind, sender, nil, RNG.Create(i), {}, names)

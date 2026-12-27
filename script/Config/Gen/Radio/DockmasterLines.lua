@@ -6,7 +6,8 @@
 ---  {why}     why the station wants what it wants, a sentence looked up as the call is made
 ---  {ore}     the ore of the mission's field
 ---  {pirate}  the pirate of the mission, and {victim} the last ship it robbed
----  {place}   a station or building site that waits for {metal}, which begins as the ore just sold
+---  {place}   a station or building site that waits for {metal}, which begins as the ore just sold; where a front is
+---  {attacker}, {defender}  who fights at a front, and {system} the system it is in
 
 local INTRO = { "Dockmaster {who} here.", "This is {who}, dockmaster.", "{who} here, I run the docks." }
 
@@ -42,4 +43,13 @@ return {
     guideSold = call { { "Good ore.", "That is good ore, thank you." },
         { { "{place} waits for {metal}, and that begins with ore like yours.", weight = 1000 },
             "Come back whenever you have more." } },
+    frontHere = call({ { "{attacker} attacks {defender} here.", "{defender} is under attack by {attacker}." },
+        { "The fleets meet near {place}.", "It is all happening near {place}." },
+        { "You can watch from a distance." } }, "attacker", "defender", "place"),
+    frontFar = call({ { "There is war in the {system} system.", "They are fighting in the {system} system." },
+        { "{attacker} attacks {defender} there." },
+        { "You can watch from a distance." } }, "attacker", "defender", "system"),
+    frontChoice = call({ { "You are close enough to see them.", "That is the front you see there." },
+        { "Shoot at one side and it will hunt you.", "Pick a side and you make an enemy." },
+        { "Watching costs you nothing.", "Nobody minds if you only watch." } }),
 }

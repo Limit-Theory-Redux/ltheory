@@ -261,8 +261,10 @@ WorldEvents:subscribe("Traded", function(e)
     end
 end)
 
--- How it ends: the best paid contract on the board the player can work on, else a signal to look into.
+-- How it ends: the ways on side by side, and to follow for now the best paid contract on the board the player can
+-- work on, else a signal to look into.
 GuideMissions.after = function()
+    require("Modules.Missions.Sources.WayMissions").offer()
     return require("Modules.Missions.Sources.ContractMissions").trackBest()
         or require("Modules.Missions.Sources.DiscoveryMissions").offerNearest()
 end

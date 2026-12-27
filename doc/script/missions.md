@@ -236,6 +236,9 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `SellData` | the player sold exploration data (at a role, or anywhere) | the role |
 | `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or the nearest storm that can be pictured |
 | `HandIn` | docked at a role with the picture, which pays it | the role |
+| `Witness` | the player watched a front's battle for a while, or shot down a ship of either side; out of its system it takes the mission back to the step before | the battle, else what the attacker is after |
+| `Afford` | the player has the credits a way on takes, and what else it asks for | where it is to be had |
+| `Go` | the player has gone it | the same |
 | `Arrive` | the player is in a system of the galaxy (`system`, its id; `name` for the line) | the gate the player's journey there would start with; where every way they know is closed, nothing, and the line says so |
 
 A bounty's `Reach` step is the one exception to its line above: with `endsOnCapture`, its target
@@ -257,6 +260,8 @@ whether what happened concerns the player, binds a kind's roles and offers the m
 | `Guide` | what shows that one of its missions was done | the first missions of a new game, one at a time |
 | `Tutorials` | `Docked`, `Examined`, `ContractTaken` (the first of each) | the tutorial for what the player just met |
 | `Discoveries` | `Discovered` | charting the system (the first find), a signal to investigate, a body to survey, a place told by a find, a distress call to answer |
+| `Front` | `BattleBegun`, `Docked`, `MissionEnded`, `PlayerUsed` | the way to a war front, once the guided start's fight is done |
+| `Ways` | nothing: the guided start's end | the ways on |
 | `Trails` | `Examined` | a war's trail, when it goes on in another system |
 
 Each source keeps the keys it has offered (saved), so a wreck gives its lead once: its key is its log's
@@ -329,6 +334,17 @@ their outcome.
     ([careers](careers.md#the-player)): fly to a place or an enemy, and stand there `guardS`, or until the enemy is
     gone. One kind for each plan of an admiral. Dropping one is refusing the order; `PlayerCommission` gives and
     lifts them. They pay what the realm pays its captains.
+12. **The front** (`FrontMissions`). Once the guided start's fight is done, the way to the nearest war front of the
+    history (`Fronts`), in the system or at most two gates away with an open way there, once in a game. A dockmaster
+    tells of it by radio. The mission is done after a minute of watching the battle from within 25 km, by shooting
+    down a ship of either side, or after ten minutes at a front where nobody fights. Its text says what each choice
+    brings, by the law of either side: watching costs nothing, shooting at one lowers the standing with it and has it
+    hunt the player, and each ship destroyed counts with its enemies as trust. No battle is made for it; without a war
+    near by it isn't offered, and it closes with the war.
+13. **The ways on** (`WayMissions`). As the guided start hands the player on, a second ship, the service of a realm and
+    a station of the player's own are offered side by side, each once. Its first step (`Afford`) says what it costs
+    here and now and what the player has, or what the realm still asks for; the second (`Go`) where to do it. One
+    the player has gone already isn't offered, nor one the system has no place for.
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.
@@ -379,7 +395,7 @@ of them. Settings > Interface > Tutorials off takes the guide back, on again giv
 docking hands no tutorial. What answers something the player did still comes: a wreck's lead, a trail, a
 contract taken or tracked, a call answered.
 
-**It ends in the game.** The best paid contract on the board that asks for no fight is tracked
+**It ends in the game.** Three ways on are offered side by side (`WayMissions.offer`). The best paid contract on the board that asks for no fight is tracked
 (`ContractMissions.trackBest`). Without one, it is the nearest signal the player has heard.
 
 **The fight can come later** (`waits`). Without a pirate that lies in wait alone, the guide hands the player

@@ -126,13 +126,9 @@ function ReunionSystem.tipFor(ship)
         end }
     end
     local ContractMissions = require("Modules.Missions.Sources.ContractMissions")
-    local work, most
-    for _, row in ipairs(require("Modules.Player.Managers.PlayerContracts"):open()) do
-        local worth = row.total or row.pay * (row.units or 1)
-        if row.playable and ContractMissions.trackable[row.kind] and not ContractMissions.missionOf(row.project)
-            and (not most or worth > most or worth == most and row.project.id < work.project.id) then
-            work, most = row, worth
-        end
+    local work
+    for _, row in ipairs(ContractMissions.ranked()) do
+        if not work and not ContractMissions.missionOf(row.project) then work = row end
     end
     if not work then return nil end
     return { text = string.format("%s has work, if you want it.", work.owner), give = function()

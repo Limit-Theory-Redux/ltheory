@@ -203,7 +203,7 @@ end
 
 ---The station nearest the player that isn't hostile to them.
 ---@return Entity|nil
-local function nearestStation()
+function Dockmasters.nearest()
     local ship = PlayerManager:getShip()
     if not ship then return nil end
     local here, best, least = EntityPosition.Get(ship), nil, math.huge
@@ -235,7 +235,7 @@ end
 function Dockmasters.brief(view)
     local kind = CALLS[view.data.kind]
     local roles, kinds = view.ctx.roles, view.ctx.kinds
-    local station = roles.station and Registry:alive(roles.station.id) or kind and nearestStation()
+    local station = roles.station and Registry:alive(roles.station.id) or kind and Dockmasters.nearest()
     if not kind or not station then return end
     local item = roles.field and kinds.field.props.item.get(roles.field, view.ctx) or nil
     local names = { why = Dockmasters.reason(station, item), ore = item and Items:displayName(item) or nil }

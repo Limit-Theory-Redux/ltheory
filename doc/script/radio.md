@@ -31,6 +31,7 @@ Only marauders lie: a [lure](factions.md#lures) is a call for help from a ship t
 | `demand` | a victor asks a beaten ship for its cargo, credits or the ship ([surrender](surrender.md)) | open | 4 |
 | `yields`, `refused` | and what its captain says to that | open | 4, 3 |
 | `threat` | a hostile captain hits the player's ship | open | 3 |
+| `frontHere`, `frontFar`, `frontChoice` | a dockmaster tells of a war front, and what a choice there means as the player comes near | hail | 2 |
 | `savedBefore`, `robbedBefore` | a captain meets who saved or robbed them again ([people](people.md#deeds)) | open | 2 |
 | `guideFly` … `guideSold` | a dockmaster to the player ([below](#dockmasters)) | hail | 2 |
 
