@@ -61,7 +61,7 @@ local function kindOf(row, data)
 end
 
 ---A mining laser model's figures: its reach, its rate and its charge.
----@param laser table A `Config.game.mining.lasers` entry
+---@param laser LaserDesign
 ---@return string reach, string rate, string charge
 local function laserFigures(laser)
     return string.format("%.1f km", laser.rangeM / 1000), string.format("%.1f on a vein", laser.rate),
