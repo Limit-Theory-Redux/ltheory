@@ -4,7 +4,7 @@ A ship's sensor system: what it makes of the objects around it. One system
 with two modes:
 
 - **Passive**: all round, always on, costs nothing. An object is heard (L1)
-  once its strongest signal beats the noise, classed (L2) once it fills one
+  once its loudest stretch of the axis beats the noise there, classed (L2) once it fills one
   resolution cell, and identified by sight (L3) once it fills five cells and
   its reflected light alone beats the noise.
 - **Active**: the aimed scan reads L3 and then L4 from its echo (it takes the
@@ -15,16 +15,98 @@ with two modes:
   as far as a 20 m one, and an 8 m fighter only from 0.4 times as far. A scan
   that is let go falls back as fast as it came.
 
-Every object comes down to three facts: what it gives off (EM from its power
-draw, and heat), what it reflects (light, and a share of a scan or pulse) and
-its size. A sensor has a few dials: sensitivity, resolution, heat band, power,
-scan time, and the ship's own power draw. Hull presets: fighter, frigate,
-capital ship. Planets, asteroids, a star's glare, nebulae, debris fields and
-radiation belts block or smear signals.
+Every object comes down to three facts: its [spectrum](#spectra) (what it
+gives off and the light it reflects), the share of a scan or a pulse it
+reflects, and its size. A sensor has a few dials: sensitivity, resolution, the
+response curve it hears a spectrum with, power, scan time, and the ship's own
+power draw. Hull presets: fighter, frigate, capital ship. Planets, asteroids, a
+star's glare, nebulae, debris fields and radiation belts block or smear signals.
 
 The code is in `script/Modules/Sensors/`. In a normal game the player's ship
-has a sensor, and the ships and stations near it have signatures, so the HUD
-shows them by itself; the Sensor Testbed shows the whole model at work.
+has a sensor, and the star system's natural bodies and the ships and stations
+near it have signatures, so the HUD shows them by itself; the Sensor Testbed
+shows the whole model at work.
+
+## Spectra
+
+What a sensor can hear of an object is a spectrum: how strong it is along one
+axis of frequency, 10⁰ to 10²¹ on a log scale, as a row of 128 bins, six to the
+power of ten (`Spectrum.lua`). The axis has no unit, and no part of it a name.
+Strengths are given at 10 km and fall with the square of the distance.
+
+A sensor hears an object by the loudest stretch of the axis, nine bins or about
+a power of ten and a half wide. In it, the signal (the object's spectrum, less
+what is in the way, times the sensor's response curve and its sensitivity) is
+summed against the noise in the same bins. What lies elsewhere on the axis
+doesn't count, so an object's humps don't add up, and noise far from its signal
+doesn't drown it.
+
+The noise is the louder of the sensor's own, the same all along the axis, and
+the background of space (`SensorModel.floor`), which is heard as signals are. So
+more sensitivity makes a sensor hear farther until it hears that floor, at a
+sensitivity of 10, and nothing fainter than the floor is ever heard. The best
+array there is has 4.
+
+The two response curves (`SensorModel.responses`) are the whole axis, and one
+that is deaf from 10¹² to 10¹⁴, where things show by their heat. A sensor array
+says which by its `heatBand` stat ([Ship modules](fitting.md)).
+
+What is in the way takes a part of the axis:
+
+| In the way | What gets through |
+|---|---|
+| a planet or a moon | nothing |
+| an asteroid | 10¹⁴ and up |
+| a star's glare (within 8 degrees of it) | below 10¹² |
+| a nebula | below 10¹⁴ |
+
+A planet, a moon or an asteroid hides only what it covers: it has to look at least as large as what is
+behind it. So a rock doesn't hide a ship 4 km long that shows all round it, nor a moon the planet it passes.
+And the glare hides only what lies wholly in it, not a ship so near that it fills more of the sky.
+
+A scan and a pulse are at 10⁹, so only a planet or an asteroid stops them. What
+is heard from 10¹⁴ up is light, which identifying something by sight (L3) takes.
+
+### Natural bodies
+
+A star, a planet, a moon and a belt rock get their spectrum from what the
+generator made of them (`BodySignatures.lua`, and `BodySpectra.lua` for the
+numbers):
+
+| Body | Its spectrum |
+|---|---|
+| Star | a black body's hump at its temperature (the Sun's at 10^14.7), as strong as the root of the root of its luminosity |
+| Planet, moon | the light of every star it reflects (the star's hump × its albedo × its light there), its own heat (a hump at its temperature), and with a magnetic field a hump at 10^5.5 |
+| Belt rock | the same, with a dark rock's albedo and the temperature its star's light gives it |
+
+But for the star's, all of it is light over the body's disc: 0.04 × (radius /
+20 m)² × the light per area in solar constants, the law a ship's reflected light
+goes by. So what a planet reflects falls with the square of its distance from the
+star, and its heat with it. A frigate's sensor hears an Earth from some 1.2
+million km, a moon like ours from 350,000 km, and a rock of 50 m in a belt at
+2.5 AU from 4 km. The heat of a rock is most of it, so a sensor that is deaf to
+heat hears it from a third as far. Far out in a system a planet reflects little:
+at Neptune's distance from a Sun, its light alone identifies it (L3) from three
+and a half of its radii, and a scan does from farther away.
+
+A star's strength is not physical. The faintest of them, a brown dwarf, gives a
+millionth of the Sun's light; by the root of the root it still is heard 100 AU
+away by a ship without a sensor array. So wherever you are in a system, you hear
+its star, unless a planet is in between.
+
+The generator keeps a planet's albedo and a moon's (`CelestialComponents.Albedo`),
+and a planet's temperature follows from it (`StarHeat.temperature`). Only planets
+get a magnetic field; a moon with one would hum too.
+
+### Stand-ins
+
+What has no spectrum of its own, a ship, a station, a wreck or an asteroid
+placed on its own, gets a stand-in (`PlaceholderSpectra.lua`) of three narrow
+humps: its power draw at 10⁹ (0.1 per MW), its heat at 10¹³ (0.05 per MW, up to
+four times that as it runs hot) and the light it reflects at 10^14.7, as if in
+the Sun's light at 1 AU. They lie further apart than a stretch is wide, so the
+strongest one alone counts. `SensorSignatureComponent:step` keeps a signature's
+stand-in to what its ship does.
 
 ## In the game
 
@@ -54,9 +136,17 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
   (`Enums.SensorSignatureKind`): star, planet, moon, station, ship and belt
   rock (belt rocks once they are spawned near the ship). An entry is a
   signature's arguments, or a function that makes them for each entity
-  (`SensorSignatures.lua`). The game's table lists no kind. A scenario can
-  bring its own (`signatures`, see `script/Config/Scenarios/__init__.lua`),
-  and then only what it lists has a signature.
+  (`SensorSignatures.lua`). The game's table lists the
+  [natural bodies](#natural-bodies): stars, planets, moons and belt rocks. A
+  scenario can bring its own (`signatures`, see
+  `script/Config/Scenarios/__init__.lua`), and then only what it lists has a
+  signature.
+- A star, a planet or a moon goes by the name discovery allows
+  ([Discovery](discovery.md)), looked up once a second. Hearing one finds
+  nothing out: discovery works apart from the sensor.
+- Natural bodies take part in the model like anything else: a planet hides what
+  is behind it and drowns what is in front of it, a rock hides a ship but for
+  its light, and a ship near the star in your sky is lost in its glare.
 - With the game's table, `NearbySignatures` gives the ships and stations near
   the player's ship theirs: the nearest 64 ships and 16 stations within
   100 km, found again once a second, and takes it from those that left. A
@@ -66,8 +156,7 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
   station: a stand-in until signatures come from the fitted modules. Its
   standing is the player's stance to it (`PlayerStance`, which the map's
   colours use too), and hostile for a faction that hunts the player. A docked
-  ship has none. Drones, rocks and natural bodies have none either, so
-  a planet hides nothing behind it, and a wreck has one only while it is
+  ship has none. Drones have none either, and a wreck has one only while it is
   selected.
 - The HUD feeds refresh the sensor picture with their other feeds (see
   [HUD feeds](hud-feeds.md)), and the game's HUD draws the sensor's elements
@@ -136,9 +225,8 @@ for the capital ship. Its inertia is set with its mass when the ship is built,
 and resizing leaves it as it is, so it turns at every size as in the normal
 game.
 Around it is one setup at a time, each showing one thing; B builds the next
-one around the ship, R the same one again. The testbed's signature table gives
-the star system's star, planet and moon signatures, and belt rocks that come
-close one too. Every sensor here works its model out at every update, so
+one around the ship, R the same one again. The star, the planet, the moon and
+the belt rocks that come close have the signatures the game gives them. Every sensor here works its model out at every update, so
 contacts, scans and pulses read at once. The sensor HUD (below) shows what the
 sensor makes of it all; the text in the top left shows the setup's name, what
 to try, the settings and the keys.
@@ -149,7 +237,7 @@ to try, the settings and the keys.
 | Fighter, frigate, capital ship | The same ships (class I, II, III and a station) at 1, 3, 10, 30 and 100 km: how far each hull hears, classes and identifies them. |
 | Hull classes | A ship of each size tier, T1 to T7, each further off as it is bigger: their size icons. |
 | Hiding | Fighters in the open, next to a rock, behind one, cloaked, running cold, firing (in the open and in the star's glare), in front of the planet and behind it. The tuning panel says why one is no contact. |
-| Passive against active | A nebula: listening only classes ships by their EM, a scan identifies them, a pulse finds the cold wreck. |
+| Passive against active | A nebula: listening only classes ships by their power draw, a scan identifies them, a pulse finds the cold wreck. |
 | Resolution and merging | Five fighters 60 m apart at 15 km: one blob for a fighter's sensor, five for a frigate's, five classed for a capital ship's. |
 | Being heard | Five frigates with sensors of their own, 20 to 400 km away; the text says which hear you, while you listen, scan or pulse. |
 
@@ -193,13 +281,16 @@ say it: a target's name and distance, and what a full scan read.
   your view. A contact's foot sits on the disc at its bearing, with a stick up
   to it when it's above your plane and a dashed one down when it's below. On
   the radar a contact is a dot: a ship's as big as its class, a station a ring
-  round a dot, a planet a ring, a yellow blob while it's only heard.
+  round a dot, a planet a ring, a yellow blob while it's only heard. A rock
+  isn't on it unless it is the target.
   Focused (`hud:toggleFocus()`, or `hud:setFocused(on)`), the radar grows
   and tilts toward top-down, with the middle ring's distance beside it, and
   its contacts show as their icons. A small button right of the rim shows the
   key that does it (`focusKey` when the HUD is made), lit while it's focused.
-- **Your view**: each contact's icon where it is on the screen (except
-  planets and stars, and anything already big on screen). The four nearest
+- **Your view**: each contact's icon where it is on the screen, unless it is
+  already big there. Stars, planets and moons are marked as the places you know,
+  heard or not (Places in view, [HUD profile](hud-profile.md)), and rocks not at
+  all, unless one is the target. The four nearest
   classed ones have a word or two under them, small and faint: their class
   ("T3 ship"), or their name once they're identified. Near the middle of the
   view, where you look, the words are clear and the class stands under the name.
@@ -208,8 +299,8 @@ say it: a target's name and distance, and what a full scan read.
   screen, the screen's edge glows toward contacts that are unknown (yellow,
   faintly) or hostile (red, brighter, with a quicker pulse): a thin line along
   the edge with a short glow into the screen. Glows that overlap don't add up
-  past their colour. A chevron with its icon points to every classed contact,
-  and a white arrow with its distance points to the target.
+  past their colour. A chevron with its icon points to every other
+  classed contact, and a white arrow with its distance points to the target.
 - **The target panel**, at the bottom right: a hologram circle that fills in
   as the sensor learns more about the target. The circle is the target's
   health: no icon or standing colour inside it before L3. Static without a
@@ -293,7 +384,8 @@ shields, power and activity, and holds the shield and hull numbers as last
 seen. Once the object is not heard at all, a ghost (a
 dashed ring) stays where it was last seen, fading for a ship, and the target
 panel shows the memory grey with scan lines. Objects it has classed don't
-merge into anonymous blobs.
+merge into anonymous blobs. A star, a planet or a moon out of earshot leaves no
+ghost unless it is the target: it is still where it was.
 
 The game's HUD (the In_Game view) hosts one and feeds it the sensor feed (a
 `SensorPicture`, see [HUD feeds](hud-feeds.md)) every frame:
@@ -309,8 +401,8 @@ shows as the [HUD profile](hud-profile.md) says, at the place it gives. The
 target panel has nothing to show without a target, and doesn't draw then. In
 the Full preset they always show. In the Limited preset the radar shows in Scanning
 and Combat; in Roaming the contacts in view always show, the radar and the
-target panel pop up with news (something heard or known better, a new target, a
-scan, a pulse), and the radar shows while it's focused. A scenario with keys of its own for it
+target panel pop up with news (something heard or known better that is no
+natural body, a new target, a scan, a pulse), and the radar shows while it's focused. A scenario with keys of its own for it
 gets it from the view (`InGame:sensorHud()`): the Sensor Testbed focuses the
 radar with the key above Tab, and names that key on the radar's button
 (`setFocusKey`).
@@ -324,6 +416,15 @@ with the game's HUD while the scenario runs.
 - `SensorModel.lua`: the maths, on plain tables. Units are metres, megawatts,
   seconds and degrees; positions are relative to the sensor. It holds no engine
   types, so it runs without a scene.
+- `Spectrum.lua`: the axis, its shapes (humps, black bodies, curves), and
+  hearing the loudest stretch of a row.
+- `BodySpectra.lua` and `BodySignatures.lua`: the spectra of natural bodies from
+  their numbers, and their signatures from the generator's entities.
+- `PlaceholderSpectra.lua`: the stand-in spectra.
+- `SensorKinds.lua`: the kinds of object, what they reflect of a scan, and which
+  are natural bodies.
+- `SensorSurroundings.lua`: what is between a sensor and an object, and what
+  shares its cell.
 - `SensorText.lua`: distances, power draws and SNRs as the HUD and the tuning
   panel write them.
 - `SensorTuning.lua`: the dials the tuning panel changes, with their ranges
@@ -333,8 +434,8 @@ with the game's HUD while the scenario runs.
   remembers of it (lost ones where they were last seen), the target and its
   scan, and how far the ship and its pulse are heard.
 - `Components/SensorSignatureComponent.lua`: on anything that can be sensed:
-  kind, size (the entity's bounding radius unless given), power draw,
-  activity, standing (the HUD shows it from L2), and what an L3 read (name,
+  kind, size (the entity's bounding radius unless given), its spectrum or the
+  power draw its stand-in goes by, activity, standing (the HUD shows it from L2), and what an L3 read (name,
   shields) and an L4 read show.
 - `Components/ScanRecordComponent.lua`: on a ship or a wreck the player
   scanned: how much was read, its cargo then, and when.
@@ -379,8 +480,11 @@ In the testbed, 8 shows the tuning panel
 (`script/UI/HmGui/Components/Hud/SensorTuningPanel.lua`), at the bottom left.
 It is a developer's view of the numbers behind the target's reading:
 
-- EM, heat and light: what reaches the sensor of each, as an SNR against the
-  "heard" line (SNR 1), the strongest one bright.
+- Its [spectrum](#spectra) at the sensor, on log axes, with a tick for every
+  power of ten: bright what the sensor hears, dim what it is deaf to or what
+  something in the way takes. With it are the noise (amber) and the sensor's
+  response curve (pale), and lit the stretch it hears the target by, with the
+  SNR there.
 - Noise: how much the background in the target's cell raises it, and what the
   background is (with the "dim" rule: how much of the signal counts).
 - Cells: how many resolution cells the target fills, against the L2 and L3
@@ -391,12 +495,14 @@ It is a developer's view of the numbers behind the target's reading:
 
 Under them are the dials. Up and Down pick one, Left and Right change it,
 Backspace puts the hull's values back; each slider has ticks where the
-fighter, frigate and capital ship have it. Their ranges and steps are in
+fighter, frigate and capital ship have it. The response curve is a choice of
+two. Their ranges and steps are in
 `script/Modules/Sensors/SensorTuning.lua`. Changes last until the next hull
 key or setup.
 
-The constants (`SensorModel.constants`), object kinds and hull presets are at
-the top of `SensorModel.lua`. They are tuned so a frigate against a 20 m ship
+The constants (`SensorModel.constants`) and hull presets are at the top of
+`SensorModel.lua`; those of the spectra are at the top of `BodySpectra.lua` and
+`PlaceholderSpectra.lua`. They are tuned so a frigate against a 20 m ship
 drawing 50 MW, in open space, hears it at 50 km (L1), classes it at 10 km (L2),
 sees who it is at 2 km (L3) and reads it with a scan at 2 km (L3) and 200 m
 (L4); a scan's distances grow in step with the target's size. The other values
@@ -405,8 +511,10 @@ strong, whoever flies it, so it reaches 3 times as far: without it, a scan would
 is only where it can already be seen.
 
 `SensorModelTest` checks the model against those distances (and a scan's for
-other sizes) and against reference readings of a fixed scene for every hull
-and surrounding:
+other sizes), against reference readings of a fixed scene for every hull
+and surrounding, what hides an object and what doesn't, and the spectra of natural bodies: how far the faintest star is
+heard, how a planet's light falls with its distance from the star, and its
+magnetic field at the low end:
 
 ```sh
 cargo run -p ltr -- SensorModelTest
@@ -437,6 +545,16 @@ signature:
 
 ```sh
 cargo run -p ltr -- SensorNearbyTest
+```
+
+`SensorBodiesTest` checks, in a game, that every star, planet, moon and belt rock near the ship has a
+signature and goes by the name discovery allows, that the star is heard and marked wherever the ship is, and that a
+planet and a moon are marked, classed from close by, identified in good starlight, and not heard from afar.
+With `LTHEORY_BODIES_SHOT` set to a path, it saves pictures there of the tuning panel for each, and of the star's
+mark from afar:
+
+```sh
+cargo run -p ltr -- SensorBodiesTest
 ```
 
 `ShipScanTest` scans, in a game, a hauler from afar and from close by, turns away half way and has a

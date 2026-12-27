@@ -139,7 +139,8 @@ function ShipFit.sensorDials(ship)
     if not slots then return nil end
     local stats = slots:getStats() or slots:getBuilt()
     local sensor = stats.sensor
-    return { sensitivity = sensor.sensitivity, resolution = sensor.resolution, heatBand = sensor.heatBand,
+    return { sensitivity = sensor.sensitivity, resolution = sensor.resolution,
+        response = sensor.heatBand and SensorModel.responses.whole or SensorModel.responses.gapped,
         power = sensor.power, scanTime = stats.scanTime, ownMw = SensorModel.hulls.frigate.ownMw }
 end
 
