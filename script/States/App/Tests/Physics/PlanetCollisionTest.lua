@@ -5,6 +5,8 @@
 -- the ground's heights arrive over frames. Ends with a failure exit code on any failed case.
 local Application           = require("States.Application")
 local Registry              = require("Core.ECS.Registry")
+local CameraManager         = require("Modules.Cameras.Managers.CameraManager")
+local CameraEntity          = require("Modules.Cameras.Entities").Camera
 local Entity                = require("Core.ECS.Entity")
 local PhysicsComponents     = require("Modules.Physics.Components")
 local CoreComponents        = require("Modules.Core.Components")
@@ -309,7 +311,7 @@ function PlanetCollisionTest:trip(ship, body)
     self:check(done and nearest > body.radius * (1 + PlanetHeight.terrainScale(body.look)),
         "%s, autopilot to the far side, %s: order done %s, nearest %.2f radii, ends %.2f radii from the centre",
         body.name, ship.name, tostring(done), nearest / body.radius, r / body.radius)
-    Nav.release(order)
+    if done then Nav.release(order) else Nav.cancelAndRelease(order) end
     self:park(ship)
 end
 
@@ -362,6 +364,10 @@ function PlanetCollisionTest:onInit()
     self.world:setLengthUnit(tuning.lengthUnit)
     self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
     Nav.attach(self.world)
+    -- The planets' surface maps are drawn over the frames for where the eye is.
+    local camera = CameraEntity()
+    CameraManager:registerCamera("collision", camera)
+    CameraManager:setActiveCamera("collision")
     self.flights = coroutine.create(function() self:run() end)
 end
 
