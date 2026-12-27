@@ -13,7 +13,7 @@
    - Blades are kept at least a fraction of a pixel wide, so a far field does not shimmer.
    The group-2 DrawBlock is the planet's, with:
      drawUser[0]  x: the wind's time (seconds); y, z: from where on (metres from the eye) a patch is drawn with
-                  every 2nd and every 4th tuft
+                  every 2nd and every 4th tuft; w: how far its nearest part is
      drawUser[1]  x, y: the tile's first texel in the scatter atlas; z: the tile's tufts a side; w: the
                   mesh's step over the tile (its tufts a side: the tile's over the step)
      drawUser[2]  x: the patch's vertex spacing (radians); y: a metre in planet radii; z: where the grass
@@ -34,6 +34,7 @@ uniform sampler2D scatterAtlas;
 
 #define windTime (drawUser[0].x)
 #define stepFrom (drawUser[0].yz)
+#define patchM (drawUser[0].w)
 #define tileOrigin (drawUser[1].xy)
 #define tileTufts (drawUser[1].z)
 #define meshStep (drawUser[1].w)
@@ -55,10 +56,10 @@ vec3 bladeHash(vec3 p) {
   return fract((p.xxy + p.yxx) * p.zyx);
 }
 
-// How far (0..1) a tuft whose hash is `h` has given way to the mesh that is drawn from `from` metres on.
-float givenWay(float distM, float from, float h) {
-  float own = from * mix(0.7, 1.0, h);
-  return smoothstep(0.8 * own, own, distM);
+// How far (0..1) a tuft whose hash is `h` has given way to the mesh its patch is drawn with from `from` metres on.
+float givenWay(float from, float h) {
+  float own = from * mix(0.85, 1.0, h);
+  return smoothstep(0.9 * own, own, patchM);
 }
 
 void main() {
@@ -85,13 +86,13 @@ void main() {
   float leaves = bladeHash(vec3(vec2(tuft) + 5.1, patchSalt)).x;
   float reach = 0.44;
   if (((tuft.x | tuft.y) & 1) != 0) {
-    tall *= 1.0 - givenWay(distM, stepFrom.x, leaves);
+    tall *= 1.0 - givenWay(stepFrom.x, leaves);
     reach = 0.22;
   } else if (((tuft.x | tuft.y) & 2) != 0) {
-    tall *= 1.0 - givenWay(distM, stepFrom.y, leaves);
+    tall *= 1.0 - givenWay(stepFrom.y, leaves);
     reach = 0.33;
   }
-  float widen = (1.0 + smoothstep(0.6, 1.0, distM / stepFrom.x)) * (1.0 + smoothstep(0.6, 1.0, distM / stepFrom.y));
+  float widen = (1.0 + smoothstep(0.77, 1.0, patchM / stepFrom.x)) * (1.0 + smoothstep(0.77, 1.0, patchM / stepFrom.y));
   if (tall <= 0.002) {
     // No blade: all its vertices in one point.
     pos = footEye;
@@ -130,7 +131,9 @@ void main() {
   // Along the blade: up and out, curving over toward its tip.
   float a = along;
   vec3 spine = up * height * (a - 0.25 * lean * a * a) + leanDir * height * lean * a * a;
-  float width = (0.006 + 0.007 * h1.x) * widen * (1.0 - a * a) * (0.45 + 0.55 * smoothstep(0.0, 0.33, a));
+  float width = (0.008 + 0.008 * h1.x) * widen * (1.0 - a * a) * (0.45 + 0.55 * smoothstep(0.0, 0.33, a));
+  // What little stands out of deep snow is a blade's slim end.
+  width = min(width, 0.1 * height);
   // At least a fraction of a pixel wide at its distance.
   width = max(width, 0.6 * pixelAngle * distM * (1.0 - a));
   // Its root on the ground there, and as far in it as hides the root's edge.

@@ -81,7 +81,9 @@ void main() {
   vec2 misted = mistLight(w.mist, upL);
   shadow *= over.x * misted.x * woodsLight(vertPos.y, kWoodTall, 1.0, upL).x;
   float level = max(dot(ground, L), 0.0);
-  float lit = mix(max(dot(N, L), 0.0), level, mix(0.7, 1.0, root)) * terminator;
+  // A leaf sends about half as much light out of its far side as back from the near one.
+  float facing = dot(N, L);
+  float lit = mix(max(facing, -0.5 * facing), level, mix(0.7, 1.0, root)) * terminator;
   // Through the blade, toward the eye, when the star is behind it.
   float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator * (1.0 - root);
   vec3 color = albedo * sun * beamT * shadow * (lit + through * vec3(0.9, 1.1, 0.5));
