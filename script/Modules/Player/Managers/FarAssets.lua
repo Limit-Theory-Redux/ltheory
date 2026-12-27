@@ -6,6 +6,7 @@ local EntitySerializer = require("Core.Save.EntitySerializer")
 local CoreComponents = require("Modules.Core.Components")
 local Economy = require("Modules.Economy.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local Construction = require("Modules.Construction.Components")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
@@ -228,7 +229,10 @@ function FarAssets:collect(roots, skip, pack)
         return out
     end
     for _, entry in ipairs(spawner:getAgents()) do root(entry.entity) end
-    for station in Registry:view(ConstructComponents.SpaceStation) do root(station) end
+    for station in Registry:view(ConstructComponents.SpaceStation) do
+        -- A building depot goes with its site.
+        if not station:get(Construction.Depot) then root(station) end
+    end
     return out
 end
 

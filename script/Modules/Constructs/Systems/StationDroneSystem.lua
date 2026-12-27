@@ -20,9 +20,10 @@ local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 --- at most `MAX_DRONES` bodies; none is placed when no station is near. While the station moves cargo to
 --- or from a ship at a large berth (`DockingSystem:startTransfer`), `BERTH_DRONES` of its drones fly
 --- between its nearest bay and the ship's side instead, carrying a crate each way the cargo goes.
---- At a station being built (`ConstructionSite`) its builders carry crates from the bays to points on its
---- hull and come back empty; none fly while no drone builds there. A construction ship hired for it
---- (`Contractors`), or for a station's extension, sends its own drones from where it is parked.
+--- At a station being built (`ConstructionSite`) its builders carry crates from its depot, or its bays
+--- without one, to points on its hull and come back empty; none fly while no drone builds there. A
+--- construction ship hired for it (`Contractors`), or for a station's extension, sends its own drones
+--- from where it is parked.
 ---@class StationDroneSystem
 ---@overload fun(): StationDroneSystem
 local StationDroneSystem = Class("StationDroneSystem", function(self)
@@ -48,8 +49,8 @@ local PICK_S = 0.5
 local BERTH_DRONES, SIDE_SHARE, CARGO_SCALE = 6, 0.18, 4
 
 -- A hired ship's routes are laid again once it has moved this far (metres); they begin this share of its
--- radius inside its near side.
-local SHIP_MOVED_M, SHIP_INSIDE = 30, 0.4
+-- radius inside its near side, as those from a depot do.
+local SHIP_MOVED_M, INSIDE = 30, 0.4
 
 local droneMesh
 ---A drone's mesh, made once: a body, a sensor bar, and a light at its back (the hull's glow).
@@ -184,6 +185,39 @@ local function buildRoutesOf(ports)
     return routes
 end
 
+---The builders' routes to points on a station's hull from another hull near it.
+---@param station Entity
+---@param ports DockingPort[] The station's
+---@param rigid RigidBodyComponent The other hull
+---@return table[]
+local function routesFrom(station, ports, rigid)
+    local body, at = station:get(Physics.RigidBody):getRigidBody(), rigid:getRigidBody():getPos()
+    local pos, rot, radius = body:getPos(), body:getRot(), body:getBoundingRadius()
+    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
+    local dx, dy, dz = at.x - pos.x, at.y - pos.y, at.z - pos.z
+    local far = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local k = math.max(0, 1 - INSIDE * rigid:getRadius() / math.max(far, 1e-9)) / radius
+    local x = (dx * right.x + dy * right.y + dz * right.z) * k
+    local y = (dx * up.x + dy * up.y + dz * up.z) * k
+    local from = { theta = math.atan2(y, x), rho = math.sqrt(x * x + y * y),
+        h = (dx * forward.x + dy * forward.y + dz * forward.z) * k }
+    local _, reach = baysOf(ports)
+    local routes = {}
+    for i = 1, BUILD_ROUTES do routes[i] = routeOf(from, hullPoint(i), reach * 1.05) end
+    return routes
+end
+
+---The builders' routes at a site: from its depot, where the goods lie, or from its own bays without one.
+---@param site Entity
+---@param ports DockingPort[]
+---@param depot Entity|nil
+---@return table[]
+local function siteRoutesOf(site, ports, depot)
+    local rigid = depot and depot:get(Physics.RigidBody)
+    if rigid and rigid:getRigidBody() then return routesFrom(site, ports, rigid) end
+    return buildRoutesOf(ports)
+end
+
 ---The builders a hired ship at work at a station or site has out now, and their routes from it to points on the
 ---hull; nil with none.
 ---@param station Entity
@@ -196,7 +230,7 @@ local function shipCrewOf(station, ports, old)
     local order = contract and Contractors.projectOf(contract)
     local work = order and Contractors.workOf(order)
     local site = work and work:get(Construction.ConstructionSite)
-    local rigid, body = ship and ship:get(Physics.RigidBody), station:get(Physics.RigidBody):getRigidBody()
+    local rigid = ship and ship:get(Physics.RigidBody)
     local hull = rigid and rigid:getRigidBody()
     local count = site and math.min(Contractors.dronesOf(ship), site.drones) or 0
     if count == 0 or not hull then return nil end
@@ -205,19 +239,8 @@ local function shipCrewOf(station, ports, old)
         old.count = count
         return old
     end
-    local pos, rot, radius = body:getPos(), body:getRot(), body:getBoundingRadius()
-    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
-    local dx, dy, dz = at.x - pos.x, at.y - pos.y, at.z - pos.z
-    local far = math.sqrt(dx * dx + dy * dy + dz * dz)
-    local k = math.max(0, 1 - SHIP_INSIDE * rigid:getRadius() / math.max(far, 1e-9)) / radius
-    local x = (dx * right.x + dy * right.y + dz * right.z) * k
-    local y = (dx * up.x + dy * up.y + dz * up.z) * k
-    local from = { theta = math.atan2(y, x), rho = math.sqrt(x * x + y * y),
-        h = (dx * forward.x + dy * forward.y + dz * forward.z) * k }
-    local _, reach = baysOf(ports)
-    local routes = {}
-    for i = 1, BUILD_ROUTES do routes[i] = routeOf(from, hullPoint(i), reach * 1.05) end
-    return { count = count, routes = routes, ship = ship.id, at = Position(at.x, at.y, at.z) }
+    return { count = count, routes = routesFrom(station, ports, rigid), ship = ship.id,
+        at = Position(at.x, at.y, at.z) }
 end
 
 ---A point on a route at `s` (0 its first bay, 1 its second), in the station's radii (right, up, forward).
@@ -268,7 +291,7 @@ function StationDroneSystem:pick(eye)
         local body = bodyOf(station)
         local ports = station:get(Docking.DockingPorts)
         local bays = 0
-        for _, port in ipairs(ports and ports:getPorts() or {}) do
+        for _, port in ipairs(ports and ports:getBuiltPorts() or {}) do
             if not port.berth then bays = bays + 1 end
         end
         if body and bays >= 2 then
@@ -282,11 +305,13 @@ function StationDroneSystem:pick(eye)
     for _, f in ipairs(found) do
         local site = f.entity:get(Construction.ConstructionSite)
         if used >= MAX_DRONES then break end
+        local depot = site and site.depotId and Registry:alive(site.depotId) or nil
+        local ports = f.ports:getBuiltPorts()
         local old
         for _, s in ipairs(self.stations) do
-            if s.entity == f.entity and s.building == (site ~= nil) then old = s end
+            if s.entity == f.entity and s.building == (site ~= nil) and s.depot == depot then old = s end
         end
-        local crew = shipCrewOf(f.entity, f.ports:getPorts(), old and old.crew)
+        local crew = shipCrewOf(f.entity, ports, old and old.crew)
         local hired = crew and crew.count or 0
         -- Two bodies for each of an owner's own drones that builds there, one for each of a ship's.
         local own = site and math.max(0, site.drones - hired) * 2 or PER_STATION
@@ -294,8 +319,8 @@ function StationDroneSystem:pick(eye)
         if count > 0 then
             local body = bodyOf(f.entity)
             kept[#kept + 1] = { entity = f.entity, first = used + 1, count = count,
-                routes = old and old.routes or (site and buildRoutesOf or routesOf)(f.ports:getPorts()),
-                building = site ~= nil, crew = crew,
+                routes = old and old.routes or site and siteRoutesOf(f.entity, ports, depot) or routesOf(ports),
+                building = site ~= nil, depot = depot, crew = crew,
                 cargo = cargoRoutesOf(f.entity, f.ports, body:getBoundingRadius(), SimClock:now()) }
             used = used + count
         end

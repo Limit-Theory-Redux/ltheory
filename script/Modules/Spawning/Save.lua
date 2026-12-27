@@ -174,6 +174,34 @@ SaveArchetypes.define("spawner.site", {
     end,
 })
 
+-- The depot beside a new station's site: its hull, from its seed and owner's style; which site it serves and whether
+-- it is open are its saved component.
+SaveArchetypes.define("spawner.depot", {
+    version = 1,
+    save = function(entity, ctx)
+        local entry = entryOf(spawner().depots, entity, ctx)
+        return {
+            seed = entry and entry.handle.seed, factionType = factionTypeOf(entity),
+            name = entry and entry.name or nameOf(entity), body = SavedBody.capture(entity),
+        }
+    end,
+    build = function(recipe)
+        -- One that was destroyed: its hulk isn't kept.
+        if not recipe.seed then return nil end
+        local s = spawner()
+        local handle = s:buildDepotHull({ position = SavedBody.position(recipe.body) }, recipe.seed,
+            HullStyles.forFactionType(recipe.factionType))
+        SavedBody.apply(handle.root, recipe.body, true)
+        s.depots[#s.depots + 1] = { entity = handle.root, handle = handle, name = recipe.name }
+        s:announce(handle.root, recipe.name, "depot")
+        return handle.root
+    end,
+    finish = function(depot)
+        local Construction = require("Modules.Construction")
+        if depot:get(Construction.Components.Depot) then Construction.Managers.Depots.tie(depot) end
+    end,
+})
+
 -- An AI ship: its hull from its kind, seed, owner's style and name (its loadout); its crew, hold,
 -- agent and books from its saved components and the people it is crewed by. A ship that was
 -- virtual (`DormantShipSystem`) goes back to sleep where it was.

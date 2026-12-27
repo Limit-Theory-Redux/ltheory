@@ -154,7 +154,8 @@ local function measure(site)
     local state = ConstructionSites.stateOf(site)
     local project = ProjectManager:dataOf(Registry:alive(site:get(Construction.ConstructionSite).projectId))
     local held = 0
-    for _, order in ipairs(MarketplaceSystem:getOrdersOf(site, site)) do
+    local market = ConstructionSites.marketOf(site)
+    for _, order in ipairs(market and MarketplaceSystem:getOrdersOf(market, site) or {}) do
         held = held + order:get(Economy.Price):getPrice() * order:get(Economy.Quantity):getQuantity()
     end
     local fees = project and project.escrow or 0

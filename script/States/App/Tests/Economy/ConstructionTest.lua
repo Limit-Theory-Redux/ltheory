@@ -1,7 +1,8 @@
 -- Checks how stations are built (doc/script/construction.md), stepping the systems by hand in one frame:
 -- a new station is founded only with the credits for it, in a clear place, one building an owner at a time;
--- its goods are bid for on its own market with a haul contract each that pays who brings them, and those
--- nobody makes come from outside; the drones of its owner's stations build no more than has been brought;
+-- its goods are bid for at the depot beside it, once that is open, with a haul contract each that pays who brings
+-- them, and those nobody makes come from outside; without its depot it takes them itself; the drones of its owner's
+-- stations build no more than has been brought;
 -- finished, it is a working station with its kind's modules, its working capital and an owner's guns and
 -- drones, its project is done, and no credits came or went but what the goods from outside cost. Then a
 -- station grows by a module size and gets a new module out of goods sold at its own market; a site bids more for a
@@ -19,6 +20,9 @@ local WeaponCombatSystem = require("Modules.Constructs.Systems.WeaponCombatSyste
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local Construction = require("Modules.Construction")
 local ConstructionConfig = require("Config.Economy.ConstructionConfig")
+local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+local PhysicsComponents = require("Modules.Physics.Components")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local Drones = require("Modules.Drones.Components")
@@ -38,7 +42,11 @@ local Items = require("Shared.Registries.Items")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 local LateGoods = Construction.Managers.LateGoods
+local Depots = Construction.Managers.Depots
 local Sites, System = Construction.Managers.ConstructionSites, Construction.Systems.ConstructionSystem
+
+-- By then a new site's depot is open and its goods are ordered.
+local OPEN_S = ConstructionConfig.depot.unfoldS + 20
 
 ---@class EconomyConstructionTest: Application
 local ConstructionTest = Subclass("EconomyConstructionTest", Application)
@@ -113,10 +121,41 @@ function ConstructionTest:onInit()
     self:checkExtension()
     self:checkLate()
     self:checkAbandoned()
+    self:checkWithoutDepot()
     self:checkDestroyed()
     self:checkLeft()
     Log.Info("EconomyConstructionTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+---The open ports of a station that take a ship of `radiusM`, a small one's without.
+---@return integer
+local function portsOf(station, radiusM)
+    local _, total = DockingSystem:countPorts(station, radiusM)
+    return total
+end
+
+---@return RigidBody
+local function bodyOf(entity)
+    return entity:get(PhysicsComponents.RigidBody):getRigidBody()
+end
+
+---A new site has a depot off its hull, closed until it has unfolded; its own docks are closed.
+function ConstructionTest:checkDepot(site)
+    local config, depot = ConstructionConfig.depot, Depots.of(site)
+    if not self:check(depot ~= nil and #SpawnerSystem.depots == 1, "a new site has a depot") then return end
+    local hull, own = bodyOf(site), bodyOf(depot)
+    local unit = ScaleConfig:toGameUnits(1, "starSystem")
+    local gapM = (hull:getPos():distance(own:getPos()) - hull:getBoundingRadius() - own:getBoundingRadius()) / unit
+    self:check(gapM > config.gapM - 1, "its depot stands off its hull (%.0f m)", gapM)
+    self:check(portsOf(depot) == 0 and portsOf(site) == 0 and Sites.marketOf(site) == nil, "both are closed at first")
+    run(ConstructionConfig.stepS)
+    self:check(site:get(Construction.Components.ConstructionSite) ~= nil and next(bidsOf(site, site)) == nil,
+        "it orders nothing before its depot is open")
+    run(OPEN_S)
+    self:check(Sites.marketOf(site) == depot and portsOf(depot) > 0 and portsOf(site) == 0, "then its depot is open")
+    self:check(portsOf(depot, config.berthLengthM / 2) == 2, "and has two berths for the longest ships (%d)",
+        portsOf(depot, config.berthLengthM / 2))
 end
 
 function ConstructionTest:checkFounding(faction)
@@ -144,11 +183,13 @@ function ConstructionTest:checkFounding(faction)
 
     -- Its goods: bids and haul contracts for what is made here, the rest from outside.
     local goods = Sites.stateOf(site).missing
-    run(20)
+    self:checkDepot(site)
+    run(OPEN_S)
     local project = Registry:alive(site:get(Construction.Components.ConstructionSite).projectId)
     local data = ProjectManager:dataOf(project)
     self:check(data.method == "BuildWithDrones", "its project is under way (%s)", tostring(data.method))
-    local made, bids, imported, wanted = Sites.madeHere(), bidsOf(site, site), 0, 0
+    local depot = Depots.of(site)
+    local made, bids, imported, wanted = Sites.madeHere(), bidsOf(depot, site), 0, 0
     for _, g in ipairs(goods) do
         if made[g.item] then
             wanted = wanted + 1
@@ -162,12 +203,12 @@ function ConstructionTest:checkFounding(faction)
     end
     local contracts = 0
     for key in pairs(ProjectMethods.contracts("haul", self.trader)) do
-        if tostring(key):find("^" .. site.id .. ":") then contracts = contracts + 1 end
+        if tostring(key):find("^" .. depot.id .. ":") then contracts = contracts + 1 end
     end
     self:check(wanted > 0 and contracts == wanted, "each has a haul contract (%d of %d)", contracts, wanted)
 
     -- The drones build what is there, and no more.
-    local sold, fees = self:bring(site, site, 0.5)
+    local sold, fees = self:bring(site, Sites.marketOf(site), 0.5)
     self:check(sold > 0 and fees > 0, "a trader sells it goods and is paid to bring them (%d, %d)", sold, fees)
     run(5)
     local state = Sites.stateOf(site)
@@ -183,12 +224,14 @@ function ConstructionTest:checkFounding(faction)
     -- The rest: a station.
     local heard = nil
     local forget = WorldEvents:subscribe("StationBuilt", function(e) heard = e end)
-    self:bring(site, site, 1)
+    self:bring(site, Sites.marketOf(site), 1)
     run(3000)
     forget()
     local definition = StationEconomies.Refinery
     self:check(#SpawnerSystem:getStations() == 2 and #SpawnerSystem.sites == 0
         and site:get(Construction.Components.ConstructionSite) == nil, "with all of it built in it is a station")
+    self:check(not Registry:alive(depot.id) and #SpawnerSystem.depots == 0 and portsOf(site) > 0,
+        "its depot is gone and its own docks are open")
     self:check(heard ~= nil and heard.station.id == site.id and heard.extension == false, "the world hears of it")
     local lines = site:get(Economy.Production):getLines()
     self:check(#lines == #definition.modules and site:get(Economy.MarketMaker) ~= nil, "it runs its modules (%d)",
@@ -240,11 +283,12 @@ function ConstructionTest:checkExtension()
     self:check(site == nil and why == "full", "a full station gets none (%s)", tostring(why))
 end
 
----What a site bids for an item on its own market, and what it would without a raise.
+---What a site bids for an item, and what it would without a raise.
 local function bidFor(site, item)
-    local usual = math.ceil(MarketMakerSystem:referencePrice(site:get(Economy.Marketplace), item)
+    local market = Sites.marketOf(site)
+    local usual = math.ceil(MarketMakerSystem:referencePrice(market:get(Economy.Marketplace), item)
         * ConstructionConfig.bidFactor)
-    for _, order in ipairs(MarketplaceSystem:getOrdersOf(site, site)) do
+    for _, order in ipairs(MarketplaceSystem:getOrdersOf(market, site)) do
         if order:get(Economy.Item):getItem() == item then return order:get(Economy.Price):getPrice(), usual end
     end
     return 0, usual
@@ -258,7 +302,7 @@ function ConstructionTest:checkLate()
     local before, budget = AccountManager:balanceOf(leader), Sites.budgetOf({ kind = "Refinery" })
     local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
     if not self:check(site ~= nil, "a site is founded whose steel is late") then return end
-    run(20)
+    run(OPEN_S)
     local price, usual = bidFor(site, steel)
     self:check(price == usual, "it bids as usual at first (%d, %d)", price, usual)
     run(late.afterS)
@@ -271,14 +315,14 @@ function ConstructionTest:checkLate()
     for _, g in ipairs(Sites.stateOf(site).missing) do
         local count = g.item == steel and g.count - 1 or g.count
         InventoryManager:add(inventory, g.item, count)
-        local units = MarketplaceSystem:sellNow(site, self.trader, g.item, count, (bidFor(site, g.item)))
+        local units = MarketplaceSystem:sellNow(Sites.marketOf(site), self.trader, g.item, count, (bidFor(site, g.item)))
         self:check(units == count, "its %s is brought (%d of %d)", Items:getDefinition(g.item).name, units, count)
-        ProjectMethods.payHaul(self.trader, site.id, g.item, units)
+        ProjectMethods.payHaul(self.trader, Sites.marketOf(site).id, g.item, units)
     end
     run(2 * late.endAfterS)
     price, usual = bidFor(site, steel)
     -- As in a game: steel asked at 88 where a site bids 95 and pays a fee of 13.
-    local contract = ProjectMethods.contracts("haul", self.trader)[site.id .. ":" .. steel]
+    local contract = ProjectMethods.contracts("haul", self.trader)[Sites.marketOf(site).id .. ":" .. steel]
     local fee, ask, least = contract and contract.fee or 0, usual - 7, EconomyAgentSystem.minProfit
     self:check(usual + fee - ask < least and price + fee - ask >= least,
         "its last unit is worth a trip (%d credits, %d without the raise, %d at least)", price + fee - ask,
@@ -296,7 +340,7 @@ function ConstructionTest:checkLate()
     self:check(AccountManager:balanceOf(leader) >= before - budget, "its owner paid no more than was said (%d of %d)",
         before - AccountManager:balanceOf(leader), budget)
 
-    self:bring(site, site, 1)
+    self:bring(site, Sites.marketOf(site), 1)
     run(3000)
     local credits = StationEconomies.Refinery.credits
     self:check(site:get(Construction.Components.ConstructionSite) == nil
@@ -321,13 +365,14 @@ function ConstructionTest:checkAbandoned()
     local before = AccountManager:balanceOf(leader)
     local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
     if not self:check(site ~= nil, "another site is founded") then return end
-    run(20)
-    local sold = self:bring(site, site, 0.5)
+    run(OPEN_S)
+    local sold = self:bring(site, Sites.marketOf(site), 0.5)
     local data = ProjectManager:dataOf(Registry:alive(site:get(Construction.Components.ConstructionSite).projectId))
     local held = InventoryManager:getMass(site:get(Economy.Inventory))
     ProjectManager:finish(Registry:alive(site:get(Construction.Components.ConstructionSite).projectId), "cancelled")
     run(5)
-    self:check(not Registry:alive(site.id) and #SpawnerSystem.sites == 0, "a cancelled site is taken down")
+    self:check(not Registry:alive(site.id) and #SpawnerSystem.sites == 0 and #SpawnerSystem.depots == 0,
+        "a cancelled site is taken down with its depot")
     self:check(sold > 0 and held > 0 and material() >= sold, "its goods are left adrift (%d of %d)", material(), sold)
     self:check(data.escrow == 0 and AccountManager:balanceOf(leader) > before * 0.9
         and AccountManager:balanceOf(leader) < before, "its owner gets back what it had not spent (%d of %d)",
@@ -335,16 +380,34 @@ function ConstructionTest:checkAbandoned()
     self:check(#ProjectManager:openOf(leader.id, "Supply") == 0, "nothing is ordered for it any more")
 end
 
+---A site whose depot was destroyed, or one of a save from before there were depots, takes its goods itself.
+function ConstructionTest:checkWithoutDepot()
+    local leader = self.leader
+    local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
+    if not self:check(site ~= nil, "a site is founded that loses its depot") then return end
+    run(OPEN_S)
+    Depots.of(site):get(CoreComponents.Health):setCurrentHealth(0)
+    SpawnerSystem:loseStations()
+    run(20)
+    self:check(Depots.of(site) == nil and #SpawnerSystem.depots == 0 and #SpawnerSystem.sites == 1
+        and Sites.marketOf(site) == site and portsOf(site) > 0, "it opens its own docks")
+    self:check(next(bidsOf(site, site)) ~= nil, "and bids at its own market")
+    self:bring(site, site, 1)
+    run(3000)
+    self:check(site:get(Construction.Components.ConstructionSite) == nil, "and is finished")
+end
+
 function ConstructionTest:checkDestroyed()
     local leader = self.leader
     local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
     if not self:check(site ~= nil, "a last site is founded") then return end
-    run(20)
+    run(OPEN_S)
     local data = ProjectManager:dataOf(Registry:alive(site:get(Construction.Components.ConstructionSite).projectId))
     local before = AccountManager:balanceOf(leader)
     site:get(CoreComponents.Health):setCurrentHealth(0)
     SpawnerSystem:loseStations()
-    self:check(#SpawnerSystem.sites == 0 and data.status == "failed", "a destroyed site ends its project (%s)",
+    self:check(#SpawnerSystem.sites == 0 and #SpawnerSystem.depots == 0 and data.status == "failed",
+        "a destroyed site ends its project (%s)",
         data.status)
     self:check(AccountManager:balanceOf(leader) > before, "and what was set aside for it goes back")
     run(20)

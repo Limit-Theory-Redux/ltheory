@@ -5,6 +5,7 @@ local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
 local Contractors = require("Modules.Construction.Managers.Contractors")
+local Depots = require("Modules.Construction.Managers.Depots")
 local LateGoods = require("Modules.Construction.Managers.LateGoods")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -58,19 +59,22 @@ end
 ---@param made table<integer, boolean> The items the system makes
 function ConstructionSystem:stepSite(site, dt, made)
     local data = site:get(Construction.ConstructionSite)
+    Depots.step(site)
     local market = ConstructionSites.marketOf(site)
     local project = ProjectManager:dataOf(Registry:alive(data.projectId))
-    if not project or not project:isOpen() or not market or not market:get(Economy.Marketplace) then
+    -- Until its depot is open it has no market.
+    local closed = not market and Depots.of(site) ~= nil
+    if not project or not project:isOpen() or not (closed or market and market:get(Economy.Marketplace)) then
         return ConstructionSites.abandon(site)
     end
     -- Its project pays for its goods once it is planned.
     if not project.method then return end
-    self:order(site, data, market, made)
+    if market then self:order(site, data, market, made) end
     local state = ConstructionSites.stateOf(site)
     local now = MarketplaceSystem:now()
     if state.delivered > (data.delivered or 0) then data.progressAt = now end
     data.delivered = state.delivered
-    local drones, hired = self:dronesFor(site, market)
+    local drones, hired = self:dronesFor(site, data.extends and market or site)
     data.drones = drones + hired
     if ConstructionSites.build(site, drones, dt, hired, dt) then data.progressAt = now end
     if #state.missing == 0 and data.built >= state.total then return ConstructionSites.finish(site) end

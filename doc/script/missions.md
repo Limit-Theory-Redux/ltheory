@@ -41,7 +41,7 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 |---|---|---|
 | `ShipLost` | `ship`, `record` (its loss record, below) | `SpawnerSystem:removeShip` |
 | `StationLost` | `station`, `faction` | `SpawnerSystem:loseStation` |
-| `SiteLost` | `station` | `SpawnerSystem:loseStation` and `removeSite`: an unfinished station |
+| `SiteLost` | `station`, `to` | `SpawnerSystem:loseStation` and `removeSite`: an unfinished station; `Depots`: its depot, whose site is `to` |
 | `Scanned` | `by`, `entity`, `level` | `PlayerScan`, when a scan read more of a ship or a wreck than was known |
 | `StationBuilt` | `station`, `extension` | `ConstructionSites.finish` |
 | `WreckMade` | `wreck`, `record` | `WreckSystem:wreck` |

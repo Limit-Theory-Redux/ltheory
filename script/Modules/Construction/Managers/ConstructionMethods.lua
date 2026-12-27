@@ -55,14 +55,15 @@ ProjectMethods.register("BuildWithDrones", {
         end
         local state = ConstructionSites.stateOf(site)
         local made, open, waiting = ConstructionSites.madeHere(), onOrder(data), nil
+        local market = ConstructionSites.marketOf(site)
         for _, g in ipairs(state.missing) do
             waiting = waiting or Items:getDefinition(g.item).name
-            if made[g.item] and not open[g.item] then
-                local fee = math.ceil(g.count * ProjectMethods.feeCap(g.item, data.target.station))
+            if market and made[g.item] and not open[g.item] then
+                local fee = math.ceil(g.count * ProjectMethods.feeCap(g.item, market.id))
                 local want = 0
                 for _, all in ipairs(building.goods) do if all.item == g.item then want = all.count end end
                 ProjectManager:create({ kind = "Supply", ownerId = data.ownerId, parentId = project.id, budget = fee,
-                    target = { station = data.target.station, store = data.target.store, item = g.item,
+                    target = { station = market.id, store = market ~= site and site.id or nil, item = g.item,
                         quantity = want },
                     failIf = { "After", time = now + ConstructionConfig.supplyGiveUpS } })
             end
