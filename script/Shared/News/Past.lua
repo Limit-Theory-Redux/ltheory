@@ -233,6 +233,7 @@ end
 ---@field over string|nil The goods it was fought over
 ---@field lost table<integer, number> Ships lost, by realm
 ---@field ships number Ships lost by both
+---@field why string|nil Why it began (`Reasons.Why`)
 ---@field took CivEvent[] Systems conquered
 ---@field drove CivEvent[] Enemies driven out
 ---@field fields CivRemnant[]
@@ -250,8 +251,8 @@ function Past.wars(model, a, b, upTo)
     for _, e in ipairs(quarrel and quarrel.list or {}) do
         if e.id <= upTo then
             local war = {
-                id = e.id, from = e.year, by = e.actors[1], over = e.outcome, lost = {}, ships = 0, took = {},
-                drove = {}, fields = {},
+                id = e.id, from = e.year, by = e.actors[1], over = e.outcome, why = e.why, lost = {}, ships = 0,
+                took = {}, drove = {}, fields = {},
             }
             for _, t in ipairs(idx.taken[e.id] or {}) do
                 local list = t.kind == "conquest" and war.took or war.drove

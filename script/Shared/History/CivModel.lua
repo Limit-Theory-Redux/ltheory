@@ -303,6 +303,8 @@ CivModel.Kind = {
 ---@field figures integer[] The figures who took part, the main one first
 ---@field magnitude number How much it changed: systems, people or ships at stake, on a common scale
 ---@field cause integer|nil The event that led to it, so events chain into stories
+---@field why string|nil The strongest reason for it when it was decided (`Reasons.Why`)
+---@field whyOf integer|nil What the reason is about: an id whose kind goes by `why`
 ---@field lost number[]|nil The ships each of its actors lost, for a battle of the running game
 ---@field times integer|nil How many times it happened, for an entry that joins several (`LiveEntries`); nil for once
 ---@field played number|nil Seconds of play when the running game wrote it; nil for the past before the game
@@ -312,7 +314,8 @@ CivModel.Kind = {
 
 ---Records an event at the current year and returns its id. Data only: `Narrator` tells it when shown.
 ---@param kind string A `CivModel.Kind`
----@param fields { actors: integer[], figures: integer[]|nil, place: integer|nil, outcome: string|nil, magnitude: number|nil, cause: integer|nil, who: string|nil, lost: number[]|nil }
+---@param fields { actors: integer[], figures: integer[]|nil, place: integer|nil, outcome: string|nil,
+---magnitude: number|nil, cause: integer|nil, who: string|nil, lost: number[]|nil, why: string|nil, whyOf: integer|nil }
 ---@return integer id
 function CivModel:record(kind, fields)
     local id = #self.events + 1
@@ -321,7 +324,7 @@ function CivModel:record(kind, fields)
     self.events[id] = {
         id = id, year = self.year, kind = kind, actors = fields.actors, figures = figures, place = fields.place,
         outcome = fields.outcome, magnitude = magnitude, cause = fields.cause, who = fields.who,
-        lost = fields.lost,
+        lost = fields.lost, why = fields.why, whyOf = fields.whyOf,
     }
     for _, figureId in ipairs(figures) do
         local figure = self.figures[figureId]

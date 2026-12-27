@@ -111,7 +111,7 @@ another.
   (`Needs.covets`). Their tension builds faster by it (`DiplomacyProcess`, `covet`), a leader goes to
   war on worse odds for it (`StrategyProcess`, `wantOdds`), and one who declined is asked again once
   there is more to gain. A war for a good says so: "goes to war with ... over food" (the event's
-  `outcome`).
+  `outcome`, and its [reason](#every-event-says-why)).
 - **Goals.** The systems that make what is needed are attacked first (`wantWorth`).
 - **Peace.** Trade between two factions ties them (`Needs.tie`, the share of all their trade that is
   with each other) and slows their tension (`peaceOfTrade`). War cuts it: nothing is carried across a
@@ -119,8 +119,34 @@ another.
   tires of war sooner (`hungerWeariness`).
 - **Settling.** New stations go first where there is more of what is lacking (`needSettles`).
 
-About one war in three is over a good; the rest are over borders, grudges and faith as
-before. `Strategy/NeedsTest` holds all of this.
+About one war in six is over a good more than over anything else. `Strategy/NeedsTest` holds all of this.
+
+### Every event says why
+
+A war, a peace, an oath broken or given, a breakaway and a coup each have a reason (`Shared/History/Reasons`). The
+process that decides writes the strongest one into the event at that moment: `why`, one short word, and `whyOf`, one id
+whose kind goes by the word. Nothing is worked out later, nothing is drawn for it, and nothing decides differently.
+
+| War | when | `whyOf` |
+|---|---|---|
+| `lost` | the other took a system in the last 100 years and still holds it | the event it was lost in |
+| `word` | the other broke its oath or broke away in the last 60 years | that event |
+| `free` | the attacker did so itself | that event |
+| `good` | the attacker covets a good of the other's | the good; `outcome` names it |
+| `grudge` | the two leaders are rivals | the other leader |
+| `sworn` | an oath: to keep it, to be free of it, or to stand by a liege | the liege |
+| `border` | none of these | the system their border runs through |
+
+An old loss or a broken oath weighs less with the years, a good by how short it is. A peace has a beaten side (`systems`,
+`ships`), a shortage (`hunger`), weariness, or the end of the war it was joined for. An oath broken names what took most
+from the loyalty (`CivAllegianceProcess:target`), a coup what made it possible.
+
+`Narrator` ends the event's line with it, from each side's view; the chronicle, the map and the docks tell that line. The
+local history says what a neighbour's war is about while the reason stands (`Reasons.stands`): when the lost system has
+come back, the war has lost its point. The [news](news.md) have sentences of their own. Events from before reasons were
+kept have none and are told without one.
+
+`History/ReasonsTest` checks over whole histories that every war's reason is true when it is written down.
 
 ### What play writes
 

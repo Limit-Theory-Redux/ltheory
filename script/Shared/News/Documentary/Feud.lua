@@ -24,16 +24,23 @@ local function childOf(model, a, b)
     end
 end
 
+-- What a war was about when it was no good (`Reasons.Why`).
+local REASONS = {
+    lost = "a system it had lost and wanted back", border = "the border between them", sworn = "an oath of loyalty",
+    grudge = "an old score between the leaders", word = "a broken oath", free = "a freedom only just won",
+}
+
 ---Adds up the wars: who began them, what they took, and where they were fought.
 local function sum(model, story)
     local a, b, wars = story.a, story.b, story.wars
     local by, took, signers = { [a] = 0, [b] = 0 }, { [a] = 0, [b] = 0 }, { [a] = {}, [b] = {} }
-    local spots, spotOf, taken, fields, gaps, ships, overGoods = {}, {}, {}, {}, {}, 0, 0
+    local spots, spotOf, taken, fields, gaps, ships, overGoods, reasons = {}, {}, {}, {}, {}, 0, 0, 0
     for i, war in ipairs(wars) do
         by[war.by] = by[war.by] + 1
         ships = ships + war.ships
         if not story.worst or war.ships > story.worst.ships then story.worst, story.worstAt = war, i end
         if war.over then overGoods = overGoods + 1 end
+        reasons = reasons + ((war.over or war.why) and 1 or 0)
         for _, field in ipairs(war.fields) do fields[#fields + 1] = field end
         for _, e in ipairs(war.took) do
             took[e.actors[1]] = took[e.actors[1]] + 1
@@ -65,7 +72,7 @@ local function sum(model, story)
     end)
     story.by, story.took, story.signers = by, took, signers
     story.spot, story.taken, story.fields, story.gaps = spots[1], taken, fields, gaps
-    story.ships, story.overGoods = ships, overGoods
+    story.ships, story.overGoods, story.reasons = ships, overGoods, reasons
     story.rich = took[a] >= took[b] and a or b
     story.poor = story.rich == a and b or a
 end
@@ -184,13 +191,15 @@ local function meeting(t, story)
     local more = {
         y = met and whole(met.year), wait = met and whole(first.from - met.year), F = first.by,
         G = first.by == story.a and story.b or story.a, over = first.over and Words.goods(first.over),
+        reason = first.why and REASONS[first.why],
     }
     local para = t:para(story.facts)
     para:add(met and more.wait >= 2, "feud.met", more)
     para:add(met and more.wait < 2, "feud.met.now", more)
     para:add(not met, "feud.unmet", more)
     para:add(first.over, "feud.over", more)
-    para:add(not first.over, "feud.nocause", more)
+    para:add(not first.over and not more.reason, "feud.nocause", more)
+    para:add(not first.over and more.reason, "feud.because", more)
     return para
 end
 
@@ -236,7 +245,9 @@ local function habit(t, story, chapters)
     who:add(by[more] == n, "feud.who.all", facts)
     who:add(by[more] < n and by[more] >= n * 0.62, "feud.who", facts)
     who:add(by[more] < n * 0.62 and by[more] > by[less], "feud.who.even", facts)
-    who:add(story.overGoods >= 2 and story.overGoods < n, "feud.why", facts)
+    local some = story.overGoods >= 2 and story.overGoods < n
+    who:add(some and story.reasons == story.overGoods, "feud.why", facts)
+    who:add(some and story.reasons == n, "feud.whys", facts)
     story.heads.thirty = shortest >= 28 and longest <= 45 or nil
     t.chapter(chapters, t:head("feud.c2", story.heads), { rhythm, who })
 end

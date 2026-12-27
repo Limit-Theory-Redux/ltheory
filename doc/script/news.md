@@ -13,6 +13,7 @@ player heard (`NewsDesk`) and saves it. The numbers are in `script/Shared/Defini
 | `Past.lua` | an index of the history: whose event is which, wars with their ends, who held what |
 | `Sheets.lua` | an event into a sheet of facts |
 | `Desks.lua`, `Desks/` | what each kind of event is told with: angles, headlines, sentences |
+| `Causes.lua` | why an event happened, as facts and as a sentence |
 | `Clauses.lua` | sentences several desks share: losses, sizes, earlier wars, quotes |
 | `Quotes.lua` | what people say, by the moment and their character |
 | `Phrases.lua` | words that lean to one side |
@@ -54,6 +55,11 @@ A sentence stands only when its fact does. What the history does not know is not
 cause says so.
 
 To add a wording, add a line to its list. To add a kind of event, add a desk and, for the running game, a sheet.
+
+## Why it happened
+
+A sheet has the reason the history wrote down for its event (`cause`, from [`CivEvent.why`](history.md#every-event-says-why)).
+`Causes.lua` has one sentence for each, and the writer puts it first among the details, unless the angle tells it already.
 
 ## Whose paper it is
 
