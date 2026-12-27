@@ -9,7 +9,8 @@
 // Both carved by the world's drainage valleys where its map is bound (`carve` 1; PlanetDrainage solves its
 // map from the uncarved ground, `carve` 0).
 //   z  the terrain's variation (as baked)
-//   w  how deep a lake's water stands over it (`h`; below 0: none)
+//   w  how deep a lake's water stands over it (`h`; below 0: none); on a lava world without its map, how active its
+//      ground is (0..1), by which its lava springs from it
 // A texel's direction is the bake's for the same place on the face: over the whole face (`rect` 0, 0,
 // 1, 1) at the bake's size, with no detail, a texel holds the baked texel's height exactly.
 
@@ -60,5 +61,5 @@ void main() {
   h = lavaGround(h, base.x, molten);
   base.x = lavaGround(base.x, base.x, molten);
   // Its lake's water over it (`h`; below 0: none).
-  outColor = vec4(h, base.x, base.z, channelLakeDepth(h, lake));
+  outColor = vec4(h, base.x, base.z, s.lava > 0.0 && carve <= 0.0 ? molten.activity : channelLakeDepth(h, lake));
 }

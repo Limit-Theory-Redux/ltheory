@@ -2,6 +2,7 @@
 --- Feeds the meter uniform scenes (the scene buffer and the linear depth cleared to one value) at a fixed time
 --- step and reads the adapted state back every frame. Checks:
 ---   - a surface at the key's luminance asks for 0 EV;
+---   - black ground (a lava world's) is brightened blackDrop EV less than other ground, and none darkened;
 ---   - white ground (the G-buffer's lane, `meterWhite`) is exposed whiteLift EV over the same light on other ground,
 ---     by half of it where it fills half the view, but its highlights no further than whiteHeadroom over the key;
 ---   - a surface as dim as a night's asks for more (darkAdaptation of what it needs) and the exposure stops at
@@ -51,6 +52,10 @@ local function phases()
         { name = 'cloud', lum = 1.5, surface = true, white = 0, frames = 30, reset = true },
         { name = 'space snow', lum = 1.5, surface = true, white = 1, ground = false, frames = 30, reset = true },
         { name = 'patches', lum = 1.5, surface = true, white = 0.5, frames = 30, reset = true },
+        -- Ground under the key, black ground in the same light, and black ground over the key
+        { name = 'dim ground', lum = -2.5, surface = true, white = 0, frames = 30, reset = true },
+        { name = 'lava', lum = -2.5, surface = true, white = -1, frames = 30, reset = true },
+        { name = 'lit lava', lum = 1.5, surface = true, white = -1, frames = 30, reset = true },
         -- Over photopicLuminance: a dusk
         { name = 'dusk', lum = -4, surface = true, frames = 30, reset = true },
         -- The same light on a rock in space, and one bright enough to be darkened
@@ -129,7 +134,8 @@ function AutoExposure:onRender()
     end
     -- A planet's ground (include/deferred: Material_NoShade, `setGroundWhite`)
     local normalMat = rc.buffers[Enums.BufferName.buffer1]
-    normalMat:clear(0, 0, 2 + (ph.white or 0), 0.375)
+    local white = ph.white or 0
+    normalMat:clear(0, 0, white < 0 and 3 - white or 2 + white, 0.375)
     if ph.surface ~= false and ph.ground ~= false then ExposureManager:groundInView(ph.ground) end
     ExposureManager:meterWhite(normalMat:mipView(0), w, h)
     if self.phaseFrame == 1 then
@@ -178,6 +184,8 @@ function AutoExposure:eventLoop()
         { 'none is looked for without ground', near(r['space snow'].ev, -1.5, 0.05) },
         { 'cloud tops do not', near(r.cloud.ev, -1.5, 0.05) },
         { 'half as white, half as much', near(r.patches.ev, 0.5 * cfg.whiteLift - 1.5, 0.05) },
+        { 'black ground stays black', near(r['dim ground'].ev - r.lava.ev, cfg.blackDrop, 0.05) },
+        { 'none is darkened for it', near(r['lit lava'].ev, -1.5, 0.05) },
         { 'dark stops at evMax', near(r.dark.ev, cfg.evMax, 0.05) },
         { 'dark is night', r.dark.night > 0.99 },
         { 'bright stops at evMin', near(r.bright.ev, cfg.evMin, 0.05) },
