@@ -220,6 +220,7 @@ end
 
 local function percent(f)
     local p = f * 100
+    if p > 0 and p < 0.1 then return "under 0.1%" end
     return p >= 10 and string.format("%.0f%%", p) or string.format("%.1f%%", p)
 end
 

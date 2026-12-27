@@ -98,7 +98,7 @@ local function drawPointer(x, y, angle, name, distance)
     local tx = x - dx * (side and HEAD_LONG + 18 or 0) * k
     local ty = y - dy * (side and 0 or HEAD_LONG + 26) * k
     caption(name, F.Semibold, 15, tx, ty - 9 * k, C.Ink, ax)
-    caption(distance, F.Number, 14, tx, ty + 10 * k, C.Mission, ax)
+    caption(distance, F.Number, 14, tx, ty + 10 * k, C.Ink, ax)
 end
 
 ---Where an arrow on the screen's edge is moved to when it would be under a box there: beside it, to the middle.
@@ -129,14 +129,14 @@ function PhotoContractRenderSystem:drawSubject(aim, w)
         end
         -- Under the ring, or at the bottom of the screen for one that goes past it.
         local x = Math.Clamp(ring.x, 60 * k, w - 60 * k)
-        caption(distance, F.Number, 14, x, math.min(ring.y + r + 18 * k, view.proj.h - 16 * k), color)
+        caption(distance, F.Number, 14, x, math.min(ring.y + r + 18 * k, view.proj.h - 16 * k), C.Ink)
         return
     end
     local x, y = ScreenProjection.toScreen(view.proj, middle)
     if x and ScreenProjection.inViewport(view.proj, x, y, -EDGE * k) then
         -- On the screen but cut off by the picture's own frame.
         caption("+", F.Semibold, 20, x, y, color)
-        caption(distance, F.Number, 14, x, y + 18 * k, color)
+        caption(distance, F.Number, 14, x, y + 18 * k, C.Ink)
         return
     end
     local ex, ey, angle = ScreenProjection.edgeOf(view.proj, middle, EDGE * k)
@@ -228,6 +228,7 @@ function PhotoContractRenderSystem:drawCard(aim, result)
         if aim then
             gap(6)
             part(8, function(ly) DrawEx.SimpleRect(ix, ly, iw, 1, MapStyle.color(C.Line)) end)
+            lines("LAST PICTURE", F.Semibold, 10, 16, C.Holo, 1)
         end
         lines(result, F.Medium, 12, 18, C.Gold, RESULT_LINES)
     end

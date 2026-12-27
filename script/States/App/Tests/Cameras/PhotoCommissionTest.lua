@@ -548,9 +548,9 @@ function PhotoCommissionTest:twoCommissions()
 end
 
 ---Puts a station close before the camera at `eye`, looking at `p`, until the planet is hidden, pictures
----it and puts the station back. The client: a picture of the other one is a commission's too, which passes.
+---it and puts the station back. It is a commission's too, whose picture passes then: photo mode turns to that one.
 function PhotoCommissionTest:hiddenPlanet(eye, p)
-    local body = bodyOf(self.client)
+    local body = bodyOf(self.other)
     local home = body:getPos()
     home = Position(home.x, home.y, home.z)
     local size = body:getBoundingRadius()
@@ -569,7 +569,16 @@ function PhotoCommissionTest:hiddenPlanet(eye, p)
         end
     end
     self:check(found ~= nil, "a station close before the camera hides the planet")
-    if found then self:live("06-hidden", self.missions.planet, found) end
+    if found then
+        MissionSystem:track(self.missions.planet)
+        PhotoModeSystem.verdict = nil
+        local stop = Engine:getTime() + AIM_SECONDS
+        while Engine:getTime() < stop do coroutine.yield() end
+        local aim = PhotoModeSystem.aim
+        self:check(aim ~= nil and aim.other and aim.verdict.ok and aim.def.form == "station",
+            "with the planet hidden the live check turns to the station before it (%s)", aim and aim.subject or "none")
+        self:picture("06-hidden")
+    end
     self:leavePhoto()
     body:setPos(home)
     wait(AIM_FRAMES * 2)
