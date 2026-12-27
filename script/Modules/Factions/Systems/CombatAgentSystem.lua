@@ -10,6 +10,7 @@ local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local Construction = require("Modules.Construction.Components")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PirateRealmSystem = require("Modules.Factions.Systems.PirateRealmSystem")
@@ -22,6 +23,7 @@ local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityName = require("Shared.Helpers.EntityName")
 
 local function RaidSystem() return require("Modules.Factions.Systems.RaidSystem") end
+local function ConstructionSites() return require("Modules.Construction.Managers.ConstructionSites") end
 
 -- Design: doc/script/factions.md
 
@@ -35,7 +37,8 @@ local function RaidSystem() return require("Modules.Factions.Systems.RaidSystem"
 ---(`RaiderSystem`), and goes for the nearest trader or miner of a faction it is hostile to that comes within
 ---`huntRange` (not one docked), and follows it; staying within `raidRange` for `raidS` forces part of the
 ---victim's cargo out into its hold (carried home to sell), raises the threat at the victim's stations, turns the
----victim's faction against the raider, and ends the raid. Prey defends itself once the raider is near
+---victim's faction against the raider, and ends the raid. A building depot with too few guards (`findDepot`) is prey
+---too. Prey defends itself once the raider is near
 ---(`RaidSystem`). A hostile patrol or the player in an armed ship that comes close drives a raider off its prey;
 ---one that shoots at it has a fight. The raid is over when it is outnumbered or badly damaged: it flees home
 ---(`raidTarget`). An escort follows its ward and engages hostile ships within `guardRange` of it. A ship that
@@ -56,6 +59,7 @@ function CombatAgentSystem:registerVars()
     self.guardRange = ScaleConfig:toGameUnits(40e3, "starSystem")
     -- A raider goes for prey this near it: one that comes out of its travel drive is caught before it docks.
     self.huntRange = ScaleConfig:toGameUnits(RaiderConfig.reachM, "starSystem")
+    self.guardsRange = ScaleConfig:toGameUnits(RaiderConfig.guardsM, "starSystem")
     self.raidRange = ScaleConfig:toGameUnits(3e3, "starSystem")
     self.raidS = 10
     -- The share of each cargo a raid takes, and how far a raid turns the victim's faction.
@@ -325,18 +329,20 @@ function CombatAgentSystem:foeOf(agent, pos, now)
     return foe
 end
 
----The strength round a raider, within twice the `raidRange`: the armed ships against its faction there (guards,
----and the player in an armed ship), the nearest of them, and the fighting ships of its own, itself included.
+---The strength round a place, a raider's own by default within twice the `raidRange`: the armed ships against its
+---faction there (guards, and the player in an armed ship), the nearest of them, and the fighting ships of its own,
+---itself included.
 ---@param ship Entity
 ---@param pos Position
 ---@param own Entity|nil
+---@param range number|nil
 ---@return integer foes, Entity|nil guard, integer mates
-function CombatAgentSystem:strengthNear(ship, pos, own)
+function CombatAgentSystem:strengthNear(ship, pos, own, range)
     local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
     -- A virtual raider meets virtual ships; one in the scene only those in it.
     local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
     local foes, mates, guard, nearestD2 = 0, 0, nil, math.huge
-    ContactIndex:visit(pos.x, pos.y, pos.z, self.raidRange * 2, function(row, d2)
+    ContactIndex:visit(pos.x, pos.y, pos.z, range or self.raidRange * 2, function(row, d2)
         local other = row.entity
         if row.source ~= "body" or row.destroyed or not (row.enabled or virtual) then return end
         local combat = other:get(Factions.CombatAgent)
@@ -379,7 +385,8 @@ end
 ---- **whoever shoots at it** (`fights`), unless it is badly damaged (`CombatTacticsSystem:isSpent`) or outnumbered,
 ---  by two or more and by more than its own side has there: then it flees;
 ---- nobody, with a guard close by: it leaves its prey alone for `pirateCooldownS`;
----- else its **prey**: the one it is after, or the nearest within `huntRange`, one with cargo first.
+---- else its **prey**: the one it is after, or the nearest within `huntRange`: a ship with cargo, else a building
+---  depot (`findDepot`), else an empty ship.
 ---@param ship Entity
 ---@param agent CombatAgentComponent
 ---@param now number
@@ -413,12 +420,37 @@ function CombatAgentSystem:raidTarget(ship, agent, now, pos, own, target)
         RaidSystem():drivenOff(ship, guard)
         return nil
     end
+    -- Another raider was at the depot first.
+    if target and target:get(Construction.Depot) and not ConstructionSites().canRob(target, self.raidShare) then
+        target = nil
+    end
     if target or now < (agent.cooldownUntil or 0) then return target end
     return self:findPrey(ship, pos, own)
 end
 
----The prey a raider goes for: an unarmed agent of a hostile faction, out of port, within `huntRange`; one with
----cargo first.
+---The building depot a raider robs: the nearest within `huntRange` of a faction it is hostile to that has goods to
+---take, with fewer than `depotGuards` guards near.
+---@param ship Entity
+---@param pos Position
+---@param own Entity|nil
+---@return Entity|nil
+function CombatAgentSystem:findDepot(ship, pos, own)
+    local best, least = nil, self.huntRange
+    for depot in Registry:view(Construction.Depot) do
+        local at = positionOf(depot)
+        local d = at and distance(pos, at) or math.huge
+        if (d < least or (d == least and best and depot.id < best.id))
+            and FactionManager:isHostile(own, FactionManager:factionOf(depot))
+            and not PirateRealmSystem:spares(own, depot) and ConstructionSites().canRob(depot, self.raidShare)
+            and self:strengthNear(ship, at, own, self.guardsRange) < RaiderConfig.depotGuards then
+            best, least = depot, d
+        end
+    end
+    return best
+end
+
+---The prey a raider goes for: an unarmed agent of a hostile faction, out of port, within `huntRange`, with cargo; else
+---a building depot; else such a ship without cargo.
 ---@param ship Entity
 ---@param pos Position
 ---@param own Entity|nil
@@ -445,6 +477,7 @@ function CombatAgentSystem:findPrey(ship, pos, own)
         end, true)
     end
     target = target or nearest(pos, self.huntRange, function(other) return prey(other, true) end, true)
+        or self:findDepot(ship, pos, own)
         or nearest(pos, self.huntRange, function(other) return prey(other, false) end, true)
     -- Prey that is virtual far from the camera (`DormantShipSystem`) comes back into the scene to be hunted by a
     -- raider in the scene; a virtual raider holds it up as data.
@@ -590,7 +623,7 @@ function CombatAgentSystem:liesInWait(ship)
     return self:atPlace(ship, agent)
 end
 
----A pirate that has stayed close to its victim long enough takes part of its cargo.
+---A pirate that has stayed close to its victim long enough takes part of its cargo, or of what lies at a depot.
 ---@param ship Entity
 ---@param agent CombatAgentComponent
 ---@param now number
@@ -607,7 +640,9 @@ function CombatAgentSystem:raid(ship, agent, now)
 
     local hold, cargo = ship:get(Economy.Inventory), victim:get(Economy.Inventory)
     local taken, loot = 0, {}
-    if hold and cargo then
+    if victim:get(Construction.Depot) then
+        taken, loot = ConstructionSites().rob(victim, ship, self.raidShare)
+    elseif hold and cargo then
         for itemId in pairs(cargo:getInventory()) do
             local quantity = math.floor(InventoryManager:count(cargo, itemId) * self.raidShare)
             quantity = math.min(quantity, InventoryManager:getRoomFor(hold, itemId))
