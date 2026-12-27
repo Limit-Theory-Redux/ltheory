@@ -52,7 +52,7 @@ end
 ---@field name string
 ---@field where string|nil The other system's name
 ---@field credits number What its account holds
----@field rate number|nil What it earns, credits an hour; nil away
+---@field rate number|nil What it earns, credits an hour; nil for one away that an older save kept
 
 ---The player's stations and their money: those here, then those in other systems (`FarAssets`).
 ---@return PlayerStationRow[]
@@ -64,7 +64,7 @@ function PlayerStations.rows()
             credits = AccountManager:balanceOf(station), rate = AccountManager:earningRate(station) * 3600 }
     end
     for _, far in ipairs(require("Modules.Player.Managers.FarAssets"):stations()) do
-        rows[#rows + 1] = { name = far.name, where = far.where, credits = far.credits }
+        rows[#rows + 1] = { name = far.name, where = far.where, credits = far.credits, rate = far.rate }
     end
     return rows
 end

@@ -9,7 +9,8 @@
 -- one that had the time is a working station on the return, which the history counts; another faction's extension
 -- goes on at its station, made anew, and makes it larger. In the end the outpost works, and is the player's: money
 -- goes in and out of it, it stops and starts hiring guards, its page tells of its modules and stock, it is extended
--- by a module, and it earns.
+-- by a module, and it earns. Then the player leaves it for another system: it earns there into its own account, raiders
+-- take their share once and not again within the hour, and after a save, a load and the way back it has exactly that.
 --
 -- Environment (all optional):
 --   LTHEORY_STATION_S      simulated seconds the outpost may take (default 5400)
@@ -51,6 +52,9 @@ local StationInfo       = require('Modules.Player.Managers.StationInfo')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local DockedScreen      = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local FarAssets         = require('Modules.Player.Managers.FarAssets')
+local InventoryManager  = require('Modules.Economy.Managers.InventoryManager')
+local Items             = require('Shared.Registries.Items')
+local RaidConfig        = require('Config.Economy.StationRaidConfig')
 local LiveHistory       = require('Modules.Strategy.Systems.LiveHistorySystem')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
 local Game              = require('States.App.LTheoryRedux')
@@ -92,7 +96,7 @@ end
 
 -- Where the test goes on when a phase ends in an error; it ends for one not named here.
 local AFTER = { hiring = "supplying", supplying = "building", away = "building", back = "building",
-    built = "screens", extending = "screens" }
+    built = "screens", extending = "screens", earning = "screens", kept = "screens", returned = "screens" }
 
 ---Runs a phase. An error in it is a failed check, and the test goes on behind it.
 ---@param phase string
@@ -458,7 +462,7 @@ function PlayerStationTest:supplying()
         if self.shotFrames == 60 then self.shot = "ship" end
         if self.shotFrames < 65 then return end
     end
-    self.kept = measure(site)
+    self.measured = measure(site)
     self:jump(self.galaxy.systems[self.home].links[1])
 end
 
@@ -477,6 +481,10 @@ function PlayerStationTest:jumping()
     self:check(self.jumpJob.ok == true, "the jump ended well (%s)", tostring(self.jumpJob.error))
     self:check(self.lastSystemSweep == 0, "the old system left nothing behind (%s)", tostring(self.lastSystemSweep))
     self.frames = 0
+    if self.leftStation then
+        self.phase = self.galaxySystem ~= self.home and "earning" or "returned"
+        return
+    end
     if self.galaxySystem ~= self.home then
         local left = 0
         for _ in Registry:view(Construction.ConstructionSite) do left = left + 1 end
@@ -491,7 +499,7 @@ function PlayerStationTest:jumping()
         self:check(self.run.status == "running" and self.run.away ~= nil, "the run waits for the player")
         self.phase = "away"
     else
-        self:checkKept(ownSite(), self.kept, "back")
+        self:checkKept(ownSite(), self.measured, "back")
         self:check(self.run.status == "running" and self.run.project ~= nil and Registry:hasEntity(self.run.project),
             "the run follows its project again")
         local project = self.run.project and ProjectManager:dataOf(self.run.project)
@@ -512,7 +520,7 @@ function PlayerStationTest:back()
     self:checkTheirs()
     local site = ownSite()
     if not site then return self:toBuilding() end
-    self.kept, self.phase = measure(site), "saving"
+    self.measured, self.phase = measure(site), "saving"
     self:check(self:saveGame(SLOT, { name = "PlayerStationTest" }), "the game starts saving")
 end
 
@@ -524,7 +532,11 @@ end
 
 function PlayerStationTest:loading()
     if self.loadJob or not self.playerShip then return end
-    self:checkKept(ownSite(), self.kept, "loaded")
+    if self.leftStation then
+        self.phase = "kept"
+        return
+    end
+    self:checkKept(ownSite(), self.measured, "loaded")
     self:toBuilding()
 end
 
@@ -652,13 +664,132 @@ function PlayerStationTest:extending()
     self:check(self.work.status == "done" and self:sizeOf(station) == self.sizes + 1, "it is extended by a module (%s, %.0f s)",
         self.work.status, elapsed)
     self:check(self.earned > 0, "it earns (%.0f credits an hour at most)", self.earned * 3600)
-    self:toScreens(station)
+    self:leaveStation(station)
+end
+
+---What a station owns in credits: its account, its bids and what its projects hold.
+---@param station Entity
+---@return number
+local function moneyOf(station)
+    return AccountManager:balanceOf(station) + MarketplaceSystem:creditsHeldBy(station, station)
+        + PlayerStations.defence(station).setAside
+end
+
+---A station's store of steel, which it neither uses nor sells: what raiders take shows in it.
+---@param station Entity
+---@return integer
+local function steelOf(station)
+    local steel = Items.RefinedMaterials.Steel.id
+    return InventoryManager:count(station:get(Economy.Inventory), steel)
+        + MarketplaceSystem:goodsHeldBy(station, station, steel)
+end
+
+local STEEL = 100
+-- A raid threshold no hazard reaches.
+local NEVER = 1e9
+
+---Leaves the system with the station at work, a load of steel in its store.
+---@param station Entity
+function PlayerStationTest:leaveStation(station)
+    self:check(InventoryManager:add(station:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, STEEL),
+        "the station has room for %d steel", STEEL)
+    self.leftStation = { money = moneyOf(station), steel = steelOf(station) }
+    self:jump(self.galaxy.systems[self.home].links[1])
+end
+
+---The record of the station while the player is away.
+---@return FarAssetsRecord|nil
+function PlayerStationTest:stationRecord()
+    for _, record in ipairs(FarAssets.bySystem[self.home] or {}) do
+        if record.trade then return record end
+    end
+    return nil
+end
+
+---Has the time away pass for the station alone.
+---@param record FarAssetsRecord
+---@param seconds number
+local function pass(record, seconds)
+    record.paidTo = record.paidTo - seconds
+    FarAssets:settle()
+end
+
+---Away, the station earns into its own account, and raiders come.
+function PlayerStationTest:earning()
+    local record, left = self:stationRecord(), self.leftStation
+    if not self:check(record ~= nil, "away, the station is kept and at work") then return self:toScreens() end
+    local trade, credits = record.trade, PlayerManager:credits()
+    self:check(math.abs(record.credits - left.money) <= 500, "with its money (%d, had %d)", record.credits, left.money)
+    self:check(trade.rate > 0, "it makes %.0f credits an hour", trade.rate * 3600)
+    trade.threshold = NEVER
+    local before = trade.made
+    pass(record, 3600)
+    self:check(math.abs(trade.made - before - 3600 * trade.rate) <= 60 * trade.rate, "an hour brings it %.0f credits",
+        trade.made - before)
+    -- Loot that raiders come for, and no guards.
+    trade.rate, trade.guards = math.max(trade.rate, 1), 0
+    pass(record, 36000)
+    local made, open = trade.made, trade.open
+    trade.threshold = 0
+    pass(record, 1)
+    self:check(trade.raids == 1 and math.abs(made - trade.made - RaidConfig.share * open) <= 60 * trade.rate,
+        "raiders take their share of it (%.0f of %.0f)", made - trade.made, open)
+    trade.threshold = 0
+    pass(record, 60)
+    self:check(trade.raids == 1, "and don't come again within the hour")
+    self:check(math.abs(PlayerManager:credits() - credits) <= 1, "none of it goes through the player's account")
+    self:check(#PlayerStations.rows() == 1 and PlayerStations.rows()[1].rate ~= nil, "Finances tells what it earns there")
+    trade.threshold = NEVER
+    left.made, left.at, left.rate, left.credits = trade.made, MarketplaceSystem:now(), trade.rate, record.credits
+    self.phase = "saving"
+    self:check(self:saveGame(SLOT, { name = "PlayerStationTest" }), "the game starts saving, the station far away")
+end
+
+---The most a station's money may be off what it should be: what it makes in the frames of a load.
+local SLACK = 1000
+
+---The game is loaded, with the player away from the station or beside it.
+function PlayerStationTest:kept()
+    local left = self.leftStation
+    if self.galaxySystem == self.home then
+        local station = ownStation()
+        if self:check(station ~= nil, "loaded beside it, the station is there") then
+            self:check(math.abs(moneyOf(station) - left.money) <= SLACK, "with its money (%d, had %d)", moneyOf(station),
+                left.money)
+        end
+        return self:toScreens(station)
+    end
+    local record = self:stationRecord()
+    if self:check(record ~= nil, "loaded, the station is kept") then
+        self:check(math.abs(record.trade.made - left.made) <= SLACK, "with what it made (%d, was %d)", record.trade.made,
+            left.made)
+    end
+    self:jump(self.home)
+end
+
+---Back at the station, it has what it had and what it made, once, less what raiders took.
+function PlayerStationTest:returned()
+    local station, left = ownStation(), self.leftStation
+    if not self:check(station ~= nil, "back, the station is there") then return self:toScreens() end
+    local count = 0
+    for _, entry in ipairs(SpawnerSystem:getStations()) do
+        if PlayerStations.isOwn(entry.entity) then count = count + 1 end
+    end
+    self:check(count == 1, "once (%d)", count)
+    local due = left.credits + left.made + left.rate * (MarketplaceSystem:now() - left.at)
+    self:check(math.abs(moneyOf(station) - due) <= SLACK, "it has what it held and made (%d of %d)", moneyOf(station), due)
+    self:check(self:stationRecord() == nil, "and nothing more is kept for it")
+    local lost = math.floor(left.steel * RaidConfig.share + 1e-6)
+    self:check(steelOf(station) == left.steel - lost, "raiders took %d of its %d steel (%d left)", lost, left.steel,
+        steelOf(station))
+    left.money, self.phase = moneyOf(station), "saving"
+    self:check(self:saveGame(SLOT, { name = "PlayerStationTest" }), "the game starts saving, beside it")
 end
 
 ---The pictures of the screens come last; with none asked for, the test is over.
----@param station Entity
+---@param station Entity|nil None: no pictures either
 function PlayerStationTest:toScreens(station)
-    if not SHOTS then return self:finish() end
+    if not SHOTS or not station then return self:finish() end
     local at, r = EntityPosition.Get(station), station:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
     self.playerShip:get(Physics.RigidBody):getRigidBody():setPos(Position(at.x + r * 3, at.y + r * 0.5, at.z))
     self.phase, self.frames = "screens", 0
