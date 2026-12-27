@@ -227,6 +227,8 @@ keeps the ship over it and takes away the part of its velocity that runs into th
 Under seas the ground is the water's surface. A ship whose ground is not yet read comes no lower, and one
 found under the ground rises to it a little at a time. Gas giants and lumpy moons keep their colliders.
 Only ships near a body are looked at. Routes and stand-offs keep 1.5 radii out, above any mountain.
+Rays (shots, beams, sensors, aiming) see the sphere, but one from or to a low valley under it passes that
+body's sphere and is stopped by one under all its ground (`GroundSpheres`).
 
 A unit direction in 32-bit floats resolves about 6e-8 radians, under a metre on an Earth-sized
 world, and the noise scales it up, so its rounding would show as steps in the ground. A

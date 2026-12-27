@@ -2,7 +2,7 @@
 -- group of its own that ships here don't collide with; after each physics step, a ship near one is kept over
 -- the ground under it and slides along it, without damage. While the ground under a ship is not yet read, it
 -- comes no lower. Only ships near such a body are looked at; a body with none is asked again a few times a
--- second, and a body that is gone gives up its ground.
+-- second, and a body that is gone gives up its ground. Rays see the spheres through `GroundSpheres`.
 local Registry            = require("Core.ECS.Registry")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
@@ -12,6 +12,7 @@ local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetGround        = require("Modules.CelestialObjects.PlanetGround")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
 local NearbyBodies        = require("Shared.Helpers.NearbyBodies")
+local GroundSpheres       = require("Shared.Helpers.GroundSpheres")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 local METRE               = ScaleConfig:toGameUnits(1, "starSystem")
@@ -34,7 +35,8 @@ local LIFT_ACCELERATION   = 500 * METRE
 ---@class GroundContactSystem
 local GroundContactSystem = {
     -- By body: its ground (false without terrain), the step it is next looked at, and its first wait.
-    ---@type table<EntityId, { rb: RigidBody, ground: PlanetGround|false, due: integer, seen: integer }>
+    ---@type table<EntityId, { rb: RigidBody, ground: PlanetGround|false, sphere: GroundSphere|nil,
+    ---  due: integer, seen: integer }>
     bodies = {},
     -- Reads still under way for ground that was given up.
     orphans = {},
@@ -168,6 +170,9 @@ end
 function GroundContactSystem:update(physics, dt)
     self.step = self.step + 1
     local step, budget = self.step, { BUDGET }
+    local spheres = GroundSpheres.list
+    for i = #spheres, 1, -1 do spheres[i] = nil end
+    GroundSpheres.world = physics
     for i = #self.orphans, 1, -1 do
         if PlanetTerrain.pollGround(self.orphans[i]) ~= nil then table.remove(self.orphans, i) end
     end
@@ -182,11 +187,22 @@ function GroundContactSystem:update(physics, dt)
                     self.found = self.found + 1
                     held = { rb = body, ground = groundOf(entity, body), due = step,
                         turn = 1 + self.found % IDLE_STEPS }
+                    local ground = held.ground
+                    if ground then
+                        -- Ground over a sea or lava level never lies below the sphere.
+                        local dip = ground.floor < 0 and ground.relief or 0
+                        held.sphere = { rb = body, x = 0, y = 0, z = 0, radius = ground.radius,
+                            low = ground.radius * (1 - dip) }
+                    end
                     self.bodies[entity.id] = held
                 end
                 held.seen = step
                 local ground = held.ground
                 if ground then
+                    local center = body:getPos()
+                    local sphere = held.sphere
+                    sphere.x, sphere.y, sphere.z = center.x, center.y, center.z
+                    spheres[#spheres + 1] = sphere
                     if #ground.pending > 0 then ground:update() end
                     if step >= held.due then
                         ground.frame = step
