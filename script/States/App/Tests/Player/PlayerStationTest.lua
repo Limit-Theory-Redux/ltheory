@@ -361,7 +361,6 @@ end
 function PlayerStationTest:found()
     self.home = self.galaxySystem
     self:foundTheirs()
-    self:extendTheirs()
     local player = PlayerManager:getPlayer()
     player:get(Economy.PlayerBankAccount):setAccountBalance(1e6)
     local task = PlayerOperations:newTask("BuildStation")
@@ -540,6 +539,8 @@ function PlayerStationTest:supplying()
         if self.shotFrames < 65 then return end
     end
     self.measured = measure(site)
+    -- Begun only now, so that it is still under way as they leave.
+    self:extendTheirs()
     self:jump(self.galaxy.systems[self.home].links[1])
 end
 
