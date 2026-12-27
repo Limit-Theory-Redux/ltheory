@@ -221,8 +221,8 @@ end
 -- The sine of the sun's height over the eye's horizon from which a dark view's brightening is held back, and
 -- under which it is held back in full (3 degrees under to 10 under: dusk keeps the air's colours).
 local DUSK_FROM, DUSK_TO = -0.05, -0.17
--- From SUNSET_FROM over the horizon down to SUNSET_TO the brightening is already held by SUNSET_SHARE of a
--- night's hold: a ship still in the light would be lifted to white against the darkening sky.
+-- From SUNSET_FROM over the horizon down to SUNSET_TO the sky's light on what is near fades under the air, and
+-- the brightening is already held by SUNSET_SHARE of a night's hold.
 local SUNSET_FROM, SUNSET_TO, SUNSET_SHARE = 0.1, -0.02, 0.5
 
 ---0 while the sun's height is over `from`, 1 once it is under `to`, smooth between.
@@ -235,19 +235,19 @@ local function setting(from, to, sun)
     return t * t * (3 - 2 * t)
 end
 
----The sky of an eye under air. The stars keep their light through the air's veil over the nebula. By night,
----once the sun is well under, the nebula's light on what is near is veiled as the nebula is. The meter is held
----back, in part from sunset and in full by night: it would lift the dim ground, and the sky with it, to a day's
----level (a night keeps the lift space has, `spaceEvMax`).
+---The sky of an eye under air. The stars keep their light through the air's veil over the nebula. From sunset
+---the nebula's light on what is near is veiled as the nebula is: against the darkening sky it would else read
+---as sunlight. The meter is held back, in part from sunset and in full by night: it would lift the dim ground,
+---and the sky with it, to a day's level (a night keeps the lift space has, `spaceEvMax`).
 ---@param look PlanetLookValues
 ---@param height number the eye's over the sea level, in the body's radii
 ---@param sun number the sine of the sun's height over the eye's horizon
 local function underAir(look, height, sun)
     local veil = PlanetLook.backdropVeil(look, height)
     Backdrop.starGain = 1 / (1 - math.min(veil, 0.9))
-    local night = setting(DUSK_FROM, DUSK_TO, sun)
-    RenderCoreSystem:setAirShare(1 - veil * night)
-    local held = veil * (SUNSET_SHARE * setting(SUNSET_FROM, SUNSET_TO, sun) * (1 - night) + night)
+    local sunset, night = setting(SUNSET_FROM, SUNSET_TO, sun), setting(DUSK_FROM, DUSK_TO, sun)
+    RenderCoreSystem:setAirShare(1 - veil * sunset)
+    local held = veil * (SUNSET_SHARE * sunset * (1 - night) + night)
     if held <= 0 then return end
     local cfg = Config.render.postFx.autoExposure
     ExposureManager:holdBrightening((1 - cfg.spaceEvMax / cfg.evMax) * held)

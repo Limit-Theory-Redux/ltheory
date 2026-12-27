@@ -118,10 +118,10 @@ overhead and the sunset's orange low toward the star in a blue air, and the nebu
 night the air's thickness still veils the nebula to a faint even glow, and the air scatters some of its light,
 so the sky meets the ground at about its darkness. A thin air (a fifth of an Earth's) takes about a tenth; none,
 nothing. The stars are points: they are drawn brighter by what the veil takes (`Backdrop.starGain`), so only the
-air along the ray dims them. By night the nebula's light on ships and rocks is veiled with it, and the exposure
-holds back its brightening, in part from sunset so that a ship still in the light is not lifted to white, and in
-full once the sun is well under (`PlanetTerrainSystem`, `PlanetLook.backdropVeil`); a night keeps the lift
-space has. Moons, the sun and ships are told from the sky by the scene's depth.
+air along the ray dims them. From sunset the nebula's light on ships and rocks is veiled with it, and the
+exposure holds back its brightening, in part from sunset and in full once the sun is well under
+(`PlanetTerrainSystem`, `PlanetLook.backdropVeil`); a night keeps the lift space has. Moons, the sun and ships
+are told from the sky by the scene's depth.
 
 The look lives on the planet (`CelestialComponents.Gen.Planet`). `SolarSystemVisualizer` bakes
 it and writes it into the materials (`PlanetMaterials.planet`); the map's planetshine reads its
