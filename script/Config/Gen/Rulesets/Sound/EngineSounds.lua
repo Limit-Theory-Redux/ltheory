@@ -1,6 +1,7 @@
--- A ship's own drive, from inside: the hum of the cabin, the engine at rest, under thrust and boosting, the jets
--- that turn the ship, and the hull under load.
--- The three states of one engine share their parts and differ in speed and strain. In a real engine all pitches
+-- A ship's own drive, from inside. Each sound stands for one thing the ship does, so that all can sound at once,
+-- each as strong as its own value: `EngineIdle` runs always, `EngineThrust` follows acceleration, `EngineSpeed`
+-- speed, `EngineTurn` turning, `EngineBoost` boost, and `HullStress` comes when the load on the hull jumps.
+-- Idle, thrust and boost of one engine share their parts and differ in rate and strain. In a real engine all pitches
 -- swell and sink together with the load, so each has one slow movement over all its layers.
 
 local P = require("Config.Gen.Rulesets.Sound.SoundParts")
@@ -160,6 +161,55 @@ return {
     EngineIdle = { machine = pistons(21, 0, -10), mass = furnace(42, 0, -10), energy = reactor(49, 0, -10) },
     EngineThrust = { machine = pistons(30, 0.5, -6), mass = furnace(48, 0.5, -6), energy = reactor(58, 0.5, -6) },
     EngineBoost = { machine = pistons(43, 1, -3), mass = furnace(56, 1, -3), energy = reactor(73, 1, -3) },
+    -- How fast the ship goes, whether or not the engine pushes: shafts that run on, and what streams past the hull.
+    -- Its pitch is meant to rise with speed.
+    EngineSpeed = {
+        -- A flywheel and its bearings.
+        machine = {
+            seconds = 5, looped = true, seed = 47, level = -10,
+            layers = {
+                { source = "tone", hz = 46, wave = "saw", voices = 3, detune = 18, filters = { low(210, 1.2) },
+                    drive = P.tube(6), width = 0.3, gain = 0 },
+                { source = "tone", hz = 368, wave = "triangle", voices = 2, detune = 6, width = 0.5,
+                    motions = { sway(11.5, 0.5) }, gain = -21 },
+                { source = "noise", colour = "brown", filters = { high(90), moving(low(620, 0.8), 0.6, 0.3, "random") },
+                    motions = { sway(5.8, 0.3) }, width = 0.8, gain = -4 },
+                P.air(3200, -29, { sway(11.5, 0.6), sway(0.8, 0.5, "random") }),
+            },
+            space = { size = 5, seconds = 0.6, dark = 1000, early = -11, late = -15 },
+            filters = P.clear(3), motions = P.breath(5, 0.35), drive = P.tube(3), top = 13000,
+        },
+        -- A river of weight.
+        mass = {
+            seconds = 7, looped = true, seed = 48, level = -10,
+            layers = {
+                { source = "tone", hz = 34, voices = 3, detune = 40, drive = P.tube(10), motions = { sway(0.5, 0.3) },
+                    gain = -2 },
+                { source = "noise", colour = "brown",
+                    filters = { high(48), moving(low(190, 1, true), 0.4, 0.5, "random") },
+                    motions = { sway(2.4, 0.4, "random") }, drive = P.tube(8), width = 0.6, gain = 0 },
+                { source = "noise", colour = "pink", filters = { moving(band(360, 0.7), 0.3, 0.6, "random") },
+                    width = 1, gain = -15 },
+                P.air(2200, -32, { sway(1.4, 0.7, "random") }),
+            },
+            space = { size = 24, seconds = 2, dark = 500, early = -12, late = -9 },
+            filters = P.clear(9), motions = P.breath(7, 0.45), drive = P.tube(3), top = 12000,
+        },
+        -- Two currents that beat against each other.
+        energy = {
+            seconds = 6, looped = true, seed = 49, level = -10,
+            layers = {
+                { source = "tone", hz = 65, fm = { ratio = 1.5, index = 1.4 }, voices = 2, detune = 34, width = 0.4,
+                    filters = { low(420, 1.3) }, drive = P.tube(6), gain = 0 },
+                { source = "tone", hz = 32.5, drive = P.tube(7), motions = { sway(0.5, 0.3) }, gain = -3 },
+                { source = "tone", hz = 195, wave = "saw", voices = 4, detune = 30, width = 0.9,
+                    filters = { moving(band(520, 2), 0.33, 0.4) }, gain = -15 },
+                P.air(3400, -31, { sway(32.5, 0.8, "throb"), sway(1, 0.6, "random") }),
+            },
+            space = { size = 10, seconds = 1.2, dark = 1300, early = -12, late = -12 },
+            filters = P.clear(6), motions = P.breath(6, 0.5), drive = P.tube(3), top = 13000,
+        },
+    },
     -- The jets that turn the ship, for as long as it turns.
     EngineTurn = {
         -- A gyro spins up against the hull, and gas hisses out.
