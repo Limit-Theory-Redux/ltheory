@@ -634,7 +634,7 @@ end
 ---@param title string
 ---@param text string|nil
 ---@param note string|nil
-function PageKit.about(width, title, text, note)
+function PageKit.about(width, title, text, note, picture)
     Gui:beginVerticalContainer()
     Gui:setPadding(28, 26)
     Gui:setSpacing(12)
@@ -642,6 +642,7 @@ function PageKit.about(width, title, text, note)
     Style.wrapped(title, 20, C.Ink, F.Medium, width - 56)
     if text and text ~= "" then Style.wrapped(text, 15, C.Ink2, F.Regular, width - 56) end
     if note then Style.wrapped(note, 13, C.Ink3, F.Regular, width - 56) end
+    if picture then picture(width - 56) end
     Gui:endContainer()
 end
 

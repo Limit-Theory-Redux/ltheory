@@ -141,6 +141,12 @@ impl Input {
         &self.mouse_state
     }
 
+    /// Places the mouse at a position in the window without moving the system's cursor, until the
+    /// mouse itself moves: the pointer of a script.
+    pub fn set_mouse_position(&mut self, x: f32, y: f32) {
+        self.mouse_state.update_position(x, y);
+    }
+
     pub fn touchpad(&self) -> &TouchpadState {
         &self.touchpad_state
     }
