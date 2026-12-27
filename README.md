@@ -117,6 +117,7 @@ Map, menus, HUD
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [debug-menu](interface/debug-menu) | 5 | 2026-12-27 | 2026-12-27 | [`c20ddb806`](https://github.com/Limit-Theory-Redux/ltheory/commit/c20ddb806) | 0 | [#1542](https://github.com/Limit-Theory-Redux/ltheory/issues/1542) |
 | [first-hour](interface/first-hour) | 6 | 2026-12-27 | 2026-12-27 | [`bc4e45f6d`](https://github.com/Limit-Theory-Redux/ltheory/commit/bc4e45f6d) | 1 to 4 | [#1527](https://github.com/Limit-Theory-Redux/ltheory/issues/1527), [#1526](https://github.com/Limit-Theory-Redux/ltheory/issues/1526), [#1525](https://github.com/Limit-Theory-Redux/ltheory/issues/1525) |
 | [map-bugs](interface/map-bugs) | 10 | 2026-12-27 | 2026-12-27 | [`1cf392dad`](https://github.com/Limit-Theory-Redux/ltheory/commit/1cf392dad) | 18 | [#1488](https://github.com/Limit-Theory-Redux/ltheory/issues/1488) |
 | [map-lines](interface/map-lines) | 2 | 2026-12-27 | 2026-12-27 | [`40c0cae97`](https://github.com/Limit-Theory-Redux/ltheory/commit/40c0cae97) | 3 | [#1535](https://github.com/Limit-Theory-Redux/ltheory/issues/1535) |

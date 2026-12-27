@@ -61,6 +61,11 @@ effects/travel-drive/moments.jpg	2026-12-24	c3de19c47	1217
 effects/weapons/weapons.jpg	2026-12-23	3588c53b5	1137
 interface/battles-on-maps/reported.jpg	2026-12-25	711d2e677	1227
 interface/battles-on-maps/sensed.jpg	2026-12-25	711d2e677	1227
+interface/debug-menu/me-and-my-target.png	2026-12-27	c20ddb806	1542
+interface/debug-menu/ships.png	2026-12-27	c20ddb806	1542
+interface/debug-menu/things.png	2026-12-27	c20ddb806	1542
+interface/debug-menu/travel-and-render.png	2026-12-27	c20ddb806	1542
+interface/debug-menu/world.png	2026-12-27	c20ddb806	1542
 interface/enter-screen/alone-entering.jpg	2026-12-26	30a7773f9	661
 interface/enter-screen/quiet-large.jpg	2026-12-26	30a7773f9	661
 interface/enter-screen/war-large.jpg	2026-12-26	30a7773f9	661
