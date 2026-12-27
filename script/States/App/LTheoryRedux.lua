@@ -106,6 +106,7 @@ local Comms                    = require('Modules.Comms') -- what ships and stat
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local Intel                    = require('Modules.Intel') -- what the player learned that brokers buy
 local News                     = require('Modules.News') -- what happens in the galaxy, told at stations
+local Diplomacy                = require('Modules.Diplomacy') -- agreements with the galaxy's realms
 local DevTools                 = require('Shared.Tools.DevTools')
 local DevSwitches              = require('Shared.Tools.DevSwitches')
 local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
@@ -631,6 +632,7 @@ function LimitTheoryRedux:endGame()
     Discovery.System:clear()
     Intel.Store:clear()
     News.System:clear()
+    Diplomacy.System:clear()
     GateEntrySystem:clear()
     DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()
@@ -1917,6 +1919,8 @@ function LimitTheoryRedux:onInput(data)
             if self.mapMode == 2 then self.gameMap:letGoKeys() end
         elseif self.mapMode == 2 and self.gameMap:closeBattle() then
             -- The window on a battle closes first.
+        elseif self.mapMode == 2 and require('Modules.Map.Screens.RealmsPage').closeTalk() then
+            -- So does a talk with a leader.
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)
@@ -1950,6 +1954,12 @@ function LimitTheoryRedux:onInput(data)
     -- While the map's search is typed into, the keys are its.
     local typing = self:capturesText()
     -- The game menu's tabs (M the map, back to the flight view from it).
+    local asked = self.menuAsked
+    if asked then
+        -- A docked screen asked for one.
+        self.menuAsked = nil
+        asked()
+    end
     if GeneralActions.CycleMapMode:isPressed() and not typing then self:toggleMenu("map") end
     if GeneralActions.ShipMenu:isPressed() and not typing then self:toggleMenu("ship") end
     if GeneralActions.Codex:isPressed() and not typing then self:toggleMenu("codex") end

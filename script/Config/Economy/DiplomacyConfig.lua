@@ -7,4 +7,6 @@ return {
     factsS = 20,
     -- Seconds goods promised in a deal have to arrive in.
     bringS = 7200,
+    -- Seconds before an agreement ends at which the player is told.
+    warnS = 600,
 }

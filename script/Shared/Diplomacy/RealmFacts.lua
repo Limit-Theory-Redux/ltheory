@@ -1,5 +1,6 @@
 local Narrator = require("Shared.History.Narrator")
 local NameCulture = require("Shared.History.NameCulture")
+local Accords = require("Shared.Diplomacy.Accords")
 local Standing = require("Shared.Diplomacy.Standing")
 local Told = require("Shared.Diplomacy.Told")
 local Words = require("Shared.News.Words")
@@ -257,6 +258,10 @@ function RealmFacts.of(model, id, played)
         local words, way = Told.nextTo(row[2], row[3])
         page.nextTo[#page.nextTo + 1] = { label = row[1], words = words, way = way }
     end
+    local word = Accords.word(model, id)
+    page.broke = word.broke > 0
+    page.word = word.kept + word.broke == 0 and "none given yet"
+        or string.format("kept %d, broke %d", word.kept, word.broke)
     page.story = RealmFacts.story(model, id, played, 4)
     page.company = RealmFacts.company(model, id)
     return page

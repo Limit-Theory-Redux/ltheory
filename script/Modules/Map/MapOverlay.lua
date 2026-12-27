@@ -918,6 +918,9 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     if send then footer = footer + ((pilotAction or wormhole) and 30 or 40) * k end
     local battle = view.modeSet == "command" and s and s.entry and MapBattles.reportOf(s.entry) or nil
     if battle then footer = footer + ((pilotAction or wormhole or send) and 30 or 40) * k end
+    -- A living realm: its leader can be talked to, and the page Realms tells more.
+    local realm = keyed and keyed.realm
+    if realm then footer = footer + 40 * k end
     -- One of the player's fleet, on Command: what it can be told.
     local ordered = view.modeSet == "command" and s and s.entry and s.entry.own and s.entry.kind == "ship"
         and PlayerFleet:commands(s.entry.entity) and { s.entry.entity } or nil
@@ -994,6 +997,15 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             MapStyle.button(bx, by, bw, bh, sendTitle:upper(), MapStyle.Button.Plain, over, 12)
             self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh, action = send }
             by = by + 30 * k
+        end
+        if realm then
+            local half = (bw - 8 * k) * 0.5
+            for i, button in ipairs({ { "TALK TO THEM", true }, { "MORE", false } }) do
+                local rx = bx + (i - 1) * (half + 8 * k)
+                MapStyle.button(rx, by, half, bh, button[1], MapStyle.Button.Plain, pointerIn(rx, by, half, bh), 12)
+                self.ui.buttons[#self.ui.buttons + 1] = { x = rx, y = by, w = half, h = bh,
+                    action = function() require("Modules.Map.Screens.RealmsPage").open(realm, button[2]) end }
+            end
         end
         if battle then
             MapStyle.button(bx, by, bw, bh, "BOTH SIDES IN DETAIL", GameMenu.selectedLook(), pointerIn(bx, by, bw, bh), 12)

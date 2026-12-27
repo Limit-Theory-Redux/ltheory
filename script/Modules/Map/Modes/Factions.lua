@@ -218,7 +218,8 @@ return MapMode {
         else
             lines[#lines + 1] = { "At war with", "no one" }
         end
-        return { title = data:factionName(key), note = "Faction", lines = lines }
+        return { title = data:factionName(key), note = "Faction", lines = lines,
+            realm = f.alive and not f.player and key or nil }
     end,
     info = function(data, id)
         local c = data:civ(id)

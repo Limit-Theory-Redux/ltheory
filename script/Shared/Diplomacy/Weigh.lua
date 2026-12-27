@@ -70,8 +70,9 @@ local function lost(model, me, you)
     return math.max(0, math.min(1, math.max(fleet, systems)))
 end
 
-Weigh.terms.truce = function(model, me, you, _, add)
-    if Standing.tie(model, me, you) ~= "war" then
+Weigh.terms.truce = function(model, me, you, term, add)
+    local tie = Standing.tie(model, me, you)
+    if tie ~= "war" and not (term.peace and tie == "truce") then
         return add("noFight", -1, { block = true })
     end
     add("stopNow", -0.25)
@@ -198,7 +199,7 @@ function Weigh.reasons(model, deal, me)
         elseif reason.key == "need" then
             w = reason.w * 1.25
         end
-        reason.w = w
+        reason.w, reason.open = w, true
         if math.abs(w) >= 0.02 then out[#out + 1] = reason end
     end
     for _, term in ipairs(deal.terms) do Weigh.terms[term.kind](model, me, you, term, add, deal) end
@@ -367,7 +368,8 @@ function Weigh.answer(model, deal, me)
 end
 
 ---A leader who keeps things to themselves (careful, or ruthless) hides what stands most in the way after the first
----reason. Which one, or nil when nothing is hidden, or it is known (`model.accords.known`).
+---reason. Which one, or nil when nothing is hidden, or it is known (`model.accords.known`). What they think of the
+---other anyway (`DiploReason.open`) is no secret.
 ---@param model CivModel
 ---@param me integer
 ---@param reasons DiploReason[]
@@ -380,11 +382,56 @@ function Weigh.hidden(model, me, reasons)
     local seen = false
     for i, reason in ipairs(reasons) do
         if reason.w < 0 and not reason.block then
-            if seen then return i end
+            if seen and not reason.open then return i end
             seen = true
         end
     end
     return nil
+end
+
+---Whether a side would rather have peace when a truce ends.
+---@param model CivModel
+---@param accord DiploAccord
+---@param me integer
+---@return boolean, DiploReason[] reasons
+function Weigh.wantsPeace(model, accord, me)
+    local deal = { from = accord.a, to = accord.b, terms = { { kind = "truce", peace = true } }, give = {}, take = {} }
+    return (Weigh.signs(model, deal, me)), Weigh.reasons(model, deal, me)
+end
+
+local Why = require("Shared.History.Reasons").Why
+-- A reason for a deal as the chronicle keeps it.
+---@type table<string, fun(r: DiploReason): string, integer|nil>
+local CHRONICLE = {
+    need = function(r) return Why.Need, r.good end,
+    trade = function() return Why.Ties, nil end,
+    sameEnemy = function(r) return Why.Foe, r.who end,
+    keptWord = function() return Why.Kept, nil end,
+    gaveGoods = function(r) return Why.Helped, r.good end,
+    youGive = function(r) if r.good then return Why.Goods, r.good end return Why.Paid, r.n end,
+    tired = function() return Why.Tired, nil end,
+    lost = function() return Why.Beaten, nil end,
+    youStronger = function() return Why.Weaker, nil end,
+    neighbours = function() return Why.Near, nil end,
+}
+
+---Why a deal is made: the weightiest reason for it either side has, for the chronicle. Asked before it is signed.
+---@param model CivModel
+---@param deal DiploDeal
+---@return { who: integer, why: string|nil, whyOf: integer|nil }
+function Weigh.cause(model, deal)
+    local out, most = { who = deal.from }, 0
+    for _, me in ipairs({ deal.from, deal.to }) do
+        local party = Standing.party(model, me)
+        for _, reason in ipairs(party and not party.player and Weigh.reasons(model, deal, me) or {}) do
+            local told = CHRONICLE[reason.key]
+            if told and reason.w > most then
+                most, out.who = reason.w, me
+                out.why, out.whyOf = told(reason)
+            end
+        end
+    end
+    return out
 end
 
 ---A deal the player or a realm could offer for one agreement, with nothing given.

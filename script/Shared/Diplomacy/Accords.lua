@@ -50,14 +50,23 @@ local Accords = {}
 ---@field share number|nil
 ---@field signed table<integer, any> Party -> who signed for it (`leader`)
 ---@field notice integer|nil Who gave notice
----@field renew table<integer, boolean> Party -> whether they would go on with it
----@field asked number|nil The year a term was last asked to change
+---@field renew table<integer, boolean> Party -> whether they would go on with it; a truce's: whether they want peace
+---@field warned boolean|nil The player was told that it runs out
+---@field event integer|nil The chronicle's entry
+
+---@class DiploOffer What a leader offers the player
+---@field from integer
+---@field deal DiploDeal
+---@field till number The year it lapses
+---@field heard number|nil The year the player was told
 
 ---The years a span is worth: an hour of play, and what stands for one in the history before it.
 Accords.PLAY = 1 / 8766
 Accords.PAST = 3
 ---The spans an agreement runs, a truce does, and between notice and the end.
 Accords.RUNS, Accords.TRUCE, Accords.NOTICE = 10, 2, 1
+---The spans an offer to the player stays open.
+Accords.OPEN = 1 / 3
 ---What the agreements are called, and what they do in a line.
 ---@type table<DiploKind, { name: string, does: string }>
 Accords.KINDS = {
@@ -73,7 +82,7 @@ Accords.ORDER = { "truce", "trade" }
 function Accords.of(model)
     local state = model.accords
     if not state then
-        state = { list = {}, words = {}, memory = {}, asked = {}, mute = {}, offers = {}, nextId = 1 }
+        state = { list = {}, words = {}, memory = {}, asked = {}, mute = {}, offers = {}, told = {}, nextId = 1 }
         model.accords = state
     end
     return state
@@ -114,6 +123,69 @@ end
 function Accords.leader(model, id)
     local party = Standing.party(model, id)
     return party and (party.ruler or party.who) or nil
+end
+
+-- What is told the player at most, before the running game reads it.
+local TOLD_MOST = 8
+
+---Tells the player's side that one of its agreements is over (`told`, which the running game reads and empties).
+---@param model CivModel
+---@param accord DiploAccord
+---@param how "ran out"|"notice"|"broken"|"gone"|"peace"
+---@param by integer|nil Who ended it
+local function tell(model, accord, how, by)
+    local you = Standing.playerId(model)
+    if not model.player or accord.a ~= you and accord.b ~= you then return end
+    local told = Accords.of(model).told
+    if #told < TOLD_MOST then
+        told[#told + 1] = { kind = accord.kind, realm = Accords.other(accord, you), how = how, by = by }
+    end
+end
+
+---What a party has, keeps in mind and gave its word on is another's from now on: the player alone founds a faction.
+---@param model CivModel
+---@param from integer
+---@param to integer
+function Accords.move(model, from, to)
+    local state = model.accords
+    if not state then return end
+    for _, accord in ipairs(state.list) do
+        if accord.a == from or accord.b == from then
+            local other = Accords.other(accord, from)
+            if model.truces and accord.kind == "truce" then
+                model.truces[model.pairKey(from, other)] = nil
+                model.truces[model.pairKey(to, other)] = accord.till
+            end
+            if accord.a == from then accord.a = to else accord.b = to end
+            accord.signed[to], accord.signed[from] = accord.signed[from], nil
+            accord.renew[to], accord.renew[from] = accord.renew[from], nil
+            if accord.by == from then accord.by = to end
+            if accord.notice == from then accord.notice = to end
+        end
+    end
+    state.words[to], state.words[from] = state.words[from], nil
+    for _, list in pairs(state.memory) do
+        for _, m in ipairs(list) do if m.about == from then m.about = to end end
+    end
+    for _, offer in ipairs(state.offers) do
+        if offer.deal.to == from then offer.deal.to = to end
+    end
+    model:changed()
+end
+
+---A party is someone else now, who promised nothing: its agreements are over, and nobody holds the old ones against it.
+---@param model CivModel
+---@param id integer
+function Accords.forget(model, id)
+    local state = model.accords
+    if not state then return end
+    for _, accord in ipairs(Accords.list(model, id)) do Accords.finish(model, accord, "gone") end
+    state.words[id] = nil
+    for _, list in pairs(state.memory) do
+        for i = #list, 1, -1 do if list[i].about == id then table.remove(list, i) end end
+    end
+    -- Whoever it is now has heard of none of it.
+    state.told, state.offers = {}, {}
 end
 
 ---The agreement of a kind two parties have, or nil.
@@ -205,7 +277,7 @@ table.insert(Standing.sources, function(model, me, you, add)
         if word.at and word.by == Accords.leader(model, you) then
             add("brokeWord", -0.6 * Accords.fresh(model, word.at), { n = word.broke })
         end
-        add("keptWord", math.min(0.2, 0.04 * word.kept), { n = word.kept })
+        if word.kept > 0 then add("keptWord", math.min(0.2, 0.04 * word.kept), { n = word.kept }) end
     end
     for _, m in ipairs(state.memory[me] or {}) do
         if m.about == you then
@@ -226,7 +298,7 @@ Accords.onSign = {
     end,
 }
 ---And what its end does: `finish[kind](model, accord, how)`.
----@type table<DiploKind, fun(model: CivModel, accord: DiploAccord, how: "ran out"|"notice"|"broken"|"gone")>
+---@type table<DiploKind, fun(model: CivModel, accord: DiploAccord, how: "ran out"|"notice"|"broken"|"gone"|"peace")>
 Accords.onEnd = {
     truce = function(model, accord)
         if model.truces then model.truces[model.pairKey(accord.a, accord.b)] = nil end
@@ -239,26 +311,29 @@ Accords.onEnd = {
 local WEIGHTY = { truce = true, stand = true, protect = true }
 
 ---@param model CivModel
----@param outcome "signed"|"ended"|"broken" The event's is the kind for one signed, else "trade broken"
+---@param outcome "signed"|"ended"|"broken"|"refused" The event's is the kind for one signed, else "trade broken"
 ---@param accord DiploAccord|DiploTerm
 ---@param a integer
 ---@param b integer
----@param cause integer|nil
+---@param more { cause: integer|nil, why: string|nil, whyOf: integer|nil }|nil
 ---@return integer|nil event
-function Accords.record(model, outcome, accord, a, b, cause)
+function Accords.record(model, outcome, accord, a, b, more)
     if a == Standing.ALONE or b == Standing.ALONE then return nil end
     if not Accords.of(model).playing and not WEIGHTY[accord.kind] and outcome ~= "broken" then return nil end
     local fa, fb = model.factions[a], model.factions[b]
     return model:record(model.Kind.Accord, { actors = { a, b, accord.against }, figures = { fa.ruler, fb.ruler },
-        outcome = outcome == "signed" and accord.kind or accord.kind .. " " .. outcome, magnitude = 1, cause = cause })
+        outcome = outcome == "signed" and accord.kind or accord.kind .. " " .. outcome, magnitude = 1,
+        cause = more and more.cause, why = more and more.why, whyOf = more and more.whyOf,
+        who = fa.player and fa.name or fb.player and fb.name or nil })
 end
 
 ---Puts a deal both agreed to into force: its agreements, and in the history what is paid (the running game pays the
 ---player's part itself).
 ---@param model CivModel
 ---@param deal DiploDeal
+---@param cause { who: integer, why: string|nil, whyOf: integer|nil }|nil Whose reason it was, and which (`Weigh.cause`)
 ---@return DiploAccord[] signed
-function Accords.sign(model, deal)
+function Accords.sign(model, deal, cause)
     local state, signed = Accords.of(model), {}
     local span = Accords.span(model)
     for _, term in ipairs(deal.terms) do
@@ -273,7 +348,9 @@ function Accords.sign(model, deal)
         if term.kind ~= "swear" then
             state.list[#state.list + 1] = accord
             signed[#signed + 1] = accord
-            accord.event = Accords.record(model, "signed", accord, deal.from, deal.to)
+            local first = cause and cause.who or deal.from
+            accord.event = Accords.record(model, "signed", accord, first, first == deal.from and deal.to or deal.from,
+                cause)
         end
         if act then act(model, term.kind == "swear" and term or accord, deal) end
     end
@@ -308,16 +385,18 @@ end
 ---An agreement ends as agreed: both kept their word.
 ---@param model CivModel
 ---@param accord DiploAccord
----@param how "ran out"|"notice"|"gone"
+---@param how "ran out"|"notice"|"gone"|"peace"
 function Accords.finish(model, accord, how)
     Accords.remove(model, accord)
+    tell(model, accord, how, accord.notice)
     if how ~= "gone" then
         for _, id in ipairs({ accord.a, accord.b }) do
             local word = wordOf(model, id)
             word.kept = word.kept + 1
         end
         if how == "notice" then
-            Accords.record(model, "ended", accord, accord.notice, Accords.other(accord, accord.notice), accord.event)
+            Accords.record(model, "ended", accord, accord.notice, Accords.other(accord, accord.notice),
+                { cause = accord.event })
         end
     end
     local act = Accords.onEnd[accord.kind]
@@ -334,7 +413,8 @@ function Accords.breakWord(model, accord, who)
     local word, other = wordOf(model, who), Accords.other(accord, who)
     word.broke, word.at, word.by = word.broke + 1, Accords.now(model), Accords.leader(model, who)
     Accords.remember(model, other, who, "brokeOurs", -0.4)
-    local event = Accords.record(model, "broken", accord, who, other, accord.event)
+    tell(model, accord, "broken", who)
+    local event = Accords.record(model, "broken", accord, who, other, { cause = accord.event })
     local act = Accords.onEnd[accord.kind]
     if act then act(model, accord, "broken") end
     return event
@@ -427,6 +507,33 @@ end
 ---@param kind DiploKind
 function Accords.refused(model, from, to, kind)
     Accords.of(model).asked[askedKey(from, to, kind)] = Accords.now(model)
+end
+
+-- Offers -------------------------------------------------------------------------------------------
+
+---What a realm offers the player now, or nil.
+---@param model CivModel
+---@param from integer|nil Any realm's, the oldest, without it
+---@return DiploOffer|nil offer, integer|nil index
+function Accords.offered(model, from)
+    for i, offer in ipairs(model.accords and model.accords.offers or {}) do
+        if not from or offer.from == from then return offer, i end
+    end
+    return nil
+end
+
+---An offer to the player is over: taken, refused, or lapsed. Unless it was taken, they don't ask for it again soon.
+---@param model CivModel
+---@param offer DiploOffer
+---@param how "taken"|"refused"|"lapsed"
+function Accords.closeOffer(model, offer, how)
+    local offers = Accords.of(model).offers
+    for i, other in ipairs(offers) do if other == offer then table.remove(offers, i) break end end
+    if how == "taken" then return end
+    for _, term in ipairs(offer.deal.terms) do
+        Accords.refused(model, offer.from, offer.deal.to, term.kind)
+        if how == "refused" then Accords.record(model, "refused", term, offer.deal.to, offer.from) end
+    end
 end
 
 ---How much calmer two are for what they agreed on: what a year's tension between them is times.

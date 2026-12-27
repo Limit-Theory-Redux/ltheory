@@ -198,7 +198,7 @@ end
 
 -- The kinds of event with no place of their own that are told when all their factions are local.
 local BETWEEN = { [Kind.WarDeclared] = true, [Kind.WarEnded] = true, [Kind.Treaty] = true, [Kind.Allegiance] = true,
-    [Kind.Coup] = true, [Kind.Assassination] = true }
+    [Kind.Accord] = true, [Kind.Coup] = true, [Kind.Assassination] = true }
 -- The ones as near as the system their faction rose in.
 local OF_CRADLE = { [Kind.Founding] = true, [Kind.Collapse] = true, [Kind.Extinction] = true }
 

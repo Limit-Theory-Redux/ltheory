@@ -2,7 +2,9 @@
 -- scene: the same facts give the same answer; every way out an "almost" offers would be signed; a leader answers the
 -- player as another realm in the same place; trade rights run their time, go on, or end after notice with both words
 -- kept; a truce stops the fighting and the war goes on or ends after it; a war on a partner is a broken word that
--- everyone counts, which fades; and what runs keeps its hours when the game begins.
+-- everyone counts, which fades; what runs keeps its hours when the game begins; what the player agreed on alone goes
+-- with them into their faction, and is over when they are someone else; and leaders make deals with each other and
+-- offer one to the player when their own reasons say so, not again after a no, and never when told not to ask.
 -- Logs each failed check and ends with a failure exit code. Design: doc/script/diplomacy.md
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Diplomacy/AccordsTest
@@ -38,7 +40,9 @@ end
 local function pairsOf(model)
     local out = {}
     for _, f in ipairs(model.factions) do
-        for _, other in ipairs(f.alive and Standing.neighbours(model, f.id) or {}) do out[#out + 1] = { f.id, other } end
+        for _, other in ipairs(f.alive and Standing.neighbours(model, f.id) or {}) do
+            out[#out + 1] = { f.id, other }
+        end
     end
     return out
 end
@@ -183,6 +187,70 @@ function AccordsTest:playing(model)
     end
 end
 
+---The player alone, their faction, and another person after them.
+function AccordsTest:moving(model)
+    local a
+    for _, f in ipairs(model.factions) do
+        if not a and f.alive and Standing.tie(model, f.id, Standing.ALONE) == "peace" then a = f.id end
+    end
+    local alone = { given = "Mira", family = "Voss", fleet = 1, treasury = 90000, stations = {} }
+    PlayerParty.update(model, alone)
+    Accords.sign(model, Weigh.plain(Standing.ALONE, a, "trade"))
+    PlayerParty.update(model, alone)
+    self:check(Accords.find(model, a, Standing.ALONE, "trade") ~= nil, "the player alone has trade rights")
+    PlayerParty.update(model, { given = "Tamsin", family = "Orrel", fleet = 1, treasury = 10, stations = {} })
+    self:check(not Accords.find(model, a, Standing.ALONE, "trade"), "whoever comes after them has not")
+    local kept = Accords.sign(model, Weigh.plain(Standing.ALONE, a, "trade"))[1]
+    Accords.remember(model, a, Standing.ALONE, "gaveGoods", 0.3, { good = 1 })
+    PlayerParty.update(model, { given = "Tamsin", family = "Orrel", name = "Orrel Lines", fleet = 2, treasury = 10,
+        stations = {}, home = 1 })
+    local you = Standing.playerId(model)
+    self:check(you ~= Standing.ALONE and Accords.find(model, a, you, "trade") == kept,
+        "a faction they found has what they agreed on")
+    Accords.breakWord(model, kept, a)
+    local over = model.accords.told[#model.accords.told]
+    self:check(over and over.how == "broken" and over.realm == a and over.by == a, "the player hears who broke it")
+end
+
+---Leaders ask each other and the player.
+function AccordsTest:asking(model)
+    local process, before = model:process("accord"), #Accords.of(model).list
+    local hour = Accords.span(model)
+    for _ = 1, 240 do
+        model.year = model.year + hour / 6
+        process:step(model, hour / 6)
+    end
+    self:check(#model.accords.list > before, "leaders make deals with each other (%d)", #model.accords.list)
+    self:check(#model.accords.list <= 40, "but not all of them (%d)", #model.accords.list)
+    -- One who fights the player, has lost its fleet and is tired of it.
+    local you, foe = Standing.playerId(model), nil
+    for _, f in ipairs(model.factions) do
+        if not foe and f.alive and not f.player and Standing.tie(model, f.id, you) == "peace" then foe = f.id end
+    end
+    model.accords.offers = {}
+    model.player.hostile = { [foe] = true }
+    model.factions[you].fleet = 1000
+    Accords.remember(model, foe, you, "goodDeeds", 0.6)
+    process:offerPlayer(model)
+    local offer = Accords.offered(model, foe)
+    if not self:check(offer and offer.deal.terms[1].kind == "truce", "a weak enemy asks the player for a truce") then
+        return
+    end
+    self:check(Weigh.signs(model, offer.deal, foe), "which it would sign")
+    Accords.closeOffer(model, offer, "refused")
+    process:offerPlayer(model)
+    self:check(not Accords.offered(model, foe), "and not again after a no")
+    model.accords.asked, model.accords.mute[foe] = {}, true
+    process:offerPlayer(model)
+    self:check(not Accords.offered(model, foe), "nor when told not to ask")
+    model.accords.mute[foe] = nil
+    process:offerPlayer(model)
+    self:check(Accords.offered(model, foe) ~= nil, "else it does")
+    model.year = model.year + hour
+    process:expire(model)
+    self:check(not Accords.offered(model, foe) and not Accords.mayAsk(model, foe, you, "truce"), "an offer lapses")
+end
+
 function AccordsTest:onInit()
     self.passed, self.failed = 0, 0
     local model = History.runOnGalaxy(nil, 21, 400, { systems = 60, legends = false })
@@ -192,6 +260,8 @@ function AccordsTest:onInit()
     self:trade(model)
     self:truce(model)
     self:playing(model)
+    self:moving(model)
+    self:asking(model)
     model:run(20, 1)
     Log.Info("AccordsTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

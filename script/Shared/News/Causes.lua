@@ -1,4 +1,5 @@
 local Goods = require("Shared.History.Civ.MarketProcess").Goods
+local Told = require("Shared.Diplomacy.Told")
 local Words = require("Shared.News.Words")
 
 -- Design: doc/script/news.md ("Why it happened")
@@ -14,6 +15,7 @@ local Causes = {}
 ---@field W string|nil A person
 ---@field y number|nil Years ago
 ---@field good string|nil
+---@field n number|nil Credits
 
 ---An event's reason, as facts; nil for one without.
 ---@param model CivModel
@@ -33,9 +35,11 @@ function Causes.of(model, e)
     elseif why == "grudge" then
         local f = model.figures[of]
         cause.W = f and f.given .. " " .. f.family
-    elseif why == "good" or why == "hunger" then
+    elseif why == "good" or why == "hunger" or why == "need" or why == "goods" or why == "helped" then
         cause.good = Goods[of] and Goods[of].name
-    elseif why == "sworn" or why == "joined" then
+    elseif why == "paid" then
+        cause.n = of
+    elseif why == "sworn" or why == "joined" or why == "foe" then
         cause.L = of and model.factions[of] and model.factions[of].name
         if not cause.L then return nil end
     elseif why == "oath" then
@@ -104,6 +108,22 @@ local CLAUSES = {
         broke = { "The realm's treasury is empty." },
         atWar = { "The realm is in the middle of a war." },
     },
+    accord = {
+        need = {
+            "{A} is short of {:good}, and {B} makes it.",
+            "Behind it is {:good}: {A} needs it, and {B} has it.",
+        },
+        goods = { "{B} is to bring {A} {:good} for it.", "The price is {:good}, which {B} has promised to bring." },
+        helped = { "{B} had brought {A} {:good} when it was short of it. That was not forgotten." },
+        ties = { "The two live off their trade with each other.", "Much of what {A} earns comes from trade with {B}." },
+        near = { "The two are neighbours." },
+        kept = { "{B} has kept its word before, and that counted.", "{A} says {B} has always kept its word." },
+        foe = { "Both of them have the same enemy, {L}.", "What brings them together is {L}." },
+        paid = { "{B} paid {:n} credits for it.", "It cost {B} {:n} credits." },
+        tired = { "{A} is tired of the war.", "The war had gone on for too long for {A}." },
+        beaten = { "{A} has lost much in this war.", "{A} needs the time: its losses are heavy." },
+        weaker = { "{B} is far stronger than {A}." },
+    },
 }
 -- The angles that tell the reason in the first sentence.
 local TOLD = { broke = true, over = true }
@@ -130,6 +150,7 @@ function Causes.clause(s, w)
     if not list then return nil end
     return { w:pick("cause" .. s.event .. cause.why, list), x = {
         X = cause.X, L = cause.L, W = cause.W, y = cause.y and Words.years(math.max(1, cause.y)), good = cause.good,
+        n = cause.n and Told.number(cause.n),
     } }
 end
 

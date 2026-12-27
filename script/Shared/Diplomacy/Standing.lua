@@ -24,6 +24,7 @@ Standing.ALONE = 0
 ---@field n number|nil A number to tell
 ---@field text string|nil Its words, where it brings its own (a memory)
 ---@field block boolean|nil Nothing outweighs it
+---@field open boolean|nil It is what they think of the other anyway, not of the deal
 
 -- A pair on their border counts as this many links, for each system both hold stations in.
 local SHARED = 2

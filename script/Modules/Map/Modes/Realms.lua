@@ -287,7 +287,9 @@ return MapMode {
                 color = { data.factionColor(id) } }
         end
         if #sworn > 6 then lines[#lines + 1] = { "", string.format("+%d more", #sworn - 6) } end
-        return { title = data:factionName(key), note = "Realm", lines = lines }
+        local f = data.model.factions[key]
+        return { title = data:factionName(key), note = "Realm", lines = lines,
+            realm = f.alive and not f.player and key or nil }
     end,
     info = function(data, id)
         local c = data:civ(id)

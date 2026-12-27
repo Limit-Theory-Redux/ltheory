@@ -25,6 +25,7 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 local Reputation = require("Modules.Factions.Managers.Reputation")
 local Commissions = require("Modules.Factions.Managers.Commissions")
+local LiveHistory = require("Modules.Strategy.Systems.LiveHistorySystem")
 
 local C = Style.Color
 local F = Style.Font
@@ -33,11 +34,11 @@ local FactionsScreen = {}
 
 -- The list's columns' widths; the faction's own column takes the rest.
 local W = { stations = 70, ships = 60, colonies = 100, gap = 20, governs = 160, toward = 110, standing = 130,
-    war = 180 }
+    war = 150, talk = 74 }
 local COLUMNS = { { "Faction", nil }, { "Stations", W.stations, AlignHorizontal.Right },
     { "Ships", W.ships, AlignHorizontal.Right }, { "Colonies", W.colonies, AlignHorizontal.Right }, { "", W.gap },
     { "Governs", W.governs }, { "Toward you", W.toward, AlignHorizontal.Center }, { "Your standing", W.standing },
-    { "At war with", W.war } }
+    { "At war with", W.war }, { "", W.talk } }
 -- The rows' heights (without their rules), and the most colonies shown before the wheel scrolls them.
 local FACTION_H, COLONY_H, RELATION_H = 52, 66, 48
 local COLONY_ROWS = 3
@@ -286,7 +287,7 @@ end
 ---governs, how it stands toward the player, the player's standing there and whom it is at war with.
 ---@param faction Entity
 ---@param depth integer
----@param facts { all: Entity[], stations: table, ships: table, settled: table, governs: table }
+---@param facts { all: Entity[], stations: table, ships: table, settled: table, governs: table, own: Entity|nil }
 local function factionRow(faction, depth, facts)
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(FACTION_H)
@@ -309,6 +310,15 @@ local function factionRow(faction, depth, facts)
     standingCell(faction)
     local enemies = enemiesText(faction, facts.all)
     Style.cell(enemies or "no one", W.war, 13, enemies and C.Ink2 or C.Ink3, F.Regular)
+    -- A realm of the history: its leader can be talked to (`TalkScreen`).
+    local realm = LiveHistory.factionOf[faction.id]
+    if realm and realm > 0 and not (facts.own and faction.id == facts.own.id) then
+        if Style.button("TALK", W.talk, 28, Style.Button.Plain, 12) then
+            require("Modules.Map.Screens.RealmsPage").open(realm, true)
+        end
+    else
+        Style.gap(W.talk, 1)
+    end
     Gui:endContainer()
     Style.rule()
 end
@@ -329,7 +339,8 @@ local function drawList(ctx, all, own, colonies)
             settled[info.owner.id] = s
         end
     end
-    local facts = { all = all, stations = stations, ships = ships, settled = settled, governs = governed() }
+    local facts = { all = all, stations = stations, ships = ships, settled = settled, governs = governed(),
+        own = own }
     Style.beginPanel(nil, nil)
     Style.panelHead("Factions", string.format("%d", #all))
     Style.columnHeads(COLUMNS)

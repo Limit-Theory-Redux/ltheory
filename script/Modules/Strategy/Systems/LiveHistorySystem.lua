@@ -395,6 +395,8 @@ function LiveHistorySystem:tick(seconds)
     }
     self.lastHit, self.lossAt, self.losses = {}, {}, 0
     self.lastTickYears = snapshot.years
+    -- What passed since the last tick is in the step now (`Accords.now`).
+    if model.accords then model.accords.ahead = 0 end
     local run = function(pause)
         local clock = os.clock()
         local decisions = Mind.tick(model, self.state, snapshot, self.config, pause)

@@ -1,4 +1,5 @@
 local NameCulture = require("Shared.History.NameCulture")
+local Accords = require("Shared.Diplomacy.Accords")
 local Standing = require("Shared.Diplomacy.Standing")
 
 -- Design: doc/script/diplomacy.md ("The player in the history")
@@ -58,6 +59,8 @@ local function found(model, facts)
     faction.foundingEvent = model:record(model.Kind.Founding, { actors = { id }, figures = { figure.id },
         place = facts.home, magnitude = 1 })
     model.player.faction = id
+    -- What the player agreed on alone is the faction's now.
+    Accords.move(model, Standing.ALONE, id)
     model:changed()
     return faction
 end
@@ -101,9 +104,15 @@ function PlayerParty.update(model, facts)
     if not facts.name then
         local alone = Standing.party(model, Standing.ALONE)
         alone.fleet, alone.treasury, alone.makes = facts.fleet, facts.treasury, facts.makes
+        local who = facts.given and facts.given .. " " .. (facts.family or "captain")
+        -- Someone else has made no promises.
+        if who and alone.who and alone.who ~= who then Accords.forget(model, Standing.ALONE) end
+        alone.who = who or alone.who
         return alone
     end
     faction = faction or found(model, facts)
+    local word = model.accords and model.accords.words[faction.id]
+    if word and rawtype(word.by) == "string" then word.by = faction.ruler end
     faction.name = facts.name
     local ruler = model.figures[faction.ruler]
     if facts.given and (ruler.given ~= facts.given or ruler.family ~= (facts.family or "captain")) then

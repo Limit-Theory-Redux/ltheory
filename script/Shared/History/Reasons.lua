@@ -48,6 +48,15 @@ Reasons.Why = {
     Far = "far", CutOff = "cutOff",
     -- A coup: war, an empty treasury, or a cruel leader. Of: the leader who is gone.
     AtWar = "atWar", Broke = "broke", Cruel = "cruel",
+
+    -- An agreement: a good one side is short of and the other makes, brings for it, or brought before. Of: the good.
+    Need = "need", Goods = "goods", Helped = "helped",
+    -- An agreement: they live off each other's trade, are neighbours, or the other kept its word before.
+    Ties = "ties", Near = "near", Kept = "kept",
+    -- An agreement: against the same enemy. Of: that realm. Or it was paid for. Of: the credits.
+    Foe = "foe", Paid = "paid",
+    -- A truce: one side is tired of the war, has lost much in it, or the other is far stronger.
+    Tired = "tired", Beaten = "beaten", Weaker = "weaker",
 }
 local Why = Reasons.Why
 
@@ -298,6 +307,21 @@ local PHRASES = {
     [Why.AtWar] = function() return ", in the middle of a war" end,
     [Why.Broke] = function() return ", with the treasury empty" end,
     [Why.Cruel] = function() return ", whom the people had come to hate" end,
+    [Why.Need] = function(_, e)
+        return Goods[e.whyOf] and string.format(", one short of %s and the other making it", Goods[e.whyOf].name)
+    end,
+    [Why.Goods] = function(_, e) return Goods[e.whyOf] and " in return for " .. Goods[e.whyOf].name end,
+    [Why.Helped] = function(_, e)
+        return Goods[e.whyOf] and string.format(", grateful for %s in a time of need", Goods[e.whyOf].name)
+    end,
+    [Why.Ties] = function() return ", as they live off each other's trade" end,
+    [Why.Near] = function() return ", as neighbours" end,
+    [Why.Kept] = function() return ", on a word kept before" end,
+    [Why.Foe] = function(m, e) return realm(m, e.whyOf) and " against " .. realm(m, e.whyOf) end,
+    [Why.Paid] = function() return ", for money" end,
+    [Why.Tired] = function() return ", tired of the war" end,
+    [Why.Beaten] = function() return ", after heavy losses" end,
+    [Why.Weaker] = function() return ", one far stronger than the other" end,
 }
 
 ---What to add to an event's line for its reason: " to win back Orn, lost 40 years ago"; "" for one without.
