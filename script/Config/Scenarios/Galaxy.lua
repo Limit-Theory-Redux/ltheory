@@ -7,4 +7,5 @@ return {
     name = "Galaxy",
     description = "A generated galaxy; the game starts in its most habitable system.",
     galaxy = Rulesets.Galaxies.StandardGalaxy,
+    placeShip = function(game) return require("States.App.LTheoryRedux.StartPlace").byStation(game) end,
 }

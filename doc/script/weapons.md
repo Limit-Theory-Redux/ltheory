@@ -201,6 +201,49 @@ A hull without a style fights as an industrial one.
 `ArmamentRecipes.armFightersWith` and `armHeaviesWith` fit every style's
 fighters or frigates' heavy mounts with one weapon, for testbeds.
 
+## Point defence and large ships
+
+A gun on a point defence mount deals a quarter of its damage to a large ship
+(size class `large` or `capital`: destroyers and up, and the big working ships),
+to its shield, armor and hull alike. It fires light rounds, fast and nearly free of
+energy, made for missiles and small craft. Without this the guns with the most
+damage a second would be a warship's best against the largest ships as well, and
+a destroyer, with four pairs of them, would beat a cruiser.
+
+- It goes by the mount's role (`MountRole`), not by the weapon: a fighter's
+  autocannon or fast bolt sits on a line mount and hits everything in full.
+- `Config.weapons.damageToLarge` holds the share by role. `SizeDamage.shareOn`
+  applies it where a shot or a beam strikes, before the damage goes down the
+  `DamageChain`.
+- Stations are not of a large size class, so they take all of it.
+- A virtual ship with point defence fights by its pairs of guns (`Config.game.battles.farPairs`), and its point
+  defence counts nothing against a large ship.
+
+## What point defence aims at
+
+Under the weapon AI, a gun on a point defence mount picks what it can really
+hurt, on every ship and station.
+
+- **The rule:** how long this one gun would need to bring the target down alone:
+  what is left of its shield, armor and hull, by the gun's damage a second against each
+  and the share a large ship takes. Over
+  `Config.weapons.mostSecondsToKill` (300 s) it is no target
+  (`CombatPower.canKill`, `LightGuns`).
+- With the guns there are, a whole frigate is one (265 s at most), a whole
+  destroyer isn't (over 1000 s). A large ship becomes one when it is
+  nearly lost: about the last tenth of a cruiser's hull.
+- Of those it can hurt it takes missiles first, then small ships, then medium
+  ones (`Config.weapons.targetPriorityByRole`, `sizeMatchByRole`; read in
+  `WeaponSystem:chooseBestTarget`).
+- It doesn't follow the ship its own ship is ordered to attack; the other guns
+  do. With no target it can hurt in reach, it holds.
+- Guns aimed by hand, or with the weapon AI off, fire at what they are aimed at,
+  whatever its size.
+- The time is judged once for all mounts of a battery with the same weapon, when
+  it chooses its targets (`WeaponBattery:findLightTargets`).
+- A fleet's strength counts these guns only against the ships they would pick
+  (`CombatPower.strength`, [battles.md](battles.md)).
+
 ## Engine plumes
 
 `EngineExhaustSystem` (`script/Modules/Constructs/Systems/EngineExhaustSystem.lua`)

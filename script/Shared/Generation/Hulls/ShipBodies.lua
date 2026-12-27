@@ -148,8 +148,8 @@ end
 
 ---Where the mounts `descriptors` ask for stand: each a pair of plinths, where a capital ship has its guns of that
 ---role, else at its place along the ship (`at`, 0 nose to 1 tail, `xFactor` of the hull's half width out), else on its
----wings, else on its fore back.
-local function hardpoints(body, shape, descriptors)
+---wings, else on its fore back. `large`: how much larger against its hull its plinths are than a battleship's.
+local function hardpoints(body, shape, descriptors, large)
     local skin, many, seen = body.skin, {}, {}
     for _, m in ipairs(descriptors or {}) do many[m.mountRole or ""] = (many[m.mountRole or ""] or 0) + 1 end
     for i, m in ipairs(descriptors or {}) do
@@ -158,7 +158,7 @@ local function hardpoints(body, shape, descriptors)
         local site, x, y, z = siteOf(shape, role, seen[role], many[role]), nil, nil, nil
         local n, pad = { 0, 1, 0 }, body.crewed and 0.028 or 0.04
         if site then
-            x, y, z, pad = max(site[1], GUN_APART), site[2], site[3], GUN_PADS[role] or 0.018
+            x, y, z, pad = max(site[1], GUN_APART), site[2], site[3], (GUN_PADS[role] or 0.018) * large
             n = HullSkin.unit(site.n)
         elseif not m.at and shape.wing then
             x, y, z = shape.wing[1] * (1 - 0.14 * (i - 1)), shape.wing[2], shape.wing[3]
@@ -214,8 +214,9 @@ function ShipBodies:build(builder, seed, params, family, coarse)
     family = self:familyOf(seed, params.kind, params.form, family)
     local rng = RNG.Create(seed + HullCommon.saltOf(params.kind, params.form))
     for _ = 1, 3 do rng:getUniform() end
-    -- A form's own rules for the family, over everyone's.
-    local settings = drawn(rng, laidOver(Rules.families[family], (Rules.forms[params.form] or {})[family]), family)
+    -- A form's own rules for the family, over everyone's, and the kind's over both.
+    local rules = laidOver(Rules.families[family], (Rules.forms[params.form] or {})[family])
+    local settings = drawn(rng, laidOver(rules, (kind.shapes or {})[family]), family)
     for name, by in pairs(kind.build or {}) do
         if type(settings[name]) == "number" then settings[name] = settings[name] * by end
     end
@@ -236,7 +237,7 @@ function ShipBodies:build(builder, seed, params, family, coarse)
         local own = drawn(rng, Rules.extras[name], name)
         if laid then EXTRAS[name](body, shape, own) end
     end
-    hardpoints(body, shape, params.hardpoints)
+    hardpoints(body, shape, params.hardpoints, kind.guns or 1)
     return family
 end
 

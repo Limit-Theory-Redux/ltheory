@@ -175,7 +175,7 @@ function GuideMissions.refresh()
 end
 
 MissionSources:register(SOURCE, {
-    events = { "Docked", "MissionEnded", "PlayerUsed", "ShipLost", "SystemScanned" },
+    events = { "Docked", "Examined", "MissionEnded", "PlayerUsed", "ShipLost", "SystemScanned" },
     heard = function(_, kind, e)
         if not GuideMissions.isRunning() then return end
         local ship = PlayerManager:getShip()
