@@ -81,6 +81,9 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
   nose and more down the hull; past the stern it stays open and draws in slowly to the trail (`volume.wake`);
 - a shield that is up doesn't change that shape: under the drive it lies on the hull like a skin, which
   glows white-blue where the gas meets it, and goes dark as it fails (`ShieldSystem:raised`);
+- hits that knock charge out of the drive (`TravelDriveComponent:getShake`) make the gas gutter unevenly, and
+  white-blue arcs jump over its front (`arcs`), on every ship near enough to show its gas. From the cockpit it
+  gutters half as deep;
 - its size sets how full it is, on a log scale of the ship's radius (`volume.sizeSmall` ..
   `sizeLarge`): a small ship's sheath is thin and its wake long, thin and fast; a big ship's fuller,
   with heavy billows and a wider, shorter, slower wake;
@@ -288,11 +291,12 @@ premium pays them for the risk.
 
 ## Testing
 
-- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|storm`;
+- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|station|storm`;
   see its header for the camera, view and hull switches): the moments and the
   storms on real drives in the default scenario, for screenshots. The `arrive` shot logs how far
   the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
-  arriving ship's radii, and the fastest they moved.
+  arriving ship's radii, and the fastest they moved. The `station` shot flies the player's ship straight at a
+  station and logs how fast it is where the drive has to stop (`[JumpDrive] station`).
 - `Testbeds/DriveThrottle` (`LTHEORY_THROTTLE_SHOTS`): the player's drive throttle on the wheel,
   its speeds and the chase camera's zoom meanwhile (see [flight](flight.md#writers)), and who has the
   wheel once the drive stops (the weapon groups while steering, the camera with the cursor freed),

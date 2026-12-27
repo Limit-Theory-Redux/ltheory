@@ -149,6 +149,7 @@ A hit knocks charge out of a drive that charges or runs (`TravelDriveSystem:onHi
 - **How much:** damage to the hull of `driveStrength` (`ShipKindDefs`; `travelDrive.hitShare` of the hull's strength for a kind without its own) empties a full drive (`TravelDriveMath.chargeLost`). What the shield takes counts `shieldHitShare` of that.
 - **While it charges**, hits make it take longer. Enough of them hold the ship: it doesn't get away until its attackers stop, miss or are driven off.
 - **While it runs**, the charge left sets how fast it can go: that share of the full multiplier on a log scale (`TravelDriveMath.chargedMultiplier`), as the throttle does. An empty drive stops.
+- **What shows it:** the piece of the bar a hit costs lights up and falls away, and the ship's gas flickers and sparks (`travel-and-weather.md`).
 - **A star's heat** strikes nothing and costs no charge. Hits far from the camera cost none either, as no drive runs there.
 
 | Fighters that hold it | Leaving a station | In the open |

@@ -16,6 +16,8 @@ local SNAP_OUT_MULT = 4
 -- its time. In single precision the step that takes the last off a very fast ship leaves it well above that,
 -- and the next one hits it.
 local DROPPED_OUT, DROP_OUT_GRACE_S = 1.1, 0.2
+-- How hard a hit shakes the drive's field for the share of its charge it costs, and the seconds that takes to die down.
+local SHAKE, SHAKE_S = 6, 0.45
 
 --- Travel Drive System — provides high-speed interplanetary travel.
 --- Operates on every ship with a TravelDriveComponent; the drive is requested through
@@ -290,6 +292,17 @@ function TravelDriveSystem:isStationNear(ship)
     return rb ~= nil and stationNear(rb, ConstructComponents.FlightProfile.ProfileOf(ship))
 end
 
+--- How far the ship has to fly straight away from the stations near it before its drive runs.
+---@param ship Entity
+---@return gameunit distance 0 when no station is too near (`isStationNear`)
+function TravelDriveSystem:wayFromStations(ship)
+    local rbCmp = ship:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return 0 end
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    return GravityWellSystem:wayFromStations(rb:getPos(), FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
+end
+
 --- The damage to its hull that empties a ship's full drive: its kind's, or the config's share of its hull.
 ---@param ship Entity
 ---@param drive TravelDriveComponent
@@ -324,6 +337,7 @@ function TravelDriveSystem:onHit(victim, amount, absorbed, heat)
     else
         drive:setLostCharge(math.min(cfg.chargeRequired, drive:getLostCharge() + lost))
     end
+    drive:setShake(math.min(1, drive:getShake() + SHAKE * lost / cfg.chargeRequired))
 end
 
 DamageEvents:subscribe(function(victim, _, amount, absorbed, heat)
@@ -346,6 +360,7 @@ function TravelDriveSystem:update(dt)
             local rb = rbCmp and rbCmp:getRigidBody()
             if rb then
                 local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
+                drive:setShake(drive:getState() == "idle" and 0 or drive:getShake() * math.exp(-dt / SHAKE_S))
                 local moment = updateDrive(dt, drive, input, rb, profile, shipEntity:get(PhysicsComponents.GravityWell))
                 if moment then
                     JumpEvents:report(moment, shipEntity, rb:getPos(), rb:getRot():getForward())
