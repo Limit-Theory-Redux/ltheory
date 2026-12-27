@@ -733,6 +733,17 @@ function FarAssets:recall(system)
     return count, reachAt
 end
 
+---The body of a ship just loaded into the system, for a place of its own there. One that left asleep is loaded asleep,
+---where it was in the system it left: it wakes first, or it would go on from there.
+---@param ship Entity|nil
+---@return RigidBody|nil
+local function bodyToPlace(ship)
+    if not ship then return nil end
+    require("Modules.Presence").DormantShips:wake(ship)
+    local rb = ship:get(require("Modules.Physics.Components").RigidBody)
+    return rb and rb:getRigidBody() or nil
+end
+
 ---Puts a ship that came in on an order at the live system's edge toward the system it came from,
 ---before that gate's mouth when there is one, a little apart from others; it is seen to come out of it
 ---(`GatePassageSystem`).
@@ -742,9 +753,7 @@ end
 ---@param exit OwnWormhole|nil The wormhole it comes out of instead
 function FarAssets:placeArrival(ship, from, n, exit)
     local game = self.game
-    local PhysicsComponents = require("Modules.Physics.Components")
-    local rb = ship:get(PhysicsComponents.RigidBody)
-    local body = rb and rb:getRigidBody()
+    local body = bodyToPlace(ship)
     if not body or not game then return end
     local at
     local gate = exit or game.gates and game.gates[from]
@@ -1068,16 +1077,14 @@ end
 ---@return integer count
 function FarAssets:landFleet(from, frame)
     local here, now = self.game.galaxySystem, require("Modules.Economy.Systems.MarketplaceSystem"):now()
-    local PhysicsComponents = require("Modules.Physics.Components")
     local WormholeDriveSystem = require("Modules.Travel.Systems.WormholeDriveSystem")
     local rot, count, waiting, landed = Quat.FromLookUp(frame.f, frame.u), 0, {}, {}
     for _, t in ipairs(self.travelling) do
         if t.isLed and t.from == from and t.to == here then
             t.record.paidTo = now
             local ship = self:load(t.record)
-            local rb = ship and ship:get(PhysicsComponents.RigidBody)
-            local body = rb and rb:getRigidBody()
-            if body then
+            local body = bodyToPlace(ship)
+            if ship and body then
                 count = count + 1
                 body:setPos(WormholeDriveSystem:placeAt(frame, count, body:getBoundingRadius()))
                 body:setRot(rot)
@@ -1119,9 +1126,8 @@ function FarAssets:landCarried(leader, exit)
     for i, record in ipairs(carried) do
         record.paidTo = now
         local ship = self:load(record)
-        local rb = ship and ship:get(PhysicsComponents.RigidBody)
-        local sb = rb and rb:getRigidBody()
-        if sb then
+        local sb = bodyToPlace(ship)
+        if ship and sb then
             local gap = math.max(body:getBoundingRadius(), sb:getBoundingRadius()) * self.landSpacing
             local row, side = math.ceil(i / 2), (i % 2 == 1) and -1 or 1
             local back, across = gap * row, gap * row * side
