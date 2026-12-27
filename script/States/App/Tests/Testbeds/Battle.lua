@@ -344,7 +344,7 @@ function BattleTestbed:onSim(data)
     if dt <= 0 then return end
     self.simTime = self.simTime + dt
     local t = Engine:getTime()
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("battle: travel drives", t) t = Engine:getTime()
     ShipFlightSystem:update()
     SubscriberProfile:mark("battle: flight", t) t = Engine:getTime()

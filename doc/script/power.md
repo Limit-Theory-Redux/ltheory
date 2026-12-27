@@ -70,9 +70,12 @@ or `Player`):
 
 ```lua
 orderByBlueprint = {
-    Freighter = { "core", "sensors", "engines", "shields", "utility", "afterburner", "capacitors" },
+    Hauler = { "core", "sensors", "engines", "shields", "utility", "afterburner", "capacitors" },
 },
 ```
+
+Haulers and miners have that one. They run from a fight, and their small reactor doesn't feed the engines, a
+recharging shield and a scan at once: they keep their speed, and the shield recharges slower.
 
 A shortage takes at once. It ends once the group could have had more for `recoverS`, and gives it what it
 could have had all that time; and shares come in steps (`step`). So a ship at the edge of its output

@@ -47,7 +47,9 @@ Run = WorkerFunction.Create(function(request)
     end
     local packed = HullTransfer.pack(made, request.path)
     -- A hull leaves tens of megabytes of tables behind: gone before the next, where no frame waits.
+    -- (LuaJIT's compiled code keeps the functions it was made from, and with them what they hold: a hull's meshes.)
     made = nil
+    jit.flush()
     collectgarbage("collect")
     return { made = packed }
 end)

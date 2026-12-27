@@ -21,10 +21,11 @@ local ShipData = ConstructComponents.ShipData
 
 -- Design: doc/script/player.md ("Flying another of your ships")
 
----The player flies another of their ships: one docked at the station the player is docked at (`fly`).
----The ship they leave joins the fleet, docked, with its hold and a captain on a dock order (`moored`);
----the ship they board leaves the fleet, its captain, orders and project. What was the player's about
----the old ship follows them: the taken contract, escorts, Follow and Guard orders, escort projects.
+---The player flies another of their ships: one docked at the station the player is docked at (`fly`), or for
+---testing one in open space (`flyInSpace`). The ship they leave joins the fleet with its hold: docked, with a
+---captain on a dock order (`moored`), or holding where it is. The ship they board leaves the fleet, its captain,
+---orders and project. What was the player's about the old ship follows them: the taken contract, escorts, Follow
+---and Guard orders, escort projects.
 ---
 ---A ship keeps how it is built and saved whoever flies it. Each has the spawner's entry: a fleet ship in
 ---the spawner's ships, the flown one here (`flown`; none for the ship New Game built while the player
@@ -117,6 +118,24 @@ function PlayerShipSwap:blocker(ship)
     if not station or not PlayerShipSales.isDockedAt(station, ship) then return "away" end
     local health = ship:get(CoreComponents.Health)
     if health and health:isDestroyed() then return "wreck" end
+    return nil
+end
+
+---Why the player can't take over `ship` in open space (`flyInSpace`): "docked" while either ship is at a port,
+---"travel" with the travel drive on, else as `blocker`; nil when they can.
+---@param ship Entity
+---@return string|nil
+function PlayerShipSwap:spaceBlocker(ship)
+    local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+    local flown = PlayerManager:getShip()
+    if not flown or not require("Modules.Player.Managers.PlayerFleet"):owns(ship) then return "none" end
+    if DockingSystem:phaseOf(flown) or DockingSystem:phaseOf(ship) then return "docked" end
+    local drive = flown:get(ConstructComponents.TravelDrive)
+    if drive and drive:isActive() then return "travel" end
+    for _, one in ipairs({ flown, ship }) do
+        local health = one:get(CoreComponents.Health)
+        if health and health:isDestroyed() then return "wreck" end
+    end
     return nil
 end
 
@@ -218,9 +237,9 @@ local function strip(ship)
     if input then input:clearAxes() end
 end
 
----Mans the ship the player left and orders it to stay docked at `station`.
+---Mans the ship the player left and orders it to stay docked at `station`, or without one to hold where it is.
 ---@param entry PlayerShipEntry
----@param station Entity
+---@param station Entity|nil
 local function moor(entry, station)
     local ship, s, player = entry.entity, spawner(), PlayerManager:getPlayer()
     -- Its team as a fleet ship's, its weapons' too.
@@ -234,9 +253,13 @@ local function moor(entry, station)
         kind = entry.kind, capacity = inventory:getCapacity(), accepts = inventory:getAccepts(), owner = player,
     })
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
-    agentCommands():issue(ship, agent, "dock", station)
-    agent.moored = true
-    agent.activity = "docked at " .. nameOf(station)
+    if station then
+        agentCommands():issue(ship, agent, "dock", station)
+        agent.moored = true
+        agent.activity = "docked at " .. nameOf(station)
+    else
+        agentCommands():issue(ship, agent, "hold")
+    end
     s:announce(ship, entry.name, "ship")
 end
 
@@ -308,11 +331,32 @@ end
 ---@return boolean done
 ---@return string|nil gaveUp The contract the captain of `ship` gave up, if they worked one
 function PlayerShipSwap:fly(ship)
+    if self:blocker(ship) then return false end
+    return self:swapTo(ship, require("Modules.Player.Systems.PlayerDockingSystem"):station())
+end
+
+---The player, in open space, flies `ship` from now on (`spaceBlocker`), wherever it is; the ship they flew holds
+---where it is, in the fleet. For testing (`DevSpawner`): the game's own way is `fly`, at a station.
+---@param ship Entity
+---@return boolean done
+---@return string|nil gaveUp As `fly`
+function PlayerShipSwap:flyInSpace(ship)
+    if self:spaceBlocker(ship) then return false end
+    return self:swapTo(ship, nil)
+end
+
+---The player goes from the ship they fly to `ship`.
+---@private
+---@param ship Entity
+---@param station Entity|nil Where both are docked; nil in open space
+---@return boolean done
+---@return string|nil gaveUp
+function PlayerShipSwap:swapTo(ship, station)
     local game = require("Modules.Player.Managers.FarAssets").game
-    if not game or self:blocker(ship) or not fleetEntry(ship) then return false end
+    if not game or not fleetEntry(ship) then return false end
     local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
     local PlayerAim = require("Modules.Player.Managers.PlayerAim")
-    local old, station = PlayerManager:getShip(), PlayerDockingSystem:station()
+    local old = PlayerManager:getShip()
     local left = self:entryOfFlown(game, old)
     require("Modules.Player.Managers.PlayerMining"):finish(old)
     local picked = PlayerAim:getPicked()
@@ -324,9 +368,13 @@ function PlayerShipSwap:fly(ship)
     PlayerManager:setShip(ship)
     self:board(game, entry)
     game.player:setShip(ship)
-    -- Docked: its port holds it until it leaves, when the player gets the controls.
-    require("Modules.Constructs.Systems.ControlOwnerSystem"):setManual(ship, false)
-    PlayerDockingSystem.docking, PlayerDockingSystem.lastPhase = true, Enums.DockingPhase.Docked
+    if station then
+        -- Docked: its port holds it until it leaves, when the player gets the controls.
+        require("Modules.Constructs.Systems.ControlOwnerSystem"):setManual(ship, false)
+        PlayerDockingSystem.docking, PlayerDockingSystem.lastPhase = true, Enums.DockingPhase.Docked
+    else
+        PlayerDockingSystem.docking, PlayerDockingSystem.lastPhase = false, nil
+    end
     PlayerDockingSystem.inReach, PlayerDockingSystem.waitingAt = nil, nil
     if PlayerDockingSystem:getCourse() == ship then PlayerDockingSystem:setCourse(nil) end
 
@@ -341,7 +389,8 @@ function PlayerShipSwap:fly(ship)
     if picked and picked ~= ship then PlayerAim:pick(picked) end
     require("Modules.Player.Managers.PlayerShipSales").pick(nil)
     require("Modules.Player.Managers.PlayerAssets"):rebuild()
-    Log.Info("Player: flies %s now, %s stays docked at %s", nameOf(ship), left.name, nameOf(station))
+    Log.Info("Player: flies %s now, %s stays %s", nameOf(ship), left.name,
+        station and "docked at " .. nameOf(station) or "where it is")
     return true, gaveUp
 end
 

@@ -55,23 +55,24 @@ A ship's flight limits are data, not configuration: a `FlightProfile` (`Shared/T
 | `turnBuildS`, `turnEaseS`, `rollBuildS` | s | How long a turn takes to build up to 90% of the rate asked for and to ease out to 10% of it, and a roll to build up (it eases out in `turnEaseS`) |
 | `boostGain` | share | What full boost adds to the forward thrust, and so to the top speed |
 | `driveSpeed` | game units/s | The speed the travel drive's open-space cap multiplies (`FlightProfileHelper.driveOpenCap`), so that a lower `maxSpeed` leaves long trips as long as they were |
+| `driveDoubleS` | s | How long the travel drive takes to double the ship's speed, again and again, as it builds it up ([below](#actuation)) |
 | `approachGapRadii` | ship radii, above zero | The [least gap](nav/navigation.md#stop-distance) between the hulls at a stop given in target radii |
 | `approachRadii` | target radii, each above 1; optional | The ship's own radii for any of `planet`, `moon`, `asteroid` and `station`, in place of `NavConfig.approachRadii` |
 
-Definitions are authored in real metres and compressed to game units once. The forward thrust is derived as `maxSpeed · mass · linearDrag`, so full thrust against the drag settles at `maxSpeed`. The response time, `1 / linearDrag`, is how long the ship takes to cover most (63%) of a change of speed: a ship cut loose from full speed coasts `maxSpeed / linearDrag`, and one that changes course drifts on for about as long. A heavier ship has a longer one at the same top speed, so its acceleration is lower. Under the travel drive every ship has the drive's response time instead ([below](#actuation)), so a ponderous ship makes a trip in about the time a light one does, plus the turn onto its course. The steering torque during a travel drive is a flight-model gain in `ShipFlightSystem`, not profile data.
+Definitions are authored in real metres and compressed to game units once. The forward thrust is derived as `maxSpeed · mass · linearDrag`, so full thrust against the drag settles at `maxSpeed`. The response time, `1 / linearDrag`, is how long the ship takes to cover most (63%) of a change of speed: a ship cut loose from full speed coasts `maxSpeed / linearDrag`, and one that changes course drifts on for about as long. A heavier ship has a longer one at the same top speed, so its acceleration is lower. Under the travel drive every ship has the drive's response time instead ([below](#actuation)), so a ponderous ship answers its drive as a light one does; it takes longer to build up its speed (`driveDoubleS`), and to turn onto its course. The steering torque during a travel drive is a flight-model gain in `ShipFlightSystem`, not profile data.
 
-| Profile | Ships | Top speed | Response time | Full steering | Builds up, eases out | Full roll |
-|---|---|---|---|---|---|---|
-| `Solo` | the player's fighter, fighters, bombers | 200 m/s | 1 s | 45°/s | 0.9 s, 0.7 s | 75°/s |
-| `Drone` | drones | 240 m/s | 1 s | 140°/s | 0.25 s, 0.13 s | 72°/s |
-| `Freighter` | haulers, miners | 150 m/s | 2 s | 26°/s | 1.5 s, 1.2 s | 42°/s |
-| `Warship` | frigates | 120 m/s | 4 s | 15°/s | 2.4 s, 2 s | 24°/s |
-| `Corvette` | corvettes | 170 m/s | 2.5 s | 22°/s | 1.7 s, 1.4 s | 35°/s |
-| `Destroyer` | destroyers | 100 m/s | 5 s | 10°/s | 3.1 s, 2.6 s | 16°/s |
-| `Cruiser` | cruisers | 80 m/s | 7 s | 6°/s | 4.1 s, 3.4 s | 10°/s |
-| `Capital` | battleships | 60 m/s | 10 s | 3°/s | 6 s, 5 s | 5°/s |
-| `Dreadnought` | dreadnoughts | 50 m/s | 13 s | 2°/s | 8 s, 6.5 s | 3°/s |
-| `Bulk` | big working ships | 60 m/s | 8 s | 6°/s | 4 s, 3.2 s | 10°/s |
+| Profile | Ships | Top speed | Response time | Full steering | Builds up, eases out | Full roll | Drive doubles in |
+|---|---|---|---|---|---|---|---|
+| `Solo` | the player's fighter, fighters, bombers | 200 m/s | 1 s | 45°/s | 0.9 s, 0.7 s | 75°/s | 1 s |
+| `Drone` | drones | 240 m/s | 1 s | 140°/s | 0.25 s, 0.13 s | 72°/s | 1 s |
+| `Freighter` | haulers, miners | 150 m/s | 2 s | 26°/s | 1.5 s, 1.2 s | 42°/s | 1.5 s |
+| `Warship` | frigates | 120 m/s | 4 s | 15°/s | 2.4 s, 2 s | 24°/s | 2 s |
+| `Corvette` | corvettes | 170 m/s | 2.5 s | 22°/s | 1.7 s, 1.4 s | 35°/s | 1.5 s |
+| `Destroyer` | destroyers | 100 m/s | 5 s | 10°/s | 3.1 s, 2.6 s | 16°/s | 2.3 s |
+| `Cruiser` | cruisers | 80 m/s | 7 s | 6°/s | 4.1 s, 3.4 s | 10°/s | 2.7 s |
+| `Capital` | battleships | 60 m/s | 10 s | 3°/s | 6 s, 5 s | 5°/s | 3 s |
+| `Dreadnought` | dreadnoughts | 50 m/s | 13 s | 2°/s | 8 s, 6.5 s | 3°/s | 3.5 s |
+| `Bulk` | big working ships | 60 m/s | 8 s | 6°/s | 4 s, 3.2 s | 10°/s | 3 s |
 
 The Ship Sizes scenario (`script/Config/Scenarios/ShipSizes.lua`) flies them by hand: the player starts in front of a station in a fighter, and B swaps the ship for the next, a hauler, a frigate, a freighter, a battleship and the fighter again, each with its kind's hull, profile and weapons (`LimitTheoryRedux:replacePlayerShipByKind`). The overlay has the ship's top speed, response time and turn. The left and right arrow keys make the turning slower and quicker in steps (rate and times together, 60% to 200%). A battleship lies still on the way to the station and another passes the start slowly, to judge size by. The new ship lies still where the last one was, or at the nearest spot with room for its hull. `Constructs/ShipSizesTest` presses through them.
 
@@ -107,7 +108,7 @@ The rates and the response are in `Config.game.playerFlight`. `Constructs/Flight
 
 ## Actuation
 
-A frame writes control input at `PreSim` and actuates it at `Sim`. The writers (`PlayerController:update(dt)`, which writes only while manual input owns the ship, and `NavOrderSystem`, which writes the ships that orders own, the autopilot's among them) run in the app's `PreSim` handler. The app's `Sim` handler then moves the bodies (orbits, asteroid follow), applies the gravity wells' carry force (`GravityWellSystem:update(dt, substeps)`), runs `TravelDriveSystem:update(dt)`, then `ShipFlightSystem:update()`, then the physics step. The `Sim` handler calls them in this order because `EventBus:subscribe` gives no ordering inside a stage, and the bodies must have moved before the ships are actuated. Both actuation systems process every ship that has the components they need.
+A frame writes control input at `PreSim` and actuates it at `Sim`. The writers (`PlayerController:update(dt)`, which writes only while manual input owns the ship, and `NavOrderSystem`, which writes the ships that orders own, the autopilot's among them) run in the app's `PreSim` handler. The app's `Sim` handler then moves the bodies (orbits, asteroid follow), applies the gravity wells' carry force (`GravityWellSystem:update(dt, substeps)`), runs `TravelDriveSystem:update(dt, substeps)`, then `ShipFlightSystem:update()`, then the physics step. The `Sim` handler calls them in this order because `EventBus:subscribe` gives no ordering inside a stage, and the bodies must have moved before the ships are actuated. Both actuation systems process every ship that has the components they need.
 
 ```mermaid
 flowchart TD
@@ -126,7 +127,7 @@ flowchart TD
 ```
 
 - `ShipFlightSystem` clamps the axes and applies forces and torques. While the travel drive is active it ignores thrust and boost, because the drive provides the forward force, and applies a tenth of the torque. The spin an axis settles at grows in proportion to it, up to the torque against the angular drag at the hull's inertia (`RigidBody:getInertiaLocal`); `ShipFlightSystem:maxTurnRates` gives that rate for a full pitch, yaw and roll axis. For the small hulls it is thousands of degrees a second, so the torque mostly sets how quickly a turn builds: the player's steering asks for a share of the profile's `pilotTurnRate` instead, and `NavAgentHelper.writeAxes` holds the axes of a ship that orders fly to the ones that give that rate, and `pilotRollRate` for its roll. Both start and stop a turn in the profile's time (`turnBuildS`, `turnEaseS`): the player's steering by swinging after the mouse (`SteeringResponse.follow`, critically damped: a small turn takes as long as a full one, starts gently and doesn't run past), an order's from the ship's spin and the error left, so that it starts easing out in time to stop on its heading. A turn nobody steers any more (an order that ended) eases out the same way: `ShipFlightSystem` holds it against the angular drag, which alone would stop any hull at once. A spin more than `ShipFlightSystem.EASED_RATES` times the ship's own full rate, as a hard collision gives, is left to that drag in both cases. Under the travel drive an order steers with the full pitch and yaw axes. That steering has to turn the nose faster than the braking law closes on the goal, or the ship flies past it, and the larger the hull, the more torque that takes: in `FlightProfileDefs`, a `turn` of at least about 12 times the square of the hull's radius in kilometres. `Navigation/DriveTripTest` flies every profile to a goal off its side.
-- `TravelDriveSystem` runs the drive's states: idle, charging, active, decelerating. An engage request starts charging an idle drive; after `chargeRequired` seconds the drive is active. A disengage request moves a charging or active drive to decelerating. The drive snaps in and out. While active, the multiplier approaches `min(zone limit, driveSpeedCap)`: upward geometrically, from 1 to the target in `1 / rampUpSpeed` seconds (`TravelDriveMath.rise`), downward exponentially with time constant `1 / rampDownSpeed`. Decelerating from above ×4 (the player switching it off), it brakes the ship down to `maxSpeed` in `snapOutS`, hardest first (`TravelDriveMath.snapOutSpeed`), then goes idle once it is down to that speed (a step or two later for a very fast ship, whose last braking single precision leaves short); from lower (the autopilot's release at the end of its braking law) it goes idle at once. All ramps are functions of elapsed time, so the result does not depend on the frame rate.
+- `TravelDriveSystem` runs the drive's states: idle, charging, active, decelerating. An engage request starts charging an idle drive; after `chargeRequired` seconds the drive is active. A disengage request moves a charging or active drive to decelerating. While active, the multiplier approaches `min(zone limit, driveSpeedCap)`: upward geometrically, doubling every `driveDoubleS` seconds of the ship's profile whatever the target (`TravelDriveMath.rise`), downward exponentially with time constant `1 / rampDownSpeed`. Decelerating from above ×4 (the player switching it off), it brakes the ship down to `maxSpeed` in `snapOutS`, hardest first (`TravelDriveMath.snapOutSpeed`), then goes idle once it is down to that speed (a step or two later for a very fast ship, whose last braking single precision leaves short); from lower (the autopilot's release at the end of its braking law) it goes idle at once. All ramps are functions of elapsed time, so the result does not depend on the frame rate.
   - **The drive's drag**: under an active drive the ship's velocity follows its nose with `Config.game.travelDrive.drag` (1/s) instead of the profile's `linearDrag`: a response time of 1 s for every ship. The body keeps its own drag, which its gravity well's carry counts on; the drive's force makes up the difference, on the velocity less what the well carries. The planner, the zone limit and the estimates use the same number.
   - **After the release** the drive's drag goes on until the ship is down to its `maxSpeed` (`TravelDriveMath.settleTime`, about a second at the end of the autopilot's braking, where the ship still flies at about three times that). With its own drag alone a battleship would coast past its goal. A profile whose drag is no lower than the drive's needs none of this, and boost in normal flight is not held back.
 - `ShipFlightSystem` also tells the ship's power how hard the engines and thrusters work ([Power](power.md)).
@@ -136,9 +137,32 @@ stateDiagram-v2
     [*] --> Idle
     Idle --> Charging: engage request
     Charging --> Active: charged for chargeRequired seconds
-    Charging --> Decelerating: disengage request
-    Active --> Decelerating: disengage request
+    Charging --> Decelerating: disengage request, or a station near
+    Active --> Decelerating: disengage request, a station near, or no charge left
     Decelerating --> Idle: after snapOutS seconds, at once from x4 or below
 ```
 
-The zone limit is `GravityWellSystem:getMaxDriveSpeedAt(position)`, evaluated at the position of each ship, so every ship has its own limit. See [Zones and gravity wells](zones.md).
+The zone limit is `GravityWellSystem:getMaxDriveSpeedAt`, evaluated at the position of each ship and for the way its nose points, so every ship has its own limit. See [Zones and gravity wells](zones.md).
+
+**Near a station no drive runs.** Within `stationStretchS` seconds of a station's hull at the ship's top speed (`FlightProfileHelper.stationGap`), an engage request does nothing and a drive that charges or runs moves to decelerating, whoever flies the ship. On its way to a station a ship has braked to its top speed by then, so every ship flies the last stretch in about the same time, and one that leaves a station flies that far before it charges. Where a player asks for the drive too near a station, the HUD says so (`PlayerController:getDriveRefusedAt`). Routes go round these spaces (see [system planner](nav/system-planner.md#stations-and-the-drive)), and estimates count the slow stretches.
+
+A leader and the ships on its slots use the drive as one: see [formations](formations.md#under-the-travel-drive).
+
+### Hits on the drive
+
+A hit knocks charge out of a drive that charges or runs (`TravelDriveSystem:onHit`, told by `DamageEvents`). The reactor fills it again all the time, in `chargeRequired` seconds from empty.
+
+- **How much:** damage to the hull of `driveStrength` (`ShipKindDefs`; `travelDrive.hitShare` of the hull's strength for a kind without its own) empties a full drive (`TravelDriveMath.chargeLost`). What the shield takes counts `shieldHitShare` of that.
+- **While it charges**, hits make it take longer. Enough of them hold the ship: it doesn't get away until its attackers stop, miss or are driven off.
+- **While it runs**, the charge left sets how fast it can go: that share of the full multiplier on a log scale (`TravelDriveMath.chargedMultiplier`), as the throttle does. An empty drive stops.
+- **What shows it:** the piece of the bar a hit costs lights up and falls away, and the ship's gas flickers and sparks (`travel-and-weather.md`).
+- **A star's heat** strikes nothing and costs no charge. Hits far from the camera cost none either, as no drive runs there.
+
+| Fighters that hold it | Leaving a station | In the open |
+|---|---|---|
+| Miner | 2 | 2 |
+| Hauler | 2 | 3 |
+| Freighter | about 4 | about 8 |
+| Bulk freighter | about 10 | far more |
+
+The ships' shields (a module of each one's loadout, `ModuleDesignDefs`) and their `driveStrength` come from this table, with a fighter's average fire from afar: 18 damage a second at a small or a narrow ship, up to 30 at a wide one.

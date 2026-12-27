@@ -6,6 +6,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local GateManager = require("Modules.Travel.Managers.GateManager")
+local GatePassageSystem = require("Modules.Travel.Systems.GatePassageSystem")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
@@ -390,6 +391,7 @@ function WarFrontSystem:bringShip(arrival)
         mouth.y + forward.y * along + right.y * side, mouth.z + forward.z * along + right.z * side)
     local ship = SpawnerSystem:spawnAgent({ kind = kind, position = position, owner = entry.leader,
         awaitsOrders = true })
+    GatePassageSystem:come(ship, gate)
     arrival.came[count + 1] = ship
     AdmiralSystem:join(entry, { ship }, true)
     return true

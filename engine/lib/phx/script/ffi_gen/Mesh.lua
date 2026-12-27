@@ -66,6 +66,7 @@ function Loader.defineType()
             void               Mesh_ComputeAO         (Mesh*, float radius);
             MeshBakeJob*       Mesh_AoJob             (Mesh const*, float radius);
             void               Mesh_ComputeOcclusion  (Mesh*, Renderer* r, Tex3D* sdf, float radius);
+            MeshOcclusionJob*  Mesh_OcclusionJob      (Mesh const*, Renderer* r, Tex3D const* sdf, float radius);
         ]]
     end
 
@@ -162,6 +163,10 @@ function Loader.defineType()
                     return (Core.ManagedObject(_instance, libphx.MeshBakeJob_Free))
                 end,
                 computeOcclusion  = libphx.Mesh_ComputeOcclusion,
+                occlusionJob      = function(self, r, sdf, radius)
+                    local _instance = libphx.Mesh_OcclusionJob(self, r, sdf, radius)
+                    return (Core.ManagedObject(_instance, libphx.MeshOcclusionJob_Free))
+                end,
             },
         }
 

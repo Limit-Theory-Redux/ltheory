@@ -15,6 +15,14 @@ function SDF.Create(sx, sy, sz) end
 ---@return SDF
 function SDF.FromTex3D(r, tex) end
 
+-- The mesh of the surface of the volume `tex` (its first channel), made while the frames go on: the
+-- one `from_tex3d`, `drop_loose(loose)`, `compute_normals` and `to_mesh` make at once.
+---@param r Renderer
+---@param tex Tex3D
+---@param loose number
+---@return SdfMeshJob
+function SDF.MeshJob(r, tex, loose) end
+
 ---@return Mesh
 function SDF:toMesh() end
 
