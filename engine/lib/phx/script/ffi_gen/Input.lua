@@ -20,6 +20,7 @@ function Loader.defineType()
             void                    Input_Free                   (Input*);
             KeyboardState const*    Input_Keyboard               (Input const*);
             MouseState const*       Input_Mouse                  (Input const*);
+            void                    Input_SetMousePosition       (Input*, float x, float y);
             TouchpadState const*    Input_Touchpad               (Input const*);
             GamepadState const*     Input_Gamepad                (Input const*);
             DragAndDropState const* Input_DragAndDrop            (Input const*);
@@ -55,6 +56,7 @@ function Loader.defineType()
             __index = {
                 keyboard               = libphx.Input_Keyboard,
                 mouse                  = libphx.Input_Mouse,
+                setMousePosition       = libphx.Input_SetMousePosition,
                 touchpad               = libphx.Input_Touchpad,
                 gamepad                = libphx.Input_Gamepad,
                 dragAndDrop            = libphx.Input_DragAndDrop,

@@ -717,7 +717,7 @@ local function drawTarget(task)
             if picked then task.stationKind = picked end
         end)
         Look.field("Beside", function()
-            local choices, current = places(), "Choose a place"
+            local choices, current = PlayerOperations:placesFor(task, places()), "Choose a place"
             for _, c in ipairs(choices) do if c[1] == task.place then current = c[2] end end
             local picked = Look.picker("place", current, choices, CONTROL_W)
             if picked then task.place = picked end

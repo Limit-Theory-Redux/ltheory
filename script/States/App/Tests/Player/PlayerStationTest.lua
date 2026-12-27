@@ -1,5 +1,7 @@
 -- The player's own station (doc/script/construction.md): starts the Galaxy scenario with its history and economy and
--- has the player build an outpost from the Projects screen's library (`PlayerOperations`). Checks that a realm lets
+-- has the player build an outpost from the Projects screen's library (`PlayerOperations`), at a spot as one chosen on
+-- the map. Checks that such a spot by a planet costs what a place beside the planet does, that none is by a star, on a
+-- gate or a moon, or far outside the system, that it is gone in another system, that a realm lets
 -- them build in its space only once they are Friendly with it, that the site costs what was quoted, the permit
 -- included, and that a hired construction ship flies in, brings the depot and builds from it: the first is lost on
 -- its way and costs nothing, the next is paid for the depot and for what it builds, is on no list of the player's
@@ -46,6 +48,8 @@ local Contractors       = require('Modules.Construction.Managers.Contractors')
 local Construction      = require('Modules.Construction.Components')
 local Economy           = require('Modules.Economy.Components')
 local Physics           = require('Modules.Physics.Components')
+local Celestial         = require('Modules.CelestialObjects.Components')
+local Travel            = require('Modules.Travel.Components')
 local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerOperations  = require('Modules.Player.Managers.PlayerOperations')
 local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
@@ -292,11 +296,71 @@ function PlayerStationTest:checkTheirs()
         holding and holding.stations or 0, before)
 end
 
+---Checks what free spots of the system a station can stand at, and what it costs there.
+function PlayerStationTest:checkSpots()
+    local player = PlayerManager:getPlayer()
+    local planets, same = 0, 0
+    for planet in Registry:view(Celestial.Planet) do
+        local at = ConstructionSites.placeBeside(planet, KIND)
+        if at then
+            local spot = ConstructionSites.quote({ owner = player, kind = KIND, position = at })
+            local beside = ConstructionSites.quote({ owner = player, kind = KIND, beside = planet })
+            planets = planets + 1
+            if spot.total == beside.total and spot.holder == beside.holder and spot.why == beside.why then
+                same = same + 1
+            else
+                Log.Warn("PlayerStationTest: a spot by %s costs %d (%s), beside it %d (%s)", nameOf(planet), spot.total,
+                    tostring(spot.why), beside.total, tostring(beside.why))
+            end
+        end
+    end
+    self:check(planets > 0 and same == planets, "a spot by a planet costs what a place beside it does (%d of %d)", same,
+        planets)
+    local farthest, star = 0, nil
+    for entity in Registry:view(Celestial.Star) do star = star or EntityPosition.Get(entity) end
+    local function refused(at, what)
+        local quote = ConstructionSites.quote({ owner = player, kind = KIND, position = at })
+        self:check(not ConstructionSites.isWithin(at) or not ConstructionSites.isClear(at, 1), "no station %s (%s)",
+            what, tostring(quote.why))
+    end
+    for component, what in pairs({ [Celestial.Planet] = "in a planet", [Celestial.Moon] = "in a moon",
+        [Travel.Gate] = "on a gate" }) do
+        local first
+        for entity in Registry:view(component) do
+            local at = EntityPosition.Get(entity)
+            first = first or at
+            if star then farthest = math.max(farthest, at:distance(star)) end
+        end
+        if first then refused(first, what) end
+    end
+    if star then
+        refused(star, "in the star")
+        refused(Position(star.x + 2 * farthest, star.y, star.z), "far outside the system")
+    end
+end
+
+---Moves a task from beside its place to the spot there, as one chosen on the map: it is built for the same.
+---@param task PlayerTask
+---@return ConstructionQuote
+function PlayerStationTest:toSpot(task)
+    local was, beside = task.place, PlayerOperations:quoteOf(task)
+    local at = ConstructionSites.placeBeside(PlayerOperations:placeOf(task).beside, KIND)
+    task.place = { system = self.galaxySystem, at = at }
+    local quote = PlayerOperations:quoteOf(task)
+    if not self:check(quote ~= nil and quote.why == nil, "the player may build at a spot there (%s)",
+        tostring(quote and quote.why)) then
+        task.place = was
+        return beside
+    end
+    self:check(quote.total - quote.permit == beside.total - beside.permit, "for the same but the permit (%d, %d)",
+        quote.total - quote.permit, beside.total - beside.permit)
+    return quote
+end
+
 ---The player builds an outpost by a station in a realm's space, once the realm lets them.
 function PlayerStationTest:found()
     self.home = self.galaxySystem
     self:foundTheirs()
-    self:extendTheirs()
     local player = PlayerManager:getPlayer()
     player:get(Economy.PlayerBankAccount):setAccountBalance(1e6)
     local task = PlayerOperations:newTask("BuildStation")
@@ -321,6 +385,8 @@ function PlayerStationTest:found()
         self:check(quote.permit == ConstructionConfig.permit.fee, "its permit costs %d", quote.permit)
     end
     self:check(quote.why == nil, "Friendly, the player may build (%s)", tostring(quote.why))
+    self:checkSpots()
+    quote = self:toSpot(task)
     self:check(quote.crew > 0, "with no drones near, a construction ship is hired (%d)", quote.crew)
     Log.Info("PlayerStationTest: %s, %d credits: goods %d, haulage %d, ship %d, permit %d, opening money %d",
         PlayerOperations:taskName(task), quote.total, quote.purchases, quote.fees, quote.crew, quote.permit, quote.capital)
@@ -473,6 +539,8 @@ function PlayerStationTest:supplying()
         if self.shotFrames < 65 then return end
     end
     self.measured = measure(site)
+    -- Begun only now, so that it is still under way as they leave.
+    self:extendTheirs()
     self:jump(self.galaxy.systems[self.home].links[1])
 end
 
@@ -507,6 +575,9 @@ function PlayerStationTest:jumping()
         -- Time enough to finish them.
         for _, record in ipairs(theirs or {}) do record.leftAt = record.leftAt - 4 * ConstructionConfig.awaySupplyS end
         self:check(self.run.status == "running" and self.run.away ~= nil, "the run waits for the player")
+        local problem = PlayerOperations:problem(self.task)
+        self:check(PlayerOperations:placeOf(self.task) == nil and problem ~= nil, "its spot is not in this system: %s",
+            tostring(problem))
         self.phase = "away"
     else
         self:checkKept(ownSite(), self.measured, "back")

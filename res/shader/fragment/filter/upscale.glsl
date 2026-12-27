@@ -1,5 +1,6 @@
 #include fragment
 #include noise
+#include screen_fit
 
 /* -- The finished picture at the window's size, from one drawn smaller ----------------------------------
    Twelve texels round the pixel through a cubic that is turned and stretched along the edge that runs there, so
@@ -12,6 +13,7 @@
 layout(std140) uniform Params {
   vec2 size;     // the source's, pixels
   float stretch; // how much longer than wide the filter gets along a clean edge (0: always round)
+  vec2 fit;      // the screen's (include/screen_fit)
 };
 #group 3
 uniform sampler2D src;
@@ -76,4 +78,5 @@ void main() {
   vec3 c = clamp(sum / max(weight, 1e-4), least, most);
   // The picture's own dither was smoothed away with the scaling.
   outColor = vec4(c + (noise(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+  if (fit != vec2(0.0)) outColor.rgb = screenFit(outColor.rgb, fit);
 }
