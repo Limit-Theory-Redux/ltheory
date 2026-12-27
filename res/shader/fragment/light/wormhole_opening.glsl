@@ -42,6 +42,10 @@ const float kMostBack = 3.0;
 // Nearer to the middle than this (the opening's radii) the haze before the sky is read this far out, clear of the
 // opening itself.
 const float kHazeFrom = 1.35;
+// How far from the edge of the opening the picture eases up to it (its radii).
+const float kEases = 0.25;
+// The least of its own size a thing seen beside the opening keeps.
+const float kLeastSlope = 0.5;
 
 float sceneAt(vec2 at) {
   float d = texture(texDepth, at).x;
@@ -121,6 +125,41 @@ vec3 screenOf(vec3 p) {
   return vec3(at, clip.w > 0.0 && at == clamp(at, 0.002, 0.998) ? 1.0 : 0.0);
 }
 
+// How far out of the opening's middle along `way` (across the eye's way to it) its edge is, in lengths of `way`.
+float edgeAlong(vec3 way) {
+  vec3 C = drawUser[0].xyz, z = drawUser[1].xyz;
+  float c = dot(C, z), w = dot(way, z), rho = 1.06 * drawUser[3].y * drawUser[0].w;
+  // Where it reaches past the eye there is no edge.
+  float over = length(way * c - C * w) - rho * sign(c) * w;
+  return over > 0.0 ? min(rho * abs(c) / over, kBentFar) : kBentFar;
+}
+
+// The way the screen's place `at` is looked through.
+vec3 wayThrough(vec2 at) {
+  return normalize(vec3((2.0 * at - 1.0) / vec2(mProj[0][0], mProj[1][1]), -1.0) * mat3(mView));
+}
+
+// Whether the picture shows something at `at` that stands behind the opening.
+bool standsBehind(vec2 at, float away) {
+  float stands = sceneAt(at);
+  return !isSky(stands) && stands > away && planeAt(wayThrough(at)).y < 0.5;
+}
+
+// What stands behind it as the picture shows it at `p`; a 0 where that is the sky alone. Off the screen the last place
+// on the way from here is read. Where the tunnel or something before it hides it, what is seen here has to do.
+vec4 standsAt(vec3 p, float away) {
+  vec4 clip = mProj * (mView * vec4(p, 1.0));
+  vec2 there = uv;
+  if (clip.w > 0.0) {
+    vec2 go = 0.5 + 0.5 * clip.xy / clip.w - uv;
+    vec2 room = (mix(vec2(0.002), vec2(0.998), step(0.0, go)) - uv) / mix(vec2(1e-6), go, step(vec2(1e-6), abs(go)));
+    there = uv + go * clamp(min(room.x, room.y), 0.0, 1.0);
+    if (isSky(sceneAt(there))) return vec4(0.0);
+  }
+  if (!standsBehind(there, away)) there = uv;
+  return standsBehind(there, away) ? vec4(texture(texScene, there).rgb, 1.0) : vec4(0.0);
+}
+
 void main() {
   vec3 V = normalize(worldDir), C = drawUser[0].xyz;
   float R = drawUser[0].w, away = length(C);
@@ -169,15 +208,26 @@ void main() {
       float back = min(E * E / max(r * r, 1e-4), kMostBack) * (1.0 - smoothstep(0.45 * kBentFar, kBentFar, r));
       vec2 at = q * (1.0 - back);
       vec3 to = C + (e1 * (at.x * thin) + e2 * at.y) * R;
-      vec3 there = screenOf(to);
-      float stands = bendsAll && there.z > 0.5 && planeAt(normalize(to)).y < 0.5 ? sceneAt(there.xy) : farPlane;
-      if (stands > away && !isSky(stands)) {
-        bent = texture(texScene, there.xy).rgb;
+      // The tunnel hides what stands right behind the opening. The nearer to its edge, the less the picture is bent,
+      // so that a planet goes on to the rim, with no kink, and nothing small is drawn out to a streak.
+      vec3 way = (e1 * (q.x * thin) + e2 * q.y) * (R / max(r, 1e-3));
+      float edge = edgeAlong(way), least = kLeastSlope * max(r - edge, 0.0), past = r * (1.0 - back) - edge - least;
+      float eased = edge + least + 0.5 * (past + sqrt(past * past + kEases * kEases));
+      // The sky round one without a back goes with it: no bright place behind it becomes a ring.
+      if (mWorldIT[1].x > 0.5) to = C + way * eased;
+      if (isMouth) {
+        // Rags whose place beside the opening leaves the screen fade: what stands behind them can't be known.
+        vec4 clip = mProj * (mView * vec4(C + way * eased, 1.0));
+        vec2 room = 1.0 - abs(clip.xy) / max(clip.w, 1e-9);
+        shown *= clip.w > 0.0 ? smoothstep(0.0, 0.25, min(room.x, room.y)) : 0.0;
+      }
+      vec4 stands = bendsAll || isMouth ? standsAt(C + way * eased, away) : vec4(0.0);
+      if (stands.a > 0.5) {
+        bent = stands.rgb;
       } else {
         vec2 haze = uv;
         if (r < kHazeFrom) {
-          vec2 out_ = q * (kHazeFrom / max(r, 1e-3));
-          vec3 clear = screenOf(C + (e1 * (out_.x * thin) + e2 * out_.y) * R);
+          vec3 clear = screenOf(C + way * kHazeFrom);
           if (clear.z > 0.5 && isSky(sceneAt(clear.xy))) haze = clear.xy;
         }
         bent = skyThere(normalize(to), haze);

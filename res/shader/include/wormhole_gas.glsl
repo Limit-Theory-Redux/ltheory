@@ -222,7 +222,8 @@ vec4 marchGas(vec3 o, vec3 d, float t1, float jitter) {
       // What is right before the eye dims.
       a *= smoothstep(0.0, 0.25, t);
       light += left * a * g.rgb * kGasGlow;
-      left *= 1.0 - a * mix(0.75, 0.45, whLoose);
+      // Pale gas would be lost before a bright planet: it hides more of what lies behind it.
+      left *= 1.0 - a * mix(mix(0.75, 0.97, whPale), 0.45, whLoose);
     }
     t += dt;
   }

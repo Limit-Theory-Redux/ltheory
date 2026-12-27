@@ -326,6 +326,10 @@ way in, it bursts out of that and leaps through. The largest takes six seconds f
 - From far off: a point of light with a slow swell, from any distance.
 - Behind the eye: nothing.
 
+The tunnel covers what stands right behind the opening, so the picture there can't be read. A planet or a station behind
+it is therefore bent less the nearer to the edge, and goes on to the rim without a gap. Round one without a back the sky
+is bent the same way, so that no bright place behind it is drawn out to a ring.
+
 Volumetric Quality sets the gas's resolution and steps. On Low only the sky is bent, not what stands before it.
 
 ### Natural wormholes
