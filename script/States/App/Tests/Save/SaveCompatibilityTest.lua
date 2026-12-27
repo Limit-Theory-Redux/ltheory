@@ -5,14 +5,14 @@
 --   * a newer game's optional data (a section and a component kind this game doesn't know) is
 --     skipped and reported, the rest loads, and this game's next save leaves it out;
 --   * content renamed since a save loads through its alias, and content gone is reported;
---   * module designs a game added or changed come back with its save and reach no other game; a save from
---     before they were saved has the ones a game starts with, and one that doesn't check here is replaced.
+--   * module designs a game added or changed come back with its save and reach no other game; the others are
+--     those of the build that loads it, also in a save from before designs were saved, and one that doesn't
+--     check here is replaced.
 -- "A newer game" here is this test declaring kinds, saving, and forgetting them again.
 local Application = require("States.Application")
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
 local Component = require("Core.ECS.Component")
-local SaveFile = require("SaveFile")
 local SaveGame = require("Core.Save.SaveGame")
 local SaveSchema = require("Core.Save.SaveSchema")
 local SaveTypes = require("Core.Save.SaveTypes")
@@ -182,9 +182,19 @@ end
 
 ---Whether the running game's designs are the ones a game starts with, in their order.
 local function hasStartingDesigns()
-    local starting, list = FittingData.starting(), {}
-    for i, id in ipairs(starting.designOrder) do list[i] = starting.designs[id] end
-    return SaveFile.encode(ModuleDesigns.list()) == SaveFile.encode(list)
+    return DeepEquals(FittingData.get().designs, FittingData.starting().designs)
+        and DeepEquals(FittingData.get().designOrder, FittingData.starting().designOrder)
+end
+
+---Runs `play` with other stats in the designs every game starts with, by id, as a later build may have them.
+local function withStartingStats(changes, play)
+    local designs, before = FittingData.starting().designs, {}
+    for id, stats in pairs(changes) do
+        before[id], designs[id].stats = designs[id].stats, DeepClone(designs[id].stats)
+        for stat, value in pairs(stats) do designs[id].stats[stat] = value end
+    end
+    play()
+    for id, stats in pairs(before) do designs[id].stats = stats end
 end
 
 function SaveCompatibilityTest:keepsDesignsToTheirGame(dir)
@@ -211,6 +221,18 @@ function SaveCompatibilityTest:keepsDesignsToTheirGame(dir)
         "in the order they had")
     ctx = loadAs(dir, "no-designs")
     self:check(#ctx:reportLines() == 0 and hasStartingDesigns(), "a save without designs has the starting ones")
+
+    -- The next build has other numbers in a design the game left alone, and in the one it changed.
+    withStartingStats({ ["engine-sm"] = { thrust = 4321 }, ["reactor-sm"] = { output = 55 } }, function()
+        ctx = loadAs(dir, "designs")
+        self:check(#ctx:reportLines() == 0 and designs()["engine-sm"].stats.thrust == 4321,
+            "a design the game left alone has the numbers of the build that loads it (%g)",
+            designs()["engine-sm"].stats.thrust)
+        self:check(designs()["reactor-sm"].stats.output == 99 and designs()["test-shield"] ~= nil,
+            "those it changed or added keep their own")
+    end)
+    fresh()
+    self:check(hasStartingDesigns(), "and nothing of that is left after it")
 end
 
 function SaveCompatibilityTest:replacesDesignsThatDontCheck(dir)
@@ -235,8 +257,7 @@ function SaveCompatibilityTest:replacesDesignsThatDontCheck(dir)
     self:check(data.designs["reactor-sm"].stats.output == starting.designs["reactor-sm"].stats.output
         and data.designOrder[1] == starting.designOrder[1], "the starting one of its id takes its place")
     self:check(data.designs["test-gone"] == nil, "one no game starts with is gone")
-    self:check(data.designs["computer-sm"] ~= nil and data.designOrder[#data.designOrder] == "computer-sm",
-        "a starting design the save doesn't know comes last")
+    self:check(hasStartingDesigns(), "a starting design the save's game lacked is in its place")
     fresh()
 end
 
