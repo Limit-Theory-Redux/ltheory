@@ -595,7 +595,8 @@ function LawSystem:refreshHunts()
             local status = LawLedger.status(row, law)
             if status == "wanted" or status == "hunted" then
                 local realm = self:realmEntity(row.realm)
-                if realm then
+                -- (Nobody hunts one they have a truce with.)
+                if realm and not require("Modules.Diplomacy.Managers.Diplomacy").holdsTruce(row.owner, row.realm) then
                     local teams, own = self:teamsOf(row.owner)
                     local ownId = own and own.id
                     for _, team in ipairs(teams) do

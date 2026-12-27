@@ -22,6 +22,19 @@ marks, "four times as strong".
 | Enemies | the other fights, or trades with, whom they are at war with or fear |
 | Deeds | what the player did for or to them (`model.player.standing`) |
 
+## The player in the history
+
+The player's faction is a faction of the model (`CivFaction.player`, `Shared/Diplomacy/PlayerParty`), founded there when
+they charter it. Leaders weigh it, border it and fear it, the Realms map shows the systems it governs, and battles and
+wars it is in are news under its name. What it has comes from the running game each tick
+(`Modules/Diplomacy/PlayerRealm`): armed ships and stations here and elsewhere, money, liege, and which factions here
+fight the player. A station of the player's counts as one of the history's.
+
+Nothing decides for it: `CivModel:territory`'s list of the living leaves it out, so no process spends, settles, swears
+or rebels for it, and its leader (the person the player is) never dies there of age. When the player goes on as someone
+else, that person leads it; when nothing was handed on, the faction is gone. A system the player comes back to is not
+seeded with the stations the history knows of them: those are brought back as they were (`FarAssets`).
+
 ## The page Realms
 
 `Modules/Map/Screens/RealmsPage` is a page of the Universe tab (`UniverseScreen`). On the left every

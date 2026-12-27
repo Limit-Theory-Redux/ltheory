@@ -522,9 +522,15 @@ function MarketplaceSystem:levyFor(station)
     return TerritoryManager:levyOf(governor), governor
 end
 
+---Whether a trader's side and a market's have trade rights with each other (`Modules/Diplomacy`).
+local function hasTradeRights(trader, own, theirs)
+    return require("Modules.Diplomacy.Managers.Diplomacy").tradeRights(trader, own, theirs)
+end
+
 ---The market tax a trader pays on its trades at a market, in percent: the market's tax (`tax`, else
 ---`defaultTaxPercent`), `foreignTaxFactor` times that for a trader of another realm or of none (a
----faction, those sworn to it and those sworn to the same liege are one realm: `FactionManager:sameRealm`).
+---faction, those sworn to it and those sworn to the same liege are one realm: `FactionManager:sameRealm`), but for
+---one whose side has trade rights with the market's.
 ---The market's own station pays none.
 ---@param market Entity|MarketplaceComponent
 ---@param trader Entity
@@ -537,7 +543,9 @@ function MarketplaceSystem:taxPercentFor(market, trader)
     local FactionManager = require("Modules.Factions.Managers.FactionManager")
     local own, theirs = FactionManager:factionOf(trader), station and FactionManager:factionOf(station)
     local percent = marketplace:getTax() or self.defaultTaxPercent
-    if not FactionManager:sameRealm(own, theirs) then percent = percent * self.foreignTaxFactor end
+    if not FactionManager:sameRealm(own, theirs) and not hasTradeRights(trader, own, theirs) then
+        percent = percent * self.foreignTaxFactor
+    end
     return percent
 end
 

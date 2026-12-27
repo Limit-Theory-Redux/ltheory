@@ -1,7 +1,7 @@
 -- Checks what the page Realms reads from the history (`Shared/Diplomacy/RealmFacts`, `Standing`), without a scene:
--- every living realm has a line, the nearest first; its page names its leader and where they live; the reasons are the same
--- when they are read again, and reading changes nothing; what a realm fears is stronger than it is; the player's deeds
--- count, for and against.
+-- every living realm has a line, the nearest first; its page names its leader and where they live; the reasons are
+-- the same when they are read again, and reading changes nothing; what a realm fears is stronger than it is; the
+-- player's deeds count, for and against.
 -- Logs each failed check and ends with a failure exit code. Design: doc/script/diplomacy.md
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Diplomacy/RealmFactsTest
