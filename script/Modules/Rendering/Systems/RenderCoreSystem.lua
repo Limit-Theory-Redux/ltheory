@@ -21,6 +21,7 @@ local FrameScheduler     = require("Shared.Tools.FrameScheduler")
 local DustCloudVolumes   = require("Modules.Rendering.Systems.DustCloudVolumes")
 local StormVolumes       = require("Modules.Rendering.Systems.StormVolumes")
 local UserSettings       = require("Shared.UserSettings")
+local HullCut            = require("Shared.Rendering.HullCut")
 local PlanetMaterials    = require("Shared.Rendering.PlanetMaterials")
 local ffi                = require("ffi")
 
@@ -1076,7 +1077,8 @@ function RenderCoreSystem:buildPassLists(dt)
                 t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
                 if collectCasters and self:mayCastShadow(rb, rbc, rend:getMeshes(), eye) then
                     -- A body behind the eye still shadows what is in front of it.
-                    self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes(), rend:getShadowLods())
+                    self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes(), rend:getShadowLods(),
+                        HullCut.of(entity.id))
                 end
                 if not t then goto next_entity end
             else
@@ -1222,7 +1224,8 @@ end
 ---@param t ffi.cdata* the entity's SceneTransform, filled
 ---@param meshes table the RenderComponent's { mesh, material } list
 ---@param lods Mesh[]|nil the same body by level of detail, finest first (RenderComponent:setShadowLods)
-function RenderCoreSystem:addShadowCaster(t, meshes, lods)
+---@param cut HullCutPlane|nil the plane that cuts it
+function RenderCoreSystem:addShadowCaster(t, meshes, lods, cut)
     local reach = 0
     for mi = 1, #meshes do
         reach = math.max(reach, reachOf(meshes[mi].mesh))
@@ -1241,6 +1244,7 @@ function RenderCoreSystem:addShadowCaster(t, meshes, lods)
     ffi.copy(c.world, t.world.m, 64)
     c.meshes = meshes
     c.lods = lods
+    c.cut = cut
     c.cx, c.cy, c.cz = t.cx, t.cy, t.cz
     c.radius = radius
 end
@@ -1873,10 +1877,14 @@ function RenderCoreSystem:starShadows()
     -- The cascade's frame, the same in every caster's block: filled once per
     -- cascade, copied into each draw's block with the caster's transform
     local block, blockSize = ffi.new(DrawBlock), ffi.sizeof(DrawBlock)
-    local function draw(pass, world, mesh)
+    local function draw(pass, world, mesh, cut)
         local d = pass:alloc(DrawBlock)
         ffi.copy(d, block, blockSize)
         ffi.copy(d.mWorld, world, 64)
+        if cut then
+            local user, n = d.drawUser, cut.normal
+            user[16], user[17], user[18], user[19] = n.x, n.y, n.z, HullCut.distance(cut, eye)
+        end
         pass:drawMesh(mesh)
     end
     local pass = Renderer:beginPass(self.shadowPassDesc)
@@ -1899,12 +1907,14 @@ function RenderCoreSystem:starShadows()
             if math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel then
                 if c.lods then
                     local mesh = c.cascadeMesh[k]
-                    if mesh then draw(pass, c.world, mesh) end
+                    if mesh then draw(pass, c.world, mesh, c.cut) end
                 else
                     local meshes = c.meshes
                     for mi = 1, #meshes do
                         local meshmat = meshes[mi]
-                        if meshmat.material.blend == BlendMode.Disabled then draw(pass, c.world, meshmat.mesh) end
+                        if meshmat.material.blend == BlendMode.Disabled then
+                            draw(pass, c.world, meshmat.mesh, c.cut)
+                        end
                     end
                 end
             end

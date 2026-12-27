@@ -7,6 +7,9 @@
      [1].xyz U, [1].w the cascade centre along U
      [2].xyz F (toward the scene), [2].w the depth range (world units, +-)
      [3].x   the cascade's half extent (world units)
+     [4]     a plane that cuts the caster (a ship on its way through an opening): xyz its
+             normal, w its distance along it; 0: none. What is past it is pressed flat
+             onto it, so it adds nothing to the shadow of what is in front
 ----------------------------------------------------------------------------- */
 
 #include vertex_scene
@@ -17,6 +20,7 @@ out float shadowDepth;
 void main() {
   VS_BEGIN
   vec3 wp = (mWorld * vec4(vertex_position, 1.0)).xyz;
+  wp -= drawUser[4].xyz * min(dot(wp, drawUser[4].xyz) - drawUser[4].w, 0.0);
   vec3 ls = shadowLightSpace(wp, drawUser[0].xyz, drawUser[1].xyz, drawUser[2].xyz);
   vec2 xy = (ls.xy - vec2(drawUser[0].w, drawUser[1].w)) / drawUser[3].x;
   float range = drawUser[2].w;
