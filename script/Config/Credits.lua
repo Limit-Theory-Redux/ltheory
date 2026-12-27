@@ -1,7 +1,7 @@
 -- The credits screen's groups (`UI/HmGui/Views/MainMenu/Credits.lua`), in the order shown, each a list of
--- names. The `lead` group stands across the top, with its `about` text; the others fill the `column` they
--- name, one under the other, and a `grid` group sets its names side by side and scrolls when they are more
--- than fit. `github` is a person's GitHub login, which keeps them out of the contributors.
+-- names with a card of its own. The `lead` group's name is shown large over its `about` text, and a `grid`
+-- group sets its names side by side, going on to further cards when they are more than one holds. `github`
+-- is a person's GitHub login, which keeps them out of the contributors.
 
 local basedOn = {
     title = "Based on Limit Theory by",
@@ -14,7 +14,6 @@ local basedOn = {
 
 local maintainers = {
     title = "Maintainers",
-    column = 1,
     names = {
         { name = "Haron",         github = "HaronK" },
         { name = "IllustrisJack", github = "IllustrisJack" },
@@ -25,7 +24,6 @@ local maintainers = {
 
 local thanks = {
     title = "Special thanks",
-    column = 2,
     names = {
         { name = "dga", github = "dgavedissian", note = "Former maintainer" },
         {
@@ -35,17 +33,15 @@ local thanks = {
     },
 }
 
-local contributors = { title = "Contributors", column = 2, grid = true, names = {} }
+local contributors = { title = "Contributors", grid = true, names = {} }
 
 local music = {
     title = "Music",
-    column = 3,
     names = { { name = "Illustris" }, { name = "MesoTroniK" } },
 }
 
 local material = {
     title = "With material from",
-    column = 3,
     names = {
         { name = "Solar System Scope", note = "Planet textures, CC BY 4.0" },
         { name = "t3mujinpack by João Almeida", note = "Film looks, MIT" },

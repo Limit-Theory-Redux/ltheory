@@ -14,11 +14,13 @@ The menu's screens are full pages over the scene, in the look of the docked stat
 
 (Under `script/UI/HmGui`.)
 
-## Two kinds of screen
+## Kinds of screen
 
 **Scenic:** the main menu and the pause menu. A list of words on the window's left over the scene, with a line about the picked one under it. There is no panel, only a shade behind the list and one behind the keys at the lower edge (`PageKit.leftShade`, `footShade`). The list stays at the left edge in a wide window.
 
-**Page:** everything else. A header with the title and the page's own tabs, one panel, a column beside it that says what the picked thing is, a footer with the page's buttons, and the keys at the lower edge.
+**Page:** everything else but the credits. A header with the title and the page's own tabs, one panel, a column beside it that says what the picked thing is, a footer with the page's buttons, and the keys at the lower edge.
+
+The credits are a third kind: a title sequence over the scene, between the intro's cinema bars, one card to a group of `Config/Credits.lua`. It plays by itself; the arrow keys, the wheel, a click and the marks under it go from card to card, and Space holds it.
 
 ## The parts
 

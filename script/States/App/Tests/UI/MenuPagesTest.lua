@@ -19,6 +19,7 @@ local UIPageMainMenu  = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay  = require('UI.HmGui.Pages.Gameplay')
 local NewgameView     = require('UI.HmGui.Views.MainMenu.Newgame')
 local SettingsView    = require('UI.HmGui.Views.MainMenu.Settings')
+local CreditsView     = require('UI.HmGui.Views.MainMenu.Credits')
 local PageKit         = require('UI.HmGui.Components.MainMenu.Pages.PageKit')
 local SettingsRows    = require('UI.HmGui.Views.MainMenu.SettingsRows')
 
@@ -122,24 +123,39 @@ function MenuPagesTest:pictures(frame)
     end)
     SettingsView:back()
     GameState.input.invertPitch = before
-    self:picture(frame, "credits", show("Credits"))
-    self:longCredits(frame)
+    self:credits(frame)
 end
 
----The credits with more names than fit, scrolled by the arrow keys.
-function MenuPagesTest:longCredits(frame)
+---The credits' cards, each once it has come in, one on its way in, and a long list of contributors.
+function MenuPagesTest:credits(frame)
     local names
     for _, group in ipairs(Config.credits) do
         if group.grid then names = group.names end
     end
-    local count = #names
-    for i = 1, 90 do names[#names + 1] = { name = "Contributor " .. i } end
     show("Main")()
     wait(frame, 3)
-    self:picture(frame, "credits-long", show("Credits"))
-    for _ = 1, 4 do tap(frame, Button.KeyboardDown) end
-    self:picture(frame, "credits-scrolled")
-    for i = #names, count + 1, -1 do names[i] = nil end
+    show("Credits")()
+    self:picture(frame, "credits-coming", function() CreditsView:setCard(1, 0.9) end)
+    local count = CreditsView:getCardCount()
+    for i = 1, count do
+        self:picture(frame, "credits-" .. i, function() CreditsView:setCard(i) end)
+    end
+    CreditsView:setCard(1)
+    tap(frame, Button.KeyboardRight)
+    self:check(CreditsView:getCard() == 2, "the right arrow goes on to the next card (%d)", CreditsView:getCard())
+    tap(frame, Button.KeyboardLeft)
+    tap(frame, Button.GamepadDPadLeft)
+    self:check(CreditsView:getCard() == count, "back from the first card is the last (%d)", CreditsView:getCard())
+
+    local own = #names
+    for i = 1, 40 do names[#names + 1] = { name = "Contributor " .. i } end
+    show("Main")()
+    wait(frame, 3)
+    show("Credits")()
+    wait(frame, 3)
+    self:check(CreditsView:getCardCount() > count, "more contributors have more cards (%d, else %d)",
+        CreditsView:getCardCount(), count)
+    for i = #names, own + 1, -1 do names[i] = nil end
 end
 
 ------------------------------------------------------------------------------
