@@ -52,6 +52,21 @@ function TravelDriveMath.chargeLost(hull, shield, strength, shieldShare)
     return (hull + shield * shieldShare) / strength
 end
 
+--- Whether steady fire keeps a ship's drive from filling: the shield is down before it is full, and the hull takes
+--- more after that than the reactor makes good.
+---@param rate number Damage a second
+---@param shield number What the shield still takes
+---@param strength number The damage to the hull that empties a full drive, above 0
+---@param shieldShare number How much damage to the shield counts against that to the hull
+---@param chargeS number Seconds a drive charges without fire
+---@param exposedS number Seconds the ship is under fire before its drive may charge
+---@return boolean
+function TravelDriveMath.heldBy(rate, shield, strength, shieldShare, chargeS, exposedS)
+    if rate <= 0 or chargeS * rate < strength then return false end
+    local covered = max(0, shield / rate - exposedS)
+    return covered * max(0, 1 - chargeS * shieldShare * rate / strength) < chargeS
+end
+
 --- The multiplier a drive reaches with part of its charge: that share of `target` on a log scale, so all of
 --- it full and the ship's own top speed empty.
 ---@param target number The multiplier with a full charge, 1 or more
