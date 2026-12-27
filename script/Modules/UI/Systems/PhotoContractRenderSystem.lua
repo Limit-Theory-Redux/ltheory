@@ -120,7 +120,9 @@ function PhotoContractRenderSystem:drawSubject(aim, w)
     local distance = UniverseScaleConfig:formatDistance(view.eye:distance(middle))
     if ring then
         local r = math.max(ring.r, LEAST_RING * k)
-        DrawEx.Ring(ring.x, ring.y, r, MapStyle.color(DARK), true)
+        -- Its dark edge, inside and outside.
+        DrawEx.Ring(ring.x, ring.y, r - 2 * k, MapStyle.color(DARK), false)
+        DrawEx.Ring(ring.x, ring.y, r + 2 * k, MapStyle.color(DARK), false)
         DrawEx.Ring(ring.x, ring.y, r, MapStyle.color(color), false)
         if aim.verdict.problem == "light" and aim.verdict.sunward and not aim.verdict.eclipsed then
             drawSunward(view, aim, middle, ring, r)
