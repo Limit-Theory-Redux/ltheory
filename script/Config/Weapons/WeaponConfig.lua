@@ -70,10 +70,14 @@ Config.weapons.mostSecondsToKill = {
 -- A missile in flight as a contact (ProjectileSystem:munitionContact): its size class, its health and
 -- the radius shots strike it within (metres, compressed to game units at use). A missile's guidance may
 -- set its own `hitPoints` and `contactRadius`.
+-- And its seeker: a missile steers for where its target will be when it gets there, but looks at least
+-- `leastLeadS` seconds ahead (its guidance's `leastLeadTime` instead, if set). Above 0 it passes in front of
+-- a small ship fast enough to cross its own size in that time; at 0 none dodges it.
 Config.weapons.munition = {
     sizeClass = Enums.Target.SizeClass.Munition,
     hitPoints = 1,
     radius = 10,
+    leastLeadS = 0,
 }
 
 -- Volumetric death explosions, by the dying hull's size class (DestructionSystem's final blast):
