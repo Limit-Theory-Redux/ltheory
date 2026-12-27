@@ -223,7 +223,8 @@ function ProjectileSystem:launch(battery, record)
     if guidance then
         field:setGuidance(slot, guidance.maximumTurnRate or math.rad(45),
             guidance.maximumAcceleration or guidance.thrust or 0, guidance.maximumSpeed or 0,
-            guidance.seekerLeadTime or 0.35, c.guidanceFuel or -1)
+            guidance.seekerLeadTime or 0.35, guidance.leastLeadTime or Config.weapons.munition.leastLeadS,
+            c.guidanceFuel or -1)
     end
     record.slot, record.battery = slot, battery
     c.slot = slot
