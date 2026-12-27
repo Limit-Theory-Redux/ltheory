@@ -2,7 +2,6 @@ local DrawEx = require("UI.DrawEx")
 local ScreenProjection = require("Shared.Helpers.ScreenProjection")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local MapStyle = require("Modules.Map.MapStyle")
-local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 local PhotoAdvice = require("Modules.Cameras.Managers.PhotoAdvice")
 local PhotoJudge = require("Modules.Cameras.Managers.PhotoJudge")
 local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
@@ -13,8 +12,8 @@ local PhotoScene = require("Modules.Cameras.Managers.PhotoScene")
 ---Draws a photo commission over photo mode's picture, immediately (Imm), in the mission tracker's style
 ---(`MapStyle`). At the top left a card: what is asked and by whom, the list of what the picture needs with what
 ---it has, the one thing to do next, what a picture taken now pays and the one held to hand in. On the picture a
----ring round the subject, green once a picture would pass, a flag on the screen's edge while it is off the
----screen, and an arrow to its sunlit side while it shows its dark one. What it says is read 4 times a second
+---ring round the subject, green once a picture would pass, an arrow on the screen's edge while it is off
+---the screen, and an arrow to its sunlit side while it shows its dark one. What it says is read 4 times a second
 ---(`PhotoModeSystem.aim`); the ring is placed anew each frame, so it keeps to its subject as the camera moves.
 ---With the panel hidden all of it is, but for how the last picture did.
 ---@class PhotoContractRenderSystem
@@ -28,11 +27,15 @@ end)
 local C, F = MapStyle.Color, MapStyle.Font
 
 -- Design pixels: the card's width, its place from the window's corner, its padding, a check's line, a ring's
--- least radius, and the flag's place from the window's edge and from the card and the panel.
+-- least radius, the arrow's place from the window's edge and from the card and the panel, and an arrow head's
+-- length and half its width.
 local W, MARGIN, PAD, ROW, LEAST_RING, EDGE = 360, 24, 16, 20, 14, 36
+local HEAD_LONG, HEAD_HALF = 34, 20
 local TITLE_LINES, STEP_LINES, RESULT_LINES = 2, 3, 6
 -- The sunlit side's arrow is drawn while the sun is this share of the ring's radius off its middle.
 local SIDEWAYS = 0.15
+-- Under the marks: a ring, an arrow or a text in any colour then reads on a bright sky too.
+local DARK = Color(0.02, 0.03, 0.05, 1)
 
 ---The subject's middle: the ships' for a battle.
 ---@param subject PhotoSubject
@@ -46,6 +49,24 @@ local function middleOf(subject)
     return Position(x / n, y / n, z / n)
 end
 
+---Outlined text, centred at (`x`, `y`): readable on a bright sky and on a dark one.
+local function caption(text, face, size, x, y, color, ax)
+    -- The baseline lies about a third of the size under the middle.
+    MapStyle.outlined(text, face, size, x, y + 0.35 * size * MapStyle.scale, color.r, color.g, color.b, 1, ax or 0.5)
+end
+
+---An arrow head with a dark edge, its tip at (`x`, `y`), pointing along the unit direction (`dx`, `dy`).
+local function arrowHead(x, y, dx, dy, color)
+    local k = MapStyle.scale
+    local function head(tip, long, half, c)
+        local tx, ty = x + dx * tip, y + dy * tip
+        local bx, by = tx - dx * long, ty - dy * long
+        DrawEx.SimpleTri(tx, ty, bx - dy * half, by + dx * half, bx + dy * half, by - dx * half, c)
+    end
+    head(8 * k, (HEAD_LONG + 12) * k, (HEAD_HALF + 6) * k, MapStyle.color(DARK, 0.8))
+    head(0, HEAD_LONG * k, HEAD_HALF * k, MapStyle.color(color))
+end
+
 ---An arrow from the ring towards the subject's sunlit side.
 local function drawSunward(view, aim, middle, ring, r)
     local d, s = aim.verdict.sunward, aim.verdict.subject.sphere
@@ -57,24 +78,37 @@ local function drawSunward(view, aim, middle, ring, r)
     if length < SIDEWAYS * ring.r then return end
     dx, dy = dx / length, dy / length
     local k = MapStyle.scale
-    local from, to, half = r + 6 * k, r + 38 * k, 6 * k
-    local color = MapStyle.color(C.Gold)
-    local tx, ty = ring.x + dx * to, ring.y + dy * to
-    DrawEx.SimpleLine(ring.x + dx * from, ring.y + dy * from, tx, ty, color, math.max(1, 2 * k))
-    DrawEx.SimpleTri(tx + dx * 2 * half, ty + dy * 2 * half, tx - dy * half, ty + dx * half,
-        tx + dy * half, ty - dx * half, color)
-    MapStyle.text("SUNLIT SIDE", 10, tx + dx * 30 * k - 60 * k, ty + dy * 26 * k - 8 * k, 120 * k, 16 * k, C.Gold, 1,
-        F.Semibold, 0.5)
+    local from, to = r + 10 * k, r + 64 * k
+    local x1, y1 = ring.x + dx * from, ring.y + dy * from
+    local x2, y2 = ring.x + dx * (to - HEAD_LONG * k), ring.y + dy * (to - HEAD_LONG * k)
+    DrawEx.SimpleLine(x1, y1, x2, y2, MapStyle.color(DARK, 0.8), 9 * k)
+    arrowHead(ring.x + dx * to, ring.y + dy * to, dx, dy, C.Gold)
+    DrawEx.SimpleLine(x1, y1, x2, y2, MapStyle.color(C.Gold), 4 * k)
+    caption("SUNLIT SIDE", F.Semibold, 13, ring.x + dx * (to + 56 * k), ring.y + dy * (to + 22 * k), C.Gold)
 end
 
----Where a flag on the screen's edge is moved to when it would be under a box there: beside it, to the middle.
+---The arrow on the screen's edge that points to a subject off the screen, its name and distance on the inner side.
+local function drawPointer(x, y, angle, name, distance)
+    local k = MapStyle.scale
+    local dx, dy = math.cos(angle), math.sin(angle)
+    arrowHead(x, y, dx, dy, C.Mission)
+    -- Beside the arrow at the left and right edge, over or under it at the others.
+    local side = math.abs(dx) > 0.5
+    local ax = side and (dx < 0 and 0 or 1) or 0.5
+    local tx = x - dx * (side and HEAD_LONG + 18 or 0) * k
+    local ty = y - dy * (side and 0 or HEAD_LONG + 26) * k
+    caption(name, F.Semibold, 15, tx, ty - 9 * k, C.Ink, ax)
+    caption(distance, F.Number, 14, tx, ty + 10 * k, C.Mission, ax)
+end
+
+---Where an arrow on the screen's edge is moved to when it would be under a box there: beside it, to the middle.
 local function clearOf(box, x, y, w, gap)
     if not box or y < box.y - gap or y > box.y + box.h + gap then return x end
     if x < box.x - gap or x > box.x + box.w + gap then return x end
     return box.x + box.w * 0.5 < w * 0.5 and box.x + box.w + gap or box.x - gap
 end
 
----The ring round the subject with its distance, or the flag that points to it.
+---The ring round the subject with its distance, or the arrow that points to it.
 function PhotoContractRenderSystem:drawSubject(aim, w)
     local subject = aim.verdict.subject
     if not subject or aim.verdict.problem == "inside" then return end
@@ -86,28 +120,27 @@ function PhotoContractRenderSystem:drawSubject(aim, w)
     local distance = UniverseScaleConfig:formatDistance(view.eye:distance(middle))
     if ring then
         local r = math.max(ring.r, LEAST_RING * k)
+        DrawEx.Ring(ring.x, ring.y, r, MapStyle.color(DARK), true)
         DrawEx.Ring(ring.x, ring.y, r, MapStyle.color(color), false)
         if aim.verdict.problem == "light" and aim.verdict.sunward and not aim.verdict.eclipsed then
             drawSunward(view, aim, middle, ring, r)
         end
         -- Under the ring, or at the bottom of the screen for one that goes past it.
-        local tw = 320 * k
-        local x = Math.Clamp(ring.x - tw * 0.5, 0, w - tw)
-        local y = math.min(ring.y + r + 6 * k, view.proj.h - 24 * k)
-        MapStyle.text(distance, 12, x, y, tw, 16 * k, color, 1, F.Number, 0.5)
+        local x = Math.Clamp(ring.x, 60 * k, w - 60 * k)
+        caption(distance, F.Number, 14, x, math.min(ring.y + r + 18 * k, view.proj.h - 16 * k), color)
         return
     end
     local x, y = ScreenProjection.toScreen(view.proj, middle)
     if x and ScreenProjection.inViewport(view.proj, x, y, -EDGE * k) then
         -- On the screen but cut off by the picture's own frame.
-        MapStyle.text("+", 16, x - 10 * k, y - 10 * k, 20 * k, 20 * k, color, 1, F.Semibold, 0.5)
-        MapStyle.text(distance, 12, x - 160 * k, y + 10 * k, 320 * k, 16 * k, color, 1, F.Number, 0.5)
+        caption("+", F.Semibold, 20, x, y, color)
+        caption(distance, F.Number, 14, x, y + 18 * k, color)
         return
     end
     local ex, ey, angle = ScreenProjection.edgeOf(view.proj, middle, EDGE * k)
     ex = clearOf(self.box, ex, ey, w, EDGE * k)
     ex = clearOf(PhotoModeSystem.panelRect, ex, ey, w, EDGE * k)
-    MissionRenderSystem.drawFlag(ex, ey, angle, distance, color)
+    drawPointer(ex, ey, angle, aim.subject, distance)
 end
 
 ---A check's box: a tick once it holds, an empty box in the warning colour while it does not, dim while it can't

@@ -61,7 +61,7 @@ local PhotoJudge = {}
 ---One thing a picture has to have.
 ---@class PhotoCheck
 ---@field id "outside"|"frame"|"size"|"clear"|"light"|"ships"|"wide"|"shown"
----@field ok boolean|nil nil while it can't be told, as the subject is not (or not whole) in the frame
+---@field ok boolean|nil nil while it is not told: the subject is not in the frame, or cut off by it
 ---@field value number|nil What the picture has: a share, or a count of ships
 ---@field need number|nil The least it has to have
 
@@ -266,13 +266,12 @@ local function judgeSphere(shot, subject)
     local large, open = fill >= subject.minFill, clear >= PhotoJudge.minClear - 1e-9
     local lit = light >= PhotoJudge.minLight
     check(verdict, "frame", whole)
-    -- Without the subject in the frame there is nothing to tell of these two.
-    local sized, sighted
-    if whole then sized = large end
-    if seen then sighted = open end
+    -- First the subject has to be in the frame: until then nothing is told of the rest.
+    local sized, sighted, sunlit
+    if whole then sized, sighted, sunlit = large, open, lit end
     check(verdict, "size", sized, fill, subject.minFill)
     check(verdict, "clear", sighted, clear, PhotoJudge.minClear)
-    if not subject.selfLit then check(verdict, "light", lit, light, PhotoJudge.minLight) end
+    if not subject.selfLit then check(verdict, "light", sunlit, light, PhotoJudge.minLight) end
 
     if not seen then return fail(verdict, "frame", "not in the frame") end
     verdict.ring = { x = x, y = y, r = width * 0.5 }

@@ -25,7 +25,7 @@ end
 ---@return string
 local function percent(share)
     local p = share * 100
-    if p > 0 and p < 0.1 then return "< 0.1%" end
+    if p > 0 and p < 0.1 then return "under 0.1%" end
     return string.format(p < 10 and p ~= math.floor(p) and "%.1f%%" or "%.0f%%", p)
 end
 

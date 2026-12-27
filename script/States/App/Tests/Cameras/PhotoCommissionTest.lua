@@ -593,6 +593,13 @@ function PhotoCommissionTest:planetPictures()
     case("01-not-in-frame", "not in the frame", "the planet behind the camera")
     self:aim(dark, p)
     case("02-shadow", "in shadow", "its night side")
+    -- From the side of the night: the way to the day is on the screen.
+    local round = math.sqrt(sun.x * sun.x + sun.z * sun.z)
+    if round > 0.1 then
+        local c, s = math.cos(math.rad(130)), math.sin(math.rad(130)) / round
+        self:aim(along(p, { x = sun.x * c + sun.z * s, y = sun.y * c, z = sun.z * c - sun.x * s }, 3 * radius), p)
+        case("02-shadow-side", "in shadow", "its night side, from beside it")
+    end
     self:aim(far, p)
     -- Where the picture is taken from: a failure here is the camera's place, or what the judge makes of it.
     local eye = CameraManager:getEye()
