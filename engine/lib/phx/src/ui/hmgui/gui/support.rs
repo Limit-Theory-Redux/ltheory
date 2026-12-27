@@ -9,6 +9,7 @@ use tracing::warn;
 
 use super::*;
 use crate::rf::Rf;
+use crate::system::Hash;
 
 impl HmGui {
     pub fn new(r: &mut Renderer, scale_factor: f64) -> Self {
@@ -115,6 +116,39 @@ impl HmGui {
     #[cfg(test)]
     pub(in crate::ui::hmgui) fn layer_root(&self, index: usize) -> Rf<HmGuiWidget> {
         self.layers[index].root.clone()
+    }
+
+    /// The hash of the current container, which the layer begun in it is numbered by.
+    pub(super) fn container_hash(&self) -> u64 {
+        if self.layer_index == UNDEFINED_LAYER_INDEX {
+            Hash::fnv64_init()
+        } else {
+            self.container().as_ref().hash
+        }
+    }
+
+    /// The hash of a new layer's root. A widget is known by its place in the tree, so each layer counts
+    /// from a root of its own: otherwise a row of a dropdown list is the same widget as the one at its
+    /// place on the page, and the mouse over the row is over both. It comes from `anchor`, the widget the
+    /// layer is begun at, not from the number of layers before it: a tooltip or a list opening elsewhere
+    /// keeps what the layer's widgets remember (scrolling, focus).
+    pub(super) fn layer_hash(&self, anchor: u64) -> u64 {
+        if self.layers.is_empty() {
+            return Hash::fnv64_init();
+        }
+        let base = Hash::fnv64_incremental(anchor, b"layer");
+        let mut nth = 0u32;
+        loop {
+            let hash = Hash::fnv64_incremental(base, &nth.to_le_bytes());
+            if self
+                .layers
+                .iter()
+                .all(|layer| layer.root.as_ref().hash != hash)
+            {
+                return hash;
+            }
+            nth += 1;
+        }
     }
 
     #[inline]

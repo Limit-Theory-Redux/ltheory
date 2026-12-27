@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
+local EntityName = require("Shared.Helpers.EntityName")
 local MissionDefs = require("Shared.Definitions.MissionDefs")
 local PhotoSubjectDefs = require("Shared.Definitions.PhotoSubjectDefs")
 local MissionManager = require("Modules.Missions.Managers.MissionManager")
@@ -141,11 +142,23 @@ local function judge(shot, c)
     return require("Modules.Cameras.Managers.PhotoScene").judge(shot, c.def, entity)
 end
 
+---What photo mode shows of the commission it goes by.
+---@class PhotoAim
+---@field subject string What the picture is of
+---@field verdict PhotoVerdict What a picture taken now would be
+---@field other boolean Not the tracked mission's, but the one the picture would pass for
+---@field def PhotoSubjectDef
+---@field entity Entity|nil The thing a body's or station's commission names
+---@field client string Who pays
+---@field pay integer What a picture taken now would be paid, 0 while it would not pass
+---@field most integer What a perfect one is paid
+---@field kept { score: number, pay: integer }|nil The picture held to hand in
+
 ---What the camera sees now, for photo mode's live check: the tracked commission's subject. With no
 ---commission tracked, that of the one whose subject is in the picture, else of the oldest. While the picture
 ---would not pass for that one but would for another, it is the other's, and with one tracked marked `other`.
 ---Nil without a commission.
----@return { subject: string, verdict: PhotoVerdict, other: boolean }|nil
+---@return PhotoAim|nil
 function PhotoMissions.aim()
     local running = commissions()
     if #running == 0 then return nil end
@@ -165,12 +178,20 @@ function PhotoMissions.aim()
             if seen.ok or not chosen and seen.fill > verdict.fill then pick, verdict = c, seen end
         end
     end
-    return { subject = capitalised(PhotoMissions.describe(pick.contract)), verdict = verdict,
-        other = chosen ~= nil and pick ~= chosen }
+    local photoPay = require("Modules.Projects.Managers.ProjectMethods").photoPay
+    local record = PhotoMissions.recordOf(pick.mission)
+    return {
+        subject = capitalised(PhotoMissions.describe(pick.contract)), verdict = verdict,
+        other = chosen ~= nil and pick ~= chosen,
+        def = pick.def, entity = pick.contract.entity and Registry:alive(pick.contract.entity) or nil,
+        client = EntityName.of(pick.contract.station, "the client"),
+        pay = verdict.ok and photoPay(pick.project, verdict.score) or 0, most = photoPay(pick.project, 1),
+        kept = record and { score = record.score, pay = photoPay(pick.project, record.score) } or nil,
+    }
 end
 
 ---Judges the picture being taken for every running commission and keeps what passes.
----@param path string The file it is saved to
+---@param path string The file it is saved to, "" if it isn't
 ---@return string|nil text A line a commission, to show; nil without one
 function PhotoMissions.judgeShot(path)
     local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
@@ -221,7 +242,10 @@ MissionSteps.register("Photograph", {
     events = { "PhotoTaken", "ProjectEnded" },
     prepare = function(step, view)
         local _, contract = openContract(view.ctx.roles.contract)
-        if contract then step.text = "Photograph " .. PhotoMissions.describe(contract) end
+        if contract then
+            step.text = "Photograph " .. PhotoMissions.describe(contract)
+                .. ": get near, then open photo mode ({key.PhotoToggle})"
+        end
     end,
     heard = function(_, view, kind, e)
         if kind == "PhotoTaken" then return e.mission.id == view.entity.id and "done" or nil end
@@ -283,7 +307,9 @@ MissionSteps.register("HandIn", {
 
 MissionDefs.register({
     id = KIND, source = "contract", title = "{contract}", lost = "closed",
-    text = "Open photo mode (O) and take the picture (Enter). A better shot pays more.",
+    text = "Photo mode ({key.PhotoToggle}) lists what the picture still needs. Take it "
+        .. "({key.PhotoContractShot}, or {key.PhotoHiResShot} to save a file too), then dock at "
+        .. "{station} to be paid: half the pay for any that passes, up to all of it for a better one.",
     roles = {
         { name = "contract", keep = true,
             select = { kind = "contract", where = { { "contractKind", oneOf = { "photo" } } } } },

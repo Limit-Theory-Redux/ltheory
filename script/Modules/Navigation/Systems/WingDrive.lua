@@ -11,10 +11,15 @@ local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 -- Seconds a leader that flies by orders waits for its wing to be in place before its drive charges, and, with
 -- its own charge full, for the others' to fill.
 local PLACE_WAIT_S, CHARGE_WAIT_S = 15, 3
+-- A ship the leader doesn't wait for comes along when its charge is full this many seconds after the leader's jump: it
+-- hears a step later that the wing charges.
+local LATE_S = 0.25
 -- A ship is in place within this share of its slot's distance from the leader.
 local IN_PLACE = 0.6
 -- A ship hit in the last seconds is not waited for, and a leader hit then waits for nobody to be in place.
 local UNDER_FIRE_S = 4
+-- Ships that escort a wingman, and theirs, are of its wing, this many deep.
+local DEEP = 3
 -- A leader that hasn't asked for its drive for so long starts its waiting afresh (seconds).
 local ASKED_S = 2
 
@@ -22,6 +27,8 @@ local ASKED_S = 2
 ---together, fly at the speed of the slowest and stop together. A ship is of the wing while it keeps its slot
 ---by a Routine Follow, whether a formation gave it that order or anything else; one that pursues (a Follow of
 ---a higher priority) is not.
+---Only ships that fly for the leader's owner hold it back (`EscortHire`): it waits for them, and flies as fast as
+---the slowest of them. A stranger's ship comes along as long as it can.
 ---The leader's drive is the wing's: `TravelDriveSystem` flies the others at its velocity, each held on its slot
 ---(`TravelDriveComponent`'s wing), and lets go of them with it. Called by `NavOrderSystem` after it has
 ---written the ships' input.
@@ -34,6 +41,13 @@ local WingDrive = {}
 ---@field waited number Seconds waited for the wing to be in place
 ---@field asked number Seconds since the leader last asked for its drive
 ---@field full number Seconds the leader's charge has been full
+---@field speed number The most speed the wing's drive gives (game units a second)
+---@field doubleS number The least time that speed takes to double
+
+---@class WingFollower
+---@field ship Entity
+---@field head OrderHead The order it follows by
+---@field leader Entity The ship it keeps its slot by: the wing's leader, or one of its wing
 
 ---@type table<integer, WingRecord> Leader id -> its wing under the drive
 local wings = {}
@@ -68,25 +82,67 @@ local function placeOf(ship)
     return ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
 end
 
+---@param follower WingFollower
+---@return boolean
+local function inPlace(follower)
+    local slot = follower.head.goal.targetPos
+    return placeOf(follower.ship):distance(slot) <= IN_PLACE * slot:distance(placeOf(follower.leader))
+end
+
+---Whether a ship may hold the wing's leader back.
 ---@param record WingRecord
 ---@param ship Entity
----@param head OrderHead
 ---@return boolean
-local function inPlace(record, ship, head)
-    local reach = head.goal.targetPos:distance(placeOf(record.leader))
-    return placeOf(ship):distance(head.goal.targetPos) <= IN_PLACE * reach
+local function holds(record, ship)
+    return require("Modules.Economy.Managers.EscortHire").fliesFor(ship, record.leader)
+end
+
+---What a ship's own drive can do.
+---@param ship Entity
+---@return number speed, number doubleS
+local function driveSpeedOf(ship)
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    return FlightProfileHelper.driveOpenCap(profile) * profile.maxSpeed, profile.driveDoubleS
+end
+
+---Whether a ship can fly along: the ship it keeps its slot by does, and the wing is no faster than it, unless the
+---wing flies at its pace.
+---@param record WingRecord
+---@param follower WingFollower
+---@return boolean
+local function comesAlong(record, follower)
+    if follower.leader.id ~= record.leader.id and not record.members[follower.leader.id] then return false end
+    if holds(record, follower.ship) then return true end
+    local speed, doubleS = driveSpeedOf(follower.ship)
+    return speed >= record.speed and doubleS <= record.doubleS
+end
+
+---Works out what the wing's drive gives: what its leader's can, held to the slowest ship that holds it back.
+---@param record WingRecord
+---@param drive TravelDriveComponent The leader's
+local function pace(record, drive)
+    local speed, doubleS = driveSpeedOf(record.leader)
+    local held = false
+    for _, ship in pairs(record.members) do
+        if Registry:hasEntity(ship) and holds(record, ship) then
+            local its, double = driveSpeedOf(ship)
+            speed, doubleS, held = math.min(speed, its), math.max(doubleS, double), true
+        end
+    end
+    record.speed, record.doubleS = speed, doubleS
+    if held then drive:setPace(speed, doubleS) else drive:setPace(nil, nil) end
 end
 
 ---Holds the drive a leader asks for while ships it can wait for are not in place yet.
 ---@param record WingRecord
 ---@param input ControlInputComponent
----@param heads OrderHead[] Its followers'
+---@param followers WingFollower[]
 ---@param dt number
-local function waitForPlaces(record, input, heads, dt)
+local function waitForPlaces(record, input, followers, dt)
     record.asked = 0
     local ready = record.waited >= PLACE_WAIT_S or underFire[record.leader.id] ~= nil
-    for _, head in ipairs(heads) do
-        if not ready and not underFire[head.ship.id] and not inPlace(record, head.ship, head) then
+    for _, f in ipairs(followers) do
+        if not ready and not underFire[f.ship.id] and holds(record, f.ship) and not inPlace(f) then
             record.waited = record.waited + dt
             input:setDriveRequest(Enums.TravelDriveRequest.None)
             return
@@ -95,39 +151,62 @@ local function waitForPlaces(record, input, heads, dt)
     record.waited = 0
 end
 
----Takes the followers into the wing's drive while it charges, and holds the leader's jump until all are full.
+---Has a follower's drive run with the leader's.
 ---@param record WingRecord
----@param drive TravelDriveComponent The leader's
----@param heads OrderHead[] Its followers'
----@param dt number
-local function charge(record, drive, heads, dt)
-    local full = drive:getChargeProgress() >= 1
-    record.full = full and record.full + dt or 0
-    local wait = false
-    for _, head in ipairs(heads) do
-        local ship = head.ship
-        local own, input = driveOf(ship)
-        if own and input and not own:getWing() and own:getState() == "idle" and not full then
-            own:setWing({ lead = record.leader, x = 0, y = 0, z = 0 })
-            input:setDriveRequest(Enums.TravelDriveRequest.Engage)
-            record.members[ship.id] = ship
-        end
-        if record.members[ship.id] and not underFire[ship.id] and own and own:getChargeProgress() < 1 then wait = true end
-    end
-    drive:setHeld(wait and record.full < CHARGE_WAIT_S)
+---@param ship Entity
+---@param own TravelDriveComponent
+local function takeIn(record, ship, own)
+    own:setWing({ lead = record.leader, x = 0, y = 0, z = 0 })
+    record.members[ship.id] = ship
 end
 
----What the wing's slowest ship can do, for the leader's drive.
+---Takes the followers into the wing's drive while it charges, and holds the leader's jump until those it waits for
+---are full. A leader that flies by orders also holds it for those that have fallen out of place since: the drive would
+---carry them straight to their slots, through each other when they have changed sides.
 ---@param record WingRecord
 ---@param drive TravelDriveComponent The leader's
-local function pace(record, drive)
-    local speed, doubleS = math.huge, 0
-    for _, ship in pairs(record.members) do
-        local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
-        speed = math.min(speed, FlightProfileHelper.driveOpenCap(profile) * profile.maxSpeed)
-        doubleS = math.max(doubleS, profile.driveDoubleS)
+---@param followers WingFollower[]
+---@param dt number
+local function charge(record, drive, followers, dt)
+    local full = drive:getChargeProgress() >= 1
+    record.full = full and record.full + dt or 0
+    local wait, astray = false, false
+    local ordered = ControlOwnerSystem:ownerOf(record.leader) == Enums.ControlOwner.Orders
+        and not underFire[record.leader.id]
+    -- Those that set the wing's pace come first: whether the others can keep up depends on it.
+    for _, first in ipairs({ true, false }) do
+        for _, f in ipairs(followers) do
+            local ship = f.ship
+            local own, input = driveOf(ship)
+            if holds(record, ship) == first and own and input then
+                if not full and not own:getWing() and own:getState() == "idle" and comesAlong(record, f) then
+                    takeIn(record, ship, own)
+                    input:setDriveRequest(Enums.TravelDriveRequest.Engage)
+                end
+                if first and record.members[ship.id] and not underFire[ship.id] then
+                    wait = wait or own:getChargeProgress() < 1
+                    astray = astray or ordered and not inPlace(f)
+                end
+            end
+        end
+        if first then pace(record, drive) end
     end
-    drive:setPace(speed, doubleS)
+    drive:setHeld(wait and record.full < CHARGE_WAIT_S or astray and record.full < PLACE_WAIT_S)
+end
+
+---Takes followers whose own drives run beside their leader's into the wing's: ships that come back into the scene
+---under way (`DormantShipSystem`), and one that has caught up.
+---@param record WingRecord
+---@param followers WingFollower[]
+local function joinRunning(record, followers)
+    for _, f in ipairs(followers) do
+        local own, input = driveOf(f.ship)
+        if own and input and own:isActive() and not own:getWing() and comesAlong(record, f) then
+            takeIn(record, f.ship, own)
+            -- (its order has just let go of a drive that was its own)
+            input:setDriveRequest(Enums.TravelDriveRequest.None)
+        end
+    end
 end
 
 ---Takes a ship out of its wing's drive. One still charging gives that up: the wing has left without it.
@@ -147,38 +226,41 @@ end
 
 ---Moves one wing on. Returns whether it goes on.
 ---@param record WingRecord
----@param heads OrderHead[] Its followers'
+---@param followers WingFollower[]
 ---@param dt number
 ---@return boolean
-local function tend(record, heads, dt)
+local function tend(record, followers, dt)
     local drive, input = driveOf(record.leader)
     if not drive or not input then return false end
     local state = drive:getState()
     record.asked = record.asked + dt
     if state == "idle" and input:getDriveRequest() == Enums.TravelDriveRequest.Engage
         and ControlOwnerSystem:ownerOf(record.leader) == Enums.ControlOwner.Orders then
-        waitForPlaces(record, input, heads, dt)
+        waitForPlaces(record, input, followers, dt)
     end
-    if state == "charging" then charge(record, drive, heads, dt) else drive:setHeld(false) end
+    pace(record, drive)
+    if state == "charging" then charge(record, drive, followers, dt) else drive:setHeld(false) end
+    if state == "active" then joinRunning(record, followers) end
 
     local running = state == "charging" or state == "active"
     local following = {}
-    for _, head in ipairs(heads) do following[head.ship.id] = head end
+    for _, f in ipairs(followers) do following[f.ship.id] = f end
     for id, ship in pairs(record.members) do
-        local head = following[id]
-        local own = head and driveOf(ship)
+        local follower = following[id]
+        local own = follower and comesAlong(record, follower) and driveOf(ship)
         -- (One that has just been told to charge is idle until its drive hears of it.)
         local with = own and (own:getState() == state or own:getState() == "idle" and state == "charging"
             and ship:get(ConstructComponents.ControlInput):getDriveRequest() == Enums.TravelDriveRequest.Engage
-            or own:getState() == "charging" and state == "active" and own:getChargeProgress() >= 1)
+            or own:getState() == "charging" and state == "active"
+            and own:getChargeTime() + LATE_S >= Config.game.travelDrive.chargeRequired)
         if not running or not with then
             release(record, id)
         else
-            local wing, slot, at = own:getWing(), head.goal.targetPos, placeOf(ship)
+            local wing, slot, at = own:getWing(), follower.head.goal.targetPos, placeOf(ship)
             wing.x, wing.y, wing.z = slot.x - at.x, slot.y - at.y, slot.z - at.z
         end
     end
-    if running and next(record.members) then pace(record, drive) else drive:setPace(nil, nil) end
+    if running then pace(record, drive) else drive:setPace(nil, nil) end
     return running or next(record.members) ~= nil or record.asked < ASKED_S
 end
 
@@ -192,21 +274,53 @@ function WingDrive.together(a, b)
     return (wingA and wingA.lead.id or a.id) == (wingB and wingB.lead.id or b.id)
 end
 
+-- Ship id -> the ship it keeps its slot by, of this update (reused).
+---@type table<integer, Entity>
+local leaders = {}
+
+---The leader of the wing a ship is of that keeps its slot by `leader`: an escort of a wingman is of its ward's wing.
+---@param ship Entity
+---@param leader Entity
+---@return Entity
+local function wingLeaderOf(ship, leader)
+    local top = leader
+    for _ = 1, DEEP do
+        local above = leaders[top.id]
+        if not above or above.id == ship.id then break end
+        top = above
+    end
+    return top
+end
+
+---Whether a leader has a wing under the drive, or is about to: it asks for its drive, charges it, or flies on it
+---beside a follower on its own.
+---@param leader Entity
+---@param ship Entity The follower
+---@return boolean
+local function underWay(leader, ship)
+    if wings[leader.id] then return true end
+    local drive, input = driveOf(leader)
+    if not drive or not input then return false end
+    local own = driveOf(ship)
+    return drive:isActive() and own ~= nil and own:isActive() or drive:getState() == "charging"
+        or input:getDriveRequest() == Enums.TravelDriveRequest.Engage
+end
+
 ---@param heads OrderHead[] The orders the ships fly
 ---@param dt number Seconds
 function WingDrive.update(heads, dt)
     for id, left in pairs(underFire) do underFire[id] = left > dt and left - dt or nil end
+    for id in pairs(leaders) do leaders[id] = nil end
+    for _, head in ipairs(heads) do leaders[head.ship.id] = head.goal and leaderOf(head) or nil end
     local followers = {}
     for _, head in ipairs(heads) do
-        local leader = head.goal and leaderOf(head)
-        if leader and (wings[leader.id] or driveOf(leader)) then
-            local drive, input = driveOf(leader)
-            if wings[leader.id] or drive and input
-                and (drive:getState() == "charging" or input:getDriveRequest() == Enums.TravelDriveRequest.Engage) then
-                wings[leader.id] = wings[leader.id] or { leader = leader, members = {}, waited = 0, asked = 0, full = 0 }
-                followers[leader.id] = followers[leader.id] or {}
-                table.insert(followers[leader.id], head)
-            end
+        local ship, leader = head.ship, leaders[head.ship.id]
+        local top = leader and wingLeaderOf(ship, leader)
+        if top and underWay(top, ship) then
+            wings[top.id] = wings[top.id] or { leader = top, members = {}, waited = 0, asked = 0, full = 0,
+                speed = math.huge, doubleS = 0 }
+            followers[top.id] = followers[top.id] or {}
+            table.insert(followers[top.id], { ship = ship, head = head, leader = leader })
         end
     end
     for id, record in pairs(wings) do

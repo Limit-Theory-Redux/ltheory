@@ -41,6 +41,11 @@ struct Agent {
     frame_velocity: DVec3,
     /// `Some` while the agent's behaviour names a target body.
     tracking: Option<Tracking>,
+    /// Whether a step has found the body gone. It never comes back: a body that is added again
+    /// has new handles.
+    lost: bool,
+    /// Whether a step has found the tracked body gone, and no behaviour was given since.
+    target_lost: bool,
 }
 
 /// Writes the current state of the target body into the body that `behaviour` names. An Arrive
@@ -113,9 +118,9 @@ fn profile_of(limits: &FlightLimits, state: &BodyState) -> Profile {
 ///
 /// The only wrapper over the `nav` crate; the algorithms live there. It is bound to one
 /// `Physics`: agents are bodies of that physics world, registered once, and each
-/// [`step`](NavWorld::step) reads their state from it. Agents (and the bodies that behaviours
-/// track) must stay in the physics world for as long as the `NavWorld` steps. Obstacles are
-/// found by sensing, never registered.
+/// [`step`](NavWorld::step) reads their state from it, and says what becomes of an agent whose
+/// body, or the body its behaviour tracks, has left the physics world. Obstacles are found by
+/// sensing, never registered.
 ///
 /// An agent's id is its slot: [`remove_agent`](NavWorld::remove_agent) frees it and
 /// [`add_agent`](NavWorld::add_agent) reuses the lowest free one, and the buffers the `copy_*`
@@ -211,6 +216,7 @@ impl NavWorld {
     fn set_fixed(&mut self, id: AgentSlot, behaviour: Behaviour) {
         let agent = self.agent_mut(id);
         agent.tracking = None;
+        agent.target_lost = false;
         let agent = agent.id;
         self.world.set_behaviour(agent, Some(behaviour));
         self.world.set_tracked(agent, None);
@@ -247,6 +253,7 @@ impl NavWorld {
         refresh_target(&mut behaviour, body, offset);
         let tracked = leave_out.then(|| self.obstacle_key_of(&handles));
         let agent = self.agent_mut(id);
+        agent.target_lost = false;
         agent.tracking = Some(Tracking {
             handles,
             behaviour,
@@ -261,11 +268,14 @@ impl NavWorld {
     /// gathers the bodies each one senses into `sensed`. An agent whose avoidance isn't due in a
     /// step of `dt` seconds senses nothing: it doesn't use the obstacles.
     fn read_agents(&mut self, physics: &PhysicsWorld, dt: f64) {
-        for (index, agent) in self.agents.iter_mut().enumerate() {
-            let Some(agent) = agent else {
+        for agent in self.agents.iter_mut().flatten() {
+            let Some(state) = physics.body_state(&agent.handles) else {
+                if !agent.lost {
+                    agent.lost = true;
+                    self.world.lose(agent.id);
+                }
                 continue;
             };
-            let state = Self::state_of(physics, &agent.handles, format_args!("agent {index}"));
             let body = nav_body(&state);
             // Read each step, so a change of mass reaches the controller.
             let profile = profile_of(&agent.limits, &state);
@@ -273,13 +283,15 @@ impl NavWorld {
             self.world.set_profile(agent.id, profile);
             // A target is a snapshot in `nav`, so it is read again for every step.
             if let Some(tracking) = &mut agent.tracking {
-                let target = Self::state_of(
-                    physics,
-                    &tracking.handles,
-                    format_args!("agent {index}'s target"),
-                );
-                refresh_target(&mut tracking.behaviour, nav_body(&target), tracking.offset);
-                self.world.set_behaviour(agent.id, Some(tracking.behaviour));
+                if let Some(target) = physics.body_state(&tracking.handles) {
+                    refresh_target(&mut tracking.behaviour, nav_body(&target), tracking.offset);
+                    self.world.set_behaviour(agent.id, Some(tracking.behaviour));
+                } else {
+                    agent.tracking = None;
+                    agent.target_lost = true;
+                    self.world.set_behaviour(agent.id, None);
+                    self.world.set_tracked(agent.id, None);
+                }
             }
             if self.sensing != SENSING_OFF && self.world.avoidance_due(agent.id, dt) {
                 let range = range_of(&body, &profile, agent.frame_velocity, self.world.tuning());
@@ -310,13 +322,8 @@ impl NavWorld {
             }));
     }
 
-    /// `what` names the body in the panic message. It is formatted only on failure, so a caller
-    /// passes `format_args!` and not `format!`.
-    fn state_of(
-        world: &PhysicsWorld,
-        handles: &BodyHandles,
-        what: impl std::fmt::Display,
-    ) -> BodyState {
+    /// `what` names the body in the panic message.
+    fn state_of(world: &PhysicsWorld, handles: &BodyHandles, what: &str) -> BodyState {
         world
             .body_state(handles)
             .unwrap_or_else(|| panic!("NavWorld {what}: its body has left the physics world"))
@@ -410,6 +417,8 @@ impl NavWorld {
             limits,
             frame_velocity: DVec3::ZERO,
             tracking: None,
+            lost: false,
+            target_lost: false,
         });
         // `nav` hands out the lowest free slot, so the slots stay in step with it.
         let slot = id.index();
@@ -576,14 +585,17 @@ impl NavWorld {
         self.world.set_speed_cap(agent, cap);
     }
 
-    /// Keeps the agent where its body is now.
+    /// Keeps the agent where its body is now. An agent whose body has left the physics world keeps
+    /// its behaviour: the next [`step`](NavWorld::step) skips it.
     ///
     /// # Panics
-    /// If `id` isn't an agent, or its body has left the physics world.
+    /// If `id` isn't an agent.
     pub fn set_hold(&mut self, id: u32, arrival_radius: f64) {
         let handles = self.agent_mut(id).handles;
-        let state = Self::state_of(&self.physics.as_ref(), &handles, "agent");
-        self.set_fixed(id, Behaviour::hold(&nav_body(&state), arrival_radius));
+        let state = self.physics.as_ref().body_state(&handles);
+        if let Some(state) = state {
+            self.set_fixed(id, Behaviour::hold(&nav_body(&state), arrival_radius));
+        }
     }
 
     /// Meets `target` `stand_off` from its hull (game units), matching its velocity. `target` is
@@ -626,9 +638,10 @@ impl NavWorld {
 
     /// Where the slot `right`, `up`, `forward` (game units) of `leader` is now: the point a
     /// [`set_follow`](NavWorld::set_follow) agent holds, in the leader's level frame. When agent
-    /// `id` follows (any leader), the frame it carries is used, so the point is the one it flies
-    /// to; otherwise (any other `id`, such as `u32::MAX`) the frame starts from the leader's own
-    /// right. A leader outside this world's physics is read from its own position and rotation.
+    /// `id` follows this `leader`, the frame it carries is used, so the point is the one it flies
+    /// to; otherwise (another leader, or any other `id`, such as `u32::MAX`) the frame starts from
+    /// the leader's own right. A leader outside this world's physics is read from its own position
+    /// and rotation.
     pub fn slot_point(
         &self,
         id: u32,
@@ -637,9 +650,8 @@ impl NavWorld {
         up: f64,
         forward: f64,
     ) -> Position {
-        let state = leader
-            .handles_in(&self.physics)
-            .and_then(|handles| self.physics.as_ref().body_state(&handles));
+        let handles = leader.handles_in(&self.physics);
+        let state = handles.and_then(|handles| self.physics.as_ref().body_state(&handles));
         let body = match state {
             Some(state) => nav_body(&state),
             None => {
@@ -660,6 +672,7 @@ impl NavWorld {
             .and_then(|index| self.agents.get(index))
             .and_then(Option::as_ref)
             .and_then(|agent| agent.tracking.as_ref())
+            .filter(|tracking| Some(tracking.handles) == handles)
             .and_then(|tracking| match tracking.behaviour {
                 Behaviour::Follow { level_right, .. } => Some(level_right),
                 _ => None,
@@ -708,6 +721,7 @@ impl NavWorld {
     pub fn clear_behaviour(&mut self, id: u32) {
         let agent = self.agent_mut(id);
         agent.tracking = None;
+        agent.target_lost = false;
         let agent = agent.id;
         self.world.set_behaviour(agent, None);
         self.world.set_tracked(agent, None);
@@ -749,8 +763,8 @@ impl NavWorld {
     }
 
     /// Whether the agent's body is still in the physics world. A body that was removed (or removed
-    /// and added again, under new handles) is not: the agent then has to be removed before the
-    /// next [`step`](NavWorld::step) or [`sensing_range`](NavWorld::sensing_range), which read it.
+    /// and added again, under new handles) is not: [`step`](NavWorld::step) skips the agent from
+    /// then on, and [`copy_lost`](NavWorld::copy_lost) lists it for the caller to remove.
     ///
     /// # Panics
     /// If `id` isn't an agent.
@@ -763,19 +777,29 @@ impl NavWorld {
         self.physics.as_ref().body_state(&agent.handles).is_some()
     }
 
+    /// Whether `body` is a root body of this world's physics now, as a behaviour that tracks a
+    /// body needs it to be.
+    pub fn has_rigid_body(&self, body: &RigidBody) -> bool {
+        body.handles_in(&self.physics)
+            .is_some_and(|handles| self.physics.as_ref().body_state(&handles).is_some())
+    }
+
     /// The distance (game units) from the agent's centre within which it senses bodies now, from
     /// its velocity relative to its frame: the longer it takes to stop, the farther it looks. It
-    /// is the range [`step`](NavWorld::step) queries, whatever the sensing mask.
+    /// is the range [`step`](NavWorld::step) queries, whatever the sensing mask. It is 0 once the
+    /// agent's body has left the physics world.
     ///
     /// # Panics
-    /// If `id` isn't an agent, or its body has left the physics world.
+    /// If `id` isn't an agent.
     pub fn sensing_range(&self, id: u32) -> f64 {
         let agent = usize::try_from(id)
             .ok()
             .and_then(|index| self.agents.get(index))
             .and_then(Option::as_ref)
             .unwrap_or_else(|| panic!("NavWorld has no agent {id}"));
-        let state = Self::state_of(&self.physics.as_ref(), &agent.handles, "agent");
+        let Some(state) = self.physics.as_ref().body_state(&agent.handles) else {
+            return 0.0;
+        };
         let profile = profile_of(&agent.limits, &state);
         range_of(
             &nav_body(&state),
@@ -789,9 +813,14 @@ impl NavWorld {
     /// avoidance is due, and computes each agent's control axes and arrival. `dt` is the time in
     /// seconds since the last step.
     ///
+    /// An agent whose body has left the physics world is skipped: it gets no input, the others
+    /// don't see it, and [`copy_lost`](NavWorld::copy_lost) lists it.
+    ///
+    /// An agent whose tracked body has left loses its behaviour: it gets no input until it is
+    /// given another, and `copy_lost` lists it too. The others still see it.
+    ///
     /// # Panics
-    /// If an agent's body or a tracked body has left the physics world, or `dt` is negative or
-    /// not finite.
+    /// If `dt` is negative or not finite.
     pub fn step(&mut self, dt: f64) {
         let physics = self.physics.clone();
         {
@@ -835,6 +864,25 @@ impl NavWorld {
             *flag = agent
                 .as_ref()
                 .is_some_and(|agent| self.world.arrived(agent.id));
+        }
+    }
+
+    /// Copies, for each slot in order, whether a step has found its agent's body gone, or the body
+    /// its behaviour tracked. An agent without its body stays listed until it is removed; one
+    /// without its target until it is removed or given a behaviour. A free slot's is false.
+    ///
+    /// # Panics
+    /// If `out` isn't exactly one value per slot long.
+    pub fn copy_lost(&self, out: &mut [bool]) {
+        assert_eq!(
+            out.len(),
+            self.agents.len(),
+            "NavWorld::copy_lost needs slot_count values"
+        );
+        for (flag, agent) in out.iter_mut().zip(&self.agents) {
+            *flag = agent
+                .as_ref()
+                .is_some_and(|agent| agent.lost || agent.target_lost);
         }
     }
 }

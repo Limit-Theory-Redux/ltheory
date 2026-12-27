@@ -30,6 +30,10 @@ local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
 local FittingComponents     = require("Modules.Fitting.Components")
 local SlotLayout            = require("Modules.Fitting.SlotLayout")
 local Loadouts              = require("Modules.Fitting.Loadouts")
+local ShipFit               = require("Modules.Fitting.ShipFit")
+local StatFold              = require("Modules.Fitting.StatFold")
+-- Keeps the ships' mass by their cargo; it runs from its first `require` on.
+require("Modules.Fitting.Systems.ShipLoadSystem")
 
 -- The hulls made so far, by design, while a ship still uses one (weak: a mesh goes with its last
 -- ship), and what each mesh came with (its sockets and generator record).
@@ -185,6 +189,7 @@ end
 local function slotsOf(mesh, generated, config)
     local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship", config.loadout))
     Loadouts.fit(slots, config.loadout)
+    if config.loadout then slots:setBuilt(StatFold.of(slots)) end
     return slots
 end
 
@@ -295,6 +300,7 @@ local function build(seed, shipType, config, stats)
     -- Its slots, from its hull's sockets and nozzles, at its size, and the modules in them.
     entity:add(slotsOf(mesh, generated, config))
     applyFlightProfile(entity, config.flightProfile)
+    ShipFit.refresh(entity)
     return entity
 end
 

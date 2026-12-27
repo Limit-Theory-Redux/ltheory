@@ -149,6 +149,11 @@ history model and its loading-screen map and stay stable.
 from a function (by cluster by default; `GalaxyMap.topologyColor`: orange a dead end on the hull,
 green a dead end, red on the hull, blue inside), so the history timelapse colours them by owner.
 
+The in-game map shows the galaxy from far outside as it would look ([map.md](map.md), *The galaxy from afar*):
+`GalaxyLook` takes the density field's terms (`GalaxyGenerator.densityOf(graph)` makes the field again from a
+galaxy's seed and ruleset, and gives nil when the ruleset's shapes have changed since) and the shape's `looks` from
+the ruleset. `Gen/GalaxyLookTest` checks both for every shape.
+
 ## Cost
 
 The rules, links, clusters, fields and the graph are Lua; field sampling, placement and the

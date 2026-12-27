@@ -111,7 +111,7 @@ end
 
 HudElement.define {
     id = "travel-drive", name = "Travel drive", kind = "drive",
-    about = "The travel drive under your ship: a bar that fills as it charges and loses a piece to each hit, its speed while it runs, how far it goes before a station stops it, and why it stays off near one.",
+    about = "The travel drive under your ship: a bar that fills as it charges and loses a piece to each hit, its speed while it runs, how far it goes before a station stops it, whether a slower wingmate sets that speed, and why it stays off near one.",
     reads = { "navigation", "flight" },
     anchor = "ret", home = { 960, 742 },
     box = { -180, -16, 180, 36 },
@@ -153,6 +153,8 @@ HudElement.define {
                 label, fill, alpha, fadeLeft = "TRAVEL DRIVE ACTIVE", nav.driveCharge, 1, DRIVE_FADE_TIME
                 if nav.driveOffIn then
                     label = "STATION AHEAD   ·   DRIVE OFF IN " .. UniverseScaleConfig:formatDistance(nav.driveOffIn)
+                elseif nav.drivePaced then
+                    label = "A WINGMATE SETS THE DRIVE SPEED"
                 end
             elseif Engine:getTime() - nav.driveRefusedAt < REFUSED_S then
                 label, fill, alpha, fadeLeft = "TOO CLOSE TO A STATION", 0, 1, DRIVE_FADE_TIME
