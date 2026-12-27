@@ -49,6 +49,9 @@ local LoadoutDefs = {
     -- (`ShipKindDefs`), a sensor to find their way and comms to deal. The largest fly on the same machinery as
     -- the rest: a capital ship's would weigh more than they do.
     Freighter = { internal = { "shield-m-freight", "cargo-l-stack", "cargo-l-deep", "sensor-m", "comms-m" } },
+    -- Smaller than the rest: its slots take pods for a part of what its hull holds.
+    ExpeditionShip = { internal = { "shield-m-freight", "cargo-m", "cargo-m", "dronebay-m-builder", "sensor-m",
+        "comms-m" } },
     ContainerShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
         "shield-l-container", "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m",
     } },

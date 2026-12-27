@@ -1103,9 +1103,12 @@ function FarAssets:goOwn(d)
     local player = PlayerManager:getPlayer()
     local ownership = d.ship:get(Economy.Ownership)
     if player and ownership and ownership:getOwner() == player.id then
-        if d.agent then self:depart(d.ship, d.agent, d.to, d.door) end
+        if not d.agent then return end
+        require("Modules.Travel.Systems.ExpeditionSystem"):sent(d.ship, d.to)
+        self:depart(d.ship, d.agent, d.to, d.door)
         return
     end
+    if require("Modules.Travel.Systems.ExpeditionSystem"):departed(d.ship) then return end
     if require("Modules.Factions.Systems.WarFrontSystem"):departed(d.ship, d.to) then return end
     d.tries = (d.tries or 0) + 1
     local isBack = require("Modules.Travel.Systems.GatePassageSystem"):comesTo(d.ship) ~= nil
@@ -1151,8 +1154,10 @@ function FarAssets:depart(ship, agent, to, door)
     local journey = { record = record, from = here, to = to, path = path, arriveAt = now + self.jumpS * (#path - 1),
         wormhole = door and door.radius, isLed = isLed }
     -- Each jump after the first takes it a full charge of its own.
-    if door and ship:get(require("Modules.Travel.Components").WormholeDrive) then
-        journey.arriveAt = journey.arriveAt + (#path - 2) * Config.game.wormholeDrive.chargeS
+    local drive = door and ship:get(require("Modules.Travel.Components").WormholeDrive)
+    for leg = 2, drive and #path - 1 or 0 do
+        journey.arriveAt = journey.arriveAt
+            + require("Modules.Travel.Systems.WormholeDriveSystem").chargeOver(drive, path[leg], path[leg + 1])
     end
     self.travelling[#self.travelling + 1] = journey
     removeLive(found.root, found.only)

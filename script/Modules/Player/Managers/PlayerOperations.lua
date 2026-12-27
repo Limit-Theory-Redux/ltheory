@@ -1418,6 +1418,8 @@ function PlayerOperations:projectName(data)
         return "Build " .. nameOf(t.station):gsub(" %(under construction%)$", "")
     elseif kind == "ExpandStation" then
         return "Extend " .. nameOf(t.station)
+    elseif kind == "MendGate" then
+        return "Build the gate to " .. require("Modules.Player.Managers.FarAssets"):systemName(t.toward)
     elseif kind == "HireShip" then
         return "Hire a ship for " .. nameOf(t.station):gsub(" %(under construction%)$", "")
     elseif kind == "BuildShip" then
@@ -1492,6 +1494,8 @@ function PlayerOperations:progress(data, project)
     elseif data.kind == "BuildStation" or data.kind == "ExpandStation" then
         local share = t.built and 1 or ConstructionSites.shareOf(data)
         return data.note or "", share
+    elseif data.kind == "MendGate" then
+        return data.note or "", t.built and 1 or t.share
     end
     return data.note or "", nil
 end

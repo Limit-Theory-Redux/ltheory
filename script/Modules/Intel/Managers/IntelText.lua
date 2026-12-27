@@ -38,7 +38,9 @@ function IntelText.detail(piece)
         if value then parts[#parts + 1] = string.format(format, value) end
     end
     if piece.how == "box" then add("%s", piece.locked and "Encrypted black box" or "Black box") end
-    if piece.what == "station" then
+    if piece.what == "wormhole" then
+        add("%s", "Open for a while, then gone")
+    elseif piece.what == "station" then
         add("Station of %s", piece.faction)
     elseif piece.what == "battle" then
         add("%s", string.format("%s against %s", piece.faction, piece.other))

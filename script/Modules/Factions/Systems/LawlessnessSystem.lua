@@ -263,7 +263,7 @@ function LawlessnessSystem:outlaw(model)
             local seen = {}
             for _, other in ipairs(model.systems) do
                 if other.owner == pirates.id then
-                    for _, id in ipairs(other.links) do
+                    for _, id in ipairs(other.open or other.links) do
                         local realm = model.systems[id].owner
                         local faction = realm and model.factions[realm]
                         if faction and faction.alive and not seen[realm] and not Order.isFreehold(faction) then

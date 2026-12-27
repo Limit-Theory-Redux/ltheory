@@ -1172,7 +1172,7 @@ function SpawnerSystem:spawnAgent(spec)
         ship:add(Factions.CombatTactics(kind.doctrine))
     end
     self:equip(ship, kind)
-    if kind.wormholeDrive then ship:add(Travel.WormholeDrive()) end
+    if kind.wormholeDrive then ship:add(Travel.WormholeDrive(kind.wormholeDrive == "slow")) end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }
     -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).

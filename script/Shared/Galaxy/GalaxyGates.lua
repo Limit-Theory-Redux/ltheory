@@ -28,6 +28,8 @@ local Ways = require("Shared.History.Ways")
 ---@field capacity number Crossings a minute
 ---@field seed integer Its design's seed
 ---@field name string
+---@field passing PassingWormhole|nil The one of these it is an end of, which no link has
+---@field isNatural boolean|nil A wormhole nobody made: no gate stands there, it asks no toll
 
 ---@class GalaxyGates
 ---@field list GalaxyGate[] By id
@@ -35,9 +37,12 @@ local Ways = require("Shared.History.Ways")
 ---@field byLink table<integer, { [1]: GalaxyGate, [2]: GalaxyGate }> Each link's gates (its `a` end first)
 ---@field model CivModel|nil The history the gates are from, which says what they charge
 ---@field version integer|nil The history's `wayVersion` they show
+---@field changes integer How often they changed
 local GalaxyGates = {}
 GalaxyGates.__index = GalaxyGates
 
+-- The ids of passing wormholes' ends start here, past every link's gates.
+local PASSING_IDS = 1000000
 -- Crossings a minute by size.
 local CAPACITY = { 6, 12, 30 }
 
@@ -54,7 +59,8 @@ end
 ---@param model CivModel|nil
 ---@return GalaxyGates
 function GalaxyGates.build(graph, model)
-    local self = setmetatable({ list = {}, bySystem = {}, byLink = {}, model = model }, GalaxyGates)
+    local self = setmetatable({ list = {}, bySystem = {}, byLink = {}, model = model, changes = 0 },
+        GalaxyGates)
     for id in pairs(graph.systems) do self.bySystem[id] = {} end
     if model then Ways.record(model, graph) end
     for index, link in ipairs(graph.links) do
@@ -88,19 +94,61 @@ function GalaxyGates.build(graph, model)
     return self
 end
 
+---What a way out of a system is called.
+---@param gate GalaxyGate
+---@param toward string The name of the system it leads to
+---@return string
+function GalaxyGates.nameOf(gate, toward)
+    return toward .. (gate.isNatural and " Wormhole" or " Gate")
+end
+
 ---Brings the gates up to the history's ways, when those changed since the last call.
 ---@return boolean changed
 function GalaxyGates:refresh()
     local model = self.model
     if not model or self.version == (model.wayVersion or 0) then return false end
-    self.version = model.wayVersion or 0
+    self.version, self.changes = model.wayVersion or 0, self.changes + 1
     for index, way in ipairs(model.ways) do
         for e, gate in ipairs(self.byLink[index] or {}) do
             gate.state, gate.owner, gate.size = way.state, way.by and way.by[e], way.size or 1
             gate.capacity = CAPACITY[gate.size]
+            gate.isNatural = way.kind == "stable" and not way.by or nil
+            gate.name = GalaxyGates.nameOf(gate, gate.name:gsub(" %a+$", ""))
         end
     end
     return true
+end
+
+---Adds both ends of a wormhole that opened between two systems for a while. It is no link: no route goes over it.
+---@param graph GalaxyGraph
+---@param passing PassingWormhole
+function GalaxyGates:addPassing(graph, passing)
+    local ends = { { passing.a, passing.b }, { passing.b, passing.a } }
+    for e, pair in ipairs(ends) do
+        local id = PASSING_IDS + passing.id * 2 + e
+        local gate = { id = id, peer = PASSING_IDS + passing.id * 2 + 3 - e, system = pair[1], toward = pair[2],
+            state = "active", access = "open", size = passing.size, capacity = CAPACITY[passing.size],
+            seed = passing.seed, isNatural = true, passing = passing }
+        gate.name = GalaxyGates.nameOf(gate, graph.systems[pair[2]].name or ("System " .. pair[2]))
+        self.list[id] = gate
+        table.insert(self.bySystem[pair[1]], gate)
+    end
+    self.changes = self.changes + 1
+end
+
+---Takes a passing wormhole's ends away again.
+---@param passing PassingWormhole
+function GalaxyGates:removePassing(passing)
+    for _, id in ipairs({ passing.a, passing.b }) do
+        local gates = self.bySystem[id]
+        for i = #gates, 1, -1 do
+            if gates[i].passing == passing then
+                self.list[gates[i].id] = nil
+                table.remove(gates, i)
+            end
+        end
+    end
+    self.changes = self.changes + 1
 end
 
 ---Whether a gate works: a ship can be taken through it.
@@ -127,7 +175,7 @@ end
 ---@param gate GalaxyGate
 ---@return number toll, integer|nil owner
 local function chargeOf(model, gate)
-    local s = model and model.systems[gate.system]
+    local s = model and not gate.isNatural and model.systems[gate.system]
     local owner = s and GalaxyGates.works(gate) and s.owner or nil
     if owner and Order.isFreehold(model.factions[owner]) then return Config.gateToll * gate.size, owner end
     return 0, nil

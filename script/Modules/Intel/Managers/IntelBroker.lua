@@ -19,6 +19,9 @@ local IntelStore = require("Modules.Intel.Managers.IntelStore")
 ---@class IntelBroker
 local IntelBroker = {}
 
+local function passingWormholes() return require("Modules.Travel.Systems.PassingWormholeSystem") end
+local function liveHistory() return require("Modules.Strategy.Systems.LiveHistorySystem") end
+
 ---The ledger's name for what intel earns and costs (`AccountManager`).
 IntelBroker.CATEGORY = "intel"
 
@@ -59,6 +62,12 @@ end
 ---@return number care, string why
 function IntelBroker.careOf(piece, buyer)
     local own = buyer:get(Factions.Faction):getName()
+    if piece.what == "wormhole" then
+        local passing = passingWormholes():find(piece.passing)
+        if not passing then return 0, "It has closed" end
+        if passing.found[liveHistory():historyFaction(buyer)] then return 0, "They have seen it" end
+        return 1, "Their scientists want to see it"
+    end
     if piece.what == "loss" then
         if piece.faction == own then return IntelDefs.Care.own, "Their own lost ship" end
         -- Who killed it is locked in the box with the rest.
@@ -176,6 +185,8 @@ function IntelBroker.sell(piece, station)
     if paid <= 0 then return 0 end
     local lead = IntelBroker.leadOf(piece)
     IntelStore:markSold(piece, name)
+    local passing = piece.passing and passingWormholes():find(piece.passing)
+    if passing then passingWormholes():teach(passing, liveHistory():historyFaction((IntelBroker.at(station)))) end
     if lead then MissionSystem:drop(lead, "closed") end
     return paid
 end

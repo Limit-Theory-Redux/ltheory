@@ -34,6 +34,7 @@ local PlayerShipyard = {}
 PlayerShipyard.Kinds = { "Hauler", "Miner", "Fighter" }
 PlayerShipyard.Shelves = {
     { id = "new", name = "LIGHT SHIPS", kinds = PlayerShipyard.Kinds },
+    { id = "far", name = "EXPLORATION", kinds = { "ExpeditionShip" } },
     { id = "escorts", name = "ESCORT SHIPS", kinds = { "Bomber", "Corvette", "Frigate" } },
     { id = "warships", name = "WARSHIPS", kinds = { "Destroyer", "Cruiser", "Battleship" } },
 }

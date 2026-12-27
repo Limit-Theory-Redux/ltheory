@@ -77,11 +77,13 @@ return function(LimitTheoryRedux)
 
     --- Whether the player can travel to the galaxy's system `systemId` now: a game in a galaxy is
     --- running, nothing else is being built or saved, and `systemId` is linked to the system the
-    --- player is in.
+    --- player is in, by a way that works. A ship that opens its own (`through`) needs no gate, nor does one that
+    --- jumps to a beacon or along with an expedition (`Expeditions`).
     ---@param systemId integer
+    ---@param through boolean|OwnWormhole|string|nil As `switchSystem` has it
     ---@return boolean ok
     ---@return string|nil why
-    function LimitTheoryRedux:canSwitchSystem(systemId)
+    function LimitTheoryRedux:canSwitchSystem(systemId, through)
         if not self.playerShip or not self.scenario then return false, "no game is running" end
         if not self.galaxy or not self.galaxySystem then return false, "the game has no galaxy" end
         if Succession:isBetween() then return false, "your ship is lost" end
@@ -92,9 +94,17 @@ return function(LimitTheoryRedux)
         if not self.galaxy.systems[systemId] then return false, "the galaxy has no system " .. tostring(systemId) end
         -- The developer tools' jump goes anywhere (`DevTools:jumpTo`).
         if self.devJumpAnywhere == systemId and systemId ~= self.galaxySystem then return true end
-        for _, id in ipairs(here.links) do
-            if id == systemId then return true end
+        if through == "drive" and systemId ~= self.galaxySystem then return true end
+        local linked = false
+        for _, id in ipairs(here.links) do linked = linked or id == systemId end
+        -- A game whose ways are built one by one lets nobody through where there is none yet.
+        local last = require("Modules.History").Genesis.last
+        local model = last and last.model
+        if type(through) ~= "table" and GateManager.gates and (not linked or model and model.spread) then
+            if GateManager.gates:crossable(self.galaxySystem, systemId) then return true end
+            if linked then return false, "there is no working way there" end
         end
+        if linked then return true end
         return false, "the system is not linked to this one"
     end
 
@@ -111,16 +121,17 @@ return function(LimitTheoryRedux)
     --- the ship comes out of one beside the gate it would have come from. Returns at once; false and
     --- why when it can't (`canSwitchSystem`).
     ---@param systemId integer
-    ---@param through boolean|OwnWormhole|nil True through the gate there, or the ship's own wormhole; nil: by its drive
+    ---@param through boolean|OwnWormhole|string|nil True through the gate there, or the ship's own wormhole; nil: by
+    ---its drive; "drive": by its drive to a system it needs no way to
     ---@return boolean ok
     ---@return string|nil why
     function LimitTheoryRedux:switchSystem(systemId, through)
-        local ok, why = self:canSwitchSystem(systemId)
+        local ok, why = self:canSwitchSystem(systemId, through)
         if not ok then return false, why end
         local from = self.galaxySystem
         local target = self.galaxy.systems[systemId]
         local throughGate = through == true
-        local wormhole = not throughGate and through or nil
+        local wormhole = type(through) == "table" and through or nil
         local job = { kind = "jump", title = "JUMP", name = target.name or ("System " .. systemId),
             label = throughGate and "Through the gate" or wormhole and "Through the wormhole" or "Spooling the drive",
             fraction = 0, done = false, started = false, throughGate = throughGate, wormhole = wormhole,
@@ -153,6 +164,9 @@ return function(LimitTheoryRedux)
                 UIPageGameplay:setView("In_Game")
                 -- A journey of several jumps flies on to its next gate.
                 GalaxyRoute:arrived(systemId)
+                if job.wormhole then
+                    require('Modules.Travel.Systems.ExpeditionSystem'):arrived(self.playerShip, job.from)
+                end
             else
                 job.error = tostring(err)
                 Log.Warn("Jump to system %s failed: %s", tostring(systemId), job.error)
@@ -226,7 +240,8 @@ return function(LimitTheoryRedux)
         if gate and GateManager:isGate(gate) then
             local mouth, _, ring = GateManager:mouthOf(gate)
             local inward = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getForward()
-            self.lane:begin(ship, job, self:laneDrawn(), { mouth = mouth, ring = ring, inward = inward })
+            self.lane:begin(ship, job, self:laneDrawn(), { mouth = mouth, ring = ring, inward = inward },
+                GateManager:naturalAt(gate) and OWN_WAY or nil)
         elseif job.wormhole then
             local frame = job.wormhole.frame
             self.lane:begin(ship, job, self:laneDrawn(), { mouth = frame.mouth, ring = frame.radius, inward = frame.f },
@@ -595,6 +610,7 @@ return function(LimitTheoryRedux)
         EngineExhaustSystem:clear()
         JumpEffectSystem:clear()
         require('Modules.Travel.Systems.GateGuideSystem'):clear()
+        GateManager:leave()
         require('Modules.Docking.Systems.BerthGuideSystem'):clear()
         require('Modules.Construction.Systems.ConstructionRenderSystem'):clear()
         TravelSheathSystem:clear()
@@ -729,6 +745,8 @@ return function(LimitTheoryRedux)
         require('Modules.Factions.Systems.LawlessnessSystem'):enter(self)
         -- The pirate realm that governs it, if one does.
         require('Modules.Factions.Systems.PirateRealmSystem'):enter(self)
+        require('Modules.Travel.Systems.GateMendSystem'):enter()
+        require('Modules.Travel.Systems.ExpeditionSystem'):enter()
     end
 
     --- The point at the edge of the system the player is in (`galaxySystem`), toward the galaxy's

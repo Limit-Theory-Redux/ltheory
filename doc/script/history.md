@@ -257,6 +257,8 @@ How civilization spreads is a ruleset (`GenConfig.historySpread`, `CivModel.spre
 - What passes between systems, trade, borders, war and flight, passes over the ways that work (`system.open`).
 - `liveliness` makes sure a game starts among at least `startSystems` connected, settled systems.
 
+The running game goes on with the same work ([expeditions](travel-and-weather.md#wild-space)).
+
 So life fills some regions and leaves others wild. On normal galaxies, at the default settings, a bit over half of the
 systems are settled after 2,000 years, wild systems lie next to each other, and in some galaxies one realm with its
 vassals holds most of what is settled.
