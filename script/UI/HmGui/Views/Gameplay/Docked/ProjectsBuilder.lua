@@ -14,8 +14,12 @@
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerOperations = require("Modules.Player.Managers.PlayerOperations")
+local PlayerStations = require("Modules.Player.Managers.PlayerStations")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
+local Registry = require("Core.ECS.Registry")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
+local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
+local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local Look = require("UI.HmGui.Views.Gameplay.Docked.ProjectsLook")
@@ -27,6 +31,15 @@ local function itemsWanted(stationId)
     return Cache.get("wanted:" .. tostring(stationId), PlayerOperations.itemsWanted, PlayerOperations, stationId)
 end
 local function hostileShips() return Cache.get("hostile", PlayerOperations.hostileShips, PlayerOperations) end
+local function places() return Cache.get("places", PlayerOperations.places, PlayerOperations) end
+local function quoteOf(task) return Cache.get("quote:" .. task.id, PlayerOperations.quoteOf, PlayerOperations, task) end
+local function ownStations() return Cache.get("ownStations", PlayerStations.here) end
+---@param id integer|nil
+---@return { recipe: string, name: string, size: integer }[]
+local function extensionsOf(id)
+    local station = Registry:alive(id)
+    return station and Cache.get("extensions:" .. id, ConstructionSites.extensions, station) or {}
+end
 local function fleetShips() return Cache.get("fleet", PlayerFleet.ships, PlayerFleet) end
 local function taskProblem(task) return Cache.get("problem:" .. task.id, PlayerOperations.problem, PlayerOperations, task) end
 local function operationProblem(op)
@@ -101,7 +114,7 @@ end
 ---@return string
 local function taskWhere(task)
     local name = PlayerOperations:taskName(task)
-    return name:match(" to (.+)$") or name:match("^Secure (.+)$") or name:match("^Guard (.+)$") or ""
+    return name:match("^Build .- at (.+)$") or name:match("^Extend (.+): ") or name:match(" to (.+)$") or name:match("^Secure (.+)$") or name:match("^Guard (.+)$") or ""
 end
 
 ------------------------------------------------------------------------------
@@ -695,6 +708,40 @@ local function drawTarget(task)
             if picked then task.entity = picked end
             Style.text("ships hostile to you (marauders) in the system", 11, C.Ink3, F.Regular)
         end)
+    elseif kind == "BuildStation" then
+        Look.field("Station", function()
+            local choices = {}
+            for _, id in ipairs(ConstructionSites.kinds()) do choices[#choices + 1] = { id, StationEconomies[id].name } end
+            local chosen = StationEconomies[task.stationKind]
+            local picked = Look.picker("stationKind", chosen and chosen.name or "Choose a kind", choices, CONTROL_W)
+            if picked then task.stationKind = picked end
+        end)
+        Look.field("Beside", function()
+            local choices, current = places(), "Choose a place"
+            for _, c in ipairs(choices) do if c[1] == task.place then current = c[2] end end
+            local picked = Look.picker("place", current, choices, CONTROL_W)
+            if picked then task.place = picked end
+        end)
+    elseif kind == "ExpandStation" then
+        Look.field("Station", function()
+            local choices = {}
+            for _, station in ipairs(ownStations()) do choices[#choices + 1] = { station.id, EntityName.of(station, "?") } end
+            local picked = Look.picker("station", EntityName.of(task.station, "Choose a station"), choices, CONTROL_W)
+            if picked then
+                task.station = picked
+                PlayerOperations:fillTarget(task)
+            end
+        end)
+        Look.field("Module", function()
+            local choices, current = {}, "Choose a module"
+            for _, option in ipairs(extensionsOf(task.station)) do
+                local label = option.size > 1 and string.format("%s, to size %d", option.name, option.size) or option.name
+                choices[#choices + 1] = { option.recipe, label }
+                if option.recipe == task.recipe then current = label end
+            end
+            local picked = Look.picker("recipe", current, choices, CONTROL_W)
+            if picked then task.recipe = picked end
+        end)
     elseif kind == "BuildShip" or kind == "Fleet" then
         Look.field("Ship", function()
             local choices = {}
@@ -715,6 +762,34 @@ local function drawTarget(task)
             Style.text("minutes: escorts fly with the ship you fly", 11, C.Ink3, F.Regular)
         end)
     end
+end
+
+---What a building task costs, all told and for what.
+---@param task PlayerTask
+local function drawCost(task)
+    Look.field("Cost", function()
+        local quote = quoteOf(task)
+        if not quote then
+            Style.text("–", 13, C.Ink3, F.Regular)
+            return
+        end
+        Style.money(quote.total, 15, C.Ink)
+        local parts = { string.format("goods %s", Style.thousands(quote.purchases)),
+            string.format("haulage %s", Style.thousands(quote.fees)) }
+        if quote.crew > 0 then parts[#parts + 1] = string.format("a construction ship %s", Style.thousands(quote.crew)) end
+        if quote.permit > 0 then
+            parts[#parts + 1] = string.format("a permit from %s %s", EntityName.of(quote.holder, "the realm"),
+                Style.thousands(quote.permit))
+        end
+        if quote.capital > 0 then
+            parts[#parts + 1] = string.format("%s to open with, which stays the station's", Style.thousands(quote.capital))
+        end
+        local text = table.concat(parts, ", ") .. ". What is left over comes back."
+        if quote.ownDrones then
+            text = text .. " Your own drones will build this. If they leave, you pay for a construction ship."
+        end
+        Style.wrapped(text, 11, C.Ink3, F.Regular, CONTROL_W)
+    end)
 end
 
 ---The player's ships as toggles: those on assigned to the task's project while it runs.
@@ -871,6 +946,16 @@ local function drawTaskEditor(ctx)
             Gui:endContainer()
         end
     end)
+    -- A building asks anyone to bring its goods, costs what it costs, and gives up by itself.
+    if info and info.built then
+        drawCost(task)
+        local problem = taskProblem(task)
+        if problem then Style.wrapped(problem, 12, C.Warn, F.Regular, 420) end
+        Gui:endContainer()
+        Style.fill()
+        Style.endPanel()
+        return
+    end
     Look.field("Public", function()
         local picked = Style.segmented({ { TAKERS[1][1], TAKERS[1][2] }, { TAKERS[2][1], TAKERS[2][2] },
             { TAKERS[3][1], TAKERS[3][2] } }, task.takers, 106, 28)

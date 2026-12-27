@@ -21,10 +21,12 @@ local StandingDefs = {
     valuableHaul = 20000,
     valuableLevel = "Friendly",
     -- Standing a paid contract or bounty raises with its issuer's realm: this much per `gainPer`
-    -- credits paid, at most `gainMax` a payment; the realm's liege half as much.
+    -- credits paid, at most `gainMax` a payment; the realm's liege half as much. A whole contract
+    -- finished raises it by at least `jobGain`, however little it paid.
     gainPer = 10000,
     gainStep = 0.01,
     gainMax = 0.05,
+    jobGain = 0.01,
     -- Standing for a ship saved from a raider, with its realm; the realm's liege half as much.
     rescueGain = 0.02,
 }

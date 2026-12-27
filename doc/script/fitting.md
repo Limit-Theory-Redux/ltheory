@@ -50,7 +50,7 @@ tables, so tests can try broken data.
 
 The module types, the slot rules and the default loadouts are the rules of the game, the same in every
 one. The designs are part of the world: a new game copies `ModuleDesignDefs`, then adds designs and
-changes them as it runs, and its save holds them all (the `fitting.designs` section,
+changes them as it runs, and its save holds the ones it added or changed (the `fitting.designs` section,
 [Saved games](savegame.md)).
 
 ```lua
@@ -63,14 +63,16 @@ ModuleDesigns.put(design)                  -- adds one, or changes the one of it
   size is another design.
 - A design that is added goes to the end of the catalogue, so it is no slot's default while a starting
   one fits. None is ever taken out: one that nobody makes any more still flies in old ships.
-- A module keeps the numbers it was built with when its design changes.
+- A module keeps the numbers it was built with when its game changes its design.
 - When another game begins, new or loaded, the designs are the starting ones again
-  (`SaveGame.onBegin`), and a load then takes the save's. A save from before they were saved keeps the
-  starting ones.
-- **Changing a starting design reaches the games begun after it.** A save has the design as its game
-  knows it; to change that one too, register a migration of `fitting.designs`. A new starting design is
-  added to older saves when they load. A **new stat** needs such a migration to give the saved designs
-  one; a saved design that doesn't check is reported, and the starting one of its id takes its place.
+  (`SaveGame.onBegin`), and a load then puts the save's own over them. A save from before they were saved
+  keeps the starting ones.
+- **Changing a starting design reaches every game, older saves too**, as a change of any definition does.
+  Only a game that changed that design itself keeps its own. So ships of an older save fly like their class
+  after a balance change, which is measured by the starting designs. A new starting design is in older saves
+  when they load; one that is taken out is gone from them, and their modules of it with it.
+- A **new stat** needs a migration of `fitting.designs`, to give the designs a save holds one. A saved design
+  that doesn't check is reported, and the starting one of its id stays.
 
 ## Modules
 
@@ -147,7 +149,7 @@ what it is built for, a broken one nothing. It changes nothing itself.
 
 | Modules | Give | By |
 |---|---|---|
-| engines | forward thrust and top speed, boost | averaged over the engine slots |
+| engines | forward thrust and top speed, with the travel drive too, and boost | averaged over the engine slots |
 | maneuvering thrusters | reverse, sideways and vertical thrust; pitch, yaw and roll | their one slot |
 | shield generators | the shield and its recharge | sum |
 | capacitors | the one pool the ship's weapons draw on, and its recharge | sum |
@@ -200,8 +202,9 @@ shield, its hold, its mining lasers) are loaded.
 - A module **whose design is gone, or that its slot doesn't take any more**, is reported, and the slot
   keeps what the default loadout puts there. So does a slot the save doesn't know. The shield, the hold
   and the lasers then move by the difference, as with any change of a module.
-- A module follows its design where it shares its numbers: when a migration changes a saved design, the
-  ships of it change with it.
+- A module follows its design where it shares its numbers. When a later build changes a starting design, or
+  a migration one the save holds, the ships of it change with it: they fly as their class does there, and
+  their shield and their hold move by what their modules give more or less.
 - A **save from before modules were saved** has ships with their default loadouts, and the mining laser
   they had.
 - Stations, drones and other hulls without a loadout have nothing to save.

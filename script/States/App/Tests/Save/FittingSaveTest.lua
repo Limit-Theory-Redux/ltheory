@@ -12,6 +12,8 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
   they had.
 - A save from before a loadout got other designs: its ships keep the modules and the hold they had, and the
   game has the new designs for the next ones.
+- A later build with other numbers in a starting design: the ships of an older save have them too, and fly like
+  the next one built.
 - Two games one after the other: the second one's ships have none of the first one's designs or modules.
 
 Launch: ltr Save/FittingSaveTest
@@ -341,6 +343,7 @@ function FittingSaveTest:followsDesigns()
         "a ship built before its shield's design changed keeps its own: %s, not %s", stateOf(ships.Frigate), before)
 
     begin()
+    Fitting.ModuleDesigns.put(design)
     make("Frigate")
     self:save("migrated")
     self:load("migrated", function(sections)
@@ -348,9 +351,36 @@ function FittingSaveTest:followsDesigns()
             if saved.id == "shield-m" then saved.stats.maxShield = saved.stats.maxShield * 2 end
         end
     end)
-    self:check(ships.Frigate:get(Constructs.Defense):getMaxShield() == design.stats.maxShield,
+    self:check(ships.Frigate:get(Constructs.Defense):getMaxShield() == design.stats.maxShield * 2,
         "a design a migration changed changes the ships of it (%g of %g)",
-        ships.Frigate:get(Constructs.Defense):getMaxShield(), design.stats.maxShield)
+        ships.Frigate:get(Constructs.Defense):getMaxShield(), design.stats.maxShield * 2)
+end
+
+---Ships of a save from before the build changed the engine and the cargo pod that every game starts with.
+function FittingSaveTest:followsTheBuild()
+    begin()
+    local frigate, hauler = make("Frigate"), make("Hauler")
+    local pods = slotsOf(hauler):getStats().hold
+    self:save("last-build")
+    local starting = Fitting.FittingData.starting().designs
+    local engine = starting[moduleIn(frigate, "engine").blueprint]
+    local pod = starting[moduleIn(hauler, "cargo").blueprint]
+    local engineWas, podWas = engine.stats, pod.stats
+    engine.stats, pod.stats = DeepClone(engineWas), DeepClone(podWas)
+    engine.stats.thrust, pod.stats.capacity = engineWas.thrust * 1.5, podWas.capacity + 100
+
+    local ctx = self:load("last-build")
+    self:check(#ctx:reportLines() == 0
+        and moduleIn(ships.Frigate, "engine").stats.thrust == engine.stats.thrust,
+        "a later build's engine is in the ships of an older save (%s)", table.concat(ctx:reportLines(), "; "))
+    local more = slotsOf(ships.Hauler):getStats().hold - pods
+    self:check(more > 0 and ships.Hauler:get(Economy.Inventory):getCapacity() == HOLD + more,
+        "an older hauler's hold grows by what its pods hold more (%g)", more)
+    local loaded = stateOf(ships.Frigate)
+    begin()
+    local built = stateOf(make("Frigate"))
+    self:check(loaded == built, "an older frigate flies like the next one built: %s, not %s", loaded, built)
+    engine.stats, pod.stats = engineWas, podWas
 end
 
 function FittingSaveTest:onInit()
@@ -364,6 +394,7 @@ function FittingSaveTest:onInit()
     self:keepsOlderLoadouts()
     self:keepsGamesApart()
     self:followsDesigns()
+    self:followsTheBuild()
     begin()
     Log.Info("FittingSaveTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

@@ -697,7 +697,7 @@ function NavigationSandbox:applyToAgent(ship)
         self.nav:setArrive(ship.agent, ship.target, ScenarioMetrics.RULES.range)
         self.nav:refresh(ship.agent)
     end
-    NavAgentHelper.writeAxes(self.axes, ship.agent, ship.entity, ship.input)
+    NavAgentHelper.writeAxes(self.axes, ship.agent, ship.entity, ship.input, self.stepS)
 end
 
 --- PreSim: the navigation step, then the control input writers; both are timed.
@@ -707,7 +707,8 @@ function NavigationSandbox:onPreSim(data)
     -- The frame's own time: the engine's delta is scaled.
     self.metrics:recordFrame(data:deltaTime() / TIME_SCALE)
     local start = InstantTime.Now()
-    self.nav:step(data:deltaTime())
+    self.stepS = data:deltaTime()
+    self.nav:step(self.stepS)
     self.stepMs = msSince(start)
     start = InstantTime.Now()
     self:applyNavigation()

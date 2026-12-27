@@ -522,7 +522,18 @@ function PlanetAltitudeTestbed:findLava()
     end
     table.sort(shores, function(a, b) return a:dot(middle) > b:dot(middle) end)
     if not shores[1] then return end
-    SITE, ALONG = shores[1], (middle - shores[1]):normalize()
+    -- The map's shore is a texel wide: on to where the ground sinks under a sea of it, and a little back.
+    local look = self:drawLook()
+    PlanetDrainage.prepare(look)
+    local function heightAt(p) return PlanetHeight.heightNow(look, p.x, p.y, p.z, 1e-6) or 0.5 end
+    local dry, molten = shores[1], middle
+    if heightAt(dry) > 0.5 and heightAt(molten) < 0.5 then
+        while dry:distance(molten) > 1e-4 do
+            local half = (dry + molten):normalize()
+            if heightAt(half) > 0.5 then dry = half else molten = half end
+        end
+    end
+    SITE, ALONG = dry, (middle - dry):normalize()
     Log.Info("PlanetAltitude: by lava (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f LTHEORY_ALTITUDE_ALONG=%.6f,%.6f,%.6f)",
         SITE.x, SITE.y, SITE.z, ALONG.x, ALONG.y, ALONG.z)
 end

@@ -42,7 +42,8 @@ local LoadoutDefs = {
     Tanker = { internal = { "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m" } },
     MiningBarge = { internal = { "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
     IndustryShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
-        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m",
+        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l-stack", "cargo-l-stack", "dronebay-m-builder",
+        "sensor-m", "comms-m",
     } },
 }
 

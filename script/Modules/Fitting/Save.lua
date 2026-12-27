@@ -13,7 +13,7 @@ SaveGame.section {
     id = ModuleDesigns.SECTION,
     version = 1,
     order = -900,
-    save = function() return { designs = ModuleDesigns.list() } end,
+    save = function() return { designs = ModuleDesigns.own() } end,
     load = function(data, ctx) ModuleDesigns.restore(data.designs, ctx) end,
 }
 

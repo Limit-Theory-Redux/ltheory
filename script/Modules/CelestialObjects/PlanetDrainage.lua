@@ -267,10 +267,22 @@ function PlanetDrainage.rain(look)
     end
 end
 
+---A lava world's springs in place of rain: its active ground pours out lava (its look's `rain` where it is most
+---active, m a year), which runs downhill as rain does, gathers in its hollows and its seas, and skins over on the way
+---(`evaporation`, a lake's loss).
+---@param look PlanetLookValues
+---@param activity ffi.cdata* by cell, 0..1 (`activityFrom`)
+---@return fun(x: number, y: number, z: number, cell: integer): number, number
+function PlanetDrainage.springs(look, activity)
+    local rain, evaporation = look.rain or 0, look.evaporation or 0
+    return function(_, _, _, cell) return rain * activity[cell] ^ 3, evaporation end
+end
+
 -- LTHEORY_DRAINAGE=0: no world solves a drainage map (its ground uncarved, as before drainage).
 local DISABLED = os.getenv("LTHEORY_DRAINAGE") == "0"
 
----Whether a planet of look `look` has drainage to solve: a terrain world its rules give rain.
+---Whether a planet of look `look` has drainage to solve: a terrain world its rules give rain, or a
+---lava world's springs.
 ---@param look PlanetLookValues
 ---@return boolean
 function PlanetDrainage.wanted(look)
@@ -308,6 +320,7 @@ end
 ---@field channelTo ffi.cdata* the cell its channel runs to (-1: none)
 ---@field flat ffi.cdata* how flat the land round its channel lies (0..15/16 in sixteenths)
 ---@field lakes PlanetDrainageLake[]
+---@field molten boolean whether its rivers and lakes are lava
 ---@field sea boolean whether the world has seas (its `h` below 0.5)
 ---@field terminal ffi.cdata* 1 for the sea's cells
 ---@field sink ffi.cdata* a closed lake's index (from 1) for its water's cells, where rivers end; 0 none
@@ -761,7 +774,7 @@ local function solve(job)
     local rain = job.rain or PlanetDrainage.rain(look)
     local x, y, z, area = g.x, g.y, g.z, g.area
     for k = 0, count - 1 do
-        local r, e = rain(x[k], y[k], z[k])
+        local r, e = rain(x[k], y[k], z[k], k)
         s.runoff[k], s.evap[k] = r * area[k], e * area[k]
     end
     -- Closed lakes are the sinks of the next pass, their basins draining into their water over the ground; a
@@ -862,7 +875,7 @@ local function solve(job)
     job.map = {
         n = n, count = count, h = h, filled = s.filled, receiver = s.receiver, order = s.order, ordered = ordered,
         area = s.drained, flow = s.flow, lake = lake, depth = depth, bed = bed, halfWidth = halfWidth, flat = flat,
-        channelTo = channelTo, lakes = all, sea = anySea, terminal = s.terminal,
+        channelTo = channelTo, lakes = all, sea = anySea, molten = (look.lava or 0) > 0, terminal = s.terminal,
         sink = s.sink, passes = passes, settled = settled,
         seconds = os.clock() - started,
     }
@@ -881,6 +894,29 @@ function PlanetDrainage.heightsFrom(patches, n)
         for c = 0, n * n - 1 do h[base + c] = heights[c + 1] end
     end
     return h
+end
+
+---How active a lava world's ground is (by cell, 0..1), from `PlanetHeight`'s reads of it without its drainage: what
+---its springs pour out by. nil for any other world.
+---@param look PlanetLookValues
+---@param patches table[]
+---@param n integer
+---@return ffi.cdata*|nil
+function PlanetDrainage.activityFrom(look, patches, n)
+    if (look.lava or 0) <= 0 then return nil end
+    local a = ffi.new("float[?]", 6 * n * n)
+    for face = 1, 6 do
+        local active = patches[face].water
+        local base = (face - 1) * n * n
+        for c = 0, n * n - 1 do a[base + c] = active[c + 1] end
+    end
+    return a
+end
+
+---What a world's rivers are fed by, from its reads: a lava world's springs, else nil (its rain).
+local function fedBy(look, patches, n)
+    local activity = PlanetDrainage.activityFrom(look, patches, n)
+    return activity and PlanetDrainage.springs(look, activity)
 end
 
 ---Solves the drainage of a world of look `look` from its cells' heights now, in one go: for tests and tools.
@@ -928,7 +964,9 @@ function PlanetDrainage.update(request, seconds)
             if not result then return nil end
             patches[face] = result
         end
-        local job = { look = request.look, n = request.n, rain = request.rain, yield = coroutine.yield,
+        local rain = request.rain or fedBy(request.look, patches, request.n)
+        local job = { look = request.look, n = request.n, rain = rain,
+            yield = coroutine.yield,
             heights = PlanetDrainage.heightsFrom(patches, request.n) }
         job.thread = coroutine.create(function() return solve(job) end)
         request.job = job
@@ -980,7 +1018,9 @@ function PlanetDrainage.prepare(look)
             patches[face] = PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, n, math.pi / 2 / n)
             if not patches[face] then map = false break end
         end
-        if map ~= false then map = PlanetDrainage.solve(look, PlanetDrainage.heightsFrom(patches, n), n) end
+        if map ~= false then
+            map = PlanetDrainage.solve(look, PlanetDrainage.heightsFrom(patches, n), n, fedBy(look, patches, n))
+        end
     end
     if not map then
         Log.Warn("PlanetDrainage: a world's heights could not be read; it is drawn without valleys")

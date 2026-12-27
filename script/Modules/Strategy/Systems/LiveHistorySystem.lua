@@ -407,8 +407,10 @@ end
 ---(the history decides again next year).
 ---@param decisions StrategyDecision[]
 function LiveHistorySystem:apply(decisions)
-    local applied = 0
+    local applied, system = 0, self.system
     for _, d in ipairs(decisions) do
+        -- (An effect may take several frames, and the player leave meanwhile: the rest is another system's.)
+        if self.system ~= system then return end
         local status, why
         if applied >= self.config.directivesPerTick then
             status, why = "dropped", "too many this tick"
@@ -431,7 +433,7 @@ function LiveHistorySystem:apply(decisions)
 end
 
 ---A station founded beside one of its faction's, of a kind the faction already runs (one that makes what it is
----short of when it has such a kind), or, for a faction that can't pay for a whole one, one of those stations'
+---short of when it has such a kind), or, for a faction that can't pay for a whole one or may not build there, one of those stations'
 ---modules a size larger: built out of goods it buys (doc/script/construction.md).
 ---@param d StrategyDecision
 function LiveHistorySystem:effect_expand(d)
@@ -453,10 +455,11 @@ function LiveHistorySystem:effect_expand(d)
     local why = "no room"
     if position then
         local site
-        site, why = ConstructionSites.found({ kind = model.kind, position = position, owner = entry.leader })
+        site, why = ConstructionSites.found({ kind = model.kind, position = position, beside = home,
+            owner = entry.leader })
         if site then return "applied", model.kind .. " founded" end
     end
-    if why == "building already" then return "skipped", why end
+    if why == "building already" or why == "gone" then return "skipped", why end
     for _, s in ipairs(own) do
         for _, line in ipairs(s.entity:get(Economy.Production):getLines()) do
             local site = ConstructionSites.expand({ station = s.entity, recipe = line.recipe, owner = entry.leader })

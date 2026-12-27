@@ -37,6 +37,13 @@ local function passable(id)
     return Knowledge:levelOf("system", id) >= DiscoveryDefs.Level.Located
 end
 
+---Whether the player is in system `a` or `b`, or has been.
+local function visited(a, b)
+    local Atlas = require("Modules.Discovery.Managers.Atlas")
+    local SystemMemory = require("Modules.Discovery.Managers.SystemMemory")
+    return a == Atlas.here or b == Atlas.here or SystemMemory:of(a) ~= nil or SystemMemory:of(b) ~= nil
+end
+
 ---Whether the player knows the link between systems `a` and `b` can't be crossed: they are in one of
 ---the two, or have been, and one of its gates doesn't work.
 ---@param a integer
@@ -44,11 +51,29 @@ end
 ---@return boolean
 function GalaxyRoute.knownClosed(a, b)
     local gates = require("Modules.Travel.Managers.GateManager").gates
-    if not gates then return false end
-    local Atlas = require("Modules.Discovery.Managers.Atlas")
-    local SystemMemory = require("Modules.Discovery.Managers.SystemMemory")
-    if not (a == Atlas.here or b == Atlas.here or SystemMemory:of(a) or SystemMemory:of(b)) then return false end
+    if not gates or not visited(a, b) then return false end
     return not gates:crossable(a, b)
+end
+
+-- A link reads as the worse of its two gates, the worst first.
+local GATE_STATES = { "none", "derelict", "closed", "building", "damaged" }
+
+---What the player knows of the gates on the link between systems `a` and `b`: the worse of the two
+---states ("active" when both work whole), or nil while they know neither end (with discovery off they
+---know every link).
+---@param a integer
+---@param b integer
+---@return GateState|nil
+function GalaxyRoute.knownGates(a, b)
+    local gates = require("Modules.Travel.Managers.GateManager").gates
+    if not gates or (Knowledge:enabled() and not visited(a, b)) then return nil end
+    local gate = gates:between(a, b)
+    if not gate then return nil end
+    local far = gates.list[gate.peer]
+    for _, state in ipairs(GATE_STATES) do
+        if gate.state == state or far.state == state then return state end
+    end
+    return "active"
 end
 
 ---The systems on the shortest route (fewest jumps) from `from` to `to`, both included, through systems

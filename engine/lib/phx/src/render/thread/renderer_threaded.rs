@@ -11,11 +11,11 @@ use crate::render::StatsSink;
 use crate::render::thread::RenderThread;
 use crate::render::thread::gpu_timing::capture_start;
 use crate::render::{
-    BindEntry, BindGroupId, BlockLayout, BufferId, GpuCapture, PassCommands, PipelineDesc,
-    PipelineId, ReadSource, ReadbackSlot, ReadbackTicket, RenderCommand, RenderPassDesc,
-    RenderStats, RenderThreadConfig, RenderThreadError, RendererData, ResourceId, ReturnedChunk,
-    SamplerCache, SamplerDesc, SamplerId, ShaderLayout, TexDesc, TexFormat, TexRegion, TexView,
-    VertexFormat,
+    BindEntry, BindGroupId, BlockLayout, BufferId, CubeFace, GpuCapture, PassCommands,
+    PipelineDesc, PipelineId, ReadSource, ReadbackSlot, ReadbackTicket, RenderCommand,
+    RenderPassDesc, RenderStats, RenderThreadConfig, RenderThreadError, RendererData, ResourceId,
+    ReturnedChunk, SamplerCache, SamplerDesc, SamplerId, ShaderLayout, TexDesc, TexFormat,
+    TexRegion, TexView, VertexFormat,
 };
 use crate::window::{PresentMode, WgpuStartupBundle};
 
@@ -99,6 +99,11 @@ impl Renderer {
             .as_ref()
             .map(|b| super::render_thread::wgpu_backend_info(&b.adapter, &b.surface_config))
             .unwrap_or_default();
+        let compressed_hdr = bundle.as_ref().is_some_and(|b| {
+            b.device
+                .features()
+                .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
+        });
         let backbuffer_size = bundle.as_ref().map_or((1, 1), |b| {
             (
                 b.surface_config.width.max(1),
@@ -146,6 +151,7 @@ impl Renderer {
             pending_resize: None,
             data: RendererData::new(destroy_tx, destroy_rx),
         };
+        renderer.data.compressed_hdr = compressed_hdr;
         for (id, desc) in SamplerCache::presets() {
             renderer.create_sampler(id, desc);
         }
@@ -442,6 +448,12 @@ impl Renderer {
 
     pub fn set_texel_2d_by_resource(&mut self, id: ResourceId, x: i32, y: i32, color: [f32; 4]) {
         self.submit(RenderCommand::SetTexel2DByResource { id, x, y, color });
+    }
+
+    /// Pack every level of the 2D texture `src` into `face` of the `BC6H` cube
+    /// `dst` (see `RenderCommand::CompressHdr`).
+    pub fn compress_hdr(&mut self, src: ResourceId, dst: ResourceId, face: CubeFace) {
+        self.submit(RenderCommand::CompressHdr { src, dst, face });
     }
 
     /// Copy `size` texels (width, height, layers) from the origin of `src`

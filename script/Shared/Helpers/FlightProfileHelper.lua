@@ -24,4 +24,13 @@ function FlightProfileHelper.steeredThrust(profile)
     return math.min(profile.thrustForward, profile.thrustReverse)
 end
 
+---The travel drive's multiplier in open space, of the ship's top speed: the drive's cap of the profile's
+---`driveSpeed`.
+---@param profile FlightProfile
+---@return number
+function FlightProfileHelper.driveOpenCap(profile)
+    return Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
+        * profile.driveSpeed / profile.maxSpeed
+end
+
 return FlightProfileHelper

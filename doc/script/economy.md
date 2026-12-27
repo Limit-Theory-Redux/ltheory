@@ -413,6 +413,10 @@ makes one material from one ore, without the energy cells a station needs.
   for each industry ship in the planner, rocks × the bids for their materials. Other ships plan as
   before.
 
+- **Building.** Its drone bay (`dronebay-m-builder` in its loadout) holds unarmed builder drones: they build
+  at its owner's sites it is in reach of, whatever else it does, and at the site it is hired for
+  ([construction](construction.md#hired-ships)).
+
 `Economy/IndustryShipTest` checks the recipes, the planner, a batch, its save record and feeding.
 
 ## Salvage

@@ -58,7 +58,7 @@ The haze of the original Limit Theory: far things sink into the nebula behind th
   - `fog.wispContrast`: how strong the wisps are.
 
   Where the eye sits in the noise is worked out on the CPU in double precision, so the wisps stay put as the camera moves.
-- **Strength.** Settings > Graphics > Space Haze (`GameState.render.spaceHaze`, 0–2, default `spaceLight.haze` = 1) scales the medium. `RenderCoreSystem` hands it to the shaders each frame with `Renderer:setSpaceHaze`.
+- **Strength.** Settings > Graphics > Space Haze (`GameState.render.spaceHaze`, 0–2, default `spaceLight.haze` = 1) scales the medium. `RenderCoreSystem` hands it to the shaders each frame with `Renderer:setSpaceHaze`. Behind the main menu it is a small share of the setting ([the menus](menus.md#behind-the-main-menu)).
 - **One medium.** The haze is held in the space fog's froxel grid with the local clouds and the ion storms, filled and lit once per frame; the passes are in [the renderer guide](../engine/renderer.md#the-space-fog). Noise finer than a froxel across gives its mean. Each frame samples another depth in each slice and blends it with the previous frame's grid, so the wisps along the view rays average out instead of banding.
 - **Its light.** The haze scatters two kinds of light toward the eye:
   - The star's glow: a forward phase function (Henyey-Greenstein g = 0.6, plus a quarter isotropic), tinted by the nebula round the star (`spaceFogGlowLight`). Planets and moons shadow it, and so do ships, rocks and stations through the star's shadow map, so the haze carries their shafts.
