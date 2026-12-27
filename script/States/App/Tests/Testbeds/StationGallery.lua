@@ -7,7 +7,7 @@
 -- form between close stations (`WeatherSystem`) and would hang in the grid. The rows, from the camera outward, and
 -- each station's grammar go to the log as `[StationGallery]` lines.
 --
---   LTHEORY_GALLERY_KIND=<kind>     the station kind (Fabricator by default; `StationEconomyDefs` keys)
+--   LTHEORY_GALLERY_KIND=<kind>     the station kind (Fabricator by default; `StationEconomyDefs` keys, or Depot)
 --   LTHEORY_GALLERY_SEEDS=<n>       seeds per style (5 by default)
 --   LTHEORY_GALLERY_STYLES=<a,b>    the styles, comma-separated (every style with stations by default)
 --   LTHEORY_GALLERY_ABOVE=<share>   how far above the grid the camera stands (0.25 by default)
@@ -15,6 +15,7 @@
 --                                   one style looks closely at one station)
 --   LTHEORY_GALLERY_SEED=<n>        the first seed (7001 by default)
 --   LTHEORY_GALLERY_HOLOS=1         the berths' holograms drawn
+--   LTHEORY_GALLERY_UNFOLD=1        depots (the kind Depot) unfold, else they stand open, fuller by the column
 --   LTHEORY_GALLERY_SKY=neutral     white light before a dark sky, to judge the hulls' own colours
 --   LTHEORY_GALLERY_SHIPS=<a,b>     ships of the first style in front of the stations, near the camera: up to 3 kinds
 --                                   (`HullStyleDefs` keys), to see whether a faction's ships and stations look related
@@ -34,6 +35,10 @@ local HullStyles          = require('Shared.Definitions.HullStyleDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
 local StationEconomies    = require('Shared.Definitions.StationEconomyDefs')
+local HullGenerators      = require('Modules.Constructs.Managers.Generators.HullGenerators')
+local Construction        = require('Modules.Construction.Components')
+local ConstructionConfig  = require('Config.Economy.ConstructionConfig')
+local MarketplaceSystem   = require('Modules.Economy.Systems.MarketplaceSystem')
 local StationHull         = require('Shared.Generation.Hulls.Generators.StationHull')
 local ScaleConfig         = require('Config.Gen.UniverseScaleConfig')
 local Scenarios           = require('Config.Scenarios')
@@ -45,6 +50,7 @@ local KIND = os.getenv('LTHEORY_GALLERY_KIND') or 'Fabricator'
 local SEEDS = tonumber(os.getenv('LTHEORY_GALLERY_SEEDS')) or 5
 local ABOVE = tonumber(os.getenv('LTHEORY_GALLERY_ABOVE')) or 0.25
 local HOLOS = os.getenv('LTHEORY_GALLERY_HOLOS') == '1'
+local UNFOLDS = os.getenv('LTHEORY_GALLERY_UNFOLD') == '1'
 local NEUTRAL = os.getenv('LTHEORY_GALLERY_SKY') == 'neutral'
 local NEAR = tonumber(os.getenv('LTHEORY_GALLERY_NEAR')) or 1
 -- The first seed, and the step between a row's seeds (a prime, so no two land on one design).
@@ -132,7 +138,7 @@ local function build(game)
         for _, star in Registry:view(CelestialComponents.Gen.Star) do star.look.color = Vec3f(1, 1, 1) end
     end
     local styles = stylesShown()
-    local range = assert(StationEconomies[KIND], "StationGallery: no station kind " .. KIND).radiusM
+    local range = assert(HullStyles.stationEconomyParams(KIND).radiusM, "StationGallery: no station kind " .. KIND)
     local radiusM = (range[1] + range[2]) / 2
     local radius = ScaleConfig:toGameUnits(radiusM, "starSystem")
     local ship = bodyOf(game.playerShip)
@@ -156,10 +162,17 @@ local function build(game)
             local b = ((#styles + 1) / 2 - row) * step
             local position = Position(centre.x + across.x * a + up.x * b, centre.y + across.y * a + up.y * b,
                 centre.z + across.z * a + up.z * b)
-            game.constructManager:createStation({
+            local station = game.constructManager:createStation({
                 seed = seed,
                 config = { position = position, scale = radius, isKinematic = true, generation = generation },
             })
+            if KIND == ConstructionConfig.depot.body then
+                -- A depot's racks are filled more from column to column.
+                local openAt = MarketplaceSystem:now() + ConstructionConfig.depot.unfoldS
+                local depot = Construction.Depot({ openAt = openAt })
+                depot.open, depot.filled = not UNFOLDS, UNFOLDS and 0 or SEEDS > 1 and (col - 1) / (SEEDS - 1) or 1
+                station.root:add(depot)
+            end
             Log.Info("[StationGallery] row %d %s, column %d: seed %d, grammar %s", row, style.name, col, seed,
                 tostring(os.getenv('LTHEORY_STATION_GRAMMAR') or StationHull:grammarOf(seed, KIND) or "spire"))
         end

@@ -115,9 +115,11 @@ local function liveKeysOf()
         end
     end
     local Constructs = require("Modules.Constructs.Components")
+    local Construction = require("Modules.Construction.Components")
     local others = {}
     for entity in Registry:view(Constructs.SpaceStation) do
-        if not keys[entity.id] then others[#others + 1] = entity.id end
+        -- (A building depot is gone once its site is built.)
+        if not keys[entity.id] and not entity:get(Construction.Depot) then others[#others + 1] = entity.id end
     end
     table.sort(others)
     for i, id in ipairs(others) do keys[id] = "station#" .. i end

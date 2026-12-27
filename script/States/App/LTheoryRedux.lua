@@ -860,6 +860,8 @@ function LimitTheoryRedux:beginHistory()
     if not density or density <= 0 or years <= 0 then return nil end
     local gen = GameState.gen
     local every = self.wantsTimelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
+    -- A history longer than the default takes its pictures further apart, so the film gets no more of them.
+    if every then every = math.max(every, math.ceil(years * every / Config.gen.historyYears)) end
     local frames, timelapse = nil, nil
     if every then
         frames = {}
