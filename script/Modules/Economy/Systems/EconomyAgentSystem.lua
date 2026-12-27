@@ -605,6 +605,25 @@ function EconomyAgentSystem:endJob(agent)
     enter(agent, State.Idle, "idle")
 end
 
+---A ship under attack beside a station leaves its work and docks there. It looks for other work once it is in port,
+---or after `seconds`.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param station Entity
+---@param now number
+---@param seconds number
+---@return boolean docks False when no port is free: it goes on with its work
+function EconomyAgentSystem:shelter(ship, agent, station, now, seconds)
+    if not DockingSystem:requestDock(ship, station, false) then return false end
+    self.awaiting[ship.id] = nil
+    self:endJob(agent)
+    agent.job = { kind = "park", stage = "park", destination = station.id, payout = 0, duration = 0, claims = {},
+        score = 0, fee = 0 }
+    agent.nextLookAt = now + seconds
+    enter(agent, State.DockingToSell, "running for a port of " .. nameOf(station.id))
+    return true
+end
+
 ---Starts the leg the job is at: docking at the station to buy or sell at, or the flight to the
 ---asteroid. A ship docked elsewhere leaves its port first.
 ---@param ship Entity
