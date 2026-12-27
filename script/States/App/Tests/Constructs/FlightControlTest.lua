@@ -1,8 +1,9 @@
 -- Checks that ships fly from their ControlInput alone: thrust, boost, torque, the travel
 -- drive requests and ramps, and frame-rate independence; that each flight profile gives its
 -- response time, the turn rate an order steers at, and a drive engaged only once lined up; that
--- every profile answers its drive, and slows down after it, alike; and that the set-speed throttle
--- (`SetSpeed`) reaches and holds its speed, stops, boosts and answers the keys as fast as
+-- every profile answers its drive, and slows down after it, alike; that
+-- a collision's spin is soon gone, and a nose that follows a moving facing rests on it; that the set-speed
+-- throttle (`SetSpeed`) reaches and holds its speed, stops, boosts and answers the keys as fast as
 -- thrust held on the input; and that a movement of the mouse steers alike in every window and at every DPI
 -- (with the sensitivity to match). Logs each failed check and ends with a failure exit code.
 local Application           = require("States.Application")
@@ -46,6 +47,10 @@ local HIGH_MULT       = 20000
 local LOW_CAP         = 100
 -- Radians: how far a ship's nose is off the way it flies as its drive drops out.
 local DROP_OUT_TURN   = 0.1
+-- A hard collision's spin, in full turn rates of the ship.
+local COLLISION_RATES = 5
+-- deg/s: how fast a facing sweeps round a battleship, well above the spin a turn of its own may end with.
+local SWEEP_RATE      = 1.5
 -- A multiplier a drive lets go at without a snap, as at the end of the autopilot's braking.
 local RELEASE_MULT    = 3
 -- Time constants of a drag after which a speed has settled.
@@ -259,6 +264,8 @@ function FlightControlTest:onInit()
     self:checkResponseTimes()
     self:checkDriveResponse()
     self:checkDriveRelease()
+    self:checkCollisionSpin()
+    self:checkSweepingFacing()
     self:checkSteeredTurns()
     self:checkSteeredRolls()
     self:checkLineUp()
@@ -525,6 +532,41 @@ function FlightControlTest:flyDriven(ship, mult, seconds)
     ship.drive:setCurrentMult(mult)
     ship.input:setDriveSpeedCap(mult)
     for _ = 1, math.floor(seconds / STEP + 0.5) do self:step(STEP) end
+end
+
+---A ship steered by an order loses the spin of a collision to its drag, not in the time its turns take.
+function FlightControlTest:checkCollisionSpin()
+    local axes = ffi.new("double[?]", NavWorld.AxisCount())
+    self:eachSizedShip(function(ship, profile, name)
+        ship.rb:setVelocity(Vec3f(0, 0, 0), ship.rb:getRot():getUp():scale(math.rad(COLLISION_RATES * profile.pilotTurnRate)))
+        for _ = 1, TURN_STEPS / 2 do
+            NavAgentHelper.writeAxes(axes, 0, ship.entity, ship.input, STEP)
+            self:step(STEP)
+        end
+        local rate = math.deg(length(ship.rb:getVelocityA())) / profile.pilotTurnRate
+        self:check(rate <= ShipFlightSystem.EASED_RATES, name .. ": a collision's spin is soon gone",
+            string.format("%.2f times its own rate", rate))
+    end)
+end
+
+---A nose that follows a facing which sweeps round the ship rests on it; one that swings past a facing at
+---rest doesn't.
+function FlightControlTest:checkSweepingFacing()
+    local ship, target = self:spawnShip(Enums.FlightProfile.Capital, Enums.ShipHulls.VeryLarge), self:spawnShip()
+    local rot, at, away = ship.rb:getRot(), ship.rb:getPos(), 10 * ship.rb:getBoundingRadius()
+    local forward, right = rot:getForward(), rot:getRight()
+    target.rb:setPos(Position(at.x + forward.x * away, at.y + forward.y * away, at.z + forward.z * away))
+    local facing = { getTargetEntityId = function() return target.entity.id end }
+    -- The turn from the nose to the ship's right.
+    local spin = math.rad(SWEEP_RATE)
+    local turn = Vec3f((forward.y * right.z - forward.z * right.y) * spin, (forward.z * right.x - forward.x * right.z) * spin,
+        (forward.x * right.y - forward.y * right.x) * spin)
+    ship.rb:setVelocity(Vec3f(0, 0, 0), turn)
+    self:check(not NavAgentHelper.onFacing(ship.entity, ship.rb, facing), "a ship that swings through its facing isn't on it")
+    target.rb:setVelocity(right:scale(spin * away), Vec3f(0, 0, 0))
+    self:check(NavAgentHelper.onFacing(ship.entity, ship.rb, facing), "a ship that turns with its facing is on it")
+    self:despawn(target)
+    self:despawn(ship)
 end
 
 ---Under the drive every ship is at 1 - 1/e of the drive's speed after the drive's response time, however

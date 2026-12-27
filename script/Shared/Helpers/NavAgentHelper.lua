@@ -91,18 +91,48 @@ end
 -- deg: a turn is over once the ship, let go, runs on for no more than this.
 local TURN_REST = 0.25
 
----Whether a ship's turn is over: let go now, it would stay on its heading.
+---Whether a ship's turn is over: let go now, it would stay on its heading, or beside one that turns itself.
 ---@param shipEntity Entity
+---@param sx number|nil rad/s: the angular velocity its heading turns with, in world axes (at rest by default)
+---@param sy number|nil
+---@param sz number|nil
 ---@return boolean
-function NavAgentHelper.turnOver(shipEntity)
+function NavAgentHelper.turnOver(shipEntity, sx, sy, sz)
     local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
-    local pitch, yaw = ShipFlightSystem:getTurnRates(shipEntity)
-    return (pitch * pitch + yaw * yaw) * profile.turnEaseS / (2 * profile.pilotTurnRate) <= TURN_REST
+    local rb = shipEntity:get(PhysicsComponents.RigidBody):getRigidBody()
+    local spin, nose = rb:getVelocityA(), rb:getRot():getForward()
+    local x, y, z = spin.x - (sx or 0), spin.y - (sy or 0), spin.z - (sz or 0)
+    local roll = x * nose.x + y * nose.y + z * nose.z
+    local rate = math.deg(math.sqrt(math.max(0, x * x + y * y + z * z - roll * roll)))
+    return rate * rate * profile.turnEaseS / (2 * profile.pilotTurnRate) <= TURN_REST
 end
 
----Whether a ship's nose rests on its order's facing: it points there and its turn is over. A ship
----without one has nothing to turn to, nor has one with the facing within its own radius, where the
----navigation world gives none.
+---The angular velocity the direction from a ship to its order's facing turns with, as both move.
+---@param rb RigidBody The ship's
+---@param facing FacingGoalComponent
+---@param point Position Where the facing is now
+---@return number x rad/s, in world axes
+---@return number y
+---@return number z
+local function sweepOf(rb, facing, point)
+    local entityId = facing:getTargetEntityId()
+    local target = entityId and Registry:getEntityById(entityId)
+    local targetCmp = target and target:get(PhysicsComponents.RigidBody)
+    local targetBody = targetCmp and targetCmp:getRigidBody()
+    local at, own = rb:getPos(), rb:getVelocity()
+    local vx, vy, vz = -own.x, -own.y, -own.z
+    if targetBody then
+        local v = targetBody:getVelocity()
+        vx, vy, vz = vx + v.x, vy + v.y, vz + v.z
+    end
+    local dx, dy, dz = point.x - at.x, point.y - at.y, point.z - at.z
+    local d2 = dx * dx + dy * dy + dz * dz
+    return (dy * vz - dz * vy) / d2, (dz * vx - dx * vz) / d2, (dx * vy - dy * vx) / d2
+end
+
+---Whether a ship's nose rests on its order's facing: it points there and turns no more than the facing
+---itself sweeps round the ship. A ship without one has nothing to turn to, nor has one with the facing
+---within its own radius, where the navigation world gives none.
 ---@param shipEntity Entity
 ---@param rb RigidBody The ship's
 ---@param facing FacingGoalComponent|nil
@@ -110,7 +140,8 @@ end
 function NavAgentHelper.onFacing(shipEntity, rb, facing)
     local point = facing and NavAgentHelper.facingPoint(facing)
     if not point or rb:getPos():distance(point) <= rb:getBoundingRadius() then return true end
-    return NavAgentHelper.noseOff(rb, point) <= NavConfig.facingToleranceDeg and NavAgentHelper.turnOver(shipEntity)
+    return NavAgentHelper.noseOff(rb, point) <= NavConfig.facingToleranceDeg
+        and NavAgentHelper.turnOver(shipEntity, sweepOf(rb, facing, point))
 end
 
 -- The navigation world's turn loop (engine/lib/nav/src/controller.rs), which its axes are read back
@@ -149,6 +180,9 @@ end
 local function pacedAxis(axis, spin, maxRate, rate, buildS, easeS, drag, dt)
     if maxRate <= 0 then return 0 end
     rate = math.min(rate, maxRate)
+    -- (a collision's spin is left to the drag, which stops it far sooner than the ship eases out of a turn)
+    local eased = ShipFlightSystem.EASED_RATES * rate
+    spin = Math.Clamp(spin, -eased, eased)
     if dt <= 0 then return Math.Clamp(axis, -rate / maxRate, rate / maxRate) end
     local frequency = math.min(MAX_TURN_FREQUENCY, 1 / dt)
     local limit = math.rad(maxRate) * drag

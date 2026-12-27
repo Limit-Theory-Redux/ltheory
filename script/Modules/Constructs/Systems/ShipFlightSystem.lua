@@ -6,15 +6,14 @@ local FlightProfileComponent = ConstructComponents.FlightProfile
 -- Flight-model gain, from the legacy thrust controller.
 local DRIVE_STEER_GAIN  = 0.1 -- torque while the travel drive is active (no thrust)
 
--- A spin up to this many times the ship's own full rate eases out as a turn does.
-local EASED_RATES       = 1.2
 -- rad/s: a ship that spins slower than this lies still.
 local STILL_SPIN        = 1e-4
 
 --- Ship flight system — direct port of Legacy ThrustController into ECS.
 --- Turns each ship's ControlInput into forces and torques; physics does the rest.
 ---@class ShipFlightSystem
-local ShipFlightSystem = {}
+---@field EASED_RATES number A spin up to this many times the ship's own full rate eases out as a turn does; the drag alone slows a faster one (a collision's)
+local ShipFlightSystem = { EASED_RATES = 1.2 }
 
 ---@param v number
 ---@param limit number
@@ -59,7 +58,7 @@ end
 local function easeTorque(spin, rate, profile, inertia)
     local full = math.rad(rate)
     local slowing, ease = profile.angularDrag * math.abs(spin), full / profile.turnEaseS
-    if slowing <= ease or math.abs(spin) > EASED_RATES * full then return 0 end
+    if slowing <= ease or math.abs(spin) > ShipFlightSystem.EASED_RATES * full then return 0 end
     return (spin > 0 and 1 or -1) * inertia * (slowing - ease)
 end
 
