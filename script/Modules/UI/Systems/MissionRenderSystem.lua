@@ -49,9 +49,11 @@ local TRACKER_TITLE_LINES, TRACKER_STEP_LINES = 2, 3
 local OUTCOMES = {
     complete = "MISSION COMPLETE", failed = "MISSION FAILED", dropped = "MISSION DROPPED",
     skipped = "TUTORIAL SKIPPED", closed = "CONTRACT CLOSED", cold = "THE TRAIL WENT COLD", lapsed = "OFFER LAPSED",
+    lifted = "ORDER LIFTED",
 }
 
-local SOURCES = { tutorial = "TUTORIAL", lead = "LEAD", contract = "CONTRACT", discovery = "EXPLORATION" }
+local SOURCES = { tutorial = "TUTORIAL", lead = "LEAD", contract = "CONTRACT", discovery = "EXPLORATION",
+    orders = "ORDERS" }
 
 ---The eyebrow of a mission of `source`.
 ---@param source string
