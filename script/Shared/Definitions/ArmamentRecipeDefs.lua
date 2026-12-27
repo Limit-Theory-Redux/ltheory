@@ -379,6 +379,14 @@ function ArmamentRecipes.Station(seed, config)
     }
 end
 
+---The registry weapon a drone's guns are, or are made from (a procedural one's base).
+---@param config table Its hull config
+---@return integer weaponId
+function ArmamentRecipes.droneWeapon(config)
+    local gun = doctrineOf(config).drone
+    return gun.weaponId or gun.args.baseWeaponId
+end
+
 ---A drone's pair of small guns (its style's doctrine) on its shoulder sockets (`DroneHull`), and the
 ---capacitor they fire from: a small one, so a drone fights in bursts.
 function ArmamentRecipes.Drone(seed, config)

@@ -6,6 +6,8 @@ local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Reputation = require("Modules.Factions.Managers.Reputation")
 local PhysicsComponents = require("Modules.Physics.Components")
+local DroneComponents = require("Modules.Drones.Components")
+local DroneKinds = require("Shared.Definitions.DroneKindDefs")
 local BattleSides = require("Shared.Combat.BattleSides")
 local CombatPower = require("Shared.Combat.CombatPower")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
@@ -182,6 +184,25 @@ function BattleSystem.stayingOf(entity)
     return CombatPower.staying(hull, shield, defense and defense:getShieldRegen(), armor), hull + armor, shield
 end
 
+---What a carrier's drones add in a fight, those aboard and those out: the damage their guns deal a second,
+---and the hulls that draw fire off it. Nothing without drones that fight.
+---@param entity Entity
+---@return number rate, number staying
+function BattleSystem.dronesOf(entity)
+    local bay = entity:get(DroneComponents.DroneBay)
+    local kind = bay and DroneKinds[bay.kind]
+    if not (kind and kind.armament) then return 0, 0 end
+    local count = bay.aboard + #bay.out
+    if count == 0 then return 0, 0 end
+    local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
+    local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+    local generation = require("Modules.Drones.Systems.DroneSystem").generationFor(entity)
+    local weapon = require("Shared.Content.WeaponResolver")
+        :resolve({ weaponId = ArmamentRecipes.droneWeapon({ generation = generation }) })
+    local each = weapon and CombatPower.weaponRate(weapon, WeaponRegistry:getDamagePerSecond(weapon)) or 0
+    return count * kind.guns * each, count * kind.hullHealth
+end
+
 ---The share of the shots at an entity that hit it (`CombatPower.hitOn`).
 ---@param entity Entity
 ---@param size string Its size class
@@ -205,7 +226,7 @@ function BattleSystem:look(entity)
     if not known then
         local targetable = entity:get(ConstructComponents.Targetable)
         local rate, light, lightGun = BattleSystem.weaponRate(entity)
-        known = { id = entity.id, entity = entity, rate = rate, light = light, lightGun = lightGun, strength = 0,
+        known = { id = entity.id, entity = entity, gunRate = rate, light = light, lightGun = lightGun, strength = 0,
             size = targetable and targetable:getSizeClass() or "small" }
         known.hit = BattleSystem.hitOn(entity, known.size)
         self.known[entity.id] = known
@@ -213,7 +234,9 @@ function BattleSystem:look(entity)
     if known.lookedAt == self.stamp then return known end
     known.lookedAt = self.stamp
     known.team, known.faction = teamOf(entity)
-    known.staying, known.hull, known.shield = staying, hull, shield
+    local droneRate, droneStaying = BattleSystem.dronesOf(entity)
+    known.rate = known.gunRate + droneRate
+    known.staying, known.hull, known.shield = staying + droneStaying, hull, shield
     known.x, known.y, known.z = at.x, at.y, at.z
     return known
 end

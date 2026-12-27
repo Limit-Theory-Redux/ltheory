@@ -45,6 +45,11 @@ All drones aboard build, the strike drones too.
   drones back, their guns at rest; taken over, they are its new owner's. A jump
   takes the drones that are out aboard.
 
+## Strength
+
+A carrier's drones count in what it brings to a fight (`BattleSystem.dronesOf`):
+the guns of those aboard and out, and their hulls, which draw fire off it.
+
 ## Scale
 
 Drones only exist in flight near the camera and only in a fight: a carrier that

@@ -227,12 +227,17 @@ end
 
 ---The style a carrier builds its drones in: its faction's (`HullStyleDefs`), its drone kind's
 ---generation in it, else in the industrial style.
+---@param carrier Entity
+---@return table generation
+---@return Entity|nil faction
 local function generationFor(carrier)
     local faction = FactionManager:factionOf(carrier)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
     return HullStyles.generationOf(style, "Drone") or HullStyles.generationOf(HullStyles.styles.Industrial, "Drone"),
         faction
 end
+
+DroneSystem.generationFor = generationFor
 
 ---The design a carrier's drones of a kind are built on, one per faction and kind: its seed and hull config.
 ---@param carrier Entity
