@@ -3,11 +3,6 @@
 -- and a `grid` group sets its names side by side and scrolls when they are more than fit. `github` is a
 -- person's GitHub login, which keeps them out of the contributors.
 
--- The name a contributor is credited by, where it is not their GitHub login.
-local CONTRIBUTOR_NAMES = {
-    dgavedissian = "dga",
-}
-
 local basedOn = {
     title = "Based on Limit Theory by",
     lead = true,
@@ -23,6 +18,12 @@ local maintainers = {
         { name = "Flatfingers",   github = "Flatfingers" },
         { name = "BFett" },
     },
+}
+
+local thanks = {
+    title = "Special thanks",
+    column = 2,
+    names = { { name = "dga", github = "dgavedissian", note = "Former maintainer" } },
 }
 
 local contributors = { title = "Contributors", column = 2, grid = true, names = {} }
@@ -43,7 +44,7 @@ local material = {
     foot = "All licences are in NOTICE and THIRD_PARTY_LICENSES.txt.",
 }
 
-Config.credits = { basedOn, maintainers, contributors, music, material }
+Config.credits = { basedOn, maintainers, thanks, contributors, music, material }
 
 -- The repository's GitHub contributors (`Config/CreditsContributors.lua`, made by
 -- tools/credits/update-contributors.sh), most commits first, without anyone credited above.
@@ -55,6 +56,6 @@ for _, group in ipairs(Config.credits) do
 end
 for _, login in ipairs(require("Config.CreditsContributors")) do
     if not credited[login:lower()] then
-        contributors.names[#contributors.names + 1] = { name = CONTRIBUTOR_NAMES[login] or login, github = login }
+        contributors.names[#contributors.names + 1] = { name = login, github = login }
     end
 end
