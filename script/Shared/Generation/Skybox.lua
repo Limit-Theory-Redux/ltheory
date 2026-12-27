@@ -123,9 +123,12 @@ function Skybox.CreateSmall(seed)
     end
     local sky = GenUtil.GenerateCube {
         label = "Sky.linear", shader = Cache.Shader("fullscreen_ndc", "gen/sky_linear"), size = SMALL_RES,
-        format = TexFormat.RG11B10F, inputs = { { maps.envMap:view(), Samplers.LinearClamp } },
+        format = TexFormat.RG11B10F, inputs = { { maps.envMap:view(), Samplers.LinearClamp } }, mips = true,
     }
-    if maps.stars then drawStarsInto(sky, maps.stars, maps.through) end
+    if maps.stars then
+        drawStarsInto(sky, maps.stars, maps.through)
+        sky:genMipmap()
+    end
     return sky
 end
 

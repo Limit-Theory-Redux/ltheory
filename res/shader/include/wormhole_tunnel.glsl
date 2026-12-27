@@ -11,6 +11,10 @@
    along the way, so all of it streams past and none comes back. The gas is read from the tiling noise
    volume along a slowly drifting, turning line, so its tiles never line up again.
 
+   Seen from outside, through the way in, the tunnel stands still in its ring: a place along it is told from
+   the ring, not from the eye. Its gas churns and turns slowly where it is (`stir`), and the lights on its walls
+   are points, which are drawn out into streaks as the ship is taken along (`rush`).
+
    Nothing on the walls is finer than a pixel sees there: the gas is read as coarsely as the pixel is
    wide, and a streak thinner than a pixel is drawn a pixel wide and as much dimmer.
 
@@ -51,6 +55,10 @@ struct Lane {
   float glow;    // how much of its glow in the mist is left (1..0)
   float mouth;   // how far ahead the way in is (> 0: the eye has not passed it yet; the tunnel shows only through it)
   vec2 mouthAside; // its middle, from the eye across the way
+  float fixedAt; // the place along the way the gas in the opening is told by: the way in's while it is ahead
+  float rush;    // how far the ship is taken along (0..1)
+  float stir;    // the seconds the gas has churned
+  float lens;    // how far the opening bends the sky beyond it together (1..0)
 };
 
 Lane laneNow() {
@@ -68,6 +76,11 @@ Lane laneNow() {
   w.mouth = drawUser[6].x;
   w.mouthAside = drawUser[6].yz;
   w.glow = drawUser[6].w;
+  w.fixedAt = w.s + max(w.mouth, 0.0);
+  // (carried in the lengths of the lane's directions)
+  w.rush = clamp(length(drawUser[1].xyz) - 1.0, 0.0, 1.0);
+  w.lens = clamp(length(drawUser[2].xyz) - 1.0, 0.0, 1.0);
+  w.stir = max(length(drawUser[3].xyz) - 1.0, 0.0);
   // While the way in is ahead the star is in the middle of the opening; after it, where it is said to be.
   w.toStar = normalize(w.mouth > 0.0 ? vec3(w.aside, max(w.ahead, 1e-3)) : vec3(drawUser[6].yz, 1.0));
   return w;
@@ -94,7 +107,7 @@ float laneMouth(vec3 d, Lane w) {
   float e = throughRing(d, w.mouthAside, w.mouth);
   if (e > 1.5) return 1e6;
   vec2 n = d.xy * (w.mouth / d.z) - w.mouthAside;
-  float torn = textureLod(fogNoise, vec3(n * 0.3, 0.02 * w.s), 0.0).x - 0.5;
+  float torn = textureLod(fogNoise, vec3(n * 0.3, 0.09 * w.stir), 0.0).x - 0.5;
   float opening = 4.0 * w.width * (1.0 - w.width);
   return e / max(w.width * (1.0 + 0.7 * torn * opening), 1e-3);
 }
@@ -108,11 +121,14 @@ vec2 tunnelWinds(float s) {
               0.55 * sin(0.0970 * s + 2.1) + 0.90 * sin(0.0431 * s));
 }
 
-// The tunnel's middle `z` ahead of the eye, seen from it: through the middle of the opening ahead.
+// The tunnel's middle `z` ahead of the eye, seen from it: from the way in, or from the eye once that is behind it,
+// through the middle of the opening ahead.
 vec2 tunnelMiddle(Lane w, float z) {
-  vec2 here = tunnelWinds(w.s) + w.off;
-  if (z <= 0.0) return tunnelWinds(w.s + z) - here;
-  return tunnelWinds(w.s + z) - mix(here, tunnelWinds(w.s + w.ahead) - w.aside, min(z / w.ahead, 1.0));
+  float from = max(w.mouth, 0.0);
+  vec2 here = tunnelWinds(w.fixedAt) + w.off;
+  if (z <= from) return tunnelWinds(w.s + z) - here;
+  return tunnelWinds(w.s + z)
+      - mix(here, tunnelWinds(w.s + w.ahead) - w.aside, min((z - from) / max(w.ahead - from, 1e-3), 1.0));
 }
 
 // How far outside wall `k` (0..2, one round the other) the ray along `d` is after `t`: < 0 inside it.
@@ -154,8 +170,8 @@ vec4 tunnelNoise(vec3 q, float foot) {
 }
 
 // Light drawn out along the wall: `n` streaks round it, each a while long, at the angle `a` (turns) and
-// `s` along the way. `footA`, `footS`: a pixel's size there.
-vec3 drawnStars(float a, float s, float n, float len, float footA, float footS, int salt) {
+// `s` along the way. `drawn`: how far each is drawn out (0..1), a point at 0. `footA`, `footS`: a pixel's size there.
+vec3 drawnStars(float a, float s, float n, float len, float drawn, float footA, float footS, int salt) {
   float lane = a * n;
   int i = int(floor(lane));
   float across = fract(lane) - 0.5;
@@ -171,9 +187,9 @@ vec3 drawnStars(float a, float s, float n, float len, float footA, float footS, 
   // A lane narrower than a pixel or two shows no streaks, only their mean, which the haze stands for.
   float seen = 1.0 - smoothstep(0.25, 0.6, footA * n);
   float x = (across - at) / shown;
-  float f = fract(row);
+  float half_ = 0.5 * max(drawn, clamp(max(6.0 * width * TAU / n, 2.0 * footS) / len, 0.0, 1.0));
   float soft = clamp(footS / len, 0.4, 0.5);
-  float along = smoothstep(0.0, soft, f) * smoothstep(1.0, 1.0 - soft, f);
+  float along = 1.0 - smoothstep(1.0 - 2.0 * soft, 1.0, abs(fract(row) - 0.5) / half_);
   float warm = smoothstep(0.55, 1.0, latticeValue(ivec3(i, j, 5), uint(salt)));
   vec3 tint = mix(vec3(0.55, 0.72, 1.35), vec3(1.25, 0.95, 0.85), warm);
   return tint * (exp(-x * x) * along * seen * (width / shown) * (0.10 + 0.75 * bright * bright * bright));
@@ -187,11 +203,14 @@ float starShine(Lane w, float z) {
 
 #ifdef LANE_WALLS
 vec3 tunnelLight(vec3 d, Lane w, float px) {
-  float reach = d.z > 0.0 ? min(max(w.ahead, 0.0) / max(d.z, 1e-4), kWallReach) : kWallReach;
+  // From the way in on: before it there are no walls.
+  float from = max(w.mouth, 0.0) / max(d.z, 1e-4);
+  float reach = d.z > 0.0 ? from + min((max(w.ahead, 0.0) - max(w.mouth, 0.0)) / max(d.z, 1e-4), kWallReach)
+      : kWallReach;
   // The ray meets three walls, one round the other: the first two are torn veils. Found in growing
   // steps, then closed in on.
-  float t0 = 0.12;
-  float grow = pow(max(reach, 0.2) / t0, 1.0 / float(kWallSteps));
+  float t0 = max(from, 0.12);
+  float grow = pow(max(reach, t0 + 0.08) / t0, 1.0 / float(kWallSteps));
   vec3 hit = vec3(reach);
   float t = t0;
   float was = wallMiss(d, w, t0, 0);
@@ -228,14 +247,16 @@ vec3 tunnelLight(vec3 d, Lane w, float px) {
     float r = max(length(out_), 1e-3);
     vec2 n = out_ / r;
     // The walls turn slowly along the way.
-    float turn = 0.045 * s * (1.0 - 0.3 * fk) + fk * 2.1;
+    float turn = (0.045 * s + 0.02 * w.stir) * (1.0 - 0.3 * fk) + fk * 2.1;
     float cs = cos(turn), sn = sin(turn);
     vec2 m = vec2(n.x * cs - n.y * sn, n.x * sn + n.y * cs);
     float footA = px * tk / r, footS = px * tk / sine;
     vec3 drift = vec3(0.021 * s + 3.7 * fk, 0.0137 * s, 5.3 * fk);
     float foot = max(footA * 1.7, footS * 0.27);
-    vec4 broad = tunnelNoise(vec3(m * 0.85, s * 0.17) + drift, foot * 0.8);
-    vec4 fine = tunnelNoise(vec3(m * (1.7 + 0.5 * fk), s * 0.27) + drift.zxy + (broad.xyw - 0.5) * 2.2, foot);
+    // The two go different ways through the noise, so the gas changes its shape where it is.
+    vec4 broad = tunnelNoise(vec3(m * 0.85, s * 0.17) + drift + w.stir * vec3(0.031, -0.022, 0.0), foot * 0.8);
+    vec4 fine = tunnelNoise(vec3(m * (1.7 + 0.5 * fk), s * 0.27) + drift.zxy + (broad.xyw - 0.5) * 2.2
+        + w.stir * vec3(-0.043, 0.052, 0.0), foot);
     float body = smoothstep(0.36, 0.74, 0.62 * broad.x + 0.38 * fine.x);
     float thread = smoothstep(0.42, 0.95, fine.y);
     float dens = body * (0.35 + 0.65 * fine.w) + 0.75 * thread * thread * (0.25 + body);
@@ -251,7 +272,8 @@ vec3 tunnelLight(vec3 d, Lane w, float px) {
     float haze = exp(-tk / 24.0);
     float turns = atan(m.y, m.x) / TAU + 0.5;
     float across = j == 0 ? 34.0 : j == 1 ? 58.0 : 90.0;
-    vec3 streaks = drawnStars(turns, s, across, j == 0 ? 3.2 : 4.6, footA / TAU, footS, 11 + 7 * j);
+    vec3 streaks = drawnStars(turns, s, across, j == 0 ? 3.2 : 4.6, w.rush, footA / TAU, footS,
+        11 + 7 * j);
     vec3 gas = own * (j == 2 ? 0.8 : 1.0) + lit * (0.2 + 0.8 * cover);
     sum += through * haze * near * (gas + streaks * (1.0 - 0.6 * cover));
     through *= 1.0 - cover;
@@ -270,9 +292,9 @@ vec3 tunnelLight(vec3 d, Lane w, float px) {
 #endif
 
 vec3 farMist(Lane w, float u, vec2 n) {
-  float turn = 0.03 * w.s + 1.2 * u;
+  float turn = 0.03 * w.fixedAt + 0.02 * w.stir + 1.2 * u;
   vec2 m = vec2(n.x * cos(turn) - n.y * sin(turn), n.x * sin(turn) + n.y * cos(turn)) * u;
-  vec4 a = tunnelNoise(vec3(m * 0.9, w.s * 0.03), 0.02 * max(w.ahead, 1.0));
+  vec4 a = tunnelNoise(vec3(m * 0.9, w.fixedAt * 0.03 + w.stir * 0.03), 0.02 * max(w.ahead, 1.0));
   float body = smoothstep(0.3, 0.75, a.x);
   // Dark lanes and lit folds, as the walls have, bluer toward them.
   float folds = smoothstep(0.35, 0.8, a.y) * body;

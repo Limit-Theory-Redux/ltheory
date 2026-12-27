@@ -304,7 +304,10 @@ one looks like a mere zoom, so the tunnel between them is made up, for the sense
 - **The way in** is a ring: the gate's own, or, from open space, a mouth that opens ahead and comes at the
   ship. A gate's opens once a ship comes near its front, whole and by itself, and stays open until the ship has
   left. The tunnel shows through it, and the old system round it in its own light, until the eye has passed.
-  Nothing cuts: only then is the old system torn down, unseen.
+  Seen from outside the tunnel stands still in the ring: its gas churns and turns slowly in place, and the lights on
+  its walls are points. The rush comes up as the ship flies in, and draws them out. A stretch of tunnel begins where
+  its bends leave the star in view to who looks straight in.
+  Nothing cuts: only once the eye has passed is the old system torn down, unseen.
 - **The tunnel** (`include/wormhole_tunnel`): walls of glowing gas, with the light of the sky the ship left and
   of stars drawn out along them, in long bends. How far the ship has flown only ever grows, and the walls are
   made from that, so they run past one way and never come round again, however long the crossing takes.
@@ -313,7 +316,9 @@ one looks like a mere zoom, so the tunnel between them is made up, for the sense
   (`LaneScene:drawFlare`). All of it is known before the system is built: the sky from the system's seed, the way it
   is looked at from where the arrival gate will stand, the star's kind and temperature from the galaxy. The sky is a
   small copy (`NextSky`, `Skybox.CreateSmall`), made over frames as the ship comes toward the gate; until it is there
-  the far end holds mist alone. The far end comes nearer all the time, ever more slowly, so it neither arrives early
+  the far end holds mist alone. The far end bends a wide part of that sky together, as a wormhole's mouth does, so its
+  gas and stars show though the opening is small; at the arrival gate it unfolds to its own size, and the system
+  itself takes its place there. The far end comes nearer all the time, ever more slowly, so it neither arrives early
   nor turns back. From outside, the same shows through a gate's ring.
   Where a bend of the tunnel lies across the way, the gas of its walls hides it (`tunnelClear`): first the star,
   which only shines straight, then the light of the mist round it.

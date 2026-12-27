@@ -20,7 +20,8 @@ local TravelSheathSystem = require("Modules.Constructs.Systems.TravelSheathSyste
 -- the tunnel's walls are drawn on a shell round the eye (effect/wormhole_lane, include/wormhole_tunnel),
 -- which hides the world behind it: the old system while it is torn down, the next one while it is built.
 --
---   (near     the wormhole opens in the ring of the gate a ship draws near, `openIn`, before all this;)
+--   (near     the wormhole opens in the ring of the gate a ship draws near, `openIn`, before all this: it stands
+--             still there, only its gas churns;)
 --   in        the way in is a ring: the gate's own, or a mouth that opens ahead of the ship and comes at
 --             it. The tunnel shows only through it, the old system round it, until the eye has passed
 --             (`inside`): from there on the old system can go;
@@ -54,8 +55,16 @@ LaneScene.APPROACH_SECONDS = 3.6
 local LANE_MULT = 2000
 -- The ship's speed the drive's effects see in the lane, game units a second.
 local LANE_SPEED = 2000
--- How fast the walls stream past (tunnel radii a second).
+-- How fast the walls stream past (tunnel radii a second), once the ship is taken along: from outside they stand still.
 local FLOW = 4.5
+-- The seconds that takes to come up as the ship flies in.
+local RUSH_S = 1.2
+-- A stretch of tunnel begins where at least so much of its star's light comes through the bends to who looks straight
+-- into it: the most steps along the way, and how long each is (tunnel radii), that place is looked for.
+local CLEAR_LEAST, CLEAR_TRIES, CLEAR_STEP = 0.85, 40, 1.5
+-- The seconds the sky in the opening takes to unfold to its own size once the ship is at the arrival gate
+-- (include/wormhole_tunnel `lens`).
+local UNFOLD_S = 1.6
 -- The opening ahead (tunnel radii): how far off it is at first, where it comes to at most while the ship
 -- cruises, and in how many seconds it covers about two thirds of that way.
 local FAR, NEAR, NEARING_S = 26, 13, 40
@@ -139,6 +148,51 @@ local starDir = Vec3f(0, 0, 0)
 
 local function smooth(t) return Math.SmoothStep3(Math.Clamp01(t)) end
 
+---Where the tunnel's middle runs, `s` along the way (include/wormhole_tunnel `tunnelWinds`).
+---@param s number
+---@return number x
+---@return number y
+local function winds(s)
+    return 0.62 * math.sin(0.1130 * s) + 0.95 * math.sin(0.0517 * s + 1.3),
+        0.55 * math.sin(0.0970 * s + 2.1) + 0.90 * math.sin(0.0431 * s)
+end
+
+---What the gas in the bends of a stretch of tunnel leaves (1..0) of a light that shines straight through it: the
+---shaders' `tunnelClear`, for a star's own light.
+---@param s number Where along the way the stretch begins
+---@param long number How long it is (tunnel radii)
+---@param ax number How far off its middle the light's line is at its beginning, across
+---@param ay number the same, up
+---@param bx number and at its end, across
+---@param by number the same, up
+---@return number
+local function gasLeaves(s, long, ax, ay, bx, by)
+    local hereX, hereY = winds(s)
+    local endX, endY = winds(s + long)
+    local steps, gas = 12, 0
+    for i = 1, steps do
+        local k = (i - 0.5) / steps
+        local x, y = winds(s + k * long)
+        x = ax + (bx - ax) * k - (x - (hereX + (endX - hereX) * k))
+        y = ay + (by - ay) * k - (y - (hereY + (endY - hereY) * k))
+        local inner = 1 - 0.18 * (1 - math.exp(-0.35 * (1 - k) * long))
+        gas = gas + smooth((math.sqrt(x * x + y * y) - inner) / 0.35)
+    end
+    return math.exp(-gas * long / steps * GAS_DEPTH)
+end
+
+---The first place along the way, from `s` on, where a stretch of tunnel can begin with its star in view
+---(`CLEAR_LEAST`).
+---@param s number
+---@return number
+local function clearStretch(s)
+    for _ = 1, CLEAR_TRIES do
+        if gasLeaves(s, FAR, 0, 0, 0, 0) >= CLEAR_LEAST then break end
+        s = s + CLEAR_STEP
+    end
+    return s
+end
+
 local function renderLane(lane)
     return function(_, blendMode)
         if not drawn then
@@ -159,7 +213,7 @@ local function renderLane(lane)
         if blendMode == BlendMode.Disabled then
             pass:setInputs(noise:view(), Samplers.LinearMipRepeat)
         else
-            pass:setInputs(noise:view(), Samplers.LinearMipRepeat, sky, Samplers.LinearClamp)
+            pass:setInputs(noise:view(), Samplers.LinearMipRepeat, sky, Samplers.LinearMipClamp)
         end
         -- The lane's values in the draw block's free slots (include/wormhole_tunnel, `laneNow`):
         -- `vec4 drawUser[7]` is 28 floats in the block's FFI struct, slot i, lane k at i * 4 + k.
@@ -167,9 +221,12 @@ local function renderLane(lane)
         local a, up, ea, star = lane.axis, lane.up, lane.envAxis, lane.star
         local na = lane.beyond and lane.beyond.axis or ea
         u[0], u[1], u[2], u[3] = lane.way, v.ahead, v.asideX, v.asideY
-        u[4], u[5], u[6], u[7] = a.x, a.y, a.z, v.offX
-        u[8], u[9], u[10], u[11] = up.x, up.y, up.z, v.offY
-        u[12], u[13], u[14], u[15] = ea.x, ea.y, ea.z, lane.portalAt and -v.shell or v.shell
+        -- (Of the directions' lengths, what is over 1 are values of their own.)
+        local rush, lens, stir = 1 + lane.rush, 1 + lane:lens(), 1 + lane.stir
+        u[4], u[5], u[6], u[7] = a.x * rush, a.y * rush, a.z * rush, v.offX
+        u[8], u[9], u[10], u[11] = up.x * lens, up.y * lens, up.z * lens, v.offY
+        u[12], u[13], u[14] = ea.x * stir, ea.y * stir, ea.z * stir
+        u[15] = lane.portalAt and -v.shell or v.shell
         u[16], u[17], u[18] = na.x * shown, na.y * shown, na.z * shown
         u[19] = v.mouth > 0 and lane.width or lane:mistLeft()
         u[20], u[21], u[22], u[23] = star.x, star.y, star.z, star.angle
@@ -205,7 +262,9 @@ function LaneScene:start(star, seed, beyond)
     self.time, self.share = 0, 0
     -- Whether the way in is to be open, how far on it is in opening (0..1), and how wide that makes it.
     self.opens, self.opened, self.width = true, 0, 0
-    self.way = seed % 900
+    self.way = clearStretch(seed % 900)
+    -- Where the way in lies along it, how far the ship is taken along (0..1), and how long the gas has churned.
+    self.mouthWay, self.rush, self.stir = self.way, 0, 0
     local a, look = self.axis, star.look
     -- The way the sky the ship left is seen, kept when the lane turns (`arrive`).
     self.envAxis = Vec3f(a.x, a.y, a.z)
@@ -226,7 +285,7 @@ function LaneScene:lookIn()
     local dt = math.min(now - (self.lookedAt or now), 0.1)
     self.lookedAt = now
     self:widen(dt)
-    self.way = self.way + FLOW * dt
+    self.stir = self.stir + dt
     local v = self.view or { starX = 0, starY = 0 }
     self.view = v
     local eye = CameraManager:getEye()
@@ -236,6 +295,8 @@ function LaneScene:lookIn()
     local ux, uy, uz = a.y * rz - a.z * ry, a.z * rx - a.x * rz, a.x * ry - a.y * rx
     v.mouth = self.width > 0.002 and (dx * a.x + dy * a.y + dz * a.z) / r or 0
     v.mouthX, v.mouthY = (dx * rx + dy * ry + dz * rz) / r, (dx * ux + dy * uy + dz * uz) / r
+    -- It stands still in the ring, whichever way the eye goes.
+    self.way = self.mouthWay - v.mouth
     v.ahead = v.mouth + FAR
     v.asideX, v.asideY, v.offX, v.offY = v.mouthX, v.mouthY, -v.mouthX, -v.mouthY
     v.shell = v.mouth * r
@@ -472,6 +533,12 @@ function LaneScene:open()
     Log.Info("Lane: the opening clears onto the new system")
 end
 
+---How far the opening bends the next system's sky together (1..0): not where the system itself is to show.
+---@return number
+function LaneScene:lens()
+    return self.arrivedAt and 1 - smooth((self.time - self.arrivedAt) / UNFOLD_S) or 1
+end
+
 ---How much of the mist is left in the opening (1..0).
 ---@return number
 function LaneScene:mistLeft()
@@ -688,15 +755,6 @@ function LaneScene:lookAtStar(dt, eye, v)
     end
 end
 
----Where the tunnel's middle runs, `s` along the way (include/wormhole_tunnel `tunnelWinds`).
----@param s number
----@return number x
----@return number y
-local function winds(s)
-    return 0.62 * math.sin(0.1130 * s) + 0.95 * math.sin(0.0517 * s + 1.3),
-        0.55 * math.sin(0.0970 * s + 2.1) + 0.90 * math.sin(0.0431 * s)
-end
-
 ---How much of the next system's star is seen (1..0) through the gas in the tunnel's bends, for what is drawn over the
 ---scene: the shaders' `tunnelClear` along the way to it, for its own light.
 ---@return number
@@ -705,21 +763,9 @@ function LaneScene:starSeen()
     if not v or v.ahead <= 0 then return 1 end
     -- From the way in on: before it there are no walls.
     local from = math.max(v.mouth, 0)
-    local way = v.ahead - from
     local starX, starY = self:starWay()
-    local hereX, hereY = winds(self.way)
-    hereX, hereY = hereX + v.offX, hereY + v.offY
-    local endX, endY = winds(self.way + v.ahead)
-    endX, endY = endX - v.asideX, endY - v.asideY
-    local steps, gas = 12, 0
-    for i = 1, steps do
-        local z = from + (i - 0.5) / steps * way
-        local k, x, y = z / v.ahead, winds(self.way + z)
-        x, y = starX * z - (x - (hereX + (endX - hereX) * k)), starY * z - (y - (hereY + (endY - hereY) * k))
-        local inner = 1 - 0.18 * (1 - math.exp(-0.35 * (v.ahead - z)))
-        gas = gas + smooth((math.sqrt(x * x + y * y) - inner) / 0.35)
-    end
-    return math.exp(-gas * way / steps * GAS_DEPTH)
+    return gasLeaves(self.way + from, v.ahead - from, starX * from + v.offX, starY * from + v.offY,
+        starX * v.ahead - v.asideX, starY * v.ahead - v.asideY)
 end
 
 ---The way to the star from the eye, across the lane for each step along it (include/wormhole_tunnel `toStar`): in the
@@ -781,14 +827,16 @@ function LaneScene:update(dt)
     if not self.ship or not Registry:hasEntity(self.ship) then return end
     local t = self:approach()
     if self.mouth then self:moveWithOpening() elseif self.mouthIn and self.time < IN_GATE_MOST_S then self:flyIn(dt) end
-    -- The walls stream past, and in the approach as fast as the opening comes.
+    -- The walls stream past once the ship is taken along, and in the approach as fast as the opening comes.
     local before = self.view and self.view.ahead
     self:look(dt)
-    local flow = FLOW * dt
+    self.rush, self.stir = smooth(self.time / RUSH_S), self.stir + dt
+    local flow = FLOW * self.rush * dt
     if self.approachAt and before then
         flow = flow + (math.max(before - self.view.ahead, 0) - flow) * smooth(t * 4)
     end
-    self.way = self.way + flow
+    self.mouthWay = self.mouthWay + flow
+    self.way = self.mouthWay - (self.view and self.view.mouth or 0)
     if self.ownFov then
         local wide = APPROACH_FOV * math.sin(math.pi * t) ^ 2
         CameraManager:setFovOverride(CameraManager:verticalFov(Config.render.camera.fov + wide))
