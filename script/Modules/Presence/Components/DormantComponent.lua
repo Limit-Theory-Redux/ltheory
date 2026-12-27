@@ -46,6 +46,7 @@ local Component = require("Core.ECS.Component")
 ---@field cx number|nil The motion of what it set out from, x
 ---@field cy number|nil The same, y
 ---@field cz number|nil The same, z
+---@field movedAt number|nil When its way was last moved on: a leader moves before those beside it, once a step
 ---@field leader Entity|nil The leader it keeps its place beside
 ---@field ox number|nil That place from the leader, x
 ---@field oy number|nil The same, y
