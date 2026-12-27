@@ -230,7 +230,9 @@ function NavAgentHelper.writeAxes(axes, agent, shipEntity, input, dt)
     input:setYaw(yaw)
     input:setRoll(pacedAxis(roll, rollSpin, maxRoll, profile.pilotRollRate, profile.rollBuildS, profile.turnEaseS,
         drag, dt))
-    input:setThrustForward(axes[base + AXIS_FORWARD])
+    local forward = axes[base + AXIS_FORWARD]
+    local own = forward > 0 and profile.thrustForward or profile.thrustReverse
+    input:setThrustForward(forward * (FlightProfileHelper.steeredThrust(profile) / own))
     input:setThrustRight(axes[base + AXIS_RIGHT])
     input:setThrustUp(axes[base + AXIS_UP])
 end
