@@ -35,6 +35,8 @@ pub struct TextData {
     // TODO: workaround. For some reason zeno crate (used by swash) shifts placement.left
     // by several pixels to the left that makes position coordinate negative in some cases
     padding: f32,
+    /// How far right of its padding a single line stands in its view, in GUI units.
+    indent: f32,
     // The screen's pixels per unit of the GUI, as last asked for: the image is drawn in pixels.
     density: f32,
 
@@ -112,6 +114,7 @@ impl TextData {
             max_advance: 0.0,
 
             padding: 5.0,
+            indent: 0.0,
             density: 1.0,
 
             rebuild_layout: true,
@@ -291,7 +294,23 @@ impl TextData {
 
     /// The margin at the image's sides, in its pixels.
     fn margin(&self) -> f32 {
-        self.padding * self.density
+        (self.padding + self.indent) * self.density
+    }
+
+    /// The indent that puts a single line where its alignment says in a view `width` wide. The layout
+    /// itself can't: it has no width, as the line must not wrap.
+    fn indent_in(&self, width: f32) -> f32 {
+        let share = match self.alignment {
+            Alignment::Center => 0.5,
+            Alignment::End => 1.0,
+            _ => return 0.0,
+        };
+        if self.multiline {
+            return 0.0;
+        }
+
+        let line = self.layout.width().ceil() / self.density + self.padding * 2.0;
+        ((width - line) * share * self.density).floor().max(0.0) / self.density
     }
 
     pub fn calculate_rect(
@@ -309,7 +328,7 @@ impl TextData {
         self.set_scale_factor(scale_factor);
         self.update_text_layout(text_ctx);
 
-        let width = self.layout.width().ceil() + self.margin() * 2.0;
+        let width = self.layout.width().ceil() + self.padding * self.density * 2.0;
         let height = self.layout.height().ceil();
 
         Some(Vec2::new(width, height))
@@ -337,7 +356,7 @@ impl TextData {
 
         let mut selection_changed = false;
         if focused && !self.text.is_empty() {
-            widget_pos.x += self.padding;
+            widget_pos.x += self.padding + self.indent;
 
             selection_changed = self.selection.update(
                 &self.layout,
@@ -361,6 +380,7 @@ impl TextData {
         if !std::mem::take(&mut self.texture_stale) {
             return None; // the texture shows the current layout
         }
+        self.indent = self.indent_in(width);
 
         // Create buffer to render into
         let width = (self.layout.width().ceil() + self.margin() * 2.0) as u32;

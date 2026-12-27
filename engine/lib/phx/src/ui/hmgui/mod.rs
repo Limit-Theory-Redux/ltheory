@@ -135,8 +135,7 @@ mod tests {
             let root = root.as_ref();
             let column = root.get_container_item().children[0].clone();
             let column = column.as_ref();
-            let size = column.get_container_item().children[0].as_ref().size;
-            size
+            column.get_container_item().children[0].as_ref().size
         };
 
         let (plain, dense) = (size(1.0), size(2.0));
@@ -144,6 +143,36 @@ mod tests {
             (plain - dense).abs().max_element() <= 2.0,
             "{plain} {dense}"
         );
+    }
+
+    #[test]
+    fn test_hmgui_centred_line_stands_in_the_middle() {
+        let (mut gui, input, mut r) = init_test();
+        let mut style = TextStyle::default();
+        style.set_font_family("Unageo-Medium");
+        style.set_font_size(14.0);
+        let color = crate::render::Color::WHITE;
+        let mut text = TextData::new("123", &style, &color, &color, TextAlignment::Middle, false);
+
+        gui.begin_gui(300.0, 200.0);
+        gui.begin_vertical_container();
+        gui.set_alignment(AlignHorizontal::Left, AlignVertical::Top);
+        gui.text_view(&mut text, false);
+        gui.set_fixed_width(200.0);
+        gui.end_container();
+        gui.end_gui(&mut r, &input);
+
+        // Centred, the text's picture spans the view: as much room on the left as on the right.
+        let root = gui.layer_root(0);
+        let root = root.as_ref();
+        let column = root.get_container_item().children[0].clone();
+        let column = column.as_ref();
+        let view = column.get_container_item().children[0].as_ref();
+        let WidgetItem::TextView(Some(image)) = &view.item else {
+            panic!("Expected a drawn text view");
+        };
+        let width = image.image.get_size().x as f32 / image.density;
+        assert!((width - 200.0).abs() <= 2.0, "{width}");
     }
 
     #[test]
@@ -169,8 +198,7 @@ mod tests {
             let first = |index| {
                 let root = gui.layer_root(index);
                 let root = root.as_ref();
-                let hash = root.get_container_item().children[0].as_ref().hash;
-                hash
+                root.get_container_item().children[0].as_ref().hash
             };
             (first(0), first(if tooltip { 2 } else { 1 }))
         };
