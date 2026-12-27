@@ -9,8 +9,12 @@ local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectConditions = require("Modules.Projects.Managers.ProjectConditions")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
+local ConstructionSite = require("Modules.Construction.Components").ConstructionSite
 local ConstructionConfig = require("Config.Economy.ConstructionConfig")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
+local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
+local Recipes = require("Shared.Definitions.RecipeDefs")
+local PlayerStations = require("Modules.Player.Managers.PlayerStations")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -62,6 +66,7 @@ end)
 ---@field role string|nil A ship kind (Build ship, Fleet)
 ---@field entity integer|nil The ship (Destroy)
 ---@field stationKind string|nil A `StationEconomyDefs` kind (Build station)
+---@field recipe string|nil What the new module runs, a `RecipeDefs` key (Extend station; `station` is the one it extends)
 ---@field place integer|string|nil What it is built by (Build station): a station's or planet's id, or "field:" and
 ---a field's number (`places`)
 ---@field takers string Who may take its contracts (`ProjectDefs.Takers`)
@@ -128,6 +133,7 @@ end)
 PlayerOperations.Kinds = {
     { id = "Supply", name = "Supply", group = "industry" },
     { id = "BuildStation", name = "Build station", group = "industry", built = true },
+    { id = "ExpandStation", name = "Extend station", group = "industry", built = true },
     { id = "BuildShip", name = "Build ship", group = "industry" },
     { id = "Fleet", name = "Fleet", group = "industry" },
     { id = "Secure", name = "Secure", group = "security" },
@@ -148,7 +154,7 @@ PlayerOperations.MethodText = {
     HireEscort = "An escort contract: escorts fly with your ship for the time asked, paid out of the money in.",
     Bounty = "A bounty: the money in goes to whoever hit the target last before it was destroyed.",
     OwnFighters = "Your own armed ships take the patrol while the station is threatened, paid out of the money in.",
-    Produce = "A station of yours makes it from its inputs (you have none yet).",
+    Produce = "A station of yours makes it from its inputs.",
     Mine = "Miners of yours mine it, where it is mined, and bring it in.",
     Steal = "Raiders take it off others' haulers: only for owners whose character allows it.",
     Scout = "A scout flies the region until it has been seen.",
@@ -319,6 +325,15 @@ end
 ---@return ConstructionQuote|nil
 function PlayerOperations:quoteOf(task)
     local player, place = PlayerManager:getPlayer(), self:placeOf(task)
+    if task.kind == "ExpandStation" then
+        local station, recipe = Registry:alive(task.station), Recipes[task.recipe or ""]
+        if not player or not recipe or not PlayerStations.isOwn(station) then return nil end
+        local quote = ConstructionSites.quote({ owner = player, station = station,
+            module = ProductionModules.forRecipe(recipe) })
+        local _, full = ConstructionSites.lineFor(station, recipe)
+        quote.why = full or quote.why
+        return quote
+    end
     if not player or not place or not task.stationKind then return nil end
     return ConstructionSites.quote({ owner = player, kind = task.stationKind, beside = place })
 end
@@ -328,6 +343,7 @@ local HINDRANCE = {
     ["building already"] = "You are building already: one building at a time in a system.",
     ["no room"] = "There is no clear place there.",
     gone = "The place is gone.",
+    full = "The station has no room for another module.",
     failed = "The site could not be set up.",
 }
 
@@ -392,6 +408,14 @@ function PlayerOperations:fillTarget(task)
             local first = self:places()[1]
             task.place = first and first[1] or nil
         end
+    elseif task.kind == "ExpandStation" then
+        local station = Registry:alive(task.station)
+        if not PlayerStations.isOwn(station) then station = PlayerStations.here()[1] end
+        task.station = station and station.id or nil
+        local options = station and ConstructionSites.extensions(station) or {}
+        local fits = false
+        for _, option in ipairs(options) do fits = fits or option.recipe == task.recipe end
+        if not fits then task.recipe = options[1] and options[1].recipe or nil end
     elseif task.kind == "BuildShip" or task.kind == "Fleet" then
         task.role = task.role or "Fighter"
         if task.kind == "Fleet" and task.amount < 1 then task.amount = 1 end
@@ -416,6 +440,8 @@ function PlayerOperations:taskName(task)
     elseif kind == "BuildStation" then
         return string.format("Build %s at %s", task.stationKind and StationEconomies[task.stationKind].name or "?",
             placeName(task.place) or "?")
+    elseif kind == "ExpandStation" then
+        return string.format("Extend %s: %s", nameOf(task.station), task.recipe and Recipes[task.recipe].name or "?")
     elseif kind == "BuildShip" then
         return "Buy a " .. (task.role or "ship")
     elseif kind == "Fleet" then
@@ -442,6 +468,8 @@ function PlayerOperations:doneText(task)
         return "Never by itself: it keeps going until stopped"
     elseif kind == "BuildStation" then
         return "The station works"
+    elseif kind == "ExpandStation" then
+        return "The module works"
     elseif kind == "BuildShip" then
         return "The ship is built"
     elseif kind == "Escort" then
@@ -546,7 +574,15 @@ function PlayerOperations:problem(task)
     end
     if kind and kind.built then
         local quote = self:quoteOf(task)
-        if not quote then return "Choose what to build and where." end
+        if not quote then
+            if task.kind == "ExpandStation" then
+                if #PlayerStations.here() == 0 then return "You have no station in this system." end
+                local station = Registry:alive(task.station)
+                -- `fillTarget` leaves no recipe only where there is none to choose.
+                if PlayerStations.isOwn(station) and not task.recipe then return HINDRANCE.full end
+            end
+            return "Choose what to build and where."
+        end
         return hindranceText(quote.why, quote)
     end
     if task.kind == "Destroy" and not Registry:alive(task.entity) then return "Choose a target that is still there." end
@@ -972,7 +1008,15 @@ function PlayerOperations:startStep(run)
     local task = run.steps[run.step]
     local problem = self:problem(task)
     local info = self:kindInfo(task.kind)
-    if not problem and info and info.built then
+    if not problem and task.kind == "ExpandStation" then
+        local site, why = ConstructionSites.expand({ station = Registry:alive(task.station), recipe = Recipes[task.recipe],
+            owner = PlayerManager:getPlayer() })
+        if site then
+            self:follow(run, Registry:alive(site:get(ConstructionSite).projectId))
+            return true
+        end
+        problem = hindranceText(why)
+    elseif not problem and info and info.built then
         self:foundStep(run, task)
         return true
     end
@@ -1515,6 +1559,23 @@ function PlayerOperations:closeRound(run)
         end
     end
     if #sent > 0 then note(run, string.format("Round %d: net profit %d; %s", run.round, net, table.concat(sent, ", "))) end
+end
+
+---An operation of the library that does one thing at a station and no more, made when there is none: what a button
+---on the station's own page opens.
+---@param kind string A `Kinds` id whose tasks name a `station`
+---@param station Entity
+---@return PlayerOperation op, PlayerTask task
+function PlayerOperations:operationAt(kind, station)
+    self:player()
+    for _, op in ipairs(self.operations) do
+        local task = #op.steps == 1 and self:task(op.steps[1])
+        if task and task.kind == kind and task.station == station.id then return op, task end
+    end
+    local task = self:newTask(kind)
+    task.station = station.id
+    self:fillTarget(task)
+    return self:newOperation(task), task
 end
 
 ---Moves money set aside: from the player's free credits ("me") or a running operation's pool, to the

@@ -14,7 +14,9 @@
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerOperations = require("Modules.Player.Managers.PlayerOperations")
+local PlayerStations = require("Modules.Player.Managers.PlayerStations")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
+local Registry = require("Core.ECS.Registry")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
@@ -31,6 +33,13 @@ end
 local function hostileShips() return Cache.get("hostile", PlayerOperations.hostileShips, PlayerOperations) end
 local function places() return Cache.get("places", PlayerOperations.places, PlayerOperations) end
 local function quoteOf(task) return Cache.get("quote:" .. task.id, PlayerOperations.quoteOf, PlayerOperations, task) end
+local function ownStations() return Cache.get("ownStations", PlayerStations.here) end
+---@param id integer|nil
+---@return { recipe: string, name: string, size: integer }[]
+local function extensionsOf(id)
+    local station = Registry:alive(id)
+    return station and Cache.get("extensions:" .. id, ConstructionSites.extensions, station) or {}
+end
 local function fleetShips() return Cache.get("fleet", PlayerFleet.ships, PlayerFleet) end
 local function taskProblem(task) return Cache.get("problem:" .. task.id, PlayerOperations.problem, PlayerOperations, task) end
 local function operationProblem(op)
@@ -105,7 +114,7 @@ end
 ---@return string
 local function taskWhere(task)
     local name = PlayerOperations:taskName(task)
-    return name:match("^Build .- at (.+)$") or name:match(" to (.+)$") or name:match("^Secure (.+)$") or name:match("^Guard (.+)$") or ""
+    return name:match("^Build .- at (.+)$") or name:match("^Extend (.+): ") or name:match(" to (.+)$") or name:match("^Secure (.+)$") or name:match("^Guard (.+)$") or ""
 end
 
 ------------------------------------------------------------------------------
@@ -712,6 +721,26 @@ local function drawTarget(task)
             for _, c in ipairs(choices) do if c[1] == task.place then current = c[2] end end
             local picked = Look.picker("place", current, choices, CONTROL_W)
             if picked then task.place = picked end
+        end)
+    elseif kind == "ExpandStation" then
+        Look.field("Station", function()
+            local choices = {}
+            for _, station in ipairs(ownStations()) do choices[#choices + 1] = { station.id, EntityName.of(station, "?") } end
+            local picked = Look.picker("station", EntityName.of(task.station, "Choose a station"), choices, CONTROL_W)
+            if picked then
+                task.station = picked
+                PlayerOperations:fillTarget(task)
+            end
+        end)
+        Look.field("Module", function()
+            local choices, current = {}, "Choose a module"
+            for _, option in ipairs(extensionsOf(task.station)) do
+                local label = option.size > 1 and string.format("%s, to size %d", option.name, option.size) or option.name
+                choices[#choices + 1] = { option.recipe, label }
+                if option.recipe == task.recipe then current = label end
+            end
+            local picked = Look.picker("recipe", current, choices, CONTROL_W)
+            if picked then task.recipe = picked end
         end)
     elseif kind == "BuildShip" or kind == "Fleet" then
         Look.field("Ship", function()

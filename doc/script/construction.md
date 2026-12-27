@@ -111,7 +111,9 @@ nothing in the system any more is gone.
   station, or extends one when it can't pay for a whole one or may not build there.
 - **The player**, with a *Build station* task on the Projects screen
   ([docked screens](docked-screens.md#projects)): they choose a kind (`ConstructionSites.kinds`: any but a
-  den or a colony's port) and what it is built beside. The task shows what it costs, and what is in the way.
+  den or a colony's port) and what it is built beside. An *Extend station* task takes a station of theirs
+  and a module (`ConstructionSites.extensions`: one it has a size larger, or a new one of a recipe those
+  kinds run). The task shows what it costs, and what is in the way.
 
 ## Saves
 
@@ -134,5 +136,6 @@ the section `player.farAssets`.
 - `Economy/ConstructionTest`: founding, goods, drones, credits, extensions, giving up and loss, stepped by hand.
 - `Economy/ConstructionSceneTest`: a living system's haulers supply a site until it is a working station.
 - `Player/PlayerStationTest`: the player's outpost from the task to the working station: the permit, the
-  hired crew, a jump away and back, a save and a load; and a faction's site kept over the jump.
+  hired crew, a jump away and back, a save and a load, money in and out, the guard switch, an extension and
+  its first earnings; and a faction's site kept over the jump.
 - `Save/GameSaveTest`: a site and an extension under way are saved, loaded and go on.

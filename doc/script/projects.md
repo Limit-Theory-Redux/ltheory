@@ -202,6 +202,8 @@ battleship leads, and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
      hurt, whose contract is a sweep, or a defense while an attacker was seen there just now; each is
      done once calm for `calmS`, given up after `giveUpS`; the captains of the owner's faction take
      them (`anyone` not hostile to the owner, the player included);
+   - a station told to hire no guards (`SecurityProjectSystem:setHiring`, the player's switch on their
+     own station's page) opens no Secure project and is passed over for the Guard one;
    - each faction keeps a standing Guard project at its best earning station, its guards posted while
      no Secure project covers the station, its escrow topped up from the station;
    - a laden unarmed ship heading through danger opens an Escort project, funded by the ship, done

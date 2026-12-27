@@ -470,6 +470,29 @@ local function keyOf(recipe)
     return nil
 end
 
+---What a station can be extended by: a module it has a size larger, while its type allows, and, while it has room for
+---more, a new module of any recipe the kinds of `kinds` run. By recipe name.
+---@param station Entity
+---@return { recipe: string, name: string, size: integer }[] options The recipe's key, and the size the module would have
+function ConstructionSites.extensions(station)
+    local seen, list = {}, {}
+    local function add(recipe)
+        if seen[recipe] then return end
+        seen[recipe] = true
+        local line, why = ConstructionSites.lineFor(station, recipe)
+        if not why then
+            list[#list + 1] = { recipe = keyOf(recipe), name = recipe.name, size = line and line.size + 1 or 1 }
+        end
+    end
+    local production = station:get(Economy.Production)
+    for _, line in ipairs(production and production:getLines() or {}) do add(line.recipe) end
+    for _, kind in ipairs(ConstructionSites.kinds()) do
+        for _, m in ipairs(StationEconomies[kind].modules) do add(m.recipe) end
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
 ---Extends a working station by one module size of a recipe: a module that runs it a size larger, or a new one. The
 ---goods are bid for on the station's own market, in the name of an entity of their own.
 ---@param spec { station: Entity, recipe: RecipeDefinition, owner: Entity }
