@@ -98,7 +98,8 @@ vec2 volcanoField(vec3 hi, vec3 lo, float seed, float volcanoes) {
       float width = 0.003 * saturate(1.0 - d / reach) * (0.6 + 0.6 * noise(vec4(v.xyz, salt + 9.0)));
       caldera = min(caldera, across - width);
     }
-    o.y = min(o.y, caldera);
+    // (Past its foot none is near.)
+    o.y = min(o.y, caldera + kLavaShut * smoothstep(1.7, 2.5, x));
   }
   return o;
 }
@@ -134,51 +135,103 @@ float volcanoCaldera(PlanetPoint p, float seed, float volcanoes, out vec3 summit
   return sd;
 }
 
+// The lattice of a lava world's calderas (cells a radian), one a cell at most.
+const float kLavaCalderas = 6.5;
+
+// The caldera of the lattice cell `c`, by its hashes `own` and `inside` (its middle in the cell): its radius (cells),
+// and whether it erupts: only one whose middle lies on the ground, so its lake is a wide one.
+float lavaCaldera(vec3 c, vec3 own, vec3 inside, vec3 so, out bool erupts) {
+  float radius = 0.05 + 0.15 * own.y * own.y * own.y;
+  erupts = own.x < 0.2 && abs(length(c + inside - so) - kLavaCalderas) < 0.08;
+  return erupts ? max(radius, 0.085 + 0.06 * own.y) : radius;
+}
+
+// The nearest of its erupting calderas to `p` (unit): x how far off its lake lies (radians; 1 for none near), y how
+// strongly it erupts (0..1).
+vec2 lavaEruption(vec3 p, vec3 so) {
+  vec2 o = vec2(1.0, 0.0);
+  vec3 at = p * kLavaCalderas + so;
+  vec3 first = floor(at - 0.5);
+  for (int i = 0; i < 8; ++i) {
+    vec3 c = first + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+    vec3 own = cellHash(c, 5112u);
+    if (own.x >= 0.2) continue;
+    vec3 inside = 0.35 + 0.3 * cellHash(c, 5111u);
+    bool erupts;
+    float radius = lavaCaldera(c, own, inside, so, erupts);
+    float off = max(length(at - c - inside) - radius, 0.0) / kLavaCalderas;
+    if (erupts && off < o.x) o = vec2(off, own.z);
+  }
+  return o;
+}
+
 // The lava round `p` (unit) but for its seas. Volcanic provinces lie between old, quiet crust, more of them the more
-// of the lava shows (`lava`, 0..1). In them fissures open, wind and taper out, with thinner cracks beside them.
+// of the lava shows (`lava`, 0..1). In them fissures open, jagged, and taper out; smaller ones branch off to one side
+// of each, and smaller ones yet off those. Elsewhere the crust pulled apart in thin arcs side by side.
 // Calderas a few tens to a few hundred kilometres wide (on an Earth) hold lakes, as Io's paterae do.
 LavaPlace lavaPlace(PlanetPoint p, vec3 so, float lava, float seed, float volcanoes) {
   LavaPlace o = noLava();
   vec3 none = vec3(0.0);
   // How far off its place the lava's noises are read, so nothing runs straight.
-  vec3 w = 0.035 * lavaNoiseD(p, none, 2.9, so, 5101u).yzw;
-  w += 0.009 * lavaNoiseD(p, none, 11.0, so, 5102u).yzw;
-  w += 0.0022 * lavaNoiseD(p, none, 43.0, so, 5103u).yzw;
-  float province = lavaNoise(p, none, 1.5, so, 5104u) + 0.5 * lavaNoise(p, w, 3.7, so, 5105u);
-  o.activity = smoothstep(-0.25, 0.35, province + 1.3 * (lava - 0.42));
+  vec3 w = 0.05 * lavaNoiseD(p, none, 2.9, so, 5101u).yzw;
+  w += 0.013 * lavaNoiseD(p, none, 11.0, so, 5102u).yzw;
+  w += 0.0045 * lavaNoiseD(p, none, 43.0, so, 5103u).yzw;
+  w += 0.0014 * lavaNoiseD(p, none, 150.0, so, 5115u).yzw;
+  float province = lavaNoise(p, none, 1.5, so, 5104u) + 0.6 * lavaNoise(p, w, 3.7, so, 5105u);
+  o.activity = smoothstep(-0.05, 0.5, province + 1.1 * (lava - 0.42));
 
-  // Fissures, each open along some of its length, and the cracks beside them.
-  float open = smoothstep(0.0, 0.5, 0.9 * o.activity - 0.25 + 0.8 * lavaNoise(p, w, 5.3, so, 5107u));
-  float width = 0.0042 * open * (0.75 + 0.5 * lavaNoise(p, w, 17.0, so, 5108u));
+  // Fissures, each open along some of its length; those that branch off it; and those off these.
+  float ragged = lavaNoise(p, w, 17.0, so, 5108u);
+  float open = smoothstep(0.1, 0.55, 0.8 * o.activity - 0.25 + 0.8 * lavaNoise(p, w, 5.3, so, 5107u));
   vec4 n = lavaNoiseD(p, w, 3.1, so, 5106u);
-  o.flow = lavaCrack(n, 3.1, width);
-  float near = open * exp(-abs(n.x) / (3.1 * max(length(n.yzw), 0.35) * 0.06));
-  if (near > 0.02) {
-    width = 0.0016 * near * smoothstep(-0.05, 0.45, lavaNoise(p, w, 15.0, so, 5110u));
-    o.flow = min(o.flow, lavaCrack(lavaNoiseD(p, w, 12.0, so, 5109u), 12.0, width));
+  float off = abs(n.x) / (3.1 * max(length(n.yzw), 0.35));
+  o.flow = lavaCrack(n, 3.1, 0.0026 * open * (0.7 + 0.6 * ragged));
+  float reach = open * exp(-off / 0.07) * smoothstep(0.0, 0.04, n.x);
+  if (reach > 0.02) {
+    vec4 b = lavaNoiseD(p, w, 10.0, so, 5109u);
+    o.flow = min(o.flow, lavaCrack(b, 10.0, 0.0019 * smoothstep(0.12, 0.8, reach) * (0.7 + 0.8 * ragged)));
+    float beside = abs(b.x) / (10.0 * max(length(b.yzw), 0.35));
+    float small = reach * exp(-beside / 0.022) * smoothstep(0.0, 0.05, b.x);
+    if (small > 0.02) {
+      o.flow = min(o.flow, lavaCrack(lavaNoiseD(p, w, 29.0, so, 5110u), 29.0,
+                                     0.0011 * smoothstep(0.08, 0.6, small) * (0.6 + 1.2 * ragged)));
+    }
+  }
+  // Arcs: the crust's pull drew them side by side, along the level lines of a broad field.
+  float pull = smoothstep(0.12, 0.4, lavaNoise(p, w, 2.4, so, 5116u) + 0.35 * (o.activity - 0.6));
+  if (pull > 0.0) {
+    vec4 field = lavaNoiseD(p, 0.4 * w, 1.7, so, 5117u);
+    const float kApart = 0.085;
+    float line = field.x / kApart;
+    float nearest = floor(line + 0.5);
+    // Each arc opens along its own stretches.
+    float along = lavaNoise(p, w + 0.7 * cellHash(vec3(nearest, 0.0, 0.0), 5118u), 6.5, so, 5119u);
+    float width = 0.0012 * pull * smoothstep(0.0, 0.35, along) * (0.8 + 0.8 * ragged);
+    // (Halfway to the next, no arc is near.)
+    float shut = kLavaShut * smoothstep(0.25, 0.5, abs(line - nearest));
+    o.flow = min(o.flow, lavaCrack(vec4((line - nearest) * kApart, field.yzw), 1.7, width) + shut);
   }
 
   // Calderas: one a cell at most, near its middle, so the eight cells round a point hold every one near it. Their
   // walls slumped in bays.
-  const float kCells = 6.5;
   vec3 whole, place;
-  planetLattice(p, kCells, so, whole, place);
+  planetLattice(p, kLavaCalderas, so, whole, place);
   vec3 first = floor(place - 0.5);
   float walls = 1.0 + 0.28 * lavaNoise(p, w, 21.0, so, 5113u) + 0.1 * lavaNoise(p, w, 70.0, so, 5114u);
   for (int i = 0; i < 8; ++i) {
     vec3 off = first + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
     vec3 c = whole + off;
-    vec3 own = cellHash(c, 5112u);
-    if (own.x > 0.25 + 0.6 * o.activity) continue;
-    vec3 inside = 0.35 + 0.3 * cellHash(c, 5111u);
+    vec3 own = cellHash(c, 5112u), inside = 0.35 + 0.3 * cellHash(c, 5111u);
+    bool erupts;
+    float radius = lavaCaldera(c, own, inside, so, erupts);
+    if (!erupts && own.x > 0.1 + 0.7 * o.activity) continue;
     float d = length(place - off - inside);
     if (d > 0.6) continue;
-    float radius = 0.05 + 0.19 * own.y * own.y * own.y;
-    float sd = (d - radius * walls) / kCells + kLavaShut * smoothstep(0.3, 0.5, d);
+    float sd = (d - radius * walls) / kLavaCalderas + kLavaShut * smoothstep(0.3, 0.5, d);
     if (sd < o.pool) {
       o.pool = sd;
       o.centre = normalize(c + inside - so);
-      o.radius = radius / kCells;
+      o.radius = radius / kLavaCalderas;
     }
   }
 
@@ -231,6 +284,8 @@ vec3 lavaPlateBorder(vec3 cell, vec3 at, vec3 up, uint salt, out vec3 across) {
 // How a glowing surface's light falls with its temperature (a power of its share of the hottest's): the light one sees
 // of a black body at these temperatures, not its heat (Wien's law at 0.6 um: a power of ~11 at 2200 K, ~16 at 1500 K).
 const float kLavaFade = 9.0;
+// And the lava whose light is drawn at full strength (K): cooler lava is dimmer, all of it.
+const float kLavaBright = 2200.0;
 
 // The light of open lava as a pixel sees it: `share` of the pixel, at `hot` of the hottest lava's temperature.
 struct LavaLight {

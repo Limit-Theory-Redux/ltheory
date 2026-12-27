@@ -192,7 +192,7 @@ return function(MapView)
             local system = self.hovered and self.hovered.system
             if system then
                 self.zoomedAway = system ~= self:localSystem()
-            elseif self:systemAlpha() < 0.5 then
+            elseif self:bodiesAlpha() < 0.5 then
                 self.zoomedAway = nil
             end
             return not self.zoomedAway and s or nil
@@ -212,7 +212,7 @@ return function(MapView)
         local planeY = self.data.planeY or 0
         if self:planeShown() then
             planeY = self:planeMapY()
-        elseif self:systemAlpha() > 0.5 then
+        elseif self:bodiesAlpha() > 0.5 then
             local _, cy = self:systemCenter()
             planeY = cy
         end

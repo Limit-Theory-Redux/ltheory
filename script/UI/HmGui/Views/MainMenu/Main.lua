@@ -58,6 +58,7 @@ local items = {
     { title = "LOAD GAME", about = savesText, run = goTo("Loadgame") },
     { title = "SETTINGS", about = "Interface, HUD, graphics, audio and controls", run = goTo("Settings") },
     { title = "CREDITS", about = "The people behind Limit Theory Redux", run = goTo("Credits") },
+    { title = "BACKGROUND", about = "The scene without the menu", run = goTo("Background") },
     { title = "QUIT", about = "Back to the desktop", run = function() LimitTheoryRedux:exit() end },
 }
 
@@ -90,7 +91,9 @@ MainView:addContent({
         local entrance = PageKit.entrance
         local ctx = PageKit.begin()
         local keys = PageKit.keys()
-        if keys.mouseMoved or keys.up or keys.down or entrance.list < 1 then lastUsed = TimeStamp.Now() end
+        -- A click is use too: the track's buttons are clicked with the mouse at rest.
+        local used = keys.mouseMoved or keys.up or keys.down or Input:mouse():isPressed(MouseControl.Left)
+        if used or entrance.list < 1 then lastUsed = TimeStamp.Now() end
         PageKit.leftShade(ctx, entrance.list)
         PageKit.footShade(ctx, entrance.list)
         if entrance.logo then PageKit.masthead(ctx) end

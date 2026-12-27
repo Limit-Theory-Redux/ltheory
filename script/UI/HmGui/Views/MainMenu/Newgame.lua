@@ -331,7 +331,8 @@ local rows = {
     },
     {
         kind = "slider", label = "Nebula",
-        help = "How bright the background nebula is: 1 low, 10 high.",
+        help = "How bright the background nebula is in this game: 1 low, 10 high. Settings > Graphics has a slider "
+            .. "that changes it while you play.",
         min = 1, max = 10, step = 1,
         format = function(v) return string.format("%d", math.floor(v + 0.5)) end,
         get = function() return GameState.gen.nebulaBrightnessScale end,

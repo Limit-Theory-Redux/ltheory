@@ -71,6 +71,20 @@ function TerritoryManager:governorOf(entity)
     return governor or Registry:alive(self.system)
 end
 
+---The faction that governs the space at a planet: its own governor when it has one, else the system's.
+---@param planet Entity
+---@return Entity|nil faction
+function TerritoryManager:governorAt(planet)
+    return Registry:alive(self.planets[planet.id]) or Registry:alive(self.system)
+end
+
+---The planet a station was placed at, or nil.
+---@param station Entity
+---@return Entity|nil
+function TerritoryManager:planetOf(station)
+    return Registry:alive(self.stations[station.id])
+end
+
 ---The share of the taxes in its space a governor takes: by its kind of state, none for one that
 ---takes none.
 ---@param governor Entity

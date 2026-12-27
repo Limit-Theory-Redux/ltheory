@@ -122,7 +122,7 @@ function RealmsMapTest:onInput(data)
         self:galaxyChecks(self:map(), m)
         local map = self:map()
         local x, y, z = map:systemCenter()
-        map.camera:set(x, y, z, (map.sysRadius or 1) * 3.2)
+        map.camera:set(x, y, z, map:systemDistance())
         map.follow = nil
         self.phase, self.frames = "system", 0
     elseif self.phase == "system" then
