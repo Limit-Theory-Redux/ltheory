@@ -29,6 +29,11 @@ function TravelDriveComponent:setActiveTime(v)  self._activeTime = v end
 function TravelDriveComponent:setDropMult(v)    self._dropMult = v end
 function TravelDriveComponent:setSettleTime(v)  self._settleTime = v end
 
+---Puts the drive at idle, as if it had never charged.
+function TravelDriveComponent:rest()
+    self._state, self._currentMult, self._chargeTime, self._activeTime = "idle", 1.0, 0, 0
+end
+
 --- Get charge progress (0-1)
 ---@return number
 function TravelDriveComponent:getChargeProgress()

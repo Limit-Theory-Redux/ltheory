@@ -174,8 +174,8 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     local shipBody, rockBody = bodyOf(ship), bodyOf(rock)
     if not shipBody or not rockBody then return false end
     if not ship:get(Economy.MiningLaser) then
-        -- The lasers in its slots are broken: there is nothing to mine with.
-        if require("Modules.Fitting.ShipFit").hasLaserModule(ship) then return false end
+        -- The lasers in its slots are broken, or taken out: there is nothing to mine with.
+        if require("Modules.Fitting.ShipFit").minesFromSlots(ship) then return false end
         ship:add(Economy.MiningLaser())
     end
 

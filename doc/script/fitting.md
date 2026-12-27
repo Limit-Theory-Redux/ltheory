@@ -15,7 +15,10 @@ reactor feeds them ([Power](power.md)); stations get no modules yet.
 Five definition tables under `script/Shared/Definitions/`; the first four are checked once:
 
 - `ModuleTypeDefs` (`FittingData`): the module **types**, by id, and the stats each type's modules
-  carry.
+  carry. Each type also says, for the player, what it does (`about`) and what a ship can't do without
+  one (`without`); `planned` marks a type that does nothing for its ship yet, and the Loadout screen
+  says so. Take it off with the change that makes the type work. The weapon mounts' slot types in
+  `SlotDefs` have the same three.
 - `ModuleDesignDefs` (`FittingData`): the **designs** modules are built from, every number a module
   starts with, in catalogue order. They are the ones a new game starts with; from then on
   [each game has its own](#a-games-designs).
@@ -182,6 +185,9 @@ ShipFit.switch(ship, "internal.3", false)        -- off, or on again
 ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every mining slot
 ```
 
+`ShipFit.try(ship, id, module)` works out what such a change would come to, power included, on a copy of the
+ship's slots: the ship stays as it is.
+
 Each of them folds the ship again, as does a change of the power its modules get, so nothing is worked out per
 frame. Only what changed since the last
 fold is written, so a number set by hand (a test's shield) stays until its own modules change. A shield
@@ -227,16 +233,19 @@ is its own, so a load barely changes how long a trip takes.
 
 - Docked, the **Loadout** screen shows the player's ship from above as a hologram, with a pin on
   each weapon mount and engine, and lists every slot by section (hardpoints, engines, systems) with
-  its module's size pips and health; the card under it gives the selected module's numbers
-  ([Docked screens](docked-screens.md)).
-- `Fitting/FittingTest` checks the data, broken data, the designs of two games one after the other, the
-  rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station and a
-  legacy hull.
+  its module's size pips and health; the tiles under it show the ship's power and mass, and the card
+  the selected module's numbers and what its kind does ([Docked screens](docked-screens.md)). Its store
+  sells the modules to refit that ship, or another of the player's docked at the same station
+  ([Refitting](player.md#refitting)).
+- `Fitting/FittingTest` checks the data and its texts, broken data, the designs of two games one after the
+  other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
+  and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
   damage, a module taken out and cargo do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
+- `Fitting/RefitTest` checks refitting a docked ship from the station's store.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's

@@ -11,8 +11,9 @@
 -- long as one gets; a click on the ship's name types in it, and what was typed is its name once the
 -- screen changes; while a text field is typed in, the keys that undock, build the world again and open
 -- photo mode wait; the Cargo hold moves goods to the warehouse at the yard, which sell from it and come
--- back; the Loadout screen draws a mount's card, the reactor's and the
--- mining laser's; the Ship overview reads the power, the capacitor's charge, each gun's weapon group and
+-- back; the Loadout screen draws its cards, and another ship docked here (`Support/DockedShipSteps.lua`),
+-- which is refitted from the station's store (`Support/DockedRefitSteps.lua`);
+-- the Ship overview reads the power, the capacitor's charge, each gun's weapon group and
 -- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
 -- counts the yard's hulls, asks before a Buy and works a design out again for another player. An
@@ -25,7 +26,7 @@
 -- funds, and a harbour fee its ship paid, a contractor its step paid and a hit on its ship as its
 -- own; an Escort task fails when the ship is lost, and an emptied operations library isn't seeded
 -- again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the
--- reactor's card). Before the ship undocks, the player's other two are ordered in to the yard and sold
+-- Loadout screen's cards). Before the ship undocks, the player's other two are ordered in to the yard and sold
 -- (`Support/DockedSaleSteps.lua`).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
@@ -60,10 +61,8 @@ local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
 local PriceHistory        = require('Modules.Economy.Systems.PriceHistorySystem')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
-local Loadout             = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
 local Commodities         = require('UI.HmGui.Views.Gameplay.Docked.Commodities')
-local ShipOverviewHold    = require('UI.HmGui.Views.Gameplay.Docked.ShipOverviewHold')
 local Finances            = require('UI.HmGui.Views.Gameplay.Docked.Finances')
 local Fleets              = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
 local GlobalMarket        = require('UI.HmGui.Views.Gameplay.Docked.GlobalMarket')
@@ -79,12 +78,16 @@ local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
 local Reputation          = require('Modules.Factions.Managers.Reputation')
 local SensorHudStyle      = require('UI.HmGui.Components.Hud.Sensor.SensorHudStyle')
+local DockedRefitSteps    = require('States.App.Tests.Support.DockedRefitSteps')
 local DockedSaleSteps     = require('States.App.Tests.Support.DockedSaleSteps')
+local DockedShipSteps     = require('States.App.Tests.Support.DockedShipSteps')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DockedScreensTestbed: LimitTheoryRedux
 local DockedScreensTest = Subclass("DockedScreensTestbed", Game)
+for name, step in pairs(DockedRefitSteps) do DockedScreensTest[name] = step end
 for name, step in pairs(DockedSaleSteps) do DockedScreensTest[name] = step end
+for name, step in pairs(DockedShipSteps) do DockedScreensTest[name] = step end
 
 local booked = DockedSaleSteps.booked
 
@@ -121,16 +124,6 @@ function DockedScreensTest:check(ok, what)
         self.failed = self.failed + 1
         Log.Warn("DockedScreens: %s failed", what)
     end
-end
-
----The Loadout screen's cards, in turn: the first row's (a mount's), the reactor's, then the mining
----laser's with its models; each selected only when the screen lists its row.
-function DockedScreensTest:loadoutCards(frame)
-    if frame == 12 then Loadout.select("internal.1") end
-    if frame == 22 and SHOTS then self.shotPending = "Loadout module" end
-    if frame == 23 then self:check(Loadout.selected() == "internal.1", "the loadout lists the reactor") end
-    if frame == 24 then Loadout.select("mining-laser") end
-    if frame == 34 then self:check(Loadout.selected() == "mining-laser", "the loadout lists the mining laser") end
 end
 
 ---A patrol open to the player, or nil.
@@ -583,6 +576,7 @@ function DockedScreensTest:checkScreenData()
     self:checkFinances()
     self:checkReports()
     self:checkShipOverview()
+    self:checkLoadout()
     self:checkShipyard()
     local priced = 0
     for _, row in ipairs(PlayerIntel:market()) do
@@ -592,31 +586,6 @@ function DockedScreensTest:checkScreenData()
     self:checkGlobalMarket()
     local stations = PlayerIntel:stations()
     self:check(#stations > 0 and stations[1].distance < math.huge, "the intel lists the stations by distance")
-end
-
----The Ship overview's data: the ship, the power its modules supply and draw, the capacitor's charge,
----each gun's weapon group, and the hold's goods with what they sell for here
----and at the best bids known.
-function DockedScreensTest:checkShipOverview()
-    local summary = PlayerShipInfo:summary()
-    self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0,
-        "the ship overview reads the ship")
-    if not summary then return end
-    self:check(summary.power ~= nil and summary.power.output > 0 and #summary.power.draws > 0,
-        "the ship overview reads the reactor's output and what the modules draw")
-    local pool = summary.capacitor
-    self:check(pool ~= nil and pool.maxCharge > 0 and pool.rate > 0, "the ship overview reads the capacitor's charge")
-    local grouped = 0
-    for _, mount in ipairs(summary.mounts) do
-        if mount.weapon and summary.groups[mount.group or 0] and summary.groups[mount.group].kind == "guns" then
-            grouped = grouped + 1
-        end
-    end
-    self:check(grouped > 0, "the ship overview puts each gun in the guns' weapon group")
-    local goods = ShipOverviewHold.goods(PlayerTrade:rows(self.yard))
-    local here, best = ShipOverviewHold.worth(goods)
-    self:check(#goods > 0 and best >= here and best > 0,
-        "the ship overview's hold sells for at least as much at the best bids known as here")
 end
 
 ---The operations: a run assigns the ship its step names and stopping it frees the ship, an Escort task
@@ -719,6 +688,8 @@ local STEPS = {
     screens = DockedScreensTest.showScreens,
     sale = DockedScreensTest.sellOne,
     ask = DockedScreensTest.sellOnScreen,
+    loadout = DockedScreensTest.showDockedShip,
+    refit = DockedScreensTest.refitOnScreen,
     undocking = DockedScreensTest.flyCourse,
 }
 

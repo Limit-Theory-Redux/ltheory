@@ -302,8 +302,6 @@ function PlayerMiningTest:onPreSim(data)
         local mk2 = Economy.MiningLaser.modelOf("MkII")
         self:check(laser:getRate() == mk2.rate and laser:getRate() > before.rate and laser:getRange() > before.range,
             "a better laser works by its own stats (%.1f a second, against %.1f)", laser:getRate(), before.rate)
-        local ok, why = PlayerMining:fit(ship, "MkIII")
-        self:check(not ok and why ~= nil, "a laser is refitted only docked at a station ('%s')", tostring(why))
         laser:setModel("Unknown")
         self:check(laser:getModel() == Config.game.mining.lasers[1].model, "a model the config lacks is the first")
         self:finish()

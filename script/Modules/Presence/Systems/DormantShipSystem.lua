@@ -725,9 +725,7 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
         end
         goal, stop = leaderBody:getPos(), self.followGap
     else
-        local points = patrol:getPoints()
-        local index = patrol:getIndex()
-        goal = points[index]
+        goal = patrol:getPoints()[patrol:getIndex()]
         if not goal then
             clearLeg(dormant)
             return
@@ -756,8 +754,7 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
             body:setPos(p)
         end
         if patrol then
-            -- As the order handler takes a patrol on (`OrderHandlers`): the next point, round to the
-            -- first for a loop; done at the last point of one that doesn't loop.
+            -- As `OrderHandlers` does: the next point, round to the first for a loop, else done at the last.
             local points = patrol:getPoints()
             if patrol:getIndex() >= #points and not patrol:isLoop() then
                 dormant.legKey = nil
@@ -861,12 +858,7 @@ function DormantShipSystem:wake(ship)
     local controls = ship:get(ConstructComponents.ControlInput)
     if controls then controls:clearAxes() end
     local drive = ship:get(ConstructComponents.TravelDrive)
-    if drive then
-        drive:setState("idle")
-        drive:setCurrentMult(1.0)
-        drive:setChargeTime(0)
-        drive:setActiveTime(0)
-    end
+    if drive then drive:rest() end
     if dormant.battery and self.weaponCombat then self.weaponCombat:resumeBattery(dormant.battery) end
     local targetable = ship:get(ConstructComponents.Targetable)
     if targetable then targetable:setEnabled(true) end
