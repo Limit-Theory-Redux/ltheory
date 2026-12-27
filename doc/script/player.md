@@ -308,6 +308,9 @@ station. `PlayerRefit` does it:
 - **One step** (`refit`): the module bought goes straight into the slot, by the rules of what fits where, and the
   station buys the one that comes out. A module can also be taken out and sold, which leaves the slot empty. The
   difference is paid between the player's account and the station owner's, booked under `equipment`.
+- **Which slot** (`bestSlot`), when the player picks a module and no slot: an empty one it fits, else in place of a
+  module of another design. A mining laser goes in place of one of another model first: a ship's lasers all work as
+  its first one does (`StatFold`), so a better one beside the old would mine no better.
 - **Selling back** (`worthOf`): `WORTH` (70%, to tune) of what the module costs there, by its health. The market
   counts for no more than `PlayerShipSales.MOST_FACTOR`, as when a ship is sold, so a module bought and sold back
   always loses credits.

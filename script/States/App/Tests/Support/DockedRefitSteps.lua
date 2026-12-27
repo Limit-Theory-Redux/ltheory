@@ -10,6 +10,7 @@ local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local DockedSaleSteps   = require('States.App.Tests.Support.DockedSaleSteps')
 local Loadout           = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local LoadoutShips      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutShips')
+local LoadoutStore      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutStore')
 
 local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 local POD, LASER = "cargo-sm", "mining-sm-mk2"
@@ -47,21 +48,33 @@ local ACTS = {
         self.freeWas = inFree(self)
     end,
     [4] = function(self) Loadout.select(slotId(self.playerShip, "capacitor")) end,
-    [10] = function(self) show(self, "Loadout store of a slot") end,
-    [12] = function(self) offer(self, LASER) end,
+    [10] = function(self)
+        show(self, "Loadout store of a slot")
+        DockedSaleSteps.click("Show all")
+    end,
+    [12] = function(self)
+        LoadoutStore.showGroup("utility")
+        offer(self, LASER)
+    end,
     [18] = function(self)
         local plan = Loadout.plan()
         self:check(Loadout.selected() == slotId(self.playerShip, "mining") and plan ~= nil and plan.after ~= nil
             and plan.quote.old ~= nil, "a mining laser on offer goes into the laser's slot, in place of the old one")
         show(self, "Loadout offer")
     end,
-    [20] = function(self) offer(self, "shield-xl") end,
+    [20] = function(self)
+        LoadoutStore.showGroup("defense")
+        offer(self, "shield-xl")
+    end,
     [26] = function(self)
         self:check(Loadout.plan() ~= nil and Loadout.plan().why ~= nil, "a module too big for the ship says so")
         show(self, "Loadout offer refused")
     end,
     [28] = function(self) LoadoutShips.show(self.fighter.id) end,
-    [32] = function(self) offer(self, POD) end,
+    [32] = function(self)
+        LoadoutStore.showGroup("cargo")
+        offer(self, POD)
+    end,
     [38] = function(self)
         show(self, "Loadout offer docked ship")
         self.credits, self.net = PlayerManager:credits(), Loadout.plan().quote.net
@@ -91,7 +104,10 @@ local ACTS = {
             "Sell it takes it out and pays for it")
         show(self, "Loadout refitted")
     end,
-    [64] = function(self) self:leaveLoadout() end,
+    [64] = function(self)
+        LoadoutStore.showGroup(nil)
+        self:leaveLoadout()
+    end,
 }
 
 ---Step "refit": from the Loadout screen (step "loadout"), and back to the sale (step "ask").

@@ -27,6 +27,7 @@ local PlayerRefit = {}
 -- one and selling it back always loses credits.
 PlayerRefit.WORTH = 0.7
 
+local LASER = "mining-laser"
 -- Designs no station sells, by id: made for a drone, not a ship.
 local NOT_SOLD = { ["capacitor-sm-drone"] = true }
 
@@ -76,7 +77,9 @@ function PlayerRefit.slotsFor(ship, design)
 end
 
 ---Where a module of `design` would go when the player names no slot: into an empty one it fits, else in place
----of a module of another design, else of its own. Nil when it fits none.
+---of a module of another design, else of its own. Nil when it fits none. A mining laser goes in place of one of
+---another model even with a slot empty: a ship's lasers all work as its first one does (`StatFold`), so beside
+---the old one it would mine no better than that.
 ---@param ship Entity
 ---@param design ModuleDesign
 ---@return HullSlot|nil
@@ -84,7 +87,12 @@ function PlayerRefit.bestSlot(ship, design)
     local fitting, slots = PlayerRefit.slotsFor(ship, design), ship:get(FittingComponents.Slots)
     local data = FittingData.get()
     local function first(isFree) return FitRules.slotFor(data, fitting, design, isFree) end
-    return first(function(slot) return slots:getModule(slot.id) == nil end)
+    local function isOtherLaser(slot)
+        local module = slots:getModule(slot.id)
+        return module ~= nil and module.type == LASER and module.blueprint ~= design.id
+    end
+    return design.type == LASER and first(isOtherLaser)
+        or first(function(slot) return slots:getModule(slot.id) == nil end)
         or first(function(slot) return slots:getModule(slot.id).blueprint ~= design.id end)
         or fitting[1]
 end
@@ -126,7 +134,9 @@ local function overload(ship, quote)
     if not trial then return 0 end
     local was = ship:get(FittingComponents.Slots):getStats()
     if trial.stats.hold >= was.hold then return 0 end
-    return math.max(0, InventoryManager:getMass(inventory) - (capacity + trial.stats.hold - was.hold))
+    -- A hold never gets smaller than nothing (`ShipFit`), so an empty one always has room for its cargo.
+    local after = math.max(0, capacity + trial.stats.hold - was.hold)
+    return math.max(0, InventoryManager:getMass(inventory) - after)
 end
 
 ---Why the ship itself can't take the change, as the player reads it; nil when it can.
