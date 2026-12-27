@@ -111,19 +111,35 @@ end
 
 -- TODO AB : Figure out proper way to do UI font caching
 function Cache.Font(name, size)
-    local key = name .. size
-    local self = fonts[key]
+    local sizes = fonts[name]
+    if not sizes then
+        sizes = {}
+        fonts[name] = sizes
+    end
+    local self = sizes[size]
     if self then return self end
     self = Font.Load(name, size)
-    fonts[key] = self
+    sizes[size] = self
     return self
 end
 
 -- A cached shader's names, by its resource id (`Cache.ShaderNames`).
 local shaderNames = {}
 
+-- Each pair's key in `shaders`, by the vertex and then the fragment shader: a frame asks for hundreds.
+local shaderKeys = {}
+
 function Cache.Shader(vs, fs)
-    local key = vs .. ':' .. fs
+    local keys = shaderKeys[vs]
+    if not keys then
+        keys = {}
+        shaderKeys[vs] = keys
+    end
+    local key = keys[fs]
+    if not key then
+        key = vs .. ':' .. fs
+        keys[fs] = key
+    end
     local self = shaders[key]
     if self then return self end
 

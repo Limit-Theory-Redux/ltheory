@@ -197,7 +197,7 @@ HudElement.define {
     news = { "zone" },
     new = function()
         local view
-        local zoneText = ""
+        local zoneText, zoneShown, capShown = "", nil, nil -- the line, and the zone and the cap it tells
         local zoneLine = UIComponent.Container {
             align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
             layoutType = GuiLayoutType.Vertical,
@@ -226,8 +226,11 @@ HudElement.define {
                 zoneText = ""
                 return
             end
+            local cap = math.floor(nav.travelCap + 0.5)
+            if zoneText ~= "" and nav.zoneType == zoneShown and cap == capShown then return end
+            zoneShown, capShown = nav.zoneType, cap
             zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
-                Enums.GravityWellZoneNames[nav.zoneType], thousands(nav.travelCap))
+                Enums.GravityWellZoneNames[nav.zoneType], thousands(cap))
         end
         function element:draw(v)
             view = v
@@ -410,7 +413,7 @@ HudElement.define {
     new = function()
         local view
         local ackText, ackAlpha = "", 0
-        local rows = {}
+        local rows, fleetShown = {}, nil -- the groups' lines, and the feed they tell
         for i = 1, FLEET_GROUPS do rows[i] = "" end
 
         local contents = {
@@ -450,11 +453,14 @@ HudElement.define {
         local element = {}
         function element:update(feeds)
             local fleet = feeds.fleet
-            local groups = fleet and fleet.groups or {}
-            for i = 1, FLEET_GROUPS do
-                local g = groups[i]
-                rows[i] = g and string.format("%d  ·  %s%d %s  ·  %s", g.n, g.name and g.name .. "  ·  " or "", g.count,
-                    g.count == 1 and "ship" or "ships", g.doing) or ""
+            if fleet ~= fleetShown then -- the feed is a new table each time it is refreshed
+                fleetShown = fleet
+                local groups = fleet and fleet.groups or {}
+                for i = 1, FLEET_GROUPS do
+                    local g = groups[i]
+                    rows[i] = g and string.format("%d  ·  %s%d %s  ·  %s", g.n, g.name and g.name .. "  ·  " or "",
+                        g.count, g.count == 1 and "ship" or "ships", g.doing) or ""
+                end
             end
             ackText = fleet and fleet.ack or ""
             local left = fleet and (require("Modules.Player.Managers.PlayerFleet").ACK_S - fleet.ackAge) or 0

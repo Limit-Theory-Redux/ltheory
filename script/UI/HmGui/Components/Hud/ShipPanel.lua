@@ -53,7 +53,21 @@ local HIT = { flash = 0.3, burst = 0.7 }        -- a hit's flash: seconds, and h
 local FONT, FONT_MIN = "UbuntuBold", 9
 local VIEW = { view = "side", faceGain = 1, edgeGain = 1, edgeAngle = 24 }
 
+local NO_OUTLINE, WHITE = Color(0, 0, 0, 0), { 1, 1, 1 }
+
 local function clamp(x, lo, hi) return math.min(hi, math.max(lo, x)) end
+
+local percents = {} -- the readouts' texts, made once each
+--- A share of 1 in whole percent ("85%").
+local function percent(share)
+    local n = math.floor(share * 100 + 0.5)
+    local words = percents[n]
+    if not words then
+        words = string.format("%d%%", n)
+        percents[n] = words
+    end
+    return words
+end
 
 --- The rotation (3x3, row-major) by `angle` radians about the unit axis x, y, z.
 local function axisAngle(x, y, z, angle)
@@ -113,32 +127,40 @@ local function new(_, args)
         for i = 1, 3 do lean[i] = lean[i] + (t[i] * want - lean[i]) * k end
     end
 
+    -- This frame's scale, and the window pixel that 1080p 0, 0 lands on.
+    local s, left, top = 1, 0, 0
+    local function X(x) return left + x * s end
+    local function Y(y) return top + y * s end
+
+    -- The colour drawn now and a text's halo: the drawing calls copy them.
+    local ink, haloInk = Color(0, 0, 0, 0), Color(0, 0.02, 0.04, 0)
+    local function color(rgb, a)
+        ink.r, ink.g, ink.b, ink.a = rgb[1], rgb[2], rgb[3], math.max(0, a)
+        return ink
+    end
+
+    local function text(str, x, y, size, rgb, a)
+        local w, h = 300 * s, size * 1.6 * s
+        Gui:beginStackContainer()
+        Gui:setClipping(false)
+        Gui:setFixedSize(w, h)
+        Gui:setPosition(X(x) - w / 2, Y(y) - size * 1.15 * s)
+        haloInk.a = 0.6 * a
+        Gui:textOutlined(str, Cache.Font(FONT, math.max(FONT_MIN, math.floor(size * s + 0.5))), color(rgb, a),
+            NO_OUTLINE, haloInk)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:endContainer()
+    end
+
     function panel:render()
         local alpha = clamp(opacity(), 0, 1)
         if not input or alpha <= 0 or not self.state.visible() then return end
 
-        local s = self.state.scale()
-        local H = Window:height()
-        local ox, oy = offset()
-        local function X(x) return ox + x * s end
-        local function Y(y) return oy + H - 1080 * s + y * s end
+        s = self.state.scale()
+        left, top = offset()
+        top = top + Window:height() - 1080 * s
         local cx, cy, R = X(PANEL.x), Y(PANEL.y), PANEL.r * s
         local c = HologramStyle.color
-
-        local function color(rgb, a) return Color(rgb[1], rgb[2], rgb[3], math.max(0, a)) end
-
-        local function font(size) return Cache.Font(FONT, math.max(FONT_MIN, math.floor(size * s + 0.5))) end
-
-        local function text(str, x, y, size, rgb, a)
-            local w, h = 300 * s, size * 1.6 * s
-            Gui:beginStackContainer()
-            Gui:setClipping(false)
-            Gui:setFixedSize(w, h)
-            Gui:setPosition(X(x) - w / 2, Y(y) - size * 1.15 * s)
-            Gui:textOutlined(str, font(size), color(rgb, a), Color(0, 0, 0, 0), Color(0, 0.02, 0.04, 0.6 * a))
-            Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-            Gui:endContainer()
-        end
 
         Gui:beginStackContainer()
         Gui:setClipping(false)
@@ -158,7 +180,7 @@ local function new(_, args)
         VIEW.time, VIEW.pixelScale = clock, s
         if holo:draw(input.meshes, 2 * R, VIEW) then
             Gui:image(holo:texture())
-            Gui:setImageColor(Color(1, 1, 1, alpha))
+            Gui:setImageColor(color(WHITE, alpha))
             Gui:setFixedSize(2 * R, 2 * R)
             Gui:setPosition(cx - R, cy - R)
         end
@@ -172,10 +194,10 @@ local function new(_, args)
         text("SHIELD", PANEL.x - READOUT.dx, yl, READOUT.label, c.hud, alpha)
         text("HULL", PANEL.x + READOUT.dx, yl, READOUT.label, c.hud, alpha)
         local shieldOn = input.shield > 0.001
-        text(string.format("%d%%", math.floor(input.shield * 100 + 0.5)), PANEL.x - READOUT.dx, yv, READOUT.value,
+        text(percent(input.shield), PANEL.x - READOUT.dx, yv, READOUT.value,
             shieldOn and c.pale or c.hud, (shieldOn and 1 or 0.6) * alpha)
         local blink = hull < 0.25 and (math.sin(clock * 9) > 0 and 1 or 0.45) or 1
-        text(string.format("%d%%", math.floor(hull * 100 + 0.5)), PANEL.x + READOUT.dx, yv, READOUT.value,
+        text(percent(hull), PANEL.x + READOUT.dx, yv, READOUT.value,
             HologramStyle.hullColor(hull), blink * alpha)
 
         Gui:endContainer()

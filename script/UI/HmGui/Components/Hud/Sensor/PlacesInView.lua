@@ -39,15 +39,17 @@ local PlacesInView = {}
 ---@param view table `HudViewSpace.camera`
 ---@param list HudKnownPlace[]
 ---@param shown { contacts: boolean, target: boolean }|nil which of the sensor's marks show (default: both)
+---@param kept table[]|nil marks of an earlier call to write into (a list only for this); nil makes new ones
 ---@return table[] marks
-function PlacesInView.marksOf(view, list, shown)
+function PlacesInView.marksOf(view, list, shown, kept)
     local contacts, target = not shown or shown.contacts, not shown or shown.target
     local seen = {}
     for _, place in ipairs(list) do
         local theirs = target
         if not place.targeted then theirs = contacts end
         if not (place.sensed and theirs) then
-            local m = HudViewSpace.project(view, place.position, place.radius)
+            local m = HudViewSpace.project(view, place.position, place.radius, kept and kept[#seen + 1])
+            if kept then kept[#seen + 1] = m end
             if m.onScreen and m.size < WORDS.gone then
                 m.place, m.kind = place, KINDS[place.kind]
                 seen[#seen + 1] = m
@@ -106,6 +108,9 @@ function PlacesInView.wordsOf(marks, pointed, framed)
     return words
 end
 
+-- The marks `render` writes into: they are read within one call.
+local keptMarks = {}
+
 ---Draws the places of `ctx.picture` (the `places` feed) for `ctx`, as SensorViewMarkers draws contacts; without
 ---their words when `ctx.names` is false, all clear while the cursor is free (`ctx.free`).
 function PlacesInView.render(ctx)
@@ -114,7 +119,7 @@ function PlacesInView.render(ctx)
     local P, pale = ctx.painter, ctx.style.pale
     P.anchor(0, 0) -- places below are window pixels / s
     local faint, iconFaint = ctx.free and CLEAR or FAINT, ctx.free and CLEAR or ICON_FAINT
-    local marks = PlacesInView.marksOf(view, ctx.picture, ctx.shown)
+    local marks = PlacesInView.marksOf(view, ctx.picture, ctx.shown, keptMarks)
     for _, m in ipairs(marks) do
         local shown = clamp((ICON_GONE - m.size) / (ICON_GONE - ICON_FADE_FROM), 0, 1)
         if shown > 0 then
