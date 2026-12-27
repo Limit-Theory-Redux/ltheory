@@ -11,6 +11,7 @@
 local Registry = require('Core.ECS.Registry')
 local Scenarios = require('Config.Scenarios')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
+local Docking = require('Modules.Docking.Components').Docking
 local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local Factions = require('Modules.Factions.Components')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
@@ -30,11 +31,11 @@ local SETTLE_FRAMES = 1200
 -- Frames each mode shows.
 local MODE_FRAMES = 20
 -- Frames the ships far from the camera get to decide what they do (every 16), and the most they may take to
--- leave the scene, and then to dock and to engage.
+-- leave the scene, and then to engage.
 local DECIDE_FRAMES, SETTLE_FAR_FRAMES = 40, 1800
--- Metres: how far off the ships of the far part are, the one that is to dock, how far from each other they
--- are and the two that fight, and how far one flies.
-local AWAY_M, DOCK_M, APART_M, FIGHT_M, FLIGHT_M = 5e8, 5e6, 1e6, 8e3, 1e11
+-- Metres: how far off the ships of the far part are, how far from each other they are and the two that
+-- fight, and how far one flies.
+local AWAY_M, APART_M, FIGHT_M, FLIGHT_M = 5e8, 1e6, 8e3, 1e11
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -154,7 +155,7 @@ function CommandTest:spawnFar()
     self.far = {
         waiting = farShip("Hauler", lawful, AWAY_M, APART_M),
         flying = farShip("Hauler", lawful, AWAY_M, 2 * APART_M),
-        docked = farShip("Hauler", lawful, DOCK_M, 0),
+        docked = farShip("Hauler", lawful, AWAY_M, 3 * APART_M),
         first = farShip("Frigate", lawful, AWAY_M, 0),
         second = farShip("Frigate", marauder, AWAY_M, FIGHT_M),
     }
@@ -173,26 +174,47 @@ function CommandTest:areFar()
     return true
 end
 
----Sends one hauler to dock, at the first station that has a port for it, and one off across the system.
-function CommandTest:sendFar()
-    for _, station in ipairs(SpawnerSystem:getStations()) do
-        if DockingSystem:requestDock(self.far.docked, station.entity, true, true) then break end
+---Puts a ship straight into a port of a station that is out of the player's sight too.
+---@param ship Entity
+---@return boolean Whether one had a port for it
+function CommandTest:putInPort(ship)
+    local eye = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    for _, entry in ipairs(SpawnerSystem:getStations()) do
+        local station = entry.entity
+        local away = station:get(PhysicsComponents.RigidBody):getRigidBody():getPos():distance(eye)
+        if away > 2 * DormantShipSystem.sleepRange and DockingSystem:requestDock(ship, station, true, true) then
+            local docking = ship:get(Docking)
+            if docking:getPort() then
+                DockingSystem:dropOrder(docking)
+                DockingSystem:holdBody(ship)
+                docking:setPhase(Enums.DockingPhase.Docked)
+                return true
+            end
+            DockingSystem:release(ship)
+        end
     end
+    return false
+end
+
+---Puts one hauler in a port, and sends one off across the system.
+function CommandTest:sendFar()
+    self:check(self:putInPort(self.far.docked), "a station out of sight has a port for a hauler")
     local at = self.far.flying:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
     Nav.order(self.far.flying, Nav.Orders.MoveTo {
         target = Position(at.x + ScaleConfig:toGameUnits(FLIGHT_M, "starSystem"), at.y, at.z) })
 end
 
----@return boolean Whether the hauler lies docked and the frigates have engaged each other, all of them virtual
-function CommandTest:isFarSettled()
-    if not self:areFar() or not DockingSystem:isDocked(self.far.docked) then return false end
+---@return boolean Whether the two frigates have engaged each other
+function CommandTest:areFighting()
     return self.far.first:get(Factions.CombatAgent):getTarget() == self.far.second.id
         and self.far.second:get(Factions.CombatAgent):getTarget() == self.far.first.id
 end
 
 ---Checks the heat the map shows of the ships far from the camera.
 function CommandTest:checkFar(map)
-    if not self:check(self:isFarSettled(), "Heat: far off, a ship docks and two enemies fight") then return end
+    if not self:check(self:areFar(), "Heat: they are still virtual") then return end
+    self:check(DockingSystem:isDocked(self.far.docked), "Heat: far off, a ship lies docked")
+    self:check(self:areFighting(), "Heat: far off, two enemies fight")
     local heat, hot = require("Modules.Map.Command.CommandMarks").heatNow(map), {}
     for name, ship in pairs(self.far) do
         hot[name] = heat[ship.id] or 0
@@ -202,9 +224,12 @@ function CommandTest:checkFar(map)
     self:check(hot.docked > 0 and hot.docked < 0.12, "Heat: and so is one in a port (%.2f)", hot.docked)
     self:check(hot.flying > 3 * hot.waiting, "Heat: one under way is hot (%.2f)", hot.flying)
     for _, name in ipairs({ "first", "second" }) do
-        local power, recharge = Fitting.ShipPower.of(self.far[name]), 0
-        for _, slot in ipairs(self.far[name]:get(Fitting.Components.Slots):getSlots()) do
-            if slot.type == "capacitor" then recharge = math.max(recharge, power:levelOf(slot.id)) end
+        local slots, recharge = self.far[name]:get(Fitting.Components.Slots), 0
+        for _, slot in ipairs(slots:getSlots()) do
+            local module = slots:getModule(slot.id)
+            if module and module.type == "capacitor" then
+                recharge = math.max(recharge, slots:getPower():levelOf(slot.id))
+            end
         end
         self:check(hot[name] > 0.2 and recharge > 0,
             "Heat: a frigate in a fight is hot (%.2f), its guns' recharge with it (%.2f)", hot[name], recharge)
@@ -338,7 +363,7 @@ function CommandTest:onInput(data)
         self:sendFar()
         self.phase, self.frames = "settle", 0
     elseif self.phase == "settle" then
-        if self.frames < SETTLE_FAR_FRAMES and not self:isFarSettled() then return end
+        if self.frames < SETTLE_FAR_FRAMES and self:areFar() and not self:areFighting() then return end
         self.phase, self.frames = "heat", 0
     elseif self.phase == "heat" and self.frames >= DECIDE_FRAMES then
         self:checkFar(self:map())
