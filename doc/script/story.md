@@ -29,7 +29,7 @@ looked at every `LookS` seconds and compared with the last look.
 - **The limit**: beyond `Entries` the oldest small ones go into a later one of the same life, kind and realm, and those
   without one are dropped. A big one always stays.
 
-A save from before the story begins it on the day it is loaded; nothing earlier is made up. A captain's death is told
+A save from before the story begins it on the day it is loaded, with one line that says so; nothing earlier is made up. A captain's death is told
 with the ship they went down with.
 
 ## The recording

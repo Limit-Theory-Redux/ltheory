@@ -34,7 +34,7 @@ end
 local Of = {}
 
 function Of.start() return "You started here" end
-function Of.since() return "Your story is written down from here on" end
+function Of.since() return "Your story is written down from here on", "this save kept nothing of the time before" end
 function Of.died(e, at) return e.name .. " died" .. at, ENDS[e.what] or e.by and "shot down by " .. e.by end
 
 function Of.wentOn(e)
