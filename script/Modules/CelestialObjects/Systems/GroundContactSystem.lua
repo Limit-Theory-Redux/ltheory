@@ -115,9 +115,9 @@ function GroundContactSystem:hold(ground, rb, center, rot, carried, dt, budget)
         return
     end
 
-    -- A ship that flew into the ground this step is put back on it; one found deeper rises to it.
+    -- A ship that flew into the ground this step is put back on it; one found deeper rises to it, all the way.
     local lift = depth
-    if depth > 2 * (speed * dt + rb:getBoundingRadius()) then
+    if self.lifting[rb] or depth > 2 * (speed * dt + rb:getBoundingRadius()) then
         local rate = math.min(math.max(depth, LIFT_MIN), LIFT_MAX)
         rate = math.min(rate, (self.lifting[rb] or 0) + LIFT_ACCELERATION * dt)
         self.lifting[rb] = rate
