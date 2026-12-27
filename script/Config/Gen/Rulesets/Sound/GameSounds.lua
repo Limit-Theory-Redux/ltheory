@@ -31,26 +31,6 @@ local function blend(name, parts, more)
     list[#list + 1] = { name = name, blend = made }
 end
 
----A gun that fires too fast for a sound of every shot: some of its shots in a row, going round.
----@param shots integer
----@param every number Seconds between two shots
-local function burst(name, shots, every, sound, character, detail, more)
-    local takes, parts = sounds[sound][character].takes or 1, {}
-    for i = 0, shots - 1 do
-        parts[#parts + 1] = part(sound, character, (i * 5) % 3 * -0.7, {
-            at = i * every, take = i % takes, pitch = 1 + ((i * 7) % 5 - 2) * 0.012,
-        })
-        if detail and i % 2 == 1 then
-            parts[#parts + 1] = part(detail, "energy", -11, {
-                at = i * every + 0.02, take = (i * 5) % 4, pitch = 1 + ((i * 3) % 7 - 3) * 0.03,
-            })
-        end
-    end
-    local made = { seconds = shots * every, looped = true, takes = 1 }
-    for key, value in pairs(more or {}) do made[key] = value end
-    blend(name, parts, made)
-end
-
 ---A gun of `GunShots`: each of its versions is a take of the sound.
 ---@param name string
 ---@param versions table[]
@@ -60,7 +40,7 @@ local function gun(name, versions)
     blend(name, parts, { takes = #versions })
 end
 
----Its burst, as `burst`: the versions in turn, so that neighbours differ.
+---A gun that fires too fast for a sound of every shot: some of its shots in a row, going round. Neighbours differ.
 ---@param name string
 ---@param versions table[]
 ---@param count integer
@@ -102,12 +82,12 @@ one("ScanEcho", "mass")
 one("DockClamp", "mass")
 one("Undock", "mass")
 
--- Guns: a row of small events, or the heavy shot with the bite of the electric one on it.
+-- Guns: each a row of small events.
 gun("Autocannon", shots.Autocannon)
 volley("AutocannonBurst", shots.Autocannon, 12, 0.09, { loudness = -14, level = -1 })
-one("Laser", "mass", "GunLaser")
-burst("LaserBurst", 8, 0.12, "GunLaser", "mass", nil, { loudness = -15, level = -3 })
-blend("Railgun", { part("GunRailgun", "mass"), part("GunRailgun", "energy", -7) })
+gun("Laser", shots.Laser)
+volley("LaserBurst", shots.Laser, 12, 0.12, { loudness = -15, level = -3 })
+gun("Railgun", shots.Railgun)
 one("Ion", "energy", "GunLaser")
 one("Beam", "energy", "MiningBeam")
 one("BeamContact", "mass")
