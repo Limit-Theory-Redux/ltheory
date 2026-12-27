@@ -74,6 +74,7 @@ return {
     RaidEnded = { ship = "entity", raider = "entity?", outcome = "string", by = "entity?",
         cargo = "table?", credits = "number?" },
     StationRaidBegun = { station = "entity", by = "entity", ships = "number" },
+    ShipSaved = { ship = "entity", by = "entity" },
     StationRaidEnded = { station = "entity", outcome = "string", by = "entity?", units = "number", worth = "number",
         cargo = "table?" },
     BattleBegun = { battle = "table" },

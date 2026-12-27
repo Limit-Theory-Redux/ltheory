@@ -117,6 +117,7 @@ end
 ---@param channel RadioChannel
 ---@return number
 function RadioSystem:range(channel)
+    if channel == "hail" then return math.huge end
     local rangeM = self.config.rangeM[channel]
     if rangeM then return UniverseScaleConfig:toGameUnits(rangeM, "starSystem") end
     -- A distress call carries a share of the system, whose size is looked at once a minute, and never less
@@ -264,7 +265,7 @@ end
 ---@return boolean
 function RadioSystem:due(request, now)
     local def = RadioLines[request.kind]
-    if now < request.from then return false end
+    if now < request.from or def.calm and now < self.quietUntil then return false end
     if def.priority < 2 then
         if now < self.quietUntil or self.tokens < 2 then return false end
         if request.station then
@@ -312,7 +313,7 @@ function RadioSystem:tick(now)
     for i = #self.queue, 1, -1 do
         local request = self.queue[i]
         local def = RadioLines[request.kind]
-        if now - request.from > self.config.staleS or not self:hears(request.sender, def.channel) then
+        if now - request.from > (def.staleS or self.config.staleS) or not self:hears(request.sender, def.channel) then
             table.remove(self.queue, i)
         elseif self:due(request, now) and (not best or def.priority >= RadioLines[best.kind].priority) then
             best = request

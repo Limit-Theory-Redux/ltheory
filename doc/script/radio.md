@@ -31,6 +31,9 @@ Only marauders lie: a [lure](factions.md#lures) is a call for help from a ship t
 | `demand` | a victor asks a beaten ship for its cargo, credits or the ship ([surrender](surrender.md)) | open | 4 |
 | `yields`, `refused` | and what its captain says to that | open | 4, 3 |
 | `threat` | a hostile captain hits the player's ship | open | 3 |
+| `frontHere`, `frontFar`, `frontChoice` | a dockmaster tells of a war front, and what a choice there means as the player comes near | hail | 2 |
+| `savedBefore`, `robbedBefore` | a captain meets who saved or robbed them again ([people](people.md#deeds)) | open | 2 |
+| `guideFly` … `guideSold` | a dockmaster to the player ([below](#dockmasters)) | hail | 2 |
 
 The player's own ship doesn't speak. A station answers its request all the same.
 
@@ -80,6 +83,22 @@ RadioSystem:ask { kind = "departure", sender = ship, other = station, station = 
 
 The last `keep` calls are in `RadioSystem.calls`, newest last, each with its sender, its words and when it was
 made. They aren't saved.
+
+## Dockmasters
+
+Each station has a dockmaster (`Dockmasters`): a name of its people and a voice, not a simulated person. The name
+comes from the station, so it is the same whenever it is asked for, and another once the station has passed to
+another realm.
+
+One calls the player as each mission of the [guided start](missions.md#the-guided-start) is given, once, and after
+the first ore they sell. The mission's own station speaks, else the nearest that isn't hostile. What is said is
+looked up at that moment (`Dockmasters.reason`): what the station is short of and why (`ShortageSystem`), else whom
+its realm is at war with, else only what it buys. The hunt's call names the last ship the pirate robbed, when it
+robbed one. The thanks name who waits for the metal the ore becomes: a building site that misses it, else a
+station short of it; a haul open to them is offered beside the player's other missions.
+
+These calls are hails (`DockmasterLines`): heard anywhere in the system. They wait while a fight is on (`calm`),
+for up to `staleS` seconds.
 
 ## On the HUD
 

@@ -20,7 +20,7 @@ local MissionSources = require("Modules.Missions.Managers.MissionSources")
 ---and it rests while Settings > Interface > Tutorials is off.
 ---
 ---What it remembers are keys among those its source has offered (`MissionSources.offered`), which
----the game saves: `begun`, `handedOn`, `ended` and `done:<mission kind>`.
+---the game saves: `begun`, `handedOn`, `ended`, `done:<mission kind>` and `told:<mission kind>`.
 ---@class GuideMissions
 local GuideMissions = {}
 
@@ -36,6 +36,10 @@ local SOURCE = "Guide"
 ---something to go on with, a mission or nil. Unset, nothing follows.
 ---@type (fun(): Entity|nil)|nil
 GuideMissions.after = nil
+
+---Told of each of the guide's missions the first time it is given.
+---@type (fun(view: MissionView))|nil
+GuideMissions.onGiven = nil
 
 ---@type GuideEntry[]
 local entries = {}
@@ -134,6 +138,10 @@ function GuideMissions.advance(follow)
                 -- them at what they do, unless it takes the place of one they followed. An offer whose steps
                 -- were all done already has completed by now, and its end gave the next.
                 if leading or follow then MissionSystem:track(mission) end
+                if GuideMissions.onGiven and not has("told:" .. entry.kind) then
+                    remember("told:" .. entry.kind)
+                    GuideMissions.onGiven(view)
+                end
                 return
             end
             -- An offer that completed at once may have gone through the rest of the guide.
@@ -153,6 +161,15 @@ function GuideMissions.begin()
     if has("begun") or not enabled() then return end
     remember("begun")
     GuideMissions.advance()
+end
+
+---Whether something the guide does only once is still to do, which it is not from now on.
+---@param key string
+---@return boolean
+function GuideMissions.once(key)
+    if not has("begun") or has(key) then return false end
+    remember(key)
+    return true
 end
 
 ---Ends the guide for this game, with the mission it is at.
