@@ -8,6 +8,7 @@ local Economy = require("Modules.Economy.Components")
 local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local ShipFit = require("Modules.Fitting.ShipFit")
 local JumpEffectSystem = require("Modules.Constructs.Systems.JumpEffectSystem")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -28,6 +29,7 @@ local ConvoyShips = {}
 ---@field seed number|nil Its design's; one of its faction's designs when nil
 ---@field health number|nil The share of its hull it has left (whole when nil)
 ---@field armor number|nil And of its armor (whole when nil)
+---@field wear table<string, number>|nil And of each module that isn't whole, by slot id (`ShipFit.wearOf`)
 ---@field role "cargo"|"guard"
 ---@field cargo { item: string, count: integer }[] By item name (`SaveTypes.itemKey`)
 
@@ -126,7 +128,7 @@ function ConvoyShips.take(ship, unseen)
     local health = ship:get(CoreComponents.Health)
     local record = { kind = entry.kind, name = entry.name, seed = entry.seed, role = member.role, cargo = {},
         health = health and health:getCurrentHealth() / math.max(health:getMaxHealth(), 1e-6) or nil,
-        armor = armorShareOf(ship) }
+        armor = armorShareOf(ship), wear = ShipFit.wearOf(ship) }
     local inventory = ship:get(Economy.Inventory)
     for _, c in ipairs(ConvoyShips.cargoOf(ship)) do
         record.cargo[#record.cargo + 1] = { item = SaveTypes.itemKey(c.item), count = c.count }
@@ -189,6 +191,8 @@ function ConvoyShips.put(key, leader, records, placeOf)
                 InventoryManager:add(inventory, item, math.min(c.count, InventoryManager:getRoomFor(inventory, item)))
             end
         end
+        -- After its cargo: damaged pods hold less, but what is in them stays.
+        if record.wear then ShipFit.setWear(ship, record.wear) end
     end
     return ships
 end

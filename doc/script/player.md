@@ -305,7 +305,9 @@ laser was sold has none (`ShipFit.minesFromSlots`).
 **Old lasers** the player finds ([Signals](discovery.md#signals)) are designs of their own in the same list
 (`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: any station
 fits it for nothing ([Refitting](#refitting)), to one ship at a time and as that ship's only laser. Taken out or
-replaced, or its ship sold, it is the player's again; it is gone with a ship that is lost or taken from them.
+replaced, or its ship sold, it is the player's again, as worn as it was (`condition`): it isn't mended until it is
+on a ship once more ([Wear and repair](fitting.md#wear-and-repair)). It is gone with a ship that is lost or taken
+from them.
 
 **Selling**: iron, silicate and aluminum ore sell to the chain's refineries and ore works, and water
 ice to colonies; copper, beryllium and thorium ore to their sidelines (doc/script/economy.md):
@@ -366,7 +368,8 @@ goods: they can't be carried, stored or traded on the exchange, and a station ne
   that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), though no
   more than `MOST_FACTOR` times what each costs at the goods' start prices (a market's price stays
   where an order put it, the player's own too, also when it is taken back), less the
-  share of its hull's price its hull is damaged by, less its wear: a share of the rest (`WEAR`, to
+  share of its hull's price its hull is damaged by, less the share of each module's price that
+  its health lacks (`moduleDamage`), less its wear: a share of the rest (`WEAR`, to
   tune), more than a yard's hull price moves when its last hull is sold, so a ship bought and sold
   back at once loses credits. The yard pays from its own account, booked under `ships`, and buys
   nothing it can't pay for. The ship's job ends (a contract it worked is given up) and it leaves the
