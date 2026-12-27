@@ -2,7 +2,8 @@
 -- seen from above, nose up, on a faint grid, with a pin on each weapon mount and engine
 -- (`LoadoutPins`), the HUD's side view of it small in the bottom right corner, and the slot list over
 -- its left side, by section (hardpoints, engines, systems). Rows and pins share one selection: hovering
--- either lights both, clicking either selects its slot, and a line runs from the row to its pin. `plan`
+-- either lights both, clicking either picks its slot (`LoadoutPick`), and a line runs from the row to its pin.
+-- The slots a module on offer fits are green, in the list and on the hull. `plan`
 -- draws the stage without the list (the Ship overview's); `design` draws a design's hull before any
 -- ship has it, without pins, through lenses of its own (the Shipyard's).
 
@@ -25,6 +26,8 @@ LoadoutStage.BORDER = 1
 local GROUND = Style.rgb("0a1017")
 local GRID = 24
 local GRID_COLOR = Color(51 / 255, 230 / 255, 255 / 255, 0.045)
+-- A row of a slot the module on offer fits.
+local LIT, LIT_EDGE = Color(C.UpInk.r, C.UpInk.g, C.UpInk.b, 0.08), Color(C.UpInk.r, C.UpInk.g, C.UpInk.b, 0.6)
 local LIST_W = 300
 local LIST_INSET = 10
 -- The list's name, under which its scroll is kept (`Style.beginList`); a row's height, without its border
@@ -179,34 +182,45 @@ local function views(shape, hull, lenses, left, width, height, clock)
     return drawn, x, y, size
 end
 
+---Colours the row just begun: the one picked in its module's group's colour, the slots a module on offer fits
+---green, any other only under the mouse.
+---@param row LoadoutRow
+---@param state LoadoutPick
+local function rowGround(row, state)
+    local color, hot = Group[row.group], state.hot == row.id
+    local lit = state.lit ~= nil and state.lit[row.id] == true
+    Gui:setBorderWidth(1)
+    if state.selected == row.id then
+        Gui:setBackgroundColor(Color(color.r, color.g, color.b, 0.14))
+        Gui:setBorderColor(lit and C.UpInk or Color(color.r, color.g, color.b, 0.6))
+    elseif lit then
+        Gui:setBackgroundColor(hot and C.UpDim or LIT)
+        Gui:setBorderColor(LIT_EDGE)
+    else
+        Gui:setBackgroundColor(hot and Color(1, 1, 1, 0.04) or C.Clear)
+        Gui:setBorderColor(hot and C.Line2 or C.Clear)
+    end
+end
+
 ---Adds a row of the slot list: its icon, its module's name (or the slot's, dim, while empty), and
 ---its size pips over its health bar.
 ---@param row LoadoutRow
 ---@param state LoadoutPick
 ---@return number|nil y Its middle in last frame's layout, in screen pixels; nil on its first frame
 local function slotRow(row, state)
-    local color = Group[row.group]
-    local selected, hot = state.selected == row.id, state.hot == row.id
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(ROW_H)
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setPadding(6, 0)
     Gui:setSpacing(8)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    Gui:setBorderWidth(1)
-    if selected then
-        Gui:setBackgroundColor(Color(color.r, color.g, color.b, 0.14))
-        Gui:setBorderColor(Color(color.r, color.g, color.b, 0.6))
-    else
-        Gui:setBackgroundColor(hot and Color(1, 1, 1, 0.04) or C.Clear)
-        Gui:setBorderColor(hot and C.Line2 or C.Clear)
-    end
+    rowGround(row, state)
     LoadoutPins.track(row, state)
     local pos, size = Gui:containerPos(), Gui:containerSize()
     local y = size.y > 0 and pos.y + size.y / 2 or nil
     -- (The row's border is outside its size.)
     local pipsW = LoadoutLook.pipsWidth()
-    Style.cell(row.icon, 20, 13, row.name and color or C.Ink3, F.Icon, AlignHorizontal.Center)
+    Style.cell(row.icon, 20, 13, row.name and Group[row.group] or C.Ink3, F.Icon, AlignHorizontal.Center)
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(NAME_AND_PIPS_W - 2 * Style.borderSize(1) - pipsW)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
@@ -306,13 +320,6 @@ local function slotList(rows, state, height)
     return middles
 end
 
----@class LoadoutPick
----@field selected string|nil The selected row's id
----@field hot string|nil The id of the row under the mouse, as last drawn
----@field hotNext string|nil This frame's, filled in while drawing
----@field seen string|nil The row the slot list last scrolled into view
----@field middles table<string, number>|nil Where the slot list's rows were last frame (`slotList`)
-
 ---The pin of the row under the mouse, else of the selected one; nil without one.
 ---@param pins LoadoutPin[]
 ---@param state LoadoutPick
@@ -349,7 +356,9 @@ function LoadoutStage.draw(ship, hull, rows, state, width, height, clock)
     Gui:beginStackContainer()
     Gui:setPosition(left + 6, height - FOOT_H)
     Gui:setFixedSize(300, 20)
-    Style.text("Click a slot or a pin to see what is in it.", 11, C.Ink3, F.Regular)
+    local lit = state.lit ~= nil and next(state.lit) ~= nil
+    Style.text(lit and "The green slots take the module." or "Click a slot or a pin to see what is in it.", 11,
+        lit and C.UpInk or C.Ink3, F.Regular)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
     Gui:endContainer()

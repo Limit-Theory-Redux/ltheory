@@ -190,7 +190,8 @@ exactly its class**: it flies by its class's flight profile (`FlightProfileDefs`
 the numbers the profiles have. From there `FittedFlight` moves each number by what its modules give now
 against what that loadout gives (`Loadouts.classStats`), so a ship built after its game improved an engine
 is faster than its class. A bare hull still does something (`BareHullDefs`): a tenth of its thrust, a fifth of its
-turning, and what can be seen by eye.
+turning, and what can be seen by eye. `ShipFit.lacksToFly` says whether a ship limps like that for want of a
+reactor or an engine, and at what share of its speed.
 
 ```lua
 ShipFit.fit(ship, "internal.3", module)          -- false and why when it doesn't fit
@@ -202,6 +203,9 @@ ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every 
 
 `swapLasers` takes any model of `LaserDesigns`, so also a laser the player found. That one has no design of its own
 in the catalogue: it is built as the first mining laser there, with its own maker, name, year and model.
+
+`ShipFit.try(ship, id, module)` works out what such a change would come to, power included, on a copy of the
+ship's slots: the ship stays as it is.
 
 Each of them folds the ship again, as does a change of the power its modules get, so nothing is worked out per
 frame. Only what changed since the last fold is written, so a number set by hand (a test's shield) stays until
@@ -264,8 +268,9 @@ is its own, so a load barely changes how long a trip takes.
 - Docked, the **Loadout** screen shows the player's ship from above as a hologram, with a pin on
   each weapon mount and engine, and lists every slot by section (hardpoints, engines, systems) with
   its module's size pips and health; the tiles under it show the ship's power and mass, and the card
-  the selected module's numbers and what its kind does ([Docked screens](docked-screens.md)). The
-  player's other ships docked at the same station show there too, read only.
+  the selected module's numbers and what its kind does ([Docked screens](docked-screens.md)). Its store
+  sells the modules to refit that ship, or another of the player's docked at the same station
+  ([Refitting](player.md#refitting)).
 - `Fitting/FittingTest` checks the data and its texts, broken data, the designs of two games one after the
   other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
   and a legacy hull.
@@ -277,6 +282,7 @@ is its own, so a load barely changes how long a trip takes.
 - `Fitting/ModuleSpectraTest` checks what modules give off, and that they are numbered
   ([Sensors](sensors.md#ships-and-stations)).
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
+- `Fitting/RefitTest` checks refitting a docked ship from the station's store.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's

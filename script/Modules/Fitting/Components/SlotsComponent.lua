@@ -56,6 +56,17 @@ function SlotsComponent:setModule(id, module)
     if self._power then self._power:forget(id) end
 end
 
+---The same slots with the same modules in them, to see what a change would come to: this one stays as it
+---is when the copy's modules are changed for others. The slots and modules themselves are shared, and the
+---copy has no power of its own yet (`ShipPower:copyFor`).
+---@return SlotsComponent
+function SlotsComponent:copy()
+    local like = SlotsComponent({ sizeClass = self._sizeClass, lengthM = self._lengthM, slots = self._slots })
+    for id, module in pairs(self._modules) do like._modules[id] = module end
+    like._built, like._stats, like._cargoMass = self._built, self._stats, self._cargoMass
+    return like
+end
+
 ---How its modules share its reactor's output; nil for a hull built without a loadout, whose modules run on
 ---all they ask for.
 ---@return ShipPower|nil
