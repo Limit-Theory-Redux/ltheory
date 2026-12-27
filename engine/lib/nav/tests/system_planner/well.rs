@@ -108,7 +108,8 @@ fn a_part_before_the_well_that_is_too_short_to_drive_cannot_catch_a_fast_body() 
         min_length: 1e9,
         ..DRIVE
     };
-    let planet = well_planet(5.0 * SPEED);
+    // Slow enough for the drive, which has only just built up speed over so short a way.
+    let planet = well_planet(4.0 * SPEED);
     let start = [-100000.0, 0.0, 50000.0];
     let offset = [3000.0, 0.0, 500.0];
     // The part before the well is flown at the planning speed, which the planet outruns: the

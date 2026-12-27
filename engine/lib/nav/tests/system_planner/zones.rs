@@ -343,3 +343,145 @@ fn no_zones_is_the_plan_without_the_argument() {
     assert_eq!(empty.radii, without.radii);
     assert_eq!(empty.speeds, without.speeds);
 }
+
+// ---- The spaces round stations, where no drive runs ----
+
+const STATION_GOAL: Vec3 = [1.0e8, 0.0, 0.0];
+const STATION_SPACE: f64 = 5.0e4;
+
+/// The space round a station at `centre`.
+fn station(centre: Vec3) -> Zone {
+    zone(centre, STATION_SPACE, DEAR)
+}
+
+/// Plans from the origin to `goal` with `zones`, of which all are spaces round stations, under `drive`.
+fn plan_past_stations(planner: &Planner, goal: Vec3, zones: &[Zone], drive: Option<Drive>) -> Plan {
+    let drive = drive.map(|drive| Drive {
+        off_zones: zones.len() as f64,
+        ..drive
+    });
+    planner.run_zoned(
+        &[],
+        ZONE_START,
+        SYSTEM_FRAME,
+        goal,
+        SPEED,
+        DEPTH,
+        drive,
+        zones,
+    )
+}
+
+/// The time of the leg from the origin to `goal` on which the drive can be used from `first` to `last`.
+fn station_oracle_time(goal: Vec3, first: f64, last: f64) -> f64 {
+    let part = (first, last);
+    let (samples, _) = drive_part_leg(&[], ZONE_START, goal, 0.0, DRIVE, 0.0, None, part);
+    samples.last().unwrap().0
+}
+
+#[test]
+fn a_drive_leg_goes_round_a_station_on_its_way_and_a_leg_without_the_drive_does_not() {
+    let planner = Planner::new();
+    let on_the_way = station([5.0e7, 0.0, 0.0]);
+    let driven = plan_past_stations(&planner, STATION_GOAL, &[on_the_way], Some(DRIVE));
+    assert_eq!(driven.status, STATUS_OK);
+    assert!(driven.detours() >= 1, "the station is gone round");
+    assert!(driven.drives.iter().all(|&drive| drive));
+    let corners = driven.corners();
+    for leg in corners.windows(2) {
+        let (a, b) = (
+            sub(leg[0], on_the_way.centre),
+            sub(leg[1], on_the_way.centre),
+        );
+        let near = segment_distance_to_origin(a, b) / STATION_SPACE;
+        assert!(near >= CLEARANCE_TOLERANCE, "a leg passes at {near} of it");
+    }
+
+    // The same line is too short to be driven, and then nothing keeps the ship away from the station.
+    let undriven = Drive {
+        min_length: 2.0 * STATION_GOAL[0],
+        ..DRIVE
+    };
+    let plan = plan_past_stations(&planner, STATION_GOAL, &[on_the_way], Some(undriven));
+    assert_eq!((plan.status, plan.detours()), (STATUS_OK, 0));
+    assert_eq!(plan.drives, vec![false]);
+}
+
+#[test]
+fn the_drive_is_charged_outside_the_station_the_leg_starts_in() {
+    let planner = Planner::new();
+    // Not at its middle: the leg has more of the space ahead of it than half.
+    let behind = 1.0e4;
+    let zones = [station([behind, 0.0, 0.0])];
+    let plan = plan_past_stations(&planner, STATION_GOAL, &zones, Some(DRIVE));
+    assert_eq!((plan.status, plan.detours()), (STATUS_OK, 0));
+    assert_eq!(plan.drives, vec![true]);
+    let expected = station_oracle_time(STATION_GOAL, behind + STATION_SPACE, STATION_GOAL[0]);
+    assert_close(plan.times[0], expected, DRIVE_TIME_TOLERANCE, "arrival");
+    let free = plan_past_stations(&planner, STATION_GOAL, &[], Some(DRIVE));
+    assert!(plan.times[0] > free.times[0] + 0.9 * (behind + STATION_SPACE) / SPEED);
+}
+
+#[test]
+fn the_drive_stops_at_the_edge_of_the_station_the_leg_ends_in() {
+    let planner = Planner::new();
+    for (what, radius) in [
+        ("a space wider than the drive's release", STATION_SPACE),
+        ("a space narrower than one braking time", 5.0e3),
+    ] {
+        let space = Zone {
+            radius,
+            ..station(STATION_GOAL)
+        };
+        let plan = plan_past_stations(&planner, STATION_GOAL, &[space], Some(DRIVE));
+        assert_eq!((plan.status, plan.detours()), (STATUS_OK, 0), "{what}");
+        assert_eq!(plan.drives, vec![true], "{what}");
+        // A narrow one ends inside the way flown without the drive anyhow: the goal is what stops it.
+        let braking_time = BRAKING_LAG_MARGIN * (1.0 / DRIVE.ramp_down + 1.0 / SHIP.drag);
+        let last = if radius > braking_time * SPEED {
+            STATION_GOAL[0] - radius
+        } else {
+            STATION_GOAL[0]
+        };
+        let expected = station_oracle_time(STATION_GOAL, 0.0, last);
+        assert_close(plan.times[0], expected, DRIVE_TIME_TOLERANCE, what);
+    }
+}
+
+#[test]
+fn a_leg_with_too_little_way_past_its_first_station_is_not_driven() {
+    let planner = Planner::new();
+    let goal = [2.5 * STATION_SPACE, 0.0, 0.0];
+    let zones = [station(ZONE_START), station(goal)];
+    let free = plan_past_stations(&planner, goal, &[], Some(DRIVE));
+    assert_eq!(free.drives, vec![true], "driven without the stations");
+    // Shorter than the minimum from the start's edge, though not from the start.
+    let between = Drive {
+        min_length: 2.0 * STATION_SPACE,
+        ..DRIVE
+    };
+    let plan = plan_past_stations(&planner, goal, &zones, Some(between));
+    assert_eq!((plan.status, plan.detours()), (STATUS_OK, 0));
+    assert_eq!(plan.drives, vec![false]);
+    assert_eq!(plan.times, vec![goal[0] / SPEED]);
+}
+
+#[test]
+fn more_station_spaces_than_zones_is_invalid_input() {
+    let planner = Planner::new();
+    for off_zones in [2.0, 0.5, -1.0, f64::NAN] {
+        let drive = Some(Drive { off_zones, ..DRIVE });
+        let zones = [station([5.0e7, 0.0, 0.0])];
+        let plan = planner.run_zoned(
+            &[],
+            ZONE_START,
+            SYSTEM_FRAME,
+            STATION_GOAL,
+            SPEED,
+            DEPTH,
+            drive,
+            &zones,
+        );
+        assert_eq!(plan.status, STATUS_INVALID_INPUT, "{off_zones}");
+    }
+}

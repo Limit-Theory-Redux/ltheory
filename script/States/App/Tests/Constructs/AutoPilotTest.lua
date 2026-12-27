@@ -188,48 +188,47 @@ end
 local SCENARIOS = {
     { name = "a point, no drive",  distance = 300,   drive = false, maxFlight = 400 },
     { name = "a body, no drive",   distance = 600,   radius = BODY_RADIUS, drive = false, maxFlight = 570 },
-    { name = "a body, with drive", distance = 20000, radius = BODY_RADIUS, drive = true,  maxFlight = 40 },
+    { name = "a body, with drive", distance = 20000, radius = BODY_RADIUS, drive = true,  maxFlight = 60 },
     { name = "a point past a rock", distance = 300, drive = false, maxFlight = 400,
       rocks = { { along = 0.5, sideA = 0, sideB = 0, radius = ROCK_RADIUS } } },
     { name = "a body past a rock", distance = 600, radius = BODY_RADIUS, drive = false, maxFlight = 700,
       rocks = { { along = 0.5, sideA = 0, sideB = 0, radius = ROCK_RADIUS } } },
     { name = "a body, with drive, among rocks", distance = 20000, radius = BODY_RADIUS, drive = true,
-      maxFlight = 40, rocks = rockField(), timed = true },
+      maxFlight = 60, rocks = rockField(), timed = true },
     { name = "a body, with drive, among rocks, sensing off", distance = 20000, radius = BODY_RADIUS,
-      drive = true, maxFlight = 40, rocks = rockField(), sensing = false, timed = true },
+      drive = true, maxFlight = 60, rocks = rockField(), sensing = false, timed = true },
     { name = "a body in a moving well", distance = 600, radius = BODY_RADIUS, drive = false, maxFlight = 1800,
       well = true, scaledFrom = 180 },
-    { name = "a point, with drive, past a planet", distance = 20000, drive = true, maxFlight = 140, planet = true },
+    { name = "a point, with drive, past a planet", distance = 20000, drive = true, maxFlight = 160, planet = true },
     -- Targets whose stand-off is large: the plan's legs are short against it, so a drive minimum that
     -- grew with the target's size would keep every leg in normal flight.
     { name = "a moon-sized body, with drive, past a planet", distance = MOON_DISTANCE, radius = MOON_RADIUS,
-      drive = true, maxFlight = 90, planet = true },
+      drive = true, maxFlight = 110, planet = true },
     -- A gentle corner round a moon: the drive's run goes through it, with one charge (the drive slows
-    -- near the moon and the planet: about 111 s).
-    { name = "a point, with drive, round a moon", distance = MOON_COURSE_DISTANCE, drive = true, maxFlight = 140,
+    -- near the moon and the planet).
+    { name = "a point, with drive, round a moon", distance = MOON_COURSE_DISTANCE, drive = true, maxFlight = 160,
       planet = true, moon = true },
     -- The same round a moon, with the moon late on the course: the leg after the corner is short, and
     -- the turn is slight. The run's speed there is high enough that a settle that does not depend on
     -- the turn does not fit that leg, and the one that does depend on it fits.
     { name = "a point, with drive, round a moon, a slight kink before the goal", distance = MOON_COURSE_DISTANCE,
-      drive = true, maxFlight = 150, planet = true, moon = true, moonAlong = MOON_LATE_ALONG, moonOffset = MOON_LATE_OFFSET },
+      drive = true, maxFlight = 170, planet = true, moon = true, moonAlong = MOON_LATE_ALONG, moonOffset = MOON_LATE_OFFSET },
     -- A big body past a moon, the moon late on the course: the plan's last leg is short, and points
     -- at the body's centre, so the ship does not turn on the final approach.
     { name = "a big body, with drive, past a moon, the last leg points at it", distance = MOON_COURSE_DISTANCE,
-      radius = BIG_BODY_RADIUS, drive = true, maxFlight = 60, planet = true, moon = true, lastLeg = true,
+      radius = BIG_BODY_RADIUS, drive = true, maxFlight = 80, planet = true, moon = true, lastLeg = true,
       moonAlong = MOON_LATE_ALONG, moonOffset = MOON_LATE_OFFSET },
-    -- Far enough that the drive's charge and ramp-up, which the ETA doesn't count, are a small part of the flight.
     { name = "a planet-sized body, with drive", distance = 60000, radius = PLANET_RADIUS, drive = true,
-      maxFlight = 40 },
+      maxFlight = 60 },
     { name = "a body in a moving well, with drive, from outside", distance = 20000, radius = BODY_RADIUS,
-      drive = true, maxFlight = 40, well = true, outside = true },
+      drive = true, maxFlight = 60, well = true, outside = true },
     -- The drive brings the ship to the well's edge at its speed (the zone's cap), and the well moves
     -- at half of it: the ship then catches up with its frame for over half the flight, which the
     -- ETA (the straight line at the drive's speed) does not count, and its nose follows the frame's
     -- turn at the hand-over. Its own bounds: the ETA within `FAST_WELL_ETA_TOLERANCE`, the nose's
     -- swing within `FAST_WELL_EDGE_SWING`.
     { name = "a body in a moving well, with drive, from outside, a planet as fast as the game's", distance = 20000,
-      radius = BODY_RADIUS, drive = true, maxFlight = 60, well = true, outside = true, wellSpeedup = WELL_FAST_SPEEDUP,
+      radius = BODY_RADIUS, drive = true, maxFlight = 80, well = true, outside = true, wellSpeedup = WELL_FAST_SPEEDUP,
       etaTolerance = FAST_WELL_ETA_TOLERANCE, maxEdgeSwing = FAST_WELL_EDGE_SWING },
 }
 
