@@ -370,7 +370,8 @@ local function gradNoise(x, y, z, salt)
 end
 
 ---The climate the ground at a unit direction reads (include/climate_place's `climatePlace`), between the map's cells as
----its cube's texels are: its mean, its seasons' harmonic and its rain.
+---its cube's texels are: its mean, its seasons' harmonic and its rain. (Without the finest noise that moves the place,
+---which frays an edge by some tens of kilometres.)
 ---@param map ClimateMapValues
 ---@return { mean: number[], re: number[], im: number[], rain: number[] } one cell's, for `ClimateMap.at(it, 1, phase)`
 local function climateHere(map, x, y, z)

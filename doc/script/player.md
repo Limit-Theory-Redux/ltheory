@@ -440,7 +440,8 @@ While the player is docked, the Fleets screen offers **Fly this ship** for one o
 the same station (`PlayerShipSwap:blocker` says why not: "undocked", "none", "away", "wreck"). A ship
 elsewhere has to come to the station first. A [captured ship](surrender.md#a-ship-taken-over) is flown as any
 other and keeps the look it was built with. `PlayerShipSwap:fly` swaps the two, and calls off a departure
-either of them had asked for:
+either of them had asked for. (In open space only the [developer tools](dev-tools.md) swap ships, by
+`PlayerShipSwap:flyInSpace`: the same steps, and the ship left holds where it is.)
 
 - **The ship boarded** leaves the fleet: its captain's order, job, standing orders and project end with
   the crew, who stay on the player's books with no ship. A contract its captain worked is given up, and the

@@ -8,6 +8,12 @@
 in vec3 worldOrigin;
 in vec3 worldDir;
 
+#group 2
+layout(std140) uniform Params {
+  vec4 occluders[8];  // the planets and moons nearest the eye: camera-relative centre, radius
+  int occluderCount;
+};
+
 #group 3
 uniform sampler2D texAlbedo;
 uniform sampler2D texDepth;
@@ -15,6 +21,16 @@ uniform sampler2D texLighting;  // the light passes' radiance: each surface's al
 uniform sampler2D texDetail;    // light/fog_detail: the nebulae's detail and the backdrop's terms (downsampled)
 
 const float ambientLightingScale = 1;
+
+// Whether camera-relative p lies on a planet or moon: its ground, sea or clouds, within their reach over its radius.
+const float bodyReach = 1.05;
+
+bool onBody(vec3 p) {
+  for (int i = 0; i < occluderCount; i++) {
+    if (distance(p, occluders[i].xyz) < occluders[i].w * bodyReach) return true;
+  }
+  return false;
+}
 
 void main() {
   vec3 albedo = texture(texAlbedo, uv).xyz;
@@ -57,6 +73,7 @@ void main() {
   // with the nebulae's detail.
   if (depth > 0.0 && depth < 0.5 * farPlane) {
     vec4 fog = fogAt(uv, depth);
+    if (onBody(worldOrigin + depth * normalize(worldDir))) fog = spaceBodyFog(fog, depth);
     c = max(c * fog.a * detail.a + fog.rgb + detail.rgb, vec3(0.0));
   } else {
     // The backdrop is the nebula itself: the haze softens it (spaceSkyHaze)

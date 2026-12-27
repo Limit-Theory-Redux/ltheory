@@ -175,18 +175,34 @@ local function brakingMultiplier(goalDist, profile)
         TravelDriveMath.brakingTime(cfg.rampDownSpeed, cfg.drag))
 end
 
+---The jump out a ship's drive still has to make (`TravelDriveMath.jumpOutDelay`): the seconds left of its
+---charge, and the multiplier it climbs from.
+---@param drive TravelDriveComponent
+---@return number charge
+---@return number start
+function PlanFlight.jumpOutOf(drive)
+    local state, charge = drive:getState(), Config.game.travelDrive.chargeRequired
+    if state == "active" then return 0, math.max(1, drive:getCurrentMult()) end
+    return state == "charging" and math.max(0, charge - drive:getChargeTime()) or charge, 1
+end
+
 ---Seconds until the ship is within `arrivalRadius` of the goal, from the same law that
----`updateDrive` flies (`TravelDriveMath.travelTime`).
+---`updateDrive` flies (`TravelDriveMath.travelTime`), with the jump out its drive still has to make.
 ---@param goalDist gameunit Distance to the goal, 0 or more
 ---@param arrivalRadius gameunit
 ---@param profile FlightProfile
 ---@param zoneMax number The drive multiplier the zone allows
 ---@param driveUsed boolean Whether the drive is, or will be, engaged
+---@param drive TravelDriveComponent|nil The ship's; needed when it is used
 ---@return number seconds
-function PlanFlight.travelTime(goalDist, arrivalRadius, profile, zoneMax, driveUsed)
+function PlanFlight.travelTime(goalDist, arrivalRadius, profile, zoneMax, driveUsed, drive)
     local cfg = Config.game.travelDrive
-    return TravelDriveMath.travelTime(goalDist, arrivalRadius, profile.maxSpeed, cfg.rampDownSpeed, cfg.drag,
-        zoneMax, driveUsed)
+    local seconds = TravelDriveMath.travelTime(goalDist, arrivalRadius, profile.maxSpeed, cfg.rampDownSpeed,
+        cfg.drag, zoneMax, driveUsed)
+    if not driveUsed or not drive then return seconds end
+    local charge, start = PlanFlight.jumpOutOf(drive)
+    return seconds + TravelDriveMath.jumpOutDelay(charge, start, TravelDriveMath.climbRate(profile.driveDoubleS),
+        goalDist, profile.maxSpeed, cfg.rampDownSpeed, cfg.drag, math.max(1, zoneMax))
 end
 
 ---Is the drive engaged, or far enough away that it will be?
@@ -279,18 +295,21 @@ end
 ---@param shipEntity Entity
 ---@param profile FlightProfile
 ---@param minLength gameunit
+---@param snapshot PlannerSnapshot Gets the spaces round the stations where the ship's drive doesn't run
 ---@return number[]|nil block Nil when the ship has no drive or the drive is switched off
-local function driveBlock(shipEntity, profile, minLength)
+local function driveBlock(shipEntity, profile, minLength, snapshot)
     local cfg = Config.game.autoPilot
     if not shipEntity:get(ConstructComponents.TravelDrive) or cfg.enableTravelDrive == false then return nil end
     local drive = Config.game.travelDrive
     local block = {}
     block[Drive.OpenCap + 1] = FlightProfileHelper.driveOpenCap(profile)
     block[Drive.Charge + 1] = drive.chargeRequired
-    block[Drive.RampUp + 1] = drive.rampUpSpeed
+    block[Drive.Climb + 1] = TravelDriveMath.climbRate(profile.driveDoubleS)
     block[Drive.RampDown + 1] = drive.rampDownSpeed
     block[Drive.MinLength + 1] = minLength
     block[Drive.Drag + 1] = drive.drag
+    block[Drive.OffZones + 1] = snapshot:addDriveOffZones(
+        FlightProfileHelper.stationGap(profile, PlanFlight.radiusOf(shipEntity)))
     return block
 end
 
@@ -313,6 +332,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
         goalFrame, gx, gy, gz = frameIndex - 1, goal.x - centre.x, goal.y - centre.y, goal.z - centre.z
     end
     local at = rb:getPos()
+    local drive = driveMinLength and driveBlock(shipEntity, profile, driveMinLength, snapshot) or nil
     local taskId = PlanClient.request({
         bodies = snapshot.bodies,
         count = snapshot.count,
@@ -324,7 +344,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
         drag = profile.linearDrag,
         depth = PlanClient.DEPTH_LIMIT,
         capacity = PlanClient.CAPACITY,
-        drive = driveMinLength and driveBlock(shipEntity, profile, driveMinLength) or nil,
+        drive = drive,
         arrivalRadius = arrivalRadius,
         standOff = standOff,
         zones = snapshot.zones,
