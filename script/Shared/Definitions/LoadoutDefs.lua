@@ -26,8 +26,8 @@ local LoadoutDefs = {
         "heatsink-m", "cargo-m", "comms-m",
     } },
     Dreadnought = { internal = {
-        "shield-l", "capacitor-m-twin", "dronebay-l", "sensor-l", "computer-l", "armor-l", "armor-l", "repair-m",
-        "repair-m", "heatsink-m", "heatsink-m", "cargo-l", "cargo-m", "comms-m",
+        "shield-xl", "capacitor-m-twin", "dronebay-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "armor-l",
+        "repair-m", "repair-m", "heatsink-m", "heatsink-m", "cargo-l", "cargo-m", "comms-m",
     } },
 
     -- Big working ships: holds of pods, a sensor to find their way and comms to deal.
