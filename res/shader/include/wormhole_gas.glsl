@@ -13,8 +13,8 @@
    - let go: nothing holds it any more. The rim draws in, glows up once more, and what is
      left drifts apart as a torn ring that cools through the gas's colours.
 
-   One nobody made has no ship to tie it. Where it is stable, ages of turning have drawn its rim out into long, thin
-   arms; where it isn't, the rim comes apart and its gas breaks outward. Its light is blue and white.
+   One nobody made has no ship to tie it, and its light is blue and white. Where it is stable the rim has come to rest:
+   narrower, softer and more even. Where it isn't, the rim comes apart and its gas breaks outward.
 
    Smoke all through: broad billows curled by one another, never threads.
 
@@ -30,9 +30,8 @@
                 w 1 where the picture itself is bent, 0 the sky alone
    drawUser[6]: x the light of the last glow, y how wide the ring that is left is (radii),
                 zw light/wormhole_opening's
-   The normal matrix's first column, which nothing here has another use for: x light/wormhole_gas's, y how far ages of
-   turning have drawn the gas out (0..1), z how far the rim is coming apart (0..1), w how far its light is blue and
-   white (0..1)
+   The normal matrix's first column, which nothing here has another use for: x light/wormhole_gas's, y how far the
+   rim has come to rest (0..1), z how far it is coming apart (0..1), w how far its light is blue and white (0..1)
 
    Usage: #include wormhole_gas (after `fogNoise`, gen/fog_noise)
      gasReach(p)          how far `p` is from any gas at least (radii; <= 0 in it)
@@ -58,8 +57,6 @@
 #define whCalm (mWorldIT[0].y)
 #define whFray (mWorldIT[0].z)
 #define whPale (mWorldIT[0].w)
-// How much flatter than round the rim is.
-#define whFlat (1.7 + 1.6 * whCalm)
 
 // How far the gas reaches out of the rim's middle, and out of a stream's.
 const float kRimReach = 0.80;
@@ -77,7 +74,7 @@ float rimAt() {
 
 // How far the rim's gas reaches along and across: the knot is a ball, the ring thins as it ages.
 float rimWide() {
-  float held = 0.34 * (1.0 + 0.25 * whCalm + 0.15 * whFray);
+  float held = 0.34 * (1.0 - 0.22 * whCalm + 0.15 * whFray);
   return mix(mix(0.16 + 0.30 * whGather, held, smoothstep(0.0, 0.5, whOpen)), 0.42 + 0.5 * whOld, whLoose);
 }
 
@@ -93,7 +90,7 @@ float streamAt(float s) {
 float gasReach(vec3 p) {
   float rho = length(p.xy);
   // Its section is flat: the shortest way to it is along the axis.
-  float rim = (length(vec2(rho - rimAt(), p.z * whFlat)) - rimReach()) / whFlat;
+  float rim = (length(vec2(rho - rimAt(), p.z * 1.7)) - rimReach()) / 1.7;
   if (whStreams <= 0.0) return rim;
   float s = clamp(p.z / max(whBow, 0.1), 0.0, 1.15);
   // The surface leans: the way straight out to it is shorter than the way across.
@@ -118,28 +115,28 @@ vec4 gasAt(vec3 p, float foot) {
   // Thick here and thin there, slowly changing places.
   float lumps = gasNoise(vec3(n * 1.0, whSeed * 0.31 + 0.012 * whSeconds), 0.0).x;
   float thick = smoothstep(0.32, 0.66, lumps);
-  float rim = rimAt(), wide = rimWide() * mix(0.60 + 0.25 * whCalm, 1.75 - 0.45 * whCalm, thick);
+  float rim = rimAt(), wide = rimWide() * mix(0.60 + 0.15 * whCalm, 1.75 - 0.35 * whCalm, thick);
   float off = rho - rim, out_ = max(off, 0.0);
   // Here and there the gas breaks outward, drawn out along its way.
   float bursts = whFray * smoothstep(0.1, 0.9, whOpen) * (1.0 - whLoose);
   float burst = bursts > 0.0 ? bursts * smoothstep(0.46, 0.68, gasNoise(vec3(n * 1.7, whSeed * 0.53
       + 0.03 * whSeconds), 0.0).w) : 0.0;
-  float r = length(vec2(off - out_ + out_ / (1.0 + 2.4 * burst), p.z * whFlat)) / wide;
+  float r = length(vec2(off - out_ + out_ / (1.0 + 2.4 * burst), p.z * 1.7)) / wide;
 
   // It turns slowly round the opening, the inner gas faster, and is drawn in as it turns.
-  float turn = 0.05 * whSeconds + 0.55 * exp(-1.4 * max(off, 0.0)) + (0.35 + 2.4 * whCalm) * off;
+  float turn = 0.05 * whSeconds + 0.55 * exp(-1.4 * max(off, 0.0)) + 0.35 * off;
   float cs = cos(turn), sn = sin(turn);
   vec3 q = vec3(p.x * cs - p.y * sn, p.x * sn + p.y * cs, p.z);
   q.xy *= 1.0 - 0.6 * burst * out_ / rho;
   vec3 flow = vec3(0.0, 0.0, 0.045 * whSeconds) + whSeed * vec3(0.37, 0.71, 0.53);
-  vec4 broad = gasNoise(q * 1.55 + flow, foot * 1.6);
+  vec4 broad = gasNoise(q * (1.55 - 0.25 * whCalm) + flow, foot * 1.6);
   vec4 fine = gasNoise(q * 3.6 + (broad.xyw - 0.5) * 2.6 + flow.zxy * 1.7, foot * 3.6);
-  float smoke = mix(0.55 * broad.x + 0.45 * fine.z, 0.75 * broad.x + 0.25 * fine.x, 0.7 * whCalm);
+  float smoke = mix(0.55 * broad.x + 0.45 * fine.z, 0.66 * broad.x + 0.34 * fine.x, 0.6 * whCalm);
 
   // The rim: whole at its middle, torn away outward.
   float shape = exp(-r * r * 0.9);
   float dens = smoothstep(0.66 - 0.34 * shape, 0.98 - 0.34 * shape, smoke + 0.10 * shape) * (0.25 + 0.75 * shape)
-      * smoothstep(1.0, 0.7, length(vec2(off, p.z * whFlat)) / rimReach());
+      * smoothstep(1.0, 0.7, length(vec2(off, p.z * 1.7)) / rimReach());
   // It frays as it is let go of: whole stretches of the ring go first.
   dens *= 1.0 - whLoose * smoothstep(0.42, 0.75, 1.0 - lumps + 0.30 * whOld - 0.10);
   dens *= 1.0 - whFray * (1.0 - whLoose) * (1.0 - thick) * (1.0 - burst) * smoothstep(0.32, 0.52, broad.w);
@@ -155,7 +152,9 @@ vec4 gasAt(vec3 p, float foot) {
   float heat = mix(held, 0.62 * exp(-2.6 * whOld), whLoose);
   heat = clamp(heat + 0.22 * (fine.x - 0.5) + 0.6 * drawUser[6].x, 0.0, 1.0);
   vec3 c = driveGas(heat, driveKind(whKind, broad.w)) * (0.30 + 1.1 * fine.y * fine.y + 0.55 * clearIn * edge * fine.z);
-  c = mix(c, vec3(0.50, 0.80, 1.22) * (1.35 * dot(c, vec3(0.30, 0.45, 0.25))), 0.8 * whPale) * (1.0 - 0.25 * whCalm);
+  // Blue where it is thin, near white where it is hot.
+  vec3 pale = mix(vec3(0.22, 0.52, 1.50), vec3(0.58, 0.86, 1.42), smoothstep(0.35, 0.85, heat + 0.4 * (fine.y - 0.5)));
+  c = mix(c, pale * (1.3 * dot(c, vec3(0.30, 0.45, 0.25))), whPale);
   // The tunnel's light on the folds that face it.
   c += vec3(0.16, 0.24, 0.62) * (clearIn * exp(-2.6 * abs(off)) * (0.3 + 0.7 * fine.z));
 

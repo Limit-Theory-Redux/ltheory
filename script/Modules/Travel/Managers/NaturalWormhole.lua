@@ -10,12 +10,13 @@ local SETTLE_S = 60
 local CALM_PACE, HASTE = 0.4, 0.7
 
 ---What sets a wormhole nobody made apart from one a ship opens (`OwnWormhole.nature`). It is the same opening, with
----the same gas and the same tunnel, and no ship ties its gas to a hull. Its light is blue and white.
+---the same gas and the same tunnel, and no ship ties its gas to a hull. Nothing pushes it open from one side, so it
+---has no back: the way in shows from both. Its light is blue and white.
 ---
----A stable one is old: it hardly breathes, and turning for ages has drawn its torn rim out into long, thin arms. It
----stays for good. An unstable one tears open out of nothing, settles, and falls shut when its time is up. How long it
----still has shows: the less, the more its rim comes apart, the further its gas breaks out, in ever stronger surges, the
----more it breathes, and the more violet and rose is in its light.
+---A stable one has come to rest: it hardly breathes, and its rim is narrower, softer and more even. It stays for good.
+---An unstable one tears open out of nothing, settles, and falls shut when its time is up. How long it still has shows:
+---the less, the more its rim comes apart, the further its gas breaks out, in ever stronger surges, and the more it
+---breathes.
 ---@class NaturalWormhole
 ---@field isStable boolean
 ---@field left number The seconds an unstable one still stays open
@@ -66,8 +67,9 @@ function NaturalWormhole:dress(look, time, seed, openS)
     local trouble = self:trouble()
     -- An unstable one's rim is torn as it opens, settles within a minute, and tears again.
     local settled = math.min(1, openS / SETTLE_S)
-    look.calm, look.fray = self.isStable and 1 or 0.75 * (1 - trouble) * settled, trouble
-    look.pale = self.isStable and 1 or 0.9 - 0.75 * trouble * trouble
+    look.calm, look.fray = self.isStable and 1 or 0.75 * (1 - trouble) * settled,
+        math.min(1, 1.15 * trouble ^ 1.5)
+    look.pale = 1
     -- Slow swells, seconds long and seconds apart: it never flickers.
     local swell = math.max(0, math.sin(0.70 * time + seed) * math.sin(0.23 * time + 2.3 * seed))
     look.glow = math.max(look.glow, 0.5 * trouble * trouble * look.open * Math.SmoothStep3(Math.Clamp01(1.4 * swell)))

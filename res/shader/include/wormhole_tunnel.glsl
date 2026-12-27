@@ -273,8 +273,8 @@ vec3 tunnelLight(vec3 d, Lane w, float px) {
     vec3 cool = mix(vec3(0.07, 0.17, 0.62), vec3(0.32, 0.13, 0.66), smoothstep(0.38, 0.66, broad.w));
     cool = mix(cool, vec3(0.62, 0.16, 0.42), 0.7 * smoothstep(0.60, 0.78, broad.y));
     vec3 hot = mix(vec3(0.45, 0.62, 1.25), vec3(1.0, 0.62, 1.1), smoothstep(0.42, 0.7, broad.w));
-    cool = mix(cool, vec3(0.06, 0.18, 0.58) * (0.6 + 0.7 * broad.w), 0.8 * lanePale());
-    hot = mix(hot, vec3(0.66, 0.88, 1.25), 0.8 * lanePale());
+    cool = mix(cool, vec3(0.06, 0.18, 0.58) * (0.6 + 0.7 * broad.w), lanePale());
+    hot = mix(hot, vec3(0.66, 0.88, 1.25), lanePale());
     vec3 own = cool * dens + hot * thread * thread * 0.55 * body;
     vec3 lit = w.star * starShine(w, z) * (0.12 + dens);
     // The gas close by thins out: no wall stands before the eye.
@@ -285,12 +285,14 @@ vec3 tunnelLight(vec3 d, Lane w, float px) {
     float across = j == 0 ? 34.0 : j == 1 ? 58.0 : 90.0;
     vec3 streaks = drawnStars(turns, s, across, j == 0 ? 3.2 : 4.6, w.rush, footA / TAU, footS,
         11 + 7 * j);
+    streaks = mix(streaks, vec3(0.70, 0.90, 1.25) * dot(streaks, vec3(0.33)), lanePale());
     vec3 gas = own * (j == 2 ? 0.8 : 1.0) + lit * (0.2 + 0.8 * cover);
     sum += through * haze * near * (gas + streaks * (1.0 - 0.6 * cover));
     through *= 1.0 - cover;
     if (j == 2) {
       // Behind the veils the sky the ship left, drawn out along the wall, until the next system's takes its place.
       vec3 old = laneOldSky(normalize(vec3(n, 0.35)));
+      old = mix(old, vec3(0.45, 0.80, 1.80) * dot(old, vec3(0.2126, 0.7152, 0.0722)), lanePale());
       if (!w.cut) sum += through * haze * old * (0.5 * w.glow);
       // Far off all of it runs together.
       float far = 1.0 - exp(-hit.x / 24.0);

@@ -22,7 +22,8 @@
 
    The values are include/wormhole_gas's, and drawUser[6]: z how much of its inside is drawn here, w how much of all
    this is (0..1: from far off a point of light takes its place). The normal matrix's first value: how many times
-   farther off than the opening its tunnel is drawn, 1 unless a ship is seen inside it. */
+   farther off than the opening its tunnel is drawn, 1 unless a ship is seen inside it. Its fifth: 1 where the opening
+   has no back. */
 
 in vec3 worldDir;
 
@@ -195,7 +196,8 @@ void main() {
     // As far as a pixel tells.
     float edge = max(drawUser[5].z * t / (R * max(drawUser[3].y, 1e-3)), 0.03);
     float disc = t > 0.0 && t <= scene * 1.0005 ? drawUser[6].z * (1.0 - smoothstep(1.0 - edge, 1.0 + edge, rho)) : 0.0;
-    vec3 mist = slant < 0.0 ? mix(vec3(0.05, 0.07, 0.20), vec3(0.14, 0.17, 0.52), rho * rho) : vec3(0.02, 0.03, 0.08);
+    bool isFront = slant < 0.0 || mWorldIT[1].x > 0.5;
+    vec3 mist = isFront ? mix(vec3(0.05, 0.07, 0.20), vec3(0.14, 0.17, 0.52), rho * rho) : vec3(0.02, 0.03, 0.08);
     bent = mix(bent * shown, mist, disc);
     shown = mix(shown, 1.0, disc);
     bent /= max(shown, 1e-4);

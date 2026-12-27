@@ -118,6 +118,18 @@ function OwnWormhole:radius()
         + 0.35 * math.sin(1.97 * t + 2.1 * self.seed)))
 end
 
+---Its frame as it shows to someone at `p`. One nobody made has no back: it turns its front to everyone.
+---@param p Position
+---@return GatePassageFrame frame
+---@return boolean isTurned
+function OwnWormhole:frameFrom(p)
+    local frame = self.frame
+    if not self.nature then return frame, false end
+    local m, f, r, u = frame.mouth, frame.f, frame.r, frame.u
+    if (p.x - m.x) * f.x + (p.y - m.y) * f.y + (p.z - m.z) * f.z >= 0 then return frame, false end
+    return { mouth = m, radius = frame.radius, f = Vec3f(-f.x, -f.y, -f.z), r = Vec3f(-r.x, -r.y, -r.z), u = u }, true
+end
+
 ---@class OwnWormholeLook
 ---@field gather number How far the gas has gathered (0..1)
 ---@field open number How wide it stands open (0..1)
@@ -128,7 +140,7 @@ end
 ---@field bend number How far round it space is bent (its radii)
 ---@field streams number How strong the streams to the ship are (0..1)
 ---@field light number How bright it is seen from far off (0..1)
----@field calm number How far ages of turning have drawn its gas out (0..1)
+---@field calm number How far its rim has come to rest (0..1)
 ---@field fray number How far its rim is coming apart (0..1)
 ---@field pale number How far its light is blue and white instead of blue, violet and rose (0..1)
 

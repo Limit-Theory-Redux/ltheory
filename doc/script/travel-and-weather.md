@@ -330,20 +330,19 @@ Volumetric Quality sets the gas's resolution and steps. On Low only the sky is b
 
 ### Natural wormholes
 
-A wormhole nobody made (`OwnWormholeSystem:addNatural`) is the same opening, with the same gas, the same tunnel and the
-same misty back, moved on and drawn by the same code. No ship holds it, so no streams tie its gas to a hull. What sets
-it apart (`OwnWormhole.nature`, a `NaturalWormhole`) are three values the shaders read:
+A wormhole nobody made (`OwnWormholeSystem:addNatural`) is the same opening, with the same gas and the same tunnel,
+moved on and drawn by the same code. No ship holds it, so no streams tie its gas to a hull. What sets it apart
+(`OwnWormhole.nature`, a `NaturalWormhole`):
 
-| Value | Stable | Unstable |
-|---|---|---|
-| `calm`: ages of turning have drawn the rim out into long, thin arms | 1 | up to 0.65 after a minute, then ever less |
-| `fray`: stretches of the rim are gone, gas breaks outward in others | 0 | 0.15 as it opens, 1 as it closes |
-| `pale`: blue and white light instead of blue, violet and rose | 1 | 0.9 as it opens, 0.15 as it closes |
-
-- **Stable.** Stays for good. It hardly breathes and its gas churns slowly.
-- **Unstable.** Gathers for 8 s, tears open in 3 s, stands open for 45 minutes and falls shut as a ship's does, never on
-  a ship half through. How long it still has shows (`NaturalWormhole:trouble`): it changes about as much from ten
-  minutes to three as from three to one. Near the end it glows up in slow surges, seconds long.
+- **It has no back.** Nothing pushes it open from one side, so the way in shows from both (`OwnWormhole:frameFrom`). The
+  tunnel turns to the eye as that passes the opening's plane, where it is seen from its edge. Its gas stays as it is.
+- **Its light is blue and white** (`pale`) instead of blue, violet and rose.
+- **Stable.** Stays for good. It has come to rest (`calm`): its rim is narrower, softer and more even, it hardly
+  breathes and its gas churns slowly.
+- **Unstable.** Gathers for 8 s, tears open in 3 s, settles within a minute, stands open for 45 minutes and falls shut
+  as a ship's does, never on a ship half through. How long it still has shows (`NaturalWormhole:trouble`): stretches of
+  its rim go and gas breaks outward in others (`fray`), about as much from ten minutes to three as from three to one. Near
+  the end it glows up in slow surges, seconds long.
 
 Nothing in the game adds one yet.
 
