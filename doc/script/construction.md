@@ -72,8 +72,10 @@ player.
 
 - **It comes** into the system by the nearest shipyard that isn't its hirer's enemy; with none, as a ship
   bought there does: by the first station of its hirer's faction, or of the system; with no station,
-  out of a gate. It flies to a spot off the hull, on the side farthest from the ports' approaches, and
-  parks (`hired.gapM`).
+  out of a gate. It flies to a spot off the hull and parks (`ParkingSpot`): `hired.gapM` from hull to hull, clear
+  of the ports' ways in, of other stations, sites and planets, and of the spots of other hired ships. The spot is
+  on the side the ship comes from, so its straight way there never comes nearer the hull than the spot, and
+  stopping short of it, by up to two of its radii, only leaves more room.
 - **It works**: there its drones build at that site (`ConstructionSites.hiredAt`).
 - **It leaves** through the nearest gate once its project has ended, finished or called off.
 
