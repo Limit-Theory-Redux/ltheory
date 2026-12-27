@@ -240,7 +240,7 @@ SaveArchetypes.define("spawner.ship", {
         local hull = HullClasses:sizeOf(kindName)
         local generation = nil
         if not recipe.legacy then
-            generation = HullStyles.generationOf(HullStyles.forFactionType(recipe.factionType), kind.name)
+            generation = HullStyles.generationOf(HullStyles.forFactionType(recipe.factionType), kind.style or kind.name)
         end
         local config = {
             hull = hull, position = SavedBody.position(recipe.body),
@@ -252,6 +252,7 @@ SaveArchetypes.define("spawner.ship", {
         local ship = handle.root
         if not ship:get(ConstructComponents.TravelDrive) then ship:add(ConstructComponents.TravelDrive()) end
         if not ship:get(ConstructComponents.ControlInput) then ship:add(ConstructComponents.ControlInput()) end
+        s:equip(ship, kind)
         if not ship:get(PhysicsComponents.GravityWell) then
             ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
         end

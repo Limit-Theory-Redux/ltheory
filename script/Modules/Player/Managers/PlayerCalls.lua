@@ -114,9 +114,11 @@ local function rescueCall(ship)
     local RadioSystem = require("Modules.Comms.Systems.RadioSystem")
     local now, here = MarketplaceSystem:now(), EntityPosition.Get(ship)
     local best, bestD, bestWard = nil, math.huge, nil
-    for _, rescue in ipairs(require("Modules.Projects.Systems.RescueProjectSystem"):open()) do
+    local rescues = require("Modules.Projects.Systems.RescueProjectSystem")
+    for _, rescue in ipairs(rescues:open()) do
         local data, ward = rescue.data, Registry:alive(rescue.data.target.ward)
         if ward and data.contract and not data.target.safe and now - data.createdAt <= PlayerCalls.offerS
+            and not rescues:againstPlayer(data)
             and ward:get(PhysicsComponents.RigidBody) and RadioSystem:hears(ward, "distress")
             and not ContractMissions.missionOf(rescue.project) and ProjectMethods.mayTake(data, ship) then
             local d = here:distance(EntityPosition.Get(ward))

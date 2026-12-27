@@ -1,6 +1,8 @@
 ---What the modules in a hull's slots come to together, each by its health (`ShipModule.condition`): a
----module at half its health gives half of what it is built for, and a broken one nothing. Pure: it
----reads the slots and changes nothing; `ShipFit` gives a ship what it returns.
+---module at half its health gives half of what it is built for, and a broken one nothing. So does one that
+---doesn't run (switched off, or without power: `ShipPower`), and of a module short of power, what its power
+---does is as much less: a shield generator recharges slower and holds as much. Pure: it reads the slots
+---and changes nothing; `ShipFit` gives a ship what it returns.
 ---Design: doc/script/fitting.md
 
 local BareHull = require("Shared.Definitions.BareHullDefs")
@@ -15,6 +17,8 @@ local StatFold = {}
 ---@field launchS number
 ---@field quietS number
 ---@field rebuildS number
+---@field on boolean Whether it launches drones and builds lost ones: one of the bays runs
+---@field supply number How fast it builds, as a share, by the power it gets
 
 ---@class FittedStats
 ---@field mass number kg of its modules, whatever their health
@@ -36,6 +40,7 @@ local StatFold = {}
 ---@field droneBay FittedDroneBay|nil Nil without a bay that holds a drone
 ---@field lasers integer Mining lasers that work
 ---@field laserModel string|nil The first one's model
+---@field laserSupply number How fast they recharge, as a share, by the power they get
 
 -- Stats that add up over the modules: module type -> its stat -> the fold's.
 local SUMS = {
@@ -43,6 +48,9 @@ local SUMS = {
     capacitor = { capacity = "charge", recharge = "recharge" },
     ["cargo-pod"] = { capacity = "hold" },
 }
+
+-- The stats of `SUMS` that a module gives by the power it gets, by the fold's name.
+local BY_POWER = { shieldRegen = true, recharge = true }
 
 -- Stats averaged over the slots of a type, an empty one giving nothing: a hull flies on all its nozzles
 -- together, so what it can do is an engine's thrust however many nozzles its design has.
@@ -55,7 +63,7 @@ local MEANS = {
 
 ---@return table
 local function empty()
-    local stats = { mass = 0, boost = 0, lasers = 0, scanTime = BareHull.scanTime }
+    local stats = { mass = 0, boost = 0, lasers = 0, laserSupply = 1, scanTime = BareHull.scanTime }
     for _, names in pairs(SUMS) do
         for _, name in pairs(names) do stats[name] = 0 end
     end
@@ -65,8 +73,13 @@ local function empty()
     return stats
 end
 
+---@class WorkingModule A module as the fold counts it
+---@field module ShipModule
+---@field condition number Its health, 0 to 1
+---@field supply number The share it gets of the power it asks for
+
 ---The dials of the array that hears the faintest signals, each no worse than a bare hull's.
----@param arrays { module: ShipModule, condition: number }[] The working ones
+---@param arrays WorkingModule[]
 ---@return table
 local function sensorOf(arrays)
     local best, bare = nil, BareHull.sensor
@@ -75,7 +88,7 @@ local function sensorOf(arrays)
         if not best or sensitivity > best.sensitivity then
             local stats = array.module.stats
             best = { sensitivity = sensitivity, resolution = stats.resolution / array.condition,
-                heatBand = stats.heatBand, power = stats.power * array.condition }
+                heatBand = stats.heatBand, power = stats.power * array.condition * array.supply }
         end
     end
     if not best then
@@ -88,30 +101,34 @@ local function sensorOf(arrays)
     return best
 end
 
----The bays as one: the first one's drones and timing, room for what they all still hold.
----@param bays { module: ShipModule, condition: number }[] The working ones
+---The bays as one: the first one's drones and timing, room for what they all still hold. Bays that don't
+---run keep their drones.
+---@param bays { module: ShipModule, health: number, runs: boolean, supply: number }[] The unbroken ones
 ---@return FittedDroneBay|nil
 local function droneBayOf(bays)
-    local capacity = 0
-    for _, bay in ipairs(bays) do capacity = capacity + math.floor(bay.module.stats.capacity * bay.condition) end
+    local capacity, on = 0, false
+    for _, bay in ipairs(bays) do
+        capacity = capacity + math.floor(bay.module.stats.capacity * bay.health)
+        on = on or bay.runs
+    end
     if capacity < 1 then return nil end
     local stats = bays[1].module.stats
     return { kind = stats.drones, capacity = capacity, rangeM = stats.rangeM, launchS = stats.launchS,
-        quietS = stats.quietS, rebuildS = stats.rebuildS }
+        quietS = stats.quietS, rebuildS = stats.rebuildS, on = on, supply = bays[1].supply }
 end
 
 ---Adds a working module's stats that add up or average.
 ---@param stats table
----@param module ShipModule
----@param condition number
+---@param work WorkingModule
 ---@param slotCount table<string, integer> How many slots there are of each type
-local function add(stats, module, condition, slotCount)
+local function add(stats, work, slotCount)
+    local module = work.module
     for from, to in pairs(SUMS[module.type] or {}) do
-        stats[to] = stats[to] + module.stats[from] * condition
+        stats[to] = stats[to] + module.stats[from] * work.condition * (BY_POWER[to] and work.supply or 1)
     end
     local mean = MEANS[module.type]
     if not mean then return end
-    local share = condition / slotCount[mean.slot]
+    local share = work.condition * work.supply / slotCount[mean.slot]
     for from, to in pairs(mean.stats) do stats[to] = stats[to] + module.stats[from] * share end
     -- What boost adds is a share of the thrust: summed as thrust here, and divided by it in the end.
     if module.type == "engine" then stats.boost = stats.boost + module.stats.boost * module.stats.thrust * share end
@@ -119,37 +136,55 @@ end
 
 ---Adds a working module whose stats neither add up nor average: the best or the first of its type counts.
 ---@param stats table
----@param module ShipModule
----@param condition number
----@param working table<string, { module: ShipModule, condition: number }[]> By module type
-local function addOther(stats, module, condition, working)
-    local list = working[module.type]
-    if list then
-        list[#list + 1] = { module = module, condition = condition }
+---@param work WorkingModule
+---@param arrays WorkingModule[] The sensor arrays so far
+local function addOther(stats, work, arrays)
+    local module = work.module
+    if module.type == "sensor-array" then
+        arrays[#arrays + 1] = work
     elseif module.type == "computer" then
-        stats.scanTime = math.min(stats.scanTime, module.stats.scanTime / condition)
+        stats.scanTime = math.min(stats.scanTime, module.stats.scanTime / (work.condition * work.supply))
     elseif module.type == "mining-laser" then
         stats.lasers, stats.laserModel = stats.lasers + 1, stats.laserModel or module.stats.model
+        stats.laserSupply = work.supply
     end
+end
+
+---Whether a module runs, and the share it gets of the power it asks for. Without power of their own
+---(`SlotsComponent:getPower`), every module runs on all it asks for.
+---@param power ShipPower|nil
+---@param slot HullSlot
+---@param module ShipModule
+---@return boolean runs, number supply
+local function poweredBy(power, slot, module)
+    if not power then return true, 1 end
+    return power:runs(slot.id), power:supplyOf(module.type)
 end
 
 ---@param slots SlotsComponent
 ---@return FittedStats
 function StatFold.of(slots)
-    local stats, slotCount = empty(), {}
-    local working = { ["sensor-array"] = {}, ["drone-bay"] = {} }
+    local stats, slotCount, power = empty(), {}, slots:getPower()
+    local arrays, bays = {}, {}
     for _, slot in ipairs(slots:getSlots()) do slotCount[slot.type] = (slotCount[slot.type] or 0) + 1 end
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
-        local condition = module and ShipModule.condition(module) or 0
+        local health = module and ShipModule.condition(module) or 0
         if module then stats.mass = stats.mass + module.mass end
-        if module and condition > 0 then
-            add(stats, module, condition, slotCount)
-            addOther(stats, module, condition, working)
+        if module and health > 0 then
+            local runs, supply = poweredBy(power, slot, module)
+            if module.type == "drone-bay" then
+                bays[#bays + 1] = { module = module, health = health, runs = runs, supply = supply }
+            elseif runs then
+                local work = { module = module, condition = health, supply = supply }
+                add(stats, work, slotCount)
+                addOther(stats, work, arrays)
+            end
         end
     end
     stats.boost = stats.thrust > 0 and stats.boost / stats.thrust or 0
-    stats.sensor, stats.droneBay = sensorOf(working["sensor-array"]), droneBayOf(working["drone-bay"])
+    if power then stats.boost = stats.boost * power:boostSupply() end
+    stats.sensor, stats.droneBay = sensorOf(arrays), droneBayOf(bays)
     return stats
 end
 

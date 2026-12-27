@@ -145,6 +145,7 @@ function RaidSystem:thank(victim, by)
         if own and theirs and own.id ~= theirs.id then FactionManager:adjust(own, theirs, StandingDefs.rescueGain) end
     end
     PeopleManager:experienceAll(victim, "Rescued", by.id)
+    WorldEvents:report("ShipSaved", { ship = victim, by = by })
 end
 
 ---Ends the raids whose raider or prey is gone, or whose prey got away.

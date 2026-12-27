@@ -51,6 +51,14 @@ SaveSchema.component(People.Memory, {
         } },
         capacity = "number",
         opinions = { idMap = "number" },
+        deeds = { list = {
+            save = function(d, ctx)
+                return { deed = d.deed, byId = ctx:refOf(d.byId), name = d.name, at = d.at, told = d.told }
+            end,
+            load = function(d, ctx)
+                return { deed = d.deed, byId = ctx:idOf(d.byId), name = d.name, at = d.at, told = d.told }
+            end,
+        } },
     },
 })
 

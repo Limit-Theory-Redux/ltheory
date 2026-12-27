@@ -4,18 +4,19 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local TravelComponents = require("Modules.Travel.Components")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+local SensorKinds = require("Modules.Sensors.SensorKinds")
 
 -- Design: doc/script/hud-profile.md ("Places in view")
 
----The lasting places of the star system the player knows, for the HUD's `places` feed: its planets, moons,
----stations and gates, at any distance, under the name the player knows them by (`DiscoveryThings.shownName`).
+---The lasting places of the star system the player knows, for the HUD's `places` feed: its stars, planets,
+---moons, stations and gates, at any distance, under the name the player knows them by (`DiscoveryThings.shownName`).
 ---Which there are and what they are called is looked up every `PERIOD` seconds, where they are at every refresh.
 ---@class HudPlaces
 local HudPlaces = { PERIOD = 1 }
 
 ---@class HudKnownPlace
 ---@field entity Entity
----@field kind string "planet", "moon", "station" or "gate"
+---@field kind string "star", "planet", "moon", "station" or "gate"
 ---@field name string its name, or its kind ("Planet") until it is surveyed
 ---@field named boolean the player knows its name
 ---@field position Position
@@ -44,6 +45,9 @@ end
 ---@return HudKnownPlace[]
 local function look()
     local list = {}
+    for entity in Registry:view(CelestialComponents.Star) do
+        add(list, entity, "star", DiscoveryThings.ownName(entity))
+    end
     for entity in Registry:view(CelestialComponents.Planet) do
         add(list, entity, "planet", DiscoveryThings.ownName(entity))
     end
@@ -61,7 +65,8 @@ local function look()
     return list
 end
 
----The entities the sensor's marks in the view show: what it hears but planets and stars, and its target.
+---The entities the sensor's marks in the view show: what it hears but the natural bodies (a star, a planet and a
+---moon are marked as places, a rock isn't), and its target.
 ---@param picture SensorPictureData|nil
 ---@return table<integer, boolean>
 ---@return integer|nil target its target's entity id
@@ -70,7 +75,7 @@ local function sensedIn(picture)
     local target = picture and picture.target and picture.target.contact.object
     for _, c in ipairs(picture and picture.objects or {}) do
         local o = c.object
-        if o.entity and (o == target or (c.reading.tier >= 1 and o.kind ~= "planet" and o.kind ~= "star")) then
+        if o.entity and (o == target or (c.reading.tier >= 1 and not SensorKinds[o.kind].natural)) then
             sensed[o.entity.id] = true
         end
     end

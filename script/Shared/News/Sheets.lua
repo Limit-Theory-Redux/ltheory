@@ -1,3 +1,4 @@
+local Causes = require("Shared.News.Causes")
 local Past = require("Shared.News.Past")
 
 -- Design: doc/script/news.md ("What a story is made of")
@@ -199,6 +200,7 @@ end
 ---@field year number The year it began
 ---@field years number How long it has gone on
 ---@field over string|nil The goods it is about
+---@field border string|nil The system it is about, for a war over a border
 ---@field a string The realm that began it
 ---@field b string
 ---@field lostA number Ships lost so far
@@ -217,7 +219,8 @@ local function warSheet(model, id, now, upTo)
     local war, index = model.events[id], Past.index(model)
     local a, b = war.actors[1], war.actors[2]
     local sheet = {
-        id = id, year = war.year, years = now - war.year, over = war.outcome, a = model.factions[a].name,
+        id = id, year = war.year, years = now - war.year, over = war.outcome,
+        border = war.why == "border" and war.whyOf and model.systems[war.whyOf].name or nil, a = model.factions[a].name,
         b = model.factions[b].name, lostA = 0, lostB = 0, took = {}, helpers = {}, on = model:atWar(a, b),
     }
     -- (The battlefields only know their losses up to today, so on the day a war begins there are none to tell.)
@@ -411,6 +414,7 @@ end
 ---@field lostA number|nil Ships A lost in the battle
 ---@field lostB number|nil
 ---@field times integer|nil How often it happened this year
+---@field cause NewsCause|nil Why it happened
 ---@field battle string|nil The name people gave the battle
 
 ---The sheet of an event.
@@ -430,6 +434,7 @@ function Sheets.event(model, e, others, now, jumps)
         A = realm(model, a), B = realm(model, b), C = realm(model, e.actors[3]),
         K = person(model, e.figures[1], now), F = person(model, e.figures[2], now),
         RA = person(model, rulerA, now), RB = person(model, rulerB, now), P = place(model, e.place, jumps),
+        cause = Causes.of(model, e),
         war = war and warSheet(model, war, now, e.id), wars = a and b and wars(model, a, b) or nil, also = {},
     }
     if sheet.wars then

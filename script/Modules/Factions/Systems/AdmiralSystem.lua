@@ -450,8 +450,9 @@ function AdmiralSystem:measure(entity)
         self.rates[entity.id] = rates
     end
     local at = EntityPosition.Get(entity)
-    return { rate = rates[1], light = rates[2], lightGun = rates[3], staying = staying, hull = hull, shield = shield,
-        size = size, hit = rates.hit, x = at.x, y = at.y, z = at.z }
+    local droneRate, droneStaying = BattleSystem.dronesOf(entity)
+    return { rate = rates[1] + droneRate, light = rates[2], lightGun = rates[3], staying = staying + droneStaying,
+        hull = hull, shield = shield, size = size, hit = rates.hit, x = at.x, y = at.y, z = at.z }
 end
 
 ---A station in a fight: its guns, and the part of its hull they last for.

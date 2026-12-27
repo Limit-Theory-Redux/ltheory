@@ -45,9 +45,9 @@ function InitSystem()
 
         dofile('./script/Config/Version.lua')
 
-        if Config.gameVersion ~= "0.0.0" and Config.gameVersion ~= Core.FFI.Engine.GetVersion() then
-            Log.Error("Engine and script version mismatch. Engine: %s. Script: %s.", Core.FFI.Engine.GetVersion(),
-                Config.gameVersion)
+        if Config.engineVersion ~= "0.0.0" and Config.engineVersion ~= Core.FFI.Engine.GetVersion() then
+            Log.Error("Engine and script version mismatch. Engine: %s. Script expects: %s.",
+                Core.FFI.Engine.GetVersion(), Config.engineVersion)
         end
 
         -- ensure App.lua is loaded first

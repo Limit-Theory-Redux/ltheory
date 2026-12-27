@@ -128,6 +128,9 @@ function SurrenderSystem:clear()
     self.untilTick, self.untilPrune = 0, 60
     self.loaded = nil
     FactionManager:clearTruces()
+    ---@type table<integer, { victor: integer, at: number }> Ship id -> whom it gave up to in a fight that was no
+    ---crime, and when
+    self.yielded = {}
 end
 
 -- Enums.FactionType's names, by value.
@@ -414,6 +417,7 @@ function SurrenderSystem:giveUp(ship, victor)
     end
     -- By how the fight began: the truce ends it.
     surrender.crime = LawSystem():isCrime(victor, ship) and not LawSystem():isWanted(ship)
+    if not surrender.crime then self.yielded[ship.id] = { victor = victor.id, at = now } end
     self:ceaseFire(ship)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if not isFlown(ship) then
@@ -432,6 +436,18 @@ function SurrenderSystem:giveUp(ship, victor)
     WorldEvents:report("Surrendered", { ship = ship, by = victor, what = surrender.what })
     Log.Info("[Surrender] %s gives up to %s: %s", tostring(ship), tostring(victor), surrender.what)
     return surrender
+end
+
+---Whether a hit is the victor's fire already under way when a ship gave up a fight that was no crime: the
+---law takes it for part of that fight (`settleS`), as the truce does.
+---@param attacker Entity
+---@param victim Entity
+---@return boolean
+function SurrenderSystem:underWay(attacker, victim)
+    local yielded = self.yielded[victim.id]
+    if not yielded or yielded.victor ~= attacker.id then return false end
+    local since = MarketplaceSystem:now() - yielded.at
+    return since >= 0 and since <= self.settleS
 end
 
 ---The player gives in to the demand made of them.

@@ -60,6 +60,8 @@ return function(LimitTheoryRedux)
         local info = {
             name = options.name or slot, scenario = self.scenario.id, system = system and system.name or nil,
             playTime = self.playTime, credits = PlayerManager:credits(),
+            -- What happened to the player last: shown while the save loads.
+            story = require("Modules.Player.Managers.PlayerStory"):lines(3),
         }
         local opts = { seed = GameSave.seedText(self.seed), info = info }
         if options.now then

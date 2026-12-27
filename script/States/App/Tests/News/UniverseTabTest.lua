@@ -1,9 +1,10 @@
--- Checks the game menu's Universe tab (`UniverseScreen`: the pages News and Finds) without a game, on a history of
+-- Checks the game menu's Universe tab (`UniverseScreen`: News, Your story and Finds) without a game, on a history of
 -- its own that plays on for some years. What the pages draw is written down instead of drawn. The tab stands where the
 -- Codex stood and opens on what is unread (`tab`); Finds draws all the Codex screen draws (`finds`); the big place and
 -- the list hold what they should, reading counts down the number and moves nothing (`front`); every story and
 -- documentary stays inside its panel at three window sizes, and the wheel reaches its end (`fits`); the map turns to
--- the place of a story and has its own view back afterwards (`picture`).
+-- the place of a story and has its own view back afterwards (`picture`); Your story has a chapter for each life
+-- (`story`).
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr News/UniverseTabTest
 local Application = require("States.Application")
@@ -16,6 +17,7 @@ local LiveHistorySystem = require("Modules.Strategy.Systems.LiveHistorySystem")
 local MapCamera = require("Modules.Map.MapCamera")
 local MapScroll = require("Modules.Map.MapScroll")
 local MapStyle = require("Modules.Map.MapStyle")
+local PlayerStory = require("Modules.Player.Managers.PlayerStory")
 local NewsReader = require("Modules.Map.Screens.News.NewsReader")
 local GameMenu = require("Modules.Map.GameMenu")
 local CodexScreen = require("Modules.Map.Screens.CodexScreen")
@@ -108,8 +110,9 @@ function UniverseTabTest:tab()
     local numbers = 0
     for _, t in ipairs(self.texts) do if t[1] == tostring(unread) then numbers = numbers + 1 end end
     self:check(numbers >= 2, "the number %d stands on the tab and on the page's name (%d times)", unread, numbers)
-    self:check(self:find("NEWS") and self:find("FINDS"), "a page's name is missing")
-    self:check(not self:find("YOUR STORY") and not self:find("REALMS"), "a page that isn't there has a name")
+    for _, name in ipairs({ "NEWS", "YOUR STORY", "FINDS", "REALMS" }) do
+        self:check(self:find(name), "the page's name %s is there", name)
+    end
     self:check(self:click("FINDS") and UniverseScreen.page == "finds", "a click on Finds shows it")
     -- With nothing to read it opens where it was.
     local waiting = {}
@@ -215,6 +218,42 @@ function UniverseTabTest:front()
         self:check(self:click(name), "the filter %s can be clicked", name)
         self:frame(1920, 1080)
     end
+end
+
+---Your story: a chapter for each life, the latest first, folded and picked by a click, at every size.
+function UniverseTabTest:story()
+    local list, here = PlayerStory.list, self.view.here
+    UniverseScreen.show("story")
+    self:frame(1920, 1080)
+    self:check(self:find("Nothing has happened yet.") and not self:find("WATCH YOUR STORY"), "an empty story has a film")
+    list:begin("Mira Voss", 0)
+    list:add("start", { place = here }, 0)
+    for i = 1, 30 do list:add("built", { place = i, name = "Outpost " .. i }, i * 600) end
+    list:add("died", { place = here, name = "Mira Voss", by = "raiders" }, 40000)
+    list:finish(40000)
+    list:begin("Sera Voss", 40000)
+    list:add("wentOn", { place = here, what = "captain", name = "Sera Voss", who = "Mira Voss" }, 40000)
+    for _, size in ipairs(SIZES) do
+        GameMenu.show("ship")
+        GameMenu.show("codex")
+        UniverseScreen.show("story")
+        self:frame(size[1], size[2])
+        self:inside(size[1], size[2], "Your story")
+        self:check(self:find("WATCH YOUR STORY"), "there is no film at %dx%d", size[1], size[2])
+        local now, before = self:find("SERA VOSS"), self:find("MIRA VOSS")
+        self:check(now and before and now[3] < before[3], "the chapters are not in order")
+        self:check(self:find("You take over the ships of Mira Voss"), "the latest entry is missing")
+    end
+    self:frame(1920, 1080)
+    self:check(self:click("You founded Outpost 30"), "an entry can be clicked")
+    for _ = 1, 40 do self:frame(1920, 1080, 0.05) end
+    self:check(self:find("Outpost 30, founded by you"), "the map doesn't name the entry picked")
+    self:check(self:click("MIRA VOSS"), "a chapter can be clicked")
+    self:frame(1920, 1080)
+    self:check(not self:find("You founded Outpost 30"), "a chapter folded away still shows")
+    self:check(self:click("MIRA VOSS"), "it can be opened again")
+    PlayerStory:clear()
+    UniverseScreen.show("news")
 end
 
 ---Everything the shown page writes lies in the window and, in the big place, above its panel's edge.
@@ -387,7 +426,7 @@ function UniverseTabTest:onInit()
         local tw = MapStyle.font(face or MapStyle.Font.Medium, size):getSize2(s).x
         self.texts[#self.texts + 1] = { s, x + (ax or 0) * (w - tw), y + h * 0.5, size * MapStyle.scale, ax or 0, tw }
     end
-    for _, part in ipairs({ "tab", "finds", "front", "fits", "picture" }) do
+    for _, part in ipairs({ "tab", "finds", "front", "fits", "picture", "story" }) do
         local ok, err = xpcall(function() self[part](self) end, debug.traceback)
         self:check(ok, "%s ran (%s)", part, tostring(err))
     end

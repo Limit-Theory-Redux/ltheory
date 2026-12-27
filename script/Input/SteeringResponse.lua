@@ -56,6 +56,18 @@ function SteeringResponse.shape(x, deadZone, curve)
     return x < 0 and -out or out
 end
 
+---The pixels from the centre at which the cursor steers fully, across and down, in a window of `width` by
+---`height`: a mouse count moves it as many pixels either way, and both fit in a window of any shape. At 16:9
+---they are its edges.
+---@param width number
+---@param height number
+---@return number across
+---@return number down
+function SteeringResponse.fullPixels(width, height)
+    local pixels = math.min(math.max(1, width) / 2 / MOUSE_FULL_X, math.max(1, height) / 2 / MOUSE_FULL_Y)
+    return MOUSE_FULL_X * pixels, MOUSE_FULL_Y * pixels
+end
+
 ---The mouse's movement this frame, in full steerings: 1 is the way from the centre to a full turn. The
 ---Mouse Sensitivity setting scales it.
 ---@return number across to the right

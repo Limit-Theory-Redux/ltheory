@@ -19,6 +19,8 @@ local WORKER_COUNT  = 3
 local TIMEOUT_S     = 20
 -- Seconds until workers taken for broken are first given a hull again.
 local RETRY_S       = 60
+-- Seconds after which a mesh file left in the folder is removed.
+local STALE_S       = 3600
 
 ---@class HullJobs
 local HullJobs = {
@@ -30,6 +32,8 @@ local workerId = nil
 -- When the workers were taken for broken (nil: they are not), and how long until they are tried again.
 local brokenAt, retryS = nil, RETRY_S
 local folder = nil
+-- Tells this process's mesh files from another's in the shared folder.
+local tag = nil
 local nextFile = 0
 ---Tasks sent and not yet taken, by task id: { request, result?, err? }.
 ---@type table<integer, table>
@@ -51,9 +55,14 @@ local function scratch()
     if not folder then
         folder = (Config.paths and Config.paths.files or './') .. 'hulls/'
         Directory.Create(folder)
+        tag = string.format("%x-%x", os.time(), RNG.FromTime():getInt(0, 0xFFFFFF))
+        for name in lfs.dir(folder) do
+            local at = name:match("^hull%-") and lfs.attributes(folder .. name, "modification")
+            if at and os.time() - at > STALE_S then os.remove(folder .. name) end
+        end
     end
     nextFile = nextFile + 1
-    return folder .. string.format("hull-%d.bin", nextFile)
+    return folder .. string.format("hull-%s-%d.bin", tag, nextFile)
 end
 
 ---Keeps a result that has come.

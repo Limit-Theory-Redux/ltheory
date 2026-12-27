@@ -13,6 +13,7 @@ local Shortages = {}
 ---@field at number When it was looked at last (economy seconds)
 ---@field since number|nil When it was found low; nil while it isn't
 ---@field short boolean|nil Whether that is a shortage
+---@field cause { kind: string, name: string|nil }|nil Why, if it is known (as a `ShortageCause`'s)
 ---@field passed boolean|nil Whether it was low for long enough and is none: it is so as a rule
 
 ---Something that kept goods from the stations of a system.
@@ -48,7 +49,7 @@ function Shortages.look(watch, item, fill, now, cfg, causeOf)
     if w.short then
         if fill < cfg.enoughAt then return nil end
         local lasted = now - w.since
-        w.since, w.short = nil, nil
+        w.since, w.short, w.cause = nil, nil, nil
         return "ended", lasted
     end
     if fill >= cfg.shortAt then
@@ -60,7 +61,7 @@ function Shortages.look(watch, item, fill, now, cfg, causeOf)
     if w.passed or now - w.since < cfg.afterS then return nil end
     local cause = causeOf(w.since)
     if cause or (w.seen >= cfg.usualS and w.usual >= cfg.usual) then
-        w.short = true
+        w.short, w.cause = true, cause and { kind = cause.kind, name = cause.name } or nil
         return "began", cause
     end
     w.passed = true

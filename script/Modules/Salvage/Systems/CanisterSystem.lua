@@ -5,6 +5,7 @@ local Rendering = require("Modules.Rendering.Components")
 local Economy = require("Modules.Economy.Components")
 local Salvage = require("Modules.Salvage.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SimClock = require("Shared.Helpers.SimClock")
 local NameComponent = require("Modules.Core.Components.NameComponent")
@@ -12,8 +13,9 @@ local Materials = require("Shared.Registries.Materials")
 
 ---Cargo canisters (doc/script/player.md): goods the player drops from the hold leave it in a canister,
 ---thrown clear of the ship, drifting on as the ship moved and tumbling slowly. The player's ship
----takes a canister's goods back when it flies within reach of it and has room in its hold (what does
----not fit stays in the canister). A canister is gone after a while, and with its system.
+---takes a canister's goods when it flies within reach of it and has room in its hold (what does
+---not fit stays in the canister); one it let go itself only once it has been out of reach, and not
+---while it is under the truce of having given up. A canister is gone after a while, and with its system.
 ---@class CanisterSystem
 ---@overload fun(self: CanisterSystem): CanisterSystem class internal
 ---@overload fun(): CanisterSystem class external
@@ -64,7 +66,7 @@ function CanisterSystem:drop(ship, cargo)
             velocity = { x = v.x + (right.x * side + up.x * 0.3) * throw, y = v.y + (right.y * side + up.y * 0.3) * throw,
                 z = v.z + (right.z * side + up.z * 0.3) * throw },
             spinAxis = Vec3f(0.5, 0.8, 0.3):normalize(), spinRate = 0.4,
-            expiresAt = SimClock:now() + LIFE_S,
+            expiresAt = SimClock:now() + LIFE_S, droppedBy = ship.id,
         }))
     self.canisters[#self.canisters + 1] = canister
     return canister
@@ -148,7 +150,11 @@ function CanisterSystem:onPreSim(data)
             -- The player's ship within reach takes what fits.
             if shipPos then
                 local dx, dy, dz = scratchPos.x - shipPos.x, scratchPos.y - shipPos.y, scratchPos.z - shipPos.z
-                if dx * dx + dy * dy + dz * dz <= reach * reach then
+                local within = dx * dx + dy * dy + dz * dz <= reach * reach
+                -- What it gave up stays the taker's while the truce lasts.
+                local own = c.droppedBy == ship.id
+                if own and not within and not FactionManager:inTruce(ship.id) then c.droppedBy, own = nil, false end
+                if within and not own then
                     local taken = self:collect(canister, ship)
                     if taken > 0 then
                         require("UI.HmGui.Views.Gameplay.InGame"):noticef("Took %d units back from the canister", taken)

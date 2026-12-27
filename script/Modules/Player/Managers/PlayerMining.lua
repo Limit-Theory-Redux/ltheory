@@ -2,9 +2,7 @@ local Items = require("Shared.Registries.Items")
 local Economy = require("Modules.Economy.Components")
 local Prospecting = require("Modules.Economy.Managers.Prospecting")
 local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
-local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local ShipFit = require("Modules.Fitting.ShipFit")
-local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---The player's mining laser, fired by hand: the mine key turns it on and off
 ---(`MiningSystem:beginManual`). While it is on it fires along the ship's nose and takes ore from the
@@ -20,12 +18,12 @@ local PlayerMining = Class("PlayerMining", function(self) end)
 -- Within what angle of the nose a rock counts as ahead, for the prompt.
 local CONE_COS = math.cos(math.rad(20))
 
----The ship's mining laser, giving one of the first model to a ship with no slot-fitted laser to mine with.
+---The ship's mining laser, lending one of the first model to a ship built without one.
 ---@param ship Entity
----@return MiningLaserComponent|nil Nil when the lasers in its slots are all broken
+---@return MiningLaserComponent|nil Nil when the lasers in its slots are all broken or taken out
 local function laserOf(ship)
     local laser = ship:get(Economy.MiningLaser)
-    if not laser and not ShipFit.hasLaserModule(ship) then laser = ship:add(Economy.MiningLaser()) end
+    if not laser and not ShipFit.minesFromSlots(ship) then laser = ship:add(Economy.MiningLaser()) end
     return laser
 end
 
@@ -86,40 +84,11 @@ function PlayerMining:finish(ship)
     end
 end
 
----The ship's mining laser (`laserOf`); nil when it has only broken ones.
+---The ship's mining laser (`laserOf`); nil when it has none that works.
 ---@param ship Entity
 ---@return MiningLaserComponent|nil
 function PlayerMining:laserOf(ship)
     return laserOf(ship)
-end
-
----Fits the ship with the mining laser `model` (`LaserDesigns`), in place of the ones in its slots, paying its price
----to the station the ship is docked at: true once fitted; else false and why not, as the player reads it. A laser
----the player found goes on one ship at a time, one that has a single laser.
----@param ship Entity
----@param model string
----@return boolean fitted
----@return string|nil why Not
-function PlayerMining:fit(ship, model)
-    local entry = Economy.MiningLaser.modelOf(model)
-    if not entry or entry.state == "gone" then return false, "No such laser" end
-    local laser = laserOf(ship)
-    local count, fitted = ShipFit.lasersOf(ship)
-    -- A new laser can take the place of a broken one of its model, but there is only one of a laser found.
-    if fitted == model and (laser or entry.state) then return false, "Already fitted" end
-    if entry.state == "fitted" then return false, "It is on another of your ships" end
-    if entry.state and count > 1 then return false, "This ship needs several lasers of one kind" end
-    if ship:get(Economy.Mining) then return false, "Turn the laser off first" end
-    local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
-    local station = PlayerDockingSystem:isDocked() and PlayerDockingSystem:station()
-    if not station then return false, "Dock at a station to refit" end
-    local AccountManager = require("Modules.Economy.Managers.AccountManager")
-    local from, to = AccountManager:accountOf(PlayerManager:getPlayer()), AccountManager:accountOf(station)
-    if not AccountManager:transfer(from, to, entry.price, "equipment") then return false, "Not enough credits" end
-    ShipFit.swapLasers(ship, model)
-    LaserDesigns.swapped(fitted, model)
-    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "fitLaser" })
-    return true
 end
 
 ---Turns off a laser that stopped by itself (the hold full); call each frame.

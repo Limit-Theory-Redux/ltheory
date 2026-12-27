@@ -12,4 +12,5 @@ return {
     Warehouse = require("Modules.Player.Managers.PlayerWarehouse"),
     Stations = require("Modules.Player.Managers.PlayerStations"),
     Succession = require("Modules.Player.Managers.Succession"),
+    Story = require("Modules.Player.Managers.PlayerStory"),
 }

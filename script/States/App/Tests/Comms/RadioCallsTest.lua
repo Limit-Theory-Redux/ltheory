@@ -256,12 +256,13 @@ function RadioCallsTest:checkLines()
             for _, entry in ipairs(part) do
                 local text = type(entry) == "table" and entry[1] or entry
                 local own = type(entry) == "table" and (entry.manner or entry.faction)
-                fits = fits or not own and (not text:find("{") or kind:find("^dock") ~= nil or kind == "departure")
+                local open = text:gsub("{(%w+)}", function(name) return def.given and def.given[name] and "" or nil end)
+                fits = fits or not own and (not open:find("{") or kind:find("^dock") ~= nil or kind == "departure")
             end
             plain = plain and fits
         end
         self:check(plain, "%s: anyone can say something in each part", kind)
-        self:check(def.channel == "distress" or Config.game.radio.rangeM[def.channel] ~= nil,
+        self:check(def.channel == "distress" or def.channel == "hail" or Config.game.radio.rangeM[def.channel] ~= nil,
             "%s: its channel has a range", kind)
     end
 end

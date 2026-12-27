@@ -8,7 +8,7 @@ local Constructs = require("Modules.Constructs.Components")
 -- Rules: doc/script/savegame.md
 
 SaveSchema.component(Constructs.Defense, {
-    version = 3,
+    version = 4,
     fields = {
         _maxHealth = "number", _currentHealth = "number", _maxShield = "number", _currentShield = "number",
         _maxArmor = "number", _currentArmor = "number", _shieldRegen = "number",
@@ -23,11 +23,14 @@ SaveMigrations.register("DefenseComponent", 1, function(rec)
     return rec
 end)
 
--- v2 -> v3: traders got shields. A ship saved without one keeps what its rebuilt hull has, full.
-SaveMigrations.register("DefenseComponent", 2, function(rec)
+-- v2 -> v3 and v3 -> v4: traders got shields, and a load lost them. A ship saved without a shield keeps what
+-- its rebuilt hull has, full.
+local function unshielded(rec)
     if (rec._maxShield or 0) <= 0 then rec._maxShield, rec._currentShield, rec._shieldRegen = nil, nil, nil end
     return rec
-end)
+end
+SaveMigrations.register("DefenseComponent", 2, unshielded)
+SaveMigrations.register("DefenseComponent", 3, unshielded)
 
 SaveSchema.component(Constructs.Engines, {
     version = 1,

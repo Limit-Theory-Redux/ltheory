@@ -1,3 +1,4 @@
+local Causes = require("Shared.News.Causes")
 local Desks = require("Shared.News.Desks")
 local Phrases = require("Shared.News.Phrases")
 local Words = require("Shared.News.Words")
@@ -393,6 +394,11 @@ function Writer.write(sheet, paper, memory, saved)
     article.paras[1] = Words.cap(self:fill(self:pick("lead" .. sheet.event .. angle.name, leads)))
     for part in self:pick("order", ORDERS):gmatch("%a+") do
         local clauses = desk[part] and desk[part](sheet, self)
+        local cause = part == "details" and Causes.clause(sheet, self)
+        if cause then
+            clauses = clauses or {}
+            table.insert(clauses, 1, cause)
+        end
         -- Each voice has a paragraph of its own.
         for _, group in ipairs(clauses and (part == "quote" and voices(clauses) or { clauses }) or {}) do
             local text = self:sentences(group)

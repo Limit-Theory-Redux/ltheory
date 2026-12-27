@@ -37,6 +37,10 @@ return {
     Law = {
         Standard = require("Config.Gen.Rulesets.Law.StandardLaw"),
     },
+    -- How a faction's emblem is built (`Shared/Generation/Emblems/EmblemRecipe`).
+    Factions = {
+        Emblems = require("Config.Gen.Rulesets.Factions.StandardEmblems"),
+    },
     -- When a beaten captain gives up, and what for (`SurrenderSystem`).
     Combat = {
         Surrender = require("Config.Gen.Rulesets.Combat.Surrender"),

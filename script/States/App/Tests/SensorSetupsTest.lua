@@ -7,7 +7,8 @@ identifies the same ships, which hiding places work, and whether five fighters
 merge into one blob. On top of that it fires a pulse and runs a scan in
 "Passive against active", checks who hears the player's ship in "Being
 heard", listening and scanning, and that the frigate classes every ship in
-"Hull classes" and knows its hull size. After the last setup, Regenerate must start
+"Hull classes" and knows its hull size. In "Running hot" the fighter must be
+heard further up the axis the harder it works. After the last setup, Regenerate must start
 the first one again.
 
 Nobody flies the ship meanwhile: the test watches from the orbit camera, where
@@ -68,27 +69,31 @@ local EXPECT = {
             ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
             ["Fighter at 30 km"] = 1, ["Freighter at 30 km"] = 2,
             ["Capital ship at 30 km"] = 3, ["Station at 30 km"] = 3,
-            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 1,
+            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0,
             ["Capital ship at 100 km"] = 2, ["Station at 100 km"] = 3,
         },
     },
     hiding = {
         fighter = {
             ["In the open"] = 1, ["Next to a rock"] = "0!lost in the background",
-            ["Behind a rock"] = "0!an asteroid blocks EM and heat", ["Cloaked"] = 1, ["Running cold"] = 0,
+            ["Behind a rock"] = "0!an asteroid blocks all below 10¹⁴", ["Cloaked"] = 1, ["Running cold"] = 0,
             ["Firing"] = 0, ["Firing, in the star's glare"] = 0, ["In front of the planet"] = 0,
             ["Behind the planet"] = "0!behind the planet",
         },
         frigate = {
             ["In the open"] = 1, ["Next to a rock"] = "0!lost in the background",
-            ["Behind a rock"] = "0!an asteroid blocks EM and heat", ["Cloaked"] = 1, ["Running cold"] = 0,
+            ["Behind a rock"] = "0!an asteroid blocks all below 10¹⁴", ["Cloaked"] = 1, ["Running cold"] = 0,
             ["Firing"] = 1, ["Firing, in the star's glare"] = 0, ["In front of the planet"] = 0,
             ["Behind the planet"] = "0!behind the planet",
         },
         capital = {
-            ["In the open"] = 2, ["Next to a rock"] = 2, ["Behind a rock"] = "0!an asteroid blocks EM and heat",
-            ["Cloaked"] = 2, ["Running cold"] = 2, ["Firing"] = 1, ["Behind the planet"] = "0!behind the planet",
+            ["In the open"] = 2, ["Next to a rock"] = 2, ["Behind a rock"] = "0!an asteroid blocks all below 10¹⁴",
+            ["Cloaked"] = 2, ["Running cold"] = 2, ["Firing"] = 2, ["Behind the planet"] = "0!behind the planet",
         },
+    },
+    heat = {
+        frigate = { ["At rest"] = 1, ["Flying"] = 1, ["Boosting"] = 1, ["Frigate boosting"] = 2,
+            ["Capital ship boosting"] = 2 },
     },
     active = {
         frigate = { ["Freighter"] = 2, ["Wreck"] = 0, ["Station"] = 2, ["Fighter"] = 2 },
@@ -246,6 +251,31 @@ for index, setup in ipairs(Setups) do
                 return true
             end
             return false
+        end)
+    end
+
+    if setup.id == "heat" then
+        step(0, function(game) setHull(game, "frigate") end)
+        step(SETTLE_FRAMES, function(game)
+            local readings, before = readingsByLabel(game), nil
+            for _, label in ipairs({ "At rest", "Flying", "Boosting" }) do
+                local r = readings[label]
+                local hot, at, snr = r and r.object.hot or 0, r and r.passive.at or 0, r and r.passive.snr or 0
+                check(at > 12 and at < 14, "%s: %s is heard at 10^%.1f, not by its glow", setup.name, label, at)
+                check(not before or hot > before.hot and at > before.at and snr > before.snr,
+                    "%s: %s runs at %.2f and is heard at 10^%.1f, SNR %.1f", setup.name, label, hot, at, snr)
+                before = { hot = hot, at = at, snr = snr }
+            end
+            for _, object in ipairs(game.scenarioData.objects) do
+                if object.spec.turns then object.turnS = math.huge end
+            end
+        end)
+        step(SETTLE_FRAMES, function(game)
+            local readings = readingsByLabel(game)
+            local turning, rest = readings["Taking turns"], readings["At rest"]
+            check(turning and rest and turning.object.activity == "thrust" and turning.object.hot > rest.object.hot,
+                "%s: the ship that takes turns is %s at %.2f", setup.name, turning and turning.object.activity,
+                turning and turning.object.hot or 0)
         end)
     end
 

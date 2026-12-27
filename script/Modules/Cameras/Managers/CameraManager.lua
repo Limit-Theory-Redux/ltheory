@@ -342,7 +342,11 @@ end
 ---@return Position position Camera position
 function CameraManager:getEye()
     if not self.activeCameraTransform then
-        Log.Error("CameraManager: No active camera set")
+        -- Systems run every frame, between two cameras too: the eye is the origin then, and nothing ends.
+        if not self.warnedNoEye then
+            self.warnedNoEye = true
+            Log.Warn("CameraManager: no active camera, the eye is taken to be at the origin")
+        end
         return Position.Identity()
     end
     return self.activeCameraTransform:getPos()

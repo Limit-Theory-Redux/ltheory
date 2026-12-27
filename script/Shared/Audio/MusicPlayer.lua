@@ -5,6 +5,9 @@ local MusicPlayer = Class("MusicPlayer", function(self) end)
 local MusicObject = require("Types.MusicObject")
 local rng = RNG.FromTime()
 
+-- Seconds between two tries to start a track, and how many before another takes its turn.
+local RETRY_S, TRIES = 1, 3
+
 ---Initialize the player: read the current audio state and enumerate the
 ---track directory. Idempotent (state init + view open may both call it).
 function MusicPlayer:init()
@@ -63,6 +66,21 @@ function MusicPlayer:setGlobalVolume()
     end
 end
 
+---Starts the current track; one that won't start is tried again a second later, and dropped after `TRIES`.
+function MusicPlayer:tryPlay()
+    local track = self.currentlyPlaying
+    if self.trying ~= track then self.trying, self.tries, self.triedAt = track, 0, nil end
+    if self.triedAt and self.triedAt:getElapsed() < RETRY_S then return end
+    if self.tries >= TRIES then
+        -- `currentTrackNum` stays, so another one is picked.
+        self.currentlyPlaying, self.trying = nil, nil
+        return
+    end
+    self.tries, self.triedAt = self.tries + 1, TimeStamp.Now()
+    track:play(self.volume, 2000)
+    if track:isStarted() then self.trying = nil end
+end
+
 function MusicPlayer:onPreRender(dt)
     local effectiveVolume = self:getEffectiveVolume()
     if effectiveVolume ~= self.volume then
@@ -77,7 +95,7 @@ function MusicPlayer:onPreRender(dt)
     -- Without an output device no track ever starts, and it would be tried again every frame.
     elseif self.currentlyPlaying and not self.currentlyPlaying:isStarted() and GameState.audio.soundEnabled
         and GameState.audio.manager:hasDevice() then
-        self.currentlyPlaying:play(self.volume, 2000)
+        self:tryPlay()
     end
 
     if not self.currentlyPlaying and #self.queue > 0 then
@@ -92,7 +110,7 @@ function MusicPlayer:onPreRender(dt)
         local track = self.queue[trackNum]
         self.currentlyPlaying = track
         self.currentTrackNum = trackNum
-        self.currentlyPlaying:play(self.volume, 2000)
+        self:tryPlay()
     end
 end
 
