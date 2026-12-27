@@ -1,5 +1,6 @@
 local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
+local Ways = require("Shared.History.Ways")
 
 -- Traits a figure may have, two or three of them, which bias what they do.
 local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "just", "pious" }
@@ -124,6 +125,9 @@ local CivModel = Class("CivModel", function(self, options)
     -- Remnants by a key of kind, system, faction and cause, to add to one (lookups only), and by system.
     self.remnantIndex = {}
     self.remnantsAt = {}
+    ---@type CivWay[]|nil The ways between the systems, by the galaxy's link (`Shared/History/Ways`)
+    self.ways = nil
+    self.wayVersion = 0
     ---@type CivLegend[]|nil What of it is remembered by name (`Shared/History/Legends`), once it has run
     self.legends = nil
     ---@type LiveFight[]|nil The running game's fights under way (`Shared/History/LiveLegends`)
@@ -602,6 +606,7 @@ function CivModel:settle(system, faction, stations)
         self:changed()
     end
     self:tally(system)
+    Ways.join(self, system)
 end
 
 -- Holdings ------------------------------------------------------------------------------------------

@@ -46,7 +46,7 @@ local LIGHT_COLORS = {
 }
 
 ---The galaxy's gates for `galaxy` and the history `model` (nil: open gates everywhere), made once
----for each pair.
+---for each pair and kept up with the history's ways.
 ---@param galaxy GalaxyGraph
 ---@param model CivModel|nil
 ---@return GalaxyGates
@@ -57,6 +57,7 @@ function GateManager:gatesOf(galaxy, model)
         local crossable, links = self.gates:count()
         Log.Info("GateManager: %d of the galaxy's %d links have working gates", crossable, links)
     end
+    self.gates:refresh()
     return self.gates
 end
 

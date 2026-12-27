@@ -182,6 +182,18 @@ makes (`LTHEORY_GALAXY=Small,3` for another size and dimensions), and what its s
 It ends with the starts that offer the most by themselves: stations to trade between, some piracy, and war
 fleets of two sides in a system next door.
 
+### Ways
+
+Systems are joined by the galaxy's links, and a link is crossed through gates at both ends. Which links have gates, how
+big and by whom, is the history's to say (`Shared/History/Ways`, `CivModel.ways`: one record a link, by its index), and
+it is saved with the history. So a gate stays what it was built as, whoever holds the systems later, and a load brings
+back the same gates. `Shared/Galaxy/GalaxyGates` shows the ways as gate records for navigation and the map, and brings
+them up to date when `wayVersion` moves. `History/WaysTest` checks it.
+
+Under the open rule every link can be crossed while the history runs. The gates are worked out once, when the game
+first asks: between every two civilized systems, and one way out of the start system in any case. A system settled later
+joins its neighbours.
+
 ### Civilized and uncivilized space
 
 How far civilization spreads follows from a rule, not a quota. A system's hardness to settle is

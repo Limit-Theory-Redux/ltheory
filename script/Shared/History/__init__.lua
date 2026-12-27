@@ -16,6 +16,7 @@ local History = {
     Recorder = require("Shared.History.Recorder"),
     Chronicle = require("Shared.History.Chronicle"),
     LocalHistory = require("Shared.History.LocalHistory"),
+    Ways = require("Shared.History.Ways"),
     Processes = {
         Market = require("Shared.History.Civ.MarketProcess"),
         Economy = require("Shared.History.Civ.EconomyProcess"),
