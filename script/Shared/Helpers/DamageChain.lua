@@ -7,7 +7,8 @@ local Constructs = require("Modules.Constructs.Components")
 ---Who hit whom (`DamageEvents`) and how the hit looks are up to what dealt it.
 ---Design: doc/script/weapons.md
 ---@class DamageChain
-local DamageChain = {}
+---@field spares (fun(entity: Entity): boolean)|nil Whom no damage reaches (the developer tools' switch, `DevCheats`)
+local DamageChain = { spares = nil }
 
 ---Deals `damage` to `entity`. Nothing goes past the shield of one without a hull, or already destroyed.
 ---@param entity Entity
@@ -19,6 +20,7 @@ local DamageChain = {}
 ---@return number armor What the armor took
 ---@return number hull What was left for the hull: all of it, also when the hull had less
 function DamageChain.deal(entity, damage, pastShield, shieldMultiplier, hullMultiplier)
+    if DamageChain.spares and DamageChain.spares(entity) then return 0, 0, 0 end
     local defense = entity:get(Constructs.Defense)
     local absorbed, rest = 0, math.max(0, damage)
     if defense and not pastShield then
@@ -26,9 +28,12 @@ function DamageChain.deal(entity, damage, pastShield, shieldMultiplier, hullMult
         absorbed = math.min(defense:getCurrentShield(), rest * strength)
         if absorbed > 0 then
             defense:setCurrentShield(defense:getCurrentShield() - absorbed)
-            require("Modules.Constructs.Systems.ShieldSystem"):absorbed(entity.id)
             rest = rest - absorbed / strength
         end
+    end
+    -- A shield that is down stays down under fire: what it recharged between two hits, the next would break again.
+    if defense and damage > 0 and (absorbed > 0 or defense:getCurrentShield() <= 0) then
+        require("Modules.Constructs.Systems.ShieldSystem"):struck(entity.id)
     end
     rest = rest * (hullMultiplier or 1)
     local health = entity:get(CoreComponents.Health)

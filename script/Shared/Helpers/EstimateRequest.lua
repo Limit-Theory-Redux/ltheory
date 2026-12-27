@@ -13,6 +13,7 @@ local OrderGoals           = require("Shared.Helpers.OrderGoals")
 local PlanFlight           = require("Shared.Helpers.PlanFlight")
 local PlannerSnapshot      = require("Shared.Helpers.PlannerSnapshot")
 local SystemPlanner        = require("Shared.Helpers.SystemPlanner")
+local TravelDriveMath      = require("Shared.Helpers.TravelDriveMath")
 
 local PlannerBody, PlannerZone = SystemPlanner.Body, SystemPlanner.Zone
 local EstBody, EstZone, EstGoal = NavEstimate.Body, NavEstimate.Zone, NavEstimate.Goal
@@ -40,7 +41,11 @@ local function sceneOf(snapshot)
         row[EstBody.ZoneRadius + 1] = snapshot.bodies[base + PlannerBody.ZoneRadius]
         row[EstBody.ZoneCap + 1] = snapshot.bodies[base + PlannerBody.ZoneCap]
         row[EstBody.Safe + 1] = snapshot.bodies[base + PlannerBody.SafeRadius]
+        row[EstBody.Station + 1] = 0
         for k = 1, NavEstimate.BODY_STRIDE do bodies[#bodies + 1] = row[k] end
+    end
+    for _, i in ipairs(snapshot.stations) do
+        bodies[(i - 1) * NavEstimate.BODY_STRIDE + EstBody.Station + 1] = 1
     end
     local zones = {}
     for i = 1, snapshot.zoneCount do
@@ -60,7 +65,7 @@ local function sceneOf(snapshot)
 end
 
 ---The ship's numbers. The drive counts for a ship that has one, when the game uses it, with the jump
----out it still has to make: none while its drive runs, the charge left while it charges.
+---out it still has to make (`PlanFlight.jumpOutOf`): the charge left, and the climb from where its drive is.
 ---@param from Entity|Position
 ---@param profile FlightProfile
 ---@return NavEstimateShip
@@ -71,12 +76,9 @@ local function shipOf(from, profile)
         local cfg = Config.game.travelDrive
         ship.openCap = FlightProfileHelper.driveOpenCap(profile)
         ship.rampDownSpeed, ship.driveDrag = cfg.rampDownSpeed, cfg.drag
-        local state = drive:getState()
-        if state ~= "active" then
-            ship.rampUpSpeed = cfg.rampUpSpeed
-            ship.charge = state == "charging" and math.max(0, cfg.chargeRequired - drive:getChargeTime())
-                or cfg.chargeRequired
-        end
+        ship.climbRate = TravelDriveMath.climbRate(profile.driveDoubleS)
+        ship.charge, ship.startMult = PlanFlight.jumpOutOf(drive)
+        ship.stationGap = FlightProfileHelper.stationGap(profile, PlanFlight.radiusOf(from))
     end
     return ship
 end

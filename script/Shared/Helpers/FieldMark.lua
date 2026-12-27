@@ -71,8 +71,13 @@ function FieldMark:getVelocity(out)
     return Vec3f(v.x, v.y, v.z)
 end
 
+---@param out Quat|nil Written to if given, else a new one is returned
 ---@return Quat
-function FieldMark:getRot()
+function FieldMark:getRot(out)
+    if out then
+        out.x, out.y, out.z, out.w = 0, 0, 0, 1
+        return out
+    end
     return Quat.Identity()
 end
 

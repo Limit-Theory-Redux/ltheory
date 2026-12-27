@@ -1,6 +1,7 @@
 return {
     Wreck = require("Modules.Salvage.Components.WreckComponent"),
     WreckLog = require("Modules.Salvage.Components.WreckLogComponent"),
+    Hulk = require("Modules.Salvage.Components.HulkComponent"),
     Burnt = require("Modules.Salvage.Components.BurntComponent"),
     Burning = require("Modules.Salvage.Components.BurningComponent"),
     Fire = require("Modules.Salvage.Components.FireComponent"),

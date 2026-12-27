@@ -5,7 +5,9 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   the turning and the boost its machines give are the profile's, whatever number of nozzles its hull has,
   and its modules leave a fifth of its class's mass to its hull, with the most nozzles a design can have.
   It flies by the profile itself, its body at that mass.
-- A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers.
+- A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers. A working
+  ship's shield is the one its fights with pirates are tuned for.
+- A ship saved before its kind had a shield is loaded with its module's, full, and loses it with the module.
 - A big working ship's hold is its pods' and nothing else: they add up to its kind's, at the smallest and
   the largest size its hulls are drawn at. A broken pod takes its part of the hold, all of them the whole.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
@@ -38,6 +40,8 @@ local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local Items = require("Shared.Registries.Items")
+local SaveMigrations = require("Core.Save.SaveMigrations")
+local SaveSchema = require("Core.Save.SaveSchema")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ShipBodyRules = require("Config.Gen.Rulesets.Ships.ShipBodies")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
@@ -49,6 +53,12 @@ local StatFoldTest = Subclass("StatFoldTest", Application)
 local SEED = 5791
 -- A profile's field -> the fold's: the forces in newtons, then the torques, in the profile's own units.
 local FORCES = { thrustForward = "thrust", thrustReverse = "reverse", thrustRight = "strafe", thrustUp = "lift" }
+-- A working ship's shield and what it recharges a second: how many pirates hold each of them hangs on these
+-- (doc/script/flight.md).
+local WORKING_SHIELDS = {
+    Hauler = { 375, 15 }, Miner = { 300, 12 }, MiningBarge = { 1600, 45 }, Freighter = { 1900, 50 },
+    IndustryShip = { 3000, 65 }, Tanker = { 3150, 65 }, ContainerShip = { 4200, 80 }, BulkFreighter = { 5000, 90 },
+}
 local TORQUES = { torquePitch = "pitch", torqueYaw = "yaw", torqueRoll = "roll" }
 
 function StatFoldTest:check(ok, what, ...)
@@ -144,6 +154,10 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     local defense, bay = ship:get(Constructs.Defense), ship:get(Drones.DroneBay)
     self:check(defense:getMaxShield() == stats.maxShield and defense:getCurrentShield() == stats.maxShield,
         "%s: its shield, full (%g of %g)", name, defense:getCurrentShield(), stats.maxShield)
+    local shield = WORKING_SHIELDS[kindName]
+    self:check(kind.armed or shield ~= nil, "%s: a working ship with a shield of its own", name)
+    self:check(not shield or defense:getMaxShield() == shield[1] and defense:getShieldRegen() == shield[2],
+        "%s: a shield of %g, %g a second", name, defense:getMaxShield(), defense:getShieldRegen())
     self:check((bay and bay.capacity or 0) == (stats.droneBay and stats.droneBay.capacity or 0),
         "%s: its drone bay", name)
     local laser = ship:get(Economy.MiningLaser)
@@ -243,6 +257,25 @@ function StatFoldTest:checkPods(style)
     destroy(ship)
 end
 
+---A hauler saved when haulers had no shield, laid over one built with its generator as a load does.
+function StatFoldTest:checkOldTrader(style)
+    SaveGame.loadSchemas()
+    local ship = build("Hauler", style, "Hauler")
+    local defense, schema = ship:get(Constructs.Defense), SaveSchema.byId.DefenseComponent
+    local full, regen = defense:getMaxShield(), defense:getShieldRegen()
+    local ctx = { dropField = function() end }
+    local record = SaveSchema.record(schema, defense, ctx)
+    record._maxShield, record._currentShield, record._shieldRegen = 0, 0, 0
+    SaveSchema.apply(schema, defense, SaveMigrations.migrate(schema.id, 2, schema.version, record, ctx), ctx)
+    self:check(full > 0 and defense:getMaxShield() == full and defense:getCurrentShield() == full
+        and defense:getShieldRegen() == regen, "an old hauler gets its module's shield, full (%g of %g)",
+        defense:getCurrentShield(), full)
+    Fitting.ShipFit.unfit(ship, (moduleOf(ship, "shield-generator")))
+    self:check(defense:getMaxShield() == 0 and defense:getShieldRegen() == 0, "and loses it with the module (%g)",
+        defense:getMaxShield())
+    destroy(ship)
+end
+
 ---A mining laser the player found, on a miner and beside an industry ship.
 function StatFoldTest:checkFoundLaser(style)
     local ShipFit, model = Fitting.ShipFit, "found:test"
@@ -330,6 +363,7 @@ function StatFoldTest:onInit()
     self:checkDamage(styled)
     self:checkCargo(styled)
     self:checkPods(styled)
+    self:checkOldTrader(styled)
     self:checkFoundLaser(styled)
     self:checkBare(styled)
     self:checkChangedDesign(styled)

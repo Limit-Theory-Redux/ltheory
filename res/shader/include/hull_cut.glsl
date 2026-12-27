@@ -1,0 +1,57 @@
+#ifndef include_hull_cut
+#define include_hull_cut
+
+/* -- A hull sinking into an opening ------------------------------------------------
+   A ship on its way through a wormhole's opening is drawn only as far as it is in
+   front of the opening's plane; along the cut the opening's gas burns on the hull in
+   a thin, uneven line (`Shared/Rendering/HullCut` fills the values).
+
+   Usage: #include draw_block, then #include hull_cut (needs `pos`, camera-relative)
+     cutHull()          call first in main: drops what is past the plane
+     cutGlow(at, glow)  whether the line runs here, and its HDR light; `at` a place on
+                        the hull (mesh units, so the line's unevenness stays on it)
+
+   drawUser[5]: xyz the plane's normal, toward the side that shows, w its distance
+                from the eye along it
+   drawUser[6]: x how far the ship has gone through (0..1), w the line's width
+                (world units); 0: not cut
+----------------------------------------------------------------------------- */
+
+#include draw_block
+#include noise
+#include travel_palette
+
+float cutDistance() {
+  return dot(pos, drawUser[5].xyz) - drawUser[5].w;
+}
+
+void cutHull() {
+  if (drawUser[6].w > 0.0 && cutDistance() < 0.0) discard;
+}
+
+float cutNoise(vec3 x) {
+  vec3 f = floor(x), i = fract(x);
+  i = i * i * (3.0 - 2.0 * i);
+  return mix(mix(mix(noise(f), noise(f + vec3(1, 0, 0)), i.x),
+                 mix(noise(f + vec3(0, 1, 0)), noise(f + vec3(1, 1, 0)), i.x), i.y),
+             mix(mix(noise(f + vec3(0, 0, 1)), noise(f + vec3(1, 0, 1)), i.x),
+                 mix(noise(f + vec3(0, 1, 1)), noise(f + vec3(1, 1, 1)), i.x), i.y), i.z);
+}
+
+bool cutGlow(vec3 at, out vec3 glow) {
+  glow = vec3(0.0);
+  float width = drawUser[6].w;
+  if (width <= 0.0) return false;
+  float off = cutDistance() / width;
+  if (off > 2.0) return false;
+  // Tongues of gas that lick along the hull: wide patches with finer ones in them, moving on as the ship sinks.
+  vec3 q = at * 9.0 + drawUser[6].x * 5.0;
+  float wide = cutNoise(q), fine = cutNoise(q * 3.7 + 9.0);
+  float reach = 0.35 + 1.5 * wide * (0.45 + 0.8 * fine);
+  float heat = 1.0 - off / reach;
+  if (heat <= 0.0) return false;
+  glow = mix(travelGasColor(wide), vec3(1.0, 1.15, 1.7), 0.5 * heat * heat) * (0.25 + 1.6 * heat * heat);
+  return true;
+}
+
+#endif
