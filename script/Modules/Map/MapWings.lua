@@ -8,6 +8,7 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerWings = require("Modules.Player.Managers.PlayerWings")
 local CommandList = require("Modules.Player.Managers.CommandList")
 local FarAssets = require("Modules.Player.Managers.FarAssets")
+local FleetOdds = require("Modules.Player.Managers.FleetOdds")
 
 -- What the player does with the Command screen's list (`MapOutliner`) and with ships by the mouse (doc/script/map.md,
 -- "Command"): clicks on its rows, drags of ships and wings onto each other and onto things on the map, the menus a
@@ -187,8 +188,16 @@ return function(MapView)
     ---Lets go of all the list has under way: the map leaves Command, or closes.
     function MapView:letGoList()
         self:endTyping()
-        self.drag, self.press, self.adding, self.listPicked = nil, nil, nil, nil
+        self.drag, self.press, self.adding, self.listPicked, self.battle = nil, nil, nil, nil, nil
         CommandList.changed = true
+    end
+
+    ---Closes the window on a battle. Returns whether one was open.
+    ---@return boolean
+    function MapView:closeBattle()
+        local open = self.isOpen and self.battle ~= nil
+        self.battle = nil
+        return open
     end
 
     ---Lets go of the keyboard or the drag the map has (Escape): the drag stops without a change, a name typed is
@@ -259,7 +268,12 @@ return function(MapView)
         if #ships == 0 or entry.remembered then return items end
         local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
         local suffix = string.format(" (%s)", shipsText(#ships))
-        local function offer(kind, target, label)
+        ---How the ships would do against a target, in words.
+        local function chance(target)
+            local odds = FleetOdds:against(ships, target)
+            return odds and (odds.known and FleetOdds.WORDS[odds.standing] or "strength unknown") or nil
+        end
+        local function offer(kind, target, label, hint)
             local note = PlayerFleet:passNote(kind, target)
             for _, ship in ipairs(ships) do
                 local why = AgentCommands:canTake(ship, kind, target)
@@ -267,7 +281,7 @@ return function(MapView)
                     items[#items + 1] = { label .. suffix .. (note and ", " .. note or ""), function()
                         PlayerFleet:command(ships, kind, target)
                         PlayerAssets:rebuild()
-                    end }
+                    end, hint = hint }
                     return true
                 end
             end
@@ -275,16 +289,19 @@ return function(MapView)
         end
         if entry.kind == "battle" then
             local title, send = MapBattles.sendAction(entry)
-            if send then items[1] = { title, send } end
+            local report = MapBattles.reportOf(entry)
+            local odds = send and FleetOdds:joining(MapBattles.shipsToSend(), report)
+            if send then items[1] = { title, send, hint = odds and FleetOdds.WORDS[odds.standing] } end
         elseif entry.kind == "gate" then
             if entry.gateToward then offer("jump", entry.gateToward, "Jump to " .. FarAssets:systemName(entry.gateToward)) end
         elseif entry.kind == "player" then
             offer("follow", entry.entity, "Follow you")
             offer("guard", entry.entity, "Guard you")
         elseif entry.kind == "ship" or entry.kind == "station" then
-            local hostile = offer("attack", entry.entity, "Attack it")
+            local odds = entry.stance == "hostile" and chance(entry.entity) or nil
+            local hostile = offer("attack", entry.entity, "Attack it", odds)
             if hostile then
-                offer("assault", entry.entity, "Assault it and its defenders")
+                offer("assault", entry.entity, "Assault it and its defenders", odds)
             else
                 offer("guard", entry.entity, "Guard it")
             end
@@ -369,9 +386,10 @@ return function(MapView)
         for _, ship in ipairs(drag.ships) do
             if MapView.same(ship, entry.entity) then return nil end
         end
-        if #self:sendRows(drag.ships, entry) == 0 then return nil end
+        local rows = self:sendRows(drag.ships, entry)
+        if #rows == 0 then return nil end
         local label = entry.label or "it"
-        return { text = "Orders for " .. label, apply = function()
+        return { text = "Orders for " .. label .. (rows[1].hint and ": " .. rows[1].hint or ""), apply = function()
             PlayerFleet:select(drag.ships, drag.wing)
             local mp = Input:mouse():position()
             self:openItems(label, function() return self:sendRows(drag.ships, entry) end, mp.x, mp.y)
@@ -387,12 +405,14 @@ return function(MapView)
         return self:dropOnEntry(drag, entry)
     end
 
-    ---What dropping the drag at a point of the screen would do: on a row, or past the panels on the map.
+    ---What dropping the drag at a point of the screen would do: on a row, or past the panels on the map; nothing
+    ---outside the window.
     ---@param drag { ships: Entity[], name: string, wing: integer|nil }
     ---@param x number
     ---@param y number
     ---@return { text: string, apply: fun() }|nil
     function MapView:dropAt(drag, x, y)
+        if x < 0 or y < 0 or x > self.camera.w or y > self.camera.h then return nil end
         local button = self:overControls(x, y)
         if not button then return self:dropOnMap(drag) end
         return button.row and self:dropOn(drag, button.row) or nil
@@ -428,6 +448,13 @@ return function(MapView)
     function MapView:updateDrag(x, y)
         local press = self.press
         if not press then return end
+        if self.drag then
+            -- Ships lost or sold meanwhile are no longer dragged; with the last of them the drag ends.
+            local left = {}
+            for _, ship in ipairs(self.drag.ships) do if PlayerFleet:owns(ship) then left[#left + 1] = ship end end
+            if #left == 0 and #self.drag.ships > 0 then return self:letGoKeys() end
+            self.drag.ships = left
+        end
         if MapActions.Select:isDown() then
             local moved = math.abs(x - press.x) + math.abs(y - press.y)
             if not self.drag and press.ships and moved > DRAG_MIN_PX * MapStyle.scale then

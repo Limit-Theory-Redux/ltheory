@@ -10,6 +10,7 @@ local MapAssets = require("Modules.Map.MapAssets")
 local MapSystemInfo = require("Modules.Map.MapSystemInfo")
 local MapOutliner = require("Modules.Map.MapOutliner")
 local MapCommandCard = require("Modules.Map.MapCommandCard")
+local MapBattleWindow = require("Modules.Map.MapBattleWindow")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
@@ -337,6 +338,7 @@ function MapOverlay:draw(w, h)
     end
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
+    if command then MapBattleWindow.draw(self, w, h) end
     self:drawMenu(w, h)
     if command then
         MapOutliner.drawDrag(self)
@@ -694,6 +696,18 @@ function MapOverlay:drawReticles()
             end
         end
     end
+    -- On Command: each battle's sides, and how the picked ships compare with what is pointed at.
+    if view.modeSet == "command" and sysA > 0.3 then
+        for _, e in ipairs(view.entries) do
+            if e.kind == "battle" then
+                local x, y, s = at({ entry = e })
+                if x then MapBattleWindow.plate(self, e, x, y + s) end
+            end
+        end
+        if hx and view.hovered.entry and not view.menu and not view.drag then
+            MapBattleWindow.compare(self, view.hovered.entry, hx, hy + hs)
+        end
+    end
     local box = view.box
     if box and math.abs(box.x2 - box.x) + math.abs(box.y2 - box.y) > 4 * k then
         local bx, by = math.min(box.x, box.x2), math.min(box.y, box.y2)
@@ -789,7 +803,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         elseif e.kind == "asteroid" then
             lines = view:rockLines(e)
         elseif e.kind == "battle" then
-            lines = MapBattles.lines(e)
+            lines = MapBattles.lines(e, view.modeSet == "command")
         elseif e.kind == "wreck" or e.kind == "cargo" then
             lines[#lines + 1] = { "Found", e.kind == "wreck" and "Fly close to salvage it" or "Fly close to take it aboard" }
         elseif e.kind == "field" and (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
@@ -821,8 +835,14 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         if e.orbitRadius then lines[#lines + 1] = { "Orbit", UniverseScaleConfig:formatDistance(e.orbitRadius) } end
         local asset = e.own and PlayerAssets:rowOf(e.entity)
         if asset then
-            -- One of the player's: what it does, under which orders, its hull.
-            lines[#lines + 1] = { "Doing", asset.activity or "" }
+            -- One of the player's: what it does, under which orders, its hull. On Command a ship says why too.
+            if view.modeSet == "command" and asset.kind == "ship" then
+                for i, text in ipairs(MapCommandCard.reason(asset, w - 28 * k)) do
+                    table.insert(lines, i, { "", text = text })
+                end
+            else
+                lines[#lines + 1] = { "Doing", asset.activity or "" }
+            end
             -- On Command the buttons under the lines show them.
             if asset.orders and view.modeSet ~= "command" then
                 lines[#lines + 1] = { "Orders", AssetsRenderSystem.OrderNames[asset.orders] or asset.orders, color = C.UpInk }
@@ -862,7 +882,9 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         if bodyInfo then
             local told = {}
             for _, l in ipairs(lines) do told[l[1]] = true end
-            if view.modeSet == "command" and asset and asset.orders then told["Orders"] = true end
+            if view.modeSet == "command" and asset then
+                told["Orders"], told["Doing"] = told["Orders"] or asset.orders ~= nil, true
+            end
             for _, l in ipairs(bodyInfo(view, e) or {}) do
                 if not told[l[1]] or l[1] == "" then lines[#lines + 1] = l end
             end
@@ -875,6 +897,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     local sendTitle, send
     if s and s.entry and s.entry.kind == "battle" then sendTitle, send = MapBattles.sendAction(s.entry) end
     if send then footer = footer + (pilotAction and 30 or 40) * k end
+    local battle = view.modeSet == "command" and s and s.entry and MapBattles.reportOf(s.entry) or nil
+    if battle then footer = footer + ((pilotAction or send) and 30 or 40) * k end
     -- One of the player's fleet, on Command: what it can be told.
     local ordered = view.modeSet == "command" and s and s.entry and s.entry.own and s.entry.kind == "ship"
         and PlayerFleet:owns(s.entry.entity) and { s.entry.entity } or nil
@@ -912,6 +936,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             local bx, bw, by, bh = x + 14 * k, w - 28 * k, ly + rowH * 0.5 - 3 * k, 6 * k
             DrawEx.SimpleRect(bx, by, bw * l.bar - k, bh, MapStyle.color(l.from))
             DrawEx.SimpleRect(bx + bw * l.bar + k, by, bw * (1 - l.bar) - k, bh, MapStyle.color(l.to))
+        elseif l.text then
+            MapStyle.text(l.text, 13, x + 14 * k, ly, w - 28 * k, rowH, C.Ink, 1, F.Regular)
         elseif l.color then
             DrawEx.SimpleRect(x + 14 * k, ly + rowH * 0.5 - 3 * k, 6 * k, 6 * k, MapStyle.color(c))
             MapStyle.row(x + 26 * k, ly, w - 40 * k, rowH, l[1], l[2], c)
@@ -939,6 +965,12 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             local over = mp.x >= bx and mp.x <= bx + bw and mp.y >= by and mp.y <= by + bh
             MapStyle.button(bx, by, bw, bh, sendTitle:upper(), MapStyle.Button.Plain, over, 12)
             self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh, action = send }
+            by = by + 30 * k
+        end
+        if battle then
+            MapStyle.button(bx, by, bw, bh, "BOTH SIDES IN DETAIL", GameMenu.selectedLook(), pointerIn(bx, by, bw, bh), 12)
+            self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh,
+                action = function() MapBattleWindow.open(view, battle) end }
         end
     end
     return hgt

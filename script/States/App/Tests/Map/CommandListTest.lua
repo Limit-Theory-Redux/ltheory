@@ -4,10 +4,11 @@
 -- list's rows, that a wing is made from picked ships and named by typing, that a ship dragged onto it joins it and one
 -- dropped on "no wing" leaves, that the menus offer what they should, that joining, changing numbers and ending a wing
 -- keep every ship, that an order goes to the whole wing, that Expand, a fold, a pin and the names last through a
--- save, and that the system's overview opens at its name. Logs each failed check and ends with a failure exit code.
+-- save, that a ship says why it waits, that a battle's window draws a made-up battle with the player's side first, and
+-- that the system's overview opens at its name. Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Map/CommandListTest
---   LTHEORY_COMMAND_LIST_SHOTS   a folder: a screenshot of the list narrow and wide, a drag, a menu and the overview
+--   LTHEORY_COMMAND_LIST_SHOTS   a folder: a screenshot of the list narrow and wide, a drag, a menu, a battle, the overview
 
 local Scenarios     = require('Config.Scenarios')
 local Registry      = require('Core.ECS.Registry')
@@ -16,8 +17,11 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet   = require('Modules.Player.Managers.PlayerFleet')
 local PlayerWings   = require('Modules.Player.Managers.PlayerWings')
+local PlayerAssets  = require('Modules.Player.Managers.PlayerAssets')
+local BattleReports = require('Modules.Player.Managers.BattleReports')
 local CommandList   = require('Modules.Player.Managers.CommandList')
 local MapOutliner   = require('Modules.Map.MapOutliner')
+local MapBattles    = require('Modules.Map.MapBattles')
 local GameMenu      = require('Modules.Map.GameMenu')
 local GameSave      = require('States.GameSave')
 local Game          = require('States.App.LTheoryRedux')
@@ -317,7 +321,34 @@ steps[#steps + 1] = function(self)
     -- Orders go to every ship of the wing.
     PlayerFleet:command(PlayerFleet:group(1), "hold")
     self:check(PlayerFleet:commandOf(a) == "hold" and PlayerFleet:commandOf(b) == "hold", "an order goes to the whole wing")
+    -- A ship says what it does and why, from what its captain noted.
+    local AgentReasons = require("Modules.Economy.Managers.AgentReasons")
+    local does, why = AgentReasons.of(b)
+    self:check(does ~= nil and why == "your order", "an ordered ship says it is your order (%s: %s)", tostring(does), tostring(why))
     PlayerFleet:command(PlayerFleet:group(1), "resume")
+    local agent = require("Modules.People.Managers.PeopleManager"):commandOf(c, Economy.EconomyAgent)
+    local state, noted, about, orders, job = agent.state, agent.why, agent.whyAbout, agent.orders, agent.job
+    agent.state, agent.job, agent.orders = Enums.EconomyAgentState.Waiting, nil, "trade"
+    agent.why = AgentReasons.Why.NoWork
+    does, why = AgentReasons.of(c)
+    self:check(does == "waits" and why == "no trade here pays", "a trader without work says so (%s: %s)", tostring(does),
+        tostring(why))
+    agent.why = nil
+    does, why = AgentReasons.of(c)
+    self:check(does == "waits" and why == nil, "and without a known reason it gives none (%s)", tostring(why))
+    agent.why, agent.whyAbout = AgentReasons.Why.GaveUp, self.ships[1].id
+    local _, long, short = AgentReasons.of(c)
+    self:check(long ~= nil and #long > #short and short == "gave up its flight", 
+        "a long reason has a short form (%s: %s)", tostring(long), tostring(short))
+    -- The narrow list tells a job in few words, with the goods' name as players read it.
+    agent.state, agent.why = Enums.EconomyAgentState.DockingToBuy, nil
+    agent.job = { kind = "trade", itemId = require("Shared.Registries.Items").RawMaterials.IronOre.id }
+    PlayerAssets:rebuild()
+    local row = model(map).byKey[key(c)]
+    self:check(row ~= nil and row.short == "buying Iron Ore", "the narrow list says what it buys (%s)",
+        tostring(row and row.short))
+    agent.state, agent.why, agent.whyAbout, agent.orders, agent.job = state, noted, about, orders, job
+    PlayerAssets:rebuild()
     -- A second wing, numbers changed, joined and ended: no ship is lost.
     local n = PlayerWings:create({ c })
     self:check(n == 2, "the next wing is wing 2 (%s)", tostring(n))
@@ -353,6 +384,46 @@ steps[#steps + 1] = function(self)
     MapOutliner.setFilter(map.overlay, nil)
     local moved = pcall(map.nextTrouble, map)
     self:check(moved, "the key to the next that needs the player works")
+    return true
+end
+
+-- A battle the player knows of, made up: in the list and in its window, their side comes first.
+steps[#steps + 1] = function(self)
+    local map = self:map()
+    CommandList:setExpanded(false)
+    local now = require("Shared.Helpers.SimClock"):now()
+    local function side(name, stance, strength, ships, own)
+        return { name = name, stance = stance, low = strength, high = strength, ships = ships, arriving = 0, lost = 0,
+            own = own }
+    end
+    local report = { id = 9999, at = now, source = "seen", x = 0, y = 0, z = 0, radius = 1, place = "a test",
+        since = now - 60, sides = { side("Raiders", "hostile", 300, 7, 0), side("You", "own", 500, 4, 2) },
+        balance = 0.375, change = 0, standing = 0, members = {},
+        track = { { at = now - 60, balance = 0.5 }, { at = now, balance = 0.375 } } }
+    BattleReports.reports[report.id] = report
+    CommandList.changed = true
+    local row = model(map).byKey["battle:" .. MapBattles.idOf(report)]
+    self:check(row ~= nil and row.note == "4 against 7", "the list counts the player's side first (%s)",
+        tostring(row and row.note))
+    BattleReports.reports[report.id] = nil
+    CommandList.changed = true
+    local function kind(name, count, own)
+        return { name = name, own = own == true, count = count, lost = 0, hull = 80, full = 100, strength = 1 }
+    end
+    map.battle = { id = report.id, report = report, details = {
+        { hull = 0.7, shield = 0.4, rate = 90, unknown = 0, own = {},
+            kinds = { kind("Fighter", 6), kind("Drone", 1) } },
+        { hull = 0.9, shield = 0.6, rate = 140, unknown = 0, own = { self.playerShip, self.ships[2] },
+            kinds = { kind("Frigate", 2), kind("Your ship", 1, true), kind("MiningBarge", 1) } } } }
+    if SHOTS then self.shot = SHOTS .. "/command-list-battle.png" end
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    local map = self:map()
+    self:check(map.battle ~= nil and map.battle.over == true, "its window stays open once it is over")
+    map.battle = nil
+    CommandList:setExpanded(true)
     return true
 end
 

@@ -328,7 +328,8 @@ Command gives orders in the player's system and shows no other.
   orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
   (`MapAssets`) under Missions lists them all on the Map tab (`doc/script/player.md`), Command's list there.
 - **Battles** the player knows of are entries of kind "battle" (`MapBattles`): crossed swords in every mode,
-  fainter as the report gets old; see [battles.md](battles.md).
+  fainter as the report gets old. On Command each has a plate with both sides' strengths, which opens a window with
+  the details; see [battles.md](battles.md).
 - **Layers**: three toggles over the legend (bottom left) show or hide the asteroids (fields and
   belts), the player's assets and everyone else's ships (`MapView:toggleLayer`); on Command they are in
   its legend.
@@ -365,13 +366,15 @@ leaving it gives back the view as it was.
   changes and which fold: what they pinned, ships (the one they fly, the wings with their ships, the
   rest), stations, building sites, projects and missions, battles, and what they have elsewhere. EXPAND
   makes it wide, with a column each for orders, hull, hold, distance and credits a minute, to sort by;
-  COLLAPSE makes it narrow again, with fewer words for what a ship does ("buying Iron Ore"). A row tells at its right what is wrong: under fire, badly hit, lost,
-  waiting, idle. NEEDS YOU and IDLE show only those, FIND by name. `OutlinerRows` makes the rows, only
-  when `PlayerAssets` made its list again or `CommandList` changed; only the rows in view are drawn, and
-  no row changes its place while the pointer is over the list. `CommandList` keeps the player's choices,
-  saved with the game.
+  COLLAPSE makes it narrow again, with fewer words for what a ship does ("buying Iron Ore"). A row tells
+  at its right what is wrong: under fire, badly hit, lost, waiting, idle. NEEDS YOU and IDLE show only
+  those, FIND by name. `OutlinerRows` makes the rows, only when `PlayerAssets` made its list again or
+  `CommandList` changed; only the rows in view are drawn, and no row changes its place while the pointer
+  is over the list. `CommandList` keeps the player's choices, saved with the game.
 - **The card** (left) is about the one thing picked: the map's own panel, a fleet ship's with its orders
-  under it, or `MapCommandCard`'s for a wing, several ships, a mission, a project or another system.
+  under it, or `MapCommandCard`'s for a wing, several ships, a mission, a project or another system. A fleet
+  ship's begins with what it does and why ([economy.md](economy.md#why-a-ship-does-what-it-does)); in the list a
+  ship that waits says why in place of what it does.
 - **The system's overview** opens in the card's place with SYSTEM INFO, at the system's name, until
   something is picked.
 - **Show on map** (bottom left, `MapOverlay:drawShown`) has the layers, the search, the modes beside Assets (the

@@ -43,6 +43,10 @@ local REFRESH_S = 0.5
 ---@field projectId integer|nil
 ---@field command string|nil A fleet ship's direct order (`AgentCommands`)
 ---@field state integer|nil Its captain's state (`Enums.EconomyAgentState`)
+---@field does string|nil What it does, as its captain says it (`reasonOf`)
+---@field why string|nil Why (`reasonOf`)
+---@field whyShort string|nil The same in a few words, for a ship that waits
+---@field said { w: number, lines: string[] }|nil Both as a card shows them, `w` wide
 ---@field item integer|nil The goods its captain's job is about
 ---@field hold number|nil How full a fleet ship's hold is, 0..1
 ---@field site { built: number, waits: boolean }|nil A station still being built: the share done, and whether goods are missing
@@ -166,6 +170,20 @@ function PlayerAssets:rowOf(entity)
         if row.entity.id == entity.id then return row end
     end
     return nil
+end
+
+---What a fleet ship of the list does and why (`AgentReasons`), in words made once a rebuild; `why` nil when no
+---reason is known.
+---@param row PlayerAssetRow
+---@return string does
+---@return string|nil why
+---@return string|nil short Why in a few words, for a ship that waits
+function PlayerAssets.reasonOf(row)
+    if not row.does then
+        local does, why, short = require("Modules.Economy.Managers.AgentReasons").of(row.entity)
+        row.does, row.why, row.whyShort = does or row.activity, why, short
+    end
+    return row.does, row.why, row.whyShort
 end
 
 ---The standing orders a fleet ship can take, as `PlayerFleet:setOrders` names them, with a short

@@ -9,6 +9,7 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerWings = require("Modules.Player.Managers.PlayerWings")
 local CommandList = require("Modules.Player.Managers.CommandList")
 local FarAssets = require("Modules.Player.Managers.FarAssets")
+local FleetOdds = require("Modules.Player.Managers.FleetOdds")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 
@@ -86,6 +87,21 @@ local function slotsOf(ships)
         slots.shared = shared
     end
     return slots.list
+end
+
+---What a fleet ship does and why, as a sentence of at most two lines `w` wide, kept with its row of the list.
+---@param asset PlayerAssetRow
+---@param w number
+---@return string[]
+function MapCommandCard.reason(asset, w)
+    local said = asset.said
+    if not said or said.w ~= w then
+        local does, why = PlayerAssets.reasonOf(asset)
+        local text = (does or ""):gsub("^%l", string.upper) .. (why and ": " .. why or "")
+        said = { w = w, lines = MapStyle.wrap(text, F.Regular, 13, w, 2) }
+        asset.said = said
+    end
+    return said.lines
 end
 
 ---What fleet ships can be told, under a card: orders for now, the work they do when free, and for a single ship its
@@ -191,15 +207,21 @@ local function wingCard(overlay, n, ships, x, y, w, measure, room)
         tx = tx + 24 * k
     end
     local title = (n and PlayerWings:nameOf(n) or OutlinerRows.counted(#ships, "ship") .. " picked"):upper()
-    title = MapStyle.fit(title, F.Semibold, 15, w - (n and 130 or 40) * k)
+    local strength = FleetOdds:strengthOf(ships)
+    local note = n and OutlinerRows.counted(#ships, "ship") or nil
+    if strength >= 0.5 then
+        note = (note and note .. ", " or "") .. string.format("strength %d", math.floor(strength + 0.5))
+    end
+    local noteW = note and MapStyle.font(F.Regular, 12):getSize2(note).x or 0
+    title = MapStyle.fit(title, F.Semibold, 15, w - noteW - (n and 80 or 40) * k)
     MapStyle.text(title, 15, tx, y, w, 34 * k, C.Ink, 1, F.Semibold)
     if n then
         local px = tx + MapStyle.font(F.Semibold, 15):getSize2(title).x + 6 * k
         local hot = over(px, y + 7 * k, 20 * k, 20 * k)
         MapOutliner.icon(Style.Icon.Pencil, 11, px, y + 7 * k, 20 * k, 20 * k, hot and C.Ink or accent)
         push(overlay, px, y + 7 * k, 20 * k, 20 * k, function() view:nameWing(n) end)
-        MapStyle.text(OutlinerRows.counted(#ships, "ship"), 12, x, y, w - pad, 34 * k, C.Ink3, 1, F.Regular, 1)
     end
+    if note then MapStyle.text(note, 12, x, y, w - pad, 34 * k, C.Ink3, 1, F.Regular, 1) end
     if #ships == 0 then
         MapStyle.text("No ships yet. Drag some in.", 12, x + pad, ly, w, rowH, C.Ink3, 1, F.Italic)
     end
@@ -220,7 +242,8 @@ local function wingCard(overlay, n, ships, x, y, w, measure, room)
             local name = OutlinerRows.fit(row, row.name, F.Medium, 13, 150 * k)
             local nw = MapStyle.font(F.Medium, 13):getSize2(name).x
             MapStyle.text(name, 13, x + 32 * k, my, w, rowH, C.Ink, 1, F.Medium)
-            local note = OutlinerRows.fit(row, row.short or row.note or "", F.Regular, 12, right - 42 * k - x - 38 * k - nw)
+            local note = OutlinerRows.fit(row, row.short or row.note or "", F.Regular, 12,
+                right - 42 * k - x - 38 * k - nw)
             MapStyle.text(note, 12, x, my,
                 right - 40 * k - x, rowH, row.sign and row.sign.color or C.Ink3, 1, F.Regular, 1)
             local b = push(overlay, x, my, w, rowH, function() end)
