@@ -833,7 +833,9 @@ player empties stays empty. The screens only read and ask; they don't seed.
 On the game menu's Ship tab (`doc/script/map.md`) every item in the hold can be dropped or vented, a
 unit or all of it (`PlayerCargo`). A drop leaves the goods in a canister (`CanisterSystem`) thrown
 clear of the ship to its side, drifting on as the ship moved and tumbling slowly; the player's ship
-takes the goods back when it comes within 60 m of the canister, as much as its hold has room for.
+takes the goods back when it comes within 60 m of the canister, as much as its hold has room for,
+once it has been farther from it than that. Cargo given up to a raider stays theirs while the truce
+lasts.
 A canister is gone after half an hour, and with its system. Venting destroys the goods. Neither
 works docked.
 
