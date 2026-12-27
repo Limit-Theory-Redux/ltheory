@@ -332,7 +332,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
     local frameIndex = frameEntity and snapshot:indexOf(frameEntity)
     local goalFrame, gx, gy, gz = SystemPlanner.SYSTEM_FRAME, goal.x, goal.y, goal.z
     if frameIndex then
-        local centre = snapshot.frames[frameIndex].rb:getPos()
+        local centre = snapshot.rigidBodies[frameIndex]:getPos()
         goalFrame, gx, gy, gz = frameIndex - 1, goal.x - centre.x, goal.y - centre.y, goal.z - centre.z
     end
     local at = rb:getPos()
@@ -492,7 +492,7 @@ function PlanFlight.crossesBody(plan, from, to)
         local base = (i - 1) * BODY_STRIDE + 1
         local safe = bodies[base + Body.SafeRadius]
         if bodies[base + Body.Radius] > 0 then
-            local c = snapshot.frames[i].rb:getPos(scratchBody)
+            local c = snapshot.rigidBodies[i]:getPos(scratchBody)
             local along = math.max(0, math.min(1,
                 ((c.x - from.x) * abx + (c.y - from.y) * aby + (c.z - from.z) * abz) / lengthSq))
             local dx, dy, dz = from.x + abx * along - c.x, from.y + aby * along - c.y, from.z + abz * along - c.z
