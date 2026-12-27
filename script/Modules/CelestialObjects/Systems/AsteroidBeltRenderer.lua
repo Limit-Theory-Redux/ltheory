@@ -276,41 +276,74 @@ local function drawShadowCasters(pass, shader, bindGroup, paramsType, spinClock,
     pass:drawInstancedIndices(mesh, indices, n)
 end
 
---- Angular chunking of `list` (indices into asteroidData) for one InstanceField:
---- the field over those rocks (0-based local indices) and the render distance.
----@return InstanceField field
-local function buildField(asteroidData, list)
-    local n = #list
+--- The chunk each rock of `list` (indices into asteroidData) is culled with, and how many chunks there are:
+--- its sector round the field's axis, or with `cell` its box of a grid of that size, for rocks that lie
+--- round the field's middle.
+---@param asteroidData table
+---@param list integer[]
+---@param cell number|nil
+---@return integer[] chunkOf
+---@return integer count
+function AsteroidBeltRenderer.chunksOf(asteroidData, list, cell)
+    local chunkOf, count = {}, CHUNK_COUNT
+    if cell then
+        local numbers = {}
+        count = 0
+        for k = 1, #list do
+            local a = asteroidData[list[k]]
+            local key = math.floor(a.px / cell) .. ":" .. math.floor(a.py / cell) .. ":" .. math.floor(a.pz / cell)
+            if not numbers[key] then
+                count = count + 1
+                numbers[key] = count
+            end
+            chunkOf[k] = numbers[key]
+        end
+        return chunkOf, math.max(1, count)
+    end
     local chunkSize = (math.pi * 2) / CHUNK_COUNT
-    local counts, sums = {}, {}
-    for c = 1, CHUNK_COUNT do counts[c] = 0; sums[c] = { 0, 0, 0 } end
-    local chunkOf = {}
-    for k = 1, n do
+    for k = 1, #list do
         local a = asteroidData[list[k]]
         local c = math.floor((math.atan2(a.pz, a.px) + math.pi) / chunkSize) + 1
-        c = math.max(1, math.min(CHUNK_COUNT, c))
-        chunkOf[k] = c
+        chunkOf[k] = math.max(1, math.min(CHUNK_COUNT, c))
+    end
+    return chunkOf, count
+end
+
+--- One InstanceField over the rocks of `list` (indices into asteroidData; 0-based local indices in the
+--- field), culled by chunk (`chunksOf`).
+---@param asteroidData table
+---@param list integer[]
+---@param cell number|nil
+---@return InstanceField field
+local function buildField(asteroidData, list, cell)
+    local n = #list
+    local chunkOf, chunkCount = AsteroidBeltRenderer.chunksOf(asteroidData, list, cell)
+    local counts, sums = {}, {}
+    for c = 1, chunkCount do counts[c] = 0; sums[c] = { 0, 0, 0 } end
+    for k = 1, n do
+        local a = asteroidData[list[k]]
+        local c = chunkOf[k]
         counts[c] = counts[c] + 1
         local sm = sums[c]
         sm[1], sm[2], sm[3] = sm[1] + a.px, sm[2] + a.py, sm[3] + a.pz
     end
-    local fOffsets = ffi.new('uint32_t[?]', CHUNK_COUNT + 1)
+    local fOffsets = ffi.new('uint32_t[?]', chunkCount + 1)
     local fill = {}
     local total = 0
-    for c = 1, CHUNK_COUNT do
+    for c = 1, chunkCount do
         fOffsets[c - 1] = total
         fill[c] = total
         total = total + counts[c]
     end
-    fOffsets[CHUNK_COUNT] = total
+    fOffsets[chunkCount] = total
     local fIndices = ffi.new('uint32_t[?]', total + 1)
     for k = 1, n do
         local c = chunkOf[k]
         fIndices[fill[c]] = k - 1
         fill[c] = fill[c] + 1
     end
-    local fCentroids = ffi.new('float[?]', CHUNK_COUNT * 3)
-    for c = 1, CHUNK_COUNT do
+    local fCentroids = ffi.new('float[?]', chunkCount * 3)
+    for c = 1, chunkCount do
         if counts[c] > 0 then
             for j = 1, 3 do fCentroids[(c - 1) * 3 + j - 1] = sums[c][j] / counts[c] end
         end
@@ -322,8 +355,8 @@ local function buildField(asteroidData, list)
         fPos[(k - 1) * 3 + 0], fPos[(k - 1) * 3 + 1], fPos[(k - 1) * 3 + 2] = a.px, a.py, a.pz
         fScales[k - 1] = a.scale
     end
-    return InstanceField.Create(fPos, n * 3, fScales, n, fOffsets, CHUNK_COUNT + 1,
-        fIndices, total, fCentroids, CHUNK_COUNT * 3)
+    return InstanceField.Create(fPos, n * 3, fScales, n, fOffsets, chunkCount + 1,
+        fIndices, total, fCentroids, chunkCount * 3)
 end
 
 --- The static instance texture of `list` (indices into asteroidData): 5 RGBA32F
@@ -378,9 +411,13 @@ end
 --- variant and LOD.
 ---@param asteroidData table
 ---@param set AsteroidVariantSet
+---@param options { cell: number|nil, reach: number|nil }|nil For rocks that lie round the field's middle
+--- (`cell`: the size of the boxes they are culled in), and how far off the field is drawn (`reach`; three
+--- times its radius without one)
 ---@return function renderFn
 ---@return function shadowFn draws the rocks into one star shadow cascade, in view or not
-function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
+function AsteroidBeltRenderer.createRenderFn(asteroidData, set, options)
+    options = options or {}
     local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
     local libphx = require('libphx').lib
     local shader = Cache.Shader('wvp_instanced_asteroid', 'material/asteroid_proc_instanced')
@@ -417,7 +454,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
         local instGroup = BindGroupDesc.Create(shader, 2)
         local staticTex = buildStaticTex(asteroidData, list)
         instGroup:texture('instanceDataTex', staticTex:view(), Samplers.Point)
-        local field = buildField(asteroidData, list)
+        local field = buildField(asteroidData, list, options.cell)
         local lodMeshes = {}
         for i = 1, nLods do lodMeshes[i] = AsteroidMeshPool.meshAt(v.lodMesh, i) end
         -- InstanceField picks a level by the rock's size on screen (a radius of 32 px and up
@@ -463,6 +500,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
     end
 
     local renderDistSq = benchRenderDistSq
+    if not renderDistSq and options.reach then renderDistSq = options.reach ^ 2 end
     if not renderDistSq then
         local maxOrbitR = 0
         for i = 1, math.min(100, nAst) do

@@ -338,6 +338,6 @@ spawns, saves, loads, finds and destroys them.
 
 ## What later steps add
 
-- **Placement rules**: belts, rings and ore fields in the economy plan's context, a late-drawn
-  `asteroidBases` rule, dens and outposts turned into bases.
+- **More places**: bases in belts and rings, and a smuggler's hideout. A system's mine and one den are bases already
+  ([dense places](dense-places.md)).
 - **Live dens**: pirates docking in the cave, selling loot and launching.
