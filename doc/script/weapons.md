@@ -181,6 +181,9 @@ and the fights of virtual ships.
 | Armor | `DefenseComponent` | only by repair (`repairArmor`) |
 | Hull | `HealthComponent` | by repair; at 0 the ship is destroyed |
 
+What the hull loses wears one of the ship's modules too, the one nearest to where the hit strikes (`at`), or a
+random one when it strikes nowhere in particular ([Wear and repair](fitting.md#wear-and-repair)).
+
 - A shot, or a beam on its target, fired from inside a shield's bubble goes past
   the shield, to the armor.
 - `shieldMultiplier` counts for what the shield takes, `hullMultiplier` for the
@@ -191,7 +194,8 @@ and the fights of virtual ships.
 - A hit knocks charge out of a travel drive that charges or runs, less when the
   shield takes it ([flight](flight.md#hits-on-the-drive)).
 - A ship made without armor (`getMaxArmor()` 0) has a shield and a hull only.
-- A new way to hurt a ship calls `DamageChain.deal` rather than setting the hull.
+- A new way to hurt a ship calls `DamageChain.deal` rather than setting the hull,
+  and says where it strikes when it does so at a place.
 
 `Constructs/DamageChainTest` hits a ship in each of these ways and checks that
 the layers go in order.

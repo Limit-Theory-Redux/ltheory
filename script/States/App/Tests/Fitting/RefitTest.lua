@@ -6,7 +6,7 @@ drawing.
 - A module bought goes into its slot: the player pays its price to the station, and the ship has what it
   gives (more hold, and more mass to move).
 - One bought for a slot that holds another takes its place, and the station buys the old one in the same
-  payment: for less than it costs there, and for less again when it is damaged.
+  payment: for less than it costs there, and for less again when it is damaged; a broken one brings nothing.
 - A module taken out is sold, and the ship is without what it gave; a mining laser sold stays gone, and a
   ship built without one is still lent one.
 - Nothing changes, no credits move and a reason is told when the module is of another kind or too big for the
@@ -20,6 +20,8 @@ drawing.
   what that leaves of its speed, and goes when one is fitted again. Another ship of the player's gives none.
 - A mining laser the player found is listed with the modules for sale and fitted for nothing, to one ship at a
   time and as its only laser; replaced or taken out it is the player's again, never sold, also after a load.
+- It stays as worn as it comes out: on the next ship, off a ship that is sold and after a load. Mended on a
+  ship, it is whole again.
 - The Loadout screen's pick: a module on offer lights the slots it fits and goes to an empty one first; its
   plan has the bill and the ship after it. A module dragged from the store onto a lit slot is dropped there.
 - A refitted ship comes back from a save as it was.
@@ -272,6 +274,10 @@ function RefitTest:checkReplace()
     self:check(self:paid(mine, theirs, new.net), "and the difference is paid back (%d)", new.net)
     self:check(ship:get(Constructs.Defense):getMaxShield() == designOf("shield-sm").stats.maxShield,
         "the ship has the smaller one's shield (%g)", ship:get(Constructs.Defense):getMaxShield())
+    ShipFit.setHealth(ship, slotOf(ship, "sensor"), 0)
+    mine, theirs = self:money()
+    self:check(self:refit(ship, slotOf(ship, "sensor"), nil) and self:paid(mine, theirs, 0),
+        "a broken module brings nothing")
 end
 
 function RefitTest:checkTakeOut()
@@ -387,14 +393,22 @@ function RefitTest:checkBigShip()
     self:check(power.full > power.output, "which doesn't (%g of %g MW)", power.full, power.output)
 end
 
+---Another ship of the player's, with its captain, docked at the station too.
+---@param kindName string
+---@return Entity ship
+function RefitTest:addShip(kindName)
+    local ship = build(kindName)
+    ship:add(Economy.Ownership(PlayerManager:getPlayer().id))
+    local captain = PeopleManager:man(ship, { roles = { "Captain" }, rng = RNG.Create(SEED) })
+    captain:add(Economy.EconomyAgent(kindName))
+    dock(ship, self.station)
+    return ship
+end
+
 ---A ship of the player's fleet, asleep in its port: it lacks its controls and its gravity well there.
 function RefitTest:checkFleetShip()
     self:beginWorld("Hauler")
-    local ship = build("Frigate")
-    ship:add(Economy.Ownership(PlayerManager:getPlayer().id))
-    local captain = PeopleManager:man(ship, { roles = { "Captain" }, rng = RNG.Create(SEED) })
-    captain:add(Economy.EconomyAgent("Frigate"))
-    dock(ship, self.station)
+    local ship = self:addShip("Frigate")
     local mine, theirs = self:money()
     local quote = PlayerRefit.quote(self.station, ship, slotOf(ship, "engine"), designOf("engine-sm"))
     local speed = Constructs.FlightProfile.ProfileOf(ship).maxSpeed
@@ -470,12 +484,7 @@ end
 ---A laser the player found: free, theirs all along, and on one ship at a time.
 function RefitTest:checkFoundLaser()
     local ship = self:beginWorld("Miner")
-    local other, large = build("Hauler"), build("IndustryShip")
-    for _, own in ipairs({ other, large }) do
-        own:add(Economy.Ownership(PlayerManager:getPlayer().id))
-        PeopleManager:man(own, { roles = { "Captain" }, rng = RNG.Create(SEED) }):add(Economy.EconomyAgent("Hauler"))
-        dock(own, self.station)
-    end
+    local other, large = self:addShip("Hauler"), self:addShip("IndustryShip")
     LaserDesigns.add(FOUND)
     local laser, id, spare = LaserDesigns.get(FOUND.model), slotOf(ship, "mining"), slotOf(other, "free")
     local offer = PlayerRefit.offers(self.station)[1]
@@ -518,6 +527,39 @@ function RefitTest:checkFoundSave()
     ShipFit.setHealth(ships.Miner, slotOf(ships.Miner, "mining"), 1)
     local quote = PlayerRefit.quote(self.station, ships.Miner, slotOf(ships.Miner, "mining"), nil)
     self:check(quote.keeps and quote.net == 0, "damaged too, it isn't for sale")
+end
+
+---The laser found keeps its wear off the ship too: neither another ship, a sale nor a load makes it whole.
+function RefitTest:checkFoundWear()
+    local ship = self:beginWorld("Miner")
+    local other = self:addShip("Hauler")
+    local id, spare = slotOf(ship, "mining"), slotOf(other, "free")
+    LaserDesigns.add(FOUND)
+    local laser = LaserDesigns.get(FOUND.model)
+    local function condition(on, slotType) return Fitting.ShipModule.condition(moduleIn(on, slotType)) end
+    self:check(self:fitFound(ship, id) and condition(ship, "mining") == 1, "a laser just found is whole")
+    ShipFit.setHealth(ship, id, moduleIn(ship, "mining").health.max * 0.4)
+    self:check(self:refit(ship, id, nil) and laser.state == "stored" and math.abs(laser.condition - 0.4) < 1e-6,
+        "damaged and taken out, it has the health it had (%s)", tostring(laser.condition))
+    self:check(self:fitFound(other, spare) and math.abs(condition(other, "free") - 0.4) < 1e-6
+        and laser.condition == nil, "and on another ship too (%g)", condition(other, "free"))
+    ShipFit.setHealth(other, spare, 0)
+    -- As when the ship is sold.
+    LaserDesigns.takeOff(other)
+    self:check(laser.state == "stored" and laser.condition == 0, "broken, it comes off a ship that is sold broken")
+    if not self:reload("foundWear") then return end
+    ship, laser = ships.Miner, LaserDesigns.get(FOUND.model)
+    self:check(laser.state == "stored" and laser.condition == 0, "and is so after a load")
+    -- A ship loads undocked, and the station isn't in the save.
+    self.station = makeStation("Outfitter")
+    dock(ship, self.station)
+    local ok, why = self:fitFound(ship, id)
+    self:check(ok and condition(ship, "mining") == 0 and ship:get(Economy.MiningLaser) == nil,
+        "fitted again, it doesn't mine (%s)", tostring(why))
+    ShipFit.repairModules(ship, 1)
+    ok, why = self:refit(ship, id, nil)
+    self:check(ok and laser.state == "stored" and laser.condition == nil,
+        "mended on the ship, it comes out whole (%s)", tostring(why))
 end
 
 ---The Loadout screen's pick and what it would come to, without the screen.
@@ -629,7 +671,7 @@ function RefitTest:onInit()
     SaveGame.loadSchemas()
     for _, name in ipairs({ "checkStore", "checkBuy", "checkReplace", "checkTakeOut", "checkRefusals", "checkTrial",
         "checkBigShip", "checkFleetShip", "checkUndockWarning", "checkFoundLaser", "checkPick", "checkDrag",
-        "checkSave", "checkFoundSave" }) do
+        "checkSave", "checkFoundSave", "checkFoundWear" }) do
         local ok, err = xpcall(function() self[name](self) end, debug.traceback)
         if not ok then self:check(false, "%s ran: %s", name, tostring(err)) end
     end

@@ -97,7 +97,8 @@ jobs end, its weapons and construct go, its crew lose their post (`CrewSystem`: 
 free for another). It leaves a wreck (`Modules/Salvage`): a `WreckComponent` with the kind and hull
 design it was (or the debris field it broke into), the scrap its hull yields (`ShipKindDefs`
 `scrap`), the cargo it carried with the ship parts that came through (a computer, sensor or
-thruster, more often from a hull left whole) and its integrity (`wreckIntegrity`). Its virtual body
+thruster, more often from a hull left whole), its modules with the health they had left
+([Wear and repair](fitting.md#wear-and-repair)) and its integrity (`wreckIntegrity`). Its virtual body
 drifts on from the ship's last motion, slowed by `WreckSystem.drag`.
 
 Seen, a wreck is materialized as a hulk: the ship's hull without weapons or crew, kinematic, out of
@@ -217,6 +218,11 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 - **Mining**: a virtual ship's run takes ore at the rate flown runs take it (`MiningSystem:expectedRate`;
   virtual runs don't teach it), with no circle or laser.
 - **Waiting**: one that waits with no order waits by the nearest station, moving with it.
+- **Power**: its modules draw [power](power.md) for what it does (`VirtualWork`), so the Command map and
+  the sensors have it as loud as it would be in the scene. At each decision its engines are asked for all
+  they can on a MoveTo, a Patrol or the way after a leader, for as much as the leader's beside it, and for
+  nothing while it waits or is in port; in a fight its engines and its capacitor work. A run's mining laser
+  works while it takes ore, and shields recharge as in the scene (`Presence/VirtualWorkTest`).
 - **Fighting**: fighting ships go virtual too, mid-fight as well, when their whole fight (both ends of
   every target and ward) is far from the camera: one flying maneuvers trades them for a Follow on its
   target (`CombatAgentSystem:fightVirtual`), and takes them up again when it comes back. A virtual ship

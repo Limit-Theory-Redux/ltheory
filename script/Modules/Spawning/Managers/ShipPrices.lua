@@ -5,6 +5,7 @@ local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
 local Economy = require("Modules.Economy.Components")
 local FittingData = require("Modules.Fitting.FittingData")
 local Loadouts = require("Modules.Fitting.Loadouts")
+local ShipModule = require("Modules.Fitting.ShipModule")
 
 -- Design: doc/script/player.md
 
@@ -51,7 +52,8 @@ end
 ---@field type string `hull`, a module type or `weapon`
 ---@field size string|nil
 ---@field revision number|nil
----@field price integer
+---@field price integer New
+---@field condition number|nil The health a module has left, as a share; nil for a hull or a gun
 
 ---The good a part's price follows (`PART_GOODS`).
 ---@param partType string
@@ -119,7 +121,7 @@ function ShipPrices.gunsOf(def, seed, config)
 end
 
 ---A design's parts, priced at `market`: the gun on each mount that gets one (by the mount's role,
----`partPrice`), then the modules in its slots (`modulePrice`).
+---`partPrice`), then the modules in its slots (`modulePrice`), each at what a new one costs.
 ---@param slots SlotsComponent
 ---@param guns table<string, string> Gun names by mount role (`gunsOf`)
 ---@param market Entity|nil
@@ -132,7 +134,7 @@ function ShipPrices.partsOf(slots, guns, market, most)
         local gun = slot.kind == "mount" and slot.role and guns[slot.role]
         if module then
             modules[#modules + 1] = { name = module.archetype, type = module.type, size = module.size,
-                revision = module.revision,
+                revision = module.revision, condition = ShipModule.condition(module),
                 price = ShipPrices.modulePrice(module, market, factors, most) }
         elseif gun then
             parts[#parts + 1] = { name = gun, type = "weapon", size = slot.size,

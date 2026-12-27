@@ -54,7 +54,7 @@ local function sensorPicture()
     local state = SensorModel.newState(SensorModel.copyDials(SensorModel.hulls.frigate))
     local objects, target = scene()
     state.objects, state.target = objects, target
-    state.reads[target] = 3
+    state.reads[target], state.ownMw = 3, 50
     SensorModel.step(state, SensorModel.evaluate(state), 0)
     local readings = SensorModel.evaluate(state)
     local sensor = {

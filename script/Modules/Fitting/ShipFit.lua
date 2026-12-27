@@ -143,7 +143,7 @@ function ShipFit.sensorDials(ship)
     local sensor = stats.sensor
     return { sensitivity = sensor.sensitivity, resolution = sensor.resolution,
         response = sensor.heatBand and SensorModel.responses.whole or SensorModel.responses.gapped,
-        power = sensor.power, scanTime = stats.scanTime, ownMw = SensorModel.hulls.frigate.ownMw }
+        power = sensor.power, scanTime = stats.scanTime }
 end
 
 ---What the modules come to, with the power they get.
@@ -254,6 +254,54 @@ function ShipFit.setHealth(ship, id, health)
     ShipFit.refresh(ship)
 end
 
+---Mends the ship's modules, broken ones too: each gets `share` of its whole health back, up to `most` of it. One
+---that has more than that keeps it. The ship's hull and armor are left as they are.
+---@param ship Entity
+---@param share number 0 to 1
+---@param most number|nil 0 to 1; whole when nil
+---@return number restored The health its modules got back, together
+---@return number whole And what they have when whole
+function ShipFit.repairModules(ship, share, most)
+    local slots, restored, whole = slotsOf(ship), 0, 0
+    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+        local module = slots:getModule(slot.id)
+        local health = module and module.health
+        if health then
+            local had = health.current
+            health.current = math.max(had, math.min(health.max * (most or 1), had + health.max * share))
+            restored, whole = restored + health.current - had, whole + health.max
+        end
+    end
+    if restored > 0 then ShipFit.refresh(ship) end
+    return restored, whole
+end
+
+---The health of the ship's modules that aren't whole, as shares, to give another ship of its design.
+---@param ship Entity
+---@return table<string, number>|nil shares By slot id; nil when all are whole
+function ShipFit.wearOf(ship)
+    local slots, shares = slotsOf(ship), {}
+    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+        local module = slots:getModule(slot.id)
+        local condition = module and ShipModule.condition(module) or 1
+        if condition < 1 then shares[slot.id] = condition end
+    end
+    return next(shares) and shares or nil
+end
+
+---Gives the ship's modules the health `wearOf` read; the ones it doesn't name keep theirs.
+---@param ship Entity
+---@param shares table<string, number>
+function ShipFit.setWear(ship, shares)
+    local slots = slotsOf(ship)
+    if not slots then return end
+    for id, share in pairs(shares) do
+        local module = slots:getModule(id)
+        if module then module.health.current = module.health.max * share end
+    end
+    ShipFit.refresh(ship)
+end
+
 ---Switches the module in the ship's slot `id` off, or on again. One that is off draws no power and gives the
 ---ship nothing, though it still weighs what it does; switched on, it takes a moment to work again
 ---(`ShipPower`). A module that draws no power can't be switched.
@@ -300,17 +348,17 @@ function ShipFit.lacksToFly(ship)
     return nil, 1
 end
 
----The mining lasers in the ship's slots, working or not: how many there are and the model of the first.
+---The mining lasers in the ship's slots, working or not: how many there are, and the first one.
 ---@param ship Entity
 ---@return integer count
----@return string|nil model
+---@return ShipModule|nil first
 local function laserModules(ship)
-    local slots, count, model = slotsOf(ship), 0, nil
+    local slots, count, first = slotsOf(ship), 0, nil
     for _, slot in ipairs(slots and slots:getSlots() or {}) do
         local module = slots:getModule(slot.id)
-        if module and module.type == LASER then count, model = count + 1, model or module.stats.model end
+        if module and module.type == LASER then count, first = count + 1, first or module end
     end
-    return count, model
+    return count, first
 end
 
 ---Whether the ship mines with what is in its slots alone: one has a mining laser in it, working or not, or
@@ -322,17 +370,18 @@ function ShipFit.minesFromSlots(ship)
     return slots ~= nil and (slots:getBuilt().lasers > 0 or laserModules(ship) > 0)
 end
 
----The ship's mining lasers, how many and the model of the first: those in its slots, working or not, else what it
----was given without a slot for one.
+---The ship's mining lasers, how many, and the model and the health of the first: those in its slots, working or
+---not, else what it was given without a slot for one.
 ---@param ship Entity
 ---@return integer count
 ---@return string|nil model
+---@return number|nil condition Its health as a share, as `ShipModule.condition`
 function ShipFit.lasersOf(ship)
-    local count, model = laserModules(ship)
-    if count > 0 then return count, model end
+    local count, first = laserModules(ship)
+    if first then return count, first.stats.model, ShipModule.condition(first) end
     local laser = ship:get(Economy.MiningLaser)
     if not laser then return 0, nil end
-    return laser:getCount(), laser:getModel()
+    return laser:getCount(), laser:getModel(), 1
 end
 
 ---The design a mining laser of `model` (`LaserDesigns`) is built from; nil for one the game doesn't have. A laser

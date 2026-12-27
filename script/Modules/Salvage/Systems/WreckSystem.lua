@@ -101,17 +101,28 @@ function WreckSystem:noteSeen(place, range)
     end
 end
 
----Leaves the wreck of a ship of `kind` where it was lost, drifting on as it moved.
----With `field`, the ship broke up: the wreck is its debris field. One `found` was left long ago (a
----signal's site's): it holds `cargo` alone (no parts come through), `scrap` units of scrap of its kind's
----`maxScrap` when they are given, and it was lost at `lostAt` (`SimClock`), its fires long cold.
----@param spec { kind: string, seed: integer, generation: table|nil, hull: integer|nil, burnUntil: number|nil, name: string, position: Position, velocity: Vec3d|nil, rotation: Quat|nil, cargo: table<integer, integer>|nil, field: Entity|nil, found: boolean|nil, scrap: integer|nil, maxScrap: integer|nil, lostAt: number|nil }
----@return Entity wreck
-function WreckSystem:wreck(spec)
-    local kind = ShipKinds[spec.kind] or {}
-    local name = "Wreck of " .. spec.name
-    -- Its cargo, and the parts that came through.
-    local broke = spec.field and not spec.found and spec.field:get(Salvage.DebrisField)
+---@class WreckSpec
+---@field kind string A key of `ShipKindDefs`
+---@field seed integer
+---@field generation table|nil
+---@field hull integer|nil
+---@field burnUntil number|nil
+---@field name string The ship's
+---@field position Position
+---@field velocity Vec3d|nil
+---@field rotation Quat|nil
+---@field cargo table<integer, integer>|nil
+---@field field Entity|nil
+---@field found boolean|nil
+---@field scrap integer|nil
+---@field maxScrap integer|nil
+---@field lostAt number|nil
+---@field record LossRecord|nil What the ship was (`LossRecords.of`)
+
+---What a wreck's hold has: the ship's cargo, and the parts that came through.
+---@param spec WreckSpec
+---@return table<integer, integer>
+local function cargoLeft(spec)
     local cargo = {}
     for itemId, quantity in pairs(spec.cargo or {}) do cargo[itemId] = quantity end
     -- Which parts come through is the loss's to say, not the design's alone.
@@ -124,13 +135,26 @@ function WreckSystem:wreck(spec)
             cargo[item.id] = (cargo[item.id] or 0) + 1
         end
     end
+    return cargo
+end
+
+---Leaves the wreck of a ship of `kind` where it was lost, drifting on as it moved.
+---With `field`, the ship broke up: the wreck is its debris field. One `found` was left long ago (a
+---signal's site's): it holds `cargo` alone (no parts come through), `scrap` units of scrap of its kind's
+---`maxScrap` when they are given, and it was lost at `lostAt` (`SimClock`), its fires long cold.
+---@param spec WreckSpec
+---@return Entity wreck
+function WreckSystem:wreck(spec)
+    local kind = ShipKinds[spec.kind] or {}
+    local name = "Wreck of " .. spec.name
+    local broke = spec.field and not spec.found and spec.field:get(Salvage.DebrisField)
     local wreck = Entity.Create("Wreck",
         NameComponent(name),
         Salvage.Wreck({ kind = spec.kind, seed = spec.seed, generation = spec.generation, hull = spec.hull,
             burnUntil = spec.burnUntil, field = spec.field,
             brokeSeed = broke and broke.seed or nil,
             name = name, scrap = spec.maxScrap or kind.scrap, lostAt = spec.lostAt,
-            cargo = cargo, integrity = kind.wreckIntegrity }),
+            cargo = cargoLeft(spec), integrity = kind.wreckIntegrity, modules = spec.record and spec.record.modules }),
         Presence.Components.VirtualBody(spec.position, spec.velocity, spec.rotation, self.drag),
         Presence.Components.Presence("wreck", "virtual"))
     if spec.record then
@@ -298,7 +322,8 @@ function WreckSystem:update()
                 if handle then handle.root = DebrisFieldSystem:keelOf(data:getField()) end
             end
             if data:getIntegrity() <= 0 or data:isEmpty() then
-                Log.Debug("[Wreck] %s is gone (%s)", data:getName(), data:getIntegrity() <= 0 and "broken up" or "salvaged")
+                Log.Debug("[Wreck] %s is gone (%s)", data:getName(),
+                    data:getIntegrity() <= 0 and "broken up" or "salvaged")
                 self:remove(wreck, data:getIntegrity() <= 0 and "broken" or "emptied")
             else
                 kept[#kept + 1] = wreck

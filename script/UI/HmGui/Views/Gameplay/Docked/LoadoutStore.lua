@@ -1,9 +1,9 @@
 -- The Loadout screen's store, the column on its right: the modules the station sells (`PlayerRefit.offers`), each
 -- with its maker, its price (red when the player can't pay it) and its size, and "no room" when no slot of the
--- ship takes it. The mining lasers the player found are listed before them, each with its year, as theirs or in use
--- on one of their ships. Chips narrow it to one group of modules; a slot picked on the ship narrows it to what
--- fits there, until "Show all". A press on a module puts it on offer (`LoadoutPick.offer`), and holds it to be
--- dragged onto a slot (`LoadoutDrag`).
+-- ship takes it. The mining lasers the player found are listed before them, each with its year, as theirs (with the
+-- health left in a worn one) or in use on one of their ships. Chips narrow it to one group of modules; a slot
+-- picked on the ship narrows it to what fits there, until "Show all". A press on a module puts it on offer
+-- (`LoadoutPick.offer`), and holds it to be dragged onto a slot (`LoadoutDrag`).
 
 local FitRules = require("Modules.Fitting.FitRules")
 local FittingComponents = require("Modules.Fitting.Components")
@@ -144,8 +144,9 @@ local function price(offer, credits)
     if not offer.found then
         return Style.money(offer.price, 13, offer.price > credits and C.DownInk or C.Ink)
     end
-    local stored = offer.found.state == "stored"
-    Style.text(stored and "yours" or "in use", 13, stored and C.UpInk or C.Ink3, F.Medium)
+    local stored, left = offer.found.state == "stored", offer.found.condition
+    local yours = left and string.format("yours, %d%%", math.floor(left * 100 + 0.5)) or "yours"
+    Style.text(stored and yours or "in use", 13, stored and C.UpInk or C.Ink3, F.Medium)
 end
 
 ---@param offer RefitOffer

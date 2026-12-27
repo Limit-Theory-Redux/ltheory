@@ -26,6 +26,9 @@ A kind without an armament (`Builder`, the industry ship's) never launches: its 
 ([construction](construction.md#work)), which is counted, and drawn near the camera without bodies.
 All drones aboard build, the strike drones too.
 
+A worn bay has room for fewer drones ([Wear and repair](fitting.md#wear-and-repair)): those it can't hold any
+more are lost. Once it is mended it builds them again, as it does the ones lost in a fight.
+
 ## Behaviour
 
 - **Bay**: every second (staggered per carrier) the bay scans the targets once
