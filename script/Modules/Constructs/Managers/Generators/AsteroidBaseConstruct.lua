@@ -206,6 +206,7 @@ function AsteroidBaseConstruct.applyPorts(station, base, info, clamps)
             exitRadii = radii(madd(tops[i].at, tops[i].out, spacing)),
             pathRadii = path,
             maxShipRadiusM = p.maxShipRadiusM,
+            outer = p.outer or nil,
             clamp = clamp,
             guided = not p.outer and base.cave and base.cave.mode == "tunnel" or nil,
             occupant = nil,
