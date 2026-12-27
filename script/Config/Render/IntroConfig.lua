@@ -42,7 +42,8 @@ Config.render.intro = {
     dim = 0.85,
     -- The strength of the space haze meanwhile, where the player's own setting is not thinner still. The haze
     -- shines round the star, and as the glow adds up over all the way it reaches, a tenth of the usual strength
-    -- still fills the sky with it and the planet sinks into it. It eases back over the menu camera's `blend`.
+    -- still fills the sky with it and the planet sinks into it. It eases to the menu's (`cinematic.attractLook.haze`)
+    -- over the menu camera's `blend`.
     haze = 0.001,
     -- The ship: the kinds (`ShipKindDefs`), the styles (`HullStyleDefs`) and the ways past the camera one of
     -- each is picked from, by the system's seed.
