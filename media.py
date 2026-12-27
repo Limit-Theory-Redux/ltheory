@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Adds pictures to the `pr_media` branch, with the date and the game's commit they show, and prints their links.
 
-  python3 media.py add <category>/<work> <PR or issue number> <game commit> name.jpg=path/to/file.jpg ...
+  python3 media.py add <category>/<work> <PR number> <game commit> name.jpg=path/to/file.jpg ...
+  python3 media.py drop <category>/<work>        takes a folder off the branch; its old links go on working
   python3 media.py index        writes the overview pages again
+
+Only pictures of finished code come here, as the game shows it: the number is its pull request's.
+Drawings, mock-ups and samples of a plan don't: they stay with the plan.
 
 Run it inside a clone of the repository. It touches no working folder and no other branch. A picture of the same
 name is replaced: links go by commit, so pull requests that show the old one still do. `media.tsv` holds what is
@@ -105,7 +109,7 @@ def pages(rows):
     return out
 
 
-def publish(change, message):
+def publish(change, message, gone=()):
     """Commits what `change(rows)` returns ({path: file}) on the branch's tip; again when someone else was faster."""
     for _ in range(5):
         git("fetch", "-q", "origin", "main")
@@ -113,6 +117,7 @@ def publish(change, message):
         tip = git("rev-parse", "FETCH_HEAD")
         rows = read_rows(tip)
         files = change(rows)
+        dead = [path for path in git("ls-tree", "-r", "--name-only", tip).splitlines() if path.startswith(tuple(gone))] if gone else []
         with tempfile.TemporaryDirectory() as folder:
             env = {"GIT_INDEX_FILE": os.path.join(folder, "index")}
             git("read-tree", tip, env=env)
@@ -121,12 +126,27 @@ def publish(change, message):
             blobs["media.py"] = git("hash-object", "-w", "--no-filters", os.path.abspath(__file__))
             for path, blob in blobs.items():
                 git("update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, path), env=env)
+            for path in dead:
+                git("update-index", "--force-remove", path, env=env)
             tree = git("write-tree", env=env)
         sign = ["-S"] if git("config", "--get", "commit.gpgsign", check=False).stdout.strip() == b"true" else []
         commit = git("commit-tree", *sign, tree, "-p", tip, "-m", message)
         if git("push", "-q", "origin", commit + ":refs/heads/" + BRANCH, check=False).returncode == 0:
             return commit
     sys.exit("could not push to " + BRANCH)
+
+
+def drop(work):
+    folder = work.strip("/") + "/"
+    if folder.count("/") != 2:
+        sys.exit("the folder is <category>/<work>")
+
+    def change(rows):
+        for path in [path for path in rows if path.startswith(folder)]:
+            del rows[path]
+        return {}
+
+    print(publish(change, "docs: take %s off, it shows no finished work" % folder[:-1], [folder]))
 
 
 def add(work, number, game, *pairs):
@@ -136,6 +156,9 @@ def add(work, number, game, *pairs):
     number = number.lstrip("#")
     if not number.isdigit() or not pairs:
         sys.exit(__doc__)
+    kind = subprocess.run(["gh", "api", "repos/Limit-Theory-Redux/ltheory/issues/" + number, "--jq", ".pull_request != null"], capture_output=True, text=True)
+    if kind.returncode == 0 and kind.stdout.strip() == "false":
+        sys.exit("#%s is an issue: only pictures of finished code go here, with their pull request's number" % number)
     game = git("rev-parse", "--short=9", game + "^{commit}")
     files = {"/".join(parts + [name]): source for name, source in (pair.split("=", 1) for pair in pairs)}
     for path, source in files.items():
@@ -154,6 +177,8 @@ def add(work, number, game, *pairs):
 if __name__ == "__main__":
     if len(sys.argv) >= 6 and sys.argv[1] == "add":
         add(*sys.argv[2:])
+    elif len(sys.argv) == 3 and sys.argv[1] == "drop":
+        drop(sys.argv[2])
     elif sys.argv[1:] == ["index"]:
         print(publish(lambda rows: {}, "docs: the overview pages again"))
     else:
