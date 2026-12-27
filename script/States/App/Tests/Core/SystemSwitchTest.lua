@@ -57,6 +57,8 @@ local Drones = require('Modules.Drones')
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
 
 local FRAMES = tonumber(os.getenv('LTHEORY_SWITCH_FRAMES')) or 120
+-- Frames the wreck may take beyond those.
+local WRECK_FRAMES = 900
 local SHOTS = os.getenv('LTHEORY_SWITCH_SHOTS')
 -- Quit after the first jump's overlay shots (for working on the lane's look).
 local LANE_ONLY = os.getenv('LTHEORY_SWITCH_LANE_ONLY') == '1'
@@ -605,6 +607,8 @@ function SystemSwitchTest:onInput(data)
     end
     if os.getenv('LTHEORY_SWITCH_RECALL') == '1' and self.frames >= 10 and self:recallStep() then return end
     if self.frames < FRAMES then return end
+    -- The wreck's hull takes some frames to build.
+    if not self.phase and not self.wreck and self.frames < FRAMES + WRECK_FRAMES then return end
 
     if not self.phase then
         self.home = self.galaxySystem

@@ -544,6 +544,7 @@ return function(LimitTheoryRedux)
         PlanetTerrainSystem:clear()
         PlayerAssets:clear()
         require('Modules.Rendering.Systems.RenderCoreSystem'):forgetScene()
+        require('Modules.CelestialObjects.PlanetDrainage').forgetGrids()
         Discovery.System:leaveSystem()
         -- The rocks marked and scanned stay behind; what the player knows of them is kept by system.
         require('Modules.Player.Managers.PlayerProspecting'):clear()

@@ -158,6 +158,7 @@ function PlanetDrainage.grid(n, yield)
                 x[k], y[k], z[k] = direction(face, a, b)
                 area[k] = cell * cell * (1 + a * a + b * b) ^ -1.5
             end
+            if yield and j % 32 == 31 then yield() end
         end
     end
     for face = 1, 6 do
@@ -217,10 +218,16 @@ function PlanetDrainage.grid(n, yield)
                 dist[k * 8 + t] = math.acos(math.min(1, d))
             end
         end
+        if yield and k % SLICE == SLICE - 1 then yield() end
     end
     g.unpaired = unpaired
     grids[n] = g
     return g
+end
+
+---Lets go of the grids kept for the worlds of a system, tens of megabytes: the next world solved makes its own.
+function PlanetDrainage.forgetGrids()
+    grids = {}
 end
 
 -- A number (0..1) by chance for each whole number `k`, always the same one.
