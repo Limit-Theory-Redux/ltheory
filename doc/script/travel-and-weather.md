@@ -28,7 +28,8 @@ decelerating → idle. Every ship charges it for `chargeRequired` seconds. Then 
 again in the time its flight profile gives (`driveDoubleS`, longer for a heavier ship), so a hop within a place gains
 little and a long way much. Switched off at speed it snaps out, braking to its own top speed in `snapOutS`; the
 autopilot's braking law brings a ship onto its goal over a few seconds, slow enough to keep turning
-onto it, and releases the drive at the end; see [flight](flight.md). The changes that matter to the eye are reported to `JumpEvents`
+onto it, and releases the drive at the end. Near a station no drive runs or charges: a ship drops out
+a short flight before it, and leaves it the same way; see [flight](flight.md). The changes that matter to the eye are reported to `JumpEvents`
 (`Shared/Helpers/JumpEvents.lua`), a list of listeners told at once:
 
 | Moment | When | Reported by |

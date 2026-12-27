@@ -295,8 +295,9 @@ end
 ---@param shipEntity Entity
 ---@param profile FlightProfile
 ---@param minLength gameunit
+---@param snapshot PlannerSnapshot Gets the spaces round the stations where the ship's drive doesn't run
 ---@return number[]|nil block Nil when the ship has no drive or the drive is switched off
-local function driveBlock(shipEntity, profile, minLength)
+local function driveBlock(shipEntity, profile, minLength, snapshot)
     local cfg = Config.game.autoPilot
     if not shipEntity:get(ConstructComponents.TravelDrive) or cfg.enableTravelDrive == false then return nil end
     local drive = Config.game.travelDrive
@@ -307,6 +308,8 @@ local function driveBlock(shipEntity, profile, minLength)
     block[Drive.RampDown + 1] = drive.rampDownSpeed
     block[Drive.MinLength + 1] = minLength
     block[Drive.Drag + 1] = drive.drag
+    block[Drive.OffZones + 1] = snapshot:addDriveOffZones(
+        FlightProfileHelper.stationGap(profile, PlanFlight.radiusOf(shipEntity)))
     return block
 end
 
@@ -329,6 +332,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
         goalFrame, gx, gy, gz = frameIndex - 1, goal.x - centre.x, goal.y - centre.y, goal.z - centre.z
     end
     local at = rb:getPos()
+    local drive = driveMinLength and driveBlock(shipEntity, profile, driveMinLength, snapshot) or nil
     local taskId = PlanClient.request({
         bodies = snapshot.bodies,
         count = snapshot.count,
@@ -340,7 +344,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
         drag = profile.linearDrag,
         depth = PlanClient.DEPTH_LIMIT,
         capacity = PlanClient.CAPACITY,
-        drive = driveMinLength and driveBlock(shipEntity, profile, driveMinLength) or nil,
+        drive = drive,
         arrivalRadius = arrivalRadius,
         standOff = standOff,
         zones = snapshot.zones,

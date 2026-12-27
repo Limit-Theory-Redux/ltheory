@@ -40,6 +40,10 @@ local JobSnapshot = {}
 
 local L, Flag = JobPlanner.Layout, JobPlanner.Flag
 
+-- m: the step a ship's radius is rounded up to for where its drive stops near a station, so the ships of one
+-- kind share their estimates.
+local HULL_STEP_M = 50
+
 ---Appends a record's fields, in the layout's order, to `flat`.
 ---@param flat number[]
 ---@param layout table
@@ -462,6 +466,7 @@ function JobSnapshot.build(ships, board, claims, params)
     -- The thinking captains' ships.
     local agents, cargo, badRocks = {}, {}, {}
     local driveOn = Config.game.autoPilot.enableTravelDrive ~= false
+    local hullStep = ScaleConfig:toGameUnits(HULL_STEP_M, "starSystem")
     -- A ship gone (or without a hold) since the list was made, while the snapshot waited between
     -- frames, is left out; `index` counts the ships in it.
     local index = 0
@@ -497,6 +502,7 @@ function JobSnapshot.build(ships, board, claims, params)
             OpenCap = driven and FlightProfileHelper.driveOpenCap(profile) or 0,
             Drag = Config.game.travelDrive.drag, RampDown = Config.game.travelDrive.rampDownSpeed,
             DriveClimb = TravelDriveMath.climbRate(profile.driveDoubleS), DriveMin = PlanFlight.driveMinLength(profile),
+            StationGap = FlightProfileHelper.stationGap(profile, hullStep * math.ceil(PlanFlight.radiusOf(ship) / hullStep)),
             FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),

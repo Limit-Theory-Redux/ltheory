@@ -158,11 +158,12 @@ With a drive block, a leg is timed as the travel drive flies it, because the dri
 | `RampDown` | The rate of the exponential with which the multiplier falls to a lower target |
 | `MinLength` | The shortest leg flown under the drive, in game units; zero or more |
 | `Drag` | The rate, per second, with which the ship's velocity follows the drive, above zero. It is the drive's, the same for every ship, not the ship's own `drag`, which sets the arcs flown without the drive |
+| `OffZones` | How many of the cost zones, the last ones of the buffer, are spaces where no drive runs (see [Stations and the drive](#stations-and-the-drive)) |
 
 ![The speed along a drive leg: charge, ramp up to the zone cap, a dip in a zone, braking to the release, then the planning speed to the corner; the goal's time is read the arrival radius before the end](../../images/system-planner/drive-leg.svg)
 
 1. **Model.** A leg is a chain of time samples from the start of the leg. The ship flies at `speed` while the drive charges. After that the drive's target multiplier is the lowest of the zones' cap at the ship's point and time, `OpenCap`, and the braking law's multiplier for the distance left (`TravelDriveMath.brakingMultiplier`), and at least 1. The multiplier rises and falls toward it as in the table, and the ship's speed follows `speed ·` the multiplier with the drive's `Drag`, the lag of the real ship.
-2. **Zones.** A body's zone caps the drive with `TravelDriveMath.zoneCap`, the formula `GravityWellSystem:getMaxDriveSpeedAt` uses too (see [zones](../zones.md)); the zone is where its body is at the time. The braking law, the release distance and the ETA come from the same module, which the autopilot uses (`TravelDriveMath.travelTime`).
+2. **Zones.** A body's zone caps the drive with `TravelDriveMath.bodyCap`, the formula `GravityWellSystem:getMaxDriveSpeedAt` uses too (see [zones](../zones.md)); the zone is where its body is at the time. The braking law, the release distance and the ETA come from the same module, which the autopilot uses (`TravelDriveMath.travelTime`).
 3. **Release.** The drive is released `HANDOVER_MULT · braking time · speed` before the leg's end, and the rest of the leg is flown at `speed`. So a drive leg ends below the multiplier at which the autopilot hands over, and never carries speed into a corner or the goal.
 4. **Policy.** A leg is flown under the drive when its drive timeline ends sooner than flight at `speed`; a leg too short to charge and release is not, and neither is a leg shorter than `MinLength` (such a leg raises no `DriveNotTimed`). Every leg is judged on its own, so a detour splits a drive leg into two, each with its own charge, unless its corner keeps the run (see [Corners under the drive](#corners-under-the-drive)); a corner that does not is released. The other exception is the leg that continues a drive run through a well's entry (see below). Arcs are flown at the planning speed, at their turn speed, as without the drive.
 5. **Steps.** A sample step is at most `DRIVE_FEATURE_STEP` of the distance to the nearest zone's edge (counted with the body's speed bound) and of the distance left, and, while the multiplier or the speed is off its target by more than `DRIVE_TRANSIENT_TOLERANCE`, at most `DRIVE_TRANSIENT_STEP` of the shortest time constant. While the multiplier climbs, the speed and the way are worked out exactly, and a step is at most `DRIVE_CLIMB_STEP` of the climb's time constant. A long cruise therefore costs few steps. A leg that needs more than `MAX_DRIVE_STEPS` is planned at `speed`, with the status `DriveNotTimed`.
@@ -170,6 +171,13 @@ With a drive block, a leg is timed as the travel drive flies it, because the dri
 **Arrival.** The last leg's timeline holds the release at `HANDOVER_MULT · braking time · speed` before the goal, and the flat tail after it, at `speed`. A caller that calls the ship arrived within a radius of the goal, with the drive still on, arrives earlier than the timeline's end. With an `arrival` radius (the violet marker in the diagram above) the goal's `T` is read off the timeline at the distance `radius` before its end (linear between samples), so it is the time of that call. Within the flat tail the cut is the radius over `speed`; a radius longer than the tail cuts into the braking, flown faster. A leg that is not timed (shorter than the minimum timeline) has no cut. For a goal on a moving body the goal-time iteration settles on this time.
 
 `Out.Drive` tells whoever flies the plan which legs to fly under the drive. A corner's arc may begin up to half a leg before its corner, so a ship that follows the plan releases the drive against the arc's entry, not the corner.
+
+### Stations and the drive
+
+No drive runs near a station ([zones](../zones.md)). `PlannerSnapshot.addDriveOffZones` adds each station's space to the end of the cost zones, and `OffZones` counts them. They differ from the other zones in two ways:
+
+- **On the way** they are dear only to a leg flown under the drive, which goes round them. A leg without the drive crosses them as open space.
+- **Holding the start or the goal**, they aren't gone round, as with any zone, but they bound the drive (`Scene.drivePart`): the leg flies at `speed` out of the start's space before it charges, and the drive stops at the edge of the goal's, down to `speed` there (`TravelDriveMath.brakingInset`). What is left of the leg past the start's space must be at least `MinLength`, or the leg is flown without the drive.
 
 ### Run through a well's entry
 

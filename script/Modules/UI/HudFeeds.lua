@@ -59,6 +59,7 @@ local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem"
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
 local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents      = require("Modules.Core.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
@@ -94,9 +95,10 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field driveState string the travel drive: "idle", "charging", "active" or "decelerating"
 ---@field driveCharge number how far the travel drive has charged, 0 to 1
 ---@field zoneType integer the gravity zone the ship is in (`Enums.GravityWellZone`)
----@field travelCap number the gravity well's cap on the travel drive's speed multiplier here
+---@field travelCap number the cap that the bodies near and a station ahead put on the travel drive's multiplier here
 ---@field driveThrottle number the travel drive's throttle the player set, 0 to 1
 ---@field throttleChangedAt number when the player last changed it (`Engine:getTime`)
+---@field driveRefusedAt number when the player last asked for the drive too near a station (`Engine:getTime`)
 ---@field autopilot boolean the autopilot flies the ship
 ---@field autopilotTarget string what it flies to: the target entity's name, or "Position"
 ---@field autopilotPlanning boolean it is still planning the route
@@ -290,6 +292,7 @@ local function navigationOf(player, ship, pos, drive, driveState, travelCap)
         travelCap = travelCap,
         driveThrottle = player:getDriveThrottle(),
         throttleChangedAt = player:getThrottleChangedAt(),
+        driveRefusedAt = player:getDriveRefusedAt(),
         autopilot = AutoPilotSystem:isActive(ship),
         autopilotTarget = "",
         autopilotPlanning = false,
@@ -473,11 +476,12 @@ local function noteSpeed(feeds, flight, flightWas)
 end
 
 -- A drive event while the drive or the autopilot is busy (or was, a refresh
--- ago), a zone event when the zone type changed.
+-- ago) and when the drive is refused, a zone event when the zone type changed.
 ---@param nav HudNavigationFeed|nil
 ---@param navWas HudNavigationFeed|nil
 local function noteNavigation(feeds, nav, navWas)
     if driveBusy(nav) or driveBusy(navWas) then happened(feeds, "drive") end
+    if nav and navWas and nav.driveRefusedAt ~= navWas.driveRefusedAt then happened(feeds, "drive") end
     if nav and navWas and nav.zoneType ~= navWas.zoneType then happened(feeds, "zone") end
 end
 
@@ -556,7 +560,8 @@ function HudFeeds:update(player, dt)
 
     local pos = rb:getPos()
     local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
-    local travelCap = GravityWellSystem:getMaxDriveSpeedAt(pos, profile)
+    local travelCap = GravityWellSystem:getMaxDriveSpeedAt(pos, profile, rb:getRot():getForward(),
+        FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
     local drive = ship:get(ConstructComponents.TravelDrive)
     local driveState = drive and drive:getState() or "idle"
     self.flight = flightOf(ship, profile, driveState, player:getSetSpeed())

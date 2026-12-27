@@ -277,6 +277,9 @@ Config.game = {
         -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
         -- in this many seconds
         snapOutS        = 0.35,
+        -- No drive runs or charges closer to a station's hull than a ship flies in this many seconds at its
+        -- top speed (`FlightProfileHelper.stationGap`): the last stretch takes about as long in every ship
+        stationStretchS = 20,
 
         -- The drive's multiplier near a body is the height over its surface covered in a braking time
         -- (`TravelDriveMath.bodyCap`: every approach takes about as long, a moon's as a star's), at
