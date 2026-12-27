@@ -447,6 +447,10 @@ function Style.beginList(id, count, rowH, rows)
     return list.scroll + 1, math.min(count, list.scroll + list.room)
 end
 
+---Forgets where a list was scrolled to: it shows from its first row next.
+---@param id string
+function Style.resetList(id) lists[id] = nil end
+
 ---Scrolls a list as little as it takes for a row to show.
 ---@param id string
 ---@param index integer
