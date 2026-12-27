@@ -90,7 +90,9 @@ engine's thrust, thrusters' thrust and turning, a sensor's active power, a scan'
 
 Balancing a ship whose modules ask for what they did costs next to nothing, and folding only happens on a
 change. A ship that leaves the scene ([Presence](presence.md)) is left as it flies on, its engines at full
-work and the rest idle, and costs nothing until it is back.
+work and the rest idle, and no system balances it each step any more. The one that flies it as data tells its
+power what it does when that changes ([virtual ships](presence.md#virtual-ships-now-dormant-constructs)), so it
+still draws what it would where it is.
 
 ```lua
 local power = ShipPower.of(ship)                 -- nil for a hull without a loadout

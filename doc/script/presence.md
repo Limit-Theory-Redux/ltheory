@@ -215,6 +215,11 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 - **Mining**: a virtual ship's run takes ore at the rate flown runs take it (`MiningSystem:expectedRate`;
   virtual runs don't teach it), with no circle or laser.
 - **Waiting**: one that waits with no order waits by the nearest station, moving with it.
+- **Power**: its modules draw [power](power.md) for what it does (`VirtualWork`), so the Command map and
+  the sensors have it as loud as it would be in the scene. At each decision its engines are asked for all
+  they can on a MoveTo, a Patrol or the way after a leader, for as much as the leader's beside it, and for
+  nothing while it waits or is in port; in a fight its engines and its capacitor work. A run's mining laser
+  works while it takes ore, and shields recharge as in the scene (`Presence/VirtualWorkTest`).
 - **Fighting**: fighting ships go virtual too, mid-fight as well, when their whole fight (both ends of
   every target and ward) is far from the camera: one flying maneuvers trades them for a Follow on its
   target (`CombatAgentSystem:fightVirtual`), and takes them up again when it comes back. A virtual ship
