@@ -291,7 +291,8 @@ their outcome.
 5. **Tutorials** (`TutorialMissions`). Handed the first time a dock, a wreck examined or a contract
    taken happens: each step is an action to use or a screen to open (`PlayerUsed`: a docked
    screen, undock, salvage, the map, the Missions panel). No reward, no way to fail, skipped from
-   the Missions panel; on by default, off in Settings > Interface > Tutorials.
+   the Missions panel; on by default, off in Settings > Interface > Tutorials. While the guided start
+   leads, neither its docking nor a signal it leads to hands one.
 6. **What the player finds** (`DiscoveryMissions`). A find offers what to do with it: chart the
    system after the first find (scan, then locate two signals), investigate a heard signal (pinpoint,
    then survey it), survey a located body (and sell the data at a known station's cartographic

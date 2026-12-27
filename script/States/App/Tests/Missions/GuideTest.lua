@@ -84,7 +84,7 @@ local PHASE_S = 90
 -- How far off a rock's surface the ship mines it from, in metres.
 local MINE_GAP_M = 300
 -- How far off a find's site its picture is taken, in metres, and the simulated seconds its making may take.
-local SITE_VIEW_M, SITE_S = 1200, 60
+local SITE_VIEW_M, SITE_S = 700, 60
 -- Frames of mining after which the bought laser's picture is taken, and the found one's.
 local CUT_FRAMES, CUT_FOUND_FRAMES = 20, 45
 local SLOT = "test-guide"
@@ -405,7 +405,12 @@ end
 function GuideTest:on_site()
     if not self.tried then
         self.tried = true
-        placeAt(self:signalAt(self.find), units(SITE_VIEW_M))
+        -- Its nose below the site, which the ship would hide from the camera behind it.
+        local at = self:signalAt(self.find)
+        placeAt(at, units(SITE_VIEW_M))
+        local here = playerPosition()
+        local way = Vec3f(at.x - here.x, at.y - here.y - 0.35 * units(SITE_VIEW_M), at.z - here.z)
+        bodyOf(PlayerManager:getShip()):setRot(Quat.FromLookUp(way:normalize(), Vec3f(0, 1, 0)))
     end
     local made = require('Modules.Sites').System:isMade(self.find)
     if not made and MarketplaceSystem:now() - self.since < SITE_S then return end
@@ -459,7 +464,12 @@ function GuideTest:fieldRock()
     return best, vein
 end
 
----Takes a picture of the ship's own laser cutting, then one of the found one in its place.
+function GuideTest:restoreLaser(ship)
+    PlayerMining:laserOf(ship):setModel(self.boughtLaser)
+end
+
+---Takes a picture of the ship's own laser cutting, then one of the found one in its place, which goes again
+---well before the ore is mined: the mission after it asks whether the laser waits to be fitted.
 function GuideTest:cutPictures(ship)
     self.cutFrames = (self.cutFrames or 0) + 1
     if self.cutFrames == CUT_FRAMES then
@@ -470,6 +480,8 @@ function GuideTest:cutPictures(ship)
         laser:setModel(FOUND)
     elseif self.cutFrames == CUT_FOUND_FRAMES then
         self.shot = SHOTS .. "/4-cut-found.png"
+    elseif self.cutFrames == CUT_FOUND_FRAMES + 2 then
+        self:restoreLaser(ship)
     end
 end
 
@@ -495,7 +507,7 @@ function GuideTest:on_mine()
         if not ship:get(Economy.Mining) then PlayerMining:toggle(ship) end
         if SHOTS then self:cutPictures(ship) end
     else
-        if self.boughtLaser then PlayerMining:laserOf(ship):setModel(self.boughtLaser) end
+        self:check(PlayerMining:laserOf(ship):getModel() ~= FOUND, "the laser found is not on the ship yet")
         self:check(held(self.item) >= self.oreWanted, "the ore asked for is in the hold (%d of %d)", held(self.item),
             self.oreWanted)
         if ship:get(Economy.Mining) then PlayerMining:toggle(ship) end
