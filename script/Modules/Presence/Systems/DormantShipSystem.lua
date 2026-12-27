@@ -7,6 +7,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local PresenceComponents = require("Modules.Presence.Components")
+local VirtualWork = require("Modules.Presence.VirtualWork")
 local Rendering = require("Modules.Rendering.Components")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
@@ -139,7 +140,6 @@ function DormantShipSystem:onPreSim(e)
     if not self.world or not self.enabled then return end
     self.profiler:start()
     local dt = e:deltaTime()
-    local CombatAgent = require("Modules.Factions.Components").CombatAgent
     local every = self.decideEvery
     self.frame = self.frame + 1
     self.clock = self.clock + dt
@@ -162,7 +162,10 @@ function DormantShipSystem:onPreSim(e)
         if ship.id % every == turn or dormant.legEnded then
             dormant.decideDt = 0
             self:move(ship, dormant, due)
-            if ship:get(CombatAgent) then self:fight(ship, dormant, due) end
+            local foe = VirtualWork.foeOf(ship, self.fightRange)
+            local fights = foe ~= nil and self:rateOf(ship, dormant) > 0
+            if fights then self:fight(ship, dormant, foe, due) end
+            VirtualWork.report(ship, fights, 2 * self.followGap)
         else
             dormant.decideDt = due
         end
@@ -725,9 +728,7 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
         end
         goal, stop = leaderBody:getPos(), self.followGap
     else
-        local points = patrol:getPoints()
-        local index = patrol:getIndex()
-        goal = points[index]
+        goal = patrol:getPoints()[patrol:getIndex()]
         if not goal then
             clearLeg(dormant)
             return
@@ -756,8 +757,7 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
             body:setPos(p)
         end
         if patrol then
-            -- As the order handler takes a patrol on (`OrderHandlers`): the next point, round to the
-            -- first for a loop; done at the last point of one that doesn't loop.
+            -- As `OrderHandlers` does: the next point, round to the first for a loop, else done at the last.
             local points = patrol:getPoints()
             if patrol:getIndex() >= #points and not patrol:isLoop() then
                 dormant.legKey = nil
@@ -783,21 +783,13 @@ end
 ---shot-down ship's.
 ---@param ship Entity
 ---@param dormant DormantComponent
+---@param target Entity One it fires at (`VirtualWork.foeOf`)
 ---@param dt number
-function DormantShipSystem:fight(ship, dormant, dt)
-    local Factions = require("Modules.Factions.Components")
-    local combat = ship:get(Factions.CombatAgent)
-    local target = combat and combat.target and Registry:getEntityById(combat.target)
-    if not target or not target:get(ConstructComponents.WeaponControl) then return end
-    local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    if not FactionManager:engages(FactionManager:factionOf(ship), target, ship) then return end
-    local a, b = bodyOf(ship), bodyOf(target)
-    if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
-    if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
+function DormantShipSystem:fight(ship, dormant, target, dt)
     if not dormant.luck then dormant.luck = 1 + (2 * self.rng:getUniform() - 1) * self.luckSpread end
-    local dps = dormant.kindDef and dormant.kindDef.virtualDps or 0
+    local dps = self:rateOf(ship, dormant)
     local health = target:get(require("Modules.Core.Components").Health)
-    if dps <= 0 or not health or health:isDestroyed() then return end
+    if not health or health:isDestroyed() then return end
     local targetable = target:get(ConstructComponents.Targetable)
     local size = targetable and targetable:getSizeClass() or "small"
     local burst = 1 + (2 * self.rng:getUniform() - 1) * self.burstSpread
@@ -813,6 +805,15 @@ function DormantShipSystem:fight(ship, dormant, dt)
     if damage <= 0 then return end
     health:setCurrentHealth(math.max(0, health:getCurrentHealth() - damage))
     require("Shared.Helpers.DamageEvents"):report(target.id, ship, damage)
+end
+
+---The damage a second a virtual ship deals in its fights, 0 for an unarmed one.
+---@param ship Entity
+---@param dormant DormantComponent
+---@return number
+function DormantShipSystem:rateOf(ship, dormant)
+    if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
+    return dormant.kindDef and dormant.kindDef.virtualDps or 0
 end
 
 ---The `ShipKindDefs` entry of a spawned ship (its kind, as the spawner made it), or nil.

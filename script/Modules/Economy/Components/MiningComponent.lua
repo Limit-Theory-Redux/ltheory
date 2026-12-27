@@ -18,7 +18,7 @@ local Component = require("Core.ECS.Component")
 ---@field fromRot Quat The ship's orientation when it arrived
 ---@field beam Entity|nil The laser, while it is on
 ---@field lasing boolean Whether the laser is on an ore spot this frame
----@field working boolean Whether the laser fires or refills this frame
+---@field working boolean Whether the laser fires or refills this frame, or takes ore unseen (a virtual ship's)
 ---@field charge number 0 to 1: what is left of the laser's capacitor
 ---@field recharging boolean Whether the capacitor is refilling, the laser off
 ---@field scan RockScan|nil The captain's close scan of the rock, until it has read it: the laser waits for it
