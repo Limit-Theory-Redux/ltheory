@@ -81,6 +81,9 @@ local Components = {
 }
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 local EMPTY = {}
+local clearTable = require("table.clear")
+-- Where a shot was at the start and the end of the step it struck in (read in `strike`, kept by nobody).
+local scratchFrom, scratchTo = Position(), Position()
 
 local SHOT_HIT, SHOT_EXPIRED = 1, 2
 
@@ -337,7 +340,10 @@ function ProjectileSystem:refreshContacts(dt)
     local field = self:field()
     field:clearContacts()
     local rows, count = ContactIndex:all()
-    local contacts, byId = {}, {}
+    -- The frame's lists are the system's own, filled anew each time.
+    local contacts, byId = self.contacts or {}, self.contactById or {}
+    clearTable(contacts)
+    clearTable(byId)
     for i = 1, count do
         local row = rows[i]
         local munition = row.source == "field" and self.recordOf[row.id]
@@ -379,7 +385,7 @@ local function strike(self, field, i, record, entity)
     -- Destroyed by an earlier shot this step: it is passed by.
     local impactHealth = entity:get(Components.Core.Health)
     if impactHealth and impactHealth:isDestroyed() then return false, false end
-    local from, to, at = Position(), Position(), Position()
+    local from, to, at = scratchFrom, scratchTo, Position()
     field:getEventFrom(i, from)
     field:getEventTo(i, to)
     field:getEventAt(i, at)

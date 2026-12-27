@@ -47,23 +47,45 @@ local LARGE_BUBBLE = ScaleConfig:toGameUnits(150, "starSystem")
 local sphereMesh, largeSphereMesh, shieldShader, DrawBlock
 local system -- the instance, for the render callback
 
+-- The bubble `bubbleOf` gives and what it is worked out with, written anew at each call.
+local bubble = { x = 0, y = 0, z = 0, r = Vec3f(), u = Vec3f(), f = Vec3f(), hx = 0, hy = 0, hz = 0 }
+local boxOf, middleOf, turnedOf = Box3f(), Vec3f(), Vec3f()
+local rotOf, posOf = Quat(), Position()
+
 ---A hull's shield bubble: its centre (world), its axes (right, up, forward) and half extents along
----right, up and back, round the hull's box.
+---right, up and back, round the hull's box. Good until the next call: it is the system's own.
 ---@param body RigidBody
 ---@param hull Entity The hull's entity (a station's bubble fits it closer)
 local function bubbleOf(body, hull)
-    local box = Box3f()
+    local box = boxOf
     body:getBoundingBoxLocal(box)
     local station = hull:get(Constructs.SpaceStation) ~= nil
     local across, along = station and STATION_ACROSS or BUBBLE_ACROSS, station and STATION_ALONG or BUBBLE_ALONG
     local hx = (box.upperx - box.lowerx) / 2 * across
     local hy = (box.uppery - box.lowery) / 2 * across
     local hz = (box.upperz - box.lowerz) / 2 * along
-    local local0 = Vec3f((box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2)
-    local rot, pos = body:getRot(), body:getPos()
-    local c = rot:mulV(local0)
-    return { x = pos.x + c.x, y = pos.y + c.y, z = pos.z + c.z, r = rot:getRight(), u = rot:getUp(), f = rot:getForward(),
-        hx = hx, hy = hy, hz = hz }
+    local middle = middleOf
+    middle.x, middle.y, middle.z = (box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2,
+        (box.lowerz + box.upperz) / 2
+    local rot, pos = body:getRot(rotOf), body:getPos(posOf)
+    local c = rot:mulV(middle, turnedOf)
+    local b = bubble
+    b.x, b.y, b.z = pos.x + c.x, pos.y + c.y, pos.z + c.z
+    rot:getRight(b.r)
+    rot:getUp(b.u)
+    rot:getForward(b.f)
+    b.hx, b.hy, b.hz = hx, hy, hz
+    return b
+end
+
+---A point in a bubble's frame, scaled so the bubble is the unit sphere (along right, up and back).
+---@param b table `bubbleOf`'s
+---@param p Position|Vec3f World
+---@return number x, number y, number z
+local function toUnit(b, p)
+    local dx, dy, dz = p.x - b.x, p.y - b.y, p.z - b.z
+    return (dx * b.r.x + dy * b.r.y + dz * b.r.z) / b.hx, (dx * b.u.x + dy * b.u.y + dz * b.u.z) / b.hy,
+        -(dx * b.f.x + dy * b.f.y + dz * b.f.z) / b.hz
 end
 
 ---How far through its glow a hit struck at `at` is, 0 to 1: an old one stays at 1, since the shader reads
@@ -281,18 +303,12 @@ function ShieldSystem:surface(targetId, from, to, origin)
     local body = rbc and rbc:getRigidBody()
     if not body then return nil end
     local b = bubbleOf(body, ship)
-    -- Into the bubble's frame, scaled so the bubble is the unit sphere.
-    local function toUnit(p)
-        local dx, dy, dz = p.x - b.x, p.y - b.y, p.z - b.z
-        return (dx * b.r.x + dy * b.r.y + dz * b.r.z) / b.hx, (dx * b.u.x + dy * b.u.y + dz * b.u.z) / b.hy,
-            -(dx * b.f.x + dy * b.f.y + dz * b.f.z) / b.hz
-    end
     if origin then
-        local sx, sy, sz = toUnit(origin)
+        local sx, sy, sz = toUnit(b, origin)
         if sx * sx + sy * sy + sz * sz < 1 then return nil end
     end
-    local ox, oy, oz = toUnit(from)
-    local tx, ty, tz = toUnit(to)
+    local ox, oy, oz = toUnit(b, from)
+    local tx, ty, tz = toUnit(b, to)
     local dx, dy, dz = tx - ox, ty - oy, tz - oz
     local a = dx * dx + dy * dy + dz * dz
     if a < 1e-18 then return nil end
