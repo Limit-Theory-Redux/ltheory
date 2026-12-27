@@ -300,6 +300,8 @@ once the ship lets go of it. Dreadnoughts have a drive for it (`wormholeDrive` i
 - **The far end** is a wormhole too, `exitAsideM` (60 km) beside the gate to the system they come from, or further
   along where a station or body is too near. The player's ship comes out straight ahead, with those that went first
   waiting on both sides. For others it gathers for `exitGatherS` first, and falls shut when nobody else comes.
+  Every ship has a place of its own round it (`placeAt`), also those that come later, clear of what comes out after
+  them. One that left asleep is woken first, and none starts its work or its travel drive before it is out.
 
 The player starts and stops it on the map: select a system next door or the gate to it, then use its button or its
 menu. The travel drive's key breaks it off as well, and the action line shows the charge. A captain does the same on a
