@@ -1,6 +1,6 @@
 # Sound
 
-Every sound of the game but the music and the click is computed: a recipe says how it is built up, the engine
+Every sound of the game but the music is computed: a recipe says how it is built up, the engine
 cooks it on worker threads while the game loads, and the mixer plays it.
 
 - `Config/Gen/Rulesets/Sound/StandardSounds.lua`: the recipes, each sound in several characters.
@@ -8,11 +8,15 @@ cooks it on worker threads while the game loads, and the mixer plays it.
   mastered as one.
 - `Config/Gen/Rulesets/Sound/GunShots.lua`: guns as a row of small events, each in versions that differ like the
   shots of a real mechanism.
+- `Config/Gen/Rulesets/Sound/ScreenSounds.lua`: the screens, as data that streams: a word of bits, heard as dry
+  ticks and a low voice over warm tones.
 - `Config/Audio/MixConfig.lua` (`Config.audio.mix`): how loud, how far, how muffled, and which weapon sounds like
   what.
 - `Modules/Audio`: `SoundSystem` reads the game once a frame and hands plain values on; `ShipSound`, `FightSound`
-  and `WorkSound` make the sounds of them; `SoundBoard` plays by name; `PowerLoop` is a sound that follows a power.
+  and `WorkSound` make the sounds of them, `ScreenSound` those of the screens; `SoundBoard` plays by name;
+  `PowerLoop` is a sound that follows a power.
 - `Shared/Helpers/CombatEvents.lua`: shots, hits, broken shields and blasts, reported where they happen.
+- `Shared/Helpers/ScreenEvents.lua`: what the player does on the screens, and what these show.
 - `engine/lib/phx/src/audio`: the mixer (`mixer.rs`), the effects on its groups (`bus.rs`), the choice of voices
   (`voices.rs`) and the synthesizer (`synth/`).
 
@@ -58,6 +62,12 @@ voice adds to the far rumble instead.
 | pulse and system scan | the pulse, and the nearest finds that answer one after another |
 | docking | `WorldEvents`: `Docked`, `Undocked` |
 | signals | a radio call, a missile on its way (sooner the nearer it is), a job done, money that comes in |
+| screens | `ScreenEvents`: clicks, tabs, menus and the map, ships picked, orders by their kind, cards that come up |
+| a stream | an open screen, quietly behind it |
+
+Of what happens on the screens within one frame, only the moment of the highest rank is heard (`screens.moments`): a
+click that opens the map is the map that opens. The screens are heard in the main menu too: the sounds are made from
+the start of the program on. Until all are ready, or where none are computed, a menu's click is `click.wav`.
 
 Ships outside the scene make no sound. While the game is paused the world is silent, the interface isn't.
 

@@ -233,7 +233,7 @@ local function drawStack(stack, selected)
         Gui:setHorizontalAlignment(AlignHorizontal.Left)
     end
     Gui:endContainer()
-    return hover and Style.pressed()
+    return hover and Style.clicked()
 end
 
 ---A fee in credits, with a decimal while it is small: "2.4", "120".

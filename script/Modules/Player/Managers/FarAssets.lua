@@ -709,6 +709,7 @@ function FarAssets:order(system, index, to)
     if not link then return nil, "no data link to it" end
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     record.order = { to = to, reachAt = now + self.linkS * (#link - 1) }
+    require("Shared.Helpers.ScreenEvents"):report("orderGo")
     return record.order.reachAt
 end
 

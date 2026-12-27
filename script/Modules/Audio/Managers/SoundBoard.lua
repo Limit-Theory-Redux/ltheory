@@ -10,6 +10,7 @@ local SoundBoard = Class("SoundBoard", function(self)
     ---@type table<string, integer> The engine's number of each sound
     self.ids = {}
     self.loaded = false
+    self.made = false
 end)
 
 ---Starts to make the sounds. Does nothing once it has been called, nor without an output device.
@@ -20,10 +21,14 @@ function SoundBoard:load()
     GameState.audio.manager:setDistantSound(self.ids.Battle)
 end
 
----Whether there is anything to play.
+---Whether every sound is made.
 ---@return boolean
 function SoundBoard:ready()
-    return self.loaded
+    if not self.made and self.loaded then
+        local made, total = SoundBank.progress()
+        self.made = total > 0 and made >= total
+    end
+    return self.made
 end
 
 ---@param name string

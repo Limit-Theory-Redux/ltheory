@@ -10,6 +10,9 @@ SoundTest: checks what the game asks the audio engine for, with a recorder in it
   missile's warnings come sooner the nearer it is.
 - The volumes: the sound switch, a slider and the pause reach the groups at once.
 - `CombatEvents` tells its listeners, until they unsubscribe.
+- The screens: every moment has a sound of its own, what happens within one frame makes one sound, the mouse makes a
+  sound only over something new, a stream goes on while a screen is open, and without computed sounds a click is
+  left to whoever reports it.
 
 Logs "SoundTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
 ]]
@@ -19,8 +22,10 @@ local SoundBoard   = require('Modules.Audio.Managers.SoundBoard')
 local ShipSound    = require('Modules.Audio.Managers.ShipSound')
 local FightSound   = require('Modules.Audio.Managers.FightSound')
 local WorkSound    = require('Modules.Audio.Managers.WorkSound')
+local ScreenSound  = require('Modules.Audio.Managers.ScreenSound')
 local SoundVolumes = require('Shared.Audio.SoundVolumes')
 local CombatEvents = require('Shared.Helpers.CombatEvents')
+local ScreenEvents = require('Shared.Helpers.ScreenEvents')
 local WeaponRegistry = require('Shared.Registries.WeaponRegistry')
 
 ---@class SoundTest: Application
@@ -215,9 +220,54 @@ function SoundTest:checkEvents()
     self:check(blasts == 1, "a listener hears what it listens for, until it unsubscribes")
 end
 
+function SoundTest:checkScreens()
+    local heard, screen, now = self:listen(), ScreenSound(), 0
+    local moments = Config.audio.mix.screens.moments
+    local function wait(seconds, open, act)
+        for _ = 1, math.max(1, math.floor(seconds / STEP + 0.5)) do
+            if act then act() end
+            now = now + STEP
+            screen:update(open == true, now)
+        end
+    end
+    local unsubscribe = ScreenEvents:subscribe(screen)
+    SoundBoard.made = false
+    self:check(not ScreenEvents:report("click"), "without the computed sounds nobody answers a click")
+    SoundBoard.made = true
+    for moment, config in pairs(moments) do
+        if moment ~= "hover" then
+            self:check(ScreenEvents:report(moment), "a moment is answered: " .. moment)
+            wait(STEP)
+            self:check(heard:count(config.sound) == 1, "and has its sound: " .. moment)
+        end
+    end
+    ScreenEvents:report("click")
+    ScreenEvents:report("mapOpen")
+    ScreenEvents:report("tab")
+    wait(STEP)
+    self:check(heard:count("ScreenMapOpen") == 2 and heard:count("ScreenClick") == 1 and heard:count("ScreenTab") == 1,
+        "a click that opens the map is only the map that opens")
+    wait(0.5, false, function() ScreenEvents:hover("a") end)
+    self:check(heard:count("ScreenHover") == 1, "resting on one thing the mouse makes one sound")
+    wait(0.5, false, function() ScreenEvents:hover("b") end)
+    wait(0.1)
+    wait(0.5, false, function() ScreenEvents:hover("b") end)
+    self:check(heard:count("ScreenHover") == 3, "the next one, or coming back, makes another")
+    wait(0.5, false, function() ScreenEvents:report("step") end)
+    local steps = heard:count("ScreenStep")
+    self:check(steps > 5 and steps < 15, "a slider that is drawn ticks, but not every frame")
+    self:check(#heard:lasting("ScreenStream") == 0, "without an open screen there is no stream")
+    wait(2, true)
+    self:check(#heard:lasting("ScreenStream") == 1, "it goes on behind an open screen")
+    wait(3)
+    self:check(next(heard.voices) == nil, "and ends when that closes")
+    unsubscribe()
+    self:check(not ScreenEvents:report("click"), "who unsubscribed is not asked any more")
+end
+
 function SoundTest:onInit()
     self.passed, self.failed = 0, 0
-    local engine, ids = GameState.audio.manager, SoundBoard.ids
+    local engine, ids, made = GameState.audio.manager, SoundBoard.ids, SoundBoard.made
     SoundBoard.ids = {}
     for i, entry in ipairs(require("Config.Gen.Rulesets.Sound.GameSounds")) do SoundBoard.ids[entry.name] = i end
     self:checkNames()
@@ -226,7 +276,8 @@ function SoundTest:onInit()
     self:checkWork()
     self:checkVolumes()
     self:checkEvents()
-    GameState.audio.manager, SoundBoard.ids = engine, ids
+    self:checkScreens()
+    GameState.audio.manager, SoundBoard.ids, SoundBoard.made = engine, ids, made
     Log.Info("SoundTest: %d checks passed, %d failed", self.passed, self.failed)
     if self.failed > 0 then error("SoundTest failed") end
     self:quit()

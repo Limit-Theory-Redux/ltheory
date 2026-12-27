@@ -301,7 +301,7 @@ local function drawStation(ctx, s, item)
     Gui:endContainer()
     Gui:endContainer()
     Style.rule()
-    return hover and Style.pressed()
+    return hover and Style.clicked()
 end
 
 ---Opens the item on the Commodities screen of the station the player is at.

@@ -1,5 +1,6 @@
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local C = MenuStyle.color
 local value, widget = Common.value, Common.widget
 
@@ -16,6 +17,7 @@ local function Nav(args)
         for index, item in ipairs(value(args.items)) do
             MenuStyle.beginAt(ctx, 0, args.y + (index - 1) * itemHeight, width, itemHeight)
             local hover = Gui:isMouseOver(FocusType.Mouse)
+            if hover then ScreenEvents:hover(item.title) end
             if hover or index == selected then
                 for _, edge in ipairs({ AlignVertical.Top, AlignVertical.Bottom }) do
                     Gui:rect()

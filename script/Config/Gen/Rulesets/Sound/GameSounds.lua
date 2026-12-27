@@ -1,6 +1,6 @@
 -- The sounds the game plays, each made from the computed sounds of `StandardSounds`: one of them as it is, or
--- several blended to one. A list of `{ name, recipe | blend }`, as `SoundBank.cook` takes it. The game asks for a
--- sound by its name here.
+-- several blended to one; the guns are from `GunShots`, the screens from `ScreenSounds`. A list of
+-- `{ name, recipe | blend }`, as `SoundBank.cook` takes it. The game asks for a sound by its name here.
 
 local sounds = require("Config.Gen.Rulesets.Sound.StandardSounds")
 local shots = require("Config.Gen.Rulesets.Sound.GunShots")
@@ -123,5 +123,8 @@ one("Radio", "mass")
 one("MissileWarning", "mass")
 one("JobDone", "mass")
 one("Money", "mass")
+
+-- The screens.
+for _, sound in ipairs(require("Config.Gen.Rulesets.Sound.ScreenSounds")) do list[#list + 1] = sound end
 
 return list

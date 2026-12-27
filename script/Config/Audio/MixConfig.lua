@@ -138,4 +138,34 @@ Config.audio.mix = {
         job = { gain = -5 },
         money = { gain = -5, every = 2 },
     },
+
+    -- The screens. Of what happens within one frame the highest `rank` is heard; the same is not heard again within
+    -- `every`.
+    screens = {
+        moments = {
+            hover       = { sound = "ScreenHover", rank = 0, gain = 0, every = 0.05 },
+            step        = { sound = "ScreenStep", rank = 1, gain = 0, every = 0.05 },
+            typing      = { sound = "ScreenTyping", rank = 1, gain = 0 },
+            click       = { sound = "ScreenClick", rank = 2, gain = 0 },
+            confirm     = { sound = "ScreenConfirm", rank = 3, gain = 0 },
+            back        = { sound = "ScreenBack", rank = 3, gain = 0 },
+            tab         = { sound = "ScreenTab", rank = 4, gain = 0 },
+            pick        = { sound = "ScreenPick", rank = 4, gain = 0 },
+            pickMany    = { sound = "ScreenPickMany", rank = 5, gain = 0 },
+            mapFly      = { sound = "ScreenMapFly", rank = 6, gain = 0 },
+            deny        = { sound = "ScreenDeny", rank = 7, gain = 0 },
+            orderGo     = { sound = "ScreenOrderGo", rank = 8, gain = 0 },
+            orderStop   = { sound = "ScreenOrderStop", rank = 8, gain = 0 },
+            orderGuard  = { sound = "ScreenOrderGuard", rank = 8, gain = 0 },
+            orderAttack = { sound = "ScreenOrderAttack", rank = 9, gain = 0 },
+            news        = { sound = "ScreenNews", rank = 9, gain = 0 },
+            contact     = { sound = "ScreenContact", rank = 9, gain = 0 },
+            mapClose    = { sound = "ScreenMapClose", rank = 10, gain = 0 },
+            menuClose   = { sound = "ScreenMenuClose", rank = 11, gain = 0 },
+            menuOpen    = { sound = "ScreenMenuOpen", rank = 12, gain = 0 },
+            mapOpen     = { sound = "ScreenMapOpen", rank = 13, gain = 0 },
+        },
+        -- What goes on behind an open screen (as `engine.thrust`).
+        stream = { gain = 0, rise = 0.6, fall = 0.25, muffle = { 1200, 20000 }, pitch = { 1, 1 }, quiet = 24 },
+    },
 }

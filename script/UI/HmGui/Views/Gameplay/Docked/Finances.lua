@@ -99,7 +99,7 @@ local function drawTabs()
         Style.text(tab[2], 13, active and C.Cyan or (hover and C.Ink or C.Ink2), F.Semibold)
         Style.rect(nil, 2, active and C.Holo or C.Clear)
         Gui:endContainer()
-        if hover and Style.pressed() and not active then view = tab[1] end
+        if hover and not active and Style.clicked("tab") then view = tab[1] end
     end
     Gui:endContainer()
 end

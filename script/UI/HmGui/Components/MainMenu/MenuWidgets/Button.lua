@@ -1,5 +1,6 @@
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local C = MenuStyle.color
 local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widget
 
@@ -41,6 +42,7 @@ local function Button(args)
         Gui:setBorderColor(C[style.border])
         Gui:setBorderWidth(1)
         local title = value(args.title)
+        if hover then ScreenEvents:hover(title) end
         if args.uppercase ~= false then
             title = string.upper(title)
         end

@@ -13,7 +13,7 @@ local function Close(args)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
         if hover and MenuStyle.clicked() then
-            MenuStyle.playClick()
+            MenuStyle.playClick("back")
             args.callback()
         end
     end)

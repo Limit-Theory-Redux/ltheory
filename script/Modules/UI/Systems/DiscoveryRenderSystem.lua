@@ -14,6 +14,7 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 local ControlsHelp = require("Input.ControlsHelp")
 local PanelNews = require("Modules.UI.PanelNews")
 local ScanReads = require("Modules.Sensors.Managers.ScanReads")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 
 local Level = DiscoveryDefs.Level
@@ -44,6 +45,8 @@ local CARD_S, LINE_S, FADE_IN, FADE_OUT = 5, 2.5, 0.25, 0.6
 local CARD_W, CARD_TEXT, LINE_H = 440, 12, 18
 -- The most lines of a card's title and text; past them it ends in "…".
 local TITLE_LINES, TEXT_LINES = 2, 6
+-- What a card that comes up is on the screen, by its eyebrow; the others are text that appears.
+local MOMENTS = { ["SIGNAL LOCATED"] = "contact", ["WAR FRONT"] = "news" }
 -- About how wide "Unknown signal" is.
 local UNKNOWN_W = 90
 local RING_SEGMENTS = 48
@@ -364,6 +367,7 @@ function DiscoveryRenderSystem:drawCards(w, h)
     if not card and #self.cards > 0 then
         card = table.remove(self.cards, 1)
         self.cardAt = now
+        ScreenEvents:report(MOMENTS[card.eyebrow] or "typing")
         MapStyle.setWindow(w, h)
         local room = (CARD_W - 32) * MapStyle.scale
         card.titleLines = MapStyle.wrap(card.title, F.Semibold, 17, room, TITLE_LINES)

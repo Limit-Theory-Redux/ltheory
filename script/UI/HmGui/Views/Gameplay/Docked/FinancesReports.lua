@@ -129,7 +129,7 @@ local function listRow(row, picked)
     Gui:endContainer()
     Gui:endContainer()
     Style.rule()
-    if hover and Style.pressed() and not picked then FinancesReports.select(report.id) end
+    if hover and Style.clicked() and not picked then FinancesReports.select(report.id) end
 end
 
 ---The list panel: Projects or Contracts, the sort, and the rows.

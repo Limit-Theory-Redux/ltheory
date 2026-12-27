@@ -52,6 +52,7 @@ local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem
 local PhotoContractRenderSystem = require('Modules.UI.Systems.PhotoContractRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local GameMenu                 = require('Modules.Map.GameMenu')
+local ScreenEvents             = require('Shared.Helpers.ScreenEvents')
 local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
 local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
@@ -257,6 +258,7 @@ function LimitTheoryRedux:onInit()
     SoundManager:init()
     MusicPlayer:loadMusic()
     SoundVolumes.apply(0)
+    require('Modules.Audio.Systems.SoundSystem'):prepare()
     -- Captures (LTHEORY_CAPTURE) are silent: nobody listens to them, and the
     -- render validation runs a dozen in a row. (Not saved: captures never
     -- write user.ini.)
@@ -467,6 +469,7 @@ end
 --- From a map, the map closes under it and opens again when it closes.
 function LimitTheoryRedux:openPauseMenu()
     self.pauseMenuOpen = true
+    ScreenEvents:report("menuOpen")
     if self.mapMode and self.mapMode > 0 then
         self.pausedFromMap = self.mapMode
         self:setMapMode(0)
@@ -480,6 +483,7 @@ end
 
 --- Close the in-game pause menu and resume the sim.
 function LimitTheoryRedux:closePauseMenu()
+    if self.pauseMenuOpen then ScreenEvents:report("menuClose") end
     self.pauseMenuOpen = false
     self.debugOpen = false
     if self.settingsOpen then
@@ -1801,6 +1805,10 @@ function LimitTheoryRedux:setMapMode(mode)
     self.mapMode = mode
     if mode ~= 0 and was == 0 then require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "map" }) end
     if was == 2 and mode ~= 2 and self.gameMap then self.gameMap:close() end
+    if (was == 2) ~= (mode == 2) then
+        local screen = GameMenu.onMap() and "map" or "menu"
+        ScreenEvents:report(screen .. (mode == 2 and "Open" or "Close"))
+    end
     if mode == 2 then
         self:map():open()
         CursorManager:free()

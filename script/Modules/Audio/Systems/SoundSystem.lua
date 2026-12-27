@@ -11,6 +11,7 @@ local RadioSystem         = require("Modules.Comms.Systems.RadioSystem")
 local HudFeeds            = require("Modules.UI.HudFeeds")
 local CombatEvents        = require("Shared.Helpers.CombatEvents")
 local JumpEvents          = require("Shared.Helpers.JumpEvents")
+local ScreenEvents        = require("Shared.Helpers.ScreenEvents")
 local WorldEvents         = require("Shared.Helpers.WorldEvents")
 local SoundVolumes        = require("Shared.Audio.SoundVolumes")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
@@ -19,14 +20,16 @@ local PowerLoop           = require("Modules.Audio.Managers.PowerLoop")
 local ShipSound           = require("Modules.Audio.Managers.ShipSound")
 local FightSound          = require("Modules.Audio.Managers.FightSound")
 local WorkSound           = require("Modules.Audio.Managers.WorkSound")
+local ScreenSound         = require("Modules.Audio.Managers.ScreenSound")
 
 ---What is heard of the game. Once a frame it puts the ears where the camera is, reads the player's ship and hands
 ---plain values to those who make the sounds: `ShipSound` its engine, `FightSound` the fight, `WorkSound` work and
----signals. Moments come to it from the event hubs (`CombatEvents`, `JumpEvents`, `WorldEvents`). How everything is
----played: `Config.audio.mix`.
+---signals, `ScreenSound` the screens. Moments come to it from the event hubs (`CombatEvents`, `JumpEvents`,
+---`ScreenEvents`, `WorldEvents`). How everything is played: `Config.audio.mix`.
 ---
----The game enables it for every game and disables it when the game ends. It changes nothing in the game, and does
----nothing without an output device or in a run nobody listens to.
+---`prepare` makes the sounds, and from then on the screens are heard, without a game too. `enable` adds the world
+---for every game, and `disable` takes it away when the game ends. It changes nothing in the game, and does nothing
+---without an output device or in a run nobody listens to.
 ---@class SoundSystem
 ---@overload fun(self: SoundSystem): SoundSystem class internal
 ---@overload fun(): SoundSystem class external
@@ -59,6 +62,7 @@ function SoundSystem:registerEvents()
     self.subscribed = true
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
     CombatEvents:subscribe(self.fight)
+    ScreenEvents:subscribe(self.screen)
     JumpEvents:subscribe(function(kind, ship, pos) self:onJump(kind, ship, pos) end)
     local function mine(ship) return self.game ~= nil and ship ~= nil and ship.id == self.shipId end
     WorldEvents:subscribe("Docked", function(event)
@@ -85,19 +89,26 @@ local function heard()
         and not os.getenv("LTHEORY_MUTE") and not os.getenv("LTHEORY_BACKGROUND")
 end
 
+---Has the sounds made in the background, and lets the screens be heard as soon as they are.
+---@return boolean heard Whether anybody listens
+function SoundSystem:prepare()
+    if not heard() then return false end
+    SoundBoard:load()
+    if not self.ship then
+        self.ship, self.fight, self.work, self.screen = ShipSound(), FightSound(), WorkSound(), ScreenSound()
+        self.fight.locate = function(ship) return self:placeOf(ship) end
+    end
+    -- Subscribed once and for good: the bus may still hold an event of this frame for a subscription that is gone.
+    if not self.subscribed then self:registerEvents() end
+    return true
+end
+
 ---Starts to play what is heard of `game` (its `playerShip`, `player`, `mapMode` and `dockedView` are read every
 ---frame).
 ---@param game table
 function SoundSystem:enable(game)
-    if not heard() then return end
-    SoundBoard:load()
-    if not self.ship then
-        self.ship, self.fight, self.work = ShipSound(), FightSound(), WorkSound()
-        self.fight.locate = function(ship) return self:placeOf(ship) end
-    end
+    if not self:prepare() then return end
     self:leave()
-    -- Subscribed once and for good: the bus may still hold an event of this frame for a subscription that is gone.
-    if not self.subscribed then self:registerEvents() end
     self:registerVars()
     self.game = game
 end
@@ -144,6 +155,7 @@ function SoundSystem:onPreRender(e)
     local audio = GameState.audio.manager
     local dt = math.min(e:deltaTime(), 0.1)
     local game = self.game
+    self.screen:update(game ~= nil and not GameState.paused and self:showsScreen(game), Engine:getTime())
     if not game then
         audio:update(dt)
         return
@@ -167,6 +179,16 @@ function SoundSystem:onPreRender(e)
     self:hearOthers(ear, dt)
     self:mix(audio)
     audio:update(dt)
+end
+
+---@private
+---Whether the game shows a screen instead of the world: the map and the menu's tabs, or a station's screens.
+---@param game table
+---@return boolean
+function SoundSystem:showsScreen(game)
+    if (game.mapMode or 0) ~= 0 then return true end
+    return game.dockedView == true
+        and require("UI.HmGui.Views.Gameplay.Docked.DockedScreen").isOpen()
 end
 
 ---@private
