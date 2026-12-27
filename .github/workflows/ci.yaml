@@ -45,6 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.build_name.outputs.build }}
+      macos: ${{ steps.changes.outputs.macos }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -71,6 +72,27 @@ jobs:
         run: |
           echo ${NEXT_VERSION}-${BRANCH}-${SHA_SHORT}
           echo build="${NEXT_VERSION}-${BRANCH}-${SHA_SHORT}" >> $GITHUB_OUTPUT
+      # macOS runners are scarce, so a pull request asks for one only when it changes more than what
+      # the listed folders and documents hold. Anything unknown counts as a change that needs one.
+      - name: See whether the changes need a macOS build
+        id: changes
+        shell: bash
+        run: |
+          # The checkout is the pull request merged into its base, so the first parent is the base.
+          if git rev-parse --verify --quiet HEAD^2 > /dev/null; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            needs_macos=$(grep -vE '^(ai|doc|res|script|tools)/|\.md$' <<< "$files" || true)
+          else
+            needs_macos="(not a merge commit)"
+          fi
+          if [ -n "$needs_macos" ]; then
+            echo "A macOS build is needed for:"
+            echo "$needs_macos"
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No macOS build: nothing in the engine or the build changes."
+            echo "macos=false" >> "$GITHUB_OUTPUT"
+          fi
 
   build-windows:
     needs: gen-build-version
@@ -120,6 +142,7 @@ jobs:
 
   build-macos:
     needs: gen-build-version
+    if: needs.gen-build-version.outputs.macos == 'true'
     name: Build macOS
     runs-on: macos-latest
     steps:
