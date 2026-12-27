@@ -2,7 +2,8 @@
 -- generator in every style, flies the Bulk profile, and stays off the player's lists; a tanker's hold
 -- takes gases and liquids only; the economy's plan gives a faction a big hauler for every few of its
 -- stations; and in the Galaxy scenario a freighter and a tanker spawned beside a station are built at the
--- size their seed gives, with their holds. A shipyard sells a big kind its class's hull.
+-- size their seed gives, with their holds, which their cargo pods make up. A shipyard sells a big kind its
+-- class's hull.
 local Registry = require('Core.ECS.Registry')
 local Scenarios = require('Config.Scenarios')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
@@ -20,6 +21,7 @@ local AccountManager = require('Modules.Economy.Managers.AccountManager')
 local PlayerOperations = require('Modules.Player.Managers.PlayerOperations')
 local PlayerShipyard = require('Modules.Player.Managers.PlayerShipyard')
 local ConstructComponents = require('Modules.Constructs.Components')
+local Fitting = require('Modules.Fitting.Components')
 local Physics = require('Modules.Physics.Components')
 local Factions = require('Modules.Factions.Components')
 local Game = require('States.App.LTheoryRedux')
@@ -63,7 +65,8 @@ function BigShipsTest:checkKinds()
     self:check(#kinds >= 5, "%d big kinds", #kinds)
     local bulk = FlightProfileRegistry:get(Enums.FlightProfile.Bulk)
     self:check(bulk ~= nil and bulk.mass == 200000 and bulk.pilotTurnRate == 6,
-        "the Bulk profile: %s kg, turning at %s deg/s", tostring(bulk and bulk.mass), tostring(bulk and bulk.pilotTurnRate))
+        "the Bulk profile: %s kg, turning at %s deg/s", tostring(bulk and bulk.mass),
+        tostring(bulk and bulk.pilotTurnRate))
     for _, name in ipairs(kinds) do
         local def = ShipKinds[name]
         local styled = 0
@@ -91,15 +94,22 @@ end
 function BigShipsTest:checkTankerHold()
     local inventory = Economy.Inventory(ShipKinds.Tanker.capacity)
     inventory:setAccepts(ShipKinds.Tanker.accepts)
+    local gases, fit = 0, 0
+    for _, gas in pairs(Items.Gases) do
+        gases = gases + 1
+        if InventoryManager:getRoomFor(inventory, gas.id) > 0 then fit = fit + 1 end
+    end
+    self:check(gases > 0 and fit == gases, "a tanker's hold takes every gas (%d of %d)", fit, gases)
     local hydrogen, water = Items.Gases.Hydrogen.id, Items.Consumables.LiquidWater.id
     local ore = Items.RawMaterials.IronOre.id
-    self:check(InventoryManager:getRoomFor(inventory, hydrogen) > 0 and InventoryManager:getRoomFor(inventory, water) > 0
-        and InventoryManager:getRoomFor(inventory, ore) == 0,
+    self:check(InventoryManager:getRoomFor(inventory, hydrogen) > 0
+        and InventoryManager:getRoomFor(inventory, water) > 0 and InventoryManager:getRoomFor(inventory, ore) == 0,
         "a tanker's hold takes hydrogen (%d) and water (%d), not iron ore (%d)",
         InventoryManager:getRoomFor(inventory, hydrogen), InventoryManager:getRoomFor(inventory, water),
         InventoryManager:getRoomFor(inventory, ore))
     local accepts = inventory:getAccepts()
-    self:check(accepts and #accepts == 2, "it lists what it takes (%s)", accepts and table.concat(accepts, ", ") or "nil")
+    self:check(accepts and #accepts == 2, "it lists what it takes (%s)",
+        accepts and table.concat(accepts, ", ") or "nil")
 end
 
 ---The plan gives a faction a big hauler for every three or four of its stations, the same for a seed.
@@ -134,7 +144,8 @@ function BigShipsTest:checkScale()
     self:check(math.abs(scale - ScaleConfig:toGameUnits(radiusM, "starSystem")) < 1e-9 and radiusM >= 125
         and radiusM <= 200, "a freighter of seed 11 is %.0f m in radius, as its generator gives", radiusM)
     local legacy = SpawnerSystem.scaleOf({ hull = Enums.ShipHulls.Large }, 11)
-    self:check(legacy == Config.game.shipHulls.scale[Enums.ShipHulls.Large], "a legacy hull keeps its hull size's scale")
+    self:check(legacy == Config.game.shipHulls.scale[Enums.ShipHulls.Large],
+        "a legacy hull keeps its hull size's scale")
 end
 
 ---A freighter and a tanker beside the first faction station.
@@ -170,7 +181,8 @@ function BigShipsTest:checkSpawned()
             local expected = SpawnerSystem.scaleOf({ hull = agent.hull, generation = agent.generation }, agent.seed)
             local scale, radius = rb:getScale(), rb:getBoundingRadius()
             local metres = radius / ScaleConfig:toGameUnits(1, "starSystem")
-            self:check(math.abs(scale - expected) < 1e-6 * expected and radius > 0.7 * expected and radius < 1.3 * expected,
+            self:check(math.abs(scale - expected) < 1e-6 * expected and radius > 0.7 * expected
+                and radius < 1.3 * expected,
                 "%s: scaled by its seed (%.4g of %.4g), %.0f m in radius", name, scale, expected, metres)
             local flight = ship:get(ConstructComponents.FlightProfile)
             local class, mass = flight:getClass(), flight:getProfile().mass
@@ -182,6 +194,8 @@ function BigShipsTest:checkSpawned()
                 and ((name == "Tanker") == (accepts ~= nil)),
                 "%s: a hold of %s, taking %s", name, tostring(inventory and inventory:getCapacity()),
                 accepts and table.concat(accepts, ", ") or "anything")
+            local pods = ship:get(Fitting.Slots):getStats().hold
+            self:check(pods == ShipKinds[name].capacity, "%s: its pods make up its hold (%g)", name, pods)
         end
     end
 end
