@@ -134,6 +134,7 @@ local defaults = {
         masterVolume  = Config.audio.general.masterVolume,
         musicVolume   = Config.audio.general.musicVolume,
         effectsVolume = Config.audio.general.effectsVolume,
+        interfaceVolume = Config.audio.general.interfaceVolume,
     },
     input = {
         invertPitch         = false,
@@ -349,7 +350,7 @@ local groups = {
     },
     audio = {
         { "audio", "soundEnabled" }, { "audio", "masterVolume" },
-        { "audio", "musicVolume" }, { "audio", "effectsVolume" },
+        { "audio", "musicVolume" }, { "audio", "effectsVolume" }, { "audio", "interfaceVolume" },
     },
 }
 
@@ -424,6 +425,7 @@ function UserSettings.restore(snapshot)
         UserSettings.setResolution(snapshot["render.resX"], snapshot["render.resY"])
     end
     require("Shared.Audio.MusicPlayer"):setGlobalVolume()
+    require("Shared.Audio.SoundVolumes").apply()
 end
 
 ---Put one Settings tab's values back to their defaults and apply them.
@@ -439,6 +441,7 @@ function UserSettings.reset(group)
     elseif group == "audio" then
         -- required here, so flight and camera code can use this module without the audio code
         require("Shared.Audio.MusicPlayer"):setGlobalVolume()
+        require("Shared.Audio.SoundVolumes").apply()
     end
 end
 

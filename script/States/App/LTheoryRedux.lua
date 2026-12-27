@@ -10,6 +10,7 @@ LimitTheoryRedux = require('States.Application')
 -- Sound / persistence
 local SoundManager = require('Legacy.Systems.SFX.SoundManager')
 local MusicPlayer  = require('Shared.Audio.MusicPlayer')
+local SoundVolumes = require('Shared.Audio.SoundVolumes')
 local InitFiles    = require('Legacy.Systems.Files.InitFiles')
 local UserSettings = require('Shared.UserSettings')
 local Looks = require('Shared.Rendering.Looks')
@@ -251,6 +252,7 @@ function LimitTheoryRedux:onInit()
     Window:setCursorPosition(Vec2f(GameState.ui.cursorX, GameState.ui.cursorY))
     SoundManager:init()
     MusicPlayer:loadMusic()
+    SoundVolumes.apply(0)
     -- Captures (LTHEORY_CAPTURE) are silent: nobody listens to them, and the
     -- render validation runs a dozen in a row. (Not saved: captures never
     -- write user.ini.)
@@ -921,6 +923,8 @@ function LimitTheoryRedux:setupScenario()
     self.scenarioData = {}
     -- The speed effects, as Settings has them (a scenario may try others)
     require('Modules.Rendering.Systems.SpeedFeelSystem'):enable(self)
+    -- Engines, guns, blasts, work and signals (Settings: Audio)
+    require('Modules.Audio.Systems.SoundSystem'):enable(self)
     -- Small rocks, gravel and dust round the camera in asteroid fields (Settings: Asteroid Detail)
     require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):enable(self)
     -- In rubble pockets, rocks round the player's ship it can push and hit
@@ -1134,6 +1138,12 @@ function LimitTheoryRedux:destroyScene(keepShip)
     CinematicDirector:reset()
     StationViewSystem:reset()
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
+    -- On a jump the ship is heard on through the lane.
+    if keepShip then
+        require('Modules.Audio.Systems.SoundSystem'):leave()
+    else
+        require('Modules.Audio.Systems.SoundSystem'):disable()
+    end
     require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):disable()
     require('Modules.Salvage.Systems.DebrisContactSystem'):disable()
     require('Modules.CelestialObjects.Systems.StarHeatSystem'):disable()
@@ -2099,11 +2109,13 @@ require('States.App.LTheoryRedux.DockedInput')(LimitTheoryRedux)
 function LimitTheoryRedux:soundOn()
     GameState.audio.soundEnabled = true
     MusicPlayer:setVolume(MusicPlayer.lastVolume)
+    SoundVolumes.apply()
 end
 
 function LimitTheoryRedux:soundOff()
     GameState.audio.soundEnabled = false
     MusicPlayer:setVolume(0)
+    SoundVolumes.apply()
 end
 
 --* any operations we want to do before exiting the game

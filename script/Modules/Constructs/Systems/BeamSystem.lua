@@ -9,6 +9,7 @@ local RenderingComponents = require("Modules.Rendering.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 local ffi = require("ffi")
 
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
@@ -496,6 +497,7 @@ end
 ---@param targetId integer|nil The entity hit (its impact lights are budgeted)
 ---@param damage number|nil What the beam did since its last flash (the flash's size, `ImpactEffectEntity`)
 function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId, damage)
+    CombatEvents:impact(targetId, position, shieldUp, damage, true)
     -- A beam keeps its impacts on itself (`BeamDefs`); its visual may be a laser profile's.
     local impact = effectDef and (effectDef.impact or effectDef.visual and effectDef.visual.impact)
     if not impact or not position then

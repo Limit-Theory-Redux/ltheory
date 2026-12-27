@@ -7,6 +7,7 @@ local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 local ExplosionEffectComponent =
     require("Modules.Constructs.Components.ExplosionEffectComponent")
 local VacuumBlast = require("Shared.Helpers.VacuumBlast")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 
 ---Render callback, run by RenderCoreSystem in every scene pass: its gas in the alpha pass, its pieces
 ---in the additive one.
@@ -58,5 +59,8 @@ return function(seed, config)
     local transform = entity:get(Physics.Transform)
     transform:setPos(config.position or Position())
     entity:get(Rendering.PointLight):setLimited(true)
+    if not config.loop then
+        CombatEvents:blast(transform:getPos(), entity:get(ExplosionEffectComponent).size, config.kind)
+    end
     return entity
 end

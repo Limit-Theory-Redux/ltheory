@@ -52,6 +52,7 @@
 1. [The menus](menus.md)
 1. [Sensors](sensors.md)
 1. [Radio](radio.md)
+1. [Sound: the mix, and what is heard when](audio.md)
 1. [Battles](battles.md)
 1. [HUD holograms](hud-holograms.md)
 1. [Light shafts through ring dust](ring-dust-shafts.md)
