@@ -1,4 +1,5 @@
 local Registry = require("Core.ECS.Registry")
+local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PhysicsComponents = require("Modules.Physics.Components")
 local SpatialComponents = require("Modules.Spatial.Components")
 local CoreComponents = require("Modules.Core.Components")
@@ -60,13 +61,13 @@ local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 
 
 -- Smallest size of each kind, pixels.
-local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2, field = 9,
-    asteroid = 4, wreck = 3.4, cargo = 2.8, battle = 11 }
+local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2,
+    field = 9, rocks = 9, asteroid = 4, wreck = 3.4, cargo = 2.8, battle = 11 }
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
-    field = { 0.86, 0.72, 0.5 }, asteroid = { 1.0, 0.8, 0.56 }, wreck = { 0.66, 0.69, 0.74 },
-    cargo = { 1.0, 0.8, 0.36 },
+    field = { 0.86, 0.72, 0.5 }, rocks = { 0.72, 0.7, 0.68 }, asteroid = { 1.0, 0.8, 0.56 },
+    wreck = { 0.66, 0.69, 0.74 }, cargo = { 1.0, 0.8, 0.36 },
 }
 -- The player's own ships and stations (`PlayerAssets`), whatever their faction's colour.
 local OWN = { 0.31, 0.84, 0.72 }
@@ -502,6 +503,19 @@ function MapView:scanBodies()
             })
             e.reach2 = (e.radius * 1.6) ^ 2
         end
+        -- The dense fields of rocks: the same, with the way in by the lane's mouth.
+        for _, field in ipairs(spawner.denseFields or {}) do
+            local e = field.spec.driveOff and add(entryOf(field.entity, "rocks", field.spec.name or "Dense rocks"))
+            if e then
+                local lane, c = field.spec.lane, field.spec.centre
+                e.radius = UniverseScaleConfig:toGameUnits(field.spec.radiusM, "starSystem")
+                e.color, e.lane, e.pos = NATURAL.rocks, lane, Position(c[1], c[2], c[3])
+                -- Outside of it, where a drive still runs.
+                local out = e.radius * 1.3
+                e.flyTo = lane and Position(c[1] + lane.x * out, c[2] + lane.y * out, c[3] + lane.z * out)
+                    or Position(c[1], c[2] + out, c[3])
+            end
+        end
     end
 
     -- A ship at a station (in a port, or holding just outside it, within 3 of its radii) lies under
@@ -618,10 +632,10 @@ function MapView:scanBodies()
     for _, e in ipairs(entries) do
         if e.kind == "star" then origin = e; break end
     end
-    -- An ore field's extent: a dashed ring round its middle, on the system's plane (round the star).
+    -- An ore field's and a dense field's extent: a dashed ring round its middle, on the system's plane.
     local star0 = origin and posOf(origin) or Position(0, 0, 0)
     for _, e in ipairs(entries) do
-        if e.kind == "field" then
+        if e.kind == "field" or e.kind == "rocks" then
             local p = e.pos
             orbits[#orbits + 1] = {
                 kind = "field", parent = nil, radius = e.radius, body = e,
@@ -703,6 +717,11 @@ function MapView:knownOnly(entries, orbits, reach)
             if ok and level < DiscoveryDefs.Level.Surveyed then
                 e.label, e.itemName = DiscoveryThings.kindName("field"), nil
             end
+        elseif e.kind == "rocks" then
+            -- One a mine works, with its lane, is charted; any other is seen from as far as a ship is.
+            local p = e.pos
+            ok = e.lane ~= nil or here ~= nil
+                and (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2 <= contact * contact
         elseif e.kind == "player" or e.kind == "gate" or e.kind == "battle" or e.own then
             -- The gates are charted: every traveller knows where they are. A battle is one reported.
             ok = true
@@ -890,7 +909,8 @@ end
 function MapView:selectedEntity()
     if self.away then return nil end
     local s = self.selected
-    if s and s.entry and (s.entry.mark or s.entry.kind == "field" or s.entry.kind == "battle") then return nil end
+    local kind = s and s.entry and s.entry.kind
+    if kind and (s.entry.mark or kind == "field" or kind == "rocks" or kind == "battle") then return nil end
     -- A rock: its entity while it is one (near the player's ship).
     if s and s.entry and s.entry.kind == "asteroid" then
         return require("Modules.CelestialObjects.Systems.AsteroidFieldSystem"):rockEntity(s.entry.field, s.entry.index)
@@ -955,7 +975,7 @@ function MapView:reachAround(e)
         return (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2
     end
     for _, thing in ipairs(self.entries) do
-        if thing.kind == "station" or thing.kind == "field" then
+        if thing.kind == "station" or thing.kind == "field" or thing.kind == "rocks" then
             local d2 = apart2(thing, e)
             local its = d2 < (e.radius * AROUND_RADII) ^ 2
             for _, other in ipairs(its and self.entries or {}) do

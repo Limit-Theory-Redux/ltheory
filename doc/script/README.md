@@ -51,6 +51,7 @@
 1. [Asteroids](asteroids.md)
 1. [Asteroid debris](asteroid-debris.md)
 1. [Asteroid bases](asteroid-bases.md)
+1. [Dense places: mines and dens in rocks](dense-places.md)
 1. [HmGui](../../script/UI/HmGui/README.md)
 1. [The intro](intro.md)
 1. [The menus](menus.md)

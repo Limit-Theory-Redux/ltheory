@@ -134,6 +134,10 @@ Config.render.asteroidDebris = {
     -- over `reach` x the rock's radius plus `beyond` from its surface.
     halo = { count = 16, strength = 1.6, reach = 0.8, beyond = km(4), refresh = 0.25 },
 
+    -- A dense field's lane (`DenseFieldLayout`) has no debris in it; what was swept out lies along its edge, this
+    -- dense there, thinning out over a quarter of its radius.
+    lane = { swept = 1.2 },
+
     -- The rocks keep clear of the player's ship: none within `clear` x its
     -- radius, all of them from twice that.
     clear = 1.5,

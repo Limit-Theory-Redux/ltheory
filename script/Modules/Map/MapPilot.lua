@@ -38,13 +38,14 @@ return function(MapView)
         return gate and gate.entity or nil
     end
 
-    ---Where the autopilot flies for a selected battle, ore field or discovery mark: the place, or the middle of where a
-    ---detected thing may be (as it is now: it narrows as the thing is resolved); nil for anything else or
-    ---a mark that no longer shows.
+    ---Where the autopilot flies for a selected battle, ore field or discovery mark: the place (of a dense field, the
+    ---mouth of its lane), or the middle of where a detected thing may be (as it is now: it narrows as the thing is
+    ---resolved); nil for anything else or a mark that no longer shows.
     ---@return Position|nil
     function MapView:pilotPoint()
         if self.away then return nil end
         local s = self.selected
+        if s and s.entry and s.entry.kind == "rocks" then return s.entry.flyTo end
         if s and s.entry and (s.entry.kind == "field" or s.entry.kind == "battle") then return s.entry.pos end
         local mark = s and s.entry and s.entry.mark
         mark = mark and DiscoveryRenderSystem.markOf(mark.thing)

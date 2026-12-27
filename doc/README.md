@@ -25,6 +25,7 @@
    - [System maps](script/system-map.md)
    - [Docked station screens](script/docked-screens.md)
    - [Asteroids](script/asteroids.md)
+   - [Dense places](script/dense-places.md)
    - [Many ships, always smooth](script/scale.md)
    - [Benchmark tour and showcase](script/benchmark-tour.md)
    - [Performance panel](script/perf-panel.md)
