@@ -462,13 +462,18 @@ function LiveHistorySystem:effect_expand(d)
         if ownership and ownership:getOwner() == entry.leader.id then own[#own + 1] = s end
     end
     if #own == 0 then return "skipped", "no station to build beside" end
-    local home, fit = own[1].entity, {}
+    local homes, fit = own, {}
     for _, station in ipairs(d.good and own or {}) do
         if LiveMarket.makes(StationEconomies[station.kind].modules, d.good) then fit[#fit + 1] = station end
     end
     if #fit > 0 then own = fit end
     local model = own[(math.floor(d.year) % #own) + 1]
-    local position = ConstructionSites.placeBeside(home, model.kind)
+    -- Beside its first station with room for one.
+    local home, position
+    for _, station in ipairs(homes) do
+        home, position = station.entity, ConstructionSites.placeBeside(station.entity, model.kind)
+        if position then break end
+    end
     local why = "no room"
     if position then
         local site

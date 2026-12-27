@@ -165,6 +165,7 @@ impl TextSelection {
         &mut self,
         layout: &TextLayout,
         widget_pos: Vec2,
+        density: f32,
         input: &Input,
         text: &str,
         mouse_pos: &mut Vec2,
@@ -174,7 +175,8 @@ impl TextSelection {
         if (input.is_pressed(Button::MouseLeft) || input.is_down(Button::MouseLeft))
             && *mouse_pos != cur_mouse_pos
         {
-            let widget_mouse_pos = cur_mouse_pos - widget_pos;
+            // (the layout is in the screen's pixels, the mouse in the GUI's units)
+            let widget_mouse_pos = (cur_mouse_pos - widget_pos) * density;
 
             self.on_mouse(layout, widget_mouse_pos, input);
 

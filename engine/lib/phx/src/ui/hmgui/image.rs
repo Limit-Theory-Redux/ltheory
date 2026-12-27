@@ -19,6 +19,8 @@ pub struct HmGuiImage {
     pub color: Color,
     /// Sampled smoothly (`HmGui::set_image_smooth`).
     pub smooth: bool,
+    /// Texels per unit of the layout, of an image drawn at its own size (`Center`, `TopLeft`).
+    pub density: f32,
 }
 
 impl HmGuiImage {
@@ -28,6 +30,7 @@ impl HmGuiImage {
             layout,
             color: Color::WHITE,
             smooth: false,
+            density: 1.0,
         }
     }
 }
@@ -41,7 +44,7 @@ impl HmGuiImage {
                 .renderer
                 .image(image, pos, size, self.color, self.smooth);
         } else {
-            let tex_size = image.get_size().as_vec2();
+            let tex_size = image.get_size().as_vec2() / self.density;
 
             hmgui.renderer.begin_layer(pos, size, true);
 
