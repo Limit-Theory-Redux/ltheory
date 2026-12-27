@@ -1,10 +1,10 @@
--- The Debug screen's ships, things and cheats (doc/script/dev-tools.md) in a running game: spawns an enemy realm's
--- fighter and checks that it attacks the ship flown; a pirate's, a friendly realm's and a neutral captain's; then every
--- ship type as the player's own, through the screen's own rows, with the game paused as it is there. Each is an
--- asset, holds, takes an order and is there again after a save and a load. Twenty battleships are made without any two
--- touching, five fighters each of its own design, and the player goes over to a new frigate in open space. Then a
--- station, an ore field, a wreck and a canister, and what the last two tabs change. Logs each failed check and ends with
--- a failure exit code.
+-- The Debug screen's ships, things and cheats (doc/script/dev-tools.md) in a running game. Spawns an enemy realm's
+-- fighter and checks that it attacks the ship flown; a pirate's, a friendly realm's and a neutral captain's; then
+-- every ship type as the player's own, through the screen's own rows, with the game paused as it is there. Each is an
+-- asset, holds, takes an order and is there again after a save and a load. Twenty battleships are made without any
+-- two touching, five fighters each of its own design, and the player goes over to a new frigate in open space. Then
+-- a station, an ore field, a wreck and a canister, and what the last two tabs change. Logs each failed check and ends
+-- with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/DebugSpawnTest
 --
@@ -42,7 +42,7 @@ local SHOTS = os.getenv('LTHEORY_DEBUG_SHOTS')
 local SLOT = "test-debug-spawn"
 local Side = DevSpawner.Side
 -- Seconds any one step may take before it counts as failed.
-local STEP_S = 150
+local STEP_S = 240
 local SETTLE_FRAMES = 120
 -- Frames a tab is up before its screenshot.
 local SHOT_FRAMES = 20

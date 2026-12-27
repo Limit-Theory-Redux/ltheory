@@ -212,10 +212,9 @@ end
 ---@param seed integer
 ---@return boolean
 function DevSpawner.isHullMade(owner, kind, seed)
-    local s = spawner()
-    if owner then return s:designsReady(owner, kind, seed) end
-    local key = "dev:" .. kind .. ":" .. seed
-    s:makeHulls(key, { seed }, ShipKinds[kind], s.hullConfigOf(ShipKinds[kind], {}))
+    -- Its own hull alone: `designsReady` would wait for all of the owner's designs of the kind.
+    local s, key = spawner(), string.format("dev:%s:%s:%d", owner and owner.id or "none", kind, seed)
+    s:makeHulls(key, { seed }, ShipKinds[kind], s.hullConfigOf(ShipKinds[kind], { owner = owner }))
     return s.designHulls[key][1] ~= nil
 end
 
