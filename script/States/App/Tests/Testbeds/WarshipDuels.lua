@@ -190,7 +190,8 @@ function WarshipDuels:watchLightGuns()
             local ship = record and record.entity
             local defense = ship and Registry:hasEntity(ship) and ship:get(ConstructComponents.Defense)
             if defense then
-                local hull, shield = ship:get(CoreComponents.Health):getCurrentHealth(), defense:getCurrentShield()
+                local hull = ship:get(CoreComponents.Health):getCurrentHealth() + defense:getArmor()
+                local shield = defense:getCurrentShield()
                 local what = CombatPower.LARGE[record.sizeClass] and "large" or "small"
                 if not CombatPower.canKill(group.gun, record.sizeClass, hull * 0.9, shield * 0.9) then
                     what = "hopeless"

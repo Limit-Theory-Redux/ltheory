@@ -1,8 +1,9 @@
 # Weapons and engine plumes
 
 How ships fight and how their drives look: the weapon definitions, the effects
-weapons draw (projectiles, beams, muzzle flashes, impacts), what each hull style
-fits, the engine plumes, and the Arsenal testbed to look at all of it.
+weapons draw (projectiles, beams, muzzle flashes, impacts), what a hit does to a
+ship, what each hull style fits, the engine plumes, and the testbeds to look at
+all of it.
 
 ## Weapon definitions
 
@@ -33,7 +34,8 @@ deterministic identity in `ProceduralCatalog`.
 
 - **Projectiles** (`ProjectileDefs.lua`): speed, lifetime, scale, an optional
   `guidance` (missiles), optional `shieldMultiplier`/`hullMultiplier` (an ion
-  bolt hits shields three times as hard and hulls at a third), and a `visual`:
+  bolt hits shields three times as hard, and armor and hulls at a third), and a
+  `visual`:
   its `style` (`Enums.Weapon.ProjectileStyle`), colours, head and tail sizes, a
   `muzzleFlash`, a `firingLight` and its `impact` presets for hull and shield.
 - **Beams** (`BeamDefs.lua`): tick interval, sway, a `duration`, a `visual` with
@@ -152,6 +154,32 @@ Each mount takes the next seed of the battery's target-point stream, in mount
 order, so a battery's picks repeat from run to run. Aiming by hand
 (`WeaponTrackingSystem:updateManual`) stays in the script.
 
+## What a hit does
+
+A hit takes a ship's or station's shield first, then its armor, then its hull:
+each layer takes what it can and passes on the rest. `DamageChain.deal`
+(`script/Shared/Helpers/DamageChain.lua`) does this, and everything that deals
+damage goes through it: projectiles, beams, a star's heat, rocks and wreckage,
+and the fights of virtual ships.
+
+| Layer | Held by | Comes back |
+| --- | --- | --- |
+| Shield | `DefenseComponent` | by itself, a while after the last hit it took (`ShieldSystem`) |
+| Armor | `DefenseComponent` | only by repair (`repairArmor`) |
+| Hull | `HealthComponent` | by repair; at 0 the ship is destroyed |
+
+- A shot, or a beam on its target, fired from inside a shield's bubble goes past
+  the shield, to the armor.
+- `shieldMultiplier` counts for what the shield takes, `hullMultiplier` for the
+  armor and the hull.
+- `DamageChain.deal` returns what each layer took. Who hit whom
+  (`DamageEvents`), sparks and lights are the caller's.
+- A ship made without armor (`getMaxArmor()` 0) has a shield and a hull only.
+- A new way to hurt a ship calls `DamageChain.deal` rather than setting the hull.
+
+`Constructs/DamageChainTest` hits a ship in each of these ways and checks that
+the layers go in order.
+
 ## What each style fits
 
 `ArmamentRecipeDefs` builds a ship kind's armament (`ArmedShipBuilder` recipe):
@@ -177,7 +205,7 @@ fighters or frigates' heavy mounts with one weapon, for testbeds.
 
 A gun on a point defence mount deals a quarter of its damage to a large ship
 (size class `large` or `capital`: destroyers and up, and the big working ships),
-to its shield and its hull alike. It fires light rounds, fast and nearly free of
+to its shield, armor and hull alike. It fires light rounds, fast and nearly free of
 energy, made for missiles and small craft. Without this the guns with the most
 damage a second would be a warship's best against the largest ships as well, and
 a destroyer, with four pairs of them, would beat a cruiser.
@@ -185,7 +213,8 @@ a destroyer, with four pairs of them, would beat a cruiser.
 - It goes by the mount's role (`MountRole`), not by the weapon: a fighter's
   autocannon or fast bolt sits on a line mount and hits everything in full.
 - `Config.weapons.damageToLarge` holds the share by role. `SizeDamage.shareOn`
-  applies it where a shot or a beam strikes.
+  applies it where a shot or a beam strikes, before the damage goes down the
+  `DamageChain`.
 - Stations are not of a large size class, so they take all of it.
 - A virtual ship with point defence fights by its pairs of guns (`Config.game.battles.farPairs`), and its point
   defence counts nothing against a large ship.
@@ -196,7 +225,7 @@ Under the weapon AI, a gun on a point defence mount picks what it can really
 hurt, on every ship and station.
 
 - **The rule:** how long this one gun would need to bring the target down alone:
-  what is left of its shield and hull, by the gun's damage a second against each
+  what is left of its shield, armor and hull, by the gun's damage a second against each
   and the share a large ship takes. Over
   `Config.weapons.mostSecondsToKill` (300 s) it is no target
   (`CombatPower.canKill`, `LightGuns`).
@@ -259,6 +288,15 @@ space fog's noise volume (`RenderCoreSystem:fogNoise`), all in one instanced dra
 | Fusion | Blinding gold thread in a sheath drawn along a magnetic nozzle's field lines | Ancient haulers, miners, frigates |
 | Bio | Grown plasma spat out in gulps that swell as they fly | Alien ships |
 | Pulse | Hollow violet charges let off one after another, opening | Crystalline frigates |
+
+## The Weapon System testbed
+
+`Testbeds/WeaponSystem` (`script/Config/Scenarios/WeaponTestbed.lua`) has an
+armed capital ship fire at drones that orbit above it, where its deck guns can
+shoot past its own hull. Two of the drones are the same gunship, one of them with
+armor: the log says how long each drone lasted from its first hit, so the armor's
+worth can be read off. F6 holds the capital's guns, R
+brings the drones back.
 
 ## The Arsenal testbed
 

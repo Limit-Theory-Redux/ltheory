@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -9,6 +8,8 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local PresenceComponents = require("Modules.Presence.Components")
 local Rendering = require("Modules.Rendering.Components")
+local DamageChain = require("Shared.Helpers.DamageChain")
+local DamageEvents = require("Shared.Helpers.DamageEvents")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 local CombatPower = require("Shared.Combat.CombatPower")
 local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
@@ -398,9 +399,12 @@ function DormantShipSystem:collectSleepers(c)
     local PeopleManager = require("Modules.People.Managers.PeopleManager")
     local sleepers, targeted, eye = c.sleepers, c.targeted, c.eye
     local function consider(ship)
-        if ship and Registry:hasEntity(ship) and not ship:get(PresenceComponents.Dormant) and virtualizable(ship, targeted) then
+        if ship and Registry:hasEntity(ship) and not ship:get(PresenceComponents.Dormant)
+            and virtualizable(ship, targeted) then
             local body = bodyOf(ship)
-            if body and (not eye or distance(body:getPos(), eye) > self.sleepRange) then sleepers[#sleepers + 1] = ship end
+            if body and (not eye or distance(body:getPos(), eye) > self.sleepRange) then
+                sleepers[#sleepers + 1] = ship
+            end
         end
     end
     for commander in Registry:view(Economy.EconomyAgent) do
@@ -672,7 +676,8 @@ function DormantShipSystem:move(ship, dormant, dt)
     local nx, ny, nz = d > 1e-9 and dx / d or 0, d > 1e-9 and dy / d or 0, d > 1e-9 and dz / d or 0
     -- The leg's speed is timed once for its length; a target that has moved off far beyond it (a leader
     -- gone under its drive) is a new leg, timed again: else the chase keeps the pace of the short one.
-    local regrown = dormant.orderId == order.id and dormant.legLength and left > LEG_REGROWN * math.max(dormant.legLength, 1)
+    local regrown = dormant.orderId == order.id and dormant.legLength
+        and left > LEG_REGROWN * math.max(dormant.legLength, 1)
     if dormant.orderId ~= order.id or regrown then
         dormant.orderId = order.id
         dormant.legLength = math.max(left, 0)
@@ -793,9 +798,9 @@ end
 ---A virtual armed ship fights its target by rates: while the target is hostile, armed (a raid's prey
 ---is held up, not shot) and within `fightRange`, it deals its kind's damage a second (`farRate`), times
 ---the share of the shots that hit such a target (`CombatPower.hitOn`), its luck and the decision's
----burst. As a shot in the scene does, the damage takes the target's shield down first (holding off its recharge,
----`ShieldSystem:absorbed`) and the rest its hull, reported as hits are (`DamageEvents`), so the target
----is destroyed and its wreck left as a shot-down ship's.
+---burst. The damage goes down the `DamageChain`, as a shot's in the scene does, and what gets past the
+---shield is reported as hits are (`DamageEvents`), so the target is destroyed and its wreck left as a
+---shot-down ship's.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param dt number
@@ -820,17 +825,8 @@ function DormantShipSystem:fight(ship, dormant, dt)
     local radiusM = ScaleConfig:toRealMeters(b:getBoundingRadius(), "starSystem")
     local hit = CombatPower.hitOn(size, radiusM, self.hitBySize, Config.game.battles.hitNarrow)
     local damage = dps * hit * dormant.luck * burst * dt
-    local defense = target:get(ConstructComponents.Defense)
-    local shield = defense and defense:getCurrentShield() or 0
-    if shield > 0 then
-        local absorbed = math.min(shield, damage)
-        defense:setCurrentShield(shield - absorbed)
-        require("Modules.Constructs.Systems.ShieldSystem"):absorbed(target.id)
-        damage = damage - absorbed
-    end
-    if damage <= 0 then return end
-    health:setCurrentHealth(math.max(0, health:getCurrentHealth() - damage))
-    require("Shared.Helpers.DamageEvents"):report(target.id, ship, damage)
+    local _, armor, hull = DamageChain.deal(target, damage)
+    DamageEvents:report(target.id, ship, armor + hull)
 end
 
 ---The `ShipKindDefs` entry of a spawned ship (its kind, as the spawner made it), or nil.

@@ -15,8 +15,8 @@ local CombatPower = {}
 ---@field rate number Damage a second its weapons deal when every shot hits
 ---@field light number|nil The part of `rate` from its light guns, which count only against what they take on
 ---@field lightGun LightGun|nil One of its light guns
----@field staying number Damage it can still take: hull, shield, and what the shield recharges in a fight
----@field hull number|nil Its hull now (nil: `staying`)
+---@field staying number Damage it can still take: hull, armor, shield, and what the shield recharges in a fight
+---@field hull number|nil Its hull and armor now (nil: `staying`)
 ---@field shield number|nil Its shield now
 ---@field size string Its size as a target (`Enums.Target.SizeClass`)
 ---@field hit number|nil The share of the shots at it that hit (`hitOn`), when not its size's
@@ -25,7 +25,7 @@ local CombatPower = {}
 ---@class LightGun
 ---@field rate number Its damage a second when every shot hits
 ---@field shieldRate number The same against a shield
----@field hullRate number And against a hull
+---@field hullRate number And against armor and a hull
 ---@field toLarge number The share of it a large target takes (`SizeDamage`)
 ---@field mostS number The most seconds it may need alone
 
@@ -55,15 +55,17 @@ end
 ---@param hull number
 ---@param shield number|nil
 ---@param recharge number|nil Shield a second
+---@param armor number|nil
 ---@return number
-function CombatPower.staying(hull, shield, recharge)
-    return math.max(0, hull) + math.max(0, shield or 0) + math.max(0, recharge or 0) * RECHARGE_S
+function CombatPower.staying(hull, shield, recharge, armor)
+    return math.max(0, hull) + math.max(0, armor or 0) + math.max(0, shield or 0)
+        + math.max(0, recharge or 0) * RECHARGE_S
 end
 
 ---Whether a light gun can bring a target down alone within its time.
 ---@param gun LightGun
 ---@param size string|nil The target's size class
----@param hull number What is left of its hull
+---@param hull number What is left of its hull and its armor, which it hits as hard
 ---@param shield number|nil And of its shield
 ---@return boolean
 function CombatPower.canKill(gun, size, hull, shield)

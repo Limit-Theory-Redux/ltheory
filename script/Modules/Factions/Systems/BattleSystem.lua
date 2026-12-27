@@ -166,15 +166,16 @@ function BattleSystem.weaponRate(entity)
     return rate, light, lightGun
 end
 
----How much an entity can still take (`CombatPower.staying`), and its hull and shield now; nil for one without a hull,
----or destroyed.
+---How much an entity can still take (`CombatPower.staying`), and its hull with its armor and its shield now; nil for
+---one without a hull, or destroyed.
 ---@param entity Entity
 ---@return number|nil staying, number|nil hull, number|nil shield
 function BattleSystem.stayingOf(entity)
     local health, defense = entity:get(CoreComponents.Health), entity:get(ConstructComponents.Defense)
     if not health or health:isDestroyed() then return nil end
-    local hull, shield = health:getCurrentHealth(), defense and defense:getCurrentShield() or 0
-    return CombatPower.staying(hull, shield, defense and defense:getShieldRegen()), hull, shield
+    local hull, armor = health:getCurrentHealth(), defense and defense:getArmor() or 0
+    local shield = defense and defense:getCurrentShield() or 0
+    return CombatPower.staying(hull, shield, defense and defense:getShieldRegen(), armor), hull + armor, shield
 end
 
 ---The share of the shots at an entity that hit it (`CombatPower.hitOn`).

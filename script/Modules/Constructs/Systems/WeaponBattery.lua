@@ -292,8 +292,8 @@ function WeaponBattery:findLightTargets()
         for _, candidate in ipairs(self.targetCandidates) do
             local health = candidate.health
             local defense = candidate.entity:get(ConstructComponents.Defense)
-            if CombatPower.canKill(group.gun, candidate.sizeClass, health and health:getCurrentHealth() or 0,
-                    defense and defense:getCurrentShield()) then
+            local hull = (health and health:getCurrentHealth() or 0) + (defense and defense:getArmor() or 0)
+            if CombatPower.canKill(group.gun, candidate.sizeClass, hull, defense and defense:getCurrentShield()) then
                 n = n + 1
                 pool[n] = candidate
             end
