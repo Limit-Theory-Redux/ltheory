@@ -973,7 +973,7 @@ impl RigidBody {
 
 /// Names an added rigid body in a physics world by its Rapier handles. Handles are generational,
 /// so they stop resolving once the body leaves the world.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BodyHandles {
     body: rp::RigidBodyHandle,
     collider: rp::ColliderHandle,

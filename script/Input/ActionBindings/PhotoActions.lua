@@ -80,6 +80,15 @@ local PhotoActions = {
     }),
 
     ---@type ActionBinding
+    GradeBack = ActionBinding({
+        label = "Colour look: previous (photo mode)", group = "Photo",
+        keyboard = {
+            Control.Combo(Button.KeyboardShiftLeft, Button.KeyboardC),
+            Control.Combo(Button.KeyboardShiftRight, Button.KeyboardC),
+        },
+    }),
+
+    ---@type ActionBinding
     Time = ActionBinding({
         label = "Time: frozen, slow motion, live (photo mode)", group = "Photo",
         keyboard = { Control.Single(Button.KeyboardT) },
@@ -107,6 +116,12 @@ local PhotoActions = {
     HiResShot = ActionBinding({
         label = "Hi-res screenshot (photo mode)", group = "Photo",
         keyboard = { Control.Single(Button.KeyboardEnter) },
+    }),
+
+    ---@type ActionBinding
+    ContractShot = ActionBinding({
+        label = "Picture for a photo contract, no file (photo mode)", group = "Photo",
+        keyboard = { Control.Single(Button.KeyboardV) },
     }),
 }
 

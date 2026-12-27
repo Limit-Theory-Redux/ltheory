@@ -26,7 +26,7 @@ local DriveTraceSystem = Class("DriveTraceSystem", function(self)
     self.time = 0
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     JumpEvents:subscribe(function(kind, ship, pos, _, virtual)
-        if kind == JumpEvents.Depart then
+        if kind == JumpEvents.Depart or kind == JumpEvents.Resume then
             self:openPath(ship, pos, virtual)
         elseif kind == JumpEvents.Arrive then
             self:closePath(ship, pos)

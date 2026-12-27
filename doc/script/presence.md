@@ -201,22 +201,23 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 - **Out of the scene**: its body leaves the physics world, its `ControlInput` and `GravityWell` come
   off (so the flight, drive, gravity and navigation systems pass it by; it keeps its `TravelDrive`,
   which its legs' estimates and its captain's planning count), its battery leaves the weapons' run,
-  its target is disabled and its render hidden.
+  its target is disabled and its render hidden. Its well comes back with the drag the ship has by then: it
+  may have loaded meanwhile (`Presence/VirtualWingTest`).
 - **Flight**: a virtual ship flies four kinds of head order, and no others. `move` flies a MoveTo (a
-  job's leg or a docking's approach) straight at the order's goal (`OrderHandlers`' MoveTo goal), at
-  the leg's length over the navigation estimate's time (`NavEstimate`), and ends it done on arrival
+  job's leg or a docking's approach) straight at the order's goal (`OrderHandlers`' MoveTo goal), at the
+  speeds a flown ship has on the way ([below](#how-a-virtual-ship-flies)), and ends it done on arrival
   (`Nav.complete`, which sends the flight's arrival event as a flown arrival does); `moveAlong` flies
   a Follow and a Patrol (below); a Hold keeps it where it is. The order's status stays as it was
   (Active) while the mover flies it. A ship whose head order is another kind (an Orbit, a Seek) isn't
   made virtual, and a virtual one given such an order comes back into the scene to fly it. The mover
-  is coarser than the navigation world: a leg flies straight at its estimated speed, through a planet in its
+  is coarser than the navigation world: a leg flies straight, through a planet in its
   way (its time is that of the way round, and one that starts or ends inside a body is timed from over it,
   `NavEstimate.outside`), a Follow closes
-  on the leader rather than holding the slot, and the facing goal is not kept. Navigation treats a
+  on the leader and keeps the place it then has beside it rather than its slot, and the facing goal is not kept. Navigation treats a
   virtual ship it flies to as a moving point, not a body to ride on. What the mover decides is a
-  **leg**: a straight line from where the ship is, at a velocity, until an end time (the arrival, or
+  **leg**: a straight line from where the ship is until an end time (the arrival, or
   the follow gap); the ship is moved along it every frame, so it moves smoothly on the map and comes
-  back into the scene where its leg has it, at its leg's velocity. The decisions (the goal, a leader's
+  back into the scene where its leg has it, at the speed it has there. The decisions (the goal, a leader's
   or patrol point's position, a fight) are taken every `decideEvery` frames (16), in turn by id, and at
   once when a leg ends, so an arrival is never late. A waiting ship's leg moves with its station.
 - **Docking**: a virtual ship docks at once on arrival and leaves its port at once, with no glide;
@@ -230,10 +231,10 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   flies a Follow order toward its leader or target (a raider its prey, an escort its ward, a wingman
   its leader), `followGap` short of it and up to `chaseFactor` times its speed (a leader's in the scene,
   watched by the camera, as well as a virtual one's), and a Patrol order through its points (round to the
-  first for a loop, done at the last point otherwise). A Follow's or
-  Patrol's own speed is timed again when the way left has grown to several times the one it was timed
+  first for a loop, done at the last point otherwise). A Follow's
+  own speed is timed again when the way left has grown to several times the one it was timed
   for, as when a leader has left its wing behind, and within a moment's flight of the goal the ship is
-  put there (`Presence/VirtualWingTest`). A virtual
+  put there (`Presence/VirtualWingTest`) and moves with its leader from then on. A virtual
   raider holds up virtual prey as data (the raid is data already). An armed virtual ship fights a
   hostile armed target within `fightRange` by rates: its pairs of guns
   (`Config.game.battles.farPairs`), point defence only against ships that aren't large, or its kind's
@@ -258,17 +259,43 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 - **Back in the scene** where it is, when the camera comes within `wakeRange`, when a raider picks it
   as prey or an escort takes it as its ward; its order then flies on from there, a docked one is
   held in its port, a mining one glides onto its circle. It comes back moving as the mover moved it
-  (or at rest), with its controls at rest and its travel drive idle.
+  (or at rest), with its controls at rest and its travel drive as it is on its way: charging or running, or idle
+  for a ship with no order.
 
 `LTHEORY_NO_DORMANCY=1` turns it off.
+
+### How a virtual ship flies
+
+A virtual ship is where a flown one would be: it charges its drive, builds up speed, is fast in the open, slows near
+a planet or a star, brakes, and flies the last stretch to a station at its normal speed. A player beside a cargo ship
+keeps up with it though it goes virtual on the way, and a group with some of its ships virtual stays together.
+
+- **The course** (`Shared/Helpers/FlightCourse.lua`): how far along the way the ship is, and how fast, at any time.
+  `NavEstimate.course` makes it from the limits the estimate adds its time up from ([the
+  model](nav/navigation.md#estimates)), and it takes exactly the estimated time. Each limit grows or falls evenly with
+  the way, so a course is a few stretches, each with one formula: the ship's place costs one exponential a frame.
+- **Between decisions** (`Modules/Presence/FarFlight.lua`): the ship's place on its line to the goal is read off its
+  course. At each decision the line is aimed at the goal's place then. The ship starts with the motion of the station
+  it leaves and has that of its goal's when it arrives. The course is kept until it is over, the ship has another goal,
+  or the goal has moved well off.
+- **Into the virtual state and back**: a course can start at any speed, with the drive idle, charging or running, so a ship
+  that goes virtual on its way starts its course where, and as fast as, it is. One that comes back has the speed and the
+  drive its course has there, and its order flies on from that. Charge that hits took is still missing, less what the
+  drive has made good since. A ship that goes to and fro arrives when it would have anyway.
+- **With a leader**: a follower that is near its leader keeps its place beside it, whatever that one does, the leader
+  virtual or not. Back in the scene with their drives running, they are a wing again
+  ([formations](formations.md#under-the-travel-drive)).
+
+`Presence/FarFlightTest` flies pairs of ships side by side, one of them virtual for all or a part of the way, and an
+escort beside a cargo ship.
 
 ### Steps
 
 1. Dormant ships, as above. Still to do: `VirtualShipComponent` and a `ship` materializer that takes
    the construct itself down (the hull builders building onto an existing entity), so a virtual ship
    also costs no turrets or registry entities.
-2. Virtual flight: done (as above). Legs fly at the estimate's time, where flown legs take longer,
-   so virtual trips are somewhat shorter than flown ones.
+2. Virtual flight: done (as above). Legs fly the estimate's course, in its time; a flown leg can take a little
+   longer.
 3. Virtual docking and mining: done (as above).
 4. Virtual combat by rates: done (as above).
 5. Tuning: ranges, spreading, the frame budget at 1-2k ships.
