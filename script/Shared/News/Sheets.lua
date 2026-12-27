@@ -6,6 +6,8 @@ local Past = require("Shared.News.Past")
 ---its sheet and still be told when the galaxy has moved on.
 local Sheets = {}
 
+-- What happens later in the same war is told by its own story; what an event leads to at once belongs to it.
+local LATER = { seizure = true, conquest = true, raid = true, treaty = true, battle = true }
 -- Realms drawn into a war within this many years of its start are part of the same war.
 local WAR_CHAIN = 40
 -- A century, the measure for "the fourth war in a hundred years".
@@ -209,29 +211,35 @@ end
 ---@param model CivModel
 ---@param id integer
 ---@param now number
+---@param upTo integer|nil The event the story is about: what came after it is left out
 ---@return NewsWarSheet
-local function warSheet(model, id, now)
+local function warSheet(model, id, now, upTo)
     local war, index = model.events[id], Past.index(model)
     local a, b = war.actors[1], war.actors[2]
     local sheet = {
         id = id, year = war.year, years = now - war.year, over = war.outcome, a = model.factions[a].name,
         b = model.factions[b].name, lostA = 0, lostB = 0, took = {}, helpers = {}, on = model:atWar(a, b),
     }
-    for _, field in ipairs(index.battle[id] or {}) do
+    -- (The battlefields only know their losses up to today, so on the day a war begins there are none to tell.)
+    for _, field in ipairs(upTo ~= id and index.battle[id] or {}) do
         local mine, theirs = field.lostA or field.amount / 2, field.lostB or field.amount / 2
         if field.faction ~= a then mine, theirs = theirs, mine end
         sheet.lostA, sheet.lostB = sheet.lostA + mine, sheet.lostB + theirs
     end
     for _, e in ipairs(index.taken[id] or {}) do
-        sheet.took[#sheet.took + 1] = {
-            by = model.factions[e.actors[1]].name, from = model.factions[e.actors[2]].name,
-            place = model.systems[e.place].name, year = e.year, kind = e.kind,
-        }
+        if not upTo or e.id <= upTo then
+            sheet.took[#sheet.took + 1] = {
+                by = model.factions[e.actors[1]].name, from = model.factions[e.actors[2]].name,
+                place = model.systems[e.place].name, year = e.year, kind = e.kind,
+            }
+        end
     end
     for _, e in ipairs(index.joined[id] or {}) do
-        sheet.helpers[#sheet.helpers + 1] = {
-            name = model.factions[e.actors[1]].name, with = model.factions[e.actors[2]].name,
-        }
+        if not upTo or e.id <= upTo or e.year == war.year then
+            sheet.helpers[#sheet.helpers + 1] = {
+                name = model.factions[e.actors[1]].name, with = model.factions[e.actors[2]].name,
+            }
+        end
     end
     return sheet
 end
@@ -312,6 +320,38 @@ local function outbreak(sheet, model, e)
     sheet.rivals = last and fromA and fromB and fromA <= last.year and fromB <= last.year or nil
 end
 
+---What is known of a realm that is gone: who took its last station, how large it was, where it came from and who
+---led it last.
+---@param sheet NewsSheet
+---@param model CivModel
+---@param e CivEvent
+local function downfall(sheet, model, e)
+    local id, index = e.actors[1], Past.index(model)
+    local faction, last, governed, fought = model.factions[id], nil, false, 0
+    for _, other in ipairs(index.actor[id] or {}) do
+        if other.id < e.id then
+            if TAKES[other.kind] and other.actors[2] == id then last = other end
+            governed = governed or other.kind == "conquest" or other.kind == "schism" or other.kind == "colony"
+        end
+    end
+    for _, quarrel in ipairs(index.warsOf[id] or {}) do fought = fought + #quarrel.list end
+    local most, year = 0, nil
+    for _, count in ipairs(faction.census or {}) do
+        if count.systems > most then most, year = count.systems, count.year end
+    end
+    local born = faction.foundingEvent and model.events[faction.foundingEvent]
+    local rulers = Past.rulers(model, id, e.id)
+    local rule = rulers[#rulers]
+    sheet.fall = {
+        -- One lost long before is not the last station.
+        place = last and e.year - last.year <= 1 and model.systems[last.place].name or nil,
+        by = last and model.factions[last.actors[1]].name, most = most, year = year, governed = governed or most > 0,
+        wars = fought, from = born and born.kind == "schism" and born.actors[2] and model.factions[born.actors[2]].name or nil,
+        led = rule and e.year - rule.from or nil,
+    }
+    sheet.K = sheet.K or rule and person(model, rule.id, sheet.now) or nil
+end
+
 ---What a fight of the running game cost, and the name people gave it.
 ---@param sheet NewsSheet
 ---@param model CivModel
@@ -366,6 +406,7 @@ end
 ---@field near integer|nil Jumps from home to the nearest system of A or B
 ---@field dist integer|nil Jumps from home to the story
 ---@field also table[] The other events of the story
+---@field fall table|nil What is known of a realm that is gone (`downfall`)
 ---@field who string|nil The player whose deed it was
 ---@field lostA number|nil Ships A lost in the battle
 ---@field lostB number|nil
@@ -389,7 +430,7 @@ function Sheets.event(model, e, others, now, jumps)
         A = realm(model, a), B = realm(model, b), C = realm(model, e.actors[3]),
         K = person(model, e.figures[1], now), F = person(model, e.figures[2], now),
         RA = person(model, rulerA, now), RB = person(model, rulerB, now), P = place(model, e.place, jumps),
-        war = war and warSheet(model, war, now), wars = a and b and wars(model, a, b) or nil, also = {},
+        war = war and warSheet(model, war, now, e.id), wars = a and b and wars(model, a, b) or nil, also = {},
     }
     if sheet.wars then
         sheet.century = 0
@@ -405,6 +446,8 @@ function Sheets.event(model, e, others, now, jumps)
         outbreak(sheet, model, e)
     elseif e.kind == "battle" then
         fight(sheet, model, e)
+    elseif e.kind == "extinction" then
+        downfall(sheet, model, e)
     end
     sheet.who = e.who
     if jumps then
@@ -415,7 +458,7 @@ function Sheets.event(model, e, others, now, jumps)
         sheet.dist = e.place and jumps[e.place] or sheet.near
     end
     for _, other in ipairs(others or {}) do
-        if other.id ~= e.id then sheet.also[#sheet.also + 1] = short(model, other, now) end
+        if other.id < e.id or other.id > e.id and not LATER[other.kind] then sheet.also[#sheet.also + 1] = short(model, other, now) end
     end
     return sheet
 end

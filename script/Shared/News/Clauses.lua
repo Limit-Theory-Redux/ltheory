@@ -260,8 +260,6 @@ end
 ---Where else this war was fought this year.
 function Clauses.elsewhere(s, w)
     local out = {}
-    -- After a declaration of war the sentences before are about older wars, so this one says when.
-    local fresh = s.event == "warDeclared"
     local by = {}
     for _, o in ipairs(s.also) do
         if (o.kind == "seizure" or o.kind == "conquest") and o.a and o.b and o.place ~= (s.P and s.P.name) then
@@ -281,14 +279,10 @@ function Clauses.elsewhere(s, w)
         for j = 1, math.min(3, #places) do shown[j] = places[j] end
         local x = { X = g.a, Y = g.b, at = Words.list(shown), n = Words.num(#places) }
         if #places > 3 then
-            out[#out + 1] = {
-                fresh and "In this war, {X} has already driven {Y} out of {:n} systems, among them {:at}."
-                    or "{X} also drove {Y} out of {:n} other systems, among them {:at}.",
-                x = x,
-            }
+            out[#out + 1] = { "{X} also drove {Y} out of {:n} other systems, among them {:at}.", x = x }
         else
             out[#out + 1] = {
-                fresh and "In this war, {X} has already driven {Y} out of {:at}." or w:pick("else", {
+                w:pick("else", {
                     "{X} also drove {Y} out of {:at}.",
                     "In the same year {Y} lost its stations at {:at} to {X}.",
                     "{X} beat {Y} at {:at} as well.",

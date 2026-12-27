@@ -1,7 +1,7 @@
 -- Checks the text program of the news (`Shared/News`) without a game, on a history of its own: every event that has a
--- desk is written for three papers (nobody's, and one of each side). No text has a gap (`gaps`), it names nobody
--- and no year its facts don't hold (`names`), and it comes back the same from its saved picks (`again`); the desks
--- of the running game are fed one story of each kind (`live`). Documentaries of all four kinds are written in several
+-- desk is written for three papers (nobody's, and one of each side). No text has a gap, names somebody
+-- or a year its facts don't hold, tells of its war what came later, or has two voices in one paragraph, and each comes
+-- back the same from its saved picks (`past`); the desks of the running game are fed one story of each kind (`live`). Documentaries of all four kinds are written in several
 -- turns with the same checks, and the choice of the next one doesn't repeat a subject (`documentaries`).
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr News/NewsTextTest
@@ -85,6 +85,18 @@ function NewsTextTest:write(sheet, paper)
     local flaw = self.flaw(article.head) or self.flaw(text)
     self:check(not flaw, "%s %s: %s in: %s | %s", tostring(sheet.id), sheet.event, tostring(flaw), article.head, text)
     self:check(#article.head <= HEAD_LENGTH, "a headline of %d letters: %s", #article.head, article.head)
+    for _, para in ipairs(article.paras) do
+        self:check(select(2, para:gsub("“", "")) <= 1, "two voices in one paragraph: %s", para)
+    end
+    if sheet.event == "warDeclared" then
+        self:check(#sheet.war.took == 0 and sheet.war.lostA + sheet.war.lostB == 0 and not text:find("so far"),
+            "a war just declared has losses already: %s", text)
+    elseif sheet.event == "extinction" then
+        self:check(#article.paras >= 3, "little is said of a realm that is gone: %s", text)
+    end
+    for _, other in ipairs(sheet.war and sheet.war.took or {}) do
+        self:check(other.year <= sheet.year, "%s tells what came later: %s", tostring(sheet.id), text)
+    end
     local words, years = {}, {}
     known(sheet, words, years)
     local strange = strangeName(text, words)

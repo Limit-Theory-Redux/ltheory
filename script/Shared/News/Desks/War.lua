@@ -146,10 +146,8 @@ Desks.warDeclared = {
         Clauses.add(out, Clauses.before(s, w, true))
         return out
     end,
-    other = function(s, w) return Clauses.elsewhere(s, w) end,
     next = function(s, w)
         local out = {}
-        Clauses.add(out, Clauses.losses(s, w))
         local o = s.out and s.out[1]
         if o then
             Clauses.add(out, {
