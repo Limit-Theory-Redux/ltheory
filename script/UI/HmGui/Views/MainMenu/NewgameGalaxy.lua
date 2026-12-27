@@ -250,7 +250,7 @@ local rows = {
         set = function(years) GameState.gen.historyYears = years end,
     },
     {
-        kind = "slider", label = "Spreading is hard", visible = hasHistory,
+        kind = "slider", label = "Difficulty of spreading", visible = hasHistory,
         help = "How hard new systems are to settle: more leaves more of the galaxy empty, less settles more of it.",
         min = 50, max = 200, step = 10, default = math.floor(Config.gen.historySettleDifficulty * 100 + 0.5),
         format = function(percent) return string.format("%d %%", percent) end,

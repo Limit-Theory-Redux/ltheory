@@ -12,6 +12,7 @@ function MusicPlayer:init()
     self.queue = {}
     self.currentlyPlaying = nil
     self.currentTrackNum = 0
+    self.ambient = false
     self.loadList = {}
     self.volume = self:getEffectiveVolume()
     self.lastVolume = self.volume
@@ -94,8 +95,9 @@ function MusicPlayer:onPreRender(dt)
 end
 
 ---Queue every track except the main-menu theme and start playing one
----randomly (the in-game soundtrack).
+---randomly (the in-game soundtrack). Asked for while it plays already, the track that plays goes on.
 function MusicPlayer:playAmbient()
+    if self.ambient and self.currentlyPlaying then return end
     self:clearQueue()
 
     for _, soundObject in ipairs(self.trackList) do
@@ -107,6 +109,7 @@ function MusicPlayer:playAmbient()
     if #self.queue > 0 then
         local trackNum = RNG.FromTime():getInt(1, #self.queue)
         self:startTrack(self.queue[trackNum])
+        self.ambient = true
     else
         Log.Warn("MusicPlayer:playAmbient: no tracks queued")
     end
@@ -128,6 +131,7 @@ function MusicPlayer:queueTrack(query, clearQueue)
 end
 
 function MusicPlayer:clearQueue()
+    self.ambient = false
     if #self.queue > 0 then
         self.queue = {}
         if self.currentlyPlaying then
