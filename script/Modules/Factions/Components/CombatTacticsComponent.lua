@@ -2,7 +2,7 @@ local Component = require("Core.ECS.Component")
 
 ---How a fighting ship maneuvers now (doc/script/battle-ai.md): its doctrine (`CombatDoctrineDefs`),
 ---the maneuver it flies and since when, the point that maneuver flies to and whether the nose is on
----the target, and what it noticed (its hull at the last look, its last jink). `CombatTacticsSystem`
+---the target, and what it noticed (its hull and armor at the last look, its last jink). `CombatTacticsSystem`
 ---keeps it; the order it flies is its `CombatAgentComponent`'s.
 ---@class CombatTacticsComponent: Component
 ---@field doctrine string
@@ -11,6 +11,7 @@ local Component = require("Core.ECS.Component")
 ---@field point Position|nil
 ---@field facesTarget boolean
 ---@field lastHull number|nil The hull share at the last look
+---@field lastArmor number|nil The armor left at the last look
 ---@field evadedAt number
 ---@field nextTickAt number
 ---@field leg integer|nil The leg of a tactical maneuver (`ManeuverDefs`) it flies, nil for none
@@ -23,7 +24,7 @@ local Component = require("Core.ECS.Component")
 ---@field side integer A wingman's side of its lead: 1 right, -1 left, 0 above (the third slot)
 ---@field brokeOff boolean|nil It broke off (its hull low) and stays out until patched up
 ---@field returnedAt number|nil When it last returned to the fight after breaking off
----@field hitAt number|nil When its hull last took damage
+---@field hitAt number|nil When its armor or hull last took damage
 ---@field repairedAt number|nil When its damage control last ran
 ---@field threatenedAt number When it last had an enemy on its tail (a lead's wingman covers it)
 ---@field offset table|nil A turn-in's point from its target {x, y, z} (game units), held for the maneuver
@@ -39,6 +40,7 @@ local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, fun
     self.point = nil
     self.facesTarget = false
     self.lastHull = nil
+    self.lastArmor = nil
     self.evadedAt = -math.huge
     self.nextTickAt = 0
     self.leg = nil
