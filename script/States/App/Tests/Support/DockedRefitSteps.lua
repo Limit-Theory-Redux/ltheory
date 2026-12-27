@@ -12,6 +12,7 @@ local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerRefit       = require('Modules.Player.Managers.PlayerRefit')
 local ShipFit           = require('Modules.Fitting.ShipFit')
 local DockedSaleSteps   = require('States.App.Tests.Support.DockedSaleSteps')
+local Cache             = require('UI.HmGui.Views.Gameplay.Docked.DockedCache')
 local Loadout           = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local LoadoutShips      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutShips')
 local LoadoutStore      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutStore')
@@ -70,6 +71,7 @@ local ACTS = {
     end,
     [20] = function(self)
         LaserDesigns.add(FOUND)
+        Cache.clear()
         Loadout.offer(self.yard, PlayerRefit.designOf(FOUND.model))
     end,
     [26] = function(self)
@@ -82,6 +84,9 @@ local ACTS = {
         self.laserWas = select(2, ShipFit.lasersOf(self.playerShip))
         ShipFit.swapLasers(self.playerShip, FOUND.model)
         LaserDesigns.swapped(self.laserWas, FOUND.model)
+        Cache.clear()
+        -- A slot the laser doesn't fit drops the offer.
+        Loadout.select(slotId(self.playerShip, "capacitor"))
         Loadout.select(slotId(self.playerShip, "mining"))
     end,
     [30] = function() DockedSaleSteps.click("TAKE OUT") end,
@@ -95,6 +100,7 @@ local ACTS = {
     [40] = function(self)
         LaserDesigns.takeOff(self.playerShip)
         LaserDesigns.clear()
+        Cache.clear()
     end,
     [44] = function(self)
         LoadoutStore.showGroup("defense")
