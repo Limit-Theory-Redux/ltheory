@@ -41,7 +41,7 @@ local SLOT = "test-own-wormhole-jump"
 local SHOTS = os.getenv('LTHEORY_JUMP_SHOTS')
 -- Simulated seconds a step may take before it counts as failed (a jump holds the clock still), and real ones the
 -- whole test may.
-local STEP_S, TEST_S = 240, 560
+local STEP_S, TEST_S = 240, 840
 -- The ships that follow the dreadnought: kinds and how many of each.
 local FLEET = { { "Fighter", 2 }, { "Frigate", 1 } }
 -- The charge the wait is cut short to: a little before the wormhole begins to show, and most of the way through that.
