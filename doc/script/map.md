@@ -439,12 +439,49 @@ plane's height in the player's system when the plane moves or the view is panned
 something (as it does when the map first opens and after a click on a body or ship) or closes on it, which
 keeps its own height, and pans at the screen's edges while the window has the focus.
 
+On Command, in the player's system, Tactical opens close ("The close look" below).
+
 In Command, in the player's system, orders and the cursor work on an active plane: a height above or
 below the system's plane. Shift + wheel steps it by a round tenth of what the view spans (with Ctrl,
 a hundredth), stopping at the ecliptic and at any body's or ship's height on the way; a body's menu
 sets it to that body's height. The head of "Show on map" gives its height, and a patch of its grid
 under the cursor shows where the cursor meets it, with a drop line to the ecliptic.
 `MapView:cursorOnPlane` gives that point in the system's world.
+
+#### The close look
+
+Picked on Command, the tactical camera flies in on the ships picked, or on the player's ship, and shows the scene
+itself there with what a fight needs to be read over it (`Modules/Map/MapClose.lua`, `MapCloseMarks.lua`):
+
+| Mark | What |
+|---|---|
+| amber rings and spokes | distances from the lead ship on the active plane, which goes along at the lead's height until it is stepped (Shift + wheel) |
+| a line from a ship or station with a small ring at its foot | how high it is over that plane, in its side's colour |
+| two bars over a ship | its shield, and under it its hull, in the colours of the Command list; ships of no side have them once they are hit |
+| a number in a box | its wing |
+| corners | the ships picked |
+| a red diamond | a hostile ship still too small to see |
+| a green line | where a ship of the player's goes: its order's target or place, else its job's next stop |
+| a red line | what a ship of the player's attacks, or who attacks one of theirs; brighter for the ships picked |
+| a dotted ring | how far the weapons of the ships picked and of the lead reach |
+
+It opens turned towards the side the system's star lights. The plane's height is told from the lead's. The lead is the
+player's ship or asset the view went along with last. A right drag also tilts this view. Zooming out
+fades it into the hologram of the whole system, over camera distances of 120 to 400 km; another camera goes back out to
+where the view was. It works in both of Command's views; the Map tab's tactical camera has no close look.
+
+A ship's glyph and the ring round it give way once its hull can be made out, and height lines grow fainter with many
+ships in view. Only ships in view are marked, those of no side up to a number, and the lists are kept from frame to frame. The
+marks in space are written with the mode's (`MapBuffer`), so they cost no draw call of their own.
+
+While the map's camera looks at the scene, in this look and in the views that show it:
+
+- the tactical camera leaves out the ships and wrecks the player's sensors never found (`MapView.unseen`): the scene does
+  not draw them, and the camera does not bring them into it;
+- what is round the player's ship stays in the scene as if the camera were there
+  ([presence.md](presence.md), "What looks at the scene").
+
+A ship that fights one of the player's ships is known wherever they are: the ship it fights reports it.
 
 Dropping cargo puts it in a canister thrown clear of the ship (`CanisterSystem`, doc/script/player.md);
 venting it destroys it, and venting all of an item asks for a second click.
@@ -534,6 +571,8 @@ layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
 `Map/CommandListTest` buys three ships and works Command's list through the map's input: a wing made, named,
 filled by dragging, renumbered, joined and ended, the menus, Build here, Expand, pins and folds, a save and a load
 (`LTHEORY_COMMAND_LIST_SHOTS` for screenshots). `Map/CommandTest` steps through Command's modes and cameras.
+`Map/TacticalCloseTest` checks the close look: what it opens on and marks, that unfound ships stay out of the scene
+and the ships round the player's stay in it, a far ship, a docked one, a crowd, and every way out (`LTHEORY_CLOSE_SHOTS` for screenshots).
 
 `Map/MapPickTest` double-clicks a planet with stations and ore fields beside it, from far off and close by,
 at its middle and at its edge, and picks the stations and fields on their own marks

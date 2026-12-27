@@ -19,6 +19,14 @@ as data and builds their construct only where they are seen.
   dematerialize })`: it builds the construct where the virtual body is and returns its body, and
   takes it down again. The entity itself stays.
 
+### What looks at the scene
+
+Nearness is measured to the active camera (`Modules/Presence/Sight.lua`). While a camera looks from elsewhere than the
+player's ship (the map's, `MapView:useWorldCamera`), that ship is looked from too: a fight round it goes on in the
+scene, not by rates. The ship the camera goes along with is as far as the camera keeps from it, however fast it flies
+(`Sight.goAlong`). Such a camera can leave entities out: they are no nearer for it, so a ship the player must not see
+stays virtual however close the camera comes.
+
 A ship kept as data stays a contact: the [contact index](contacts.md) takes its position from its
 virtual body.
 

@@ -11,6 +11,7 @@ local MapSystemInfo = require("Modules.Map.MapSystemInfo")
 local MapOutliner = require("Modules.Map.MapOutliner")
 local MapCommandCard = require("Modules.Map.MapCommandCard")
 local MapBattleWindow = require("Modules.Map.MapBattleWindow")
+local MapCloseMarks = require("Modules.Map.MapCloseMarks")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
@@ -679,22 +680,24 @@ function MapOverlay:drawReticles()
     end
     local sx, sy, ss = at(view.selected)
     if sx then brackets(sx, sy, ss + 4 * k, C.Cyan, 0.95, t) end
-    -- The player's ships picked to take orders (`PlayerFleet`): a ring each, and the box being dragged.
-    local picked = PlayerFleet.selection.ids
-    if #picked > 0 and sysA > 0.3 then
+    MapCloseMarks.draw(view)
+    -- The player's ships picked to take orders (`PlayerFleet`): a ring each, and the box being dragged. The close look
+    -- marks them and their orders its own way.
+    local picked, far = PlayerFleet.selection.ids, 1 - view:closeAlpha()
+    if #picked > 0 and sysA > 0.3 and far > 0.01 then
         local ids = {}
         for _, id in ipairs(picked) do ids[id] = true end
         for _, e in ipairs(view.entries) do
             if e.own and e.kind == "ship" and e.entity and ids[e.entity.id] then
                 local x, y, s = at({ entry = e })
                 if x then
-                    DrawEx.Ring(x, y, s + 2 * k, MapStyle.color(C.UpInk, 0.9), false)
+                    DrawEx.Ring(x, y, s + 2 * k, MapStyle.color(C.UpInk, 0.9 * far), false)
                     -- Under a direct order about something: a line there.
                     local target = PlayerFleet:orderTarget(e.entity)
                     local entry = target and view:entryOf(target)
                     local tx, ty
                     if entry then tx, ty = at({ entry = entry }) end
-                    if tx then DrawEx.SimpleLine(x, y, tx, ty, MapStyle.color(C.UpInk, 0.45), 1) end
+                    if tx then DrawEx.SimpleLine(x, y, tx, ty, MapStyle.color(C.UpInk, 0.45 * far), 1) end
                 end
             end
         end
@@ -849,6 +852,11 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             -- On Command the buttons under the lines show them.
             if asset.orders and view.modeSet ~= "command" then
                 lines[#lines + 1] = { "Orders", AssetsRenderSystem.OrderNames[asset.orders] or asset.orders, color = C.UpInk }
+            end
+            local defense = e.entity:get(ConstructsComponents.Defense)
+            if defense and defense:getMaxShield() > 0 then
+                lines[#lines + 1] = { "Shield", string.format("%d%%",
+                    math.floor(defense:getCurrentShield() / defense:getMaxShield() * 100 + 0.5)), color = C.Holo }
             end
             lines[#lines + 1] = { "Hull", string.format("%d%%", math.floor(asset.hull * 100 + 0.5)),
                 color = AssetsRenderSystem.hullColor(asset.hull) }
@@ -1250,6 +1258,8 @@ end
 function MapOverlay:drawPlane(onControl)
     local view = self.view
     if not view:planeShown() then return end
+    -- The close look's rings show the plane while it goes along with the lead ship.
+    if view.planeRides and view:closeAlpha() > 0.5 then return end
     local k, cam = MapStyle.scale, view.camera
     local accent = GameMenu.accent()
     -- The patch, while the cursor is over the map and not over a control (`view.planeProbe`: a fixed
