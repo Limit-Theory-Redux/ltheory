@@ -84,6 +84,18 @@ function MusicObject:setVolume(volume, fadeMS)
     end
 end
 
+---Whether it has a sound: one started with the sound off has none.
+---@return boolean
+function MusicObject:isStarted()
+    return self.instance ~= nil
+end
+
+---Whether its sound has come to its end or been stopped.
+---@return boolean
+function MusicObject:hasEnded()
+    return self.instance ~= nil and self.instance:isStopped()
+end
+
 function MusicObject:IsPlaying()
     if self.instance then
         return self.instance:isPlaying()

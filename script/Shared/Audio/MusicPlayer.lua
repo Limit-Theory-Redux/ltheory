@@ -68,10 +68,16 @@ function MusicPlayer:onPreRender(dt)
         self.volume = effectiveVolume
     end
 
-    if self.currentlyPlaying and not self.currentlyPlaying:IsPlaying() then
+    -- A track that ended makes way for the next in the same frame, so its name never blinks out. One
+    -- picked with the sound off has no sound to end: it stays, and starts once the sound is on.
+    if self.currentlyPlaying and self.currentlyPlaying:hasEnded() then
         self.currentlyPlaying = nil
         self.currentTrackNum = 0
-    elseif not self.currentlyPlaying and #self.queue > 0 then
+    elseif self.currentlyPlaying and not self.currentlyPlaying:isStarted() and GameState.audio.soundEnabled then
+        self.currentlyPlaying:play(self.volume, 2000)
+    end
+
+    if not self.currentlyPlaying and #self.queue > 0 then
         local trackNum = rng:getInt(1, #self.queue)
 
         if #self.queue > 1 then
