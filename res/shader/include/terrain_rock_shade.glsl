@@ -9,7 +9,8 @@
    Fragment stage, on the terrain's mesh (vertex/terrain), whose drawUser[0] holds as well:
      y  the slots of the patch's rocks in the atlas by size, each plus 1 (0: none), in base 200
      z  the patch's place in the patches the larger two sizes lie on: x and y in the second's (0..1), then in the
-        third's (0..7), as bits 0, 1, 2..4 and 5..7; over those the trees' (include/terrain_tree_shade)
+        third's (0..7), as bits 0, 1, 2..4 and 5..7; over those the trees' (include/terrain_tree_shade).
+        A whole number up to 2^24, read as it is: past 2^23 a float has no halves, and adding one would round it up
      w  how many levels the patch is above the finest
 ----------------------------------------------------------------------------- */
 
@@ -63,7 +64,7 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 turned, vec3 toStar, float radiusM, float
   vec2 left = vec2(1.0);
   int slots = int(drawUser[0].y + 0.5);
   if (slots == 0) return left;
-  int places = int(drawUser[0].z + 0.5) & 255;
+  int places = int(drawUser[0].z) & 255;
   int finest = 1 << int(drawUser[0].w + 0.5);
   float quads = drawUser[1].z;
   GroundGrid r = groundGrid(n, toStar, radiusM);
