@@ -82,11 +82,24 @@ local ShipActions = {
         gamepad = { Control.Single(Button.GamepadSelect) },
     }),
 
+    -- Locks what is at the middle of the view, or at the free cursor (`FlightPointer:lockAhead`).
+    ---@type ActionBinding
+    LockAhead = ActionBinding({
+        label = "Lock what you look at (again: the one behind)", group = "Flight",
+        mouse = { Control.Single(Button.MouseMiddle) },
+        gamepad = { Control.Single(Button.GamepadWest) },
+    }),
+
     ---@type ActionBinding
     LockTarget = ActionBinding({
         label = "Target nearest the reticle (again: next)", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardTab) },
-        mouse = { Control.Single(Button.MouseMiddle) },
+    }),
+
+    -- The same step on a controller, whose button for it locks when pressed.
+    ---@type ActionBinding
+    StepTarget = ActionBinding({
+        label = "Target nearest the reticle (hold)", group = "Flight",
         gamepad = { Control.Single(Button.GamepadWest) },
     }),
 

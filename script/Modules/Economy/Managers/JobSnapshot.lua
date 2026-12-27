@@ -6,11 +6,13 @@ local OrderGoals = require("Shared.Helpers.OrderGoals")
 local PlanFlight = require("Shared.Helpers.PlanFlight")
 local NavConfig = require("Config.Navigation.NavConfig")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local RaiderConfig = require("Config.Economy.RaiderConfig")
 local JobPlanner = require("Shared.Economy.JobPlanner")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local FlightProfile = require("Modules.Constructs.Components.FlightProfileComponent")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local NavEstimate = require("Shared.Helpers.NavEstimate")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -441,6 +443,21 @@ function JobSnapshot.build(ships, board, claims, params)
     s.hostile, s.marauders, s.victims = hostile, marauders, victims
     FrameScheduler:checkpoint()
 
+    -- Where raiders could lie in wait, when one of them thinks.
+    local raiders = require("Modules.Factions.Systems.RaiderSystem")
+    for _, entry in ipairs(ships) do
+        if Registry:hasEntity(entry.ship) and raiders:isRaider(entry.ship) then
+            s.raidPlaces = {}
+            for _, place in ipairs(raiders:openPlaces()) do
+                push(s.raidPlaces, L.RaidPlace, { Id = place.id, X = place.x, Y = place.y, Z = place.z, Safe = 0,
+                    Arrival = NavConfig.pointArrival(), Radius = 0, Worth = place.worth })
+            end
+            params.raidersPerPlace = RaiderConfig.perPlace
+            break
+        end
+    end
+    FrameScheduler:checkpoint()
+
     -- The thinking captains' ships.
     local agents, cargo, badRocks = {}, {}, {}
     local driveOn = Config.game.autoPilot.enableTravelDrive ~= false
@@ -472,11 +489,12 @@ function JobSnapshot.build(ships, board, claims, params)
         if capacity == nil or capacity > 0 then flags = flags + Flag.Hold end
         if require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) == nil then flags = flags + Flag.InSpace end
         if player and ProjectMethods.ownerIdOf(ship) == player.id then flags = flags + Flag.Player end
+        if agent.homeward then flags = flags + Flag.Homeward end
         local driven = driveOn and ship:get(ConstructComponents.TravelDrive) ~= nil
         push(agents, L.Agent, {
-            Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed, Drag = profile.linearDrag,
-            OpenCap = driven and Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace] or 0,
-            RampDown = driven and Config.game.travelDrive.rampDownSpeed or 0,
+            Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed,
+            OpenCap = driven and FlightProfileHelper.driveOpenCap(profile) or 0,
+            Drag = Config.game.travelDrive.drag, RampDown = Config.game.travelDrive.rampDownSpeed,
             DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),

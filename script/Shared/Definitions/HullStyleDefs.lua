@@ -27,11 +27,11 @@ local DRONE_GUNS = {
 -- tankers and barges; heavy bulk and container ships; industry ships and constructors up to a kilometre
 -- long.
 local BIG_KINDS = {
-    Freighter = { radiusM = { 125, 200 } },
-    Tanker = { radiusM = { 125, 200 } },
-    MiningBarge = { radiusM = { 125, 175 } },
-    BulkFreighter = { radiusM = { 250, 400 } },
-    ContainerShip = { radiusM = { 250, 400 } },
+    Freighter = { radiusM = { 135, 200 } },
+    Tanker = { radiusM = { 135, 200 } },
+    MiningBarge = { radiusM = { 135, 175 } },
+    BulkFreighter = { radiusM = { 270, 400 } },
+    ContainerShip = { radiusM = { 270, 400 } },
     IndustryShip = { radiusM = { 300, 500 } },
     Constructor = { radiusM = { 300, 450 } },
 }
@@ -56,9 +56,38 @@ local FRIGATE_DECKS = {
         mountRole = Weapon.MountRole.Heavy, at = 0.55, xFactor = 0.4 },
 }
 
--- The other kinds, drones to frigates, and the mounts each has.
+-- A capital ship's guns: `heavy`, `line` and point defence pairs, fore to aft. Its hull has places of its own for
+-- each role (`ShipShape.guns`).
+local HEAVY_PAIRS = { Weapon.MountPairId.ForeHeavy, Weapon.MountPairId.Mid, Weapon.MountPairId.MidHeavy,
+    Weapon.MountPairId.AftInner }
+local LINE_PAIRS = { Weapon.MountPairId.ForeOuter, Weapon.MountPairId.MidOuter, Weapon.MountPairId.AftOuter }
+local PD_PAIRS = { Weapon.MountPairId.ForePdOuter, Weapon.MountPairId.MidPd, Weapon.MountPairId.AftPd,
+    Weapon.MountPairId.ForeInner }
+local function capitalGuns(heavy, line, pointDefense)
+    local guns = {}
+    local function add(pairIds, count, sizeClass, role)
+        for i = 1, count do
+            local zone = i <= count / 3 and Weapon.MountZone.Fore or i <= count * 2 / 3 and Weapon.MountZone.Mid
+                or Weapon.MountZone.Aft
+            guns[#guns + 1] = { pairId = pairIds[i], zone = zone, mountSizeClass = sizeClass, mountRole = role }
+        end
+    end
+    add(HEAVY_PAIRS, heavy, Weapon.MountSizeClass.L, Weapon.MountRole.Heavy)
+    add(LINE_PAIRS, line, Weapon.MountSizeClass.M, Weapon.MountRole.Line)
+    add(PD_PAIRS, pointDefense, Weapon.MountSizeClass.SM, Weapon.MountRole.PointDefense)
+    return guns
+end
+
+-- The capital ships' sizes (as the big working ships'): a battleship is about 2 km long, a dreadnought about 4.
+-- Their plumes are shorter for their wide nozzles (`plumeLength`, a share of the style's): not longer than the ship.
+local CAPITAL_KINDS = {
+    Battleship = { radiusM = { 920, 990 }, plumeLength = 0.4 },
+    Dreadnought = { radiusM = { 1950, 2100 }, plumeLength = 0.25 },
+}
+
+-- The other kinds, drones to dreadnoughts, and the mounts each has.
 local HARDPOINTS = { Drone = DRONE_GUNS, Fighter = FIGHTER_GUNS, Bomber = BOMBER_LAUNCHERS, Hauler = {}, Miner = {},
-    Frigate = FRIGATE_DECKS }
+    Frigate = FRIGATE_DECKS, Battleship = capitalGuns(2, 2, 3), Dreadnought = capitalGuns(4, 3, 4) }
 
 ---@class HullStyle
 ---@field name string
@@ -140,7 +169,9 @@ local HullStyles = {
         name = "Crystalline",
         -- Ion drives; its warships fire pulse drives.
         plumes = { default = { type = Enums.PlumeType.Ion, length = 1.8, width = 0.75, color = { 0.45, 0.9, 1.0 } },
-            Frigate = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } } },
+            Frigate = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } },
+            Battleship = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } },
+            Dreadnought = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "crystalline", parts = { greebles = 60, plates = 40 } } },
         -- Its gates: the gate generator in the style's form (`GateHull`).
@@ -160,7 +191,8 @@ for _, style in pairs(HullStyles) do
     if form then
         style.kinds = style.kinds or {}
         for kind, hardpoints in pairs(HARDPOINTS) do
-            style.kinds[kind] = { id = "ship", params = { kind = kind, form = form, hardpoints = hardpoints } }
+            style.kinds[kind] = { id = "ship", params = { kind = kind, form = form, hardpoints = hardpoints,
+                radiusM = CAPITAL_KINDS[kind] and CAPITAL_KINDS[kind].radiusM } }
         end
     end
 end
@@ -208,6 +240,15 @@ end
 ---The big working ships' kinds, in a fixed order (the gallery's rows).
 HullStyleDefs.BIG_KIND_ORDER = BIG_KIND_ORDER
 
+---The sizes a kind's hulls are drawn from by their seeds, a radius in metres from least to most: nil for a kind built
+---at its hull class's size (`Config.game.shipHulls`).
+---@param kindName string
+---@return number[]|nil
+function HullStyleDefs.radiusOf(kindName)
+    local sized = BIG_KINDS[kindName] or CAPITAL_KINDS[kindName]
+    return sized and sized.radiusM
+end
+
 ---Roll hull features by another ship-generation ruleset (`Config.Gen.ShipRulesets`) from now on.
 ---@param ruleset table
 function HullStyleDefs.setRuleset(ruleset)
@@ -234,7 +275,11 @@ local STATION_DETAIL_SCALE = 5
 ---@return table {radiusM, modules}
 function HullStyleDefs.stationEconomyParams(kindName)
     local economy = require("Shared.Definitions.StationEconomyDefs")[kindName]
-    if not economy then return {} end
+    if not economy then
+        -- A building depot has no economy, but a size.
+        local depot = require("Config.Economy.ConstructionConfig").depot
+        return kindName == depot.body and { radiusM = { depot.radiusM, depot.radiusM } } or {}
+    end
     local typeOf = {}
     for key, def in pairs(require("Shared.Definitions.ProductionModuleDefs")) do typeOf[def] = key end
     local modules = {}
@@ -319,6 +364,14 @@ function HullStyleDefs.generationOf(style, kindName)
             ruleset.kinds and ruleset.kinds[kindName])
         -- Its drives' plume (`EngineExhaustSystem`): the kind's own, else the style's.
         local plumes = style.plumes or {}
+        local plume = plumes[kindName] or plumes.default
+        local share = CAPITAL_KINDS[kindName] and CAPITAL_KINDS[kindName].plumeLength
+        if plume and share then
+            local own = {}
+            for k, v in pairs(plume) do own[k] = v end
+            own.length = (plume.length or 1) * share
+            plume = own
+        end
         -- A big working ship's layout rules (`layouts`): the kind's, its style's (`styleLayouts`) laid over
         -- them, into its params for its generator.
         local params = kind.params
@@ -332,7 +385,7 @@ function HullStyleDefs.generationOf(style, kindName)
             params.layout = merged
         end
         generation = { id = kind.id, params = params, material = material, features = features,
-            style = style.name, plume = plumes[kindName] or plumes.default }
+            style = style.name, plume = plume }
         style.generations[kindName] = generation
     end
     return generation

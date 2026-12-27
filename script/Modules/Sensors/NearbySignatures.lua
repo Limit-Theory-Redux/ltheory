@@ -16,7 +16,7 @@ local ShipKindDefs        = require("Shared.Definitions.ShipKindDefs")
 ---once. Once every `interval` seconds the nearest are found again and what their signatures say (stance,
 ---shields, whether they thrust) is brought up to date.
 ---
----A ship's power draw goes by its hull size, a station's is one figure for all.
+---A ship's power draw goes by its size tier, a station's is one figure for all.
 ---@class NearbySignatures
 ---@overload fun(self: NearbySignatures): NearbySignatures class internal
 ---@overload fun(): NearbySignatures class external
@@ -31,12 +31,8 @@ end)
 -- every time.
 local KEEP = 0.85
 
-local Hulls = Enums.ShipHulls
--- Power draw by hull size, MW.
-local SHIP_MW = {
-    [Hulls.Solo] = 30, [Hulls.Small] = 50, [Hulls.Compact] = 100, [Hulls.Medium] = 200, [Hulls.Large] = 400,
-    [Hulls.VeryLarge] = 500,
-}
+-- Power draw by size tier, MW.
+local SHIP_MW = { 30, 100, 200, 400, 450, 500, 800 }
 local STATION_MW = 500
 -- How a stance reads as a signature's standing.
 local STANDING = { own = "owned", friendly = "friendly", neutral = "neutral", hostile = "hostile" }
@@ -86,9 +82,9 @@ local function argsOf(record, isStation)
     if isStation then
         return { kind = "station", label = "Station", name = name and name:getName(), mw = STATION_MW }
     end
-    local def, hull = ShipKindDefs[record.kind], HullClasses:sizeOf(record.kind)
-    return { kind = "ship", label = def and def.name or "Ship", name = name and name:getName(), hull = hull,
-        mw = SHIP_MW[hull] }
+    local def, tier = ShipKindDefs[record.kind], HullClasses:tierOf(record.kind)
+    return { kind = "ship", label = def and def.name or "Ship", name = name and name:getName(), sizeTier = tier,
+        shipKind = def and def.name, mw = SHIP_MW[tier] }
 end
 
 ---Brings what a signature says of its entity up to date.

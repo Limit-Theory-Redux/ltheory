@@ -409,6 +409,7 @@ function MissionsTest:checkCold()
     self:check(MissionSystem.listening.Traded == nil, "with no mission running, the missions do not listen to trades")
     self:checkPanel()
     self:checkToldCard()
+    self:checkLongText()
     self:checkCaptureSteps()
     self:finish()
 end
@@ -425,6 +426,35 @@ function MissionsTest:checkToldCard()
     self.drawCards(cards, 1920, 1080, tell)
     self:check(#told == 1 and told[1] == "NEW MISSION: A lead", "a card is told once: %s", table.concat(told, " | "))
     cards.card = nil
+end
+
+---Long texts stay in their boxes: broken into lines that fit, up to a limit, and the last one then ends in "…".
+function MissionsTest:checkLongText()
+    local MapStyle = require('Modules.Map.MapStyle')
+    MapStyle.setWindow(1920, 1080)
+    local face, size, width = MapStyle.Font.Regular, 13, 448
+    local font = MapStyle.font(face, size)
+    local function fits(lines)
+        for _, line in ipairs(lines) do
+            if font:getSize2(line).x > width then return false end
+        end
+        return true
+    end
+    local long = string.rep("The convoy waits for you at the far end of the belt. ", 20)
+    local all = MapStyle.wrap(long, face, size, width)
+    self:check(#all > 4 and fits(all) and table.concat(all, " ") == long:gsub("%s+$", ""),
+        "a long text is broken into lines that fit, with nothing lost (%d lines)", #all)
+    local few = MapStyle.wrap(long, face, size, width, 4)
+    self:check(#few == 4 and fits(few) and few[4]:sub(-3) == "…", "past its limit it ends in \"…\" (%s)", few[4])
+    local word = string.rep("é", 200)
+    local pieces = MapStyle.wrap(word, face, size, width)
+    self:check(#pieces > 1 and fits(pieces) and table.concat(pieces) == word, "a word wider than a line is broken (%d)",
+        #pieces)
+    self:check(#MapStyle.wrap("One\nTwo", face, size, width) == 2, "a text's own line breaks stay")
+    local cut = MapStyle.wrap("One\nTwo\nThree", face, size, width, 2)
+    self:check(#cut == 2 and cut[2]:sub(-3) == "…", "a text cut at a line break says so (%s)", cut[2])
+    self:check(MapStyle.fit("Short", face, size, width) == "Short" and fits({ MapStyle.fit(long, face, size, width) }),
+        "one line keeps to its width")
 end
 
 ---Ten missions at once: the panel's order and height, and their notices.

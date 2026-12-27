@@ -32,7 +32,8 @@ work at the galaxy's scale, the next three at the systems':
 | `Order` | Each system's order and piracy (below): order follows what its holder pays for security; piracy grows where order is low and trade is worth taking, and roams along the links (moved, not copied). Havens rise in lawless space no one holds and may become pirate realms. |
 | `Diplomacy` | Tension builds along shared borders: links between two factions' systems, and more for each system both hold stations in. Past a threshold either leader may go to war, or neither ([careers.md](careers.md)); weariness ends a war in a treaty, sooner for a side that has lost half of what it went to war with. |
 | `Strategy` | What the leaders and officers decide ([careers.md](careers.md)): the goals of a faction at war and who has charge of each, where its leader lives. |
-| `Deployment` | Fleets: at peace, spread over a faction's holdings by stations. At war, most go to the goals its leader set, the rest to its garrisons, more on the borders and where the leader lives. |
+| `HomeFleet` | From the game's start on: the battle groups a rich realm keeps at home, their upkeep and what they lost ([below](#home-fleets)). |
+| `Deployment` | Fleets, but for the home fleets: at peace, spread over a faction's holdings by stations. At war, most go to the goals its leader set, the rest to its garrisons, more on the borders and where the leader lives. |
 | `Conflict` | Battles, system by system, wherever two factions at war are both present: each loses ships to the other's strength there. The side well ahead takes a share of the other's stations and people there each year; a side merely ahead raids. |
 | `Control` | Tallies each system: it passes to the faction that stands highest there by its stations and colonies, a conquest when taken from an enemy. An owner that loses its capital moves it, or falls apart. |
 | `Events` | Eras reached by research, secession of far systems and of cut-off local branches, the collapse of a broke faction, plague. |
@@ -476,12 +477,50 @@ systems. `History/LawlessnessHistoryTest` checks all of it, and holds the proces
 year's cost on a history of 3,000 years of 1,000 systems. What the live game makes of it is in
 [law](law.md).
 
+### Home fleets
+
+A realm rich enough keeps battle groups (`BattleGroupDefs`) at home, part of its fleet that never goes to its
+wars' fronts: a battleship, two frigates and four fighters (`Line`), or without the battleship (`Squadron`).
+They are what the player sees of its power in times of peace.
+
+- **How many** is a matter of money: a quarter of what the realm takes in a year of peace pays for whole line
+  groups, what is left for one squadron at most (`HomeFleets.afford`). A realm of middling size keeps a
+  squadron, a small one none; pirate realms never do. They are at most 30 % of its fleet when they are set
+  up, and a realm keeps those it has through a somewhat leaner time.
+- **Where:** the first where its leader lives, the next where it has the most stations, one a system and a second
+  only at the first. Only the faction that governs a system keeps one there.
+- **What they cost:** a fighter's upkeep of the live game for each ship by its `upkeep` in fighters', out of the
+  realm's treasury at every step, the same whether the player is there or not. The live faction's account
+  doesn't pay for them.
+- **What they lose:** a battle in the system costs them their share of the ships lost there, the lightest first.
+  The realm's fleet is refilled as ever (`Investment`); a group takes what it is short of from it at
+  `hullsPerHour`, the largest ship first.
+
+They are the holding's `home`: the groups and the ships there are of them, by kind. A holding's `fleet` counts them.
+
+**They begin with the game.** `Genesis` sets them up on the history's present (`CivHomeFleetProcess:begin`), before
+the first system is seeded, so the history that led there is the same with and without them. A game saved before
+there were any gets them as it loads: everywhere at once but in the system the player is in, whose own come when
+the player has left it (`awaited`), so that no fleet appears beside them.
+
+**In the live system** `HomeFleetSystem` has their ships, each marked with its group (`HomeFleetComponent`). They are built
+with the system, ship for ship, by the faction's naval base (its shipyard, else its largest station), and its
+admiral has them lie at anchor there and patrol ([factions](factions.md#in-peace)): one of the realm's officers
+without another post, the same each time the player comes (`CivHolding.admiral`). The game says which there are: a
+tick writes their count into the history, apart from the faction's other ships, which stand for the history's by a
+ratio. A ship a group is short of is ordered at the shipyard, one at a time, with money of the realm's.
+
+Cost: a pass over the factions and their holdings a step. `History/HomeFleetsHistoryTest` checks the model's side,
+`Testbeds/HomeFleet` the game's.
+
 ### Seeding a new universe
 
 A new game runs the history before the spawner populates the star system: `Genesis` runs
 `GenConfig.historyYears` (2,000 by default) over the game's galaxy from the game's seed (or, in a
-scenario without a galaxy, a stand-in of `historySystems` systems). `Shared.History.Seeder` then lifts
-the history's present into the system's planned economy (`EconomyLayoutComponent`). The system is the
+scenario without a galaxy, a stand-in of `historySystems` systems). New Game's galaxy step sets the
+years (250 to 5,000) and how hard new systems are to settle (`historySettleDifficulty`, 50 to 200 %).
+`Shared.History.Seeder` then lifts the history's present into the system's planned economy
+(`EconomyLayoutComponent`). The system is the
 galaxy's start system, the history's system of the same id; without a galaxy, the history's most
 developed system stands in.
 
@@ -496,8 +535,9 @@ developed system stands in.
   measured nine. A young system has fewer stations; a developed one has more, placed round the same
   planets at further angles. They are dealt to the factions by their holdings, so the largest holds
   the chain's core.
-- **Ships:** haulers and miners by each faction's live stations, as far as its fleet there fills them.
-  Its ships past what its stations need are fighters, or at war a war fleet of every size of warship, all of
+- **Home fleet:** the battle groups a faction keeps there ([above](#home-fleets)), ship for ship.
+- **Ships:** haulers and miners by each faction's live stations, as far as the rest of its fleet there fills
+  them. Its ships past what its stations need are fighters, or at war a war fleet of every size of warship, all of
   them ([war fronts](factions.md#war-fronts)). A faction present with ships alone
   gathers them at a place of its own.
 - **Relations:** from the history's: at war, hostile (disposition -0.8, baseline -0.6); at peace,
@@ -522,7 +562,8 @@ New Game's loading screen is the history's timelapse, playing while the game is 
 galaxy is generated, `LTheoryRedux:beginHistory` starts the history (`Genesis:begin`) as a task of its
 own (`FrameScheduler`), beside the start's task that generates the star system's bodies: the two share
 the frame's budget, and neither stalls a frame. `Shared.History.Recorder` takes a frame every
-`historyTimelapseEvery` years (5) into a list the timelapse plays from as it fills: each system's owner,
+`historyTimelapseEvery` years (5; further apart in a history longer than the default, so the film has
+no more frames) into a list the timelapse plays from as it fills: each system's owner,
 its rival and whether it is contested, the capitals, each system's stations, the wars on and each
 sworn faction's liege.
 `buildScene` waits for the history to end (`Genesis:finish`) before it seeds the system
@@ -585,6 +626,7 @@ history doesn't have is left out.
   a kind less, newest first. What
   the holder's and the neighbours' lines already say is not told again.
 - **The place:** `LocalHistory.places` lists what is worth going to (ruins, a pirate den, a battlefield,
-  wreckage, a contested system), and the one that weighs the most is told.
+  wreckage, a contested system), and the one that weighs the most is told. The game keeps it, and leads the
+  player there once the guided start is over ([the named place](missions.md#the-first-missions)).
 
 `History/LocalHistoryTest` compares the stories of every system of a few galaxies with their histories.

@@ -163,6 +163,8 @@ function NewGameTest:watchEnter(job, timelapse, enter)
     self.promptFrames = (self.promptFrames or 0) + 1
     if self.promptFrames == WAIT_FRAMES then
         self:check(not enter.leaving and not enter:isDone(), "the screen waits for the key")
+        self:check(self:maxFps() == Config.render.general.menuFps,
+            "while it waits for the key the frames are limited (%d)", self:maxFps())
         if SHOTS then self.shot = string.format("%s/enter-complete.png", SHOTS) end
         self.windowWas = { Window:width(), Window:height() }
         return
@@ -219,6 +221,7 @@ function NewGameTest:onInput(data)
         end
         if job and job.backdrop then self.sawBackdrop = true end
         if job and job.timelapse then self:watchTimelapse(job, job.timelapse) end
+        if job and job.enter then self.named = job.enter.story.place end
         if job and job.enter then self:watchEnter(job, job.timelapse, job.enter) end
     elseif self.phase == "playing" then
         -- The frame before this one was drawn under `lastCover`.
@@ -248,6 +251,9 @@ function NewGameTest:onInput(data)
             self:check(ALONE or self.pressed == true, "the game began with the press")
             self:check(self.historyTimelapse == nil and not GameState.paused, "the timelapse is gone, the game runs")
             self:check(EnterScreen.cover() == 1, "the game starts behind the black")
+            local remnant = self.named and self.named.remnant
+            self:check(require('Modules.Missions').NamedPlace.kept() == (remnant and remnant.id),
+                "the place the screen named is kept (%s)", self.named and self.named.kind or "none named")
         end
         if EARLY_SKIP then
             self:check(self.skippedEarly == true, "the timelapse was skipped while the history was made")

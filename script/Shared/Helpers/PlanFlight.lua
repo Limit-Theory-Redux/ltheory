@@ -6,9 +6,11 @@
 
 local ApproachGate         = require("Shared.Helpers.ApproachGate")
 local ConstructComponents  = require("Modules.Constructs.Components")
+local FlightProfileHelper  = require("Shared.Helpers.FlightProfileHelper")
 local NavigationComponents = require("Modules.Navigation.Components")
 local NavSpeedCaps         = require("Shared.Helpers.NavSpeedCaps")
 local PhysicsComponents    = require("Modules.Physics.Components")
+local NavAgentHelper       = require("Shared.Helpers.NavAgentHelper")
 local PlanClient           = require("Shared.Helpers.PlanClient")
 local PlanFollower         = require("Shared.Helpers.PlanFollower")
 local PlannerSnapshot      = require("Shared.Helpers.PlannerSnapshot")
@@ -95,6 +97,15 @@ function PlanFlight.arrivalRadius(targetRadius, shipRadius, profile, gap, radii)
     return NavConfig.arrivalShare * (standOff - targetRadius - shipRadius)
 end
 
+---How far apart the places of ships that fly to one entity are (`NavConfig.approachSpread`), no less than
+---the arrival radius, inside which a ship may stop anywhere.
+---@param shipRadius gameunit
+---@param arrivalRadius gameunit
+---@return gameunit
+function PlanFlight.placeSpacing(shipRadius, arrivalRadius)
+    return math.max(NavConfig.approachSpread * shipRadius, arrivalRadius)
+end
+
 ---The shortest leg the travel drive is used on: what the ship covers in `NavConfig.driveMinLegTimeS`
 ---at its top speed without the drive. A shorter leg gains little, and nothing avoids obstacles under
 ---the drive.
@@ -159,8 +170,9 @@ end
 ---@param profile FlightProfile
 ---@return number
 local function brakingMultiplier(goalDist, profile)
-    local lag = TravelDriveMath.brakingTime(Config.game.travelDrive.rampDownSpeed, profile.linearDrag)
-    return TravelDriveMath.brakingMultiplier(goalDist, profile.maxSpeed, lag)
+    local cfg = Config.game.travelDrive
+    return TravelDriveMath.brakingMultiplier(goalDist, profile.maxSpeed,
+        TravelDriveMath.brakingTime(cfg.rampDownSpeed, cfg.drag))
 end
 
 ---Seconds until the ship is within `arrivalRadius` of the goal, from the same law that
@@ -172,8 +184,9 @@ end
 ---@param driveUsed boolean Whether the drive is, or will be, engaged
 ---@return number seconds
 function PlanFlight.travelTime(goalDist, arrivalRadius, profile, zoneMax, driveUsed)
-    return TravelDriveMath.travelTime(goalDist, arrivalRadius, profile.maxSpeed,
-        Config.game.travelDrive.rampDownSpeed, profile.linearDrag, zoneMax, driveUsed)
+    local cfg = Config.game.travelDrive
+    return TravelDriveMath.travelTime(goalDist, arrivalRadius, profile.maxSpeed, cfg.rampDownSpeed, cfg.drag,
+        zoneMax, driveUsed)
 end
 
 ---Is the drive engaged, or far enough away that it will be?
@@ -187,16 +200,39 @@ function PlanFlight.driveWillRun(drive, profile, goalDist)
     return drive:isActive() or goalDist > PlanFlight.driveMinLength(profile)
 end
 
+---The angle a ship turns through in its last `seconds` of a turn: easing out, and at its full rate
+---before that.
+---@param profile FlightProfile
+---@param seconds number
+---@return number deg
+local function turnLeftIn(profile, seconds)
+    local rate, easeS = profile.pilotTurnRate, profile.turnEaseS
+    if seconds < easeS then return rate / easeS * seconds * seconds / 2 end
+    return rate * (seconds - easeS / 2)
+end
+
+---Whether a ship's nose is on its way to `point` closely enough for the drive: the rest of the turn
+---takes no longer than the drive charges. The drive thrusts along the nose and steers with a share of
+---the torque, so a ship that jumps out with its nose off the course flies off to the side.
+---@param rb RigidBody
+---@param point Position
+---@param profile FlightProfile
+---@return boolean
+function PlanFlight.linedUp(rb, point, profile)
+    return NavAgentHelper.noseOff(rb, point) <= turnLeftIn(profile, Config.game.travelDrive.chargeRequired)
+end
+
 ---Drive the travel drive from the braking law: the cap follows the distance to the goal, and the
----drive is released for the final approach, which the NavWorld flies at normal speed.
+---drive is released for the final approach, which the NavWorld flies at normal speed. It is engaged
+---once the ship is lined up on the target (`linedUp`).
 ---@param drive TravelDriveComponent
 ---@param input ControlInputComponent
+---@param rb RigidBody The ship's
+---@param goal OrderGoal
 ---@param profile FlightProfile
 ---@param zoneMax number
----@param dist gameunit Distance to the target's centre
----@param safeRange gameunit
-function PlanFlight.updateDrive(drive, input, profile, zoneMax, dist, safeRange)
-    local goalDist = math.max(0, dist - safeRange)
+function PlanFlight.updateDrive(drive, input, rb, goal, profile, zoneMax)
+    local goalDist = math.max(0, rb:getPos():distance(goal.targetPos) - goal.safeRange)
     local wanted = brakingMultiplier(goalDist, profile)
     -- The drive system ramps its multiplier toward this cap over time.
     input:setDriveSpeedCap(TravelDriveMath.cappedMultiplier(wanted, zoneMax))
@@ -206,16 +242,16 @@ function PlanFlight.updateDrive(drive, input, profile, zoneMax, dist, safeRange)
 
     local cfg = Config.game.autoPilot or {}
     if cfg.enableTravelDrive ~= false and goalDist > PlanFlight.driveMinLength(profile)
-        and drive:getState() == "idle" then
+        and drive:getState() == "idle" and PlanFlight.linedUp(rb, goal.targetPos, profile) then
         input:setDriveRequest(Enums.TravelDriveRequest.Engage)
     end
 end
 
----Runs the drive on a leg of the plan: engaged at the leg's start, its cap following the braking
----law to the end of the drive run, released for the end of the run and not engaged again on that
----leg. A run goes on through a waypoint the plan marks `through`, so the drive is kept there and
----the law brakes on the distance to the run's end. A leg that the plan does not fly under the
----drive, and an arc, are flown with it off.
+---Runs the drive on a leg of the plan: engaged at the leg's start, once the ship is lined up on the
+---leg (`linedUp`), its cap following the braking law to the end of the drive run, released for the end
+---of the run and not engaged again on that leg. A run goes on through a waypoint the plan marks
+---`through`, so the drive is kept there and the law brakes on the distance to the run's end. A leg that
+---the plan does not fly under the drive, and an arc, are flown with it off.
 ---@param plan PlanFlightState
 ---@param drive TravelDriveComponent
 ---@param input ControlInputComponent
@@ -233,25 +269,28 @@ function PlanFlight.driveLeg(plan, drive, input, profile, zoneMax)
     if state ~= "idle" and wanted < HANDOVER_MULT then
         input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
         plan.released = follower.index
-    elseif state == "idle" and wanted >= HANDOVER_MULT and plan.released ~= follower.index then
+    elseif state == "idle" and wanted >= HANDOVER_MULT and plan.released ~= follower.index
+        and PlanFlight.linedUp(follower.rb, follower.target, profile) then
         input:setDriveRequest(Enums.TravelDriveRequest.Engage)
     end
 end
 
 ---The travel-drive block of a request: the drive's numbers and the shortest leg it is used on.
 ---@param shipEntity Entity
+---@param profile FlightProfile
 ---@param minLength gameunit
 ---@return number[]|nil block Nil when the ship has no drive or the drive is switched off
-local function driveBlock(shipEntity, minLength)
+local function driveBlock(shipEntity, profile, minLength)
     local cfg = Config.game.autoPilot
     if not shipEntity:get(ConstructComponents.TravelDrive) or cfg.enableTravelDrive == false then return nil end
     local drive = Config.game.travelDrive
     local block = {}
-    block[Drive.OpenCap + 1] = drive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
+    block[Drive.OpenCap + 1] = FlightProfileHelper.driveOpenCap(profile)
     block[Drive.Charge + 1] = drive.chargeRequired
     block[Drive.RampUp + 1] = drive.rampUpSpeed
     block[Drive.RampDown + 1] = drive.rampDownSpeed
     block[Drive.MinLength + 1] = minLength
+    block[Drive.Drag + 1] = drive.drag
     return block
 end
 
@@ -285,7 +324,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
         drag = profile.linearDrag,
         depth = PlanClient.DEPTH_LIMIT,
         capacity = PlanClient.CAPACITY,
-        drive = driveMinLength and driveBlock(shipEntity, driveMinLength) or nil,
+        drive = driveMinLength and driveBlock(shipEntity, profile, driveMinLength) or nil,
         arrivalRadius = arrivalRadius,
         standOff = standOff,
         zones = snapshot.zones,
@@ -356,6 +395,7 @@ local function follow(plan, result, spec)
         goal = plan.goal, standOff = plan.standOff, start = plan.start,
         passRadius = spec.profile.maxSpeed * PASS_TIME_S,
         accel = spec.profile.thrustForward / spec.profile.mass, drag = spec.profile.linearDrag,
+        driveDrag = Config.game.travelDrive.drag,
     })
     plan.phase = Phase.Plan
 end

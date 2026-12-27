@@ -21,6 +21,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 
 local function AgentCommands() return require("Modules.Economy.Managers.AgentCommands") end
 local function PirateRealm() return require("Modules.Factions.Systems.PirateRealmSystem") end
+local function RaiderSystem() return require("Modules.Factions.Systems.RaiderSystem") end
 local function PlayerManager() return require("Modules.Player.Managers.PlayerManager") end
 local function Radio() return require("Modules.Comms.Systems.RadioSystem") end
 local function Signals() return require("Modules.Discovery.Systems.SignalSystem") end
@@ -37,7 +38,7 @@ local function Signals() return require("Modules.Discovery.Systems.SignalSystem"
 --- - never in the first `graceS` of a game, nor twice within `everyS` in the same star system;
 --- - only at a danger spot (`minDanger`) with no patrol within `patrolM`;
 --- - always with its tells: its own radio lines name a port that is on no map, and the player's sensors are
----   not fooled: a ship they have classed (T2) shows as the hostile it is, also on the radio.
+---   not fooled: a ship they have classed (L2) shows as the hostile it is, also on the radio.
 ---
 ---One lure at a time; it costs nothing but a look every `tickS`, and every `lookS` for a place for one.
 ---@class LureSystem
@@ -180,8 +181,8 @@ function LureSystem:findSpot(here)
     return best
 end
 
----The marauder captains free to come to a place, nearest first: armed, out of port, under no order and
----in no raid, with enough of a hull left. None of a realm the player has paid for protection.
+---The marauder captains free to come to a place, nearest first: armed, not in a port but their own, under no
+---order and in no raid, with enough of a hull left. None of a realm the player has paid for protection.
 ---@param at Position
 ---@param playerFaction Entity|nil
 ---@return Entity[]
@@ -192,8 +193,8 @@ function LureSystem:crewFor(at, playerFaction)
         local faction = ship and FactionManager:factionOf(ship)
         if faction and FactionManager:isMarauders(faction) and FactionManager:isHostile(faction, playerFaction)
             and not PirateRealm():spares(faction, PlayerManager():getShip())
-            and ship:get(ConstructComponents.WeaponControl) and not DockingSystem:phaseOf(ship)
-            and not RaidSystem.raids[ship.id] then
+            and ship:get(ConstructComponents.WeaponControl) and not RaidSystem.raids[ship.id]
+            and (not DockingSystem:phaseOf(ship) or RaiderSystem():inHomePort(ship)) then
             local d = at:distance(EntityPosition.Get(ship))
             if d <= reach then found[#found + 1] = { ship = ship, d = d, faction = faction.id } end
         end
@@ -289,7 +290,7 @@ local function enter(lure, stage, now)
     lure.stage, lure.since = stage, now
 end
 
----Whether the player's sensors have classed a ship (T2): they see what it is, whatever it says.
+---Whether the player's sensors have classed a ship (L2): they see what it is, whatever it says.
 ---@param player Entity
 ---@param ship Entity
 ---@return boolean

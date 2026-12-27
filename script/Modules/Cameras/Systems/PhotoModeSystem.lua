@@ -11,6 +11,8 @@ local GeneralActions       = require("Input.ActionBindings.GeneralActions")
 local Looks                = require("Shared.Rendering.Looks")
 local CursorManager        = require("Input.CursorManager")
 local ScaleConfig          = require("Config.Gen.UniverseScaleConfig")
+local ColorTables          = require("Modules.Rendering.Managers.ColorTables")
+local PhotoLight           = require("Modules.Cameras.Managers.PhotoLight")
 
 local MAX_CAMERA_DT = 0.1   -- seconds of camera motion one frame moves at most
 local APERTURE_STEP = 1.25  -- per press of the aperture keys
@@ -24,8 +26,8 @@ local AIM_SECONDS = 0.25    -- how often the live check looks for a photo commis
 --- of its own (Ctrl + wheel), the sim frozen or in slow motion, the HUD hidden, and
 --- the post chain's photo look (RenderCoreSystem's `photoFx`) over one of the game's
 --- looks (Config.render.looks): exposure, depth of
---- field with a focus picked on screen, a colour grade with its saturation,
---- contrast and temperature, vignette, chromatic aberration, film grain and a
+--- field with a focus picked on screen, a colour table (`ColorTables`: the game's or the
+--- player's own file) with its strength, saturation, contrast and temperature, vignette, chromatic aberration, film grain and a
 --- frame to crop to. Enter saves a hi-res screenshot.
 ---
 --- The game state calls `toggle` on its key, then `handleInput` each frame while
@@ -33,7 +35,8 @@ local AIM_SECONDS = 0.25    -- how often the live check looks for a photo commis
 --- view is its panel: a slider or a switch per setting, through `get` and `set`.
 --- The look stays from one photo session to the next while the game's look stays
 --- the same; the lens, the speed and the focus start from the view each time. A
---- look picked in photo mode is the game's again when photo mode closes.
+--- look picked in photo mode is the game's again when photo mode closes. The picture's light (the sun turned,
+--- two lamps: `PhotoLight`) is only ever in the picture, and gone when photo mode closes.
 ---@class PhotoModeSystem
 ---@overload fun(self: PhotoModeSystem): PhotoModeSystem class internal
 ---@overload fun(): PhotoModeSystem class external
@@ -84,7 +87,7 @@ function PhotoModeSystem:toggle(subject)
 end
 
 -- The photo look's settings that come from the game's look (`defaultLook`): picked again with a look
-local LOOK_FIELDS = { "gradeIndex", "saturation", "contrast", "temperature", "vignette", "aberration", "glow",
+local LOOK_FIELDS = { "table", "tableStrength", "streak", "saturation", "contrast", "temperature", "vignette", "aberration", "glow",
     "splitTone", "grain" }
 
 --- The look the game has now, from the post settings: the photo look starts from it.
@@ -92,15 +95,12 @@ local LOOK_FIELDS = { "gradeIndex", "saturation", "contrast", "temperature", "vi
 function PhotoModeSystem:defaultLook()
     local post = RenderCoreSystem.postSettings
     local grade = post.colorgrade
-    local gradeIndex = 1
-    for i, name in ipairs(Config.render.photo.grades) do
-        if name == grade.mode then gradeIndex = i end
-    end
     return {
         gameLook    = Looks.current(), -- the game's look it started from
         lookIndex   = Looks.index(Looks.current()), -- into Config.render.looks.order
         exposure    = 0, -- stops
-        gradeIndex  = gradeIndex,
+        table       = ColorTables.gradeKey(grade.mode), -- a `ColorTable`'s key: the game look's own grade
+        tableStrength = 1,
         saturation  = grade.saturation,
         contrast    = grade.contrast,
         temperature = grade.temperature,
@@ -115,6 +115,9 @@ function PhotoModeSystem:defaultLook()
         frameIndex  = 1,
         dof         = false,
         aperture    = Config.render.photo.dof.aperture,
+        blurShape   = 1, -- into Config.render.photo.dof.shapes
+        halation    = 0,
+        streak      = nil, -- the game's, until it is set
     }
 end
 
@@ -146,6 +149,10 @@ function PhotoModeSystem:enter(subject)
     self.gameLook = Looks.current()
     if self.look and self.look.gameLook ~= self.gameLook then self.look = nil end
     self.look = self.look or self:defaultLook()
+    -- The player's folder as it is now: a file mended or added since is in, one taken out is not
+    ColorTables.refresh()
+    if not ColorTables.index(self.look.table) then self.look.table = self:defaultLook().table end
+    PhotoLight.reset()
     local picked = Config.render.looks.order[self.look.lookIndex]
     if picked and picked ~= self.gameLook then Looks.apply(picked) end
     local fx = RenderCoreSystem:getPhotoFx()
@@ -172,6 +179,7 @@ function PhotoModeSystem:exit()
     self.active = false
     self.aim = nil
     if Looks.current() ~= self.gameLook then Looks.apply(self.gameLook) end
+    PhotoLight.reset()
     self.controller:disable()
     self.film:release()
     GameState.timeScale = 1.0
@@ -217,7 +225,12 @@ function PhotoModeSystem:applyLook()
     local fx = RenderCoreSystem:getPhotoFx()
     local photo, look = Config.render.photo, self.look
     fx.exposure = 2 ^ look.exposure
-    fx.grade = photo.grades[look.gradeIndex]
+    local entry = ColorTables.get(look.table)
+    fx.table, fx.grade = look.table, entry and entry.grade
+    fx.tableStrength = look.tableStrength
+    fx.blurShape = look.blurShape
+    fx.halation = look.halation
+    fx.streak = look.streak
     fx.saturation = look.saturation
     fx.contrast = look.contrast
     fx.temperature = look.temperature
@@ -244,6 +257,11 @@ function PhotoModeSystem:applyTime()
     if scale > 0 then self.lastRunningIndex = self.timeIndex end
     GameState.timeScale = scale > 0 and scale or 1.0
     if scale > 0 then GameState:Unpause() else GameState:Pause() end
+end
+
+---@return number game units per metre
+local function perMetre()
+    return ScaleConfig:toGameUnits(1, "starSystem")
 end
 
 ---@param list table
@@ -355,7 +373,7 @@ function PhotoModeSystem:act(name)
     elseif name == "Look" then
         self:set("look", nextIndex(Config.render.looks.order, look.lookIndex))
     elseif name == "Grade" then
-        self:set("grade", nextIndex(photo.grades, look.gradeIndex))
+        self:nextTable()
     elseif name == "Vignette" then
         self:set("vignette", nextStep(photo.vignettes, look.vignette))
     elseif name == "Grain" then
@@ -382,24 +400,90 @@ end
 function PhotoModeSystem:resetLook()
     if self.active and Looks.current() ~= self.gameLook then Looks.apply(self.gameLook) end
     self.look = self:defaultLook()
+    PhotoLight.reset()
     self:applyLook()
 end
 
----@return number game units per metre
-local function perMetre()
-    return ScaleConfig:toGameUnits(1, "starSystem")
+--- The next colour table of the list that can be used.
+function PhotoModeSystem:nextTable()
+    local at = ColorTables.index(self.look.table) or 1
+    for _ = 1, #ColorTables.list() do
+        local list = ColorTables.list()
+        at = at % #list + 1
+        if self:set("table", list[at].key) then return end
+        at = at - 1 -- the broken one is out of the list
+    end
+end
+
+--- For a frame that shows the tables' previews: they are drawn in it, and a table more is loaded for them. What is
+--- wrong with a file of the player's is a note.
+---@return Tex2D|nil the previews (`RenderCoreSystem:tablePreviews`), once there are any
+function PhotoModeSystem:showTables()
+    if not self.active then return nil end
+    local broken = ColorTables.loadSome(1)
+    if broken then self:showNote(broken.file .. " " .. broken.problem) end
+    RenderCoreSystem:getPhotoFx().previews = true
+    return RenderCoreSystem:tablePreviews()
+end
+
+--- How far what the picture is of is from the camera: the focus, else the ship, game units.
+---@private
+---@return number
+function PhotoModeSystem:reach()
+    local focus = RenderCoreSystem:getPhotoFx().focus
+    if focus and focus < INFINITY then return focus end
+    local subject = self.subject and self.subject:isValid() and self.subject or nil
+    return subject and self:distanceTo(subject, self.controller:getPosition()) or 100 * perMetre()
+end
+
+--- Puts a lamp where the camera is.
+---@param i integer
+function PhotoModeSystem:placeLamp(i)
+    if not self.active then return end
+    PhotoLight.place(i, self.controller:getPosition(), self:reach())
+    PhotoLight.lamps[i].on = true
+end
+
+--- Switches a lamp on or off. One that has no place yet gets its first (`Config.render.photo.lamps.start`).
+---@private
+---@param i integer
+---@param on boolean
+function PhotoModeSystem:switchLamp(i, on)
+    local lamp = PhotoLight.lamps[i]
+    lamp.on = on and self.active
+    if not lamp.on or lamp.pos then return end
+    local start, reach = Config.render.photo.lamps.start[i], self:reach()
+    local rot, eye = self.controller:getRotation(), self.controller:getPosition()
+    local right, up, ahead = rot:getRight(), rot:getUp(), rot:getForward()
+    local function along(axis)
+        return reach * (start.right * right[axis] + start.up * up[axis] + start.ahead * ahead[axis])
+    end
+    local x, y, z = along("x"), along("y"), along("z")
+    -- As far from the lamp as the focus is
+    local fx, fy, fz = reach * ahead.x - x, reach * ahead.y - y, reach * ahead.z - z
+    PhotoLight.place(i, Position(eye.x + x, eye.y + y, eye.z + z), math.sqrt(fx * fx + fy * fy + fz * fz))
+end
+
+-- The lamps' settings by name: which lamp, and what of it
+local LAMP_SETTINGS = {}
+for i = 1, #Config.render.photo.lamps.start do
+    for suffix, field in pairs({ [""] = "on", Stops = "stops", Kelvin = "kelvin" }) do
+        LAMP_SETTINGS["lamp" .. i .. suffix] = { lamp = i, field = field }
+    end
 end
 
 --- A setting of photo mode, as the panel shows it:
 ---  fov (degrees, vertical), roll (degrees, right positive), speed (metres per second),
 ---  time (index into Config.render.photo.timeScales), exposure (stops), dof (boolean),
 ---  focus (metres, math.huge = infinity), aperture (pixels), look (index into
----  Config.render.looks.order), grade (index into the grades),
+---  Config.render.looks.order), table (a `ColorTable`'s key), tableStrength, blurShape (index into the
+---  shapes), halation, streak, sunTurn and sunHeight (degrees), lamp1 and lamp2 (boolean), lamp1Stops and
+---  lamp1Kelvin (and lamp2's),
 ---  saturation, contrast, temperature, vignette, aberration, glow, splitTone, shadows,
 ---  midtones (stops), highlights, grain, frame (index into the
 ---  letterboxes), showShip (boolean).
 ---@param name string
----@return number|boolean
+---@return number|boolean|string
 function PhotoModeSystem:get(name)
     local look = self.look or self:defaultLook()
     local fx = RenderCoreSystem:getPhotoFx()
@@ -414,7 +498,15 @@ function PhotoModeSystem:get(name)
         return fx.focus / perMetre()
     elseif name == "aperture" then return look.aperture
     elseif name == "look" then return look.lookIndex
-    elseif name == "grade" then return look.gradeIndex
+    elseif name == "streak" then
+        if look.streak then return look.streak end
+        local post = RenderCoreSystem.postSettings
+        return post.streak.enable and post.bloom.enable and post.streak.strength or 0
+    elseif name == "sunTurn" then return PhotoLight.turn
+    elseif name == "sunHeight" then return PhotoLight.height
+    elseif LAMP_SETTINGS[name] then
+        local at = LAMP_SETTINGS[name]
+        return PhotoLight.lamps[at.lamp][at.field]
     elseif name == "frame" then return look.frameIndex
     elseif name == "showShip" then return self.showShip
     end
@@ -423,6 +515,9 @@ end
 
 -- The look's settings that are plain numbers, with their ranges (a function: the config may change)
 local LOOK_RANGES = {
+    tableStrength = function() return 0, 1 end,
+    halation    = function() return 0, 1 end,
+    streak      = function() return 0, Config.render.photo.streakMax end,
     saturation  = function() return 0, 2 end,
     contrast    = function() return 0.5, 1.5 end,
     temperature = function() return -1, 1 end,
@@ -438,7 +533,8 @@ local LOOK_RANGES = {
 
 --- Changes a setting (see `get` for the names and units); the value is kept to its range.
 ---@param name string
----@param value number|boolean
+---@param value number|boolean|string
+---@return boolean whether it was taken
 function PhotoModeSystem:set(name, value)
     local photo, look = Config.render.photo, self.look or self:defaultLook()
     self.look = look
@@ -470,7 +566,7 @@ function PhotoModeSystem:set(name, value)
     elseif name == "aperture" then
         look.aperture = Math.Clamp(value, 1, photo.dof.apertureMax)
     elseif name == "look" then
-        -- The game's look under the photo look: its grade, saturation, vignette and the rest start from it
+        -- The game's look under the photo look: its table, saturation, vignette and the rest start from it
         local order = Config.render.looks.order
         look.lookIndex = Math.Clamp(math.floor(value), 1, #order)
         if self.active then
@@ -478,8 +574,28 @@ function PhotoModeSystem:set(name, value)
             local own = self:defaultLook()
             for _, field in ipairs(LOOK_FIELDS) do look[field] = own[field] end
         end
-    elseif name == "grade" then
-        look.gradeIndex = Math.Clamp(math.floor(value), 1, #photo.grades)
+    elseif name == "table" then
+        if not ColorTables.get(value) then
+            local broken = ColorTables.drop(value)
+            if broken then self:showNote(broken.file .. " " .. broken.problem) end
+            return false
+        end
+        look.table = value
+    elseif name == "blurShape" then
+        look.blurShape = Math.Clamp(math.floor(value), 1, #photo.dof.shapes)
+    elseif name == "sunTurn" then
+        PhotoLight.turn = self.active and Math.Clamp(value, -180, 180) or 0
+    elseif name == "sunHeight" then
+        PhotoLight.height = self.active and Math.Clamp(value, -90, 90) or 0
+    elseif LAMP_SETTINGS[name] then
+        local at, lamps = LAMP_SETTINGS[name], photo.lamps
+        if at.field == "on" then
+            self:switchLamp(at.lamp, value and true or false)
+        elseif at.field == "stops" then
+            PhotoLight.lamps[at.lamp].stops = Math.Clamp(value, -lamps.stops, lamps.stops)
+        else
+            PhotoLight.lamps[at.lamp].kelvin = Math.Clamp(value, lamps.kelvinMin, lamps.kelvinMax)
+        end
     elseif name == "frame" then
         look.frameIndex = Math.Clamp(math.floor(value), 1, #photo.letterboxes)
     elseif name == "showShip" then
@@ -488,9 +604,10 @@ function PhotoModeSystem:set(name, value)
         look[name] = Math.Clamp(value, LOOK_RANGES[name]())
     else
         Log.Warn("PhotoModeSystem: no setting '%s'", name)
-        return
+        return false
     end
     self:applyLook()
+    return true
 end
 
 --- The distance from `eye` to `entity`'s centre.

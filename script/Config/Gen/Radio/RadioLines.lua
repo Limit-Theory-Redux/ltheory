@@ -120,6 +120,25 @@ return {
             },
         },
     },
+    -- Marauders call their own, not whoever is in range: their base, or a ship of theirs that isn't out to fight.
+    pirateHit = {
+        channel = "open", priority = 3,
+        parts = {
+            {
+                "They've found us!", "We're being shot at!", "Wake up, all of you!",
+                { "All hands, we are under fire.", manner = "formal" },
+                { "They know where we are!", manner = "nervous" },
+                { "Look who came to die!", manner = "brash" },
+            },
+            {
+                "Don't let them get away!", "To the guns!",
+                { "It's the {other}!", weight = 2 }, { "Get the {other} off us!", weight = 2 },
+                { "Target is the {other}.", manner = "formal" },
+                { "Somebody get them off us!", manner = "nervous" },
+                { "You'll be scrap by morning, {other}!", manner = "brash" },
+            },
+        },
+    },
     -- A battle: someone who sees it tells of it.
     battle = {
         channel = "distress", priority = 2,
@@ -179,6 +198,32 @@ return {
                 "They took our cargo!", "They got what they came for.", "Part of our cargo is gone!",
                 { "Cargo lost to raiders. Crew unharmed.", manner = "formal" },
                 { "I'll have their hides for this!", manner = "brash" },
+            },
+        },
+    },
+    -- The same, for a building depot that raiders come to rob.
+    depotRaided = {
+        channel = "distress", priority = 3,
+        parts = {
+            {
+                "Raiders are coming for our stores!", "Pirates closing in on the depot!",
+                { "The {other} is closing in on the depot!", weight = 2 },
+                { "This is a distress call. Raider approaching the depot.", manner = "formal" },
+                { "They want our building goods!", manner = "nervous" },
+            },
+            {
+                "Anyone in range, we need help!", "We have no guns here!", "Requesting any armed ship nearby!",
+                { "This depot is unarmed. Requesting assistance.", manner = "formal" },
+                { "Please, hurry!", manner = "nervous" },
+            },
+        },
+    },
+    depotRobbed = {
+        channel = "distress", priority = 4,
+        parts = {
+            {
+                "They emptied our racks!", "They got what they came for.", "Part of our stores is gone!",
+                { "Stores lost to raiders. Crew unharmed.", manner = "formal" },
             },
         },
     },

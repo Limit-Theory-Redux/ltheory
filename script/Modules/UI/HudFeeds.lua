@@ -122,8 +122,8 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field count integer how many mounts carry the weapon
 
 ---@class HudAimFeed
----@field marker table|nil { x, y, kind, deadZone }: the flight's cursor in window pixels ("cursor") or the
----travel drive's aim target ("stick"), and the dead zone's radius; nil while the player doesn't steer by hand
+---@field marker table|nil { x, y, kind, deadZone }: the flight's cursor in window pixels ("cursor") and the
+---dead zone's radius; nil while the player doesn't steer by hand
 ---@field nose table { position, forward }: the ship's place and where its nose points
 ---@field free boolean the cursor is free of the steering (`FlightPointer`): no marker, the nose shows
 ---@field armed boolean the ship carries weapons
@@ -185,20 +185,17 @@ HudFeeds.FLEET_PERIOD = 0.5
 HudFeeds.COMMS_S, HudFeeds.COMMS_MAX = 10, 3
 local fleetLeft, fleetSeen = 0, nil
 
--- ShipFlightSystem multiplies the thrust by 1 + BOOST_GAIN x boost; with linear drag the
--- top speed scales with the thrust, so full boost multiplies it by the same factor.
-local BOOST_SPEED_FACTOR = 1 + ShipFlightSystem.BOOST_GAIN
-
 ---@param ship Entity
----@param maxSpeed number its flight profile's top speed
+---@param profile FlightProfile the ship's
 ---@param driveState string
 ---@param setSpeed number|nil the share of the top speed the ship holds
 ---@return HudFlightFeed
-local function flightOf(ship, maxSpeed, driveState, setSpeed)
+local function flightOf(ship, profile, driveState, setSpeed)
+    local maxSpeed = profile.maxSpeed
     return {
         speed = ShipFlightSystem:getSpeed(ship),
         maxSpeed = maxSpeed,
-        boostSpeed = maxSpeed * BOOST_SPEED_FACTOR,
+        boostSpeed = maxSpeed * (1 + profile.boostGain), -- with linear drag the top speed scales with the thrust
         travelSpeed = maxSpeed * TravelDriveSystem:targetMultOf(ship),
         travel = driveState == "active" or driveState == "decelerating",
         setSpeed = setSpeed and setSpeed * maxSpeed,
@@ -336,7 +333,7 @@ end
 ---@param rb RigidBody the ship's
 ---@return HudAimFeed
 local function aimOf(player, rb)
-    local aim = PlayerAim.feed or {}
+    local aim = PlayerAim:feedNow() or {}
     local x, y, kind = player:aimMarker()
     local pos = rb:getPos()
     return {
@@ -562,7 +559,7 @@ function HudFeeds:update(player, dt)
     local travelCap = GravityWellSystem:getMaxDriveSpeedAt(pos, profile)
     local drive = ship:get(ConstructComponents.TravelDrive)
     local driveState = drive and drive:getState() or "idle"
-    self.flight = flightOf(ship, profile.maxSpeed, driveState, player:getSetSpeed())
+    self.flight = flightOf(ship, profile, driveState, player:getSetSpeed())
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.view = viewOf(player)

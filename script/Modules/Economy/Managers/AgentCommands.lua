@@ -5,10 +5,10 @@ local Nav = require("Modules.Navigation")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Presence = require("Modules.Presence")
 local ConstructComponents = require("Modules.Constructs.Components")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local CoreComponents = require("Modules.Core.Components")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md ("The fleet": direct orders)
 
@@ -74,8 +74,7 @@ end
 ---@param entity Entity|nil
 ---@return string
 local function nameOf(entity)
-    local name = entity and entity:get(NameComponent)
-    return name and name:getName() or tostring(entity)
+    return EntityName.within(entity, tostring(entity))
 end
 
 ---The contract the job works, if it is one: a security contract (patrol, sweep, escort, rescue) of a project,
@@ -115,12 +114,13 @@ function AgentCommands:stopWork(ship, agent)
         DockingSystem:release(ship)
     end
     system:endJob(agent)
+    agent.homeward, agent.restUntil = nil, nil
     FormationSystem:leave(ship)
     return gaveUp
 end
 
 ---Whether the ship can take the order: nil when it can, else why not ("unarmed", "no target",
----"not hostile").
+---"not hostile", "at truce").
 ---@param ship Entity
 ---@param kind string
 ---@param target Entity|nil
@@ -132,6 +132,10 @@ function AgentCommands:canTake(ship, kind, target)
     if (kind == "attack" or kind == "assault")
         and not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then
         return "not hostile"
+    end
+    local side = FactionManager:factionOf(ship) or ship
+    if (kind == "attack" or kind == "assault") and FactionManager:atPeace(side, target) then
+        return "at truce"
     end
     if wants == "system" then
         if type(target) ~= "number" then return "no system" end
@@ -147,8 +151,8 @@ end
 ---@param target Entity|integer|nil What the order is about: the ship to follow or attack, what to assault or
 ---guard, the station to dock at, the system to jump to
 ---@param wing integer|nil The wing of its fleet it patrols in, from 0 (`FleetOrders`); nil: alone
----@param hold { at: Position|nil, holdFire: boolean|nil }|nil How a hold is kept: `at` a place the ship
----flies to first (by default, where it is), and with `holdFire` it picks no fight
+---@param hold { at: Position|nil, by: Entity|nil, holdFire: boolean|nil }|nil How a hold is kept: `at` a place
+---the ship flies to first (by default, where it is), which moves with `by`, and with `holdFire` it picks no fight
 ---@return string|nil gaveUp The contract it gave up, if its job was one
 function AgentCommands:issue(ship, agent, kind, target, wing, hold)
     assert(self.Kinds[kind], "AgentCommands: no order " .. tostring(kind))
@@ -164,6 +168,11 @@ function AgentCommands:issue(ship, agent, kind, target, wing, hold)
         agent.commandTargetId, agent.commandSystem = target and target.id or nil, nil
     end
     agent.commandAt = { x = at.x, y = at.y, z = at.z }
+    if hold and hold.by then
+        local from = EntityPosition.Get(hold.by)
+        agent.commandTargetId = hold.by.id
+        agent.commandAt = { x = at.x - from.x, y = at.y - from.y, z = at.z - from.z }
+    end
     agent.commandIssuedAt = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     agent.commandApplied, agent.commandWing = false, wing
     agent.state = Enums.EconomyAgentState.Commanded
@@ -254,6 +263,8 @@ function AgentCommands:dockAt(ship, wanted)
         return station and not dead(station) and not FactionManager:isHostile(own, FactionManager:factionOf(station))
     end
     if welcome(wanted) and DockingSystem:requestDock(ship, wanted, false) then return wanted end
+    -- A hired ship has no use for another port than that of the place it works at.
+    if ship:get(require("Modules.Construction.Components").Contractor) then return nil end
     local stations = {}
     for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
         local station = Registry:alive(entry.entity and entry.entity.id)
@@ -333,7 +344,10 @@ function AgentCommands:apply(ship, agent)
     if kind ~= "follow" and ship:get(combatComponent()) then combatSystem():release(ship) end
     if kind == "hold" then
         local at = agent.commandAt
-        local centre = Position(at.x, at.y, at.z)
+        local by = Registry:alive(agent.commandTargetId)
+        if agent.commandTargetId and not by then return self:lift(ship, agent) end
+        local from = by and EntityPosition.Get(by)
+        local centre = from and Position(from.x + at.x, from.y + at.y, from.z + at.z) or Position(at.x, at.y, at.z)
         if armed(ship) and not agent.commandHoldsFire then
             local radius = ScaleConfig:toGameUnits(self.holdRadiusM, "starSystem")
             ship:add(combatComponent()(Enums.CombatTask.Patrol, circleRound(centre, radius, self.holdPoints), nil))
@@ -341,7 +355,8 @@ function AgentCommands:apply(ship, agent)
             -- One told to hold its fire waits where it stops, as long as that is near the place.
             local near = ScaleConfig:toGameUnits(self.waitM, "starSystem")
             local there = agent.commandHoldsFire and EntityPosition.Get(ship):distance(centre) <= near
-            agent.order = Nav.order(ship, there and Nav.Orders.Hold {} or Nav.Orders.MoveTo { target = centre })
+            agent.order = Nav.order(ship, there and Nav.Orders.Hold {}
+                or Nav.Orders.MoveTo { target = centre, frame = by })
         end
         agent.activity = "holding position"
     elseif kind == "follow" then
@@ -426,6 +441,8 @@ function AgentCommands:keepsPort(ship, agent)
     if agent.command ~= "dock" then return false end
     -- The ship the player left to fly another stays where they left it.
     if agent.moored then return true end
+    -- A hired ship works from its berth.
+    if ship:get(require("Modules.Construction.Components").Contractor) then return true end
     if not require("Modules.Player.Managers.PlayerShipSales").isPicked(ship) then return false end
     local Docking = require("Modules.Docking.Components").Docking
     local flown = require("Modules.Player.Managers.PlayerManager"):getShip()

@@ -2,8 +2,10 @@ local Registry            = require("Core.ECS.Registry")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RadioLines          = require("Config.Gen.Radio.RadioLines")
 local DiscoveryThings     = require("Modules.Discovery.Managers.DiscoveryThings")
+local Construction        = require("Modules.Construction.Components")
 local Docking             = require("Modules.Docking.Components")
 local Factions            = require("Modules.Factions.Components")
+local FactionManager      = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local PlayerManager       = require("Modules.Player.Managers.PlayerManager")
 local PlayerStance        = require("Modules.Player.Managers.PlayerStance")
@@ -73,7 +75,9 @@ function RadioSystem:registerEvents()
     WorldEvents:subscribe("Retreating", function(e)
         self:ask { kind = "retreating", sender = e.ship, other = e.from }
     end)
-    WorldEvents:subscribe("RaidBegun", function(e) self:ask { kind = "raided", sender = e.ship, other = e.by } end)
+    WorldEvents:subscribe("RaidBegun", function(e)
+        self:ask { kind = e.ship:get(Construction.Depot) and "depotRaided" or "raided", sender = e.ship, other = e.by }
+    end)
     WorldEvents:subscribe("RaidEnded", function(e) self:onRaidEnded(e) end)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
 end
@@ -152,18 +156,27 @@ function RadioSystem:onDockRequested(e)
     self:ask { kind = "dockRequest", sender = e.ship, other = e.station, station = e.station, onSpoken = answered }
 end
 
----A ship that was saved thanks whoever did it; one that was robbed says so.
+---A ship, or a building depot, that was saved thanks whoever did it; one that was robbed says so.
 ---@param e { ship: Entity, outcome: RaidOutcome, by: Entity|nil }
 function RadioSystem:onRaidEnded(e)
     if e.by then
         self:ask { kind = "saved", sender = e.ship, other = e.by }
     elseif e.outcome == "robbed" then
-        self:ask { kind = "robbed", sender = e.ship }
+        self:ask { kind = e.ship:get(Construction.Depot) and "depotRobbed" or "robbed", sender = e.ship }
     end
 end
 
----The first hit on a ship makes it speak: a warship of the fight, any other for help. One on the player's
----ship makes the hostile captain who fired it speak.
+---What a ship or station that is hit calls: a warship tells of the fight, a marauders' base or other ship of
+---theirs calls its own, and any other calls for help.
+---@param victim Entity
+---@return string kind
+local function hitCall(victim)
+    if victim:get(Factions.CombatAgent) then return "engaged" end
+    return FactionManager:isMarauders(FactionManager:factionOf(victim)) and "pirateHit" or "attacked"
+end
+
+---The first hit on a ship or station makes it speak (`hitCall`). One on the player's ship makes the hostile
+---captain who fired it speak.
 ---@param victim Entity
 ---@param attacker Entity|nil
 function RadioSystem:onHit(victim, attacker)
@@ -179,7 +192,7 @@ function RadioSystem:onHit(victim, attacker)
             self:ask { kind = "threat", sender = attacker }
         end
     elseif attacker and attacker.id ~= ship.id then
-        self:ask { kind = ship:get(Factions.CombatAgent) and "engaged" or "attacked", sender = ship, other = attacker }
+        self:ask { kind = hitCall(ship), sender = ship, other = attacker }
     end
 end
 

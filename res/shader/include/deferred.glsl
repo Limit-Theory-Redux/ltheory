@@ -1,5 +1,6 @@
 #include math
 #include material_id
+#include ground_white
 
 layout(location = 1) out vec4 outGBuffer1;
 layout(location = 2) out vec4 outGBuffer2;
@@ -57,8 +58,8 @@ void setMaterial(float m) {
   outGBuffer1.w = m;
 }
 
-// A planet's ground is lit by itself, so its roughness lights nothing: that lane says how white the ground is
-// (snow, ice, salt), for the exposure (filter/exposure_white): from 2 (not at all) to 3 (white), over any roughness.
+// A planet's ground is lit by itself, so its roughness lights nothing: that lane says how white or black the ground
+// is, -1 to 1, for the exposure (include/ground_white, filter/exposure_white).
 void setGroundWhite(float white) {
-  outGBuffer1.z = 2.0 + white;
+  outGBuffer1.z = groundWhiteLane(white);
 }

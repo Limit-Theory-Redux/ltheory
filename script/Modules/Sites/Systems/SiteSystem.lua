@@ -22,11 +22,13 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 
 -- How far its sites spread, in metres, by kind, for a signal whose spec does not say.
 local SIZE_M = { battlefield = 6000, wreckage = 3000, ruins = 2500, cradle = 2000, cache = 800,
-    capital = 3000, fleet = 6000 }
+    capital = 3000, fleet = 6000, haven = 2500 }
 -- The ships a side lost, by kind of site, for a side whose spec does not say.
 local SHIPS = { battlefield = { "Fighter", "Fighter", "Bomber", "Frigate" }, wreckage = { "Fighter", "Frigate" },
     ruins = { "Hauler" }, cradle = { "Hauler" }, cache = { "Hauler" }, capital = { "Hauler" },
-    fleet = { "Frigate", "Fighter", "Bomber", "Fighter" } }
+    fleet = { "Frigate", "Fighter", "Bomber", "Fighter" }, haven = { "Fighter", "Frigate" } }
+-- The kinds of site whose station was shot to pieces, not left.
+local WRECKED = { wreckage = true, haven = true }
 -- Seconds in a year of a site's age, for how long ago its pieces broke and burnt (they are cold long
 -- before a year is out: a day will do).
 local AGE_S = 86400
@@ -56,13 +58,14 @@ local SiteSystem = Class("SiteSystem", function(self)
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
 end)
 
----A site's key: its system and its signal's placement (the atlas keeps it by these), or its signal's
----entity for one not placed (its record lasts while the signal does).
+---A site's key: its system and its signal's key (the atlas keeps it by these), or its signal's entity
+---for one not placed (its record lasts while the signal does).
 ---@param entity Entity
 ---@param signal SignalComponent
 ---@return string key, boolean lasting
 local function keyOf(entity, signal)
-    if signal.place then return string.format("%s:%d", tostring(Atlas.here or 0), signal.place), true end
+    local named = signal.key or signal.place
+    if named then return string.format("%s:%s", tostring(Atlas.here or 0), tostring(named)), true end
     return "entity:" .. tostring(entity.id), false
 end
 
@@ -80,8 +83,14 @@ function SiteSystem:specOf(entity, signal)
         for i = 1, #key do seed = (seed * 31 + key:byte(i)) % 2147483647 end
     end
     local sides = {}
-    for i, side in ipairs(given.sides or {}) do
-        sides[i] = { style = side.style or "Industrial", name = side.name, amount = side.amount,
+    if signal.kind == "haven" then
+        -- A den's own side is no faction of the history, whose sides are those that broke it: pirates, in
+        -- the style and the ships marauders have.
+        sides[1] = { style = HullStyleDefs.forFactionType(Enums.FactionType.Marauders).name, name = "a pirate",
+            ships = { "Fighter" } }
+    end
+    for _, side in ipairs(given.sides or {}) do
+        sides[#sides + 1] = { style = side.style or "Industrial", name = side.name, amount = side.amount,
             ships = side.ships or SHIPS[signal.kind] or { "Hauler" } }
     end
     if #sides == 0 then
@@ -92,7 +101,7 @@ function SiteSystem:specOf(entity, signal)
     end
     return {
         kind = signal.kind, seed = seed, sizeM = given.sizeM or SIZE_M[signal.kind] or 2000,
-        age = given.age or 0, sides = sides, amount = given.amount, legend = signal.legend,
+        age = given.age or 0, sides = sides, amount = given.amount, legend = signal.legend, hull = given.hull,
     }
 end
 
@@ -118,7 +127,8 @@ function SiteSystem:update()
             seen[key] = true
             local site = self.sites[key]
             if not site then
-                site = { key = key, lasting = lasting, place = signal.place, system = Atlas.here, built = {}, round = 0 }
+                site = { key = key, lasting = lasting, place = signal.key or signal.place, system = Atlas.here,
+                    built = {}, round = 0 }
                 self.sites[key] = site
             end
             site.signal = entity
@@ -231,10 +241,13 @@ local function breakUp(piece, mesh, material, position, rotation, scale, age)
     local field = DebrisFieldSystem:breakUp(DebrisFieldSystem.pose(position, rotation, scale,
         mesh:getRadius() * scale), mesh, material, piece.seed, brokeAt)
     local data = field:get(Salvage.DebrisField)
-    -- Drifted as far apart as it asks; a piece that barely drifted barely turns.
-    local spread = piece.spread or 1
-    local turning = math.min(1, spread)
-    for _, m in ipairs(data.motions) do
+    -- Drifted as far apart as it asks; a piece that barely drifted barely turns. Of those still there (the
+    -- largest: `setShown`) the smallest may have come loose.
+    local still = math.ceil(#data.motions * (piece.share or 1))
+    local held = still - math.floor(still * (piece.loose or 0) + 0.5)
+    for i, m in ipairs(data.motions) do
+        local spread = i > held and piece.looseSpread or piece.spread or 1
+        local turning = math.min(1, spread)
         m.vx, m.vy, m.vz = m.vx * spread, m.vy * spread, m.vz * spread
         m.spin, m.kick = m.spin * turning, m.kick * turning
     end
@@ -265,13 +278,15 @@ function SiteSystem:makePiece(site, i, piece, state, middle)
         local WreckSystem = require("Modules.Salvage.Systems.WreckSystem")
         local kindName = piece.ship or "Hauler"
         local kind = ShipKinds[kindName] or ShipKinds.Hauler
-        local hull = HullClasses:sizeOf(kind.name)
+        local hull = piece.hull and Enums.ShipHulls[piece.hull] or HullClasses:sizeOf(kind.name)
         local generation = piece.ship and HullStyleDefs.generationOf(styleOf(piece.style), kind.style or kind.name) or nil
         local field
         if piece.what == "broken" then
             local mesh, material = require("Modules.Constructs.Managers.Generators.ShipGenerator"):hull(piece.seed,
                 Enums.ShipType.Fighter, { hull = hull, generation = generation })
-            field = breakUp(piece, mesh, material, position, rotation, Config.game.shipHulls.scale[hull], age)
+            local scale = require("Modules.Spawning.Systems.SpawnerSystem").scaleOf(
+                { hull = hull, generation = generation }, piece.seed)
+            field = breakUp(piece, mesh, material, position, rotation, scale, age)
         elseif piece.what == "station" then
             local StationGenerator = require("Modules.Constructs.Managers.Generators.StationGenerator")
             local stationGeneration = derelict(HullStyleDefs.stationGenerationOf(styleOf(piece.style), piece.station))
@@ -297,7 +312,7 @@ function SiteSystem:makePiece(site, i, piece, state, middle)
         end
         if field then require("Modules.Salvage.Systems.DebrisFieldSystem"):setShown(field, data:getShareLeft()) end
         if piece.what == "station" then
-            local name = string.format("%s of %s", site.spec.kind == "wreckage" and "Wreckage" or "Ruins", piece.name)
+            local name = string.format("%s of %s", WRECKED[site.spec.kind] and "Wreckage" or "Ruins", piece.name)
             data.name = name
             entity:get(NameComponent):setName(name)
         end

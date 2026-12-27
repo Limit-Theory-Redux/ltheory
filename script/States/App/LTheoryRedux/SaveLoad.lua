@@ -11,18 +11,23 @@ local SaveGame = require('Core.Save.SaveGame')
 local GameSave = require('States.GameSave')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local EnterScreen = require('UI.EnterScreen')
+local CoreComponents = require('Modules.Core.Components')
 
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
 
     --- Whether the game can be saved now: a game is running, past its history's timelapse, in a
-    --- scenario a save can rebuild (one whose setup spawns its own things can't).
+    --- scenario a save can rebuild (one whose setup spawns its own things can't), and the player's
+    --- ship is not destroyed: a save of that would take the place of a good one.
     ---@return boolean ok
     ---@return string|nil why
     function LimitTheoryRedux:canSave()
         if not self.playerShip or not self.scenario then return false, "no game is running" end
         if self.historyTimelapse then return false, "the history is still playing" end
         if self.scenario.setup then return false, "the " .. (self.scenario.name or self.scenario.id) .. " scenario can't be saved" end
+        local ship = self.playerShip
+        local health = ship:isValid() and ship:get(CoreComponents.Health)
+        if not ship:isValid() or (health and health:isDestroyed()) then return false, "your ship is lost" end
         return true
     end
 
@@ -231,6 +236,8 @@ return function(LimitTheoryRedux)
                     while not (job.enter and job.enter:isDone()) do FrameScheduler:nextFrame() end
                     self.historyTimelapse = nil
                     self:finishStartGame()
+                    -- The place it named is the player's to look for.
+                    require('Modules.Missions').NamedPlace.keep(job.enter.story.place)
                     GameState:Unpause()
                     EnterScreen.arrive()
                 end

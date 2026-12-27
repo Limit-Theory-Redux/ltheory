@@ -29,13 +29,17 @@ local STEP = 1 / 60
 -- A bound that turns a flight that never ends into a failure.
 local MAX_FLIGHT_S = 300
 
--- Metres: a station's radius, the distance from its approach point within which the ship's braking is
--- watched, and the speed (a second) it may regain there.
-local STATION_M, BRAKING_M, REGAINED_M = 3000, 500, 10
+-- Metres: a station's radius, and the speed (a second) a braking ship may regain.
+local STATION_M, REGAINED_M = 3000, 10
+-- Seconds at its top speed: the way to its approach point on which the ship's braking is watched. It
+-- begins after the corner onto the last leg (`NavConfig.approachGateS`), out of which the ship picks up speed.
+local BRAKING_S = 5 / 3
 -- Station radii from the centre to the stop in front of a port.
 local PORT_RADII = 1.6
 -- In station radii: how far from its place a ship may stop.
 local PORT_REACH = 0.1
+-- Seconds: the longest flight to a stop whose direction points back at the ship. It takes about 40.
+local REVERSED_S = 60
 
 ---@return gameunit
 local function metres(n) return ScaleConfig:toGameUnits(n, "starSystem") end
@@ -92,6 +96,7 @@ end
 ---Flies the orders until all have ended.
 ---@param orders Entity[]
 ---@return boolean done Whether every order is done
+---@return number seconds How long they flew
 function ArrivalFacingTest:fly(orders)
     local steps = 0
     for _ = 1, math.floor(MAX_FLIGHT_S / STEP) do
@@ -107,7 +112,7 @@ function ArrivalFacingTest:fly(orders)
     Log.Info("NavigationArrivalFacingTest: flown %.0f s", steps * STEP)
     local done = true
     for _, order in ipairs(orders) do done = done and Nav.status(order) == Status.Done end
-    return done
+    return done, steps * STEP
 end
 
 ---@return number degrees The angle between the ship's nose and the direction (dx, dy, dz)
@@ -183,11 +188,12 @@ function ArrivalFacingTest:caseBrakesOnce()
         Nav.Orders.MoveTo { target = body.entity, arriveFacing = { lookAt = body.entity } })
     -- The station's approach point: ahead of its nose, which is -z.
     local goal = Position(0, 0, -NavConfig.approachRadii.station * radius)
+    local watched = BRAKING_S * ConstructComponents.FlightProfile.ProfileOf(ship.entity).maxSpeed
     local slowest, regained = math.huge, 0
     for _ = 1, math.floor(MAX_FLIGHT_S / STEP) do
         if Nav.status(order) == Status.Done then break end
         self:step()
-        if ship.rb:getPos():distance(goal) < metres(BRAKING_M) then
+        if ship.rb:getPos():distance(goal) < watched then
             local speed = ship.rb:getVelocity():length()
             slowest = math.min(slowest, speed)
             regained = math.max(regained, speed - slowest)
@@ -235,13 +241,16 @@ function ArrivalFacingTest:casePort(name, start)
     self:despawn({ ship, body })
 end
 
----A stop whose direction points back at the ship: it goes past and comes straight back along the line.
+---A stop whose direction points back at the ship: it stops and turns round there, without a detour.
 function ArrivalFacingTest:caseReversed()
     local ship = self:ship(SIDE)
     local order = Nav.order(ship.entity, Nav.Orders.MoveTo {
         target = Position(BODY_AT, 0, 0), arriveFacing = { direction = Vec3d(-1, 0, 0) },
     })
-    self:check(self:fly({ order }), "a direction back at the ship: the order is done")
+    local done, seconds = self:fly({ order })
+    self:check(done, "a direction back at the ship: the order is done")
+    self:check(seconds <= REVERSED_S, "a direction back at the ship: it does not linger",
+        string.format("%.0f s", seconds))
     self:checkAligned("a direction back at the ship", noseAngle(ship, -1, 0, 0))
     Nav.release(order)
     self:despawn({ ship })

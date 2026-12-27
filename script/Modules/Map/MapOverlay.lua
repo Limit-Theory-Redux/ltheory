@@ -473,6 +473,8 @@ local function markPx(view, e, depth)
 end
 
 local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, field = 4, ship = 6, battle = 1 }
+-- The kinds whose label tries every side of its mark before it is left out.
+local BODY_LABEL = { star = true, planet = true, moon = true }
 
 function MapOverlay:drawBodyLabels(alpha)
     local view = self.view
@@ -530,7 +532,21 @@ function MapOverlay:drawBodyLabels(alpha)
                 local isSel = sel and view.same(e.entity, sel.entity)
                 local left = e.kind == "player" and not isSel
                 local lx, ly = left and (x - px - 6 * k - lw) or (x + px + 6 * k), y - lh * 0.5
-                if self:place(lx, ly, lw, lh) or rank == 0 then
+                local placed = self:place(lx, ly, lw, lh) or rank == 0
+                -- A body keeps its name where there is room on another side of its mark.
+                if not placed and BODY_LABEL[e.kind] then
+                    lx, ly = x - px - 6 * k - lw, y - lh * 0.5
+                    placed = self:place(lx, ly, lw, lh)
+                    if not placed then
+                        lx, ly = x - lw * 0.5, y + px + 4 * k
+                        placed = self:place(lx, ly, lw, lh)
+                    end
+                    if not placed then
+                        ly = y - px - 4 * k - lh
+                        placed = self:place(lx, ly, lw, lh)
+                    end
+                end
+                if placed then
                     local c = isSel and C.Cyan or ((e.kind == "player" or e.own) and e.color) or (rank <= 2 and C.Ink or C.Ink2)
                     self:addLabel("body", e, text, size, x, y, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
                     self.labelList[#self.labelList].textW = lw
@@ -570,7 +586,7 @@ function MapOverlay:drawReticles()
             return x, y, 11 * k
         end
         local e = target.entry
-        if not e.mx or sysA < 0.3 then return nil end
+        if not e.mx or (view.bodyAlpha or 1) < 0.3 then return nil end
         local x, y, depth = cam:project(e.mx, e.my, e.mz)
         if not x then return nil end
         return x, y, markPx(view, e, depth) + 7 * k
@@ -735,6 +751,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             local more = #e.shipsHere > 3 and string.format(" +%d", #e.shipsHere - 3) or ""
             lines[#lines + 1] = { "Ships here", table.concat(names, ", ") .. more, color = e.shipsHere[1].color }
         end
+        if e.navalBase then lines[#lines + 1] = { "Naval base", e.navalBase } end
         if e.factionName then lines[#lines + 1] = { "Faction", (e.factionName:gsub("^the ", "")), color = e.factionColor } end
         -- The legend of the past it is named for, once the player knows the story.
         for _, row in ipairs(LegendLore.rowsFor(e.entity, e.fieldIndex)) do lines[#lines + 1] = row end
@@ -869,6 +886,18 @@ end
 
 local LEGEND_ROWS = 14
 
+-- The key to the jump lines' looks: state (`GalaxyRoute.knownGates`, "unknown" for none known), name,
+-- swatch colour and whether it is dashed.
+local LINK_KEY = {
+    { "active", "Gate", { 0.8, 0.86, 0.95 } },
+    { "damaged", "Damaged gate", MapStyle.GateStates.damaged.color },
+    { "closed", "Closed gate", MapStyle.GateStates.closed.color, true },
+    { "building", "Gate being built", MapStyle.GateStates.building.color, true },
+    { "derelict", "Derelict gate", MapStyle.GateStates.derelict.color, true },
+    { "none", "No gate", { 0.45, 0.55, 0.7 }, true },
+    { "unknown", "Gates unknown", { 0.36, 0.44, 0.58 } },
+}
+
 ---The mode's legend, its bottom at `bottom`: a search field, and its entries as rows a click filters
 ---the map by (again: clears it). Drawn, or with `measure` only its height returned.
 function MapOverlay:drawLegend(x, bottom, measure)
@@ -882,7 +911,18 @@ function MapOverlay:drawLegend(x, bottom, measure)
     local w = math.floor(280 * k)
     local searchH = math.floor(28 * k)
     local more = #list > shown and rowH or 0
-    local hgt = 34 * k + 8 * k + searchH + 6 * k + math.max(shown, 1) * rowH + more + 8 * k
+    -- Under the mode's entries, the jump lines' looks that are on the map, two a row.
+    local links = self.linkKey or {}
+    self.linkKey = links
+    local nLinks = 0
+    for _, key in ipairs(LINK_KEY) do
+        if view.linkStates and view.linkStates[key[1]] then
+            nLinks = nLinks + 1
+            links[nLinks] = key
+        end
+    end
+    local linkH = nLinks > 0 and (math.ceil(nLinks / 2) * rowH + 6 * k) or 0
+    local hgt = 34 * k + 8 * k + searchH + 6 * k + math.max(shown, 1) * rowH + more + linkH + 8 * k
     if measure then return hgt end
     local y = bottom - hgt
     MapStyle.panel(x, y, w, hgt, 0.88)
@@ -934,6 +974,20 @@ function MapOverlay:drawLegend(x, bottom, measure)
     end
     if more > 0 then
         MapStyle.text(string.format("+%d more: search to narrow", #list - shown), 11, x + 16 * k, ly + (shown == 0 and rowH or 0), w, rowH, C.Ink3, 1, F.Regular)
+    end
+    local top = y + hgt - linkH - 4 * k
+    for i = 1, nLinks do
+        local key = links[i]
+        local lx, rowY = x + 16 * k + ((i - 1) % 2) * w * 0.5, top + math.floor((i - 1) / 2) * rowH
+        local c = MapStyle.color({ key[3][1], key[3][2], key[3][3], 1 })
+        local mid = rowY + rowH * 0.5 - k
+        if key[4] then
+            DrawEx.SimpleRect(lx, mid, 4 * k, 2 * k, c)
+            DrawEx.SimpleRect(lx + 8 * k, mid, 4 * k, 2 * k, c)
+        else
+            DrawEx.SimpleRect(lx, mid, 12 * k, 2 * k, c)
+        end
+        MapStyle.text(key[2], 11, lx + 18 * k, rowY, w * 0.5 - 30 * k, rowH, C.Ink3, 1, F.Regular)
     end
     return hgt
 end
@@ -1109,10 +1163,11 @@ function MapOverlay:drawFlight(x, y, w, measure)
     local tx, tw, bx = x + 14 * k, w - bw - 36 * k, x + w - bw - 14 * k
     -- The autopilot: where it flies, and a button that cancels it.
     local ry = y + pad
-    local active = pilot.active()
-    MapStyle.text("AUTOPILOT", 11, tx, ry, tw, rowH * 0.5, C.Ink3, 1, F.Semibold)
+    local active, waiting = pilot.active(), pilot.waiting()
+    MapStyle.text(waiting and "AUTOPILOT AFTER UNDOCKING" or "AUTOPILOT", 11, tx, ry, tw, rowH * 0.5, C.Ink3, 1,
+        F.Semibold)
     MapStyle.text(active and pilot.targetName() or "Off", 13, tx, ry + rowH * 0.45, tw, rowH * 0.55,
-        active and C.Cyan or C.Ink2, 1, F.Medium)
+        active and not waiting and C.Cyan or C.Ink2, 1, F.Medium)
     if active then
         self:pilotButton(bx, ry + (rowH - bh) * 0.5, bw, bh, "CANCEL", GeneralActions.AutoPilotToggle, pilot.cancel)
     end
@@ -1121,7 +1176,7 @@ function MapOverlay:drawFlight(x, y, w, measure)
     local state, canToggle = pilot.drive()
     MapStyle.text("TRAVEL DRIVE", 11, tx, ry, tw, rowH * 0.5, C.Ink3, 1, F.Semibold)
     local text = state and (DRIVE_STATE[state] or (state:gsub("^%l", string.upper))) or "None"
-    if state and not canToggle and active then text = text .. " · autopilot's" end
+    if state and not canToggle and active and not waiting then text = text .. " · autopilot's" end
     MapStyle.text(text, 13, tx, ry + rowH * 0.45, tw, rowH * 0.55, state == "active" and C.Cyan or C.Ink2, 1, F.Medium)
     if state and canToggle then
         self:pilotButton(bx, ry + (rowH - bh) * 0.5, bw, bh, state == "idle" and "ENGAGE" or "STOP",

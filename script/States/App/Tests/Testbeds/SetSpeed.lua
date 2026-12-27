@@ -32,9 +32,9 @@ local SETTLE_S = 5
 local HELD = 0.03
 -- How far ahead the autopilot is sent, in game units.
 local AHEAD = 5000
--- Where the ship starts its run at the gate, in mouth radii in front of it, and the seconds it has to
--- fly through and arrive.
-local GATE_START, GATE_S = 3, 90
+-- Where the ship starts its run at the gate, in mouth radii in front of it, the seconds it has to fly
+-- through, and those the next system then has to load (minutes in a debug build).
+local GATE_START, GATE_S, ARRIVE_S = 3, 90, 600
 
 -- A galaxy has jump gates; with this seed the start system has a working one.
 local scenario = {}
@@ -228,7 +228,9 @@ local STEPS = {
         self:check(set ~= nil and set > 0.5, "the ship is set flying at the gate", text)
     end },
     { wait = 1, ready = function(self, waited)
-        return (self.jumpJob ~= nil and self.jumpJob.done == true) or waited > GATE_S
+        local job = self.jumpJob
+        if not job then return waited > GATE_S end
+        return job.done == true or waited > GATE_S + ARRIVE_S
     end, run = function(self)
         local job = self.jumpJob
         self:check(job ~= nil and job.to == self.toward, "with no key held it flies through the gate and jumps")

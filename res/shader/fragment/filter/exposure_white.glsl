@@ -1,9 +1,10 @@
 #include common
 #include exposure
+#include ground_white
 
-/* How much of the ground in each of the meter's cells is white (see include/exposure): the mean, over the 4 x 4
-   taps the meter reads (filter/exposure_meter), of what the surfaces' G-buffer says of it (`setGroundWhite`,
-   include/deferred). Drawn before the lighting takes the G-buffer over. */
+/* How much of the ground in each of the meter's cells is white (see include/exposure), less how much of it is
+   black: the mean, over the 4 x 4 taps the meter reads (filter/exposure_meter), of what the surfaces' G-buffer says
+   of it (include/ground_white). Drawn before the lighting takes the G-buffer over. */
 
 #group 2
 layout(std140) uniform Params {
@@ -25,7 +26,7 @@ void main() {
         for (int i = 0; i < 4; i++) {
             vec2 p = (cell + (vec2(i, j) + 0.5) / 4.0) / grid;
             vec4 g = texelFetch(normalMat, clamp(ivec2(p * vec2(size)), ivec2(0), size - 1), 0);
-            if (g.w == kNoShade) white += clamp(g.z - 2.0, 0.0, 1.0);
+            if (g.w == kNoShade) white += groundWhiteOfLane(g.z);
         }
     }
     outColor = vec4(white / 16.0);

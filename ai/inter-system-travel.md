@@ -304,17 +304,25 @@ one looks like a mere zoom, so the tunnel between them is made up, for the sense
 - **The way in** is a ring: the gate's own, or, from open space, a mouth that opens ahead and comes at the
   ship. A gate's opens once a ship comes near its front, whole and by itself, and stays open until the ship has
   left. The tunnel shows through it, and the old system round it in its own light, until the eye has passed.
-  Nothing cuts: only then is the old system torn down, unseen.
+  Seen from outside the tunnel stands still in the ring: its gas churns and turns slowly in place, and the lights on
+  its walls are points. The rush comes up as the ship flies in, and draws them out. It runs on into the deep there
+  too: no end shows through a gate.
+  Nothing cuts: only once the eye has passed is the old system torn down, unseen.
 - **The tunnel** (`include/wormhole_tunnel`): walls of glowing gas, with the light of the sky the ship left and
   of stars drawn out along them, in long bends. How far the ship has flown only ever grows, and the walls are
   made from that, so they run past one way and never come round again, however long the crossing takes.
-- **The star ahead**: the far end is in view from the start, mist in it lit by the next system's star. Its colour
-  is known before the system is built (the galaxy has each star's temperature). The far end comes nearer all
-  the time, ever more slowly, so it neither arrives early nor turns back.
-- **The next system** shows once it is built and has been drawn once behind the walls: the star takes the real
-  one's place, size and colour, the mist clears from it outward, and the far end is the arrival gate's ring with
-  the system itself inside. From then on the star shines through it, and comes to its full light over the whole
-  way out.
+- **No end in sight** until the next system is there: the tunnel winds on, and the light along it is its own. What
+  lies at its end is not known before, and a stand-in would change into the real thing before the player's eyes.
+- **The next system** shows once it is built, has been drawn once behind the walls, and the crossing has lasted long
+  enough: the gas far ahead parts, the mist in the opening, lit by the system's star, clears from the star outward, and
+  the far end is the arrival gate's ring with the system itself inside, its own sky, star and light. It lies at one
+  place along the way, so it comes nearer as fast as the walls stream by. All that lights the system is the system's own
+  from the first sight of it: its sky takes the old one's place behind the walls before (`LaneScene:skyTurn`), its star's
+  light and its haze come up as the gas parts, and grow as the opening nears: far off it shows only what lies close to
+  the star, which would be all glare. The star shines through it from then on, in
+  the lens too, and comes to its full light over the whole way out. Where a bend of the tunnel lies across the way, the
+  gas of its walls hides it (`tunnelClear`): first the star, which only shines straight, then the light of the mist
+  round it. Without a gate to arrive at, the end holds the mist and the star in it.
 - **The way out**: the ring comes up and passes the eye at the speed the ship leaves the gate with. The lane's
   light gives way to the system's meanwhile (its first light goes out before the other's comes in, so no
   shadow or glow swings round), and the overlay is gone before.

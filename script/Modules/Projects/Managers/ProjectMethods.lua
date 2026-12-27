@@ -8,6 +8,7 @@ local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
+local Lawlessness = require("Shared.Law.Lawlessness")
 
 -- Design: doc/script/projects.md
 
@@ -16,7 +17,8 @@ local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
 ---
 ---**Haul** (Supply): a contract on the job board for the station's input: every unit delivered to
 ---the station's bid earns a fee on top of the price, paid out of the project's escrow, at most
----`feeShare` of the item's start price and what the escrow holds for the units still wanted.
+---`feeShare` of the item's start price, more where the station is lawless (`feeCap`), and what the
+---escrow holds for the units still wanted.
 ---
 ---**HireSecurity** (Secure), **HireGuards** (Guard), **HireEscort** (Escort): a security contract on
 ---the job board (a patrol at a station, a sweep or a defense at a hotspot, an escort of a ship), its
@@ -51,9 +53,10 @@ ProjectMethods.orderGiveUpS = 1500
 ProjectMethods.orderWaitS = 300
 
 ---What buys ships for projects (the spawner, which knows the shipyards): `estimate(role)` the price
----of one, `count(ownerId, role)` the owner's ships of the role, `order(project, data)` buys one out of
----the project's escrow and spawns it, returning true when it did, `ready(role)` whether the hulls one
----takes are on hand, `parts(role)` a shipyard and the parts `{ item, count }` those hulls take there.
+---of one, `count(ownerId, role)` the owner's ships of the role (without its home fleet's),
+---`order(project, data)` buys one out of the project's escrow and spawns it, returning true when it did,
+---`ready(role)` whether the hulls one takes are on hand, `parts(role)` a shipyard and the parts
+---`{ item, count }` those hulls take there.
 ---@type table|nil
 local shipyard = nil
 
@@ -62,10 +65,12 @@ function ProjectMethods.setShipyard(hook)
     shipyard = hook
 end
 
----What a ship costs now (a shipyard's hull, or the spawner's price), or nil with nobody selling.
+---What a ship of a kind (or a light one) costs now, a shipyard's hull or the spawner's price, or nil with nobody
+---selling.
+---@param role string|nil
 ---@return number|nil
-function ProjectMethods.shipEstimate()
-    return shipyard and shipyard.estimate() or nil
+function ProjectMethods.shipEstimate(role)
+    return shipyard and shipyard.estimate(role) or nil
 end
 
 -- Who may take a project's contracts, as the job planner reads it.
@@ -124,13 +129,33 @@ function ProjectMethods.stillWanted(data, sold)
 end
 local stillWanted = ProjectMethods.stillWanted
 
+---What danger multiplies a haul's fee by where it goes, as it does what a station sets aside for it
+---(`Lawlessness.premiums`): the station's, or the system's for a place that has none yet.
+---@param station Entity|integer|nil
+---@return number
+function ProjectMethods.dangerFactor(station)
+    local lawlessness = require("Modules.Factions.Systems.LawlessnessSystem")
+    local at = station and Registry:alive(station)
+    local _, _, freight = Lawlessness.premiums(at and lawlessness:levelOf(at) or lawlessness:base())
+    return freight
+end
+
+---The most a unit of an item hauled to a station earns: `feeShare` of its start price, times the danger's
+---factor there.
+---@param item integer
+---@param station Entity|integer|nil
+---@return number
+function ProjectMethods.feeCap(item, station)
+    return MarketplaceSystem:getStartPrice(item) * ProjectMethods.feeShare * ProjectMethods.dangerFactor(station)
+end
+
 ---The fee a unit of a Haul contract pays now.
 ---@param data ProjectComponent
 ---@return integer
 function ProjectMethods.haulFee(data)
     local wanted = stillWanted(data)
     if wanted <= 0 then return 0 end
-    local cap = MarketplaceSystem:getStartPrice(data.target.item) * ProjectMethods.feeShare
+    local cap = ProjectMethods.feeCap(data.target.item, data.target.station)
     return math.floor(math.min(cap, data.escrow / wanted))
 end
 
@@ -276,7 +301,7 @@ local Methods = {
             local inventory = yard:get(Economy.Inventory)
             for _, part in ipairs(parts) do
                 local have = inventory and InventoryManager:count(inventory, part.item) or 0
-                local budget = math.ceil(part.count * MarketplaceSystem:getStartPrice(part.item) * ProjectMethods.feeShare)
+                local budget = math.ceil(part.count * ProjectMethods.feeCap(part.item, yard))
                 ProjectManager:create({ kind = "Supply", ownerId = data.ownerId, parentId = project.id, budget = budget,
                     takers = data.takers, target = { station = yard.id, item = part.item, quantity = have + part.count },
                     failIf = data.failIf })
@@ -322,15 +347,15 @@ local Methods = {
     },
     -- BattleGroup: each step counts the ships assigned to the group by kind, assigns the owner's free
     -- ships of a kind it is short of (`muster`), and orders one ship at a time of the first kind still
-    -- short, as Fleet does, funded from the owner. Its ships take no contracts: their captains guard
-    -- the station for it (`EconomyAgentSystem:groupPost`).
+    -- short, as Fleet does, funded from the owner. Its ships take no contracts: the owner's admiral
+    -- leads them (`AdmiralSystem`).
     MusterGroup = {
         usable = function(data) return shipyard ~= nil and BattleGroups[data.target.group or ""] ~= nil end,
         start = function(project, data) data.nextOrderAt = 0 end,
         step = function(project, data)
             if not Registry:alive(data.target.station) then
                 data.note = "its station is gone"
-                return ProjectManager:finish(project, "failed")
+                return ProjectMethods.disband(project, "failed")
             end
             local def = BattleGroups[data.target.group]
             local have = ProjectMethods.muster(project, data, def)
@@ -448,11 +473,13 @@ local Methods = {
                 require("Modules.Factions.Systems.LawSystem"):claim(data.target.offender, data.target.realm)
             end
             if total <= 0 then return end
+            local Reputation = require("Modules.Factions.Managers.Reputation")
             local escrow, names = data.escrow, {}
             for i, hunter in ipairs(hunters) do
                 -- The last takes what rounding left.
                 local amount = i == #hunters and data.escrow or math.floor(escrow * hunter.damage / total)
-                local paid = ProjectManager:pay(project, hunter.ship, amount, "bounty")
+                local players = Reputation:isPlayers(hunter.ship)
+                local paid = ProjectManager:pay(project, hunter.ship, amount, "bounty", hunter.damage / total)
                 if paid > 0 then
                     local PeopleManager = require("Modules.People.Managers.PeopleManager")
                     local agent = PeopleManager:commandOf(hunter.ship, Economy.EconomyAgent)
@@ -460,8 +487,7 @@ local Methods = {
                         agent:addEarnings("bounty", paid)
                         PeopleManager:reportEarnings(hunter.ship, "bounty", paid)
                     end
-                    local Reputation = require("Modules.Factions.Managers.Reputation")
-                    if Reputation:isPlayers(hunter.ship) then
+                    if players then
                         local name = tostring(data.target.name or "the target")
                         require("Modules.Player.Managers.PlayerFaction"):notify("bounty", "BOUNTY",
                             string.format("%d credits", paid), hunter.took
@@ -531,7 +557,7 @@ local Methods = {
             local scout = ProjectMethods.scoutIn(data)
             if scout then
                 t.seenBy = scout.id
-                local paid = ProjectManager:pay(project, scout, data.escrow, "contract")
+                local paid = ProjectManager:pay(project, scout, data.escrow, "contract", true)
                 Log.Debug("[Projects] %s explored region for %d, paid %d", tostring(scout), data.ownerId, paid)
             end
         end,
@@ -582,7 +608,7 @@ local Methods = {
                 data.note = "got away by itself"
                 return
             end
-            local paid = ProjectManager:pay(project, ship, data.escrow, "contract")
+            local paid = ProjectManager:pay(project, ship, data.escrow, "contract", true)
             if paid <= 0 then return end
             local PeopleManager = require("Modules.People.Managers.PeopleManager")
             local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
@@ -745,8 +771,9 @@ local function shipOf(commander)
 end
 
 ---Counts a battle group's ships by kind (the owner's ships whose captains are assigned to it) and
----assigns the owner's free ships (assigned to no open project) of the kinds it is short of. One pass
----over the captains, at the project's own pace.
+---assigns the owner's free ships (assigned to no open project, in no admiral's fleet) of the kinds it is
+---short of. Its ships are in the fleet of the owner's admiral. One pass over the captains, at the project's
+---own pace.
 ---@param project Entity
 ---@param data ProjectComponent
 ---@param def BattleGroupDefinition
@@ -754,19 +781,21 @@ end
 function ProjectMethods.muster(project, data, def)
     local wanted = {}
     for _, ships in ipairs(def.ships) do wanted[ships.kind] = ships.count end
-    local have, free = {}, {}
+    local AdmiralSystem = require("Modules.Factions.Systems.AdmiralSystem")
+    local have, free, new = {}, {}, {}
     for commander, agent in Registry:view(Economy.EconomyAgent) do
         local ship = shipOf(commander)
         local kind = ship and agent.kind
         if kind and wanted[kind] and ProjectMethods.ownerIdOf(ship) == data.ownerId then
             if agent.projectId == project.id then
                 have[kind] = (have[kind] or 0) + 1
-            else
+                if not AdmiralSystem:leads(ship) then new[#new + 1] = ship end
+            elseif not AdmiralSystem:leads(ship) then
                 local other = Registry:alive(agent.projectId)
                 local otherData = other and other:get(ProjectComponent)
                 if not (otherData and otherData:isOpen()) then
                     free[kind] = free[kind] or {}
-                    free[kind][#free[kind] + 1] = { agent = agent, shipId = ship.id }
+                    free[kind][#free[kind] + 1] = { agent = agent, ship = ship }
                 end
             end
         end
@@ -774,13 +803,30 @@ function ProjectMethods.muster(project, data, def)
     for kind, count in pairs(wanted) do
         local list = free[kind] or {}
         -- The same captains first each time (the order of the registry's view is not).
-        table.sort(list, function(a, b) return a.shipId < b.shipId end)
+        table.sort(list, function(a, b) return a.ship.id < b.ship.id end)
         for i = 1, math.min(#list, count - (have[kind] or 0)) do
             list[i].agent.projectId = project.id
-            have[kind] = (have[kind] or 0) + 1
+            have[kind], new[#new + 1] = (have[kind] or 0) + 1, list[i].ship
         end
     end
+    local entry = require("Modules.Spawning.Systems.SpawnerSystem"):factionEntryOf(Registry:alive(data.ownerId))
+    table.sort(new, function(a, b) return a.id < b.id end)
+    if entry then AdmiralSystem:join(entry, new) end
     return have
+end
+
+---Ends a battle group: its ships leave the admiral's fleet and are free for other work.
+---@param project Entity
+---@param status string
+function ProjectMethods.disband(project, status)
+    local AdmiralSystem = require("Modules.Factions.Systems.AdmiralSystem")
+    local ships = {}
+    for commander, agent in Registry:view(Economy.EconomyAgent) do
+        local ship = agent.projectId == project.id and shipOf(commander)
+        if ship then ships[#ships + 1] = ship end
+    end
+    ProjectManager:finish(project, status)
+    for _, ship in ipairs(ships) do AdmiralSystem:leave(ship) end
 end
 
 ---The open security contracts (patrols, sweeps, escorts, rescues), keyed by what their jobs claim
@@ -826,7 +872,8 @@ function ProjectMethods.payHaul(ship, stationId, itemId, sold)
 end
 
 ---Pays a recovery contract for units of its item sold at its station: as many as are still to be
----brought in, each its fee. Returns what was paid and the fee a unit.
+---brought in, each its fee; the last of them finishes the contract. Returns what was paid and the fee a
+---unit.
 ---@param ship Entity
 ---@param stationId integer
 ---@param itemId integer
@@ -840,7 +887,8 @@ function ProjectMethods.payRecover(ship, stationId, itemId, sold)
     local units = math.max(0, math.min(sold, t.quantity - (t.recovered or 0)))
     if units <= 0 then return 0, contract.fee end
     t.recovered = (t.recovered or 0) + units
-    return ProjectManager:pay(contract.project, ship, contract.fee * units, "contract"), contract.fee
+    return ProjectManager:pay(contract.project, ship, contract.fee * units, "contract", t.recovered >= t.quantity),
+        contract.fee
 end
 
 ---A ship in an Explore project's region that may take its contract (an economic ship or the
@@ -922,7 +970,7 @@ end
 function ProjectMethods.payPhoto(project, ship, score)
     local data = ProjectManager:dataOf(project)
     if not data or not data:isOpen() then return 0 end
-    local paid = ProjectManager:pay(project, ship, ProjectMethods.photoPay(data, score), "contract")
+    local paid = ProjectManager:pay(project, ship, ProjectMethods.photoPay(data, score), "contract", true)
     ProjectManager:finish(project, "done")
     return paid
 end

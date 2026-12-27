@@ -11,6 +11,7 @@ local Salvage = require("Modules.Salvage.Components")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
 local Items = require("Shared.Registries.Items")
+local WreckLogs = require("Modules.Salvage.Managers.WreckLogs")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local SimClock = require("Shared.Helpers.SimClock")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
@@ -113,7 +114,10 @@ function WreckSystem:wreck(spec)
     local broke = spec.field and not spec.found and spec.field:get(Salvage.DebrisField)
     local cargo = {}
     for itemId, quantity in pairs(spec.cargo or {}) do cargo[itemId] = quantity end
-    local rng = RNG.Create(spec.seed or 0)
+    -- Which parts come through is the loss's to say, not the design's alone.
+    local loss = spec.record and WreckLogs.keyOf(spec.record)
+        or string.format("%s:%.0f", spec.name, spec.lostAt or SimClock:now())
+    local rng = RNG.Create(WreckLogs.lossSeed(spec.seed or 0, loss))
     for _, part in ipairs(spec.found and {} or PARTS) do
         local item = Items.Equipment[part.item]
         if item and rng:getUniform() < (spec.field and part.broken or part.whole) then
@@ -129,7 +133,10 @@ function WreckSystem:wreck(spec)
             cargo = cargo, integrity = kind.wreckIntegrity }),
         Presence.Components.VirtualBody(spec.position, spec.velocity, spec.rotation, self.drag),
         Presence.Components.Presence("wreck", "virtual"))
-    if spec.record then wreck:add(Salvage.WreckLog(spec.record)) end
+    if spec.record then
+        wreck:add(Salvage.WreckLog(spec.record))
+        WreckLogs.seal(wreck)
+    end
     if spec.scrap then wreck:get(Salvage.Wreck):setScrap(spec.scrap) end
     if spec.field then DebrisFieldSystem:adopt(spec.field, wreck) end
     self.wrecks[#self.wrecks + 1] = wreck
@@ -173,7 +180,7 @@ function WreckSystem:buildHulk(wreck)
             hull = hull,
             generation = data:getGeneration(),
             position = virtual:getPosition(),
-            scale = Config.game.shipHulls.scale[hull],
+            scale = data:getScale(),
             isKinematic = true,
             flightProfile = Enums.FlightProfile.Solo,
         } })
@@ -211,7 +218,7 @@ function WreckSystem:breakAgain(wreck)
         local data, virtual = wreck:get(Salvage.Wreck), wreck:get(Presence.Components.VirtualBody)
         if not data then return end
         local hull = data:getHull() or Enums.ShipHulls.Solo
-        local scale = Config.game.shipHulls.scale[hull]
+        local scale = data:getScale()
         local ok, field = pcall(function()
             local mesh, material = require("Modules.Constructs.Managers.Generators.ShipGenerator"):hull(data:getSeed(),
                 Enums.ShipType.Fighter, { hull = hull, generation = data:getGeneration() })

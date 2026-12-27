@@ -9,6 +9,9 @@ it, glides in, stays with the station while docked, and glides out again.
   own axes. The approach point is straight out of the port, which need not look out from the station's middle.
   A docked ship's back points along `upRadii`, or the station's up without one.
   A port is held by one ship from its request until it has left.
+- **Closed ports.** `DockingPortsComponent:setOpen(false)` closes all ports of a station: `getPorts` lists none, so
+  no ship can ask for one. `getBuiltPorts` still lists them. A station being built whose goods go to a depot has
+  its own closed ([construction](construction.md#the-depot)).
 - **Phases.** A docking ship has a `DockingComponent` with its station, port and phase
   (`Enums.DockingPhase`):
   1. `Approaching`: a navigation `MoveTo` to the station with a `StandOff` of `approachGapM` (1.5 km)
@@ -39,7 +42,7 @@ it, glides in, stays with the station while docked, and glides out again.
   ends, and it asks again later. The player's requests preempt.
 - **Timing.** The system runs at `PreSim`, before the frame's physics step. A glide takes its path's
   length at `glideSpeed`, within `minGlideS` and `maxGlideS`, eased in and out, and the turn round in a port
-  on top: `glideSpeed` is the
+  on top: `glideSpeed` (the ship's own top speed, for a slower ship) is the
   glide's average speed, and its peak is 1.5 times that (more when `maxGlideS` cuts a long path
   short). A held or gliding ship's kinematic target leads the station by its velocity over the
   step, so it keeps its place on a moving station.
@@ -72,15 +75,22 @@ stations have docks for large ships apart from their pads.
   calls a flight done within 2 ship radii of its point, with the ship still moving, so the glide may start
   well off the axis, but outside the ring. It goes straight to the axis at the ring, then along it into the
   berth: inside the ring the ship stays in the hologram.
-- **Holograms.** `BerthGuideSystem` marks the berths in the gates' guide light (`HoloGuide`, shared with
-  `GateGuideSystem`, and `effect/gate_guide.glsl`): a tube the berth's length by its beam, ringed at both ends,
-  and a funnel of rails and chevrons along the approach, with bands of light running in toward the hull.
-  Its frames take the station's form ([Hull surfaces](hull-skin.md)): an octagon, a hexagon, lobes or a square.
-  - A free berth is cyan. One a ship is flying to is dim, and one a ship holds is dark.
-  - The player's ship's berth is green, and a free berth too short for the player's ship is amber.
-  - One render entity draws them all in the additive pass, one mesh a berth, made once for each size of berth.
-    They fade out between 15 and 25 km from the camera and are skipped beyond, so their cost is per station
-    near the camera, not per ship.
+- **Holograms.** `BerthGuideSystem` draws the berths in thin lines (`HoloLines`, `vertex/guide_line.glsl` and
+  `effect/berth_guide.glsl`), which keep a clean width at any distance, and its lights a length of a pixel and a
+  half on the screen from any side, weaker by as much as they grew, so they don't flicker. What a berth shows
+  depends on the player's ship:
+  - The berth it's on its way into: the whole guide, in green. A frame at the ship's stern and one at its bow with
+    the edges between them and a mark each 100 m, then only the frame's corners every 300 m along the approach,
+    wider and fainter outward, and a light running in toward the hull. The lane is fitted to the ship (`fit`): its
+    body's width and height with a quarter's room, and its length. It fades as the ship lines up and closes in, and
+    leaves the middle of the view clear. Docked and on the way out, the berth's marker is green.
+  - A free berth: a small marker where the hull ends, cyan, or amber when it's too short for the ship.
+  - A free berth, for a small ship, which can't use it: faint lights at the marker's corners.
+  - A berth another ship flies to: as a free one, but dim. One it holds: nothing.
+  - Frames take the station's form ([Hull surfaces](hull-skin.md)): an octagon, a hexagon, lobes or a square.
+  - One render entity draws them all in the additive pass. They fade out between 15 and 25 km from the camera and are
+    skipped beyond, so their cost is per station near the camera, not per ship.
+  - `Testbeds/BerthHolograms` takes pictures of them from a freighter, an industry ship and a small ship.
 - **Cargo.** A trade at a berth waits for the station's drones to move the cargo, its mass over
   `EconomyAgentSystem.berthRate` (60 a second), on top of the service time. Meanwhile `startTransfer` marks
   the ship, and `StationDroneSystem` flies six of the station's drones, four times a bay drone's size, between
@@ -121,7 +131,7 @@ code path is unchanged.
   the glide leaves the holding level, on a straight line in to the gate; `exitRadii` is past it, where
   a launch ends. Glides in and out are one smooth curve through these points (`Shared/Helpers/DockPath.lua`:
   a centripetal Catmull-Rom spline, which neither overshoots nor loops), sampled by arc length.
-- **Speed.** Each sample has a speed limit: `caveSpeedM.outside` out on the line, `crawl` from
+- **Speed.** Each sample has a speed limit: `caveSpeedM.outside` out on the line (never more than the ship's own top speed), `crawl` from
   `crawlLeadM` before the gate to the first point past the mouth, `tunnel` inside (crawl for a dent),
   and a limit that eases the ship into its berth and out of it at `berthAccelM`. The ship speeds up and
   slows down at `caveAccelM` at most between them; a launch leaves its exit at `exit` speed and flies on

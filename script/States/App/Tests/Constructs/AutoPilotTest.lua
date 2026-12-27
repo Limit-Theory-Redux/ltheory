@@ -421,12 +421,11 @@ end
 
 ---Remove a scenario's bodies from physics and destroy their entities, so the actuation systems
 ---no longer see them.
-function AutoPilotTest:despawn(ship, body, rocks)
+function AutoPilotTest:despawn(ship, body, rocks, planet)
     local things = { ship }
     if body then things[#things + 1] = body end
-    for _, rock in ipairs(rocks) do
-        things[#things + 1] = rock
-    end
+    if planet then things[#things + 1] = planet.planetBody end
+    for _, rock in ipairs(rocks) do things[#things + 1] = rock end
     FlightScene.despawn(self.world, things)
 end
 
@@ -491,7 +490,7 @@ function AutoPilotTest:captureTurn(plan, follower)
     for _, point in ipairs(follower.points) do through = through and point.through == true and point.radius == 0 end
     return {
         start = start, corner = corner, goal = goal, corners = #follower.points, through = through,
-        drag = follower.drag, maxOff = 0,
+        drag = follower.driveDrag, maxOff = 0,
         turn = angleBetween({ x = corner.x - start.x, y = corner.y - start.y, z = corner.z - start.z },
             { x = goal.x - corner.x, y = goal.y - corner.y, z = goal.z - corner.z }),
     }
@@ -729,7 +728,7 @@ function AutoPilotTest:fly(scenario, kind)
             drive:getCurrentMult()) or ""))
     if not arrived then
         flyer.finish()
-        self:despawn(ship, body, rocks)
+        self:despawn(ship, body, rocks, planet)
         if moving then self:despawnWell(moving) end
         return nil
     end
@@ -849,7 +848,7 @@ function AutoPilotTest:fly(scenario, kind)
     end
 
     flyer.finish()
-    self:despawn(ship, body, rocks)
+    self:despawn(ship, body, rocks, planet)
     if moving then self:despawnWell(moving) end
     return arrivedAt
 end
@@ -1028,6 +1027,77 @@ function AutoPilotTest:runStar(where, startDistance)
     self:despawn(ship, star, {})
 end
 
+---A star with a second one beyond it, the ship behind that one: the stop is in neither's heat.
+function AutoPilotTest:runStarBehindStar()
+    local name = "a star behind another: "
+    local au = StarHeat.radius({ flux = 1, perLuminosity = 0 }, 1)
+    local luminosity = Config.game.starHeat.warn.flux * (STAR_WARN_R / au) ^ 2
+    local stars = {}
+    for i, x in ipairs({ 0, STAR_WARN_R * 1.4 }) do
+        stars[i] = self:spawnBody(Position(x, 0, 0), STAR_RADIUS)
+        stars[i].entity:add(CelestialComponents.Star())
+        stars[i].entity:add(CelestialComponents.Luminosity(luminosity))
+    end
+    local warnR = StarHeat.radius(Config.game.starHeat.warn, luminosity)
+
+    local ship = self:spawnShip(Position(30000, 0, 0), false, true)
+    local flyer = playerFlyer(ship, self.world)
+    flyer.engage(stars[1].entity, stars[1].rb:getPos())
+    self:check(self:awaitPlan(flyer), name .. "the plan comes")
+    local flownFor = 0
+    while flyer.flying() and flownFor < STAR_MAX_FLIGHT_S do
+        self:step(flyer)
+        flownFor = flownFor + STEP
+    end
+    local near, far = ship.rb:getPos():distance(stars[1].rb:getPos()), ship.rb:getPos():distance(stars[2].rb:getPos())
+    local detail = string.format("%.0f s, %.0f from the target, %.0f from the other, warning at %.0f", flownFor, near,
+        far, warnR)
+    self:check(flyer.arrived(), name .. "it arrives", detail)
+    self:check(near > warnR and near < warnR * 1.3, name .. "it stops just outside the target's heat", detail)
+    self:check(far > warnR, name .. "it stops outside the other star's heat", detail)
+    Log.Info("ConstructsAutoPilotTest: %s%s", name, detail)
+    flyer.finish()
+    self:despawn(ship, stars[1], { stars[2] })
+end
+
+---A star among three, of 2 and 4 suns: from every side in their plane, the stop is outside every star's
+---warning radius.
+function AutoPilotTest:runStarAmongThree()
+    local name = "a star among three: "
+    local au = StarHeat.radius({ flux = 1, perLuminosity = 0 }, 1)
+    local sun = Config.game.starHeat.warn.flux * (STAR_WARN_R / au) ^ 2
+    local stars = {}
+    for i, spec in ipairs({ { 0, 0, 2 }, { 2.2, 0, 4 }, { 0.4, 2.4, 4 } }) do
+        stars[i] = self:spawnBody(Position(spec[1] * STAR_WARN_R, 0, spec[2] * STAR_WARN_R), STAR_RADIUS)
+        stars[i].entity:add(CelestialComponents.Star())
+        stars[i].entity:add(CelestialComponents.Luminosity(sun * spec[3]))
+        stars[i].warnR = StarHeat.radius(Config.game.starHeat.warn, sun * spec[3])
+    end
+
+    local ship = self:spawnShip(Position(60000, 0, 0), false, true)
+    local flyer = playerFlyer(ship, self.world)
+    local ap = ship.entity:get(ConstructComponents.AutoPilot)
+    local hot, headings = 0, 72
+    for _, target in ipairs(stars) do
+        for i = 0, headings - 1 do
+            local angle, at = i / headings * 2 * math.pi, target.rb:getPos()
+            ship.rb:setPos(Position(at.x + math.cos(angle) * 60000, at.y, at.z + math.sin(angle) * 60000))
+            flyer.engage(target.entity, at)
+            local stop = ap:getOrder():get(Nav.Components.MoveToOrder):getTargetPos()
+            for _, star in ipairs(stars) do
+                if stop:distance(star.rb:getPos()) <= star.warnR then
+                    hot = hot + 1
+                    break
+                end
+            end
+        end
+    end
+    self:check(hot == 0, name .. "no stop is in a star's heat, from any side",
+        string.format("%d of %d headings", hot, headings * #stars))
+    flyer.finish()
+    self:despawn(ship, stars[1], { stars[2], stars[3] })
+end
+
 ---Engaging while the autopilot flies gives its order a new target, and the ship flies to it.
 function AutoPilotTest:runRetarget()
     local name = "retarget: "
@@ -1106,6 +1176,8 @@ function AutoPilotTest:onInit()
     self:runTakeover()
     self:runMenuClick()
     for _, start in ipairs(STAR_STARTS) do self:runStar(unpack(start)) end
+    self:runStarBehindStar()
+    self:runStarAmongThree()
     self:runRetarget()
     self:runRouteRetarget()
 

@@ -196,6 +196,8 @@ stateDiagram-v2
     DockingToSell --> Selling: docked
     Selling --> Idle
     Fighting --> Idle: job ends
+    Idle --> FlyingHome: a raider without a port at home
+    FlyingHome --> Waiting: beside its home
 ```
 
 - **The job board.** `JobBoardSystem` gathers the system's work every `refreshS` seconds: trade
@@ -355,7 +357,7 @@ entities (`AsteroidFieldSystem`). Captains find and mine them by the same rules:
   that rock alone for `badRockS`.
 
 **One laser rule.** Captains and the player work the laser by the same rule and the stats of the ship's
-`MiningLaserComponent` (its model's in `Config.game.mining.lasers`, times how many it fires):
+`MiningLaserComponent` (its model's in `LaserDesigns`, times how many it fires):
 - while the trigger is held the capacitor empties, in `burnS`; once empty it refills in `rechargeS`
   before the laser fires again (`MiningSystem:power`);
 - a firing laser takes ore from the rock it hits within its reach at its rate times how near a vein it
@@ -410,6 +412,9 @@ makes one material from one ore, without the energy cells a station needs.
 - **Cost.** One step for each batch, one bid for each mining industry ship at each board rebuild, and
   for each industry ship in the planner, rocks × the bids for their materials. Other ships plan as
   before.
+
+- **Building.** Its bay (`droneBay`) holds unarmed builder drones: they build at its owner's sites it is in
+  reach of, whatever else it does, and at the site it is hired for ([construction](construction.md#hired-ships)).
 
 `Economy/IndustryShipTest` checks the recipes, the planner, a batch, its save record and feeding.
 

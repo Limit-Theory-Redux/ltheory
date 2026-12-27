@@ -496,10 +496,13 @@ function StationHull:oneBody(seed, params, family)
     local collision, parts, coarseParts = Mesh.Create(), builder:getParts(), shape:getParts()
     collision:addMesh(coarse)
     for i, part in ipairs(coarseParts) do
-        local still = Mesh.Create()
-        still:addMesh(part.mesh)
-        still:translate(part.pivot.x, part.pivot.y, part.pivot.z)
-        collision:addMesh(still)
+        -- What comes and goes (`load`) is nothing to run into.
+        if not part.info.load then
+            local still = Mesh.Create()
+            still:addMesh(part.mesh)
+            still:translate(part.pivot.x, part.pivot.y, part.pivot.z)
+            collision:addMesh(still)
+        end
         parts[i].lods = { part.mesh }
     end
     local generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.15, family = family }, sockets)

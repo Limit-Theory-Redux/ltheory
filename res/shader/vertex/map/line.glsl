@@ -4,8 +4,9 @@
 
 /* The galaxy's links and stalks (`Modules/Map/Render/MapRenderer`), a unit quad each, instanced by
    index. Below `mapCounts.y` an index is a link (texels at `mapCounts.z` + j*4: its two systems,
-   kind and how much it takes its ends' colours; colour; width, flow, dash, pulse); from there on a
-   system's stalk down to the galactic plane (`mapScale.y`). */
+   1 on the planned route and how much it takes its ends' colours; colour; width, flow, dash, pulse);
+   from there on a system's stalk down to the galactic plane (`mapScale.y`). `mapFade.w` is how far the
+   view has changed to the system's: the links fade out with it, but for the route's. */
 
 in vec3 vertex_position;
 in vec3 vertex_normal;
@@ -40,8 +41,7 @@ void main() {
     vec4 endColor = styleAt((t < 0.5 ? ia : ib) + 1);
     color = vec4(mix(own.rgb, endColor.rgb, ends.w), own.a);
     style = styleAt(b + 2);
-    // Links of the system the system layer stands in for dim with its point.
-    if (ends.x == mapFade.z || ends.y == mapFade.z) color.a *= 1.0 - 0.92 * mapFade.w;
+    if (ends.z < 0.5) color.a *= 1.0 - mapFade.w;
   } else {
     int s = (j - links) * 4;
     pa = mapShaped(texelFetch(styleNew, mapTexel(s), 0).xyz);

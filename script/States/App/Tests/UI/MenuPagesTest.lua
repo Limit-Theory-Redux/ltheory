@@ -177,6 +177,19 @@ function MenuPagesTest:settings(frame)
     wait(frame, 3)
     self:check(SettingsView:getUnsaved() > 0, "%d settings are not saved", SettingsView:getUnsaved())
 
+    for _, row in ipairs(SettingsRows.interface) do
+        if row.label == "Mouse sensitivity" then
+            row.set(row.min)
+            self:check(same(GameState.input.mouseSensitivity, 0.05), "the mouse sensitivity's lowest is 5%%")
+            row.set(row.max)
+            self:check(same(GameState.input.mouseSensitivity, 1), "its highest is 100%%")
+            GameState.input.mouseSensitivity = 0.35
+            self:check(row.format(row.get()) == "35%", "a value saved before the finer steps reads as it was (%s)",
+                row.format(row.get()))
+            row.set(new[row])
+        end
+    end
+
     InitFiles:writeUserInits()
     UserSettings.restore(before)
     eachSetting(function(row) self:check(same(row.get(), old[row]), "Undo puts %s back", row.label) end)
@@ -204,9 +217,35 @@ function MenuPagesTest:keys(frame)
     for _ = 1, 6 do tap(frame, Button.KeyboardUp) end
     self:check(viewOf(UIPageMainMenu) == "Main", "the arrow keys stay on the main menu")
 
+    -- The background view is the entry above Quit: in by Enter or A, back by Escape or B.
+    for _, keys in ipairs({
+        { "Escape", Button.KeyboardUp, Button.KeyboardEnter, Button.KeyboardEscape },
+        { "B", Button.GamepadDPadUp, Button.GamepadSouth, Button.GamepadEast },
+    }) do
+        local name, up, choose, back = unpack(keys)
+        show("Credits")()
+        wait(frame, 5)
+        show("Main")() -- (opened anew, its first entry is picked)
+        wait(frame, 5)
+        tap(frame, up)
+        tap(frame, up)
+        tap(frame, choose)
+        self:check(viewOf(UIPageMainMenu) == "Background", "the entry above Quit opens the background view (%s)",
+            tostring(viewOf(UIPageMainMenu)))
+        tap(frame, back)
+        self:check(viewOf(UIPageMainMenu) == "Main", "%s goes back from the background view (%s)", name,
+            tostring(viewOf(UIPageMainMenu)))
+    end
+
     show("Settings")()
     SettingsView:setCategory(1)
     wait(frame, 5)
+    local idle = self:maxFps()
+    function FakeInput:mouse() return { isDown = function() return true end } end
+    local held = self:maxFps()
+    FakeInput.mouse = nil
+    self:check(idle == Config.render.general.menuFps and held > idle,
+        "a held mouse button draws the menus at the screen's rate (%d, else %d)", held, idle)
     local before = GameState.input.invertPitch
     tap(frame, before and Button.KeyboardLeft or Button.KeyboardRight)
     self:check(GameState.input.invertPitch ~= before, "an arrow key changes the first setting")

@@ -42,7 +42,7 @@ SaveSchema.component(Constructs.Targetable, {
     incidental = true,
 })
 
-SaveSchema.component(Constructs.SpaceStation, { version = 1, fields = {}, incidental = true })
+SaveSchema.component(Constructs.SpaceStation, { version = 1, fields = { noGuards = "boolean" }, incidental = true })
 
 -- Parts of a hull its archetype builds again: turrets are entities of their own (children of the
 -- ship), not saved.

@@ -24,6 +24,8 @@ local function hullsOf(kind)
     return require("Shared.Economy.HullClasses"):weightOf(kind)
 end
 
+local function homeFleets() return require("Modules.Factions.Systems.HomeFleetSystem") end
+
 -- Design: doc/script/strategy.md
 
 ---The live history: the history (`Shared/History`, `CivModel`) keeps running while the game is
@@ -146,6 +148,7 @@ function LiveHistorySystem:leave()
         require("Modules.Factions.Systems.OfficerSystem"):onLeaving()
         if not self:yearUnderWay() then self:tick(0) end
         model:process("strategy").live = nil
+        model:process("homefleet"):left(model, self.system)
     end
     self.system = nil
     self.state.market = nil
@@ -181,7 +184,8 @@ function LiveHistorySystem:onShipLost(e)
     local player = self.game and self.game.playerShip
     local byPlayer = player ~= nil and r.killer ~= nil and r.killer.id == player.id
     if victim > 0 and (byPlayer or (killer > 0 and self:model():atWar(victim, killer))) then
-        self.signals:emit("war.shipLost", victim, self.system, nil, hullsOf(r.kind))
+        self.signals:emit(homeFleets():has(e.ship) and "war.homeShipLost" or "war.shipLost", victim, self.system, nil,
+            hullsOf(r.kind))
     end
     if player and r.killer and r.killer.id == player.id and victim > 0 then
         self.signals:emit("player.shipKill", victim, self.system)
@@ -274,7 +278,7 @@ end
 function LiveHistorySystem:sample()
     local live = {}
     if not self.system then return live end
-    local ships = {}
+    local ships, home = {}, homeFleets():count()
     for _, ship in ipairs(SpawnerSystem:getAgents()) do
         local entity = ship.entity
         if Registry:hasEntity(entity) then
@@ -283,8 +287,12 @@ function LiveHistorySystem:sample()
             local faction = owner and Registry:hasEntity(owner) and FactionManager:factionOf(owner)
             local id = faction and self.factionOf[faction.id]
             -- A ship counts for the hulls it took: a bulk freighter for ten haulers
-            if id then ships[id] = (ships[id] or 0) + hullsOf(ship.kind) end
+            if id and not homeFleets():has(entity) then ships[id] = (ships[id] or 0) + hullsOf(ship.kind) end
         end
+    end
+    -- The ones away with a convoy from here are not lost: they come back.
+    for _, away in ipairs(require("Modules.Convoys.Systems.ConvoySystem"):shipsAway(self.system)) do
+        ships[away.faction] = (ships[away.faction] or 0) + hullsOf(away.kind)
     end
     local ids = {}
     for id in pairs(self.liveOf) do ids[#ids + 1] = id end
@@ -296,7 +304,7 @@ function LiveHistorySystem:sample()
             if Registry:hasEntity(station) then stations = stations + 1 end
         end
         local seeded = self.seeded and self.seeded[id] or {}
-        live[#live + 1] = { faction = id, stations = stations, ships = ships[id] or 0,
+        live[#live + 1] = { faction = id, stations = stations, ships = ships[id] or 0, home = home[id],
             heldStations = seeded.heldStations, heldFleet = seeded.heldFleet,
             seededStations = seeded.seededStations, seededShips = seeded.seededShips, shipWorth = self.shipWorth }
     end
@@ -399,8 +407,10 @@ end
 ---(the history decides again next year).
 ---@param decisions StrategyDecision[]
 function LiveHistorySystem:apply(decisions)
-    local applied = 0
+    local applied, system = 0, self.system
     for _, d in ipairs(decisions) do
+        -- (An effect may take several frames, and the player leave meanwhile: the rest is another system's.)
+        if self.system ~= system then return end
         local status, why
         if applied >= self.config.directivesPerTick then
             status, why = "dropped", "too many this tick"
@@ -423,7 +433,7 @@ function LiveHistorySystem:apply(decisions)
 end
 
 ---A station founded beside one of its faction's, of a kind the faction already runs (one that makes what it is
----short of when it has such a kind), or, for a faction that can't pay for a whole one, one of those stations'
+---short of when it has such a kind), or, for a faction that can't pay for a whole one or may not build there, one of those stations'
 ---modules a size larger: built out of goods it buys (doc/script/construction.md).
 ---@param d StrategyDecision
 function LiveHistorySystem:effect_expand(d)
@@ -445,10 +455,11 @@ function LiveHistorySystem:effect_expand(d)
     local why = "no room"
     if position then
         local site
-        site, why = ConstructionSites.found({ kind = model.kind, position = position, owner = entry.leader })
+        site, why = ConstructionSites.found({ kind = model.kind, position = position, beside = home,
+            owner = entry.leader })
         if site then return "applied", model.kind .. " founded" end
     end
-    if why == "building already" then return "skipped", why end
+    if why == "building already" or why == "gone" then return "skipped", why end
     for _, s in ipairs(own) do
         for _, line in ipairs(s.entity:get(Economy.Production):getLines()) do
             local site = ConstructionSites.expand({ station = s.entity, recipe = line.recipe, owner = entry.leader })

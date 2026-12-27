@@ -69,9 +69,8 @@ Config.game = {
         invertPitch = false,
 
         -- How steering input becomes a share of the turn rate full steering asks for
-        -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, or under the
-        -- travel drive `driveTurnRate` (deg/s).
-        driveTurnRate       = 30,
+        -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, under the
+        -- travel drive `travelDrive.turnShare` of it.
         -- The Throttle setting's default (Settings > Interface): true holds a set speed, false
         -- thrusts while the key is held.
         holdSpeed           = true,
@@ -88,30 +87,16 @@ Config.game = {
         -- 0.5 is 1x; 0 is a linear response, 1 a cube.
         steeringSensitivity = 0.5,
         steeringCurve       = 0.5,
-        -- Full turns per second the steering follows its target at, at most: a full turn builds
-        -- up over 1 / slewRate seconds, and eases off over 1 / slewReturnRate seconds.
-        slewRate            = 4.0,
-        slewReturnRate      = 8.0,
         -- Chase camera: the cursor's offset from the screen's centre steers, as a share of the
         -- half-screen. No turn within this share of the half-height of the centre (on both axes,
         -- the same distance on screen).
         chaseDeadZone       = 0.04,
-        -- Roll (Q/E, the triggers): full roll input asks for `rollRate` (deg/s), times the Roll
-        -- Sensitivity setting (its default here, 0.5 is 1x). It builds up at `rollSlewRate` full
-        -- rolls per second and eases off at `slewReturnRate`, so a tap rolls the ship a little and
-        -- holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
-        rollRate            = 72,
+        -- Roll (Q/E, the triggers): full roll input asks for the flight profile's `pilotRollRate`,
+        -- times the Roll Sensitivity setting (its default here, 0.5 is 1x). It builds up to that over
+        -- the profile's `rollBuildS` and eases off over its `turnEaseS`, so a tap rolls the ship a
+        -- little and holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
         rollSensitivity     = 0.5,
-        rollSlewRate        = 2.0,
         rollDeadZone        = 0.05,
-        -- First person, and the travel drive in every camera mode: mouse movement, as a share of
-        -- the window times `aimSensitivity` (and the Mouse Sensitivity setting), moves an aim
-        -- target within -1..1 that the ship turns by. It drifts back to centre at `aimDecay` per
-        -- second, so a steady mouse movement holds a steady turn. No turn within `aimDeadZone` of
-        -- centre.
-        aimSensitivity      = 2.0,
-        aimDecay            = 3.0,
-        aimDeadZone         = 0.02,
     },
 
     -- Aiming the weapons by hand (Modules/Player/Managers/PlayerAim.lua). The Aim Assist settings
@@ -124,9 +109,12 @@ Config.game = {
         -- The cone per kind of weapon, against the setting's: a beam has no lead to find, a missile seeks.
         coneScale          = { projectile = 1, beam = 0.8, missile = 1.5 },
         fireToleranceDeg   = 2,    -- a gun fires once it points within this of where it is asked to
-        freeConvergenceM   = 1500, -- how far ahead the guns converge with nothing under the cursor
+        -- How long the shots take to go between hitting what is under the cursor and moving with the ship.
+        carryBlendS        = 0.2,
         pickConeDeg        = 25,   -- Target nearest the reticle: within this of the aim ray
         pickRangeM         = 30000,
+        lockConeDeg        = 4,    -- Lock what you look at: within this of the middle of the view, or of the cursor
+        stepHoldS          = 0.5,  -- a controller's lock button held this long steps on through the targets
         missile            = { lockS = 1.2, seekerConeDeg = 10 },
         -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's;
         -- and the share of its rate from which the reticle shows it on a vein.
@@ -178,8 +166,24 @@ Config.game = {
         farM          = 400e3, -- m at which a place is worth half
         regroupS      = 1800, -- s until a fleet that withdrew can come again
         stationShare  = 0.1,  -- of a station's hull counted in a fight: its guns fall silent long before it does
+        anchorS       = 600,  -- s that a home fleet lies at its base before its group goes on patrol
+        anchorShift   = 0.5,  -- by which a bold one makes that shorter, a careful one longer
+        lookS         = 150,  -- s that a patrol stays at each place it calls at
+        patrolStops   = 4,    -- stations it calls at, at most, `stopsApartM` from each other
+        stopsApartM   = 200e3,
         fleetValue    = 0.6,  -- an enemy fleet's in the open, against a plain station's
         stationValue  = { Shipyard = 1.6 },
+    },
+
+    -- The home fleets of the system's factions (Modules/Factions/Systems/HomeFleetSystem.lua).
+    homeFleets = {
+        tickS        = 15,   -- between looks at which ships a group is short of
+        orderS       = 1800, -- s an ordered ship may take
+        budgetFactor = 1.1,  -- of its price now, set aside for a ship
+        berthRadii   = 4,    -- of the base's radius to where its groups lie, and `berthOffM` more
+        berthOffM    = 4e3,
+        groupGapM    = 6e3,  -- m between two groups at one base
+        gapRadii     = 0.5,  -- of each hull's radius left free on either side of it
     },
 
     -- The history's leaders and officers in the live game (Modules/Factions/Systems/OfficerSystem.lua).
@@ -232,7 +236,7 @@ Config.game = {
     shipHulls = {
         -- A hull's radius, by a ship kind's hull class: Solo 15 m (the light ships, a fighter some
         -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
-        -- 1 km (a battleship, 800 m to 2 km long)
+        -- 1 km; a kind whose generator sets its size (`radiusM`) has that one instead
         scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
     },
 
@@ -246,6 +250,9 @@ Config.game = {
 
     travelDrive = {
         chargeRequired  = 3.0,     -- seconds holding T to activate
+        -- The share of its turn rate a ship steered by hand keeps while the drive runs: a bit harder to
+        -- steer, every ship alike (`PlayerController:driveTurnShare`)
+        turnShare       = 0.7,
         -- The traces a drive leaves where a ship jumps out or drops out (DriveTraceSystem): gone in
         -- `lifeS`, at most `max` kept (the oldest give way). A trace has a point wherever the ship's way
         -- bent by `bendDeg`, at most `maxPoints` (the oldest go)
@@ -254,10 +261,14 @@ Config.game = {
         -- seconds (a snap: slow off the line, then a whip to full speed)
         rampUpSpeed     = 1 / 0.35,
         -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
-        -- goal, slow enough for the ship to keep turning onto it. With the ship's drag it sets the
-        -- braking time (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a
-        -- body (`TravelDriveMath.bodyCap`)
+        -- goal, slow enough for the ship to keep turning onto it. With `drag` it sets the braking time
+        -- (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a body
+        -- (`TravelDriveMath.bodyCap`)
         rampDownSpeed   = 2.0,
+        -- The drag (1/s) a ship's velocity follows its drive with, in place of the drag of its flight
+        -- profile: 1 / drag is the drive's response time, the same for every ship however heavy, so a
+        -- heavy ship makes a trip in about the time a light one of its top speed does
+        drag            = 1.0,
         -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
         -- in this many seconds
         snapOutS        = 0.35,

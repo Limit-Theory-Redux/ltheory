@@ -61,9 +61,115 @@ local function arrivalAt(shipEntity, target)
     return { kind = Enums.ApproachKind.Point, offsetRadii = offsetRadii }, { relativeDirection = inward }
 end
 
+---How far from a star's centre the autopilot stops: outside the radius its heat warns within, and off
+---the star itself (a giant's warning radius may lie within it).
+---@param star Entity
+---@param luminosity LuminosityComponent
+---@return number
+local function starStandOff(star, luminosity)
+    local cfg = NavConfig.starStandOff
+    return math.max(StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity()) * cfg.warnRadii,
+        PlanFlight.radiusOf(star) * cfg.radii)
+end
+
+---The direction from `centre` in which a stop `distance` out is `keep` or more from `other`, nearest to
+---the direction given: it is turned about the centre, away from the other. Where no direction is far
+---enough, the one straight away from it.
+---@param x number The direction from the centre, of unit length
+---@param y number
+---@param z number
+---@param centre Position
+---@param distance number
+---@param other Position
+---@param keep number
+---@return number x
+---@return number y
+---@return number z
+local function turnedClear(x, y, z, centre, distance, other, keep)
+    local ux, uy, uz = other.x - centre.x, other.y - centre.y, other.z - centre.z
+    local apart = math.sqrt(ux * ux + uy * uy + uz * uz)
+    if apart <= 0 then return x, y, z end
+    ux, uy, uz = ux / apart, uy / apart, uz / apart
+    -- The cosine of the angle from the other's direction at which the stop is just `keep` from it.
+    local limit = (distance * distance + apart * apart - keep * keep) / (2 * distance * apart)
+    local along = x * ux + y * uy + z * uz
+    if along <= limit then return x, y, z end
+    if limit <= -1 then return -ux, -uy, -uz end
+    local vx, vy, vz = x - along * ux, y - along * uy, z - along * uz
+    local across = math.sqrt(vx * vx + vy * vy + vz * vz)
+    if across < 1e-6 then
+        -- Straight behind the other: every side is as near, so any direction across is taken.
+        if math.abs(ux) < 0.9 then vx, vy, vz = 0, uz, -uy else vx, vy, vz = -uz, 0, ux end
+        across = math.sqrt(vx * vx + vy * vy + vz * vz)
+    end
+    local side = math.sqrt(1 - limit * limit) / across
+    return ux * limit + vx * side, uy * limit + vy * side, uz * limit + vz * side
+end
+
+---Whether the point `distance` out from `centre` in a direction is outside the heat of every one of `others`.
+---@param others { position: Position, keep: number }[]
+---@return boolean
+local function isClear(x, y, z, centre, distance, others)
+    for _, other in ipairs(others) do
+        local at = other.position
+        local dx, dy = centre.x + x * distance - at.x, centre.y + y * distance - at.y
+        local dz = centre.z + z * distance - at.z
+        -- A point turned to just `keep` away counts, whatever its rounding.
+        if math.sqrt(dx * dx + dy * dy + dz * dz) < other.keep * (1 - 1e-6) then return false end
+    end
+    return true
+end
+
+local function cross(ax, ay, az, bx, by, bz)
+    return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+end
+
+---@return number x, number y, number z, number length The vector at unit length, and what it was
+local function unit(x, y, z)
+    local length = math.sqrt(x * x + y * y + z * z)
+    if length < 1e-9 then return 0, 0, 0, 0 end
+    return x / length, y / length, z / length, length
+end
+
+-- The steps a search for a clear stop turns by: away from the ship's direction, and round it.
+local CLEAR_STEP, ROUND_STEPS = math.rad(2), 12
+
+---The direction near (ux, uy, uz) whose stop is outside the heat of every star, looked for at growing angles
+---from it: first in the stars' plane, then out of it. Nil where none is found.
+---@param others { position: Position, keep: number }[]
+---@return number|nil x, number|nil y, number|nil z
+local function clearDirection(ux, uy, uz, centre, distance, others)
+    -- The stars' plane through the target and two others, else the one the world's up stands on.
+    local a, b = others[1].position, (others[2] or others[1]).position
+    local nx, ny, nz, flat = unit(cross(a.x - centre.x, a.y - centre.y, a.z - centre.z,
+        b.x - centre.x, b.y - centre.y, b.z - centre.z))
+    if flat == 0 then nx, ny, nz = 0, 1, 0 end
+    -- Across the ship's direction: in the plane, and out of it.
+    local ex, ey, ez, across = unit(cross(nx, ny, nz, ux, uy, uz))
+    if across == 0 then ex, ey, ez = unit(cross(1, 0, 0, ux, uy, uz)) end
+    local fx, fy, fz = cross(ux, uy, uz, ex, ey, ez)
+    for pass = 1, 2 do
+        for i = 1, math.floor(math.pi / CLEAR_STEP) do
+            local out, side = math.cos(i * CLEAR_STEP), math.sin(i * CLEAR_STEP)
+            for k = 0, ROUND_STEPS - 1 do
+                -- Half turns lie in the plane: those first, then every other one.
+                if (k % (ROUND_STEPS / 2) == 0) == (pass == 1) then
+                    local round = k / ROUND_STEPS * 2 * math.pi
+                    local c, s = math.cos(round) * side, math.sin(round) * side
+                    local x, y, z = ux * out + ex * c + fx * s, uy * out + ey * c + fy * s, uz * out + ez * c + fz * s
+                    if isClear(x, y, z, centre, distance, others) then return x, y, z end
+                end
+            end
+        end
+    end
+    return nil
+end
+
 ---A star is not flown to as other bodies are, whose stand-off lies in its heat: the flight goes to a
 ---point outside the heat's warning radius, on the line out from the star to the ship. From outside the
----ship stops short of the heat, from inside it turns out. Any other target is returned as it is.
+---ship stops short of the heat, from inside it turns out. Where that point is in the heat of another
+---star, it is turned about the target to the nearest place outside; where that lands in a third star's heat,
+---the nearest direction clear of them all is searched for. Any other target is returned as it is.
 ---@param shipEntity Entity
 ---@param target NavTarget
 ---@param frame Entity|nil
@@ -74,15 +180,26 @@ local function outsideHeat(shipEntity, target, frame)
         and target:get(CelestialComponents.Luminosity)
     if not luminosity then return target, frame end
     local star, ship = EntityPosition.Get(target), EntityPosition.Get(shipEntity)
-    local cfg = NavConfig.starStandOff
-    -- A giant's warning radius may lie within it.
-    local distance = math.max(StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity())
-        * cfg.warnRadii, PlanFlight.radiusOf(target) * cfg.radii)
+    local distance = starStandOff(target, luminosity)
     local x, y, z = ship.x - star.x, ship.y - star.y, ship.z - star.z
     local length = math.sqrt(x * x + y * y + z * z)
     if length <= 0 then x, length = 1, 1 end
-    local scale = distance / length
-    return Position(star.x + x * scale, star.y + y * scale, star.z + z * scale),
+    x, y, z = x / length, y / length, z / length
+    local toShipX, toShipY, toShipZ = x, y, z
+    local others = {}
+    for other in Registry:view(CelestialComponents.Star) do
+        local heat = other ~= target and other:get(CelestialComponents.Luminosity)
+        if heat then
+            local at, keep = EntityPosition.Get(other), starStandOff(other, heat)
+            others[#others + 1] = { position = at, keep = keep }
+            x, y, z = turnedClear(x, y, z, star, distance, at, keep)
+        end
+    end
+    if not isClear(x, y, z, star, distance, others) then
+        local cx, cy, cz = clearDirection(toShipX, toShipY, toShipZ, star, distance, others)
+        if cx then x, y, z = cx, cy, cz end
+    end
+    return Position(star.x + x * distance, star.y + y * distance, star.z + z * distance),
         OrderGoals.bodyOf(target) and target or nil
 end
 

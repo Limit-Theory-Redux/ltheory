@@ -41,6 +41,7 @@ history and the counters start again.
 | `economy.between` | seller's faction, buyer's faction (value: credits) | a `Traded` between two factions |
 | `economy.raided` | system (value: its cargo's worth) | a `ShipLost` to the marauders |
 | `war.shipLost` | faction, system | a `ShipLost` to an enemy at war or to the player, with its hull's worth: it leaves the faction's fleet |
+| `war.homeShipLost` | faction, system | the same of a ship of its [home fleet](history.md#home-fleets), which stands for itself |
 | `player.shipKill` | faction, system | a `ShipLost` the player's ship killed |
 | `player.stationKill` | faction, system | a `StationLost` the player's ship last hit |
 
@@ -80,7 +81,7 @@ faction's stations and ships in the system, the folded signals, and the model ye
 
 | Decision | When | Applied as |
 |---|---|---|
-| `expand` | a faction's stations there grew | a station of a kind it runs, one that makes what it is shortest of if it has such a kind, founded beside one of its own, or, for want of credits, a module of one a size larger: built out of goods ([construction](construction.md)); one building a faction at a time |
+| `expand` | a faction's stations there grew | a station of a kind it runs, one that makes what it is shortest of if it has such a kind, founded beside one of its own, or, for want of credits or of a permit, a module of one a size larger: built out of goods ([construction](construction.md)); one building a faction at a time |
 | `fleet` | its fleet there grew | `BuildShip` projects at a shipyard (at most three a tick): fighters at war, haulers at peace; for one at war without a station here, ships through its front's gate |
 | `raid` | a raid, seizure or conquest there | a war front's strike through the gate (`WarFrontSystem:sendWave`) |
 | `war`, `peace` | a pair there went to war or made peace | their relations, as the history has them now (`Seeder.disposition`) |

@@ -1,7 +1,8 @@
 local Component = require("Core.ECS.Component")
 
 ---What stands between a hit and the hull of a ship or station: its shield, which recharges, then its armor,
----which only repair restores (`repairArmor`).
+---which only repair restores (`repairArmor`). What is left of the hull is in `HealthComponent`: the health kept
+---here stays full.
 ---@class DefenseComponent: Component
 ---@field private _maxHealth number
 ---@field private _currentHealth number

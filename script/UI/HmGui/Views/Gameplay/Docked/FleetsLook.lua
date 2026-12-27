@@ -109,13 +109,13 @@ function FleetsLook.doing(row)
         line = capital(line), sub = sub }
 end
 
----Adds a hull size icon `size` across: its diamonds, one per hull size, in `color`, packed as the HUD
+---Adds a hull size icon `size` across: its diamonds, one per size tier, in `color`, packed as the HUD
 ---packs them (at least a pixel apart).
----@param hull integer|nil `Enums.ShipHulls`
+---@param tier integer|nil Its size tier (`ShipTierDefs`)
 ---@param size number
 ---@param color Color
-function FleetsLook.hullIcon(hull, size, color)
-    local icon = HullIconDefs.of(hull)
+function FleetsLook.hullIcon(tier, size, color)
+    local icon = HullIconDefs.of(tier)
     local step, diamond = HullIconDefs.measure(size, 1)
     local side = math.max(2.5, diamond / math.sqrt(2))
     Gui:beginStackContainer()

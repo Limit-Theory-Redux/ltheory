@@ -1,6 +1,7 @@
 local CivModel = require("Shared.History.CivModel")
 local LiveLegends = require("Shared.History.LiveLegends")
 local Order = require("Shared.History.Civ.OrderProcess")
+local HomeFleets = require("Shared.History.HomeFleets")
 local Needs = require("Shared.History.Needs")
 local ConvoyChoice = require("Shared.Strategy.ConvoyChoice")
 
@@ -27,9 +28,10 @@ local Mind = {}
 ---@class StrategyLiveFaction
 ---@field faction integer The history's faction id
 ---@field stations integer Its live stations in the system
----@field ships integer Its live ships there
+---@field ships integer Its live ships there, in solo hulls, without its home fleet
+---@field home table<string, integer>|nil The live ships of its home fleet, by kind; nil when none is in the scene
 ---@field heldStations number What it held there in the history when the system was seeded
----@field heldFleet number
+---@field heldFleet number Without its home fleet, as `seededShips`
 ---@field seededStations integer The live stations and ships it was seeded with
 ---@field seededShips integer
 ---@field shipWorth number|nil History ships a live one stands for, where it was seeded with none
@@ -65,7 +67,7 @@ function Mind.stationRatio(f)
     return 1
 end
 
----History ships a live ship stands for.
+---History ships a live ship stands for; one of a home fleet is itself.
 ---@param f StrategyLiveFaction
 ---@return number
 function Mind.shipRatio(f)
@@ -83,6 +85,10 @@ local function restrictHoldings(model, s)
         if h then
             h.stations = f.stations * Mind.stationRatio(f)
             h.fleet = f.ships * Mind.shipRatio(f)
+            if f.home then
+                if h.home then h.home.ships = f.home end
+                h.fleet = h.fleet + HomeFleets.worth(f.home)
+            end
         end
     end
     model:tally(system)
@@ -261,6 +267,10 @@ local function restrictFacts(model, s, cfg)
         local faction = known(victim) and model.factions[victim]
         if faction then faction.fleet = math.max(0, faction.fleet - hulls * (ratios[victim] or 1)) end
     end)
+    each(signals, "war.homeShipLost", function(victim, _, _, _, hulls)
+        local faction = known(victim) and model.factions[victim]
+        if faction then faction.fleet = math.max(0, faction.fleet - hulls) end
+    end)
     -- The player: their deeds in the chronicle, and what each faction thinks of them.
     local player = model.player or { standing = {} }
     model.player = player
@@ -304,7 +314,8 @@ local function capture(model, s)
     local before = { holdings = {}, wars = {} }
     for _, f in ipairs(s.live) do
         local h = model:holding(system, f.faction)
-        before.holdings[f.faction] = h and { stations = h.stations, fleet = h.fleet, pop = h.pop } or { stations = 0, fleet = 0, pop = 0 }
+        before.holdings[f.faction] = h and { stations = h.stations, fleet = h.fleet, pop = h.pop,
+            home = HomeFleets.worthAt(h) } or { stations = 0, fleet = 0, pop = 0, home = 0 }
     end
     for i = 1, #s.live - 1 do
         for j = i + 1, #s.live do
@@ -318,7 +329,8 @@ end
 
 ---Tells what the tick decided for the live system, then puts its holdings back. A holding's growth is
 ---carried from tick to tick (`state.grown`, by faction) until it comes to a whole live station or
----ship; what it shrinks takes from what is carried, down to nothing.
+---ship; what it shrinks takes from what is carried, down to nothing. The home fleet is no part of it: what that
+---is short of is built for it (`HomeFleetSystem`).
 ---@param model CivModel
 ---@param s StrategySnapshot
 ---@param before table `capture`'s
@@ -336,7 +348,9 @@ local function lift(model, s, before, decisions, state, cfg)
         local grown = state.grown[f.faction] or { stations = 0, fleet = 0 }
         state.grown[f.faction] = grown
         grown.stations = math.max(0, grown.stations + now.stations - was.stations)
-        grown.fleet = math.max(0, grown.fleet + now.fleet - was.fleet)
+        -- (A home fleet given up is of the rest of the fleet from now on.)
+        local restWas = h and h.home and was.fleet - was.home or was.fleet
+        grown.fleet = math.max(0, grown.fleet + now.fleet - HomeFleets.worthAt(h) - restWas)
         local stationRatio, shipRatio = Mind.stationRatio(f), Mind.shipRatio(f)
         local stations = math.floor(grown.stations / stationRatio + 1e-6)
         if stations >= 1 then
