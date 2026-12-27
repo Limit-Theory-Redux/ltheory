@@ -13,8 +13,9 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
   blueprint's, an engine slot per nozzle (one without a nozzle when the hull marks none), a mount per
   socket typed by its role; a station has no engine or thruster slots.
 - Default loadouts (`LoadoutDefs`) check, broken ones are refused, and every ship kind and the player
-  have one. A ship is built with its kind's: a reactor, thrusters and an engine in every slot for them,
-  and its internal modules each in a slot of its own type, the free slot left free.
+  have one, and every ship kind internal slots of its own. A ship is built with its kind's loadout: a
+  reactor, thrusters and an engine in every slot for them, and its internal modules each in a slot of its
+  own type, the free slot left free.
 
 Launch: ltr Fitting/FittingTest
 Logs "FittingTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
@@ -148,6 +149,7 @@ function FittingTest:checkLoadoutData(data)
     local loadouts = Loadouts.get()
     for _, kind in pairs(ShipKinds) do
         self:check(loadouts[kind.name] ~= nil, "a loadout for the ship kind " .. kind.name)
+        self:check(data.byBlueprint[kind.name] ~= nil, "internal slots for the ship kind " .. kind.name)
     end
     self:check(loadouts.Player ~= nil, "a loadout for the player's ship")
     local function default(slotType, size)
