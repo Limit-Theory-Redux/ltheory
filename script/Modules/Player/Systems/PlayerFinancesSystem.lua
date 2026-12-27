@@ -117,8 +117,8 @@ end
 
 ---What the player has: credits, the hold and every warehouse valued at the best bids the player knows
 ---of in the system (an item nobody bids for counts nothing), and what the open orders hold: a bid's
----credits, and an ask's goods valued as the hold's are; and what their stations' accounts hold. The samples and the Finances screen value it alike, so the
----net worth now and its history compare.
+---credits, and an ask's goods valued as the hold's are; and what their stations' accounts hold. The samples
+---and the Finances screen value it alike, so the net worth now and its history compare.
 ---@return PlayerWorth
 function PlayerFinancesSystem:worth()
     local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
