@@ -195,8 +195,9 @@ shield, its hold, its mining lasers) are loaded.
 - A module **whose design is gone, or that its slot doesn't take any more**, is reported, and the slot
   keeps what the default loadout puts there. So does a slot the save doesn't know. The shield, the hold
   and the lasers then move by the difference, as with any change of a module.
-- A module follows its design where it shares its numbers: when a migration changes a saved design, the
-  ships of it change with it.
+- A module follows its design where it shares its numbers. When a later build changes a starting design, or
+  a migration one the save holds, the ships of it change with it: they fly as their class does there, and
+  their shield and their hold move by what their modules give more or less.
 - A **save from before modules were saved** has ships with their default loadouts, and the mining laser
   they had.
 - Stations, drones and other hulls without a loadout have nothing to save.

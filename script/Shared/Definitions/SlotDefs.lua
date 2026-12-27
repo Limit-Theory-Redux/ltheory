@@ -71,9 +71,11 @@ local Slots = {
     -- reactor slot for its power, but has no maneuvering thrusters), then the ones its blueprint has:
     -- a slot for each module its default loadout (`LoadoutDefs`) carries, and a free one. A hull without
     -- a blueprint here has `perSizeClass` slots for each size class instead, and at least `least` in
-    -- all, of the `further` types in turn. Saves name a slot by its place in this order: a new one goes last.
+    -- all, of the `further` types in turn.
     internal = {
         reserved = { ship = { "reactor", "maneuvering" }, station = { "reactor" } },
+        -- A save names a slot by its place in its list, the reserved ones first. Add new ones at the end, after
+        -- the free one: anywhere else, the modules of older saves end up in other slots.
         byBlueprint = {
             Player = { "capacitor", "sensor", "computer", "mining", "free" },
             Fighter = { "capacitor", "sensor", "free" },
