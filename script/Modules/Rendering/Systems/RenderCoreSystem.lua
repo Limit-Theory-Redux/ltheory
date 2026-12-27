@@ -592,7 +592,8 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
-    self:buildPassLists(self:fadeTime(dt))
+    local viewDt = self:viewTime(dt)
+    self:buildPassLists(viewDt)
     SubscriberProfile:mark("render: pass lists", t) t = Engine:getTime()
     -- What this frame sends to be made ahead (`warm`).
     self.warmLeft = WARM_PER_FRAME
@@ -700,7 +701,7 @@ function RenderCoreSystem:render(data)
     -- Auto exposure: the scene metered, the exposure adapted (ExposureManager), before the UI
     Profiler.Begin('Render.Exposure')
     local exposure, localExposure = ExposureManager:update(self.buffers[Enums.BufferName.buffer0]:mipView(0),
-        self.buffers[Enums.BufferName.zBufferL]:mipView(0), self.ssResX, self.ssResY, dt)
+        self.buffers[Enums.BufferName.zBufferL]:mipView(0), self.ssResX, self.ssResY, viewDt)
     Profiler.End() -- Render.Exposure
     SubscriberProfile:mark("render: exposure", t) t = Engine:getTime()
 
@@ -771,7 +772,7 @@ function RenderCoreSystem:render(data)
     Profiler.End()
 
     Profiler.Begin('Render.Post.Tonemap')
-    self:tonemap(dt)
+    self:tonemap(viewDt)
     self:drawTablePreviews()
     Profiler.End()
 
@@ -995,14 +996,15 @@ local function boundOf(meshes)
     return bound
 end
 
---- How long a frame counts for the fades: its simulated time, or the clock's while the game is paused or
---- in slow motion (photo mode), where a body come near would stay a flat dot of its own size.
+--- How long a frame counts for what follows the camera, the fades and the exposure: its simulated time, or the
+--- clock's while the game is paused or in slow motion. The camera still moves then (photo mode): a body come near
+--- would stay a flat dot of its own size, and the picture be exposed for what was in view before.
 ---@param dt number The frame's simulated time
 ---@return number
-function RenderCoreSystem:fadeTime(dt)
+function RenderCoreSystem:viewTime(dt)
     local now = Engine:getTime()
-    local real = math.min(now - (self.fadedAt or now), 0.1)
-    self.fadedAt = now
+    local real = math.min(now - (self.viewedAt or now), 0.1)
+    self.viewedAt = now
     return (GameState.paused or GameState.timeScale < 1) and real or dt
 end
 
@@ -1011,7 +1013,7 @@ end
 --- place by the rigid body, and one item per mesh. An entity wholly behind the
 --- eye is left out before its transform is made; the frustum culling, sorting
 --- and per-draw values happen in `SceneList:submit`.
----@param dt number|nil The frame's time for the fades (`fadeTime`, `Config.render.fade`)
+---@param dt number|nil The frame's time for the fades (`viewTime`, `Config.render.fade`)
 function RenderCoreSystem:buildPassLists(dt)
     local scene = self.scene
     local passRenderFns = self.passRenderFns
@@ -2848,7 +2850,7 @@ function RenderCoreSystem:adaptToStar(exposure)
     self.starExposureWanted = math.min(self.starExposureWanted or 1, exposure)
 end
 
----@param dt number
+---@param dt number seconds the star's exposure follows by (`viewTime`)
 function RenderCoreSystem:tonemap(dt)
     if not self.postSettings.tonemap.enable then return end
 
