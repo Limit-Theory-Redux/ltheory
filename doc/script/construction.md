@@ -59,8 +59,8 @@ always do. So a site bids more for a good that keeps it waiting (`LateGoods`), i
 missing. It is the same for every owner, and for extensions.
 
 - **It never costs more than was said.** The most it can come to is part of the building's budget, and a site
-  raises a bid only out of what it has over all the goods it still has to buy. Its owner is never asked for it,
-  and what isn't used comes back.
+  raises a bid only out of what it has over all the goods it still has to buy. Its owner isn't asked for it,
+  unless prices later rise past the whole reserve, and what isn't used comes back.
 - **A delivery doesn't take a step back,** so a hauler on its way finds the bid it set out for.
 - **Holding goods back for it doesn't pay.** `late.trip` is paid once a good, in however many loads it comes, and
   the share is less than the contract's fee on the same unit.
