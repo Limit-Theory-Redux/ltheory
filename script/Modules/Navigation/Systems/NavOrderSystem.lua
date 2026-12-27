@@ -215,13 +215,21 @@ local function aimSeek(world, head, seek)
     world:getNav():setSeek(head.slot, seek:getPoint(), NavConfig.pointArrival(), seek:getPassSpeed())
 end
 
+---@param ship Entity
+---@return boolean Whether the ship has no travel drive, or its drive is neither charging nor engaged
+local function driveIdle(ship)
+    local drive = ship:get(ConstructComponents.TravelDrive)
+    return not drive or drive:getState() == "idle"
+end
+
 ---Starts a head order that has not begun: the ship gets its agent, and a Hold or a Seek its goal. An order
----whose ship's flight limits have changed starts over, with an agent that has them.
+---whose ship's flight limits have changed starts over with a new agent, once a new plan may be made (`ensurePlan`).
 ---@param world NavWorldComponent
 ---@param head OrderHead
 local function beginOrder(world, head)
     local flight = head.order:get(Components.OrderFlight)
-    if NavAgents.outdated(head.ship) then
+    if NavAgents.outdated(head.ship)
+        and (not flight.begun or driveIdle(head.ship) and not PlanFlight.onArc(flight.plan)) then
         startOver(world, head.ship, flight)
         NavAgents.detach(world, head.ship)
     end
@@ -267,13 +275,6 @@ local function aimFacing(world, head)
     world:getNav():setFacing(head.slot, point)
 end
 
----@param ship Entity
----@return boolean Whether the ship has no travel drive, or its drive is neither charging nor engaged
-local function driveIdle(ship)
-    local drive = ship:get(ConstructComponents.TravelDrive)
-    return not drive or drive:getState() == "idle"
-end
-
 ---Has the ship's agent fly nose on course while the travel drive is active or it flies a corner's arc,
 ---or when the ship always does (`NoseOnCourseComponent`). The drive moves the ship along its nose with
 ---the thrusters off, so a nose turned to the acceleration would brake nothing: at a corner over a right
@@ -284,8 +285,7 @@ end
 local function aimNose(world, head)
     local drive = head.ship:get(ConstructComponents.TravelDrive)
     local driven = drive ~= nil and drive:isActive()
-    local plan = head.order:get(Components.OrderFlight).plan
-    local onArc = plan ~= nil and plan.follower ~= nil and plan.follower.arc ~= nil
+    local onArc = PlanFlight.onArc(head.order:get(Components.OrderFlight).plan)
     world:getNav():setNoseOnCourse(head.slot,
         driven or onArc or head.ship:get(Components.NoseOnCourse) ~= nil)
 end
