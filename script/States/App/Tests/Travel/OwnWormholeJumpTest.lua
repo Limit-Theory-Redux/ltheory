@@ -52,6 +52,8 @@ local BEFORE_S, NEARLY_S = 118, 165
 -- Milliseconds a frame for the hulls while the ships are made: a dreadnought's takes minutes at the game's own few when
 -- its worker doesn't answer in time.
 local BUDGET_MS = 100
+-- Seconds the eye has for its way back up from the ship's axis at the far end.
+local EYE_S = 3.6
 -- How far the ships that went first may be from the player's at the far end (metres).
 local WAITS_M = 6000
 
@@ -137,21 +139,39 @@ function Test:look(name, wormhole, half)
     CameraManager:setActiveCamera("OwnWormholeJump")
 end
 
----Looks at the far end past the largest ship that went ahead: that one near the eye, the player's ship and the wormhole
----it came out of behind it.
----@param wormhole OwnWormhole
-function Test:lookOut(wormhole)
-    local near = shipsOf("Frigate")[1]
+---Looks from near one of the ships that went ahead at it, and past it at the player's ship, without the HUD.
+---@param near Entity|nil
+---@param wormhole OwnWormhole The one the player's ship came out of
+function Test:lookPast(near, wormhole)
     if not SHOTS or not near then return end
-    self:look("half", wormhole, wormhole.half or self.leads.half)
-    local f, u = wormhole.frame.f, wormhole.frame.u
-    local p, q, m = EntityPosition.Get(near), EntityPosition.Get(self.playerShip), wormhole.frame.mouth
-    local out, up = 5 * bodyOf(near):getBoundingRadius(), 1.2 * bodyOf(near):getBoundingRadius()
-    local from = Position(p.x + f.x * out + u.x * up, p.y + f.y * out + u.y * up, p.z + f.z * out + u.z * up)
-    local to = Position((p.x + q.x + m.x) / 3, (p.y + q.y + m.y) / 3, (p.z + q.z + m.z) / 3)
+    if self.player:getMode() ~= Enums.CameraMode.Chase then self:lookBack() end
+    self:look("half", wormhole, self.leads.half)
+    local p, q, u = EntityPosition.Get(near), EntityPosition.Get(self.playerShip), wormhole.frame.u
+    local reach = bodyOf(near):getBoundingRadius()
+    local way = Vec3f(q.x - p.x, q.y - p.y, q.z - p.z):normalize()
+    local side = way:cross(u):normalize()
+    -- On the far side of it from the player's ship, a little beside and above the line between the two.
+    local function off(axis, back, across, above)
+        return p[axis] - way[axis] * back * reach + side[axis] * across * reach + u[axis] * above * reach
+    end
+    local from = Position(off("x", 3.4, 1.7, 0.9), off("y", 3.4, 1.7, 0.9), off("z", 3.4, 1.7, 0.9))
+    local toNear = Vec3f(p.x - from.x, p.y - from.y, p.z - from.z):normalize()
+    local toFar = Vec3f(q.x - from.x, q.y - from.y, q.z - from.z):normalize()
     local transform = self.camera:get(PhysicsComponents.Transform)
     transform:setPos(from)
-    transform:setRot(Quat.FromLookUp(Vec3f(to.x - from.x, to.y - from.y, to.z - from.z):normalize(), u))
+    transform:setRot(Quat.FromLookUp((toNear + toFar):normalize(), u))
+end
+
+---Follows the bridge view's eye as it goes back up from the ship's axis: how high it is, and its largest step.
+---@return number height In the ship's radii
+function Test:followEye()
+    local eye, p, body = CameraManager:getEye(), EntityPosition.Get(self.playerShip), bodyOf(self.playerShip)
+    local u = body:getRot():getUp()
+    local height = ((eye.x - p.x) * u.x + (eye.y - p.y) * u.y + (eye.z - p.z) * u.z) / body:getBoundingRadius()
+    local seen = self.eye or { from = height, last = height, step = 0 }
+    seen.step, seen.last = math.max(seen.step, math.abs(height - seen.last)), height
+    self.eye = seen
+    return height
 end
 
 ---Gives the view back to the player's ship.
@@ -163,7 +183,7 @@ function Test:lookBack(mode)
 end
 
 ---Takes the pictures of the player's way in: from the bridge before it reaches the opening, then from outside with the
----ship half through, and gives the view back before the ship is gone and the player goes on in the lane.
+---ship half through, and back on the bridge before the ship is gone: the player goes on in the lane from there.
 function Test:shootWayIn()
     local wormhole, gone = self.leads, Travel.PassageSystem:goneOf(self.playerShip)
     if not SHOTS or self.isSeenIn then return end
@@ -187,7 +207,7 @@ function Test:shootWayIn()
     if gone > 0.45 and self.looks then self:shoot("4-half") end
     if self.shots["4-half"] and not self.shot or gone >= 0.6 then
         self.isSeenIn = true
-        self:lookBack()
+        self:lookBack(Enums.CameraMode.FirstPerson)
     end
 end
 
@@ -463,9 +483,23 @@ end
 
 function steps.shuts(self)
     local _, exit = next(Travel.WormholeDriveSystem.exits)
-    if exit and exit.wormhole:standsOpen() and self:elapsed() > 1 then
-        self:lookOut(exit.wormhole)
-        if self:elapsed() > 2 then self:shoot("6-fleet-waits") end
+    local isUp = not SHOTS or self:elapsed() > EYE_S
+    if not isUp then
+        self:followEye()
+        if self:elapsed() > 1.5 then self:shoot("5-bridge-out") end
+        return
+    end
+    if self.eye and not self.eye.isChecked then
+        self.eye.isChecked = true
+        self:check(self.eye.from < 0.05 and self.eye.last > 0.45 and self.eye.step < 0.03,
+            "from the bridge the eye goes back up smoothly (from %.2f to %.2f radii, %.3f at most in a frame)",
+            self.eye.from, self.eye.last, self.eye.step)
+    end
+    if exit then
+        local isFirst = self:elapsed() < EYE_S + 2.5
+        self:lookPast(shipsOf(isFirst and "Frigate" or "Fighter")[1], exit.wormhole)
+        if self:elapsed() > EYE_S + 1.5 then self:shoot("6-frigate-waits") end
+        if self:elapsed() > EYE_S + 4 then self:shoot("6-fighter-waits") end
     end
     if exit then return end
     self:lookBack()
@@ -507,6 +541,7 @@ function steps.captain(self)
     end
     if drive.to and drive.charge < NEARLY_S and self:elapsed() > 20 then drive.charge = NEARLY_S end
     if drive.wormhole and drive.wormhole:standsOpen() then
+        self.half = drive.wormhole.half
         self:look("whole", drive.wormhole, drive.wormhole.half)
         self:shoot("7-captain")
     end
@@ -519,12 +554,20 @@ function steps.home(self)
 end
 
 function steps.arrive(self)
-    if hasExit() then self.sawExit = true end
+    local _, exit = next(Travel.WormholeDriveSystem.exits)
+    if exit then
+        self.sawExit = true
+        if self.half then self:look("whole", exit.wormhole, self.half) end
+    end
     if #shipsOf("Dreadnought") == 0 or #shipsOf("Frigate") == 0 then return end
-    self:shoot("8-arrive")
+    self.cameAt = self.cameAt or self:elapsed()
+    local since = self:elapsed() - self.cameAt
+    for _, at in ipairs({ 1, 3, 5, 8 }) do
+        if since > at then self:shoot("8-arrive-" .. at) end
+    end
+    if since < 9 then return end
     self:check(self.sawExit == true, "a wormhole opens for them")
     self:check(#FarAssets.travelling == 0, "nobody is left on the way (%d)", #FarAssets.travelling)
-    if self:elapsed() < 2 then return end
     self:finish()
 end
 

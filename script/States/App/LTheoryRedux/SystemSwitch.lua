@@ -417,6 +417,8 @@ return function(LimitTheoryRedux)
             require('Modules.Rendering.Systems.CelestialLightingSystem'):update(self.starEntity)
         end
         lane:update(realDt)
+        -- Through the opening it comes out of, too, the eye is on the ship's axis.
+        if job.wormhole and self.player then self.player:eyeToAxis() end
         GeneralActions.CycleCamera:update(realDt)
         if self.player and GeneralActions.CycleCamera:isPressed() then
             self.player:cycleMode()

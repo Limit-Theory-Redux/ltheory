@@ -210,6 +210,8 @@ function PlayerController:setMode(mode)
         end
     end
 
+    if mode == Enums.CameraMode.FirstPerson and self.mode ~= mode then newController:placeEye() end
+
     self.mode = mode
     self.cursorFree = false
     newController:enable()
@@ -232,8 +234,8 @@ function PlayerController:setMode(mode)
     Log.Info("Camera mode: %s", Enums.CameraModeNames[mode])
 end
 
----Has the first person view's eye come down to the ship's axis, for as long as this is called: on the way through an
----opening (`WormholeDriveSystem`).
+---Has the first person view's eye come down to the ship's axis, for as long as this is called: on the way through its
+---own wormhole (`WormholeDriveSystem`, `updateLane`).
 function PlayerController:eyeToAxis()
     self.controllers[Enums.CameraMode.FirstPerson]:toAxis()
 end
