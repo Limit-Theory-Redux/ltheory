@@ -9,8 +9,10 @@
 --   in the other one when the player comes back;
 -- - with a station alone: the heir is the only choice, and starts at it.
 -- After each the ship they lost lies there as a wreck with its cargo and its log, and the game is saved and loaded.
+-- Last, the New Game page is shown, with the field for the player's name.
 -- Logs each failed check and ends with a failure exit code. With LTHEORY_LIFE_SHOTS set to a folder, saves
--- screenshots there: the choice (also with a captain whose ship has a long name), the next ship and the log of the wreck.
+-- screenshots there: the choice (also with a captain whose ship has a long name), the next ship, the log of the
+-- wreck and the New Game page.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/SuccessionTest
 
@@ -46,6 +48,7 @@ local EntityPosition    = require('Shared.Helpers.EntityPosition')
 local ShipActions       = require('Input.ActionBindings.ShipActions')
 local Items             = require('Shared.Registries.Items')
 local GameSave          = require('States.GameSave')
+local UIPageMainMenu    = require('UI.HmGui.Pages.MainMenu')
 local Game              = require('States.App.LTheoryRedux')
 
 ---@class SuccessionTest: LimitTheoryRedux
@@ -418,6 +421,17 @@ function SuccessionTest:testStation()
     self:reload(what)
 end
 
+---The page a new game starts from, with the field for the player's name.
+function SuccessionTest:testNewGamePage()
+    self:returnToMainMenu()
+    for _ = 1, 60 do coroutine.yield() end
+    UIPageMainMenu:setView("Newgame")
+    for _ = 1, 30 do coroutine.yield() end
+    local view = UIPageMainMenu:getCurrentView()
+    self:check(view ~= nil and view.name == "Newgame", "New Game: its page is shown")
+    self:shoot("6-new-game")
+end
+
 ---Brings the player into a ship again after a case that ended early.
 function SuccessionTest:recover()
     self.keyDown = false
@@ -445,6 +459,8 @@ function SuccessionTest:run()
             Succession.helped = true
         end
     end
+    local ok, err = xpcall(function() self:testNewGamePage() end, debug.traceback)
+    if not ok then self:check(false, "testNewGamePage ran (%s)", err) end
 end
 
 function SuccessionTest:onInit()
