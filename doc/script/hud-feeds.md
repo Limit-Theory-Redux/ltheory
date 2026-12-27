@@ -66,7 +66,7 @@ a HUD element that pops up when it has news (see [HUD elements](hud-elements.md)
 |---|---|
 | `hit` | the shield or the hull dropped |
 | `speed` | the speed moved by a step (`HudFeeds.SPEED_STEP` of the top speed), again with each step while it keeps changing |
-| `drive` | the travel drive charges, travels or slows down, or the autopilot flies; once more as either stops |
+| `drive` | the travel drive charges, travels or slows down, or the autopilot flies; once more as either stops, and when the player asks for the drive too near a station |
 | `zone` | the ship entered another gravity zone |
 | `camera` | the camera mode changed |
 | `contact` | the sensor hears something it didn't |

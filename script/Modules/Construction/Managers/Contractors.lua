@@ -130,20 +130,21 @@ end
 
 -- Coming ---------------------------------------------------------------------------------------------
 
----The nearest gate's front to a place, by which ships come and go; nil in a system with none.
+---The nearest gate's front to a place, by which ships come and go, and the gate; nil in a system with none.
 ---@param from Position
 ---@return Position|nil
+---@return Entity|nil
 local function gateNear(from)
     local game = farAssets().game
-    local best, nearest = nil, math.huge
+    local best, through, nearest = nil, nil, math.huge
     for to, gate in pairs(game and game.gates or {}) do
         if Registry:hasEntity(gate) then
             local point = farAssets():departure(to)
             local d = from:distance(point)
-            if d < nearest then best, nearest = point, d end
+            if d < nearest then best, through, nearest = point, gate, d end
         end
     end
-    return best
+    return best, through
 end
 
 ---Where a ship for hire comes into the system: beside the nearest shipyard that isn't its hirer's enemy; with none
@@ -152,6 +153,7 @@ end
 ---@param employer Entity
 ---@param beside Entity
 ---@return Position
+---@return Entity|nil gate The gate it comes out of
 local function arrivalOf(employer, beside)
     local s, at, own = spawner(), EntityPosition.Get(beside), FactionManager:factionOf(employer)
     local home, nearest = nil, math.huge
@@ -169,7 +171,8 @@ local function arrivalOf(employer, beside)
     local first = s:getStations()[1]
     if not home and first and Registry:hasEntity(first.entity) then home = first.entity end
     if home then return s:besideStation(home, #s:getAgents() + 1) end
-    return gateNear(at) or Position(at.x + units(ConstructionConfig.hired.leaveM), at.y, at.z)
+    local front, gate = gateNear(at)
+    return front or Position(at.x + units(ConstructionConfig.hired.leaveM), at.y, at.z), gate
 end
 
 ---Whether nothing but `beside` is where a ship would park: no other hull, nor another hired ship's spot.
@@ -234,8 +237,10 @@ function Contractors.hire(project)
     local design = s:hireDesign(job.ship)
     if not design then return nil end
     -- Its captain has no savings to buy ships of their own with (`CaptainProjectSystem`), and waits for the order.
+    local position, gate = arrivalOf(owner, beside)
     local ship = s:spawnAgent({ kind = job.ship, seed = design, name = s:nextName(job.name), credits = 0,
-        position = arrivalOf(owner, beside), awaitsOrders = true })
+        position = position, awaitsOrders = true })
+    require("Modules.Travel.Systems.GatePassageSystem"):come(ship, gate)
     local spot = job.spotFor and job.spotFor(work, ship) or spotAt(beside, ship)
     ship:add(Construction.Contractor({ project = project.id, spot = plain(spot), since = MarketplaceSystem:now() }))
     -- Marauders prey on independents: one that works for them flies as theirs.
@@ -322,11 +327,12 @@ end
 
 ---Takes a ship out of the scene, as it jumps out of the system, and its crew with it.
 ---@param ship Entity
-local function takeOut(ship)
+---@param isThrough boolean|nil It went through a gate: there is no jump to see
+local function takeOut(ship, isThrough)
     local entry, agent = convoyShips().entryOf(ship), convoyShips().agentOf(ship)
     if not entry then return end
     local DormantShips = require("Modules.Presence").DormantShips
-    local seen = not DormantShips:isDormant(ship)
+    local seen = not isThrough and not DormantShips:isDormant(ship)
     DormantShips:wake(ship)
     if agent then
         if agent.command then agentCommands():lift(ship, agent, true) end
@@ -397,7 +403,19 @@ local function step(ship, data)
     if not to then return end
     local place = Position(to.x, to.y, to.z)
     local there = convoyShips().metres(EntityPosition.Get(ship), place) <= config.arriveM
-    if data.state == "leaving" and (there or now - data.since > config.leaveMostS) then return takeOut(ship) end
+    if data.state == "leaving" then
+        local GatePassageSystem = require("Modules.Travel.Systems.GatePassageSystem")
+        if GatePassageSystem:isPassing(ship) then return end
+        if now - data.since > config.leaveMostS then return takeOut(ship) end
+        if there then
+            -- Out through the gate where that can be seen, else as it jumps.
+            local _, gate = gateNear(place)
+            local flies, waits = GatePassageSystem:leave(ship, gate, function() return true end,
+                function() takeOut(ship, true) end)
+            if flies then return end
+            if not waits then return takeOut(ship) end
+        end
+    end
     if data.state == "coming" and there then data.state, data.since = "working", now end
     convoyShips().send(ship, place)
 end

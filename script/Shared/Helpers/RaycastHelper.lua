@@ -17,6 +17,31 @@ local DEFAULT_MAX_IGNORED_HITS = 8
 ---@overload fun(): RaycastHelper
 local RaycastHelper = Class("RaycastHelper", function() end)
 
+local EMPTY = {}
+-- The ray of the cast under way (a cast is over before the next one starts).
+local segmentRay = Ray()
+-- The options `passing` and `passingBoth` give, set again at each call.
+local passOne = { ignoreBody = nil }
+local passTwo = { ignoredBodies = {} }
+
+---Options for a cast that goes through one body (with its compound). For the next cast only: the table is
+---the helper's own.
+---@param body RigidBody
+---@return table options
+function RaycastHelper.passing(body)
+    passOne.ignoreBody = body
+    return passOne
+end
+
+---Options for a cast that goes through two bodies, for the next cast only.
+---@param a RigidBody
+---@param b RigidBody
+---@return table options
+function RaycastHelper.passingBoth(a, b)
+    passTwo.ignoredBodies[1], passTwo.ignoredBodies[2] = a, b
+    return passTwo
+end
+
 local function isNullBody(body)
     return body == nil or body == NULL_RIGID_BODY
 end
@@ -49,7 +74,7 @@ local function isIgnoredBody(body, options)
     if options.shouldIgnore and options.shouldIgnore(body) then
         return true
     end
-    for _, ignoredBody in ipairs(options.ignoredBodies or {}) do
+    for _, ignoredBody in ipairs(options.ignoredBodies or EMPTY) do
         if body == ignoredBody then
             return true
         end
@@ -90,7 +115,7 @@ end
 ---@return table|nil
 function RaycastHelper:castSegment(world, origin, target, options)
     assert(world and origin and target)
-    options = options or {}
+    options = options or EMPTY
 
     local dx = target.x - origin.x
     local dy = target.y - origin.y
@@ -113,7 +138,7 @@ function RaycastHelper:castSegment(world, origin, target, options)
         origin.x + nx * originEpsilon,
         origin.y + ny * originEpsilon,
         origin.z + nz * originEpsilon)
-    local ray = Ray()
+    local ray = segmentRay
     local ignoredHits = 0
     local under = GroundSpheres.under(world, origin, target)
     local mask = under and NearbyBodies.ALL_BUT_GROUND or nil

@@ -385,6 +385,16 @@ function DroneSystem:removeDrone(drone, component, docked)
     end
 end
 
+---Takes every drone that is out aboard (the scene goes).
+function DroneSystem:clear()
+    local drones, components = {}, {}
+    for drone, component in Registry:view(DroneComponents.Drone) do
+        drones[#drones + 1], components[#components + 1] = drone, component
+    end
+    for i, drone in ipairs(drones) do self:removeDrone(drone, components[i], true) end
+    self.hulls, self.hullsOf = {}, nil
+end
+
 ---@param drone Entity
 ---@param component DroneComponent
 function DroneSystem:updateDrone(drone, component)

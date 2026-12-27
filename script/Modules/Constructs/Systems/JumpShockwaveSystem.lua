@@ -34,9 +34,10 @@ function JumpShockwaveSystem:onArrive(ship, pos)
     if not rbc then return end
     local radius = cfg.radius * rbc:getRadius()
 
-    local Nav = require("Modules.Navigation")
+    local Nav, WingDrive = require("Modules.Navigation"), require("Modules.Navigation.Systems.WingDrive")
     local ok, neighbours = pcall(Nav.neighbours, ship, radius, function(entity)
-        return entity:get(Constructs.ControlInput) ~= nil
+        -- A wing drops out as one: its ships don't push each other off their slots.
+        return entity:get(Constructs.ControlInput) ~= nil and not WingDrive.together(ship, entity)
     end)
     if ok then
         for _, n in ipairs(neighbours) do

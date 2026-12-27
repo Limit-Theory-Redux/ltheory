@@ -125,6 +125,28 @@ function PlanetLook.setAir(look, radii, gravity, temperature)
     look.atmoScale = math.min(1 + AIR_HEIGHTS * metres / (radii * 6.371e6), AIR_TOP)
 end
 
+-- include/scattering2's `kAirColumn` and `kRayleigh`, and material/atmosphere's `kBackdropVeil`.
+local AIR_COLUMN, RAYLEIGH, BACKDROP_VEIL = 0.00409, { 11.0, 26.0, 44.8 }, 132
+
+---How much of the backdrop (the sky's maps and stars) a body's air veils from `height` of its radii over its sea
+---level (0: nothing, 1: all of it): by the air's optical depth overhead, its Rayleigh column and haze as
+---include/scattering2's `planetAir` has them, thinning with height by the scale height.
+---@param look PlanetLookValues
+---@param height number
+---@return number
+function PlanetLook.backdropVeil(look, height)
+    local air = look.air or 0
+    if air <= 0 then return 0 end
+    local sky, haze = look.sky, look.haze or 0
+    local r, g, b = 1, 1, 1
+    if sky then r, g, b = sky.x, sky.y, sky.z end
+    local column = AIR_COLUMN * air * (RAYLEIGH[1] * r + RAYLEIGH[2] * g + RAYLEIGH[3] * b) / 3
+    local dust = (0.004 + 0.35 * haze * haze) * math.min(3 * air, 1)
+    local scale = ((look.atmoScale or 1.1) - 1) / AIR_HEIGHTS
+    local depth = (column + dust) * math.exp(-math.max(height, 0) / scale)
+    return 1 - math.exp(-BACKDROP_VEIL * depth * depth)
+end
+
 ---A look under no air: no sky, haze or clouds (a world whose atmosphere its star stripped, or that
 ---never had one).
 ---@param look PlanetLookValues
@@ -145,14 +167,14 @@ local function surfaceShader(look)
     local drainage, carve = require("Modules.CelestialObjects.PlanetChannelMap").of(look)
     return {
         seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
-        storms = look.storms, ocean = look.ocean, cracks = look.cracks,
+        storms = look.storms, ocean = look.ocean,
         maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
         lowlands = look.lowlands or 0, earthRadii = look.earthRadii or 1, carve = carve,
     }, { { drainage:view(), Samplers.Point } }
 end
 
----The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and crack
----lines (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
+---The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and the
+---share of water (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
 ---once its map is solved (`PlanetChannelMap`).
 ---@param look PlanetLookValues
 ---@param res integer|nil face size (default `PlanetLook.mapSize`)

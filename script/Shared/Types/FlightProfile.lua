@@ -37,6 +37,7 @@ local NavConfig             = require("Config.Navigation.NavConfig")
 ---@field boostGain number Full boost adds this share of the forward thrust, and so of the top speed
 ---@field driveSpeed number gameunits/s: the speed the travel drive's open-space cap multiplies, so that a
 ---ship's trips don't depend on its top speed without the drive
+---@field driveDoubleS number Seconds in which the ship's speed doubles, again and again, as the travel drive builds it up
 ---@field approachGapRadii number Ship radii: the least distance between the hulls at a stop given in target radii
 ---@field approachRadii ApproachRadii|nil Used in place of `NavConfig.approachRadii`, for the kinds it has
 
@@ -50,7 +51,7 @@ local POSITIVE_FIELDS = {
     "torquePitch", "torqueYaw", "torqueRoll",
     "maxSpeed", "pilotTurnRate", "pilotRollRate",
     "approachGapRadii",
-    "turnBuildS", "turnEaseS", "rollBuildS", "boostGain", "driveSpeed",
+    "turnBuildS", "turnEaseS", "rollBuildS", "boostGain", "driveSpeed", "driveDoubleS",
 }
 
 ---@param name string The profile's, for the message

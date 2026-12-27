@@ -470,12 +470,15 @@ function PlanetDrainageTest:checkLava(seed)
     local map = PlanetDrainage.solve(look, heights, N, PlanetDrainage.springs(look, activity))
     self:check(map.molten, "%s: its rivers are lava", label)
 
-    -- What pours out at and above each cell, summed down the channels.
+    -- What pours out at and above each cell, summed down the way the lava takes: a lake's leaves it at its exit, which
+    -- its cells' own slopes can lead past.
     local fed = ffi.new("double[?]", map.count)
     for c = 0, map.count - 1 do fed[c] = activity[c] end
     for o = map.ordered - 1, 0, -1 do
         local c = map.order[o]
-        if map.receiver[c] >= 0 then fed[map.receiver[c]] = fed[map.receiver[c]] + fed[c] end
+        local to, lake = map.receiver[c], map.lakes[map.lake[c]]
+        if lake and not lake.closed and lake.exit ~= c then to = lake.exit end
+        if to >= 0 then fed[to] = fed[to] + fed[c] end
     end
     local wide = PlanetChannelMap.widths(map)
     local running, dry, land = 0, 0, 0

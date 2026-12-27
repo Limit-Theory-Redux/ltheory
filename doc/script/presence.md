@@ -101,8 +101,9 @@ thruster, more often from a hull left whole) and its integrity (`wreckIntegrity`
 drifts on from the ship's last motion, slowed by `WreckSystem.drag`.
 
 Seen, a wreck is materialized as a hulk: the ship's hull without weapons or crew, kinematic, out of
-the weapons' targeting; or, if it broke up, as its debris field. Shots that hit a hulk wear the
-wreck's integrity, which stays with the wreck when the hulk is taken down. A wreck is gone when it
+the weapons' targeting; or, if it broke up, as its debris field. A hull may take some frames to
+build: it is not started again meanwhile, and taken down if its wreck is gone when it is done.
+Shots that hit a hulk wear the wreck's integrity, which stays with the wreck when the hulk is taken down. A wreck is gone when it
 breaks up (no integrity left) or is salvaged empty.
 
 ### Wrecks left behind
