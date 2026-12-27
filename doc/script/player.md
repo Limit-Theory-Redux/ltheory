@@ -78,6 +78,7 @@ key and the station's name.
   cursor stays where it is as the drive starts, runs and stops. The ship is a bit harder to steer: it
   has `travelDrive.turnShare` of its turn rate, and goes to that and back smoothly
   (`PlayerController:driveTurnShare`), as the drive charges and in the ship's own time once it stops.
+  Charge that hits knock out doesn't make it easier to steer.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The ship swings after that target
@@ -320,8 +321,8 @@ refineries, ore works and power plants.
   design the player's next ship of it is built on: their ships of a kind take its designs in turn
   (`designOf`, `SpawnerSystem:designsOf`), and the ship bought is built on that design's seed, so it
   is the ship shown. Its price is its hull's (the yard's asking price, or `shipCost` from afar) plus
-  its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it), its
-  mining laser and the modules in its slots. A part is priced as other goods are
+  its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it) and
+  the modules in its slots, its mining laser among them. A part is priced as other goods are
   (`ShipPrices.partPrice`): a base price by its type and size, moved by the station's market. Each
   part type follows one good, the item it is (a ship computer, sensor or thruster) or the hub
   intermediate it is mostly made of (circuitry, structural alloy), and its price moves as that good's
@@ -682,8 +683,8 @@ screens (its class is the fleet kind for a ship [taken from the
 fleet](#flying-another-of-your-ships)): hull, flight numbers, defense, engines, the afterburner's
 fuel against its tank, hold, its mounts (the hull's sockets, with the weapon its battery puts on
 each and the weapon group that fires it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read
-without changing the ship, so a ship never flown shows the default groups), its capacitor's banks
-(each marked used when a weapon draws on it) and the power its fitted modules supply and draw.
+without changing the ship, so a ship never flown shows the default groups), its capacitor and the
+power its fitted modules supply and draw.
 `PlayerIntel` is what the player knows of the system, which so far is every market: `market()` (each
 item's prices at every market, best bid and ask), `stations()` (by distance from the player's ship,
 with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).

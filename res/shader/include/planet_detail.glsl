@@ -101,6 +101,21 @@ vec2 rockDetail(vec3 n, float freq, float foot, uint salt) {
   return d;
 }
 
+// The ground's shade finer than a planet's baked map at the unit direction `n` (about -1..1, 0 on average), as fine as
+// the footprint `foot` shows it: every octave as strong as the last, so it is as varied at one distance as at another
+// and no size stands out, each one's place moved along by the coarser ones, so its patches trail off as ground does.
+// It ends some hundred metres wide on an Earth, where what the ground is made of shows.
+float groundShade(vec3 n, float foot, uint salt) {
+  float shade = 0.0, freq = 90.0;
+  for (int i = 0; i < 6; ++i) {
+    float fade = detailFade(foot, freq);
+    if (fade <= 0.0) break;
+    shade += fade * gradNoise(n * freq + 0.7 * shade, salt + uint(i));
+    freq *= 2.17;
+  }
+  return 0.6 * shade;
+}
+
 // A point over the unit sphere held as two parts, `hi + lo`: `hi` with at most 12 significant bits, so its
 // product with a detail frequency (`kPlanetDetailFreq`, `kPlanetCraterFreq`, as few bits) is exact, and
 // `lo` small, so its own product keeps a float's precision. Lattice places found from it

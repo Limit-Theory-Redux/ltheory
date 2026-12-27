@@ -4,7 +4,10 @@
 --- (`Renderer:setEnvironment`).
 local Pipelines = require("Render.Pipelines")
 
-local Backdrop = {}
+local Backdrop = {
+    -- The stars drawn brighter by this: what the air round the eye would else take from them as from the nebula.
+    starGain = 1,
+}
 
 local starParamsType, skyStarParamsType
 
@@ -16,7 +19,7 @@ local function drawSkyStars(stars, through)
     pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
     pass:setInputs(through:view(), Samplers.LinearClamp)
     skyStarParamsType = skyStarParamsType or shader:blockType('SkyStarParams')
-    pass:alloc(skyStarParamsType).brightness = Config.gen.skyStarBrightness
+    pass:alloc(skyStarParamsType).brightness = Config.gen.skyStarBrightness * Backdrop.starGain
     pass:drawMesh(stars)
 end
 
@@ -38,7 +41,7 @@ function Backdrop.draw(placeholder, blendMode)
         local pass = Renderer:currentPass()
         pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
         starParamsType = starParamsType or shader:blockType('StarBackgroundParams')
-        pass:alloc(starParamsType).brightnessScale = 3
+        pass:alloc(starParamsType).brightnessScale = 3 * Backdrop.starGain
         pass:drawMesh(placeholder.stars)
     end
 end

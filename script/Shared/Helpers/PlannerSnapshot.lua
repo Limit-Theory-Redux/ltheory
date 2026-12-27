@@ -16,7 +16,13 @@ local SystemPlanner       = require("Shared.Helpers.SystemPlanner")
 local CostZones           = require("Shared.Helpers.CostZones")
 
 local Body      = SystemPlanner.Body
+local Zone      = SystemPlanner.Zone
 local NO_PARENT = -1
+
+-- What each unit of length inside the space round a station where no drive runs costs a leg under the
+-- drive, in units of length: a ship that crosses it slows down and charges again, while the way round is
+-- flown at many times its top speed. So it goes round wherever it can.
+local DRIVE_OFF_COST = 10
 
 -- The kinds of body, as the keys of `Config.game.autoPilot.safeRadiusFactor`; a body that orbits
 -- or is fixed in place is found by its marker component.
@@ -33,6 +39,7 @@ local BODY_KINDS = {
 ---@field entities Entity[] The entity of each body, 1-based like a plan's `frame`
 ---@field frames PlanFrame[] A frame per body, for `PlanFollower`
 ---@field index table<EntityId, integer> The 1-based body index of an entity
+---@field stations integer[] The 1-based body indices of the stations
 ---@field zones number[] The planner's zone buffer, `zoneCount * ZONE_STRIDE` numbers, costs weighted by the profile
 ---@field zoneCount integer
 ---@field age number Seconds since the snapshot was taken
@@ -146,13 +153,15 @@ end
 ---@param costProfile CostProfile|nil How the ship weighs the cost zones; nil takes each at its path cost
 ---@return PlannerSnapshot
 function PlannerSnapshot.take(costProfile)
-    local self = setmetatable({ bodies = {}, entities = {}, frames = {}, index = {}, age = 0 }, PlannerSnapshot)
+    local self = setmetatable({ bodies = {}, entities = {}, frames = {}, index = {}, stations = {}, age = 0 },
+        PlannerSnapshot)
     local ordered = parentsFirst(collectBodies())
     for i, item in ipairs(ordered) do self.index[item.entity.id] = i end
     local zones = zonesByBody()
     for i, item in ipairs(ordered) do
         appendBody(self.bodies, item, self.index, zones[item.entity.id])
         self.entities[i] = item.entity
+        if item.kind == "station" then self.stations[#self.stations + 1] = i end
         local entity = item.entity
         self.frames[i] = {
             rb = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
@@ -163,6 +172,22 @@ function PlannerSnapshot.take(costProfile)
     self.count = #ordered
     self.zones, self.zoneCount = CostZones.collect(costProfile, function(entity) return self.index[entity.id] end)
     return self
+end
+
+---Adds the space round each station in which no travel drive runs, after the cost zones: the rows a
+---request's `Drive.OffZones` counts.
+---@param gap gameunit How far from a station's hull the ship's drive stops (`FlightProfileHelper.stationGap`)
+---@return integer count
+function PlannerSnapshot:addDriveOffZones(gap)
+    for _, i in ipairs(self.stations) do
+        local row = {}
+        row[Zone.Frame + 1], row[Zone.X + 1], row[Zone.Y + 1], row[Zone.Z + 1] = i - 1, 0, 0, 0
+        row[Zone.Radius + 1] = self.bodies[(i - 1) * SystemPlanner.BODY_STRIDE + Body.Radius + 1] + gap
+        row[Zone.Cost + 1] = DRIVE_OFF_COST
+        for k = 1, SystemPlanner.ZONE_STRIDE do self.zones[#self.zones + 1] = row[k] end
+    end
+    self.zoneCount = self.zoneCount + #self.stations
+    return #self.stations
 end
 
 ---Lets time pass for the frames.

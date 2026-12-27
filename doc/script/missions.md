@@ -212,7 +212,7 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 |---|---|---|
 | `Reach` | the player is within a distance of a role | the role |
 | `Approach` | the player flew some way nearer to a role than where the step began, or is there | the role |
-| `Drive` | the player's travel drive runs, or the player is at a role already | the role |
+| `Drive` | the player's travel drive runs, or the player is at a role already. Near a station, where no drive starts, its line says to fly away first, and how far | the role |
 | `Examine` | the player examined a role (a wreck reached and looked at) | the role |
 | `Dock` | docked at a role | the role |
 | `Collect` | the player's hold has an item (from a role, or any) | the source |

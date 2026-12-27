@@ -20,6 +20,7 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 local function LawSystem() return require("Modules.Factions.Systems.LawSystem") end
 local function PirateRealm() return require("Modules.Factions.Systems.PirateRealmSystem") end
+local function HoldUp() return require("Modules.Factions.Managers.HoldUp") end
 local function PlayerManager() return require("Modules.Player.Managers.PlayerManager") end
 
 ---Ships under fire defend themselves, whatever the factions' relations. Hits on a ship by one that is
@@ -38,8 +39,10 @@ local function PlayerManager() return require("Modules.Player.Managers.PlayerMan
 ---hit first defends itself, so that only the other side's fire is a crime.
 ---
 ---An unarmed ship runs, and calls for help: the nearest `maxHelpers` patrols of its faction within
----`helpM` join its defenders. It runs from an enemy's fire too, at the first hit. A ship on its way into
----a port keeps to it.
+---`helpM` join its defenders. It runs from an enemy's fire too, at the first hit. From raiders closing in it runs
+---on its thrusters, and charges its travel drive with the first hit. Too near a station for the drive, it runs
+---into a port there when that is nearer than the way out (`HoldUp.refugeOf`). A ship on its way into a port keeps
+---to it. Attacked by several, it runs from all of them, by one order.
 ---
 ---A fight ends `calmS` after the attacker's last hit on any of its defenders, or once the attacker is
 ---`giveUpM` from all of them. Fights are not saved.
@@ -61,8 +64,10 @@ end)
 ---@field answered table<integer, boolean>|nil What of the player's fires back at the attacker: ships and their drones
 ---@field answeredAt number|nil When one of them hit it last
 ---@field raid boolean|nil Whether it began with a raider closing in
----@field flight Entity|nil The order the victim runs by
+---@field hit boolean|nil Whether the attacker hit its victim
+---@field flight Entity|nil The order the victim runs by: one of the fights it was attacked in has it
 ---@field flightAt number|nil When it was given
+---@field drives boolean|nil Whether that order uses the travel drive
 
 function SelfDefenceSystem:registerVars()
     self.tickS = 1
@@ -149,6 +154,11 @@ function SelfDefenceSystem:onHit(victim, source)
     local fight = self.fights[attacker.id] and self.fights[attacker.id][ship.id]
     if fight then
         fight.lastHit = now
+        if fight.victim == ship.id and not fight.hit then
+            fight.hit = true
+            local running = self:runningFrom(ship.id)
+            if running and not running.drives then self:run(fight, now) end
+        end
         if not fight.weapons[source.id] then
             fight.weapons[source.id] = true
             self:publish()
@@ -250,14 +260,17 @@ end
 function SelfDefenceSystem:begin(ship, attacker, source, now, raid)
     local fight = {
         attacker = attacker.id, victim = ship.id, weapons = { [attacker.id] = true, [source.id] = true },
-        defenders = self:defendersOf(ship, attacker), lastHit = now, raid = raid,
+        defenders = self:defendersOf(ship, attacker), lastHit = now, raid = raid, hit = not raid,
     }
     local helpers = 0
     if not isArmed(ship) then
         helpers = self:callForHelp(fight, ship, attacker)
-        self:run(fight, now)
     end
     self.list[#self.list + 1] = fight
+    if not isArmed(ship) then
+        local running = self:runningFrom(ship.id)
+        if not running or (fight.hit and not running.drives) then self:run(fight, now) end
+    end
     self:publish()
     if not isArmed(ship) then WorldEvents:report("HelpCalled", { ship = ship, by = attacker }) end
     -- Its hits are the fight's now: once that is over, the tolerance counts from the start.
@@ -293,8 +306,8 @@ function SelfDefenceSystem:standDown(ship)
     for i = #self.list, 1, -1 do
         local fight = self.list[i]
         if fight.victim == ship.id or fight.attacker == ship.id then
-            Nav.cancelAndRelease(fight.flight)
             table.remove(self.list, i)
+            self:endFlight(fight)
         else
             fight.defenders[ship.id] = nil
             if fight.answered then fight.answered[ship.id] = nil end
@@ -337,7 +350,45 @@ function SelfDefenceSystem:callForHelp(fight, ship, attacker)
     return #found
 end
 
----Makes the fight's victim run from its attacker, if it is free to: not a building depot, the ship the player
+---The fight whose order a ship runs by now, if it runs.
+---@param shipId integer
+---@return DefenceFight|nil
+function SelfDefenceSystem:runningFrom(shipId)
+    for _, fight in ipairs(self.list) do
+        if fight.victim == shipId and fight.flight and Registry:hasEntity(fight.flight) then return fight end
+    end
+    return nil
+end
+
+---A fight is over: its victim runs on while another attacks it, else its order to run ends.
+---@param fight DefenceFight Off the list already
+function SelfDefenceSystem:endFlight(fight)
+    if not fight.flight then return end
+    for _, other in ipairs(self.list) do
+        if other.victim == fight.victim and not other.flight then
+            other.flight, other.flightAt, other.drives = fight.flight, fight.flightAt, fight.drives
+            fight.flight = nil
+            return
+        end
+    end
+    Nav.cancelAndRelease(fight.flight)
+    fight.flight = nil
+end
+
+---Sends a ship into a port of the station beside it, to be safe there.
+---@param ship Entity
+---@param agent EconomyAgentComponent|nil Its captain's
+---@param station Entity
+---@param now number
+---@return boolean goes False when no port is free
+function SelfDefenceSystem:shelter(ship, agent, station, now)
+    if agent then
+        return require("Modules.Economy.Systems.EconomyAgentSystem"):shelter(ship, agent, station, now, self.calmS)
+    end
+    return DockingSystem:requestDock(ship, station, false)
+end
+
+---Makes the fight's victim run from those who attack it, if it is free to: not a building depot, the ship the player
 ---flies, one under its owner's direct order, or one in or on its way into a port.
 ---@param fight DefenceFight
 ---@param now number
@@ -360,16 +411,31 @@ function SelfDefenceSystem:run(fight, now)
             MiningSystem:stop(ship, mining)
         end
     end
-    local dx, dy, dz = at.x - from.x, at.y - from.y, at.z - from.z
+    -- Away from all who attack it, the nearest most, by one order.
+    local dx, dy, dz, drives = 0, 0, 0, false
+    local function leave(other, foe)
+        local x, y, z = at.x - foe.x, at.y - foe.y, at.z - foe.z
+        local d2 = math.max(x * x + y * y + z * z, 1e-12)
+        dx, dy, dz = dx + x / d2, dy + y / d2, dz + z / d2
+        drives = drives or other.hit == true or not other.raid
+        Nav.cancelAndRelease(other.flight)
+        other.flight = nil
+    end
+    leave(fight, from)
+    for _, other in ipairs(self.list) do
+        local foe = other ~= fight and other.victim == ship.id and positionOf(Registry:alive(other.attacker))
+        if foe then leave(other, foe) end
+    end
+    local station = HoldUp().refugeOf(ship)
+    if station and self:shelter(ship, agent, station, now) then return end
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-    if d < 1e-9 then dx, dy, dz, d = 0, 0, 1, 1 end
+    if d < 1e-12 then dx, dy, dz, d = 0, 0, 1, 1 end
     local far = ScaleConfig:toGameUnits(self.runM, "starSystem") / d
-    Nav.cancelAndRelease(fight.flight)
     local away = Position(at.x + dx * far, at.y + dy * far, at.z + dz * far)
-    -- A raider this close leaves no time to charge the travel drive: an order with a facing flies without it.
-    fight.flight = Nav.order(ship, Nav.Orders.MoveTo { target = away, facing = fight.raid and { target = away } or nil,
+    -- An order with a facing flies without the travel drive.
+    fight.flight = Nav.order(ship, Nav.Orders.MoveTo { target = away, facing = not drives and { target = away } or nil,
         priority = Nav.Priority.Combat })
-    fight.flightAt = now
+    fight.flightAt, fight.drives = now, drives
 end
 
 ---Whether the attacker is still within `giveUpM` of anyone in the fight.
@@ -413,8 +479,8 @@ function SelfDefenceSystem:update(now)
         local attacker = Registry:alive(fight.attacker)
         if not attacker or now - fight.lastHit > self.calmS or now < fight.lastHit
             or not self:inReach(fight, attacker) then
-            Nav.cancelAndRelease(fight.flight)
             table.remove(self.list, i)
+            self:endFlight(fight)
             changed = true
             Log.Info("[Defence] the fight of %d with %d is over", fight.victim, fight.attacker)
         elseif fight.flight and now - fight.flightAt >= self.runAgainS

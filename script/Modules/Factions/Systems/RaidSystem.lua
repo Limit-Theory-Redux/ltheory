@@ -54,6 +54,7 @@ function RaidSystem:clear()
     ---@type table<integer, number> Ship id -> when someone was thanked for saving it last
     self.thankedAt = {}
     self.untilTick = 0
+    require("Modules.Factions.Managers.HoldUp"):clear()
 end
 
 ---The raid on a ship, or nil.
@@ -91,6 +92,13 @@ end
 function RaidSystem:drivenOff(raider, guard)
     local raid = self.raids[raider.id]
     if raid then self:finish(raid, "drivenOff", guard) end
+end
+
+---A raider's prey got away.
+---@param raider Entity
+function RaidSystem:escaped(raider)
+    local raid = self.raids[raider.id]
+    if raid then self:finish(raid, "escaped") end
 end
 
 ---A raider has taken cargo.

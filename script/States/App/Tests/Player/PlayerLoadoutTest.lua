@@ -84,7 +84,7 @@ function PlayerLoadoutTest:checkModules(ship, name, who)
     local fitted = {}
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
-        if module and slot.type == "internal" then fitted[module.blueprint] = (fitted[module.blueprint] or 0) + 1 end
+        if module and slot.kind == "internal" then fitted[module.blueprint] = (fitted[module.blueprint] or 0) + 1 end
     end
     for _, id in ipairs(Fitting.Loadouts.get()[name].internal) do
         self:check((fitted[id] or 0) > 0, "%s carries its %s", who, id)

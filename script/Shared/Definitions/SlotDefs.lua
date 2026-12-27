@@ -1,32 +1,60 @@
----The slots on a hull and what fits them: the slot types, the slot type of each weapon mount role, and
----the rules for a hull's size class, internal slot count and slot sizes (`FitRules`). `FittingData`
----checks them. Every figure here is a starting value, to tune.
+---The slots on a hull and what fits them: the slot types, the slot type of each weapon mount role, the
+---internal slots of each ship blueprint, and the rules for a hull's size class and slot sizes
+---(`FitRules`). `FittingData` checks them. Every figure here is a starting value, to tune.
 ---Design: doc/script/fitting.md
 
 ---@class SlotTypeDefinition
 ---@field name string
 ---@field takes string[] Module types (`ModuleTypeDefs`) and weapon families (`Enums.Weapon.Family`)
+---@field standard boolean|nil Whether a ship is always built with a module in it: the default design of
+---the one module type it takes (`Loadouts.defaultDesign`)
+
+---@class InternalSlotRules
+---@field reserved table<string, string[]> Hull kind (ship or station) -> the slot types it always has
+---@field byBlueprint table<string, string[]> Blueprint (a ship kind's name, or `Player`) -> its further slots
+---@field further table<string, string[]> Hull kind -> the slot types that make up the count without a blueprint
+---@field perSizeClass integer
+---@field least integer
 
 ---@class SlotRulesDefinition
 ---@field slotTypes table<string, SlotTypeDefinition>
 ---@field mountTypes table<string, string> Mount role (`Enums.Weapon.MountRole`) or `default` -> slot type
 ---@field sizeClass { baseLengthM: number }
----@field internal { reserved: table<string, string[]>, perSizeClass: integer, least: integer }
+---@field internal InternalSlotRules
 ---@field slotSizes { bySizeClass: string[] }
 
 ---@type SlotRulesDefinition
 local Slots = {
-    -- What each slot type takes. A module fits a slot whose type takes its module type and whose size
-    -- is its own or larger; a weapon fits a mount whose type takes its family. Ids are stable: saves and
-    -- mods name them.
+    -- What each slot type takes: one kind of module, but for the free slot, which takes any that isn't the
+    -- ship's own machinery. A module fits a slot whose type takes its module type and whose size is its
+    -- own or larger; a weapon fits a mount whose type takes its family. Ids are stable: saves and mods
+    -- name them.
     slotTypes = {
-        reactor = { name = "Reactor", takes = { "reactor" } },
-        maneuvering = { name = "Maneuvering thrusters", takes = { "maneuvering-thrusters" } },
-        internal = { name = "Internal", takes = {
+        reactor = { name = "Reactor", takes = { "reactor" }, standard = true },
+        maneuvering = { name = "Maneuvering thrusters", takes = { "maneuvering-thrusters" }, standard = true },
+        engine = { name = "Engine", takes = { "engine" }, standard = true },
+
+        shield = { name = "Shield", takes = { "shield-generator" } },
+        armor = { name = "Armor", takes = { "armor-plating" } },
+        capacitor = { name = "Capacitor", takes = { "capacitor" } },
+        sensor = { name = "Sensor", takes = { "sensor-array" } },
+        computer = { name = "Computer", takes = { "computer" } },
+        comms = { name = "Comms", takes = { "comms-relay" } },
+        cloak = { name = "Cloak", takes = { "cloak" } },
+        repair = { name = "Repair", takes = { "repair-module" } },
+        heatsink = { name = "Heat sink", takes = { "heat-sink" } },
+        cargo = { name = "Cargo", takes = { "cargo-pod" } },
+        dronebay = { name = "Drone bay", takes = { "drone-bay" } },
+        mining = { name = "Mining laser", takes = { "mining-laser" } },
+        free = { name = "Free", takes = {
             "shield-generator", "armor-plating", "capacitor", "sensor-array", "computer", "comms-relay",
-            "cloak", "repair-module", "heat-sink", "cargo-pod", "drone-bay",
+            "cloak", "repair-module", "heat-sink", "cargo-pod", "drone-bay", "mining-laser",
         } },
-        engine = { name = "Engine", takes = { "engine" } },
+
+        -- A station's own. No module type goes in them yet.
+        production = { name = "Production", takes = {} },
+        service = { name = "Service", takes = {} },
+
         energy = { name = "Energy mount", takes = { "laser", "plasma" } },
         ballistic = { name = "Ballistic mount", takes = {} },
         missile = { name = "Missile mount", takes = { "missile" } },
@@ -39,11 +67,37 @@ local Slots = {
     -- length (`max(0, round(log2(length / baseLengthM)))`).
     sizeClass = { baseLengthM = 20 },
 
-    -- A hull's internal slots: one for each slot type `reserved` on its kind of hull, then `perSizeClass`
-    -- internal slots for each size class, and at least `least` slots in all. A station keeps a reactor
-    -- slot for its power, but has no maneuvering thrusters.
+    -- A hull's internal slots: one for each slot type `reserved` on its kind of hull (a station keeps a
+    -- reactor slot for its power, but has no maneuvering thrusters), then the ones its blueprint has:
+    -- a slot for each module its default loadout (`LoadoutDefs`) carries, and a free one. A hull without
+    -- a blueprint here has `perSizeClass` slots for each size class instead, and at least `least` in
+    -- all, of the `further` types in turn.
     internal = {
         reserved = { ship = { "reactor", "maneuvering" }, station = { "reactor" } },
+        byBlueprint = {
+            Player = { "capacitor", "sensor", "computer", "mining", "free" },
+            Fighter = { "capacitor", "sensor", "free" },
+            Bomber = { "shield", "capacitor", "sensor", "free" },
+            Hauler = { "cargo", "cargo", "sensor", "free" },
+            Miner = { "mining", "cargo", "sensor", "free" },
+            Frigate = { "shield", "capacitor", "dronebay", "sensor", "computer", "armor", "free" },
+            Corvette = { "shield", "capacitor", "sensor", "armor", "free" },
+            Destroyer = { "shield", "capacitor", "sensor", "computer", "armor", "repair", "heatsink", "comms", "free" },
+            Cruiser = { "shield", "capacitor", "dronebay", "sensor", "computer", "armor", "repair", "heatsink",
+                "cargo", "comms", "free" },
+            Battleship = { "shield", "capacitor", "dronebay", "sensor", "computer", "armor", "repair", "heatsink",
+                "cargo", "comms", "free" },
+            Dreadnought = { "shield", "capacitor", "dronebay", "dronebay", "sensor", "computer", "armor", "armor",
+                "repair", "repair", "heatsink", "heatsink", "cargo", "cargo", "comms", "free" },
+            Freighter = { "cargo", "cargo", "sensor", "comms", "free" },
+            ContainerShip = { "cargo", "cargo", "cargo", "cargo", "sensor", "comms", "free" },
+            BulkFreighter = { "cargo", "cargo", "cargo", "cargo", "sensor", "comms", "free" },
+            Tanker = { "cargo", "cargo", "cargo", "sensor", "comms", "free" },
+            MiningBarge = { "mining", "cargo", "cargo", "sensor", "comms", "free" },
+            IndustryShip = { "mining", "mining", "mining", "mining", "cargo", "cargo", "dronebay", "sensor", "comms",
+                "free" },
+        },
+        further = { ship = { "free" }, station = { "production", "service", "free" } },
         perSizeClass = 2,
         least = 3,
     },

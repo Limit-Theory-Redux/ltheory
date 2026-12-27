@@ -14,7 +14,7 @@ local function zoneClass(ship)
     local membership = ship:get(Components.ZoneMembership)
     if not membership then return nil end
     local best = nil
-    for _, id in ipairs(membership:ids()) do
+    for id in membership:each() do
         local zone = Registry:getEntityById(id)
         local given = zone and zone:get(Components.NavRateClass)
         -- A lower value is a higher rate.
@@ -23,14 +23,15 @@ local function zoneClass(ship)
     return best
 end
 
+local function isShip(entity) return entity:get(ConstructComponents.ControlInput) ~= nil end
+
 ---Whether at least `NavConfig.trafficShips` ships other than `ship` are within the traffic radius.
 ---@param physics Physics
 ---@param ship Entity
 ---@return boolean
 local function inTraffic(physics, ship)
-    local isShip = function(entity) return entity:get(ConstructComponents.ControlInput) ~= nil end
-    local ships = NearbyBodies.of(physics, ship, NavConfig.trafficRadius(), isShip)
-    return #ships >= NavConfig.trafficShips
+    local least = NavConfig.trafficShips
+    return NearbyBodies.count(physics, ship, NavConfig.trafficRadius(), isShip, least) >= least
 end
 
 ---@param world NavWorldComponent

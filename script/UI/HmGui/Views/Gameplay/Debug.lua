@@ -33,11 +33,15 @@ end
 
 ---@type DebugTab[]
 local tabs = {
-    tab("Travel and render", DebugRows.travel),
+    tab("Travel", DebugRows.travel),
     tab("Ships", DebugRows.ships),
     tab("Things", DebugRows.things),
+    tab("Build and economy", DebugRows.build),
+    tab("Events", DebugRows.events),
     tab("Me and my target", DebugRows.me),
     tab("World", DebugRows.world),
+    tab("Display", DebugRows.display),
+    tab("Files", DebugRows.files),
 }
 local shown = 1
 

@@ -102,6 +102,7 @@ local RadioSystem              = require('Modules.Comms').Radio -- what ships an
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local Intel                    = require('Modules.Intel') -- what the player learned that brokers buy
 local DevTools                 = require('Shared.Tools.DevTools')
+local DevSwitches              = require('Shared.Tools.DevSwitches')
 local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
 local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
 local PlayerArmament           = require('Modules.Player.Managers.PlayerArmament') -- the player's ship's weapons
@@ -563,6 +564,7 @@ function LimitTheoryRedux:endGame()
     self.pausedFromMap = nil
     GalaxyRoute:clear()
     self:closePauseMenu()
+    DevSwitches.reset()
 
     self:destroyScene()
     self.weaponCombat = nil
@@ -1868,6 +1870,7 @@ function LimitTheoryRedux:onInput(data)
     end
     if self.pauseMenuOpen then return end
     DevTools:update(self)
+    DevSwitches.update()
 
     GeneralActions.CycleMapMode:update(dt)
     GeneralActions.Missions:update(dt)
@@ -2073,7 +2076,7 @@ function LimitTheoryRedux:onSim(data)
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("gravity wells", t) t = Engine:getTime()
 
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("travel drive", t) t = Engine:getTime()
     ShipFlightSystem:update()
     SubscriberProfile:mark("ship flight", t) t = Engine:getTime()

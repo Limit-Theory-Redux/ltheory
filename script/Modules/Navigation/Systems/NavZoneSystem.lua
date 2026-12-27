@@ -10,6 +10,9 @@ local ZONE_EVENTS = { entered = "NavZoneEntered", left = "NavZoneLeft" }
 -- would be garbage every frame. `zoneCount` entries of `zoneScratch` are the current ones.
 local zoneScratch, liveScratch, zoneCount = {}, {}, 0
 
+-- Where the ship under test is.
+local scratchShip = Position()
+
 local function byZoneId(a, b) return a.zone.id < b.zone.id end
 
 ---The zones that are spheres, in id order so that events come in the same order for the same scene.
@@ -76,7 +79,7 @@ local function checkShip(ship, rb, zones, live)
         ship:add(membership)
     end
     local changed = false
-    local position = rb:getPos()
+    local position = rb:getPos(scratchShip)
     for _, entry in ipairs(zones) do
         local id = entry.zone.id
         local inside = ZoneSphere.contains(entry.zone, entry.radius, position)
@@ -86,6 +89,7 @@ local function checkShip(ship, rb, zones, live)
             changed = true
         end
     end
+    if not membership:hasOther(live) then return changed end
     for _, id in ipairs(membership:ids()) do
         if not live[id] then
             membership:setInside(id, false)

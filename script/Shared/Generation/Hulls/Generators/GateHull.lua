@@ -14,8 +14,9 @@ local HullCommon = require("Shared.Generation.Hulls.HullCommon")
 
 -- The radius on screen, in pixels, below which a gate's shape alone is drawn.
 local LOD_PX = { 170 }
--- The middle of the ring round the mouth, in the mouth's radius: what a wormhole's rim, opened in it, lies on.
-local RING = 1.16
+-- Inside the solid ring every gate has round its mouth (1.05 to 1.10 in the thinnest), in the mouth's radius: what a
+-- wormhole's rim, opened in it, lies on. Further out it would show in the gaps of the gate's frame.
+local RING = 1.09
 
 ---@class GateHull
 ---@overload fun(self: GateHull): GateHull class internal
