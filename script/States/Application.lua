@@ -621,6 +621,7 @@ function Application:doExit()
     GC.Collect()
 
     self:onExit()
+    Tex2D.FinishSaves()
 end
 
 ---@param renderFn function render function for immediate ui

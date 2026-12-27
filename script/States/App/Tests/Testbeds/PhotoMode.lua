@@ -628,7 +628,7 @@ local STEPS = {
         self:check(shipVisible(self), "and shows it again")
         click(self, "Take photo")
     end },
-    { wait = 2.5, run = function(self)
+    { wait = 5, run = function(self) -- a thread writes the file
         release()
         local note = PhotoModeSystem:currentNote()
         local path = note and note:match("Saved %d+x%d+: (.+)$")
@@ -674,7 +674,7 @@ local STEPS = {
         PhotoModeSystem:set("lamp1", true)
         tap(K.KeyboardEnter)
     end },
-    { wait = 2.5, run = function(self)
+    { wait = 5, run = function(self)
         local note = PhotoModeSystem:currentNote()
         self:check(note ~= nil and note:find("Saved") ~= nil, string.format("Enter saves a hi-res shot (%s)", tostring(note)))
         local path = note and note:match("Saved %d+x%d+: (.+)$")

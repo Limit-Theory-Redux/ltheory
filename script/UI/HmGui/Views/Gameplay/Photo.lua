@@ -5,15 +5,16 @@ local Photo = UICore.View {
 }
 
 -- Photo mode's panel (PhotoModeSystem): a narrow, see-through column at the right edge of the window,
--- out of the picture's way. Its settings are in sections (camera, lens, look, colour, light, scene) that fold
--- away under their headings: only the camera's is open at first. While the mouse turns the camera
--- the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's note: the file it
+-- out of the picture's way. Its settings are in sections (camera, lens, look, colour, light, scene, pictures) that
+-- fold away under their headings: only the camera's and the pictures' are open at first. While the mouse turns
+-- the camera the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's note: the file it
 -- was saved to. What a photo commission asks for is drawn apart from it (`PhotoContractRenderSystem`).
 -- The game shows this view while photo mode is on, in place of the HUD's In_Game view.
 
 local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
 local PhotoActions    = require("Input.ActionBindings.PhotoActions")
 local ColorTables     = require("Modules.Rendering.Managers.ColorTables")
+local PhotoFolder     = require("Modules.Cameras.Managers.PhotoFolder")
 local GeneralActions  = require("Input.ActionBindings.GeneralActions")
 local Looks           = require("Shared.Rendering.Looks")
 local CameraActions   = require("Input.ActionBindings.CameraActions")
@@ -499,6 +500,23 @@ row("Your ship", PhotoActions.ShowShip, function(x, ry, w)
 end)
 finish()
 
+begin("PICTURES", true)
+slider {
+    label = "Room for them", min = photo.space.min, max = photo.space.max, increment = photo.space.step,
+    get = get("photoSpace"), set = set("photoSpace"), format = function() return "" end, -- the row below has it
+    toolTip = "The most your pictures may take on the disk. Once they fill it no more are saved; none is ever deleted.",
+}
+row("In use", nil, function(x, ry, w)
+    add(UIComponent.MenuLabel {
+        x = x, y = ry, w = w, h = ROW, size = 14, align = "right",
+        text = function()
+            return string.format("%s of %s, %d picture%s", PhotoFolder.sizeText(PhotoFolder.used()),
+                PhotoFolder.sizeText(PhotoFolder.limit()), PhotoFolder.count(), PhotoFolder.count() == 1 and "" or "s")
+        end,
+    })
+end)
+finish()
+
 -- The camera's keys, from their bindings: always shown under the buttons
 local hints = {
     function()
@@ -525,6 +543,21 @@ local title = {
 }
 local footer = {}
 local FOOTER_H
+-- Over the footer while a photo contract runs: its picture without a file
+local CONTRACT_NAME = "For the contract only"
+local CONTRACT_H = 10 + ROW + 4
+controls[CONTRACT_NAME] = { contract = true, x = PAD, y = 10, w = W - 2 * PAD, h = ROW + 4 }
+local contractShot = {
+    UIComponent.MenuButton {
+        x = PAD, y = 10, w = W - 2 * PAD, h = ROW + 4, size = 14, uppercase = false,
+        title = function() return CONTRACT_NAME .. "  (" .. shortKeys(PhotoActions.ContractShot) .. ")" end,
+        toolTip = "Takes the picture for the photo contract alone: it counts and pays the same, but no file is saved.",
+        callback = function() PhotoModeSystem:act("ContractShot") end,
+    },
+}
+
+---@return number how high the contract's button is with its gap: nothing without a photo contract
+local function contractHeight() return PhotoModeSystem.aim and CONTRACT_H or 0 end
 do
     local fy = 10
     -- The shutter button wider than the other two: its key is in its title
@@ -584,7 +617,7 @@ end
 local function panelHeight()
     local h = BAND
     for _, sec in ipairs(sections) do h = h + HEAD + (sec.open and heightOf(sec) or 0) end
-    return h + FOOTER_H
+    return h + contractHeight() + FOOTER_H
 end
 
 -- While the panel is hidden: its keys, at the bottom left, so the way back is in sight
@@ -638,6 +671,9 @@ Photo:addContent({
                     top = top + heightOf(sec)
                 end
             end
+            lastTops.contract = PhotoModeSystem.aim and top or nil
+            if lastTops.contract then Common.renderChildren(contractShot, { s = s, ox = 0, oy = top }) end
+            top = top + contractHeight()
             lastTops.footer = top
             Common.renderChildren(footer, { s = s, ox = 0, oy = top })
             Gui:endContainer()
@@ -682,6 +718,8 @@ function Photo:controlRect(name)
     local top
     if r.footer then
         top = lastTops.footer
+    elseif r.contract then
+        top = lastTops.contract
     else
         for i, sec in ipairs(sections) do
             if sec == r.section then top = sec.open and lastTops[i] or nil end

@@ -32,6 +32,14 @@ local C, F = MapStyle.Color, MapStyle.Font
 local W, MARGIN, PAD, ROW, LEAST_RING, EDGE = 360, 24, 16, 20, 14, 36
 local HEAD_LONG, HEAD_HALF = 34, 20
 local TITLE_LINES, STEP_LINES, RESULT_LINES = 2, 3, 6
+-- Over how the last picture did: what became of its file (`PhotoModeSystem.verdictFile`)
+local LAST = {
+    saving = "LAST PICTURE: SAVING THE FILE",
+    saved = "LAST PICTURE: FILE SAVED",
+    failed = "LAST PICTURE: FILE COULD NOT BE SAVED",
+    none = "LAST PICTURE: FOR THE CONTRACT, NO FILE",
+    full = "LAST PICTURE: NO ROOM FOR A FILE",
+}
 -- The sunlit side's arrow is drawn while the sun is this share of the ring's radius off its middle.
 local SIDEWAYS = 0.15
 -- Under the marks: a ring, an arrow or a text in any colour then reads on a bright sky too.
@@ -228,7 +236,7 @@ function PhotoContractRenderSystem:drawCard(aim, result)
         if aim then
             gap(6)
             part(8, function(ly) DrawEx.SimpleRect(ix, ly, iw, 1, MapStyle.color(C.Line)) end)
-            lines("LAST PICTURE", F.Semibold, 10, 16, C.Holo, 1)
+            lines(LAST[PhotoModeSystem.verdictFile], F.Semibold, 10, 16, C.Holo, 1)
         end
         lines(result, F.Medium, 12, 18, C.Gold, RESULT_LINES)
     end
@@ -236,7 +244,8 @@ function PhotoContractRenderSystem:drawCard(aim, result)
 
     MapStyle.panel(x, y, cw, height, 0.85)
     DrawEx.SimpleRect(x + 1, y + 14 * k, 2, height - 28 * k, MapStyle.color(C.Holo))
-    MapStyle.text(aim and "PHOTO CONTRACT" or "LAST PICTURE", 10, ix, y + 8 * k, iw, 14 * k, C.Holo, 1, F.Semibold)
+    local heading = aim and "PHOTO CONTRACT" or LAST[PhotoModeSystem.verdictFile]
+    MapStyle.text(heading, 10, ix, y + 8 * k, iw, 14 * k, C.Holo, 1, F.Semibold)
     if aim and aim.other then
         MapStyle.text("NOT THE TRACKED MISSION", 10, ix, y + 8 * k, iw, 14 * k, C.Ink3, 1, F.Semibold, 1)
     end

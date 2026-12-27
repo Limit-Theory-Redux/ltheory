@@ -24,6 +24,9 @@ function Loader.defineType()
             Tex2D*    Tex2D_Clone         (Tex2D const*);
             Tex2D*    Tex2D_ScreenCapture (Renderer* r);
             void      Tex2D_Save          (Tex2D*, Renderer* r, cstr path);
+            void      Tex2D_SaveAsync     (Tex2D*, Renderer* r, cstr path);
+            uint32    Tex2D_SavesRunning  ();
+            void      Tex2D_FinishSaves   ();
             TexView*  Tex2D_View          (Tex2D const*);
             TexView*  Tex2D_MipView       (Tex2D const*, int level);
             void      Tex2D_Clear         (Tex2D*, Renderer* r, float red, float green, float blue, float alpha);
@@ -56,6 +59,8 @@ function Loader.defineType()
                 local _instance = libphx.Tex2D_ScreenCapture(r)
                 return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
             end,
+            SavesRunning  = libphx.Tex2D_SavesRunning,
+            FinishSaves   = libphx.Tex2D_FinishSaves,
         }
 
         if onDef_Tex2D then onDef_Tex2D(Tex2D, mt) end
@@ -71,6 +76,7 @@ function Loader.defineType()
                     return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
                 end,
                 save         = libphx.Tex2D_Save,
+                saveAsync    = libphx.Tex2D_SaveAsync,
                 view         = function(self)
                     local _instance = libphx.Tex2D_View(self)
                     return (Core.ManagedObject(_instance, libphx.TexView_Free))

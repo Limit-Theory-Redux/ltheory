@@ -247,6 +247,7 @@ function RenderCoreSystem:registerVars()
     -- A screenshot at a multiple of the window's resolution, saved after the
     -- next frame (`requestHiResShot`): { path, scale, done = fun(path)|nil }.
     self.hiResShot       = nil
+    self.writingShot     = nil -- the one a thread writes: { path, done, w, h }
     -- Whether the current frame is that shot's, and the scale it renders at
     self.shotFrame       = false
     self.shotScale       = 1
@@ -817,6 +818,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: present", t)
 
     if self.shotFrame then self:saveHiResShot() end
+    if self.writingShot then self:finishHiResShot() end
 
     ClipRect.Pop()
 
@@ -3235,20 +3237,21 @@ function RenderCoreSystem:resetPhotoFx()
     self.previews, self.overPicture = nil, nil
 end
 
---- Save the next frame at `scale` times the window's resolution to `path`
---- (PNG), as drawn. The scale is lowered to what fits the texture limit. The
---- frame renders the scene without supersampling, and the buffers are made
---- for it and back after it, so the frame takes longer.
+--- Save the next frame at `scale` times the window's resolution to `path`, as
+--- drawn; its ending names the format (.webp, lossless, or .png). The scale is
+--- lowered to what fits the texture limit. The frame renders the scene without
+--- supersampling, and the buffers are made for it and back after it, so the
+--- frame takes longer. A thread compresses and writes the file.
 ---@param path string
 ---@param scale integer 2 or more
----@param done fun(path: string, width: integer, height: integer)|nil called once it is saved
+---@param done fun(path: string, width: integer, height: integer)|nil called once it is on disk, or could not be saved
 function RenderCoreSystem:requestHiResShot(path, scale, done)
     self.hiResShot = { path = path, scale = scale, done = done }
 end
 
----@return boolean pending a hi-res shot will be taken on the next frame
+---@return boolean pending a hi-res shot will be taken on the next frame, or is being written
 function RenderCoreSystem:isHiResShotPending()
-    return self.hiResShot ~= nil
+    return self.hiResShot ~= nil or self.writingShot ~= nil
 end
 
 --- The largest scale up to `scale` at which a window of `rx` x `ry` fits the
@@ -3265,7 +3268,7 @@ function RenderCoreSystem:fittingShotScale(rx, ry, scale)
     return math.max(1, scale)
 end
 
---- Save the frame just drawn, the finished image in buffer0, for the pending hi-res shot.
+--- Save the frame just drawn, the finished image in buffer0, for the pending hi-res shot. A thread writes it.
 function RenderCoreSystem:saveHiResShot()
     local shot = self.hiResShot
     self.hiResShot = nil
@@ -3280,9 +3283,19 @@ function RenderCoreSystem:saveHiResShot()
     pass:drawFullscreen()
     pass:finish()
     Renderer:sync()
-    flipped:save(shot.path)
-    Log.Info('Hi-res screenshot (%dx%d) saved to <%s>', self.resX, self.resY, shot.path)
-    if shot.done then shot.done(shot.path, self.resX, self.resY) end
+    flipped:saveAsync(shot.path)
+    self.writingShot = { path = shot.path, done = shot.done, w = self.resX, h = self.resY }
+end
+
+--- Tells of the hi-res shot being written once that is over.
+function RenderCoreSystem:finishHiResShot()
+    if Tex2D.SavesRunning() > 0 then return end
+    local shot = self.writingShot
+    self.writingShot = nil
+    if File.Exists(shot.path) then
+        Log.Info('Hi-res screenshot (%dx%d) saved to <%s>', shot.w, shot.h, shot.path)
+    end
+    if shot.done then shot.done(shot.path, shot.w, shot.h) end
 end
 
 --- Draw the final image over the whole window. The `fullscreen_ndc` quad has
