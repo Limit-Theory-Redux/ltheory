@@ -11,6 +11,7 @@ local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local DamageChain = require("Shared.Helpers.DamageChain")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local SizeDamage = require("Shared.Combat.SizeDamage")
 local ffi = require("ffi")
 
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
@@ -372,6 +373,7 @@ function BeamSystem:update(state, dt)
         then
             -- Only a shield the beam crossed takes its share.
             local rawDamage = component.damagePerSecond * damageDuration
+                * SizeDamage.shareOn(beam.mountRole, target)
             local absorbed = DamageChain.deal(target, rawDamage, not onShield)
             -- Who hit whom (`DamageEvents`), once a damage tick: what the beam did since the last one.
             beam.unreported = (beam.unreported or 0) + rawDamage
@@ -451,6 +453,7 @@ function BeamSystem:updateFreeBeam(state, beam, index, dt, duration, destroyedTa
     local damageDuration = getDamageDuration(component, duration)
     if targetHealth and not targetHealth:isDestroyed() and damageDuration > 0 then
         local rawDamage = component.damagePerSecond * damageDuration
+            * SizeDamage.shareOn(beam.mountRole, target)
         local absorbed = DamageChain.deal(target, rawDamage)
         beam.unreported = (beam.unreported or 0) + rawDamage
         local tick = component.effect and component.effect.tickInterval or 0.25

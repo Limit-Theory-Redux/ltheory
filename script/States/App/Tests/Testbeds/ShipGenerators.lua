@@ -214,13 +214,13 @@ function ShipGeneratorsTestbed:onInit()
             end
         end
     end
-    -- The capital ships instead: a row per style and kind, each design at its own size.
+    -- The larger warships instead: a row per style and kind, each design at its own size.
     if os.getenv("LTHEORY_GALLERY_CAPITAL") == "1" then
         local styleNames = {}
         for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
         table.sort(styleNames)
         for _, styleName in ipairs(styleNames) do
-            for _, kind in ipairs({ "Battleship", "Dreadnought" }) do
+            for _, kind in ipairs({ "Corvette", "Destroyer", "Cruiser", "Battleship", "Dreadnought" }) do
                 local generation = HullStyles.generationOf(HullStyles.styles[styleName], kind)
                 self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
                     generation = function() return generation end,
