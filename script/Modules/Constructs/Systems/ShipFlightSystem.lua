@@ -41,6 +41,13 @@ local function torqueGain(shipEntity)
     return isDriveActive(shipEntity) and DRIVE_STEER_GAIN or 1.0
 end
 
+--- The share of its profile's torque the ship turns with now: a full turn axis gives that much of it.
+---@param shipEntity Entity
+---@return number
+function ShipFlightSystem:torqueShare(shipEntity)
+    return torqueGain(shipEntity)
+end
+
 --- The spin about each of the ship's axes, positive as a positive input on that axis turns it.
 ---@param rb RigidBody
 ---@return number pitch, number yaw, number roll rad/s
@@ -112,9 +119,10 @@ local function actuate(shipEntity, input, rb)
         local up      = clampAxis(input:getThrustUp(), 1)
         local boost   = Math.Clamp(input:getBoost(), 0, 1)
 
+        -- The engines push ahead, the thrusters astern.
         if math.abs(forward) > 1e-6 then
-            push(rb, rot:getForward(scratchForward),
-                forward * profile.thrustForward * (1.0 + profile.boostGain * boost))
+            local thrust = forward > 0 and profile.thrustForward or profile.thrustReverse
+            push(rb, rot:getForward(scratchForward), forward * thrust * (1.0 + profile.boostGain * boost))
         end
         if math.abs(right) > 1e-6 then
             push(rb, rot:getRight(scratchRight), right * profile.thrustRight)

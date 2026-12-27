@@ -48,6 +48,7 @@ local CelestialLightingSystem  = require('Modules.Rendering.Systems.CelestialLig
 local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
 local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
+local PhotoContractRenderSystem = require('Modules.UI.Systems.PhotoContractRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local GameMenu                 = require('Modules.Map.GameMenu')
 local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
@@ -1415,7 +1416,10 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     local overlay = autopilotOverlay
     overlay.targetPos = targetPos
     overlay.route = AutoPilotSystem:getRoute(ship, overlay.route)
-    overlay.flown = AutoPilotSystem:getRouteFlown(ship, overlay.flown)
+    -- Only the map draws the lines.
+    local onMap = self.mapMode == 2
+    overlay.line = onMap and AutoPilotSystem:getRouteLine(ship, overlay.line) or nil
+    overlay.flown = onMap and AutoPilotSystem:getRouteFlownLine(ship, overlay.flown) or nil
     overlay.progress = AutoPilotSystem:getProgress(ship)
     overlay.planning = AutoPilotSystem:isPlanning(ship)
     overlay.shipPos = EntityPosition.Get(ship)
@@ -1566,6 +1570,8 @@ function LimitTheoryRedux:onRender(data)
             local th = Engine:getTime()
             if not flaresInPicture then self:drawFlares() end
             SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
+            -- What a photo commission asks for, under the photo panel.
+            if PhotoModeSystem:isActive() then PhotoContractRenderSystem:draw(Window:width(), Window:height()) end
             Gui:draw()
             -- How to leave the cinematic camera, for a moment after it starts.
             if filming then CinematicDirector:drawHint(Window:width(), Window:height()) end

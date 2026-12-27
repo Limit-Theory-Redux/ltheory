@@ -214,7 +214,7 @@ operation's log.
   Fleets; the Loadout screen's hologram from above with a pin on each weapon
   mount and engine, and the HUD's side view small in its corner (`LoadoutStage.plan`); its condition
   as segmented bars (hull, shield or none fitted, the capacitor with its charge and rate, and the
-  afterburner's fuel); and four tiles: top speed, mass, travel
+  afterburner's fuel); and four tiles: top speed, mass (its modules and cargo included), travel
   drive, and power (what the fitted modules draw at full work against the reactors' output, a block a
   module in its group's colour, amber when they draw more). **The hold**: how full it is by mass, a
   bar split by good in its item group's colour, and a row a good with its share of the hold and this

@@ -37,6 +37,8 @@ local OrderFlightComponent = Subclass("OrderFlightComponent", Component, functio
     self.advanced = false            -- the order went on to its next goal (a Patrol's next point) at its last arrival
     ---@type integer|nil
     self.turnRevision = nil          -- set while the ship turns to its arrival facing, where it arrived: the target's revision
+    ---@type ApproachPlace|nil
+    self.place = nil                 -- a MoveTo to an entity: the ship's place beside the stand-off point (`ApproachPlaces`)
 end)
 
 return OrderFlightComponent

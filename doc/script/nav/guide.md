@@ -78,7 +78,7 @@ local progress = Nav.progress(order)   -- distanceLeft, eta, nextWaypoint; nil u
 Nav.route(order, route)                -- the corners left to fly, then the goal
 ```
 
-`Nav.routeFlown(order, out)` gives the path behind the ship under its current plan, for a map. The system maps draw both ([system maps](../system-map.md)).
+`Nav.routeFlown(order, out)` gives the path behind the ship under its current plan. A map draws both as they are flown, with the curves at the corners, through `Nav.routeLine` and `Nav.routeFlownLine` ([system maps](../system-map.md)).
 
 - Tests: `UsageTest` `caseMoveToBody`; `OrdersTest` `caseMoveToPastPlanet` (the next waypoint).
 - Contract: [Queue and status](navigation.md#queue-and-status).

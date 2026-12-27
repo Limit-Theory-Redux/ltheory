@@ -35,6 +35,10 @@ pub struct TextData {
     // TODO: workaround. For some reason zeno crate (used by swash) shifts placement.left
     // by several pixels to the left that makes position coordinate negative in some cases
     padding: f32,
+    /// How far right of its padding a single line stands in its view, in GUI units.
+    indent: f32,
+    // The screen's pixels per unit of the GUI, as last asked for: the image is drawn in pixels.
+    density: f32,
 
     rebuild_layout: bool,
     rebuild_line_breaks: bool,
@@ -110,6 +114,8 @@ impl TextData {
             max_advance: 0.0,
 
             padding: 5.0,
+            indent: 0.0,
+            density: 1.0,
 
             rebuild_layout: true,
             rebuild_line_breaks: true,
@@ -286,20 +292,43 @@ impl TextData {
         }
     }
 
+    /// The margin at the image's sides, in its pixels.
+    fn margin(&self) -> f32 {
+        (self.padding + self.indent) * self.density
+    }
+
+    /// The indent that puts a single line where its alignment says in a view `width` wide. The layout
+    /// itself can't: it has no width, as the line must not wrap.
+    fn indent_in(&self, width: f32) -> f32 {
+        let share = match self.alignment {
+            Alignment::Center => 0.5,
+            Alignment::End => 1.0,
+            _ => return 0.0,
+        };
+        if self.multiline {
+            return 0.0;
+        }
+
+        let line = self.layout.width().ceil() / self.density + self.padding * 2.0;
+        ((width - line) * share * self.density).floor().max(0.0) / self.density
+    }
+
     pub fn calculate_rect(
         &mut self,
         text_ctx: &mut TextContext,
         scale_factor: f32,
+        density: f32,
     ) -> Option<Vec2> {
         if self.multiline {
             // size of the multiline text should be specified explicitly
             return None;
         }
 
+        self.density = density;
         self.set_scale_factor(scale_factor);
         self.update_text_layout(text_ctx);
 
-        let width = self.layout.width().ceil() + self.padding * 2.0;
+        let width = self.layout.width().ceil() + self.padding * self.density * 2.0;
         let height = self.layout.height().ceil();
 
         Some(Vec2::new(width, height))
@@ -314,6 +343,7 @@ impl TextData {
         text_ctx: &mut TextContext,
         width: f32,
         scale_factor: f32,
+        density: f32,
         mut widget_pos: Vec2,
         input: &Input,
         editable: bool,
@@ -326,11 +356,12 @@ impl TextData {
 
         let mut selection_changed = false;
         if focused && !self.text.is_empty() {
-            widget_pos.x += self.padding;
+            widget_pos.x += self.padding + self.indent;
 
             selection_changed = self.selection.update(
                 &self.layout,
                 widget_pos,
+                density,
                 input,
                 &self.text,
                 &mut self.mouse_pos,
@@ -341,6 +372,7 @@ impl TextData {
             }
         }
 
+        self.density = density;
         self.set_scale_factor(scale_factor);
         self.set_max_advance(width);
 
@@ -348,9 +380,10 @@ impl TextData {
         if !std::mem::take(&mut self.texture_stale) {
             return None; // the texture shows the current layout
         }
+        self.indent = self.indent_in(width);
 
         // Create buffer to render into
-        let width = (self.layout.width().ceil() + self.padding * 2.0) as u32;
+        let width = (self.layout.width().ceil() + self.margin() * 2.0) as u32;
         let height = self.layout.height().ceil() as u32;
         let mut buffer = vec![Color::TRANSPARENT; (width * height) as usize];
         let selection_end = self.selection.end();
@@ -373,7 +406,7 @@ impl TextData {
         // calculate cursor rect
         if (self.text_changed || selection_changed) && editable && focused {
             self.cursor_rect
-                .build(&self.layout, height, selection_end, self.padding);
+                .build(&self.layout, height, selection_end, self.margin());
         }
 
         // Create texture
@@ -599,7 +632,7 @@ impl TextData {
             // the selected characters as spans from left to right, neighbours
             // joined, so each pixel is painted once
             let mut spans: Vec<(f32, f32)> = vec![];
-            let mut x = metrics.offset + self.padding;
+            let mut x = metrics.offset + self.margin();
             for run in line.runs() {
                 for cluster in run.visual_clusters() {
                     let advance = cluster.advance();
@@ -663,7 +696,7 @@ impl TextData {
 
         // Iterates over the glyphs in the GlyphRun, positioned in the layout (y down)
         for glyph in glyph_run.positioned_glyphs() {
-            let glyph_x = glyph.x + self.padding;
+            let glyph_x = glyph.x + self.margin();
             let glyph_y = glyph.y;
 
             render_glyph(
