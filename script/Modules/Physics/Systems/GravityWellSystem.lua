@@ -311,12 +311,28 @@ function GravityWellSystem:isStationNear(position, gap)
     return false
 end
 
+--- How far a ship is inside the space round a station that is too near for its drive: what is left to fly
+--- straight away from it.
+---@param position Position The ship's
+---@param gap gameunit As in `isStationNear`
+---@return gameunit distance 0 when no station is too near
+function GravityWellSystem:wayFromStations(position, gap)
+    if not self.stations then self:refreshStations() end
+    local stations, x, y, z = self.stations, position.x, position.y, position.z
+    local most = 0
+    for i = 0, self.stationCount - 1 do
+        local dx, dy, dz = stations[i * 4 + 1] - x, stations[i * 4 + 2] - y, stations[i * 4 + 3] - z
+        most = math.max(most, stations[i * 4 + 4] + gap - math.sqrt(dx * dx + dy * dy + dz * dz))
+    end
+    return most
+end
+
 --- How far a ship can fly straight on before a station is too near for its drive.
 ---@param position Position The ship's
 ---@param dir Vec3f Unit; the way it flies
 ---@param gap gameunit As in `isStationNear`
 ---@return gameunit distance Infinite when no station is in the way
-function GravityWellSystem:_toStation(position, dir, gap)
+function GravityWellSystem:distanceToStation(position, dir, gap)
     if not self.stations then self:refreshStations() end
     local stations, x, y, z = self.stations, position.x, position.y, position.z
     local nearest = math.huge
@@ -353,7 +369,7 @@ function GravityWellSystem:getMaxDriveSpeedAt(position, profile, dir, gap)
     end
     if dir then
         multiplier = math.min(multiplier,
-            TravelDriveMath.stationCap(openCap, self:_toStation(position, dir, gap or 0), rampLength))
+            TravelDriveMath.stationCap(openCap, self:distanceToStation(position, dir, gap or 0), rampLength))
     end
 
     return multiplier

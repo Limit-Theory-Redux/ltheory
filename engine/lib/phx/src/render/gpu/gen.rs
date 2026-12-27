@@ -157,29 +157,71 @@ impl Renderer {
     /// Fill every z-slice of `volume` (a cube spanning [-1,1]^3) with `desc`'s
     /// shader, one pass per slice.
     pub fn generate_volume(&mut self, desc: &GenDesc, volume: &Tex3D, depth: i32) {
-        let block_size = desc.block_size(["genOrigin", "genDu", "genDv"]) as usize;
-        let pipeline = self.gen_pipeline(desc);
+        TexGenVolumeJob::new(desc.clone(), volume.clone(), depth).draw_slices(self, depth);
+    }
+}
 
+/// A volume filled with a generating shader some z-slices at a time (`draw_slices`), so its
+/// generation can be spread over frames: the slices are the ones `TexGen.Volume` draws at once.
+pub struct TexGenVolumeJob {
+    desc: GenDesc,
+    volume: Tex3D,
+    depth: i32,
+    /// The slice drawn next (`depth`: done).
+    slice: i32,
+    pipeline: Option<PipelineId>,
+    block: Vec<u8>,
+}
+
+impl TexGenVolumeJob {
+    fn new(desc: GenDesc, volume: Tex3D, depth: i32) -> TexGenVolumeJob {
+        let block_size = desc.block_size(["genOrigin", "genDu", "genDv"]) as usize;
         let mut block = vec![0u8; block_size];
         block[..desc.params.len()].copy_from_slice(&desc.params);
         write_vec4(&mut block, 1, [2.0, 0.0, 0.0, 0.0]);
         write_vec4(&mut block, 2, [0.0, 2.0, 0.0, 0.0]);
+        TexGenVolumeJob {
+            desc,
+            volume,
+            depth,
+            slice: 0,
+            pipeline: None,
+            block,
+        }
+    }
+}
 
-        for i in 0..depth {
-            let z = 2.0 * (i as f32 / (depth - 1).max(1) as f32) - 1.0;
+#[luajit_ffi_gen::luajit_ffi]
+impl TexGenVolumeJob {
+    /// Draws the next `slices` slices with the frame's other work, without waiting for the GPU. True once
+    /// every slice is drawn: call it again, on a later frame, until then.
+    pub fn draw_slices(&mut self, r: &mut Renderer, slices: i32) -> bool {
+        let pipeline = *self
+            .pipeline
+            .get_or_insert_with(|| r.gen_pipeline(&self.desc));
+        let end = self.slice.saturating_add(slices.max(1)).min(self.depth);
+        while self.slice < end {
+            let z = 2.0 * (self.slice as f32 / (self.depth - 1).max(1) as f32) - 1.0;
             // The shader writes every texel, so no load is needed.
             let pass_desc = RenderPassDesc::with_color(
-                &desc.label,
-                volume.layer_view(i),
+                &self.desc.label,
+                self.volume.layer_view(self.slice),
                 LoadOp::DontCare,
                 [0.0; 4],
             );
-            self.gen_begin(desc, &pass_desc, pipeline);
-            write_vec4(&mut block, 0, [-1.0, -1.0, z, 0.0]);
-            self.gen_block(&block);
-            self.pass_draw(PassCmd::DrawFullscreen);
-            self.end_pass_intern();
+            r.gen_begin(&self.desc, &pass_desc, pipeline);
+            write_vec4(&mut self.block, 0, [-1.0, -1.0, z, 0.0]);
+            r.gen_block(&self.block);
+            r.pass_draw(PassCmd::DrawFullscreen);
+            r.end_pass_intern();
+            self.slice += 1;
         }
+        self.slice >= self.depth
+    }
+
+    /// The volume (filled once `draw_slices` has returned true).
+    pub fn volume(&self) -> Tex3D {
+        self.volume.clone()
     }
 }
 
@@ -418,5 +460,17 @@ impl TexGen {
         let volume = Tex3D::new(r, size, size, size, format);
         r.generate_volume(desc, &volume, size);
         volume
+    }
+
+    /// A new `size`^3 volume of `format`, to be generated with `desc` some slices at a time
+    /// (`TexGenVolumeJob:drawSlices`).
+    pub fn volume_job(
+        r: &mut Renderer,
+        desc: &GenDesc,
+        size: i32,
+        format: TexFormat,
+    ) -> TexGenVolumeJob {
+        let volume = Tex3D::new(r, size, size, size, format);
+        TexGenVolumeJob::new(desc.clone(), volume, size)
     }
 }

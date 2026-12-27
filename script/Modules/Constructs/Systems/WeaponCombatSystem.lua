@@ -598,6 +598,7 @@ function WeaponCombatSystem:clear()
     end
     self.targets = {}
     self.live = {}
+    self.shipTeams = {}
     WeaponTrackingSystem:clear()
 end
 
