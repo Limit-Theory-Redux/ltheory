@@ -18,10 +18,9 @@ local SNAP_OUT_MULT = 4
 local DROPPED_OUT, DROP_OUT_GRACE_S = 1.1, 0.2
 -- How hard a hit shakes the drive's field for the share of its charge it costs, and the seconds that takes to die down.
 local SHAKE, SHAKE_S = 6, 0.45
--- How a ship a wing's drive carries is held on its slot: how fast it closes on it (1/s of the way), and how
--- strongly it takes on the leader's velocity (of the difference). With the drive's drag of 1/s it settles in about
--- a second, without swinging across.
-local SLOT_CLOSE, SLOT_MATCH = 4, 3
+-- How a ship a wing's drive carries is held on its slot: how fast it closes on it (1/s of the way), at most at its
+-- top speed or this share of the leader's speed, and how strongly it takes on the leader's velocity (1/s).
+local SLOT_CLOSE, SLOT_CLOSE_SHARE, SLOT_MATCH = 1.5, 0.01, 12
 
 --- Travel Drive System — provides high-speed interplanetary travel.
 --- Operates on every ship with a TravelDriveComponent; the drive is requested through
@@ -183,8 +182,20 @@ local function brakeTo(rb, profile, well, dir, speed, dt)
     rb:applyForce(dir:scale(rb:getMass() * accel))
 end
 
---- Flies a ship its wing's drive carries: at the velocity the leader's drive heads for, and toward its slot, at
---- most at its own top speed.
+-- The solver substeps of the physics step this update is for.
+local solverSubsteps = 1
+
+--- How far a ship flown at a steady velocity gets in a step, against that velocity times the step. The solver takes
+--- a body's drag off its velocity once a step, but moves it by substeps that each feel only their own part of the
+--- drag, so of two ships at one velocity the one with more drag gets farther.
+---@param profile FlightProfile
+---@param dt number
+---@return number
+local function travelled(profile, dt)
+    return 1 + profile.linearDrag * dt * (solverSubsteps - 1) / (2 * solverSubsteps)
+end
+
+--- Flies a ship its wing's drive carries: at the velocity the leader's drive heads for, and toward its slot.
 ---@param dt number
 ---@param drive TravelDriveComponent
 ---@param wing DriveWing
@@ -194,13 +205,18 @@ end
 ---@param well GravityWellComponent|nil
 local function carried(dt, drive, wing, lead, rb, profile, well)
     local wx, wy, wz = lead:getWanted()
+    local match = travelled(ConstructComponents.FlightProfile.ProfileOf(wing.lead), dt) / travelled(profile, dt)
+    wx, wy, wz = wx * match, wy * match, wz * match
     drive:setCurrentMult(math.max(1.0, math.sqrt(wx * wx + wy * wy + wz * wz) / profile.maxSpeed))
     drive:setWanted(wx, wy, wz)
-    local off = SLOT_CLOSE * math.sqrt(wing.x * wing.x + wing.y * wing.y + wing.z * wing.z)
-    local close = off > profile.maxSpeed and SLOT_CLOSE * profile.maxSpeed / off or SLOT_CLOSE
     local v, lv = rb:getVelocity(), wing.lead:get(PhysicsComponents.RigidBody):getRigidBody():getVelocity()
-    follow(rb, profile, well, wx + close * wing.x + SLOT_MATCH * (lv.x - v.x), wy + close * wing.y + SLOT_MATCH * (lv.y - v.y),
-        wz + close * wing.z + SLOT_MATCH * (lv.z - v.z), dt)
+    local off = SLOT_CLOSE * math.sqrt(wing.x * wing.x + wing.y * wing.y + wing.z * wing.z)
+    local most = math.max(profile.maxSpeed, SLOT_CLOSE_SHARE * lv:length())
+    local close = off > most and SLOT_CLOSE * most / off or SLOT_CLOSE
+    local lx, ly, lz = lv.x * match + close * wing.x, lv.y * match + close * wing.y, lv.z * match + close * wing.z
+    -- (weaker in a long step, or it would overshoot; `follow` counts in the drive's drag)
+    local gain = SLOT_MATCH / (1 + SLOT_MATCH * dt) / Config.game.travelDrive.drag
+    follow(rb, profile, well, wx + gain * (lx - v.x), wy + gain * (ly - v.y), wz + gain * (lz - v.z), dt)
 end
 
 --- Advance one ship's drive.
@@ -405,7 +421,10 @@ local carriedShips = {}
 --- Advance the drive of every ship that has one and controls (a virtual ship, which has none, keeps
 --- its drive for the estimates of its legs but isn't flown by it).
 ---@param dt number Delta time
-function TravelDriveSystem:update(dt)
+---@param substeps integer|nil How many solver substeps the physics step after it runs (`Physics:getSolverSubsteps`), 1
+---without it. Ships of a wing need it to stay on their slots.
+function TravelDriveSystem:update(dt, substeps)
+    solverSubsteps = substeps or 1
     GravityWellSystem:refreshStations()
     local n = 0
     for shipEntity, drive in Registry:iterEntities(ConstructComponents.TravelDrive) do

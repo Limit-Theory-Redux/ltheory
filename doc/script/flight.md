@@ -105,7 +105,7 @@ The rates and the response are in `Config.game.playerFlight`. `Constructs/Flight
 
 ## Actuation
 
-A frame writes control input at `PreSim` and actuates it at `Sim`. The writers (`PlayerController:update(dt)`, which writes only while manual input owns the ship, and `NavOrderSystem`, which writes the ships that orders own, the autopilot's among them) run in the app's `PreSim` handler. The app's `Sim` handler then moves the bodies (orbits, asteroid follow), applies the gravity wells' carry force (`GravityWellSystem:update(dt, substeps)`), runs `TravelDriveSystem:update(dt)`, then `ShipFlightSystem:update()`, then the physics step. The `Sim` handler calls them in this order because `EventBus:subscribe` gives no ordering inside a stage, and the bodies must have moved before the ships are actuated. Both actuation systems process every ship that has the components they need.
+A frame writes control input at `PreSim` and actuates it at `Sim`. The writers (`PlayerController:update(dt)`, which writes only while manual input owns the ship, and `NavOrderSystem`, which writes the ships that orders own, the autopilot's among them) run in the app's `PreSim` handler. The app's `Sim` handler then moves the bodies (orbits, asteroid follow), applies the gravity wells' carry force (`GravityWellSystem:update(dt, substeps)`), runs `TravelDriveSystem:update(dt, substeps)`, then `ShipFlightSystem:update()`, then the physics step. The `Sim` handler calls them in this order because `EventBus:subscribe` gives no ordering inside a stage, and the bodies must have moved before the ships are actuated. Both actuation systems process every ship that has the components they need.
 
 ```mermaid
 flowchart TD

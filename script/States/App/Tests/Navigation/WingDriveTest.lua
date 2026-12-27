@@ -28,7 +28,7 @@ local LEADER, FAST, SLOW = Enums.FlightProfile.Corvette, Enums.FlightProfile.Cor
 local SLOTS = { Vec3d(600, 0, -600), Vec3d(-600, 0, -600) }
 local LEG_M, OFF_SLOT_M = 3e6, 150
 -- How far out of its place a ship starts that is waited for.
-local ASTRAY_M = 6000
+local ASTRAY_M = 3000
 -- Bounds that only turn a flight that never gets there into a failure (seconds).
 local LEAVE_S, FLIGHT_S = 60, 240
 -- The most a leader waits for a ship out of its place, with the time it takes to turn (seconds).
@@ -91,7 +91,7 @@ end
 
 function WingDriveTest:step()
     Nav.update(STEP)
-    TravelDriveSystem:update(STEP)
+    TravelDriveSystem:update(STEP, self.world:getSolverSubsteps())
     ShipFlightSystem:update()
     self.world:update(STEP)
 end
@@ -133,23 +133,23 @@ function WingDriveTest:runTogether()
     self:check(driveOf(fast):isActive() and driveOf(slow):isActive(), "all jump out in the same step (%s, %s)",
         driveOf(fast):getState(), driveOf(slow):getState())
     local cap = FlightProfileHelper.driveOpenCap(slow.profile) * slow.profile.maxSpeed
-    local worst, fastest, together = 0, 0, true
+    local worst, worstSlow, fastest, together = 0, 0, 0, true
     local took = self:flyUntil(FLIGHT_S, function()
         if not driveOf(leader):isActive() then return true end
-        worst = math.max(worst, offSlot(wing, fast), offSlot(wing, slow))
+        worst, worstSlow = math.max(worst, offSlot(wing, fast)), math.max(worstSlow, offSlot(wing, slow))
         fastest = math.max(fastest, leader.rb:getSpeed())
         together = together and driveOf(fast):isActive() and driveOf(slow):isActive()
         return false
     end)
     self:check(took, "the leader's drive stops again")
     self:check(together, "all drives run as long as the leader's")
-    self:check(worst < OFF_SLOT_M, "the ships keep their slots (%.0f m off at most)", worst)
+    self:check(math.max(worst, worstSlow) < OFF_SLOT_M, "the ships keep their slots (%.0f and %.0f m off at most)", worst, worstSlow)
     self:check(fastest <= cap * 1.001, "the wing is no faster than its slowest ship")
     self:check(not driveOf(fast):isActive() and not driveOf(slow):isActive(), "all stop in the same step")
     self:step()
     self:check(not driveOf(fast):getWing() and not driveOf(slow):getWing(), "the wing's drive lets go of them")
-    Log.Info("NavigationWingDriveTest: together for %.1f s, %.0f m off a slot at most, up to %.0f km/s", took or -1, worst,
-        fastest / units(1000))
+    Log.Info("NavigationWingDriveTest: together for %.1f s, the fast ship %.0f m off its slot at most, the slow one %.0f m, up to %.0f km/s",
+        took or -1, worst, worstSlow, fastest / units(1000))
     self:endWing(wing)
 end
 

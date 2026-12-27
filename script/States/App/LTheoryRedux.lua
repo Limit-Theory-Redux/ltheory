@@ -2072,7 +2072,7 @@ function LimitTheoryRedux:onSim(data)
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("gravity wells", t) t = Engine:getTime()
 
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("travel drive", t) t = Engine:getTime()
     ShipFlightSystem:update()
     SubscriberProfile:mark("ship flight", t) t = Engine:getTime()
