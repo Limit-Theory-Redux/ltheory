@@ -186,7 +186,8 @@ local function getDamageDuration(component, duration)
 
     local beamEnds = component.remainingDuration <= duration + TICK_EPSILON
     if beamEnds and nextTick < tickInterval - TICK_EPSILON then
-        damageDuration = damageDuration + nextTick
+        -- The part of the tick that has passed.
+        damageDuration = damageDuration + (tickInterval - nextTick)
         nextTick = tickInterval
     end
 
