@@ -359,10 +359,10 @@ opens the Assets panel, and leaving it gives back the view and the panel as they
 | Threat | hostiles and their weapons' reach, a line from each to what it fights, danger hotspots, war fronts' gates, assets at risk ringed red | assets at risk, hostiles, danger zones, fronts | an asset's danger and attackers; a hostile's reach and target | Security's |
 | Logistics | the fleet's legs by job, the stations it works with, each asset's ring as bright as its hold is full | the fleet by job | job, goods, margin, hold, earnings | Economy's |
 
-The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`) for stand-in
-inputs (`Command/CommandMarks.lua`): in play only the ship the player flies carries a live sensor
+The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`, asked by
+`Command/CommandMarks.lua`): in play only the ship the player flies carries a live sensor
 ([sensors.md](sensors.md)), which these modes don't read. So every asset's sensor is its hull's preset
-by size, a power draw its hull's, and a ship's heat steps up while its travel drive or weapons are on or
+by size, a power draw what its modules draw now, and a ship's heat steps up while its travel drive or weapons are on or
 it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
 
 #### Cameras and the active plane

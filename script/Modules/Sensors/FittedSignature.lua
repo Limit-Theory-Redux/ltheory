@@ -4,6 +4,7 @@
 -- - each module, and each production line of a station, by the power it draws
 --   now, in its own shape (`ModuleSpectra`);
 -- - the glow of its hull, by the heat they give off (`ShipHeat`, `HullGlow`);
+-- - what its sensor shouts while it scans;
 -- - the light its hull reflects, of each star by how far off it is.
 --
 -- `update` looks at what the modules do now, and only adds up again when a part
@@ -13,6 +14,7 @@ local ShipHeat = require("Modules.Fitting.ShipHeat")
 local BodySpectra = require("Modules.Sensors.BodySpectra")
 local HullGlow = require("Modules.Sensors.HullGlow")
 local ModuleSpectra = require("Modules.Sensors.ModuleSpectra")
+local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local SensorKinds = require("Modules.Sensors.SensorKinds")
 local Spectrum = require("Modules.Sensors.Spectrum")
 
@@ -88,6 +90,26 @@ function FittedSignature:addModules()
     return mw, levels
 end
 
+---What a production line draws now.
+---@param line ProductionLine
+---@return number mw
+local function lineDraw(line)
+    return (line.running and line.module.power.full or line.module.power.idle) * line.size
+end
+
+---What a station's production draws and gives off now.
+---@param production ProductionComponent|nil
+---@return number mw
+---@return number heat
+function FittedSignature.productionDraw(production)
+    local mw, heat = 0, 0
+    for _, line in ipairs(production and production:getLines() or {}) do
+        local draw = lineDraw(line)
+        mw, heat = mw + draw, heat + ShipHeat.ofDraw(line.module, draw)
+    end
+    return mw, heat
+end
+
 ---Counts in what the station's production draws now.
 ---@return number mw
 ---@return number heat
@@ -95,7 +117,7 @@ function FittedSignature:addProduction()
     local mw, heat = 0, 0
     for i, line in ipairs(self.production and self.production:getLines() or {}) do
         local kept = self.shapes[line]
-        local draw = (line.running and line.module.power.full or line.module.power.idle) * line.size
+        local draw = lineDraw(line)
         mw, heat = mw + draw, heat + ShipHeat.ofDraw(line.module, draw)
         self:part(self:shapeOf(line, kept and kept.of or lineModule(line, i)), ModuleSpectra.strength(draw))
     end
@@ -146,6 +168,9 @@ function FittedSignature:update(object, lights, elapsed)
     object.mw = mw + lineMw
     if object.kind == "ship" then object.activity = activityOf(levels) end
     self:addGlow(object, ShipHeat.of(self.slots) + lineHeat, elapsed)
+    if (object.shout or 0) > 0 then
+        self:part(PlaceholderSpectra.POWER, PlaceholderSpectra.powerStrength(object.shout))
+    end
     self:addLight(object, lights)
     if not self.changed and self.count == before then return false end
     self:addUp(object)

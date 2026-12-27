@@ -24,8 +24,9 @@
 ---@type ModuleSpectrumDefinition
 return {
     -- All powered equipment hums at the low end, within one stretch round this power of ten, so that the
-    -- modules of a hull are heard together. A type's own hum has its middle a little to one side.
-    hum = { decade = 9, width = 0.3 },
+    -- modules of a hull are heard together. A type's own hum has its middle a little to one side. Of a
+    -- whole hull's power, about `share` is in that stretch.
+    hum = { decade = 9, width = 0.3, share = 0.85 },
 
     -- A particle's lines: one bin in every so many, that much stronger.
     lines = { every = 8, factor = 1.8 },

@@ -5,6 +5,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local ContactIndex        = require("Modules.Constructs.Systems.ContactIndex")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
 local PlayerStance        = require("Modules.Player.Managers.PlayerStance")
+local HullSignatures      = require("Modules.Sensors.HullSignatures")
 local SensorComponents    = require("Modules.Sensors.Components")
 local SpawnerSystem       = require("Modules.Spawning.Systems.SpawnerSystem")
 local HullClasses         = require("Shared.Economy.HullClasses")
@@ -14,9 +15,10 @@ local ShipKindDefs        = require("Shared.Definitions.ShipKindDefs")
 ---`maxShips` ships and `maxStations` stations within `range` have one, and it goes when they leave.
 ---A sensor compares every signature with every other, so a system's thousand ships never have one at
 ---once. Once every `interval` seconds the nearest are found again and what their signatures say (stance,
----shields, whether they thrust) is brought up to date.
+---shields) is brought up to date.
 ---
----A ship's power draw goes by its hull size, a station's is one figure for all.
+---What they give off comes from their modules (`HullSignatures`); one built without any is only seen by the
+---light it reflects.
 ---@class NearbySignatures
 ---@overload fun(self: NearbySignatures): NearbySignatures class internal
 ---@overload fun(): NearbySignatures class external
@@ -31,13 +33,6 @@ end)
 -- every time.
 local KEEP = 0.85
 
-local Hulls = Enums.ShipHulls
--- Power draw by hull size, MW.
-local SHIP_MW = {
-    [Hulls.Solo] = 30, [Hulls.Small] = 50, [Hulls.Compact] = 100, [Hulls.Medium] = 200, [Hulls.Large] = 400,
-    [Hulls.VeryLarge] = 500,
-}
-local STATION_MW = 500
 -- How a stance reads as a signature's standing.
 local STANDING = { own = "owned", friendly = "friendly", neutral = "neutral", hostile = "hostile" }
 
@@ -82,13 +77,13 @@ end
 ---@param isStation boolean
 ---@return SensorSignatureArgs
 local function argsOf(record, isStation)
-    local name = record.entity:get(NameComponent)
+    local name, fitted = record.entity:get(NameComponent), HullSignatures.of(record.entity)
     if isStation then
-        return { kind = "station", label = "Station", name = name and name:getName(), mw = STATION_MW }
+        return { kind = "station", label = "Station", name = name and name:getName(), fitted = fitted }
     end
     local def, hull = ShipKindDefs[record.kind], HullClasses:sizeOf(record.kind)
     return { kind = "ship", label = def and def.name or "Ship", name = name and name:getName(), hull = hull,
-        mw = SHIP_MW[hull] }
+        fitted = fitted }
 end
 
 ---Brings what a signature says of its entity up to date.
@@ -100,8 +95,6 @@ local function refresh(entity, playerShip)
     local defense = entity:get(ConstructComponents.Defense)
     local maxShield = defense and defense:getMaxShield() or 0
     object.shield = maxShield > 0 and defense:getCurrentShield() / maxShield or nil
-    local controls = entity:get(ConstructComponents.ControlInput)
-    object.activity = controls and controls:getThrustForward() > 0.1 and "thrust" or "idle"
 end
 
 ---Finds the nearest things again, once its interval is up.
