@@ -28,6 +28,8 @@ local PlayerCommission = Class("PlayerCommission", function(self)
     self:clear()
     WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
     WorldEvents:subscribe("MissionEnded", function(e) self:onMissionEnded(e) end)
+    WorldEvents:subscribe("PlayerDied", function(e) self:onPlayerDied(e.by) end)
+    WorldEvents:subscribe("PlayerWentOn", function() self:onPlayerWentOn() end)
 end)
 
 ---@class CommissionOrderState The order the player has
@@ -228,6 +230,13 @@ function PlayerCommission:onPlayerDied(by)
         if not player or not Commissions:leave(player, "died") then self:onEnded("died") end
     end
     self.trusts = {}
+end
+
+---The player is someone else now. A captain who served a realm leaves its service, and the post they had in it.
+function PlayerCommission:onPlayerWentOn()
+    if self.realm then return end
+    require("Modules.Factions.Systems.OfficerSystem"):letGo(PlayerManager:getPlayer())
+    PlayerManager:career().trust = nil
 end
 
 ---Keeps what the realm thinks of the player, their rank and what they are owed.

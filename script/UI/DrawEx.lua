@@ -182,7 +182,8 @@ function DrawEx.RectOutline(x, y, sx, sy, color)
 end
 
 function DrawEx.Ring(x, y, r, c, glow)
-    local x, y, sx, sy = padAndCenter(padRing, x, y, r, r)
+    -- The shape's box is `r` wide and padded: a ring wider than that would be cut off by it.
+    local x, y, sx, sy = padAndCenter(math.max(padRing, r * 0.5 + 16), x, y, r, r)
     Imm.Shape(glow and Shape.RingGlow or Shape.Ring, x, y, sx, sy, tint(c), r)
 end
 

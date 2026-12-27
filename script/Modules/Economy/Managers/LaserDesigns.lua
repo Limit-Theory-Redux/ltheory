@@ -37,13 +37,13 @@ local function foundOf(model)
     return nil
 end
 
----The found design a ship's laser is of, or nil.
+---The found design a ship's laser is of, working or not, or nil.
 ---@param ship Entity
 ---@return LaserDesign|nil design
----@return MiningLaserComponent|nil laser
+---@return integer count How many lasers the ship has
 local function foundOn(ship)
-    local laser = ship:get(require("Modules.Economy.Components").MiningLaser)
-    return laser and foundOf(laser.model) or nil, laser
+    local count, model = require("Modules.Fitting.ShipFit").lasersOf(ship)
+    return model and foundOf(model) or nil, count
 end
 
 ---@param model string
@@ -107,9 +107,9 @@ end
 ---Takes a found laser off a ship, which has the first design again.
 ---@param ship Entity
 function LaserDesigns.takeOff(ship)
-    local design, laser = foundOn(ship)
+    local design = foundOn(ship)
     if not design then return end
-    laser:setModel(Config.game.mining.lasers[1].model)
+    require("Modules.Fitting.ShipFit").swapLasers(ship, Config.game.mining.lasers[1].model)
     design.state = "stored"
 end
 
@@ -120,13 +120,20 @@ function LaserDesigns.lose(ship)
     if design then design.state = "gone" end
 end
 
----Whether one of the player's found lasers waits to be fitted and `ship` could take it: it fires a single
+---The found lasers that are on no ship are not the player's any more.
+function LaserDesigns.leaveStored()
+    for _, design in ipairs(found) do
+        if design.state == "stored" then design.state = "gone" end
+    end
+end
+
+---Whether one of the player's found lasers waits to be fitted and `ship` could take it: it has a single
 ---laser, one that isn't a found one already.
 ---@param ship Entity
 ---@return boolean
 function LaserDesigns.waitsFor(ship)
-    local design, laser = foundOn(ship)
-    if design or (laser and laser:getCount() > 1) then return false end
+    local design, count = foundOn(ship)
+    if design or count > 1 then return false end
     for _, other in ipairs(found) do
         if other.state == "stored" then return true end
     end

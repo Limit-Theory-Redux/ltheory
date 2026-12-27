@@ -19,7 +19,7 @@ as the player boards it, so a capital ship is wholly in the picture and the came
 
 ## Photo mode
 
-`PhotoModeSystem` (`Modules/Cameras/Systems`) is the game's photo mode, on `O` (`PhotoActions`). It pauses the sim, hides the HUD and makes a camera of its own where the view is. Its `FreeCameraController` isn't the camera entity's controller: `PhotoModeSystem:handleInput` drives it with the game's wall-clock frame time, since the sim's is 0 while paused. The same `realDt` drives the cinematic director's `update`. It flies with the free camera's keys and rolls with Q and E. Its speed is a share of the distance to what the view was on, so a camera opened next to a fighter moves slowly and one opened on a planet moves fast. The wheel sets its own field of view through `CameraManager:setFovOverride`. `CameraManager:setSteady` keeps the speed shake off the view.
+`PhotoModeSystem` (`Modules/Cameras/Systems`) is the game's photo mode, on `O` (`PhotoActions`). It pauses the sim, hides the HUD and makes a camera of its own where the view is. Its `FreeCameraController` isn't the camera entity's controller: `PhotoModeSystem:handleInput` drives it with the game's wall-clock frame time, since the sim's is 0 while paused. The same `realDt` drives the cinematic director's `update`. The exposure and the fades follow the camera by the clock too (`RenderCoreSystem:viewTime`). It flies with the free camera's keys and rolls with Q and E. Its speed is a share of the distance to what the view was on, so a camera opened next to a fighter moves slowly and one opened on a planet moves fast. The wheel sets its own field of view through `CameraManager:setFovOverride`. `CameraManager:setSteady` keeps the speed shake off the view.
 
 The look goes through RenderCoreSystem's `photoFx` table, which the post chain reads on top of the player's settings and never saves:
 
@@ -48,10 +48,18 @@ The look goes through RenderCoreSystem's `photoFx` table, which the post chain r
   **glow** are the look's split tone and bloom glow (see [the game's looks](post-fx.md)). Their ranges are in
   `Config.render.photo`.
 - **Vignette** (X), **film grain** (N) and **letterbox** (L, 1.85 or 2.39 : 1). The grain and the bars are the `filter/film` pass at the end of the chain.
-- **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image, with the lens flares, without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
-- **Photo commissions**: while one runs, a ring marks its subject and says whether a picture would pass or why
-  not, read 4 times a second; the shutter judges the picture for every running commission, and the panel says
-  how it did under the saved file's name ([photo commissions](missions.md#photo-commissions)).
+- **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image, with the lens flares, without the HUD or the panel, to `screenshot/photo <date>.webp` (WebP, lossless). That frame reallocates the scene buffers for its size and back afterwards.
+  A thread compresses and writes the file (`Tex2D:saveAsync`); the game waits for it when it closes. Until
+  it is written Enter takes no other and says so.
+- **Room for pictures** (`PhotoFolder`): the panel's PICTURES section shows what the pictures take on the disk and sets
+  the most they may (`GameState.render.photoSpace`, kept in `user.ini`). None is ever deleted: once they fill the room,
+  the shutter saves no more and says so. Only what a crash left of a picture half written is cleared, as photo mode
+  opens.
+- **For the contract only** (V, and a button while a photo commission runs): the picture is judged and kept for the
+  hand-in like any other, but no large picture is drawn and no file is written.
+- **Photo commissions**: while one runs, a ring marks its subject and a card at the top left lists what the picture
+  needs, what to do next and what it pays; the shutter judges the picture for every running commission, and the
+  card says how it did ([photo commissions](missions.md#photo-commissions)).
 
 For scripted captures, the `Cameras/PhotoCaptureTest` app runs the game with a script on top. `LTHEORY_PHOTO=<frame>[:<actions>]` opens photo mode at a game frame and then does the named actions one per frame: `PhotoModeSystem:act` names, plus the test's own `FocusCenter`, `ZoomIn`/`ZoomOut`, `Orbit:<yaw>;<pitch>;<dolly>` and `~<n>` to wait. The test's header lists them.
 

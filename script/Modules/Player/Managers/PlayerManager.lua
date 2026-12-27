@@ -5,6 +5,8 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local People = require("Modules.People.Components")
+local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local SimRandom = require("Shared.Helpers.SimRandom")
 
 -- What the ship flown is called wherever a player reads its name.
 local FLOWN_LABEL = "You"
@@ -15,8 +17,9 @@ local FLOWN_LABEL = "You"
 ---the ship they fly, its hold their cargo. Projects, contracts and markets take the player as any
 ---other owner: a project the player sets is owned by the player entity, and what their ship earns is
 ---paid into the player's account through the ship's ownership. The player is independent (no
----faction), so only marauders are hostile to them, and in a realm's service its enemies (`Commissions`).
----Like anyone else they have a record of what they did (`career`).
+---faction), so only marauders are hostile to them, and in a realm's service its enemies (`Commissions`). They are
+---a person as any other (`PersonComponent`, `CareerComponent`): the player entity stays the game's owner of
+---everything, and who it is changes when the player dies and goes on as someone else (`become`, `Succession`).
 ---@class PlayerManager
 local PlayerManager = Class("PlayerManager", function(self)
     ---@type Entity|nil
@@ -47,7 +50,7 @@ function PlayerManager:begin(ship, spec)
     local player = CoreEntities.Player(spec.name or config.name, true)
     player:get(Economy.PlayerBankAccount):setAccountBalance(spec.credits or config.startCredits)
     self.player = player
-    self:career()
+    self:become(PlayerManager.named(spec.name or config.name))
     self:setShip(ship, spec.holdCapacity)
     return player
 end
@@ -59,6 +62,51 @@ function PlayerManager:career()
     local player = self:getPlayer()
     if not player then return nil end
     return player:get(People.Career) or player:add(People.Career())
+end
+
+---Who a name as typed is: the last word is the family's when there are several.
+---@param name string
+---@return { given: string, family: string }
+function PlayerManager.named(name)
+    local given, family = name:match("^(.-)%s+(%S+)$")
+    return { given = given or name, family = family or "" }
+end
+
+---Makes the player who `who` says (`PeopleManager:embody`), under that name.
+---@param who { given: string, family: string|nil, born: number|nil, home: integer|nil, traits: table<string, number>|nil }
+---@return PersonComponent|nil person Nil without a player
+function PlayerManager:become(who)
+    local player = self:getPlayer()
+    if not player then return nil end
+    local person = PeopleManager:embody(player, who)
+    player:get(NameComponent):setName(person:getFullName())
+    return person
+end
+
+---The person the player is, or nil without a player.
+---@return PersonComponent|nil
+function PlayerManager:person()
+    local player = self:getPlayer()
+    return player and player:get(People.Person) or nil
+end
+
+---A new game's player comes from the system it starts in, and is named as its people are unless `name` is given.
+---Without a history no system has people of its own: they keep the name they have.
+---@param systemId integer|nil
+---@param name string|nil
+function PlayerManager:beginLife(systemId, name)
+    local rng = SimRandom.get("PlayerLives")
+    local who
+    if name then
+        who = PlayerManager.named(name)
+    elseif not require("Modules.History").Genesis.last then
+        return
+    else
+        local given, family = PeopleManager:nameIn(systemId, rng)
+        who = { given = given, family = family }
+    end
+    who.home, who.born = systemId, PeopleManager:bornFor(rng)
+    self:become(who)
 end
 
 ---Gives the player a ship (a new one after a swap): the player owns it, and it has a hold, its own
@@ -97,6 +145,7 @@ function PlayerManager:clear()
     relabel(self.ship, nil)
     self.player, self.ship = nil, nil
     require("Modules.Player.Managers.PlayerShipSwap"):clear()
+    require("Modules.Player.Managers.Succession"):clear()
 end
 
 ---@return Entity|nil

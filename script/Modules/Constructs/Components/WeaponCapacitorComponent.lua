@@ -71,6 +71,18 @@ local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component,
     self.policies = config.policies or {}
 end)
 
+---Makes its first bank hold `maxCharge` and regain `chargeRate` a second. It keeps its charge, up to
+---what it holds now.
+---@param maxCharge number
+---@param chargeRate number
+function WeaponCapacitorComponent:setPool(maxCharge, chargeRate)
+    local bank = self.banks[1]
+    if not bank then return end
+    bank.maxCharge = math.max(0, maxCharge)
+    bank.chargeRate = math.max(0, chargeRate)
+    bank.charge = math.min(bank.charge, bank.maxCharge)
+end
+
 function WeaponCapacitorComponent:getBanks(groupId)
     if groupId ~= nil then
         return self.banksByGroup[groupId] or {}

@@ -48,6 +48,7 @@ local CelestialLightingSystem  = require('Modules.Rendering.Systems.CelestialLig
 local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
 local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
+local PhotoContractRenderSystem = require('Modules.UI.Systems.PhotoContractRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local GameMenu                 = require('Modules.Map.GameMenu')
 local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
@@ -92,6 +93,7 @@ require('Modules.Docking.Systems.DockingEffectsSystem')
 -- The holograms of stations' large berths (it subscribes when loaded).
 require('Modules.Docking.Systems.BerthGuideSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
+local Succession               = require('Modules.Player.Managers.Succession')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
 -- The rest of the player's systems, each subscribing when loaded: its operations run step by step,
 -- its security contracts, its book, its project reports, and its ships in other systems paid as
@@ -860,6 +862,8 @@ function LimitTheoryRedux:buildScene(timelapse, load)
         Genesis:seedFrom(run, self.galaxy)
         FrameScheduler:checkpoint()
     end
+    -- Who the player is follows from the history: the start's people name them, unless New Game did.
+    if self.isNewGame then PlayerManager:beginLife(self.galaxySystem, GameState.player.newName) end
 end
 
 --- Starts the universe's history (`Genesis:begin`) when the game has one: New Game's length unless
@@ -1417,7 +1421,10 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     local overlay = autopilotOverlay
     overlay.targetPos = targetPos
     overlay.route = AutoPilotSystem:getRoute(ship, overlay.route)
-    overlay.flown = AutoPilotSystem:getRouteFlown(ship, overlay.flown)
+    -- Only the map draws the lines.
+    local onMap = self.mapMode == 2
+    overlay.line = onMap and AutoPilotSystem:getRouteLine(ship, overlay.line) or nil
+    overlay.flown = onMap and AutoPilotSystem:getRouteFlownLine(ship, overlay.flown) or nil
     overlay.progress = AutoPilotSystem:getProgress(ship)
     overlay.planning = AutoPilotSystem:isPlanning(ship)
     overlay.shipPos = EntityPosition.Get(ship)
@@ -1529,7 +1536,7 @@ function LimitTheoryRedux:onRender(data)
     local overlay = self:updateAutopilotOverlay()
 
     -- The HUD text (In_Game view) hides with the HUD toggle and in the 3D map.
-    UIViewInGame:setHudShown(not self.hudHidden and self.mapMode ~= 2 and not filming)
+    UIViewInGame:setHudShown(not self.hudHidden and self.mapMode ~= 2 and not filming and not Succession:isBetween())
 
     if self.mapMode == 2 then
         -- The map stands in for the world: the world is not drawn under it. Its own clock runs while
@@ -1568,6 +1575,8 @@ function LimitTheoryRedux:onRender(data)
             local th = Engine:getTime()
             if not flaresInPicture then self:drawFlares() end
             SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
+            -- What a photo commission asks for, under the photo panel.
+            if PhotoModeSystem:isActive() then PhotoContractRenderSystem:draw(Window:width(), Window:height()) end
             Gui:draw()
             -- How to leave the cinematic camera, for a moment after it starts.
             if filming then CinematicDirector:drawHint(Window:width(), Window:height()) end
@@ -1575,6 +1584,7 @@ function LimitTheoryRedux:onRender(data)
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
             -- the screens it opens and the docked screens: hide them while those are open.
             local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView and not filming
+                and not Succession:isBetween()
                 and not StationViewSystem:isActive()
             if overlay and showHud and overlay.route and #overlay.route > 0 then
                 -- Flight view: a marker on the next waypoint
@@ -1616,7 +1626,9 @@ function LimitTheoryRedux:onRender(data)
                 SlowWorldNotice.draw(Window:width(), Window:height(),
                     SimPace.ofClock(self.simPace.speed, self.simPace:typical()))
             end
-            if not self.hudHidden and not self.pauseMenuOpen and not filming and not self:isStationShown() then
+            -- Between two lives every card waits: who they are for isn't settled.
+            if not self.hudHidden and not self.pauseMenuOpen and not filming and not self:isStationShown()
+                and not Succession:isBetween() then
                 -- Over the docked screens a card would cover their heads: a mission's is told in their message
                 -- line, and a discovery's waits until they are closed.
                 local tell = self:dockedTell()
@@ -1633,6 +1645,7 @@ function LimitTheoryRedux:onRender(data)
             end
             -- Just begun, the game comes up out of the black.
             EnterScreen.drawArrival(Window:width(), Window:height())
+            self:drawNextLife(Window:width(), Window:height())
         end)
         SubscriberProfile:mark("render: hud", t)
     end
@@ -1851,6 +1864,8 @@ function LimitTheoryRedux:onInput(data)
     if not self.playerShip then return end
     local dt = data:deltaTime()
 
+    -- The picture goes dark on the way to the next life: nothing opens over it.
+    if Succession:isLeaving() then return self:updateNextLife(dt, realDt) end
     if self:handleFilmingInput(realDt) then return end
 
     -- Escape toggles the pause menu, from flight and from the maps alike; from
@@ -1880,6 +1895,7 @@ function LimitTheoryRedux:onInput(data)
     if self.pauseMenuOpen then return end
     DevTools:update(self)
     DevSwitches.update()
+    if Succession:isBetween() then return self:updateNextLife(dt, realDt) end
 
     GeneralActions.CycleMapMode:update(dt)
     GeneralActions.Missions:update(dt)
@@ -2056,11 +2072,12 @@ function LimitTheoryRedux:onPreSim(data)
     AsteroidFieldSystem:update(dt, self.beltEntities, self.world, self.playerShip)
     MemoryReporter:update(dt)
 
+    Succession:update(self, dt)
     self.player:update(dt)
     -- The aim follows the cursor the controller just moved; the trigger fires along it.
     PlayerAim:update(self.player, PlayerArmament.battery, self.world, dt)
-    PlayerArmament:setTrigger(self.mapMode ~= 2 and self.player:fireHeld())
-    self:updateDocking()
+    PlayerArmament:setTrigger(self.mapMode ~= 2 and not Succession:isBetween() and self.player:fireHeld())
+    if not Succession:isBetween() then self:updateDocking() end
 end
 
 --- Sim: this handler owns the order, since the bus has none inside a stage. Bodies move, then
@@ -2156,6 +2173,8 @@ require('States.App.LTheoryRedux.PlayerShip')(LimitTheoryRedux)
 require('States.App.LTheoryRedux.SaveLoad')(LimitTheoryRedux)
 -- Travelling to another star system.
 require('States.App.LTheoryRedux.SystemSwitch')(LimitTheoryRedux)
+-- The player's death, and who they go on as.
+require('States.App.LTheoryRedux.NextLife')(LimitTheoryRedux)
 -- The docked view, and what typed text keeps from the keys.
 require('States.App.LTheoryRedux.DockedInput')(LimitTheoryRedux)
 

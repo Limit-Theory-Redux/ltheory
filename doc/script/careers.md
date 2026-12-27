@@ -105,7 +105,8 @@ resigns or is discharged, so what they are owed is paid from the realm's own acc
 - **Other systems.** The service goes on wherever the player is. Where the realm has no fleet they are on leave. On
   leaving, the lent ships and the fleet's command stay behind, and the player has them again when they are back; an
   order against the enemy they fly away from has failed.
-- **Death** ends it at any rank (`onPlayerDied`), and whoever the player goes on as starts without any trust.
+- **Death** ends it at any rank (`onPlayerDied`), and whoever the player goes on as starts without any trust. A
+  captain who served a realm leaves its service and the post they had in it (`onPlayerWentOn`).
 - The realm, the rank, the pay owed, the order and what each realm thinks of the player are saved
   (`player.commission`).
 

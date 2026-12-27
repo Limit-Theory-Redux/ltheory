@@ -227,6 +227,8 @@ pub(crate) struct Agent {
     /// The wanted course the last run of avoidance chose, kept for the steps between runs; `None`
     /// when that run left the course as the behaviour wanted it.
     pub held: Option<Wanted>,
+    /// Whether the agent's body has left the caller's world (`World::lose`).
+    pub lost: bool,
 }
 
 impl Agent {

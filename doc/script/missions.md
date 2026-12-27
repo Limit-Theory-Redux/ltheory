@@ -63,6 +63,8 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `PhotoTaken` | `mission`, `score` (0 to 1), `path` | `PhotoMissions.judgeShot`, when a picture passes a commission |
 | `ZoneEntered`, `ZoneLeft` | `ship`, `zone` | `NavZoneSystem` |
 | `MissionEnded` | `mission`, `missionKind`, `outcome`, `tracked` | `MissionSystem:finish` |
+| `PlayerDied` | `name`, `ship`, `by` (the attacker, if any) | `Succession`, once the ship's death is over |
+| `PlayerWentOn` | `as` ("captain", "heir", "free", "newcomer"), `name`, `ship` | `Succession`, when the player sits in the next ship |
 | `PlayerUsed` | `action` (a tutorial's key or screen; `mined` once the laser took ore) | the input and screen code |
 
 Each kind is a row in `WorldEventKinds` with the fields its payload has, so a listener and a test
@@ -393,12 +395,21 @@ that comes while the commission is open.
 
 **Judging** has one code path, so the panel and the shutter cannot disagree: `PhotoScene` reads the camera
 and the world and `PhotoJudge` judges a commission's subject. The shutter asks `PhotoMissions.judgeShot`, which
-judges every running commission, so a picture counts for each it passes, tracked or not, and names them.
+judges every running commission, so a picture counts for each it passes, tracked or not, and names them. Only the
+verdict counts: there may be no file, for want of [room](cameras.md) or as the player took it for the contract only.
 While photo mode is open with one, `PhotoMissions.aim` judges 4 times a second: the tracked commission; with
 none tracked, the one whose subject is in the picture, else the oldest; and where the picture would not pass
-for that one but would for another, the other, said to be not the tracked mission. The photo view rings the
-subject, green once a picture would pass, with the share of the picture it takes up or why it would fail.
-The ring hides with the panel.
+for that one but would for another, the other, said to be not the tracked mission.
+
+`PhotoContractRenderSystem` draws this over the picture in the tracker's style, under the photo panel. A card at the
+top left has the subject and the client; every check with what the picture has and, while that is too little, what it
+needs (`PhotoVerdict.checks`: also those after the one that fails it); the one thing to do next with its key, or how a
+picture that passes would pay more (`PhotoAdvice`); what a picture taken now pays; the picture held; and for some
+seconds how the last one did. The subject has a ring with its distance, green once a picture would pass, an arrow on
+the screen's edge with its name while it is off the screen, and an arrow to its sunlit side while it shows its dark
+one. The ring is placed anew each frame (`PhotoScene.follow`, `PhotoJudge.ringOf`), so it keeps to its subject between
+two judgings. All of it hides with the panel but for how the last picture did.
+
 Sizes and places are measured on the screen the picture is taken from (`ScreenProjection`, so through the
 Panini projection when it is on), cut to the letterbox crop. A picture fails with its reason:
 
@@ -471,7 +482,8 @@ through `MissionHud`, which knows nothing of how it is drawn.
 - `Missions/RescueTest`: a call for help answered, paid and thanked for; one answered by a guard; one that
   comes too late; a lure and its tells; a save and load with a rescue and a lure under way.
 - `Cameras/PhotoCommissionTest`: each way a picture passes or fails; commissions posted, tracked and
-  photographed (a planet, a station, a staged battle, a storm); a save and load; the hand-in and a lapse.
+  photographed (a planet, a station, a staged battle, a storm); a save and load; the hand-in and a lapse; no room
+  for pictures.
 - `Testbeds/Missions`: the default scenario with keys that make what missions come from (F4 a laden
   ship lost nearby, F7 the nearest wreck examined, Page Up the best contract tracked or taken, R
   the ship moved to the tracked mark), for watching the HUD, the map and the panel. Not in New Game.

@@ -5,17 +5,16 @@ local Photo = UICore.View {
 }
 
 -- Photo mode's panel (PhotoModeSystem): a narrow, see-through column at the right edge of the window,
--- out of the picture's way. Its settings are in sections (camera, lens, look, colour, light, scene) that fold
--- away under their headings: only the camera's is open at first. While the mouse turns the camera
--- the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's notes: the file it
--- was saved to, and what it was to the photo commissions being run.
--- While a photo commission runs, a ring marks its subject, green once a picture would pass, with how much
--- of the picture it takes up or why it would fail (`PhotoModeSystem.aim`, read 4 times a second).
+-- out of the picture's way. Its settings are in sections (camera, lens, look, colour, light, scene, pictures) that
+-- fold away under their headings: only the camera's and the pictures' are open at first. While the mouse turns
+-- the camera the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's note: the file it
+-- was saved to. What a photo commission asks for is drawn apart from it (`PhotoContractRenderSystem`).
 -- The game shows this view while photo mode is on, in place of the HUD's In_Game view.
 
 local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
 local PhotoActions    = require("Input.ActionBindings.PhotoActions")
 local ColorTables     = require("Modules.Rendering.Managers.ColorTables")
+local PhotoFolder     = require("Modules.Cameras.Managers.PhotoFolder")
 local GeneralActions  = require("Input.ActionBindings.GeneralActions")
 local Looks           = require("Shared.Rendering.Looks")
 local CameraActions   = require("Input.ActionBindings.CameraActions")
@@ -501,6 +500,23 @@ row("Your ship", PhotoActions.ShowShip, function(x, ry, w)
 end)
 finish()
 
+begin("PICTURES", true)
+slider {
+    label = "Room for them", min = photo.space.min, max = photo.space.max, increment = photo.space.step,
+    get = get("photoSpace"), set = set("photoSpace"), format = function() return "" end, -- the row below has it
+    toolTip = "The most your pictures may take on the disk. Once they fill it no more are saved; none is ever deleted.",
+}
+row("In use", nil, function(x, ry, w)
+    add(UIComponent.MenuLabel {
+        x = x + w, y = ry, w = w, h = ROW, size = 14, align = "right",
+        text = function()
+            return string.format("%s of %s, %d picture%s", PhotoFolder.sizeText(PhotoFolder.used()),
+                PhotoFolder.sizeText(PhotoFolder.limit()), PhotoFolder.count(), PhotoFolder.count() == 1 and "" or "s")
+        end,
+    })
+end)
+finish()
+
 -- The camera's keys, from their bindings: always shown under the buttons
 local hints = {
     function()
@@ -527,6 +543,21 @@ local title = {
 }
 local footer = {}
 local FOOTER_H
+-- Over the footer while a photo contract runs: its picture without a file
+local CONTRACT_NAME = "For the contract only"
+local CONTRACT_H = 10 + ROW + 4
+controls[CONTRACT_NAME] = { contract = true, x = PAD, y = 10, w = W - 2 * PAD, h = ROW + 4 }
+local contractShot = {
+    UIComponent.MenuButton {
+        x = PAD, y = 10, w = W - 2 * PAD, h = ROW + 4, size = 14, uppercase = false,
+        title = function() return CONTRACT_NAME .. "  (" .. shortKeys(PhotoActions.ContractShot) .. ")" end,
+        toolTip = "Takes the picture for the photo contract alone: it counts and pays the same, but no file is saved.",
+        callback = function() PhotoModeSystem:act("ContractShot") end,
+    },
+}
+
+---@return number how high the contract's button is with its gap: nothing without a photo contract
+local function contractHeight() return PhotoModeSystem.aim and CONTRACT_H or 0 end
 do
     local fy = 10
     -- The shutter button wider than the other two: its key is in its title
@@ -586,7 +617,7 @@ end
 local function panelHeight()
     local h = BAND
     for _, sec in ipairs(sections) do h = h + HEAD + (sec.open and heightOf(sec) or 0) end
-    return h + FOOTER_H
+    return h + contractHeight() + FOOTER_H
 end
 
 -- While the panel is hidden: its keys, at the bottom left, so the way back is in sight
@@ -602,72 +633,6 @@ local hiddenNote = UIComponent.MenuLabel {
     text = function() return PhotoModeSystem:currentNote() or "" end,
 }
 
--- The last shot's verdict for the photo commissions, wrapped to the panel's width: a line of it holds
--- about VERDICT_CHARS characters.
-local VERDICT_LINE, VERDICT_CHARS = 18, 58
-
----@return number design pixels the verdict takes, 0 while there is none
-local function verdictHeight()
-    local text = PhotoModeSystem:currentVerdict()
-    if not text then return 0 end
-    local lines = 0
-    for line in text:gmatch("[^\n]+") do lines = lines + math.ceil(#line / VERDICT_CHARS) end
-    return lines * VERDICT_LINE + 6
-end
-
-local verdictText = Common.widget(function(self, ctx)
-    local text = PhotoModeSystem:currentVerdict()
-    if not text then return end
-    MenuStyle.beginAt(ctx, PAD, 0, W - 2 * PAD, verdictHeight())
-    Gui:text(text, MenuStyle.fontOf("light", 13), NOTE_COLOR)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-    Gui:setMaxWidth(W - 2 * PAD)
-    Gui:setTextWrap(true)
-    Gui:endContainer()
-end)
-
--- The live check of a photo commission's subject: a ring on it and a line under the ring (at the top of
--- the window while the subject is not in the frame).
-local READY_COLOR = Color(0.55, 0.95, 0.6, 1.0)
-local AIM_W, AIM_H, AIM_GAP, AIM_MIN_R = 620, 22, 6, 14
-
----@param aim { subject: string, verdict: PhotoVerdict, other: boolean }
----@return string
-local function aimLine(aim)
-    local v = aim.verdict
-    local fill = v.fill >= 0.1 and string.format("%.0f%%", v.fill * 100) or string.format("%.1f%%", v.fill * 100)
-    if v.ok then
-        local ready = "%s: in frame, in sight, lit, %s of the picture (%.0f%%)"
-        local subject = aim.other and aim.subject .. " (not the tracked mission)" or aim.subject
-        return string.format(ready, subject, fill, v.score * 100)
-    end
-    return aim.subject .. ": " .. v.reason
-end
-
-local aimMark = Common.widget(function(self, ctx)
-    local aim = PhotoModeSystem.aim
-    if not aim then return end
-    local s = ctx.s
-    local winW, winH = Window:width() / s, Window:height() / s
-    local color = aim.verdict.ok and READY_COLOR or NOTE_COLOR
-    local ring = aim.verdict.ring
-    local x, y = winW * 0.5, 2 * MARGIN
-    if ring then
-        local r = math.max(ring.r / s, AIM_MIN_R)
-        MenuStyle.beginAt(ctx, ring.x / s - r, ring.y / s - r, 2 * r, 2 * r)
-        Gui:ring(color, false)
-        Gui:setFixedSize(2 * r, 2 * r)
-        Gui:endContainer()
-        x, y = ring.x / s, math.min(ring.y / s + r + AIM_GAP, winH - AIM_H - MARGIN)
-    end
-    x = Math.Clamp(x, AIM_W * 0.5, math.max(AIM_W * 0.5, winW - AIM_W * 0.5))
-    MenuStyle.beginAt(ctx, x - AIM_W * 0.5, y, AIM_W, AIM_H)
-    Gui:text(aimLine(aim), MenuStyle.fontOf("medium", 15), color)
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    Gui:setMaxWidth(AIM_W)
-    Gui:endContainer()
-end)
-
 ---Whether the mouse turns the camera: the panel steps aside meanwhile.
 local function looking()
     local cam = PhotoModeSystem.controller
@@ -678,8 +643,7 @@ Photo:addContent({
     state = {},
     render = function()
         local winW, winH = Window:width(), Window:height()
-        local verdictH = verdictHeight()
-        local H = panelHeight() + verdictH
+        local H = panelHeight()
         -- The design scale of the menus, smaller still when the panel would not fit the window's height
         local s = math.min(winW / MenuStyle.DESIGN_WIDTH, winH / MenuStyle.DESIGN_HEIGHT)
         s = math.min(s, (winH - 2 * MARGIN) / H)
@@ -688,8 +652,6 @@ Photo:addContent({
         Gui:setScale(s)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
         Gui:setPercentSize(100, 100) -- the window: percentages aren't scaled
-        -- Under the panel; hidden with it, shown while the mouse turns the camera to frame the subject
-        if PhotoModeSystem.panelShown then aimMark:render({ s = s, ox = 0, oy = 0 }) end
         if PhotoModeSystem.panelShown and not looking() then
             local ctx = { s = s, ox = winW / s - W - margin, oy = margin }
             lastCtx = ctx
@@ -709,9 +671,11 @@ Photo:addContent({
                     top = top + heightOf(sec)
                 end
             end
+            lastTops.contract = PhotoModeSystem.aim and top or nil
+            if lastTops.contract then Common.renderChildren(contractShot, { s = s, ox = 0, oy = top }) end
+            top = top + contractHeight()
             lastTops.footer = top
             Common.renderChildren(footer, { s = s, ox = 0, oy = top })
-            verdictText:render({ s = s, ox = 0, oy = top + FOOTER_H - 8 })
             Gui:endContainer()
             PhotoModeSystem.panelRect = { x = ctx.ox * s, y = ctx.oy * s, w = W * s, h = H * s }
         else
@@ -723,7 +687,6 @@ Photo:addContent({
                 if PhotoModeSystem:currentNote() then
                     hiddenNote:render({ s = s, ox = margin, oy = winH / s - margin - 50 })
                 end
-                verdictText:render({ s = s, ox = margin - PAD, oy = winH / s - margin - 56 - verdictH })
             end
         end
         Gui:endContainer()
@@ -755,6 +718,8 @@ function Photo:controlRect(name)
     local top
     if r.footer then
         top = lastTops.footer
+    elseif r.contract then
+        top = lastTops.contract
     else
         for i, sec in ipairs(sections) do
             if sec == r.section then top = sec.open and lastTops[i] or nil end

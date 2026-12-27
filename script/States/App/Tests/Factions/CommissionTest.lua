@@ -3,7 +3,7 @@
 -- carried out and paid, and another is refused; with experience and trust they lead a wing of lent ships, which
 -- take their orders and are not theirs to sell; it all comes through a save and a load, and a jump to another
 -- system and back; as admiral they tell the fleet what to do; orders that fail cost them one rank after the other,
--- then the commission. An independent captain takes service by the same rules.
+-- then the commission, and so does the player's death. An independent captain takes service by the same rules.
 --
 --   LTHEORY_COMMISSION_SHOTS   a folder for pictures
 --
@@ -27,6 +27,7 @@ local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
 local LiveHistorySystem   = require('Modules.Strategy.Systems.LiveHistorySystem')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local EntityPosition      = require('Shared.Helpers.EntityPosition')
+local WorldEvents         = require('Shared.Helpers.WorldEvents')
 local LegendGame          = require('States.App.Tests.Support.LegendGame')
 
 ---@class CommissionTest: LegendGame
@@ -291,6 +292,18 @@ function CommissionTest:losing()
     self:check(why ~= nil, "the realm won't have them back (%s)", tostring(why))
 end
 
+---The player's death ends the service. Only its report is made here: `SuccessionTest` plays the death itself.
+function CommissionTest:dying()
+    PlayerCommission.trusts = {}
+    self:model().player.standing[self.history] = 0.3
+    if not self:check(PlayerCommission:join(self:entry().stations[1]) ~= nil, "they serve once more") then return end
+    WorldEvents:report("PlayerDied", { name = "The player", ship = PlayerManager:getShip() })
+    self:check(not PlayerCommission:serves() and Commissions:of(PlayerManager:getPlayer()) == nil
+        and FactionManager.service == nil, "the player's death ends the service")
+    self:check(next(PlayerCommission.trusts) == nil and PlayerManager:career().trust == nil,
+        "and no realm's trust is left")
+end
+
 ---An independent captain of an armed ship serves by the same rules.
 function CommissionTest:volunteer()
     local entry = self:entry()
@@ -325,6 +338,7 @@ function CommissionTest:playScript()
     self:commanding()
     self:away()
     self:losing()
+    self:dying()
 end
 
 return CommissionTest

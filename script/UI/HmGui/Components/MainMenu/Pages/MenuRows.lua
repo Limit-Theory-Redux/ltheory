@@ -31,6 +31,7 @@ local ONOFF = { { false, "Off" }, { true, "On" } }
 ---@field title string|nil button
 ---@field run fun()|nil button
 ---@field draw fun(row: MenuRow)|nil custom: adds its control
+---@field picture fun(width: number)|nil adds a picture of what it changes, `width` wide, under the help
 
 ---A page's rows: they scroll when there are more than fit, the arrow keys pick one and change it, Space
 ---switches a toggle and opens a choice's list, and the picked one is what the page's help is about.
@@ -199,6 +200,7 @@ end
 
 ---@param icon string
 ---@param on boolean
+---A button at an end of a control's frame.
 ---@return boolean clicked
 local function stepButton(icon, on)
     Gui:beginStackContainer()
@@ -211,17 +213,27 @@ local function stepButton(icon, on)
     return hover and Style.pressed()
 end
 
----@private
----@param row MenuRow
-function MenuRows:choice(row)
-    local options, index, on = value(row.options), row.get(), usable(row)
-    local wasOpen = self.open == row
+-- The parts of a control's frame: a button at each end, and what stands between them.
+MenuRows.FIELD_BUTTON_W, MenuRows.FIELD_MIDDLE_W, MenuRows.FIELD_H = CHOICE_H, CHOICE_W - 2 * CHOICE_H - 2, CHOICE_H
+MenuRows.fieldButton = stepButton
+
+---Begins the frame of a row's control, as wide as a choice's. End it with `Gui:endContainer`.
+---@param lit boolean|nil its list is open, or it is typed into
+function MenuRows.beginField(lit)
     Gui:beginHorizontalContainer()
     Gui:setFixedSize(CHOICE_W, CHOICE_H)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Gui:setBackgroundColor(C.Void)
     Gui:setBorderWidth(1)
-    Gui:setBorderColor(wasOpen and C.Holo or C.Line)
+    Gui:setBorderColor(lit and C.Holo or C.Line)
+end
+
+---@private
+---@param row MenuRow
+function MenuRows:choice(row)
+    local options, index, on = value(row.options), row.get(), usable(row)
+    local wasOpen = self.open == row
+    MenuRows.beginField(wasOpen)
     if stepButton("\u{f053}", on and (index or 1) > 1) then change(row, -1) end
     Gui:beginStackContainer()
     Gui:setFixedSize(CHOICE_W - 2 * CHOICE_H - 2, CHOICE_H)
@@ -370,7 +382,7 @@ function MenuRows:help(width)
         return
     end
     local default = defaultText(row)
-    PageKit.about(width, value(row.label), value(row.help), default and "Default: " .. default)
+    PageKit.about(width, value(row.label), value(row.help), default and "Default: " .. default, row.picture)
 end
 
 ---Closes what is open; the page starts over at its first row next.

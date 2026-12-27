@@ -2,7 +2,6 @@ use glam::Vec2;
 
 use super::{HmGuiWidget, WidgetItem};
 use crate::rf::Rf;
-use crate::system::Hash;
 
 pub const UNDEFINED_LAYER_INDEX: usize = 0xFFFFFFFF;
 
@@ -38,10 +37,10 @@ pub struct HmGuiLayer {
 // TODO: root widget of the layer has a fixed size. Check if it would be possible to make it flexible (via alignment)
 // so there is no need to add internal container to have properly sized visualization
 impl HmGuiLayer {
-    pub fn new_fixed(prev_index: usize, pos: Vec2, size: Vec2, scale: f32) -> Self {
+    pub fn new_fixed(hash: u64, prev_index: usize, pos: Vec2, size: Vec2, scale: f32) -> Self {
         let mut widget = HmGuiWidget::new(None, WidgetItem::Container(Default::default()));
 
-        widget.hash = Hash::fnv64_init();
+        widget.hash = hash;
 
         widget.pos = pos;
         widget.size = size;
@@ -62,10 +61,10 @@ impl HmGuiLayer {
         }
     }
 
-    pub fn new_below(prev_index: usize, below: Rf<HmGuiWidget>, scale: f32) -> Self {
+    pub fn new_below(hash: u64, prev_index: usize, below: Rf<HmGuiWidget>, scale: f32) -> Self {
         let mut widget = HmGuiWidget::new(None, WidgetItem::Container(Default::default()));
 
-        widget.hash = Hash::fnv64_init();
+        widget.hash = hash;
 
         let root = Rf::new(widget);
         let container = root.clone();

@@ -66,6 +66,7 @@ local FarStations = require("Modules.Player.Managers.FarStations")
 ---@field game LimitTheoryRedux|nil The running game: its galaxy and the system the player is in
 ---@field carried FarAssetsRecord[] Ships going through the player's jump with them, until they land
 ---@field carriedFrom integer|nil The system they left
+---@field awaited { record: FarAssetsRecord, ship: Entity|nil }|nil A ship to be known again once `enter` brings it back
 local FarAssets = Class("FarAssets", function(self)
     self:clear()
 end)
@@ -164,6 +165,7 @@ function FarAssets:clear()
     self.departing = {}
     self.losses = {}
     self.notices = {}
+    self.awaited = nil
 end
 
 ---The game the records belong to (its galaxy, the system the player is in).
@@ -671,6 +673,7 @@ function FarAssets:enter(systemId, game)
     for _, record in ipairs(records) do
         local root = self:load(record)
         if root then roots[#roots + 1] = root end
+        if self.awaited and self.awaited.record == record then self.awaited.ship = root end
         ships, stations = ships + record.ships - (record.lost or 0), stations + record.stations
         lost, earned = lost + (record.lost or 0), earned + (record.earned or 0)
     end
@@ -678,6 +681,114 @@ function FarAssets:enter(systemId, game)
     Log.Info("FarAssets: %d ships and %d stations of the player's back in system %d (%d lost), %.0f credits made away",
         ships, stations, systemId, lost, earned)
     return roots
+end
+
+---@class FarCaptain
+---@field record FarAssetsRecord Their ship's
+---@field system integer Where the ship is, or is flying to
+---@field from integer|nil The system before it on its way there; nil for one that is there
+---@field given string
+---@field family string
+---@field experience number In all, as `CareerComponent` counts it
+---@field ship string Its name
+---@field kind string A key of `ShipKindDefs`
+
+---A row's value in a component's section of a record, by the entity's index there; nil without one.
+---@param record FarAssetsRecord
+---@param class table The component's class
+---@param index integer
+---@param field string
+---@return any
+local function valueOf(record, class, index, field)
+    local schema = require("Core.Save.SaveSchema").byClass[class]
+    local section = schema and record.sections[EntitySerializer.PREFIX .. schema.id]
+    for row, ref in ipairs(section and section.data.refs or {}) do
+        if ref == index then
+            local column = section.data.columns[field]
+            return column and column[row]
+        end
+    end
+    return nil
+end
+
+---Who commands the ship of a record, read without loading it; nil for a station, a lost ship and one without a
+---commander.
+---@param record FarAssetsRecord
+---@param system integer
+---@param from integer|nil
+---@return FarCaptain|nil
+local function captainOf(record, system, from)
+    local work = record.stations == 0 and record.root and record.ships - (record.lost or 0) > 0 and record.work[1]
+    local People = require("Modules.People.Components")
+    local given = work and valueOf(record, People.Person, work.index, "givenName")
+    if not given then return nil end
+    local experience = 0
+    for _, amount in pairs(valueOf(record, People.Career, work.index, "experience") or {}) do experience = experience + amount end
+    local archetypes = record.sections[EntitySerializer.ENTITIES].data.recipes
+    local recipe = archetypes and archetypes[record.root]
+    return { record = record, system = system, from = from, given = given,
+        family = valueOf(record, People.Person, work.index, "familyName") or "", experience = experience,
+        ship = record.names[1], kind = recipe and recipe.kind or "Fighter" }
+end
+
+---The captains of the player's ships in other systems and between them.
+---@return FarCaptain[]
+function FarAssets:captains()
+    local list = {}
+    for system, records in pairs(self.bySystem) do
+        for _, record in ipairs(records) do list[#list + 1] = captainOf(record, system) end
+    end
+    for _, t in ipairs(self.travelling) do list[#list + 1] = captainOf(t.record, t.to, t.path[#t.path - 1] or t.from) end
+    return list
+end
+
+---Whether a far ship's record is still the player's, its ship not lost.
+---@param record FarAssetsRecord
+---@return boolean
+function FarAssets:holds(record)
+    for _, records in pairs(self.bySystem) do
+        for _, other in ipairs(records) do
+            if other == record then return record.ships - (record.lost or 0) > 0 end
+        end
+    end
+    for _, t in ipairs(self.travelling) do
+        if t.record == record then return record.ships - (record.lost or 0) > 0 end
+    end
+    return false
+end
+
+---Ends the flight of a record's ship between systems at once: it is among those where it was going. Whether it
+---was under way.
+---@param record FarAssetsRecord
+---@return boolean
+function FarAssets:endFlight(record)
+    for i, t in ipairs(self.travelling) do
+        if t.record == record then
+            table.remove(self.travelling, i)
+            record.paidTo = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+            self.bySystem[t.to] = self.bySystem[t.to] or {}
+            table.insert(self.bySystem[t.to], record)
+            return true
+        end
+    end
+    return false
+end
+
+---Loads a record of `system` into the live system, which is that one; it is no far ship's any more.
+---@param record FarAssetsRecord
+---@param system integer
+---@return Entity|nil root
+function FarAssets:bringIn(record, system)
+    local records = self.bySystem[system] or {}
+    for i, other in ipairs(records) do
+        if other == record then
+            self:settle()
+            table.remove(records, i)
+            if #records == 0 then self.bySystem[system] = nil end
+            return self:load(record)
+        end
+    end
+    return nil
 end
 
 ---The jumps between two systems on the player's known routes (`GalaxyRoute.plan`), or nil.
@@ -962,6 +1073,9 @@ function FarAssets:carry(leader)
     local ids = {}
     self.carried, self.carriedFrom = {}, self.game and self.game.galaxySystem
     if not leader or not Registry:hasEntity(leader) then return ids end
+    -- Nobody follows a ship that is destroyed: its player goes on elsewhere (`Succession`).
+    local health = leader:get(CoreComponents.Health)
+    if health and health:isDestroyed() then return ids end
     local reach = require("Config.Gen.UniverseScaleConfig"):toGameUnits(self.carryM, "starSystem")
     local lp = EntityPosition.Get(leader)
     for _, r in ipairs(self:collect()) do

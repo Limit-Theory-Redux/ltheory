@@ -6,7 +6,7 @@ local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, the fleet groups and weapon groups of the
 -- player's ships, the names of their wings, how they keep the Command screen's list,
--- the player's warehouses, who the player and the player's ship are and the course plotted while docked, the key hints they have learned, the player's finances and project reports, and what the player owns in the
+-- the player's warehouses, who the player and the player's ship are, who the player was before, and the course plotted while docked, the key hints they have learned, the player's finances and project reports, and what the player owns in the
 -- systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
@@ -91,6 +91,11 @@ SaveGame.section {
     load = function(data, ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         PlayerManager.player = ctx:entityOf(data.player)
+        -- A save from before the player was a person: they are who their name says.
+        if PlayerManager.player and not PlayerManager:person() then
+            local name = PlayerManager.player:get(require("Modules.Core.Components.NameComponent"))
+            PlayerManager:become(PlayerManager.named(name and name:getOwnName() or Config.game.player.name))
+        end
         -- As at any other change of ships, so that it is labelled as the one flown.
         PlayerManager.ship = nil
         PlayerManager:setShip(ctx:entityOf(data.ship))
@@ -107,6 +112,17 @@ SaveGame.section {
         require("Modules.Player.Managers.PlayerActions").used = used
     end,
 }
+
+-- Who the player was before (`Succession`): each life that ended, the oldest first, and whether the guided
+-- start's help was given. How the next ones are named is drawn from their own random numbers.
+SaveGame.section {
+    id = "player.lives",
+    version = 1,
+    optional = true,
+    save = function() return require("Modules.Player.Managers.Succession"):saved() end,
+    load = function(data) require("Modules.Player.Managers.Succession"):restore(data) end,
+}
+SaveGame.rng("player.lives", function() return require("Shared.Helpers.SimRandom").get("PlayerLives") end)
 
 -- The player's faction (`PlayerFaction`): the faction itself is an entity saved with the world.
 SaveGame.section {

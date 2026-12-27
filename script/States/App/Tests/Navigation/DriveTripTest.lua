@@ -6,7 +6,8 @@
 -- point, since a ship has arrived once the point is within its hull, which a huge ship reaches much sooner. A
 -- heavier ship builds up speed more slowly, so its trip is the longer one. Then ships fly from one station to
 -- another, past a third in the way: no drive runs or charges near a station, the route goes round the third with
--- the drive running, and the trip lasts as long as estimated. The simulation is stepped by hand with
+-- the drive running, and the trip lasts as long as estimated. Last, a ship loses some thrust under the drive: it
+-- keeps its plan until the drive is off, and arrives by a new one. The simulation is stepped by hand with
 -- `Nav.update`. Logs each trip's time and each failed check, and ends with a failure exit code.
 
 local Application           = require("States.Application")
@@ -49,6 +50,8 @@ local STATION_SHIPS = { "Solo", "Freighter", "Bulk" }
 local STATION_TRIP_M, STATION_RADIUS_M, STATION_OFF_M = 200e3, 1000, 1500
 -- The gap between the hulls at which a trip between stations starts, in ship radii.
 local START_GAP_RADII = 4
+-- The share of its thrust a ship has left when it loses some under the drive.
+local THRUST_LEFT = 0.9
 -- Bounds that turn a trip or a plan that never ends into a failure.
 local MAX_TRIP_S  = 400
 local PLAN_WAIT_S = 30
@@ -181,6 +184,52 @@ function DriveTripTest:flyBetweenStations(case)
     self.world:update(STEP)
 end
 
+---Flies a ship straight ahead that loses some of its thrust as soon as the drive runs.
+function DriveTripTest:flyWithLessThrust()
+    local ship = FlightScene.spawnShip(self.world, Position(0, 0, 0))
+    self.world:update(STEP)
+    local entity, nose, length = ship.entity, ship.rb:getRot():getForward(), ScaleConfig:auToGameUnits(TRIPS_AU[1])
+    local goal = Position(nose.x * length, nose.y * length, nose.z * length)
+    local estimated = Nav.estimate(entity, goal).time
+    local order = Nav.order(entity, Nav.Orders.MoveTo { target = goal })
+    self:awaitPlan(order)
+    local drive, flight = entity:get(ConstructComponents.TravelDrive), entity:get(ConstructComponents.FlightProfile)
+    local status, agent = order:get(Nav.Components.OrderStatus), entity:get(Nav.Components.NavAgent)
+    local seconds, underDrive, afterDrive, weaker = 0, 0, 0, false
+    while not status:hasEnded() and seconds < MAX_TRIP_S do
+        if drive:isActive() and not weaker then
+            local own = flight:getOwn()
+            for name, value in pairs(flight:getClass()) do own[name] = value end
+            own.thrustForward, own.thrustReverse = own.thrustForward * THRUST_LEFT, own.thrustReverse * THRUST_LEFT
+            flight:setProfile(own)
+            weaker = true
+        end
+        local idle = drive:getState() == "idle"
+        self:step()
+        seconds = seconds + STEP
+        -- A new plan comes with a new agent.
+        local now = entity:get(Nav.Components.NavAgent)
+        if now and now ~= agent then
+            if idle then afterDrive = afterDrive + 1 else underDrive = underDrive + 1 end
+            agent = now
+            self:awaitPlan(order)
+        end
+    end
+    Log.Info("NavigationDriveTripTest: less thrust under the drive: %.1f s (estimated %.1f s)", seconds, estimated)
+    self:check(weaker and underDrive == 0, "less thrust under the drive: the ship keeps its plan while the drive runs",
+        underDrive .. " new ones")
+    self:check(afterDrive == 1, "less thrust under the drive: it gets a new one once the drive is off",
+        afterDrive .. " new ones")
+    self:check(Nav.status(order) == Status.Done, "less thrust under the drive: the ship arrives",
+        string.format("status %s", tostring(Nav.status(order))))
+    self:check(math.abs(seconds - estimated) <= AS_ESTIMATED * estimated,
+        "less thrust under the drive: the trip lasts as long as estimated",
+        string.format("%.1f s against %.1f s", seconds, estimated))
+    Nav.release(order)
+    FlightScene.despawn(self.world, { ship })
+    self.world:update(STEP)
+end
+
 function DriveTripTest:onInit()
     self.passed, self.failed = 0, 0
     local tuning = Config.game.physics
@@ -213,6 +262,7 @@ function DriveTripTest:onInit()
             if case.profile == profile then self:flyBetweenStations(case) end
         end
     end
+    self:flyWithLessThrust()
 
     Log.Info("NavigationDriveTripTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

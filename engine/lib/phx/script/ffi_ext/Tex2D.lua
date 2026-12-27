@@ -52,6 +52,10 @@ function onDef_Tex2D_t(t, mt)
         libphx.Tex2D_Save(self, Renderer, path)
     end
 
+    mt.__index.saveAsync = function(self, path)
+        libphx.Tex2D_SaveAsync(self, Renderer, path)
+    end
+
     mt.__index.clear = function(self, red, green, blue, alpha)
         libphx.Tex2D_Clear(self, Renderer, red, green, blue, alpha)
     end

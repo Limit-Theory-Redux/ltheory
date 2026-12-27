@@ -76,6 +76,7 @@ GameState.render = {
     speedDust           = Config.render.speedFeel.settings.dust,
     speedIntensity      = Config.render.speedFeel.settings.intensity,
     pulseLights         = Config.render.general.pulseLights,
+    photoSpace          = Config.render.photo.space.start, -- GB photo mode's pictures may take (PhotoFolder)
     renderDistances     = {
         Ship = 10000,
         Station = 100000
@@ -138,6 +139,7 @@ GameState.ui = {
 GameState.player = {
     humanPlayer          = nil,
     humanPlayerName      = "[Human Player Name]",
+    newName              = nil, -- the name New Game was given for the player; nil: the start's people name them
     humanPlayerShipName  = "[Human Player Ship Name]",
 
     playerFactionName    = "[Human Player Faction]",

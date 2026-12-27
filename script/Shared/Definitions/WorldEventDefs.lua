@@ -37,6 +37,8 @@
 ---| "PhotoTaken"     a photo passed a commission: `mission` is its mission, `score` 0 to 1, `path` the file
 ---| "ZoneEntered"    a ship flying a navigation order came into a zone
 ---| "ZoneLeft"       it left one
+---| "PlayerDied"     the person the player is died with the `ship` they flew, by `by`'s attack, if anyone's
+---| "PlayerWentOn"   the player is someone else now, in `ship`: `as` "captain", "heir", "free" or "newcomer" (`Succession`)
 ---| "PlayerUsed"     the player used an action or opened a screen (`action` names it)
 ---| "Discovered"     what the player knows of a thing rose (`Knowledge`): `space` and `key` name it, `level` is its new level
 ---| "SystemScanned"  the player's system scan swept the system (`found` things newly detected)
@@ -80,6 +82,8 @@ return {
     PhotoTaken = { mission = "entity", score = "number", path = "string" },
     ZoneEntered = { ship = "entity", zone = "entity" },
     ZoneLeft = { ship = "entity", zone = "entity" },
+    PlayerDied = { name = "string", ship = "entity", by = "entity?" },
+    PlayerWentOn = { as = "string", name = "string", ship = "entity" },
     PlayerUsed = { action = "string" },
     Discovered = { space = "string", key = "number", entity = "entity?", what = "string", level = "number", how = "string", first = "boolean" },
     SystemScanned = { found = "number" },

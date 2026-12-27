@@ -42,7 +42,10 @@ const float surfaceLightTint = 0.2;    // ..and on hulls and rocks: their own co
 #define spaceHaze (ubo_starDir.w)
 #define spaceFogDensity (spaceFogBaseDensity * spaceHaze)
 #define spaceFogMax (min(spaceFogBaseMax * spaceHaze, mix(spaceFogBaseMax, 0.97, clamp(spaceHaze - 1.0, 0.0, 1.0))))
-#define spaceSkyHaze (spaceBaseSkyHaze * min(spaceHaze, 1.0 + 0.3 * clamp(spaceHaze - 1.0, 0.0, 1.0)))
+float spaceSkyHazeAt(float strength) {
+  return spaceBaseSkyHaze * min(strength, 1.0 + 0.3 * clamp(strength - 1.0, 0.0, 1.0));
+}
+#define spaceSkyHaze (spaceSkyHazeAt(spaceHaze))
 
 // The fog `f` (include/fog: rgb the light in front, a how much shows through) in front of a planet or moon `dist`
 // from the eye. A planet is thousands of units away even when it fills much of the view, and its dark side has
@@ -60,11 +63,19 @@ vec4 spaceBodyFog(vec4 f, float dist) {
 // between the nebula's bright wisps fill with its glow instead of going black.
 const float spaceHazeSaturation = 2.2; // the haze is the nebula's colour, deepened
 
-vec3 spaceHazeOf(vec3 V, float lod, float irLod) {
-  vec3 h = 0.5 * linear(textureLod(envMap, V, skyLod(lod)).xyz) + 0.5 * linear(textureLod(irMap, V, irLod).xyz);
-  h *= skyBrightness;
+// The haze's colour of the light `h`.
+vec3 spaceHazeColour(vec3 h) {
   float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
+}
+
+// The light the haze is made of along V, as the sky's maps hold it.
+vec3 spaceHazeLight(vec3 V, float lod, float irLod) {
+  return 0.5 * linear(textureLod(envMap, V, skyLod(lod)).xyz) + 0.5 * linear(textureLod(irMap, V, irLod).xyz);
+}
+
+vec3 spaceHazeOf(vec3 V, float lod, float irLod) {
+  return spaceHazeColour(spaceHazeLight(V, lod, irLod) * skyBrightness);
 }
 
 // The veil over the backdrop itself: the nebula softened (its wisps soften
