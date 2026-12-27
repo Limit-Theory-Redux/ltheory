@@ -351,14 +351,11 @@ end
 ---@return HudWeaponsFeed|nil
 local function weaponsOf(ship)
     local capacitor = ship:get(ConstructComponents.WeaponCapacitor)
-    local charge, max = 0, 0
-    for _, bank in ipairs(capacitor and capacitor:getBanks() or {}) do
-        charge, max = charge + bank.charge, max + bank.maxCharge
-    end
+    local charge = capacitor and capacitor:getChargeShare()
     local groups = PlayerWeaponGroups.ship == ship and PlayerWeaponGroups:feed()
-    if max <= 0 and not groups then return nil end
+    if not charge and not groups then return nil end
     return {
-        charge = max > 0 and charge / max or nil,
+        charge = charge,
         groups = groups and groups.groups or {}, picked = groups and groups.picked or 1,
     }
 end

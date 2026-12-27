@@ -2,6 +2,7 @@ local Registry               = require("Core.ECS.Registry")
 local PhysicsComponents      = require("Modules.Physics.Components")
 local ConstructComponents    = require("Modules.Constructs.Components")
 local FlightProfileComponent = ConstructComponents.FlightProfile
+local BoostCharge            = require("Modules.Constructs.Managers.BoostCharge")
 local ShipPower              = require("Modules.Fitting.ShipPower")
 
 -- Flight-model gain, from the legacy thrust controller.
@@ -9,11 +10,14 @@ local DRIVE_STEER_GAIN  = 0.1 -- torque while the travel drive is active (no thr
 
 -- rad/s: a ship that spins slower than this lies still.
 local STILL_SPIN        = 1e-4
+-- A thrust axis closer to 0 than this pushes nothing.
+local NO_THRUST         = 1e-6
 
 --- Ship flight system — direct port of Legacy ThrustController into ECS.
 --- Turns each ship's ControlInput into forces and torques; physics does the rest.
 ---@class ShipFlightSystem
----@field EASED_RATES number A spin up to this many times the ship's own full rate eases out as a turn does; the drag alone slows a faster one (a collision's)
+---@field EASED_RATES number A spin up to this many times the ship's own full rate eases out as a turn does; the drag
+---alone slows a faster one (a collision's)
 local ShipFlightSystem = { EASED_RATES = 1.2 }
 
 ---@param v number
@@ -45,12 +49,13 @@ end
 ---@param aside number The strafe and lift asked for, the harder one, 0 to 1
 ---@param turn number The share of its torque the ship turns with, 0 to 1
 ---@param boost number 0 to 1
-local function reportWork(shipEntity, forward, aside, turn, boost)
+---@param stored boolean Whether the ship's capacitor feeds the boost
+local function reportWork(shipEntity, forward, aside, turn, boost, stored)
     local power = ShipPower.of(shipEntity)
     if not power then return end
     power:ask("engine", isDriveActive(shipEntity) and 1 or math.max(forward, 0))
     power:ask("maneuvering-thrusters", math.max(-forward, aside, turn))
-    power:askBoost(boost * math.abs(forward))
+    power:askBoost(boost * math.abs(forward), stored)
 end
 
 --- The spin about each of the ship's axes, positive as a positive input on that axis turns it.
@@ -104,14 +109,15 @@ end
 ---@param shipEntity Entity
 ---@param input ControlInputComponent
 ---@param rb RigidBody
-local function actuate(shipEntity, input, rb)
+---@param dt number Seconds in the step
+local function actuate(shipEntity, input, rb, dt)
     local profile = FlightProfileComponent.ProfileOf(shipEntity)
 
     local pitch = clampAxis(input:getPitch(), 1)
     local yaw   = clampAxis(input:getYaw(), 1)
     local roll  = clampAxis(input:getRoll(), 1)
     local rot   = rb:getRot()
-    local forward, right, up, boost = 0, 0, 0, 0
+    local forward, right, up, boost, stored = 0, 0, 0, 0, false
 
     -- The drive provides the forward force: no thrust or boost on top of it.
     if not isDriveActive(shipEntity) then
@@ -121,14 +127,17 @@ local function actuate(shipEntity, input, rb)
         boost   = Math.Clamp(input:getBoost(), 0, 1)
 
         -- The engines push ahead, the thrusters astern.
-        if math.abs(forward) > 1e-6 then
+        if math.abs(forward) > NO_THRUST then
+            if boost > 0 then
+                boost, stored = BoostCharge.feed(shipEntity, boost, math.abs(forward), profile.boostGain, dt)
+            end
             local thrust = forward > 0 and profile.thrustForward or profile.thrustReverse
             rb:applyForce(rot:getForward():scale(forward * thrust * (1.0 + profile.boostGain * boost)))
         end
-        if math.abs(right) > 1e-6 then
+        if math.abs(right) > NO_THRUST then
             rb:applyForce(rot:getRight():scale(right * profile.thrustRight))
         end
-        if math.abs(up) > 1e-6 then
+        if math.abs(up) > NO_THRUST then
             rb:applyForce(rot:getUp():scale(up * profile.thrustUp))
         end
     end
@@ -138,7 +147,8 @@ local function actuate(shipEntity, input, rb)
     if (pitch == 0 or yaw == 0 or roll == 0) and not isDriveActive(shipEntity) then
         easing = easeOut(rb, profile, pitch, yaw, roll)
     end
-    reportWork(shipEntity, forward, math.max(math.abs(right), math.abs(up)), math.max(turn * gain, easing), boost)
+    reportWork(shipEntity, forward, math.max(math.abs(right), math.abs(up)), math.max(turn * gain, easing), boost,
+        stored)
     if turn > 1e-6 then
         local localTorque = Vec3f(
             pitch * profile.torquePitch * gain,
@@ -190,12 +200,13 @@ function ShipFlightSystem:getTurnRates(shipEntity)
 end
 
 --- Actuate every ship that has a control input and a rigid body.
-function ShipFlightSystem:update()
+---@param dt number|nil Seconds in the step, for what boost takes from a ship's capacitor; without it, it takes nothing
+function ShipFlightSystem:update(dt)
     for shipEntity, input in Registry:iterEntities(ConstructComponents.ControlInput) do
         local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
         local rb = rbCmp and rbCmp:getRigidBody()
         if rb then
-            actuate(shipEntity, input, rb)
+            actuate(shipEntity, input, rb, dt or 0)
         end
     end
 end

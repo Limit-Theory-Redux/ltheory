@@ -75,7 +75,7 @@ HudRules.VARS = {
         text = "How far others can hear your ship (no value without a sensor)." },
     { path = "locked_on", type = "bool", group = "Combat", text = "A guided missile is homing on you." },
     { path = "weapons.capacitor", type = "num", unit = "%", group = "Combat",
-        text = "Your weapons' capacitor charge (no value without a capacitor)." },
+        text = "The charge your weapons and your boost draw on (no value without a capacitor)." },
     { path = "weapons.firing", type = "bool", group = "Combat", text = "You're firing." },
 }
 

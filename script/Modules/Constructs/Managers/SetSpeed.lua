@@ -83,7 +83,8 @@ end
 
 --- The forward thrust axis for a ship moving at `forward` (its share of the top speed): towards the
 --- set speed, but never weaker than a held key asks, so the ship answers the keys as fast as with
---- the thrust held. Boost adds thrust in the set speed's direction (forward at zero).
+--- the thrust held. Boost adds thrust in the set speed's direction (forward at zero), and full thrust goes
+--- on while it is held with nothing left to feed it (`BoostCharge`).
 ---@param key number the thrust input, -1 to 1
 ---@param boost number the boost input, 0 to 1
 ---@param forward number

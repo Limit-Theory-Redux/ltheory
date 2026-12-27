@@ -79,7 +79,7 @@ end
 
 HudElement.define {
     id = "capacitor", name = "Capacitor", kind = "weapons",
-    about = "Your weapons' capacitor: the charge they fire from, right of the reticle.",
+    about = "Your capacitor: the charge your weapons and your boost draw on, right of the reticle.",
     reads = { "weapons" },
     anchor = "ret", home = { 960, 540 },
     box = { 372, -146, 470, 178 },

@@ -38,7 +38,7 @@ local ModuleTypes = {
         armor = { kind = "number", about = "Armor it adds" },
     } },
     capacitor = { name = "Capacitor", stats = {
-        capacity = { kind = "number", about = "Charge it adds to the ship's one pool, which its weapons draw on" },
+        capacity = { kind = "number", about = "Charge it adds to the ship's one pool, that weapons and boost draw on" },
         recharge = { kind = "number", about = "Charge the pool regains a second" },
     } },
     ["sensor-array"] = { name = "Sensor array", stats = {

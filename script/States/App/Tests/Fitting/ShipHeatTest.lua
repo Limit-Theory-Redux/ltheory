@@ -2,8 +2,9 @@
 ShipHeatTest: checks the heat modules give off, how a hull glows with it on the sensors' axis, and that nothing
 but a sensor goes by it, without drawing.
 
-- A module gives off heat in step with the power it draws: a hull's engines together what one does, more with
-  boost, nothing when off or broken. A reactor's goes by the share of its output it supplies.
+- A module gives off heat in step with the power it works on: a hull's engines together what one does, more with
+  boost, nothing when off or broken. A reactor's goes by all of that, as a share of its output.
+- A boost gives off the same heat whether the capacitor feeds it or the reactor.
 - Every ship kind runs cool at rest, hotter flying flat out and hotter still with a boost, never past the top.
 - The glow grows in a straight line with the heat and moves up the axis as it does. A ship at work glows more, and
   further up, than an idle one; a bigger hull less, and lower down, for the same heat. None of it is light.
@@ -105,12 +106,13 @@ local function kindNames()
     return names
 end
 
----Asks every module of a type in `work` for that much, and the rest for none.
+---Asks every module of a type in `work` for that much, and the rest for none. A hull's capacitor feeds its
+---boost, if it has one.
 local function ask(slots, work)
-    local power = slots:getPower()
+    local power, stores = slots:getPower(), Fitting.StatFold.of(slots).charge > 0
     power:clearAsks()
     for moduleType, level in pairs(work) do
-        if moduleType == "boost" then power:askBoost(level) else power:ask(moduleType, level) end
+        if moduleType == "boost" then power:askBoost(level, stores) else power:ask(moduleType, level) end
     end
     power:balance(0)
 end
@@ -157,8 +159,8 @@ function ShipHeatTest:checkModules()
     local power = slots:getPower()
     local _, engine = slotWith(slots, "engine")
     local reactorId, reactor = slotWith(slots, "reactor")
-    ---The heat of everything but the reactor, whose part is the share of its output it supplies.
-    local function heat() return ShipHeat.of(slots) - reactor.heat * power:getLoad() / power:getOutput() end
+    ---The heat of everything but the reactor, whose part goes by what they all work on.
+    local function heat() return ShipHeat.of(slots) - reactor.heat * power:getUse() / power:getOutput() end
     ask(slots, {})
     local idle = heat()
     ask(slots, { engine = 1 })
@@ -171,6 +173,11 @@ function ShipHeatTest:checkModules()
     ask(slots, { engine = 1, boost = 1 })
     self:check(near(heat() - idle, engine.heat * range * (1 + engine.stats.boost)),
         "boost gives off more, as it adds thrust: %.2f", heat() - idle)
+    local stored = ShipHeat.of(slots)
+    power:askBoost(1)
+    power:balance(0)
+    self:check(near(stored, ShipHeat.of(slots)), "as much on the capacitor as on the reactor: %.2f, %.2f", stored,
+        ShipHeat.of(slots))
 
     ask(slots, FLYING)
     local flying = ShipHeat.of(slots)
@@ -199,7 +206,7 @@ function ShipHeatTest:checkKinds()
         self:check(idle.hot > 0 and idle.hot < 0.15, "%s runs cool at rest: %.2f", name, idle.hot)
         self:check(flying.hot > 2 * idle.hot, "%s runs hotter as it works: %.2f, %.2f", name, idle.hot, flying.hot)
         self:check(boosting.hot <= 1 and (boosting.hot > flying.hot) == (boosting.mw > flying.mw),
-            "%s runs hotter still with a boost, if its reactor feeds one: %.2f, %.2f", name, flying.hot, boosting.hot)
+            "%s runs hotter still with a boost, if it can feed one: %.2f, %.2f", name, flying.hot, boosting.hot)
         Log.Info("ShipHeatTest: HULL %-13s %4.0f m; level idle %.2f, flying %.2f, fighting %.2f, boosting %.2f", name,
             radius, idle.hot, flying.hot, seen(slots, radius, FIGHTING).hot, boosting.hot)
     end

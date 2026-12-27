@@ -2,6 +2,7 @@ local Registry           = require("Core.ECS.Registry")
 local CameraManager      = require("Modules.Cameras.Managers.CameraManager")
 local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents  = require("Modules.Physics.Components")
+local BoostCharge        = require("Modules.Constructs.Managers.BoostCharge")
 local ShipFlightSystem   = require("Modules.Constructs.Systems.ShipFlightSystem")
 local RenderCoreSystem   = require("Modules.Rendering.Systems.RenderCoreSystem")
 local SpaceDustEntity    = require("Modules.Rendering.Entities.SpaceDustEntity")
@@ -265,8 +266,9 @@ function SpeedFeelSystem:readShip(ship)
     d.flight = clamp01(d.speed / d.maxSpeed)
     d.boost = clamp01((d.speed - d.maxSpeed) / (profile.boostGain * d.maxSpeed))
     -- The boost key only counts while the drive is off (the flight system
-    -- ignores it otherwise)
+    -- ignores it otherwise), and as far as the ship can feed the boost
     d.boosting = d.state == "idle" and clamp01(ShipActions.Boost:get()) or 0
+    if d.boosting > 0 then d.boosting = d.boosting * BoostCharge.shareOf(ship) end
     local travelling = d.state == "active" or d.state == "decelerating"
     local cap = Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
     d.travel = travelling and clamp01(math.log(math.max(1, d.multiplier)) / math.log(cap)) or 0

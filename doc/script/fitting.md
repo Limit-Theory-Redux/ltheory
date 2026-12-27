@@ -162,7 +162,7 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | engines | forward thrust and top speed, with the travel drive too, and boost | averaged over the engine slots |
 | maneuvering thrusters | reverse, sideways and vertical thrust; pitch, yaw and roll | their one slot |
 | shield generators | the shield and its recharge | sum |
-| capacitors | the one pool the ship's weapons draw on, and its recharge | sum |
+| capacitors | the one pool that the ship's weapons and its [boost](power.md#boost) draw on, and its recharge | sum |
 | cargo pods | room in the hold, on top of the hull's own | sum |
 | sensor arrays | the sensor's dials | the most sensitive |
 | computers | the time to scan a contact | the fastest |

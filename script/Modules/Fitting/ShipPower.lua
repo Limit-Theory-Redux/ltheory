@@ -35,7 +35,8 @@ local SLACK = 1e-6
 ---@field private tables PowerOrderTables
 ---@field private order string[]
 ---@field private asked table<string, number> Module type -> the work asked of its modules, 0 to 1
----@field private boost number The boost asked for, 0 to 1
+---@field private boost number The boost asked of the reactor, 0 to 1
+---@field private storedBoost number The boost that the ship's capacitor feeds, 0 to 1: no load on the reactor
 ---@field private off table<string, boolean> Slot id -> the pilot switched its module off
 ---@field private down table<string, boolean> Slot id -> its module's idle draw isn't covered
 ---@field private resets table<string, number> Slot id -> the seconds until its module works again
@@ -56,7 +57,7 @@ local ShipPower = Class("ShipPower", function(self, slots, blueprint)
     self.slots = slots
     self.tables = PowerOrders.get()
     self.order = PowerOrders.of(blueprint)
-    self.asked, self.boost = {}, 0
+    self.asked, self.boost, self.storedBoost = {}, 0, 0
     self.off, self.down, self.resets = {}, {}, {}
     local engines = 0
     for _, slot in ipairs(slots:getSlots()) do engines = engines + (slot.type == "engine" and 1 or 0) end
@@ -95,9 +96,12 @@ end
 
 ---Sets how much boost is asked of the engines, until it is set again.
 ---@param level number 0 to 1
-function ShipPower:askBoost(level)
-    if self.boost == level then return end
-    self.boost, self.changed = level, true
+---@param stored boolean|nil Whether the ship's capacitor feeds it, so that the reactor doesn't
+function ShipPower:askBoost(level, stored)
+    local fromReactor = stored and 0 or level
+    self.storedBoost = stored and level or 0
+    if self.boost == fromReactor then return end
+    self.boost, self.changed = fromReactor, true
 end
 
 ---How hard the modules of a type are asked to work.
@@ -107,7 +111,7 @@ function ShipPower:askedOf(moduleType) return self.asked[moduleType] or 0 end
 
 ---Forgets what was asked: each system that still runs its modules asks again at its next step.
 function ShipPower:clearAsks()
-    self.asked, self.boost, self.changed = {}, 0, true
+    self.asked, self.boost, self.storedBoost, self.changed = {}, 0, 0, true
 end
 
 -- Switching ---------------------------------------------------------------------------------------
@@ -338,7 +342,7 @@ function ShipPower:supplyOf(moduleType)
     return group and self.supply[group] or 1
 end
 
----The share of its boost the ship gets.
+---The share the ship gets of the boost it asks of its reactor.
 ---@return number
 function ShipPower:boostSupply() return self.supply[self.tables.boostGroup] end
 
@@ -346,7 +350,7 @@ function ShipPower:boostSupply() return self.supply[self.tables.boostGroup] end
 ---@return number MW
 function ShipPower:getOutput() return self.output end
 
----What everything draws now.
+---What everything draws from the reactor now.
 ---@return number MW
 function ShipPower:getLoad()
     local load = self.idle + self.boostRange * self.boost * self:boostSupply()
@@ -369,7 +373,11 @@ function ShipPower:levelOf(id)
     return (self.asked[module.type] or 0) * self:supplyOf(module.type)
 end
 
----What the module in a slot draws now.
+---What everything works on now: what it draws from the reactor, and the boost that the capacitor feeds.
+---@return number MW
+function ShipPower:getUse() return self:getLoad() + self.boostRange * self.storedBoost end
+
+---What the module in a slot draws from the reactor now.
 ---@param id string
 ---@return number MW
 function ShipPower:drawOf(id)
@@ -380,6 +388,18 @@ function ShipPower:drawOf(id)
     local level = self:levelOf(id)
     if module.type == "engine" then level = level + module.stats.boost * self.boost * self:boostSupply() end
     return idle + range * level
+end
+
+---What the module in a slot works on now: what it draws from the reactor, and for an engine its part of the
+---boost that the capacitor feeds.
+---@param id string
+---@return number MW
+function ShipPower:useOf(id)
+    local draw, module = self:drawOf(id), self.slots:getModule(id)
+    if self.storedBoost <= 0 or not module or module.type ~= "engine" or not self:runs(id)
+        or ShipModule.condition(module) <= 0 then return draw end
+    local _, range = self:drawsOf(module)
+    return draw + range * module.stats.boost * self.storedBoost
 end
 
 ---The state of the module in a slot; nil for an empty one. One that draws no power works as long as it is

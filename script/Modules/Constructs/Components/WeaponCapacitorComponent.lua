@@ -21,7 +21,11 @@ local function normalizeSupportedSizes(value)
     return result
 end
 
+---The charge a ship's weapons fire from and its boost feeds on (`BoostCharge`), in one bank or several.
 ---@class WeaponCapacitorComponent: Component
+---@field boostShare number The share of the boost asked for that it feeds now, 0 to 1
+---@field boostDry boolean Whether boost ran it empty and waits for it to recharge
+---@field private heldS number Seconds that boost drew on it since it last recharged
 ---@overload fun(config?: table): WeaponCapacitorComponent
 local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component, function(self, config)
     self:setComponentName("WeaponCapacitor")
@@ -69,6 +73,7 @@ local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component,
         table.insert(self.banks, bank)
     end
     self.policies = config.policies or {}
+    self.boostShare, self.boostDry, self.heldS = 0, false, 0
 end)
 
 ---Makes its first bank hold `maxCharge` and regain `chargeRate` a second. It keeps its charge, up to
@@ -81,6 +86,54 @@ function WeaponCapacitorComponent:setPool(maxCharge, chargeRate)
     bank.maxCharge = math.max(0, maxCharge)
     bank.chargeRate = math.max(0, chargeRate)
     bank.charge = math.min(bank.charge, bank.maxCharge)
+end
+
+---What its banks hold together.
+---@return number charge
+---@return number maxCharge
+function WeaponCapacitorComponent:getPool()
+    local charge, maxCharge = 0, 0
+    for _, bank in ipairs(self.banks) do
+        charge, maxCharge = charge + bank.charge, maxCharge + bank.maxCharge
+    end
+    return charge, maxCharge
+end
+
+---How full its banks are together.
+---@return number|nil share 0 to 1; nil when they can hold nothing
+function WeaponCapacitorComponent:getChargeShare()
+    local charge, maxCharge = self:getPool()
+    return maxCharge > 0 and charge / maxCharge or nil
+end
+
+---Takes `amount` out of its banks, from each by what it holds; all there is when they hold less.
+---@param amount number
+---@return boolean covered Whether they held that much
+function WeaponCapacitorComponent:take(amount)
+    local charge = self:getPool()
+    local left = charge > amount and 1 - amount / charge or 0
+    for _, bank in ipairs(self.banks) do bank.charge = bank.charge * left end
+    return charge >= amount
+end
+
+---Keeps it from recharging for `dt` of the time that passes.
+---@param dt number seconds
+function WeaponCapacitorComponent:hold(dt)
+    self.heldS = self.heldS + dt
+end
+
+---@return boolean Whether something held it since it last recharged
+function WeaponCapacitorComponent:isHeld() return self.heldS > 0 end
+
+---How long it recharges out of the last `dt`: the time nothing held it. A boost that fades out is over once
+---it does.
+---@param dt number seconds
+---@return number seconds
+function WeaponCapacitorComponent:rechargeTime(dt)
+    local seconds = math.max(0, dt - self.heldS)
+    self.heldS = 0
+    if seconds > 0 then self.boostShare = 0 end
+    return seconds
 end
 
 function WeaponCapacitorComponent:getBanks(groupId)

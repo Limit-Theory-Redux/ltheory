@@ -102,9 +102,9 @@ get a magnetic field; a moon with one would hum too.
 What a ship or a station gives off is what its [modules](fitting.md) do.
 `FittedSignature` adds it up, and is the only place that does:
 
-- **its modules**: each as strong as the power it draws now (0.1 per MW,
-  [Power](power.md)), in a shape of its own (below). A module that is off gives
-  off nothing;
+- **its modules**: each as strong as the power it works on now (0.1 per MW,
+  [Power](power.md)), from the reactor or, for a boost, from the capacitor, in a
+  shape of its own (below). A module that is off gives off nothing;
 - **its production**, on a station: each line draws its module's idle power
   while it waits and its full power while it runs, times its size (`power` in
   `ProductionModuleDefs`);
@@ -115,7 +115,7 @@ What a ship or a station gives off is what its [modules](fitting.md) do.
 - what its sensor shouts while it scans.
 
 What a ship does, as others read it, comes from its modules too: cloaked while a
-cloak works, firing while a capacitor recharges, thrusting while an engine works
+cloak works, firing while a capacitor recharges (so after a boost too), thrusting while an engine works
 at more than a tenth, else idle.
 
 Each piece of equipment has its own **shape** (`ModuleSpectra`), which always adds
@@ -161,7 +161,7 @@ local HullSignatures = require("Modules.Sensors.HullSignatures")
 
 ship:add(SensorComponents.SensorSignature { kind = "ship", label = "Frigate",
     fitted = HullSignatures.of(ship) }) -- nil for a hull built without modules
-HullSignatures.drawOf(ship)             -- MW its modules draw now
+HullSignatures.drawOf(ship)             -- MW its modules work on now
 HullSignatures.levelOf(ship, 15)        -- how hot it runs now, 0 to 1, with a radius of 15 m
 ```
 
