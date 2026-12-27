@@ -160,5 +160,9 @@ Config.render.cinematic = {
         dof       = false,
         aperture  = 4,
         maxBlur   = 8,
+        -- The space haze behind the menu, as a share of the player's own setting: its glow round the star, which
+        -- the picture looks nearly into, would lie over all of the sky's clouds and stars. The glow adds up over
+        -- all the way the haze reaches, so at a tenth it is still whole; here an eighteenth of it is left.
+        haze      = 0.00035,
     },
 }
