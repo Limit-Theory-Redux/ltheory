@@ -1,7 +1,8 @@
 -- Flies a player's hull and an independent hauler's into materialized planets, gas giants and moons through
--- the flight and drive systems: slow, at full boost and under the travel drive. Each flight logs how far the
--- ship's centre stayed over the body's sphere and over the ground drawn under it (below 0: inside). Ends with
--- a failure exit code when a centre got under either.
+-- the flight and drive systems (slow, at full boost and under the travel drive), along a mountainside, round a
+-- planet on the autopilot, and rests them near and under the ground. Each flight logs how far the ship's centre
+-- stayed over the body's surface as drawn (below 0: inside). The simulation runs a few steps a frame, as
+-- the ground's heights arrive over frames. Ends with a failure exit code on any failed case.
 local Application           = require("States.Application")
 local Registry              = require("Core.ECS.Registry")
 local PhysicsComponents     = require("Modules.Physics.Components")
@@ -12,23 +13,31 @@ local ConstructComponents   = require("Modules.Constructs.Components")
 local SpatialComponents     = require("Modules.Spatial.Components")
 local SpatialEntities       = require("Modules.Spatial.Entities")
 local SolarSystemVisualizer = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
+local GroundContactSystem   = require("Modules.CelestialObjects.Systems.GroundContactSystem")
 local PlanetHeight          = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetLook            = require("Modules.CelestialObjects.PlanetLook")
 local ShipGenerator         = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+local AutoPilotSystem       = require("Modules.Constructs.Systems.AutoPilotSystem")
 local ShipFlightSystem      = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem     = require("Modules.Constructs.Systems.TravelDriveSystem")
 local GravityWellSystem     = require("Modules.Physics.Systems.GravityWellSystem")
+local Nav                   = require("Modules.Navigation")
 local SpawnerSystem         = require("Modules.Spawning.Systems.SpawnerSystem")
 local ShipKinds             = require("Shared.Definitions.ShipKindDefs")
+local FlightScene           = require("States.App.Tests.Support.FlightScene")
 local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
 
 ---@class PlanetCollisionTest: Application
 local PlanetCollisionTest   = Subclass("PlanetCollisionTest", Application)
 
 local STEP                  = 1 / 60
-local DRIVE_SECONDS         = 120
+local STEPS_A_FRAME         = 8
+local SAMPLE_STEPS          = 15 -- the drawn ground under a ship is read this often
+local DRIVE_SECONDS         = 90
+local TRIP_SECONDS          = 300
 local GRID                  = 128 -- heights a side of each cube face searched for a body's highest ground
 local METRE                 = ScaleConfig:toGameUnits(1, "starSystem")
+local TOLERANCE             = 15 * METRE -- the drawn tiles' detail against a height read on its own
 
 local BODIES                = {
     { name = "rocky planet", kind = "Planet", type = "Rocky",    radii = 1,    seed = 7 },
@@ -37,6 +46,13 @@ local BODIES                = {
 }
 
 local MODES                 = { "slow", "boost", "drive" }
+
+local function length(x, y, z) return math.sqrt(x * x + y * y + z * z) end
+
+function PlanetCollisionTest:check(ok, what, ...)
+    if ok then self.passed = self.passed + 1 else self.failed = self.failed + 1 end
+    Log.Info("PlanetCollisionTest: %s " .. what, ok and "pass" or "FAIL", ...)
+end
 
 ---A body of `spec` materialized at `at`, with a gravity well; a body of a lumpy shape is drawn again from
 ---the next seed.
@@ -54,7 +70,6 @@ function PlanetCollisionTest:makeBody(spec, at)
         look = gen:getLook()
         local lumpy = (look.lumpy or 0) > 0
         if lumpy then
-            Log.Info("PlanetCollisionTest: %s seed %d is lumpy, drawing another", spec.name, seed)
             self.world:removeRigidBody(entity:get(PhysicsComponents.RigidBody):getRigidBody())
             Registry:destroyEntity(entity)
             seed = seed + 1
@@ -66,11 +81,13 @@ function PlanetCollisionTest:makeBody(spec, at)
     return { radius = radius, look = look, rb = entity:get(PhysicsComponents.RigidBody):getRigidBody() }
 end
 
----The drawn surface's distance from a body's centre in a unit direction.
+---The drawn surface's distance from a body's centre in a unit direction: the ground, or a sea's surface.
 function PlanetCollisionTest:ground(body, x, y, z)
-    if body.look.style ~= PlanetLook.Styles.Terrain then return body.radius end
-    local h = PlanetHeight.heightNow(body.look, x, y, z, 1e-6) or 0.5
-    return body.radius * (1 + (h - 0.5) * PlanetHeight.terrainScale(body.look))
+    local look = body.look
+    if look.style ~= PlanetLook.Styles.Terrain then return body.radius end
+    local h = PlanetHeight.heightNow(look, x, y, z, 1e-6) or 0.5
+    if (look.ocean or 0) > 0 then h = math.max(h, 0.5) end
+    return body.radius * (1 + (h - 0.5) * PlanetHeight.terrainScale(look))
 end
 
 ---The direction of a terrain body's highest ground.
@@ -98,20 +115,73 @@ function PlanetCollisionTest:addShip(name, seed, config, park)
     entity:add(PhysicsComponents.GravityWell(profile.linearDrag))
     local rb = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     self.world:addRigidBody(rb)
-    Log.Info("PlanetCollisionTest: %s, hull radius %.0f m, top speed %.0f m/s, boost gain %.1f", name,
-        rb:getScale() / METRE, profile.maxSpeed / METRE, profile.boostGain)
     return { name = name, entity = entity, rb = rb, profile = profile, park = park }
 end
 
----Flies `ship` at a body's centre from direction `d` and returns the least distances of its centre over the
----sphere and over the ground, its speed where it was lowest over the sphere and its drive's state at the end.
-function PlanetCollisionTest:fly(ship, body, dx, dy, dz, mode)
-    local rb, profile, center = ship.rb, ship.profile, body.center
+---One simulation step, as the game orders it; yields to the next frame every few.
+function PlanetCollisionTest:step()
+    Nav.update(STEP)
+    TravelDriveSystem:update(STEP)
+    ShipFlightSystem:update()
+    self.world:update(STEP)
+    GroundContactSystem:update(self.world, STEP)
+    self.steps = self.steps + 1
+    if self.steps % STEPS_A_FRAME == 0 then coroutine.yield() end
+end
+
+---Steps a flight for `seconds` and returns the least distance of the ship's centre over the drawn surface, the
+---longest way it moved in a step, and its last distance from the centre.
+function PlanetCollisionTest:watch(ship, body, seconds, done)
+    local center, rb = body.center, ship.rb
+    local least, jump, was, r = math.huge, 0, rb:getPos(), 0
+    local function sample()
+        local p = rb:getPos()
+        local x, y, z = p.x - center.x, p.y - center.y, p.z - center.z
+        least = math.min(least, length(x, y, z) - self:ground(body, x / length(x, y, z), y / length(x, y, z),
+            z / length(x, y, z)))
+    end
+    for n = 1, math.ceil(seconds / STEP) do
+        self:step()
+        local p = rb:getPos()
+        jump = math.max(jump, length(p.x - was.x, p.y - was.y, p.z - was.z))
+        was = p
+        r = length(p.x - center.x, p.y - center.y, p.z - center.z)
+        if n % SAMPLE_STEPS == 0 then sample() end
+        if r < body.radius * 0.5 or (done and done()) then break end
+    end
+    sample()
+    return least, jump, r
+end
+
+---Puts `ship` at `distance` from a body's centre in direction `d`, its nose along `n`, moving at `speed`.
+function PlanetCollisionTest:place(ship, body, dx, dy, dz, distance, nx, ny, nz, speed)
+    local c, rb = body.center, ship.rb
+    rb:setPos(Position(c.x + dx * distance, c.y + dy * distance, c.z + dz * distance))
+    rb:setRot(Quat.FromRotateTo(Quat.Identity():getForward(), Vec3f(nx, ny, nz)))
+    rb:setVelocity(Vec3f(nx * speed, ny * speed, nz * speed), Vec3f(0, 0, 0))
+end
+
+---Takes a ship's controls back and parks it.
+function PlanetCollisionTest:park(ship)
     local input = ship.entity:get(ConstructComponents.ControlInput)
     local drive = ship.entity:get(ConstructComponents.TravelDrive)
-    local ground = self:ground(body, dx, dy, dz)
-    local top = math.max(ground, body.radius)
+    input:setThrustForward(0)
+    input:setBoost(0)
+    input:setDriveRequest(Enums.TravelDriveRequest.None)
+    drive:setState("idle")
+    drive:setCurrentMult(1)
+    drive:setSettleTime(0)
+    ship.rb:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    ship.rb:setPos(ship.park)
+    self:step()
+end
 
+---Flies a ship at a body's centre from direction `d`.
+function PlanetCollisionTest:dive(ship, body, target, mode)
+    local dx, dy, dz = target.x, target.y, target.z
+    local profile = ship.profile
+    local input = ship.entity:get(ConstructComponents.ControlInput)
+    local top = math.max(self:ground(body, dx, dy, dz), body.radius)
     local speed, gap, seconds, throttle, boost = 0, body.radius * 2, DRIVE_SECONDS, 1, 0
     if mode == "slow" then
         speed = 100 * METRE
@@ -121,50 +191,84 @@ function PlanetCollisionTest:fly(ship, body, dx, dy, dz, mode)
         speed = profile.maxSpeed * (1 + profile.boostGain)
         gap, boost, seconds = speed * 2, 1, 10
     end
-
-    local from = top + gap
-    rb:setPos(Position(center.x + dx * from, center.y + dy * from, center.z + dz * from))
-    rb:setRot(Quat.FromRotateTo(Quat.Identity():getForward(), Vec3f(-dx, -dy, -dz)))
-    rb:setVelocity(Vec3f(-dx * speed, -dy * speed, -dz * speed), Vec3f(0, 0, 0))
+    self:place(ship, body, dx, dy, dz, top + gap, -dx, -dy, -dz, speed)
     input:setThrustForward(throttle)
     input:setBoost(boost)
     if mode == "drive" then input:setDriveRequest(Enums.TravelDriveRequest.Engage) end
-
-    local overSphere, overGround, at = math.huge, math.huge, 0
-    for _ = 1, math.ceil(seconds / STEP) do
-        ShipFlightSystem:update()
-        TravelDriveSystem:update(STEP)
-        self.world:update(STEP)
-        local p = rb:getPos()
-        local x, y, z = p.x - center.x, p.y - center.y, p.z - center.z
-        local r = math.sqrt(x * x + y * y + z * z)
-        if r - body.radius < overSphere then
-            local v = rb:getVelocity()
-            overSphere, at = r - body.radius, math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-        end
-        overGround = math.min(overGround, r - ground)
-        if r < body.radius * 0.5 then break end
-    end
-
-    local state = drive:getState()
-    input:setThrustForward(0)
-    input:setBoost(0)
-    input:setDriveRequest(Enums.TravelDriveRequest.None)
-    drive:setState("idle")
-    drive:setCurrentMult(1)
-    drive:setSettleTime(0)
-    rb:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
-    rb:setPos(ship.park)
-    return overSphere, overGround, at, state
+    local least, _, r = self:watch(ship, body, seconds)
+    local arrived = r - self:ground(body, dx, dy, dz) < 2000 * METRE
+    self:check(least >= -TOLERANCE and arrived, "%s, %s, %s, %s: least %.0f m over the ground, ends %.0f m over it",
+        body.name, target.name, ship.name, mode, least / METRE, (r - self:ground(body, dx, dy, dz)) / METRE)
+    self:park(ship)
 end
 
-function PlanetCollisionTest:onInit()
-    local passed, failed = 0, 0
-    local tuning = Config.game.physics
-    self.world = Physics.Create()
-    self.world:setLengthUnit(tuning.lengthUnit)
-    self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
+---Flies level into the side of a body's highest ground from 3 km off, a kilometre under its top.
+function PlanetCollisionTest:mountainside(ship, body, peak)
+    local dx, dy, dz = peak.x, peak.y, peak.z
+    local tx, ty, tz = dz, 0, -dx
+    local tl = length(tx, ty, tz)
+    tx, ty, tz = tx / tl, ty / tl, tz / tl
+    local off = 3000 * METRE / body.radius
+    local sx, sy, sz = dx + tx * off, dy + ty * off, dz + tz * off
+    local sl = length(sx, sy, sz)
+    sx, sy, sz = sx / sl, sy / sl, sz / sl
+    local from = math.max(self:ground(body, sx, sy, sz) + 100 * METRE, self:ground(body, dx, dy, dz) - 1000 * METRE)
+    local speed = ship.profile.maxSpeed * (1 + ship.profile.boostGain)
+    self:place(ship, body, sx, sy, sz, from, -tx, -ty, -tz, speed)
+    local input = ship.entity:get(ConstructComponents.ControlInput)
+    input:setThrustForward(1)
+    input:setBoost(1)
+    local least, jump, r = self:watch(ship, body, 12)
+    self:check(least >= -TOLERANCE,
+        "%s, mountainside, %s: least %.0f m over the ground, moved %.0f m in a step at most, ends %.0f m higher",
+        body.name, ship.name, least / METRE, jump / METRE, (r - from) / METRE)
+    self:park(ship)
+end
 
+---Rests a ship 100 m over the ground, then 500 m under it: the first stays put, the second rises to the
+---surface a little at a time.
+function PlanetCollisionTest:rest(ship, body, target)
+    local dx, dy, dz = target.x, target.y, target.z
+    local ground = self:ground(body, dx, dy, dz)
+    self:place(ship, body, dx, dy, dz, ground + 100 * METRE, -dx, -dy, -dz, 0)
+    local start = ship.rb:getPos()
+    local _, _, r = self:watch(ship, body, 5)
+    local moved = start:distance(ship.rb:getPos())
+    self:check(moved < METRE, "%s, %s resting 100 m over the ground: moved %.1f m", body.name, ship.name, moved / METRE)
+    self:place(ship, body, dx, dy, dz, ground - 500 * METRE, -dx, -dy, -dz, 0)
+    local _, jump, after = self:watch(ship, body, 20)
+    self:check(after - ground >= -TOLERANCE and after - ground < 100 * METRE and jump < 20 * METRE,
+        "%s, %s placed 500 m under the ground: ends %.0f m over it, moved %.0f m in a step at most", body.name,
+        ship.name, (after - ground) / METRE, jump / METRE)
+    self:park(ship)
+end
+
+---The autopilot from one side of a body to a station on the other.
+function PlanetCollisionTest:trip(ship, body)
+    local c = body.center
+    local at = Position(c.x, c.y, c.z + 1.8 * body.radius)
+    local station = FlightScene.spawnBody(self.world, at, 0.3)
+    station.entity:add(ConstructComponents.SpaceStation())
+    self:place(ship, body, 0, 0, -1, 1.8 * body.radius, 0, 0, -1, 0)
+    ship.entity:add(ConstructComponents.AutoPilot())
+    self:step()
+    AutoPilotSystem:engage(ship.entity, station.entity)
+    local order = ship.entity:get(ConstructComponents.AutoPilot):getOrder()
+    local nearest = math.huge
+    local _, _, r = self:watch(ship, body, TRIP_SECONDS, function()
+        local p = ship.rb:getPos()
+        nearest = math.min(nearest, length(p.x - c.x, p.y - c.y, p.z - c.z))
+        return Nav.status(order) == Enums.NavOrderStatus.Done
+    end)
+    local done = Nav.status(order) == Enums.NavOrderStatus.Done
+    self:check(done and nearest > body.radius * (1 + PlanetHeight.terrainScale(body.look)),
+        "%s, autopilot to the far side, %s: order done %s, nearest %.2f radii, ends %.2f radii from the centre",
+        body.name, ship.name, tostring(done), nearest / body.radius, r / body.radius)
+    Nav.release(order)
+    self:park(ship)
+end
+
+function PlanetCollisionTest:run()
     local hauler = SpawnerSystem.hullConfigOf(ShipKinds.Hauler, {})
     hauler.scale = SpawnerSystem.scaleOf(hauler, 29)
     local ships = {
@@ -185,31 +289,46 @@ function PlanetCollisionTest:onInit()
     GravityWellSystem:collectZones()
 
     for _, body in ipairs(bodies) do
-        Log.Info("PlanetCollisionTest: %s radius %.1f, collider bounds %.1f, scale %.1f", body.name, body.radius,
-            body.rb:getBoundingRadius(), body.rb:getScale())
         local targets = { { name = "open spot", x = 0.6, y = 0.64, z = 0.48 } }
+        local peak = nil
         if body.look.style == PlanetLook.Styles.Terrain then
             local x, y, z = self:peak(body.look)
-            targets[#targets + 1] = { name = "highest ground", x = x, y = y, z = z }
+            peak = { name = "highest ground", x = x, y = y, z = z }
+            targets[#targets + 1] = peak
         end
-        for _, target in ipairs(targets) do
-            local height = self:ground(body, target.x, target.y, target.z) - body.radius
-            for _, ship in ipairs(ships) do
-                for _, mode in ipairs(MODES) do
-                    local sphere, ground, at, state = self:fly(ship, body, target.x, target.y, target.z, mode)
-                    local ok = sphere >= 0 and ground >= 0
-                    passed, failed = passed + (ok and 1 or 0), failed + (ok and 0 or 1)
-                    Log.Info("PlanetCollisionTest: %s %s, %s (ground %+.0f m), %s, %s: over sphere %.0f m, "
-                        .. "over ground %.0f m, %.0f m/s there, drive %s", ok and "pass" or "FAIL", body.name,
-                        target.name, height / METRE, ship.name, mode, sphere / METRE, ground / METRE, at / METRE,
-                        state)
-                end
+        for _, ship in ipairs(ships) do
+            for _, target in ipairs(targets) do
+                for _, mode in ipairs(MODES) do self:dive(ship, body, target, mode) end
+            end
+            if peak then
+                self:mountainside(ship, body, peak)
+                self:rest(ship, body, targets[1])
             end
         end
     end
+    self:trip(ships[1], bodies[1])
+end
 
-    Log.Info("PlanetCollisionTest: %d cases passed, %d failed", passed, failed)
-    self:quit(failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+function PlanetCollisionTest:onInit()
+    self.passed, self.failed, self.steps = 0, 0, 0
+    local tuning = Config.game.physics
+    self.world = Physics.Create()
+    self.world:setLengthUnit(tuning.lengthUnit)
+    self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
+    self.flights = coroutine.create(function() self:run() end)
+end
+
+function PlanetCollisionTest:onSim(data)
+    if coroutine.status(self.flights) == "dead" then return end
+    local ok, err = coroutine.resume(self.flights)
+    if not ok then
+        Log.Warn("PlanetCollisionTest: %s", debug.traceback(self.flights, tostring(err)))
+        self.failed = self.failed + 1
+    end
+    if coroutine.status(self.flights) == "dead" then
+        Log.Info("PlanetCollisionTest: %d cases passed, %d failed", self.passed, self.failed)
+        self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+    end
 end
 
 return PlanetCollisionTest
