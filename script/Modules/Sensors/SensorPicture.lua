@@ -41,7 +41,7 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@class SensorPictureData
 ---@field dials SensorDials
 ---@field scanning boolean
----@field heat number own heat, 0 to 1
+---@field heat number how hot the ship runs, 0 to 1
 ---@field bloom boolean own heat shows as a thermal bloom
 ---@field heardWithin number how far others hear the ship's own power draw, metres
 ---@field pulseAge number seconds since the last pulse

@@ -30,8 +30,8 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Economy = require("Modules.Economy.Components")
 local Fitting = require("Modules.Fitting")
 local FittedSignature = require("Modules.Sensors.FittedSignature")
+local HullGlow = require("Modules.Sensors.HullGlow")
 local ModuleSpectra = require("Modules.Sensors.ModuleSpectra")
-local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local SensorModel = require("Modules.Sensors.SensorModel")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
 local Spectrum = require("Modules.Sensors.Spectrum")
@@ -195,8 +195,8 @@ function ModuleSpectraTest:checkShip()
     ask(slots, {})
     self:check(signature:update(object, DARK) and not signature:update(object, DARK),
         "a signature is added up once while nothing changes")
-    local heat = PlaceholderSpectra.heatStrength(object.mw, 0)
-    self:check(near(object.mw, power:getLoad()) and near(sum(object.spectrum), 0.1 * object.mw + heat),
+    local glow = HullGlow.strength(object.hot, object.radius)
+    self:check(near(object.mw, power:getLoad()) and near(sum(object.spectrum), 0.1 * object.mw + glow),
         "it is its modules' power and its heat, and nothing else: %.3f", sum(object.spectrum))
     local idle = hum(object.spectrum)
     self:check(object.activity == "idle", "a ship at rest idles: %s", object.activity)
@@ -217,6 +217,7 @@ function ModuleSpectraTest:checkShip()
     ask(slots, {})
     signature:update(object, DARK)
     local before, off = sum(object.spectrum), nil
+    glow = HullGlow.strength(object.hot, object.radius)
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
         if module and module.type == "shield-generator" then
@@ -225,7 +226,9 @@ function ModuleSpectraTest:checkShip()
         end
     end
     power:measure()
-    self:check(signature:update(object, DARK) and near(before - sum(object.spectrum), 0.15 * off, 1e-6),
+    local changed = signature:update(object, DARK)
+    glow = glow - HullGlow.strength(object.hot, object.radius)
+    self:check(changed and near(before - sum(object.spectrum), 0.1 * off + glow, 1e-6),
         "a system that is off takes its part away: %.3f of %.3f", before - sum(object.spectrum), before)
     for _, slot in ipairs(slots:getSlots()) do
         if power:canSwitch(slot.id) then power:setOff(slot.id, true) end
@@ -302,16 +305,18 @@ local STATES = {
 }
 
 ---Logs what a hull draws and how far off a frigate's sensor hears it, in each state, and checks that against
----what its power alone says.
+---what its power or its glow alone says, whichever is louder.
 function ModuleSpectraTest:checkHull(name, slots, object)
     local signature, frigate = FittedSignature(slots), SensorModel.newState(SensorModel.hulls.frigate)
     local parts = {}
     for i, state in ipairs(STATES) do
         ask(slots, state[2])
         signature:update(object, StarLight.SUN)
-        local heard, said = SensorModel.ranges(frigate, object).detect, SensorModel.hullHeardWithin(object.mw)
-        self:check(near(said, heard, 0.05), "%s, %s: heard at %.1f km, by its power at %.1f", name, state[1],
-            heard / 1000, said / 1000)
+        local heard, power = SensorModel.ranges(frigate, object).detect, SensorModel.hullHeardWithin(object.mw)
+        local glow = SensorModel.heardAt(HullGlow.strength(object.hot, object.radius))
+        self:check(near(math.max(power, glow), heard, 0.05),
+            "%s, %s: heard at %.1f km, by its power at %.1f, its glow at %.1f", name, state[1], heard / 1000,
+            power / 1000, glow / 1000)
         parts[i] = string.format("%s %.1f MW, heard at %.0f km", state[1], object.mw, heard / 1000)
     end
     Log.Info("ModuleSpectraTest: HULL %-13s %s", name, table.concat(parts, "; "))

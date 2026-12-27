@@ -371,8 +371,8 @@ opens the Assets panel, and leaving it gives back the view and the panel as they
 The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`, asked by
 `Command/CommandMarks.lua`): in play only the ship the player flies carries a live sensor
 ([sensors.md](sensors.md)), which these modes don't read. So every asset's sensor is its hull's preset
-by size, a power draw what its modules draw now, and a ship's heat steps up while its travel drive or weapons are on or
-it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
+by size, and a ship's power draw and heat are what its modules draw and give off now
+([how a hull glows](sensors.md#how-a-hull-glows)).
 
 #### Cameras and the active plane
 

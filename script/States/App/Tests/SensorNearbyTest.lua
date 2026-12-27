@@ -134,7 +134,7 @@ function SensorNearbyTest:checkReads(what, entity, tier, hull, standing)
 end
 
 ---Checks that an object gives off what its modules drew at its signature's last look: no less than the
----least and no more than the most since then.
+---least and no more than the most since then. And that it glows with their heat.
 function SensorNearbyTest:checkDraws(what, o)
     local least, most = math.huge, 0
     for _, sample in ipairs(self.draws[o.entity.id].samples) do
@@ -142,6 +142,7 @@ function SensorNearbyTest:checkDraws(what, o)
     end
     self:check(o.mw > 0 and o.spectrum ~= nil and o.mw > 0.99 * least and o.mw < 1.01 * most,
         "%s: gives off %.2f MW (drew %.2f to %.2f)", what, o.mw, least, most)
+    self:check(o.hot > 0 and o.hot <= 1, "%s: runs hot by %.2f", what, o.hot)
 end
 
 local steps = {}
