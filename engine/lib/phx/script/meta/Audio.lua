@@ -78,7 +78,8 @@ function Audio:getTotalCount() end
 
 -- Plays a computed sound once: `sound` is its number from `SoundBank.cook`, `group` whose voices it
 -- takes, `source` who makes it (0 for nobody). Equal sounds one source makes within 0.05 s are heard as
--- one, a little louder. `gain` is in dB, a `pitch` of 1 leaves it as it was made.
+-- one, a little louder. `gain` is in dB, a `pitch` of 1 leaves it as it was made. A looped sound would never
+-- end, so it is refused with a warning.
 --
 -- In the groups World and Distant it comes from `pos`, at full strength up to `reach` away and 6 dB less
 -- for each doubling beyond. Whether it is heard among all others is decided in `update`.
@@ -91,8 +92,10 @@ function Audio:getTotalCount() end
 ---@param reach number
 function Audio:emit(sound, group, source, pos, gain, pitch, reach) end
 
--- Starts a computed sound that lasts until `stopVoice`, as `emit` does otherwise. Gives its number, or 0
--- if there is no such sound. Out of reach it is silent, and it comes back when the listener does.
+-- Starts a computed sound that `setVoice` can change and `stopVoice` end, as `emit` does otherwise. Gives its
+-- number, or 0 if there is no such sound. A looped one lasts until it is stopped: out of reach it is silent,
+-- and it comes back when the listener does. One that ends by itself is over once it has ended or others were
+-- louder; its number does nothing from then on.
 ---@param sound integer
 ---@param group MixGroup
 ---@param pos Position
@@ -102,7 +105,7 @@ function Audio:emit(sound, group, source, pos, gain, pitch, reach) end
 ---@return integer
 function Audio:startVoice(sound, group, pos, gain, pitch, reach) end
 
--- Moves and changes a lasting sound; nothing above `muffle` Hz is heard of it.
+-- Moves and changes a sound from `startVoice`; nothing above `muffle` Hz is heard of it.
 ---@param voice integer
 ---@param pos Position
 ---@param gain number

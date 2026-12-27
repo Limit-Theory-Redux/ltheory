@@ -53,7 +53,7 @@ impl Output {
         let listener = manager
             .add_listener(Vec3::ZERO.to_array(), Quat::IDENTITY.to_array())
             .map_err(|err| format!("Cannot add a listener: {err}"))?;
-        let mixer = Mixer::new(&mut manager)?;
+        let mixer = Mixer::new(&mut manager, bank::current)?;
         Ok(Self {
             manager,
             listener,
@@ -222,7 +222,8 @@ impl Audio {
 
     /// Plays a computed sound once: `sound` is its number from `SoundBank.cook`, `group` whose voices it
     /// takes, `source` who makes it (0 for nobody). Equal sounds one source makes within 0.05 s are heard as
-    /// one, a little louder. `gain` is in dB, a `pitch` of 1 leaves it as it was made.
+    /// one, a little louder. `gain` is in dB, a `pitch` of 1 leaves it as it was made. A looped sound would never
+    /// end, so it is refused with a warning.
     ///
     /// In the groups World and Distant it comes from `pos`, at full strength up to `reach` away and 6 dB less
     /// for each doubling beyond. Whether it is heard among all others is decided in `update`.
@@ -244,8 +245,10 @@ impl Audio {
         }
     }
 
-    /// Starts a computed sound that lasts until `stopVoice`, as `emit` does otherwise. Gives its number, or 0
-    /// if there is no such sound. Out of reach it is silent, and it comes back when the listener does.
+    /// Starts a computed sound that `setVoice` can change and `stopVoice` end, as `emit` does otherwise. Gives its
+    /// number, or 0 if there is no such sound. A looped one lasts until it is stopped: out of reach it is silent,
+    /// and it comes back when the listener does. One that ends by itself is over once it has ended or others were
+    /// louder; its number does nothing from then on.
     pub fn start_voice(
         &mut self,
         sound: u32,
@@ -260,7 +263,7 @@ impl Audio {
         })
     }
 
-    /// Moves and changes a lasting sound; nothing above `muffle` Hz is heard of it.
+    /// Moves and changes a sound from `startVoice`; nothing above `muffle` Hz is heard of it.
     pub fn set_voice(&mut self, voice: u32, pos: &Position, gain: f32, pitch: f32, muffle: f32) {
         if let Some(output) = &mut self.output {
             output.mixer.change(voice, *pos, gain, pitch, muffle);

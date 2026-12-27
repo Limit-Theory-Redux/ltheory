@@ -46,6 +46,8 @@ pub(crate) const PARTS: [(Part, usize); 5] = [
 #[derive(Debug, Clone)]
 pub(crate) struct Voice {
     pub sound: usize,
+    /// Whether it lasts until it is stopped. One that doesn't is over once it has ended or lost its slot.
+    pub looped: bool,
     pub part: Part,
     /// Who made it, to tell a volley from two ships' shots; 0 for nobody.
     pub source: u32,
@@ -59,7 +61,7 @@ pub(crate) struct Voice {
     pub reach: f64,
     /// The highest frequency heard, in Hz.
     pub muffle: f32,
-    /// The number of a sound that lasts until it is stopped; 0 for one that ends by itself.
+    /// The number by which it can be changed and stopped; 0 if it can't.
     pub id: u32,
     pub born: f64,
     /// How many equal ones it stands for.
@@ -122,7 +124,7 @@ impl Storm {
 pub(crate) struct Changes {
     /// Places in [`Voices::list`] of those that are heard from now on.
     pub start: Vec<usize>,
-    /// Output slots that fall silent.
+    /// Output slots that are free again: they fall silent, or their sound has ended.
     pub stop: Vec<usize>,
 }
 
@@ -165,8 +167,13 @@ impl Voices {
         self.now += seconds;
         changes.start.clear();
         changes.stop.clear();
-        self.list
-            .retain(|voice| voice.id != 0 || !voice.slot.is_some_and(&ended));
+        self.list.retain(|voice| match voice.slot {
+            Some(slot) if !voice.looped && ended(slot) => {
+                changes.stop.push(slot);
+                false
+            }
+            _ => true,
+        });
         self.calm(seconds);
 
         for (part, room) in PARTS {
@@ -202,7 +209,7 @@ impl Voices {
         // What ends by itself and got no voice is over; of others' shots the storms keep the noise.
         for i in 0..self.list.len() {
             let voice = &self.list[i];
-            if voice.id == 0 && voice.slot.is_none() && !changes.start.contains(&i) {
+            if !voice.looped && voice.slot.is_none() && !changes.start.contains(&i) {
                 let heard = voice.heard(ear);
                 if voice.part == Part::World && heard >= INAUDIBLE {
                     let position = voice.position;
@@ -215,7 +222,7 @@ impl Voices {
     /// Lets go of what ends by itself and has no slot: after the chosen have got theirs.
     pub fn forget(&mut self) {
         self.list
-            .retain(|voice| voice.id != 0 || voice.slot.is_some());
+            .retain(|voice| voice.looped || voice.slot.is_some());
     }
 
     pub fn find(&mut self, id: u32) -> Option<&mut Voice> {
@@ -266,6 +273,7 @@ mod tests {
     fn voice(part: Part, distance: f64) -> Voice {
         Voice {
             sound: 0,
+            looped: false,
             part,
             source: 0,
             position: Position::new(distance, 0.0, 0.0),
@@ -372,6 +380,7 @@ mod tests {
         let mut voices = Voices::default();
         let mut hum = voice(Part::World, 50_000.0);
         hum.id = 3;
+        hum.looped = true;
         voices.want(hum);
         assert!(choose(&mut voices, 0.016).start.is_empty());
         voices.find(3).expect("kept").position = Position::new(100.0, 0.0, 0.0);
