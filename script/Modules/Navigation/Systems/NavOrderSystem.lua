@@ -183,8 +183,8 @@ local function endOrder(world, order, ship, status, failure)
     EventBus:dispatch(Event[END_EVENTS[status]], order.id)
 end
 
----Removes the agents whose ship is gone or out of the physics world (virtual), before the world steps:
----it panics if an agent's body has left.
+---Removes the agents whose ship is gone or virtual, before the world steps. A body that has left the
+---physics world in another way, the step finds (`dropLostBodies`).
 ---@param world NavWorldComponent
 local function dropLostAgents(world)
     local DormantShips = require("Modules.Presence").DormantShips
@@ -194,11 +194,22 @@ local function dropLostAgents(world)
             world:getNav():removeAgent(slot)
             NavSpeedCaps.forget(slot)
             world:unassign(slot)
-        elseif DormantShips:isDormant(ship) or not bodyOf(ship) or not world:getNav():hasBody(slot) then
-            -- A ship whose body has left the physics world (gone virtual, its order ended or not),
-            -- or left and came back as a new body, leaves the world too: the step reads every
-            -- agent's body. Its order attaches it again from the body it has now.
+        elseif DormantShips:isDormant(ship) or not bodyOf(ship) then
+            -- A ship gone virtual leaves the world, its order ended or not.
             detachAgent(world, ship)
+        end
+    end
+end
+
+---Removes the agents whose body the last step found gone: it left the physics world, or left and came
+---back as a new body. The ship's order attaches it again from the body it has then.
+---@param world NavWorldComponent
+local function dropLostBodies(world)
+    local lost = world:getLost()
+    for slot, shipId in world:slots() do
+        if lost[slot] then
+            local ship = Registry:getEntityById(shipId)
+            if ship then detachAgent(world, ship) end
         end
     end
 end
@@ -1005,6 +1016,8 @@ local function stepWorld(world, dt)
     nav:step(dt)
     nav:copyArrived(world:getArrived(), nav:slotCount())
     nav:copyAxes(world:getAxes(), nav:slotCount() * NavWorld.AxisCount())
+    nav:copyLost(world:getLost(), nav:slotCount())
+    dropLostBodies(world)
 end
 
 ---@param dt number Seconds
@@ -1037,7 +1050,8 @@ function NavOrderSystem:update(dt)
     stepWorld(world, dt)
 
     for _, head in ipairs(heads) do
-        if not head.order:get(Components.OrderStatus):hasEnded() then
+        -- A ship whose agent the step dropped has no results this time.
+        if head.ship:get(Components.NavAgent) and not head.order:get(Components.OrderStatus):hasEnded() then
             if not head.handler then
                 finishHold(world, head)
             elseif head.order:get(Components.OrderFlight).tracking then

@@ -159,10 +159,11 @@ function NavWorld:setSeek(id, target, arrivalRadius, passSpeed) end
 ---@param cap number
 function NavWorld:setSpeedCap(id, cap) end
 
--- Keeps the agent where its body is now.
+-- Keeps the agent where its body is now. An agent whose body has left the physics world keeps
+-- its behaviour: the next [`step`](NavWorld::step) skips it.
 --
 -- # Panics
--- If `id` isn't an agent, or its body has left the physics world.
+-- If `id` isn't an agent.
 ---@param id integer
 ---@param arrivalRadius number
 function NavWorld:setHold(id, arrivalRadius) end
@@ -260,8 +261,8 @@ function NavWorld:setAvoidancePeriod(id, seconds) end
 function NavWorld:refresh(id) end
 
 -- Whether the agent's body is still in the physics world. A body that was removed (or removed
--- and added again, under new handles) is not: the agent then has to be removed before the
--- next [`step`](NavWorld::step) or [`sensing_range`](NavWorld::sensing_range), which read it.
+-- and added again, under new handles) is not: [`step`](NavWorld::step) skips the agent from
+-- then on, and [`copy_lost`](NavWorld::copy_lost) lists it for the caller to remove.
 --
 -- # Panics
 -- If `id` isn't an agent.
@@ -271,10 +272,11 @@ function NavWorld:hasBody(id) end
 
 -- The distance (game units) from the agent's centre within which it senses bodies now, from
 -- its velocity relative to its frame: the longer it takes to stop, the farther it looks. It
--- is the range [`step`](NavWorld::step) queries, whatever the sensing mask.
+-- is the range [`step`](NavWorld::step) queries, whatever the sensing mask. It is 0 once the
+-- agent's body has left the physics world.
 --
 -- # Panics
--- If `id` isn't an agent, or its body has left the physics world.
+-- If `id` isn't an agent.
 ---@param id integer
 ---@return number
 function NavWorld:sensingRange(id) end
@@ -283,9 +285,12 @@ function NavWorld:sensingRange(id) end
 -- avoidance is due, and computes each agent's control axes and arrival. `dt` is the time in
 -- seconds since the last step.
 --
+-- An agent whose body has left the physics world is skipped: it gets no input, the others
+-- don't see it, and [`copy_lost`](NavWorld::copy_lost) lists it.
+--
 -- # Panics
--- If an agent's body or a tracked body has left the physics world, or `dt` is negative or
--- not finite.
+-- If a body tracked by an agent that is still there has left the physics world, or `dt` is
+-- negative or not finite.
 ---@param dt number
 function NavWorld:step(dt) end
 
@@ -306,3 +311,12 @@ function NavWorld:copyAxes(out, out_size) end
 ---@param out boolean[]
 ---@param out_size integer
 function NavWorld:copyArrived(out, out_size) end
+
+-- Copies, for each slot in order, whether a step has found its agent's body gone. Such an
+-- agent stays in its slot until it is removed. A free slot's is false.
+--
+-- # Panics
+-- If `out` isn't exactly one value per slot long.
+---@param out boolean[]
+---@param out_size integer
+function NavWorld:copyLost(out, out_size) end

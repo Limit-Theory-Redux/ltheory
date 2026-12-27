@@ -47,6 +47,7 @@ function Loader.defineType()
             void      NavWorld_Step               (NavWorld*, double dt);
             void      NavWorld_CopyAxes           (NavWorld const*, double* out, uint64 out_size);
             void      NavWorld_CopyArrived        (NavWorld const*, bool* out, uint64 out_size);
+            void      NavWorld_CopyLost           (NavWorld const*, bool* out, uint64 out_size);
         ]]
     end
 
@@ -94,6 +95,7 @@ function Loader.defineType()
                 step               = libphx.NavWorld_Step,
                 copyAxes           = libphx.NavWorld_CopyAxes,
                 copyArrived        = libphx.NavWorld_CopyArrived,
+                copyLost           = libphx.NavWorld_CopyLost,
             },
         }
 

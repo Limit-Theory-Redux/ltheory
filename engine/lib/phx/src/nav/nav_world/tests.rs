@@ -455,6 +455,42 @@ fn a_removed_target_stops_the_step_and_names_the_agent() {
 }
 
 #[test]
+fn a_step_skips_an_agent_whose_body_has_left_and_lists_it() {
+    let mut physics = Physics::new();
+    let mut leaver = ship_in(&mut physics);
+    let stays = body_in(&mut physics, SHIP_RADIUS, goal_at(GOAL_DISTANCE, 0.0));
+    let mut nav = NavWorld::new(&physics);
+    let gone = add_ship(&mut nav, &leaver);
+    let other = add_ship(&mut nav, &stays);
+    for id in [gone, other] {
+        nav.set_arrive(id, &goal_at(0.0, -LONG_GOAL_DISTANCE), ARRIVAL_RADIUS);
+    }
+    physics.remove_rigid_body(&mut leaver);
+    nav.step(TICK_S);
+    let mut lost = [false; 2];
+    nav.copy_lost(&mut lost);
+    assert_eq!(lost, [true, false]);
+    assert_eq!(axes_of(&nav)[..AXIS_COUNT], [0.0; AXIS_COUNT]);
+    assert_ne!(axes_of(&nav)[AXIS_COUNT..], [0.0; AXIS_COUNT]);
+    // Neither reads the body that is gone.
+    nav.set_hold(gone, ARRIVAL_RADIUS);
+    assert_eq!(nav.sensing_range(gone), 0.0);
+
+    // The body comes back under new handles: the agent stays lost, and a new one steers it.
+    physics.add_rigid_body(&mut leaver);
+    nav.step(TICK_S);
+    nav.copy_lost(&mut lost);
+    assert_eq!(lost, [true, false]);
+    nav.remove_agent(gone);
+    let back = add_ship(&mut nav, &leaver);
+    nav.set_arrive(back, &goal_at(0.0, -LONG_GOAL_DISTANCE), ARRIVAL_RADIUS);
+    nav.step(TICK_S);
+    nav.copy_lost(&mut lost);
+    assert_eq!(lost, [false, false]);
+    assert_ne!(axes_of(&nav)[..AXIS_COUNT], [0.0; AXIS_COUNT]);
+}
+
+#[test]
 #[should_panic(expected = "the normal must be finite and not zero")]
 fn an_orbit_without_a_normal_is_refused() {
     let mut physics = Physics::new();
@@ -537,17 +573,6 @@ fn a_wrong_arrived_buffer_is_refused() {
     let mut nav = NavWorld::new(&physics);
     add_ship(&mut nav, &ship);
     nav.copy_arrived(&mut [false; 2]);
-}
-
-#[test]
-#[should_panic(expected = "agent 0: its body has left the physics world")]
-fn a_removed_agent_body_stops_the_step() {
-    let mut physics = Physics::new();
-    let mut ship = ship_in(&mut physics);
-    let mut nav = NavWorld::new(&physics);
-    add_ship(&mut nav, &ship);
-    physics.remove_rigid_body(&mut ship);
-    nav.step(TICK_S);
 }
 
 const ALL_BITS: u32 = u32::MAX;

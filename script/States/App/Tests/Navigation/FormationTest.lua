@@ -2,7 +2,8 @@
 --   * ships ordered to one station take places apart from each other, fly to them without touching,
 --     and keep them while the others arrive or leave;
 --   * a ship ordered later takes a free place and moves no one;
---   * a lone ship holds the centre; a change of target or a suspension gives the place up.
+--   * a lone ship holds the centre; a change of target or a suspension gives the place up;
+--   * a ship whose body left the physics world and came back is steered again.
 -- The simulation is stepped by hand with `Nav.update`. Logs each failed check and ends with a failure
 -- exit code.
 
@@ -236,6 +237,24 @@ function FormationTest:caseGivenUp()
     self:finish({ first, order }, { near, other, ship })
 end
 
+---A ship whose body left the physics world and came back is steered again, from the new body.
+function FormationTest:caseBodyBack()
+    local name = "a body taken out and put back: "
+    local ship = self:ship({ 0, 0 })
+    local order = Nav.order(ship.entity, Nav.Orders.MoveTo { target = Position(0, 0, STATION_DISTANCE) })
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    self.world:removeRigidBody(ship.rb)
+    self.world:addRigidBody(ship.rb)
+    self:step()
+    self:check(ship.entity:get(Components.NavAgent) == nil, name .. "the old agent is dropped")
+    local from = ship.rb:getPos()
+    self:step()
+    self:check(ship.entity:get(Components.NavAgent) ~= nil, name .. "a new agent takes over")
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    self:check(Nav.status(order) == Status.Active and ship.rb:getPos().z > from.z, name .. "the ship flies on")
+    self:finish({ order }, { ship })
+end
+
 function FormationTest:onInit()
     self.passed, self.failed = 0, 0
 
@@ -249,6 +268,7 @@ function FormationTest:onInit()
     self:caseJoiner()
     self:caseJoinerFromTheSide()
     self:caseGivenUp()
+    self:caseBodyBack()
 
     Log.Info("NavigationFormationTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
