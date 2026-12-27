@@ -13,6 +13,7 @@ local Economy = require("Modules.Economy.Components")
 local Prospecting = require("Modules.Economy.Managers.Prospecting")
 local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local ShipPower = require("Modules.Fitting.ShipPower")
 
 -- Design: doc/script/economy.md
 
@@ -324,6 +325,7 @@ function MiningSystem:stop(ship, mining)
     mining.emitter = nil
     mining.lasing = false
     mining.done = true
+    ShipPower.report(ship, "mining-laser", 0)
     -- A laser fired by hand took nothing from the ship: its body and controls stay the player's.
     if mining.manual then return end
     local users = self.spotUsers[mining.rock]
@@ -376,7 +378,9 @@ function MiningSystem:update(dt)
     for _, run in ipairs(runs) do
         local mining = run[2]
         if not mining.done then
+            mining.working = false
             if mining.manual then self:updateManualRun(run[1], mining, dt) else self:updateRun(run[1], mining, dt) end
+            ShipPower.report(run[1], "mining-laser", mining.working and not mining.done and 1 or 0)
         end
     end
     self.profiler:stop()
@@ -394,15 +398,16 @@ end
 -- where the laser points: `power`, then `cut` where it meets a rock.
 
 ---Runs the laser's capacitor for `dt`: holding the trigger empties it, and once empty it refills in full
----before the laser fires again.
+---before the laser fires again, slower when it is short of power.
 ---@param mining MiningComponent
 ---@param laser MiningLaserComponent
 ---@param trigger boolean Whether the trigger is held
 ---@param dt number
 ---@return boolean firing
 function MiningSystem:power(mining, laser, trigger, dt)
+    mining.working = trigger or mining.recharging
     if mining.recharging then
-        mining.charge = math.min(1, mining.charge + dt / laser:getRechargeS())
+        mining.charge = math.min(1, mining.charge + dt * laser:getSupply() / laser:getRechargeS())
         if mining.charge < 1 then return false end
         mining.recharging = false
     end

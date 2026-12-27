@@ -1,0 +1,116 @@
+# Power
+
+A ship's reactor feeds its modules ([Ship modules and slots](fitting.md)). What they draw goes with the
+work they do; when they ask for more than the reactor gives, the least important ones get less first.
+Players and other pilots fly by the same rules, and nobody on board chooses the order: it is the hull
+design's.
+
+As long as the load stays under the output, a ship does everything it can do without a budget.
+
+## What a module draws
+
+Every module has its power idle and at full work (`power = { idle, full }`, in MW). A module at work draws
+its idle power plus a share of what is between the two, by how hard it works, from 0 to 1. The systems that
+run the modules say how hard (`ShipPower.report`), each time they run:
+
+| Modules | Work | Told by |
+|---|---|---|
+| engines | the forward throttle; all they can under the travel drive | `ShipFlightSystem` |
+| maneuvering thrusters | the hardest of astern, sideways, up or down, turning, and easing a turn out | `ShipFlightSystem` |
+| shield generators | 1 while the shield recharges | `ShieldSystem` |
+| capacitors | 1 while the weapons' pool has charge to regain | `WeaponCombatSystem` |
+| sensor arrays | 1 while they scan, and for a moment after a pulse | `SensorSystem` |
+| computers | 1 while a scan is on | `SensorSystem` |
+| drone bays | 1 while they build a lost drone; a bay of builders asks for nothing past its idle power | `DroneSystem` |
+| mining lasers | 1 while they fire or refill | `MiningSystem` |
+
+The last level told holds until the next one. Comms relays, cloaks and repair modules do nothing yet, so
+they draw their idle power; armor, heat sinks and cargo pods draw none.
+
+**Engines draw as they push.** An engine's thrust is what the ship gets with one in every engine slot, so
+that a design's number of nozzles doesn't change how its kind flies; its power is meant the same way, and
+each of a hull's engines draws its part of it. **Boost** draws as many times an engine's working power as
+it adds thrust: a boost of 1 draws as much again, on top.
+
+## The states
+
+`ShipPower:stateOf(slot)` gives a module's state:
+
+- **off**: the pilot switched it off. It draws nothing and gives nothing.
+- **offline**: it is broken, or the reactor doesn't even cover its idle draw.
+- **resetting**: it was off or offline and starts up, for `resetS`. It draws its idle power and gives nothing.
+- **idle** and **working**.
+
+A module that isn't running still weighs what it does. A shield generator or a capacitor that stops loses
+the charge it held; a drone bay keeps its drones, and launches and builds none, nor do its builders build
+at a site.
+
+## The budget
+
+`ShipPower:getOutput()` is what the ship's reactors give, each by its health: half a reactor feeds half.
+`getAsked()` is what the modules ask for, `getLoad()` what they draw. Idle draws come first. When what is
+left doesn't cover the work asked for, the groups of modules are fed in order:
+
+1. core systems: computer, maneuvering thrusters
+2. sensors: sensor array, comms relay
+3. shields: shield generator, cloak
+4. engines
+5. utility: drone bay, mining laser, repair module
+6. the afterburner: what boost draws
+7. capacitor recharge
+
+The first groups get all they ask for, the one the power runs out at gets a part, and those after it
+nothing. So the weapons recharge slower first; then boost cuts out, whole; then lost drones are built and
+mining lasers refill slower; then the engines weaken, and with them the top speed; and then the shield
+recharges slower. A reactor too weak for the idle draws leaves modules offline, from the last group on.
+
+`PowerDefs` has the groups, the order and the timing, and `PowerOrders` checks them when the first ship is
+built. A hull design with an order of its own has it in `orderByBlueprint`, by its blueprint (a ship kind,
+or `Player`):
+
+```lua
+orderByBlueprint = {
+    Hauler = { "core", "sensors", "engines", "shields", "utility", "afterburner", "capacitors" },
+},
+```
+
+Haulers and miners have that one. They run from a fight, and their small reactor doesn't feed the engines, a
+recharging shield and a scan at once: they keep their speed, and the shield recharges slower.
+
+A shortage takes at once. It ends once the group could have had more for `recoverS`, and gives it what it
+could have had all that time; and shares come in steps (`step`). So a ship at the edge of its output
+doesn't change how it flies from frame to frame, which would have its autopilot start its order over each
+time ([navigation](nav/navigation.md)).
+
+## How it reaches the ship
+
+`ShipPower` belongs to a ship's slots (`SlotsComponent:getPower`), for a ship built with a loadout; a hull
+without one (a station, a drone, a test's hull) has no budget. `ShipPowerSystem` balances it before each
+simulation step, for the ships that fly, and folds the ship again when what a module can do has changed
+(`ShipFit.refresh`). `StatFold` counts a module that doesn't run as giving nothing, and of a module short
+of power only what its power does: a shield's recharge but not what it holds, a capacitor's recharge, an
+engine's thrust, thrusters' thrust and turning, a sensor's active power, a scan's speed.
+
+Balancing a ship whose modules ask for what they did costs next to nothing, and folding only happens on a
+change. A ship that leaves the scene ([Presence](presence.md)) is left as it flies on, its engines at full
+work and the rest idle, and costs nothing until it is back.
+
+```lua
+local power = ShipPower.of(ship)                 -- nil for a hull without a loadout
+power:getLoad(), power:getOutput()               -- MW
+power:stateOf("engine.1"), power:levelOf("engine.1"), power:drawOf("engine.1")
+power:groupsNow()                                -- each group: asked, drawn, supply
+ShipFit.switch(ship, "internal.3", false)        -- off; true for on. False and why for a module without power
+```
+
+What the pilot switched off is saved with the module ([Ship modules and slots](fitting.md)); resets and
+shortages aren't. A module fitted in a slot is on, whatever the one before it was.
+
+## Seeing it
+
+- `Testbeds/Battle` shows the followed ship's power (`PowerPanel`): its load against its output, each group
+  with what it asks for and gets, and each module's state and draw. Up and Down pick a module, P switches
+  it. Its log says how loaded each kind of ship is, and how often it is short.
+- Docked, the ship's overview shows its output against what all of its modules draw at full work.
+- `Fitting/PowerBudgetTest` checks the budget on every style's ship kinds, and logs what each default
+  loadout draws.

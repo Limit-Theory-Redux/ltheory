@@ -267,6 +267,14 @@ function WeaponBattery:getCapacitorSummary()
     return summary
 end
 
+---@return boolean Whether its capacitor has charge to regain
+function WeaponBattery:isRecharging()
+    for _, bank in ipairs(self.weaponCapacitor and self.weaponCapacitor:getBanks() or {}) do
+        if bank.charge < bank.maxCharge then return true end
+    end
+    return false
+end
+
 ---The target surface and target-point seed of a contact: weapons aim at points on a ship's hull
 ---rather than at its centre (`WeaponSystem:targetSurfaceOf`); at a contact without a generated mesh,
 ---at its centre.

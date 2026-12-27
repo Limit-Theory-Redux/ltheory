@@ -15,6 +15,7 @@ local PlayerArmament = require("Modules.Player.Managers.PlayerArmament")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local SavedBody = require("Shared.Helpers.SavedBody")
+local ShipPower = require("Modules.Fitting.ShipPower")
 
 local ShipData = ConstructComponents.ShipData
 
@@ -230,6 +231,8 @@ local function strip(ship)
         SensorComponents.Sensor }) do
         if ship:get(component) then ship:remove(component) end
     end
+    local power = ShipPower.of(ship)
+    if power then power:clearAsks() end
     local input = ship:get(ConstructComponents.ControlInput)
     if input then input:clearAxes() end
 end

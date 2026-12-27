@@ -18,8 +18,11 @@ local Component = require("Core.ECS.Component")
 ---@field nextLaunchAt number
 ---@field quietSince number|nil
 ---@field rebuildAt number|nil
+---@field building boolean Whether it builds a lost drone
 ---@field still boolean|nil Its drones stay aboard, whoever is near
 ---@field launched integer Drones launched, ever (each one's slot and name)
+---@field on boolean Whether it launches drones and builds lost ones
+---@field supply number How fast it builds, as a share, by the power it gets
 ---@overload fun(self: DroneBayComponent, spec: table): DroneBayComponent subclass internal
 ---@overload fun(spec: table): DroneBayComponent subclass external
 local DroneBayComponent = Subclass("DroneBayComponent", Component, function(self, spec)
@@ -37,7 +40,9 @@ local DroneBayComponent = Subclass("DroneBayComponent", Component, function(self
     self.nextLaunchAt = 0
     self.quietSince = nil
     self.rebuildAt = nil
+    self.building = false
     self.launched = 0
+    self.on, self.supply = spec.on ~= false, spec.supply or 1
 end)
 
 ---Makes it the bay of `spec` (as it is made with; nil for no bay left), with the drones it has: the ones
@@ -49,6 +54,7 @@ function DroneBayComponent:resize(spec)
     if not spec then return end
     self.kind, self.rangeM, self.launchS = spec.kind, spec.rangeM, spec.launchS
     self.quietS, self.rebuildS = spec.quietS, spec.rebuildS
+    self.on, self.supply = spec.on ~= false, spec.supply or 1
 end
 
 ---Puts every drone it has room for aboard, but those in flight.

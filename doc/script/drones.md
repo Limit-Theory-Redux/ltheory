@@ -18,7 +18,9 @@ and takes back aboard when the fight is over. They live in `script/Modules/Drone
 A ship's drone bay is a module in its loadout (`LoadoutDefs`; a frigate's holds
 four strike drones, a battleship's eight), which `ShipFit` gives the ship as its
 bay when it is built ([Ship modules](fitting.md)). A bay that is lost or broken
-launches no more; the drones in flight stay out until they are recalled.
+launches no more; the drones in flight stay out until they are recalled. One
+that is switched off or without power keeps its drones and launches and builds
+none; one short of power builds slower ([Power](power.md)).
 
 A kind without an armament (`Builder`, the industry ship's) never launches: its drones only build
 ([construction](construction.md#work)), which is counted, and drawn near the camera without bodies.

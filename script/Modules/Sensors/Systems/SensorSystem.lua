@@ -4,6 +4,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local SensorComponents    = require("Modules.Sensors.Components")
 local SensorModel         = require("Modules.Sensors.SensorModel")
 local SensorSignatures    = require("Modules.Sensors.SensorSignatures")
+local ShipPower           = require("Modules.Fitting.ShipPower")
 local NearbySignatures    = require("Modules.Sensors.NearbySignatures")
 local SubscriberProfile   = require("Shared.Tools.SubscriberProfile")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -51,6 +52,8 @@ local subscribed = false
 
 -- What is this near a scan's target, in its radii, counts as part of it: a hull's parts, a wreck's pieces.
 local CLEAR_RADII = 1.5
+-- Seconds a pulse keeps the array at full work: longer than the time between two runs of the model.
+local PULSE_S = 2
 
 --- Runs the sensors of `game` after every simulation step from now on, with
 --- its scenario's signature table (`Scenario.signatures`) or else the game's.
@@ -214,12 +217,16 @@ function SensorSystem:recall(entity, state, view)
     if record then SensorModel.remember(state, view, record:getLevel()) end
 end
 
---- Moves the sensor's aimed scan on.
+--- Moves the sensor's aimed scan on, and tells the ship's power how hard its sensor works: the array while
+--- it scans or pulses, the computer while it reads a scan.
 ---@param entity Entity the sensor's
 ---@param sensor SensorComponent
 ---@param dt number
 function SensorSystem:scan(entity, sensor, dt)
     local state = sensor:getState()
+    local working = (state.scanning or state.pulseAge < PULSE_S) and 1 or 0
+    ShipPower.report(entity, "sensor-array", working)
+    ShipPower.report(entity, "computer", state.scanning and 1 or 0)
     if not state.scanning and next(state.progress) == nil then return end
     state.inView = not state.scanning or self:sees(entity, state)
     SensorModel.stepScan(state, sensor:getReadings(), dt)

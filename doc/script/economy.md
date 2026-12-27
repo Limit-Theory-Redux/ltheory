@@ -372,7 +372,8 @@ entities (`AsteroidFieldSystem`). Captains find and mine them by the same rules:
 **One laser rule.** Captains and the player work the laser by the same rule and the stats of the ship's
 `MiningLaserComponent` (its model's in `LaserDesigns`, times how many it fires):
 - while the trigger is held the capacitor empties, in `burnS`; once empty it refills in `rechargeS`
-  before the laser fires again (`MiningSystem:power`);
+  before the laser fires again (`MiningSystem:power`), slower on a ship short of power
+  ([Power](power.md));
 - a firing laser takes ore from the rock it hits within its reach at its rate times how near a vein it
   hits (`cut`, `veinShare`: all of it within `Config.game.mining.veinCos` of a spot, `veinFloor` away
   from them).
