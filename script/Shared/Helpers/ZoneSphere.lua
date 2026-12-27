@@ -49,20 +49,15 @@ function ZoneSphere.centre(zone)
     return ZoneSphere.point(zone)
 end
 
--- Where a carrier's body is, for one test.
-local scratchCentre = Position()
-
+---Where the zone's centre is now, as `centre` tells it, without a new position for a zone that rides on a body.
 ---@param zone Entity
----@param radius gameunit From `ZoneSphere.radius`
----@param position Position
----@return boolean
-function ZoneSphere.contains(zone, radius, position)
-    -- (`centre`, without a new position a test.)
+---@param into Position Written when the zone rides on a body
+---@return Position
+function ZoneSphere.centreInto(zone, into)
     local carrier = ZoneSphere.carrier(zone)
     local rbCmp = carrier and carrier:get(PhysicsComponents.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
-    local centre = rb and rb:getPos(scratchCentre) or ZoneSphere.centre(zone)
-    return centre:distance(position) <= radius
+    return rb and rb:getPos(into) or ZoneSphere.centre(zone)
 end
 
 return ZoneSphere

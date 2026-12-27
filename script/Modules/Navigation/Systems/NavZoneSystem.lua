@@ -17,7 +17,7 @@ local function byZoneId(a, b) return a.zone.id < b.zone.id end
 
 ---The zones that are spheres, in id order so that events come in the same order for the same scene.
 ---The tables are reused by the next call: valid until then.
----@return table<integer, { zone: Entity, radius: gameunit }> zones
+---@return table<integer, { zone: Entity, radius: gameunit, centre: Position }> zones
 ---@return table<EntityId, true> live The ids of those zones
 local function sphereZones()
     local previous = zoneCount
@@ -30,8 +30,11 @@ local function sphereZones()
             if entry then
                 entry.zone, entry.radius = zone, radius
             else
-                zoneScratch[zoneCount] = { zone = zone, radius = radius }
+                entry = { zone = zone, radius = radius, scratch = Position() }
+                zoneScratch[zoneCount] = entry
             end
+            -- (Read once: every ship is tested against it, and no body moves meanwhile.)
+            entry.centre = ZoneSphere.centreInto(zone, entry.scratch)
         end
     end
     for i = zoneCount + 1, previous do zoneScratch[i] = nil end
@@ -69,7 +72,7 @@ end)
 ---Checks one ship against the zones, announcing what changed since its last check.
 ---@param ship Entity
 ---@param rb RigidBody
----@param zones table<integer, { zone: Entity, radius: gameunit }>
+---@param zones table<integer, { zone: Entity, radius: gameunit, centre: Position }>
 ---@param live table<EntityId, true>
 ---@return boolean changed Whether the ship entered or left a zone
 local function checkShip(ship, rb, zones, live)
@@ -82,7 +85,7 @@ local function checkShip(ship, rb, zones, live)
     local position = rb:getPos(scratchShip)
     for _, entry in ipairs(zones) do
         local id = entry.zone.id
-        local inside = ZoneSphere.contains(entry.zone, entry.radius, position)
+        local inside = entry.centre:distance(position) <= entry.radius
         if inside ~= membership:isInside(id) then
             membership:setInside(id, inside)
             announce(inside and ZONE_EVENTS.entered or ZONE_EVENTS.left, ship, id)

@@ -51,11 +51,17 @@ local FLIGHT_EVENTS = {
     blocked   = "NavOrderBlocked",
 }
 
----@class OrderHead A ship's head order, with what the frame needs of it
+---@class OrderHead An order's record (`recordOf`), with what the frame needs of it while it is its ship's head
 ---@field order Entity
+---@field status NavOrderStatusComponent
+---@field flight OrderFlightComponent
+---@field handler OrderHandler|nil Nil for a Hold or a Seek
+---@field spec Component|nil What the order flies to, of the handler's component type
+---@field moveTo MoveToOrderComponent|nil
+---@field seek SeekOrderComponent|nil
+---@field follow FollowOrderComponent|nil
 ---@field ship Entity
 ---@field slot integer The ship's agent
----@field handler OrderHandler|nil Nil for a Hold or a Seek
 ---@field goal OrderGoal|nil
 ---@field facing FacingGoalComponent|nil What the nose is to face, when the order says
 ---@field arrival MoveToOrderComponent|nil The order, when it has an arrival facing that applies
@@ -162,11 +168,12 @@ end
 ---Ends the order if it is cancelled or its ship is lost. Returns the ship while the order goes on.
 ---@param world NavWorldComponent
 ---@param order Entity
----@param navOrder Component
+---@param navOrder NavOrderComponent
+---@param status NavOrderStatusComponent The order's
 ---@return Entity|nil
-local function checkOrder(world, order, navOrder)
+local function checkOrder(world, order, navOrder, status)
     local ship = Registry:getEntityById(navOrder:getShipId())
-    if order:get(Components.OrderStatus):isCancelRequested() then
+    if status:isCancelRequested() then
         endOrder(world, order, ship, Status.Cancelled)
         return nil
     end
@@ -207,8 +214,8 @@ end
 
 ---Gives a suspended order the ship back, now that it is the head again.
 ---@param order Entity
-local function resumeOrder(order)
-    local status = order:get(Components.OrderStatus)
+---@param status NavOrderStatusComponent The order's
+local function resumeOrder(order, status)
     if status:getStatus() ~= Status.Suspended then return end
     status:setStatus(Status.Planning)
     EventBus:dispatch(Event[TRANSITION_EVENTS.resumed], order.id)
@@ -219,7 +226,7 @@ end
 ---@param head OrderHead
 ---@param seek SeekOrderComponent
 local function aimSeek(world, head, seek)
-    local flight = head.order:get(Components.OrderFlight)
+    local flight = head.flight
     if flight.seekRevision == seek:getRevision() then return end
     flight.seekRevision = seek:getRevision()
     world:getNav():setSeek(head.slot, seek:getPoint(), NavConfig.pointArrival(), seek:getPassSpeed())
@@ -237,7 +244,7 @@ end
 ---@param world NavWorldComponent
 ---@param head OrderHead
 local function beginOrder(world, head)
-    local flight = head.order:get(Components.OrderFlight)
+    local flight = head.flight
     if NavAgents.outdated(head.ship)
         and (not flight.begun or driveIdle(head.ship) and not PlanFlight.onArc(flight.plan)) then
         startOver(world, head.ship, flight)
@@ -262,14 +269,14 @@ local function beginOrder(world, head)
     -- Nor is a detour held from it.
     world:getNav():refresh(head.slot)
     if not head.handler then
-        local seek = head.order:get(Components.SeekOrder)
+        local seek = head.seek
         if seek then
             flight.seekRevision = nil
             aimSeek(world, head, seek)
         else
             world:getNav():setHold(head.slot, NavConfig.pointArrival())
         end
-        head.order:get(Components.OrderStatus):setStatus(Status.Active)
+        head.status:setStatus(Status.Active)
     end
 end
 
@@ -296,7 +303,7 @@ end
 local function aimNose(world, head)
     local drive = head.ship:get(ConstructComponents.TravelDrive)
     local driven = drive ~= nil and drive:isActive()
-    local onArc = PlanFlight.onArc(head.order:get(Components.OrderFlight).plan)
+    local onArc = PlanFlight.onArc(head.flight.plan)
     world:getNav():setNoseOnCourse(head.slot,
         driven or onArc or head.ship:get(Components.NoseOnCourse) ~= nil)
 end
@@ -337,7 +344,7 @@ end
 ---@param key integer The goal's key
 ---@param announce boolean
 local function startPlan(world, head, key, announce)
-    local flight = head.order:get(Components.OrderFlight)
+    local flight = head.flight
     -- A plan, of this order or of the agent's last one, may hold the agent to a corner's speed.
     NavSpeedCaps.cap(world:getNav(), head.slot, math.huge)
     dropPlans(flight)
@@ -407,7 +414,7 @@ end
 ---@param head OrderHead
 ---@param spec Component
 local function ensurePlan(world, head, spec)
-    local flight = head.order:get(Components.OrderFlight)
+    local flight = head.flight
     local handler, shipPos = head.handler, bodyOf(head.ship):getPos(scratchShip)
     local key = handler.key(spec, head.goal, shipPos, head.ship)
     head.drift = handler.drift and handler.drift(spec, head.goal, shipPos, head.ship)
@@ -508,7 +515,7 @@ end
 local function beginTracking(world, head, spec)
     local target = trackedTarget(head.order)
     if target and not isDormant(target) and not bodyInPhysics(world:getNav(), target) then return end
-    local flight = head.order:get(Components.OrderFlight)
+    local flight = head.flight
     dropPlans(flight)
     flight.tracking = true
     NavSpeedCaps.cap(world:getNav(), head.slot, math.huge)
@@ -535,8 +542,8 @@ end
 ---@param head OrderHead
 ---@return EntityId|nil
 local function movesTo(head)
-    local moveTo = head.handler and head.order:get(Components.MoveToOrder)
-    if not moveTo or head.order:get(Components.OrderStatus):hasEnded() then return nil end
+    local moveTo = head.handler and head.moveTo
+    if not moveTo or head.status:hasEnded() then return nil end
     return moveTo:getTargetEntityId()
 end
 
@@ -548,13 +555,13 @@ local function approachMembers(heads, targetId)
     local members = {}
     for _, head in ipairs(heads) do
         if movesTo(head) == targetId then
-            local goal = head.handler.goal(head.order:get(head.handler.spec), head.ship)
+            local goal = head.handler.goal(head.spec, head.ship)
             if goal then
                 members[#members + 1] = {
                     id = head.ship.id,
                     position = bodyOf(head.ship):getPos(),
                     step = PlanFlight.placeSpacing(PlanFlight.radiusOf(head.ship), goal.arrivalRadius),
-                    flight = head.order:get(Components.OrderFlight),
+                    flight = head.flight,
                 }
                 members[#members].place = members[#members].flight.place
             end
@@ -571,7 +578,7 @@ local function placeApproaches(heads)
     local wanting
     for _, head in ipairs(heads) do
         local targetId = movesTo(head)
-        local flight = head.order:get(Components.OrderFlight)
+        local flight = head.flight
         if flight.place and flight.place.target ~= targetId then flight.place = nil end
         if targetId and not flight.place then
             wanting = wanting or {}
@@ -598,7 +605,7 @@ end
 local function stopOf(head, shipPos, dist)
     local goal = head.goal
     local stop = PlanFlight.standOffGoal(shipPos, goal.targetPos, dist, dist, goal.safeRange)
-    local place = head.order:get(Components.OrderFlight).place
+    local place = head.flight.place
     if not place or dist <= goal.safeRange then return stop end
     local x, y, z = ApproachPlaces.offset(place)
     return Position(stop.x + x, stop.y + y, stop.z + z)
@@ -610,13 +617,13 @@ end
 ---@param head OrderHead
 ---@param dt number
 local function aimGoal(world, head, dt)
-    local spec = head.order:get(head.handler.spec)
+    local spec = head.spec
     head.goal = head.handler.goal(spec, head.ship)
     if not head.goal then
         endOrder(world, head.order, head.ship, Status.Failed, Failure.TargetLost)
         return
     end
-    local flight = head.order:get(Components.OrderFlight)
+    local flight = head.flight
     if flight.turnRevision then
         local arrival = head.arrival
         if arrival and arrival:getRevision() == flight.turnRevision then
@@ -795,7 +802,7 @@ local function turnOnArrival(world, head, flight)
     finishHold(world, head)
     local progress = head.order:get(Components.OrderProgress)
     progress.distanceLeft, progress.eta = 0, 0
-    head.order:get(Components.OrderStatus):setStatus(Status.Active)
+    head.status:setStatus(Status.Active)
     return true
 end
 
@@ -807,7 +814,7 @@ end
 ---@return boolean False while the ship still turns to its order's facing, holding its goal
 local function finishArrival(world, head, flight)
     if turnOnArrival(world, head, flight) then return true end
-    local spec = head.order:get(head.handler.spec)
+    local spec = head.spec
     if head.handler.track then
         beginTracking(world, head, spec)
         return true
@@ -878,7 +885,7 @@ local function finishTrack(world, head)
         - goal.safeRange)
     progress.eta = 0
     progress.nextWaypoint = nil
-    head.order:get(Components.OrderStatus):setStatus(Status.Active)
+    head.status:setStatus(Status.Active)
 end
 
 ---The first world of the game: the orders are flown in it.
@@ -914,51 +921,71 @@ function NavOrderSystem:onPreSim(data)
     self:update(data:deltaTime())
 end
 
+-- The heads of this frame: the list is kept from frame to frame.
+local heads = {}
+
+---The order's record. An order's components are made with it and stay its own, so they are looked up once; the
+---record is kept on the order and goes with it.
+---@param order Entity
+---@param navOrder NavOrderComponent The order's
+---@return OrderHead
+local function recordOf(order, navOrder)
+    local record = navOrder.record
+    if record then return record end
+    local handler = OrderHandlers[navOrder:getKind()]
+    record = {
+        order   = order,
+        status  = order:get(Components.OrderStatus),
+        flight  = order:get(Components.OrderFlight),
+        handler = handler,
+        spec    = handler and order:get(handler.spec),
+        facing  = order:get(Components.FacingGoal),
+        moveTo  = order:get(Components.MoveToOrder),
+        seek    = order:get(Components.SeekOrder),
+        follow  = order:get(Components.FollowOrder),
+    }
+    navOrder.record = record
+    return record
+end
+
 ---Ends the orders that are cancelled or whose ship is lost, and returns those that are the head of
 ---their ship's queue (resuming one that was suspended). An order behind the head waits; one that
 ---had begun is suspended.
 ---@param world NavWorldComponent
 ---@return OrderHead[]
--- The heads of this frame (the list and the records are kept from frame to frame: one per order, its
--- fields set again each frame), so a frame makes no table per ship.
-local heads, headOf = {}, setmetatable({}, { __mode = "k" })
-
 local function collectHeads(world)
     local n = 0
     for order, navOrder in Registry:view(Components.NavOrder) do
-        if not order:get(Components.OrderStatus):hasEnded() then
-            local ship = checkOrder(world, order, navOrder)
-            -- A virtual ship's head order is flown by its mover (`DormantShipSystem`), and goes on:
-            -- neither a head here nor suspended (its status stays). Its flight starts over, as a
-            -- suspended one does: the plan was made where the ship was, and it planned again from
-            -- where the mover has taken it when it is back in the scene.
-            if ship and isDormant(ship)
-                and ship:get(Components.OrderQueue):head() == order.id then
-                local flight = order:get(Components.OrderFlight)
+        local head = recordOf(order, navOrder)
+        local status, flight = head.status, head.flight
+        local ship = not status:hasEnded() and checkOrder(world, order, navOrder, status)
+        local first = ship and ship:get(Components.OrderQueue):head() == order.id
+        -- (An order that waits its turn has nothing to give up; its ship is the head order's to see to.)
+        if ship and (first or flight.begun) then
+            if first and isDormant(ship) then
+                -- A virtual ship's head order is flown by its mover (`DormantShipSystem`), and goes on:
+                -- neither a head here nor suspended (its status stays). Its flight starts over, as a
+                -- suspended one does: the plan was made where the ship was, and it planned again from
+                -- where the mover has taken it when it is back in the scene.
                 if flight.begun then
                     startOver(world, ship, flight)
                     flight.place = nil
                 end
-                ship = nil
-            end
-            -- A ship the player pilots or an AI has claimed flies no order: it leaves the world.
-            if ship and not flownByOrders(ship) then NavAgents.detach(world, ship) end
-            if ship and flownByOrders(ship) and ship:get(Components.OrderQueue):head() == order.id then
-                resumeOrder(order)
-                local head = headOf[order]
-                if not head then
-                    head = {}
-                    headOf[order] = head
+            else
+                -- A ship the player pilots or an AI has claimed flies no order: it leaves the world.
+                local flown = flownByOrders(ship)
+                if not flown then NavAgents.detach(world, ship) end
+                if flown and first then
+                    resumeOrder(order, status)
+                    head.ship = ship
+                    local moveTo = not head.facing and head.moveTo
+                    head.arrival = moveTo and moveTo:getArrivalFacing() and moveTo or nil
+                    head.slot, head.goal, head.drift, head.zoneSignature = nil, nil, nil, nil
+                    n = n + 1
+                    heads[n] = head
+                elseif flight.begun then
+                    suspendOrder(world, order, ship)
                 end
-                head.order, head.ship = order, ship
-                head.handler, head.facing = OrderHandlers[navOrder:getKind()], order:get(Components.FacingGoal)
-                local moveTo = not head.facing and order:get(Components.MoveToOrder)
-                head.arrival = moveTo and moveTo:getArrivalFacing() and moveTo or nil
-                head.slot, head.goal, head.drift, head.zoneSignature = nil, nil, nil, nil
-                n = n + 1
-                heads[n] = head
-            elseif ship and order:get(Components.OrderFlight).begun then
-                suspendOrder(world, order, ship)
             end
         end
     end
@@ -973,7 +1000,7 @@ end
 ---@param list OrderHead[]
 local function dropLostTargets(world, list)
     for _, head in ipairs(list) do
-        local flight = head.order:get(Components.OrderFlight)
+        local flight = head.flight
         if flight.tracking then
             local target = trackedTarget(head.order)
             if not target or isDormant(target) or not bodyInPhysics(world:getNav(), target) then
@@ -1014,9 +1041,9 @@ function NavOrderSystem:update(dt)
         NavAgentHelper.setFrameFromWell(world:getNav(), head.slot, head.ship)
         aimNose(world, head)
         if head.facing then aimFacing(world, head) end
-        local seek = not head.handler and head.order:get(Components.SeekOrder)
-        if seek and not head.order:get(Components.OrderStatus):hasEnded() then aimSeek(world, head, seek) end
-        if head.handler and not head.order:get(Components.OrderStatus):hasEnded() then aimGoal(world, head, dt) end
+        local seek = not head.handler and head.seek
+        if seek and not head.status:hasEnded() then aimSeek(world, head, seek) end
+        if head.handler and not head.status:hasEnded() then aimGoal(world, head, dt) end
     end
     dropLostTargets(world, heads)
     local changed = self.zones:update()
@@ -1026,10 +1053,10 @@ function NavOrderSystem:update(dt)
 
     for _, head in ipairs(heads) do
         -- A ship whose agent the step dropped has no results this time.
-        if head.ship:get(Components.NavAgent) and not head.order:get(Components.OrderStatus):hasEnded() then
+        if head.ship:get(Components.NavAgent) and not head.status:hasEnded() then
             if not head.handler then
                 finishHold(world, head)
-            elseif head.order:get(Components.OrderFlight).tracking then
+            elseif head.flight.tracking then
                 finishTrack(world, head)
             else
                 finishGoal(world, head)
