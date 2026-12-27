@@ -42,6 +42,7 @@ local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local PowerDefs = require("Shared.Definitions.PowerDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 
 ---@class PowerBudgetTest: Application
 local PowerBudgetTest = Subclass("PowerBudgetTest", Application)
@@ -72,16 +73,24 @@ local function classOf(ship) return ship:get(Constructs.FlightProfile):getClass(
 
 local function profileOf(ship) return Constructs.FlightProfile.ProfileOf(ship) end
 
+---A ship kind's hull as the game builds it, the size its generator gives it included.
+---@param kindName string
+---@param style HullStyle
+---@return table
+local function hullConfig(kindName, style)
+    local kind = ShipKinds[kindName]
+    local config = { generation = HullStyles.generationOf(style, kind.style or kindName),
+        hull = HullClasses:sizeOf(kindName), position = Position(0, 0, 0), loadout = kindName,
+        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"] }
+    config.scale = SpawnerSystem.scaleOf(config, SEED)
+    return config
+end
+
 ---@param kindName string
 ---@param style table
 ---@return Entity A ship of the kind as it is built, that flies
 local function build(kindName, style)
-    local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
-    local ship = ShipGenerator:create(SEED, Enums.ShipType.Fighter, {
-        generation = HullStyles.generationOf(style, kind.style or kindName), hull = hull,
-        scale = Config.game.shipHulls.scale[hull], position = Position(0, 0, 0), loadout = kindName,
-        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
-    })
+    local ship = ShipGenerator:create(SEED, Enums.ShipType.Fighter, hullConfig(kindName, style))
     ship:add(Constructs.ControlInput())
     return ship
 end
@@ -491,10 +500,7 @@ function PowerBudgetTest:onInit()
             if HullStyles.generationOf(style, kind.style or kindName) then
                 self:checkKind(styleName .. " " .. kindName, kindName, style)
                 if kindName == "Frigate" then styled = styled or style end
-                local hull = HullClasses:sizeOf(kindName)
-                local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, {
-                    generation = HullStyles.generationOf(style, kind.style or kindName), hull = hull,
-                    scale = Config.game.shipHulls.scale[hull], loadout = kindName })
+                local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, hullConfig(kindName, style))
                 loadouts[kindName], counts[kindName] = slots, countHull(styleName, slots, counts[kindName])
             end
         end
