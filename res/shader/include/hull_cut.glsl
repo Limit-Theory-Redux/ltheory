@@ -6,8 +6,9 @@
    front of the opening's plane; along the cut the opening's gas burns on the hull in
    a thin, uneven line (`Shared/Rendering/HullCut` fills the values).
 
-   Usage: #include draw_block, then #include hull_cut (needs `pos`, camera-relative)
-     cutHull()          call first in main: drops what is past the plane
+   Usage: #include deferred and draw_block, then #include hull_cut (needs `pos`, camera-relative)
+     cutHull()          call last in main: drops what is past the plane. In Metal a shader runs on
+                        after a `discard`, so its outputs are empty by then and nothing follows
      cutGlow(at, glow)  whether the line runs here, and its HDR light; `at` a place on
                         the hull (mesh units, so the line's unevenness stays on it)
 
@@ -46,7 +47,10 @@ bool cutInside() {
 }
 
 void cutHull() {
-  if (drawUser[6].w != 0.0 && cutDistance() < 0.0 && (drawUser[6].w > 0.0 || !cutInside())) discard;
+  if (drawUser[6].w != 0.0 && cutDistance() < 0.0 && (drawUser[6].w > 0.0 || !cutInside())) {
+    outColor = outGBuffer1 = outGBuffer2 = vec4(0.0);
+    discard;
+  }
 }
 
 float cutNoise(vec3 x) {

@@ -272,7 +272,6 @@ vec3 nozzleGlow(vec2 q, vec3 v, float burn, float heat) {
 
 void main() {
   fadeOut();
-  cutHull();
   vec3 N = normalize(normal);
   // The normal in the mesh's own space (the world normal is mWorldIT's; back through mWorld's
   // transpose): faces, sides and the tail are told apart in the mesh's frame, as positions are.
@@ -814,4 +813,5 @@ void main() {
   setNormal(N);
   setRoughness(gloss);
   setMaterial(material);
+  cutHull();
 }
