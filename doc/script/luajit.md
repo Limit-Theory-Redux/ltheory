@@ -18,6 +18,12 @@ LuaJIT compiles *traces*: the path one hot loop or function takes, including the
 recording a trace hits something it can't compile, the trace aborts. After enough aborts at one place LuaJIT
 **blacklists** that function. From then on every trace that calls the blacklisted function aborts too.
 
+An abort is also an exception: LuaJIT throws out of the recorder, the way `error` does. On Apple Silicon the system's
+unwinder takes hundreds of times longer for that than LuaJIT's own, so `.cargo/config.toml` builds LuaJIT there with
+`LUAJIT_UNWIND_INTERNAL`. Without it every abort, and every error a `pcall` catches, costs a noticeable part of a frame,
+charged to whatever happened to run. An existing target folder keeps its LuaJIT when the flag changes: run
+`cargo clean -p mlua-sys` (with `--release` for a release build) once.
+
 So a small helper that fails to compile can switch off the JIT for everything that calls it. The worst case found
 so far was the global `type` (`Core/LuaExtensions/TypeEx.lua`). It called `getmetatable` on every value, and
 LuaJIT can't compile `getmetatable` on cdata. Once `type` was blacklisted, every trace through `Registry`,
