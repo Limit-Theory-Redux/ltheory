@@ -6,6 +6,7 @@
 #include wormhole_sky
 #include travel_palette
 #include sky_lod
+#include space_fog
 
 /* -- A wormhole's opening from behind -----------------------------------------------
    The far side of an opening that stands in a gate (GateGuideSystem), on a disc
@@ -46,6 +47,8 @@ void main() {
   // Softer where it is squeezed.
   float squeeze = clamp(kEinstein * kEinstein / max(r * r, 0.02), 0.0, 24.0);
   vec3 sky = skyBrightness * linear(textureLod(envMap, d, skyLod(0.5 + log2(1.0 + squeeze))).rgb);
+  // Under the haze that lies over the backdrop everywhere.
+  sky = mix(sky, spaceBackdropHaze(d), spaceSkyHaze);
 
   // The mist: slow billows that hardly move, denser toward the middle, where nothing is seen through it.
   vec2 at = vec2(cos(a), sin(a)) * r;

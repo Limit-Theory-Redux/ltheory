@@ -236,6 +236,8 @@ through where the player can see it. `GatePassageSystem` flies those ships for t
   other with room between. A wide ship takes the whole mouth.
 - **When not.** A gate too far off to see, a ship too large for the mouth or one that sleeps: the ship is simply gone,
   or there. A ship that finds no way in for a minute goes that way too.
+- **Drones.** A carrier's drones come aboard as it sinks in.
+- **Destroyed on the way.** It goes nowhere: its wreck drifts back out of the mouth and stays in this system.
 
 **The cut.** What is past the mouth's plane isn't there, so a ship never sticks out behind the gate. `HullCut` holds
 the plane of each ship that is half through. The two hull shaders drop every pixel beyond it (`include/hull_cut`),
