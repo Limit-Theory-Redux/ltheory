@@ -75,10 +75,15 @@ local function addEvent(idx, e)
     end
 end
 
+-- Entries the index takes in between two pauses.
+local SLICE = 200
+
 ---The model's index, brought up to its last event, remnant and legend. Kept with the model, never saved.
 ---@param model CivModel
+---@param pause fun()|nil Called now and then, so that the first index of a long history can be made in slices;
+---another caller may go on with it meanwhile
 ---@return NewsPastIndex
-function Past.index(model)
+function Past.index(model, pause)
     local idx = model.past
     local legends = model.legends or {}
     if not idx or idx.events > #model.events or idx.from ~= model.legends then
@@ -89,18 +94,22 @@ function Past.index(model)
         }
         model.past = idx
     end
-    for id = idx.events + 1, #model.events do addEvent(idx, model.events[id]) end
-    idx.events = #model.events
-    for id = idx.remnants + 1, #model.remnants do
-        local field = model.remnants[id]
+    while idx.events < #model.events do
+        idx.events = idx.events + 1
+        addEvent(idx, model.events[idx.events])
+        if pause and idx.events % SLICE == 0 then pause() end
+    end
+    while idx.remnants < #model.remnants do
+        idx.remnants = idx.remnants + 1
+        local field = model.remnants[idx.remnants]
         if field.kind == "battlefield" then
             put(idx.battle, field.cause, field)
             put(idx.fieldAt, field.system, field)
             put(idx.fieldsOf, field.faction, field)
             if field.other ~= field.faction then put(idx.fieldsOf, field.other, field) end
         end
+        if pause and idx.remnants % SLICE == 0 then pause() end
     end
-    idx.remnants = #model.remnants
     for id = idx.legends + 1, #legends do
         local legend = legends[id]
         if legend.kind == "battle" then

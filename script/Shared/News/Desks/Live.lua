@@ -281,7 +281,7 @@ Desks.shortage = {
                 "{:T} waits for {:g} after loss of a hauler",
             },
             lead = {
-                "{:T} in {P} is almost out of {:g}, after {:by} destroyed the hauler that was bringing it.",
+                "{:T} in {P} is almost out of {:g}, after {:by} destroyed the hauler that was bringing more.",
                 "The loss of a single hauler has left {:T} in {P} almost without {:g}.",
                 "{:T} in {P} has hardly any {:g} left. The hauler that was bringing more has been destroyed.",
                 "An attack on a hauler has cut off {:T} in {P} from its {:g}.",
@@ -297,9 +297,9 @@ Desks.shortage = {
                 "The {:g} never arrived: {:T} is almost out",
             },
             lead = {
-                "{:T} in {P} is almost out of {:g}. The convoy that was bringing it was destroyed by {:by}.",
+                "{:T} in {P} is almost out of {:g}. The convoy that was bringing more was destroyed by {:by}.",
                 "A convoy that {:by} destroyed never reached {:T} in {P}, and now the station has hardly any {:g} left.",
-                "The {:g} for {:T} in {P} was on a convoy that {:by} destroyed. The station's stores are nearly empty.",
+                "The convoy with {:g} for {:T} in {P} was destroyed by {:by}. The station's stores are nearly empty.",
             },
         },
         {
@@ -313,7 +313,7 @@ Desks.shortage = {
             },
             lead = {
                 "Raiders have robbed {:T} in {P}, and now it is almost out of {:g}.",
-                "{:T} in {P} has hardly any {:g} left. Raiders had taken it from the stores.",
+                "{:T} in {P} has hardly any {:g} left. Raiders have robbed its stores.",
                 "After a raid on its stores, {:T} in {P} is running out of {:g}.",
             },
         },
@@ -327,7 +327,7 @@ Desks.shortage = {
                 "No more {:g} from {:L}: {:T} runs short",
             },
             lead = {
-                "{:T} in {P} is almost out of {:g}, since {:L}, which made it, was destroyed.",
+                "{:T} in {P} is almost out of {:g}, since {:L}, which made {:g}, was destroyed.",
                 "The destruction of {:L} has left {:T} in {P} without {:g}.",
                 "{:L} made {:g}. Since it was destroyed, {:T} in {P} has hardly any left.",
             },
@@ -345,7 +345,7 @@ Desks.shortage = {
             lead = {
                 "{:T} in {P} is almost out of {:g}. The cause is not known.",
                 "Stores of {:g} at {:T} in {P} are nearly empty. Nobody has said why.",
-                "There is hardly any {:g} left at {:T} in {P}. The cause is not known.",
+                "{:T} in {P} has hardly any {:g} left. The cause is not known.",
                 "{:T} in {P} is running out of {:g}, and it is not clear why.",
             },
         },
@@ -366,7 +366,7 @@ Desks.shortage = {
                 w:pick("uses", {
                     "The station needs {:g} to make {:u}.",
                     "Without {:g} the station cannot make {:u}.",
-                    "The {:g} is for the {:u} that the station makes.",
+                    "The station makes {:u} from {:g}.",
                 }),
                 x = { u = s.uses },
             })
@@ -387,7 +387,7 @@ Desks.shortageOver = {
             when = function(s) return { T = s.station, g = s.good, t = s.lasted } end,
             head = {
                 "{:T} has {:g} again",
-                "{:g} is back at {:T}",
+                "{:T} no longer short of {:g}",
                 "End of shortage at {:T}",
             },
             lead = {
