@@ -487,11 +487,16 @@ function RefitTest:checkFoundWear()
     if not self:reload("foundWear") then return end
     ship, laser = ships.Miner, LaserDesigns.get(FOUND.model)
     self:check(laser.state == "stored" and laser.condition == 0, "and is so after a load")
-    self:check(self:fitFound(ship, id) and condition(ship, "mining") == 0 and ship:get(Economy.MiningLaser) == nil,
-        "fitted again, it doesn't mine")
+    -- A ship loads undocked, and the station isn't in the save.
+    self.station = makeStation("Outfitter")
+    dock(ship, self.station)
+    local ok, why = self:fitFound(ship, id)
+    self:check(ok and condition(ship, "mining") == 0 and ship:get(Economy.MiningLaser) == nil,
+        "fitted again, it doesn't mine (%s)", tostring(why))
     ShipFit.repairModules(ship, 1)
-    self:check(self:refit(ship, id, nil) and laser.state == "stored" and laser.condition == nil,
-        "mended on the ship, it comes out whole")
+    ok, why = self:refit(ship, id, nil)
+    self:check(ok and laser.state == "stored" and laser.condition == nil,
+        "mended on the ship, it comes out whole (%s)", tostring(why))
 end
 
 ---The Loadout screen's pick and what it would come to, without the screen.
