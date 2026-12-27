@@ -8,6 +8,8 @@
 
 local Physics            = require('Modules.Physics.Components')
 local Rendering          = require('Modules.Rendering.Components')
+local CelestialObjects   = require('Modules.CelestialObjects.Components')
+local Registry           = require('Core.ECS.Registry')
 local RenderCoreSystem   = require('Modules.Rendering.Systems.RenderCoreSystem')
 local Construction       = require('Modules.Construction.Components')
 local ConstructionConfig = require('Config.Economy.ConstructionConfig')
@@ -78,33 +80,50 @@ function BuildingDepot:captureTick()
     self.shot = nil
 end
 
----The site of a faction that has to hire a ship for it.
+---The way to the star whose light falls on the hulls.
+---@return Vec3f
+local function sunward()
+    local light = RenderCoreSystem.directionalLights and RenderCoreSystem.directionalLights[1]
+    return light and Vec3f(-light.dir.x, -light.dir.y, -light.dir.z):normalize() or Vec3f(0, 0, 1)
+end
+
+---Whether no planet or moon stands between a place and the star.
+---@param at Position
+---@return boolean
+local function inSunlight(at)
+    local sun = sunward()
+    for _, kind in ipairs({ CelestialObjects.Planet, CelestialObjects.Moon }) do
+        for body in Registry:view(kind) do
+            local transform = body:get(Physics.Transform)
+            local p, radius = transform:getPos(), transform:getScale() * 1.1
+            local x, y, z = p.x - at.x, p.y - at.y, p.z - at.z
+            local along = x * sun.x + y * sun.y + z * sun.z
+            if along > 0 and x * x + y * y + z * z - along * along < radius * radius then return false end
+        end
+    end
+    return true
+end
+
+---The site of a faction that has to hire a ship for it, in the light of the star.
 ---@return Entity|nil
 local function found()
     for _, faction in ipairs(SpawnerSystem:getFactions()) do
-        local beside = not FactionManager:isMarauders(faction.entity) and faction.stations[1]
-        if beside then
-            AccountManager:deposit(AccountManager:accountOf(faction.leader), 1e7, "test")
+        local stations = not FactionManager:isMarauders(faction.entity) and faction.stations or {}
+        if #stations > 0 then AccountManager:deposit(AccountManager:accountOf(faction.leader), 1e7, "test") end
+        for _, beside in ipairs(stations) do
             local at = bodyOf(beside):getPos()
             for i = 2, 6 do
                 local out = units(i * ConstructionConfig.drone.reachM)
                 for _, side in ipairs({ 1, -1 }) do
                     local spec = { kind = KIND, beside = beside, owner = faction.leader,
                         position = Position(at.x + side * out, at.y, at.z) }
-                    local quote = ConstructionSites.quote(spec)
-                    if not quote.why and quote.crew > 0 then return ConstructionSites.found(spec) end
+                    local quote = inSunlight(spec.position) and ConstructionSites.quote(spec)
+                    if quote and not quote.why and quote.crew > 0 then return ConstructionSites.found(spec) end
                 end
             end
         end
     end
     return nil
-end
-
----The way to the star whose light falls on the hulls.
----@return Vec3f
-local function sunward()
-    local light = RenderCoreSystem.directionalLights and RenderCoreSystem.directionalLights[1]
-    return light and Vec3f(-light.dir.x, -light.dir.y, -light.dir.z):normalize() or Vec3f(0, 0, 1)
 end
 
 ---The direction from one hull to another.
@@ -123,7 +142,7 @@ end
 ---Turns the camera on the depot.
 ---@param metres number How far away
 ---@param lit boolean With the star behind the camera, else before it
----@param axis Vec3f|nil Square to this, so that what lies along it stands side by side
+---@param axis Vec3f|nil More from the side of this, so that what lies along it stands side by side
 function BuildingDepot:look(metres, lit, axis)
     local dir, sign = sunward(), lit and 1 or -1
     dir = Vec3f(dir.x * sign, dir.y * sign, dir.z * sign)
@@ -132,7 +151,7 @@ function BuildingDepot:look(metres, lit, axis)
         local way = towards(self.depot, self.hauler)
         dir = Vec3f(dir.x + way.x * 0.35, dir.y + way.y * 0.35, dir.z + way.z * 0.35):normalize()
     end
-    if axis then dir = without(dir, axis, 1) end
+    if axis then dir = without(dir, axis, 0.7) end
     -- Not in or behind the construction ship.
     local ship = not axis and ConstructionSites.shipOf(self.site)
     if ship then
