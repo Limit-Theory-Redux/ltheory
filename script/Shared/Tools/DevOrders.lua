@@ -111,8 +111,9 @@ function DevOrders.bringHere(ship)
     if require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) then return "It is docked, or docking" end
     if not body then return DevCheats.nameOf(ship) .. " can't be moved" end
     require("Modules.Presence").DormantShips:wake(ship)
-    local place = DevSpawner.placesBy({ body:getBoundingRadiusCompound() }, 0)[1]
-    if not place then return "There is no free place beside you" end
+    local places, why = DevSpawner.placesBy({ body:getBoundingRadiusCompound() }, 0)
+    local place = places[1]
+    if not place then return why or "No free space beside you" end
     body:setPos(place)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
     return DevCheats.nameOf(ship) .. " is beside you"

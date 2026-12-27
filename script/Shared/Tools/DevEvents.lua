@@ -21,9 +21,12 @@ local DevSpawner      = require("Shared.Tools.DevSpawner")
 ---@field signal Entity|nil The last signal made
 local DevEvents = { made = {}, signal = nil }
 
--- The ships of a fight's side, and how far off they appear, metres.
-local SIDE = { kind = "Corvette", count = 4 }
+-- How far off a fight's ships appear, metres.
 local NEAR_M = 4000
+-- What a fight's sides are worth, in solo hulls (a war fleet's) or fighters (a patrol's), and how many pirates come.
+local BATTLE_WORTH, STRIKE_WORTH, PATROL_WORTH, PIRATES = 12, 6, 4, 4
+-- How much there is at a signal's place.
+local SITE_AMOUNT = 4
 -- How far off a signal is, metres, and how many offences make a realm hunt at the most.
 local SIGNAL_M, OFFENCES = 20000, 40
 -- Economy seconds hunters get to appear before it is given up.
@@ -59,14 +62,25 @@ local function command(ships, kind, targetOf)
     return ordered
 end
 
+---The ships a realm sends to war: made up as the game's own war fleets are.
+---@param worth number In solo hulls
+---@return { kind: string, count: integer }[]
+local function warWing(worth) return require("Shared.Definitions.WarFleetDefs").compose(worth) end
+
 ---The ships of one side of a fight, once the game has run on and they have their captains.
 ---@param entry SpawnedFaction
 ---@param near Entity
----@param distanceM number
+---@param wing { kind: string, count: integer }[]
 ---@return Entity[] # None when they couldn't be made: `DevSpawner` has said why
-local function sideOf(entry, near, distanceM)
-    local ships = DevSpawner:makeShips({ kind = SIDE.kind, count = SIDE.count, distanceM = distanceM, entry = entry,
-        near = near, side = DevSpawner.Side.Friendly })
+local function sideOf(entry, near, wing)
+    local ships = {}
+    for _, part in ipairs(wing) do
+        for _, ship in ipairs(DevSpawner:makeShips({ kind = part.kind, count = part.count, distanceM = NEAR_M,
+            entry = entry, near = near, side = DevSpawner.Side.Friendly, quiet = true })) do
+            ships[#ships + 1] = ship
+        end
+        if not Registry:hasEntity(near) then break end
+    end
     local function ready()
         for _, ship in ipairs(ships) do
             local there = Registry:hasEntity(ship)
@@ -88,18 +102,42 @@ local function fight(work)
     end)
 end
 
----Pirates attack the station that is the player's target, else the nearest.
+---Makes two factions enemies, until their relation drifts back; nothing for two that are.
+---@param a Entity
+---@param b Entity
+local function makeFoes(a, b)
+    if not FactionManager:isHostile(a, b) then FactionManager:setRelation(a, b, -1) end
+end
+
+---A realm here to fight a faction: one that is its enemy, else the first other one; nil without another.
+---@param faction Entity
+---@return SpawnedFaction|nil
+local function foeOf(faction)
+    local first
+    for _, entry in ipairs(DevRealms.here()) do
+        if FactionManager:isHostile(entry.entity, faction) then return entry end
+        if not first and not FactionManager:sameRealm(entry.entity, faction) then first = entry end
+    end
+    return first
+end
+
+---A realm's war wing strikes the station that is the player's target, else the nearest, as an enemy's does in a
+---war. (Pirates only raid ships.)
 ---@return boolean started
 function DevEvents.raidStation()
     return fight(function()
         local station = DevBuild.station()
-        if not station then return DevSpawner:say("There is no station here to raid") end
-        local ships = sideOf(DevRealms.pirates(), station, NEAR_M)
+        local faction = station and FactionManager:factionOf(station)
+        if not station or not faction then return DevSpawner:say("There is no realm's station here to raid") end
+        local foe = foeOf(faction)
+        if not foe then return DevSpawner:say("It takes another realm in this system") end
+        local ships = sideOf(foe, station, warWing(STRIKE_WORTH))
         if #ships == 0 then return end
         if not Registry:hasEntity(station) then return DevSpawner:say("The station is gone") end
+        makeFoes(foe.entity, faction)
         local n = command(ships, "assault", function() return station end)
-        DevSpawner:say(n > 0 and string.format("%d pirates attack %s", n, DevCheats.nameOf(station))
-            or "The pirates here have no quarrel with that station")
+        DevSpawner:say(n > 0 and string.format("%d ships of %s attack %s", n, DevRealms.nameOf(foe),
+            DevCheats.nameOf(station)) or "Their ships are here, but won't attack: a truce holds")
     end)
 end
 
@@ -122,7 +160,7 @@ function DevEvents.raidConvoy()
     return fight(function()
         local cargo = convoyShip()
         if not cargo then return DevSpawner:say("No convoy flies through this system now") end
-        local ships = sideOf(DevRealms.pirates(), cargo, NEAR_M)
+        local ships = sideOf(DevRealms.pirates(), cargo, { { kind = "Fighter", count = PIRATES } })
         if #ships == 0 then return end
         if not Registry:hasEntity(cargo) then return DevSpawner:say("The convoy has left") end
         local n = command(ships, "attack", function() return cargo end)
@@ -151,11 +189,11 @@ function DevEvents.battle()
     return fight(function()
         local a, b = foes()
         if not a or not b then return DevSpawner:say("It takes two realms in this system") end
-        if not FactionManager:isHostile(a.entity, b.entity) then FactionManager:setRelation(a.entity, b.entity, -1) end
         local mine = PlayerManager:getShip()
-        local first = sideOf(a, mine, NEAR_M)
-        local second = first[1] and sideOf(b, first[1], NEAR_M) or {}
+        local first = sideOf(a, mine, warWing(BATTLE_WORTH))
+        local second = first[1] and sideOf(b, first[1], warWing(BATTLE_WORTH)) or {}
         if #second == 0 then return end
+        makeFoes(a.entity, b.entity)
         local n = command(first, "attack", function(i) return Registry:alive(second[(i - 1) % #second + 1].id) end)
             + command(second, "attack", function(i) return Registry:alive(first[(i - 1) % #first + 1].id) end)
         if n == 0 then return DevSpawner:say("Their ships are here, but won't fight: a truce holds") end
@@ -163,13 +201,16 @@ function DevEvents.battle()
     end)
 end
 
----A friendly realm's ships fly a patrol round the station that is the player's target, else the nearest.
+---A friendly realm's ships fly a patrol round the station that is the player's target, else the nearest: the ships
+---its patrols are made of (`SpawnerSystem:patrolOf`).
 ---@return boolean started
 function DevEvents.patrol()
     return fight(function()
         local station, entry = DevBuild.station(), DevRealms.friend()
         if not station or not entry then return DevSpawner:say("It takes a station and a realm in this system") end
-        local ships = sideOf(entry, station, NEAR_M)
+        local corvettes, fighters = spawner():patrolOf(PATROL_WORTH)
+        local ships = sideOf(entry, station, { { kind = "Corvette", count = corvettes },
+            { kind = "Fighter", count = fighters } })
         if #ships == 0 then return end
         if not Registry:hasEntity(station) then return DevSpawner:say("The station is gone") end
         local n = command(ships, "guard", function() return station end)
@@ -254,11 +295,11 @@ local function signalSpec(signals, kind, at)
     elseif kind ~= "beacon" then
         local sides, sideFor = {}, require("Modules.Discovery.Managers.LegendSignals").sideOf
         for _, entry in ipairs(DevRealms.here()) do
-            local side = #sides < 2 and entry.history and sideFor(model, entry.history, SIDE.count)
+            local side = #sides < 2 and entry.history and sideFor(model, entry.history, SITE_AMOUNT)
             if side then sides[#sides + 1] = side end
         end
         spec.faction = sides[1] and sides[1].name
-        spec.site = { age = OLD_YEARS, amount = SIDE.count, sides = kind ~= "cache" and sides or nil }
+        spec.site = { age = OLD_YEARS, amount = SITE_AMOUNT, sides = kind ~= "cache" and sides or nil }
         spec.holds.credits = 1000
         spec.holds.log = "Made with the developer tools."
     end
@@ -283,9 +324,10 @@ function DevEvents.makeSignal(index)
     return DevSpawner:run(function()
         local wanted, signals = DevEvents.Signals[index], require("Modules.Discovery.Systems.SignalSystem")
         local radius = ScaleConfig:toGameUnits(2000, "starSystem")
-        local place = DevSpawner.placesBy({ radius }, ScaleConfig:toGameUnits(SIGNAL_M, "starSystem"), nil,
-            signalPlaces(radius))[1]
-        if not place then return DevSpawner:say("There is no free place for a signal") end
+        local places, why = DevSpawner.placesBy({ radius }, ScaleConfig:toGameUnits(SIGNAL_M, "starSystem"), nil,
+            signalPlaces(radius))
+        local place = places[1]
+        if not place then return DevSpawner:say("Nothing made. " .. (why or "No free space there")) end
         local signal = signals:make(signalSpec(signals, wanted.kind, place))
         DevEvents.signal = signal
         local DiscoverySystem = require("Modules.Discovery.Systems.DiscoverySystem")

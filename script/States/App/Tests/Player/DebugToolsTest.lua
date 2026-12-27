@@ -1,6 +1,7 @@
 -- The Debug screen's travel, building, events, orders to the target, switches and files (doc/script/dev-tools.md) in
--- a running game: each is started and its first effect checked, a fight by its ships' orders, a hunt by the hunters'
--- arrival. Every switch is set, and everything is as before after the game's end puts it back. Then a jump by name.
+-- a running game: each is started and its first effect checked, a fight by its ships' orders and kinds, a hunt by the
+-- hunters' arrival. The game is saved in the middle of a battle and loaded: its ships are as they were. Every switch
+-- is set, and everything is as before after the game's end puts it back. Last a jump by name.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/DebugToolsTest
@@ -14,6 +15,8 @@ local PhysicsComponents   = require('Modules.Physics.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
 local Construction        = require('Modules.Construction.Components')
 local Factions            = require('Modules.Factions.Components')
+local FactionManager      = require('Modules.Factions.Managers.FactionManager')
+local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
 local Celestial           = require('Modules.CelestialObjects.Components')
 local AccountManager      = require('Modules.Economy.Managers.AccountManager')
 local ConstructionSites   = require('Modules.Construction.Managers.ConstructionSites')
@@ -38,6 +41,8 @@ local DevOrders           = require('Shared.Tools.DevOrders')
 local DevSwitches         = require('Shared.Tools.DevSwitches')
 local DevCheats           = require('Shared.Tools.DevCheats')
 local DebugView           = require('UI.HmGui.Views.Gameplay.Debug')
+local SaveGame            = require('Core.Save.SaveGame')
+local GameSave            = require('States.GameSave')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DebugToolsTest: LimitTheoryRedux
@@ -47,8 +52,11 @@ local SHOTS = os.getenv('LTHEORY_DEBUG_SHOTS')
 -- Seconds any one step may take before it counts as failed; the test goes on with the next.
 local STEP_S = 60
 local SETTLE_FRAMES = 120
--- The jump builds a whole system, seconds.
-local JUMP_S = 300
+-- A load and a jump build a whole system, and a fight many hulls, seconds.
+local LOAD_S, JUMP_S, FIGHT_S = 300, 300, 120
+-- The scheduler's share of a frame while they do, ms.
+local BUILD_BUDGET_MS = 250
+local SLOT = "debugtoolstest"
 -- Frames a tab is up before its screenshot.
 local SHOT_FRAMES = 20
 -- The scheduler's share of a frame here: nobody plays, so the hulls may take more of it.
@@ -65,7 +73,7 @@ DebugToolsTest.autostartSeed = 7
 function DebugToolsTest:onInit()
     Game.onInit(self)
     if SHOTS then self.captureMode = true end
-    FrameScheduler.budgetMs = BUDGET_MS
+    FrameScheduler.budgetMs, SaveGame.FRAME_BUDGET_MS = BUDGET_MS, BUILD_BUDGET_MS
 end
 
 function DebugToolsTest:captureTick()
@@ -145,7 +153,8 @@ local function step(name, run, seconds) steps[#steps + 1] = { name = name, run =
 ---@param name string
 ---@param start fun(self: DebugToolsTest): boolean
 ---@param check fun(self: DebugToolsTest)
-local function making(name, start, check)
+---@param seconds number|nil What it may take; `STEP_S` by default
+local function making(name, start, check, seconds)
     step(name, function(self)
         if DevSpawner:isBusy() then return end
         if not self.started then
@@ -155,14 +164,128 @@ local function making(name, start, check)
         end
         check(self)
         return true
-    end)
+    end, seconds)
 end
+
+-- Fights ---------------------------------------------------------------------------------------------
+
+step("a safe ship", function()
+    -- Nobody plays: what is started here must not end the player's ship, or the steps after it.
+    DevCheats.setSafe(true)
+    return true
+end)
+
+---The kinds of the ships, as "2 Fighter, 1 Frigate".
+---@param ships Entity[]
+---@return string
+local function kindsOf(ships)
+    local isOne, count, list = {}, {}, {}
+    for _, ship in ipairs(ships) do isOne[ship.id] = true end
+    for _, agent in ipairs(SpawnerSystem:getAgents()) do
+        if isOne[agent.entity.id] then count[agent.kind] = (count[agent.kind] or 0) + 1 end
+    end
+    for kind, n in pairs(count) do list[#list + 1] = n .. " " .. kind end
+    table.sort(list)
+    return table.concat(list, ", ")
+end
+
+---Checks a fight just made: how many of its ships have the order, and that they are of the kinds the game sends.
+---@param test DebugToolsTest
+---@param order string
+---@param least integer
+---@param kinds string
+local function checkFight(test, order, least, kinds)
+    local n, made = ordered(DevEvents.made, order), kindsOf(DevEvents.made)
+    test:check(n >= least, "%d ships have the order to %s (%s)", n, order, tostring(DevSpawner:status()))
+    test:check(made == kinds, "they are the game's own mix (%s; wanted %s)", made, kinds)
+end
+
+making("a raid on a station", DevEvents.raidStation, function(self)
+    checkFight(self, "assault", 4, "1 Frigate, 3 Fighter")
+    clear(DevEvents.made)
+end, FIGHT_S)
+
+making("a raid on a convoy", DevEvents.raidConvoy, function(self)
+    self:check(DevSpawner:status() ~= nil, "it says: %s", tostring(DevSpawner:status()))
+    clear(DevEvents.made)
+end, FIGHT_S)
+
+making("a patrol", DevEvents.patrol, function(self)
+    checkFight(self, "guard", 3, "1 Corvette, 2 Fighter")
+    self.patrol = DevEvents.made
+end, FIGHT_S)
+
+making("a battle", DevEvents.battle, function(self)
+    checkFight(self, "attack", 12, "2 Bomber, 2 Destroyer, 2 Frigate, 6 Fighter")
+    self.battle = DevEvents.made
+end, FIGHT_S)
+
+step("the battle's shots", function(self)
+    if #self.battle == 0 then return true end
+    for _, ship in ipairs(self.battle) do
+        local defense = Registry:hasEntity(ship) and ship:get(ConstructComponents.Defense)
+        if not defense or defense:getCurrentShield() < defense:getMaxShield() then
+            return self:check(true, "someone is hit")
+        end
+    end
+end)
+
+---Each living ship of the fights by name, with its kind, its realm and its order. By name: a load gives everything
+---new ids.
+---@param names table<string, boolean>
+---@return table<string, string>
+local function shipsByName(names)
+    local list = {}
+    for _, agent in ipairs(SpawnerSystem:getAgents()) do
+        if names[agent.name] and DevCheats.hasHull(agent.entity) then
+            local captain, faction = PeopleManager:commandOf(agent.entity, Economy.EconomyAgent),
+                FactionManager:factionOf(agent.entity)
+            list[agent.name] = string.format("%s, %s, %s", agent.kind,
+                faction and faction:get(Factions.Faction):getName() or "no realm",
+                captain and captain.command or "no order")
+        end
+    end
+    return list
+end
+
+step("a save after the fights", function(self)
+    if not self.kept then
+        self.names = {}
+        for _, ships in ipairs({ self.patrol or {}, self.battle or {} }) do
+            for _, ship in ipairs(ships) do
+                if Registry:hasEntity(ship) then self.names[DevCheats.nameOf(ship)] = true end
+            end
+        end
+        self.kept = shipsByName(self.names)
+        local saved, why = self:saveGame(SLOT, { now = true, quiet = true })
+        if not self:check(saved, "the game saves (%s)", tostring(why)) then return true end
+        if not self:check(self:loadGame(GameSave.path(SLOT)), "it starts to load") then return true end
+        self.reload = self.loadJob
+        return
+    end
+    os.remove(GameSave.path(SLOT))
+    self:check(self.reload.ok == true, "the save loads (%s)", tostring(self.reload.error))
+    local now, same, all = shipsByName(self.names), 0, 0
+    for name, was in pairs(self.kept) do
+        all = all + 1
+        if now[name] == was then same = same + 1
+        else Log.Warn("DebugToolsTest: %s was %s, is %s", name, was, tostring(now[name])) end
+    end
+    self:check(all > 0 and same == all, "the fights' ships are as they were (%d of %d)", same, all)
+    for _, line in ipairs(self.lastLoad and self.lastLoad:reportLines() or {}) do
+        Log.Info("DebugToolsTest: the load says: %s", line)
+    end
+    for _, agent in ipairs(SpawnerSystem:getAgents()) do
+        if self.names[agent.name] then clear({ agent.entity }) end
+    end
+    -- The load ended the game the switch was set in.
+    DevCheats.setSafe(true)
+    return true
+end, LOAD_S)
 
 -- Travel ---------------------------------------------------------------------------------------------
 
 step("teleports", function(self)
-    -- Nobody plays: what is started here must not end the player's ship, or the steps after it.
-    DevCheats.setSafe(true)
     self.home = PlayerManager:getShip():get(PhysicsComponents.RigidBody):getRigidBody():getPos()
     for name, component in pairs({ moon = Celestial.Moon, star = Celestial.Star }) do
         local entity = DevTools:nearest(component)
@@ -340,37 +463,12 @@ step("the first find's place", function(self)
     return true
 end)
 
-making("a raid on a station", DevEvents.raidStation, function(self)
-    local n = ordered(DevEvents.made, "assault")
-    self:check(n > 0, "%d pirates have the order (%s)", n, tostring(DevSpawner:status()))
-    clear(DevEvents.made)
-end)
-
-making("a raid on a convoy", DevEvents.raidConvoy, function(self)
-    self:check(DevSpawner:status() ~= nil, "it says: %s", tostring(DevSpawner:status()))
-    clear(DevEvents.made)
-end)
-
-making("a patrol", DevEvents.patrol, function(self)
-    local n = ordered(DevEvents.made, "guard")
-    self:check(n > 0, "%d ships have the order (%s)", n, tostring(DevSpawner:status()))
-    clear(DevEvents.made)
-end)
-
-making("a battle", DevEvents.battle, function(self)
-    local n = ordered(DevEvents.made, "attack")
-    self:check(n > 4, "%d ships of two sides attack (%s)", n, tostring(DevSpawner:status()))
-end)
-
-step("the battle's shots", function(self)
-    for _, ship in ipairs(DevEvents.made) do
-        local defense = Registry:hasEntity(ship) and ship:get(ConstructComponents.Defense)
-        if not defense or defense:getCurrentShield() < defense:getMaxShield() then
-            self:check(true, "someone is hit")
-            clear(DevEvents.made)
-            return true
-        end
-    end
+step("room after the signals", function(self)
+    local radius = ScaleConfig:toGameUnits(100, "starSystem")
+    local places, why = DevSpawner.placesBy({ radius, radius, radius, radius }, ScaleConfig:toGameUnits(4000,
+        "starSystem"))
+    self:check(#places == 4, "there is room for more ships (%s)", tostring(why))
+    return true
 end)
 
 making("bounty hunters", function()
@@ -476,6 +574,10 @@ function DebugToolsTest:onInput(data)
     local now = steps[self.step]
     if not now then return self:finish() end
     self.stepStart = self.stepStart or Engine:getTime()
+    if self.logged ~= self.step then
+        self.logged = self.step
+        Log.Info("DebugToolsTest: at %.0f s: %s", Engine:getTime(), now.name)
+    end
     local late = Engine:getTime() - self.stepStart > now.seconds
     if late then self:check(false, "%s in time (%s)", now.name, tostring(DevSpawner:status())) end
     if late or now.run(self) then self.step, self.stepStart, self.started = self.step + 1, nil, nil end

@@ -405,14 +405,15 @@ local event = { signal = 1 }
 DebugRows.events = {
     section("Fights"),
     button("Raid on a station", "Start", andPlay(making(DevEvents.raidStation)),
-        onStation("Pirates appear and attack %s."), hasStation),
+        onStation("A war wing of another realm here appears and attacks %s. A realm at peace with it becomes its "
+            .. "enemy; in time their relation goes back to what it was."), hasStation),
     button("Raid on a convoy", "Start", andPlay(making(DevEvents.raidConvoy)),
-        "Pirates appear and attack the nearest convoy that flies through this system."),
+        "Pirate fighters appear and attack the nearest convoy that flies through this system."),
     button("Battle between two realms", "Start", andPlay(making(DevEvents.battle)),
         "Ships of two realms appear near you and fight. Realms at peace become enemies for it; in time their "
         .. "relation goes back to what it was."),
     button("Patrol", "Start", andPlay(making(DevEvents.patrol)),
-        onStation("Ships of the friendliest realm here fly a patrol round %s."), hasStation),
+        onStation("A corvette and fighters of the friendliest realm here fly a patrol round %s."), hasStation),
     button("Bounty hunters after me", "Start", andPlay(making(DevEvents.hunters)),
         "A realm here puts a bounty on you that is worth a hunt, and its hunters come at once. You can end it "
         .. "under Me and my target."),

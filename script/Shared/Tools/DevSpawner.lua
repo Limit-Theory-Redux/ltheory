@@ -157,10 +157,11 @@ local function bodies()
     return list
 end
 
----What is in the way at a place: the obstacle reaching furthest over it, in words.
+---What is in the way at a place: the obstacle reaching furthest over it, and how large it is.
 ---@param obstacles DevObstacle[]
 ---@param at { x: number, y: number, z: number }
----@return string
+---@return string name
+---@return number km Across
 local function inTheWay(obstacles, at)
     local worst, over = nil, -math.huge
     for _, o in ipairs(obstacles) do
@@ -168,29 +169,30 @@ local function inTheWay(obstacles, at)
         local reach = o.r - math.sqrt(dx * dx + dy * dy + dz * dz)
         if reach > over then worst, over = o, reach end
     end
-    if not worst then return "nothing" end
-    return string.format("%s, %.1f km across", tostring(worst.entity or "a signal"),
-        ScaleConfig:toRealMeters(worst.r * 2, "starSystem") / 1000)
+    if not worst then return "nothing", 0 end
+    return worst.entity and require("Shared.Tools.DevCheats").nameOf(worst.entity) or "a signal",
+        ScaleConfig:toRealMeters(worst.r * 2, "starSystem") / 1000
 end
 
 ---Places for things of the given radii, `distance` from the player's ship between the hulls: at its right side for
----none, else ahead of it; to another side when there is no room, and then further out. The log says what was in the
----way when there is none at all.
+---none, else ahead of it; to another side when there is no room, and then further out. The log says how many
+---tries it took, and what was in the way at the first.
 ---@param radii number[] Game units
 ---@param distance number Game units
 ---@param near Entity|nil Something else with a body to place them by
 ---@param others DevObstacle[]|nil What else to keep clear of
 ---@return Position[] places Fewer than asked for when no side has room for all
+---@return string|nil why In words, when there is none
 function DevSpawner.placesBy(radii, distance, near, others)
     local ship = near or players():getShip()
-    if not ship then return {} end
+    if not ship then return {}, "You fly no ship" end
     local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
     local at, rotation = body:getPos(), body:getRot()
     local toward = distance > 0 and rotation:getForward() or rotation:getRight()
     local largest = 0
     for _, r in ipairs(radii) do largest = math.max(largest, r) end
     local out = body:getBoundingRadiusCompound() + largest * (1 + GAP) * SPARE + distance
-    local obstacles, best, first = bodies(), {}, nil
+    local obstacles, best, first, tries = bodies(), {}, nil, 0
     for _, other in ipairs(others or {}) do obstacles[#obstacles + 1] = other end
     for _, share in ipairs(FURTHER) do
         for _, turn in ipairs(TURNS) do
@@ -199,19 +201,24 @@ function DevSpawner.placesBy(radii, distance, near, others)
             local z = toward.z * math.cos(a) - toward.x * math.sin(a)
             local d = out * share
             local centre = { x = at.x + x * d, y = at.y + toward.y * d, z = at.z + z * d }
-            first = first or centre
+            first, tries = first or centre, tries + 1
             local places = DevSpawner.placesFor(centre, radii, obstacles)
             if #places > #best then best = places end
             if #best == #radii then break end
         end
         if #best == #radii then break end
     end
-    if #best == 0 and first then
-        Log.Warn("DevSpawner: no free place by %s: in the way is %s", tostring(ship), inTheWay(obstacles, first))
+    local why
+    if tries > 1 then
+        local blocker, km = inTheWay(obstacles, first)
+        Log.Info("DevSpawner: %d of %d places by %s after %d tries; in the way at the first: %s, %.1f km across", #best,
+            #radii, tostring(ship), tries, blocker, km)
+        why = string.format("No free space within %.0f km: %s is in the way",
+            ScaleConfig:toRealMeters(out * FURTHER[#FURTHER], "starSystem") / 1000, blocker)
     end
     local positions = {}
     for i, p in ipairs(best) do positions[i] = Position(p.x, p.y, p.z) end
-    return positions
+    return positions, #positions == 0 and why or nil
 end
 
 ------------------------------------------------------------------------------
@@ -226,6 +233,7 @@ end
 ---@field fly boolean|nil The player flies the first of their own ones
 ---@field entry SpawnedFaction|nil The faction whose they are, instead of `side`'s
 ---@field near Entity|nil What they appear by, instead of the player's ship
+---@field quiet boolean|nil Nothing is said when all are made: they are part of something that says more
 
 ---The designs of the ships to come: the owner's few of the kind first (a faction's fleet is built on those), new
 ---ones after.
@@ -323,7 +331,7 @@ function DevSpawner:make(order)
 
     local Hunters = require("Modules.Factions.Systems.HunterSystem")
     local hunts = order.side == Side.Enemy and ShipKinds[order.kind].armed
-    local places = DevSpawner.placesBy(radii, ScaleConfig:toGameUnits(order.distanceM, "starSystem"), order.near)
+    local places, why = DevSpawner.placesBy(radii, ScaleConfig:toGameUnits(order.distanceM, "starSystem"), order.near)
     local patrol = hunts and places[1] and Hunters:patrolRound(places[1])
     for i, place in ipairs(places) do
         local spec = { kind = order.kind, position = place, owner = owner, seed = seeds[i],
@@ -336,9 +344,11 @@ function DevSpawner:make(order)
     if hunts and #places > 0 then DevRealms.makeEnemy(owner) end
     if order.fly and self.made[1] then return self:board(self.made[1], words) end
     if #places == 0 then
-        self:say("Nothing made: there is no free place there")
+        self:say("Nothing made. " .. (why or "No free space there"))
     elseif #places < order.count then
         self:say(string.format("Made %d of %d %s, %s: no free place for more", #places, order.count, words, whose))
+    elseif order.quiet then
+        return
     elseif order.side == Side.Enemy and not hunts then
         self:say(string.format("Made %d %s, %s. It has no weapons, so it won't attack", #places, words, whose))
     else

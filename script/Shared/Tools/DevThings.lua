@@ -25,9 +25,11 @@ end
 
 ---@param distanceM number
 ---@param radius number Game units
----@return Position|nil
+---@return Position|nil # None when there is no room: the player is told what is in the way
 local function placeFor(distanceM, radius)
-    return DevSpawner.placesBy({ radius }, ScaleConfig:toGameUnits(distanceM, "starSystem"))[1]
+    local places, why = DevSpawner.placesBy({ radius }, ScaleConfig:toGameUnits(distanceM, "starSystem"))
+    if not places[1] then DevSpawner:say("Nothing made. " .. (why or "No free space there")) end
+    return places[1]
 end
 
 ---The player knows what was just made: it shows on the map with its name.
@@ -57,7 +59,6 @@ function DevThings.ores()
     return require("Modules.Spawning.Managers.EconomyPlanner").ORES
 end
 
-local NO_ROOM = "Nothing made: there is no free place that far away"
 
 ---A working station of a kind, the player's or a realm's (a den: the pirates').
 ---@param kind string
@@ -74,7 +75,7 @@ function DevThings:station(kind, mine, distanceM)
         end
         local seed = s.rng:get31()
         local place = placeFor(distanceM, ScaleConfig:toGameUnits(s:stationRadiusM(kind, seed), "starSystem"))
-        if not place then return DevSpawner:say(NO_ROOM) end
+        if not place then return end
         DevSpawner.report = "Building a station: " .. StationEconomies[kind].name
         local station = s:spawnStation({ kind = kind, position = place, owner = owner, seed = seed })
         self.made = station
@@ -90,7 +91,7 @@ end
 function DevThings:oreField(ore, distanceM)
     return DevSpawner:run(function()
         local place = placeFor(distanceM, FIELD.halfExtent * math.sqrt(3) + FIELD.maxRadius)
-        if not place then return DevSpawner:say(NO_ROOM) end
+        if not place then return end
         local s, spec = spawner(), { centre = place, item = ore }
         for key, value in pairs(FIELD) do spec[key] = value end
         local rocks = s:spawnOreField(spec)
@@ -114,7 +115,7 @@ function DevThings:wreck(kind, distanceM)
         if s.world ~= world then return DevSpawner:say("Nothing made: you left before the wreck was ready") end
         local config = s.hullConfigOf(ShipKinds[kind], {})
         local place = placeFor(distanceM, s.scaleOf(config, seed))
-        if not place then return DevSpawner:say(NO_ROOM) end
+        if not place then return end
         self.made = require("Modules.Salvage.Systems.WreckSystem"):wreck({ kind = kind, seed = seed,
             generation = config.generation, hull = config.hull, name = s:nextName(ShipKinds[kind].name),
             position = place, velocity = Vec3d(0, 0, 0) })
@@ -130,7 +131,7 @@ end
 function DevThings:canister(item, units, distanceM)
     return DevSpawner:run(function()
         local place = placeFor(distanceM, ScaleConfig:toGameUnits(CANISTER_M, "starSystem"))
-        if not place then return DevSpawner:say(NO_ROOM) end
+        if not place then return end
         local CanisterSystem = require("Modules.Salvage.Systems.CanisterSystem")
         self.made = CanisterSystem:place({ position = place, cargo = { [item.id] = units } })
         DevSpawner:say(string.format("Made a canister: %d %s", units, Items:displayName(item.id)))
