@@ -1091,6 +1091,72 @@ function PlayerOperations:leave(systemId)
     end
 end
 
+-- The most projects a notice names.
+local NAMED = 5
+
+---The projects kept with a building that goes on without the player (`ConstructionSites.packUp`), by id: a
+---site's own and those under it.
+---@return table<integer, boolean>
+local function keptProjects()
+    local kept = {}
+    local function keep(id)
+        local data = ProjectManager:dataOf(Registry:alive(id))
+        if not data then return end
+        kept[id] = true
+        for _, child in ipairs(data.children) do keep(child) end
+    end
+    for _, site in Registry:view(ConstructionSite) do
+        if site.kept then keep(site.projectId) end
+    end
+    return kept
+end
+
+---The player leaves a system, what stays of theirs written down (`FarAssets:leave`): their other open
+---projects end with it, what each still holds going back to them, and the runs that followed them stop. A
+---notice names the projects and what came back.
+---@return integer count The projects called off
+function PlayerOperations:callOffLeftBehind()
+    local player = self:player()
+    if not player then return 0 end
+    local kept, names, before = keptProjects(), {}, PlayerManager:credits()
+    for _, project in ipairs(ProjectManager:all()) do
+        local data = ProjectManager:dataOf(project)
+        local parent = data.parentId and ProjectManager:dataOf(Registry:alive(data.parentId))
+        -- One under another of theirs ends with that one.
+        local under = parent and parent:isOpen() and parent.ownerId == player.id
+        if data.ownerId == player.id and data:isOpen() and not kept[project.id] and not under then
+            local run = self:runOf(project)
+            if run and run.project ~= project then run = nil end
+            if run then
+                self:collectIncome(run)
+                self:freeShips(run)
+            end
+            local had = PlayerManager:credits()
+            local name = self:projectName(data)
+            PlayerContracts:cancel(project)
+            local back = PlayerManager:credits() - had
+            names[#names + 1] = back > 0 and string.format("%s (%d)", name, back) or name
+            if run then
+                self:settleEscrow(run, project, data)
+                note(run, string.format("Called off, you left the system: %s", name))
+                self:endRun(run, "stopped")
+            end
+        end
+    end
+    local count = #names
+    if count > NAMED then
+        names[NAMED + 1] = string.format("and %d more", count - NAMED)
+        for i = #names, NAMED + 2, -1 do names[i] = nil end
+    end
+    if count > 0 then
+        local paid = PlayerManager:credits() - before
+        require("Modules.Player.Managers.PlayerFaction"):notify("leftBehind", "LEFT BEHIND",
+            paid > 0 and string.format("%d credits paid back", paid) or "Projects called off",
+            "Called off as you left: " .. table.concat(names, ", "))
+    end
+    return count
+end
+
 ---The player is back in a system: the run that builds there follows its project again (they have one building under
 ---way there at most).
 ---@param systemId integer

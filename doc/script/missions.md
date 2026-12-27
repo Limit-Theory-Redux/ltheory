@@ -372,9 +372,12 @@ that comes while the commission is open.
 
 **Judging** has one code path, so the panel and the shutter cannot disagree: `PhotoScene` reads the camera
 and the world and `PhotoJudge` judges a commission's subject. The shutter asks `PhotoMissions.judgeShot`, which
-judges every running commission. While photo mode is open with one, `PhotoMissions.aim` judges the tracked
-commission (else the oldest) 4 times a second, and the photo view rings its subject, green once a picture
-would pass, with the share of the picture it takes up or why it would fail. The ring hides with the panel.
+judges every running commission, so a picture counts for each it passes, tracked or not, and names them.
+While photo mode is open with one, `PhotoMissions.aim` judges 4 times a second: the tracked commission; with
+none tracked, the one whose subject is in the picture, else the oldest; and where the picture would not pass
+for that one but would for another, the other, said to be not the tracked mission. The photo view rings the
+subject, green once a picture would pass, with the share of the picture it takes up or why it would fail.
+The ring hides with the panel.
 Sizes and places are measured on the screen the picture is taken from (`ScreenProjection`, so through the
 Panini projection when it is on), cut to the letterbox crop. A picture fails with its reason:
 

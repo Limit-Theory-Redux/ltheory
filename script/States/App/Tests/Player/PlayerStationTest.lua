@@ -494,6 +494,9 @@ function PlayerStationTest:jumping()
         self:checkKept(ownSite(), self.kept, "back")
         self:check(self.run.status == "running" and self.run.project ~= nil and Registry:hasEntity(self.run.project),
             "the run follows its project again")
+        local project = self.run.project and ProjectManager:dataOf(self.run.project)
+        self:check(project ~= nil and project:isOpen() and project.escrow > 0,
+            "the building kept its money across the jumps (%d)", project and project.escrow or 0)
         self.phase = "back"
     end
 end
