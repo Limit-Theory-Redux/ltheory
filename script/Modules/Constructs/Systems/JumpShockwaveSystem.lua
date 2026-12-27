@@ -46,9 +46,10 @@ function JumpShockwaveSystem:onArrive(ship, pos)
             local dx, dy, dz = p.x - pos.x, p.y - pos.y, p.z - pos.z
             local d = math.sqrt(dx * dx + dy * dy + dz * dz)
             if d > 1e-6 then
-                -- The speed it is given, spread over `time` as a force.
+                -- The speed it is given, spread over `time` as a force. A ship heavier than the one that arrives gets
+                -- as much less of it.
                 local dv = cfg.speed * rbc:getRadius() * math.max(0, 1 - d / radius)
-                local f = body:getMass() * dv / cfg.time / d
+                local f = math.min(body:getMass(), rbc:getRigidBody():getMass()) * dv / cfg.time / d
                 self.pushes[#self.pushes + 1] = { body = body, entity = n.entity, fx = dx * f, fy = dy * f, fz = dz * f, left = cfg.time }
             end
         end
