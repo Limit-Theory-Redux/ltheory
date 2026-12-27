@@ -886,7 +886,7 @@ function SpawnerSystem:defendStation(handle, spec)
     -- A base's turrets are a station's of its kind, however large its rock.
     local turretRadius = handle.base and ScaleConfig:toGameUnits(self:stationRadiusM(spec.kind, spec.seed), "starSystem")
     local hull = { scale = spec.radius, generation = HullStyles.stationGenerationOf(spec.style, spec.kind),
-        turretRadius = turretRadius }
+        turretRadius = turretRadius, leastPad = handle.base and AsteroidBaseGenerator.leastPad(handle.base.sockets) }
     local battery = self:armStation(handle, spec.seed, hull, spec.name, FactionManager:teamOf(spec.owner))
     FrameScheduler:checkpoint()
     -- A base's guns fire past its rock as well as its kit.

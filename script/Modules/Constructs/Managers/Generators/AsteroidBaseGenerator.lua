@@ -810,6 +810,15 @@ function AsteroidBaseGenerator:sockets(p)
     end
 end
 
+---The smallest pad a base's weapon sockets stand on, in the rock's units; nil without sockets.
+---@param sockets table[] `base.sockets`
+---@return number|nil
+function AsteroidBaseGenerator.leastPad(sockets)
+    local least
+    for _, socket in ipairs(sockets) do least = math.min(least or math.huge, socket.footprintRadius) end
+    return least
+end
+
 ---The base's rock by level of detail, finest first (`AsteroidMeshPool.meshAt`), made once per rock
 ---while a base uses it; its `RAY_LOD` level is the mesh placement cast on.
 ---@param base AsteroidBase

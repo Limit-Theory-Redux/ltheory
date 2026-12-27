@@ -6,7 +6,8 @@
 -- - each kind of base (`AsteroidBaseHulls`) in turn: what it has outside is there, and each hull's foot is in the rock;
 -- - every berth is clear round it, and its path out (the chamber, the tunnel, the mouth) meets neither
 --   the rock nor the kit, and ends in open space;
--- - it has at least its type's fewest sockets;
+-- - it has at least its type's fewest sockets; over many seeds of each type, run as each kind of station it is in the
+--   game, every one of them stands on a pad its turret's mount asks for, so no base goes unarmed;
 -- - the same seed builds the same base, here and on a worker thread as the game builds it (a digest of its
 --   rock, kit mesh, parts, sockets, ports and berths);
 -- - its kit's shape alone (its far level) reaches as far out of the rock as the kit, in far fewer triangles.
@@ -23,6 +24,8 @@ local HullRays              = require("Shared.Helpers.HullRays")
 local BaseModules           = require("Shared.Generation.Hulls.BaseModules")
 local HullLanguages         = require("Config.Gen.Rulesets.Hulls.HullLanguages")
 local Rulesets              = require("Config.Gen.Rulesets")
+local ArmamentRecipes       = require("Shared.Definitions.ArmamentRecipeDefs")
+local StationEconomies      = require("Shared.Definitions.StationEconomyDefs")
 local bit                   = require("bit")
 
 ---@class GenAsteroidBaseTest: Application
@@ -33,6 +36,10 @@ local OUTSIDE = { "pit", "ringed", "grown", "clasped", "held", "threaded", "hull
 local TYPES = { "den", "miningOutpost", "smugglerHideout" }
 -- The archetypes whose bases are built twice, for their digests; how often each archetype and style is built.
 local TWICE, ROUNDS = 1, 2
+-- The base types and the station kinds they run as, checked for their guns over this many seeds each.
+local ARMED = { { "den", "Den" }, { "smugglerHideout", "Den" }, { "miningOutpost", "Outpost" },
+    { "miningOutpost", "Refinery" } }
+local GUN_SEEDS = 50
 
 -- How many works the bases have on average, at the least: a cut that stays nearly empty now and then is the rock's
 -- doing, many of them are not.
@@ -255,6 +262,31 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, outside, tally)
     collectgarbage("collect") -- the base before it: fifty bases' worth would fill the memory
 end
 
+---Every weapon socket of `GUN_SEEDS` bases of each kind is one its station's recipe takes.
+function AsteroidBaseTest:checkGuns()
+    for _, armed in ipairs(ARMED) do
+        local baseType, kind = armed[1], armed[2]
+        local range = StationEconomies[kind].radiusM
+        local least = Rulesets.Bases.Standard.types[baseType].minSockets.value
+        for i = 1, GUN_SEEDS do
+            local seed = 300007 + i * 1299709
+            local base = AsteroidBaseGenerator:generate(seed, baseType, nil, kind)
+            self:check(#base.sockets >= least, "%s %d as a %s: %d sockets, at least %d", baseType, seed, kind,
+                #base.sockets, least)
+            local options = ArmamentRecipes.Station(seed, { scale = base.hostRadiusM, turretRadius = range[2],
+                leastPad = AsteroidBaseGenerator.leastPad(base.sockets) }).mountDiscovery.options
+            local fits = 0
+            for _, s in ipairs(base.sockets) do
+                if s.footprintRadius >= options.minimumFootprintRadius
+                    and s.forwardClearance >= options.minimumForwardClearance then fits = fits + 1 end
+            end
+            self:check(fits == #base.sockets, "%s %d as a %s: %d of %d sockets fit their turrets", baseType, seed, kind,
+                fits, #base.sockets)
+            if i % 10 == 0 then collectgarbage("collect") end
+        end
+    end
+end
+
 ---Every kind of entrance in every form, open and shut.
 function AsteroidBaseTest:checkEntrances()
     for form in pairs(HullLanguages) do
@@ -285,6 +317,7 @@ function AsteroidBaseTest:onInit()
         socketsDropped = 0, modules = 0, berths = 0, sockets = 0, triangles = 0, mostTriangles = 0 }
     local started = os.clock()
     self:checkEntrances()
+    self:checkGuns()
     for round = 0, ROUNDS - 1 do
         for a, archetype in ipairs(archetypes()) do
             for i, styleName in ipairs(styles) do

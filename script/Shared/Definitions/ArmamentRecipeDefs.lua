@@ -341,12 +341,18 @@ local STATION_FOOTPRINT, STATION_CLEARANCE = 0.025, 0.05
 ---@param seed integer The station's
 ---@param config table Its hull's (`scale` its radius in game units, `generation` its style's); `turretRadius`
 ---(game units), when given, the radius of the station its turrets and their least pads are sized for, in
----place of its hull's
+---place of its hull's; `leastPad` (in its mesh's units), when given, its smallest pad, which is then large
+---enough: a turret is built no larger than its pad (`TurretLoadoutGenerator`), so none stays empty for its size
 function ArmamentRecipes.Station(seed, config)
     local decks = doctrineOf(config).frigate
     local radiusM = (config.turretRadius or config.scale or 0)
         / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
     local share = config.turretRadius and config.scale and config.scale > 0 and config.turretRadius / config.scale
+    local footprint, clearance = share and STATION_FOOTPRINT * share, share and STATION_CLEARANCE * share
+    if footprint and config.leastPad then
+        footprint = math.min(footprint, config.leastPad)
+        clearance = math.min(clearance, config.leastPad * STATION_CLEARANCE / STATION_FOOTPRINT)
+    end
     return {
         seed = seed,
         mountDiscovery = {
@@ -357,8 +363,8 @@ function ArmamentRecipes.Station(seed, config)
             -- off its deck at the least.
             options = { mirrorX = 0, enforceZoneSide = false, minNormalDot = 0.35, requireStructuralSockets = true,
                 skipUnfit = true, mirrorTolerance = 0.003, socketTolerance = 0.003,
-                minimumFootprintRadius = share and STATION_FOOTPRINT * share,
-                minimumForwardClearance = share and STATION_CLEARANCE * share,
+                minimumFootprintRadius = footprint,
+                minimumForwardClearance = clearance,
                 walledIn = { reach = 0.4, least = 1 / 3, over = 0.1, lift = 0.04 } },
         },
         turretScale = math.max(STATION_TURRET_MIN, math.min(STATION_TURRET_MAX, radiusM / STATION_TURRET_M)),
