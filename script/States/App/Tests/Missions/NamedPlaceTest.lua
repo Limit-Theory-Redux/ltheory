@@ -9,6 +9,9 @@
 --   offered for it; leaving first puts the arrival back;
 -- - the survey completes it; a place examined already is not offered.
 --
+--   LTHEORY_PLACE_KIND    "ruins" or "haven": only that place, and without the saves on its way
+--   LTHEORY_PLACE_SHOTS   a folder for pictures
+--
 --   ./target/release/ltr Missions/NamedPlaceTest
 local Registry       = require('Core.ECS.Registry')
 local Discovery      = require('Modules.Discovery')
@@ -30,6 +33,7 @@ local NamedPlaceTest = LegendGame.define("NamedPlaceTest", { shots = "LTHEORY_PL
 NamedPlaceTest.autostartNewGame = true
 
 local KIND = "FindNamedPlace"
+local ONLY = os.getenv('LTHEORY_PLACE_KIND')
 -- The mission system checks its steps each second, and its roles every four.
 local CHECK_FRAMES = 60 * 20
 -- Frames for the cards to come in before a picture.
@@ -151,7 +155,7 @@ function NamedPlaceTest:follow(place, saves)
     if SiteGenerators.has(signal.kind) then
         self:visit(entity)
     else
-        -- Nothing stands at a pirate den: there is no site to wait for.
+        -- Nothing stands at a kind of place without a site: there is none to wait for.
         self:putShip(signal.x, signal.y, signal.z, 3000)
         self:wait(CARD_FRAMES)
     end
@@ -173,8 +177,9 @@ function NamedPlaceTest:playScript()
     WorldEvents.checking = true
     NamedPlace.keep({ kind = "contested", system = self.galaxySystem, hops = 0, weight = 1 })
     self:check(NamedPlace.kept() == nil, "a contested system has no place to find")
-    local saves = true
-    for _, kind in ipairs({ Remnant.Ruins, Remnant.Haven }) do
+    local saves = not ONLY
+    if ONLY then GuideMissions.stop() end
+    for _, kind in ipairs(ONLY and { ONLY } or { Remnant.Ruins, Remnant.Haven }) do
         local place = self:placeOf(kind)
         if self:check(place ~= nil, "the history left %s in reach", kind) then
             if not self:follow(place, saves) then return end
