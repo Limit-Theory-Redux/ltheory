@@ -152,14 +152,15 @@ end
 local scratchBody, scratchOffset = Position(), Vec3d()
 
 ---Fly the agent to `goal`: a point that moves with `frameBody` keeps its place relative to the
----body, so the NavWorld matches the body's velocity; a bare point stays where it is.
+---body, so the NavWorld matches the body's velocity; a bare point, or one whose body is out of the
+---physics world, stays where it is.
 ---@param nav NavWorld
 ---@param agent integer
 ---@param frameBody RigidBody|nil
 ---@param goal Position
 ---@param arrivalRadius gameunit
 function PlanFlight.setGoal(nav, agent, frameBody, goal, arrivalRadius)
-    if not frameBody then
+    if not frameBody or not nav:hasRigidBody(frameBody) then
         nav:setArrive(agent, goal, arrivalRadius)
         return
     end
@@ -343,7 +344,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
         goalFrame = goalFrame,
         goal = { gx, gy, gz },
         speed = profile.maxSpeed,
-        accel = profile.thrustForward / profile.mass,
+        accel = FlightProfileHelper.steeredThrust(profile) / profile.mass,
         drag = profile.linearDrag,
         depth = PlanClient.DEPTH_LIMIT,
         capacity = PlanClient.CAPACITY,
@@ -417,7 +418,7 @@ local function follow(plan, result, spec)
         nav = spec.nav, agent = spec.agent, rb = spec.rb, frames = plan.snapshot.frames, points = points,
         goal = plan.goal, standOff = plan.standOff, start = plan.start,
         passRadius = spec.profile.maxSpeed * PASS_TIME_S,
-        accel = spec.profile.thrustForward / spec.profile.mass, drag = spec.profile.linearDrag,
+        accel = FlightProfileHelper.steeredThrust(spec.profile) / spec.profile.mass, drag = spec.profile.linearDrag,
         driveDrag = Config.game.travelDrive.drag,
     })
     plan.phase = Phase.Plan

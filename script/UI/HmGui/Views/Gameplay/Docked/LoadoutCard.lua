@@ -169,7 +169,8 @@ end
 
 ---Adds the mining laser's card: the models and the note under them.
 local function laserCard(ship, height)
-    local fitted = PlayerMining:laserOf(ship):getStats()
+    local own = PlayerMining:laserOf(ship)
+    local fitted = own and own:getStats() or { name = "broken" }
     local lasers = LaserDesigns.list()
     local shown = math.min(LASER_ROWS, #lasers)
     local last = #lasers - shown + 1

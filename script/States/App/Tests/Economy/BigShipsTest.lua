@@ -172,9 +172,10 @@ function BigShipsTest:checkSpawned()
             local metres = radius / ScaleConfig:toGameUnits(1, "starSystem")
             self:check(math.abs(scale - expected) < 1e-6 * expected and radius > 0.7 * expected and radius < 1.3 * expected,
                 "%s: scaled by its seed (%.4g of %.4g), %.0f m in radius", name, scale, expected, metres)
-            local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
-            self:check(profile ~= nil and profile.mass == 200000, "%s: flies the Bulk profile (%s kg)", name,
-                tostring(profile and profile.mass))
+            local flight = ship:get(ConstructComponents.FlightProfile)
+            local class, mass = flight:getClass(), flight:getProfile().mass
+            self:check(class == FlightProfileRegistry:get(Enums.FlightProfile.Bulk) and mass >= class.mass,
+                "%s: flies the Bulk profile, and weighs its cargo too (%.0f kg)", name, mass)
             local inventory = ship:get(Economy.Inventory)
             local accepts = inventory and inventory:getAccepts()
             self:check(inventory ~= nil and inventory:getCapacity() == ShipKinds[name].capacity
