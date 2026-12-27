@@ -247,6 +247,13 @@ local rows = {
         help = "How the galaxy groups into clusters: Low makes few large ones, High many small ones.",
         options = names(GalaxySettings.clusterings),
     },
+    {
+        kind = "choice", label = "Unstable wormholes",
+        help = "Now and then a wormhole opens near you to a far system, and closes again within the hour.",
+        options = { "On", "Off" },
+        get = function() return GameState.gen.galaxy.unstableWormholes == false and 2 or 1 end,
+        set = function(index) GameState.gen.galaxy.unstableWormholes = index == 1 end,
+    },
     { kind = "section", label = "History", visible = hasHistory },
     {
         kind = "slider", label = "Years of history", visible = hasHistory,

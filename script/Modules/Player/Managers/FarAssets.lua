@@ -1099,9 +1099,12 @@ function FarAssets:goOwn(d)
     local player = PlayerManager:getPlayer()
     local ownership = d.ship:get(Economy.Ownership)
     if player and ownership and ownership:getOwner() == player.id then
-        if d.agent then self:depart(d.ship, d.agent, d.to, d.door) end
+        if not d.agent then return end
+        require("Modules.Travel.Systems.ExpeditionSystem"):sent(d.ship, d.to)
+        self:depart(d.ship, d.agent, d.to, d.door)
         return
     end
+    if require("Modules.Travel.Systems.ExpeditionSystem"):departed(d.ship) then return end
     if require("Modules.Factions.Systems.WarFrontSystem"):departed(d.ship, d.to) then return end
     d.tries = (d.tries or 0) + 1
     local isBack = require("Modules.Travel.Systems.GatePassageSystem"):comesTo(d.ship) ~= nil

@@ -93,6 +93,7 @@ end
 ---@field connection string|nil
 ---@field clustering string|nil
 ---@field stableWormholes string|nil
+---@field unstableWormholes boolean|nil Whether wormholes open for a while as the game runs; false leaves them out
 ---@field dimensions integer|nil
 
 ---A copy of the galaxy ruleset with the settings applied (missing ones keep the ruleset's rules).

@@ -47,6 +47,8 @@ local LoadoutDefs = {
     -- Big working ships: a shield to get away behind, holds of pods, a sensor to find their way and comms to
     -- deal. The largest fly on the same machinery as the rest: a capital ship's would weigh more than they do.
     Freighter = { internal = { "shield-m-freight", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
+    ExpeditionShip = { internal = { "shield-m-freight", "cargo-m", "cargo-m", "dronebay-m-builder", "sensor-m",
+        "comms-m" } },
     ContainerShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",
         internal = { "shield-l-container", "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
     BulkFreighter = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",

@@ -12,6 +12,7 @@ local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityName = require("Shared.Helpers.EntityName")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local Ways = require("Shared.History.Ways")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local GatePassageSystem = require("Modules.Travel.Systems.GatePassageSystem")
 local OwnWormholeSystem = require("Modules.Travel.Systems.OwnWormholeSystem")
@@ -63,6 +64,26 @@ local TRIES, PLACES, PLACE_ASIDE, PLACE_NEXT = 12, 8, 1.9, 0.9
 local function config() return Config.game.wormholeDrive end
 local function farAssets() return require("Modules.Player.Managers.FarAssets") end
 local function player() return require("Modules.Player.Managers.PlayerManager") end
+
+---How long a drive charges for the wormhole it opens (seconds).
+---@param drive WormholeDriveComponent
+---@return number
+local function chargeOf(drive) return drive.chargeS or config().chargeS end
+
+---How long an expedition ship charges for the way to `to`: the harder the way, the longer (`Ways.difficulty`).
+---@param drive WormholeDriveComponent
+---@param to integer
+---@return number
+local function slowCharge(drive, to)
+    local game, last = farAssets().game, require("Modules.History").Genesis.last
+    local model, hard = last and last.model, 1
+    if model and model.ways and not Ways.isOpen(model) then
+        local index = Ways.between(model, model.systems[game.galaxySystem], to)
+        if index then hard = Ways.difficulty(model, model.ways[index], model.systems[to]) end
+    end
+    return require("Modules.Travel.Systems.ExpeditionSystem").chargeFor(hard)
+        * (drive.isDamaged and Config.game.expeditions.damagedCharge or 1)
+end
 
 ---@param metres number
 ---@return number
@@ -189,6 +210,7 @@ function WormholeDriveSystem:begin(ship, to)
     if drive.to then self:stop(ship) end
     drive:rest()
     drive.to = to
+    drive.chargeS = drive.isSlow and slowCharge(drive, to) or nil
     Log.Info("[WormholeDrive] %s charges for system %d", EntityName.within(ship, tostring(ship)), to)
     return true
 end
@@ -253,10 +275,11 @@ function WormholeDriveSystem:onHit(victim, amount, absorbed, heat)
     local ship = DamageEvents:rootOf(victim)
     local drive = self:driveOf(ship)
     if not ship or not drive or not drive:isCharging() then return end
-    local health, cfg = ship:get(CoreComponents.Health), config()
+    local health = ship:get(CoreComponents.Health)
     if not health then return end
-    drive.charge = math.max(0, drive.charge - cfg.chargeS * TravelDriveMath.chargeLost(math.max(0, amount - absorbed),
-        absorbed, health:getMaxHealth() * cfg.hitShare, Config.game.travelDrive.shieldHitShare))
+    local lost = TravelDriveMath.chargeLost(math.max(0, amount - absorbed), absorbed,
+        health:getMaxHealth() * config().hitShare, Config.game.travelDrive.shieldHitShare)
+    drive.charge = math.max(0, drive.charge - chargeOf(drive) * lost)
 end
 
 ---Calls the wing a ship leads to its places beside the bow, or lets it back into its own shape.
@@ -306,8 +329,9 @@ function WormholeDriveSystem:chargeOn(ship, drive, body, dt)
         return
     end
     local cfg = config()
-    drive.charge = math.min(cfg.chargeS, drive.charge + dt)
-    local shows = drive.charge - (cfg.chargeS - cfg.gatherS)
+    local full = chargeOf(drive)
+    drive.charge = math.min(full, drive.charge + dt)
+    local shows = drive.charge - (full - cfg.gatherS)
     local wormhole = drive.wormhole
     if wormhole and shows < -LOST_S then
         OwnWormholeSystem:close(wormhole)
@@ -321,7 +345,7 @@ function WormholeDriveSystem:chargeOn(ship, drive, body, dt)
         drive.wormhole = wormhole
         if not wormhole then
             -- One that isn't drawn shows nothing of it: once its drive is full it is gone, and its wing with it.
-            if drive.charge >= cfg.chargeS then self:goUnseen(ship, drive, body) end
+            if drive.charge >= full then self:goUnseen(ship, drive, body) end
             return
         end
         Log.Info("[WormholeDrive] %s's wormhole gathers", EntityName.within(ship, tostring(ship)))
@@ -429,6 +453,10 @@ function WormholeDriveSystem:goThrough(ship, drive, body, dt)
             end
         end
         farAssets():queueOwn(ship, wormhole.to, { radius = wormhole.frame.radius })
+        if drive.takesPlayer then
+            drive.takesPlayer = nil
+            farAssets().game:switchSystem(wormhole.to, wormhole)
+        end
     end
     local flies, looks = OwnWormholeSystem:send(ship, wormhole, through)
     drive.isGoing = drive.isGoing or flies
@@ -666,6 +694,22 @@ function WormholeDriveSystem:clear()
     OwnWormholeSystem:clear()
 end
 
+---The player's ship that charges near them for a wormhole, or holds one open, and takes others with it.
+---@param ship Entity The one the player flies
+---@return Entity|nil opener, WormholeDriveComponent|nil drive
+function WormholeDriveSystem:companionOf(ship)
+    local person, body = player():getPlayer(), bodyOf(ship)
+    if not person or not body then return nil, nil end
+    for opener, drive in Registry:view(Travel.WormholeDrive) do
+        local own, at = opener:get(Economy.Ownership), bodyOf(opener)
+        if opener.id ~= ship.id and drive.to and at and own and own:getOwner() == person.id
+            and body:getPos():distance(at:getPos()) <= units(config().fleetM) then
+            return opener, drive
+        end
+    end
+    return nil, nil
+end
+
 ---What the action line shows of the player's ship's wormhole (`PlayerActions`): where to, how long it still charges,
 ---and the key that breaks it off, the travel drive's.
 ---@param ship Entity
@@ -673,16 +717,30 @@ end
 function WormholeDriveSystem:action(ship)
     local drive = self:driveOf(ship)
     if not drive or not drive.to then return nil end
-    local charging, cfg = drive:isCharging(), config()
-    local left = math.ceil(cfg.chargeS - drive.charge)
+    local charging, full = drive:isCharging(), chargeOf(drive)
+    local left = math.ceil(full - drive.charge)
     local action = self.shown or { id = "wormhole", busy = true, keep = true,
         binding = require("Input.ActionBindings.ShipActions").TravelDrive }
     self.shown = action
     action.text = "Wormhole to " .. farAssets():systemName(drive.to)
     action.value = charging and string.format("%d:%02d", math.floor(left / 60), left % 60) or "open"
     action.verb = charging and "break off" or nil
-    action.progress = charging and drive.charge / cfg.chargeS or nil
+    action.progress = charging and drive.charge / full or nil
     return action
 end
 
-return WormholeDriveSystem()
+WormholeDriveSystem = WormholeDriveSystem()
+
+-- Near a ship of theirs that opens a wormhole the player can go along with it, whatever they fly.
+require("Modules.Player.Managers.PlayerCalls"):addSource(15, function(ship)
+    if WormholeDriveSystem:isBusy(ship) then return nil end
+    local opener, drive = WormholeDriveSystem:companionOf(ship)
+    if not opener or not drive then return nil end
+    local left = math.max(0, math.ceil(chargeOf(drive) - drive.charge))
+    return { id = "goAlong", text = "Wormhole to " .. farAssets():systemName(drive.to),
+        value = string.format("%d:%02d", math.floor(left / 60), left % 60),
+        verb = drive.takesPlayer and "stay behind" or "go along",
+        run = function() drive.takesPlayer = not drive.takesPlayer or nil return true end }
+end)
+
+return WormholeDriveSystem

@@ -372,7 +372,8 @@ local function trailEnd(model, trail, capital, id, fleetShips, admirals)
             figures = { owner }, victor = side == 1 and most.victor or most.defender, defender = owner, notable = true }
     end
     -- Hidden a jump away from where the war was lost.
-    local links = model.systems[last.system].links
+    local lost = model.systems[last.system]
+    local links = lost.open or lost.links
     local system = #links > 0 and links[Legends.rngOf(model, id, 1):getInt(1, #links)] or last.system
     return { kind = Legends.Kind.Cache, system = system, year = last.year, war = last.war, sides = { last.sides[1],
         last.sides[2] },

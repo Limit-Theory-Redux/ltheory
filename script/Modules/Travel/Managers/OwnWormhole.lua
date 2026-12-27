@@ -29,6 +29,7 @@ local GATHER_S, TEAR_S, CLOSE_S, TRACE_S = 60, 3, 4, 150
 ---@field half number|nil Half that ship's length, and
 ---@field side number|nil how far its hull reaches to the side (game units)
 ---@field to integer|nil The galaxy system it leads to; nil where ships only come out of it
+---@field door Entity|nil The way of the live system it is the picture of, for one nobody made (`GateManager`)
 ---@field isLeft boolean|nil Whether it is to fall shut once nobody is in it
 ---@field came integer How many ships have come out of it, besides the player's
 ---@field lingersS number How long it still stands open once it is let go of

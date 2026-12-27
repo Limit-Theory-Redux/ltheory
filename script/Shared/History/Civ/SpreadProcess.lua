@@ -15,6 +15,8 @@ local Ways = require("Shared.History.Ways")
 ---   Pirate realms build none: they live on the ways of others.
 --- - **Far colonies**, behind a hard way, govern themselves: realms sworn to who founded them.
 --- - **Finds.** A stable wormhole in or next to a realm's systems may teach it, once, how gates are made.
+--- - **Openings.** Now and then an unstable wormhole opens in a realm's systems for a while. It teaches the realm as a
+---   find does, or it falls shut behind settlers who went through, and they are a people of their own from then on.
 --- - **Derelict gates.** A gate whose systems no one holds any more at either end falls silent.
 ---@class CivSpreadProcess
 local CivSpreadProcess = Class("CivSpreadProcess", function(self)
@@ -150,11 +152,60 @@ function CivSpreadProcess:find(model, faction, worth, place, index)
         outcome = "wormhole", magnitude = 1 })
 end
 
+---The empty system of another cluster an opening in `from` leads settlers to: one picked from those `openingJumps`
+---links away; nil without one.
+---@param model CivModel
+---@param faction CivFaction
+---@param from CivSystem
+---@return CivSystem|nil
+local function beyond(model, faction, from)
+    local range = Ways.rules(model).openingJumps
+    local jumps, queue, head, list = { [from.id] = 0 }, { from.id }, 1, {}
+    while queue[head] do
+        local s = model.systems[queue[head]]
+        head = head + 1
+        local n = jumps[s.id]
+        if n >= range[1] and s.cluster ~= from.cluster and not s.owner and #s.holdings == 0 then list[#list + 1] = s end
+        for _, id in ipairs(n < range[2] and s.links or {}) do
+            if not jumps[id] then
+                jumps[id] = n + 1
+                queue[#queue + 1] = id
+            end
+        end
+    end
+    return #list > 0 and list[math.floor(model:draw(faction) * #list) + 1] or nil
+end
+
+---The unstable wormholes that open in a faction's systems, for a while.
+---@param model CivModel
+---@param faction CivFaction
+---@param held { [1]: CivSystem, [2]: CivHolding }[]
+---@param years number
+function CivSpreadProcess:openings(model, faction, held, years)
+    local rules = Ways.rules(model)
+    if not rules.openingChance or #held == 0
+        or not model:happens(faction, "opening", rules.openingChance * #held, years) then return end
+    local place = held[math.floor(model:draw(faction) * #held) + 1][1]
+    if model:draw(faction) < rules.openingLost and faction.era >= rules.gateEra then
+        local system = beyond(model, faction, place)
+        if not system then return end
+        local realm = model:found(faction, "founder")
+        realm.treasury = model.rates.stationCost
+        model:settle(system, realm, 1)
+        system.capital = true
+        model:setCradle(realm, system)
+        realm.foundingEvent = model:record(model.Kind.Charter, { actors = { realm.id, faction.id }, place = system.id,
+            outcome = "cutOff", figures = { realm.ruler, faction.ruler }, magnitude = 2 })
+    elseif model:draw(faction) < rules.openingFind then
+        self:find(model, faction, rules.openingWorth, place.id)
+    end
+end
+
 ---Lets the gates no one holds at either end fall silent.
 ---@param model CivModel
 function CivSpreadProcess:abandon(model)
     for index, way in ipairs(model.ways) do
-        if way.state == "active" and way.kind ~= "stable"
+        if way.state == "active" and way.kind ~= "stable" and not way.mended
             and not model.systems[way.a].owner and not model.systems[way.b].owner then
             Ways.set(model, index, "derelict")
         end
@@ -189,6 +240,7 @@ function CivSpreadProcess:step(model, years)
         faction.treasury, fund = faction.treasury - share, fund + share
         faction.frontier = fund
         self:finds(model, faction, held, years)
+        self:openings(model, faction, held, years)
         -- The next work is looked for now and then, and again once there is enough for it.
         local work = faction.work
         if (not work or fund >= work.cost) and model.year >= (faction.lookAt or 0) or (work and fund >= work.cost) then

@@ -150,7 +150,7 @@ function Mind.strain(model, s, g, strain)
     local m, n = model.market, #model:process("market").Goods
     local system = model.systems[s.system]
     local spare = {}
-    for _, id in ipairs(system.links) do
+    for _, id in ipairs(system.open or system.links) do
         local owner = model.systems[id].owner
         local i = (id - 1) * n + g
         if owner and m.made[i] > m.used[i] then

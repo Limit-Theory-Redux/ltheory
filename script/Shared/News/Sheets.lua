@@ -140,7 +140,8 @@ end
 function Sheets.jumps(model, from)
     local jumps, queue, i = { [from] = 0 }, { from }, 1
     while queue[i] do
-        for _, other in ipairs(model.systems[queue[i]].links) do
+        local system = model.systems[queue[i]]
+        for _, other in ipairs(system.open or system.links) do
             if not jumps[other] then
                 jumps[other] = jumps[queue[i]] + 1
                 queue[#queue + 1] = other

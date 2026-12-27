@@ -1137,7 +1137,7 @@ function SpawnerSystem:spawnAgent(spec)
     end
     local drive = kind.driveStrength and ship:get(ConstructComponents.TravelDrive)
     if drive then drive:setStrength(kind.driveStrength) end
-    if kind.wormholeDrive then ship:add(Travel.WormholeDrive()) end
+    if kind.wormholeDrive then ship:add(Travel.WormholeDrive(kind.wormholeDrive == "slow")) end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }
     -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).

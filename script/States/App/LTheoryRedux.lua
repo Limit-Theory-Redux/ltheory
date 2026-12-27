@@ -641,6 +641,7 @@ function LimitTheoryRedux:endGame()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()
     require('Modules.Travel.Systems.GateGuideSystem'):clear()
+    require('Modules.Travel.Managers.GateManager'):leave()
     require('Modules.Docking.Systems.BerthGuideSystem'):clear()
     require('Modules.Construction.Systems.ConstructionRenderSystem'):clear()
     TravelSheathSystem:clear()
@@ -798,6 +799,9 @@ function LimitTheoryRedux:finishStartGame()
     require('Modules.Factions.Systems.HunterSystem'):setGame(self)
     require('Modules.Factions.Systems.LureSystem'):setGame(self)
     require('Modules.Convoys.Systems.ConvoySystem'):setGame(self)
+    require('Modules.Travel.Systems.PassingWormholeSystem'):setGame(self)
+    require('Modules.Travel.Systems.GateMendSystem'):setGame(self)
+    require('Modules.Travel.Systems.ExpeditionSystem'):setGame(self)
     self:setupScenario()
     self:collectSceneSystems()
     -- A new game's first missions; a load brings back its own.
@@ -1218,7 +1222,11 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
     if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
     -- So do the convoys between its systems (a jump keeps them, `ConvoySystem:leave`).
-    if not keepShip then require('Modules.Convoys.Systems.ConvoySystem'):clear() end
+    if not keepShip then
+        require('Modules.Convoys.Systems.ConvoySystem'):clear()
+        require('Modules.Travel.Systems.PassingWormholeSystem'):clear()
+        require('Modules.Travel.Systems.ExpeditionSystem'):clear()
+    end
     -- Beams, projectiles and effect lights, before the ships they came from
     if self.weaponCombat then
         self.weaponCombat:clear()

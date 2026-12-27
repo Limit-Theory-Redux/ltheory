@@ -714,15 +714,31 @@ function PlayerFleet:watchOrders(own)
     end
 end
 
----The systems the player's ships here can be told to jump to: those linked to the player's system,
----each with its name.
+---The systems the player's ships here can be told to jump to: those a way that works leads to from the player's
+---system, and for a ship that opens its own way all next door, each with its name.
 ---@return { id: integer, name: string }[]
 function PlayerFleet:jumpTargets()
     local FarAssets = require("Modules.Player.Managers.FarAssets")
     local game = FarAssets.game
     local here = game and game.galaxy and game.galaxySystem and game.galaxy.systems[game.galaxySystem]
     local out = {}
-    for _, id in ipairs(here and here.links or {}) do out[#out + 1] = { id = id, name = FarAssets:systemName(id) } end
+    local gates = require("Modules.Travel.Managers.GateManager").gates
+    local opens = false
+    for _, ship in ipairs(self:selected()) do
+        opens = opens or ship:get(require("Modules.Travel.Components").WormholeDrive) ~= nil
+    end
+    local seen = {}
+    local function add(id)
+        if seen[id] then return end
+        seen[id] = true
+        out[#out + 1] = { id = id, name = FarAssets:systemName(id) }
+    end
+    for _, id in ipairs(here and here.links or {}) do
+        if opens or not gates or gates:crossable(game.galaxySystem, id) then add(id) end
+    end
+    for _, gate in ipairs(gates and here and gates.bySystem[game.galaxySystem] or {}) do
+        if gate.passing then add(gate.toward) end
+    end
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
 end

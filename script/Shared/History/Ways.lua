@@ -22,6 +22,10 @@
 ---@field size integer|nil 1 to 3, a gate's size as it was built (`GalaxyGate.size`)
 ---@field by { [1]: integer|nil, [2]: integer|nil }|nil The factions that built the ends, the `a` end first
 ---@field built number|nil The year it was opened; nil when the history doesn't tell
+---@field brought table<string, integer>|nil What was brought to mend its derelict gates, by the goods' names
+---@field isNew boolean|nil Whether that is for a new pair
+---@field readyAt number|nil When the gates that goods were brought for stand (the running game's clock)
+---@field mended number|nil The year somebody the history doesn't know built them: they don't fall into ruin again
 ---@field hard number|nil How hard the way itself is, whatever lies at its end (`StandardSpread`)
 local Ways = {}
 

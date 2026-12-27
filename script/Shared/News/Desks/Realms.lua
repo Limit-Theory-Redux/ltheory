@@ -166,9 +166,23 @@ Desks.allegiance = {
 Desks.charter = {
     angles = {
         {
+            name = "cut off",
+            worth = 5,
+            when = function(s) return s.outcome == "cutOff" end,
+            head = { "Wormhole closes behind settlers of {B-}", "Settlers stranded at {P}" },
+            lead = { "A wormhole has closed behind settlers of {B}. They are left at {P}, and call themselves {A}." },
+        },
+        {
+            name = "far",
+            worth = 4,
+            when = function(s) return s.outcome == "far" end,
+            head = { "{B-} settles far-off {P}", "{A-} founded at {P}, far from home" },
+            lead = { "{B} has settled {P}, far from its other systems. The colony rules itself as {A}, sworn to {B}." },
+        },
+        {
             name = "plain",
             worth = 3,
-            when = function() return true end,
+            when = function(s) return s.outcome ~= "far" and s.outcome ~= "cutOff" end,
             head = { "{B-} lets {P} govern itself", "{A-} founded at {P}, under {B-}" },
             lead = { "{B} has founded a new realm in its own space: {A}, at {P}. It stays sworn to {B}." },
         },

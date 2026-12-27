@@ -279,6 +279,49 @@ Config.game = {
         scanConeDeg = 40, -- round the nose
     },
 
+    -- Realms that settle systems while the game runs, and the player's own expeditions (`ExpeditionSystem`)
+    expeditions = {
+        lookS = 600, everyS = 144000,   -- how often a leader looks, and how long until its next one at least (seconds)
+        -- An expedition of difficulty 1 with new gates costs this, `parts` stations' worth in the history
+        price = 215000, parts = 4, fundMost = 3,
+        incomePerHour = 5500,           -- what a realm saves for it a system it holds stations in
+        underWay = 0.85,                -- with this share of the money the realm is at it as the game begins
+        ship = "ExpeditionShip", guardKind = "Fighter", guards = 2, standM = 4000, guardM = 400,
+        -- The charge: this times the way's difficulty, within limits (seconds)
+        chargeS = 600, chargeLeastS = 300, chargeMostS = 1800, lateS = 900,
+        outpostS = 1200, gateS = 2400,  -- what building takes at the far end
+        -- What can go wrong: scattered (and the time to gather, or how far off a ship comes out), a damaged drive (the
+        -- time its repair takes, or how much longer it charges until it docks), cargo lost
+        scattered = 0.3, gatherS = 600, scatterM = 400000,
+        damaged = 0.2, repairS = 900, damagedCharge = 1.5,
+        lostMost = 0.25,
+        homeS = 600,                    -- the slow jump to a working gate's beacon
+    },
+
+    -- What a derelict gate takes to work again, at both ends (`GateMendSystem`): about a third of a new pair's worth
+    mendGate = {
+        reachM = 3000,  -- how near a ship has to be to give it goods
+        edgeM  = 120000, -- how near the place at the system's edge, where no gate stands yet
+        newX   = 10 / 3, -- a new pair takes this many times the goods
+        buildS = 2400,   -- how long a new pair is built once its goods are there; a derelict one as much less
+        goods  = { { "RefinedMaterials", "Steel", 160 }, { "RefinedMaterials", "Copper", 120 },
+            { "Data", "InfolyticChip", 90 }, { "Equipment", "ShipComputer", 10 },
+            { "Miscellaneous", "EnergyCell", 180 } },
+    },
+
+    -- The wormholes that open by themselves for a while (`PassingWormholeSystem`), in the system the player is in
+    passingWormholes = {
+        everyS    = 10800,          -- one opens about this often (seconds)
+        leastS    = 900,            -- and never sooner than this after the last one closed
+        jumps     = { 4, 14 },      -- how many links away the system it leads to is, always in another cluster
+        wildShare = 0.5,            -- how often that is one nobody lives in
+        lifeS     = { 2100, 3300 }, -- how long it stands open (seconds)
+        warnS     = { 600, 180, 60 }, -- the time left the player is warned at
+        findShare = 0.5,            -- how often the realm that holds the system learns from it, and what that is worth
+        findWorth = 2,              -- against a stable wormhole
+        lookRadii = 12,             -- how near a ship has a good look at it (its radii)
+    },
+
     -- A wormhole a ship opens by itself (`WormholeDriveSystem`), to a system next door.
     wormholeDrive = {
         chargeS    = 180,   -- seconds it charges, for each jump again

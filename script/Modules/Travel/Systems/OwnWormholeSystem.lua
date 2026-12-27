@@ -50,6 +50,8 @@ local POINT = { angle = 0.0045, size = 5, strength = 0.8, color = { 0.42, 0.52, 
 -- ray for each it takes there and the least of them (fewer show as stripes in its thin edges), and the least of the
 -- volumes' it bends the picture itself from.
 local STEPS, LEAST_STEPS, BENDS_FROM = 1.5, 30, 20
+-- The seconds the gas of one nobody made gathers.
+local NATURAL_GATHER_S = 8
 -- How far its gas reaches (its radii).
 local REACH = 3.4
 
@@ -108,6 +110,22 @@ function OwnWormholeSystem:openAt(frame, spec)
     local seed = self.made * 7.31 % 61
     local wormhole = OwnWormhole({ id = "own" .. self.made, seed = seed, kind = seed * 0.61803398875 % 1, frame = frame,
         gatherS = spec.gatherS, isOpen = spec.isOpen })
+    self.all[#self.all + 1] = wormhole
+    return wormhole
+end
+
+---Adds one nobody made: a stable one stands open for good, an unstable one tears open here and falls shut once its
+---time is up.
+---@param frame GatePassageFrame
+---@param spec { isStable: boolean, seed: number|nil, left: number|nil, isOpen: boolean|nil } Which one it looks like;
+---the seconds an unstable one stays open; that it stands open already
+---@return OwnWormhole
+function OwnWormholeSystem:addNatural(frame, spec)
+    self.made = self.made + 1
+    local seed = (spec.seed or self.made * 7.31) % 61
+    local wormhole = OwnWormhole({ id = "natural" .. self.made, seed = seed, kind = seed * 0.61803398875 % 1,
+        frame = frame, gatherS = NATURAL_GATHER_S, isOpen = spec.isStable or spec.isOpen })
+    if not spec.isStable then self:close(wormhole, NATURAL_GATHER_S + (spec.left or 0)) end
     self.all[#self.all + 1] = wormhole
     return wormhole
 end

@@ -39,9 +39,11 @@ Config.gen = {
     economyDensity                   = 1.0,
     -- A galaxy scenario's galaxy, as New Game sets it (`Config/Gen/Rulesets/Galaxy/GalaxySettings`):
     -- size (Single, Small, Normal, Huge), connection (Sparse, Normal, Dense), clustering (Low,
-    -- Normal, High), stable wormholes (None, Few, Normal, Many), dimensions (2 or 3).
+    -- Normal, High), stable wormholes (None, Few, Normal, Many), dimensions (2 or 3), and whether
+    -- unstable wormholes open as the game runs.
     galaxy                           = {
         size = "Normal", connection = "Normal", clustering = "Normal", stableWormholes = "Normal", dimensions = 2,
+        unstableWormholes = true,
     },
     economyDensities                 = { { name = "Off", value = 0 }, { name = "Light", value = 0.5 },
                                          { name = "Normal", value = 1.0 }, { name = "Busy", value = 2.0 } },

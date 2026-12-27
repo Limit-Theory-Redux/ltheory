@@ -38,7 +38,8 @@
 ---@field buys boolean|nil False for a kind that isn't bought yet: a big one whose work is still to come, a dreadnought
 ---until it has a price of its own (its hull is a battleship's)
 ---@field lasers integer|nil Mining lasers it fires at once (1 by default): a run takes ore that many times as fast
----@field wormholeDrive boolean|nil It opens wormholes to the systems next door by itself (`WormholeDriveSystem`)
+---@field wormholeDrive boolean|"slow"|nil It opens wormholes to the systems next door by itself
+---(`WormholeDriveSystem`); "slow": it charges as long as the way is hard, an expedition ship's
 ---@field refineLines integer|nil Lines of an on-board refinery (`OnboardRefineryComponent`); none when nil
 
 ---@type table<string, ShipKindDefinition>
@@ -81,6 +82,12 @@ local ShipKinds = {
         crew = { "Captain", "Mate", "Mate", "Mate", "Hand", "Hand", "Hand", "Hand" }, scrap = 1800,
         wreckIntegrity = 12000, armament = "Capital", sizeClass = "large", hullHealth = 150000,
         flightProfile = "Dreadnought", hullClass = "VeryLarge", upkeep = 25, wormholeDrive = true, buys = false },
+    -- Takes what an outpost and a pair of gates need into a system without a gate, slowly: it opens its own wormhole
+    -- there, takes the ships near it along and builds with the drones of its bay (`ExpeditionSystem`).
+    ExpeditionShip = { name = "ExpeditionShip", capacity = 5000, miningLaser = false, armed = false, credits = 20000,
+        crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 200, wreckIntegrity = 1200, hullHealth = 9000,
+        sizeClass = "medium", flightProfile = "Freighter", driveStrength = 280, hullClass = "Compact",
+        wormholeDrive = "slow" },
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its
     -- kind's size, from a large hull, or a very large one for the biggest holds.
     Freighter = { name = "Freighter", capacity = 8000, miningLaser = false, armed = false, credits = 40000,

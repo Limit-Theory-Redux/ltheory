@@ -45,6 +45,14 @@ return {
     findChance = 0.01,
     findWorth = 0.3,
     findNext = 0.5,
+    -- Unstable wormholes: how often one opens in a held system a year, how often settlers go through and are cut off as
+    -- it closes, how many links away they come out, and how often the realm learns from any other and what that is
+    -- worth against a stable one.
+    openingChance = 0.0001,
+    openingLost = 0.05,
+    openingJumps = { 4, 14 },
+    openingFind = 0.5,
+    openingWorth = 2,
     -- What a wild system next to a trade route lures of that route's pirates.
     wildLure = 0.3,
     -- The connected settled systems a game starts among, at least.
