@@ -4,6 +4,7 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local MiningLaser = require("Shared.Definitions.MiningLaserDefs")
+local GunSize = require("Shared.Helpers.GunSize")
 local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructEntities = require("Modules.Constructs.Entities")
@@ -722,6 +723,7 @@ function MiningSystem:laserOn(ship, mining, nose, hit)
             effect = MiningLaser.effect,
             visual = MiningLaser.effect.visual,
             targetPoint = hit,
+            gunScale = GunSize.emitterOf(ship:get(PhysicsComponents.RigidBody):getRigidBody():getBoundingRadius()),
         })
     end
     local beam = mining.beam:get(ConstructComponents.Beam)
