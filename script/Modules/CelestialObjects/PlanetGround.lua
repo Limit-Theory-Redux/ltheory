@@ -73,9 +73,17 @@ function PlanetGround:want(x, y, z, level, budget)
     self.count = self.count + 1
 end
 
+---Gives up every tile and returns the reads still under way, for their owner to see in.
+---@return table[] requests
+function PlanetGround:drop()
+    local requests = {}
+    for _, tile in ipairs(self.pending) do requests[#requests + 1] = tile.request end
+    self.tiles, self.pending, self.count = {}, {}, 0
+    return requests
+end
+
 ---Takes in the tiles that have arrived and gives up the least recently used past what is kept.
 function PlanetGround:update()
-    self.frame = self.frame + 1
     for i = #self.pending, 1, -1 do
         local tile = self.pending[i]
         local bytes = PlanetTerrain.pollGround(tile.request)

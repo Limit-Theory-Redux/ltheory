@@ -5,6 +5,7 @@
 -- the ground's heights arrive over frames. Ends with a failure exit code on any failed case.
 local Application           = require("States.Application")
 local Registry              = require("Core.ECS.Registry")
+local Entity                = require("Core.ECS.Entity")
 local PhysicsComponents     = require("Modules.Physics.Components")
 local CoreComponents        = require("Modules.Core.Components")
 local CelestialComponents   = require("Modules.CelestialObjects.Components")
@@ -161,6 +162,12 @@ function PlanetCollisionTest:place(ship, body, dx, dy, dz, distance, nx, ny, nz,
     rb:setVelocity(Vec3f(nx * speed, ny * speed, nz * speed), Vec3f(0, 0, 0))
 end
 
+---Steps a third of a second: a body nobody was near has seen a ship just put by it, as it has one that flew
+---there.
+function PlanetCollisionTest:settle()
+    for _ = 1, 20 do self:step() end
+end
+
 ---Takes a ship's controls back and parks it.
 function PlanetCollisionTest:park(ship)
     local input = ship.entity:get(ConstructComponents.ControlInput)
@@ -191,7 +198,9 @@ function PlanetCollisionTest:dive(ship, body, target, mode)
         speed = profile.maxSpeed * (1 + profile.boostGain)
         gap, boost, seconds = speed * 2, 1, 10
     end
-    self:place(ship, body, dx, dy, dz, top + gap, -dx, -dy, -dz, speed)
+    self:place(ship, body, dx, dy, dz, top + gap, -dx, -dy, -dz, 0)
+    self:settle()
+    ship.rb:setVelocity(Vec3f(-dx * speed, -dy * speed, -dz * speed), Vec3f(0, 0, 0))
     input:setThrustForward(throttle)
     input:setBoost(boost)
     if mode == "drive" then input:setDriveRequest(Enums.TravelDriveRequest.Engage) end
@@ -214,7 +223,9 @@ function PlanetCollisionTest:mountainside(ship, body, peak)
     sx, sy, sz = sx / sl, sy / sl, sz / sl
     local from = math.max(self:ground(body, sx, sy, sz) + 100 * METRE, self:ground(body, dx, dy, dz) - 1000 * METRE)
     local speed = ship.profile.maxSpeed * (1 + ship.profile.boostGain)
-    self:place(ship, body, sx, sy, sz, from, -tx, -ty, -tz, speed)
+    self:place(ship, body, sx, sy, sz, from, -tx, -ty, -tz, 0)
+    self:settle()
+    ship.rb:setVelocity(Vec3f(-tx * speed, -ty * speed, -tz * speed), Vec3f(0, 0, 0))
     local input = ship.entity:get(ConstructComponents.ControlInput)
     input:setThrustForward(1)
     input:setBoost(1)
@@ -241,6 +252,40 @@ function PlanetCollisionTest:rest(ship, body, target)
         "%s, %s placed 500 m under the ground: ends %.0f m over it, moved %.0f m in a step at most", body.name,
         ship.name, (after - ground) / METRE, jump / METRE)
     self:park(ship)
+end
+
+---What the ground system costs a step with no ship near, over `count` more moons (milliseconds).
+function PlanetCollisionTest:idleCost(look, radius, count)
+    local function measure()
+        local spent = 0
+        for _ = 1, 640 do
+            local t = Engine:getTime()
+            GroundContactSystem:update(self.world, STEP)
+            spent = spent + (Engine:getTime() - t)
+        end
+        return spent / 640 * 1000
+    end
+    self:step()
+    local without = measure()
+    local added = {}
+    for i = 1, count do
+        local moon = Entity.CreateKind("MoonEntity", CelestialComponents.Moon(), CelestialComponents.Gen.Moon(look))
+        local rb = RigidBody.CreateSphere()
+        rb:setKinematic(true)
+        rb:setScale(radius)
+        rb:setPos(Position(i * 1000, 0, 5e5))
+        moon:add(PhysicsComponents.RigidBody()):setRigidBody(rb)
+        self.world:addRigidBody(rb)
+        added[i] = { entity = moon, rb = rb }
+    end
+    self:step()
+    local with = measure()
+    Log.Info("PlanetCollisionTest: idle cost a step %.3f ms, %.3f ms with %d more moons", without, with, count)
+    FlightScene.despawn(self.world, added)
+    self:step()
+    local held = 0
+    for _ in pairs(GroundContactSystem.bodies) do held = held + 1 end
+    self:check(held <= #BODIES, "gone moons are given up: %d bodies held", held)
 end
 
 ---The autopilot from one side of a body to a station on the other.
@@ -307,6 +352,7 @@ function PlanetCollisionTest:run()
         end
     end
     self:trip(ships[1], bodies[1])
+    self:idleCost(bodies[3].look, bodies[3].radius, 100)
 end
 
 function PlanetCollisionTest:onInit()

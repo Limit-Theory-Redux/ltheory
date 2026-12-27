@@ -1,12 +1,14 @@
 -- Holds ships over the drawn ground of terrain planets and moons. A terrain body's sphere is in a collision
 -- group of its own that ships here don't collide with; after each physics step, a ship near one is kept over
 -- the ground under it and slides along it, without damage. While the ground under a ship is not yet read, it
--- comes no lower. Only ships near such a body are looked at.
+-- comes no lower. Only ships near such a body are looked at; a body with none is asked again a few times a
+-- second, and a body that is gone gives up its ground.
 local Registry            = require("Core.ECS.Registry")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Docking             = require("Modules.Docking.Components")
+local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetGround        = require("Modules.CelestialObjects.PlanetGround")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
 local NearbyBodies        = require("Shared.Helpers.NearbyBodies")
@@ -21,6 +23,9 @@ local AHEAD               = { 0, 0.5, 1, 2 }
 local TILE_SECONDS        = 2
 -- Tiles drawn a step, at most, over all bodies.
 local BUDGET              = 4
+-- A body with no ship near is looked at again after this many steps (their turns spread over them): far fewer
+-- than a ship needs to cross the margin.
+local IDLE_STEPS          = 16
 -- Ground a ship is under by more than it moved (it came before its height did, or it was placed there) lifts
 -- it: by its depth a second, within these speeds, taken up at this rate.
 local LIFT_MIN, LIFT_MAX  = 20 * METRE, 500 * METRE
@@ -28,8 +33,13 @@ local LIFT_ACCELERATION   = 500 * METRE
 
 ---@class GroundContactSystem
 local GroundContactSystem = {
-    ---@type table<EntityId, { rb: RigidBody, ground: PlanetGround|false }>
+    -- By body: its ground (false without terrain), the step it is next looked at, and its first wait.
+    ---@type table<EntityId, { rb: RigidBody, ground: PlanetGround|false, due: integer, seen: integer }>
     bodies = {},
+    -- Reads still under way for ground that was given up.
+    orphans = {},
+    step = 0,
+    found = 0, -- bodies taken in so far, which spreads their turns
     -- Ships that no longer collide with terrain bodies' spheres, and the speeds of the ones being lifted.
     masked = setmetatable({}, { __mode = "k" }),
     lifting = setmetatable({}, { __mode = "k" }),
@@ -124,11 +134,43 @@ function GroundContactSystem:hold(ground, rb, center, rot, carried, dt, budget)
     rb:setVelocity(Vec3f(vx + carried.x, vy + carried.y, vz + carried.z), rb:getVelocityA())
 end
 
+---Gives up a body's ground, its reads under way kept until they arrive.
+function GroundContactSystem:drop(held)
+    if not held.ground then return end
+    for _, request in ipairs(held.ground:drop()) do self.orphans[#self.orphans + 1] = request end
+end
+
+---Looks for ships near one body and holds them over its ground.
+function GroundContactSystem:watch(held, physics, dt, budget)
+    local body, ground = held.rb, held.ground
+    local center = body:getPos()
+    local found = physics:queryRadius(center, ground:ceiling() + MARGIN, body, NearbyBodies.ALL_GROUPS)
+    local ids = {}
+    for i = 0, found.len - 1 do ids[#ids + 1] = tonumber(found.ids[i]) end
+    local seen, near = {}, false
+    local rot, carried = body:getRot(), body:getVelocity()
+    for _, id in ipairs(ids) do
+        local rb = not seen[id] and shipOf(id)
+        seen[id] = true
+        if rb then
+            near = true
+            self:hold(ground, rb, center, rot, carried, dt, budget)
+        end
+    end
+    -- The first wait is its own turn, so bodies taken in together don't all ask on one step.
+    held.due = self.step + (near and 1 or held.turn or IDLE_STEPS)
+    held.turn = nil
+end
+
 ---Once a step, after the physics step.
 ---@param physics Physics
 ---@param dt number seconds
 function GroundContactSystem:update(physics, dt)
-    local budget = { BUDGET }
+    self.step = self.step + 1
+    local step, budget = self.step, { BUDGET }
+    for i = #self.orphans, 1, -1 do
+        if PlanetTerrain.pollGround(self.orphans[i]) ~= nil then table.remove(self.orphans, i) end
+    end
     for _, kind in ipairs({ CelestialComponents.Planet, CelestialComponents.Moon }) do
         for entity in Registry:view(kind) do
             local rbCmp = entity:get(PhysicsComponents.RigidBody)
@@ -136,25 +178,28 @@ function GroundContactSystem:update(physics, dt)
             if body then
                 local held = self.bodies[entity.id]
                 if not held or held.rb ~= body then
-                    held = { rb = body, ground = groundOf(entity, body) }
+                    if held then self:drop(held) end
+                    self.found = self.found + 1
+                    held = { rb = body, ground = groundOf(entity, body), due = step,
+                        turn = 1 + self.found % IDLE_STEPS }
                     self.bodies[entity.id] = held
                 end
+                held.seen = step
                 local ground = held.ground
                 if ground then
-                    ground:update()
-                    local center, rot, carried = body:getPos(), body:getRot(), body:getVelocity()
-                    local found = physics:queryRadius(center, ground:ceiling() + MARGIN, body,
-                        NearbyBodies.ALL_GROUPS)
-                    local ids = {}
-                    for i = 0, found.len - 1 do ids[#ids + 1] = tonumber(found.ids[i]) end
-                    local seen = {}
-                    for _, id in ipairs(ids) do
-                        local rb = not seen[id] and shipOf(id)
-                        seen[id] = true
-                        if rb then self:hold(ground, rb, center, rot, carried, dt, budget) end
+                    if #ground.pending > 0 then ground:update() end
+                    if step >= held.due then
+                        ground.frame = step
+                        self:watch(held, physics, dt, budget)
                     end
                 end
             end
+        end
+    end
+    for id, held in pairs(self.bodies) do
+        if held.seen ~= step then
+            self:drop(held)
+            self.bodies[id] = nil
         end
     end
 end
