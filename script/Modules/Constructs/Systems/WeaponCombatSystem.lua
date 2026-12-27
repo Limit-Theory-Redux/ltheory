@@ -31,6 +31,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local AIWeaponSystem = require("Modules.Constructs.Systems.AIWeaponSystem")
 local WeaponTrackingSystem = require("Modules.Constructs.Systems.WeaponTrackingSystem")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+local GunRows = require("Modules.Constructs.Systems.GunRows")
 local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
 local DestructionSystem = require("Modules.Salvage.Systems.DestructionSystem")
@@ -68,6 +69,9 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     -- own ships' (the player's has no Targetable): what a mount's line of fire must not cross.
     self.shipTeams = {}
     self.frame = 0
+    -- The batteries whose turn it is this frame, and their entries in the engine's calls (`GunRows`).
+    self.turns = {}
+    self.entries, self.entryRoom = GunRows.batteries(64), 64
 end)
 
 ---Run a battery from now on. Gives it the physics world and a capacitor
@@ -513,12 +517,21 @@ function WeaponCombatSystem:update(dt)
     -- turns, with the time and the frames since its last turn: cooldowns keep the time they ran
     -- over, and a Sequence may fire a turret for each frame of the turn (`WeaponSystem`), so the fire
     -- rate is the weapons', and the cost is spread. Its turrets follow its ship every frame.
+    -- All of them go through a step before the next one starts, and the engine moves and aims every turret in one
+    -- call: no battery's firing changes what another aims at (its shots and beams strike in `postUpdate`).
     self.weaponFrame = (self.weaponFrame or 0) + 1
     WeaponTrackingSystem:advance(dt)
     local eye = CameraManager:getEye()
     local seenRange = ScaleConfig:toGameUnits(TURRET_SEEN_M, "starSystem")
-    for index, battery in ipairs(self.batteries) do
-        local t, kb = clock()
+    local batteries, turns = self.batteries, self.turns
+    clearTable(turns)
+    if #batteries > self.entryRoom then
+        self.entryRoom = 2 * #batteries
+        self.entries = GunRows.batteries(self.entryRoom)
+    end
+    local entries, moved, aimed = self.entries, 0, 0
+    local t, kb = clock()
+    for index, battery in ipairs(batteries) do
         -- A battery aimed by hand (the player's) thinks every frame: its aim follows the cursor.
         local turn = battery.everyFrame or (self.weaponFrame + index) % WEAPON_STRIDE == 0
         -- Turrets follow their ship every frame where they can be seen, else on the battery's turns
@@ -530,23 +543,35 @@ function WeaponCombatSystem:update(dt)
             local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
             seen = dx * dx + dy * dy + dz * dz < seenRange * seenRange
         end
-        if seen or turn then battery:syncTurretTransforms() end
-        SubscriberProfile:mark("weapons: turret sync", t, kb) t, kb = clock()
+        if seen or turn then
+            GunRows.place(entries[moved], battery, battery.shipBodyComponent:getRigidBody())
+            moved = moved + 1
+        end
         battery.weaponDt = (battery.weaponDt or 0) + dt
         battery.weaponFrames = (battery.weaponFrames or 0) + 1
         if turn then
-            local turnDt = battery.weaponDt
-            battery.weaponDt = 0
+            battery.turnDt, battery.weaponDt = battery.weaponDt, 0
             battery.turnFrames, battery.weaponFrames = battery.weaponFrames, 0
-            AIWeaponSystem:update(battery, turnDt)
-            SubscriberProfile:mark("weapons: AI", t, kb) t, kb = clock()
-            WeaponTrackingSystem:update(battery, turnDt)
-            SubscriberProfile:mark("weapons: tracking", t, kb) t, kb = clock()
-            WeaponSystem:update(battery, turnDt)
-            SubscriberProfile:mark("weapons: firing", t, kb)
+            turns[#turns + 1] = battery
         end
     end
-    local t, kb = clock()
+    AimField.PlaceGuns(entries, moved)
+    SubscriberProfile:mark("weapons: turret sync", t, kb) t, kb = clock()
+    for _, battery in ipairs(turns) do AIWeaponSystem:update(battery, battery.turnDt) end
+    SubscriberProfile:mark("weapons: AI", t, kb) t, kb = clock()
+    for _, battery in ipairs(turns) do
+        if WeaponTrackingSystem:prepare(battery, battery.turnDt, entries[aimed]) then aimed = aimed + 1 end
+    end
+    AimField.AimGuns(entries, aimed)
+    SubscriberProfile:mark("weapons: tracking", t, kb)
+    for _, battery in ipairs(turns) do
+        t, kb = clock()
+        WeaponTrackingSystem:update(battery, battery.turnDt)
+        SubscriberProfile:mark("weapons: tracking", t, kb) t, kb = clock()
+        WeaponSystem:update(battery, battery.turnDt)
+        SubscriberProfile:mark("weapons: firing", t, kb)
+    end
+    t, kb = clock()
     self:explodeDestroyedTargets()
     SubscriberProfile:mark("weapons: explosions", t, kb)
 end

@@ -1225,6 +1225,17 @@ local function coolDown(cooldown, dt)
     return (math.max(-dt, (cooldown or 0) - dt))
 end
 
+---Whether a turret `dt` from now can shoot as far as its loading goes: its cooldown is over, or its burst's next shot
+---is due.
+---@param turret table The mount's component
+---@param dt number|nil
+---@return boolean
+function WeaponSystem:isLoadedAfter(turret, dt)
+    local due = (turret.burstGap or 0) - (dt or 0) <= 0
+    if (turret.burstRemaining or 0) > 0 then return due end
+    return coolDown(turret.cooldown, dt) <= 0
+end
+
 ---A turret that just fired starts its cooldown, less the time it was ready before the step ended.
 ---@param turret table The mount's component
 ---@param weapon table
@@ -1633,6 +1644,15 @@ function WeaponSystem:updateFromTracking(state)
         turret.burstGap = math.max(0, (turret.burstGap or 0) - (state.deltaTime or 0))
         turret.cooldown = coolDown(turret.cooldown, state.deltaTime)
 
+        if tracking.waits then
+            -- It turns, loads or is out of reach (`WeaponTrackingSystem`): no solution, no look along its line.
+            turret.fireSolution, turret.aimPosition, turret.hasLineOfSight = nil, nil, false
+            turret.inRange, turret.ready = tracking.inRange, tracking.ready
+            sightByMount[mount.mountId], readyByMount[mount.mountId] = false, false
+            sightReasonByMount[mount.mountId] = tracking.inRange and "not_ready" or "out_of_range"
+            goto continue
+        end
+
         local solution = tracking.solution
         local sourcePosition = tracking.sourcePosition or mount.body:getPos()
         local aimPosition = tracking.aimPosition or (targetBody and targetBody:getPos()) or sourcePosition
@@ -1691,6 +1711,7 @@ function WeaponSystem:updateFromTracking(state)
         if readyByMount[mount.mountId] then
             readyCount = readyCount + 1
         end
+        ::continue::
     end
 
     state.readyByMount = readyByMount

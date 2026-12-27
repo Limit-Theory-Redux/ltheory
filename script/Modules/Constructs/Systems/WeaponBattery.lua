@@ -31,9 +31,8 @@ local Rendering = require("Modules.Rendering.Components")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local clearTable = require("table.clear")
 
--- Values a call works with and nobody keeps.
-local scratchPos, scratchRot, scratchLocal, scratchOffset = Position(), Quat(), Vec3f(), Vec3f()
-local scratchBase, scratchAim, scratchTurned = Quat(), Quat(), Quat()
+-- A position a call works with and nobody keeps.
+local scratchPos = Position()
 
 -- Ships at least this big (bounding radius, metres) test their own hull in their batteries' line of
 -- sight; smaller ones leave it out and rely on their turrets' arcs.
@@ -423,32 +422,6 @@ function WeaponBattery:assignTargets()
     self.weaponTargetEntity = focus and focus.entity or nil
     self.weaponTargetBody = focus and focus.body or nil
     self.control:setTriggerHeld(self.manualTrigger and focus ~= nil)
-end
-
----Move the turret bodies with the ship (they are kept out of the physics
----world, so nothing else does), each still aimed where its tracking last
----turned it (its component's yaw and pitch): every frame, while its aim is
----turned only on the battery's turns.
-function WeaponBattery:syncTurretTransforms()
-    local ship = self.shipBodyComponent:getRigidBody()
-    local shipRotation = ship:getRot(scratchRot)
-    local scale = ship:getScale()
-    local at, base = ship:getPos(scratchPos), scratchLocal
-    local x, y, z = at.x, at.y, at.z
-    for _, turret in ipairs(self.turrets) do
-        -- Its place on the hull in the world (as `RigidBodyComponent:toWorldScaled`).
-        local place = turret.bodyLocalPosition or turret.localPosition
-        base.x, base.y, base.z = scale * place.x, scale * place.y, scale * place.z
-        local offset = shipRotation:mulV(base, scratchOffset)
-        at.x, at.y, at.z = x + offset.x, y + offset.y, z + offset.z
-        turret.body:setPos(at)
-        local rotation = shipRotation:mul(turret.localRotation, scratchBase)
-        local aim = turret.component
-        if aim and (aim.yaw ~= 0 or aim.pitch ~= 0) then
-            rotation = rotation:mul(Quat.FromEuler(aim.yaw, aim.pitch, 0, scratchAim), scratchTurned)
-        end
-        turret.body:setRot(rotation)
-    end
 end
 
 ---The contact a mount engages, else the battery's focus.
