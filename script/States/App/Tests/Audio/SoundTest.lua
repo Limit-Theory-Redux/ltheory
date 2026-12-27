@@ -23,6 +23,7 @@ local SoundBoard   = require('Modules.Audio.Managers.SoundBoard')
 local ShipSound    = require('Modules.Audio.Managers.ShipSound')
 local FightSound   = require('Modules.Audio.Managers.FightSound')
 local WorkSound    = require('Modules.Audio.Managers.WorkSound')
+local BattleMusic  = require('Modules.Audio.Managers.BattleMusic')
 local ScreenSound  = require('Modules.Audio.Managers.ScreenSound')
 local SoundVolumes = require('Shared.Audio.SoundVolumes')
 local MusicPlayer  = require('Shared.Audio.MusicPlayer')
@@ -31,6 +32,7 @@ local MusicObject  = require('Types.MusicObject')
 local CombatEvents = require('Shared.Helpers.CombatEvents')
 local ScreenEvents = require('Shared.Helpers.ScreenEvents')
 local WeaponRegistry = require('Shared.Registries.WeaponRegistry')
+local ScaleConfig  = require('Config.Gen.UniverseScaleConfig')
 
 ---@class SoundTest: Application
 local SoundTest = Subclass("SoundTest", Application)
@@ -51,7 +53,7 @@ end
 ---or no number. No sounds are cooked here, so it plays none of them.
 local Recorder = Class("SoundTestRecorder", function(self, engine)
     self.engine = engine
-    self.played, self.voices, self.volumes, self.last = {}, {}, {}, 0
+    self.played, self.voices, self.volumes, self.gains, self.last = {}, {}, {}, {}, 0
 end)
 
 ---The engine reads a place without asking whether there is one.
@@ -61,11 +63,12 @@ function Recorder:hasDevice() return true end
 function Recorder:emit(id, group, source, pos, ...)
     self.engine:emit(id, group, source, placed(pos), ...)
     self.played[id] = (self.played[id] or 0) + 1
+    self.gains[id] = (...)
 end
-function Recorder:startVoice(id, group, pos, ...)
-    self.engine:startVoice(id, group, placed(pos), ...)
+function Recorder:startVoice(id, group, pos, gain, ...)
+    self.engine:startVoice(id, group, placed(pos), gain, ...)
     self.last = self.last + 1
-    self.voices[self.last] = { id = id }
+    self.voices[self.last] = { id = id, gain = gain }
     return self.last
 end
 function Recorder:setVoice(voice, pos, gain, pitch, muffle)
@@ -85,7 +88,7 @@ end
 ---How often a sound was played.
 function Recorder:count(name) return self.played[SoundBoard:idOf(name)] or 0 end
 
----The lasting sounds of a name.
+---The sounds of a name that can still be stopped.
 function Recorder:lasting(name)
     local found = {}
     for _, voice in pairs(self.voices) do
@@ -180,9 +183,79 @@ function SoundTest:checkFight()
     wait(1, function() fight:onImpact(7, here, true, 2, true) end)
     self:check(#heard:lasting("BeamContact") == 1, "a beam's contact lasts while it burns")
     wait(1)
-    self:check(next(heard.voices) == nil, "and ends after it")
+    self:check(#heard:lasting("BeamContact") == 0, "and ends after it")
     fight:onBlast(here, 1e9)
-    self:check(heard:count("BlastHuge") == 1, "the largest blast has a sound")
+    self:check(#heard:lasting("BlastHuge") == 1, "the largest blast has a sound")
+    self:check(fight.hush > 5, "and others' guns step back for it")
+    wait(4)
+    self:check(fight.hush < 0.1, "until it is over")
+    self:checkShares(fight, wait, here)
+end
+
+---Who is heard when everybody shoots: the player first, and every kind of gun.
+---@param fight FightSound
+---@param wait fun(seconds: number, act: fun()|nil)
+---@param here Position
+function SoundTest:checkShares(fight, wait, here)
+    local heard, mix = self:listen(), Config.audio.mix
+    local rail = WeaponRegistry:get(Enums.Weapon.Type.Railgun)
+    local slow = setmetatable({ id = Enums.Weapon.Type.Railgun, cooldown = 1.6 }, { __index = rail })
+    local pulse = { cooldown = 0.35, damage = 0, mountSizeClass = "m",
+        effect = { kind = Enums.Weapon.Effect.Beam, duration = 0.3 } }
+    wait(0.5, function()
+        for id = 2, 60 do fight:onShot({ id = id }, id % 2 == 0 and slow or pulse, here) end
+    end)
+    self:check(#heard:lasting("Railgun") <= mix.guns.most.Railgun, "a kind with a long echo keeps to its places")
+    local lasers = #heard:lasting("Laser")
+    self:check(lasers > 0 and lasers <= mix.guns.most.Laser, "and a short beam is heard as a shot beside it")
+    local before = heard:count("Laser")
+    wait(0.1, function() fight:onShot({ id = OWN }, pulse, here) end)
+    self:check(heard:count("Laser") == before + 1, "the player's is always heard, what it fires in one go as one shot")
+    fight:onImpact(OWN, here, true, 15, false)
+    fight:onImpact(9, here, true, 15, false)
+    local id = SoundBoard:idOf("ShieldHit")
+    self:check(heard.gains[id] - heard:lasting("ShieldHit")[1].gain >= 10, "a hit on the player is far louder")
+end
+
+---The music of a battle: who fights where, and what it makes of it.
+function SoundTest:checkBattleMusic()
+    local layers = Config.audio.mix.battle
+    if not io.exists(layers.path .. layers.layers[1].file) then
+        return Log.Info("SoundTest: no battle music in %s, its checks are left out", layers.path)
+    end
+    local audio = GameState.audio
+    self:listen()
+    -- The engine plays it, at no volume.
+    local engine, musicVolume = self.engineAudio, audio.musicVolume
+    audio.manager.playIn = function(_, ...) return engine:playIn(...) end
+    audio.musicVolume, MusicPlayer.share = 0, 1
+    local fight, music, config = FightSound(), BattleMusic(), Config.audio.mix.battle
+    local gun = WeaponRegistry:get(Enums.Weapon.Type.Railgun)
+    local here, metre = Position(), ScaleConfig:toGameUnits(1, "starSystem")
+    fight.locate = function() return here end
+    fight.isFoe = function(id) return id % 2 == 0 end
+    local function wait(seconds, ships, away, hull)
+        for _ = 1, seconds / STEP do
+            fight:update(STEP, OWN, 100, here)
+            for id = 2, 1 + ships do fight:onShot({ id = id }, gun, Position(away * metre, 0, 0)) end
+            local fierce, foes = fight:fierceness()
+            music:update(STEP, fierce, foes, hull)
+        end
+    end
+    wait(5, 20, config.near[2] + 1000, 1)
+    self:check(music.playing == nil, "a battle far off has no music")
+    wait(6, 4, config.near[1], 1)
+    self:check(music:leads() and music.shares[3] == 0, "near a small one the first drums play")
+    self:check(MusicPlayer.share < 0.5, "and the soundtrack steps back")
+    wait(12, 24, 0, 1)
+    self:check(music.shares[3] > 0.9 and music.shares[4] == 0, "in a large one all of them do")
+    wait(10, 24, 0, 0.2)
+    self:check(music.shares[4] > 0.8, "with a hull that gives way the dark layer joins")
+    wait(60, 0, 0, 1)
+    self:check(music.playing == nil and MusicPlayer.share == 1, "after the fight the soundtrack is back")
+    self:check(BattleMusic.dangerOf(12, 10, 1) == 1 and BattleMusic.dangerOf(12, 6, 1) == 0,
+        "many more foes are a danger, as many as friends are not")
+    audio.musicVolume = musicVolume
 end
 
 function SoundTest:checkWork()
@@ -330,6 +403,7 @@ function SoundTest:onInit()
     self:checkEvents()
     self:checkScreens()
     self:checkMusic()
+    self:checkBattleMusic()
     GameState.audio.manager, SoundBoard.ids, SoundBoard.made = engine, ids, made
     Log.Info("SoundTest: %d checks passed, %d failed", self.passed, self.failed)
     if self.failed > 0 then error("SoundTest failed") end

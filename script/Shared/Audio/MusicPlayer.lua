@@ -16,6 +16,8 @@ function MusicPlayer:init()
     self.currentlyPlaying = nil
     self.currentTrackNum = 0
     self.ambient = false
+    -- How much of the soundtrack is heard, from 0 to 1 (`stepBack`).
+    self.share = 1
     self.loadList = {}
     self.volume = self:getEffectiveVolume()
     self.lastVolume = self.volume
@@ -30,14 +32,33 @@ function MusicPlayer:registerEvents()
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
----The volume music plays at: the music volume scaled by the master volume, or
+---The volume of music as it is set: the music volume scaled by the master volume, or
 ---0 with the sound off.
 ---@return number
-function MusicPlayer:getEffectiveVolume()
+function MusicPlayer:fullVolume()
     if not GameState.audio.soundEnabled then
         return 0
     end
     return GameState.audio.musicVolume * (GameState.audio.masterVolume or 1)
+end
+
+---The volume the soundtrack plays at: less than the full one while it steps back.
+---@return number
+function MusicPlayer:getEffectiveVolume()
+    return self:fullVolume() * (self.share or 1)
+end
+
+---Lets the soundtrack step back behind other music. It plays on, unheard at 0, and stays there until it is given
+---its full share again.
+---@param share number How much of it is heard, from 0 to 1
+---@param fadeMS integer
+function MusicPlayer:stepBack(share, fadeMS)
+    if share == self.share then return end
+    self.share = share
+    self.volume = self:getEffectiveVolume()
+    for _, soundObject in ipairs(self.trackList) do
+        soundObject:setVolume(self.volume, fadeMS)
+    end
 end
 
 ---Set the music volume (the Music Volume setting, 0-1).
