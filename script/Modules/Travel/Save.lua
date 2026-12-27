@@ -2,7 +2,7 @@ local SaveSchema = require("Core.Save.SaveSchema")
 local Travel = require("Modules.Travel.Components")
 
 -- What the Travel module saves: nothing of its gates, which are rebuilt from the galaxy's gate records
--- (`GalaxyGates`, derived from the galaxy and its history) whenever their system is built. Of a ship that charges to
+-- (`GalaxyGates`, made from the ways the history saves) whenever their system is built. Of a ship that charges to
 -- open a wormhole, where to and how far it is: the wormhole itself gathers again from that (`WormholeDriveSystem`).
 -- Rules: doc/script/savegame.md
 

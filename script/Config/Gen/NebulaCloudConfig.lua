@@ -17,5 +17,7 @@ Config.gen.nebulaClouds = {
         wake      = { body = { 1.9, 0.34, 0.60 }, bow = 0.12, shear = 2.4, depth = 0.6 },
         -- What two asteroids left when they met: a narrow trail of parallel streaks behind its head
         collision = { body = { 1.6, 0.20, 0.26 }, bow = 0.0, shear = 5.0, depth = 1.6 },
+        -- What a moon that broke up left along its orbit, round its rocks: long, narrow and bowed
+        trail     = { body = { 1.8, 0.10, 0.16 }, bow = 0.02, shear = 3.5, depth = 1.0 },
     },
 }

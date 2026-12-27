@@ -1,4 +1,5 @@
 local Needs = require("Shared.History.Needs")
+local Ways = require("Shared.History.Ways")
 
 -- Design: doc/script/history.md ("The market")
 
@@ -253,7 +254,7 @@ function CivMarketProcess:trade(model, m, years, pause)
         local sa = systems[a]
         local oa = sa.owner
         local la = (sa.piracy or 0) * (1 - (sa.order or 1))
-        for _, b in ipairs(sa.links) do
+        for _, b in ipairs(Ways.from(sa)) do
             local ob = systems[b].owner
             local pair = oa and ob and oa ~= ob and model.pairKey(oa, ob) or nil
             if b > a and not (pair and wars[pair]) then

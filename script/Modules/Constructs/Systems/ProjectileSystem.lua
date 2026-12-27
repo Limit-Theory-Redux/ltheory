@@ -433,7 +433,7 @@ local function strike(self, field, i, record, entity)
     -- Large ships take less from some mounts (`SizeDamage`), whatever the layer it hits.
     local totalDamage = component:getDamage() * SizeDamage.shareOn(component.mountRole, entity)
     local absorbed, armor, hull = DamageChain.deal(entity, totalDamage, not onShield, component.shieldMultiplier,
-        component.hullMultiplier)
+        component.hullMultiplier, hitPosition)
     DamageEvents:report(entity.id, component:getSource(), absorbed + armor + hull, absorbed)
     -- Impact effect: shield shimmer or hull strike, from the projectile visual's impact def.
     local battery = record.battery

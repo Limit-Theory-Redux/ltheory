@@ -16,6 +16,8 @@ local SaveGame = require("Core.Save.SaveGame")
 local SaveSchema = require("Core.Save.SaveSchema")
 local SaveArchetypes = require("Core.Save.SaveArchetypes")
 local SaveKeys = require("Core.Save.SaveKeys")
+local FittingData = require("Modules.Fitting.FittingData")
+local ModuleDesigns = require("Modules.Fitting.ModuleDesigns")
 local CoreComponents = require("Modules.Core.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 
@@ -98,8 +100,19 @@ function SaveRoundTripTest:check(ok, what, ...)
     end
 end
 
+---A module design the world has added, and one it has changed.
+local function changeDesigns()
+    local designs = FittingData.get().designs
+    local added, changed = DeepClone(designs["cargo-sm"]), DeepClone(designs["cargo-m"])
+    added.id, added.traits = "test-cargo", { "sealed" }
+    changed.revision, changed.stats.capacity = 1.5, 1e6 / 3
+    ModuleDesigns.put(added)
+    ModuleDesigns.put(changed)
+end
+
 function SaveRoundTripTest:buildWorld(rng)
     generate()
+    changeDesigns()
     local bodies = generatedIds()
     -- Play changes part of the generated world: damage, and a few bodies destroyed.
     for i = 1, GENERATED, 7 do Entity(bodies[i]):get(CoreComponents.Health):setCurrentHealth(123) end
@@ -235,6 +248,10 @@ function SaveRoundTripTest:onInit()
         "generated bodies the save had destroyed are destroyed again")
     self:check(Entity(bodies[8]):get(CoreComponents.Health):getCurrentHealth() == 123,
         "the generated world is overlaid with its saved components")
+
+    local designs = FittingData.get().designs
+    self:check(designs["test-cargo"] ~= nil and designs["test-cargo"].traits[1] == "sealed"
+        and designs["cargo-m"].stats.capacity == 1e6 / 3, "the world's own module designs are back")
 
     local continued = true
     for i = 1, 5 do continued = continued and tostring(rng:get64()) == expected[i] end

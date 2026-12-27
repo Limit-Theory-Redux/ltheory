@@ -1,3 +1,5 @@
+local Reasons = require("Shared.History.Reasons")
+
 -- Design: doc/script/history.md
 
 ---Tells a history's events (`CivEvent`) when they are shown: the history keeps data, and text is made
@@ -32,10 +34,13 @@ local function figureName(model, id)
     return (TITLES[f.role] or "") .. f.given .. " " .. f.family
 end
 
----What a war is fought over, as it ends its line; nothing for one without such a reason.
+---Why a war is fought, as it ends its line; an old one's good, or nothing for one without a reason.
+---@param m CivModel
 ---@param e CivEvent
+---@param us integer|nil The realm that tells it
 ---@return string
-local function overWhat(e)
+local function forWhat(m, e, us)
+    if e.why then return Reasons.phrase(m, e, us) end
     return e.outcome and " over " .. e.outcome or ""
 end
 
@@ -60,7 +65,7 @@ local TEMPLATES = {
     end,
     warDeclared = function(m, e)
         return string.format("%s, under %s, goes to war with %s%s", factionName(m, e.actors[1]), figureName(m, e.figures[1]),
-            factionName(m, e.actors[2]), overWhat(e))
+            factionName(m, e.actors[2]), forWhat(m, e))
     end,
     warEnded = function(m, e)
         return string.format("the war between %s and %s ends with %s gone", factionName(m, e.actors[1]),
@@ -113,6 +118,10 @@ local TEMPLATES = {
             factionName(m, e.actors[2]))
     end,
     charter = function(m, e)
+        if e.outcome == "far" then
+            return string.format("%s settles far-off %s, which governs itself as %s, sworn to it",
+                factionName(m, e.actors[2]), systemName(m, e.place), factionName(m, e.actors[1]))
+        end
         return string.format("%s charters %s at %s, sworn to it", factionName(m, e.actors[2]),
             factionName(m, e.actors[1]), systemName(m, e.place))
     end,
@@ -123,6 +132,10 @@ local TEMPLATES = {
         elseif e.outcome == "sworn" then
             return string.format("%s's people at %s break away as %s and swear to %s", factionName(m, e.actors[2]),
                 systemName(m, e.place), factionName(m, e.actors[1]), factionName(m, e.actors[3]))
+        end
+        if e.outcome == "vassal" then
+            return string.format("%s leads %s at %s to rule itself, still sworn to %s", figureName(m, e.figures[1]),
+                factionName(m, e.actors[1]), systemName(m, e.place), factionName(m, e.actors[2]))
         end
         if e.outcome == "branch" then
             return string.format("%s's people at %s break away as %s", factionName(m, e.actors[2]), systemName(m, e.place),
@@ -137,6 +150,10 @@ local TEMPLATES = {
     end,
     extinction = function(m, e) return string.format("%s is no more", factionName(m, e.actors[1])) end,
     discovery = function(m, e)
+        if e.outcome == "wormhole" then
+            return string.format("%s studies the wormhole at %s and learns how gates are made",
+                factionName(m, e.actors[1]), systemName(m, e.place))
+        end
         return string.format("%s's discoveries bring %s into its %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),
             e.outcome or "next era")
     end,
@@ -198,12 +215,30 @@ local TEMPLATES = {
             return string.format("%s dies at %s%s", who, systemName(m, e.place),
                 e.actors[1] and ", killed by " .. factionName(m, e.actors[1]) or "")
         end
+        if e.outcome == "raiders" then
+            return string.format("%s fights raiders at %s%s; %d ships are lost", who, systemName(m, e.place),
+                e.actors[1] and ", with " .. factionName(m, e.actors[1]) .. " in the fight" or "", n)
+        elseif e.outcome == "fight" then
+            return string.format("%s takes part in a fight at %s in which %s%s; %d ships are lost in all", who,
+                systemName(m, e.place), e.actors[1] and factionName(m, e.actors[1]) .. " loses most" or "many are lost",
+                e.actors[2] and ", before " .. factionName(m, e.actors[2]) or "", n)
+        end
         if e.outcome == "station" then
             return string.format("%s destroys %s of %s at %s", who, stations(n), factionName(m, e.actors[1]),
                 systemName(m, e.place))
         end
         return string.format("%s destroys %d %s of %s at %s", who, n, n == 1 and "ship" or "ships",
             factionName(m, e.actors[1]), systemName(m, e.place))
+    end,
+    goodDeed = function(m, e)
+        local who, place = e.who or "a lone captain", systemName(m, e.place)
+        local site = e.site or "a station"
+        if e.outcome == "saved" then return string.format("%s drives raiders off %s at %s", who, site, place) end
+        if e.outcome == "relief" then
+            return string.format("%s brings %s at %s the %s it had run out of", who, site, place, e.good or "goods")
+        end
+        return string.format("%s follows an old trail to its end at %s%s", who, place,
+            e.site and ", and finds " .. e.site:gsub("^The ", "the ") or "")
     end,
     lawless = function(m, e)
         if e.actors[1] then
@@ -241,12 +276,17 @@ local TOLD = {
         them = function(m, e) return string.format("%s falls to %s", systemName(m, e.place), factionName(m, e.actors[1])) end,
     },
     warDeclared = {
-        us = function(m, e) return string.format("%s leads us to war against %s%s", figureName(m, e.figures[1]), factionName(m, e.actors[2]), overWhat(e)) end,
-        them = function(m, e) return string.format("%s attacks us%s", factionName(m, e.actors[1]), overWhat(e)) end,
+        us = function(m, e)
+            return string.format("%s leads us to war against %s%s", figureName(m, e.figures[1]),
+                factionName(m, e.actors[2]), forWhat(m, e, e.actors[1]))
+        end,
+        them = function(m, e)
+            return string.format("%s attacks us%s", factionName(m, e.actors[1]), forWhat(m, e, e.actors[2]))
+        end,
     },
     schism = {
         us = function(m, e)
-            if e.outcome == "loyal" then
+            if e.outcome == "loyal" or e.outcome == "vassal" then
                 return string.format("%s founds us at %s, sworn to %s", figureName(m, e.figures[1]),
                     systemName(m, e.place), factionName(m, e.actors[2]))
             end
@@ -254,7 +294,7 @@ local TOLD = {
                 factionName(m, e.actors[2]))
         end,
         them = function(m, e)
-            if e.outcome == "loyal" then
+            if e.outcome == "loyal" or e.outcome == "vassal" then
                 return string.format("our people at %s found %s, sworn to us", systemName(m, e.place),
                     factionName(m, e.actors[1]))
             end
@@ -310,8 +350,14 @@ local TOLD = {
         them = function(m, e) return string.format("we are driven out of %s by %s", systemName(m, e.place), factionName(m, e.actors[1])) end,
     },
     treaty = {
-        us = function(m, e) return string.format("peace is made with %s", factionName(m, e.actors[2])) end,
-        them = function(m, e) return string.format("peace is made with %s", factionName(m, e.actors[1])) end,
+        us = function(m, e)
+            return string.format("peace is made with %s%s", factionName(m, e.actors[2]),
+                Reasons.phrase(m, e, e.actors[1]))
+        end,
+        them = function(m, e)
+            return string.format("peace is made with %s%s", factionName(m, e.actors[1]),
+                Reasons.phrase(m, e, e.actors[2]))
+        end,
     },
 }
 
@@ -321,6 +367,9 @@ local VOICES = {
     grand = function(year, text) return string.format("Year %d. Let it be remembered: %s!", math.floor(year), text) end,
     terse = function(year, text) return string.format("%d: %s.", math.floor(year), text) end,
 }
+
+-- The kinds whose line ends with its reason when nobody's side is taken.
+local WITH_REASON = { treaty = true, allegiance = true, schism = true, coup = true }
 
 local function capitalise(text) return text:sub(1, 1):upper() .. text:sub(2) end
 
@@ -343,6 +392,7 @@ function Narrator.line(model, event, teller)
     else
         local template = TEMPLATES[event.kind]
         text = template and template(model, event) or event.kind
+        if WITH_REASON[event.kind] then text = text .. Reasons.phrase(model, event) end
     end
     local faction = teller and model.factions[teller]
     local voice = faction and faction.culture and VOICES[faction.culture.voice]

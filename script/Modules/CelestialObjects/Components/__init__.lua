@@ -1,5 +1,6 @@
 return {
     Age = require("Modules.CelestialObjects.Components.AgeComponent"),
+    Albedo = require("Modules.CelestialObjects.Components.AlbedoComponent"),
     Atmosphere = require("Modules.CelestialObjects.Components.AtmosphereComponent"),
     Climate = require("Modules.CelestialObjects.Components.ClimateComponent"),
     Composition = require("Modules.CelestialObjects.Components.CompositionComponent"),
@@ -18,6 +19,7 @@ return {
     AsteroidProfile = require("Modules.CelestialObjects.Components.AsteroidProfileComponent"),
     AsteroidDebris = require("Modules.CelestialObjects.Components.AsteroidDebrisComponent"),
     AsteroidRubble = require("Modules.CelestialObjects.Components.AsteroidRubbleComponent"),
+    DenseField = require("Modules.CelestialObjects.Components.DenseFieldComponent"),
     FieldRock = require("Modules.CelestialObjects.Components.FieldRockComponent"),
     Spin = require("Modules.CelestialObjects.Components.SpinComponent"),
     NebulaCloud = require("Modules.CelestialObjects.Components.NebulaCloudComponent"),

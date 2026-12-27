@@ -39,9 +39,10 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
     config = config or {}
     self.ship = shipEntity
     self.mode = Enums.CameraMode.Chase
-    -- The flight's cursor (chase and first person): its offset from the screen's centre, as shares of the half-width
-    -- and half-height (-1..1, y down). Mouse movement moves it (`moveCursor`), so it works whatever
-    -- the system cursor's grab allows (a locked cursor stays put on every platform).
+    -- The flight's cursor (chase and first person): its offset from the screen's centre in full steerings, y
+    -- down (1 turns fully; past 1 where the window goes on, `SteeringResponse.fullPixels`). Mouse movement moves
+    -- it (`moveCursor`), so it works whatever the system cursor's grab allows (a locked cursor stays put on
+    -- every platform).
     self.cursorX, self.cursorY = 0, 0
     -- Whether the cursor is free of the steering (`freeCursor`): the system cursor points at things and
     -- the HUD, the ship holds its heading and the trigger doesn't fire.
@@ -479,8 +480,9 @@ function PlayerController:steeringTargets()
     -- Chase and first person: the cursor's offset from the screen's centre steers (the axes are
     -- shares of the half-width and the half-height); the dead zone is as wide on screen for both.
     local yawDeadZone = cfg.chaseDeadZone * Window:height() / Window:width()
-    local yawIn = Math.Clamp(self.cursorX + gamepadOnly(ShipActions.Yaw), -1, 1)
-    local pitchIn = Math.Clamp(gamepadOnly(ShipActions.Pitch) - self.cursorY, -1, 1)
+    -- A cursor past full steering steers fully, and no more: the gamepad works against that.
+    local yawIn = Math.Clamp(Math.Clamp(self.cursorX, -1, 1) + gamepadOnly(ShipActions.Yaw), -1, 1)
+    local pitchIn = Math.Clamp(gamepadOnly(ShipActions.Pitch) - Math.Clamp(self.cursorY, -1, 1), -1, 1)
     local yaw = SteeringResponse.target(yawIn, yawDeadZone)
     local pitch = SteeringResponse.target(pitchIn, cfg.chaseDeadZone)
 
@@ -591,8 +593,12 @@ end
 --- takes it is a share of full steering, whatever the window's size (`SteeringResponse.mouseMovement`).
 function PlayerController:moveCursor()
     local across, down = SteeringResponse.mouseMovement()
-    self.cursorX = Math.Clamp(self.cursorX + across, -1, 1)
-    self.cursorY = Math.Clamp(self.cursorY + down, -1, 1)
+    local width, height = Window:width(), Window:height()
+    local fullX, fullY = SteeringResponse.fullPixels(width, height)
+    -- It goes on to the window's edges.
+    local mostX, mostY = math.max(1, width / 2 / fullX), math.max(1, height / 2 / fullY)
+    self.cursorX = Math.Clamp(self.cursorX + across, -mostX, mostX)
+    self.cursorY = Math.Clamp(self.cursorY + down, -mostY, mostY)
 end
 
 --- Whether the camera mode steers by the flight's cursor (`cursorX`, `cursorY`).
@@ -612,7 +618,8 @@ function PlayerController:aimMarker()
     if ControlOwnerSystem:ownerOf(self.ship) ~= Enums.ControlOwner.Manual then return nil end
     local hw, hh = Window:width() / 2, Window:height() / 2
     if not self:steersByCursor() then return nil end
-    return hw + self.cursorX * hw, hh + self.cursorY * hh, "cursor"
+    local fullX, fullY = SteeringResponse.fullPixels(Window:width(), Window:height())
+    return hw + self.cursorX * fullX, hh + self.cursorY * fullY, "cursor"
 end
 
 --- Frees the cursor from the steering, where the aim marker was (the chase and first-person flight,

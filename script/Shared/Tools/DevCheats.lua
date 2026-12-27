@@ -13,6 +13,7 @@ local StandingDefs         = require("Shared.Definitions.StandingDefs")
 local DiscoveryDefs        = require("Shared.Definitions.DiscoveryDefs")
 local Items                = require("Shared.Registries.Items")
 local DamageChain          = require("Shared.Helpers.DamageChain")
+local ShipFit              = require("Modules.Fitting.ShipFit")
 local DevRealms            = require("Shared.Tools.DevRealms")
 
 ---What the developer tools change about the player, their target and what they know. Each call says what it did, for
@@ -112,13 +113,14 @@ function DevCheats.hasHull(entity)
     return health ~= nil and health ~= false and not health:isDestroyed()
 end
 
----Fills hull, armor and shield.
+---Mends its modules and fills hull, armor and shield. The shield of a generator that was broken charges once that runs.
 ---@param entity Entity
 ---@return string
 function DevCheats.repair(entity)
     if not DevCheats.hasHull(entity) then return "Nothing to repair" end
     local health, defense = entity:get(CoreComponents.Health), entity:get(ConstructComponents.Defense)
     health:setCurrentHealth(health:getMaxHealth())
+    ShipFit.repairModules(entity, 1)
     if defense then
         defense:repairArmor(defense:getMaxArmor())
         defense:setCurrentShield(defense:getMaxShield())

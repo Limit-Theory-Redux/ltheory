@@ -35,20 +35,23 @@ function NavAgents.attach(world, ship, rb)
     local slot = NavAgentHelper.addShip(nav, ship, rb)
     world:reserve(nav:slotCount())
     world:assign(slot, ship.id)
-    ship:add(Components.NavAgent(slot, ship:get(ConstructComponents.FlightProfile):getRevision()))
+    ship:add(Components.NavAgent(slot, ship:get(ConstructComponents.FlightProfile)))
     local maxSpeed = ship:get(Components.MaxSpeed)
     if maxSpeed then NavSpeedCaps.limit(nav, slot, maxSpeed:getSpeed()) end
     if ship:get(Components.NoseOnCourse) then nav:setNoseOnCourse(slot, true) end
     return true
 end
 
----Whether the ship's flight limits have changed since its agent was made. The world keeps the ones an
----agent was made with, so it would steer the ship by thrust it no longer has.
+---Whether the ship needs a new agent, because its flight limits aren't the ones its agent was made with. The world
+---keeps those, so it steers the ship by thrust it no longer has. A plan being flown is worth keeping for limits that
+---come and go, as they do while the reactor can't feed the engines all the time, so those have to last. Call it in
+---every step of an order: it counts how long they have.
 ---@param ship Entity
+---@param dt number Seconds since the last call
 ---@return boolean
-function NavAgents.outdated(ship)
+function NavAgents.outdated(ship, dt)
     local agent = ship:get(Components.NavAgent)
-    return agent ~= nil and agent:getLimitsRevision() ~= ship:get(ConstructComponents.FlightProfile):getRevision()
+    return agent ~= nil and agent:isOutdated(ship:get(ConstructComponents.FlightProfile), dt)
 end
 
 ---Removes the agents whose ship is gone or virtual, before the world steps. A body that has left the

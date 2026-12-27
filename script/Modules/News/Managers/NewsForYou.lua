@@ -68,7 +68,7 @@ function NewsForYou.line(item, here)
     if item.mine then
         if sheet.event == "shipLost" or sheet.event == "robbery" and not sheet.station then
             says[1] = "That was your ship."
-        elseif sheet.event == "deed" then
+        elseif sheet.event == "deed" or sheet.event == "goodDeed" then
             says[1] = "That was you."
         elseif sheet.station then
             says[1] = sheet.station .. " is yours."

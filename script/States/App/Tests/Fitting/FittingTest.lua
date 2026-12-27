@@ -3,7 +3,11 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 
 - The module catalogue and the slot rules (`ModuleTypeDefs`, `ModuleDesignDefs`, `SlotDefs`) check, and a
   module copies its design's numbers.
+- Every module type and weapon mount says what it does and what a ship can't do without it, for the
+  Loadout screen's card.
 - Broken data is refused, each problem named.
+- A game's designs are its own: one added or changed is there until another game begins, and moves no
+  slot's default; one that doesn't check, or is of another type or size than the one of its id, is refused.
 - The fit rules: a module fits a slot whose type takes its type and whose size is its own or larger; a
   weapon fits a mount whose type takes its family.
 - Size classes from a hull's length, and internal slots: the ones reserved on its kind of hull (a ship's
@@ -23,9 +27,11 @@ Logs "FittingTest: N checks passed, M failed"; a failure ends with an error (exi
 
 local Application = require("States.Application")
 local Registry = require("Core.ECS.Registry")
+local SaveGame = require("Core.Save.SaveGame")
 local FittingData = require("Modules.Fitting.FittingData")
 local FitRules = require("Modules.Fitting.FitRules")
 local Loadouts = require("Modules.Fitting.Loadouts")
+local ModuleDesigns = require("Modules.Fitting.ModuleDesigns")
 local ShipModule = require("Modules.Fitting.ShipModule")
 local SlotLayout = require("Modules.Fitting.SlotLayout")
 local Fitting = require("Modules.Fitting.Components")
@@ -98,6 +104,20 @@ function FittingTest:checkData(data)
         "a module's name: " .. ShipModule.name(module))
     self:check(ShipModule.condition(ShipModule.create(shield, { health = shield.health / 4 })) == 0.25,
         "a module's condition follows its health")
+end
+
+---What a player reads of a kind of module or mount: a sentence, and the end of "Without one: ...".
+function FittingTest:checkTexts()
+    local missing = {}
+    local function read(where, entry)
+        local ok = type(entry.about) == "string" and entry.about:find("%.$")
+            and type(entry.without) == "string" and entry.without:find("^%l") and entry.without:find("%.$")
+        if not ok then missing[#missing + 1] = where end
+    end
+    for id, entry in pairs(ModuleTypeDefs) do read(id, entry) end
+    for _, id in ipairs({ "energy", "ballistic", "missile" }) do read(id, SlotDefs.slotTypes[id]) end
+    self:check(#missing == 0, "every kind of module and mount says what it does and what a ship lacks without it "
+        .. table.concat(missing, ", "))
 end
 
 function FittingTest:checkBrokenData()
@@ -374,10 +394,49 @@ function FittingTest:checkHulls(data)
     self:checkShip("legacy fighter", nil, Enums.ShipHulls.Solo, soloScale, nil, data)
 end
 
+---The designs of one game, and of the next.
+function FittingTest:checkGameDesigns(data)
+    local starting = FittingData.starting()
+    local count, regen = #data.designOrder, starting.designs["shield-sm"].stats.regen
+    local function defaultReactor() return Loadouts.defaultDesign(data, "reactor", "sm").id end
+    self:check(data.designs["shield-sm"] ~= starting.designs["shield-sm"], "a game's designs are its own copies")
+
+    local added = DeepClone(data.designs["reactor-sm"])
+    added.id = "test-reactor"
+    self:check(ModuleDesigns.put(added) == nil and #data.designOrder == count + 1, "a game adds a design")
+    self:check(defaultReactor() == "reactor-sm", "which is no slot's default: " .. defaultReactor())
+    added.stats.output = 1
+    self:check(data.designs["test-reactor"].stats.output ~= 1, "the game keeps a copy of it")
+
+    local changed = DeepClone(data.designs["shield-sm"])
+    local module = ShipModule.create(data.designs["shield-sm"])
+    changed.revision, changed.stats.regen = 2, regen * 2
+    self:check(ModuleDesigns.put(changed) == nil and data.designs["shield-sm"].stats.regen == regen * 2
+        and #data.designOrder == count + 1, "a game changes a design")
+    self:check(module.stats.regen == regen and module.revision == 1, "a module built before keeps its numbers")
+
+    changed.stats.regen = -1
+    self:check(anyMatch(ModuleDesigns.put(changed), "design shield-sm.stats.regen: a number, at least 0")
+        and data.designs["shield-sm"].stats.regen == regen * 2, "a design that doesn't check is refused")
+    changed.stats.regen, changed.size = regen, "m"
+    self:check(anyMatch(ModuleDesigns.put(changed), "another type or size"), "a design's size is its own for good")
+    self:check(anyMatch(ModuleDesigns.put({}), "a table with an id"), "a design has an id")
+
+    SaveGame.begin()
+    self:check(FittingData.get() == data and #data.designOrder == count and data.designs["test-reactor"] == nil,
+        "the next game doesn't have the design the last one added")
+    self:check(data.designs["shield-sm"].stats.regen == regen and data.designs["shield-sm"].revision == 1,
+        "nor the one it changed")
+    self:check(starting.designs["shield-sm"].stats.regen == regen and #starting.designOrder == count,
+        "the starting designs stay as they are")
+end
+
 function FittingTest:onInit()
     self.passed, self.failures = 0, {}
     local data = FittingData.get()
     self:checkData(data)
+    self:checkTexts()
+    self:checkGameDesigns(data)
     self:checkBrokenData()
     self:checkRules(data)
     self:checkLoadoutData(data)

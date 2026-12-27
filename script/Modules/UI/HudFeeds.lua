@@ -9,7 +9,7 @@
 --   navigation  travel drive, gravity zone, autopilot and its route, docking
 --   view        camera mode, whether the player flies the ship, whether the camera is on it, whether marks have names
 --   sensor      the sensor picture
---   places      the known planets, moons, stations and gates, with where they are (HudPlaces)
+--   places      the known stars, planets, moons, stations and gates, with where they are (HudPlaces)
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
 --   fleet       the player's groups, how many ships each, what they do, and the fleet's latest line
 --               (PlayerFleet:feed), refreshed every `FLEET_PERIOD` seconds; nil without ships here
@@ -65,6 +65,7 @@ local CoreComponents      = require("Modules.Core.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local SensorComponents    = require("Modules.Sensors.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
+local SensorKinds         = require("Modules.Sensors.SensorKinds")
 local SensorPicture       = require("Modules.Sensors.SensorPicture")
 local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 local FlightPointer       = require("Modules.Player.Managers.FlightPointer")
@@ -98,7 +99,9 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field travelCap number the cap that the bodies near and a station ahead put on the travel drive's multiplier here
 ---@field driveThrottle number the travel drive's throttle the player set, 0 to 1
 ---@field throttleChangedAt number when the player last changed it (`Engine:getTime`)
----@field driveOffIn number|nil how far a running drive still goes before the station ahead stops it, once that is near
+---@field driveOffIn number|nil how far a running drive still goes before what is ahead stops it, once that is near
+---@field driveOffByRocks boolean|nil what stops it is a dense field of rocks, not a station
+---@field amongRocks boolean|nil the ship is in such a field, where no drive runs
 ---@field drivePaced boolean a slower ship of the wing sets the speed the drive heads for
 ---@field driveRefusedAt number when the player last asked for the drive too near a station (`Engine:getTime`)
 ---@field autopilot boolean the autopilot flies the ship
@@ -276,17 +279,18 @@ local DOCK_STATES = {
     [Enums.DockingPhase.Leaving] = "leaving",
 }
 
----How far a running drive still goes before a station ahead stops it; nil while none does within `STATION_NEAR_S`
----at the ship's speed.
+---How far a running drive still goes before a station or a field of rocks ahead stops it; nil while none does within
+---`STATION_NEAR_S` at the ship's speed.
 ---@param rb RigidBody
 ---@param profile FlightProfile
 ---@param driveState string
----@return number|nil
+---@return number|nil distance
+---@return boolean isRocks Whether it is rocks
 local function driveOffIn(rb, profile, driveState)
-    if driveState ~= "active" then return nil end
-    local distance = GravityWellSystem:distanceToStation(rb:getPos(), rb:getRot():getForward(),
+    if driveState ~= "active" then return nil, false end
+    local distance, isRocks = GravityWellSystem:distanceToStation(rb:getPos(), rb:getRot():getForward(),
         FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
-    return distance < rb:getSpeed() * STATION_NEAR_S and distance or nil
+    return distance < rb:getSpeed() * STATION_NEAR_S and distance or nil, isRocks
 end
 
 ---Whether a slower ship of the wing sets the speed a running drive heads for, not a body near, a station ahead or the
@@ -530,17 +534,22 @@ function HudFeeds:noteEvents(before)
     if view and viewWas and view.cameraMode ~= viewWas.cameraMode then happened(self, "camera") end
 end
 
+-- Notes what is new of a contact: heard, or known better. Of a natural body
+-- neither is news.
+local function noteContact(self, c)
+    local o, tier, known = c.object, c.reading.tier, c.known
+    if not SensorKinds[o.kind].natural then
+        if tier >= 1 and (heardAt[o] or 0) == 0 then happened(self, "contact") end
+        if known >= 2 and known > (knownAt[o] or 0) then happened(self, "tier") end
+    end
+    heardAt[o], knownAt[o] = tier, known
+end
+
 --- Notes the sensor's events in `picture`, the sensor feed just refreshed.
 --- `updateSensor` calls it after each refresh.
 ---@param picture SensorPictureData
 function HudFeeds:noteSensorEvents(picture)
-    for _, c in ipairs(picture.objects) do
-        local o = c.object
-        if c.reading.tier >= 1 and (heardAt[o] or 0) == 0 then happened(self, "contact") end
-        heardAt[o] = c.reading.tier
-        if c.known >= 2 and c.known > (knownAt[o] or 0) then happened(self, "tier") end
-        knownAt[o] = c.known
-    end
+    for _, c in ipairs(picture.objects) do noteContact(self, c) end
     -- A new target is news, heard or not: its entity, else its object
     local target = picture.targetId or (picture.target and picture.target.contact.object)
     if target and target ~= seen.target then happened(self, "target") end
@@ -602,7 +611,8 @@ function HudFeeds:update(player, dt)
     self.flight = flightOf(ship, profile, driveState, player:getSetSpeed())
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
-    self.navigation.driveOffIn = driveOffIn(rb, profile, driveState)
+    self.navigation.driveOffIn, self.navigation.driveOffByRocks = driveOffIn(rb, profile, driveState)
+    self.navigation.amongRocks = GravityWellSystem:rocksAt(rb:getPos()) ~= nil
     self.navigation.drivePaced = pacedByWing(drive, profile, self.flight.travelSpeed)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)

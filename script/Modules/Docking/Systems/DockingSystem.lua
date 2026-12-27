@@ -156,8 +156,9 @@ local function portDistanceSq(station, port, at)
 end
 
 ---The free port that takes the ship (any ship when `radiusM` is nil): of those, the one whose size
----limit fits it most closely, so small ships leave the large berths to large ones; among equals the
----one nearest the ship, and the first of them when either has no body.
+---limit fits it most closely, so small ships leave the large berths to large ones; among equals one
+---inside the station (not `outer`) before one outside it, then the one nearest the ship, and the first of
+---them when either has no body.
 ---@param station Entity
 ---@param ports DockingPortsComponent
 ---@param radiusM number|nil
@@ -166,13 +167,15 @@ end
 local function freePort(station, ports, radiusM, ship)
     local stationBody, body = bodyOf(station), bodyOf(ship)
     local at = stationBody and body and body:getPos()
-    local best, bestCap, bestDistance
+    local best, bestCap, bestOuter, bestDistance
     for index, port in ipairs(ports:getPorts()) do
         if fits(port, radiusM) and not isHeld(port, station.id, index) then
             local cap = port.maxShipRadiusM or math.huge
+            local outer = port.outer and 1 or 0
             local distance = at and portDistanceSq(stationBody, port, at) or 0
-            if not best or cap < bestCap or (cap == bestCap and distance < bestDistance) then
-                best, bestCap, bestDistance = index, cap, distance
+            if not best or cap < bestCap or (cap == bestCap
+                and (outer < bestOuter or (outer == bestOuter and distance < bestDistance))) then
+                best, bestCap, bestOuter, bestDistance = index, cap, outer, distance
             end
         end
     end

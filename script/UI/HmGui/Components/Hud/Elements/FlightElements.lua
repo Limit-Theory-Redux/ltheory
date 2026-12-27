@@ -82,7 +82,7 @@ local DRIVE_BLUE, DRIVE_PALE, THROTTLE_BLUE = { 0.1, 0.6, 1 }, { 0.75, 0.88, 1 }
 local DRIVE_FADE_TIME = 0.5 -- seconds the bar takes to fade when the drive stops
 -- After the player changes the throttle its line shows bright this long, then dims.
 local THROTTLE_BRIGHT_S = 2.0
--- Asked for too near a station, the drive stays off, and the empty bar says so this long before it fades.
+-- Asked for too near a station or among rocks, the drive stays off, and the empty bar says so this long, then fades.
 local REFUSED_S = 2.0
 -- A piece of charge a hit knocks out: it lights up in its own colour and falls away from the bar, over `PIECE_S`
 -- seconds and `PIECE_FALL` pixels. Hits within `PIECE_JOIN_S` of each other break off one piece, and only a loss
@@ -152,12 +152,14 @@ HudElement.define {
             elseif state == "active" then
                 label, fill, alpha, fadeLeft = "TRAVEL DRIVE ACTIVE", nav.driveCharge, 1, DRIVE_FADE_TIME
                 if nav.driveOffIn then
-                    label = "STATION AHEAD   ·   DRIVE OFF IN " .. UniverseScaleConfig:formatDistance(nav.driveOffIn)
+                    label = (nav.driveOffByRocks and "ROCKS" or "STATION") .. " AHEAD   ·   DRIVE OFF IN "
+                        .. UniverseScaleConfig:formatDistance(nav.driveOffIn)
                 elseif nav.drivePaced then
                     label = "A WINGMATE SETS THE DRIVE SPEED"
                 end
             elseif Engine:getTime() - nav.driveRefusedAt < REFUSED_S then
-                label, fill, alpha, fadeLeft = "TOO CLOSE TO A STATION", 0, 1, DRIVE_FADE_TIME
+                label = nav.amongRocks and "NO DRIVE AMONG ROCKS" or "TOO CLOSE TO A STATION"
+                fill, alpha, fadeLeft = 0, 1, DRIVE_FADE_TIME
             elseif fadeLeft > 0 then -- just left travel mode
                 fadeLeft = math.max(0, fadeLeft - dt)
                 alpha = fadeLeft / DRIVE_FADE_TIME

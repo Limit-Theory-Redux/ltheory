@@ -5,7 +5,8 @@ local MapBattles = require("Modules.Map.MapBattles")
 local MapStyle = require("Modules.Map.MapStyle")
 
 -- Body kinds as the body shader draws them.
-local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8, asteroid = 9, wreck = 10, cargo = 11, battle = 12 }
+local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8, rocks = 8,
+    asteroid = 9, wreck = 10, cargo = 11, battle = 12 }
 local ZERO3 = { 0, 0, 0 }
 local ORBIT_COLOR = {
     planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 },
@@ -161,7 +162,7 @@ return function(MapView)
             -- A link shows once one of its ends is known.
             if not d:linkKnown(j) then
                 out.a = 0
-            elseif l.kind ~= "wild" then
+            elseif l.kind ~= "stable" then
                 local state = knownGates(l.a, l.b)
                 if state then styleGates(out, state) end
                 linkStates[state or "unknown"] = true
@@ -361,7 +362,7 @@ return function(MapView)
             -- until the scene shows them larger than a glyph grows (24 pixels, in the body shader); a ship in the close
             -- look until its hull can be made out.
             local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player" or e.kind == "gate" or e.kind == "field"
-                or e.kind == "wreck" or e.kind == "cargo" or e.kind == "battle"
+                or e.kind == "rocks" or e.kind == "wreck" or e.kind == "cargo" or e.kind == "battle"
             local a = out.a * (glyph and glyphStrength or bodyStrength)
             if closeA > 0 and (e.kind == "ship" or e.kind == "player") then
                 -- The close look tells the sides apart; a hostile ship has a mark of its own there (`MapCloseMarks`).
@@ -377,8 +378,9 @@ return function(MapView)
                 a = a * (1 - worldA * smoothstep(24, 60, px)) * (1 - e.hullSeen)
             end
             local f = (i - 1) * 16
-            -- An ore field's and a battle's mark keep their glyph's size.
-            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, (e.kind == "field" or e.kind == "battle") and 0 or e.radius * k
+            -- A field's and a battle's mark keep their glyph's size.
+            local isMark = e.kind == "field" or e.kind == "rocks" or e.kind == "battle"
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, isMark and 0 or e.radius * k
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, a
             local highlight = (sel and same(sel.entity, e.entity)) and 1 or ((hov and same(hov.entity, e.entity)) and 0.6 or 0)
             buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.look or e.kind], MIN_PX[e.kind], math.abs(e.entity.id or i) % 97 / 97, highlight

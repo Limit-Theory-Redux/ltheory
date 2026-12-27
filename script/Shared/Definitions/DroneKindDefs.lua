@@ -9,6 +9,7 @@
 ---@class DroneKindDefinition
 ---@field name string
 ---@field armament string|nil Its `ArmamentRecipeDefs` entry; nil for a kind that doesn't fight
+---@field guns integer|nil How many guns it carries
 ---@field hullHealth number|nil Its hull's strength
 ---@field scale number|nil Its hull's size, in game units (a drone of 1 is 10 km long)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target
@@ -19,7 +20,7 @@
 ---@type table<string, DroneKindDefinition>
 local DroneKinds = {
     -- A gun drone: two small guns, quick and fragile; it circles its target close.
-    Strike = { name = "Strike", armament = "Drone", hullHealth = 160, scale = 0.0018, sizeClass = "small",
+    Strike = { name = "Strike", armament = "Drone", guns = 2, hullHealth = 160, scale = 0.0018, sizeClass = "small",
         flightProfile = "Drone", orbitM = 2500, escortM = 400 },
     -- A builder: unarmed, it carries goods and puts them in place.
     Builder = { name = "Builder" },

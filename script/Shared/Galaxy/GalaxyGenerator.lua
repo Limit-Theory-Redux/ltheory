@@ -3,6 +3,7 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GalaxyField = require("Shared.Galaxy.GalaxyField")
 local GalaxyLinks = require("Shared.Galaxy.GalaxyLinks")
 local GalaxyClusters = require("Shared.Galaxy.GalaxyClusters")
+local GalaxyNebulae = require("Shared.Galaxy.GalaxyNebulae")
 local BlueNoise = require("Shared.Galaxy.Geometry.BlueNoise")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
@@ -13,12 +14,13 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 --   placement  `count` systems by blue noise against the density field of the drawn `shape`:
 --              Poisson-disc candidates thinned by void and cluster (`placement` rules)
 --   links      Delaunay, spanning tree, links up to each system's wanted count (`GalaxyLinks`)
---   clusters   the spanning tree split into groups (`GalaxyClusters`), then wild links, then the
+--   clusters   the spanning tree split into groups (`GalaxyClusters`), then the stable wormholes, then the
 --              cluster graph
 --   fields     habitability, danger and resources by kind, sampled at each system
 --   systems    each system's ruleset, drawn by `systems.ruleset` with what is known of the system in
 --              the context (density, galacticRadius, region, habitability, danger, cluster size)
 --   names      cluster and system names, a naming culture per cluster
+--   nebulae    galaxy-scale clouds, mostly in the gaps between clusters (`GalaxyNebulae`)
 --
 -- Deterministic from the seed. Plain Lua (no entities), so it can run on a worker.
 -- Design: doc/script/galaxy.md
@@ -119,7 +121,7 @@ local function densityOf(ruleset, shape, rng, context, dims, thickness)
 end
 
 -- The stages, in the order their seeds are drawn from the galaxy's.
-local STAGES = { "layout", "placement", "links", "clusters", "wild", "fields", "systems", "names" }
+local STAGES = { "layout", "placement", "links", "clusters", "stable", "fields", "systems", "names", "nebulae" }
 
 ---Each stage's seed, drawn up front: a stage drawing more or less leaves the others as they were.
 ---@param seed integer The galaxy's
@@ -240,10 +242,10 @@ function GalaxyGenerator.generate(ruleset, seed)
     stats.linksS = t:getElapsed()
     FrameScheduler:checkpoint()
 
-    -- Clusters, wild links, the cluster graph.
+    -- Clusters, stable wormholes, the cluster graph.
     t = TimeStamp.Now()
     GalaxyClusters.build(graph, g.clusters or {}, RNG.Create(seeds.clusters), context)
-    GalaxyLinks.addWild(graph, g.links or {}, RNG.Create(seeds.wild), context)
+    GalaxyLinks.addStable(graph, g.links or {}, RNG.Create(seeds.stable), context)
     GalaxyClusters.connect(graph)
     stats.clustersS = t:getElapsed()
     FrameScheduler:checkpoint()
@@ -266,6 +268,7 @@ function GalaxyGenerator.generate(ruleset, seed)
     end
     graph.start = pickStart(graph)
     nameAll(graph, RNG.Create(seeds.names))
+    GalaxyNebulae.build(graph, g.nebulae, RNG.Create(seeds.nebulae), context)
     stats.systemsS = t:getElapsed()
 
     stats.totalS = total:getElapsed()

@@ -120,12 +120,12 @@ function Contractors.workerAt(beside)
     return nil
 end
 
----The drones a ship has aboard.
+---The drones a ship has aboard to build with: none while its bay is off.
 ---@param ship Entity
 ---@return integer
 function Contractors.dronesOf(ship)
     local bay = ship:get(Drones.DroneBay)
-    return bay and bay.aboard or 0
+    return bay and bay.on and bay.aboard or 0
 end
 
 -- Coming ---------------------------------------------------------------------------------------------
@@ -238,7 +238,7 @@ function Contractors.hire(project)
     if not design then return nil end
     -- Its captain has no savings to buy ships of their own with (`CaptainProjectSystem`), and waits for the order.
     local position, gate = arrivalOf(owner, beside)
-    local ship = s:spawnAgent({ kind = job.ship, seed = design, name = s:nextName(job.name), credits = 0,
+    local ship = s:spawnAgent({ kind = job.ship, seed = design, title = job.name, credits = 0,
         position = position, awaitsOrders = true })
     require("Modules.Travel.Systems.GatePassageSystem"):come(ship, gate)
     local spot = job.spotFor and job.spotFor(work, ship) or spotAt(beside, ship)

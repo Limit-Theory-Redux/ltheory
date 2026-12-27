@@ -289,7 +289,9 @@ once the ship lets go of it. Dreadnoughts have a drive for it (`wormholeDrive` i
   shut and the charge is gone.
 - **The fleet goes first.** With the gas the wing the ship leads takes its places on both sides of the bow (the shape
   `Vanguard`). Once the wormhole is open they go in, small ships first, in groups of `group`; the ship itself follows
-  as the last. Wing members farther off than `fleetM` (30 km) stay.
+  as the last. A ship goes in only from its place there: from astern its way would lead through the hull ahead of it.
+  Whoever is not there after `fleetS` goes on together with the ship. Wing members farther off than `fleetM` (30 km)
+  stay.
 - From the bridge the eye comes down to the ship's axis on the way in (`PlayerController:eyeToAxis`) and goes back to
   its place once the ship is out at the far end: the opening is hardly wider than the ship, and from there the eye
   would pass over its edge.
@@ -326,7 +328,29 @@ way in, it bursts out of that and leaps through. The largest takes six seconds f
 - From far off: a point of light with a slow swell, from any distance.
 - Behind the eye: nothing.
 
+The tunnel covers what stands right behind the opening, so the picture there can't be read. A planet or a station behind
+it is therefore bent less the nearer to the edge, and goes on to the rim without a gap. Round one without a back the sky
+is bent the same way, so that no bright place behind it is drawn out to a ring.
+
 Volumetric Quality sets the gas's resolution and steps. On Low only the sky is bent, not what stands before it.
+
+### Natural wormholes
+
+A wormhole nobody made (`OwnWormholeSystem:addNatural`) is the same opening, with the same gas and the same tunnel,
+moved on and drawn by the same code. No ship holds it, so no streams tie its gas to a hull. What sets it apart
+(`OwnWormhole.nature`, a `NaturalWormhole`):
+
+- **It has no back.** Nothing pushes it open from one side, so the way in shows from both (`OwnWormhole:frameFrom`). The
+  tunnel turns to the eye as that passes the opening's plane, where it is seen from its edge. Its gas stays as it is.
+- **Its light is blue and white** (`pale`) instead of blue, violet and rose.
+- **Stable.** Stays for good. It has come to rest (`calm`): its rim is narrower, softer and more even, it hardly
+  breathes and its gas churns slowly.
+- **Unstable.** Gathers for 8 s, tears open in 3 s, settles within a minute, stands open for 45 minutes and falls shut
+  as a ship's does, never on a ship half through. How long it still has shows (`NaturalWormhole:trouble`): stretches of
+  its rim go and gas breaks outward in others (`fray`), about as much from ten minutes to three as from three to one.
+  Near the end it glows up in slow surges, seconds long.
+
+Nothing in the game adds one yet.
 
 ## Space weather: ion storms
 
@@ -403,10 +427,14 @@ premium pays them for the risk.
   with a HUD screenshot at full and at half throttle.
 - `Testbeds/GatePassage` (`LTHEORY_PASSAGE_SHOTS`): a frigate out through the home system's gate and back, seen half
   through from every side, and a wing that comes out; checks that nothing is left of it afterwards.
+- `Testbeds/NaturalWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_VIEWS`): a stable one from far off to right
+  before it, from the side and behind, with a ship and before a planet; an unstable one as it tears open, with less and
+  less time left, and as it falls shut; a few of them on Low
 - `Testbeds/OwnWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_KIND`): a dreadnought opens its own wormhole for a
   small fleet: every phase, from near and far and from every side, the fleet and the dreadnought going through; then
   some of it again on the lowest Volumetric Quality. Checks each step.
 - `Travel/OwnWormholeJumpTest` (`LTHEORY_JUMP_SHOTS`): the player flies a dreadnought with a small fleet: refused by a
   station, a hit on the charge, breaking off, a save while it charges, then the jump, the fleet first. After that its
-  captain takes it back on a jump order, with a frigate, and both come out of a wormhole there.
+  captain takes it back on a jump order, with a frigate that is astern as the wormhole opens, and both come out of a
+  wormhole there.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.

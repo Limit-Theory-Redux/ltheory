@@ -1,0 +1,137 @@
+name: Build the game
+description: >-
+  Packages the game for one platform and uploads it. The engine is built and tested only when no earlier run has done
+  so for the same engine; otherwise its binaries come from the cache. The caller checks out the repository first.
+
+inputs:
+  platform:
+    description: windows, macos or linux
+    required: true
+  build-version:
+    description: The version of this build of the game
+    required: true
+  engine-version:
+    description: The version of the engine in it
+    required: true
+  engine-key:
+    description: The cache key of the engine's binaries for this platform
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Look for the engine in the cache
+      id: engine
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: bin
+        key: ${{ inputs.engine-key }}
+        enableCrossOsArchive: true
+    # The macOS game is packaged on Linux when its engine is in the cache. Building there would give a Linux engine.
+    - name: Check that this runner can build the engine
+      if: steps.engine.outputs.cache-hit != 'true' && inputs.platform == 'macos' && runner.os != 'macOS'
+      shell: bash
+      run: |
+        echo "::error::The macOS engine is no longer in the cache. Run all jobs again to build it on a Mac."
+        exit 1
+
+    - name: Install packages
+      if: steps.engine.outputs.cache-hit != 'true' && inputs.platform == 'linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libasound2-dev libudev-dev
+    - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      if: steps.engine.outputs.cache-hit != 'true'
+      with:
+        shared-key: ${{ inputs.platform }}
+    - name: Build and test the engine
+      if: steps.engine.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PHX_VERSION: ${{ inputs.engine-version }}
+      run: ./build.sh --run-tests --licenses
+    - name: Check the generated Lua bindings are committed
+      if: steps.engine.outputs.cache-hit != 'true' && inputs.platform == 'linux'
+      shell: bash
+      run: |
+        changes=$(git status --porcelain --untracked-files=all -- engine/lib/phx/script/ffi_gen engine/lib/phx/script/meta)
+        if [ -n "$changes" ]; then
+          echo "::error::The build changed generated Lua bindings. Build locally and commit engine/lib/phx/script/ffi_gen and engine/lib/phx/script/meta."
+          echo "$changes"
+          git diff --stat -- engine/lib/phx/script/ffi_gen engine/lib/phx/script/meta
+          exit 1
+        fi
+    # The game stops at its start when the engine has another version than its scripts ask for.
+    - name: Check the engine's version
+      shell: bash
+      env:
+        ENGINE_VERSION: ${{ inputs.engine-version }}
+      run: |
+        if ! grep -qaF "${ENGINE_VERSION}" bin/*phx.*; then
+          echo "::error::The engine in 'bin' is not version ${ENGINE_VERSION}."
+          exit 1
+        fi
+    - name: Keep the engine for later runs
+      if: steps.engine.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: bin
+        key: ${{ inputs.engine-key }}
+        enableCrossOsArchive: true
+
+    - name: Stamp the versions
+      shell: bash
+      env:
+        BUILD_VERSION: ${{ inputs.build-version }}
+        ENGINE_VERSION: ${{ inputs.engine-version }}
+      run: |
+        version_file=script/Config/Version.lua
+        stamp() {
+          local escaped
+          escaped=$(printf '%s' "$2" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.$1 = \".*\"/Config.$1 = \"${escaped}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.$1 = \"$2\"" "${version_file}"
+        }
+        stamp gameVersion "${BUILD_VERSION}"
+        stamp engineVersion "${ENGINE_VERSION}"
+    - name: Assemble the app bundle
+      if: inputs.platform == 'macos'
+      shell: bash
+      env:
+        GAME_VERSION: ${{ inputs.build-version }}
+      run: |
+        source ./utils.sh
+        create_app_bundle
+
+    - name: Upload development binaries
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: dev-binaries-${{ inputs.platform }}
+        path: |
+          ${{ github.workspace }}/bin/*
+          !${{ github.workspace }}/bin/*.app
+    - name: Upload distributable
+      if: inputs.platform != 'macos'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: ltheory-${{ inputs.platform }}
+        path: |
+          ${{ github.workspace }}/bin/*
+          !${{ github.workspace }}/bin/*.pdb
+          ${{ github.workspace }}/docs/*
+          ${{ github.workspace }}/engine/lib/phx/script/*
+          ${{ github.workspace }}/res/*
+          ${{ github.workspace }}/script/*
+          ${{ github.workspace }}/LICENSE-APACHE-2.0
+          ${{ github.workspace }}/LICENSE-MIT
+          ${{ github.workspace }}/UNLICENSE-ORIGINAL.txt
+          ${{ github.workspace }}/NOTICE
+          ${{ github.workspace }}/README.md
+    - name: Upload the app bundle
+      if: inputs.platform == 'macos'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: ltheory-macos
+        path: ${{ github.workspace }}/bin/*.app

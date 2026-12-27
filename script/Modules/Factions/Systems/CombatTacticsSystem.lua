@@ -9,6 +9,7 @@ local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local ShipFit = require("Modules.Fitting.ShipFit")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Factions = require("Modules.Factions.Components")
 local CombatTactics = require("Modules.Factions.Components.CombatTacticsComponent")
@@ -38,8 +39,8 @@ local GunBearing = require("Shared.Combat.GunBearing")
 ---free ones near it. The captain's traits and morale (`TraitDefs`) shift the doctrine: an
 ---aggressive captain attacks from wider angles and stays in longer, a cautious one jinks sooner and
 ---breaks off earlier, low morale breaks off earlier still, and an undisciplined wingman leaves its slot
----to hunt. A ship that broke off patches its hull once out of fire (`repair`) and returns to the
----fight when it is whole enough.
+---to hunt. A ship that broke off patches its hull and modules once out of fire (`repair`) and returns
+---to the fight when its hull is whole enough.
 ---`CombatAgentSystem` picks the target and leaves the flying to this system. Runs at PreSim.
 ---@class CombatTacticsSystem
 local CombatTacticsSystem = Class("CombatTacticsSystem", function(self)
@@ -49,9 +50,9 @@ end)
 
 -- The maneuvers that may cut in on one that has not run its least time.
 local PREEMPTS = { evade = true, retreat = true }
--- Damage control: a ship that broke off and has not been hit for `REPAIR_QUIET_S` patches its hull
--- by `REPAIR_RATE` of its maximum a second, up to `REPAIR_CAP`; it returns to the fight once its hull
--- is `RETURN_FACTOR` times the share it broke off at.
+-- Damage control: a ship that broke off and has not been hit for `REPAIR_QUIET_S` patches its hull and
+-- its modules by `REPAIR_RATE` of their maximum a second, up to `REPAIR_CAP`; it returns to the fight
+-- once its hull is `RETURN_FACTOR` times the share it broke off at.
 local REPAIR_QUIET_S, REPAIR_RATE, REPAIR_CAP, RETURN_FACTOR = 4, 0.03, 0.8, 1.8
 -- How much faster than its doctrine's combat speed a ship breaking off runs.
 local RETREAT_SPEED_FACTOR = 1.6
@@ -455,16 +456,19 @@ function CombatTacticsSystem:isSpent(ship)
     return health:getCurrentHealth() / health:getMaxHealth() < breakOffShare(doctrine, caution, aggression, morale)
 end
 
----Damage control on a ship out of a fight for `seconds`: its crew patches its hull, up to `REPAIR_CAP` of its
----maximum.
+---Damage control on a ship out of a fight for `seconds`: its crew patches its hull and its modules, each up to
+---`REPAIR_CAP` of its maximum. Only a dock makes them whole.
 ---@param ship Entity
 ---@param seconds number
 function CombatTacticsSystem:patch(ship, seconds)
     local health = ship:get(CoreComponents.Health)
     if not health or health:isDestroyed() or health:getMaxHealth() <= 0 then return end
     local max, current = health:getMaxHealth(), health:getCurrentHealth()
-    if current >= max * REPAIR_CAP then return end
-    health:setCurrentHealth(math.min(max * REPAIR_CAP, current + max * REPAIR_RATE * seconds))
+    local share = REPAIR_RATE * seconds
+    if current < max * REPAIR_CAP then
+        health:setCurrentHealth(math.min(max * REPAIR_CAP, current + max * share))
+    end
+    ShipFit.repairModules(ship, share, REPAIR_CAP)
 end
 
 -- The ships whose tick is due in `update`, and their tactics: taken first, as thinking changes who has some.
@@ -509,8 +513,8 @@ function CombatTacticsSystem:update()
     self.profiler:stop()
 end
 
----Damage control on a ship that broke off: once out of fire for a while it patches its hull, up to
----`REPAIR_CAP` of its maximum, so it can return to the fight.
+---Damage control on a ship that broke off: once out of fire for a while it is patched up (`patch`), so it can
+---return to the fight.
 function CombatTacticsSystem:repair(ship, tactics, now)
     local since = tactics.repairedAt or now
     tactics.repairedAt = now

@@ -14,7 +14,8 @@
 ---link). A faction settles the easiest unowned neighbour (one that promises what it is short of looks
 ---easier, `needSettles`) whose hardness, times the model's
 ---`settleDifficulty`, stays within `settleReach`, at a cost that grows with it; ruins are half as hard.
----What lies beyond stays uncivilized. A hardy faction (from a harsh cradle) finds settling easier.
+---What lies beyond stays uncivilized. That is the open rule; where ways have to be opened, `CivSpreadProcess`
+---settles instead. A hardy faction (from a harsh cradle) finds settling easier.
 ---
 ---Now and then a faction with means founds a colony on a free world of a system it holds stations in
 ---(`colonyChance`): the system where its people are most, at a station's cost.
@@ -27,6 +28,7 @@
 ---@class CivInvestmentProcess
 local Order = require("Shared.History.Civ.OrderProcess")
 local Needs = require("Shared.History.Needs")
+local Ways = require("Shared.History.Ways")
 
 local CivInvestmentProcess = Class("CivInvestmentProcess", function(self)
     self.name = "investment"
@@ -170,7 +172,9 @@ function CivInvestmentProcess:step(model, years)
         -- Settling: a faction with means takes an unowned neighbour now and then, or founds a station
         -- in a neighbour's system.
         if faction.treasury > rates.stationCost then
-            if model:happens(faction, "colonize", rates.colonizeChance, years) then self:settleNeighbour(model, faction, held) end
+            if Ways.isOpen(model) and model:happens(faction, "colonize", rates.colonizeChance, years) then
+                self:settleNeighbour(model, faction, held)
+            end
             if model:happens(faction, "colonyWorld", rates.colonyChance, years) then
                 self:foundColony(model, faction, held)
             end
@@ -260,7 +264,7 @@ function CivInvestmentProcess:foothold(model, faction, held)
     local best
     for _, entry in ipairs(held) do
         if entry[2].stations > 0 then
-            for _, id in ipairs(entry[1].links) do
+            for _, id in ipairs(Ways.from(entry[1])) do
                 local n = model.systems[id]
                 local h = model:holding(n, faction.id)
                 if n.owner and n.owner ~= faction.id and not model:atWar(faction.id, n.owner)

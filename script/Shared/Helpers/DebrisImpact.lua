@@ -57,7 +57,7 @@ end
 ---@return number absorbed The share the shield took
 function DebrisImpact.strike(ship, damage, pos, spark)
     local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
-    local absorbed, armor, hull = DamageChain.deal(ship, damage)
+    local absorbed, armor, hull = DamageChain.deal(ship, damage, nil, nil, nil, pos)
     pos = absorbed > 0 and ShieldSystem:shellAt(ship, pos) or hullAt(ship, pos)
     if absorbed > 0 then ShieldSystem:hit(ship.id, pos, damage) end
     DamageEvents:report(ship.id, nil, armor + hull)

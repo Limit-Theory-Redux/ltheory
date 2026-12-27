@@ -28,6 +28,7 @@ The axes turn with the orbit, so the same side of a cloud always faces its star.
 | `trojan` | A planet's Lagrange points L4 and L5, 60 degrees ahead of it and behind it on its orbit | `trojan` (a chance by the planet's type: a gas giant most often), `points`, `size` (14–30 planet radii), `stretch`, `trail` (some are drawn out into a comet-like trail) | The Kordylewski clouds of the Earth-Moon system, Jupiter's Trojans |
 | `wake` | 14–24 degrees behind a planet that is no giant | `wake`, `wakeAngle`, `wakeSize` | The cloud that trails the Earth in its ring of dust |
 | `collision` | In a star's belt, 1–4 of them | `collisions`, `collisionSize` (kilometres) | The trail of an asteroid collision (P/2010 A2): straight, narrow, parallel streaks |
+| `trail` | Round a dense field ([dense places](dense-places.md)) | the dense places' `trail` (kilometres) | What a moon that broke up left along its orbit: long, narrow and bowed. The field's own entity is the cloud |
 
 **Orbit.** A planet's cloud is a child of the planet's parent and has the planet's orbit, its phase turned by the angle, so the orbits keep it in place as the planet goes round. A planet without an orbit gets its clouds placed by turning its place about the parent's vertical axis, and they stay there. A collision's trail stays where it is in its belt, as the belt's rocks do.
 

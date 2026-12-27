@@ -19,8 +19,8 @@ local ShipRemoval = require("Modules.Spawning.Managers.ShipRemoval")
 
 ---The player's ships sold back to a shipyard: any ship of their fleet (not the one they fly) docked at
 ---the yard. The yard pays what the ship would cost new there, its hull and its parts (`ShipPrices`), up
----to a little over their usual worth (`MOST_FACTOR`), less the damage to its hull and less its wear
----(`WEAR`). The ship leaves the scene and the fleet; its hull goes into the yard's stock, its cargo
+---to a little over their usual worth (`MOST_FACTOR`), less the damage to its hull and its modules and less
+---its wear (`WEAR`). The ship leaves the scene and the fleet; its hull goes into the yard's stock, its cargo
 ---into the hold of the ship the player flies, a mining laser the player found stays theirs
 ---(`LaserDesigns`), and its crew stays on the player's books to man the next ship they buy.
 ---@class PlayerShipSales
@@ -118,8 +118,18 @@ end
 ---@field damage integer What the damage to its hull takes off
 ---@field parts ShipOfferPart[] The guns and modules it carries, at the station's market (likewise)
 ---@field modules integer What its parts cost together
+---@field moduleDamage integer What the damage to its modules takes off: of each, its price by the health it lacks
 ---@field wear integer What its wear takes off (`WEAR`)
 ---@field price integer What the yard pays
+
+---What the damage to a ship's modules takes off its price.
+---@param parts ShipOfferPart[]
+---@return integer
+local function moduleDamageOf(parts)
+    local off = 0
+    for _, part in ipairs(parts) do off = off + part.price * (1 - (part.condition or 1)) end
+    return math.floor(off + 0.5)
+end
 
 ---What a yard pays for one of the player's ships, item by item; nil at a station that is no shipyard,
 ---or for a ship that isn't in the player's fleet. The ship need not be docked there (`blocker`).
@@ -143,14 +153,27 @@ function PlayerShipSales.saleOf(station, row)
         local carried = row.armed and gunsOf(entry, player) or {}
         sale.parts = ShipPrices.partsOf(slots, carried, station, most)
     end
-    sale.modules = ShipPrices.total(sale.parts)
-    local worth = hullPrice - sale.damage + sale.modules
+    -- A mining laser is among the modules, where the ship has slots for it; else a better one than the first was paid
+    -- for once, whatever their number. A found one has no price: it stays the player's (`LaserDesigns.takeOff`).
+    local lasers, model = require("Modules.Fitting.ShipFit").lasersOf(row.ship)
+    local laser, counted = lasers > 0 and LaserDesigns.get(model), false
+    for i = #sale.parts, 1, -1 do
+        if sale.parts[i].type == "mining-laser" then
+            counted = true
+            if laser and laser.state then table.remove(sale.parts, i) end
+        end
+    end
+    if laser and not counted and not laser.state and laser.price > 0 then
+        sale.parts[#sale.parts + 1] = { name = laser.name, type = "mining-laser", price = laser.price }
+    end
+    sale.modules, sale.moduleDamage = ShipPrices.total(sale.parts), moduleDamageOf(sale.parts)
+    local worth = hullPrice - sale.damage + sale.modules - sale.moduleDamage
     sale.wear = math.floor(worth * PlayerShipSales.WEAR + 0.5)
     sale.price = worth - sale.wear
     return sale
 end
 
----The goods a ship carries.
+---The goods a ship carries, those its open sell orders hold included.
 ---@param ship Entity
 ---@return table<integer, integer> quantities By item id
 function PlayerShipSales.cargoOf(ship)
@@ -158,6 +181,16 @@ function PlayerShipSales.cargoOf(ship)
     for itemId in pairs(inventory and inventory:getInventory() or {}) do
         local quantity = InventoryManager:count(inventory, itemId)
         if quantity > 0 then cargo[itemId] = quantity end
+    end
+    local Marketplace = require("Modules.Economy.Systems.MarketplaceSystem")
+    for station in Registry:view(Economy.Marketplace) do
+        local market = station:get(Economy.Marketplace)
+        for _, order in ipairs(Marketplace:getOrdersOf(market, ship)) do
+            if market:hasAsk(order) then
+                local itemId = order:get(Economy.Item):getItem()
+                cargo[itemId] = (cargo[itemId] or 0) + order:get(Economy.Quantity):getQuantity()
+            end
+        end
     end
     return cargo
 end
@@ -174,7 +207,10 @@ local function cargoFits(ship)
     for itemId, quantity in pairs(cargo) do
         if InventoryManager:getRoomFor(hold, itemId) < quantity then return false end
     end
-    return InventoryManager:getMass(ship:get(Economy.Inventory)) <= InventoryManager:getFreeMass(hold)
+    -- Its hold keeps room for what its sell orders hold, so the two are all it carries.
+    local from = ship:get(Economy.Inventory)
+    local mass = InventoryManager:getMass(from) + InventoryManager:getReservedMass(from)
+    return mass <= InventoryManager:getFreeMass(hold)
 end
 
 ---Why the yard can't buy the ship now: "away" while it isn't docked there ("size" when none of the
@@ -192,9 +228,12 @@ function PlayerShipSales.blocker(station, sale)
     return nil
 end
 
----Moves everything a ship carries into the hold of the ship the player flies (`cargoFits`).
+---Moves everything a ship carries into the hold of the ship the player flies (`cargoFits`). Its open orders
+---are cancelled first, so the goods on sale come back to its hold.
 ---@param ship Entity
 local function moveCargo(ship)
+    local Marketplace = require("Modules.Economy.Systems.MarketplaceSystem")
+    for station in Registry:view(Economy.Marketplace) do Marketplace:cancelOrdersOf(station, ship) end
     local from = ship:get(Economy.Inventory)
     local to = PlayerManager:getShip():get(Economy.Inventory)
     for itemId, quantity in pairs(PlayerShipSales.cargoOf(ship)) do

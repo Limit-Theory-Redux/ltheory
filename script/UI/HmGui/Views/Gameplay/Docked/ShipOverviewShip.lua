@@ -2,12 +2,14 @@
 -- ship from above as the Loadout screen's hologram, with a pin on each weapon mount and engine and the
 -- HUD's side view in the corner (`LoadoutStage.plan`); its condition as segmented bars (hull, shield,
 -- capacitor, afterburner fuel); and its flight and power as four tiles (top speed, mass,
--- travel drive, and the reactor's output against what the modules draw at full work, a block a module).
+-- travel drive, and the reactor's output against what the modules draw at full work, as the Loadout
+-- screen's bar: `LoadoutTiles.powerBar`).
 -- Data: `PlayerShipInfo:summary`.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
 local LoadoutStage = require("UI.HmGui.Views.Gameplay.Docked.LoadoutStage")
+local LoadoutTiles = require("UI.HmGui.Views.Gameplay.Docked.LoadoutTiles")
 local ShipName = require("UI.HmGui.Views.Gameplay.Docked.ShipName")
 local RepairButton = require("UI.HmGui.Views.Gameplay.Docked.RepairButton")
 
@@ -175,26 +177,6 @@ local function tileValue(number, unit, color)
     Gui:endContainer()
 end
 
----The power tile's bar: a block for each module that draws, as wide as it draws at full work and in
----its group's colour, and the output left over as a dim block.
----@param power PlayerShipPower
----@param width number
-local function powerBar(power, width)
-    local most = math.max(power.output, power.full)
-    if most <= 0 then return end
-    Gui:beginHorizontalContainer()
-    Gui:setFixedSize(width, 6)
-    Gui:setSpacing(1)
-    for _, draw in ipairs(power.draws) do
-        local group = LoadoutLook.ofType(draw.type)
-        Style.rect(math.max(1, width * draw.full / most - 1), 6, Group[group] or C.Ink2)
-    end
-    if power.output > power.full then
-        Style.rect(math.max(1, width * (power.output - power.full) / most - 1), 6, C.Raise)
-    end
-    Gui:endContainer()
-end
-
 ---Adds the four tiles: top speed, mass, travel drive and power.
 ---@param s PlayerShipSummary
 ---@param width number The column's width
@@ -222,7 +204,7 @@ local function tiles(s, width)
     if power then
         local over = power.full > power.output
         tileValue(string.format("%g", power.full), string.format("/ %g MW", power.output), over and C.Warn or nil)
-        powerBar(power, w - 24)
+        LoadoutTiles.powerBar(power, w - 24, 6)
         Style.wrapped(string.format("%.1f MW idle · all at full work", power.idle), 11, C.Ink3, F.Regular, w - 24)
     else
         Style.text("No modules", 14, C.Ink3, F.Regular)

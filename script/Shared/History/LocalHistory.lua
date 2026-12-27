@@ -1,6 +1,7 @@
 local CivModel = require("Shared.History.CivModel")
 local Narrator = require("Shared.History.Narrator")
 local NameCulture = require("Shared.History.NameCulture")
+local Reasons = require("Shared.History.Reasons")
 
 local Kind, Remnant = CivModel.Kind, CivModel.Remnant
 local floor, huge = math.floor, math.huge
@@ -96,9 +97,10 @@ end
 local function gave(e, systemId, faction, from)
     if e.actors[1] ~= faction then return false end
     -- A breakaway takes systems next to the one it is recorded at.
-    if e.kind == Kind.Schism then return e.outcome == nil and e.actors[2] == from end
+    if e.kind == Kind.Schism then return (e.outcome == nil or e.outcome == "vassal") and e.actors[2] == from end
     if e.place ~= systemId then return false end
     return e.kind == Kind.Conquest or e.kind == Kind.Dominance or (e.kind == Kind.Colony and e.outcome == nil)
+        or (e.kind == Kind.Charter and e.outcome == "far")
         or (e.kind == Kind.Haven and e.outcome == "realm")
 end
 
@@ -381,7 +383,11 @@ end
 ---@return string|nil
 function LocalHistory.neighbourText(model, story, n)
     local parts = {}
-    if n.war then parts[1] = string.format("at war since %d", floor(n.war))
+    if n.war then
+        parts[1] = string.format("at war since %d", floor(n.war))
+        -- What it is about, while that still stands.
+        local war = model.events[model:relation(story.holder.faction, n.faction).warEvent]
+        if war and Reasons.stands(model, war) then parts[1] = parts[1] .. Reasons.about(model, war) end
     elseif n.tie == "liege" then parts[1] = "its liege"
     elseif n.tie == "sworn" then parts[1] = "sworn to it" end
     if n.enemy then parts[#parts + 1] = "at war with " .. model.factions[n.enemy].name end

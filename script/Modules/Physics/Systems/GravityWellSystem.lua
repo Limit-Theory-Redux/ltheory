@@ -30,6 +30,10 @@ local GravityWellSystem = Class("GravityWellSystem", function(self)
     self.bodyStore, self.bodyChanges = nil, nil
     -- Where the stations are (`refreshStations`): x, y, z and radius of each, one after the other.
     self.stations, self.stationCount = nil, 0
+    -- The dense fields of rocks no drive runs in (`refreshStations`): each one's middle, how far it reaches, and its
+    -- spheres (`DenseFieldComponent:getDriveOff`).
+    ---@type { x: number, y: number, z: number, reach: number, spheres: number[][] }[]
+    self.rocks = {}
 end)
 
 -- The kinds of body that have a well. `nameFromEntity` takes the body's name from its entity name
@@ -298,8 +302,29 @@ function GravityWellSystem:update(dt, substeps)
     end
 end
 
---- Reads where the stations are now, for `isStationNear` and the caps of a ship that flies toward one. The
---- drive system calls it once an update, so the ships of a frame share one look.
+---Reads where the dense fields of rocks are that no drive runs in.
+---@param rocks table `GravityWellSystem.rocks`, filled again
+local function refreshRocks(rocks)
+    local n = 0
+    for entity, dense in Registry:view(CelestialComponents.DenseField) do
+        local spheres = dense:getDriveOff()
+        local transform = #spheres > 0 and entity:get(PhysicsComponents.Transform)
+        if transform then
+            n = n + 1
+            local field, at = rocks[n] or {}, transform:getPos()
+            rocks[n] = field
+            field.x, field.y, field.z, field.spheres = at.x, at.y, at.z, spheres
+            field.reach = 0
+            for _, s in ipairs(spheres) do
+                field.reach = math.max(field.reach, math.sqrt(s[1] * s[1] + s[2] * s[2] + s[3] * s[3]) + s[4])
+            end
+        end
+    end
+    for i = #rocks, n + 1, -1 do rocks[i] = nil end
+end
+
+--- Reads where the stations and the dense fields of rocks are now, for `isStationNear` and the caps of a ship that
+--- flies toward one. The drive system calls it once an update, so the ships of a frame share one look.
 function GravityWellSystem:refreshStations()
     local stations, n = self.stations or {}, 0
     for entity in Registry:view(ConstructComponents.SpaceStation) do
@@ -313,9 +338,26 @@ function GravityWellSystem:refreshStations()
         end
     end
     self.stations, self.stationCount = stations, n / 4
+    refreshRocks(self.rocks)
 end
 
---- Whether a station is so near that no drive runs or charges.
+---The dense field of rocks a place is in, where no drive runs or charges; nil outside of any.
+---@param position Position
+---@return { x: number, y: number, z: number, reach: number }|nil field
+function GravityWellSystem:rocksAt(position)
+    for _, field in ipairs(self.rocks) do
+        local x, y, z = position.x - field.x, position.y - field.y, position.z - field.z
+        if x * x + y * y + z * z < field.reach * field.reach then
+            for _, s in ipairs(field.spheres) do
+                local dx, dy, dz = x - s[1], y - s[2], z - s[3]
+                if dx * dx + dy * dy + dz * dz < s[4] * s[4] then return field end
+            end
+        end
+    end
+    return nil
+end
+
+--- Whether a station is so near, or the place so deep in a dense field of rocks, that no drive runs or charges.
 ---@param position Position The ship's
 ---@param gap gameunit How far from a station's hull its drive stops (`FlightProfileHelper.stationGap`)
 ---@return boolean
@@ -327,11 +369,11 @@ function GravityWellSystem:isStationNear(position, gap)
         local reach = stations[i * 4 + 4] + gap
         if dx * dx + dy * dy + dz * dz < reach * reach then return true end
     end
-    return false
+    return self:rocksAt(position) ~= nil
 end
 
---- How far a ship is inside the space round a station that is too near for its drive: what is left to fly
---- straight away from it.
+--- How far a ship is inside the space round a station that is too near for its drive, or inside a dense field of
+--- rocks: what is left to fly straight away from it.
 ---@param position Position The ship's
 ---@param gap gameunit As in `isStationNear`
 ---@return gameunit distance 0 when no station is too near
@@ -342,6 +384,11 @@ function GravityWellSystem:wayFromStations(position, gap)
     for i = 0, self.stationCount - 1 do
         local dx, dy, dz = stations[i * 4 + 1] - x, stations[i * 4 + 2] - y, stations[i * 4 + 3] - z
         most = math.max(most, stations[i * 4 + 4] + gap - math.sqrt(dx * dx + dy * dy + dz * dz))
+    end
+    local field = self:rocksAt(position)
+    if field then
+        local dx, dy, dz = x - field.x, y - field.y, z - field.z
+        most = math.max(most, field.reach - math.sqrt(dx * dx + dy * dy + dz * dz))
     end
     return most
 end
@@ -383,11 +430,12 @@ function GravityWellSystem:stationNear(position, gap)
         stations[best * 4 + 4] + gap
 end
 
---- How far a ship can fly straight on before a station is too near for its drive.
+--- How far a ship can fly straight on before a station is too near for its drive, or a dense field of rocks begins.
 ---@param position Position The ship's
 ---@param dir Vec3f Unit; the way it flies
 ---@param gap gameunit As in `isStationNear`
----@return gameunit distance Infinite when no station is in the way
+---@return gameunit distance Infinite when nothing is in the way
+---@return boolean isRocks Whether it is rocks that are
 function GravityWellSystem:distanceToStation(position, dir, gap)
     if not self.stations then self:refreshStations() end
     local stations, x, y, z = self.stations, position.x, position.y, position.z
@@ -397,7 +445,18 @@ function GravityWellSystem:distanceToStation(position, dir, gap)
             stations[i * 4 + 3] - z, dir.x, dir.y, dir.z, stations[i * 4 + 4] + gap)
         if from and to > 0 then nearest = math.min(nearest, math.max(0, from)) end
     end
-    return nearest
+    local isRocks = false
+    for _, field in ipairs(self.rocks) do
+        local fx, fy, fz = field.x - x, field.y - y, field.z - z
+        local from, to = TravelDriveMath.crossing(fx, fy, fz, dir.x, dir.y, dir.z, field.reach)
+        if from and to > 0 and from < nearest then
+            for _, s in ipairs(field.spheres) do
+                from, to = TravelDriveMath.crossing(fx + s[1], fy + s[2], fz + s[3], dir.x, dir.y, dir.z, s[4])
+                if from and to > 0 and from < nearest then nearest, isRocks = math.max(0, from), true end
+            end
+        end
+    end
+    return nearest, isRocks
 end
 
 --- The travel drive's speed multiplier at a position for a ship of `profile`: each body's cap
@@ -433,7 +492,7 @@ function GravityWellSystem:getMaxDriveSpeedAt(position, profile, dir, gap)
     end
     if dir then
         multiplier = math.min(multiplier,
-            TravelDriveMath.stationCap(openCap, self:distanceToStation(position, dir, gap or 0), rampLength))
+            TravelDriveMath.stationCap(openCap, (self:distanceToStation(position, dir, gap or 0)), rampLength))
     end
 
     return multiplier

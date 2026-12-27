@@ -3,12 +3,13 @@
 -- (`WreckLogComponent`) and into the `ShipLost` world event.
 
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local NameComponent = require("Modules.Core.Components.NameComponent")
+local Fitting = require("Modules.Fitting.Components")
+local SavedFit = require("Modules.Fitting.SavedFit")
 
 ---@class LossRecord
 ---@field name string
@@ -16,6 +17,7 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 ---@field faction Entity|nil
 ---@field owner Entity|nil Who owned it (its cargo's owner: a person, a station, a faction's leader)
 ---@field cargo table<integer, integer>
+---@field modules table<string, ModuleRecord|false>|nil Its modules as they were, by slot id
 ---@field jobKind string|nil
 ---@field jobItem integer|nil
 ---@field jobFrom Entity|nil
@@ -40,8 +42,10 @@ function LossRecords.of(ship, name, kind, killerId)
         local quantity = InventoryManager:count(inventory, itemId)
         if quantity > 0 then cargo[itemId] = quantity end
     end
+    local slots = ship:get(Fitting.Slots)
+    local fit = slots and SavedFit.record(slots)
     local record = {
-        name = name, kind = kind, cargo = cargo,
+        name = name, kind = kind, cargo = cargo, modules = fit and fit.modules,
         faction = FactionManager:factionOf(ship),
         owner = Registry:alive(ship:get(Economy.Ownership) and ship:get(Economy.Ownership):getOwner()),
         lostAt = require("Modules.Economy.Systems.MarketplaceSystem"):now(),

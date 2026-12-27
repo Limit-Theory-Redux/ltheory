@@ -86,6 +86,21 @@ Crew are paid their role's share of what their post earns (`PeopleManager:shareO
 of that share more, by the system's lawlessness when it was agreed ([law](law.md)). They keep it until they
 change employer. An owner's far ships pay the same.
 
+### Deeds
+
+A captain who was saved from an attack (`ShipSaved`), or gave up goods to a raider or a victor, remembers who it was,
+with the Morale setting off too: `MemoryComponent.deeds`, the last few, saved with them. Nothing else moves by it.
+
+When the two are near each other again (20 km), five minutes later at the earliest, the captain says so by radio
+([radio](radio.md)), once for each deed (`ReunionSystem`): thanks to one who saved them, a warning to the ships around
+about one who robbed them. The player is called by name. It is the same among other captains, and the player hears it
+in range. One who greets the player as a friend tells them of a signal they haven't heard of, else of the best paid
+work on the job board, which is offered as a mission.
+
+A deed is a person's: a player who goes on as someone else isn't known for what the last one did.
+
+Only captains with a deed left to tell of are looked at, every few seconds.
+
 ## Provisions
 
 Off by default (`Config.game.people.provisions = false`): crews then need no food, and stations

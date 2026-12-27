@@ -120,6 +120,14 @@ function RescueProjectSystem:budgetFor(ship)
     return budget >= self.minBudget and budget or 0
 end
 
+---Whether a rescue is called against one of the player's ships: the player is not offered it.
+---@param data ProjectComponent
+---@return boolean
+function RescueProjectSystem:againstPlayer(data)
+    local attacker = Registry:alive(data.target.attacker)
+    return attacker ~= nil and Reputation:isPlayers(attacker)
+end
+
 ---A ship calls for help against an attacker: it offers to pay for it, unless it does already.
 ---@param ship Entity
 ---@param attacker Entity
@@ -248,7 +256,8 @@ function RescueProjectSystem:update(now)
         local project, data = rescue.project, rescue.data
         local t = data.target
         local ward = Registry:alive(t.ward)
-        attackers[t.attacker] = self.attackers[t.attacker] or { at = now }
+        -- A rescue whose attacker is gone may have none left to name.
+        if t.attacker then attackers[t.attacker] = self.attackers[t.attacker] or { at = now } end
         local health = ward and ward:get(CoreComponents.Health)
         if health and health:isDestroyed() then
             -- A wreck until it leaves the scene: it can't be saved any more.

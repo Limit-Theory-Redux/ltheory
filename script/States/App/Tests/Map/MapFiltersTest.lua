@@ -71,7 +71,7 @@ function MapFiltersTest:checkGates(map)
     local graph = map.data.graph
     local picked = {}
     for j, link in ipairs(graph.links) do
-        if link.kind ~= "wild" and gates:crossable(link.a, link.b) and #picked < 4 then picked[#picked + 1] = j end
+        if link.kind ~= "stable" and gates:crossable(link.a, link.b) and #picked < 4 then picked[#picked + 1] = j end
     end
     if not self:check(#picked == 4, "the galaxy has four links to fly (%d)", #picked) then return end
     ---The colour, width and dash written for link `j`.

@@ -342,7 +342,10 @@ function PlayerAim:trackOf(entity, body, moved)
             acceleration = Vec3f(0, 0, 0) }
         self.track = track
     elseif moved > EPS then
-        local a, last, k = track.acceleration, track.velocity, 1 - math.exp(-moved / ACCELERATION_S)
+        -- A new track's first change is taken whole: averaged in from none, its lead lags.
+        local a, last = track.acceleration, track.velocity
+        local k = track.measured and 1 - math.exp(-moved / ACCELERATION_S) or 1
+        track.measured = true
         a.x = a.x + ((v.x - last.x) / moved - a.x) * k
         a.y = a.y + ((v.y - last.y) / moved - a.y) * k
         a.z = a.z + ((v.z - last.z) / moved - a.z) * k
@@ -537,6 +540,8 @@ function PlayerAim:update(player, battery, world, dt)
     -- The leads, one per weapon group, and the assist's weight on each.
     local leads = {}
     local track
+    -- A track is only of a target followed frame by frame: one that was away starts anew.
+    if not target then self.track = nil end
     if target then
         track = self:trackOf(target.entity, target.body, moved)
         for i, group in ipairs(groups) do

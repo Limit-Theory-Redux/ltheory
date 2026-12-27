@@ -125,12 +125,30 @@ local Ruleset = {
             -- No extra link longer than this many median spanning-tree links: in a thin 3D disc the
             -- tetrahedralisation has slivers joining systems far apart, which the hull rule does not catch.
             maxLength = { type = Rule.Fixed, value = 3 },
-            -- Wild links per 100 systems, between systems wildMinLength..wildMaxLength median links apart:
-            -- none unless the wild links setting turns them on (at `wildOn`'s rate).
-            wild = { type = Rule.Fixed, value = 0 },
-            wildOn = { type = Rule.Range, min = 0.3, max = 1.0 },
-            wildMinLength = 4,
-            wildMaxLength = 14,
+            -- Stable wormholes per 100 systems, natural ways there from the beginning, between systems
+            -- stableMinLength..stableMaxLength median links apart; at least `stableLeast` in a galaxy that has any.
+            stable = { type = Rule.Fixed, value = 3 },
+            stableLeast = 1,
+            stableMinLength = 4,
+            stableMaxLength = 14,
+        },
+        -- Galaxy-scale nebulae (`GalaxyNebulae`), which make the ways through them hard: how many per 100
+        -- systems, how wide each is across (median links), the chance one lies in a gap between clusters, how
+        -- far each keeps from the start system (median links past its edge), its kinds, and the blobs it is made of.
+        nebulae = {
+            per100 = { type = Rule.Fixed, value = 4 },
+            width = { type = Rule.Range, min = 1.5, max = 3 },
+            inGap = { type = Rule.Fixed, value = 0.8 },
+            startClear = 0.5,
+            kind = {
+                type = Rule.Weighted,
+                values = {
+                    { value = "emission",   weight = 0.45 },
+                    { value = "reflection", weight = 0.25 },
+                    { value = "dark",       weight = 0.3 },
+                },
+            },
+            blobs = { type = Rule.Count, min = 3, max = 5 },
         },
         clusters = {
             -- Systems per cluster, about.

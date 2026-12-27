@@ -3,7 +3,8 @@
 -- has, and a destroyer against five. Every ship is ordered on its foe and its captain fights as in the game. Checks
 -- that both sides of each fight hit, that the larger ship of a duel has the larger share of its hull and shield left
 -- when one is lost or the time is up, and that point defence aims only at what it can bring down in reasonable time.
--- Logs what each side has left, each failed check, and ends with a failure exit code.
+-- Logs what each side has left and how much of its reactor each class used, each failed check, and ends with a
+-- failure exit code.
 --
 --   LTHEORY_DUELS_SECONDS   simulated seconds the fights have at most (default 240)
 --   LTHEORY_DUELS_ONLY      the class whose fight as the larger side is flown alone (default: every fight)
@@ -94,13 +95,13 @@ function WarshipDuels:onInit()
         local fight = { more = spec.more, sides = {} }
         for s = 1, 2 do
             local kind, count = spec[s][1], spec[s][2]
-            local side = { name = count .. " " .. kind, ships = {}, most = 0 }
+            local side = { name = count .. " " .. kind, ships = {}, kinds = {}, most = 0 }
             for n = 1, count do
                 local at = Position(metres(START_M) * (s - 1.5), metres(200) * (n - (count + 1) / 2), z)
                 local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = leaders[s], position = at,
                     economy = false, lead = false })
                 ship:add(Factions.CombatAgent(Enums.CombatTask.Patrol, { Position(0, 0, z) }))
-                side.ships[n], self.sideOf[ship.id] = ship, side
+                side.ships[n], side.kinds[ship.id], self.sideOf[ship.id] = ship, kind, side
                 local _, most = strengthOf(ship)
                 side.most = side.most + most
             end
@@ -215,6 +216,7 @@ function WarshipDuels:onPostSim(data)
     for _, fight in ipairs(self.fights) do
         if not fight.over then
             self:order(fight)
+            for _, side in ipairs(fight.sides) do self:countPower(side) end
             if leftOf(fight.sides[1]) == 0 or leftOf(fight.sides[2]) == 0 or self.simTime >= LIMIT_S then
                 self:settle(fight)
             else
@@ -237,6 +239,7 @@ function WarshipDuels:onPostSim(data)
         self:check((ONLY or aims.small > 0) and aims.hopeless == 0, "point defence aims at what it can bring down: "
             .. "%d looks at small and medium ships, %d at large ones nearly lost, %d at ones it can't", aims.small,
             aims.large, aims.hopeless)
+        Log.Info("WarshipDuels: %s", self:powerLine())
         Log.Info("WarshipDuels: %d checks passed, %d failed", self.passed, self.failed)
         self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
     end

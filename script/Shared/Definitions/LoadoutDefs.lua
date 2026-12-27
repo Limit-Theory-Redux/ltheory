@@ -1,5 +1,6 @@
----The default loadouts: the modules a ship is built with, by blueprint: a ship kind (`ShipKindDefs`, by
----name) or `Player` for the player's ship. Every figure here is a starting value, to tune.
+---The default loadouts: the modules a hull is built with, by blueprint: a ship kind (`ShipKindDefs`, by
+---name), `Player` for the player's ship, or `Station` for every station (`StationFit`). Every figure here is
+---a starting value, to tune.
 ---
 ---A standard slot (`SlotDefs`: the reactor, maneuvering and engine slots) gets the design of its type at
 ---its size, or the largest smaller one, unless the loadout names one by slot type
@@ -44,19 +45,29 @@ local LoadoutDefs = {
         "repair-m", "repair-m", "heatsink-m", "heatsink-m", "cargo-m", "cargo-sm", "comms-m",
     } },
 
-    -- Big working ships: a shield to get away behind, holds of pods, a sensor to find their way and comms to
-    -- deal. The largest fly on the same machinery as the rest: a capital ship's would weigh more than they do.
-    Freighter = { internal = { "shield-m-freight", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    ContainerShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",
-        internal = { "shield-l-container", "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    BulkFreighter = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",
-        internal = { "shield-l-bulk", "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    Tanker = { internal = { "shield-m-tanker", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    MiningBarge = { internal = { "shield-m-barge", "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
+    -- Big working ships: a shield to get away behind, holds of pods, which add up to their kind's `capacity`
+    -- (`ShipKindDefs`), a sensor to find their way and comms to deal. The largest fly on the same machinery as
+    -- the rest: a capital ship's would weigh more than they do.
+    Freighter = { internal = { "shield-m-freight", "cargo-l-stack", "cargo-l-deep", "sensor-m", "comms-m" } },
+    ContainerShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
+        "shield-l-container", "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m",
+    } },
+    BulkFreighter = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
+        "shield-l-bulk", "cargo-l-silo", "cargo-l-silo", "cargo-l-silo", "cargo-l-silo", "sensor-m", "comms-m",
+    } },
+    Tanker = { internal = {
+        "shield-m-tanker", "cargo-l-stack", "cargo-l-stack", "cargo-l-stack", "sensor-m", "comms-m",
+    } },
+    MiningBarge = { internal = {
+        "shield-m-barge", "mining-sm", "cargo-l-deep", "cargo-l-deep", "sensor-l", "comms-m",
+    } },
     IndustryShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
-        "shield-m-industry", "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l",
+        "shield-m-industry", "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l-stack", "cargo-l-stack",
         "dronebay-m-builder", "sensor-m", "comms-m",
     } },
+
+    -- What every station has besides its reactor, the largest there is of each, as far as it has free slots.
+    Station = { internal = { "shield-xl", "sensor-l", "computer-l", "comms-m" } },
 }
 
 return LoadoutDefs

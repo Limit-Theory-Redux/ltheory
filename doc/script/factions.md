@@ -368,6 +368,8 @@ are in the scene (`materializeGates`), and fights them live:
 - The enemy's sub-factions that joined its war on a defender (`relation.joined` in the history) strike in
   turn with it, each while it has ships to spare and no fleet here.
 - Each wave is a `WarStrike` world event; the HUD shows it as a card.
+- `Fronts` finds the fronts of other systems by the same rule, from the history alone, and says what a side's law
+  brings a player who shoots at it. The guided start leads to one with it ([missions](missions.md)).
 
 The fronts are not saved: entering a system again (a load too) finds them anew. A loaded game has the ships
 that were there, and their admirals.

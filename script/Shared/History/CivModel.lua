@@ -1,5 +1,6 @@
 local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
+local Ways = require("Shared.History.Ways")
 
 -- Traits a figure may have, two or three of them, which bias what they do.
 local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "just", "pious" }
@@ -119,11 +120,17 @@ local CivModel = Class("CivModel", function(self, options)
     -- How hard a new system is to settle: 1 as calibrated, more leaves more of the galaxy
     -- uncivilized, less civilizes more (`CivInvestmentProcess:settleNeighbour`).
     self.settleDifficulty = options.settleDifficulty or 1
+    -- The rule civilization spreads by (`Shared/History/Ways`): a ruleset's name, or nil for the open rule.
+    ---@type string|nil
+    self.spread = options.spread ~= "OpenSpread" and options.spread or nil
     ---@type CivRemnant[] What the history left behind, for the live game to place later
     self.remnants = {}
     -- Remnants by a key of kind, system, faction and cause, to add to one (lookups only), and by system.
     self.remnantIndex = {}
     self.remnantsAt = {}
+    ---@type CivWay[]|nil The ways between the systems, by the galaxy's link (`Shared/History/Ways`)
+    self.ways = nil
+    self.wayVersion = 0
     ---@type CivLegend[]|nil What of it is remembered by name (`Shared/History/Legends`), once it has run
     self.legends = nil
     ---@type LiveFight[]|nil The running game's fights under way (`Shared/History/LiveLegends`)
@@ -257,6 +264,8 @@ CivModel.Kind = {
     -- What the live game wrote into the history (`Modules/Strategy`): a battle fought in a system, a
     -- station lost in one, and the player's deeds (outcome station: one destroyed; built, lost: one of their own).
     Battle = "battle", StationLost = "stationLost", Deed = "deed",
+    -- Good done by the player (`LiveDeeds`; outcome saved, relief or trail).
+    GoodDeed = "goodDeed",
     -- Order and piracy (`CivOrderProcess`): a system falling into lawlessness and cleared again, and a
     -- pirate haven rising in one, becoming a pirate realm, or falling (`outcome` rose, realm or fell).
     -- A leader or a known officer killed in war (`CivStrategyProcess`; outcome "leader" for a leader).
@@ -296,6 +305,8 @@ CivModel.Kind = {
 ---@field figures integer[] The figures who took part, the main one first
 ---@field magnitude number How much it changed: systems, people or ships at stake, on a common scale
 ---@field cause integer|nil The event that led to it, so events chain into stories
+---@field why string|nil The strongest reason for it when it was decided (`Reasons.Why`)
+---@field whyOf integer|nil What the reason is about: an id whose kind goes by `why`
 ---@field lost number[]|nil The ships each of its actors lost, for a battle of the running game
 ---@field times integer|nil How many times it happened, for an entry that joins several (`LiveEntries`); nil for once
 ---@field played number|nil Seconds of play when the running game wrote it; nil for the past before the game
@@ -305,7 +316,8 @@ CivModel.Kind = {
 
 ---Records an event at the current year and returns its id. Data only: `Narrator` tells it when shown.
 ---@param kind string A `CivModel.Kind`
----@param fields { actors: integer[], figures: integer[]|nil, place: integer|nil, outcome: string|nil, magnitude: number|nil, cause: integer|nil, who: string|nil, lost: number[]|nil }
+---@param fields { actors: integer[], figures: integer[]|nil, place: integer|nil, outcome: string|nil,
+---magnitude: number|nil, cause: integer|nil, who: string|nil, lost: number[]|nil, why: string|nil, whyOf: integer|nil }
 ---@return integer id
 function CivModel:record(kind, fields)
     local id = #self.events + 1
@@ -314,7 +326,7 @@ function CivModel:record(kind, fields)
     self.events[id] = {
         id = id, year = self.year, kind = kind, actors = fields.actors, figures = figures, place = fields.place,
         outcome = fields.outcome, magnitude = magnitude, cause = fields.cause, who = fields.who,
-        lost = fields.lost,
+        lost = fields.lost, why = fields.why, whyOf = fields.whyOf,
     }
     for _, figureId in ipairs(figures) do
         local figure = self.figures[figureId]
@@ -502,6 +514,9 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
         self.systems[id].worlds = self:worldsFor(self.systems[id])
     end
     for _, l in ipairs(graph.links) do self:link(self.systems[l.a], self.systems[l.b]) end
+    Ways.begin(self, graph)
+    -- Where ways have to be opened, one people rises in the start system's cluster.
+    local home = not Ways.isOpen(self) and graph.systems[graph.start] and graph.systems[graph.start].cluster or nil
     local takenCluster = {}
     for _ = 1, math.min(founders, #self.systems) do
         -- A draw weighted by habitability, in a cluster no capital has yet if there is one.
@@ -511,7 +526,7 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
             if not s.owner and not takenCluster[s.cluster] then spare = false end
         end
         for _, s in ipairs(self.systems) do
-            if not s.owner and (spare or not takenCluster[s.cluster]) then
+            if not s.owner and (spare or not takenCluster[s.cluster]) and (not home or s.cluster == home) then
                 local w = s.habitability ^ 2
                 options[#options + 1], total = s, total + w
             end
@@ -524,7 +539,7 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
                 break
             end
         end
-        takenCluster[pick.cluster] = true
+        takenCluster[pick.cluster], home = true, nil
         local faction = self:found(nil)
         self:settle(pick, faction, 6)
         pick.capital = true
@@ -610,6 +625,7 @@ function CivModel:settle(system, faction, stations)
         self:changed()
     end
     self:tally(system)
+    Ways.join(self, system)
 end
 
 -- Holdings ------------------------------------------------------------------------------------------

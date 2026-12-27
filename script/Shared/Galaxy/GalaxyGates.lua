@@ -1,17 +1,14 @@
 local Config = require("Config.Economy.PirateRealmConfig")
 local Order = require("Shared.History.Civ.OrderProcess")
+local Ways = require("Shared.History.Ways")
 
 -- The galaxy's gates: a gate record at each end of each link (`GalaxyGraph.links`), plain data like
 -- the graph, so navigation, the AI and the map know every gate whether its system is loaded or not.
 -- A link can be crossed when the gates at both its ends work and let the traveller through.
 --
--- Which links have gates comes from the history (`CivModel`): a link whose two systems are both
--- civilized (held by a faction) has working gates, each end run by the faction that controls its
--- system; a link into uncivilized space has none, and the frontier is where the gates stop. The game's
--- start system always has a way out: without a gated link, its shortest link gets gates. Without a
--- history, every link has open gates that nobody owns.
---
--- Derived from the graph and the history alone, the same every time: a load derives them again.
+-- Which links have gates, and what they are like, is the history's (`Shared/History/Ways`), which saves it: the
+-- records here are made from it, and made again in place when it changes (`refresh`). Without a history, every link
+-- has open gates that nobody owns.
 --
 -- Design: ai/inter-system-travel.md, section 2
 
@@ -25,7 +22,7 @@ local Order = require("Shared.History.Civ.OrderProcess")
 ---@field peer integer The gate at the link's other end
 ---@field toward integer The system the link leads to
 ---@field state GateState
----@field owner integer|nil The history faction that runs it
+---@field owner integer|nil The history faction that built it, whose style it has
 ---@field access GateAccess
 ---@field size integer 1 (one small ship at a time) to 3 (a trunk route's: capitals, several abreast)
 ---@field capacity number Crossings a minute
@@ -37,6 +34,7 @@ local Order = require("Shared.History.Civ.OrderProcess")
 ---@field bySystem table<integer, GalaxyGate[]> The gates in each system, by the link's other end's id
 ---@field byLink table<integer, { [1]: GalaxyGate, [2]: GalaxyGate }> Each link's gates (its `a` end first)
 ---@field model CivModel|nil The history the gates are from, which says what they charge
+---@field version integer|nil The history's `wayVersion` they show
 local GalaxyGates = {}
 GalaxyGates.__index = GalaxyGates
 
@@ -51,13 +49,6 @@ local function mix(x)
     return x
 end
 
----Whether the history's system `id` is civilized: a faction controls it or holds stations in it.
-local function civilized(model, id)
-    local s = model and model.systems[id]
-    if not s then return false end
-    return s.owner ~= nil or (s.holdings ~= nil and #s.holdings > 0)
-end
-
 ---The gates of `graph`, from the history `model` (nil: open gates on every link).
 ---@param graph GalaxyGraph
 ---@param model CivModel|nil
@@ -65,48 +56,21 @@ end
 function GalaxyGates.build(graph, model)
     local self = setmetatable({ list = {}, bySystem = {}, byLink = {}, model = model }, GalaxyGates)
     for id in pairs(graph.systems) do self.bySystem[id] = {} end
-    local gated = {}
-    for index, link in ipairs(graph.links) do
-        gated[index] = model == nil or (civilized(model, link.a) and civilized(model, link.b))
-    end
-    -- The start system always has a way out: its shortest link, when none of its links is gated.
-    local start = graph.start and graph.systems[graph.start]
-    if start then
-        local any, shortest, shortestLength = false, nil, math.huge
-        for index, link in ipairs(graph.links) do
-            if link.a == graph.start or link.b == graph.start then
-                any = any or gated[index]
-                if link.length < shortestLength then shortest, shortestLength = index, link.length end
-            end
-        end
-        if not any and shortest then gated[shortest] = true end
-    end
+    if model then Ways.record(model, graph) end
     for index, link in ipairs(graph.links) do
         local ends = { { link.a, link.b }, { link.b, link.a } }
         local pair = {}
         for e, pairOf in ipairs(ends) do
             local here, there = pairOf[1], pairOf[2]
-            local hs = model and model.systems[here]
-            local owner = gated[index] and hs and hs.owner or nil
-            local size = 1
-            if gated[index] then
-                local ts = model and model.systems[there]
-                if (hs and hs.capital) or (ts and ts.capital) then
-                    size = 3
-                elseif hs and ts and hs.owner and hs.owner == ts.owner then
-                    size = 2
-                end
-            end
             local gate = {
                 id = #self.list + 1,
                 link = index,
                 system = here,
                 toward = there,
-                state = gated[index] and "active" or "none",
-                owner = owner,
+                state = "active",
                 access = "open",
-                size = size,
-                capacity = CAPACITY[size],
+                size = 1,
+                capacity = CAPACITY[1],
                 seed = mix((graph.seed or 0) + index * 2 + e),
                 name = (graph.systems[there].name or ("System " .. there)) .. " Gate",
             }
@@ -120,14 +84,30 @@ function GalaxyGates.build(graph, model)
     for _, gates in pairs(self.bySystem) do
         table.sort(gates, function(a, b) return a.toward < b.toward end)
     end
+    self:refresh()
     return self
+end
+
+---Brings the gates up to the history's ways, when those changed since the last call.
+---@return boolean changed
+function GalaxyGates:refresh()
+    local model = self.model
+    if not model or self.version == (model.wayVersion or 0) then return false end
+    self.version = model.wayVersion or 0
+    for index, way in ipairs(model.ways) do
+        for e, gate in ipairs(self.byLink[index] or {}) do
+            gate.state, gate.owner, gate.size = way.state, way.by and way.by[e], way.size or 1
+            gate.capacity = CAPACITY[gate.size]
+        end
+    end
+    return true
 end
 
 ---Whether a gate works: a ship can be taken through it.
 ---@param gate GalaxyGate
 ---@return boolean
 function GalaxyGates.works(gate)
-    return gate.state == "active" or gate.state == "damaged"
+    return Ways.works(gate.state)
 end
 
 ---The gate in system `here` that leads to system `there`, or nil when they are not linked.

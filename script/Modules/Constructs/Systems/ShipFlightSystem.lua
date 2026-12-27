@@ -2,6 +2,7 @@ local Registry               = require("Core.ECS.Registry")
 local PhysicsComponents      = require("Modules.Physics.Components")
 local ConstructComponents    = require("Modules.Constructs.Components")
 local FlightProfileComponent = ConstructComponents.FlightProfile
+local ShipPower              = require("Modules.Fitting.ShipPower")
 
 -- Flight-model gain, from the legacy thrust controller.
 local DRIVE_STEER_GAIN  = 0.1 -- torque while the travel drive is active (no thrust)
@@ -48,6 +49,22 @@ function ShipFlightSystem:torqueShare(shipEntity)
     return torqueGain(shipEntity)
 end
 
+--- Tells the ship's power how hard its engines and its thrusters work: the engines by the forward
+--- throttle, or all they can under the travel drive, which they push; the thrusters by the hardest of the
+--- ways they push at once.
+---@param shipEntity Entity
+---@param forward number -1 to 1
+---@param aside number The strafe and lift asked for, the harder one, 0 to 1
+---@param turn number The share of its torque the ship turns with, 0 to 1
+---@param boost number 0 to 1
+local function reportWork(shipEntity, forward, aside, turn, boost)
+    local power = ShipPower.of(shipEntity)
+    if not power then return end
+    power:ask("engine", isDriveActive(shipEntity) and 1 or math.max(forward, 0))
+    power:ask("maneuvering-thrusters", math.max(-forward, aside, turn))
+    power:askBoost(boost * math.abs(forward))
+end
+
 --- The spin about each of the ship's axes, positive as a positive input on that axis turns it.
 ---@param rb RigidBody
 ---@return number pitch, number yaw, number roll rad/s
@@ -80,15 +97,18 @@ end
 ---@param pitch number
 ---@param yaw number
 ---@param roll number
+---@return number share Of the ship's torque that takes, 0 to 1
 local function easeOut(rb, profile, pitch, yaw, roll)
     local w = rb:getVelocityA(scratchSpin)
-    if w.x * w.x + w.y * w.y + w.z * w.z < STILL_SPIN * STILL_SPIN then return end
+    if w.x * w.x + w.y * w.y + w.z * w.z < STILL_SPIN * STILL_SPIN then return 0 end
     local pitchSpin, yawSpin, rollSpin = spinOf(rb)
     local inertia, torque = rb:getInertiaLocal(scratchInertia), scratchTorque
     torque.x = pitch == 0 and easeTorque(pitchSpin, profile.pilotTurnRate, profile, inertia.x) or 0
     torque.y = yaw == 0 and -easeTorque(yawSpin, profile.pilotTurnRate, profile, inertia.y) or 0
     torque.z = roll == 0 and -easeTorque(rollSpin, profile.pilotRollRate, profile, inertia.z) or 0
     rb:applyTorque(rb:getRot(scratchRot):mulV(torque, scratchTurned))
+    return math.min(1, math.max(math.abs(torque.x) / profile.torquePitch, math.abs(torque.y) / profile.torqueYaw,
+        math.abs(torque.z) / profile.torqueRoll))
 end
 
 --- Pushes the ship along one of its axes.
@@ -111,13 +131,14 @@ local function actuate(shipEntity, input, rb)
     local yaw   = clampAxis(input:getYaw(), 1)
     local roll  = clampAxis(input:getRoll(), 1)
     local rot   = rb:getRot(scratchRot)
+    local forward, right, up, boost = 0, 0, 0, 0
 
     -- The drive provides the forward force: no thrust or boost on top of it.
     if not isDriveActive(shipEntity) then
-        local forward = clampAxis(input:getThrustForward(), 1)
-        local right   = clampAxis(input:getThrustRight(), 1)
-        local up      = clampAxis(input:getThrustUp(), 1)
-        local boost   = Math.Clamp(input:getBoost(), 0, 1)
+        forward = clampAxis(input:getThrustForward(), 1)
+        right   = clampAxis(input:getThrustRight(), 1)
+        up      = clampAxis(input:getThrustUp(), 1)
+        boost   = Math.Clamp(input:getBoost(), 0, 1)
 
         -- The engines push ahead, the thrusters astern.
         if math.abs(forward) > 1e-6 then
@@ -132,11 +153,13 @@ local function actuate(shipEntity, input, rb)
         end
     end
 
+    local turn, easing = math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)), 0
+    local gain = input:getTurnGain() or torqueGain(shipEntity)
     if (pitch == 0 or yaw == 0 or roll == 0) and not isDriveActive(shipEntity) then
-        easeOut(rb, profile, pitch, yaw, roll)
+        easing = easeOut(rb, profile, pitch, yaw, roll)
     end
-    if math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)) > 1e-6 then
-        local gain = input:getTurnGain() or torqueGain(shipEntity)
+    reportWork(shipEntity, forward, math.max(math.abs(right), math.abs(up)), math.max(turn * gain, easing), boost)
+    if turn > 1e-6 then
         local torque = scratchTorque
         torque.x, torque.y, torque.z = pitch * profile.torquePitch * gain, -yaw * profile.torqueYaw * gain,
             -roll * profile.torqueRoll * gain

@@ -667,6 +667,16 @@ function CombatAgentSystem:liesInWait(ship)
     return self:atPlace(ship, agent)
 end
 
+---Seconds a raider that lies in wait stays yet; 0 for any other ship.
+---@param ship Entity
+---@return number
+function CombatAgentSystem:waitLeftS(ship)
+    if not self:liesInWait(ship) then return 0 end
+    -- One whose time hasn't started counting has all of it.
+    local leaveAt = ship:get(Factions.CombatAgent).leaveAt
+    return leaveAt and math.max(0, leaveAt - MarketplaceSystem:now()) or math.huge
+end
+
 ---The prey got away: those after it let it go, and look for another after `pirateCooldownS`.
 ---@param prey Entity
 ---@param now number

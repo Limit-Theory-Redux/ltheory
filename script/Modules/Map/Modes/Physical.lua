@@ -62,7 +62,7 @@ local DEFAULT = { 0.8, 0.86, 1.0 }
 local LINKS = {
     tree = { 0.5, 0.68, 0.95, 0.5 },
     extra = { 0.42, 0.55, 0.78, 0.32 },
-    wild = { 1.0, 0.38, 0.88, 0.75 },
+    stable = { 1.0, 0.38, 0.88, 0.75 },
 }
 
 return MapMode {
@@ -88,7 +88,7 @@ return MapMode {
         local c = LINKS[l.kind] or LINKS.extra
         out.r, out.g, out.b, out.a = c[1], c[2], c[3], c[4]
         out.gradient = 0.35
-        if l.kind == "wild" then out.width, out.dash, out.flow = 1.4, 16, 10 end
+        if l.kind == "stable" then out.width, out.dash, out.flow = 1.4, 16, 10 end
     end,
     legend = function(data)
         local seen, list = {}, {}
@@ -101,7 +101,7 @@ return MapMode {
         end
         table.sort(list, function(a, b) return a[4] < b[4] end)
         list[#list + 1] = { LINKS.tree[1], LINKS.tree[2], LINKS.tree[3], "Link" }
-        list[#list + 1] = { LINKS.wild[1], LINKS.wild[2], LINKS.wild[3], "Wild link" }
+        list[#list + 1] = { LINKS.stable[1], LINKS.stable[2], LINKS.stable[3], "Stable wormhole" }
         return list
     end,
     matches = function(data, id, key)

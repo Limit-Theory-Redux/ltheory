@@ -6,6 +6,7 @@
 -- its icon points to each classed contact, and a white arrow with its
 -- distance to the target.
 
+local SensorKinds = require("Modules.Sensors.SensorKinds")
 local SensorText = require("Modules.Sensors.SensorText")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local HudViewSpace = require("UI.HmGui.Components.Hud.Sensor.HudViewSpace")
@@ -38,10 +39,11 @@ local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
 local EDGE = { glow = 160, unknown = 0.45, hostile = 0.7, marker = 34, arrow = 64, icon = 14 }
 
 --- Whether a contact gets a mark: sensed (a lost one only as the target's
---- ghost); planets and stars only as the target.
+--- ghost); a natural body only as the target: PlacesInView marks stars,
+--- planets and moons, and rocks get no mark.
 local function marked(c, isTarget)
     local sensed = c.world and (c.reading.tier >= 1 or c.ghost) and (isTarget or not c.ghost)
-    return sensed and (isTarget or (c.object.kind ~= "planet" and c.object.kind ~= "star"))
+    return sensed and (isTarget or not SensorKinds[c.object.kind].natural)
 end
 
 --- How far in a contact's mark has faded (0..1): from when the element (`ctx.hud`) first marked it,
@@ -280,7 +282,7 @@ local SensorViewMarkers = {}
 --- names itself (`pointed`), which get none, and the one the aim's reticle frames
 --- (`framed`, its id), whose words and arrow the reticle has. Placed in window
 --- pixels: they follow what they mark. Planets and stars get none (they are the
---- places', PlacesInView), unless one is the target.
+--- places', PlacesInView), nor do rocks, unless one is the target.
 function SensorViewMarkers.render(ctx)
     local view = HudViewSpace.camera(ctx)
     if not view then return end

@@ -1,3 +1,7 @@
+local Ways = require("Shared.History.Ways")
+local Order = require("Shared.History.Civ.OrderProcess")
+local Reasons = require("Shared.History.Reasons")
+
 -- Design: doc/script/history.md
 
 ---The civilization model's allegiance (`CivModel:pledge`): each sub-faction's loyalty drifts toward
@@ -10,6 +14,7 @@
 --- - the levy it pays (`EconomyProcess`), as a share of its tax;
 --- - a different origin;
 --- - the liege's wars.
+---A sub-faction whose only gate leads into its liege's space is a little more loyal (`Shared/History/Ways`).
 ---
 ---What comes of it, each in the chronicle (`Kind.Allegiance`):
 --- - **independent**: a sub-faction little loyal breaks away. If it is strong against its liege, the
@@ -73,13 +78,36 @@ local function above(model, faction, other)
     return false
 end
 
+---Whether the only way out of a faction's own systems leads to its liege's.
+---@param model CivModel
+---@param sub CivFaction
+---@param liege CivFaction
+---@param held { [1]: CivSystem, [2]: CivHolding }[]
+---@return boolean
+local function boundTo(model, sub, liege, held)
+    local out = nil
+    for _, entry in ipairs(held) do
+        if entry[1].owner == sub.id then
+            for _, id in ipairs(Ways.from(entry[1])) do
+                local owner = model.systems[id].owner
+                if owner ~= sub.id then
+                    if out or owner ~= liege.id then return false end
+                    out = owner
+                end
+            end
+        end
+    end
+    return out ~= nil
+end
+
 ---The loyalty `sub` drifts toward under `liege`.
 ---@param model CivModel
 ---@param sub CivFaction
 ---@param liege CivFaction
 ---@param ratio number Its strength against its liege's
+---@param held { [1]: CivSystem, [2]: CivHolding }[] The sub-faction's holdings
 ---@return number
-function CivAllegianceProcess:target(model, sub, liege, ratio)
+function CivAllegianceProcess:target(model, sub, liege, ratio, held)
     local standing = math.max(0, math.min(1, 1 - model:relation(sub.id, liege.id).tension / model.rates.warAt))
     local target = self.baseLoyalty + 0.2 * (standing - 0.5)
     -- Outgrowing it: nothing up to 0.6 of its strength, all this term can take from twice its strength on.
@@ -90,6 +118,9 @@ function CivAllegianceProcess:target(model, sub, liege, ratio)
     target = target - self.fade * math.max(0, math.min(1, (model.year - (sub.swornAt or model.year)) / self.fadeYears))
     target = target + (sub.temper or 0)
     target = target - 0.05 * math.min(liege.wars, 3)
+    if not Ways.isOpen(model) and boundTo(model, sub, liege, held) then
+        target = target + Ways.rules(model).onlyGate
+    end
     return math.max(0, math.min(1, target))
 end
 
@@ -113,7 +144,7 @@ local function neighbours(model, held, faction)
     for _, entry in ipairs(held) do
         local s = entry[1]
         add(s.owner)
-        for _, id in ipairs(s.links) do add(model.systems[id].owner) end
+        for _, id in ipairs(Ways.from(s)) do add(model.systems[id].owner) end
     end
     table.sort(list, function(a, b) return a.id < b.id end)
     return list
@@ -126,13 +157,14 @@ function CivAllegianceProcess:step(model, years)
     local strength = strengths(model)
     local byFaction = model:holdingsByFaction()
     local kept = (1 - self.drift) ^ years
+    local shelter = Ways.rules(model)
     -- In id order, each faction once: a faction that changed its allegiance this step is left for the next.
     local acted = {}
     for _, sub in ipairs(alive) do
         local liege = model:liegeOf(sub)
         if liege and not acted[sub.id] then
             local ratio = (strength[sub.id] or 0) / math.max(1e-6, strength[liege.id] or 0)
-            local target = self:target(model, sub, liege, ratio)
+            local target = self:target(model, sub, liege, ratio, byFaction[sub.id] or {})
             sub.loyalty = target + (sub.loyalty - target) * kept
             if sub.loyalty < self.breakAt and model:happens(sub, "breakAway",
                 self.breakChance * (self.breakAt - sub.loyalty) / self.breakAt, years) then
@@ -140,6 +172,11 @@ function CivAllegianceProcess:step(model, years)
                 acted[sub.id] = true
             elseif sub.loyalty < self.switchAt and model:happens(sub, "switchLiege", self.switchChance, years) then
                 if self:switchLiege(model, sub, liege, byFaction[sub.id] or {}, strength) then acted[sub.id] = true end
+            end
+        elseif not liege and not acted[sub.id] and #(owned[sub.id] or {}) <= (shelter.shelterSystems or -1)
+            and model:happens(sub, "shelter", shelter.shelterChance, years) then
+            if self:absorb(model, sub, byFaction[sub.id] or {}, strength, shelter.shelterRatio) then
+                acted[sub.id] = true
             end
         elseif not liege and not acted[sub.id] and #(owned[sub.id] or {}) <= self.absorbSystems
             and model:happens(sub, "absorb", self.absorbChance, years) then
@@ -160,12 +197,14 @@ end
 ---@param ratio number
 ---@param owned table<integer, CivSystem[]>
 function CivAllegianceProcess:breakAway(model, sub, liege, ratio, owned)
+    local why, whyOf = Reasons.unrest(model, sub, liege, ratio, self)
     model:pledge(sub, nil)
     local r = model:relation(sub.id, liege.id)
     local war = ratio >= self.warRatio
     r.tension = model.rates.warAt * (war and 1 or 0.5)
     r.lastEvent = model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id },
-        figures = { sub.ruler }, outcome = "independent", magnitude = 1 + #(owned[sub.id] or {}) + (war and 1 or 0) })
+        figures = { sub.ruler }, outcome = "independent", magnitude = 1 + #(owned[sub.id] or {}) + (war and 1 or 0),
+        why = why, whyOf = whyOf })
 end
 
 ---The sub-faction goes over to a neighbouring governor of its origin, or one stronger than its liege, at
@@ -185,7 +224,8 @@ function CivAllegianceProcess:switchLiege(model, sub, liege, held, strength)
             local old = model:relation(sub.id, liege.id)
             old.tension = old.tension + 0.5 * model.rates.warAt
             old.lastEvent = model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id, g.id },
-                figures = { sub.ruler }, outcome = "switched", magnitude = 2 })
+                figures = { sub.ruler }, outcome = "switched", magnitude = 2, whyOf = g.id,
+                why = model:sameOrigin(sub, g) and Reasons.Why.Kin or Reasons.Why.Strong })
             model:relation(sub.id, g.id).lastEvent = old.lastEvent
             return true
         end
@@ -194,23 +234,32 @@ function CivAllegianceProcess:switchLiege(model, sub, liege, held, strength)
 end
 
 ---A weak independent faction joins a far stronger neighbouring governor of its origin that it gets on
----with (tension under half of war's). Returns whether it did.
+---with (tension under half of war's). Where it seeks shelter, the governor may be of any origin, and all
+---that is sworn to it counts for its strength. Returns whether it did.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param held { [1]: CivSystem, [2]: CivHolding }[]
 ---@param strength table<integer, number>
+---@param shelter number|nil Its strength against the governor's realm, at most, when it seeks shelter
 ---@return boolean
-function CivAllegianceProcess:absorb(model, faction, held, strength)
+function CivAllegianceProcess:absorb(model, faction, held, strength, shelter)
+    if shelter and Order.isFreehold(faction) then return false end
     local own = strength[faction.id] or 0
     for _, g in ipairs(neighbours(model, held, faction)) do
-        if model:sameOrigin(faction, g) and own < self.absorbRatio * (strength[g.id] or 0)
+        local theirs = strength[g.id] or 0
+        if shelter then
+            for _, sub in ipairs(model:subjectsOf(g)) do theirs = theirs + (strength[sub.id] or 0) end
+        end
+        if (shelter and not Order.isFreehold(g) or model:sameOrigin(faction, g))
+            and own < (shelter or self.absorbRatio) * theirs
             and not model:atWar(g.id, faction.id) and not above(model, faction, g)
             and model:relation(faction.id, g.id).tension < 0.5 * model.rates.warAt then
             model:pledge(faction, g, 0.6)
             local r = model:relation(faction.id, g.id)
             r.tension = 0
             r.lastEvent = model:record(model.Kind.Allegiance, { actors = { faction.id, g.id },
-                figures = { faction.ruler }, outcome = "absorbed", magnitude = 1 })
+                figures = { faction.ruler }, outcome = "absorbed", magnitude = 1, whyOf = g.id,
+                why = shelter and Reasons.Why.Shelter or Reasons.Why.Kin })
             return true
         end
     end

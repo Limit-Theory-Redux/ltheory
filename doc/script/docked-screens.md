@@ -18,7 +18,7 @@ When the player's ship docks, the view glides out to a camera that circles the s
   ships are sold);
 - at a station of the player's, **Extend station**, which opens the Projects screen on that task, and
   whether it hires guards out of its takings;
-- **Undock**.
+- **Undock**, with the warning beside it when there is one (below).
 
 At the right are the ships in the station's ports, read off the ports twice a second: the player's
 first, then by name, each with its kind where its name doesn't say it, its owner's faction, and whether
@@ -36,7 +36,9 @@ layouts' frame:
 
 - **The rail**, on the left: the station's name and owner, the player's credits (with the change since
   docking), the screens by section (Ship; Occupation with Contracts, the jobs the player does; Market
-  with Finances, the money moving) and the Back and Undock buttons.
+  with Finances, the money moving) and the Back and Undock buttons. A **warning** stands over Undock
+  (`UndockWarning`) while the ship the player flies has no reactor, or no engine, that works: which of the
+  two, and what is left of its top speed. The ship can still undock.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades (as many as fit beside the rest), and short messages (an order
   placed, filled, expired or cancelled). While docked the game's notices (`InGame:notice`: a fleet
@@ -219,8 +221,8 @@ operation's log.
   as segmented bars (hull, with a button to have it mended and its price while it is damaged
   ([Repairs](docking.md#repairs)), shield or none fitted, the capacitor with its charge and rate, and the
   afterburner's fuel); and four tiles: top speed, mass (its modules and cargo included), travel
-  drive, and power (what the fitted modules draw at full work against the reactors' output, a block a
-  module in its group's colour, amber when they draw more). **The hold**: how full it is by mass, a
+  drive, and power (what the fitted modules draw at full work against the reactors' output, with the Loadout
+  screen's bar, `LoadoutTiles.powerBar`; amber when they draw more). **The hold**: how full it is by mass, a
   bar split by good in its item group's colour, and a row a good with its share of the hold and this
   station's bid, green when it is the best bid the player knows (`PlayerIntel:market`), amber with the
   better bid and where; the foot adds up what the hold sells for here and at the best bids known, and
@@ -228,14 +230,40 @@ operation's log.
   them (`Loadout.rows`): each weapon with the weapon group that fires it and a line for the groups,
   each module with its maker, health and size, the capacitor with its charge, the travel drive and the
   hold; Refit opens Loadout. A loadout row and its pin light together.
-- **Loadout** (`Loadout`, `LoadoutStage`, `LoadoutCard`): the ship's name, kind and size with its
-  shields, hull and armor; the ship from above as the HUD's hologram on a faint grid, with a pin on
-  each weapon mount and engine; and over its left side every slot by section, hardpoints (the mounts,
-  with the weapon on each, and the mining laser), engines and systems, each with its module, size
-  pips and health ([Ship modules and slots](fitting.md)). A row or pin clicked shows its card: a
-  module's maker, revision, year, health, power, heat, mass, space and stats; a weapon's mount; an
-  empty slot's size and what it takes; for the mining laser, the models it can be refitted with
-  here (`PlayerMining:fit`). Read only otherwise: modules and weapons can't be changed yet.
+- **Loadout** (`Loadout`, with a file for each part): the slots of the ship the player flies, or of
+  another of theirs docked here, what is in them ([Ship modules and slots](fitting.md)), and refitting
+  them from the station's store ([Refitting](player.md#refitting)). Weapons can't be changed yet.
+  - The **switcher** (`LoadoutShips`): the ship's hull size icon, name, kind and size, with arrows that
+    step through the player's ships docked here and a list of them under it. A visit starts with the
+    ship flown, and goes back to it when the ship shown leaves. Beside it, the ship's shields, hull and
+    armor.
+  - The **stage** (`LoadoutStage`): the ship from above as the HUD's hologram on a faint grid, the
+    HUD's side view of it small in the corner, and over the left side every slot by section: hardpoints
+    (the mounts, with the weapon on each, and the mining lasers), engines and systems, each with its
+    module, size pips and health. The list scrolls when a ship has more slots than it has room for.
+    Each weapon mount and engine has a **pin** on the hologram (`LoadoutPins`). Pins that crowd are pushed
+    apart, each with a line back to its slot, and a ship with more than eight gets smaller ones. The
+    row under the mouse, or else the selected one, has a line to its pin.
+  - The **tiles** (`LoadoutTiles`), which read the ship's `PlayerShipSummary`. **Power**: a bar of what
+    the modules draw at full work, a block a module in its group's colour, with a white mark at the
+    reactors' output, a dotted one at what they draw idle, and red past the output. **Mass**: what the
+    ship weighs, with bars of its thrust (m/s²) and its turning (°/s) at that mass, a full bar a third
+    past the nimblest kinds of ship (`PlayerShipInfo:nimblest`). While a module is on offer, or about to be
+    taken out, they show the ship after it, with how much each number moves, in green or red. Another tile is
+    an entry in the file's `TILES`.
+  - The **card** (`LoadoutCard`): a module's maker, revision, year, health, power, heat, mass, space and
+    stats; a weapon's mount; an empty slot's size. Under them what its kind does, and what the ship
+    can't do without one (`about` and `without` in `ModuleTypeDefs`, and in `SlotDefs` for a weapon
+    mount), or, for an empty slot of several kinds, what it takes. A module on offer shows there with the
+    ship's other numbers it changes (`LoadoutPlan`), where it goes, what comes out, the bill, and Buy and
+    fit; when it can't be done the button is dim, with why. A fitted module has Take out, which shows the ship
+    without it before Sell it or Keep it.
+  - The **store** (`LoadoutStore`): the modules the station sells, with maker, size and price, and before them the
+    old mining lasers the player found (`LaserDesigns`), as "yours", with the health left in a worn one, or "in
+    use" on a ship; narrowed by a group's chip, or to what fits the slot picked until Show all. A click puts one
+    on offer: the slots it fits light up, and it goes to the one picked, else an empty one, else one it can
+    replace (`LoadoutPick`). Another lit slot can be picked instead. Or it is dragged: over a lit slot the screen
+    shows what it does there, and dropped on it, it is bought (`LoadoutDrag`).
 - **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`, `PlayerCommission`): the factions as realms, each
   sub-faction under its liege with its loyalty, each with its kind, stations, ships, what it governs
   here and its levy, its stance toward the player (or the player's faction), the player's standing
@@ -301,7 +329,8 @@ screenshot of each). Before Project reports it has the hauler of its Guard opera
 fee, the operation's project pay a contractor and the yard hit the hauler, and checks that the
 operation's report books the funds, both expenses and the attack, and that the day's result adds
 them up. On the Cargo hold it moves goods to the warehouse and back, and sells some from each. The
-exchange is drawn twice: buying, then selling out of the warehouse. On the Global market it plots
+exchange is drawn twice: buying, then selling out of the warehouse. On the Loadout screen it buys a cargo pod
+for the docked fighter with the card's own buttons, takes it out and sells it. On the Global market it plots
 the course to where a good in the hold sells best, and at the end it undocks and checks that the
 autopilot flies there.
 

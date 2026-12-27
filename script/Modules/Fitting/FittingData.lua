@@ -1,7 +1,8 @@
 ---The fitting data: the module catalogue (the module types, `ModuleTypeDefs`, and the designs modules
----are built from, `ModuleDesignDefs`) and the slot rules (`SlotDefs`: slot types, mount types, size
----classes, internal slots, slot sizes), checked once. Every number a module starts with comes
----from here; `build` checks any such tables, so tests can try other data.
+---are built from) and the slot rules (`SlotDefs`: slot types, mount types, size classes, internal slots,
+---slot sizes). Every number a module starts with comes from here. The types and the rules are the same in
+---every game; the designs are the running game's own, which start as `ModuleDesignDefs`
+---(`ModuleDesigns`). `build` checks any such tables, so tests can try other data.
 ---Design: doc/script/fitting.md
 
 local ModuleTypeDefs = require("Shared.Definitions.ModuleTypeDefs")
@@ -113,6 +114,11 @@ local function buildTypes(raw, problems)
     return types
 end
 
+local function checkPower(power)
+    return type(power) == "table" and type(power.idle) == "number" and type(power.full) == "number"
+        and power.idle >= 0 and power.full >= power.idle
+end
+
 local function checkDesign(design, types, where, problems)
     local function need(ok, what) if not ok then problems[#problems + 1] = where .. ": " .. what end end
     local moduleType = types[design.type]
@@ -123,9 +129,7 @@ local function checkDesign(design, types, where, problems)
     need(type(design.revision) == "number" and design.revision >= 1, "revision: 1 or above")
     need(isCount(design.year), "year: a whole year")
     need(type(design.health) == "number" and design.health > 0, "health: above 0")
-    local power = design.power
-    need(type(power) == "table" and type(power.idle) == "number" and type(power.full) == "number"
-        and power.idle >= 0 and power.full >= power.idle, "power: idle at least 0, full at least idle")
+    need(checkPower(design.power), "power: idle at least 0, full at least idle")
     need(type(design.heat) == "number" and design.heat >= 0, "heat: at least 0")
     need(type(design.mass) == "number" and design.mass > 0, "mass: above 0")
     need(type(design.volume) == "number" and design.volume > 0, "volume: above 0")
@@ -147,6 +151,17 @@ local function checkDesign(design, types, where, problems)
             need(moduleType.stats[stat] ~= nil, "stats." .. tostring(stat) .. ": no stat of type " .. moduleType.id)
         end
     end
+end
+
+---What is wrong with one design, one line each; nil when it checks.
+---@param design any
+---@param types table<string, ModuleType>
+---@return string[]|nil problems
+function FittingData.checkDesign(design, types)
+    if type(design) ~= "table" or not isText(design.id) then return { "a design: a table with an id" } end
+    local problems = {}
+    checkDesign(design, types, "design " .. design.id, problems)
+    return #problems > 0 and problems or nil
 end
 
 local function buildDesigns(raw, types, problems)
@@ -345,19 +360,46 @@ function FittingData.build(types, designs, slots)
     return data, nil
 end
 
-local loaded = nil
+---@type FittingTables|nil
+local starting = nil
 
----The game's fitting data, checked the first time it is asked for. Data that doesn't check stops the
----game with every problem found.
+---The fitting data every game starts with, checked the first time it is asked for: its designs are
+---`ModuleDesignDefs`' own tables, not to be changed. Data that doesn't check stops the game with every
+---problem found.
 ---@return FittingTables
-function FittingData.get()
-    if loaded then return loaded end
+function FittingData.starting()
+    if starting then return starting end
     local data, problems = FittingData.build(ModuleTypeDefs, ModuleDesignDefs, SlotDefs)
     if not data then
         error("fitting data doesn't check:\n  " .. table.concat(problems or {}, "\n  "), 2)
     end
-    loaded = data
+    starting = data
     return data
+end
+
+---@type FittingTables|nil
+local running = nil
+
+---The running game's fitting data: the module types and slot rules every game has, and the game's own
+---designs, changed only through `ModuleDesigns`. Always the same table, so what holds it sees the designs
+---of the game that runs.
+---@return FittingTables
+function FittingData.get()
+    if running then return running end
+    local data = {}
+    for key, value in pairs(FittingData.starting()) do data[key] = value end
+    running = data
+    FittingData.startDesigns()
+    return data
+end
+
+---Gives the running game a copy of the starting designs, in place of the ones it has.
+function FittingData.startDesigns()
+    local data, from = FittingData.get(), FittingData.starting()
+    data.designs, data.designOrder = {}, {}
+    for i, id in ipairs(from.designOrder) do
+        data.designs[id], data.designOrder[i] = DeepClone(from.designs[id]), id
+    end
 end
 
 return FittingData

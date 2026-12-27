@@ -1,8 +1,8 @@
--- In the view: the places of the star system the player knows, however far (the `places` feed): planets, moons,
--- stations and gates, each with its map icon where it is on the screen. What the sensor marks itself is left to
--- its marks while they show. The nearest few have their name in faint words, and a place near the middle of the
--- view, where the pilot looks, its name and distance in clear ones. While the cursor is free, all that shows is clear:
--- it is there to be pointed at.
+-- In the view: the places of the star system the player knows, however far (the `places` feed): stars, planets,
+-- moons, stations and gates, each with its map icon where it is on the screen, a star with a ring round it. What the
+-- sensor marks itself is left to its marks while they show. The nearest few have their name in faint words, and a
+-- place near the middle of the view, where the pilot looks, its name and distance in clear ones. While the cursor is
+-- free, all that shows is clear: it is there to be pointed at.
 
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local HudViewSpace = require("UI.HmGui.Components.Hud.Sensor.HudViewSpace")
@@ -11,16 +11,21 @@ local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 local clamp = Style.clamp
 
 -- Each kind's map icon, its size (1080p pixels), and which wins where two would overlap: the lowest first, of
--- equals the nearest. A moon shows once it stands clear of its planet.
+-- equals the nearest. A planet shows once it stands clear of its star, a moon clear of its planet. A star outshines
+-- an icon on it, so it has a `ring` round it instead (its radius), and its words further `below`
 local KINDS = {
-    planet = { icon = "planet-rocky", size = 16, order = 1 },
-    station = { icon = "station", size = 15, order = 2 },
-    gate = { icon = "warp-gate", size = 16, order = 2 },
-    moon = { icon = "planet-rocky", size = 10, order = 3 },
+    star = { ring = 16, below = 32, order = 1 },
+    planet = { icon = "planet-rocky", size = 16, order = 2 },
+    station = { icon = "station", size = 15, order = 3 },
+    gate = { icon = "warp-gate", size = 16, order = 3 },
+    moon = { icon = "planet-rocky", size = 10, order = 4 },
 }
 -- A place's icon fades out as the place itself grows on the screen between these radii, its words between `fade`
 -- and `gone`
 local ICON_FADE_FROM, ICON_GONE = 12, 24
+-- A star's ring: how far it stays clear of the star's edge, the width of its line, and the wider dark one under it
+-- that sets it off against the glare
+local RING = { clear = 6, width = 1.6, edge = 4, dark = { 0, 0.02, 0.04 } }
 -- Marks closer than this are one: the first in order shows
 local APART = 26
 -- How clearly the words show, and an icon: away from the middle of the view, and there
@@ -112,32 +117,25 @@ function PlacesInView.wordsOf(marks, pointed, framed)
     return words
 end
 
--- The marks `render` writes into: they are read within one call.
-local keptMarks = {}
+---Draws the icon of a mark, or the ring round a star.
+local function drawIcon(P, m, c, alpha)
+    local kind = m.kind
+    if not kind.ring then return P.mapIcon(kind.icon, m.px, m.py, kind.size, c, alpha, 0) end
+    local radius = math.max(kind.ring, m.size + RING.clear)
+    P.arc(RING.dark, alpha, RING.edge, m.px, m.py, radius, 0, 360)
+    P.arc(c, alpha, RING.width, m.px, m.py, radius, 0, 360)
+end
 
----Draws the places of `ctx.picture` (the `places` feed) for `ctx`, as SensorViewMarkers draws contacts; without
----their words when `ctx.names` is false, all clear while the cursor is free (`ctx.free`).
-function PlacesInView.render(ctx)
-    local view = HudViewSpace.camera(ctx)
-    if not view then return end
+---Draws the words of `marks`, none over another's: the name, and near the middle of the view the distance under it.
+local function drawWords(ctx, marks)
     local P, pale = ctx.painter, ctx.style.pale
-    P.anchor(0, 0) -- places below are window pixels / s
-    local faint, iconFaint = ctx.free and CLEAR or FAINT, ctx.free and CLEAR or ICON_FAINT
-    local marks = PlacesInView.marksOf(view, ctx.picture, ctx.shown, keptMarks)
-    for _, m in ipairs(marks) do
-        local shown = clamp((ICON_GONE - m.size) / (ICON_GONE - ICON_FADE_FROM), 0, 1)
-        if shown > 0 then
-            P.mapIcon(m.kind.icon, m.px, m.py, m.kind.size, pale,
-                (iconFaint + (CLEAR - iconFaint) * m.looked) * shown, 0)
-        end
-    end
-    if not ctx.names then return end
+    local faint = ctx.free and CLEAR or FAINT
     local drawn = {}
     for _, m in ipairs(PlacesInView.wordsOf(marks, ctx.pointed, ctx.framed)) do
         local name = m.place.name
         local distance = UniverseScaleConfig:formatDistance(m.place.distance)
         local half = math.max(P.textWidth(name, WORDS.size), P.textWidth(distance, WORDS.size)) / 2
-        local y, free = m.py + math.max(WORDS.below, m.size + WORDS.under), true
+        local y, free = m.py + math.max(m.kind.below or WORDS.below, m.size + WORDS.under), true
         for _, other in ipairs(drawn) do
             if math.abs(m.px - other.px) < half + other.half + WORDS.gap and math.abs(y - other.y) < WORDS.height then
                 free = false
@@ -153,6 +151,26 @@ function PlacesInView.render(ctx)
             end
         end
     end
+end
+
+-- The marks `render` writes into: they are read within one call.
+local keptMarks = {}
+
+---Draws the places of `ctx.picture` (the `places` feed) for `ctx`, as SensorViewMarkers draws contacts; without
+---their words when `ctx.names` is false, all clear while the cursor is free (`ctx.free`).
+function PlacesInView.render(ctx)
+    local view = HudViewSpace.camera(ctx)
+    if not view then return end
+    ctx.painter.anchor(0, 0) -- places below are window pixels / s
+    local faint = ctx.free and CLEAR or ICON_FAINT
+    local marks = PlacesInView.marksOf(view, ctx.picture, ctx.shown, keptMarks)
+    for _, m in ipairs(marks) do
+        local shown = clamp((ICON_GONE - m.size) / (ICON_GONE - ICON_FADE_FROM), 0, 1)
+        if shown > 0 then
+            drawIcon(ctx.painter, m, ctx.style.pale, (faint + (CLEAR - faint) * m.looked) * shown)
+        end
+    end
+    if ctx.names then drawWords(ctx, marks) end
 end
 
 return PlacesInView

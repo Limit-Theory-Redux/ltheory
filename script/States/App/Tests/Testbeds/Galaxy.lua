@@ -5,7 +5,7 @@
 --
 --   LTHEORY_MUTE=1 ./bin/ltr Testbeds/Galaxy
 --
--- Keys: N new seed, S size, C connection, K clustering, W wild links, D 2D/3D, V view (map,
+-- Keys: N new seed, S size, C connection, K clustering, W stable wormholes, D 2D/3D, V view (map,
 -- topological, clusters, side), F colour (cluster, topology, density, habitability, danger,
 -- resources, ruleset, region), P system size (normal, small, tiny: links show better), left/right turn a 3D
 -- galaxy, up/down tilt it, R turns it on its own, H stretches its height in the side view, G the
@@ -18,7 +18,7 @@
 --   LTHEORY_GALAXY_COUNT       an exact number of systems instead
 --   LTHEORY_GALAXY_CONNECTION  Sparse, Normal or Dense
 --   LTHEORY_GALAXY_CLUSTERING  Low, Normal or High
---   LTHEORY_GALAXY_WILD        1 for wild links (off by default)
+--   LTHEORY_GALAXY_WORMHOLES   None, Few, Normal or Many stable wormholes
 --   LTHEORY_GALAXY_DIMS        2 or 3
 --   LTHEORY_GALAXY_SHAPE       force a shape (Enums.Gen.GalaxyShapes)
 --   LTHEORY_GALAXY_VIEW        map, topo, clusters or side (edge-on, to see a 3D galaxy's height)
@@ -50,6 +50,7 @@ local STRETCHES = { 1, 3, 6 }
 local SIZES = { "Single", "Small", "Normal", "Huge" }
 local CONNECTIONS = { "Sparse", "Normal", "Dense" }
 local CLUSTERINGS = { "Low", "Normal", "High" }
+local WORMHOLES = { "None", "Few", "Normal", "Many" }
 
 local RULESET_COLORS = {
     StandardSolarSystem = { 0.95, 0.85, 0.55 },
@@ -93,7 +94,7 @@ function GalaxyTest:onInit()
         count = tonumber(os.getenv('LTHEORY_GALAXY_COUNT')),
         connection = os.getenv('LTHEORY_GALAXY_CONNECTION') or "Normal",
         clustering = os.getenv('LTHEORY_GALAXY_CLUSTERING') or "Normal",
-        wildLinks = os.getenv('LTHEORY_GALAXY_WILD') == "1",
+        stableWormholes = os.getenv('LTHEORY_GALAXY_WORMHOLES') or "Normal",
         dimensions = tonumber(os.getenv('LTHEORY_GALAXY_DIMS')),
     }
     self.shape = os.getenv('LTHEORY_GALAXY_SHAPE')
@@ -192,9 +193,9 @@ function GalaxyTest:generate()
     self.summary = self.graph:summary()
     self.map = GalaxyMap(self.graph)
     local s, st = self.summary, self.graph.stats
-    Log.Info("Galaxy: seed %d %s %s %dD: %d systems, %d links (%d tree, %d extra, %d wild), %d dead ends, %d clusters (%d-%d), %d cluster links, connected %s",
+    Log.Info("Galaxy: seed %d %s %s %dD: %d systems, %d links (%d tree, %d extra, %d stable), %d dead ends, %d clusters (%d-%d), %d cluster links, connected %s",
         self.seed, self.graph.ruleset, self.graph.shape, self.graph.dims, s.systems, s.links, s.kinds.tree, s.kinds.extra,
-        s.kinds.wild, s.deadEnds, s.clusters, s.minCluster, s.maxCluster, s.clusterLinks, tostring(s.connected))
+        s.kinds.stable, s.deadEnds, s.clusters, s.minCluster, s.maxCluster, s.clusterLinks, tostring(s.connected))
     Log.Info("Galaxy:   %d candidates, %d hull systems", st.candidates or 0, s.hull)
     Log.Info("Galaxy:   %.1f ms (placement %.1f, links %.1f, clusters %.1f, fields %.1f, systems %.1f); save %d bytes (hash %s), %.1f ms, round trip %s",
         self.generateS * 1000, st.placementS * 1000, st.linksS * 1000, st.clustersS * 1000, st.fieldsS * 1000,
@@ -259,7 +260,7 @@ function GalaxyTest:onInput(data)
         regenerate = true
     end
     if Input:isPressed(Button.KeyboardW) then
-        self.settings.wildLinks = not self.settings.wildLinks
+        self.settings.stableWormholes = cycle(WORMHOLES, self.settings.stableWormholes)
         regenerate = true
     end
     if Input:isPressed(Button.KeyboardD) then
@@ -324,12 +325,12 @@ function GalaxyTest:drawStats(x, y)
         { string.format("%s  seed %d", graph.ruleset, self.seed), white },
         { graph.dims == 3 and string.format("%s, 3D, radius %.0f ly, thickness %.0f ly", graph.shape, graph.radius,
             graph.radius * graph.thickness) or string.format("%s, 2D, radius %.0f ly", graph.shape, graph.radius), dim },
-        { string.format("Size %s  Connection %s  Clustering %s  Wild %s",
+        { string.format("Size %s  Connection %s  Clustering %s  Wormholes %s",
             self.settings.count and tostring(self.settings.count) or self.settings.size,
-            self.settings.connection, self.settings.clustering, self.settings.wildLinks and "on" or "off"), dim },
+            self.settings.connection, self.settings.clustering, self.settings.stableWormholes), dim },
         { "", dim },
         { string.format("%d systems, %d links (%.2f per system)", s.systems, s.links, s.meanDegree), white },
-        { string.format("  %d tree, %d extra, %d wild", s.kinds.tree, s.kinds.extra, s.kinds.wild), dim },
+        { string.format("  %d tree, %d extra, %d stable", s.kinds.tree, s.kinds.extra, s.kinds.stable), dim },
         { string.format("%d dead ends (%.0f%%), %d on the hull", s.deadEnds,
             s.systems > 0 and 100 * s.deadEnds / s.systems or 0, s.hull), white },
         { string.format("%d clusters (%d-%d systems), %d cluster links", s.clusters, s.minCluster, s.maxCluster, s.clusterLinks), white },
@@ -365,7 +366,7 @@ function GalaxyTest:drawStats(x, y)
         self.font:draw(tostring(count), bx + 2, by - h - 4, dim)
     end
     local ky = barTop + barH + 50
-    self.font:draw("N seed  S size  C connection  K clustering  W wild", x, ky, dim)
+    self.font:draw("N seed  S size  C connection  K clustering  W wormholes", x, ky, dim)
     self.font:draw("D 2D/3D  V view  F colour  P system size", x, ky + lineH, dim)
     self.font:draw("arrows turn/tilt  R spin  H side view height", x, ky + 2 * lineH, dim)
 end

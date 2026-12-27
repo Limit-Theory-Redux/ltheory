@@ -102,7 +102,7 @@ local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSy
 -- time passes.
 require('Modules.Player.Systems')
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
-local RadioSystem              = require('Modules.Comms').Radio -- what ships and stations near say
+local Comms                    = require('Modules.Comms') -- what ships and stations near say
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local Intel                    = require('Modules.Intel') -- what the player learned that brokers buy
 local News                     = require('Modules.News') -- what happens in the galaxy, told at stations
@@ -728,6 +728,8 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self.playTime = 0
     self.autosaveAt = nil
     local load = options and options.load
+    -- (A load has set it to the save's.)
+    if not load then GameState.gen.spaceVersion = Config.gen.spaceVersion end
     local clock = TimeStamp.Now()
     -- A load runs as a task (`loadGame`): its frames are drawn between the steps of the start.
     FrameScheduler:checkpoint()
@@ -900,6 +902,7 @@ function LimitTheoryRedux:beginHistory()
         systems = gen.historySystems, record = every, frames = frames,
         onModel = timelapse and function(model) timelapse:setModel(model) end or nil,
         onDone = timelapse and function(run) timelapse:finish(run.model, run.annals) end or nil,
+        spread = self.scenario.historySpread or (self.isNewGame and gen.historySpread) or nil,
         settleDifficulty = self.scenario.historySettleDifficulty or gen.historySettleDifficulty })
 end
 
@@ -908,7 +911,8 @@ end
 function LimitTheoryRedux:attachSpawner()
     SpawnerSystem:attach(self.world, self.constructManager, {
         weaponCombat = self.weaponCombat,
-        onSpawned = function(entity, label)
+        onSpawned = function(entity, label, kind)
+            if kind == "denseField" then table.insert(self.beltEntities, entity) end
             if label then table.insert(self.occluders, { entity = entity }) end
         end,
     })
@@ -1212,11 +1216,14 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Player.Managers.PlayerCalls'):clear()
     require('Modules.Factions.Systems.BattleSystem'):clear()
     require('Modules.Player.Managers.BattleReports'):clear()
-    RadioSystem:clear()
+    Comms.clear()
     -- The system's hunts and the wings in it (the history's hunts go on, `HunterSystem:leave`)
     require('Modules.Factions.Systems.HunterSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
-    if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
+    if not keepShip then
+        require('Modules.Strategy.Systems.LiveHistorySystem'):clear()
+        require('Modules.History').PlayerDeeds:clear()
+    end
     -- So do the convoys between its systems (a jump keeps them, `ConvoySystem:leave`).
     if not keepShip then require('Modules.Convoys.Systems.ConvoySystem'):clear() end
     -- Beams, projectiles and effect lights, before the ships they came from
