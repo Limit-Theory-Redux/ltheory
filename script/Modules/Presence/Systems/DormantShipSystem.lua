@@ -160,6 +160,8 @@ function DormantShipSystem:onPreSim(e)
         if ship.id % every == turn or dormant.legEnded then
             dormant.decideDt = 0
             self:move(ship, dormant, due)
+            -- (one that has come back by its move flies on its own)
+            if ship:get(PresenceComponents.Dormant) == dormant then self:tendDrive(ship, dormant) end
             if ship:get(CombatAgent) then self:fight(ship, dormant, due) end
         else
             dormant.decideDt = due
@@ -538,6 +540,15 @@ function DormantShipSystem:legSpeed(ship, target, length)
     return seconds > 0 and length / seconds or self.minSpeed
 end
 
+---Has a virtual ship's drive do what it does on its way now, so that hits take charge from it as in the scene, and
+---ends its jump once the drive is off: a follower's, at rest beside its leader or slow behind it.
+---@param ship Entity
+---@param dormant DormantComponent
+function DormantShipSystem:tendDrive(ship, dormant)
+    local drive = FarFlight.setDrive(ship, dormant, self.clock)
+    if dormant.jumped and drive and drive:getState() ~= "active" then self:endJump(ship, dormant, dormant.body) end
+end
+
 ---Ends the jump a virtual ship's leg was under, where it is, if it was.
 ---@param ship Entity
 ---@param dormant DormantComponent
@@ -649,7 +660,6 @@ function DormantShipSystem:move(ship, dormant, dt)
     local spec = order and order:get(Nav.Components.MoveToOrder)
     local running = navOrder and not order:get(Nav.Components.OrderStatus):hasEnded()
     if running and (order:get(Nav.Components.FollowOrder) or order:get(Nav.Components.PatrolOrder)) then
-        if order:get(Nav.Components.FollowOrder) then self:endJump(ship, dormant, body) end
         dormant.anchorId, dormant.offset = nil, nil
         return self:moveAlong(ship, dormant, order, body)
     end
@@ -881,6 +891,12 @@ function DormantShipSystem:wake(ship)
     -- that wakes with no order would fly off on them. The next order's step sets them again.
     local controls = ship:get(ConstructComponents.ControlInput)
     if controls then controls:clearAxes() end
+    -- What a wing it led made of its drive (`WingDrive`) went with that wing.
+    local drive = ship:get(ConstructComponents.TravelDrive)
+    if drive then
+        drive:setHeld(false)
+        drive:setPace(nil, nil)
+    end
     local queue = ship:get(require("Modules.Navigation").Components.OrderQueue)
     local velocity = FarFlight.comeBack(ship, dormant, self.clock, queue ~= nil and queue:head() ~= nil)
     if body and self.world then

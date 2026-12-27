@@ -86,7 +86,7 @@ function HudPopupTest:onInit()
     check(near(HudFeeds:since("zone"), 0.5), "since: seconds on the feeds' clock")
 
     -- events from the sensor
-    local o1, o2 = { name = "o1" }, { name = "o2" }
+    local o1, o2 = { name = "o1", kind = "ship" }, { name = "o2", kind = "station" }
     local function picture(c1, target, scanning, pulseAge, targetId)
         return {
             objects = {
@@ -122,6 +122,10 @@ function HudPopupTest:onInit()
     check(at("target"), "a new target the sensor hasn't heard: target")
     sensorRefresh(picture({ 1, 2 }, o2, false, 2.2, 7))
     check(not at("target"), "the same target, now one of the sensor's objects: no target event")
+    local star = picture({ 1, 2 }, nil, false, 2.7)
+    star.objects[2] = { object = { name = "star", kind = "star" }, reading = { tier = 3 }, known = 3 }
+    sensorRefresh(star)
+    check(not (at("contact") or at("tier")), "a star heard and known: no news")
     HudFeeds:clear()
     check(next(HudFeeds.events) == nil and HudFeeds.time >= startTime, "clear forgets the events")
 

@@ -161,6 +161,28 @@ Measured on an M1 Air at 1920 x 1080, a Huge galaxy of 1000 systems with height 
 map's Lua about 1.1 ms a frame, its GPU time 1.2 to 2.8 ms; the hologram system view (97 bodies)
 1.1 ms of Lua and under 1 ms of GPU. The Overlay and Rendered views add the game's own scene render.
 
+### The galaxy from afar
+
+Zoomed out past the overview (1.7 of the galaxy's radii; the zoom ends at 8), the map's marks step back and the
+galaxy shows as a photograph of it would (`Modules/Map/MapFarGalaxy.lua`, `Render/GalaxyPicture.lua`): the
+picture comes in from 1.9 to 3.7 radii, the names and links go from 1.8 to 3.2, haze, points, grid and
+territories from 2.5 to 4.6, and back in the same way. The player's own system, the selection and what is under
+the cursor keep their names, and picking and zooming work as they do nearer.
+
+It is the galaxy the player is in: `GalaxyLook` takes the terms its systems were placed by (`GalaxyGenerator.densityOf`
+makes them again from its seed and ruleset, for a saved galaxy too), so the arms, the bar, the ring and the
+clusters lie where the systems do. How each shape looks (gas, dust, thickness, core) is in the ruleset's `looks`.
+
+| Step | Shader | When |
+|---|---|---|
+| the galaxy from above: old stars, young stars, glowing hydrogen, dust | `gen/galaxy` | once a galaxy, a tile a frame, from 1.75 radii; until it is made, the map stays as it is |
+| its view: a march through the thin disc and the core, dust hiding what is behind it | `map/galaxy` | when the view changes, at 1080 lines at most |
+| developed like a photograph and laid over the map, dark round the player's ring | `map/galaxy_show` | each frame it shows |
+
+Nearer than that nothing of it is drawn or worked out. The march reads the texture from above as coarsely as the
+pixel and its step are, so nothing shimmers while the view turns or zooms, and it draws no single stars: a point
+of light would look like a system.
+
 ## Modes
 
 A mode (`Modules/Map/Modes`) is a `MapMode` with a name and functions, any of them left out (the
@@ -388,11 +410,16 @@ leaving it gives back the view as it was.
 - **Orders for a target**: with ships picked, a right click on something else offers what they can do with
   it (`MapView:sendRows`). A thin line goes from each picked ship to what its direct order is about.
 
+- **Build here** (`MapBuild`): in the player's system, a right click on a free spot, where the cursor meets the active
+  plane, offers it. It lists the kinds of station, each with its price there or what is in the way; the one picked
+  starts as a *Build station* project, or waits on the Projects screen to be changed first
+  ([construction.md](construction.md#who-builds)).
+
 | Mode | In the player's system | Legend | Panel | At the galaxy |
 |---|---|---|---|---|
 | Assets | the player's ship, fleet and stations in amber, the rest stepped back; each asset ringed, an armed one with its weapons' reach, a working one with its leg now | assets by standing orders | orders, what it does, hull, cargo, earnings | the system the player is in |
 | Sensors | round each asset the ranges at which its array hears, classes and identifies a frigate; every other ship and station by how well the best asset senses it | ships by tier (unseen, heard, classed, identified) | an asset's array and ranges; another's tier and who senses it | the system the player is in |
-| Heat | every ship from cold to white hot; round each asset how far a heat sensor hears it now, and how far anyone hears its power draw | ships by heat (cold, warm, hot) | heat, and how far it is heard | the system the player is in |
+| Heat | every ship from cold to white hot; round each asset how far a sensor that hears the whole axis hears its heat now, and how far anyone hears its power draw | ships by heat (cold, warm, hot) | heat, and how far it is heard | the system the player is in |
 | Threat | hostiles and their weapons' reach, a line from each to what it fights, danger hotspots, war fronts' gates, assets at risk ringed red | assets at risk, hostiles, danger zones, fronts | an asset's danger and attackers; a hostile's reach and target | Security's |
 | Logistics | the fleet's legs by job, the stations it works with, each asset's ring as bright as its hold is full | the fleet by job | job, goods, margin, hold, earnings | Economy's |
 
@@ -474,7 +501,7 @@ again when the map scans its bodies, not every frame.
 | (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
-| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
+| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it; on Command over a free spot, Build here |
 | the Assets button (Map) | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
 | N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know and over no link you know to be closed (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
@@ -492,7 +519,8 @@ shot: it does not stop the travel drive.
 `Map/MapCaptureTest` (a test app of the game) starts the Galaxy scenario, opens the map and runs a
 script of views over the frames (`LTHEORY_MAP`), with the map's clock stepped evenly, so captures
 show the same views every run. It also logs the map's CPU time (`LTHEORY_MAP_STATS`) and takes the
-galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`), and another
+galaxy's size and shape from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`,
+`LTHEORY_GALAXY_SHAPE`), and another
 scenario and its economy (`LTHEORY_MAP_SCENARIO`, `LTHEORY_MAP_ECONOMY`, e.g. `SinglePlanetWithBelt`
 and 1 for a system with stations and ships), the years of history to run first
 (`LTHEORY_MAP_HISTORY`, for the history's holders and measures in a galaxy) and what the player knows
@@ -504,7 +532,7 @@ the assets HUD, the Assets panel, the own ships and ore fields on the map, the o
 layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
 
 `Map/CommandListTest` buys three ships and works Command's list through the map's input: a wing made, named,
-filled by dragging, renumbered, joined and ended, the menus, Expand, pins and folds, a save and a load
+filled by dragging, renumbered, joined and ended, the menus, Build here, Expand, pins and folds, a save and a load
 (`LTHEORY_COMMAND_LIST_SHOTS` for screenshots). `Map/CommandTest` steps through Command's modes and cameras.
 
 `Map/MapPickTest` double-clicks a planet with stations and ore fields beside it, from far off and close by,

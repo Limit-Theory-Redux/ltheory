@@ -6,7 +6,8 @@ brightens as it fills, with TRAVEL DRIVE CHARGING on it, then TRAVEL DRIVE
 ACTIVE, and the drive's speed under it while you fly it; the piece of charge a
 hit knocks out lights up and falls away from it; within about ten seconds of
 where a station ahead stops the drive it says how far that is, and asked for
-too near a station it says so; nothing about the drive blinks), the autopilot's line, the zone line, the camera label, the
+too near a station it says so; while a slower ship of your wing sets the
+drive's speed it says that; nothing about the drive blinks), the autopilot's line, the zone line, the camera label, the
 aiming reticle (the flight's cursor, the gun pip, the target's brackets and its
 leads; `Hud/Aim/AimReticle.lua`), the weapons' capacitor, the missile warning
 under the reticle (a red triangle and LOCK DETECTED, blinking while a guided

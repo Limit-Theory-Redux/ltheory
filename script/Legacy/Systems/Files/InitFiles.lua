@@ -82,6 +82,8 @@ function InitFiles:readUserInits()
 
     if not openedFile then
         Log.Info("No config file at %s yet; writing the defaults", configPath)
+        -- A first start: the screen setup is due until it has been seen.
+        GameState.ui.screenSetupDue = true
         self:writeUserInits()
         return
     end

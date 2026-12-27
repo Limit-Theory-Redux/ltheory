@@ -9,7 +9,7 @@
 --   navigation  travel drive, gravity zone, autopilot and its route, docking
 --   view        camera mode, whether the player flies the ship, whether the camera is on it, whether marks have names
 --   sensor      the sensor picture
---   places      the known planets, moons, stations and gates, with where they are (HudPlaces)
+--   places      the known stars, planets, moons, stations and gates, with where they are (HudPlaces)
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
 --   fleet       the player's groups, how many ships each, what they do, and the fleet's latest line
 --               (PlayerFleet:feed), refreshed every `FLEET_PERIOD` seconds; nil without ships here
@@ -65,6 +65,7 @@ local CoreComponents      = require("Modules.Core.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local SensorComponents    = require("Modules.Sensors.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
+local SensorKinds         = require("Modules.Sensors.SensorKinds")
 local SensorPicture       = require("Modules.Sensors.SensorPicture")
 local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 local FlightPointer       = require("Modules.Player.Managers.FlightPointer")
@@ -99,6 +100,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field driveThrottle number the travel drive's throttle the player set, 0 to 1
 ---@field throttleChangedAt number when the player last changed it (`Engine:getTime`)
 ---@field driveOffIn number|nil how far a running drive still goes before the station ahead stops it, once that is near
+---@field drivePaced boolean a slower ship of the wing sets the speed the drive heads for
 ---@field driveRefusedAt number when the player last asked for the drive too near a station (`Engine:getTime`)
 ---@field autopilot boolean the autopilot flies the ship
 ---@field autopilotTarget string what it flies to: the target entity's name, or "Position"
@@ -285,6 +287,18 @@ local function driveOffIn(rb, profile, driveState)
     local distance = GravityWellSystem:distanceToStation(rb:getPos(), rb:getRot():getForward(),
         FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
     return distance < rb:getSpeed() * STATION_NEAR_S and distance or nil
+end
+
+---Whether a slower ship of the wing sets the speed a running drive heads for, not a body near, a station ahead or the
+---throttle.
+---@param drive table|nil the ship's TravelDrive component
+---@param profile FlightProfile
+---@param travelSpeed number the speed it heads for
+---@return boolean
+local function pacedByWing(drive, profile, travelSpeed)
+    local pace = drive and drive:getPace()
+    if not pace or pace >= 0.99 * FlightProfileHelper.driveOpenCap(profile) * profile.maxSpeed then return false end
+    return travelSpeed >= 0.99 * pace
 end
 
 ---@param player PlayerController
@@ -515,17 +529,22 @@ function HudFeeds:noteEvents(before)
     if view and viewWas and view.cameraMode ~= viewWas.cameraMode then happened(self, "camera") end
 end
 
+-- Notes what is new of a contact: heard, or known better. Of a natural body
+-- neither is news.
+local function noteContact(self, c)
+    local o, tier, known = c.object, c.reading.tier, c.known
+    if not SensorKinds[o.kind].natural then
+        if tier >= 1 and (heardAt[o] or 0) == 0 then happened(self, "contact") end
+        if known >= 2 and known > (knownAt[o] or 0) then happened(self, "tier") end
+    end
+    heardAt[o], knownAt[o] = tier, known
+end
+
 --- Notes the sensor's events in `picture`, the sensor feed just refreshed.
 --- `updateSensor` calls it after each refresh.
 ---@param picture SensorPictureData
 function HudFeeds:noteSensorEvents(picture)
-    for _, c in ipairs(picture.objects) do
-        local o = c.object
-        if c.reading.tier >= 1 and (heardAt[o] or 0) == 0 then happened(self, "contact") end
-        heardAt[o] = c.reading.tier
-        if c.known >= 2 and c.known > (knownAt[o] or 0) then happened(self, "tier") end
-        knownAt[o] = c.known
-    end
+    for _, c in ipairs(picture.objects) do noteContact(self, c) end
     -- A new target is news, heard or not: its entity, else its object
     local target = picture.targetId or (picture.target and picture.target.contact.object)
     if target and target ~= seen.target then happened(self, "target") end
@@ -586,6 +605,7 @@ function HudFeeds:update(player, dt)
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.navigation.driveOffIn = driveOffIn(rb, profile, driveState)
+    self.navigation.drivePaced = pacedByWing(drive, profile, self.flight.travelSpeed)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)
     self.weapons = weaponsOf(ship)

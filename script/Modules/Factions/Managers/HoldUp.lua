@@ -279,7 +279,8 @@ function HoldUp:step(raider, prey, range, now)
     if ship and (now - ship.seenAt > RaiderConfig.matesS or now < ship.seenAt) then
         self.ships[prey.id], ship = nil, nil
     end
-    local drive = prey:get(ConstructComponents.TravelDrive)
+    -- Far from the camera raiders hold a ship by the sum alone (`isHeld`), whatever its drive does.
+    local drive = not DormantShips():isDormant(prey) and prey:get(ConstructComponents.TravelDrive)
     if ship and ship.struckAt and drive and drive:getState() == "active" and now - ship.seenAt > 1 then
         return "escaped"
     end

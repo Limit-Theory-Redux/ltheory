@@ -117,6 +117,12 @@ local PhotoActions = {
         label = "Hi-res screenshot (photo mode)", group = "Photo",
         keyboard = { Control.Single(Button.KeyboardEnter) },
     }),
+
+    ---@type ActionBinding
+    ContractShot = ActionBinding({
+        label = "Picture for a photo contract, no file (photo mode)", group = "Photo",
+        keyboard = { Control.Single(Button.KeyboardV) },
+    }),
 }
 
 return PhotoActions

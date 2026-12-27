@@ -1,5 +1,11 @@
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::thread::JoinHandle;
+
 use glam::IVec2;
-use image::{DynamicImage, GenericImageView, ImageBuffer, ImageReader, Rgba};
+use image::{
+    DynamicImage, GenericImageView, ImageBuffer, ImageFormat, ImageReader, ImageResult, Rgba,
+};
 use tracing::warn;
 
 use super::{DataFormat, PixelFormat, TexFormat};
@@ -19,6 +25,27 @@ pub struct Tex2D {
 pub struct Tex2DShared {
     handle: ResourceHandle,
     pub desc: TexDesc,
+}
+
+/// The pictures being written by `Tex2D::save_async`.
+static SAVES: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
+
+/// Writes RGBA8 texels as the format `path` ends with. The file has its name
+/// only once it is whole.
+fn write_image(width: u32, height: u32, texels: Vec<u8>, path: &Path) -> ImageResult<()> {
+    let format = ImageFormat::from_path(path)?;
+    let Some(picture) = ImageBuffer::<Rgba<u8>, _>::from_raw(width, height, texels) else {
+        return Err(std::io::Error::other("fewer texels than the size asks for").into());
+    };
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    let written = picture
+        .save_with_format(&part, format)
+        .and_then(|()| Ok(std::fs::rename(&part, path)?));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    written
 }
 
 impl Tex2DShared {
@@ -203,6 +230,44 @@ impl Tex2D {
             ImageBuffer::<Rgba<u8>, _>::from_raw(size.x as u32, size.y as u32, data)
         {
             let _ = buffer.save(path);
+        }
+    }
+
+    /// Like `save`, but only reads the texture here: a thread compresses and
+    /// writes it. The file is there once `saves_running` no longer counts it,
+    /// unless it could not be written.
+    pub fn save_async(&mut self, r: &mut Renderer, path: &str) {
+        let size = self.shared.as_ref().size();
+        let texels: Vec<u8> = self.get_data(r, PixelFormat::RGBA, DataFormat::U8);
+        let path = PathBuf::from(path);
+        let writer = std::thread::Builder::new()
+            .name("picture-writer".into())
+            .spawn(move || {
+                if let Err(err) = write_image(size.x as u32, size.y as u32, texels, &path) {
+                    warn!("Cannot save the picture '{}': {err}", path.display());
+                }
+            });
+        match writer {
+            Ok(handle) => SAVES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(handle),
+            Err(err) => warn!("Cannot start a thread to save a picture: {err}"),
+        }
+    }
+
+    /// How many pictures of `save_async` are still being written.
+    pub fn saves_running() -> u32 {
+        let mut saves = SAVES.lock().unwrap_or_else(PoisonError::into_inner);
+        saves.retain(|save| !save.is_finished());
+        saves.len() as u32
+    }
+
+    /// Waits until every picture of `save_async` is written.
+    pub fn finish_saves() {
+        let saves = std::mem::take(&mut *SAVES.lock().unwrap_or_else(PoisonError::into_inner));
+        for save in saves {
+            let _ = save.join();
         }
     }
 

@@ -14,6 +14,7 @@ local AsteroidFieldGenerator = require("Modules.CelestialObjects.Managers.Univer
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
 local Climate = require("Modules.CelestialObjects.Climate")
+local StarHeat = require("Modules.CelestialObjects.StarHeat")
 local StarLook = require("Modules.CelestialObjects.StarLook")
 local BodyNames = require("Modules.CelestialObjects.BodyNames")
 local NameComponent = require("Modules.Core.Components.NameComponent")
@@ -392,19 +393,6 @@ local function orbitPlace(context, semiMajorAxis)
     return PositionCalculator.orbitalPosition(semiMajorAxis, elements), elements
 end
 
---- A body's equilibrium temperature (K): the starlight it takes in, given back as heat over its
---- whole surface (no greenhouse warming).
----@param starLuminosity number in suns
----@param orbitRadius number AU
----@param albedo number the share of the light it reflects
----@return number
-local function computeTemperature(starLuminosity, orbitRadius, albedo)
-    local sigma = 5.6704e-8
-    local flux = 1361 * starLuminosity / math.max(1e-4, orbitRadius * orbitRadius) -- W/m^2
-    local temp = ((1 - albedo) * flux / (4 * sigma)) ^ 0.25
-    return math.max(20, math.min(3000, temp))
-end
-
 --- Attach a spatial zone to an entity
 ---@param parent Entity
 ---@param rng RNG
@@ -492,6 +480,17 @@ function UniverseManager:_generateStar(rng, cfg, context)
     return star
 end
 
+--- How far a planet's orbit may be from a circle and from the system's plane.
+---@param stability integer the system's, `Enums.Gen.StarSystem.Stability`
+---@param orbitRadius number AU
+---@return number eccentricity, number inclination degrees
+local function planetOrbitLimits(stability, orbitRadius)
+    local Stability = Enums.Gen.StarSystem.Stability
+    if stability == Stability.Stable then return 0.01 + orbitRadius * 0.005, 3.0 end
+    if stability == Stability.Unstable then return 0.05 + orbitRadius * 0.01, 8.0 end
+    return 0.1 + orbitRadius * 0.02, 15.0
+end
+
 --- Generate a planet
 ---@param rng RNG
 ---@param cfg Ruleset
@@ -537,15 +536,11 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
 
     -- Without the ruleset's aspects, the system's stability bounds the orbit's tilt and stretch.
     local stability = context:get("stability") or Enums.Gen.StarSystem.Stability.Stable
-    local ecc = stability == Enums.Gen.StarSystem.Stability.Stable and 0.01 + orbitRadius * 0.005
-        or stability == Enums.Gen.StarSystem.Stability.Unstable and 0.05 + orbitRadius * 0.01
-        or 0.1 + orbitRadius * 0.02
-    local maxInc = stability == Enums.Gen.StarSystem.Stability.Stable and 3.0
-        or stability == Enums.Gen.StarSystem.Stability.Unstable and 8.0
-        or 15.0
+    local ecc, maxInc = planetOrbitLimits(stability, orbitRadius)
     resolveOrbitalParams(pRNG, cfg, context, "planet", { 0, maxInc }, { 0, math.min(0.2, ecc) })
 
-    local temp = computeTemperature(starLuminosity, orbitRadius, albedo)
+    local starlight = StarHeat.SOLAR_CONSTANT * starLuminosity / math.max(1e-4, orbitRadius * orbitRadius) -- W/m^2
+    local temp = StarHeat.temperature(starlight, albedo)
     context:set("temperature", temp)
 
     local orbitalRadiusGame = self.scaleConfig:auToGameUnits(orbitRadius, "starSystem")
@@ -557,6 +552,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     planet:add(SpatialComponents.Orbit(orbitalRadiusGame))
     planet:get(SpatialComponents.Orbit):setElements(planetElements)
     planet:add(CelestialComponents.Temperature(temp))
+    planet:add(CelestialComponents.Albedo(albedo))
     local planetScaleGame = self.scaleConfig:earthRadiiToGameUnits(size, "planet")
     planet:get(PhysicsComponents.Transform):setScale(planetScaleGame)
     planet:get(PhysicsComponents.Transform):setPos(planetAbsPos)
@@ -616,7 +612,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     local pressure, greenhouse = drawClimate("pressure", 1), drawClimate("greenhouse", 0.84)
     if look.style ~= PlanetLook.Styles.Bands then
         local inputs = {
-            flux = 1361 * starLuminosity / math.max(1e-4, orbitRadius * orbitRadius),
+            flux = starlight,
             albedo = albedo,
             greenhouse = hasAtmosphere and greenhouse or 0,
             pressure = hasAtmosphere and pressure or 0,
@@ -752,6 +748,8 @@ function UniverseManager:_generateMoon(rng, cfg, context)
     look.earthRadii = size
     if not hasAir then PlanetLook.withoutAir(look) end
     moon:add(CelestialComponents.Gen.Moon(look))
+    local color = PlanetLook.albedo(look)
+    moon:add(CelestialComponents.Albedo((color.x + color.y + color.z) / 3))
 
     attachZone(self, moon, mRNG, cfg, context, "moon")
     return moon
