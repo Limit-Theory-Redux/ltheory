@@ -479,6 +479,8 @@ function PlayerStationTest:building()
     self:check(#station:get(Economy.Production):getLines() == #StationEconomies[KIND].modules, "it runs its modules")
     self:check(AccountManager:balanceOf(station) >= 0.8 * StationEconomies[KIND].credits, "it opened with its money (%d)",
         AccountManager:balanceOf(station))
+    local project = ProjectManager:dataOf(self.run.project)
+    self:check(not project or not project:isOpen(), "and its project ended with it")
     self:lookAt(station)
     self.phase, self.frames = "built", 0
 end

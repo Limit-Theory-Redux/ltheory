@@ -672,7 +672,13 @@ function ConstructionSites.finish(site)
         spawner():commissionSite(site, data.size, data.recipes)
     end
     local projectData = ProjectManager:dataOf(project)
-    if projectData then projectData.target.built = true end
+    if projectData then
+        projectData.target.built = true
+        -- Its project ends with it, so a new station's working capital is there from the start.
+        if projectData:isOpen() then
+            require("Modules.Projects.Systems.ProjectSystem"):complete(project, projectData)
+        end
+    end
     require("Shared.Helpers.WorldEvents"):report("StationBuilt", { station = station, extension = data.extends ~= nil })
 end
 

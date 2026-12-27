@@ -96,7 +96,7 @@ goes on.
 
 The owner's project (`BuildStation`, `ExpandStation`) holds the building's budget
 (`ConstructionSites.budgetOf`): the goods with a reserve for rising prices, the haulers' fees, and for a
-new station the working capital its kind starts with. A hired ship's pay comes out of it too; a permit is
+new station the working capital its kind starts with, paid the moment it opens. A hired ship's pay comes out of it too; a permit is
 paid from the owner's account. The project's method, `BuildWithDrones`, pays the
 goods' share to the site's account, which bids with it. If prices rise past the reserve, the owner tops
 it up as far as it can. What is left when it is finished goes back.
