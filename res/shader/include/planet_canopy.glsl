@@ -68,8 +68,9 @@ vec2 leafShape(vec2 at, float turn, float reach, float soft) {
 }
 
 // `litter` with a layer of leaves on it, two in each cell `metres` wide, one lying over the other, `tone` their light.
+// `lie` how many of them lie here (0 none, 1.1 all).
 vec3 leavesOn(vec3 litter, PlanetPoint p, float metres, float foot, float radiusM, uint salt, float autumn,
-              float tone) {
+              float tone, float lie) {
   vec3 up = normalize(p.hi + p.lo), own;
   vec4 c = groundCell(p, metres, radiusM, foot, vec3(0.0), salt, own);
   float soft = 0.7 * foot * radiusM / metres;
@@ -79,10 +80,13 @@ vec3 leavesOn(vec3 litter, PlanetPoint p, float metres, float foot, float radius
   vec3 e = normalize(cross(up, vec3(0.31, 0.89, 0.33)));
   vec2 at = vec2(dot(c.yzw, e), dot(c.yzw, cross(up, e)));
   float turn = 6.2831853 * own.y, other = fract(17.3 * own.x + 5.1 * own.z);
+  // Which of them lie here goes by a chance of their own.
+  vec2 chance = fract(vec2(23.7 * own.y + 7.9 * own.z, 11.3 * own.y + 9.1 * own.x));
+  vec2 there = within * smoothstep(-0.06, 0.06, vec2(lie - 0.06) - 0.88 * chance);
   vec2 under = leafShape(at + 0.24 * vec2(cos(2.0 * turn), sin(2.0 * turn)), turn + 1.2 + other, 0.6, soft);
   vec2 over = leafShape(at, turn, mix(0.48, 0.68, own.z), soft);
-  litter = mix(litter, fallenLeaf(other, autumn) * (0.72 * tone * under.y), within * under.x);
-  return mix(litter, fallenLeaf(own.x, autumn) * (tone * over.y), within * over.x);
+  litter = mix(litter, fallenLeaf(other, autumn) * (0.72 * tone * under.y), there.y * under.x);
+  return mix(litter, fallenLeaf(own.x, autumn) * (tone * over.y), there.x * over.x);
 }
 #endif
 
@@ -96,12 +100,14 @@ vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, 
   float moss = 0.6 * smoothstep(0.1, 0.5, broad) * (0.3 + 0.7 * w.conifer);
   litter = mix(litter, plant * vec3(0.4, 0.36, 0.35), moss);
 #ifdef PLANET_GROUND_MARKS
-  // The leaves themselves, 7 to 12 cm long, lying any way over each other, the hollows between them dark.
+  // The leaves themselves, 7 to 12 cm long, lying any way over each other, the hollows between them dark. In places
+  // they lie thin, and the soil shows.
   float near = detailFade(foot, radiusM / 0.1);
   if (near > 0.0) {
     float fresh = w.autumn * (1.0 - w.conifer), tone = 1.0 + 0.3 * broad;
-    vec3 leaves = leavesOn(0.45 * litter, p, 0.085, foot, radiusM, 1744u, fresh, 0.85 * tone);
-    leaves = leavesOn(leaves, p, 0.07, foot, radiusM, 1745u, fresh, 1.1 * tone);
+    float bare = smoothstep(0.0, 0.6, broad), lie = 1.12 - 0.8 * bare;
+    vec3 leaves = leavesOn(mix(0.45, 0.68, bare) * litter, p, 0.085, foot, radiusM, 1744u, fresh, 0.85 * tone, lie);
+    leaves = leavesOn(leaves, p, 0.07, foot, radiusM, 1745u, fresh, 1.1 * tone, lie);
     litter = mix(litter, leaves, near * (1.0 - 0.7 * w.conifer) * (1.0 - moss));
   }
 #endif
