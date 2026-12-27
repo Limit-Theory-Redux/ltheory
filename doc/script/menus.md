@@ -28,7 +28,8 @@ All in `Components/MainMenu/Pages`.
 
 - `PageKit.page` is a whole page: give it functions that add the header's tabs, the body, the side column and the footer. It draws the rest and hands each of them the keys pressed this frame.
 - `PageKit.scenicList` is the scenic screens' list.
-- `MenuRows` is a page's settings as rows: a toggle, a choice, a slider, checks, a button or a control of its own. The arrow keys pick and change them, and the page shows the picked one's help. A row may add a picture of what it changes under its help (`picture`, drawn by `Render/PicturePreview.lua`).
+- `MenuRows` is a page's settings as rows: a toggle, a choice, a slider, checks, a button or a control of its own. The arrow keys pick and change them, and the page shows the picked one's help. A row may add a picture of what it changes under its help (`picture`, drawn by `Render/PicturePreview.lua`: the menu's sky, or a test
+  scene of that sky and a few ships, finished with the post effects, grade and tone curve in force).
 - `SavesPage` is the table of saved games. The main menu's Load Game and the game's Save and Load are the same page.
 
 Questions and dialogs over a page are the older widgets (`UIComponent.Menu*`, `Styles/MenuStyle`), in the same colours. While one is open, or a choice's list is, the page takes no keys and no clicks (`args.blocked`, `PageKit.coverPage`).

@@ -41,7 +41,10 @@ const float surfaceLightTint = 0.2;    // ..and on hulls and rocks: their own co
 // the backdrop grow with it up to the default, then only a little more.
 #define spaceHaze (ubo_starDir.w)
 #define spaceFogDensity (spaceFogBaseDensity * spaceHaze)
-#define spaceFogMax (min(spaceFogBaseMax * spaceHaze, mix(spaceFogBaseMax, 0.97, clamp(spaceHaze - 1.0, 0.0, 1.0))))
+float spaceFogMaxAt(float strength) {
+  return min(spaceFogBaseMax * strength, mix(spaceFogBaseMax, 0.97, clamp(strength - 1.0, 0.0, 1.0)));
+}
+#define spaceFogMax (spaceFogMaxAt(spaceHaze))
 float spaceSkyHazeAt(float strength) {
   return spaceBaseSkyHaze * min(strength, 1.0 + 0.3 * clamp(strength - 1.0, 0.0, 1.0));
 }
@@ -91,7 +94,7 @@ vec3 spaceBackdropHaze(vec3 V) {
 // the six axes, smooth in every direction. Nothing of the shapes behind the
 // object: with them (even the few texels of a coarse mip) a far planet, mostly
 // veiled, showed the nebula's bright places as if see-through.
-vec3 spaceFogColor(vec3 V) {
+vec3 spaceFogLight(vec3 V) {
   const float lod = 8.0;
   vec3 xp = linear(textureLod(irMap, vec3(1.0, 0.0, 0.0), lod).xyz);
   vec3 xn = linear(textureLod(irMap, vec3(-1.0, 0.0, 0.0), lod).xyz);
@@ -100,10 +103,11 @@ vec3 spaceFogColor(vec3 V) {
   vec3 zp = linear(textureLod(irMap, vec3(0.0, 0.0, 1.0), lod).xyz);
   vec3 zn = linear(textureLod(irMap, vec3(0.0, 0.0, -1.0), lod).xyz);
   vec3 mean = (xp + xn + yp + yn + zp + zn) / 6.0;
-  vec3 h = mean + 0.25 * 0.5 * ((xp - xn) * V.x + (yp - yn) * V.y + (zp - zn) * V.z);
-  h *= skyBrightness;
-  float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
-  return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
+  return mean + 0.25 * 0.5 * ((xp - xn) * V.x + (yp - yn) * V.y + (zp - zn) * V.z);
+}
+
+vec3 spaceFogColor(vec3 V) {
+  return spaceHazeColour(spaceFogLight(V) * skyBrightness);
 }
 
 // The colour the star's light takes in the nebula (as in the original game,
