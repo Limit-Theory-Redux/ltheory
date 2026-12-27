@@ -353,6 +353,17 @@ function TravelDriveSystem:isStationNear(ship)
     return rb ~= nil and stationNear(rb, ConstructComponents.FlightProfile.ProfileOf(ship))
 end
 
+--- How far the ship has to fly straight away from the stations near it before its drive runs.
+---@param ship Entity
+---@return gameunit distance 0 when no station is too near (`isStationNear`)
+function TravelDriveSystem:wayFromStations(ship)
+    local rbCmp = ship:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return 0 end
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    return GravityWellSystem:wayFromStations(rb:getPos(), FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
+end
+
 --- The damage to its hull that empties a ship's full drive: its kind's, or the config's share of its hull.
 ---@param ship Entity
 ---@param drive TravelDriveComponent
