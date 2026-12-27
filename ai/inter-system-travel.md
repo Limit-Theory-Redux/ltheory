@@ -318,8 +318,8 @@ one looks like a mere zoom, so the tunnel between them is made up, for the sense
   small copy (`NextSky`, `Skybox.CreateSmall`), made over frames as the ship comes toward the gate; until it is there
   the far end holds mist alone. The far end bends a wide part of that sky together, as a wormhole's mouth does, so its
   gas and stars show though the opening is small. Before it the star's glow, in the mist and in the lens, keeps close
-  to the star, or it would lie over the whole opening. At the arrival gate the sky unfolds to its own size, and the system
-  itself takes its place there. The far end comes nearer all the time, ever more slowly, so it neither arrives early
+  to the star, or it would lie over the whole opening. At the arrival gate the sky unfolds to its own size, and the
+  system itself takes its place there. The far end comes nearer all the time, ever more slowly, so it neither arrives early
   nor turns back. From outside, the same shows through a gate's ring.
   Where a bend of the tunnel lies across the way, the gas of its walls hides it (`tunnelClear`): first the star,
   which only shines straight, then the light of the mist round it.
