@@ -10,7 +10,7 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
 - A ship saved before its kind had a shield is loaded with its module's, full, and loses it with the module.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
   part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
-  class's profile again.
+  class's profile again. With the engine out, an order gets the thrust it counts on, ahead and astern.
 - A module taken out leaves the ship lighter; one that doesn't fit its slot is refused.
 - Cargo makes a ship heavier and slower to turn, not slower; it counts once the hold has changed
   (`ShipLoadSystem`), and no longer when it is gone.
@@ -34,12 +34,14 @@ local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenera
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local Items = require("Shared.Registries.Items")
 local SaveMigrations = require("Core.Save.SaveMigrations")
 local SaveSchema = require("Core.Save.SaveSchema")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local NavAgentHelper = require("Shared.Helpers.NavAgentHelper")
 local ShipBodyRules = require("Config.Gen.Rulesets.Ships.ShipBodies")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
@@ -164,6 +166,22 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     destroy(ship)
 end
 
+---An order steers a ship by one thrust, ahead and astern, also when its engines and its thrusters have not the same.
+---@param ship Entity
+---@param profile FlightProfile The ship's, its engines weaker than its thrusters
+function StatFoldTest:checkSteeredThrust(ship, profile)
+    local axes, input = ffi.new("double[?]", NavWorld.AxisCount()), ship:get(Constructs.ControlInput)
+    local steered = FlightProfileHelper.steeredThrust(profile)
+    self:check(profile.thrustForward < profile.thrustReverse, "its engines are weaker than its thrusters")
+    for way, thrust in pairs({ [1] = profile.thrustForward, [-1] = profile.thrustReverse }) do
+        axes[tonumber(NavAxis.ThrustForward)] = way
+        NavAgentHelper.writeAxes(axes, 0, ship, input, 1 / 60)
+        self:check(near(input:getThrustForward() * thrust, way * steered), "an order's full axis %d pushes with %g of %g",
+            way, input:getThrustForward() * thrust, steered)
+    end
+    input:setThrustForward(0)
+end
+
 function StatFoldTest:checkDamage(style)
     local ShipFit, class = Fitting.ShipFit, classOf(ShipKinds.Frigate)
     local ship = build("Frigate", style, "Frigate")
@@ -187,6 +205,7 @@ function StatFoldTest:checkDamage(style)
         and near(profile.maxSpeed, class.maxSpeed * share) and profile.thrustReverse == class.thrustReverse,
         "one of its %d engines out takes its part of the thrust", engines)
     self:check(near(profile.driveSpeed, class.driveSpeed * share), "and of its speed with the travel drive")
+    self:checkSteeredThrust(ship, profile)
     ShipFit.setHealth(ship, engineId, engine.health.max)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "repaired, it flies by its class's profile again")
 
