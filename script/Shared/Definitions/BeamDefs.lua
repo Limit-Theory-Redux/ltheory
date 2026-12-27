@@ -60,7 +60,7 @@ BeamDefinition {
         style = Enums.Weapon.BeamStyle.Particle,
         bodyColor = Color(0.35, 2.2, 1.7, 1.0),
         lightColor = Color(0.4, 2.6, 2.0, 1.0),
-        beamWidth = 0.0012,
+        beamWidth = metres(6), -- from a gun of `GunSize`'s reference
         lightRadius = metres(60), -- the hulls it passes, not the system
         lightIntensity = 0.22,
         firingLight = {
@@ -96,7 +96,7 @@ BeamDefinition {
         style = Enums.Weapon.BeamStyle.Arc,
         bodyColor = Color(1.1, 0.9, 2.8, 1.0),
         lightColor = Color(1.2, 1.0, 3.0, 1.0),
-        beamWidth = 0.0025,
+        beamWidth = metres(15), -- from a gun of `GunSize`'s reference
         lightRadius = metres(60), -- the hulls it passes, not the system
         lightIntensity = 0.3,
         firingLight = {

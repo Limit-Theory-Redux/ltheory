@@ -71,9 +71,10 @@ local function crosses(c, ax, ay, az, bx, by, bz)
 end
 
 ---The share of a sphere seen lit from `eye`: half its phase towards the brightest-placed star, 0 in a
----planet's or moon's shadow.
+---planet's or moon's shadow. And the unit direction to that star, and whether it is in such a shadow.
+---@return number share, { x: number, y: number, z: number }|nil sunward, boolean|nil eclipsed
 local function litShare(eye, s, spheres)
-    local best = -1
+    local best, sunward, eclipsed = -1, nil, nil
     local ex, ey, ez = eye.x - s.x, eye.y - s.y, eye.z - s.z
     local el = sqrt(ex * ex + ey * ey + ez * ez)
     if el <= 0 then return 1 end
@@ -97,24 +98,38 @@ local function litShare(eye, s, spheres)
                         break
                     end
                 end
-                best = max(best, shaded and 0 or fromDirection(lx / ll, ly / ll, lz / ll))
+                local share = shaded and 0 or fromDirection(lx / ll, ly / ll, lz / ll)
+                if share > best then
+                    best, sunward, eclipsed = share, { x = lx / ll, y = ly / ll, z = lz / ll }, shaded
+                end
             end
         end
     end
     if stars == 0 then
         local d = CameraManager:getStarDir()
-        return fromDirection(d.x, d.y, d.z)
+        return fromDirection(d.x, d.y, d.z), { x = d.x, y = d.y, z = d.z }
     end
-    return best
+    return best, sunward, eclipsed
+end
+
+---What the camera sees now, without the world in it: enough for where a thing is on the screen.
+---@return PhotoShot shot without `blocked` and `lit`
+function PhotoScene.view()
+    local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
+    return {
+        proj = ScreenProjection.active(),
+        eye = CameraManager:getEye(),
+        forward = CameraManager:getViewRot():getForward(),
+        crop = PhotoJudge.cropOf(Window:width(), Window:height(),
+            Config.render.photo.letterboxes[PhotoModeSystem:get("frame")]),
+    }
 end
 
 ---The shot the camera takes now.
 ---@return PhotoShot
 function PhotoScene.shot()
-    local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
-    local eye = CameraManager:getEye()
-    local crop = PhotoJudge.cropOf(Window:width(), Window:height(),
-        Config.render.photo.letterboxes[PhotoModeSystem:get("frame")])
+    local shot = PhotoScene.view()
+    local eye = shot.eye
     local spheres = celestials()
     local world
     for _, navWorld in Registry:view(Nav.Components.NavWorld) do
@@ -123,25 +138,21 @@ function PhotoScene.shot()
     end
     local options = { ignoreBody = hiddenShipBody() }
 
-    return {
-        proj = ScreenProjection.active(),
-        eye = eye,
-        forward = CameraManager:getViewRot():getForward(),
-        crop = crop,
-        blocked = function(x, y, z, body)
-            for _, c in ipairs(spheres) do
-                if crosses(c, eye.x, eye.y, eye.z, x, y, z) then return true end
-            end
-            if not world then return false end
-            local hit = RaycastHelper:castSegment(world, eye, Position(x, y, z), options)
-            return hit ~= nil and hit.body ~= body
-        end,
-        lit = function(subject) return litShare(eye, subject.sphere, spheres) end,
-    }
+    shot.blocked = function(x, y, z, body)
+        for _, c in ipairs(spheres) do
+            if crosses(c, eye.x, eye.y, eye.z, x, y, z) then return true end
+        end
+        if not world then return false end
+        local hit = RaycastHelper:castSegment(world, eye, Position(x, y, z), options)
+        return hit ~= nil and hit.body ~= body
+    end
+    shot.lit = function(subject) return litShare(eye, subject.sphere, spheres) end
+    return shot
 end
 
-local function failed(reason)
-    return { ok = false, reason = reason, fill = 0, clear = 0, light = 0, score = 0 }
+---@param problem "gone"|"noStorm"|"noBattle" There is nothing to judge
+local function failed(problem, reason)
+    return { ok = false, problem = problem, reason = reason, fill = 0, clear = 0, light = 0, score = 0 }
 end
 
 ---Whether `a` says more than `b`: a pass over a failure, then the better score, the more ships shown,
@@ -215,7 +226,7 @@ local function judgeStorm(shot, def)
             if better(verdict, best) then best = verdict end
         end
     end
-    return best or failed("there is no storm to picture now")
+    return best or failed("noStorm", "there is no storm to picture now")
 end
 
 ---The battles under way: each a list of ships (`PhotoSphere`) near ships that fired or were hit just
@@ -291,7 +302,8 @@ function PhotoScene.battles()
                 byRoot[first] = battle
                 battles[#battles + 1] = battle
             end
-            battle[#battle + 1] = { x = row.x, y = row.y, z = row.z, radius = row.radius, body = row.body }
+            battle[#battle + 1] = { x = row.x, y = row.y, z = row.z, radius = row.radius, body = row.body,
+                entity = row.entity }
         end
     end
     return battles
@@ -303,7 +315,7 @@ local function judgeBattle(shot, def)
         local verdict = PhotoJudge.judge(shot, subjectOf(def, "ships", nil, ships))
         if better(verdict, best) then best = verdict end
     end
-    return best or failed("there is no battle: nobody has fired in the last few seconds")
+    return best or failed("noBattle", "there is no battle: nobody has fired in the last few seconds")
 end
 
 ---Judges the shot for a subject. `entity` is the thing a body's or station's commission names.
@@ -315,8 +327,26 @@ function PhotoScene.judge(shot, def, entity)
     if def.form == "storm" then return judgeStorm(shot, def) end
     if def.form == "battle" then return judgeBattle(shot, def) end
     local sphere = entity and Registry:hasEntity(entity) and PhotoScene.sphereOf(def, entity)
-    if not sphere then return failed("it is not here any more") end
+    if not sphere then return failed("gone", "it is not here any more") end
     return PhotoJudge.judge(shot, subjectOf(def, "sphere", sphere))
+end
+
+---Brings a judged subject's places up to now, for a mark that follows it between two judgings. A star keeps
+---its place: photo mode moves the stars for the frame it draws (`PhotoLight`), and they are judged where they are.
+---@param subject PhotoSubject A verdict's
+---@param def PhotoSubjectDef
+---@param entity Entity|nil The thing a body's or station's commission names
+function PhotoScene.follow(subject, def, entity)
+    if subject.shape == "ships" then
+        for _, s in ipairs(subject.ships) do
+            if Registry:hasEntity(s.entity) then
+                local p = s.body:getPos()
+                s.x, s.y, s.z = p.x, p.y, p.z
+            end
+        end
+    elseif entity and not (def.disc or def.glow) and Registry:hasEntity(entity) then
+        subject.sphere = PhotoScene.sphereOf(def, entity) or subject.sphere
+    end
 end
 
 return PhotoScene

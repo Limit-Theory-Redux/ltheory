@@ -46,6 +46,50 @@ Crown crownAt(PlanetPoint p, vec3 n, float apart, float radiusM, vec3 stray, flo
 }
 #endif
 
+#ifdef PLANET_GROUND_MARKS
+// The colour of a fallen leaf by its chance `own`: old ones brown, this year's copper in autumn, a few still yellow.
+vec3 fallenLeaf(float own, float autumn) {
+  vec3 fresh = mix(vec3(0.16, 0.105, 0.061), vec3(0.23, 0.105, 0.039), autumn);
+  vec3 leaf = mix(vec3(0.078, 0.06, 0.043), fresh, smoothstep(0.1, 0.75, own));
+  return mix(leaf, vec3(0.29, 0.215, 0.1), smoothstep(0.9, 0.97, own));
+}
+
+// A leaf at the place `at` from its middle (cells), turned by `turn`, `reach` long from there to its tip: pointed,
+// broadest toward its stalk, a little folded along its rib. x how much it covers, y its light. `soft` its edge's
+// width (cells).
+vec2 leafShape(vec2 at, float turn, float reach, float soft) {
+  float c = cos(turn), s = sin(turn);
+  vec2 q = vec2(at.x * c + at.y * s, at.y * c - at.x * s) / reach;
+  float edge = max(soft / reach, 0.03), off = abs(q.y);
+  float wide = 0.5 * (1.0 - q.x * q.x) * (1.0 - 0.25 * q.x);
+  float light = (1.0 + 0.1 * clamp(12.0 * q.y, -1.0, 1.0)) * (1.0 - 0.15 * q.x)
+              * mix(0.8, 1.0, smoothstep(0.0, 0.05 + edge, off));
+  return vec2(1.0 - smoothstep(-edge, edge, off - wide), light);
+}
+
+// `litter` with a layer of leaves on it, two in each cell `metres` wide, one lying over the other, `tone` their light.
+// `lie` how many of them lie here (0 none, 1.1 all).
+vec3 leavesOn(vec3 litter, PlanetPoint p, float metres, float foot, float radiusM, uint salt, float autumn,
+              float tone, float lie) {
+  vec3 up = normalize(p.hi + p.lo), own;
+  vec4 c = groundCell(p, metres, radiusM, foot, vec3(0.0), salt, own);
+  float soft = 0.7 * foot * radiusM / metres;
+  // Up to the cell's border, where the volume's texels of two cells blend: there the next cell's leaves lie over them.
+  float within = smoothstep(0.07, 0.11 + soft, c.x);
+  if (within <= 0.0) return litter;
+  vec3 e = normalize(cross(up, vec3(0.31, 0.89, 0.33)));
+  vec2 at = vec2(dot(c.yzw, e), dot(c.yzw, cross(up, e)));
+  float turn = 6.2831853 * own.y, other = fract(17.3 * own.x + 5.1 * own.z);
+  // Which of them lie here goes by a chance of their own.
+  vec2 chance = fract(vec2(23.7 * own.y + 7.9 * own.z, 11.3 * own.y + 9.1 * own.x));
+  vec2 there = within * smoothstep(-0.06, 0.06, vec2(lie - 0.06) - 0.88 * chance);
+  vec2 under = leafShape(at + 0.24 * vec2(cos(2.0 * turn), sin(2.0 * turn)), turn + 1.2 + other, 0.6, soft);
+  vec2 over = leafShape(at, turn, mix(0.48, 0.68, own.z), soft);
+  litter = mix(litter, fallenLeaf(other, autumn) * (0.72 * tone * under.y), there.y * under.x);
+  return mix(litter, fallenLeaf(own.x, autumn) * (tone * over.y), there.x * over.x);
+}
+#endif
+
 // The ground beneath a wood at `p`: a litter of leaves and needles over the share the crowns shade, mossy in places.
 vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, vec3 plant) {
   float broad = groundNoiseValue(p, 2.6, radiusM, foot, 1741u) + 0.8 * groundNoiseValue(p, 0.5, radiusM, foot, 1742u);
@@ -56,26 +100,15 @@ vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, 
   float moss = 0.6 * smoothstep(0.1, 0.5, broad) * (0.3 + 0.7 * w.conifer);
   litter = mix(litter, plant * vec3(0.4, 0.36, 0.35), moss);
 #ifdef PLANET_GROUND_MARKS
-  // Drifts of them, some fresher than others, as far as they show.
-  float drifts = detailFade(foot, radiusM / 0.45);
-  if (drifts > 0.0) {
-    vec3 own;
-    vec4 c = groundCell(p, 0.45, radiusM, foot, vec3(0.05 * fine), 1745u, own);
-    vec3 tone = mix(vec3(0.62, 0.62, 0.64), vec3(1.5, 1.32, 1.1), own.x * own.x);
-    litter *= mix(vec3(1.0), tone, drifts * smoothstep(0.0, 0.2, c.x) * (1.0 - 0.6 * w.conifer));
-  }
-  // The leaves themselves, lying any way, some palm-wide.
-  float near = detailFade(foot, radiusM / 0.09);
+  // The leaves themselves, 7 to 12 cm long, lying any way over each other, the hollows between them dark. In places
+  // they lie thin, and the soil shows.
+  float near = detailFade(foot, radiusM / 0.1);
   if (near > 0.0) {
-    vec3 up = normalize(p.hi + p.lo), own;
-    vec4 c = groundCell(p, 0.09, radiusM, foot, vec3(0.0), 1744u, own);
-    vec3 e = normalize(cross(up, vec3(0.31, 0.89, 0.33))), at = c.yzw;
-    float turn = 6.2831853 * own.y;
-    vec3 axis = cos(turn) * e + sin(turn) * cross(up, e);
-    vec2 d = vec2(dot(at, axis) / 0.52, dot(at, cross(up, axis)) / mix(0.2, 0.32, own.z));
-    float leaf = smoothstep(1.15, 0.8, length(d) + 0.25 * d.x * d.x) * step(0.25, own.x);
-    vec3 shows = mix(vec3(0.76), mix(vec3(1.0, 0.95, 0.9), vec3(2.3, 1.95, 1.5), own.z * own.z), leaf);
-    litter *= mix(vec3(1.0), shows, near * (1.0 - 0.6 * w.conifer));
+    float fresh = w.autumn * (1.0 - w.conifer), tone = 1.0 + 0.3 * broad;
+    float bare = smoothstep(0.0, 0.6, broad), lie = 1.12 - 0.8 * bare;
+    vec3 leaves = leavesOn(mix(0.45, 0.68, bare) * litter, p, 0.085, foot, radiusM, 1744u, fresh, 0.85 * tone, lie);
+    leaves = leavesOn(leaves, p, 0.07, foot, radiusM, 1745u, fresh, 1.1 * tone, lie);
+    litter = mix(litter, leaves, near * (1.0 - 0.7 * w.conifer) * (1.0 - moss));
   }
 #endif
   float strewn = max(smoothstep(0.15, 0.6, w.trees),

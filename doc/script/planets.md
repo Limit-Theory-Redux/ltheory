@@ -536,11 +536,16 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - **Grass.** On the finest patches within about 70 m, `gen/terrain_scatter` makes a tile of tufts for
   each, half a metre or so apart: each on the patch's own ground, as tall as the plants layer there
   allows (none on rock, sand or bare patches), tinted as the ground's plants are. `vertex/terrain_grass`
-  draws each tuft as a fan of blades that lean, curve and sway in a drifting gust field. Farther
-  patches draw every second or fourth tuft with wider blades, blades stay at least part of a pixel
-  wide, and the grass thins out with distance into the ground's own plants. `material/planet_grass`
+  draws each tuft as a fan of blades that lean, curve and sway in a drifting gust field. Each blade's root
+  lies on the ground at its own place, its slope read from the tufts beside its own, a little under it, and
+  is slim there. Farther patches draw every second or fourth tuft with wider blades. The tufts such a patch
+  lacks sink into the ground just before it changes, one by one as the eye moves, so it stays as full and
+  nothing pops. Blades stay at least part of a pixel wide, and the grass thins out with distance into the
+  ground's own plants. `material/planet_grass`
   lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
-  light through a blade when the star is behind it. Grass stands out of the snow by what it is taller than it,
+  light through a blade when the star is behind it. A blade's root has the colour of the ground's plants, in the
+  ground's light, so it grows out of them without an edge. Snow round it lights it from below, as half of what a
+  standing blade sees is the ground. Grass stands out of the snow by what it is taller than it,
   catches new snow on its blades, and withers to straw in the cold half of the year, as the ground's plants do.
 - **Woods.** `include/planet_plants` says how much of the ground trees and shrubs cover, how high they stand and of
   which kind, from the climate there. The trees near the eye and the ground that shows them from farther off both
@@ -572,8 +577,14 @@ Within a few hundred metres, the ground's own material takes over from the far b
     which `material/planet_tree` fills from the three pictures nearest the eye's way, moved by their depths so that
     they agree. Either is lit as leaves are: through them as well as on them,
     and shaded by the crown toward the star and by the wood round it.
-  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to
-    cell toward the star.
+  - Under them lies a litter (`woodsFloor`, include/planet_canopy). Near the eye its leaves show one by one, 7 to 12 cm
+    long as a beech's are: brown old ones, this autumn's copper ones and a few still yellow, lying over each other in
+    two layers of the baked cells (`GroundNoise.cells`), two leaves to a cell. A cell's place is no good within a texel
+    of its border, where the volume blends two cells, so the leaves end short of it. In places
+    a metre or two wide they lie thin and the soil shows. Needles and moss hide them.
+  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), row by
+    row of cells toward the star. It looks at more cells beside the way than a crown's shadow is wide, and a tree's
+    shade fades before the edge of what is looked at, so no cell shows as a straight line in it.
   - Each tree ends at a distance of its own over the last quarter of their range, at close to its full size, and the
     ground shows as large a share of its painted crowns there as trees have ended: no line where one hands over to
     the other.
@@ -650,7 +661,7 @@ Within a few hundred metres, the ground's own material takes over from the far b
     1 / (1 + 0.11 depth)), so an overcast has dark bellies and pale gaps. They shade the ground by their own shape,
     and under an overcast the sky's light is white and even.
   - `PlanetClouds` marches them once a frame for the sky and the ground alike, a ray for each block of 2 x 2 pixels
-    (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:setOverLit`). They
+    (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:addOverLit`). They
     are then put over the ground and the ships on it (`light/clouds_apply`), each pixel taking the rays round it that
     ended as far off as it lies, so a ridge or a hull keeps its edge; the air's shell takes them over the sky as it
     draws, under every effect in front of them.

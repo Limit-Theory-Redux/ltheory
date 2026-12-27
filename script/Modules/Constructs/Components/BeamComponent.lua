@@ -18,6 +18,7 @@ local BeamComponent = Subclass("BeamComponent", Component, function(self, source
     self.swayBasis = swayBasis
     self.visual = visual or effect.visual
     self.remainingDuration = self.duration
+    self.gunScale = nil -- the scale of the gun it leaves, its width's (`GunSize`); nil: as wide as its visual says
     local tickInterval = effect and effect.tickInterval or 0
     self.nextTick = tickInterval and tickInterval > 0 and tickInterval or 0
 end)
@@ -48,6 +49,11 @@ end
 
 function BeamComponent:getVisual()
     return self.visual
+end
+
+---@return number|nil
+function BeamComponent:getGunScale()
+    return self.gunScale
 end
 
 function BeamComponent:getDamagePerSecond()

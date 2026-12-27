@@ -207,7 +207,8 @@ function ShieldSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
     JumpEvents:subscribe(function(kind, ship, _, _, virtual)
-        if not virtual and (kind == JumpEvents.Spool or kind == JumpEvents.Depart) and not self.drawn[ship.id] then
+        local on = kind == JumpEvents.Spool or kind == JumpEvents.Depart or kind == JumpEvents.Resume
+        if not virtual and on and not self.drawn[ship.id] then
             self.drawn[ship.id] = { ship = ship, share = 0, glow = 0 }
         end
     end)
