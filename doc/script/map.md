@@ -17,12 +17,21 @@ maps hard to use:
 
 - **One map, not two.** The system and the galaxy are the same camera at different distances, with
   a continuous zoom between them, from the galaxy down to a ship's hull. Nothing switches screens.
+  The galaxy's lines, names and panels stay until the system's disc almost fills the screen's height
+  (`MapView:systemSize`), and come back when it is under two thirds of it; the system's planets and
+  orbits show well before.
 - **Depth reads.** A 3D galaxy is hard to read from points alone. Every system stands on a faint
   stalk down to the galactic plane, the plane has a grid that fades out with distance, far things are
   dimmer than near ones, and points keep a minimum size so nothing vanishes.
 - **Labels never pile up.** Labels are placed by priority (selection, hover, the player's system,
   capitals, the largest systems), each only where it doesn't overlap a label already placed. An unknown
   signal under a body's or a field's name shows its mark alone, unless it is selected.
+- **The jump lines say what can be flown.** A line between two systems looks as the mode makes it
+  while the player knows the gates at neither end (they are and have been in neither; with discovery
+  off all are known). Known, a link with working gates stands clear, one without a gate is faint and
+  dashed, and a damaged, closed, derelict or unfinished gate shows in its state's colour; the legend
+  keys the looks on the map. Wild links keep the mode's look. The same lines show at the galaxy and
+  from within the system.
 - **Modes are data.** A mode is a definition that colours systems and links; the renderer does not
   know any mode. Switching modes cross-fades between the two colourings.
 - **Space is owned, not just dotted.** As strategy maps draw it, a faction's space is a territory on
@@ -92,7 +101,7 @@ R (or the buttons at the top right) picks what lies under the hologram in the sy
 | Rendered | the rendered scene, with only the orbits, labels, glyphs of stations and ships, and the controls over it |
 
 The scene exists only for the player's system, so zoomed out to the galaxy every view is the
-hologram, and the scene fades in as the system does.
+hologram, and the scene fades in as the view changes over to the system.
 
 What is under the cursor (`Modules/Map/MapPick`) is what a click selects, a double click flies to and the
 wheel closes on. A star, planet or moon is all of its drawn disc. Everything else is a mark: the nearest
@@ -114,16 +123,16 @@ texture (`RGBA32F`, read with `texelFetch`).
 | Layer | Instances | Shader | Data |
 |---|---|---|---|
 | backdrop | one full-screen quad | `map/backdrop` | a vignetted deep field, faint scan lines |
-| grid | one plane quad | `map/grid` | rings and spokes round the grid's centre, decade spacing blended by zoom, faded by distance |
+| grid | one plane quad | `map/grid` | rings and spokes round the grid's centre, decade spacing blended by zoom, faded by distance; zoomed in, the quad lies under the focus and the pattern's phase there is worked out in doubles |
 | haze | per system | `map/haze` | a wide soft glow in the mode's colour: territory, wealth or danger as clouds |
 | links | per link | `map/line` | quads expanded in screen space between two systems, with a glow, flow dashes and pulses |
 | stalks | per system | `map/line` | from a system down to the plane, with a tick where it lands |
 | points | per system | `map/point` | a core, a halo and a ring (capital, contested, selected), sized in pixels, dimmed with distance |
-| territory | per system, once a style change | `map/claim`, `map/territory_edge` | into a top-down texture of the plane: a disc per claiming system whose depth is its distance, so the nearest system takes each texel (rounded where claims run out, split where they meet); then its borders |
-| territory floor | one plane quad | `map/territory` | the territory texture: a muted fill, bright borders |
-| territory volumes | one full-screen quad | `map/volume` | a short march through the galaxy's slab reading the same texture: tinted glass, brighter walls |
+| territory | per system, once a change of claims | `map/territory`, `map/territory_line` | each claiming system's cell as a polygon (`Render/Territory`: its claim's disc, cut where another system is nearer), and its borders; drawn into a top-down texture for the volumes |
+| territory floor | one instance per triangle and per border | `map/territory`, `map/line` | a muted fill, borders as lines as wide in pixels at every zoom |
+| territory volumes | one full-screen quad | `map/volume` | a short march through the galaxy's slab reading the territory texture: tinted glass, brighter walls |
 | drop lines | per body | `map/stalk` | from a body down to its system's plane |
-| orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines |
+| orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines; close up, built from the point nearest the focus, worked out in doubles |
 | bodies | per body | `map/body` | stars with a corona, planets as hologram spheres (lit side, rim, latitude lines), stations and ships as glyphs |
 | rocks up close | per rock, at most 32 a frame | `map/rock`, then `map/rock_layer` | the rock's own mesh and turning (`AsteroidFieldSystem.rockShape`): lit from the star, a bright rim, level lines once it is large; the layer is made when rocks first come into view |
 

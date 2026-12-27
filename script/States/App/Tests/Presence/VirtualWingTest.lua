@@ -5,6 +5,8 @@
 --   3. A leader in the scene goes virtual, and a ship that joins its wing brings it back, with a new body: those
 --      that followed it before follow that.
 --   4. A ship flies to another that is gone, with an order waiting behind: it goes on with that one.
+--   5. A hauler that loads while it is virtual wakes with its body's drag in its gravity well, by which the well
+--      carries it.
 -- Logs each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Presence/VirtualWingTest
@@ -12,10 +14,19 @@
 
 local Application         = require("States.Application")
 local Registry            = require("Core.ECS.Registry")
+local ConstructComponents = require("Modules.Constructs.Components")
+local Economy             = require("Modules.Economy.Components")
+local PhysicsComponents   = require("Modules.Physics.Components")
 local PresenceComponents  = require("Modules.Presence.Components")
+local ShipGenerator       = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
+local ShipLoadSystem      = require("Modules.Fitting.Systems.ShipLoadSystem")
 local DormantShipSystem   = require("Modules.Presence.Systems.DormantShipSystem")
 local Nav                 = require("Modules.Navigation")
 local FlightScene         = require("States.App.Tests.Support.FlightScene")
+local HullClasses         = require("Shared.Economy.HullClasses")
+local HullStyles          = require("Shared.Definitions.HullStyleDefs")
+local Items               = require("Shared.Registries.Items")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 ---@class VirtualWingTest: Application
@@ -29,6 +40,8 @@ local FAR_M, CIRCLE_M, BEHIND_M = 36e9, 6000, 2000
 local WITH_M = 50e3
 -- How long the flight out may take, and how long after it the wingman may need.
 local OUT_S, AFTER_S = 300, 180
+-- What the hauler loads, as a share of its own mass, and the speed it coasts at to show its body's drag.
+local LOAD_SHARE, COAST_M = 0.5, 100
 
 local function units(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 
@@ -164,6 +177,50 @@ function VirtualWingTest:runTargetGone()
     FlightScene.despawn(self.world, { ship })
 end
 
+---A hauler built with its loadout, in the scene and in open space.
+---@return Entity ship
+---@return RigidBody rb
+function VirtualWingTest:spawnHauler()
+    local generation
+    for _, style in pairs(HullStyles.styles) do generation = generation or HullStyles.generationOf(style, "Hauler") end
+    local hull = HullClasses:sizeOf("Hauler")
+    local ship = ShipGenerator:create(1, Enums.ShipType.Fighter, {
+        generation = generation, hull = hull, scale = Config.game.shipHulls.scale[hull],
+        position = Position(0, 0, 0), loadout = "Hauler", flightProfile = Enums.FlightProfile.Freighter,
+    })
+    local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+    self.world:addRigidBody(rb)
+    ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
+    return ship, rb
+end
+
+---The drag a body has, by how much of its speed one step leaves it.
+---@param rb RigidBody
+---@return number 1/s
+function VirtualWingTest:dragOf(rb)
+    rb:setVelocity(Vec3f(units(COAST_M), 0, 0), Vec3f(0, 0, 0))
+    self.world:update(STEP)
+    return (units(COAST_M) / rb:getVelocity().x - 1) / STEP
+end
+
+function VirtualWingTest:runLoaded()
+    local ship, rb = self:spawnHauler()
+    local empty = self:dragOf(rb)
+    DormantShipSystem:sleep(ship)
+    self:check(ship:get(PhysicsComponents.GravityWell) == nil, "a virtual hauler has no well")
+    local ore = Items.RawMaterials.IronOre.id
+    local held = math.floor(LOAD_SHARE * rb:getMass() / Items:getDefinition(ore).mass)
+    self:check(InventoryManager:add(ship:get(Economy.Inventory), ore, held), "it loads %d units of ore", held)
+    ShipLoadSystem:update()
+    DormantShipSystem:wake(ship)
+    local well, drag = ship:get(PhysicsComponents.GravityWell):getLinearDrag(), self:dragOf(rb)
+    self:check(drag < 0.9 * empty, "laden, its body has less drag (%.4f, %.4f empty)", drag, empty)
+    self:check(math.abs(well / drag - 1) < 0.01, "awake, its well carries it by that drag (%.4f, its body %.4f)", well,
+        drag)
+    self.world:removeRigidBody(rb)
+    Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren)
+end
+
 function VirtualWingTest:onInit()
     self.passed, self.failed = 0, 0
     local tuning = Config.game.physics
@@ -177,6 +234,7 @@ function VirtualWingTest:onInit()
     self:runLeftBehind()
     self:runBroughtBack()
     self:runTargetGone()
+    self:runLoaded()
 
     DormantShipSystem:clear()
     Nav.detach()

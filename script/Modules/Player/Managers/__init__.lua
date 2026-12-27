@@ -9,4 +9,5 @@ return {
     Intel = require("Modules.Player.Managers.PlayerIntel"),
     Faction = require("Modules.Player.Managers.PlayerFaction"),
     Warehouse = require("Modules.Player.Managers.PlayerWarehouse"),
+    Stations = require("Modules.Player.Managers.PlayerStations"),
 }

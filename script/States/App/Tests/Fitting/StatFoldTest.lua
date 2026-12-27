@@ -6,7 +6,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   and its modules weigh less than its class. It flies by the profile itself, its body at that mass.
 - A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
-  part of the thrust and the top speed. Repaired, the ship flies by its class's profile again.
+  part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
+  class's profile again.
 - A module taken out leaves the ship lighter; one that doesn't fit its slot is refused.
 - Cargo makes a ship heavier and slower to turn, not slower; it counts once the hold has changed
   (`ShipLoadSystem`), and no longer when it is gone.
@@ -110,7 +111,8 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
         self:check(near(stats[stat], class[field]), "%s: %s of %g is its profile's %g", name, stat, stats[stat],
             class[field])
     end
-    self:check(near(stats.boost, class.boost), "%s: a boost of %g is its profile's %g", name, stats.boost, class.boost)
+    self:check(near(stats.boost, class.boostGain), "%s: a boost of %g is its profile's %g", name, stats.boost,
+        class.boostGain)
     self:check(stats.mass > 0 and stats.mass < 0.8 * class.mass, "%s: its modules weigh %.0f kg of %.0f", name,
         stats.mass, class.mass)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "%s: flies by its class's profile", name)
@@ -150,6 +152,7 @@ function StatFoldTest:checkDamage(style)
     self:check(near(profile.thrustForward, class.thrustForward * share)
         and near(profile.maxSpeed, class.maxSpeed * share) and profile.thrustReverse == class.thrustReverse,
         "one of its %d engines out takes its part of the thrust", engines)
+    self:check(near(profile.driveSpeed, class.driveSpeed * share), "and of its speed with the travel drive")
     ShipFit.setHealth(ship, engineId, engine.health.max)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "repaired, it flies by its class's profile again")
 

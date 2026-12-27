@@ -37,7 +37,7 @@ local function generateNebulaIFS(rng, res, starDir)
     -- Graded toward that hue, muted and dimmed, so the local nebulae stand out in front of it
     p.tint, p.saturation, p.dim = Config.gen.nebulaGrade.tint, Config.gen.nebulaGrade.saturation, Config.gen.nebulaGrade.dim
 
-    p.brightnessScale = GameState.gen.nebulaBrightnessScale
+    p.brightnessScale = Config.gen.nebulaBrightnessScale
 
     p.roughness = 0.65 + 0.05 * rng:getSign() * rng:getUniform() ^ 2
 

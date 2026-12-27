@@ -473,11 +473,13 @@ local Methods = {
                 require("Modules.Factions.Systems.LawSystem"):claim(data.target.offender, data.target.realm)
             end
             if total <= 0 then return end
+            local Reputation = require("Modules.Factions.Managers.Reputation")
             local escrow, names = data.escrow, {}
             for i, hunter in ipairs(hunters) do
                 -- The last takes what rounding left.
                 local amount = i == #hunters and data.escrow or math.floor(escrow * hunter.damage / total)
-                local paid = ProjectManager:pay(project, hunter.ship, amount, "bounty")
+                local players = Reputation:isPlayers(hunter.ship)
+                local paid = ProjectManager:pay(project, hunter.ship, amount, "bounty", hunter.damage / total)
                 if paid > 0 then
                     local PeopleManager = require("Modules.People.Managers.PeopleManager")
                     local agent = PeopleManager:commandOf(hunter.ship, Economy.EconomyAgent)
@@ -485,8 +487,7 @@ local Methods = {
                         agent:addEarnings("bounty", paid)
                         PeopleManager:reportEarnings(hunter.ship, "bounty", paid)
                     end
-                    local Reputation = require("Modules.Factions.Managers.Reputation")
-                    if Reputation:isPlayers(hunter.ship) then
+                    if players then
                         local name = tostring(data.target.name or "the target")
                         require("Modules.Player.Managers.PlayerFaction"):notify("bounty", "BOUNTY",
                             string.format("%d credits", paid), hunter.took
@@ -556,7 +557,7 @@ local Methods = {
             local scout = ProjectMethods.scoutIn(data)
             if scout then
                 t.seenBy = scout.id
-                local paid = ProjectManager:pay(project, scout, data.escrow, "contract")
+                local paid = ProjectManager:pay(project, scout, data.escrow, "contract", true)
                 Log.Debug("[Projects] %s explored region for %d, paid %d", tostring(scout), data.ownerId, paid)
             end
         end,
@@ -607,7 +608,7 @@ local Methods = {
                 data.note = "got away by itself"
                 return
             end
-            local paid = ProjectManager:pay(project, ship, data.escrow, "contract")
+            local paid = ProjectManager:pay(project, ship, data.escrow, "contract", true)
             if paid <= 0 then return end
             local PeopleManager = require("Modules.People.Managers.PeopleManager")
             local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
@@ -871,7 +872,8 @@ function ProjectMethods.payHaul(ship, stationId, itemId, sold)
 end
 
 ---Pays a recovery contract for units of its item sold at its station: as many as are still to be
----brought in, each its fee. Returns what was paid and the fee a unit.
+---brought in, each its fee; the last of them finishes the contract. Returns what was paid and the fee a
+---unit.
 ---@param ship Entity
 ---@param stationId integer
 ---@param itemId integer
@@ -885,7 +887,8 @@ function ProjectMethods.payRecover(ship, stationId, itemId, sold)
     local units = math.max(0, math.min(sold, t.quantity - (t.recovered or 0)))
     if units <= 0 then return 0, contract.fee end
     t.recovered = (t.recovered or 0) + units
-    return ProjectManager:pay(contract.project, ship, contract.fee * units, "contract"), contract.fee
+    return ProjectManager:pay(contract.project, ship, contract.fee * units, "contract", t.recovered >= t.quantity),
+        contract.fee
 end
 
 ---A ship in an Explore project's region that may take its contract (an economic ship or the
@@ -967,7 +970,7 @@ end
 function ProjectMethods.payPhoto(project, ship, score)
     local data = ProjectManager:dataOf(project)
     if not data or not data:isOpen() then return 0 end
-    local paid = ProjectManager:pay(project, ship, ProjectMethods.photoPay(data, score), "contract")
+    local paid = ProjectManager:pay(project, ship, ProjectMethods.photoPay(data, score), "contract", true)
     ProjectManager:finish(project, "done")
     return paid
 end

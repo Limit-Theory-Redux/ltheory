@@ -310,6 +310,7 @@ function GameSaveTest:onPostSim(data)
         self:spawnBigShips()
         self:foundBuildings()
         self:changeFits()
+        self:checkLostShip()
     end
     if not self.saveAsked and self.frames >= FRAMES then self.saveAsked = true end
     if self.loaded then
@@ -356,6 +357,23 @@ local LONGEST_SAVE_FRAME_MS = 250
 local LONGEST_LOAD_FRAME_MS = 400
 -- A frame this long is logged, with what the save or load was doing.
 local LONG_FRAME_MS = 250
+
+---With the player's ship destroyed nothing is saved: no quicksave, and no autosave when one falls due.
+function GameSaveTest:checkLostShip()
+    local health = self.playerShip:get(require("Modules.Core.Components").Health)
+    local was = health:getCurrentHealth()
+    health:setCurrentHealth(0)
+    local ok, why = self:canSave()
+    self:check(not ok and why == "your ship is lost", "a destroyed ship can't be saved (%s)", tostring(why))
+    local due = self.autosaveAt
+    self.autosaveAt = 0
+    self:updateSaves(0)
+    self:quickSave()
+    self:check(not self.saveJob, "neither an autosave nor a quicksave starts for a destroyed ship")
+    self.autosaveAt = due
+    health:setCurrentHealth(was)
+    self:check(self:canSave(), "and can again while the ship lives")
+end
 
 ---A body all but stopped is saved as at rest, one that moves as it moves (the ship's own motion is put
 ---back after).

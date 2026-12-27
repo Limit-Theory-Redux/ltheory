@@ -92,7 +92,7 @@ return function(MapView)
     ---system shows. Call outside a pass.
     ---@param strength number
     function MapView:areaDraws(strength)
-        local list = self.sysAlpha > 0.001 and self:modeAreas() or {}
+        local list = self.bodyAlpha > 0.001 and self:modeAreas() or {}
         local draws = self.areaDrawList or {}
         self.areaDrawList = draws
         local cam, o, k = self.camera, self.originPos, self.sysScale

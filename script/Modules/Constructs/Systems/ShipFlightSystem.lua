@@ -4,13 +4,17 @@ local ConstructComponents    = require("Modules.Constructs.Components")
 local FlightProfileComponent = ConstructComponents.FlightProfile
 local ShipPower              = require("Modules.Fitting.ShipPower")
 
--- A flight-model gain, from the legacy thrust controller.
+-- Flight-model gain, from the legacy thrust controller.
 local DRIVE_STEER_GAIN  = 0.1 -- torque while the travel drive is active (no thrust)
+
+-- rad/s: a ship that spins slower than this lies still.
+local STILL_SPIN        = 1e-4
 
 --- Ship flight system — direct port of Legacy ThrustController into ECS.
 --- Turns each ship's ControlInput into forces and torques; physics does the rest.
 ---@class ShipFlightSystem
-local ShipFlightSystem = {}
+---@field EASED_RATES number A spin up to this many times the ship's own full rate eases out as a turn does; the drag alone slows a faster one (a collision's)
+local ShipFlightSystem = { EASED_RATES = 1.2 }
 
 ---@param v number
 ---@param limit number
@@ -49,6 +53,53 @@ local function reportWork(shipEntity, forward, aside, turn, boost)
     power:askBoost(boost * math.abs(forward))
 end
 
+--- The spin about each of the ship's axes, positive as a positive input on that axis turns it.
+---@param rb RigidBody
+---@return number pitch, number yaw, number roll rad/s
+local function spinOf(rb)
+    local w, rot = rb:getVelocityA(), rb:getRot()
+    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
+    return w.x * right.x + w.y * right.y + w.z * right.z,
+        -(w.x * up.x + w.y * up.y + w.z * up.z),
+        w.x * forward.x + w.y * forward.y + w.z * forward.z
+end
+
+--- The torque that lets a turn nobody steers any more ease out in its profile's time: it holds against
+--- the angular drag, which alone would stop any hull at once. Never speeds the drag up, and leaves a
+--- spin faster than the ship turns by itself (a collision's) to the drag.
+---@param spin number rad/s
+---@param rate number deg/s: the full rate of the turn
+---@param profile FlightProfile
+---@param inertia number
+---@return number
+local function easeTorque(spin, rate, profile, inertia)
+    local full = math.rad(rate)
+    local slowing, ease = profile.angularDrag * math.abs(spin), full / profile.turnEaseS
+    if slowing <= ease or math.abs(spin) > ShipFlightSystem.EASED_RATES * full then return 0 end
+    return (spin > 0 and 1 or -1) * inertia * (slowing - ease)
+end
+
+--- Eases out the turn about the axes that have no input.
+---@param rb RigidBody
+---@param profile FlightProfile
+---@param pitch number
+---@param yaw number
+---@param roll number
+---@return number share Of the ship's torque that takes, 0 to 1
+local function easeOut(rb, profile, pitch, yaw, roll)
+    local w = rb:getVelocityA()
+    if w.x * w.x + w.y * w.y + w.z * w.z < STILL_SPIN * STILL_SPIN then return 0 end
+    local pitchSpin, yawSpin, rollSpin = spinOf(rb)
+    local inertia = rb:getInertiaLocal()
+    local torque = Vec3f(
+        pitch == 0 and easeTorque(pitchSpin, profile.pilotTurnRate, profile, inertia.x) or 0,
+        yaw == 0 and -easeTorque(yawSpin, profile.pilotTurnRate, profile, inertia.y) or 0,
+        roll == 0 and -easeTorque(rollSpin, profile.pilotRollRate, profile, inertia.z) or 0)
+    rb:applyTorque(rb:getRot():mulV(torque))
+    return math.min(1, math.max(math.abs(torque.x) / profile.torquePitch, math.abs(torque.y) / profile.torqueYaw,
+        math.abs(torque.z) / profile.torqueRoll))
+end
+
 --- Apply one ship's control input as forces and torques.
 ---@param shipEntity Entity
 ---@param input ControlInputComponent
@@ -72,7 +123,7 @@ local function actuate(shipEntity, input, rb)
         -- The engines push ahead, the thrusters astern.
         if math.abs(forward) > 1e-6 then
             local thrust = forward > 0 and profile.thrustForward or profile.thrustReverse
-            rb:applyForce(rot:getForward():scale(forward * thrust * (1.0 + profile.boost * boost)))
+            rb:applyForce(rot:getForward():scale(forward * thrust * (1.0 + profile.boostGain * boost)))
         end
         if math.abs(right) > 1e-6 then
             rb:applyForce(rot:getRight():scale(right * profile.thrustRight))
@@ -82,8 +133,11 @@ local function actuate(shipEntity, input, rb)
         end
     end
 
-    local turn, gain = math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)), torqueGain(shipEntity)
-    reportWork(shipEntity, forward, math.max(math.abs(right), math.abs(up)), turn * gain, boost)
+    local turn, gain, easing = math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)), torqueGain(shipEntity), 0
+    if (pitch == 0 or yaw == 0 or roll == 0) and not isDriveActive(shipEntity) then
+        easing = easeOut(rb, profile, pitch, yaw, roll)
+    end
+    reportWork(shipEntity, forward, math.max(math.abs(right), math.abs(up)), math.max(turn * gain, easing), boost)
     if turn > 1e-6 then
         local localTorque = Vec3f(
             pitch * profile.torquePitch * gain,
@@ -112,6 +166,17 @@ function ShipFlightSystem:maxTurnRates(shipEntity)
     end
     return rate(profile.torquePitch, inertia.x), rate(profile.torqueYaw, inertia.y),
         rate(profile.torqueRoll, inertia.z)
+end
+
+--- How fast the ship turns about its own axes now, positive as a positive input on the axis turns it.
+---@param shipEntity Entity
+---@return number pitchRate, number yawRate, number rollRate Degrees per second; 0s without a rigid body
+function ShipFlightSystem:getTurnRates(shipEntity)
+    local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return 0, 0, 0 end
+    local pitch, yaw, roll = spinOf(rb)
+    return math.deg(pitch), math.deg(yaw), math.deg(roll)
 end
 
 --- Actuate every ship that has a control input and a rigid body.

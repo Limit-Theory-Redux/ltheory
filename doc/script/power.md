@@ -16,12 +16,12 @@ run the modules say how hard (`ShipPower.report`), each time they run:
 | Modules | Work | Told by |
 |---|---|---|
 | engines | the forward throttle; all they can under the travel drive | `ShipFlightSystem` |
-| maneuvering thrusters | the hardest of astern, sideways, up or down, and turning | `ShipFlightSystem` |
+| maneuvering thrusters | the hardest of astern, sideways, up or down, turning, and easing a turn out | `ShipFlightSystem` |
 | shield generators | 1 while the shield recharges | `ShieldSystem` |
 | capacitors | 1 while the weapons' pool has charge to regain | `WeaponCombatSystem` |
 | sensor arrays | 1 while they scan, and for a moment after a pulse | `SensorSystem` |
 | computers | 1 while a scan is on | `SensorSystem` |
-| drone bays | 1 while they build a lost drone | `DroneSystem` |
+| drone bays | 1 while they build a lost drone; a bay of builders asks for nothing past its idle power | `DroneSystem` |
 | mining lasers | 1 while they fire or refill | `MiningSystem` |
 
 The last level told holds until the next one. A ship's comms relays, cloaks and repair modules do nothing yet, so
@@ -30,7 +30,7 @@ they draw their idle power; armor, heat sinks and cargo pods draw none.
 **Engines draw as they push.** An engine's thrust is what the ship gets with one in every engine slot, so
 that a design's number of nozzles doesn't change how its kind flies; its power is meant the same way, and
 each of a hull's engines draws its part of it. **Boost** draws as many times an engine's working power as
-it adds thrust: a boost of 2 draws twice as much again, on top.
+it adds thrust: a boost of 1 draws as much again, on top.
 
 ## The states
 
@@ -42,7 +42,8 @@ it adds thrust: a boost of 2 draws twice as much again, on top.
 - **idle** and **working**.
 
 A module that isn't running still weighs what it does. A shield generator or a capacitor that stops loses
-the charge it held; a drone bay keeps its drones, and launches and builds none.
+the charge it held; a drone bay keeps its drones, and launches and builds none, nor do its builders build
+at a site.
 
 ## The budget
 

@@ -40,7 +40,8 @@ local LoadoutDefs = {
     Tanker = { internal = { "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
     MiningBarge = { internal = { "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
     IndustryShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
-        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l", "sensor-m", "comms-m",
+        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l", "dronebay-m-builder", "sensor-m",
+        "comms-m",
     } },
 
     -- What every station has besides its reactor, the largest there is of each, as far as it has free slots.

@@ -15,7 +15,8 @@ drawing.
   it flies as built once its modules have reset.
 - A hull design with an order of its own sheds by that one.
 - A ship that leaves the scene is left under way, and costs nothing more.
-- A drone bay switched off keeps its drones; a mining laser switched off is gone until it is on again.
+- A drone bay switched off keeps its drones, and its builders build nothing; a mining laser switched off is
+  gone until it is on again.
 
 It logs what each default loadout draws, idle and at full work, and what its reactor gives.
 
@@ -26,6 +27,7 @@ Logs "PowerBudgetTest: N checks passed, M failed"; a failure ends with an error 
 local Application = require("States.Application")
 local Registry = require("Core.ECS.Registry")
 local Constructs = require("Modules.Constructs.Components")
+local Contractors = require("Modules.Construction.Managers.Contractors")
 local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
 local Fitting = require("Modules.Fitting")
@@ -223,7 +225,7 @@ function PowerBudgetTest:checkShedding(style)
     self:checkShed(ship, full, "and its capacitor", work, { recharge = { 0.1, 0.9 } })
     work.boost = 1
     self:checkShed(ship, full, "and boosting", work, { recharge = { 0.1, 0.9 }, boost = { 0, 0 } })
-    self:check(profileOf(ship).boost == 0, "its boost is out")
+    self:check(profileOf(ship).boostGain == 0, "its boost is out")
     work["maneuvering-thrusters"] = 1
     self:checkShed(ship, full, "and turning", work, { recharge = { 0, 0 }, boost = { 0, 0 }, thrust = { 0.5, 0.95 } })
     self:check(profileOf(ship).thrustForward < classOf(ship).thrustForward
@@ -277,13 +279,15 @@ function PowerBudgetTest:checkReports(style)
         return power:levelOf(engine), power:levelOf((slotOf(ship, "maneuvering-thrusters")))
     end
     local engines, thrusters = flown(0.3, 0, 0, 0)
-    local idle, range = power:drawsOf(slotsOf(ship):getModule(engine))
+    local module = slotsOf(ship):getModule(engine)
+    local idle, range = power:drawsOf(module)
     self:check(near(engines, 0.3) and thrusters == 0 and near(power:drawOf(engine), idle + 0.3 * range),
         "at 30%% throttle an engine draws 30%% of the way from idle to full (%.3f MW)", power:drawOf(engine))
     engines, thrusters = flown(-0.5, 0.2, 0.7, 0)
     self:check(engines == 0 and near(thrusters, 0.7), "astern and turning, the thrusters work (%.2f)", thrusters)
     engines = flown(1, 0, 0, 1)
-    self:check(engines == 1 and near(power:drawOf(engine), idle + 3 * range), "boost draws as it adds thrust")
+    self:check(engines == 1 and near(power:drawOf(engine), idle + (1 + module.stats.boost) * range),
+        "boost draws as it adds thrust")
     flown(0, 0, 0, 0)
 
     local defense, generator = ship:get(Constructs.Defense), (slotOf(ship, "shield-generator"))
@@ -383,6 +387,18 @@ function PowerBudgetTest:checkBays(style)
     self:check(miner:get(Economy.MiningLaser) ~= nil, "and on again")
     destroy(carrier)
     destroy(miner)
+    self:checkBuilders(style)
+end
+
+function PowerBudgetTest:checkBuilders(style)
+    local ship = build("IndustryShip", style)
+    local slot, builders = slotOf(ship, "drone-bay"), Contractors.dronesOf(ship)
+    self:check(builders > 0 and builders == ship:get(Drones.DroneBay).capacity, "%d builder drones", builders)
+    ShipFit.switch(ship, slot, false)
+    self:check(Contractors.dronesOf(ship) == 0, "they build nothing with their bay off")
+    ShipFit.switch(ship, slot, true)
+    self:check(Contractors.dronesOf(ship) == builders, "and build again with it on")
+    destroy(ship)
 end
 
 ---Logs what a kind's default loadout draws; `nozzles` counts its engine slots in each style.

@@ -1,7 +1,8 @@
 ---The running game's module designs, as world state: a game starts with a copy of `ModuleDesignDefs`, adds
----designs and changes them as it runs, and its save holds them all. Ships, and what builds modules, name a
----design by its id, which is never reused, and read it from `FittingData.get().designs`. A game's designs
----only grow: one that nobody makes any more still flies in old ships.
+---designs and changes them as it runs, and its save holds those it added or changed. The others are those of
+---the build that runs it, as all definitions are. Ships, and what builds modules, name a design by its id,
+---which is never reused, and read it from `FittingData.get().designs`. A game's designs only grow: one that
+---nobody makes any more still flies in old ships.
 ---Design: doc/script/fitting.md
 
 local FittingData = require("Modules.Fitting.FittingData")
@@ -39,29 +40,29 @@ function ModuleDesigns.list()
     return list
 end
 
----Gives the running game the designs of a save, in place of the ones it has. A saved design that doesn't
----check here (its type gained a stat, or is gone) is reported, and the starting one of its id takes its
----place; a starting design the save doesn't know comes after the saved ones.
+---The designs that are the running game's own, in its catalogue's order: those it added, or changed from the
+---starting one of their id. What its save holds.
+---@return ModuleDesign[]
+function ModuleDesigns.own()
+    local starting, own = FittingData.starting().designs, {}
+    for _, design in ipairs(ModuleDesigns.list()) do
+        if not DeepEquals(design, starting[design.id]) then own[#own + 1] = design end
+    end
+    return own
+end
+
+---Gives the running game the starting designs with a save's own (`own`) over them, in place of the ones it
+---has. A saved design that doesn't check here (its type gained a stat, or is gone) is reported and left out,
+---so the starting one of its id stays.
 ---@param saved ModuleDesign[]
 ---@param ctx SaveContext
 function ModuleDesigns.restore(saved, ctx)
-    local data, starting = FittingData.get(), FittingData.starting()
-    local designs, order, refused = {}, {}, {}
-    local function take(design)
-        if designs[design.id] then return end
-        designs[design.id] = DeepClone(design)
-        order[#order + 1] = design.id
-    end
+    FittingData.startDesigns()
+    local refused = {}
     for _, design in ipairs(saved) do
-        local problems = FittingData.checkDesign(design, data.types)
-        if problems then
-            refused[#refused + 1] = problems[1]
-            design = rawtype(design) == "table" and design.id and starting.designs[design.id]
-        end
-        if design then take(design) end
+        local problems = ModuleDesigns.put(design)
+        if problems then refused[#refused + 1] = problems[1] end
     end
-    for _, id in ipairs(starting.designOrder) do take(starting.designs[id]) end
-    data.designs, data.designOrder = designs, order
     if #refused > 0 then
         ctx:warn("%d module designs of the save don't check here: %s", #refused, table.concat(refused, "; "))
     end
