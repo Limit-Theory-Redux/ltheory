@@ -1148,6 +1148,40 @@ mod tests {
         assert!((mesh.mean_shade() - 1.0 / 3.0).abs() < 1e-12);
         assert_eq!(mesh.get_vertex(3).uv, Vec2::new(0.25, 0.25));
 
+        // A whole mesh gives the numbers a walk over its corners gives, one at a time.
+        let mut mesh = Mesh::new_box_sphere(6);
+        for i in 0..mesh.get_vertex_count() {
+            mesh.get_vertex(i).uv.x = 0.05 + 0.9 * ((i * 37 % 101) as f32 / 101.0);
+        }
+        let mut walked: Vec<f32> = Vec::new();
+        for i in 0..mesh.get_vertex_count() {
+            walked.push((mesh.get_vertex(i).uv.x as f64 * 0.37) as f32);
+        }
+        let (mut sum, mut seen) = (0.0f64, 0.0f64);
+        for i in (0..mesh.get_index_count()).step_by(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| {
+                let index = mesh.get_index(i + k);
+                let v = mesh.get_vertex(index);
+                (v.p.as_dvec3(), v.uv.x as f64)
+            });
+            let (u, w) = (b.0 - a.0, c.0 - a.0);
+            let nx = u.y * w.z - u.z * w.y;
+            let ny = u.z * w.x - u.x * w.z;
+            let nz = u.x * w.y - u.y * w.x;
+            let area = (nx * nx + ny * ny + nz * nz).sqrt();
+            let shade = (a.1 + b.1 + c.1) / 3.0;
+            sum += area * shade * shade;
+            seen += area * shade;
+        }
+        assert!((mesh.mean_shade() - sum / seen).abs() < 1e-14);
+        mesh.scale_shade(0.37);
+        let scaled: Vec<f32> = mesh.get_vertex_data().iter().map(|v| v.uv.x).collect();
+        assert_eq!(scaled, walked);
+
+        let mut mesh = Mesh::new();
+        for i in 0..6 {
+            mesh.add_index(i);
+        }
         let mut indices = [-1; 8];
         mesh.copy_indices(&mut indices);
         assert_eq!(indices, [0, 1, 2, 3, 4, 5, -1, -1]);

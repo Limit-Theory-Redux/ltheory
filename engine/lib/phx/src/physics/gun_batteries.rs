@@ -392,9 +392,9 @@ mod tests {
             fleet
         }
 
-        /// Moves everything and picks targets, for step `step`.
-        fn stir(&mut self, step: u64) -> Vec<GunBattery> {
-            let mut rng = Rng::new(1000 + step);
+        /// Places everything and picks targets, the same for the same `scene`, for step `step`.
+        fn stir(&mut self, step: u64, scene: u64) -> Vec<GunBattery> {
+            let mut rng = Rng::new(1000 + scene);
             for body in self.ships.iter_mut().chain(&mut self.targets) {
                 body.set_position(&Position::new(
                     3e6 + within(&mut rng, 400.0),
@@ -423,6 +423,11 @@ mod tests {
                     *v = within(&mut rng, 60.0);
                 }
             }
+            self.batteries(step)
+        }
+
+        /// What a call for step `step` gets: the ships there are now.
+        fn batteries(&mut self, step: u64) -> Vec<GunBattery> {
             let fields = self.fields.as_mut_ptr();
             (0..self.ships.len())
                 .map(|i| GunBattery {
@@ -440,6 +445,21 @@ mod tests {
                     _pad: 0,
                 })
                 .collect()
+        }
+
+        /// A target and a ship with its guns are gone, and nothing points to them any more.
+        fn lose(&mut self) {
+            let lost: *const RigidBody = &*self.targets[2];
+            for row in self.rows.iter_mut().flatten() {
+                if std::ptr::eq(row.target, lost) {
+                    row.target = std::ptr::null();
+                }
+            }
+            drop(self.targets.remove(2));
+            self.rows.remove(3);
+            self.fields.remove(3);
+            self.bodies.remove(3);
+            self.ships.remove(3);
         }
 
         /// A gun at a time, as the script did it.
@@ -527,11 +547,13 @@ mod tests {
     fn many_guns_aim_as_one_by_one_on_any_number_of_threads() {
         let (mut old, mut alone, mut spread) = (Fleet::new(40), Fleet::new(40), Fleet::new(40));
         let (mut ready, mut turned) = (0, 0);
-        for step in 1..=40 {
-            let batteries = old.stir(step);
+        for step in 1..=80 {
+            // A scene stays for a while, for guns to turn onto their targets.
+            let scene = step / 20;
+            let batteries = old.stir(step, scene);
             old.one_by_one(&batteries);
             for (fleet, parallel_min) in [(&mut alone, usize::MAX), (&mut spread, 0)] {
-                let batteries = fleet.stir(step);
+                let batteries = fleet.stir(step, scene);
                 // SAFETY: the fleet holds what the batteries point to, each its own.
                 unsafe {
                     place(&batteries);
@@ -561,6 +583,53 @@ mod tests {
         assert!(ready > 100 && turned > 1000, "{ready} {turned}");
     }
 
+    /// Between the two calls of a step a target and a ship go: the guns left aim as if neither had
+    /// been listed, in that step and the ones after it.
+    #[test]
+    #[allow(unsafe_code)]
+    fn what_is_gone_between_the_calls_is_not_aimed_at() {
+        let (mut old, mut alone, mut spread) = (Fleet::new(12), Fleet::new(12), Fleet::new(12));
+        for step in 1..=6 {
+            old.stir(step, step);
+            if step == 3 {
+                assert!(
+                    old.rows
+                        .iter()
+                        .flatten()
+                        .any(|r| std::ptr::eq(r.target, &*old.targets[2]))
+                );
+                old.lose();
+            }
+            let batteries = old.batteries(step);
+            old.one_by_one(&batteries);
+            for (fleet, parallel_min) in [(&mut alone, usize::MAX), (&mut spread, 0)] {
+                let batteries = fleet.stir(step, step);
+                // SAFETY: the fleet holds what the batteries point to, each its own.
+                unsafe { place(&batteries) };
+                if step == 3 {
+                    fleet.lose();
+                }
+                // SAFETY: as above, listed again without what is gone.
+                unsafe { aim(&fleet.batteries(step), parallel_min) };
+                assert_eq!(fleet.rows.len(), old.rows.len());
+                for (i, (a, b)) in old
+                    .rows
+                    .iter()
+                    .flatten()
+                    .zip(fleet.rows.iter().flatten())
+                    .enumerate()
+                {
+                    assert_eq!((a.kind, a.inp, a.out), (b.kind, b.inp, b.out));
+                    let (p, q) = (
+                        &old.bodies[i / PER_SHIP][i % PER_SHIP],
+                        &fleet.bodies[i / PER_SHIP][i % PER_SHIP],
+                    );
+                    assert_eq!(p.get_rotation().0, q.get_rotation().0);
+                }
+            }
+        }
+    }
+
     #[test]
     #[allow(unsafe_code)]
     fn nothing_to_aim_is_no_work() {
@@ -570,7 +639,7 @@ mod tests {
             aim(&[], 0);
         }
         let mut fleet = Fleet::new(1);
-        let mut batteries = fleet.stir(1);
+        let mut batteries = fleet.stir(1, 1);
         batteries[0].count = 0;
         batteries[0].ship = std::ptr::null();
         // SAFETY: as above.
