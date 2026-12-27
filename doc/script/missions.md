@@ -54,6 +54,7 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `DockRequested` | `ship`, `station`, `waits` (no port is free yet) | `DockingSystem:requestDock` |
 | `Retreating` | `ship`, `from` (whom it fought) | `CombatTacticsSystem` |
 | `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`), what was taken (`cargo`, or `credits`) | `RaidSystem` |
+| `ShipSaved` | `ship`, `by`: who drove its attacker off | `RaidSystem:thank` |
 | `StationRaidEnded` | `station`, `outcome`, `by`, `units`, `worth`, what was taken (`cargo`) | `StationRaidSystem` |
 | `HelpCalled` | `ship` (unarmed, now under attack), `by` | `SelfDefenceSystem` |
 | `Surrendered` | `ship`, `by` (to whom), `what` ("cargo", "credits", "ship") | `SurrenderSystem:giveUp` |

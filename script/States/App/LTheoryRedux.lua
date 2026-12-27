@@ -102,7 +102,7 @@ local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSy
 -- time passes.
 require('Modules.Player.Systems')
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
-local RadioSystem              = require('Modules.Comms').Radio -- what ships and stations near say
+local Comms                    = require('Modules.Comms') -- what ships and stations near say
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local Intel                    = require('Modules.Intel') -- what the player learned that brokers buy
 local News                     = require('Modules.News') -- what happens in the galaxy, told at stations
@@ -1212,8 +1212,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Player.Managers.PlayerCalls'):clear()
     require('Modules.Factions.Systems.BattleSystem'):clear()
     require('Modules.Player.Managers.BattleReports'):clear()
-    RadioSystem:clear()
-    require('Modules.Comms').Dockmasters.clear()
+    Comms.clear()
     -- The system's hunts and the wings in it (the history's hunts go on, `HunterSystem:leave`)
     require('Modules.Factions.Systems.HunterSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
