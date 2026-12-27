@@ -16,6 +16,14 @@ function FlightProfileHelper.applyToRigidBody(profile, rb)
     rb:setSoftCcdPrediction(Config.game.physics.softCcdDistance(profile.maxSpeed))
 end
 
+---The thrust along the nose an autopilot may count on both ways: it brakes with what it speeds up with, so
+---the weaker of the engines' and the thrusters'.
+---@param profile FlightProfile
+---@return number Force in gameunits
+function FlightProfileHelper.steeredThrust(profile)
+    return math.min(profile.thrustForward, profile.thrustReverse)
+end
+
 ---The travel drive's multiplier in open space, of the ship's top speed: the drive's cap of the profile's
 ---`driveSpeed`.
 ---@param profile FlightProfile

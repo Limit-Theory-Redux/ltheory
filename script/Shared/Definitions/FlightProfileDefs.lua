@@ -1,4 +1,5 @@
----Flight profile definitions: one per ship class.
+---Flight profile definitions: one per ship class. A profile is a ship as it is built, the modules of its
+---loadout sound: what it is fitted with moves it from there (`FittedFlight`).
 ---Speeds are authored in real m/s and compressed to game units once, here.
 ---Thrust is derived so that forward thrust settles at the maximum speed against
 ---linear drag. Registers into FlightProfileRegistry.
@@ -136,12 +137,12 @@ heavier(Enums.FlightProfile.Freighter, "Freighter",
         doubleS = 1.5, buildS = 1.5, easeS = 1.2 })
 -- Frigates: heavier still, slower, turning ponderously.
 heavier(Enums.FlightProfile.Warship, "Warship",
-    { mass = 40000, maxSpeed = 120, driveSpeed = 205, responseS = 4, turn = 0.5, pilotTurnRate = 15, pilotRollRate = 24,
+    { mass = 50000, maxSpeed = 120, driveSpeed = 205, responseS = 4, turn = 0.5, pilotTurnRate = 15, pilotRollRate = 24,
         doubleS = 2, buildS = 2.4, easeS = 2 })
 -- Capital ships: half a frigate's top speed, the slowest to get there and to turn. A hull up to two
 -- kilometres long needs the strong torque.
 heavier(Enums.FlightProfile.Capital, "Capital",
-    { mass = 40000, maxSpeed = 60, driveSpeed = 205, responseS = 10, turn = 20, pilotTurnRate = 3, pilotRollRate = 5,
+    { mass = 400000, maxSpeed = 60, driveSpeed = 205, responseS = 10, turn = 20, pilotTurnRate = 3, pilotRollRate = 5,
         doubleS = 3, buildS = 6, easeS = 5 })
 -- Drones: light, the fastest, quick to turn.
 heavier(Enums.FlightProfile.Drone, "Drone",

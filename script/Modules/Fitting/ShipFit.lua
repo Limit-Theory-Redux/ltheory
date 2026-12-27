@@ -1,0 +1,264 @@
+---A ship's fit: changes the modules in its slots and gives the ship what they come to (`StatFold`): how it
+---flies, its shield, the capacitor its weapons draw on, its hold, its drone bay, its sensor's dials and its
+---mining lasers. A ship is built with its loadout's modules, and what it has then is what the rest of the
+---game gives a ship of its kind (its flight profile, its hold's size); from there the fold moves each
+---number by what changed. Run on every change of a module, never each frame. A ship built without a
+---loadout (a drone, a test's hull) is left as it is.
+---Design: doc/script/fitting.md
+
+local Constructs = require("Modules.Constructs.Components")
+local Drones = require("Modules.Drones.Components")
+local Economy = require("Modules.Economy.Components")
+local Physics = require("Modules.Physics.Components")
+local Sensors = require("Modules.Sensors.Components")
+local FittingComponents = require("Modules.Fitting.Components")
+local FitRules = require("Modules.Fitting.FitRules")
+local FittedFlight = require("Modules.Fitting.FittedFlight")
+local FittingData = require("Modules.Fitting.FittingData")
+local ShipModule = require("Modules.Fitting.ShipModule")
+local StatFold = require("Modules.Fitting.StatFold")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
+local SensorModel = require("Modules.Sensors.SensorModel")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
+
+local ShipFit = {}
+
+local LASER = "mining-laser"
+
+---The ship's slots when it was built with a loadout, which the fold needs to measure against.
+---@param ship Entity
+---@return SlotsComponent|nil
+local function slotsOf(ship)
+    local slots = ship:get(FittingComponents.Slots)
+    return slots and slots:getBuilt() and slots or nil
+end
+
+---@param ship Entity
+---@param slots SlotsComponent
+---@param stats FittedStats
+local function applyFlight(ship, slots, stats)
+    local flight = ship:get(Constructs.FlightProfile)
+    if not flight then return end
+    local before = flight:getProfile()
+    local profile = FittedFlight.profileOf(flight:getClass(), slots:getBuilt(), stats, flight:getOwn())
+    flight:setProfile(profile)
+    -- Its class's profile is on its body from the start.
+    if profile == before and profile == flight:getClass() then return end
+    local rbCmp = ship:get(Physics.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if rb then FlightProfileHelper.applyToRigidBody(profile, rb) end
+end
+
+---A new ship's shield is full; one that changes keeps its charge, up to what it holds now.
+---@param ship Entity
+---@param stats FittedStats
+---@param was FittedStats|nil
+local function applyShield(ship, stats, was)
+    local defense = ship:get(Constructs.Defense)
+    if not defense then return end
+    if was and was.maxShield == stats.maxShield and was.shieldRegen == stats.shieldRegen then return end
+    if not was and stats.maxShield <= 0 then return end
+    local charge = was and defense:getCurrentShield() or stats.maxShield
+    defense:setMaxShield(stats.maxShield)
+    defense:setCurrentShield(charge)
+    defense:setShieldRegen(stats.shieldRegen)
+end
+
+---Its weapons' capacitor, for a ship built with one of its own; else its armament's stays.
+---@param ship Entity
+---@param slots SlotsComponent
+---@param stats FittedStats
+local function applyCapacitor(ship, slots, stats)
+    local capacitor = ship:get(Constructs.WeaponCapacitor)
+    if capacitor and slots:getBuilt().charge > 0 then capacitor:setPool(stats.charge, stats.recharge) end
+end
+
+---The hold is given its size with the ship's kind, its built pods included: here it moves by what the
+---pods hold more or less than before.
+---@param ship Entity
+---@param stats FittedStats
+---@param was FittedStats|nil
+local function applyHold(ship, stats, was)
+    local inventory = was and was.hold ~= stats.hold and ship:get(Economy.Inventory)
+    local capacity = inventory and inventory:getCapacity()
+    if capacity then inventory:setCapacity(math.max(0, capacity + stats.hold - was.hold)) end
+end
+
+---@param ship Entity
+---@param stats FittedStats
+local function applyDroneBay(ship, stats)
+    local bay = ship:get(Drones.DroneBay)
+    if stats.droneBay and not bay then
+        ship:add(Drones.DroneBay(stats.droneBay))
+    elseif bay then
+        bay:resize(stats.droneBay)
+    end
+end
+
+---@param ship Entity
+---@param stats FittedStats
+---@param was FittedStats|nil
+local function applyLasers(ship, stats, was)
+    if was and was.lasers == stats.lasers and was.laserModel == stats.laserModel then return end
+    local laser = ship:get(Economy.MiningLaser)
+    if stats.lasers > 0 then
+        if laser then
+            laser:setModel(stats.laserModel)
+            laser:setCount(stats.lasers)
+        else
+            ship:add(Economy.MiningLaser(stats.laserModel, stats.lasers))
+        end
+    elseif laser and was then
+        ship:remove(Economy.MiningLaser)
+    end
+end
+
+---The dials of a ship's sensor by its fitted array and computer; nil for a ship without a loadout.
+---@param ship Entity
+---@return SensorDials|nil
+function ShipFit.sensorDials(ship)
+    local slots = slotsOf(ship)
+    if not slots then return nil end
+    local stats = slots:getStats() or slots:getBuilt()
+    local sensor = stats.sensor
+    return { sensitivity = sensor.sensitivity, resolution = sensor.resolution, heatBand = sensor.heatBand,
+        power = sensor.power, scanTime = stats.scanTime, ownMw = SensorModel.hulls.frigate.ownMw }
+end
+
+---Folds the ship's modules and gives it what they come to. Call it when its modules have changed, and
+---once a new ship has its slots and its body, before any of its modules changes.
+---@param ship Entity
+function ShipFit.refresh(ship)
+    local slots = slotsOf(ship)
+    if not slots then return end
+    local was = slots:getStats()
+    -- A new ship has what it was built with.
+    local stats = was and StatFold.of(slots) or slots:getBuilt()
+    slots:setStats(stats)
+    applyFlight(ship, slots, stats)
+    applyShield(ship, stats, was)
+    applyCapacitor(ship, slots, stats)
+    applyHold(ship, stats, was)
+    applyDroneBay(ship, stats)
+    applyLasers(ship, stats, was)
+    local sensor = was and ship:get(Sensors.Sensor)
+    if sensor then sensor:setDials(require("Modules.Sensors.Systems.SensorSystem"):dialsFor(ship)) end
+end
+
+---Fits `module` into the ship's slot `id`, in place of what is in it.
+---@param ship Entity
+---@param id string
+---@param module ShipModule
+---@return boolean fitted
+---@return string|nil why Not
+function ShipFit.fit(ship, id, module)
+    local slots = slotsOf(ship)
+    local slot = slots and slots:getSlot(id)
+    if not slot then return false, "no slot " .. tostring(id) end
+    local ok, why = FitRules.fits(FittingData.get(), slot, module)
+    if not ok then return false, why end
+    slots:setModule(id, module)
+    ShipFit.refresh(ship)
+    return true, nil
+end
+
+---Takes the module out of the ship's slot `id`.
+---@param ship Entity
+---@param id string
+---@return ShipModule|nil module What was in it
+function ShipFit.unfit(ship, id)
+    local slots = slotsOf(ship)
+    local module = slots and slots:getModule(id)
+    if not module then return nil end
+    slots:setModule(id, nil)
+    ShipFit.refresh(ship)
+    return module
+end
+
+---Sets the health of the module in the ship's slot `id`, within what it can have.
+---@param ship Entity
+---@param id string
+---@param health number
+function ShipFit.setHealth(ship, id, health)
+    local slots = slotsOf(ship)
+    local module = slots and slots:getModule(id)
+    if not module then return end
+    module.health.current = math.max(0, math.min(module.health.max, health))
+    ShipFit.refresh(ship)
+end
+
+---The mining lasers in the ship's slots, working or not: how many there are and the model of the first.
+---@param ship Entity
+---@return integer count
+---@return string|nil model
+local function laserModules(ship)
+    local slots, count, model = slotsOf(ship), 0, nil
+    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+        local module = slots:getModule(slot.id)
+        if module and module.type == LASER then count, model = count + 1, model or module.stats.model end
+    end
+    return count, model
+end
+
+---Whether the ship has a mining laser of its own: a module in one of its slots, working or not.
+---@param ship Entity
+---@return boolean
+function ShipFit.hasLaserModule(ship)
+    return laserModules(ship) > 0
+end
+
+---The ship's mining lasers, how many and the model of the first: those in its slots, working or not, else what it
+---was given without a slot for one.
+---@param ship Entity
+---@return integer count
+---@return string|nil model
+function ShipFit.lasersOf(ship)
+    local count, model = laserModules(ship)
+    if count > 0 then return count, model end
+    local laser = ship:get(Economy.MiningLaser)
+    if not laser then return 0, nil end
+    return laser:getCount(), laser:getModel()
+end
+
+---A new mining laser of `model` (`LaserDesigns`); nil for one the game doesn't have. A laser the player found is
+---built as the catalogue's first one, with its own maker, name, year and model.
+---@param model string
+---@return ShipModule|nil
+local function newLaser(model)
+    local data, first = FittingData.get(), nil
+    for _, id in ipairs(data.designOrder) do
+        local design = data.designs[id]
+        if design.type == LASER then
+            if design.stats.model == model then return ShipModule.create(design) end
+            first = first or design
+        end
+    end
+    local found = first and LaserDesigns.get(model)
+    if not (found and found.state) then return nil end
+    local module = ShipModule.create(first, { year = found.year })
+    module.maker, module.archetype = found.maker or module.maker, found.archetype or found.name
+    module.revision, module.stats.model = found.revision or module.revision, model
+    return module
+end
+
+---Puts a new laser of `model` (`LaserDesigns`) in place of each of the ship's mining lasers that is of another model
+---or damaged.
+---@param ship Entity
+---@param model string
+function ShipFit.swapLasers(ship, model)
+    local laser, slots = ship:get(Economy.MiningLaser), slotsOf(ship)
+    if laser then laser:setModel(model) end
+    local changed = false
+    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+        local module = slots:getModule(slot.id)
+        local new = module and module.type == LASER
+            and (module.stats.model ~= model or ShipModule.condition(module) < 1) and newLaser(model)
+        if new and FitRules.fits(FittingData.get(), slot, new) then
+            slots:setModule(slot.id, new)
+            changed = true
+        end
+    end
+    if changed then ShipFit.refresh(ship) end
+end
+
+return ShipFit

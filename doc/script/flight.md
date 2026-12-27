@@ -47,6 +47,7 @@ A ship's flight limits are data, not configuration: a `FlightProfile` (`Shared/T
 | `mass` | kg | Body mass |
 | `linearDrag`, `angularDrag` | 1/s | Damping of velocity and spin; `1 / linearDrag` is the ship's response time (below) |
 | `thrustForward`, `thrustRight`, `thrustUp` | force, game units | Largest force along each ship axis; these are the effective limits, with no further gain applied |
+| `thrustReverse` | force, game units; `thrustForward` when absent | Largest force astern: the maneuvering thrusters', where forward thrust is the engines' |
 | `torquePitch`, `torqueYaw`, `torqueRoll` | torque, game units | Largest torque about each ship axis |
 | `maxSpeed` | game units/s | Speed that full forward thrust settles at |
 | `pilotTurnRate` | deg/s | Pitch and yaw rate of full steering: a player's (see [player](player.md#flying)) and an order's ([actuation](#actuation)) |
@@ -76,6 +77,8 @@ Definitions are authored in real metres and compressed to game units once. The f
 The Ship Sizes scenario (`script/Config/Scenarios/ShipSizes.lua`) flies them by hand: the player starts in front of a station in a fighter, and B swaps the ship for the next, a hauler, a frigate, a freighter, a battleship and the fighter again, each with its kind's hull, profile and weapons (`LimitTheoryRedux:replacePlayerShipByKind`). The overlay has the ship's top speed, response time and turn. The left and right arrow keys make the turning slower and quicker in steps (rate and times together, 60% to 200%). A battleship lies still on the way to the station and another passes the start slowly, to judge size by. The new ship lies still where the last one was, or at the nearest spot with room for its hull. `Constructs/ShipSizesTest` presses through them.
 
 A ship gets its profile by passing `flightProfile` in the config of `ShipGenerator` (and so of `ConstructManager:createShip`): the generator adds the component and applies the profile to the rigid body through `FlightProfileHelper.applyToRigidBody`. That sets the mass, the drag, no friction, no sleeping and the soft-CCD distance (one frame of travel at `maxSpeed`). Hull size stays in `Config.game.shipHulls`.
+
+A profile in `FlightProfileDefs` is a ship as it is built, with sound modules. What it is fitted with now moves its limits from there ([Ship modules](fitting.md#what-a-ship-gets-from-its-modules)): `FlightProfileComponent:getProfile` then gives a profile of the ship's own, in place of its class's (`getClass`). An autopilot plans with the weaker of forward and reverse thrust (`FlightProfileHelper.steeredThrust`), since it brakes with what it speeds up with. Its forward axis is a share of that; `NavAgentHelper.writeAxes` makes it the share of the engines' own thrust ahead, and of the thrusters' astern.
 
 ## Writers
 
@@ -161,4 +164,4 @@ A hit knocks charge out of a drive that charges or runs (`TravelDriveSystem:onHi
 | Freighter | about 4 | about 8 |
 | Bulk freighter | about 10 | far more |
 
-The ships' numbers in `ShipKindDefs` come from this table, with a fighter's average fire from afar: 18 damage a second at a small or a narrow ship, up to 30 at a wide one.
+The ships' shields (a module of each one's loadout, `ModuleDesignDefs`) and their `driveStrength` come from this table, with a fighter's average fire from afar: 18 damage a second at a small or a narrow ship, up to 30 at a wide one.

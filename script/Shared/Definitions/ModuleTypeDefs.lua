@@ -1,7 +1,8 @@
 ---The module types: the kinds of module there are, by id, and the stats each type's modules carry. A
 ---stat has a kind (`number`, at least 0; `flag`, true or false; `text`) and says what it means. Every
----design of a type (`ModuleDesignDefs`) gives each of its stats. Ids are stable: designs, slot types,
----saves and mods name them. `FittingData` checks them.
+---design of a type (`ModuleDesignDefs`) gives each of its stats. What a ship gets from them all together is
+---the fold's (`StatFold`). Ids are stable: designs, slot types, saves and mods name them. `FittingData`
+---checks them.
 ---Design: doc/script/fitting.md
 
 ---@class ModuleStatSpec
@@ -18,7 +19,7 @@ local ModuleTypes = {
         output = { kind = "number", about = "MW it supplies" },
     } },
     engine = { name = "Engine", stats = {
-        thrust = { kind = "number", about = "Forward thrust, N" },
+        thrust = { kind = "number", about = "Forward thrust of a ship with one in every engine slot, N" },
         boost = { kind = "number", about = "Thrust added at full boost, as a share of its thrust" },
     } },
     ["maneuvering-thrusters"] = { name = "Maneuvering thrusters", stats = {
