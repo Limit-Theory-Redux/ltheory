@@ -124,6 +124,15 @@ SaveGame.section {
 }
 SaveGame.rng("player.lives", function() return require("Shared.Helpers.SimRandom").get("PlayerLives") end)
 
+-- What the player did and how the galaxy's map changed meanwhile (`PlayerStory`), as facts.
+SaveGame.section {
+    id = "player.story",
+    version = 1,
+    optional = true,
+    save = function() return require("Modules.Player.Managers.PlayerStory"):data() end,
+    load = function(data) require("Modules.Player.Managers.PlayerStory"):load(data) end,
+}
+
 -- The player's faction (`PlayerFaction`): the faction itself is an entity saved with the world.
 SaveGame.section {
     id = "player.faction",

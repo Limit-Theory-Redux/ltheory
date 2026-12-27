@@ -111,7 +111,7 @@ another.
   (`Needs.covets`). Their tension builds faster by it (`DiplomacyProcess`, `covet`), a leader goes to
   war on worse odds for it (`StrategyProcess`, `wantOdds`), and one who declined is asked again once
   there is more to gain. A war for a good says so: "goes to war with ... over food" (the event's
-  `outcome`).
+  `outcome`, and its [reason](#every-event-says-why)).
 - **Goals.** The systems that make what is needed are attacked first (`wantWorth`).
 - **Peace.** Trade between two factions ties them (`Needs.tie`, the share of all their trade that is
   with each other) and slows their tension (`peaceOfTrade`). War cuts it: nothing is carried across a
@@ -119,8 +119,34 @@ another.
   tires of war sooner (`hungerWeariness`).
 - **Settling.** New stations go first where there is more of what is lacking (`needSettles`).
 
-About one war in three is over a good; the rest are over borders, grudges and faith as
-before. `Strategy/NeedsTest` holds all of this.
+About one war in six is over a good more than over anything else. `Strategy/NeedsTest` holds all of this.
+
+### Every event says why
+
+A war, a peace, an oath broken or given, a breakaway and a coup each have a reason (`Shared/History/Reasons`). The
+process that decides writes the strongest one into the event at that moment: `why`, one short word, and `whyOf`, one id
+whose kind goes by the word. Nothing is worked out later, nothing is drawn for it, and nothing decides differently.
+
+| War | when | `whyOf` |
+|---|---|---|
+| `lost` | the other took a system in the last 100 years and still holds it | the event it was lost in |
+| `word` | the other broke its oath or broke away in the last 60 years | that event |
+| `free` | the attacker did so itself | that event |
+| `good` | the attacker covets a good of the other's | the good; `outcome` names it |
+| `grudge` | the two leaders are rivals | the other leader |
+| `sworn` | an oath: to keep it, to be free of it, or to stand by a liege | the liege |
+| `border` | none of these | the system their border runs through |
+
+An old loss or a broken oath weighs less with the years, a good by how short it is. A peace has a beaten side (`systems`,
+`ships`), a shortage (`hunger`), weariness, or the end of the war it was joined for. An oath broken names what took most
+from the loyalty (`CivAllegianceProcess:target`), a coup what made it possible.
+
+`Narrator` ends the event's line with it, from each side's view; the chronicle, the map and the docks tell that line. The
+local history says what a neighbour's war is about while the reason stands (`Reasons.stands`): when the lost system has
+come back, the war has lost its point. The [news](news.md) have sentences of their own. Events from before reasons were
+kept have none and are told without one.
+
+`History/ReasonsTest` checks over whole histories that every war's reason is true when it is written down.
 
 ### What play writes
 
@@ -230,6 +256,8 @@ How civilization spreads is a ruleset (`GenConfig.historySpread`, `CivModel.spre
 - **Pirates** build no gates. They gather in wild systems next to a rich one (`wildLure`), and a pirate realm gets one.
 - What passes between systems, trade, borders, war and flight, passes over the ways that work (`system.open`).
 - `liveliness` makes sure a game starts among at least `startSystems` connected, settled systems.
+
+The running game goes on with the same work ([expeditions](travel-and-weather.md#wild-space)).
 
 So life fills some regions and leaves others wild. On normal galaxies, at the default settings, a bit over half of the
 systems are settled after 2,000 years, wild systems lie next to each other, and in some galaxies one realm with its
@@ -465,10 +493,24 @@ visit elsewhere.
 
 #### The player's deeds
 
-The running game adds to the legends (`Shared/History/LiveLegends`, from `Mind`: [strategy.md](strategy.md)). A
-fight in the live system that costs `minShips` ships is remembered as a battle: one between two factions by the
-names of the past's battles, the player's own after the player ("Free Company's Victory", or "The Lone Captain's
-Victory" while they have no faction). A fight goes on from tick to tick of the live history while ships are lost
+The running game adds to the legends (from `Mind`: [strategy.md](strategy.md)). A battle between two factions in the
+live system that costs `minShips` ships is remembered by the names of the past's battles (`Shared/History/LiveLegends`).
+What the player does (`Shared/History/LiveDeeds`) needs far less:
+
+- **A fight they took part in** counts from `playerShips` ships lost, all sides together: theirs, a realm's and
+  raiders without one. Ships lost near the player within ten minutes of each other are one fight, and it is theirs
+  once they hit or were hit in it (`PlayerFights`). It is a deed, a crime where one of theirs was seen, or a
+  defence against raiders, and is named so.
+- **Good done at a station**: one saved from a raid, one founded, one brought at least half of what it had run
+  out of, and an old trail followed to its end (`CivEvent` `goodDeed`; the event `built` for a new station).
+
+`Modules/History/PlayerDeeds` gathers these from what the game reports and hands them over with the tick. Each is a
+line of the chronicle and a story for the news. The strongest of an evening (`eveningS` of play) in a system gives
+a place its name, "The Lone Captain's Stand" or "Free Company's Landing" (`deedWeight` weighs the rest against a
+fight's ships), and a galaxy keeps `mostNames` of them: the weakest gives way, and the place is called as before
+when it is next made. The field of the player's own fight holds no credits.
+
+A fight goes on from tick to tick of the live history while ships are lost
 in it, and what it costs after it became a legend adds to the legend's losses. The first tick without a loss
 ends it. Fights under way are kept in the model (`fights`) and saved with it.
 
@@ -477,7 +519,7 @@ It is a legend like the others: when the system is entered again its battlefield
 nearest ore field takes its name, and stations tell of it. Its signals are placed after all others, so those
 keep their placement indices.
 
-`Strategy/PlayerLegendTest` plays a win past the threshold through a visit elsewhere and a save.
+`History/PlayerDeedsTest` checks the counting of fights and which deeds keep a name; `Strategy/PlayerLegendTest` plays a win past the threshold through a visit elsewhere and a save.
 
 `History/LegendsTest` checks the rules on hand-made wars and over a whole history, and the telling; `Testbeds/Chronicle`
 times the pass.

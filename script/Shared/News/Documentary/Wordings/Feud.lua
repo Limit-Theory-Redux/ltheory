@@ -149,6 +149,15 @@ return {
         "{R:F} started it. What for, the archives don't say.",
         "It was {R:F} that declared war on {R:G}. The date is known. The reason isn't.",
     },
+    ["feud.because"] = {
+        "{R:F} moved first, and the reason is on record: {reason}.",
+        "It was {R:F} that declared it. The archives give the reason: {reason}.",
+        "It started over one thing: {reason}. {R:F} made the first move.",
+    },
+    ["feud.whys"] = {
+        "{overN} were fought over goods that one side lacked. The others had other reasons.",
+        "{overN} times it was about goods that one side needed. The rest of the wars had reasons of their own.",
+    },
     ["feud.first"] = {
         "That first war ran for {len}. It ended with {S:X} in new hands and nothing else decided.",
         "It was over after {len}. {R:F} had taken {S:X}, and both sides signed.",

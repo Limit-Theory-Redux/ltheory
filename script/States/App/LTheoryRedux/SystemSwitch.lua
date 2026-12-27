@@ -572,6 +572,8 @@ return function(LimitTheoryRedux)
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
         -- Truces end with the system, before the player's ships are written down: each keeps its own team.
         require('Modules.Factions.Managers.FactionManager'):clearTruces()
+        -- The drones that are out are taken aboard while their carriers are there to take them.
+        require('Modules.Drones.Systems.DroneSystem'):clear()
         -- Their ships that follow them near enough go through the jump with them (`FarAssets:carry`).
         FarAssets:setGame(self)
         -- Who was on their way through a wormhole a ship opened goes on as if they were through.

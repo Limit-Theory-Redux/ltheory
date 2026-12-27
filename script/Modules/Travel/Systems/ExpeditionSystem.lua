@@ -118,11 +118,12 @@ function ExpeditionSystem:look(model, now)
     self.lookAt = now + config().lookS
     for _, faction in ipairs(model:territory()) do
         local systems = held[faction.id] or {}
-        local work = #systems > 0 and spread:best(model, faction, systems) or nil
+        local work = #systems > 0 and spread:best(model, faction, systems, config().stretch) or nil
         local price = work and ExpeditionChoice.price(work, model.rates.stationCost, config()) or 0
         if first and work then
-            -- What it had saved when the history ended: with nearly all of it, it is at it already.
-            local share = math.min(1, (faction.frontier or 0) / math.max(work.cost, 1))
+            -- Somewhere on its way to what it had saved when the history ended: with nearly all of it, it is at it
+            -- already.
+            local share = self:rng():getUniform() * math.min(1, (faction.frontier or 0) / math.max(work.cost, 1))
             self.funds[faction.id] = share * price
             self.nextAt[faction.id] = now + self:rng():getUniform() * config().everyS
             if share >= config().underWay and self:mayWork(model, work) then

@@ -1,13 +1,14 @@
 --[[
-HudPlacesTest: checks the places the HUD marks in the view (HudPlaces, PlacesInView): the planets, moons, stations
-and gates the player knows. Bare entities, without a game.
+HudPlacesTest: checks the places the HUD marks in the view (HudPlaces, PlacesInView): the stars, planets, moons,
+stations and gates the player knows; and which natural bodies are on the radar. Bare entities, without a game.
 
 - The feed: each place with its kind, name, distance and size, where its body is; one that is gone
-  leaves it; what the sensor marks itself is `sensed`, a planet it hears isn't.
-- The marks: only what is in view and not sensed; of two on top of each other the planet before its moon, of two
-  stations the nearer; one that fills the view has none.
+  leaves it; what the sensor marks itself is `sensed`, a star or a planet it hears isn't.
+- The marks: only what is in view and not sensed; of two on top of each other the star before its planet and the
+  planet before its moon, of two stations the nearer; one that fills the view has none.
 - The words: the place looked at, and the three nearest others whose name is known; none at one the free cursor
   names itself.
+- The radar: a star and a planet that are heard, without a ghost once they aren't; a rock only as the target.
 
 Logs "HudPlacesTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
 ]]
@@ -22,6 +23,7 @@ local Knowledge = require('Modules.Discovery.Managers.Knowledge')
 local PhysicsComponents = require('Modules.Physics.Components')
 local HudPlaces = require('Modules.UI.HudPlaces')
 local PlacesInView = require('UI.HmGui.Components.Hud.Sensor.PlacesInView')
+local SensorRadar = require('UI.HmGui.Components.Hud.Sensor.SensorRadar')
 
 ---@class HudPlacesTest: Application
 local HudPlacesTest = Subclass("HudPlacesTest", Application)
@@ -66,15 +68,17 @@ function HudPlacesTest:feed()
     self.far = thing("Brosi II", Celestial.Planet(), 6000, 0, 10000, 5)
     self.behind = thing("Brosi III", Celestial.Planet(), 0, 0, -1000, 5)
     self.station = thing("Refinery 1", Constructs.SpaceStation(), -500, 0, 1000, 1)
+    self.star = thing("Brosi", Celestial.Star(), 0, 4000, 10000, 50)
     HudPlaces:clear()
     local places = HudPlaces:refresh(Position(0, 0, 0), nil, 0)
-    self:check(#places == 5, "every known place is in the feed: " .. #places)
+    self:check(#places == 6, "every known place is in the feed: " .. #places)
     local byName = {}
     for _, place in ipairs(places) do byName[place.name] = place end
     local planet = byName["Brosi I"]
     self:check(planet and planet.kind == "planet" and planet.named and math.abs(planet.distance - 1000) < 1e-3
         and planet.radius == 5, "a planet has its kind, name, distance and size")
     self:check(byName["Refinery 1"] and byName["Refinery 1"].kind == "station", "and a station")
+    self:check(byName["Brosi"] and byName["Brosi"].kind == "star" and byName["Brosi"].named, "and a star")
 
     -- A station is where its body is, whatever its transform says
     local rb = RigidBody.CreateSphere()
@@ -93,14 +97,15 @@ function HudPlacesTest:feed()
     end
     planet = byName["Brosi I"]
 
-    -- The sensor hears the station and a planet
+    -- The sensor hears the station, a planet and the star
     local function contact(entity, kind)
         return { object = { entity = entity, kind = kind }, reading = { tier = 2 } }
     end
-    local picture = { objects = { contact(self.station, "station"), contact(self.planet, "planet") } }
+    local picture = { objects = { contact(self.station, "station"), contact(self.planet, "planet"),
+        contact(self.star, "star") } }
     HudPlaces:refresh(Position(0, 0, 0), picture, 0)
     self:check(byName["Refinery 1"].sensed, "the sensor marks the station it hears")
-    self:check(not planet.sensed, "but no planet")
+    self:check(not planet.sensed and not byName["Brosi"].sensed, "but no planet and no star")
     picture.target = { contact = picture.objects[2] }
     HudPlaces:refresh(Position(0, 0, 0), picture, 0)
     self:check(planet.sensed, "unless it is the target")
@@ -111,29 +116,39 @@ function HudPlacesTest:feed()
         local shown = { contacts = contacts, target = target }
         return names(PlacesInView.marksOf(VIEW, HudPlaces:refresh(Position(0, 0, 0), picture, 0), shown))
     end
-    self:check(marked(true, true) == "Brosi I a, Brosi II", "with the sensor's marks: only what they leave")
-    self:check(marked(false, true) == "Brosi I a, Brosi II, Refinery 1",
+    self:check(marked(true, true) == "Brosi, Brosi I a, Brosi II", "with the sensor's marks: only what they leave")
+    self:check(marked(false, true) == "Brosi, Brosi I a, Brosi II, Refinery 1",
         "without its contacts' marks the station it hears too")
-    self:check(marked(false, false) == "Brosi I, Brosi II, Refinery 1", "without its target's mark the target too")
+    self:check(marked(false, false) == "Brosi, Brosi I, Brosi II, Refinery 1",
+        "without its target's mark the target too")
 end
 
 function HudPlacesTest:marks()
     local places = HudPlaces:refresh(Position(0, 0, 0), nil, 0)
     local marks = PlacesInView.marksOf(VIEW, places)
-    self:check(names(marks) == "Brosi I, Brosi II, Refinery 1",
-        "in view: the planets ahead and the station, no moon before its planet: " .. names(marks))
-    self:check(marks[1].place.name == "Brosi I" and math.abs(marks[1].px - 960) < 1e-3, "a place ahead is mid-screen")
+    self:check(names(marks) == "Brosi, Brosi I, Brosi II, Refinery 1",
+        "in view: the star, the planets ahead and the station, no moon before its planet: " .. names(marks))
+    self:check(marks[1].place.name == "Brosi", "the star comes first")
+    self:check(marks[2].place.name == "Brosi I" and math.abs(marks[2].px - 960) < 1e-3, "a place ahead is mid-screen")
     local words = PlacesInView.wordsOf(marks)
     self:check(words[1].place.name == "Brosi I" and words[1].looked == 1, "the one looked at has the first words")
-    self:check(#words == 3, "and the nearest others have words too: " .. #words)
+    self:check(#words == 4, "and the nearest others have words too: " .. #words)
     words = PlacesInView.wordsOf(marks, { [self.planet.id] = true })
-    self:check(#words == 2 and words[1].place.name ~= "Brosi I", "the one the free cursor names has none")
+    self:check(#words == 3 and words[1].place.name ~= "Brosi I", "the one the free cursor names has none")
     words = PlacesInView.wordsOf(marks, nil, self.planet.id)
-    self:check(#words == 2 and words[1].place.name ~= "Brosi I", "nor has the one the reticle frames")
+    self:check(#words == 3 and words[1].place.name ~= "Brosi I", "nor has the one the reticle frames")
 
     self.moon:get(PhysicsComponents.Transform):setPos(Position(100, 0, 1000))
     marks = PlacesInView.marksOf(VIEW, HudPlaces:refresh(Position(0, 0, 0), nil, 0))
     self:check(names(marks):find("Brosi I a", 1, true), "a moon clear of its planet shows")
+
+    local star = self.star:get(PhysicsComponents.Transform)
+    local at = star:getPos()
+    star:setPos(Position(0, 0, 10000))
+    marks = PlacesInView.marksOf(VIEW, HudPlaces:refresh(Position(0, 0, 0), nil, 0))
+    self:check(names(marks):find("Brosi,", 1, true) and not names(marks):find("Brosi I,", 1, true),
+        "no planet before its star: " .. names(marks))
+    star:setPos(at)
 
     -- Up close a planet needs no mark
     self.planet:get(PhysicsComponents.Transform):setPos(Position(0, 0, 8))
@@ -151,6 +166,19 @@ function HudPlacesTest:marks()
     self:check(faint == 3, "three names away from the middle: " .. faint)
 end
 
+function HudPlacesTest:radar()
+    local function shows(kind, tier, ghost, isTarget)
+        return SensorRadar.shows({ object = { kind = kind }, reading = { tier = tier }, ghost = ghost }, isTarget)
+    end
+    self:check(shows("star", 1, false, false) and shows("planet", 2, false, false),
+        "a star and a planet that are heard are on the radar")
+    self:check(not shows("star", 0, true, false) and not shows("planet", 0, true, false), "they leave no ghost")
+    self:check(shows("ship", 1, false, false) and shows("ship", 0, true, false), "a ship is, and leaves one")
+    self:check(not shows("asteroid", 3, false, false) and not shows("asteroid", 0, true, false), "a rock isn't")
+    self:check(shows("asteroid", 1, false, true) and shows("asteroid", 0, true, true), "unless it is the target")
+    self:check(not shows("ship", 0, false, true), "a target never heard isn't")
+end
+
 function HudPlacesTest:gone()
     Registry:destroyEntity(self.station)
     for _, place in ipairs(HudPlaces:refresh(Position(0, 0, 0), nil, 0)) do
@@ -165,6 +193,7 @@ function HudPlacesTest:onInit()
     Knowledge:begin("everything")
     self:feed()
     self:marks()
+    self:radar()
     self:gone()
     HudPlaces:clear()
     Log.Info("HudPlacesTest: %d checks passed, %d failed", self.passed, self.failed)

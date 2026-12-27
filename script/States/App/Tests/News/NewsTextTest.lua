@@ -190,6 +190,12 @@ function NewsTextTest:live(model)
         { kind = "deed", actors = { a }, magnitude = 1, outcome = "station" },
         { kind = "deed", actors = {}, magnitude = 1, outcome = "built", who = "Tamsin Orrel" },
         { kind = "deed", actors = { b }, magnitude = 1, outcome = "lost", who = "Tamsin Orrel" },
+        { kind = "deed", actors = {}, magnitude = 9, outcome = "raiders", who = "Tamsin Orrel" },
+        { kind = "deed", actors = { a, b }, magnitude = 12, outcome = "fight" },
+        { kind = "goodDeed", actors = { a }, magnitude = 1, outcome = "saved", who = "Tamsin Orrel", site = station },
+        { kind = "goodDeed", actors = { a }, magnitude = 1, outcome = "relief", site = station, good = "steel" },
+        { kind = "goodDeed", actors = {}, magnitude = 1, outcome = "trail", who = "Tamsin Orrel",
+            site = "The Lost Fleet" },
     }
     for i, e in ipairs(entries) do
         e.id, e.place, e.year, e.figures = "entry" .. i, place, model.year, {}

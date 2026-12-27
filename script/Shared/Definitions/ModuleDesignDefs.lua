@@ -1,5 +1,6 @@
----The module designs: what modules are built from. A design gives every number a module built from it
----starts with: a module copies them (`ShipModule.create`), and from then on its numbers are its own.
+---The module designs every game starts with: what modules are built from. A game copies them and from then
+---on has its own, which its save holds (`ModuleDesigns`). A design gives every number a module built from
+---it starts with: a module copies them (`ShipModule.create`), and from then on its numbers are its own.
 ---`FittingData` checks each against its module type (`ModuleTypeDefs`) and keeps them in this order,
 ---the catalogue's: a slot's default design is the first of its type at its size. A machine's thrust and
 ---torque are what the whole ship gets with one in every slot for it, however many those are; a flight
@@ -17,7 +18,7 @@
 ---@field year integer The year it was made
 ---@field health number
 ---@field power { idle: number, full: number } MW drawn idle and fully working
----@field heat number A second, fully working
+---@field heat number What it gives off, fully working (`ShipHeat`)
 ---@field mass number kg
 ---@field volume number m3
 ---@field stats table<string, any> Every stat its type names and no other
@@ -379,6 +380,21 @@ local ModuleDesigns = {
         maker = "Halden Yards", archetype = "Barge pod", revision = 1.0, year = 142,
         health = 1800, power = { idle = 0, full = 0 }, heat = 0, mass = 6400, volume = 96,
         stats = { capacity = 2400 },
+        traits = {} },
+    { id = "cargo-l-deep", type = "cargo-pod", size = "l",
+        maker = "Halden Yards", archetype = "Deep pod", revision = 1.0, year = 142,
+        health = 2250, power = { idle = 0, full = 0 }, heat = 0, mass = 8000, volume = 120,
+        stats = { capacity = 3000 },
+        traits = {} },
+    { id = "cargo-l-stack", type = "cargo-pod", size = "l",
+        maker = "Halden Yards", archetype = "Stack pod", revision = 1.0, year = 142,
+        health = 3750, power = { idle = 0, full = 0 }, heat = 0, mass = 13000, volume = 200,
+        stats = { capacity = 5000 },
+        traits = {} },
+    { id = "cargo-l-silo", type = "cargo-pod", size = "l",
+        maker = "Halden Yards", archetype = "Silo pod", revision = 1.0, year = 142,
+        health = 4700, power = { idle = 0, full = 0 }, heat = 0, mass = 16000, volume = 250,
+        stats = { capacity = 6250 },
         traits = {} },
 
     -- Drone bays

@@ -83,6 +83,8 @@ function WildSpaceTest:expeditions()
     Expeditions.appear = function() end
     Expeditions:look(model, 0)
     local atIt = #Expeditions.list
+    local realms = #model:territory()
+    self:check(atIt <= 0.3 * realms, "few are at it as the game begins (%d of %d realms)", atIt, realms)
     for _, expedition in ipairs(Expeditions.list) do
         local way = model.ways[expedition.work.way]
         self:check(expedition.stage == "build" and way.state ~= "none", "a realm that had the money is at it already")

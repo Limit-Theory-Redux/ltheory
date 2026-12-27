@@ -233,12 +233,12 @@ local function driveIdle(ship)
 end
 
 ---Starts a head order that has not begun: the ship gets its agent, and a Hold or a Seek its goal. An order
----whose ship's flight limits have changed starts over with a new agent, once a new plan may be made (`ensurePlan`).
+---whose ship needs a new agent (`NavAgents.outdated`) starts over, once a new plan may be made (`ensurePlan`).
 ---@param world NavWorldComponent
 ---@param head OrderHead
 local function beginOrder(world, head)
     local flight = head.order:get(Components.OrderFlight)
-    if NavAgents.outdated(head.ship)
+    if NavAgents.outdated(head.ship, head.dt)
         and (not flight.begun or driveIdle(head.ship) and not PlanFlight.onArc(flight.plan)) then
         startOver(world, head.ship, flight)
         NavAgents.detach(world, head.ship)

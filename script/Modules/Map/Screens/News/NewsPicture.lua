@@ -1,6 +1,7 @@
 local DrawEx = require("UI.DrawEx")
 local EntityName = require("Shared.Helpers.EntityName")
 local MapStyle = require("Modules.Map.MapStyle")
+local ScreenKit = require("Modules.Map.Screens.ScreenKit")
 
 local C, F = MapStyle.Color, MapStyle.Font
 
@@ -108,21 +109,17 @@ function NewsPicture.keep()
     before, shown = nil, nil
 end
 
--- A name on a dark ground with a border, its middle at `cx`, kept inside the box.
-local function tag(text, size, cx, y, x0, x1, color)
-    local k = MapStyle.scale
-    local w = MapStyle.font(F.Semibold, size):getSize2(text).x + 16 * k
-    local h = (size + 10) * k
-    local x = math.floor(math.max(x0 + 6 * k, math.min(cx - w * 0.5, x1 - w - 6 * k)))
-    DrawEx.SimpleRect(x, y, w, h, MapStyle.color(C.Void, 0.85))
-    DrawEx.SimpleBorder(1, x, y, w, h, MapStyle.color(color))
-    MapStyle.text(text, size, x, y, w, h, color, 1, F.Semibold, 0.5)
-end
+---@class NewsPictureMark
+---@field system integer
+---@field name string
+---@field color Color
 
----The names over the picture: the systems the player knows, where they are, and the place itself with its mark.
+---The names over the picture: the place itself with its mark, where the player is, other `marks`, and the systems the
+---player knows. A name that would lie on one of these is left out.
 ---@param view MapView
 ---@param target NewsPictureTarget|nil
-function NewsPicture.draw(view, target, x, y, w, h)
+---@param marks NewsPictureMark[]|nil
+function NewsPicture.draw(view, target, x, y, w, h, marks)
     if not target or view.data.count == 0 then return end
     local k, data = MapStyle.scale, view.data
     local function inside(px, py, pad) return px and px > x + pad and px < x + w - pad and py > y + pad and py < y + h - pad end
@@ -132,24 +129,31 @@ function NewsPicture.draw(view, target, x, y, w, h)
     elseif data.px[target.system] then
         mx, my = view:systemScreen(target.system)
     end
-    if view:systemAlpha() < 0.5 then
-        local font = MapStyle.font(F.Medium, 12)
-        for i = 1, data.count do
-            if i ~= target.system and data:known(i) then
-                local sx, sy = view:systemScreen(i)
-                if inside(sx, sy, 10 * k) and sx + 14 * k + font:getSize2(data.names[i]).x < x + w then
-                    MapStyle.text(data.names[i], 12, sx + 14 * k, sy - 9 * k, 240 * k, 18 * k, C.Ink2, 0.8, F.Medium)
-                end
-                if i == view.here and inside(sx, sy, 30 * k) then
-                    DrawEx.Ring(sx, sy, 13 * k, MapStyle.color(C.UpInk, 0.9), true)
-                    tag("YOU ARE HERE", 11, sx, sy + 18 * k, x, x + w, C.UpInk)
-                end
-            end
-        end
-    end
+    local taken = {}
     if inside(mx, my, 24 * k) then
         DrawEx.Ring(mx, my, 20 * k, MapStyle.color(target.color), true)
-        tag(target.name, 13, mx, my + 26 * k, x, x + w, target.color)
+        ScreenKit.tag(target.name, 13, mx, my + 26 * k, x, x + w, target.color, taken)
+    end
+    if view:systemAlpha() >= 0.5 then return end
+    local hx, hy = view:systemScreen(view.here)
+    if inside(hx, hy, 30 * k) then
+        if view.here ~= target.system then DrawEx.Ring(hx, hy, 13 * k, MapStyle.color(C.UpInk, 0.9), true) end
+        ScreenKit.tag("YOU ARE HERE", 11, hx, hy - 38 * k, x, x + w, C.UpInk, taken)
+    end
+    for _, mark in ipairs(marks or {}) do
+        local sx, sy = view:systemScreen(mark.system)
+        if inside(sx, sy, 24 * k) then ScreenKit.tag(mark.name, 12, sx, sy + 16 * k, x, x + w, mark.color, taken) end
+    end
+    local font = MapStyle.font(F.Medium, 12)
+    for i = 1, data.count do
+        local sx, sy = nil, nil
+        if i ~= target.system and data:known(i) then sx, sy = view:systemScreen(i) end
+        if inside(sx, sy, 10 * k) then
+            local nw = font:getSize2(data.names[i]).x
+            if sx + 14 * k + nw < x + w and ScreenKit.free(taken, sx + 14 * k, sy - 9 * k, nw, 18 * k) then
+                MapStyle.text(data.names[i], 12, sx + 14 * k, sy - 9 * k, 240 * k, 18 * k, C.Ink2, 0.8, F.Medium)
+            end
+        end
     end
 end
 

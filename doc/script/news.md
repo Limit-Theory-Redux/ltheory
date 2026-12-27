@@ -13,6 +13,7 @@ player heard (`NewsDesk`) and saves it. The numbers are in `script/Shared/Defini
 | `Past.lua` | an index of the history: whose event is which, wars with their ends, who held what |
 | `Sheets.lua` | an event into a sheet of facts |
 | `Desks.lua`, `Desks/` | what each kind of event is told with: angles, headlines, sentences |
+| `Causes.lua` | why an event happened, as facts and as a sentence |
 | `Clauses.lua` | sentences several desks share: losses, sizes, earlier wars, quotes |
 | `Quotes.lua` | what people say, by the moment and their character |
 | `Phrases.lua` | words that lean to one side |
@@ -55,6 +56,11 @@ cause says so.
 
 To add a wording, add a line to its list. To add a kind of event, add a desk and, for the running game, a sheet.
 
+## Why it happened
+
+A sheet has the reason the history wrote down for its event (`cause`, from [`CivEvent.why`](history.md#every-event-says-why)).
+`Causes.lua` has one sentence for each, and the writer puts it first among the details, unless the angle tells it already.
+
 ## Whose paper it is
 
 A paper belongs to a realm or to nobody (`NewsPaper.realm`). A realm's paper tells the same facts with its own words
@@ -79,7 +85,7 @@ from before the game began is no news.
 What the history doesn't write down comes from `WorldEvents` at once: shortages, robberies, convoys, strikes, new
 stations and the player's ships lost elsewhere. `NewsFacts.of` turns each into plain facts, with names and the
 history's ids, because entities are others after a load. Battles, lost stations and deeds are history entries
-(`LiveEntries`). `Desks/Live.lua` has the words for both.
+(`LiveEntries`), and so is good the player did (`goodDeed`, `LiveDeeds`). `Desks/Live.lua` has the words for all.
 
 A shortage is only known while the player is in its system: the history's own stocks move too slowly for one to begin
 during play.
@@ -121,6 +127,10 @@ last. Articles are written while the page is open, each once.
 At most one every `Documentary.everyS` of play, not while one waits to be read, and only on a quiet day: no big story
 (`Big`) waits to be heard or was heard a short while ago. Subjects within reach count more. The last `kept` can be read
 again; of older ones only the subject is known, so none is told twice.
+
+A documentary needs a subject with enough to say (`Documentary.next`). A small galaxy, or one with a short history, may
+have none; then none comes. The next search is as far off as after a documentary: the history hardly moves during play,
+so a sooner one would find the same.
 
 ## Cost
 

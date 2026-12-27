@@ -33,7 +33,7 @@ local LOOK_OF = {
     stationLost = "loss", shipLost = "loss", extinction = "loss", collapse = "loss",
     assassination = "person", fallen = "person", coup = "person", succession = "person",
     shortage = "short", shortageOver = "short", convoy = "haul", robbery = "haul", built = "built", colony = "built",
-    treaty = "peace", deed = "you", plague = "ill",
+    treaty = "peace", deed = "you", goodDeed = "you", plague = "ill",
 }
 
 ---@param event string
@@ -108,9 +108,34 @@ function NewsRows.piece(title, about, read, w, selected, action)
     }
 end
 
+---Something of the player's story: when, what it was, and where.
+---@param e { when: string, icon: string, color: Color, head: string, meta: string }
+---@param w number The list's width
+---@param selected fun(): boolean
+---@param action fun()
+---@return NewsRow
+function NewsRows.deed(e, w, selected, action)
+    local k = MapStyle.scale
+    local tx, tw = 140 * k, w - (140 + RIGHT) * k
+    -- (A long story has hundreds: a line is measured once it shows.)
+    local head, meta
+    return {
+        h = math.floor(72 * k), action = action,
+        draw = function(x, y, _, h)
+            head = head or MapStyle.fit(e.head, F.Semibold, 17, tw)
+            meta = meta or MapStyle.fit(e.meta, F.Regular, 13, tw)
+            ground(x, y, w, h, selected())
+            MapStyle.text(e.when, 13, x + 18 * k, y + PAD * k, 80 * k, 24 * k, C.Ink3, 1, F.Number)
+            MapOutliner.icon(e.icon, 15, x + 104 * k, y + PAD * k, 24 * k, 24 * k, e.color)
+            MapStyle.text(head, 17, x + tx, y + PAD * k, tw, 24 * k, C.Ink, 1, F.Semibold)
+            MapStyle.text(meta, 13, x + tx, y + (PAD + 24) * k, tw, 20 * k, C.Ink3, 1, F.Regular)
+        end,
+    }
+end
+
 ---A heading over the rows after it; with `open` one that folds them away.
 ---@param title string
----@param n integer|nil How many there are
+---@param n integer|string|nil How many there are, or what else stands beside it
 ---@param icon string|nil
 ---@param open boolean|nil
 ---@param action fun()|nil

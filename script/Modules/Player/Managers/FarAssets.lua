@@ -644,7 +644,11 @@ function FarAssets:load(record, now, names)
     for _, w in ipairs(record.work or {}) do
         local commander = not w.lost and entities[w.index]
         local agent = commander and Registry:hasEntity(commander) and commander:get(Economy.EconomyAgent)
-        if agent and w.unmoored then agent.moored = nil end
+        -- One sent off from its mooring takes its standing orders up again, not the order to stay docked.
+        if agent and w.unmoored then
+            require("Modules.Economy.Managers.AgentCommands"):lift(PeopleManager:postOf(commander), agent, true)
+            agent.moored = nil
+        end
         if agent and w.earned ~= 0 then
             if w.earned > 0 then
                 agent:addEarnings("away", w.keep > 0 and w.earned / w.keep or w.earned)
@@ -1150,8 +1154,10 @@ function FarAssets:depart(ship, agent, to, door)
     local journey = { record = record, from = here, to = to, path = path, arriveAt = now + self.jumpS * (#path - 1),
         wormhole = door and door.radius, isLed = isLed }
     -- Each jump after the first takes it a full charge of its own.
-    if door and ship:get(require("Modules.Travel.Components").WormholeDrive) then
-        journey.arriveAt = journey.arriveAt + (#path - 2) * Config.game.wormholeDrive.chargeS
+    local drive = door and ship:get(require("Modules.Travel.Components").WormholeDrive)
+    for leg = 2, drive and #path - 1 or 0 do
+        journey.arriveAt = journey.arriveAt
+            + require("Modules.Travel.Systems.WormholeDriveSystem").chargeOver(drive, path[leg], path[leg + 1])
     end
     self.travelling[#self.travelling + 1] = journey
     removeLive(found.root, found.only)

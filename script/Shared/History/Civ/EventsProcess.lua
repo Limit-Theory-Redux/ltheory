@@ -1,4 +1,5 @@
 local Ways = require("Shared.History.Ways")
+local Why = require("Shared.History.Reasons").Why
 
 -- Design: doc/script/history.md
 
@@ -143,7 +144,7 @@ function CivEventsProcess:secede(model, faction, systems)
     end
     rebel.foundingEvent = model:record(model.Kind.Schism, { actors = { rebel.id, faction.id }, place = far.id,
         outcome = stays and "vassal" or nil, figures = { rebel.ruler, faction.ruler }, magnitude = 1 + #taken,
-        cause = faction.lastWar })
+        cause = faction.lastWar, why = Why.Far, whyOf = capital.id })
     model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
 end
 
@@ -205,7 +206,7 @@ function CivEventsProcess:branchAway(model, faction, held, years)
     if governorId then actors[3] = governorId end
     rebel.foundingEvent = model:record(model.Kind.Schism, { actors = actors, place = s.id,
         outcome = outcome, figures = { rebel.ruler, faction.ruler }, magnitude = 1 + h.stations / 5,
-        cause = cause })
+        cause = cause, why = Why.CutOff })
     model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
 end
 

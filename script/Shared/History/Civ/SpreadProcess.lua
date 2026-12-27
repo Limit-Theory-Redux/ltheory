@@ -42,10 +42,11 @@ end
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param held { [1]: CivSystem, [2]: CivHolding }[]
+---@param stretch number|nil How far beyond what its era dares it looks (1 without)
 ---@return SpreadWork|nil
-function CivSpreadProcess:best(model, faction, held)
+function CivSpreadProcess:best(model, faction, held, stretch)
     local rules, investment = Ways.rules(model), model:process("investment")
-    local reach = Ways.reachOf(model, faction)
+    local reach = Ways.reachOf(model, faction) * (stretch or 1)
     local builds = faction.era >= rules.gateEra and not Order.isFreehold(faction)
     local ease = model:fromOrigin(faction, model.Origin.Hardy) and investment and investment.hardyDifficulty or 1
     local best, bestLooks

@@ -30,6 +30,7 @@ local GATHER_S, TEAR_S, CLOSE_S, TRACE_S = 60, 3, 4, 150
 ---@field side number|nil how far its hull reaches to the side (game units)
 ---@field to integer|nil The galaxy system it leads to; nil where ships only come out of it
 ---@field door Entity|nil The way of the live system it is the picture of, for one nobody made (`GateManager`)
+---@field nature NaturalWormhole|nil What sets it apart when nobody made it
 ---@field isLeft boolean|nil Whether it is to fall shut once nobody is in it
 ---@field came integer How many ships have come out of it, besides the player's
 ---@field lingersS number How long it still stands open once it is let go of
@@ -45,7 +46,7 @@ local OwnWormhole = Class("OwnWormhole", function(self, spec)
     -- How far on it was in each when it was let go of: from there it falls shut.
     self.gathered, self.torn = 0, 0
     self.time, self.lingersS, self.came = 0, 0, 0
-    self.to = spec.to
+    self.to, self.nature = spec.to, spec.nature
     if spec.isOpen then self.phase, self.gathered, self.torn = "open", 1, 1 end
 end)
 
@@ -57,6 +58,7 @@ end)
 ---@field seed number|nil
 ---@field kind number|nil
 ---@field to integer|nil
+---@field nature NaturalWormhole|nil
 ---@field isOpen boolean|nil It stands open from the start
 
 OwnWormhole.TRACE_S = TRACE_S
@@ -93,7 +95,9 @@ end
 ---Moves it on by `dt` seconds.
 ---@param dt number
 function OwnWormhole:advance(dt)
-    self.at, self.time = self.at + dt, self.time + dt
+    local nature = self.nature
+    self.at, self.time = self.at + dt, self.time + dt * (nature and nature:pace() or 1)
+    if nature and self.phase == "open" and nature:spend(dt) then self.isLeft = true end
     if self.phase == "gather" then
         self.gathered = smooth(self.at / self.gatherS)
         if self.at >= self.gatherS then self:go("tear") end
@@ -110,9 +114,21 @@ end
 ---How large it is now: it is never quite still.
 ---@return number
 function OwnWormhole:radius()
-    local t = self.time
-    return self.frame.radius * (1 + BREATH * self.torn * (0.65 * math.sin(0.83 * t + self.seed)
+    local t, breath = self.time, BREATH * (self.nature and self.nature:breath() or 1)
+    return self.frame.radius * (1 + breath * self.torn * (0.65 * math.sin(0.83 * t + self.seed)
         + 0.35 * math.sin(1.97 * t + 2.1 * self.seed)))
+end
+
+---Its frame as it shows to someone at `p`. One nobody made has no back: it turns its front to everyone.
+---@param p Position
+---@return GatePassageFrame frame
+---@return boolean isTurned
+function OwnWormhole:frameFrom(p)
+    local frame = self.frame
+    if not self.nature then return frame, false end
+    local m, f, r, u = frame.mouth, frame.f, frame.r, frame.u
+    if (p.x - m.x) * f.x + (p.y - m.y) * f.y + (p.z - m.z) * f.z >= 0 then return frame, false end
+    return { mouth = m, radius = frame.radius, f = Vec3f(-f.x, -f.y, -f.z), r = Vec3f(-r.x, -r.y, -r.z), u = u }, true
 end
 
 ---@class OwnWormholeLook
@@ -125,6 +141,9 @@ end
 ---@field bend number How far round it space is bent (its radii)
 ---@field streams number How strong the streams to the ship are (0..1)
 ---@field light number How bright it is seen from far off (0..1)
+---@field calm number How far its rim has come to rest (0..1)
+---@field fray number How far its rim is coming apart (0..1)
+---@field pale number How far its light is blue and white instead of blue, violet and rose (0..1)
 
 ---What it looks like now.
 ---@param look OwnWormholeLook Filled
@@ -153,6 +172,8 @@ function OwnWormhole:look(look)
         * smooth(self.bow / 0.8) or 0
     look.light = phase == "trace" and 0.35 * math.exp(-6 * look.old) + 0.65 * look.glow
         or math.max(0.30 * look.gather, look.open) + 0.5 * look.glow
+    look.calm, look.fray, look.pale = 0, 0, 0
+    if self.nature then self.nature:dress(look, self.time, self.seed, phase == "open" and at or 0) end
     return look
 end
 

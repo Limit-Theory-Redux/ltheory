@@ -14,12 +14,15 @@
 
 local Faction = Enums.FactionType
 
----@alias RadioChannel "traffic"|"open"|"distress"
+---@alias RadioChannel "traffic"|"open"|"distress"|"hail" A hail is to the player, wherever they are in the system
 
 ---@class RadioCallKind
 ---@field channel RadioChannel How far it is heard (`Config.game.radio.rangeM`)
 ---@field priority integer 4 how a raid ended, 3 danger to the player or a call for help, 2 a fight near, 1 traffic
 ---@field parts (string|table)[][]
+---@field given table<string, boolean>|nil The names every call of the kind comes with
+---@field calm boolean|nil Whether it waits while a fight is on, whatever its priority
+---@field staleS number|nil How long it waits for its turn at most (`Config.game.radio.staleS` by default)
 
 ---@type table<string, RadioCallKind>
 return {

@@ -203,9 +203,8 @@ end
 
 ---Opens the map on the player's system, framing it.
 function MapView:open()
-    -- What the modes cached of the system's ships (their weapons' reach, their heat) is made again.
+    -- What the modes cached of the system's ships (their weapons' reach) is made again.
     require("Modules.Map.Modes.SystemMarks").reset()
-    require("Modules.Map.Command.CommandMarks").reset()
     self.isOpen = true
     self.labelsDirty = true
     self:renderer()

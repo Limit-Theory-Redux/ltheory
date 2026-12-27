@@ -8,6 +8,7 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
 local CombatEvents = require("Shared.Helpers.CombatEvents")
+local ShipPower = require("Modules.Fitting.ShipPower")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 ---Shields: a ship's shield (`DefenseComponent`) recharges at its rate once it has gone
@@ -195,6 +196,8 @@ function ShieldSystem:registerVars()
     ---@type table<integer, number> Entity id -> when its shield last took damage, or it with its shield down
     ---(`time`)
     self.lastHitAt = {}
+    ---@type table<integer, number> Entity id -> when its shield last recharged (`time`), while it does
+    self.recharging = {}
     ---@type table<integer, { ship: Entity, share: number, glow: number }> Ship id -> its bubble as its travel
     ---drive draws it in: how far (0 wide .. 1 on the hull), and how bright it shows (0..1)
     self.drawn = {}
@@ -381,19 +384,36 @@ function ShieldSystem:drawIn(dt)
     end
 end
 
----Recharges the shields that have rested long enough, and forgets hits that have faded.
+---Recharges the shields that have rested long enough, and tells each one's ship that it does, and once when it
+---no longer does (`ShipPower`).
+---@param dt number
+function ShieldSystem:recharge(dt)
+    for entity, defense in Registry:iterEntities(Constructs.Defense) do
+        local recharges = defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
+            and self.time - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S
+        if recharges then
+            defense:update(dt)
+            self.recharging[entity.id] = self.time
+            ShipPower.report(entity, "shield-generator", 1)
+        elseif self.recharging[entity.id] then
+            self.recharging[entity.id] = nil
+            ShipPower.report(entity, "shield-generator", 0)
+        end
+    end
+    -- Ships that are gone leave nothing behind.
+    for id, at in pairs(self.recharging) do
+        if at ~= self.time then self.recharging[id] = nil end
+    end
+end
+
+---Recharges the shields, and forgets hits that have faded.
 ---@param data EventData
 function ShieldSystem:onPreSim(data)
     local dt = data:deltaTime()
     if dt <= 0 then return end
     self.time = self.time + dt
     self:drawIn(dt)
-    for entity, defense in Registry:iterEntities(Constructs.Defense) do
-        if defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
-            and self.time - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S then
-            defense:update(dt)
-        end
-    end
+    self:recharge(dt)
     -- A delay that has run out is forgotten, so ships that are gone leave nothing behind.
     for id, at in pairs(self.lastHitAt) do
         if self.time - at >= RECHARGE_DELAY_S then self.lastHitAt[id] = nil end

@@ -18,11 +18,16 @@ and takes back aboard when the fight is over. They live in `script/Modules/Drone
 A ship's drone bay is a module in its loadout (`LoadoutDefs`; a frigate's holds
 four strike drones, a battleship's eight), which `ShipFit` gives the ship as its
 bay when it is built ([Ship modules](fitting.md)). A bay that is lost or broken
-launches no more; the drones in flight stay out until they are recalled.
+launches no more; the drones in flight stay out until they are recalled. One
+that is switched off or without power keeps its drones and launches and builds
+none; one short of power builds slower ([Power](power.md)).
 
 A kind without an armament (`Builder`, the industry ship's) never launches: its drones only build
 ([construction](construction.md#work)), which is counted, and drawn near the camera without bodies.
 All drones aboard build, the strike drones too.
+
+A worn bay has room for fewer drones ([Wear and repair](fitting.md#wear-and-repair)): those it can't hold any
+more are lost. Once it is mended it builds them again, as it does the ones lost in a fight.
 
 ## Behaviour
 
@@ -41,6 +46,14 @@ All drones aboard build, the strike drones too.
 - **Loss**: a destroyed drone breaks up (the death effects of
   `WeaponCombatSystem`) and is taken away a second later. A lost carrier leaves
   its drones to finish their fight; then they go dark.
+- **Surrender and jumps**: a carrier that gives up launches nothing and calls its
+  drones back, their guns at rest; taken over, they are its new owner's. A jump
+  takes the drones that are out aboard.
+
+## Strength
+
+A carrier's drones count in what it brings to a fight (`BattleSystem.dronesOf`):
+the guns of those aboard and out, and their hulls, which draw fire off it.
 
 ## Scale
 

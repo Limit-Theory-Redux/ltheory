@@ -1,5 +1,6 @@
 local CivModel = require("Shared.History.CivModel")
 local LiveLegends = require("Shared.History.LiveLegends")
+local LiveDeeds = require("Shared.History.LiveDeeds")
 local LiveEntries = require("Shared.History.LiveEntries")
 local Order = require("Shared.History.Civ.OrderProcess")
 local HomeFleets = require("Shared.History.HomeFleets")
@@ -46,6 +47,7 @@ local Mind = {}
 ---@field years number The model years the tick covers
 ---@field who string|nil How the chronicle names the player
 ---@field played number|nil Seconds of play so far, for what the tick writes
+---@field deeds PlayerDeed[]|nil What the player did since the last tick, and how their fights stand (`LiveDeeds`)
 ---@field lossAt table<integer, number[]>|nil Where each faction lost most of its ships there (`LiveLegends.mark`)
 ---@field lossReach number|nil How far apart ships are lost in one place
 
@@ -246,7 +248,8 @@ local function restrictFacts(model, s, cfg)
             local fight = { system = b.system, sides = { b.a, b.b }, lost = { b.of[b.a], b.of[b.b] } }
             LiveLegends.fought(model, { system = b.system, sides = fight.sides, lost = fight.lost,
                 event = LiveEntries.battle(model, fight, cfg.battleLosses, s.played),
-                at = lossAt[b.of[b.b] > b.of[b.a] and b.b or b.a], reach = s.lossReach })
+                at = lossAt[b.of[b.b] > b.of[b.a] and b.b or b.a], reach = s.lossReach,
+                told = LiveDeeds.tells(model, b.system, s.played, cfg.tickS * 2) })
         end
     end
     each(signals, "combat.stationLost", function(victim, killer, system, count)
@@ -278,19 +281,12 @@ local function restrictFacts(model, s, cfg)
     each(signals, "player.shipKill", function(victim, system, _, count)
         if not known(victim) or not model.systems[system] then return end
         player.standing[victim] = math.max(-1, (player.standing[victim] or 0) - 0.05 * count)
-        local on = LiveLegends.underWay(model, { system = system, sides = { victim }, player = true }) ~= nil
-        local event = LiveEntries.add(model, CivModel.Kind.Deed,
-            { actors = { victim }, place = system, magnitude = count, who = s.who }, { played = s.played, on = on })
-        LiveLegends.fought(model, { system = system, event = event, sides = { victim }, lost = { count },
-            player = true, who = s.who, at = lossAt[victim], reach = s.lossReach })
+        LiveEntries.add(model, CivModel.Kind.Deed,
+            { actors = { victim }, place = system, magnitude = count, who = s.who },
+            { played = s.played, on = LiveDeeds.tells(model, system, s.played, cfg.tickS * 2) })
     end)
     LiveLegends.endTick(model)
-    each(signals, "player.stationBuilt", function(realm, system, _, count)
-        for _ = 1, model.systems[system] and count or 0 do
-            model:record(CivModel.Kind.Deed, { actors = { known(realm) and realm or nil }, place = system,
-                outcome = "built", who = s.who })
-        end
-    end)
+    LiveDeeds.write(model, s.deeds, s.who, s.played)
     each(signals, "player.stationLost", function(killer, system, _, count)
         for _ = 1, model.systems[system] and count or 0 do
             model:record(CivModel.Kind.Deed, { actors = { known(killer) and killer or nil }, place = system,

@@ -26,6 +26,7 @@ local WorkSound    = require('Modules.Audio.Managers.WorkSound')
 local ScreenSound  = require('Modules.Audio.Managers.ScreenSound')
 local SoundVolumes = require('Shared.Audio.SoundVolumes')
 local MusicPlayer  = require('Shared.Audio.MusicPlayer')
+local SoundManager = require('Legacy.Systems.SFX.SoundManager')
 local MusicObject  = require('Types.MusicObject')
 local CombatEvents = require('Shared.Helpers.CombatEvents')
 local ScreenEvents = require('Shared.Helpers.ScreenEvents')
@@ -288,6 +289,8 @@ end
 function SoundTest:checkMusic()
     local audio = GameState.audio
     audio.manager = self.engineAudio
+    -- A track that starts is entered in its sound group.
+    SoundManager:init()
     local file
     for _, name in ipairs((io.listdirex(Config.paths.soundAmbiance))) do
         if name:lower():find("%.ogg$") then file = file or name end

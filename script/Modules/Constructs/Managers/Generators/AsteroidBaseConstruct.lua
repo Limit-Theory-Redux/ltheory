@@ -16,6 +16,7 @@ local Rendering = require("Modules.Rendering.Components")
 local Constructs = require("Modules.Constructs.Components")
 local Docking = require("Modules.Docking.Components")
 local AsteroidBaseGenerator = require("Modules.Constructs.Managers.Generators.AsteroidBaseGenerator")
+local StationFit = require("Modules.Fitting.StationFit")
 local HullMaterials = require("Shared.Helpers.HullMaterials")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
@@ -134,6 +135,7 @@ function AsteroidBaseConstruct.create(base, config)
         clearanceRadius = AsteroidBaseConstruct.clearanceOf(station, info), scale = scale,
         hostEntry = meshes.host, lods = lods, lod = 1, lights = { light }, base = base,
     }))
+    station:add(StationFit.slotsOf(whole, nil, scale, base.seed))
     AsteroidBaseGenerator.endScope()
     return station, info
 end
@@ -206,6 +208,7 @@ function AsteroidBaseConstruct.applyPorts(station, base, info, clamps)
             exitRadii = radii(madd(tops[i].at, tops[i].out, spacing)),
             pathRadii = path,
             maxShipRadiusM = p.maxShipRadiusM,
+            outer = p.outer or nil,
             clamp = clamp,
             guided = not p.outer and base.cave and base.cave.mode == "tunnel" or nil,
             occupant = nil,

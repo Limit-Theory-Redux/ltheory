@@ -1,5 +1,6 @@
 local Ways = require("Shared.History.Ways")
 local Order = require("Shared.History.Civ.OrderProcess")
+local Reasons = require("Shared.History.Reasons")
 
 -- Design: doc/script/history.md
 
@@ -196,12 +197,14 @@ end
 ---@param ratio number
 ---@param owned table<integer, CivSystem[]>
 function CivAllegianceProcess:breakAway(model, sub, liege, ratio, owned)
+    local why, whyOf = Reasons.unrest(model, sub, liege, ratio, self)
     model:pledge(sub, nil)
     local r = model:relation(sub.id, liege.id)
     local war = ratio >= self.warRatio
     r.tension = model.rates.warAt * (war and 1 or 0.5)
     r.lastEvent = model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id },
-        figures = { sub.ruler }, outcome = "independent", magnitude = 1 + #(owned[sub.id] or {}) + (war and 1 or 0) })
+        figures = { sub.ruler }, outcome = "independent", magnitude = 1 + #(owned[sub.id] or {}) + (war and 1 or 0),
+        why = why, whyOf = whyOf })
 end
 
 ---The sub-faction goes over to a neighbouring governor of its origin, or one stronger than its liege, at
@@ -221,7 +224,8 @@ function CivAllegianceProcess:switchLiege(model, sub, liege, held, strength)
             local old = model:relation(sub.id, liege.id)
             old.tension = old.tension + 0.5 * model.rates.warAt
             old.lastEvent = model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id, g.id },
-                figures = { sub.ruler }, outcome = "switched", magnitude = 2 })
+                figures = { sub.ruler }, outcome = "switched", magnitude = 2, whyOf = g.id,
+                why = model:sameOrigin(sub, g) and Reasons.Why.Kin or Reasons.Why.Strong })
             model:relation(sub.id, g.id).lastEvent = old.lastEvent
             return true
         end
@@ -254,7 +258,8 @@ function CivAllegianceProcess:absorb(model, faction, held, strength, shelter)
             local r = model:relation(faction.id, g.id)
             r.tension = 0
             r.lastEvent = model:record(model.Kind.Allegiance, { actors = { faction.id, g.id },
-                figures = { faction.ruler }, outcome = "absorbed", magnitude = 1 })
+                figures = { faction.ruler }, outcome = "absorbed", magnitude = 1, whyOf = g.id,
+                why = shelter and Reasons.Why.Shelter or Reasons.Why.Kin })
             return true
         end
     end

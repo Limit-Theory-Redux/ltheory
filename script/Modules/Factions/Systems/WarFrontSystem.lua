@@ -243,6 +243,11 @@ local function targetOf(front)
     return best
 end
 
+---What a front's attacker is after (`targetOf`).
+---@param front WarFront
+---@return Entity|nil
+function WarFrontSystem:targetOf(front) return targetOf(front) end
+
 ---The live history, which knows what a live ship stands for.
 local function liveHistory() return require("Modules.Strategy.Systems.LiveHistorySystem") end
 

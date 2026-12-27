@@ -285,6 +285,8 @@ Config.game = {
         -- An expedition of difficulty 1 with new gates costs this, `parts` stations' worth in the history
         price = 215000, parts = 4, fundMost = 3,
         incomePerHour = 5500,           -- what a realm saves for it a system it holds stations in
+        -- How far beyond its era's reach a realm dares: by the end of the history every way within it is open
+        stretch = 1.5,
         underWay = 0.85,                -- with this share of the money the realm is at it as the game begins
         ship = "ExpeditionShip", guardKind = "Fighter", guards = 2, standM = 4000, guardM = 400,
         -- The charge: this times the way's difficulty, within limits (seconds)
@@ -407,8 +409,9 @@ Config.game = {
         deathChance = 0.5,
     },
 
-    -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one every ship has
-    -- (`lasers[1]`) up; the player buys the others at a station (`PlayerMining:fit`, credits). Each:
+    -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one a ship is lent
+    -- (`lasers[1]`) up. A module of each is sold at the stations (`PlayerRefit`) for its `price` in
+    -- credits, or, at 0, for what a part of its type and size costs (`ShipPrices.modulePrice`). Each:
     -- how far it reaches, how many units of ore a second it takes on a rock's vein, and its
     -- capacitor, which empties in `burnS` of firing and, once empty, refills in `rechargeS` before the
     -- laser fires again. Off a vein it takes `veinFloor` of that rate; it takes the whole rate within
