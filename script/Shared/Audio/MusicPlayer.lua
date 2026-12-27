@@ -71,7 +71,8 @@ function MusicPlayer:onPreRender(dt)
     if self.currentlyPlaying and not self.currentlyPlaying:IsPlaying() then
         self.currentlyPlaying = nil
         self.currentTrackNum = 0
-    elseif not self.currentlyPlaying and #self.queue > 0 then
+    -- Without an output device no track ever plays, and every frame would start another.
+    elseif not self.currentlyPlaying and #self.queue > 0 and GameState.audio.manager:hasDevice() then
         local trackNum = rng:getInt(1, #self.queue)
 
         if #self.queue > 1 then

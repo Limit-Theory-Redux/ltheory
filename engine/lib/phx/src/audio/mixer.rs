@@ -1,0 +1,863 @@
+//! Groups of sounds with a volume and a muffling of their own, and the voices the computed sounds play on.
+//!
+//! ```text
+//! music ─────┐
+//! interface ─┤
+//! effects ───┼─ limiter ─ output
+//!   own ship, world, distant fights, surroundings
+//! ```
+//!
+//! Every voice's track, filter and place are made once and used again and again, so that a shot costs the
+//! game a few numbers. The ear stays at the origin of the output's coordinates and the voices are placed
+//! around it, which keeps them exact however far out in a system it is.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use glam::{Quat, Vec3};
+use kira::backend::Backend;
+use kira::effect::filter::{FilterBuilder, FilterHandle};
+use kira::listener::ListenerHandle;
+use kira::sound::PlaybackState;
+use kira::sound::static_sound::StaticSoundHandle;
+use kira::track::{SpatialTrackBuilder, SpatialTrackHandle, TrackBuilder, TrackHandle};
+use kira::{AudioManager, Decibels, Easing, PlaybackRate, StartTime, Tween};
+use tracing::warn;
+
+use super::bank::{self, Bank};
+use super::convert::{amplitude_to_decibels, linear_tween};
+use super::sound::WHOLE_SOUND;
+use super::voices::{Changes, PARTS, Part, STORMS, Voice, Voices};
+use crate::math::Position;
+
+/// The highest frequency of an unmuffled sound, in Hz.
+const OPEN: f32 = 20_000.0;
+/// How far a sound pans between the ears: the ear facing away keeps this much less of its amplitude.
+const PANNING: f32 = 0.6;
+/// How much two playings of the same sound differ in pitch, up and down.
+const PITCH_SPREAD: f64 = 0.04;
+/// Milliseconds in which a voice follows a new place or loudness, and in which one that is stopped fades.
+const FOLLOW: u64 = 30;
+const FADE: u64 = 60;
+/// A storm's bed is heard at full strength from anywhere: its shots' distance is in its loudness already.
+const EVERYWHERE: f64 = f64::MAX;
+/// The numbers of the storms' voices, from here up.
+const STORM_IDS: u32 = u32::MAX - STORMS as u32;
+
+/// A group of sounds that can be turned down or muffled together.
+#[luajit_ffi_gen::luajit_ffi]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MixGroup {
+    Music,
+    /// Clicks, radio and signals.
+    Interface,
+    /// All that happens in the world: the groups below.
+    Effects,
+    /// The player's ship and what hits it. Heard through the hull, from no direction.
+    Own,
+    /// Everything else, heard from where it is.
+    World,
+    /// The rumble of far fights.
+    Distant,
+    /// The place around: wind, a station's hum. From no direction.
+    Around,
+}
+
+impl MixGroup {
+    fn part(self) -> Option<Part> {
+        match self {
+            Self::Interface => Some(Part::Interface),
+            Self::Own => Some(Part::Own),
+            Self::World => Some(Part::World),
+            Self::Distant => Some(Part::Distant),
+            Self::Around => Some(Part::Around),
+            Self::Music | Self::Effects => None,
+        }
+    }
+}
+
+/// A group's track with the filter that muffles it.
+struct Group {
+    track: TrackHandle,
+    muffle: FilterHandle,
+}
+
+fn builder() -> (TrackBuilder, FilterHandle) {
+    let mut builder = TrackBuilder::new();
+    let muffle = builder.add_effect(FilterBuilder::new().cutoff(OPEN as f64));
+    (builder, muffle)
+}
+
+enum Output {
+    Flat(TrackHandle),
+    Placed(SpatialTrackHandle),
+}
+
+/// One voice of the output.
+struct Slot {
+    part: Part,
+    output: Output,
+    muffle: FilterHandle,
+    sound: Option<StaticSoundHandle>,
+    /// Whether a voice holds it. One that doesn't may still fade out.
+    taken: bool,
+    /// When it was let go, by the mixer's count of frames.
+    since: u64,
+    /// What it was last told: loudness in dB, highest frequency, pitch.
+    told: [f32; 3],
+}
+
+impl Slot {
+    fn ended(&self) -> bool {
+        self.sound
+            .as_ref()
+            .is_none_or(|sound| sound.state() == PlaybackState::Stopped)
+    }
+
+    fn tell(&mut self, db: f32, hz: f32, pitch: f32, tween: Tween) {
+        let differs = |a: f32, b: f32, by: f32| (a - b).abs() > by;
+        if differs(self.told[0], db, 0.05) {
+            let volume = Decibels(db.max(Decibels::SILENCE.0));
+            match &mut self.output {
+                Output::Flat(track) => track.set_volume(volume, tween),
+                Output::Placed(track) => track.set_volume(volume, tween),
+            }
+            self.told[0] = db;
+        }
+        if differs(self.told[1], hz, hz * 0.01) {
+            self.muffle.set_cutoff(hz as f64, tween);
+            self.told[1] = hz;
+        }
+        if differs(self.told[2], pitch, 0.001) {
+            if let Some(sound) = &mut self.sound {
+                sound.set_playback_rate(PlaybackRate(pitch as f64), tween);
+            }
+            self.told[2] = pitch;
+        }
+    }
+
+    fn place(&mut self, position: [f32; 3], tween: Tween) {
+        if let Output::Placed(track) = &mut self.output {
+            track.set_position(position, tween);
+        }
+    }
+
+    fn stop(&mut self, fade: u64) {
+        if let Some(sound) = &mut self.sound {
+            sound.stop(linear_tween(fade));
+        }
+    }
+}
+
+/// Where a sound is, seen from the ear. One within a metre of it is put a metre ahead: between the ears, both
+/// would face away from it, and it would be weaker than one beside the head.
+fn around(sound: &Position, ear: Position, facing: Quat) -> [f32; 3] {
+    let place = sound.relative_to(ear);
+    if place.length_squared() < 1.0 {
+        (facing * Vec3::NEG_Z).to_array()
+    } else {
+        place.to_array()
+    }
+}
+
+/// The music stepping back.
+struct Dip {
+    /// Seconds until it comes back, and the milliseconds that takes.
+    left: f64,
+    back: u64,
+}
+
+pub(crate) struct Mixer {
+    ear: ListenerHandle,
+    position: Position,
+    facing: Quat,
+    music: Group,
+    interface: Group,
+    effects: Group,
+    own: Group,
+    world: Group,
+    distant: Group,
+    around: Group,
+    music_volume: Decibels,
+    dip: Option<Dip>,
+    slots: Vec<Slot>,
+    voices: Voices,
+    changes: Changes,
+    bank: Arc<Bank>,
+    /// The take each sound played last.
+    last_takes: Vec<usize>,
+    distant_sound: Option<usize>,
+    next_id: u32,
+    dice: u32,
+    frame: u64,
+}
+
+impl Mixer {
+    /// The tracks it takes of the output's own: music, interface and effects.
+    pub const TRACKS: usize = 3;
+
+    pub fn new<B: Backend>(manager: &mut AudioManager<B>) -> Result<Self, String> {
+        let failed = |err: &dyn std::fmt::Display| format!("Cannot set up the sound groups: {err}");
+        let ear = manager
+            .add_listener([0.0; 3], Quat::IDENTITY.to_array())
+            .map_err(|err| failed(&err))?;
+        let mut top = || {
+            let (builder, muffle) = builder();
+            let track = manager.add_sub_track(builder).map_err(|err| failed(&err))?;
+            Ok::<_, String>(Group { track, muffle })
+        };
+        let music = top()?;
+        let interface = top()?;
+        let mut effects = top()?;
+        let mut under = || {
+            let (builder, muffle) = builder();
+            let track = effects
+                .track
+                .add_sub_track(builder)
+                .map_err(|err| failed(&err))?;
+            Ok::<_, String>(Group { track, muffle })
+        };
+        let (own, world, distant, around) = (under()?, under()?, under()?, under()?);
+        let mut mixer = Self {
+            ear,
+            position: Position::ZERO,
+            facing: Quat::IDENTITY,
+            music,
+            interface,
+            effects,
+            own,
+            world,
+            distant,
+            around,
+            music_volume: Decibels::IDENTITY,
+            dip: None,
+            slots: Vec::new(),
+            voices: Voices::default(),
+            changes: Changes::default(),
+            bank: Arc::default(),
+            last_takes: Vec::new(),
+            distant_sound: None,
+            next_id: 0,
+            dice: 0x9e37_79b9,
+            frame: 0,
+        };
+        for (part, count) in PARTS {
+            for _ in 0..count {
+                let slot = mixer.add_slot(part).map_err(|err| failed(&err))?;
+                mixer.slots.push(slot);
+            }
+        }
+        Ok(mixer)
+    }
+
+    fn add_slot(&mut self, part: Part) -> Result<Slot, kira::ResourceLimitReached> {
+        // A stopped sound may still fade out while the next one plays.
+        const SOUNDS: usize = 4;
+        let ear = self.ear.id();
+        let track = &mut self
+            .group(match part {
+                Part::Own => MixGroup::Own,
+                Part::World => MixGroup::World,
+                Part::Distant => MixGroup::Distant,
+                Part::Around => MixGroup::Around,
+                Part::Interface => MixGroup::Interface,
+            })
+            .track;
+        let filter = FilterBuilder::new().cutoff(OPEN as f64);
+        let (output, muffle) = if matches!(part, Part::World | Part::Distant) {
+            let mut builder = SpatialTrackBuilder::new()
+                .attenuation_function(None)
+                .spatialization_strength(PANNING)
+                .sound_capacity(SOUNDS)
+                .sub_track_capacity(0);
+            let muffle = builder.add_effect(filter);
+            let track = track.add_spatial_sub_track(ear, [0.0; 3], builder)?;
+            (Output::Placed(track), muffle)
+        } else {
+            let mut builder = TrackBuilder::new()
+                .sound_capacity(SOUNDS)
+                .sub_track_capacity(0);
+            let muffle = builder.add_effect(filter);
+            (Output::Flat(track.add_sub_track(builder)?), muffle)
+        };
+        Ok(Slot {
+            part,
+            output,
+            muffle,
+            sound: None,
+            taken: false,
+            since: 0,
+            told: [0.0, OPEN, 1.0],
+        })
+    }
+
+    fn group(&mut self, group: MixGroup) -> &mut Group {
+        match group {
+            MixGroup::Music => &mut self.music,
+            MixGroup::Interface => &mut self.interface,
+            MixGroup::Effects => &mut self.effects,
+            MixGroup::Own => &mut self.own,
+            MixGroup::World => &mut self.world,
+            MixGroup::Distant => &mut self.distant,
+            MixGroup::Around => &mut self.around,
+        }
+    }
+
+    /// The track of a group, for sounds that are played by hand.
+    pub fn track(&mut self, group: MixGroup) -> &mut TrackHandle {
+        &mut self.group(group).track
+    }
+
+    pub fn set_ear(&mut self, position: Position) {
+        self.position = position;
+    }
+
+    pub fn turn_ear(&mut self, orientation: Quat) {
+        self.facing = orientation;
+        self.ear
+            .set_orientation(orientation.to_array(), linear_tween(FOLLOW));
+    }
+
+    pub fn set_volume(&mut self, group: MixGroup, volume: f64, fade: u64) {
+        let volume = amplitude_to_decibels(volume);
+        if group == MixGroup::Music {
+            self.music_volume = volume;
+            // A dip under way ends at the new volume.
+            if self.dip.is_some() {
+                return;
+            }
+        }
+        self.group(group)
+            .track
+            .set_volume(volume, linear_tween(fade));
+    }
+
+    pub fn set_muffle(&mut self, group: MixGroup, hz: f32, fade: u64) {
+        let hz = hz.clamp(20.0, OPEN) as f64;
+        self.group(group).muffle.set_cutoff(hz, linear_tween(fade));
+    }
+
+    /// Turns the music down by `db` within `down`, holds it there for `hold` after the last call, and lets it
+    /// come back within `back` (all in milliseconds).
+    pub fn dip_music(&mut self, db: f32, down: u64, hold: u64, back: u64) {
+        if self.dip.is_none() {
+            let volume = Decibels(self.music_volume.0 - db.abs());
+            self.music.track.set_volume(volume, linear_tween(down));
+        }
+        self.dip = Some(Dip {
+            left: hold as f64 / 1000.0,
+            back,
+        });
+    }
+
+    /// The sound distant fights are heard as.
+    pub fn set_distant_sound(&mut self, sound: u32) {
+        self.distant_sound = Some(sound as usize);
+    }
+
+    /// Asks for a sound that plays once.
+    #[allow(clippy::too_many_arguments)]
+    pub fn emit(
+        &mut self,
+        sound: u32,
+        group: MixGroup,
+        source: u32,
+        position: Position,
+        gain: f32,
+        pitch: f32,
+        reach: f32,
+    ) {
+        self.renew();
+        if let Some(voice) = self.voice(sound, group, position, gain, pitch, reach) {
+            self.voices.want(Voice { source, ..voice });
+        }
+    }
+
+    /// Starts a sound that lasts until it is stopped, and gives its number; 0 if there is no such sound.
+    pub fn start(
+        &mut self,
+        sound: u32,
+        group: MixGroup,
+        position: Position,
+        gain: f32,
+        pitch: f32,
+        reach: f32,
+    ) -> u32 {
+        self.renew();
+        let Some(voice) = self.voice(sound, group, position, gain, pitch, reach) else {
+            return 0;
+        };
+        self.next_id = self.next_id % (STORM_IDS - 1) + 1;
+        let id = self.next_id;
+        self.voices.want(Voice { id, ..voice });
+        id
+    }
+
+    fn voice(
+        &self,
+        sound: u32,
+        group: MixGroup,
+        position: Position,
+        gain: f32,
+        pitch: f32,
+        reach: f32,
+    ) -> Option<Voice> {
+        let part = group.part()?;
+        let known = self.bank.sounds.get(sound as usize)?;
+        Some(Voice {
+            sound: sound as usize,
+            part,
+            source: 0,
+            position,
+            loudness: known.loudness + known.level,
+            gain,
+            pitch,
+            reach: reach as f64,
+            muffle: OPEN,
+            id: 0,
+            born: 0.0,
+            count: 1,
+            slot: None,
+        })
+    }
+
+    pub fn change(&mut self, id: u32, position: Position, gain: f32, pitch: f32, muffle: f32) {
+        if let Some(voice) = self.voices.find(id) {
+            voice.position = position;
+            voice.gain = gain;
+            voice.pitch = pitch;
+            voice.muffle = muffle.clamp(20.0, OPEN);
+        }
+    }
+
+    pub fn stop(&mut self, id: u32, fade: u64) {
+        let Some(voice) = self.voices.find(id) else {
+            return;
+        };
+        if let Some(slot) = voice.slot.take() {
+            self.let_go(slot, fade);
+        }
+        self.voices.list.retain(|voice| voice.id != id);
+    }
+
+    /// Sounds heard at the moment.
+    pub fn heard(&self) -> usize {
+        self.slots.iter().filter(|slot| slot.taken).count()
+    }
+
+    /// Takes up a new bank. What still plays from the old one stops.
+    fn renew(&mut self) {
+        let bank = bank::current();
+        if !Arc::ptr_eq(&bank, &self.bank)
+            && !(bank.sounds.is_empty() && self.bank.sounds.is_empty())
+        {
+            self.take_bank(bank);
+        }
+    }
+
+    fn take_bank(&mut self, bank: Arc<Bank>) {
+        for slot in 0..self.slots.len() {
+            self.let_go(slot, FADE);
+        }
+        self.voices = Voices::default();
+        self.last_takes = vec![0; bank.sounds.len()];
+        self.distant_sound = None;
+        self.bank = bank;
+    }
+
+    fn let_go(&mut self, slot: usize, fade: u64) {
+        let slot = &mut self.slots[slot];
+        slot.stop(fade);
+        slot.taken = false;
+        slot.since = self.frame;
+    }
+
+    /// Chooses who is heard and places them around the ear. Once a frame.
+    pub fn update(&mut self, seconds: f64) {
+        self.renew();
+        self.step(seconds);
+    }
+
+    fn step(&mut self, seconds: f64) {
+        self.frame += 1;
+        if let Some(dip) = &mut self.dip {
+            dip.left -= seconds;
+            if dip.left <= 0.0 {
+                let back = Tween {
+                    start_time: StartTime::Immediate,
+                    duration: Duration::from_millis(dip.back),
+                    easing: Easing::Linear,
+                };
+                self.music.track.set_volume(self.music_volume, back);
+                self.dip = None;
+            }
+        }
+
+        self.follow_storms();
+        let slots = &self.slots;
+        self.voices.choose(
+            seconds,
+            self.position,
+            |slot| slots[slot].ended(),
+            &mut self.changes,
+        );
+        for i in 0..self.changes.stop.len() {
+            self.let_go(self.changes.stop[i], FADE);
+        }
+        for i in 0..self.slots.len() {
+            if self.slots[i].taken && self.slots[i].ended() {
+                self.let_go(i, 0);
+            }
+        }
+        for i in 0..self.changes.start.len() {
+            let voice = self.changes.start[i];
+            self.play(voice);
+        }
+        self.voices.forget();
+
+        let tween = linear_tween(FOLLOW);
+        for voice in &self.voices.list {
+            if let Some(slot) = voice.slot {
+                let slot = &mut self.slots[slot];
+                let loudness = self.bank.sounds[voice.sound].loudness;
+                let db = voice.heard(self.position) - loudness;
+                // What ends by itself keeps the pitch it was given with its chance difference.
+                let pitch = if voice.id == 0 {
+                    slot.told[2]
+                } else {
+                    voice.pitch
+                };
+                slot.tell(db, voice.muffle, pitch, tween);
+                slot.place(around(&voice.position, self.position, self.facing), tween);
+            }
+        }
+    }
+
+    /// Lets every storm there is be heard as a lasting sound.
+    fn follow_storms(&mut self) {
+        let Some(sound) = self.distant_sound else {
+            return;
+        };
+        for i in 0..STORMS {
+            let id = STORM_IDS + i as u32;
+            match self.voices.storms[i] {
+                None => self.stop(id, 1000),
+                Some(storm) => {
+                    if self.voices.find(id).is_none() {
+                        let voice = self.voice(
+                            sound as u32,
+                            MixGroup::Distant,
+                            storm.position,
+                            0.0,
+                            1.0,
+                            1.0,
+                        );
+                        let Some(voice) = voice else { return };
+                        self.voices.want(Voice {
+                            id,
+                            reach: EVERYWHERE,
+                            ..voice
+                        });
+                    }
+                    if let Some(voice) = self.voices.find(id) {
+                        voice.position = storm.position;
+                        // A bed never drowns what is near.
+                        voice.gain = (storm.loudness() - voice.loudness).min(0.0);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A number by chance.
+    fn roll(&mut self) -> u32 {
+        self.dice ^= self.dice << 13;
+        self.dice ^= self.dice >> 17;
+        self.dice ^= self.dice << 5;
+        self.dice
+    }
+
+    /// Gives a voice a slot and starts its sound. Without one, or with its sound not cooked yet, it stays silent.
+    fn play(&mut self, voice: usize) {
+        let (dice, place) = (self.roll(), self.roll() as f64 / u32::MAX as f64);
+        let voice = &mut self.voices.list[voice];
+        let sound = &self.bank.sounds[voice.sound];
+        let last = &mut self.last_takes[voice.sound];
+        let Some((take, data)) = sound.take(dice as usize, *last) else {
+            return;
+        };
+        // The slot that has been free the longest: what fades out in it is nearest to its end.
+        let free = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| slot.part == voice.part && !slot.taken)
+            .min_by_key(|(_, slot)| (!slot.ended(), slot.since))
+            .map(|(i, _)| i);
+        let Some(free) = free else {
+            return;
+        };
+        *last = take;
+
+        let slot = &mut self.slots[free];
+        let now = linear_tween(0);
+        let db = voice.heard(self.position) - sound.loudness;
+        let pitch = if voice.id == 0 {
+            voice.pitch as f64 * (1.0 + PITCH_SPREAD * (place * 2.0 - 1.0))
+        } else {
+            voice.pitch as f64
+        };
+        slot.sound = None;
+        slot.tell(db, voice.muffle, pitch as f32, now);
+        slot.place(around(&voice.position, self.position, self.facing), now);
+        let mut data = data.clone().playback_rate(PlaybackRate(pitch));
+        if sound.looped {
+            // Two ships of a kind don't hum in step.
+            let from = data.duration().as_secs_f64() * place;
+            data = data
+                .loop_region(WHOLE_SOUND)
+                .start_position(from)
+                .fade_in_tween(linear_tween(FADE));
+        }
+        let played = match &mut slot.output {
+            Output::Flat(track) => track.play(data),
+            Output::Placed(track) => track.play(data),
+        };
+        match played {
+            Ok(handle) => {
+                slot.sound = Some(handle);
+                slot.taken = true;
+                voice.slot = Some(free);
+            }
+            Err(err) => warn!("Cannot play a computed sound: {err:?}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use kira::backend::mock::{MockBackend, MockBackendSettings};
+    use kira::effect::Effect;
+    use kira::info::Info;
+    use kira::track::MainTrackBuilder;
+    use kira::{AudioManagerSettings, Frame};
+
+    use super::super::limiter::Limiter;
+    use super::super::synth::{Curve, Envelope, Layer, Recipe, SourceKind};
+    use super::*;
+
+    const RATE: u32 = 48_000;
+    /// Samples in a frame of the game, in whole buffers of the output.
+    const FRAME: usize = 128 * 6;
+
+    /// Notes the highest value that reaches the output, and the power of all.
+    #[derive(Default)]
+    struct Heard {
+        peak: f32,
+        power: f64,
+    }
+
+    struct Tap(Arc<Mutex<Heard>>);
+
+    impl Effect for Tap {
+        fn process(&mut self, input: &mut [Frame], _dt: f64, _info: &Info) {
+            let mut heard = self.0.lock().unwrap();
+            for frame in input {
+                heard.peak = heard.peak.max(frame.left.abs()).max(frame.right.abs());
+                heard.power += (frame.left as f64).powi(2) + (frame.right as f64).powi(2);
+            }
+        }
+    }
+
+    fn noise(seconds: f32, looped: bool) -> Recipe {
+        let layer = Layer {
+            source: SourceKind::Noise,
+            gain: None,
+            at: 0.0,
+            seconds: None,
+            colour: Default::default(),
+            hz: Some(Curve::Fixed(100.0)),
+            wave: Default::default(),
+            voices: None,
+            detune: 0.0,
+            fm: None,
+            vibrato: None,
+            ms: None,
+            rough: 0.0,
+            hits: vec![],
+            rate: None,
+            jitter: 0.0,
+            pattern: vec![],
+            range: None,
+            spread: 0.0,
+            filters: vec![],
+            envelope: Envelope::default(),
+            motions: vec![],
+            drive: None,
+            body: None,
+            after: vec![],
+            width: 0.0,
+            pan: 0.0,
+            send: 0.0,
+        };
+        Recipe {
+            seconds,
+            looped,
+            layers: vec![layer],
+            space: None,
+            filters: vec![],
+            drive: None,
+            top: 9000.0,
+            loudness: -18.0,
+            crush: 4.0,
+            seed: 1,
+            takes: 2,
+            level: 0.0,
+        }
+    }
+
+    struct Rig {
+        manager: AudioManager<MockBackend>,
+        mixer: Mixer,
+        heard: Arc<Mutex<Heard>>,
+    }
+
+    impl Rig {
+        /// Sound 0 is a shot, sound 1 a loop.
+        fn new() -> Self {
+            let heard = Arc::new(Mutex::new(Heard::default()));
+            let mut manager = AudioManager::<MockBackend>::new(AudioManagerSettings {
+                backend_settings: MockBackendSettings { sample_rate: RATE },
+                main_track_builder: MainTrackBuilder::new()
+                    .with_built_effect(Box::new(Limiter::new()))
+                    .with_built_effect(Box::new(Tap(heard.clone()))),
+                ..Default::default()
+            })
+            .expect("a mock manager");
+            let mut mixer = Mixer::new(&mut manager).expect("a mixer");
+            mixer.take_bank(Arc::new(Bank::cooked(vec![
+                ("shot".into(), noise(0.2, false)),
+                ("hum".into(), noise(1.0, true)),
+            ])));
+            Self {
+                manager,
+                mixer,
+                heard,
+            }
+        }
+
+        fn frame(&mut self) {
+            self.mixer.step(FRAME as f64 / RATE as f64);
+            let backend = self.manager.backend_mut();
+            backend.on_start_processing();
+            for _ in 0..FRAME / 128 {
+                backend.process();
+            }
+        }
+
+        fn power(&mut self, frames: usize) -> f64 {
+            self.heard.lock().unwrap().power = 0.0;
+            for _ in 0..frames {
+                self.frame();
+            }
+            self.heard.lock().unwrap().power / frames as f64
+        }
+    }
+
+    impl Mixer {
+        fn shoot(&mut self, group: MixGroup, distance: f64) {
+            let voice = self
+                .voice(0, group, Position::new(distance, 0.0, 0.0), 0.0, 1.0, 300.0)
+                .expect("a known sound");
+            self.voices.want(voice);
+        }
+    }
+
+    #[test]
+    fn a_battle_of_500_shots_a_second_stays_within_its_voices_and_never_clips() {
+        let mut rig = Rig::new();
+        rig.mixer.set_distant_sound(1);
+        let effects: usize = PARTS
+            .iter()
+            .filter(|(part, _)| *part != Part::Interface)
+            .map(|(_, count)| count)
+            .sum();
+        assert_eq!(effects, 40);
+        let mut most = 0;
+        for frame in 0..180 {
+            for shot in 0..8 {
+                rig.mixer.shoot(
+                    MixGroup::World,
+                    200.0 + (frame * 37 + shot * 911) as f64 % 9000.0,
+                );
+            }
+            rig.mixer.shoot(MixGroup::Own, 0.0);
+            rig.frame();
+            most = most.max(rig.mixer.heard());
+        }
+        assert!((20..=40).contains(&most), "{most} voices");
+        assert!(rig.mixer.voices.storms.iter().any(Option::is_some));
+        let peak = rig.heard.lock().unwrap().peak;
+        assert!((0.3..1.0).contains(&peak), "peak {peak}");
+    }
+
+    #[test]
+    fn a_group_can_be_silenced_while_its_sounds_play() {
+        let mut rig = Rig::new();
+        let voice = rig
+            .mixer
+            .voice(1, MixGroup::Own, Position::ZERO, 0.0, 1.0, 1.0)
+            .expect("a known sound");
+        rig.mixer.voices.want(Voice { id: 1, ..voice });
+        let before = rig.power(30);
+        rig.mixer.set_volume(MixGroup::Effects, 0.0, 0);
+        rig.power(3);
+        let after = rig.power(30);
+        assert!(before > 0.0 && after < before * 1e-5, "{before} {after}");
+    }
+
+    #[test]
+    fn distance_weakens_a_lasting_sound_and_stopping_ends_it() {
+        let mut rig = Rig::new();
+        let voice = rig
+            .mixer
+            .voice(1, MixGroup::World, Position::ZERO, 0.0, 1.0, 100.0)
+            .expect("a known sound");
+        rig.mixer.voices.want(Voice { id: 1, ..voice });
+        let near = rig.power(60);
+        rig.mixer
+            .change(1, Position::new(0.0, 0.0, -800.0), 0.0, 1.0, OPEN);
+        rig.power(10);
+        let far = rig.power(60);
+        let fall = 10.0 * (far / near).log10();
+        assert!(
+            (-21.0..-15.0).contains(&fall),
+            "{fall} dB over three doublings"
+        );
+        rig.mixer.stop(1, 10);
+        rig.power(10);
+        assert_eq!(rig.power(10), 0.0);
+        assert_eq!(rig.mixer.heard(), 0);
+    }
+
+    #[test]
+    fn music_steps_back_and_returns() {
+        let mut rig = Rig::new();
+        let (_, data) = rig.mixer.bank.sounds[1].take(0, 0).expect("cooked");
+        let data = data.clone().loop_region(WHOLE_SOUND);
+        rig.mixer
+            .track(MixGroup::Music)
+            .play(data)
+            .expect("room for music");
+        let before = rig.power(63);
+        rig.mixer.dip_music(6.0, 50, 100, 200);
+        rig.power(4);
+        let under = rig.power(2);
+        rig.power(40);
+        let after = rig.power(63);
+        assert!(under < before * 0.5, "{before} {under}");
+        assert!((after / before - 1.0).abs() < 0.1, "{before} {after}");
+    }
+}
