@@ -21,7 +21,7 @@ function MissileFuseTest:check(ok, message, ...)
         self.passed = self.passed + 1
     else
         self.failed = self.failed + 1
-        Log.Error("MissileFuseTest: failed: " .. message, ...)
+        Log.Warn("MissileFuseTest: FAILED: " .. message, ...)
     end
 end
 
@@ -58,6 +58,8 @@ function MissileFuseTest:plates()
         body:setScale(radius)
         world:addRigidBody(body)
     end
+    -- Rays find a body once the world has stepped with it.
+    world:update(1 / 60)
     local function off(x, y, z) return Position(middle.x + metres(x), middle.y + metres(y), middle.z + metres(z)) end
     local function gap(a, b) return ScaleConfig:toRealMeters(a:distance(b), "starSystem") end
     local onward = HullSide.platesAt(world, hull, radius, off(30, 0, -74), Vec3f(0, 0, 2))
