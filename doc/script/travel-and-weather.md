@@ -250,8 +250,8 @@ round its rim (`effect/gate_back`), and hides the ships in front of it.
 
 A ship large enough can open a wormhole without a gate (`OwnWormholeSystem:open`): its drive bends space ahead of its
 bow until that tears open, and holds the way open. Same gas and colours as round a travel drive and in a gate, but
-nothing built holds it: its rim is thick and torn, it breathes, streams of gas tie it to the ship, and it falls shut once
-the ship lets go of it. Nothing in the game opens one yet; `Testbeds/OwnWormhole` does.
+nothing built holds it: its rim is thick and torn, it breathes, streams of gas tie it to the ship, and it falls shut
+once the ship lets go of it. Nothing in the game opens one yet; `Testbeds/OwnWormhole` does.
 
 | Phase (`OwnWormhole`) | Seconds | What shows |
 |---|---|---|
@@ -263,8 +263,8 @@ the ship lets go of it. Nothing in the game opens one yet; `Testbeds/OwnWormhole
 
 **Size.** 1.4 times the ship's width, and at least wide enough for its corners.
 
-**Going through.** `OwnWormholeSystem:send` hands a ship to `GatePassageSystem`, which takes such a wormhole as it takes a
-gate: same lanes, same cut, same disc of mist from behind. Only faster: each ship's travel drive gathers its gas on the
+**Going through.** `OwnWormholeSystem:send` hands a ship to `GatePassageSystem`, which takes such a wormhole as it
+takes a gate: same lanes, same cut, same disc of mist from behind. Only faster: each ship's travel drive gathers its gas on the
 way in, it bursts out of that and leaps through. The largest takes six seconds from bow to stern.
 
 **How it is drawn**, by its size on the screen:

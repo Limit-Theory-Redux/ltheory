@@ -174,14 +174,14 @@ vec4 marchGas(vec3 o, vec3 d, float t1, float jitter) {
     // One that runs along a stream would use up its steps before what lies beyond: the later ones grow, to the end.
     float far = (end - t) / float(most - i) * smoothstep(0.55, 0.95, float(i) / float(most));
     // The streams are smoother than the rim.
-    float step = least * mix(1.0, 2.2, smoothstep(0.7, 2.0, p.z));
+    float stride = least * mix(1.0, 2.2, smoothstep(0.7, 2.0, p.z));
     float away = gasReach(p);
     if (away > 0.0) {
       // On to where there may be some, its first step inside jittered as the ray's own start is.
-      t += max(away, max(0.4 * step, far));
+      t += max(away, max(0.4 * stride, far));
       continue;
     }
-    float dt = min(max(step, far), end - t + 1e-4);
+    float dt = min(max(stride, far), end - t + 1e-4);
     vec4 g = gasAt(p, drawUser[5].z * t);
     if (g.a > 0.002) {
       float a = 1.0 - exp(-g.a * kGasThick * dt);
