@@ -83,8 +83,8 @@ local function classBySize(body)
 end
 
 -- A death explosion's size, in bounding radii of the hull; a secondary's, in its hull's radius.
-local BLAST_RADII = 3.5
-local SECONDARY_MIN, SECONDARY_MAX = 0.35, 0.75
+local BLAST_RADII = 2.6
+local SECONDARY_MIN, SECONDARY_MAX = 0.25, 0.55
 -- The flash: its reach in the fireball's light reach, its strength in the fireball's, its seconds.
 local FLASH_REACH, FLASH_STRENGTH, FLASH_S = 3.0, 2.5, 0.35
 -- The gas a hold carried flies out with the hull's own: as much again per `GAS_PER_SHARE` units of
