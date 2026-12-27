@@ -295,19 +295,26 @@ function ReputationTest:haulPay()
         neutral, friendly, small)
 end
 
----The first shipyard here of a realm the history knows, with that realm's history id.
----@return Entity|nil yard, integer|nil history
-local function pickYard()
-    for _, station in ipairs(SpawnerSystem:getStations()) do
-        local _, history = Reputation:realmOf(station.entity)
-        if station.kind == "Shipyard" and history then return station.entity, history end
+---The first shipyard here of a realm the history knows, with that realm's history id; in a system without one, a new
+---one of the owner of `station`, beside it.
+---@param station Entity
+---@return Entity yard, integer|nil history
+local function pickYard(station)
+    for _, entry in ipairs(SpawnerSystem:getStations()) do
+        local _, history = Reputation:realmOf(entry.entity)
+        if entry.kind == "Shipyard" and history then return entry.entity, history end
     end
+    local body = station:get(PhysicsComponents.RigidBody):getRigidBody()
+    local p, r = body:getPos(), body:getBoundingRadius()
+    local yard = SpawnerSystem:spawnStation({ kind = "Shipyard", seed = 5, position = Position(p.x, p.y, p.z + r * 12),
+        owner = Registry:alive(station:get(Economy.Ownership):getOwner()) })
+    return yard, select(2, Reputation:realmOf(yard))
 end
 
 ---What the realm of a shipyard sells to whom (`ShipTrust`), asked of it, of the player's tasks and of the shipyard.
 function ReputationTest:ladder()
-    local yard, history = pickYard()
-    if not yard then return Log.Info("ReputationTest: no realm's shipyard here; the ship ladder is left out") end
+    local yard, history = pickYard(self.lawful.station)
+    if not self:check(history ~= nil, "a shipyard of a realm the history knows") then return end
     self.yard, self.yardRealm = yard, history
     local player = PlayerManager:getPlayer()
     local function sold(standing)
