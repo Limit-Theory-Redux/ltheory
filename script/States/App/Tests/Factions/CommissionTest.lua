@@ -18,6 +18,7 @@ local FactionManager      = require('Modules.Factions.Managers.FactionManager')
 local AdmiralSystem       = require('Modules.Factions.Systems.AdmiralSystem')
 local MissionManager      = require('Modules.Missions.Managers.MissionManager')
 local MissionSystem       = require('Modules.Missions.Systems.MissionSystem')
+local MissionRenderSystem = require('Modules.UI.Systems.MissionRenderSystem')
 local PlayerCommission    = require('Modules.Player.Managers.PlayerCommission')
 local PlayerFleet         = require('Modules.Player.Managers.PlayerFleet')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
@@ -133,8 +134,10 @@ function CommissionTest:orders()
     local text = MissionManager:stepText(view, data.steps[1])
     self:check(text:find("^Admiral .+: defend ") ~= nil, "it says who wants what (%s)", text)
     MissionSystem:track(mission)
-    -- The tracker shows a new order for a few seconds only.
-    self:wait(CARD_FRAMES)
+    -- The tracker shows a new order for a few seconds only: told anew here, whenever it came.
+    local news = MissionRenderSystem.news
+    news:clear()
+    self:waitUntil("the tracker shows the order", CARD_FRAMES * 8, function() return news.alpha >= 0.99 end)
     self:shoot("order")
     data.steps[#data.steps].seconds = 3
     local before, trust = balance(), PlayerManager:career().trust or 0.5
