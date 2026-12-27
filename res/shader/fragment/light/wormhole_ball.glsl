@@ -8,7 +8,8 @@
 /* -- A natural wormhole, over the lit picture --------------------------------------
    (`NaturalWormholeSystem`) Its throat is a ball: the whole sky of the other system in it, that way round which a
    crystal ball shows, what lies behind the eye crowded along its edge. Round it our own sky is bent, the more the
-   nearer to it, and shows once more mirrored inside the ring where what lies straight behind it is drawn out to a circle.
+   nearer to it, and shows once more mirrored inside the ring where what lies straight behind it is
+   drawn out to a circle.
    Nothing is added: bending moves light, it makes none. The throat of one the eye comes close to is long: the
    other sky shrinks into the middle and repeats in rings round that, which close round the eye as a tunnel's walls.
 

@@ -47,7 +47,7 @@ local RAY_COUNT = 512
 local WIDTH_IN_M = 1.42953
 -- How finely its gas is drawn, by the volumes' quality: steps of a ray for each it takes there, and the least of them;
 -- and the least of the volumes' it bends the picture itself from.
-local STEPS, LEAST_STEPS, BENDS_FROM = 1.2, 18, 20
+local STEPS, LEAST_STEPS, BENDS_FROM = 1.3, 30, 20
 -- How bright the other system's sky and its stars are in it, against our own.
 local SKY_GAIN, STAR_GAIN = 1.25, 1.4
 -- The way in: the throat grows by so many radii as the eye comes from the first to the second of so many radii off,

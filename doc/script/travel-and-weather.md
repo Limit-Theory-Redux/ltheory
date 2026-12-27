@@ -408,12 +408,12 @@ premium pays them for the risk.
   its speeds and the chase camera's zoom meanwhile (see [flight](flight.md#writers)), and who has the
   wheel once the drive stops (the weapon groups while steering, the camera with the cursor freed),
   with a HUD screenshot at full and at half throttle.
+- `Testbeds/NaturalWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_VIEWS`): a stable one from far off to right
+  before it, before a planet and with other skies in it; an unstable one opening, at each age and closing; some of it
+  again on the lowest Volumetric Quality.
 - `Testbeds/GatePassage` (`LTHEORY_PASSAGE_SHOTS`): a frigate out through the home system's gate and back, seen half
   through from every side, and a wing that comes out; checks that nothing is left of it afterwards.
 - `Testbeds/OwnWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_KIND`): a dreadnought opens its own wormhole for a
   small fleet: every phase, from near and far and from every side, the fleet and the dreadnought going through; then
   some of it again on the lowest Volumetric Quality. Checks each step.
-- `Testbeds/NaturalWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_VIEWS`): a stable one from far off to right
-  before it, before a planet and with other skies in it; an unstable one opening, at each age and closing; some of it
-  again on the lowest Volumetric Quality.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.
