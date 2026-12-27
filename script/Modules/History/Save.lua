@@ -19,7 +19,7 @@ SaveSchema.component(Components.NamedFor, {
 local MODEL_FIELDS = {
     "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "legends", "fights",
     "nextFactionId", "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
-    "homeFleets", "ways", "wayVersion", "spread",
+    "homeFleets", "accords", "truces", "ways", "wayVersion", "spread",
 }
 
 SaveGame.section {

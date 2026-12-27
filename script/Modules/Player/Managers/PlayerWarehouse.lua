@@ -133,7 +133,7 @@ function PlayerWarehouse:unitsOf(warehouse)
 end
 
 ---What a station asks the player for storage, a unit and hour: nothing at their own or at one with no
----account to pay into, `feePerUnitHour` in their realm (`FactionManager:sameRealm`), `foreignFactor`
+---account to pay into, `feePerUnitHour` in their realm (`FactionManager:sameRealm`) or with trade rights, `foreignFactor`
 ---times that elsewhere, and everywhere for a player of no faction.
 ---@param station Entity
 ---@return number credits
@@ -144,7 +144,9 @@ function PlayerWarehouse:rateAt(station)
     local ownership = station:get(Economy.Ownership)
     if ownership and ownership:getOwner() == player.id then return 0 end
     local own, theirs = FactionManager:factionOf(player), FactionManager:factionOf(station)
-    return self.feePerUnitHour * (FactionManager:sameRealm(own, theirs) and 1 or self.foreignFactor)
+    local home = FactionManager:sameRealm(own, theirs)
+        or require("Modules.Diplomacy.Managers.Diplomacy").tradeRights(player, own, theirs)
+    return self.feePerUnitHour * (home and 1 or self.foreignFactor)
 end
 
 ---What the player's warehouse at a station holds and costs; what it would cost while they have none.

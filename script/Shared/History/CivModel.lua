@@ -269,6 +269,8 @@ CivModel.Kind = {
     -- pirate haven rising in one, becoming a pirate realm, or falling (`outcome` rose, realm or fell).
     -- A leader or a known officer killed in war (`CivStrategyProcess`; outcome "leader" for a leader).
     Fallen = "fallen",
+    -- Two agreed on something, ended it or broke it (`Shared/Diplomacy/Accords`).
+    Accord = "accord",
     Lawless = "lawless", Cleared = "cleared", Haven = "haven",
 }
 
@@ -983,12 +985,13 @@ function CivModel:holdingsByFaction()
     return by
 end
 
----Whether two factions are at war now.
+---Whether two factions fight now: at war, with no truce between them (`truces`).
 ---@param a integer
 ---@param b integer
 ---@return boolean
 function CivModel:atWar(a, b)
-    return a ~= b and self.activeWars[CivModel.pairKey(a, b)] == true
+    local key = CivModel.pairKey(a, b)
+    return a ~= b and self.activeWars[key] == true and not (self.truces and self.truces[key])
 end
 
 -- Colonies -----------------------------------------------------------------------------------------
