@@ -27,6 +27,7 @@
 1. [Missions](missions.md)
 1. [Intel: what the player learns, sold or followed](intel.md)
 1. [News: how the galaxy's stories are written](news.md)
+1. [Your story: what the player did, and its film](story.md)
 1. [Discovery and exploration](discovery.md)
 1. [Signal sites: what is there at a signal](sites.md)
 1. [Factions](factions.md)

@@ -368,7 +368,7 @@ it and its controls rest:
 | Map | M | the galaxy and system map | `MapOverlay` |
 | Command | K | the same map turned to what the player commands: its own modes (below), Hologram and Overlay only, with its list, its card and "Show on map" | `MapOverlay`, `MapOutliner`, `MapCommandCard`, `MapWings`, `Modules/Map/Command/` |
 | Missions | Y | the active missions (track, drop) and those that ended | `Screens/MissionsScreen.lua` |
-| Universe | L | two pages. News: the galaxy's stories the player heard ([news](news.md), "The page"). Finds: what the player knows, by kind and level, the galaxy's systems known and the latest discoveries, the first ones marked | `Screens/UniverseScreen.lua`, `Screens/NewsPage.lua`, `Screens/CodexScreen.lua` |
+| Universe | L | three pages. News: the galaxy's stories the player heard ([news](news.md), "The page"). Your story: what the player did, and its film ([your story](story.md)). Finds: what the player knows, by kind and level, the galaxy's systems known and the latest discoveries, the first ones marked | `Screens/UniverseScreen.lua`, `Screens/NewsPage.lua`, `Screens/StoryPage.lua`, `Screens/CodexScreen.lua` |
 
 A tab's key opens the menu on that tab from flight, shows it from any other tab and closes the menu
 from its own. Q and E step through the tabs. Escape opens the pause menu over any tab, and closing
