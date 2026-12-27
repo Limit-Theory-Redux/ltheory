@@ -32,9 +32,9 @@ local function SpawnerSystem() return require("Modules.Spawning.Systems.SpawnerS
 --- - `gather`: a band's ships fly to a place off the station, out of its guns' reach.
 --- - `holdup`: they lie there. The station's guards go out to them, and whoever else fights them is fought. Once
 ---   nobody has stood up to them for `holdS`, the station gives in.
---- - `load`: its guns fall silent, and they come in and load. A fight near them ends that: its guns fire again, and
----   they are back at `holdup`.
---- - `leave`: they have what they asked for, and `leaveS` to get away.
+--- - `load`: its guns fall silent, and they come in and load. A fight near them ends that, and so does a hit on the
+---   station by anyone but them (`onHit`): its guns fire again, and they are back at `holdup`.
+--- - `leave`: they have what they asked for, and `leaveS` to get away; a hit on the station ends that too.
 ---
 ---It is beaten off when too few raiders are left, or when more ships stand against them than they are.
 ---
@@ -59,7 +59,9 @@ end)
 ---@field since number When the stage began, economy seconds
 ---@field begunAt number|nil When the hold-up began
 ---@field heldAt number|nil When somebody last stood up to them
+---@field hitAt number|nil When anyone but them last hit the station
 ---@field ships StationRaider[]
+---@field gone { ship: integer }[] Those let go since: they still leave the station alone
 ---@field places { x: number, y: number, z: number }[] Where each lies
 ---@field loot { item: integer, count: integer }[]|nil What the station gives them, less what is loaded
 ---@field units integer Loaded so far
@@ -71,8 +73,9 @@ end)
 ---@field slot integer Its place
 ---@field orderedAt number|nil When it got the order it flies for the raid
 
----Forgets the raid under way, for a new world.
+---Forgets the raid under way, for a new world. A station that outlives it fights again.
 function StationRaidSystem:clear()
+    if self.raid then self:standDown(self.raid) end
     ---@type StationRaid|nil
     self.raid = nil
     ---@type number|nil When stations are weighed again
@@ -246,7 +249,7 @@ function StationRaidSystem:begin(station, band, now)
     if not place then return nil end
     ---@type StationRaid
     local raid = { station = station.id, band = band.id, stage = "gather", since = now, ships = {}, places = {},
-        units = 0, worth = 0 }
+        gone = {}, units = 0, worth = 0 }
     -- Beside each other, across the way to the station.
     local dx, dz = place.x - at.x, place.z - at.z
     local length = math.max(math.sqrt(dx * dx + dz * dz), 1e-9)
@@ -261,7 +264,8 @@ function StationRaidSystem:begin(station, band, now)
         self:sendOut(raid, raider)
         spare(Registry:alive(raider.ship), raid.station)
     end
-    Log.Info("[StationRaid] %d raiders of %s set out for %s (%d guards)", count, tostring(band), tostring(station), guards)
+    Log.Info("[StationRaid] %d raiders of %s set out for %s (%d guards)", count, tostring(band), tostring(station),
+        guards)
     return raid
 end
 
@@ -299,10 +303,11 @@ function StationRaidSystem:sendIn(raid, raider, station)
         at.y + dy * k, at.z + (mid.z - at.z) * k + place.z - mid.z), true)
 end
 
----Lets a raider go home, if it has one.
+---Lets a raider go home, if it has one. Until the raid is over it leaves the station alone (`standDown`).
+---@param raid StationRaid
 ---@param ship Entity
-local function release(ship)
-    spare(ship, nil)
+local function release(raid, ship)
+    raid.gone[#raid.gone + 1] = { ship = ship.id }
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if not agent then return end
     if agent.command then AgentCommands():lift(ship, agent) end
@@ -319,7 +324,7 @@ function StationRaidSystem:muster(raid)
         local agent = lives(ship) and PeopleManager:commandOf(ship, Economy.EconomyAgent)
         if agent and agent.command == "hold" and agent.commandIssuedAt == raider.orderedAt then
             if require("Modules.Factions.Systems.CombatTacticsSystem"):isSpent(ship) then
-                release(ship)
+                release(raid, ship)
             else
                 left[#left + 1], list[#list + 1] = raider, { ship = ship, raider = raider }
                 -- A raid is a hold-up: only armed ships are shot at.
@@ -369,6 +374,19 @@ local function setGuns(station, fight)
     if bay then bay.still = not fight or nil end
 end
 
+---The station fights again, and those who raided it may fire at it as at any other.
+---@param raid StationRaid
+function StationRaidSystem:standDown(raid)
+    for _, list in ipairs({ raid.ships, raid.gone }) do
+        for _, raider in ipairs(list) do
+            local ship = Registry:alive(raider.ship)
+            if ship then spare(ship, nil) end
+        end
+    end
+    local station = Registry:alive(raid.station)
+    if lives(station) then setGuns(station, true) end
+end
+
 -- While it lasts -------------------------------------------------------------------------------------
 
 ---@param raid StationRaid
@@ -384,8 +402,12 @@ end
 function StationRaidSystem:step(raid, now)
     local station = Registry:alive(raid.station)
     if not lives(station) or not station:get(Economy.Inventory) then return self:finish(raid, "givenUp", now) end
+    for _, raider in ipairs(raid.gone) do
+        local ship = Registry:alive(raider.ship)
+        if ship then spare(ship, raid.station) end
+    end
     if raid.stage == "leave" then
-        if now - raid.since < Config.leaveS then return setGuns(station, false) end
+        if now - raid.since < Config.leaveS and not self:isHit(raid) then return setGuns(station, false) end
         return self:finish(raid, raid.units > 0 and "robbed" or "givenUp", now)
     end
     local raiders = self:muster(raid)
@@ -393,6 +415,13 @@ function StationRaidSystem:step(raid, now)
     if #raiders < ConvoyConfig.raidersLeast then return self:finish(raid, "beatenOff", now) end
     if raid.stage == "gather" then return self:gathering(raid, station, raiders, now) end
     self:holdingUp(raid, station, raiders, now)
+end
+
+---Whether anyone but the raiders has hit the station since the stage began.
+---@param raid StationRaid
+---@return boolean
+function StationRaidSystem:isHit(raid)
+    return raid.hitAt ~= nil and raid.hitAt >= raid.since
 end
 
 ---They are on their way; the hold-up begins once they are there, or as many as came in time.
@@ -437,6 +466,8 @@ function StationRaidSystem:holdingUp(raid, station, raiders, now)
         return self:finish(raid, "beatenOff", now)
     end
     if guards > 0 or foes > 0 then raid.heldAt = now end
+    -- Nor does it give in while others attack it.
+    raid.heldAt = math.max(raid.heldAt, raid.hitAt or raid.heldAt)
     if now - raid.heldAt >= Config.holdS then return self:giveIn(raid, station, raiders, now) end
     if now - raid.begunAt >= Config.mostS then self:finish(raid, "givenUp", now) end
 end
@@ -473,8 +504,8 @@ function StationRaidSystem:loading(raid, station, raiders, now)
         if raid.units == 0 then return self:finish(raid, "beatenOff", now) end
         return enter(raid, "leave", now)
     end
-    if #StationRaids.guardsOf(station) > 0 or against(raiders) > 0 then
-        -- Help is here: the station fights again, and they have to win first.
+    if self:isHit(raid) or #StationRaids.guardsOf(station) > 0 or against(raiders) > 0 then
+        -- Help is here, or another attacks it: the station fights again, and they have to win first.
         setGuns(station, true)
         enter(raid, "holdup", now)
         raid.heldAt = now
@@ -487,9 +518,9 @@ function StationRaidSystem:loading(raid, station, raiders, now)
         local gap = EntityPosition.Get(r.ship):distance(at) - radiusOf(station)
         if gap <= units(Config.loadedM) and #raid.loot > 0 then
             self:take(raid, station, r.ship)
-            release(r.ship)
+            release(raid, r.ship)
         elseif #raid.loot == 0 then
-            release(r.ship)
+            release(raid, r.ship)
         else
             left[#left + 1] = r.raider
         end
@@ -498,7 +529,7 @@ function StationRaidSystem:loading(raid, station, raiders, now)
     if #left == 0 or now - raid.since >= Config.loadMostS then
         for _, r in ipairs(left) do
             local ship = Registry:alive(r.ship)
-            if ship then release(ship) end
+            if ship then release(raid, ship) end
         end
         raid.ships = {}
         enter(raid, "leave", now)
@@ -539,8 +570,9 @@ function StationRaidSystem:finish(raid, outcome, now)
         ids[raider.ship] = true
         local ship = Registry:alive(raider.ship)
         local agent = lives(ship) and PeopleManager:commandOf(ship, Economy.EconomyAgent)
-        if agent and agent.command == "hold" and agent.commandIssuedAt == raider.orderedAt then release(ship) end
+        if agent and agent.command == "hold" and agent.commandIssuedAt == raider.orderedAt then release(raid, ship) end
     end
+    self:standDown(raid)
     local station = Registry:alive(raid.station)
     if not station then return end
     for _, guard in ipairs(StationRaids.guardsOf(station)) do
@@ -549,7 +581,6 @@ function StationRaidSystem:finish(raid, outcome, now)
         if combat and (not lives(target) or ids[target.id]) then combat.forcedTarget = nil end
     end
     if not lives(station) then return end
-    setGuns(station, true)
     -- Loot one got away with before the rest were beaten is loot all the same.
     if outcome == "beatenOff" and raid.units > 0 then outcome = "robbed" end
     local by = outcome == "beatenOff" and Registry:alive(raid.by) or nil
@@ -569,11 +600,31 @@ function StationRaidSystem:finish(raid, outcome, now)
         math.floor(raid.worth))
 end
 
+---@param raid StationRaid
+---@param id integer|nil
+---@return boolean
+local function isRaider(raid, id)
+    for _, list in ipairs({ raid.ships, raid.gone }) do
+        for _, raider in ipairs(list) do
+            if raider.ship == id then return true end
+        end
+    end
+    return false
+end
+
+---A hit on a raider: who beats them off. One on the station by anyone else: its guns fire again at once.
 ---@param victim Entity
 ---@param attacker Entity|nil
 function StationRaidSystem:onHit(victim, attacker)
     local raid = self.raid
     if not raid or not attacker or attacker.id == victim.id then return end
+    if victim.id == raid.station then
+        local by = SelfDefenceSystem.launcherOf(attacker)
+        if not by or by.id == raid.station or isRaider(raid, by.id) then return end
+        raid.hitAt = MarketplaceSystem:now()
+        if raid.stage == "load" or raid.stage == "leave" then setGuns(victim, true) end
+        return
+    end
     for _, raider in ipairs(raid.ships) do
         if raider.ship == victim.id then
             local by = SelfDefenceSystem.launcherOf(attacker)
