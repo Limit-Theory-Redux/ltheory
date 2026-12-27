@@ -9,6 +9,10 @@ local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
 -- A drive switched off above this multiplier drops the ship out with a snap; below it (the
 -- autopilot's release at the end of its braking) it goes idle at once.
 local SNAP_OUT_MULT = 4
+-- A drop out is over once the ship is down to this many times its own top speed, or this many seconds after
+-- its time. In single precision the step that takes the last off a very fast ship leaves it well above that,
+-- and the next one hits it.
+local DROPPED_OUT, DROP_OUT_GRACE_S = 1.1, 0.2
 
 --- Travel Drive System — provides high-speed interplanetary travel.
 --- Operates on every ship with a TravelDriveComponent; the drive is requested through
@@ -194,15 +198,23 @@ local function updateDrive(dt, drive, input, rb, profile, well)
         local from = drive:getDropMult()
         local mult = TravelDriveMath.snapOutSpeed(from, 1, t, cfg.snapOutS)
         if t >= cfg.snapOutS or from <= SNAP_OUT_MULT then
-            drive:setState("idle")
             currentMult = 1.0
-            -- A multiplier of 1 is a charge given up: the ship's speed is its own, a boost's too.
-            if from > 1 then
-                local vx, vy, vz = ownVelocity(rb, well)
-                drive:setSettleTime(TravelDriveMath.settleTime(math.sqrt(vx * vx + vy * vy + vz * vz),
-                    profile.maxSpeed, cfg.drag, profile.linearDrag))
+            local vx, vy, vz = ownVelocity(rb, well)
+            local speed = math.sqrt(vx * vx + vy * vy + vz * vz)
+            local over = true
+            if from > SNAP_OUT_MULT then
+                -- The last of the snap: whichever way the ship still moves, it is down to its own top
+                -- speed as the drive lets go.
+                if speed > profile.maxSpeed then
+                    brakeTo(rb, profile, well, Vec3f(vx / speed, vy / speed, vz / speed), profile.maxSpeed, dt)
+                end
+                over = speed <= DROPPED_OUT * profile.maxSpeed or t >= cfg.snapOutS + DROP_OUT_GRACE_S
+            elseif from > 1 then
+                -- (a multiplier of 1 is a charge given up: the ship's speed is its own, a boost's too)
+                drive:setSettleTime(TravelDriveMath.settleTime(speed, profile.maxSpeed, cfg.drag, profile.linearDrag))
                 settle(dt, drive, rb, profile, well)
             end
+            if over then drive:setState("idle") end
         else
             local fwd = rb:getRot():getForward()
             brakeTo(rb, profile, well, fwd, profile.maxSpeed * mult, dt)
