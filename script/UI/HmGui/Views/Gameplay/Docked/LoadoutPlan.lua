@@ -61,7 +61,7 @@ local function hasPool(built) return built.charge > 0 end
 
 ---@class LoadoutMeasure
 ---@field label string
----@field of fun(stats: FittedStats): number
+---@field of fun(stats: FittedStats): number|nil Nil without what it measures
 ---@field text fun(value: number): string
 ---@field fewer boolean|nil Whether less of it is better
 ---@field needs (fun(built: FittedStats): boolean)|nil Which ships have it; nil: all
@@ -82,10 +82,12 @@ local MEASURES = {
     { label = "Scan", of = function(s) return s.scanTime end, text = with(" s"), fewer = true },
     { label = "Drones", of = function(s) return s.droneBay and s.droneBay.capacity or 0 end,
         text = LoadoutLook.number },
+    { label = "Drone rebuild", of = function(s) return s.droneBay and s.droneBay.rebuildS end, text = with(" s"),
+        fewer = true },
     { label = "Ore a second", of = oreRate, text = LoadoutLook.number },
 }
 
----The numbers of `MEASURES`, and the top speed, that differ enough to read.
+---The numbers of `MEASURES`, and the top speed, that the ship has before and after and that differ enough to read.
 ---@param built FittedStats
 ---@param was FittedStats
 ---@param now FittedStats
@@ -95,6 +97,7 @@ local MEASURES = {
 local function changesOf(built, was, now, before, after)
     local list = {}
     local function compare(label, a, b, text, fewer)
+        if not (a and b) then return end
         local from, to = text(a), text(b)
         if from == to then return end
         list[#list + 1] = { label = label, was = from, now = to, better = (b > a) ~= (fewer == true) }
