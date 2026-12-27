@@ -10,6 +10,7 @@ return {
     HomeFleet = require("Modules.Factions.Systems.HomeFleetSystem"),
     Hunter = require("Modules.Factions.Systems.HunterSystem"),
     Raid = require("Modules.Factions.Systems.RaidSystem"),
+    StationRaid = require("Modules.Factions.Systems.StationRaidSystem"),
     Raider = require("Modules.Factions.Systems.RaiderSystem"),
     Lure = require("Modules.Factions.Systems.LureSystem"),
     Surrender = require("Modules.Factions.Systems.SurrenderSystem"),

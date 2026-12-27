@@ -9,7 +9,9 @@
 -- one that had the time is a working station on the return, which the history counts; another faction's extension
 -- goes on at its station, made anew, and makes it larger. In the end the outpost works, and is the player's: money
 -- goes in and out of it, it stops and starts hiring guards, its page tells of its modules and stock, it is extended
--- by a module, and it earns. Then the player leaves it for another system: it earns there into its own account, raiders
+-- by a module, and it earns. Raiders hold it up while the player is far off: a save and a load go on with the raid, they
+-- take no more than their share, its hull is unharmed and its guns fire again. The next ones are beaten off by ships of
+-- a faction and get nothing. Then the player leaves it for another system: it earns there into its own account, raiders
 -- take their share once and not again within the hour, and after a save, a load and the way back it has exactly that.
 --
 -- Environment (all optional):
@@ -55,6 +57,10 @@ local FarAssets         = require('Modules.Player.Managers.FarAssets')
 local InventoryManager  = require('Modules.Economy.Managers.InventoryManager')
 local Items             = require('Shared.Registries.Items')
 local RaidConfig        = require('Config.Economy.StationRaidConfig')
+local StationRaids      = require('Modules.Factions.Managers.StationRaids')
+local StationRaidSystem = require('Modules.Factions.Systems.StationRaidSystem')
+local Factions          = require('Modules.Factions.Components')
+local WorldEvents       = require('Shared.Helpers.WorldEvents')
 local LiveHistory       = require('Modules.Strategy.Systems.LiveHistorySystem')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
 local Game              = require('States.App.LTheoryRedux')
@@ -96,7 +102,7 @@ end
 
 -- Where the test goes on when a phase ends in an error; it ends for one not named here.
 local AFTER = { hiring = "supplying", supplying = "building", away = "building", back = "building",
-    built = "screens", extending = "screens", earning = "screens", kept = "screens", returned = "screens" }
+    built = "screens", extending = "screens", raiders = "screens", raided = "screens", earning = "screens", kept = "screens", returned = "screens" }
 
 ---Runs a phase. An error in it is a failed check, and the test goes on behind it.
 ---@param phase string
@@ -536,6 +542,10 @@ function PlayerStationTest:loading()
         self.phase = "kept"
         return
     end
+    if self.raid then
+        self:raidLoaded()
+        return
+    end
     self:checkKept(ownSite(), self.kept, "loaded")
     self:toBuilding()
 end
@@ -664,7 +674,7 @@ function PlayerStationTest:extending()
     self:check(self.work.status == "done" and self:sizeOf(station) == self.sizes + 1, "it is extended by a module (%s, %.0f s)",
         self.work.status, elapsed)
     self:check(self.earned > 0, "it earns (%.0f credits an hour at most)", self.earned * 3600)
-    self:leaveStation(station)
+    self:startRaids(station)
 end
 
 ---What a station owns in credits: its account, its bids and what its projects hold.
@@ -685,8 +695,166 @@ local function steelOf(station)
 end
 
 local STEEL = 100
--- A raid threshold no hazard reaches.
+-- A raid threshold no hazard reaches, and a time that doesn't come.
 local NEVER = 1e9
+-- The steel raiders come for, how many of them there are and how far off they start, how far off the player stays, and
+-- how long (simulated seconds) a raid may take.
+local RAID_STEEL, RAIDERS, RAIDERS_M, OFF_M, RAID_S = 300, 4, 90e3, 400e3, 3600
+
+---@param at Position
+---@param dx number Metres
+---@param dz number|nil
+---@return Position
+local function off(at, dx, dz)
+    return Position(at.x + ScaleConfig:toGameUnits(dx, "starSystem"), at.y,
+        at.z + ScaleConfig:toGameUnits(dz or 0, "starSystem"))
+end
+
+---@param station Entity
+---@return number
+local function hullOf(station)
+    local health = station:get(CoreComponents.Health)
+    return health and health:getCurrentHealth() or 0
+end
+
+---@param station Entity
+---@return boolean
+local function gunsFire(station)
+    for _, entry in ipairs(SpawnerSystem:getStations()) do
+        if entry.entity.id == station.id then return not entry.battery or entry.battery:isAIActive() end
+    end
+    return false
+end
+
+---A band of marauders some way off the station, with goods in it worth their while, and the player far away. No other
+---raid sets out meanwhile.
+---@param station Entity
+function PlayerStationTest:startRaids(station)
+    StationRaidSystem:clear()
+    StationRaidSystem.nextAt = NEVER
+    PlayerStations.setHiresGuards(station, false)
+    self:check(InventoryManager:add(station:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, RAID_STEEL),
+        "the station has room for %d steel", RAID_STEEL)
+    local band = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, seed = 12 })
+    self.playerShip:get(Physics.RigidBody):getRigidBody():setPos(off(EntityPosition.Get(station), -OFF_M))
+    self.raid = { band = band.id, count = 0 }
+    self.phase, self.frames = "raiders", 0
+end
+
+---A fighter that no shot of the test's few minutes brings down.
+---@param owner Entity
+---@param at Position
+---@param task integer|nil A `CombatTask`: it has no job of its own then
+---@return Entity
+function PlayerStationTest:spawnFighter(owner, at, task)
+    local ship = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = owner, position = at, economy = task == nil })
+    local health = ship:get(CoreComponents.Health)
+    health:setMaxHealth(1e6)
+    health:setCurrentHealth(1e6)
+    if task then ship:add(Factions.CombatAgent(task, { off(at, 500), off(at, -500) })) end
+    return ship
+end
+
+---Sends the band for the station once its captains are at work: new ships each time, their holds empty.
+function PlayerStationTest:raiders()
+    self.frames = self.frames + 1
+    local station, raid, now = ownStation(), self.raid, MarketplaceSystem:now()
+    if self.frames == 1 then
+        for _, faction in ipairs(SpawnerSystem:getFactions()) do
+            for i = 1, faction.entity.id == raid.band and RAIDERS or 0 do
+                self:spawnFighter(faction.leader, off(EntityPosition.Get(station), RAIDERS_M, 1000 * i))
+            end
+        end
+    end
+    if self.frames < WARM_FRAMES then return end
+    raid.count = raid.count + 1
+    station:get(require('Modules.Constructs.Components').SpaceStation).raidedAt = nil
+    raid.begun, raid.ended, raid.at = nil, nil, now
+    raid.steel, raid.hull, raid.store = steelOf(station), hullOf(station), StationRaids.worthOf(station)
+    if not raid.unsubscribe then
+        local first = WorldEvents:subscribe("StationRaidBegun", function(e) raid.begun = e end)
+        local last = WorldEvents:subscribe("StationRaidEnded", function(e) raid.ended = e end)
+        raid.unsubscribe = function() first() last() end
+    end
+    local sent = StationRaidSystem:begin(station, Registry:alive(raid.band), now)
+    if not self:check(sent ~= nil, "raid %d sets out for the station", raid.count) then return self:endRaids(station) end
+    self:check(StationRaidSystem:begin(station, Registry:alive(raid.band), now) == nil, "and none after it within the hour")
+    self.phase = "raided"
+end
+
+---Follows the raid under way. The first is saved and loaded while it is on, the second meets a faction's ships.
+function PlayerStationTest:raided()
+    local station, raid = ownStation(), self.raid
+    if not self:check(station ~= nil, "the station stands") then return self:finish() end
+    if MarketplaceSystem:now() - raid.at > RAID_S then
+        self:check(false, "raid %d ends in time (%s)", raid.count, StationRaidSystem.raid and StationRaidSystem.raid.stage)
+        return self:endRaids(station)
+    end
+    if raid.begun and not raid.answered then
+        raid.answered = true
+        if raid.count == 1 then
+            raid.ships, self.phase = #StationRaidSystem.raid.ships, "saving"
+            self:check(self:saveGame(SLOT, { name = "PlayerStationTest" }), "the game starts saving, %d raiders there",
+                raid.ships)
+            return
+        end
+        local lead = Registry:alive(StationRaidSystem.raid.ships[1].ship)
+        for i = 1, raid.begun.ships + 1 do
+            self:spawnFighter(self:guardians(), off(EntityPosition.Get(lead), 3000, 500 * i), Enums.CombatTask.Patrol)
+        end
+    end
+    if raid.ended then self:checkRaid(station) end
+end
+
+---The leader of a faction here that marauders fight.
+---@return Entity
+function PlayerStationTest:guardians()
+    local band = Registry:alive(self.raid.band)
+    for _, faction in ipairs(SpawnerSystem:getFactions()) do
+        if #faction.stations > 0 and FactionManager:isHostile(band, faction.entity) then return faction.leader end
+    end
+    error("no faction here fights marauders")
+end
+
+---The game is loaded with the first raid under way: it goes on.
+function PlayerStationTest:raidLoaded()
+    local raid, kept = self.raid, StationRaidSystem.raid
+    self:check(ownStation() ~= nil, "loaded in the raid, the station is there")
+    self:check(kept ~= nil and #kept.ships == raid.ships and Registry:alive(kept.station) == ownStation(),
+        "and so are its raiders (%d of %d)", kept and #kept.ships or 0, raid.ships)
+    raid.band = kept and kept.band or raid.band
+    -- The clock went back to the save's.
+    raid.at, self.phase = MarketplaceSystem:now(), "raided"
+end
+
+---What a raid that is over took.
+---@param station Entity
+function PlayerStationTest:checkRaid(station)
+    local raid, ended = self.raid, self.raid.ended
+    local lost, most = raid.steel - steelOf(station), math.floor(raid.steel * RaidConfig.share)
+    self:check(hullOf(station) >= raid.hull, "nobody shot at the station (%.0f of %.0f)", hullOf(station), raid.hull)
+    self:check(gunsFire(station), "its guns are on again")
+    self:check(StationRaidSystem.raid == nil, "and the raid is over")
+    if raid.count == 1 then
+        self:check(ended.outcome == "robbed" and lost > 0 and lost <= most, "it is %s of %d steel (at most %d)",
+            ended.outcome, lost, most)
+        self:check(ended.units >= lost and ended.worth > 0, "%d units worth %d in all", ended.units, ended.worth)
+        self.phase, self.frames, raid.answered = "raiders", 0, nil
+        StationRaidSystem.nextAt = NEVER
+        return
+    end
+    self:check(ended.outcome == "beatenOff" and ended.by ~= nil and lost == 0, "the next is %s by %s, %d steel lost",
+        ended.outcome, ended.by and nameOf(ended.by) or "nobody", lost)
+    self:endRaids(station)
+end
+
+---@param station Entity
+function PlayerStationTest:endRaids(station)
+    if self.raid.unsubscribe then self.raid.unsubscribe() end
+    StationRaidSystem.nextAt, self.raid = NEVER, nil
+    PlayerStations.setHiresGuards(station, true)
+    self:leaveStation(station)
+end
 
 ---Leaves the system with the station at work, a load of steel in its store.
 ---@param station Entity
@@ -722,6 +890,13 @@ function PlayerStationTest:earning()
     self:check(math.abs(record.credits - left.money) <= 500, "with its money (%d, had %d)", record.credits, left.money)
     self:check(trade.rate > 0, "it makes %.0f credits an hour", trade.rate * 3600)
     trade.threshold = NEVER
+    if trade.raidedAt and MarketplaceSystem:now() - trade.raidedAt < RaidConfig.everyS then
+        trade.threshold = 0
+        pass(record, 1)
+        self:check(trade.raids == 0, "raiders who came before the player left don't come again within the hour")
+        trade.threshold = NEVER
+    end
+    trade.raidedAt = nil
     local before = trade.made
     pass(record, 3600)
     self:check(math.abs(trade.made - before - 3600 * trade.rate) <= 60 * trade.rate, "an hour brings it %.0f credits",
@@ -741,6 +916,8 @@ function PlayerStationTest:earning()
     self:check(#PlayerStations.rows() == 1 and PlayerStations.rows()[1].rate ~= nil, "Finances tells what it earns there")
     trade.threshold = NEVER
     left.made, left.at, left.rate, left.credits = trade.made, MarketplaceSystem:now(), trade.rate, record.credits
+    left.kept = trade.kept
+    self:check(left.kept < 1 and left.kept >= 1 - RaidConfig.share - 1e-6, "it keeps %.0f %% of its goods", left.kept * 100)
     self.phase = "saving"
     self:check(self:saveGame(SLOT, { name = "PlayerStationTest" }), "the game starts saving, the station far away")
 end
@@ -779,7 +956,7 @@ function PlayerStationTest:returned()
     local due = left.credits + left.made + left.rate * (MarketplaceSystem:now() - left.at)
     self:check(math.abs(moneyOf(station) - due) <= SLACK, "it has what it held and made (%d of %d)", moneyOf(station), due)
     self:check(self:stationRecord() == nil, "and nothing more is kept for it")
-    local lost = math.floor(left.steel * RaidConfig.share + 1e-6)
+    local lost = math.floor(left.steel * (1 - left.kept) + 1e-6)
     self:check(steelOf(station) == left.steel - lost, "raiders took %d of its %d steel (%d left)", lost, left.steel,
         steelOf(station))
     left.money, self.phase = moneyOf(station), "saving"

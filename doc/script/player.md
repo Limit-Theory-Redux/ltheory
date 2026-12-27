@@ -502,8 +502,8 @@ own.
   the time they ran before the player left, at most a tenth (`StationRaidConfig.awayUptime`). A station
   too new to tell gets that tenth. Raiders come at the risk a far ship has of being lost, times their odds against
   what guarded the station when the player left, once an hour at most, and only when the loot is worth it
-  to them, as in a [raid on a station here](factions.md#raids-on-stations). They take 30 % of its goods and of what it made
-  since they last came, and the player is told (`takeNotices`). It is never destroyed. When the player
+  to them, as in a [raid on a station here](factions.md#raids-on-stations). They take
+  30 % of what it made since they last came and of its goods, of these no more than their holds carry, and the player is told (`takeNotices`). It is never destroyed. When the player
   is back, the station's account gets what it made, once: the record goes then.
 
 - **References.** A record names the player and the ship they fly (`game:player`, `game:ship`), so

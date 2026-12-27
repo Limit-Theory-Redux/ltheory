@@ -262,6 +262,14 @@ local function bias(ship)
     return 0.85 + 0.3 * ((ship.id * 2654435761) % 1000) / 1000
 end
 
+---What a ship's weapons are told to spare: neither chosen nor fought back.
+---@param ship Entity
+---@return integer|nil entityId
+local function sparedBy(ship)
+    local control = ship:get(ConstructComponents.WeaponControl)
+    return control and control:getSpared()
+end
+
 ---The hostile ship within `range` that is nearest by distance, made longer by the ships already
 ---engaging it (`crowding`) and by the captain's bias.
 ---@param ship Entity
@@ -279,9 +287,10 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range, armedOnly)
     local best, bestScore = nil, math.huge
     -- A virtual ship (`DormantShipSystem`) fights virtual ships too; one in the scene only those in it.
     local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
+    local spared = sparedBy(ship)
     ContactIndex:visit(from.x, from.y, from.z, range, function(row, d2)
         local other = row.entity
-        if other ~= ship and row.source == "body" and (row.enabled or virtual) then
+        if other ~= ship and other.id ~= spared and row.source == "body" and (row.enabled or virtual) then
             local score = math.sqrt(d2) * (1 + crowding * (engagers[other.id] or 0)) * lean
             if prefers and prefers[row.sizeClass] then score = score * 0.25 end
             if (score < bestScore or (score == bestScore and best and other.id < best.id))
@@ -303,9 +312,9 @@ local NO_ATTACKERS = {}
 local function attackerOf(ship, from)
     local attackers = FactionManager:attackersOf(ship.id)
     if not attackers then return nil end
-    local best, bestD = nil, math.huge
+    local best, bestD, spared = nil, math.huge, sparedBy(ship)
     for id in pairs(attackers) do
-        local other = Registry:alive(id)
+        local other = id ~= spared and Registry:alive(id)
         local at = other and positionOf(other)
         local d = at and distance(from, at)
         if d and (d < bestD or (d == bestD and id < best.id)) then best, bestD = other, d end

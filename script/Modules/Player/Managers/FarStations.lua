@@ -1,3 +1,4 @@
+local Constructs = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -12,7 +13,7 @@ local Config = require("Config.Economy.StationRaidConfig")
 ---account when the player is back (`finish`), once, as the record goes then.
 ---
 ---Raiders come as they do in a system the player is in: when the loot is worth it to them, by the odds against what
----guards the station, and once in `everyS` at most. They take a share of its goods and of what it made since
+---guards the station, and once in `everyS` at most, a raid while the player was there included. They take a share of its goods and of what it made since
 ---raiders last came. No raid destroys it.
 ---@class FarStations
 local FarStations = {}
@@ -22,6 +23,7 @@ local FarStations = {}
 ---@field made number Credits it made since the player left, less what was taken
 ---@field open number What it made since raiders last came: no credit is robbed twice
 ---@field stores number What its goods were worth when the player left
+---@field share number How much of them one raid takes, of 1
 ---@field kept number The share of those goods it still has
 ---@field guards integer The ships that guarded it when the player left (`StationRaids.guardsOf`)
 ---@field hazard number Summed raid hazard since the last raid
@@ -73,7 +75,8 @@ function FarStations.begin(station, guards, minAge, threshold)
     local production = station:get(Economy.Production)
     if not production then return nil end
     return { rate = FarStations.fullRate(production) * FarStations.uptimeAway(production, minAge), made = 0, open = 0,
-        stores = StationRaids.worthOf(station), kept = 1, guards = guards, hazard = 0, threshold = threshold, raids = 0 }
+        stores = StationRaids.worthOf(station), share = StationRaids.shareOf(station), kept = 1, guards = guards,
+        hazard = 0, threshold = threshold, raids = 0, raidedAt = station:get(Constructs.SpaceStation).raidedAt }
 end
 
 ---Raiders come to a station: they take their share, unless they find too little there.
@@ -81,9 +84,9 @@ end
 ---@param now number
 ---@return number|nil taken What it was worth
 local function raid(trade, now)
-    local loot = Config.share * (trade.stores * trade.kept + trade.open)
+    local loot = trade.share * trade.stores * trade.kept + Config.share * trade.open
     if StationRaids.sent(trade.guards, loot) == 0 then return nil end
-    trade.kept, trade.made, trade.open = trade.kept * (1 - Config.share), trade.made - Config.share * trade.open, 0
+    trade.kept, trade.made, trade.open = trade.kept * (1 - trade.share), trade.made - Config.share * trade.open, 0
     trade.raidedAt, trade.raids = now, trade.raids + 1
     return loot
 end
@@ -98,8 +101,8 @@ end
 function FarStations.settle(trade, dt, now, perS, draw)
     trade.made, trade.open = trade.made + trade.rate * dt, trade.open + trade.rate * dt
     if trade.raidedAt and now - trade.raidedAt < Config.everyS then return nil end
-    local ships = math.min(require("Config.Economy.ConvoyConfig").raidersMost, trade.guards + 2)
-    trade.hazard = trade.hazard + perS * StationRaids.odds(ships, trade.guards) * dt
+    local most = require("Config.Economy.ConvoyConfig").raidersMost
+    trade.hazard = trade.hazard + perS * StationRaids.odds(most, trade.guards) * dt
     if trade.hazard < trade.threshold then return nil end
     trade.hazard, trade.threshold = 0, draw()
     return raid(trade, now)
@@ -110,6 +113,7 @@ end
 ---@param trade FarStationTrade
 ---@param now number
 function FarStations.finish(station, trade, now)
+    station:get(Constructs.SpaceStation).raidedAt = trade.raidedAt
     local account, made = AccountManager:accountOf(station), math.floor(trade.made)
     if account then
         if made > 0 then AccountManager:deposit(account, made, "income") end

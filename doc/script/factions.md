@@ -136,6 +136,47 @@ close, or a guard drives it off.
 `Factions/RaidTest` checks the three ends that matter: nobody comes and the cargo is lost, a patrol comes, and
 the player does.
 
+## Raids on stations
+
+`StationRaidSystem` has marauders hold a station up: they rob it and leave. They never shoot at it, and no raid
+destroys one; only a war does that. The rule is one for every station that works, the player's and the others'. The
+numbers are `StationRaidConfig`'s.
+
+**Which station.** While no raid is under way, one station is weighed every `weighS` against the bands that have
+ships free (`ConvoyRaiders.freeBands`), by the loot times the odds, as chiefs weigh convoys
+([convoys](convoys.md)). Once all were weighed, the raid worth most sets out. A station is raided once in `everyS`
+at most, a system once in `restS`, and none comes in the first `graceS` after the player arrives or before the guide's
+first fight. A realm the station holds a pass of spares it.
+
+**What it can lose.** `share` of each of its goods at most, the dearest first, and no more than the raiders' holds take
+(`StationRaids.lootOf`). What it offers on its own market counts; its credits don't. The goods lie in the raiders'
+holds: whoever destroys them can take them back.
+
+| Stage | What happens |
+|---|---|
+| `gather` | the raiders fly to a place off the station, out of reach of its guns |
+| `holdup` | they lie there and fight whoever comes armed; the station calls for help (`StationRaidBegun`) and its guards go out to them. Once nobody has stood up to them for `holdS`, the station gives in |
+| `load` | its guns and drones are still, and the raiders come in, load and go. A fight near them ends that: the guns fire again, and they are back at `holdup` |
+| `leave` | they have `leaveS` to get away before its guns fire again |
+
+It ends (`StationRaidEnded`) `robbed`, `beatenOff` when fewer than `raidersLeast` are left or more ships stand against
+them than they are, or `givenUp` when they had no success in `mostS`.
+
+- **They never fire at the station**, not even back at it (`WeaponControlComponent:setSpared`).
+- **Guards decide it**, not guns: a station's guns reach everything near its docks, so raiders stay out of their reach.
+  The ships on patrol at a station are its guards (`StationRaids.guardsOf`). A threatened station hires them from its
+  takings ([threat](#threat-and-fighting-jobs)), the player's as well. A chief sends two more than there are guards, or as
+  many as it takes to carry the loot, `raidersMost` at most.
+- **Help counts** whoever it is. The one who hit them last is thanked as for a ship they saved.
+- **A robbery** costs the band what robbing a ship does: the station's faction likes it less, the law of the place holds
+  it a theft, and the history records it.
+- The player is told of raids on their own stations by a notice; anyone near hears the [radio](radio.md).
+
+While the player is in another system, their stations there are raided by the same numbers, reckoned when they are paid
+([stations away](player.md)).
+
+`Player/PlayerStationTest` checks one that robs and one that is beaten off.
+
 ## Raiders
 
 `RaiderSystem` says where marauders' raiders live and where they wait; the numbers are `RaiderConfig`'s. A
