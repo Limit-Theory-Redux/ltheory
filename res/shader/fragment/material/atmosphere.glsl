@@ -182,6 +182,10 @@ void main() {
   // Drawn after the composite fogs the planet: from outside through the same fog at its own depth (the
   // haze with the star's glow in it, the clouds, the storms). Its light comes from where the ray passes the
   // planet's centre nearest, as far off as the planet's limb; the shell's own far side lies about twice as far.
-  if (outside) c.xyz = applyFog(c.xyz, eye + V * max(-dot(ro, V), 0.0));
+  if (outside) {
+    float closest = max(-dot(ro, V), 0.0);
+    vec4 fog = spaceBodyFog(fogTo(eye + V * closest), closest);
+    c.xyz = c.xyz * fog.a + fog.rgb;
+  }
   outColor = c;
 }

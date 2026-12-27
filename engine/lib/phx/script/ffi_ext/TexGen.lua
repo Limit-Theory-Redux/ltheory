@@ -44,7 +44,7 @@ function onDef_TexGen(t, mt)
     end
 
     -- A cube generated a step at a time (`job:step(Renderer, seconds)` until it returns true), then
-    -- `TexGen.FinishCubeJob(job, opts)` for the cube (its mip chain made when `opts.mips`).
+    -- `TexGen.FinishCubeJob(job, opts)` for the cube (its mip chain made when `opts.mips`), which ends the job.
     t.CubeJob = function(opts)
         local desc = describe(opts)
         local _instance = libphx.TexGen_CubeJob(Renderer, desc, opts.size, opts.format, opts.mips and 0 or 1)
@@ -53,6 +53,8 @@ function onDef_TexGen(t, mt)
 
     t.FinishCubeJob = function(job, opts)
         local cube = Core.ManagedObject(libphx.TexGenJob_Cube(job), libphx.TexCube_Free)
+        -- (with it goes what it drew into, for a compressed cube larger than the cube itself)
+        Core.FreeObject(job, libphx.TexGenJob_Free)
         if opts.mips then cube:genMipmap() end
         return cube
     end

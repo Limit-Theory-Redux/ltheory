@@ -77,6 +77,7 @@ local function generateNebulaIFS(rng, res, starDir)
         inputs = inputs,
         mips   = true,
     }
+    near:free()
 
     return self
 end

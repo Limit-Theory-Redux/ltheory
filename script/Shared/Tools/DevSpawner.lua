@@ -1,0 +1,355 @@
+local Registry          = require("Core.ECS.Registry")
+local PhysicsComponents = require("Modules.Physics.Components")
+local Celestial         = require("Modules.CelestialObjects.Components")
+local ShipKinds         = require("Shared.Definitions.ShipKindDefs")
+local HullClasses       = require("Shared.Economy.HullClasses")
+local ScaleConfig       = require("Config.Gen.UniverseScaleConfig")
+local EntityPosition    = require("Shared.Helpers.EntityPosition")
+local FrameScheduler    = require("Shared.Tools.FrameScheduler")
+local DevRealms         = require("Shared.Tools.DevRealms")
+
+---Makes ships for testing, the way the game makes its own (`SpawnerSystem:spawnAgent`) and without a price: the
+---player's own, which hold where they appear until ordered; a realm's or a neutral captain's, which trade and mine;
+---pirates, which raid; and an enemy realm's, which come for the player (`HunterSystem:spawnHunter`). They are placed
+---by their own size, clear of every body.
+---@class DevSpawner
+---@field report string|nil What was made last, or why it wasn't
+---@field job FrameTask|nil The ships being made
+---@field made Entity[] The ships made last
+local DevSpawner = { report = nil, job = nil, made = {} }
+
+---Whose a ship can be.
+DevSpawner.Side = { Mine = "mine", Friendly = "friendly", Neutral = "neutral", Pirate = "pirate", Enemy = "enemy" }
+local Side = DevSpawner.Side
+
+-- The free space round a ship, as a share of its radius, and how much further the places are apart than that
+-- takes (so rounding never makes two too near).
+local GAP, SPARE = 1, 1.02
+-- Places tried for each ship.
+local TRIES = 200
+local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
+-- The directions tried when there is no room ahead: turns from the one asked for (degrees).
+local TURNS = { 0, 45, -45, 90, -90, 135, -135, 180 }
+
+local function spawner()
+    return require("Modules.Spawning.Systems.SpawnerSystem")
+end
+
+local function players()
+    return require("Modules.Player.Managers.PlayerManager")
+end
+
+------------------------------------------------------------------------------
+-- The ship kinds
+
+---The keys of `ShipKindDefs`, the smallest hulls first.
+---@return string[]
+function DevSpawner.kinds()
+    local kinds, lengths = {}, {}
+    for kind in pairs(ShipKinds) do
+        kinds[#kinds + 1] = kind
+        lengths[kind] = HullClasses:lengthOf(kind)
+    end
+    table.sort(kinds, function(a, b)
+        if lengths[a] ~= lengths[b] then return lengths[a] < lengths[b] end
+        return a < b
+    end)
+    return kinds
+end
+
+---A kind's key in words ("ContainerShip": "Container ship").
+---@param kind string
+---@return string
+function DevSpawner.wordsFor(kind)
+    local words = kind:gsub("(%l)(%u)", function(a, b) return a .. " " .. b:lower() end)
+    return words
+end
+
+------------------------------------------------------------------------------
+-- Room
+
+---@class DevObstacle
+---@field x number
+---@field y number
+---@field z number
+---@field r number
+
+---Whether a ball at a place keeps `gap` from every obstacle.
+---@param obstacles DevObstacle[]
+---@param x number
+---@param y number
+---@param z number
+---@param radius number
+---@param gap number
+---@return boolean
+local function isClear(obstacles, x, y, z, radius, gap)
+    for _, o in ipairs(obstacles) do
+        local dx, dy, dz = x - o.x, y - o.y, z - o.z
+        local apart = o.r + radius + gap
+        if dx * dx + dy * dy + dz * dz < apart * apart then return false end
+    end
+    return true
+end
+
+---Places for balls of the given radii on a flat disc round a centre, the innermost clear ones first. Fewer
+---than asked for when the space is full.
+---@param centre { x: number, y: number, z: number }
+---@param radii number[]
+---@param obstacles DevObstacle[]
+---@return { x: number, y: number, z: number }[]
+function DevSpawner.placesFor(centre, radii, obstacles)
+    local taken, places, largest = {}, {}, 0
+    for _, r in ipairs(radii) do largest = math.max(largest, r) end
+    local step = largest * (2 + GAP) * SPARE
+    local reach = step * math.sqrt(TRIES)
+    for _, o in ipairs(obstacles) do
+        local dx, dy, dz = o.x - centre.x, o.y - centre.y, o.z - centre.z
+        local near = reach + o.r + largest * (1 + GAP)
+        if dx * dx + dy * dy + dz * dz <= near * near then taken[#taken + 1] = o end
+    end
+    for _, r in ipairs(radii) do
+        for i = 0, TRIES - 1 do
+            local out, turn = step * math.sqrt(i), i * GOLDEN_ANGLE
+            local x, z = centre.x + math.cos(turn) * out, centre.z + math.sin(turn) * out
+            if isClear(taken, x, centre.y, z, r, r * GAP) then
+                places[#places + 1] = { x = x, y = centre.y, z = z }
+                taken[#taken + 1] = { x = x, y = centre.y, z = z, r = r }
+                break
+            end
+        end
+    end
+    return places
+end
+
+---Every body in the system, as large as it is.
+---@return DevObstacle[]
+local function bodies()
+    local list = {}
+    for entity in Registry:view(PhysicsComponents.RigidBody) do
+        local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
+        if body then
+            local at = EntityPosition.Get(entity)
+            list[#list + 1] = { x = at.x, y = at.y, z = at.z, r = body:getBoundingRadiusCompound() }
+        end
+    end
+    -- A star may have no body: its transform says how large it is.
+    for star in Registry:view(Celestial.Star) do
+        local transform = star:get(PhysicsComponents.Transform)
+        if transform and not star:get(PhysicsComponents.RigidBody) then
+            local at = transform:getPos()
+            list[#list + 1] = { x = at.x, y = at.y, z = at.z, r = transform:getScale() }
+        end
+    end
+    return list
+end
+
+---Places for things of the given radii, `distance` from the player's ship between the hulls: at its right side for
+---none, else ahead of it; to another side when there is no room.
+---@param radii number[] Game units
+---@param distance number Game units
+---@return Position[] places Fewer than asked for when no side has room for all
+function DevSpawner.placesBy(radii, distance)
+    local ship = players():getShip()
+    if not ship then return {} end
+    local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+    local at, rotation = body:getPos(), body:getRot()
+    local toward = distance > 0 and rotation:getForward() or rotation:getRight()
+    local largest = 0
+    for _, r in ipairs(radii) do largest = math.max(largest, r) end
+    local out = body:getBoundingRadiusCompound() + largest * (1 + GAP) * SPARE + distance
+    local obstacles, best = bodies(), {}
+    for _, turn in ipairs(TURNS) do
+        local a = math.rad(turn)
+        local x = toward.x * math.cos(a) + toward.z * math.sin(a)
+        local z = toward.z * math.cos(a) - toward.x * math.sin(a)
+        local centre = { x = at.x + x * out, y = at.y + toward.y * out, z = at.z + z * out }
+        local places = DevSpawner.placesFor(centre, radii, obstacles)
+        if #places > #best then best = places end
+        if #best == #radii then break end
+    end
+    local positions = {}
+    for i, p in ipairs(best) do positions[i] = Position(p.x, p.y, p.z) end
+    return positions
+end
+
+------------------------------------------------------------------------------
+-- Making them
+
+---@class DevShipOrder
+---@field kind string One of `kinds`
+---@field side string One of `Side`
+---@field count integer
+---@field distanceM number Metres from the player's ship, between the hulls; 0: beside it
+---@field sameDesign boolean|nil All built on one design; each on its own by default
+---@field fly boolean|nil The player flies the first of their own ones
+
+---The designs of the ships to come: the owner's few of the kind first (a faction's fleet is built on those), new
+---ones after.
+---@param owner Entity|nil
+---@param order DevShipOrder
+---@return integer[] seeds
+local function designsFor(owner, order)
+    local s, seeds = spawner(), {}
+    local known, first = owner and s:designsOf(owner, ShipKinds[order.kind]) or {}, 1
+    if order.side == Side.Mine then
+        first = require("Modules.Player.Managers.PlayerShipyard").nextDesign(order.kind)
+    end
+    for i = 1, order.count do
+        if order.sameDesign and i > 1 then
+            seeds[i] = seeds[1]
+        elseif i <= #known then
+            seeds[i] = known[(first + i - 2) % #known + 1]
+        else
+            seeds[i] = s.rng:get31()
+        end
+    end
+    return seeds
+end
+
+---Whether the hull of a ship's design is made; the first ask starts it.
+---@param owner Entity|nil
+---@param kind string
+---@param seed integer
+---@return boolean
+function DevSpawner.isHullMade(owner, kind, seed)
+    -- Its own hull alone: `designsReady` would wait for all of the owner's designs of the kind.
+    local s, key = spawner(), string.format("dev:%s:%s:%d", owner and owner.id or "none", kind, seed)
+    s:makeHulls(key, { seed }, ShipKinds[kind], s.hullConfigOf(ShipKinds[kind], { owner = owner }))
+    return s.designHulls[key][1] ~= nil
+end
+
+---Who a side's ships belong to: the player, a leader, or nil for a captain of their own.
+---@param side string
+---@return Entity|nil owner
+---@return string|nil whose In words; nil when there is no such side here
+local function ownerOf(side)
+    if side == Side.Mine then return players():getPlayer(), "yours" end
+    if side == Side.Neutral then return nil, "with captains of their own" end
+    local entry
+    if side == Side.Pirate then entry = DevRealms.pirates() end
+    if side == Side.Friendly then entry = DevRealms.friend() end
+    if side == Side.Enemy then entry = DevRealms.enemy() end
+    if not entry then return nil, nil end
+    return entry.leader, "of " .. DevRealms.nameOf(entry)
+end
+
+---The ships of an order, over frames as their hulls are ready.
+---@param self DevSpawner
+---@param order DevShipOrder
+local function make(self, order)
+    local s, ship, words = spawner(), players():getShip(), DevSpawner.wordsFor(order.kind)
+    local world = s.world
+    local function gone()
+        return s.world ~= world or not Registry:hasEntity(ship)
+    end
+    local owner, whose = ownerOf(order.side)
+    if not whose then return self:say("Nothing made: no such realm is known here") end
+    local seeds, radii = designsFor(owner, order), {}
+    local config = s.hullConfigOf(ShipKinds[order.kind], { owner = owner })
+    for i, seed in ipairs(seeds) do radii[i] = s.scaleOf(config, seed) end
+    local ready
+    repeat
+        ready = 0
+        for _, seed in ipairs(seeds) do
+            if DevSpawner.isHullMade(owner, order.kind, seed) then ready = ready + 1 end
+        end
+        self.report = string.format("Building %s: %d of %d hulls ready", words, ready, order.count)
+        if ready < order.count then FrameScheduler:nextFrame() end
+        if gone() then return self:say("Nothing made: you left before the ships were ready") end
+    until ready == order.count
+
+    local Hunters = require("Modules.Factions.Systems.HunterSystem")
+    local hunts = order.side == Side.Enemy and ShipKinds[order.kind].armed
+    local places = DevSpawner.placesBy(radii, ScaleConfig:toGameUnits(order.distanceM, "starSystem"))
+    local patrol = hunts and places[1] and Hunters:patrolRound(places[1])
+    for i, place in ipairs(places) do
+        local spec = { kind = order.kind, position = place, owner = owner, seed = seeds[i],
+            awaitsOrders = order.side == Side.Mine or nil }
+        self.made[i] = hunts and Hunters:spawnHunter(spec, players():getShip(), patrol) or s:spawnAgent(spec)
+        FrameScheduler:checkpoint()
+        if gone() then return end
+    end
+    if hunts and #places > 0 then DevRealms.makeEnemy(owner) end
+    if order.fly and self.made[1] then return self:board(self.made[1], words) end
+    if #places == 0 then
+        self:say("Nothing made: there is no free place that far away")
+    elseif #places < order.count then
+        self:say(string.format("Made %d of %d %s, %s: no free place for more", #places, order.count, words, whose))
+    elseif order.side == Side.Enemy and not hunts then
+        self:say(string.format("Made %d %s, %s. It has no weapons, so it won't attack", #places, words, whose))
+    else
+        self:say(string.format("Made %d %s, %s", #places, words, whose))
+    end
+end
+
+---The player goes over to a ship just made, once the game has run on and it has its captain.
+---@private
+---@param ship Entity
+---@param words string
+function DevSpawner:board(ship, words)
+    local PlayerShipSwap = require("Modules.Player.Managers.PlayerShipSwap")
+    local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
+    while Registry:hasEntity(ship) and not PlayerFleet:owns(ship) do FrameScheduler:nextFrame() end
+    if not Registry:hasEntity(ship) then return end
+    local why = PlayerShipSwap:spaceBlocker(ship)
+    if not why and PlayerShipSwap:flyInSpace(ship) then
+        self:say(string.format("You fly the new %s; your last ship waits where you left it", words))
+    elseif why == "travel" then
+        self:say(string.format("The %s is made. Leave the travel drive before you change ships", words))
+    else
+        self:say(string.format("The %s is made, but you can't change ships now", words))
+    end
+end
+
+---Whether ships are still being made.
+---@return boolean
+function DevSpawner:isBusy()
+    return self.job ~= nil and not self.job:isDone()
+end
+
+---Says how something went: in the menu's lower edge, and as a notice while the game runs.
+---@param text string
+function DevSpawner:say(text)
+    self.report = text
+    if not GameState.paused then require("UI.HmGui.Views.Gameplay.InGame"):noticef("%s", text) end
+end
+
+---Makes something over the coming frames, one after the other.
+---@param work fun()
+---@return boolean started
+function DevSpawner:run(work)
+    if self:isBusy() then
+        self.report = "Wait: the last one is still being made"
+        return false
+    end
+    if not players():getShip() or not players():getPlayer() or not spawner():isAttached() then
+        self.report = "Nothing made: you fly no ship"
+        return false
+    end
+    self.job = FrameScheduler:spawn("DevSpawner", work)
+    return true
+end
+
+---Makes ships over the coming frames; `status` says how it went, `made` holds them.
+---@param order DevShipOrder
+---@return boolean started
+function DevSpawner:spawn(order)
+    local ship = players():getShip()
+    if order.fly and ship and require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) then
+        self.report = "Undock first: you change ships in open space"
+        return false
+    end
+    return self:run(function()
+        self.made = {}
+        make(self, order)
+    end)
+end
+
+---What was made last, or why it wasn't, for the menu's lower edge.
+---@return string|nil
+function DevSpawner:status()
+    if self.job and self.job:getError() then return "Making it failed: the log says why" end
+    return self.report
+end
+
+return DevSpawner
