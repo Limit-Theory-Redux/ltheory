@@ -29,7 +29,8 @@ function HoloLines.line(mesh, points, w, k)
     end
 end
 
----Adds a light from `a` to `b` (each {x, y, z}), half as wide as `w`, `k` bright: far off it stays a pixel long.
+---Adds a light from `a` to `b` (each {x, y, z}), half as wide as `w`, `k` bright (above 0): far off it stays long
+---enough on the screen to be in every frame (vertex/guide_line).
 ---@param mesh Mesh
 ---@param a number[]
 ---@param b number[]
@@ -38,9 +39,11 @@ end
 function HoloLines.light(mesh, a, b, w, k)
     local base = mesh:getVertexCount()
     local dx, dy, dz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
-    local s = w / math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
-    for i, p in ipairs({ a, b }) do
-        for side = -1, 1, 2 do mesh:addVertex(p[1], p[2], p[3], dx * s, dy * s, dz * s, k, side * (i + 1)) end
+    local x, y, z = (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (a[3] + b[3]) / 2
+    local length = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
+    local s, part = w / length, 2 + length / 2 / w
+    for way = -1, 1, 2 do
+        for side = -1, 1, 2 do mesh:addVertex(x, y, z, dx * s, dy * s, dz * s, k * way, side * part) end
     end
     mesh:addQuad(base, base + 1, base + 3, base + 2)
 end
