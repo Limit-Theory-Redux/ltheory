@@ -47,6 +47,42 @@ local function resetLinkStyle(out)
     out.width, out.flow, out.dash, out.pulse, out.gradient = 1.2, 0, 0, 0, 0
 end
 
+---The point of an orbit nearest to `w` (from the orbit's centre): its angle, and the point from the
+---centre. `u` and `v` are the orbit's axes, `radius` their scale.
+local function nearestOnOrbit(wx, wy, wz, radius, ux, uy, uz, vx, vy, vz)
+    local uu = math.max(ux * ux + uy * uy + uz * uz, 1e-30)
+    local vv = math.max(vx * vx + vy * vy + vz * vz, 1e-30)
+    local th = math.atan2((wx * vx + wy * vy + wz * vz) / vv, (wx * ux + wy * uy + wz * uz) / uu)
+    for _ = 1, 4 do
+        local c, s = math.cos(th), math.sin(th)
+        local px, py, pz = radius * (c * ux + s * vx), radius * (c * uy + s * vy), radius * (c * uz + s * vz)
+        local tx, ty, tz = radius * (c * vx - s * ux), radius * (c * vy - s * uy), radius * (c * vz - s * uz)
+        local qx, qy, qz = px - wx, py - wy, pz - wz
+        local slope = tx * tx + ty * ty + tz * tz - (qx * px + qy * py + qz * pz)
+        if slope <= 0 then break end
+        th = th - (qx * tx + qy * ty + qz * tz) / slope
+    end
+    local c, s = math.cos(th), math.sin(th)
+    return th, radius * (c * ux + s * vx), radius * (c * uy + s * vy), radius * (c * uz + s * vz)
+end
+
+---A link's style by what the player knows of its gates (`GalaxyRoute.knownGates`), over the mode's:
+---one that can be flown stands clear, one without a gate is faint and dashed, a damaged, closed,
+---derelict or unfinished gate shows in its state's colour.
+local function styleGates(out, state)
+    if state == "none" then
+        out.a = math.max(out.a * 0.5, 0.1)
+        out.width, out.dash, out.flow, out.pulse = math.min(out.width, 1.2), 10, 0, 0
+    elseif state == "active" then
+        out.a, out.width = math.max(out.a, 0.6), math.max(out.width, 1.4)
+    else
+        local c = MapStyle.GateStates[state].color
+        out.r, out.g, out.b, out.a, out.gradient = c[1], c[2], c[3], 0.75, 0
+        out.width, out.flow = math.max(out.width, 1.4), 0
+        out.dash = state == "damaged" and 0 or 5
+    end
+end
+
 ---Installs the buffer-writing methods on the map class (after its helpers are exported).
 ---@param MapView table
 return function(MapView)
@@ -115,11 +151,21 @@ return function(MapView)
             for k = 1, #path - 1 do onRoute[path[k + 1] * 100003 + path[k]] = -1 end
         end
         self.route = path
+        -- What the lines shown say of their gates, for the key.
+        local linkStates = {}
+        self.linkStates = linkStates
+        local knownGates = require("Modules.Travel.Managers.GalaxyRoute").knownGates
         for j, l in ipairs(d.graph.links) do
             resetLinkStyle(out)
             if mode.link then mode.link(d, j, out) end
             -- A link shows once one of its ends is known.
-            if not d:linkKnown(j) then out.a = 0 end
+            if not d:linkKnown(j) then
+                out.a = 0
+            elseif l.kind ~= "wild" then
+                local state = knownGates(l.a, l.b)
+                if state then styleGates(out, state) end
+                linkStates[state or "unknown"] = true
+            end
             if match and not match[l.a] and not match[l.b] then out.a = out.a * 0.2 end
             local dir = onRoute[l.a * 100003 + l.b]
             if dir then
@@ -268,11 +314,25 @@ return function(MapView)
             if o.body and sel and same(sel.entity, o.body.entity) then a, width = math.min(0.75, a * 1.5), width + 0.5 end
             if o.kind == "moon" and o.body then o.body.fade = smoothstep(5, 18, radiusPx) end
             local f = (orbitBase + (j - 1) * 5) * 4
+            local ux, uy, uz = o.u[1], o.u[2] * hs, o.u[3]
+            local vx, vy, vz = o.v[1], o.v[2] * hs, o.v[3]
+            -- Closer to the line than its radius, the strip is built from the orbit's point nearest the
+            -- view's focus, worked out here in doubles, with its segments bunched round that point.
+            local close, angle = 0, 0
+            if depth < 2 * radius then
+                local focus = cam.focus
+                local th, px, py, pz = nearestOnOrbit(focus[1] - ox, focus[2] - oy, focus[3] - oz, radius,
+                    ux, uy, uz, vx, vy, vz)
+                local nx, ny, nz = dx + px, dy + py, dz + pz
+                local near = math.max(math.sqrt(nx * nx + ny * ny + nz * nz), 1e-30)
+                close = Math.Clamp(math.log10(radius / near) / 2, 0, 1)
+                if close > 0 then dx, dy, dz, angle = nx, ny, nz, th end
+            end
             buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = dx, dy, dz, radius
-            buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = o.u[1], o.u[2] * hs, o.u[3], width
-            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = o.v[1], o.v[2] * hs, o.v[3], dash
+            buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = ux, uy, uz, width
+            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = vx, vy, vz, dash
             buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = c[1], c[2], c[3], a * orbitStrength
-            buf[f + 16], buf[f + 17], buf[f + 18], buf[f + 19] = 0, 0, 0, 0
+            buf[f + 16], buf[f + 17], buf[f + 18], buf[f + 19] = 0, 0, -2 * close, angle
         end
         local foot = nBodies
         for i, e in ipairs(entries) do

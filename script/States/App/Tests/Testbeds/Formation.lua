@@ -52,6 +52,9 @@ for i = 1, 16 do
     local angle = (i - 1) * 2 * math.pi / 16
     LOOP[i] = Position(math.cos(angle) * 1.6, math.sin(angle * 2) * 0.15, math.sin(angle) * 1.0)
 end
+-- Where the leader starts, a kilometre short of the loop's first point: a leg long enough for the travel
+-- drive would take it off without its wingmen. They start beside it, this far from ship to ship.
+local START, START_GAP = Position(1.6, 0, -0.1), 0.05
 -- A wingman is in a turn while the leader turns faster than this (rad/s).
 local TURNING_RAD_S = 0.03
 local SIM_STEP_S, MAX_ADVANCE_S = 0.05, 0.05
@@ -81,7 +84,7 @@ function FormationTestbed:onInit()
     self.ships = {}
     for i = 0, wingmen do
         -- Bare hulls of one design, side by side: no crew or AI, the formation flies them.
-        local handle = SpawnerSystem:buildHull(ShipKinds.Fighter, { position = Position(0.05 * i, 0, 0.1), seed = SEED },
+        local handle = SpawnerSystem:buildHull(ShipKinds.Fighter, { position = Position(START.x + START_GAP * i, START.y, START.z), seed = SEED },
             "Wing " .. i)
         local ship = handle.root
         ship:add(ConstructComponents.TravelDrive())

@@ -57,7 +57,9 @@ void main() {
   N = normalize(N - (mat3(mWorldIT) * turn) * (1.0 / max(length(mWorldIT[0].xyz), 1e-30)) * 0.6);
   float facing = dot(N, up);
 
-  vec3 bare = mix(colorPeak, colorHigh, 0.35 + 0.3 * tint) * mix(0.7, 1.15, tint);
+  // (A lava world's stones are its black crust, not what its vents breathe out.)
+  vec3 fresh = lava > 0.0 ? mix(colorLow, colorHigh, 0.4) : colorPeak;
+  vec3 bare = mix(fresh, colorHigh, 0.35 + 0.3 * tint) * mix(0.7, 1.15, tint);
   vec3 albedo = bare * (1.0 + 0.25 * broad.x + 0.22 * grain.x + 0.18 * fine.x);
   float dust = max(0.6 * smoothstep(0.55, 0.95, facing + 0.25 * broad.x), 1.0 - smoothstep(0.0, 0.25, above));
   albedo = mix(albedo, colorHigh * (0.95 + 0.1 * grain.x), 0.7 * dust);
@@ -118,7 +120,7 @@ void main() {
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
   vec3 color = albedo * (beam * max(dot(N, L), 0.0) + skyLit * skyView
                          + ground * levelLit * (0.5 - 0.5 * facing) * open);
-  color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * 0.4 * open;
+  color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * (0.4 * skyBrightness * open);
 
   vec3 trans;
   vec4 atmo = atmospherePlanetSpan(V, eye - mWorld[3].xyz, length(pos - eye), 0.0, drawScale.x,

@@ -77,16 +77,18 @@ key and the station's name.
   where the target points.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
-  linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
-  limited rate, so a flick builds the turn up over a quarter second and letting go eases it off in
-  half that. It is a share of a turn rate: full steering asks for the flight profile's
-  `pilotTurnRate` (90°/s for the Solo fighter), at most `driveTurnRate` under the travel drive, and
+  linear and cubic) and the Steering Sensitivity setting's gain. The ship swings after that target
+  in its own time (`SteeringResponse.follow`, with the flight profile's `turnBuildS` and
+  `turnEaseS`): a turn starts gently, takes as long to build up whether it is small or full, runs on
+  after letting go, and never overshoots. It is a share of a turn rate: full steering asks for the
+  flight profile's `pilotTurnRate` (45°/s for the Solo fighter), at most `driveTurnRate` under the
+  travel drive, and
   `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
   (`ShipFlightSystem:maxTurnRates`). The defaults and limits are `Config.game.playerFlight`;
   `Constructs/SteeringFeelTest` checks the response and logs the fighter's turn rates.
 - **Roll** (Q/E, the triggers) is a rate too: a full roll input asks for the flight profile's
-  `pilotRollRate` (150°/s for the Solo fighter, once round in under 3 s; down to 6°/s for a
-  battleship) times the Roll Sensitivity setting. It builds up over half a second and eases off as
+  `pilotRollRate` (75°/s for the Solo fighter, once round in about 5 s; down to 5°/s for a
+  battleship) times the Roll Sensitivity setting. It builds up and eases off as
   the turns do, so a tap rolls the ship a few degrees at most and holding the key builds the roll up.
 - **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
   (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
@@ -460,7 +462,9 @@ A jump tears down the system the player leaves (`LimitTheoryRedux:leaveSystem`),
 own there. `FarAssets` first writes their ships (all but the one they fly) and stations, with their
 parts, cargo and crews, into a record of that system, as a save writes the world
 (`EntitySerializer` of that part alone). When the player comes back, everything returns after the
-system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. While
+system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. A station
+they are building or extending goes on without them, and so do the unfinished stations of the system's
+factions, kept in a list of their own ([construction](construction.md#while-the-player-is-away)). While
 the player is away it stays where it was, and each ship goes on earning and may be lost. Each ship
 and station is a record of its own (with its parts, cargo and crew), so each can take orders on its
 own.
@@ -504,6 +508,26 @@ own.
   that it arrives after the link's delay and the jump, out of the gate from home, with its cargo and
   crew. Goods in a warehouse at a home station, some of them on a sell order, are kept through both
   jumps and are at that station again, their fee having gone on.
+
+## Stations of your own
+
+A station the player founds ([construction](construction.md#who-builds)) works as any other: it trades out
+of its own account, makes what its modules make and hires guards. `PlayerStations` is what the player does
+with it:
+
+- **Money.** `move(station, amount)` puts credits into its account or takes them out, for a station in the
+  player's system: no more than the giver has free (an operation's pool stays whole). Its takings stay in
+  its account until they are taken. The net worth counts what its account holds, in another system what it
+  held when the player left. The Finances screen lists the stations with what each holds and earns.
+- **Guards.** A station hires guards out of its takings when it is threatened, and one of its faction's has
+  standing guards ([projects](projects.md)). `setHiresGuards(station, false)` has it stop
+  (`SecurityProjectSystem:setHiring`): its contracts end, and what they held goes back to it. The choice is
+  saved with the station (`SpaceStation.noGuards`). `defence(station)` counts its guns, its drones, the ships
+  on patrol at it and what it sets aside for guards.
+- **Its own page** is the station's menu ([docked station screens](docked-screens.md)): its modules and what
+  each does now, its stock and its guards, with Extend station and the guard switch.
+
+`Player/PlayerStationTest` checks it.
 
 ## Your assets, anywhere
 
@@ -607,7 +631,7 @@ settles at once) are one.
 balance, their net worth and what each category moved since the sample before (the latest four
 hours), and every hour their net worth (the latest 30 days). `worth()` is credits, the hold and every
 warehouse at the best bids the player knows of, and what the open orders hold (a bid's credits, an
-ask's goods valued as the hold's), the samples' and the Finances screen's alike; `worthLine(span)` the
+ask's goods valued as the hold's) and what their stations' accounts hold, the samples' and the Finances screen's alike; `worthLine(span)` the
 net worth over a span, `period(back)` what each category moved in the last hour (`periodS`) or the hour
 before,
 `moves()` the latest moves and `categories()` the book. It is saved (`player.finances`, a move's
@@ -660,7 +684,10 @@ with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
   and how many more for Supply; a station for Secure and Guard; a hostile ship for Destroy), who may
   take its contracts, the money it puts in each run, and when it gives up. Build ship and Fleet run
   for the player too: the ships come beside the shipyard, crewed by the player's employees, into the
-  player's fleet. Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
+  player's fleet. Build station founds one beside a station, a planet or a field the player knows
+  (`places`) through `ConstructionSites`, which says what it costs (`quoteOf`) and makes its project once
+  the site stands; its run waits while the player is in another system. Extend station does the same with
+  a module of a station of theirs (`operationAt` finds or makes the operation for one). Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
   orders guard the player's ship); `problem(task)` says why a task can't start.
 - An **operation** (a project, on the screen) is a named chain of tasks, run once or in a loop from a
   step. A new chain starts as a draft (`newDraft`), which can't run until `form` makes it an operation
