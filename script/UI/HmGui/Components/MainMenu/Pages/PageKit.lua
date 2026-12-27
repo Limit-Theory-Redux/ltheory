@@ -290,14 +290,25 @@ local function plainIcon(icon, size, ink)
     return hover and Style.pressed()
 end
 
+-- The room of the playing track's name and its sign: it is as wide for every track, so that the keys' line to its
+-- left stands still as tracks change. A longer name is cut.
+local TRACK_W, TRACK_CHARS = 320, 46
+
 ---Adds the track that plays, with buttons for the one before and the next.
 ---@param onScene boolean|nil brighter, for a screen without a panel
 function PageKit.music(onScene)
-    local title = MusicPlayer:currentTitle()
-    if not title then return end
+    local title = MusicPlayer:currentTitle() or ""
+    if title == "" and #MusicPlayer.trackList == 0 then return end
+    if #title > TRACK_CHARS then title = title:sub(1, TRACK_CHARS - 1) .. "…" end
     local ink = onScene and C.Ink2 or C.Ink3
+    Gui:beginHorizontalContainer()
+    Gui:setFixedSize(TRACK_W, 24)
+    Gui:setSpacing(8)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Style.fill()
     Style.icon("\u{f001}", 11, ink)
     Style.text(title, 12, onScene and C.Ink or C.Ink2, F.Regular)
+    Gui:endContainer()
     if plainIcon("\u{f048}", 10, ink) then MusicPlayer:step(-1) end
     if plainIcon("\u{f051}", 10, ink) then MusicPlayer:step(1) end
 end
