@@ -136,3 +136,7 @@ ships.
 `News/NewsTextTest` runs a history of its own and writes its events for three papers each. It looks for gaps and
 broken grammar, for names and years that are not in the facts, and for texts that change when written again. Documentaries of all four kinds go through
 the same checks.
+
+`News/NewsGameTest` plays them in the running game: the history's years go by fast, the player docks, a documentary
+comes, and the game is saved with a full list and loaded, and once more from a save without news. With
+`LTHEORY_NEWS_SHOTS=<folder>` it takes pictures, and it logs what the news add to a save.
