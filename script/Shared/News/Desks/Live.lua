@@ -26,7 +26,7 @@ local function warOrNot(s, w)
         }),
         x = {
             y = tostring(math.floor(war.year)),
-            over = Clauses.good(war.over) and (", over " .. Clauses.good(war.over)) or "",
+            over = Clauses.about(war, ", over "),
         },
     }
 end

@@ -206,7 +206,7 @@ Desks.assassination = {
             Clauses.add(out, {
                 war.years < 1 and "The two realms went to war earlier in the same year{:over}."
                     or "The two realms have been at war since {:y}{:over}.",
-                x = { y = tostring(war.year), over = Clauses.good(war.over) and (", over " .. Clauses.good(war.over)) or "" },
+                x = { y = tostring(war.year), over = Clauses.about(war, ", over ") },
             })
             Clauses.add(out, Clauses.losses(s, w))
         end

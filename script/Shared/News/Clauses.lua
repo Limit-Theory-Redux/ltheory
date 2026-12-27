@@ -23,6 +23,16 @@ local MANY = { metals = true, goods = true, arms = true }
 ---@return string|nil
 function Clauses.good(over) return over and GOOD[over] end
 
+---What a war is about, as the end of a sentence: the good after `lead`, or the border; "" for any other.
+---@param war NewsWarSheet
+---@param lead string
+---@return string
+function Clauses.about(war, lead)
+    local good = Clauses.good(war.over)
+    if good then return lead .. good end
+    return war.border and " over the border at " .. war.border or ""
+end
+
 ---@param over string
 ---@return string
 function Clauses.them(over) return MANY[over] and "them" or "it" end

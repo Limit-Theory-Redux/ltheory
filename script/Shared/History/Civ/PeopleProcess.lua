@@ -1,6 +1,7 @@
 -- Design: doc/script/history.md
 
 local Strategy = require("Shared.History.Civ.StrategyProcess")
+local Reasons = require("Shared.History.Reasons")
 
 ---The civilization model's rulers (`CivModel`): each faction has one, who ages and dies (more likely
 ---the older), and is followed by an heir of the same family (a dynasty), or by the best of the faction's
@@ -67,7 +68,9 @@ function CivPeopleProcess:succeed(model, faction, ruler, cause)
     ruler.successor = next.id
     faction.ruler = next.id
     local kind = (not heir and hard) and model.Kind.Coup or model.Kind.Succession
-    model:record(kind, { actors = { faction.id }, figures = { next.id, ruler.id },
+    local why, whyOf
+    if kind == model.Kind.Coup then why, whyOf = Reasons.coup(model, faction, ruler) end
+    model:record(kind, { actors = { faction.id }, figures = { next.id, ruler.id }, why = why, whyOf = whyOf,
         outcome = heir and "heir" or (hard and "coup" or "chosen"), magnitude = 1 + ruler.fame / 20, cause = cause })
 end
 

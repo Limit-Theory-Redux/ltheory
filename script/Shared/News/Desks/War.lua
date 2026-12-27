@@ -191,7 +191,7 @@ local TAKEN = {
                 X = war.a,
                 Y = war.b,
                 y = tostring(war.year),
-                over = Clauses.good(war.over) and (" over " .. Clauses.good(war.over)) or "",
+                over = Clauses.about(war, " over "),
             }
             if w.paper.realm ~= war.a and war.lostA >= 1.5 and war.lostB >= 1.5
                 and w:pick("join", { "yes", "no" }) == "yes" then
@@ -536,7 +536,7 @@ Desks.treaty = {
             x = {
                 X = war.a,
                 y = tostring(war.year),
-                over = Clauses.good(war.over) and (" to get at " .. Clauses.good(war.over)) or "",
+                over = Clauses.about(war, " to get at "),
             },
         })
         return out
