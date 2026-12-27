@@ -222,8 +222,8 @@ say it: a target's name and distance, and what a full scan read.
   the standing (a ship's faction in place of the standing word, in its
   colour), and under that who flies a ship and what it is doing ("Capt.
   Mira Voss · Steel to Aurora Colony"), over it for the leading ship of a
-  battle group what it leads ("Line group: 1 Battleship, 2 Frigates,
-  4 Fighters"). Those are looked up twice a second
+  battle group what it leads ("Cruiser group: 1 Cruiser, 1 Corvette,
+  1 Fighter"). Those are looked up twice a second
   while the sensor identifies the ship and stay as last seen after that. Under
   the panel from L3, a ship's or a station's shield and
   hull as numbers, as on your ship's panel: the hull in its hologram's
