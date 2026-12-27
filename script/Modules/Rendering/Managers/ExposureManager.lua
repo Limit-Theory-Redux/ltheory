@@ -51,6 +51,8 @@ local ExposureManager = Class("ExposureManager", function(self)
     self.ground, self.whiteMetered = 0, false
     -- That size for the view `update` meters
     self.groundMetered = 0
+    -- Whether this frame's view exposes as open space does whatever fills it (`exposeAsSpace`)
+    self.asSpace = false
     self.logClock = 0
     ---@type table|nil the last state read back (`getState`)
     self.state = nil
@@ -173,10 +175,17 @@ function ExposureManager:groundInView(radius)
     self.ground = math.max(self.ground, radius or math.huge)
 end
 
+---Has this frame's view brightened no further than open space (`spaceEvMax`), though a planet may fill it: the sky
+---beside a dark ground keeps its own look, where the exposure would else rise for the ground.
+function ExposureManager:exposeAsSpace()
+    self.asSpace = true
+end
+
 ---The most EV the view `update` meters is brightened by.
 ---@return number
 function ExposureManager:liftMax()
     local cfg = Config.render.postFx.autoExposure
+    if self.asSpace then return cfg.spaceEvMax end
     local t = Math.Clamp((self.groundMetered - cfg.groundLo) / (cfg.groundHi - cfg.groundLo), 0, 1)
     -- (past the clamps by the margin the adapted level has)
     return Math.Lerp(cfg.spaceEvMax, math.max(cfg.evMax, cfg.nightHi) + 1, t)
@@ -325,7 +334,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
     end
     self.localWasOn = localOn
     t.flip = nextIndex
-    self.whiteMetered, self.groundMetered = false, 0
+    self.whiteMetered, self.groundMetered, self.asSpace = false, 0, false
     self.resetPending = false
 
     if LOG_EVERY then self:logState(t.states[nextIndex], dt) end

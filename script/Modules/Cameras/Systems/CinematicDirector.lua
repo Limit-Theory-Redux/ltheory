@@ -4,6 +4,7 @@ local FilmCamera          = require("Modules.Cameras.Managers.FilmCamera")
 local CinematicShot       = require("Modules.Cameras.Managers.CinematicShot")
 local PlanetEdgeShot      = require("Modules.Cameras.Managers.PlanetEdgeShot")
 local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
+local ExposureManager     = require("Modules.Rendering.Managers.ExposureManager")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local CoreComponents      = require("Modules.Core.Components")
@@ -475,6 +476,8 @@ function CinematicDirector:filmEdge(dt)
     local eye, look, fov, up, state = self.edge:pose(self.shotTime)
     self.eye, self.look, self.up, self.fov = eye, look, up, fov
     self:place(eye, look, up, fov, state, false)
+    -- Half of the picture is sky, the other half a planet's night side that should stay dark
+    ExposureManager:exposeAsSpace()
     return true
 end
 
