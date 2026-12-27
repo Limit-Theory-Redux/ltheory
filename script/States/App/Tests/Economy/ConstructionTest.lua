@@ -342,7 +342,7 @@ function ConstructionTest:checkLate()
     local budget = Sites.budgetOf({ kind = "Refinery" }) + ConstructionConfig.depot.credits
     local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
     if not self:check(site ~= nil, "a site is founded whose steel is late") then return end
-    Depots.raise(site)
+    local depot = Depots.raise(site)
     run(OPEN_S)
     local price, usual = bidFor(site, steel)
     self:check(price == usual, "it bids as usual at first (%d, %d)", price, usual)
@@ -388,6 +388,7 @@ function ConstructionTest:checkLate()
         and AccountManager:balanceOf(site) == credits and AccountManager:balanceOf(leader) > before - budget,
         "finished, it has its working capital, and its owner what was left (%d of %d)",
         AccountManager:balanceOf(leader) - before + budget, budget)
+    self:checkFolded(depot, "finished late")
 end
 
 ---The canisters of building material adrift.
