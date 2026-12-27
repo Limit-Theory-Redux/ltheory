@@ -9,6 +9,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local PlayerComponents = require("Modules.Player.Components")
 local HullClasses = require("Shared.Economy.HullClasses")
 local EntityName = require("Shared.Helpers.EntityName")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 
 -- Design: doc/script/player.md
 
@@ -176,6 +177,7 @@ function PlayerFleet:setOrders(ship, orders)
     if orders == "escort" and not ship:get(ConstructComponents.WeaponControl) then return false end
     agent.orders = orders
     agent.escortWardId = orders == "escort" and PlayerManager:getShip() and PlayerManager:getShip().id or nil
+    ScreenEvents:report("orderGo")
     return true
 end
 
@@ -312,6 +314,7 @@ function PlayerFleet:select(ships, group)
         end
     end
     self.selection = { group = group, ids = ids }
+    if #picked > 0 then ScreenEvents:report(#picked > 1 and "pickMany" or "pick") end
     return picked
 end
 
@@ -374,6 +377,9 @@ local ACK = { follow = "forming on you", hold = "holding here", attack = "engagi
 local DOING = { follow = "following you", hold = "holding", attack = "attacking %s", assault = "assaulting %s",
     guard = "guarding %s",
     dock = "docking at %s", jump = "jumping to %s" }
+-- What each direct order is on the screens, once a ship takes it.
+local ORDER_MOMENTS = { follow = "orderGo", hold = "orderStop", attack = "orderAttack", assault = "orderAttack",
+    guard = "orderGuard", dock = "orderGo", jump = "orderGo", resume = "orderGo" }
 -- The order wheel's slots, clockwise from the top.
 PlayerFleet.WHEEL = { "attack", "guard", "dock", "resume", "hold", "follow" }
 -- How long the latest acknowledgement stays news (HUD feeds' seconds).
@@ -460,6 +466,7 @@ function PlayerFleet:command(ships, kind, target, label)
     end
     local result = FleetOrders.give(player, own, kind, target, kind == "assault" and PlayerFleet.WING_SIZE or nil)
     result.ack = self:acknowledge(kind, target, result, label, note)
+    if result.ack then ScreenEvents:report(#result.ordered > 0 and ORDER_MOMENTS[kind] or "deny") end
     -- What these ships fly now is the player's doing: no line when the strip sees it next.
     if self.watched then
         for _, ship in ipairs(result.ordered) do self.watched[ship.id] = nil end

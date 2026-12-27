@@ -35,6 +35,7 @@ local GlobalMarket = require("UI.HmGui.Views.Gameplay.Docked.GlobalMarket")
 local DataIntel = require("UI.HmGui.Views.Gameplay.Docked.DataIntel")
 local CartographicsScreen = require("UI.HmGui.Views.Gameplay.Docked.CartographicAgency")
 local EntityName = require("Shared.Helpers.EntityName")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local LegendLore = require("Modules.Discovery.Managers.LegendLore")
 local NewsSystem = require("Modules.News.Systems.NewsSystem")
 
@@ -142,7 +143,9 @@ end
 ---Opens a screen as the player does (nil: the one used last).
 ---@param name string|nil
 function DockedScreen.open(name)
+    local wasOpen = DockedScreen.isOpen()
     if DockedScreen.show(name or screen) then
+        ScreenEvents:report(wasOpen and "tab" or "menuOpen")
         require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "screen:" .. screen })
     end
 end
@@ -154,6 +157,7 @@ function DockedScreen.close()
     opened, newsOpen = false, false
     if message then message.hover = false end
     TextField.reset()
+    ScreenEvents:report("menuClose")
     return true
 end
 
@@ -363,10 +367,11 @@ local function drawRail()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setMarginLeft(40)
             Gui:endContainer()
-            if hover and Style.pressed() then
+            if hover and Style.clicked() then
                 if item.draw then
                     DockedScreen.open(item.name)
                 else
+                    ScreenEvents:report("deny")
                     DockedScreen.notify(string.format("%s: not built yet", item.name))
                 end
             end

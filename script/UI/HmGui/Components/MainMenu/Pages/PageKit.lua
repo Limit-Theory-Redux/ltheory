@@ -1,6 +1,7 @@
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local MusicPlayer = require("Shared.Audio.MusicPlayer")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 
 local C, F, I = Style.Color, Style.Font, Style.Icon
 local min, max, floor = math.min, math.max, math.floor
@@ -374,11 +375,13 @@ function PageKit.scenicList(ctx, state, items, pageKeys, x, y, alpha)
     local shown, run = state.shown, nil
     if pageKeys.up then state.picked = (state.picked - 2) % #shown + 1 end
     if pageKeys.down then state.picked = state.picked % #shown + 1 end
+    if pageKeys.up or pageKeys.down then ScreenEvents:report("step") end
     if pageKeys.enter then run = shown[state.picked] end
     local left = x - (1 - (alpha or 1)) * 40
     for i, item in ipairs(shown) do
         PageKit.beginRow({ ox = 0, oy = ctx.oy }, left - 24, y + (i - 1) * ITEM_H, ITEM_W, ITEM_H)
         local hover = Style.hover()
+        if hover then ScreenEvents:hover(item.title) end
         if hover and pageKeys.mouseMoved then state.picked = i end
         if hover and Style.pressed() then run = item end
         local on = state.picked == i
@@ -594,7 +597,7 @@ function PageKit.page(args)
             PageKit.footLine(ctx, hints)
             Gui:endContainer()
             if back then
-                MenuStyle.playClick()
+                MenuStyle.playClick("back")
                 args.back()
             end
         end,
@@ -614,6 +617,7 @@ function PageKit.action(title, look, key)
     Gui:setSpacing(10)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     local over = look ~= Style.Button.Off and Style.hover()
+    if over then ScreenEvents:hover(title) end
     Gui:setBackgroundColor(over and look.hover or look.ground)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(look.border)
@@ -621,7 +625,7 @@ function PageKit.action(title, look, key)
     if key then PageKit.keyCap(key) end
     Gui:endContainer()
     if not (over and Style.pressed()) then return false end
-    MenuStyle.playClick()
+    MenuStyle.playClick(look == Style.Button.Primary and "confirm" or nil)
     return true
 end
 

@@ -164,7 +164,7 @@ local function orderButton(order, current, can, width)
         Gui:setMargin(6, 6)
     end
     Gui:endContainer()
-    return hover and Style.pressed()
+    return hover and Style.clicked()
 end
 
 ---The standing orders: five buttons and what the current one means. An order the ship lacks the
@@ -217,7 +217,7 @@ local function groups(ctx, row, width)
         local hover = Style.hover()
         FleetsLook.groupDigit(g, on or hover, 34)
         Gui:endContainer()
-        if hover and Style.pressed() and PlayerFleet:setInGroup(row.ship, g, not on) then
+        if hover and Style.clicked() and PlayerFleet:setInGroup(row.ship, g, not on) then
             ctx.notify(string.format("%s: %s group %d.", row.name, on and "out of" or "in", g))
         end
     end

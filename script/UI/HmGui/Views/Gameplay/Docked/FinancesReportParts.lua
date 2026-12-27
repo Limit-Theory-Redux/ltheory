@@ -231,7 +231,7 @@ local function chartPlot(g, chosen)
             Gui:beginStackContainer()
             if Style.hover() then
                 over = d.day
-                if Style.pressed() then clicked = d.day end
+                if Style.clicked() then clicked = d.day end
             end
             Gui:endContainer()
         end, g.colW, g.plotH, (i - 1) * g.colW, 0)

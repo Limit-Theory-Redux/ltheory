@@ -45,6 +45,11 @@ return {
     History = {
         Legends = require("Config.Gen.Rulesets.History.StandardLegends"),
     },
+    -- What the computed sounds are made of (`SoundBank`).
+    Sound = {
+        Standard = require("Config.Gen.Rulesets.Sound.StandardSounds"),
+        Game = require("Config.Gen.Rulesets.Sound.GameSounds"),
+    },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")
     }

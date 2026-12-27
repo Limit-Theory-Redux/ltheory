@@ -9,6 +9,7 @@ local RenderingComponents = require("Modules.Rendering.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 local DamageChain = require("Shared.Helpers.DamageChain")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local SizeDamage = require("Shared.Combat.SizeDamage")
@@ -508,6 +509,7 @@ end
 ---@param damage number|nil What the beam did since its last flash (the flash's size, `ImpactEffectEntity`)
 ---@param gunScale number|nil The scale of the gun it leaves, which the flash follows too (`GunSize`)
 function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId, damage, gunScale)
+    CombatEvents:impact(targetId, position, shieldUp, damage, true)
     -- A beam keeps its impacts on itself (`BeamDefs`); its visual may be a laser profile's.
     local impact = effectDef and (effectDef.impact or effectDef.visual and effectDef.visual.impact)
     if not impact or not position then

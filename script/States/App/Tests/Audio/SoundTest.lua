@@ -1,0 +1,286 @@
+--[[
+SoundTest: checks what the game asks the audio engine for, with a recorder in its place: no output device, no scene.
+
+- Every sound the mix names is one of the game's sounds.
+- The ship: the engine opens with power, rests in travel mode and closes when it stops; the drive's run lasts from
+  the departure to the arrival; a drive that ended without telling falls silent.
+- The fight: a fast gun is one lasting sound and rings out with a shot; of many ships only some have their own; a
+  heavy hit on the player's ship dulls the ears, one on another ship doesn't; a beam's contact lasts while it burns.
+- Work: the laser sounds while it cuts, a rock that is emptied splits once, a pulse's finds answer in turn, a
+  missile's warnings come sooner the nearer it is.
+- The volumes: the sound switch, a slider and the pause reach the groups at once.
+- `CombatEvents` tells its listeners, until they unsubscribe.
+- The screens: every moment has a sound of its own, what happens within one frame makes one sound, the mouse makes a
+  sound only over something new, a stream goes on while a screen is open, and without computed sounds a click is
+  left to whoever reports it.
+
+Logs "SoundTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
+]]
+
+local Application  = require('States.Application')
+local SoundBoard   = require('Modules.Audio.Managers.SoundBoard')
+local ShipSound    = require('Modules.Audio.Managers.ShipSound')
+local FightSound   = require('Modules.Audio.Managers.FightSound')
+local WorkSound    = require('Modules.Audio.Managers.WorkSound')
+local ScreenSound  = require('Modules.Audio.Managers.ScreenSound')
+local SoundVolumes = require('Shared.Audio.SoundVolumes')
+local CombatEvents = require('Shared.Helpers.CombatEvents')
+local ScreenEvents = require('Shared.Helpers.ScreenEvents')
+local WeaponRegistry = require('Shared.Registries.WeaponRegistry')
+
+---@class SoundTest: Application
+local SoundTest = Subclass("SoundTest", Application)
+
+local STEP = 1 / 60
+local OWN = 1
+
+function SoundTest:check(ok, what)
+    if ok then
+        self.passed = self.passed + 1
+    else
+        self.failed = self.failed + 1
+        Log.Warn("SoundTest: FAILED: %s", what)
+    end
+end
+
+---Notes what is asked of it, by the sounds' names.
+local Recorder = Class("SoundTestRecorder", function(self)
+    self.played, self.voices, self.volumes, self.last = {}, {}, {}, 0
+end)
+
+function Recorder:hasDevice() return true end
+function Recorder:emit(id) self.played[id] = (self.played[id] or 0) + 1 end
+function Recorder:startVoice(id)
+    self.last = self.last + 1
+    self.voices[self.last] = { id = id }
+    return self.last
+end
+function Recorder:setVoice(voice, _, gain, pitch, muffle)
+    local v = self.voices[voice]
+    if v then v.gain, v.pitch, v.muffle = gain, pitch, muffle end
+end
+function Recorder:stopVoice(voice) self.voices[voice] = nil end
+function Recorder:setGroupVolume(group, volume) self.volumes[tonumber(group)] = volume end
+
+---How often a sound was played.
+function Recorder:count(name) return self.played[SoundBoard:idOf(name)] or 0 end
+
+---The lasting sounds of a name.
+function Recorder:lasting(name)
+    local found = {}
+    for _, voice in pairs(self.voices) do
+        if voice.id == SoundBoard:idOf(name) then found[#found + 1] = voice end
+    end
+    return found
+end
+
+---@return Recorder
+function SoundTest:listen()
+    local recorder = Recorder()
+    GameState.audio.manager = recorder
+    return recorder
+end
+
+function SoundTest:checkNames()
+    local function look(value)
+        if type(value) ~= "table" then return end
+        for key, inner in pairs(value) do
+            if key == "sound" or key == "loop" then
+                self:check(SoundBoard:idOf(inner), "the mix names an unknown sound " .. tostring(inner))
+            end
+            look(inner)
+        end
+    end
+    look(Config.audio.mix)
+end
+
+function SoundTest:checkShip()
+    local heard, ship, place = self:listen(), ShipSound(), Config.audio.mix.cockpit
+    local state = { pos = Position(), radius = 15, thrust = 0, boost = 0, speed = 0, turn = 0, travelling = false }
+    local function fly(seconds)
+        for _ = 1, seconds / STEP do ship:update(state, place, STEP) end
+    end
+    fly(0.5)
+    self:check(#heard:lasting("EngineIdle") == 1 and #heard:lasting("CabinHum") == 1, "a resting ship hums")
+    self:check(#heard:lasting("EngineThrust") == 0, "an engine without power takes no voice")
+    state.thrust = 1
+    fly(0.2)
+    local thrust = heard:lasting("EngineThrust")[1]
+    local early = thrust and thrust.muffle or 0
+    fly(3)
+    self:check(thrust and thrust.muffle > early * 2, "power opens the engine's sound")
+    self:check(thrust and thrust.pitch > 0.99 and early > 0, "at full power it has its own pitch")
+    ship:jump("spool", state.pos, 5)
+    self:check(#heard:lasting("TravelCharge") == 1, "the drive charges")
+    state.travelling = true
+    ship:jump("depart", state.pos)
+    fly(6)
+    self:check(#heard:lasting("TravelCharge") == 0 and heard:count("TravelLaunch") == 1,
+        "the charge ends in the launch")
+    self:check(#heard:lasting("TravelRun") == 1 and #heard:lasting("EngineThrust") == 0,
+        "the engine rests in travel mode")
+    state.travelling = false
+    ship:jump("arrive", state.pos)
+    self:check(#heard:lasting("TravelRun") == 0 and heard:count("TravelDrop") == 1, "the run ends with the arrival")
+    ship:jump("depart", state.pos)
+    fly(1)
+    self:check(#heard:lasting("TravelRun") == 0, "a drive that isn't running falls silent")
+    ship:stop()
+    self:check(next(heard.voices) == nil, "a ship that is gone leaves no sound")
+end
+
+function SoundTest:checkFight()
+    local heard, fight, here = self:listen(), FightSound(), Position()
+    fight.locate = function() return here end
+    local gun = WeaponRegistry:get(Enums.Weapon.Type.Autocannon)
+    local fast = setmetatable({ cooldown = 0.08 }, { __index = gun })
+    local function wait(seconds, act)
+        for _ = 1, seconds / STEP do
+            if act then act() end
+            fight:update(STEP, OWN, 100, here)
+        end
+    end
+    wait(0.1)
+    wait(1, function() fight:onShot({ id = OWN }, fast, here) end)
+    self:check(#heard:lasting("AutocannonBurst") == 1, "a fast gun is one lasting sound")
+    local before = heard:count("Autocannon")
+    wait(1)
+    self:check(#heard:lasting("AutocannonBurst") == 0 and heard:count("Autocannon") == before + 1,
+        "it rings out with one shot when it stops")
+    wait(0.5, function() for id = 2, 60 do fight:onShot({ id = id }, fast, here) end end)
+    self:check(#heard:lasting("AutocannonBurst") <= 10, "of many ships only some have a lasting sound")
+    wait(1)
+
+    fight:onImpact(5, here, false, 90, false)
+    self:check(fight.now - fight.stunnedAt > 1, "another ship's blow doesn't dull the ears")
+    fight:onImpact(OWN, here, true, 90, false)
+    self:check(fight.now - fight.stunnedAt > 1, "a blow the shield takes doesn't either")
+    fight:onImpact(OWN, here, false, 90, false)
+    self:check(fight.now == fight.stunnedAt and fight.now == fight.foughtAt, "a heavy one on the hull does")
+    wait(1, function() fight:onImpact(7, here, true, 2, true) end)
+    self:check(#heard:lasting("BeamContact") == 1, "a beam's contact lasts while it burns")
+    wait(1)
+    self:check(next(heard.voices) == nil, "and ends after it")
+    fight:onBlast(here, 1e9)
+    self:check(heard:count("BlastHuge") == 1, "the largest blast has a sound")
+end
+
+function SoundTest:checkWork()
+    local heard, work = self:listen(), WorkSound()
+    local state = { pos = Position(), lasing = true, recharging = false, taken = 0, rockEmpty = false }
+    local function wait(seconds) for _ = 1, seconds / STEP do work:update(state, STEP) end end
+    wait(0.5)
+    self:check(#heard:lasting("MiningBeam") == 1, "the laser sounds while it cuts")
+    state.taken, state.rockEmpty = 4, true
+    wait(1)
+    self:check(heard:count("RockSplit") == 1, "an emptied rock splits once")
+    state.lasing = false
+    wait(0.1)
+    self:check(next(heard.voices) == nil, "the laser falls silent with its beam")
+    for i = 1, 9 do work:echo(state.pos, i) end
+    wait(0.3)
+    self:check(heard:count("ScanEcho") == 1, "the finds answer in turn")
+    wait(4)
+    self:check(heard:count("ScanEcho") == Config.audio.mix.work.echo.most, "and only the nearest")
+    state.missile = 30
+    wait(6)
+    local far = heard:count("MissileWarning")
+    state.missile = 1
+    wait(6)
+    self:check(far > 0 and heard:count("MissileWarning") > far * 2, "a near missile warns more often")
+end
+
+function SoundTest:checkVolumes()
+    local heard, audio = self:listen(), GameState.audio
+    local enabled, effects = audio.soundEnabled, audio.effectsVolume
+    local group, interface = tonumber(MixGroup.Effects), tonumber(MixGroup.Interface)
+    audio.soundEnabled = true
+    SoundVolumes.apply()
+    local full = heard.volumes[group]
+    audio.effectsVolume = effects * 0.5
+    SoundVolumes.apply()
+    self:check(math.abs(heard.volumes[group] - full * 0.5) < 1e-6, "the effects slider reaches its group")
+    SoundVolumes.hold(true)
+    self:check(heard.volumes[group] == 0 and heard.volumes[interface] > 0, "a pause holds the world, not the interface")
+    SoundVolumes.hold(false)
+    audio.soundEnabled = false
+    SoundVolumes.apply()
+    self:check(heard.volumes[group] == 0 and heard.volumes[interface] == 0, "the sound switch reaches both")
+    audio.soundEnabled, audio.effectsVolume = enabled, effects
+end
+
+function SoundTest:checkEvents()
+    local blasts = 0
+    local listener = { onBlast = function() blasts = blasts + 1 end }
+    local unsubscribe = CombatEvents:subscribe(listener)
+    CombatEvents:blast(Position(), 1)
+    CombatEvents:shot(nil, {}, nil)
+    unsubscribe()
+    CombatEvents:blast(Position(), 1)
+    self:check(blasts == 1, "a listener hears what it listens for, until it unsubscribes")
+end
+
+function SoundTest:checkScreens()
+    local heard, screen, now = self:listen(), ScreenSound(), 0
+    local moments = Config.audio.mix.screens.moments
+    local function wait(seconds, open, act)
+        for _ = 1, math.max(1, math.floor(seconds / STEP + 0.5)) do
+            if act then act() end
+            now = now + STEP
+            screen:update(open == true, now)
+        end
+    end
+    local unsubscribe = ScreenEvents:subscribe(screen)
+    SoundBoard.made = false
+    self:check(not ScreenEvents:report("click"), "without the computed sounds nobody answers a click")
+    SoundBoard.made = true
+    for moment, config in pairs(moments) do
+        if moment ~= "hover" then
+            self:check(ScreenEvents:report(moment), "a moment is answered: " .. moment)
+            wait(STEP)
+            self:check(heard:count(config.sound) == 1, "and has its sound: " .. moment)
+        end
+    end
+    ScreenEvents:report("click")
+    ScreenEvents:report("mapOpen")
+    ScreenEvents:report("tab")
+    wait(STEP)
+    self:check(heard:count("ScreenMapOpen") == 2 and heard:count("ScreenClick") == 1 and heard:count("ScreenTab") == 1,
+        "a click that opens the map is only the map that opens")
+    wait(0.5, false, function() ScreenEvents:hover("a") end)
+    self:check(heard:count("ScreenHover") == 1, "resting on one thing the mouse makes one sound")
+    wait(0.5, false, function() ScreenEvents:hover("b") end)
+    wait(0.1)
+    wait(0.5, false, function() ScreenEvents:hover("b") end)
+    self:check(heard:count("ScreenHover") == 3, "the next one, or coming back, makes another")
+    wait(0.5, false, function() ScreenEvents:report("step") end)
+    local steps = heard:count("ScreenStep")
+    self:check(steps > 5 and steps < 15, "a slider that is drawn ticks, but not every frame")
+    self:check(#heard:lasting("ScreenStream") == 0, "without an open screen there is no stream")
+    wait(2, true)
+    self:check(#heard:lasting("ScreenStream") == 1, "it goes on behind an open screen")
+    wait(3)
+    self:check(next(heard.voices) == nil, "and ends when that closes")
+    unsubscribe()
+    self:check(not ScreenEvents:report("click"), "who unsubscribed is not asked any more")
+end
+
+function SoundTest:onInit()
+    self.passed, self.failed = 0, 0
+    local engine, ids, made = GameState.audio.manager, SoundBoard.ids, SoundBoard.made
+    SoundBoard.ids = {}
+    for i, entry in ipairs(require("Config.Gen.Rulesets.Sound.GameSounds")) do SoundBoard.ids[entry.name] = i end
+    self:checkNames()
+    self:checkShip()
+    self:checkFight()
+    self:checkWork()
+    self:checkVolumes()
+    self:checkEvents()
+    self:checkScreens()
+    GameState.audio.manager, SoundBoard.ids, SoundBoard.made = engine, ids, made
+    Log.Info("SoundTest: %d checks passed, %d failed", self.passed, self.failed)
+    if self.failed > 0 then error("SoundTest failed") end
+    self:quit()
+end
+
+return SoundTest

@@ -132,7 +132,7 @@ end
 local function track(row, state)
     if not Style.hover() then return end
     state.hotNext = row.id
-    if Style.pressed() then state.selected = row.id end
+    if Style.clicked() then state.selected = row.id end
 end
 
 ---Adds a pin for each row with one (a mount's or an engine's), at its slot on the hologram drawn
