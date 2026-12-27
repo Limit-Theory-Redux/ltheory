@@ -128,6 +128,10 @@ At most one every `Documentary.everyS` of play, not while one waits to be read, 
 (`Big`) waits to be heard or was heard a short while ago. Subjects within reach count more. The last `kept` can be read
 again; of older ones only the subject is known, so none is told twice.
 
+A documentary needs a subject with enough to say (`Documentary.next`). A small galaxy, or one with a short history, may
+have none; then none comes. The next search is as far off as after a documentary: the history hardly moves during play,
+so a sooner one would find the same.
+
 ## Cost
 
 Nothing runs per frame. A look and a search are one task of the `FrameScheduler` that pauses between stories and
