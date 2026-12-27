@@ -20,8 +20,8 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 ---of its slots, and the station buys the one that comes out; or a module is taken out and sold. One sum
 ---changes hands, between the player and the station's owner. Any station sells a module of every design the
 ---game has, at its market's prices (`ShipPrices.modulePrice`), and fits the lasers the player found
----(`LaserDesigns`) for nothing: those stay the player's when they come out. `quote` says what a change costs
----and `blocker` why it can't be made; `refit` makes it.
+---(`LaserDesigns`) for nothing: those stay the player's when they come out, as worn as they are then. `quote`
+---says what a change costs and `blocker` why it can't be made; `refit` makes it.
 ---@class PlayerRefit
 local PlayerRefit = {}
 
@@ -40,6 +40,15 @@ local NOT_SOLD = { ["capacitor-sm-drone"] = true }
 function PlayerRefit.foundOf(module)
     local laser = module.type == LASER and LaserDesigns.get(module.stats.model)
     return laser and laser.state and laser or nil
+end
+
+---The module of `design` that would go into a slot: a new one, or the laser the player found, with the health
+---it had when it came out of its last ship.
+---@param design ModuleDesign
+---@return ShipModule
+function PlayerRefit.moduleOf(design)
+    local found = PlayerRefit.foundOf(design)
+    return ShipModule.create(design, { health = design.health * (found and found.condition or 1) })
 end
 
 ---What a module of `design` costs at `station`: nothing for a laser the player found.
@@ -179,7 +188,7 @@ end
 local function overload(ship, quote)
     local inventory = ship:get(Economy.Inventory)
     local capacity = inventory and inventory:getCapacity()
-    local built = capacity and quote.design and ShipModule.create(quote.design) or nil
+    local built = capacity and quote.design and PlayerRefit.moduleOf(quote.design) or nil
     local trial = capacity and ShipFit.try(ship, quote.slot.id, built)
     if not trial then return 0 end
     local was = ship:get(FittingComponents.Slots):getStats()
@@ -251,8 +260,8 @@ local function pay(station, net)
     return AccountManager:transfer(from, to, math.abs(net), "equipment")
 end
 
----Puts a new module of `design` into the slot `id` of a ship docked at `station`, or empties that slot (nil).
----What comes out is sold to the station; a laser the player found is theirs again.
+---Puts a module of `design` (`moduleOf`) into the slot `id` of a ship docked at `station`, or empties that slot
+---(nil). What comes out is sold to the station; a laser the player found is theirs again.
 ---@param station Entity
 ---@param ship Entity
 ---@param id string
@@ -265,14 +274,14 @@ function PlayerRefit.refit(station, ship, id, design)
     local why = PlayerRefit.blocker(station, ship, quote)
     if why then return false, why end
     if not pay(station, quote.net) then return false, "The payment didn't go through" end
-    local _, before = ShipFit.lasersOf(ship)
+    local _, before, condition = ShipFit.lasersOf(ship)
     if design then
-        ShipFit.fit(ship, id, ShipModule.create(design))
+        ShipFit.fit(ship, id, PlayerRefit.moduleOf(design))
     else
         ShipFit.unfit(ship, id)
     end
     local _, after = ShipFit.lasersOf(ship)
-    if after ~= before then LaserDesigns.swapped(before, after) end
+    if after ~= before then LaserDesigns.swapped(before, after, condition) end
     if design and design.type == LASER then WorldEvents:report("PlayerUsed", { action = "fitLaser" }) end
     return true, nil
 end

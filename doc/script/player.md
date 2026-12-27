@@ -305,7 +305,9 @@ laser was sold has none (`ShipFit.minesFromSlots`).
 **Old lasers** the player finds ([Signals](discovery.md#signals)) are designs of their own in the same list
 (`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: any station
 fits it for nothing ([Refitting](#refitting)), to one ship at a time and as that ship's only laser. Taken out or
-replaced, or its ship sold, it is the player's again; it is gone with a ship that is lost or taken from them.
+replaced, or its ship sold, it is the player's again, as worn as it was (`condition`): it isn't mended until it is
+on a ship once more ([Wear and repair](fitting.md#wear-and-repair)). It is gone with a ship that is lost or taken
+from them.
 
 **Selling**: iron, silicate and aluminum ore sell to the chain's refineries and ore works, and water
 ice to colonies; copper, beryllium and thorium ore to their sidelines (doc/script/economy.md):
