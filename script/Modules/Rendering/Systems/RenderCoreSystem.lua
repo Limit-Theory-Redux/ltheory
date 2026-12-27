@@ -1025,8 +1025,11 @@ end
 ---@return RenderLook
 local function makeLook(rend)
     local meshes = rend:getMeshes()
-    local look = { fn = rend:getRenderFn() or false, shadowFn = rend:getShadowFn(), passes = rend.passes, meshes = meshes or false,
-        n = meshes and #meshes or 0, reach = 0, lods = rend.lods or false, shadowLods = rend:getShadowLods() }
+    local look = {
+        fn = rend:getRenderFn() or false, shadowFn = rend:getShadowFn(), passes = rend.passes,
+        meshes = meshes or false, n = meshes and #meshes or 0, reach = 0,
+        lods = rend.lods or false, shadowLods = rend:getShadowLods(),
+    }
     if meshes and not look.fn then
         look.reach = reachOf(meshes)
         for mi = 1, look.n do look[mi] = meshes[mi].mesh end

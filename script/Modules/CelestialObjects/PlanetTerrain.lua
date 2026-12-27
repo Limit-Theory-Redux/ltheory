@@ -1026,6 +1026,8 @@ local MAX_SEEN = 2047
 -- What the terrain's draws read of this frame, a texture of 8 texels a row: its first row the star's shadow's frame
 -- (include/planet_sun_shadow), then a row a patch seen (its drawUser[0..6], material/planet_terrain).
 local noShadow, frameTex
+-- The rows `frameTex` has: it goes up to the card whole each frame, so it is only as long as the patches seen need.
+local frameTexRows = 256
 local frameRows = ffi.new("float[?]", 32 * (MAX_SEEN + 1))
 ---The star's shadow map the terrain reads (the last frame's: RenderCoreSystem:starShadows); its frame for this
 ---frame's eye goes into `frameRows`.
@@ -1034,7 +1036,7 @@ local function shadowInputs()
     if not noShadow then
         noShadow = Tex2D.Create(1, 1, TexFormat.R32F)
         noShadow:clear(1e30, 0, 0, 0)
-        frameTex = Tex2D.Create(8, MAX_SEEN + 1, TexFormat.RGBA32F)
+        frameTex = Tex2D.Create(8, frameTexRows, TexFormat.RGBA32F)
     end
     local frame = RenderCoreSystem.shadowFrameData
     local map = RenderCoreSystem.shadowMap
@@ -1281,7 +1283,12 @@ function PlanetTerrain.see(core, shown)
         self.cpu.draw = self.cpu.draw + started:getDifference(TimeStamp.Now()) * 1000
     end
     pass:finish()
-    frameTex:setDataBytes(Bytes.FromData(ffi.cast("const uint8_t*", frameRows), ffi.sizeof(frameRows)), PixelFormat.RGBA, DataFormat.Float)
+    if row > frameTexRows then
+        while row > frameTexRows do frameTexRows = 2 * frameTexRows end
+        frameTex = Tex2D.Create(8, frameTexRows, TexFormat.RGBA32F)
+    end
+    frameTex:setDataBytes(Bytes.FromData(ffi.cast("const uint8_t*", frameRows), 128 * frameTexRows), PixelFormat.RGBA,
+        DataFormat.Float)
     if row == 1 then return end
 
     local t = seen
