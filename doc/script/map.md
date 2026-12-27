@@ -438,7 +438,8 @@ itself there with what a fight needs to be read over it (`Modules/Map/MapClose.l
 | a red line | what a ship of the player's attacks, or who attacks one of theirs; brighter for the ships picked |
 | a dotted ring | how far the weapons of the ships picked and of the lead reach |
 
-The lead is the player's ship or asset the view went along with last. A right drag also tilts this view. Zooming out
+It opens turned towards the side the system's star lights. The plane's height is told from the lead's. The lead is the
+player's ship or asset the view went along with last. A right drag also tilts this view. Zooming out
 fades it into the hologram of the whole system, over camera distances of 120 to 400 km; another camera goes back out to
 where the view was. It works in both of Command's views; the Map tab's tactical camera has no close look.
 

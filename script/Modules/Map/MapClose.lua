@@ -25,6 +25,8 @@ local CHANGE = 3
 -- `OPEN_NEAR` and `OPEN_FAR` of the lead's radii, where its hull is still a hull; tilted down by `OPEN_PITCH`. The tilt
 -- can be changed between the last two.
 local GATHER, OPEN_NEAR, OPEN_FAR = km(5), 10, 60
+-- It opens on the lit side: turned this far from the system's light (radians), so that the hull has some shade.
+local LIT_TURN = 0.7
 local OPEN_PITCH, MIN_PITCH, MAX_PITCH = 0.5, -1.2, 1.4
 -- Seconds between looks at what a ship in view flies to or attacks.
 local GOAL_SECONDS = 0.5
@@ -146,6 +148,14 @@ return function(MapView)
         return best or (sel and sel.own and sel) or self:playerEntry()
     end
 
+    ---The shorter way round from one yaw to another (radians, signed).
+    ---@param from number
+    ---@param to number
+    ---@return number
+    local function nearTurn(from, to)
+        return (to - from + math.pi) % (2 * math.pi) - math.pi
+    end
+
     ---Flies the tactical camera in on the ships picked, or on the player's ship.
     function MapView:openClose()
         local e = openingLead(self)
@@ -165,6 +175,13 @@ return function(MapView)
         local dist = Math.Clamp(spread * 1.7, radius * OPEN_NEAR, radius * OPEN_FAR)
         local x, y, z = self:toMap(p)
         cam:flyTo(x, y, z, dist * self.sysScale, 1.4)
+        c.yawFrom = cam.yawTarget
+        local lx, lz = self.originPos.x - p.x, self.originPos.z - p.z
+        if lx * lx + lz * lz > 0 then
+            local light = math.atan2(lx, lz)
+            local left, right = nearTurn(cam.yawTarget, light - LIT_TURN), nearTurn(cam.yawTarget, light + LIT_TURN)
+            cam.yawTarget = cam.yawTarget + (math.abs(left) < math.abs(right) and left or right)
+        end
         self:followEntry(e)
         self.zoomedAway = nil
     end
@@ -175,6 +192,7 @@ return function(MapView)
         if c.cameFrom and self:closeAlpha() > 0.5 and c.cameFrom > cam.distTarget then
             local f = cam.focus
             cam:flyTo(f[1], f[2], f[3], c.cameFrom, 1.0)
+            cam.yawTarget = cam.yawTarget + nearTurn(cam.yawTarget, c.yawFrom)
         end
         c.cameFrom, c.pending = nil, nil
     end
