@@ -316,6 +316,54 @@ function FormationTest:caseFollowerBodyBack()
     self:finish({ order }, { leader, follower })
 end
 
+---A follower whose leader's body leaves the physics world stops tracking it, and tracks it again
+---when the body is back, also when it left and came back between two steps.
+function FormationTest:caseLeaderBodyGone()
+    local name = "a leader's body taken out: "
+    local leader = self:ship({ 0, 0 })
+    local r = leader.radius
+    local follower = FlightScene.spawnShip(self.world, Position(0, 0, FOLLOWER_SLOT_RADII * r))
+    self.world:update(STEP)
+    local behind = -FOLLOWER_SLOT_RADII * r / ScaleConfig:toGameUnits(1)
+    local order = Nav.order(follower.entity,
+        Nav.Orders.Follow { target = leader.entity, offset = Vec3d(0, 0, behind) })
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    local flight = order:get(Components.OrderFlight)
+    local function tracking() return flight.tracking end
+    self:check(tracking(), name .. "it holds its slot")
+
+    self.world:removeRigidBody(leader.rb)
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    self:check(not tracking(), name .. "it lets go")
+    self.world:addRigidBody(leader.rb)
+    self:check(self:flyUntil(tracking, MAX_FLIGHT_S), name .. "it tracks the leader again")
+
+    self.world:removeRigidBody(leader.rb)
+    self.world:addRigidBody(leader.rb)
+    self:step()
+    self:check(follower.entity:get(Components.NavAgent) == nil, name .. "swapped: the old agent is dropped")
+    self:check(self:flyUntil(function()
+        return follower.entity:get(Components.NavAgent) ~= nil and tracking()
+    end, MAX_FLIGHT_S), name .. "swapped: it tracks the new body")
+    self:finish({ order }, { leader, follower })
+end
+
+---A point that rides on a body is flown to as a fixed one while the body is out of the physics world.
+function FormationTest:caseFrameBodyGone()
+    local name = "a frame's body taken out: "
+    local frame = self:station(STATION_DISTANCE)
+    local ship = self:ship(STARTS[1])
+    local order = Nav.order(ship.entity,
+        Nav.Orders.MoveTo { target = Position(0, 0, STATION_DISTANCE), frame = frame.entity })
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    self.world:removeRigidBody(frame.rb)
+    local from = ship.rb:getPos()
+    self:flyUntil(function() return false end, UNDER_WAY_S)
+    self:check(Nav.status(order) == Status.Active and ship.rb:getPos().z > from.z, name .. "the ship flies on")
+    self.world:addRigidBody(frame.rb)
+    self:finish({ order }, { frame, ship })
+end
+
 function FormationTest:onInit()
     self.passed, self.failed = 0, 0
 
@@ -332,6 +380,8 @@ function FormationTest:onInit()
     self:caseGivenUp()
     self:caseBodyBack()
     self:caseFollowerBodyBack()
+    self:caseLeaderBodyGone()
+    self:caseFrameBodyGone()
 
     Log.Info("NavigationFormationTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

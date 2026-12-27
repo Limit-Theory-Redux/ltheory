@@ -207,8 +207,9 @@ local function dropLostAgents(world)
     end
 end
 
----Removes the agents whose body the last step found gone: it left the physics world, or left and came
----back as a new body. The ship's order attaches it again from the body it has then.
+---Removes the agents for which the last step found a body gone, their own or the one their behaviour
+---tracked: it left the physics world, or left and came back as a new body. The ship's order attaches
+---it again, and gives it its behaviour from the bodies there are then.
 ---@param world NavWorldComponent
 local function dropLostBodies(world)
     local lost = world:getLost()
@@ -526,10 +527,34 @@ end
 
 ---Moves an order from flying its plan to keeping the world's behaviour: the plan is dropped, and the
 ---agent takes the behaviour, which the world flies from the next step on. Announces the arrival.
+---The entity a tracking order's behaviour tracks: a Follow's leader, an Orbit's target.
+---@param order Entity
+---@return Entity|nil
+local function trackedTarget(order)
+    local follow, orbit = order:get(Components.FollowOrder), order:get(Components.OrbitOrder)
+    local id = (follow and follow:getLeaderEntityId()) or (orbit and orbit:getTargetEntityId())
+    return id and Registry:getEntityById(id) or nil
+end
+
+---Whether an entity's body is in the physics world, where the world can track it.
+---@param nav NavWorld
+---@param entity Entity
+---@return boolean
+local function bodyInPhysics(nav, entity)
+    local rb = bodyOf(entity)
+    return rb ~= nil and nav:hasRigidBody(rb)
+end
+
+---Moves an order from flying its plan to keeping the world's behaviour: the plan is dropped, and the
+---agent takes the behaviour, which the world flies from the next step on. Announces the arrival. A target
+---whose body is out of the physics world can't be tracked, and the order goes on as it was; a virtual one
+---comes back into it as it is tracked.
 ---@param world NavWorldComponent
 ---@param head OrderHead
 ---@param spec Component
 local function beginTracking(world, head, spec)
+    local target = trackedTarget(head.order)
+    if target and not isDormant(target) and not bodyInPhysics(world:getNav(), target) then return end
     local flight = head.order:get(Components.OrderFlight)
     dropPlans(flight)
     flight.tracking = true
@@ -989,27 +1014,20 @@ local function collectHeads(world)
     return heads
 end
 
----Whether a tracking order's target (a Follow's leader, an Orbit's target) has its body in the
----physics world: not gone, and not a virtual ship (`DormantShipSystem`), whose body is out of it.
----@param order Entity
----@return boolean
-local function trackedInScene(order)
-    local follow, orbit = order:get(Components.FollowOrder), order:get(Components.OrbitOrder)
-    local id = (follow and follow:getLeaderEntityId()) or (orbit and orbit:getTargetEntityId())
-    local target = id and Registry:getEntityById(id)
-    if not target then return false end
-    return not isDormant(target) and bodyOf(target) ~= nil
-end
-
----Lets go of the tracked targets whose body has left the physics world (gone, or gone virtual): the world
----would read it in its step. The order plans again, and tracks it again (bringing it back into the scene) when
+---Lets go of the tracked targets whose body has left the physics world (gone, gone virtual, or taken
+---out of it). The order plans again, and tracks it again (bringing a virtual one back into the scene) when
 ---it comes near.
 ---@param world NavWorldComponent
 ---@param list OrderHead[]
 local function dropLostTargets(world, list)
     for _, head in ipairs(list) do
         local flight = head.order:get(Components.OrderFlight)
-        if flight.tracking and not trackedInScene(head.order) then dropTracking(world, head.ship, flight) end
+        if flight.tracking then
+            local target = trackedTarget(head.order)
+            if not target or isDormant(target) or not bodyInPhysics(world:getNav(), target) then
+                dropTracking(world, head.ship, flight)
+            end
+        end
     end
 end
 

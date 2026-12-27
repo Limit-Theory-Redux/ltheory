@@ -464,16 +464,30 @@ fn a_target_of_another_physics_world_is_refused() {
 }
 
 #[test]
-#[should_panic(expected = "agent 0's target: its body has left the physics world")]
-fn a_removed_target_stops_the_step_and_names_the_agent() {
+fn a_step_drops_the_behaviour_of_an_agent_whose_target_has_left_and_lists_it() {
     let mut physics = Physics::new();
     let ship = ship_in(&mut physics);
     let mut target = body_in(&mut physics, SHIP_RADIUS, goal_at(GOAL_DISTANCE, 0.0));
     let mut nav = NavWorld::new(&physics);
     let id = add_ship(&mut nav, &ship);
     nav.set_pursue(id, &target, STAND_OFF, ARRIVAL_RADIUS);
+    assert!(nav.has_rigid_body(&target));
     physics.remove_rigid_body(&mut target);
+    assert!(!nav.has_rigid_body(&target));
+    let mut lost = [false];
+    for _ in 0..2 {
+        nav.step(TICK_S);
+        nav.copy_lost(&mut lost);
+        assert_eq!(lost, [true]);
+        assert_eq!(axes_of(&nav)[..], [0.0; AXIS_COUNT]);
+    }
+    // The agent's own body is still there: a new behaviour flies it.
+    assert!(nav.has_body(id));
+    nav.set_arrive(id, &goal_at(GOAL_DISTANCE, 0.0), ARRIVAL_RADIUS);
     nav.step(TICK_S);
+    nav.copy_lost(&mut lost);
+    assert_eq!(lost, [false]);
+    assert_eq!(yaw_of(&nav), 1.0);
 }
 
 #[test]

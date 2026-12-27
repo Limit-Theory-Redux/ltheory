@@ -271,6 +271,12 @@ function NavWorld:refresh(id) end
 ---@return boolean
 function NavWorld:hasBody(id) end
 
+-- Whether `body` is a root body of this world's physics now, as a behaviour that tracks a
+-- body needs it to be.
+---@param body RigidBody
+---@return boolean
+function NavWorld:hasRigidBody(body) end
+
 -- The distance (game units) from the agent's centre within which it senses bodies now, from
 -- its velocity relative to its frame: the longer it takes to stop, the farther it looks. It
 -- is the range [`step`](NavWorld::step) queries, whatever the sensing mask. It is 0 once the
@@ -289,9 +295,11 @@ function NavWorld:sensingRange(id) end
 -- An agent whose body has left the physics world is skipped: it gets no input, the others
 -- don't see it, and [`copy_lost`](NavWorld::copy_lost) lists it.
 --
+-- An agent whose tracked body has left loses its behaviour: it gets no input until it is
+-- given another, and `copy_lost` lists it too. The others still see it.
+--
 -- # Panics
--- If a body tracked by an agent that is still there has left the physics world, or `dt` is
--- negative or not finite.
+-- If `dt` is negative or not finite.
 ---@param dt number
 function NavWorld:step(dt) end
 
@@ -313,8 +321,9 @@ function NavWorld:copyAxes(out, out_size) end
 ---@param out_size integer
 function NavWorld:copyArrived(out, out_size) end
 
--- Copies, for each slot in order, whether a step has found its agent's body gone. Such an
--- agent stays in its slot until it is removed. A free slot's is false.
+-- Copies, for each slot in order, whether a step has found its agent's body gone, or the body
+-- its behaviour tracked. An agent without its body stays listed until it is removed; one
+-- without its target until it is removed or given a behaviour. A free slot's is false.
 --
 -- # Panics
 -- If `out` isn't exactly one value per slot long.
