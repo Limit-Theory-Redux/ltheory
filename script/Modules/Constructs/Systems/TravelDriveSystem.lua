@@ -5,6 +5,7 @@ local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local JumpEvents          = require("Shared.Helpers.JumpEvents")
 local WeatherSystem       = require("Modules.Weather.Systems.WeatherSystem")
 local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 
 -- A drive switched off above this multiplier drops the ship out with a snap; below it (the
 -- autopilot's release at the end of its braking) it goes idle at once.
@@ -19,10 +20,12 @@ local DROPPED_OUT, DROP_OUT_GRACE_S = 1.1, 0.2
 --- the ship's ControlInputComponent and the system reads no input device.
 ---
 --- States: Idle -> Charging -> Active -> Decelerating -> Idle
---- The drive snaps in and out. Engaged, its multiplier climbs geometrically to the cap (a whip to
---- full speed in `1 / rampUpSpeed` seconds); a lower cap (a zone, the autopilot's braking law) it
---- approaches exponentially. Switched off from above `SNAP_OUT_MULT`, it brakes the ship to its
+--- Engaged, its multiplier climbs to the cap, doubling again and again in the time of the ship's flight
+--- profile (`driveDoubleS`); a lower cap (a zone, the autopilot's braking law) it approaches
+--- exponentially. It snaps out: switched off from above `SNAP_OUT_MULT`, it brakes the ship to its
 --- normal top speed in `snapOutS`, hardest first.
+--- Near a station no drive runs (`FlightProfileHelper.stationGap`): one that comes too near stops, and one
+--- there doesn't begin to charge.
 --- Under the drive a ship's velocity follows the nose with the drive's own drag, not the ship's, so a
 --- heavy ship answers its drive as a light one does. That drag goes on after the drive lets go until the
 --- ship is down to its normal top speed: a ship with little drag would carry the rest past its goal.
@@ -31,33 +34,51 @@ local DROPPED_OUT, DROP_OUT_GRACE_S = 1.1, 0.2
 ---@class TravelDriveSystem
 local TravelDriveSystem = {}
 
+--- Stops a drive that charges or runs.
+---@param drive TravelDriveComponent
+---@return JumpEventKind moment
+local function letGo(drive)
+    local running = drive:getState() == "active"
+    drive:setState("decelerating")
+    drive:setActiveTime(0)
+    drive:setDropMult(drive:getCurrentMult())
+    return running and JumpEvents.Arrive or JumpEvents.Abort
+end
+
+--- Whether a station is too near the ship for its drive.
+---@param rb RigidBody
+---@param profile FlightProfile
+---@return boolean
+local function stationNear(rb, profile)
+    return GravityWellSystem:isStationNear(rb:getPos(), FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
+end
+
 --- Take the ship's pending drive request and apply it to the drive state.
 ---@param drive TravelDriveComponent
 ---@param input ControlInputComponent
+---@param rb RigidBody
+---@param profile FlightProfile
 ---@return JumpEventKind|nil moment what the request started, if anything
-local function consumeRequest(drive, input)
+local function consumeRequest(drive, input, rb, profile)
     local request = input:getDriveRequest()
     if request == Enums.TravelDriveRequest.None then return nil end
     input:setDriveRequest(Enums.TravelDriveRequest.None)
 
     local state = drive:getState()
     if request == Enums.TravelDriveRequest.Engage then
-        if state == "idle" then
+        if state == "idle" and not stationNear(rb, profile) then
             drive:setState("charging")
             drive:setChargeTime(0)
             return JumpEvents.Spool
         end
     elseif state == "active" or state == "charging" then
-        drive:setState("decelerating")
-        drive:setActiveTime(0)
-        drive:setDropMult(drive:getCurrentMult())
-        return state == "active" and JumpEvents.Arrive or JumpEvents.Abort
+        return letGo(drive)
     end
     return nil
 end
 
---- The drive multiplier to approach while active: the zone cap at the ship's position, lowered by a
---- storm there (`WeatherSystem`), by the pilot's throttle (a share of that on a log scale, so each
+--- The drive multiplier to approach while active: the zone cap at the ship's position and on
+--- its way (a station ahead counts), lowered by a storm there (`WeatherSystem`), by the pilot's throttle (a share of that on a log scale, so each
 --- step of it is the same factor of speed, near a planet as in open space) and by the ship's cap.
 ---@param input ControlInputComponent|nil
 ---@param rb RigidBody
@@ -65,7 +86,9 @@ end
 ---@return number
 local function targetMult(input, rb, profile)
     local pos = rb:getPos()
-    local target = math.max(1.0, GravityWellSystem:getMaxDriveSpeedAt(pos, profile) * WeatherSystem:driveCapAt(pos))
+    local gap = FlightProfileHelper.stationGap(profile, rb:getBoundingRadius())
+    local zoneMax = GravityWellSystem:getMaxDriveSpeedAt(pos, profile, rb:getRot():getForward(), gap)
+    local target = math.max(1.0, zoneMax * WeatherSystem:driveCapAt(pos))
     local throttle = input and input:getDriveThrottle()
     if throttle and throttle < 1 then
         target = math.max(1.0, target ^ math.max(0, throttle))
@@ -151,9 +174,13 @@ end
 local function updateDrive(dt, drive, input, rb, profile, well)
     local cfg = Config.game.travelDrive
 
-    local moment = input and consumeRequest(drive, input) or nil
+    local moment = input and consumeRequest(drive, input, rb, profile) or nil
 
     local state = drive:getState()
+    if (state == "charging" or state == "active") and stationNear(rb, profile) then
+        moment = letGo(drive)
+        state = drive:getState()
+    end
     local currentMult = drive:getCurrentMult()
 
     if state == "idle" then
@@ -180,7 +207,8 @@ local function updateDrive(dt, drive, input, rb, profile, well)
             -- Exponential approach, exact for any step length.
             currentMult = math.max(target, Math.EMA(currentMult, target, dt, 1.0 / cfg.rampDownSpeed))
         else
-            currentMult = TravelDriveMath.rise(currentMult, target, cfg.rampUpSpeed, dt)
+            currentMult = TravelDriveMath.rise(currentMult, target,
+                TravelDriveMath.climbRate(profile.driveDoubleS), dt)
         end
 
         -- Along the nose, with a storm's push off the line
@@ -237,11 +265,22 @@ function TravelDriveSystem:targetMultOf(ship)
     return targetMult(ship:get(ConstructComponents.ControlInput), rb, ConstructComponents.FlightProfile.ProfileOf(ship))
 end
 
+--- Whether a station is so near the ship that its drive doesn't run or charge
+--- (`FlightProfileHelper.stationGap`).
+---@param ship Entity
+---@return boolean
+function TravelDriveSystem:isStationNear(ship)
+    local rbCmp = ship:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    return rb ~= nil and stationNear(rb, ConstructComponents.FlightProfile.ProfileOf(ship))
+end
+
 --- Advance the drive of every ship that has one and controls (a virtual ship, which has none, keeps
 --- its drive for the estimates of its legs but isn't flown by it).
 ---@param dt number Delta time
 function TravelDriveSystem:update(dt)
     local none = Enums.TravelDriveRequest.None
+    GravityWellSystem:refreshStations()
     for shipEntity, drive in Registry:iterEntities(ConstructComponents.TravelDrive) do
         local input = shipEntity:get(ConstructComponents.ControlInput)
         -- An idle drive at rest with nothing asked of it has nothing to do (most ships, most of the time).
