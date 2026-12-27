@@ -132,8 +132,8 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     self:check((laser and laser:getCount() or 0) == stats.lasers and (stats.lasers > 0) == (kind.miningLaser == true),
         "%s: its mining lasers (%d)", name, stats.lasers)
     self:check(not kind.miningLaser or stats.lasers == (kind.lasers or 1), "%s: as many lasers as its kind", name)
-    self:check(not kind.big or stats.hold == kind.capacity, "%s: its pods hold %g, its kind %g", name, stats.hold,
-        kind.capacity)
+    self:check(stats.hold == kind.capacity or not kind.big and stats.hold < kind.capacity,
+        "%s: its pods hold %g, its kind %g", name, stats.hold, kind.capacity)
     destroy(ship)
 end
 
