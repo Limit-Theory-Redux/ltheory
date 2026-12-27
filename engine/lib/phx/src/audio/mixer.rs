@@ -708,6 +708,7 @@ mod tests {
             layers: vec![layer],
             space: None,
             filters: vec![],
+            motions: vec![],
             drive: None,
             top: 9000.0,
             loudness: -18.0,

@@ -1,5 +1,7 @@
--- A ship's own drive, from inside: the hum of the cabin, and the engine at rest, under thrust and boosting.
--- The three states of one engine share their parts and differ in speed and strain.
+-- A ship's own drive, from inside: the hum of the cabin, the engine at rest, under thrust and boosting, the jets
+-- that turn the ship, and the hull under load.
+-- The three states of one engine share their parts and differ in speed and strain. In a real engine all pitches
+-- swell and sink together with the load, so each has one slow movement over all its layers.
 
 local P = require("Config.Gen.Rulesets.Sound.SoundParts")
 local low, high, band, moving, sway = P.low, P.high, P.band, P.moving, P.sway
@@ -9,7 +11,7 @@ local low, high, band, moving, sway = P.low, P.high, P.band, P.moving, P.sway
 ---@param strain number 0 at rest .. 1 boosting
 local function pistons(rate, strain, level)
     return {
-        seconds = 4, looped = true, seed = 11, level = level,
+        seconds = 7, looped = true, seed = 11, level = level,
         layers = {
             { source = "pulses", ms = 9 - 3 * strain, rate = rate, pattern = { 1, 0.55, 0.8, 0.5 }, jitter = 0.05,
                 rough = 0.25 + 0.2 * strain, filters = { low(500 + 700 * strain) },
@@ -22,17 +24,19 @@ local function pistons(rate, strain, level)
             { source = "noise", colour = "brown", filters = { high(70), low(380 + 1500 * strain, 0.8) },
                 motions = { sway(rate, 0.5, "throb"), sway(9, 0.3 + 0.2 * strain, "random") },
                 drive = P.tube(4 + 10 * strain), width = 0.7, gain = -9 + 7 * strain },
+            -- Valves and steam.
+            P.air(2600, -31 + 8 * strain, { sway(rate, 0.8, "throb"), sway(rate / 4, 0.5) }),
         },
         space = { size = 4, seconds = 0.5, dark = 900, early = -10, late = -17 },
-        filters = P.clear(4),
-        drive = P.tube(3 + 3 * strain), top = 4200 + 2500 * strain,
+        filters = P.clear(4), motions = P.breath(3.5, 0.45),
+        drive = P.tube(3 + 3 * strain), top = 14000,
     }
 end
 
 -- A furnace the size of a house: a deep roar that rolls, with a slow beat below it and a hull that groans.
 local function furnace(root, strain, level)
     return {
-        seconds = 5, looped = true, seed = 23, level = level,
+        seconds = 7, looped = true, seed = 23, level = level,
         layers = {
             { source = "tone", hz = root, voices = 3, detune = 34, width = 0.2, drive = P.tube(9),
                 motions = { sway(0.4, 0.3) }, gain = -3 },
@@ -47,17 +51,19 @@ local function furnace(root, strain, level)
             { source = "noise", colour = "brown", filters = { low(160) }, motions = { sway(1.2, 0.95, "throb") },
                 body = { kind = "hull", hz = 74, modes = 10, ring = 1.6, damp = 0.9, tilt = 5, split = 14 },
                 width = 0.6, gain = -14 },
+            -- The edge of the fire.
+            P.air(1900, -33 + 9 * strain, { sway(9 + 8 * strain, 0.7, "random"), sway(1.3, 0.4, "random") }),
         },
         space = { size = 14, seconds = 1.4, dark = 500, early = -12, late = -11 },
-        filters = P.clear(15 - 3 * strain),
-        drive = P.tube(3 + 3 * strain), top = 2600 + 2600 * strain,
+        filters = P.clear(15 - 3 * strain), motions = P.breath(3.5, 0.55),
+        drive = P.tube(3 + 3 * strain), top = 13000,
     }
 end
 
 -- A reactor: a dark current whose overtones open and close, humming in fifths, with sparks under load.
 local function reactor(root, strain, level)
     return {
-        seconds = 4, looped = true, seed = 37, level = level,
+        seconds = 7, looped = true, seed = 37, level = level,
         layers = {
             { source = "tone", hz = root, fm = { ratio = 1, index = 2.4 + 1.2 * strain },
                 vibrato = sway(1.5, 0.35, "random"),
@@ -76,12 +82,15 @@ local function reactor(root, strain, level)
                 motions = { sway(root / 2, 0.8, "throb"), sway(3, 0.4, "random") }, width = 0.8,
                 gain = -15 + 7 * strain },
             { source = "crackle", ms = 5, rate = 4 + 40 * strain, range = { 500, 2600 }, rough = 0.5, spread = 22,
-                width = 0.9,
-                filters = { low(3200) }, gain = -31 + 11 * strain },
+                width = 0.9, gain = -31 + 11 * strain },
+            { source = "tone", hz = root / 2, drive = P.tube(6), motions = { sway(0.6, 0.3, "random") },
+                gain = -7 },
+            -- Current in the air.
+            P.air(3000, -34 + 9 * strain, { sway(root, 0.9, "throb"), sway(2.3, 0.6, "random") }),
         },
         space = { size = 6, seconds = 0.8, dark = 1400, early = -12, late = -15 },
-        filters = P.clear(14 - 9 * strain),
-        drive = P.tube(2 + 4 * strain), top = 4200 + 2600 * strain,
+        filters = P.clear(14 - 9 * strain), motions = P.breath(3.5, 0.65),
+        drive = P.tube(2 + 4 * strain), top = 14000,
     }
 end
 
@@ -151,4 +160,107 @@ return {
     EngineIdle = { machine = pistons(21, 0, -10), mass = furnace(42, 0, -10), energy = reactor(49, 0, -10) },
     EngineThrust = { machine = pistons(30, 0.5, -6), mass = furnace(48, 0.5, -6), energy = reactor(58, 0.5, -6) },
     EngineBoost = { machine = pistons(43, 1, -3), mass = furnace(56, 1, -3), energy = reactor(73, 1, -3) },
+    -- The jets that turn the ship, for as long as it turns.
+    EngineTurn = {
+        -- A gyro spins up against the hull, and gas hisses out.
+        machine = {
+            seconds = 4, looped = true, seed = 41, level = -9,
+            layers = {
+                { source = "tone", hz = 78, wave = "saw", voices = 2, detune = 12, filters = { low(420, 1.4) },
+                    motions = { sway(6.5, 0.3) }, drive = P.tube(6), width = 0.3, gain = 0 },
+                { source = "tone", hz = 233, fm = { ratio = 2, index = 0.8 }, vibrato = sway(0.75, 0.2, "random"),
+                    motions = { sway(6.5, 0.4) }, width = 0.4, voices = 2, detune = 7, gain = -14 },
+                { source = "noise", colour = "pink", filters = { band(520, 0.6) },
+                    motions = { sway(13, 0.4, "random") }, width = 0.9, gain = -9 },
+                P.air(2400, -23, { sway(13, 0.5, "random") }),
+            },
+            space = { size = 4, seconds = 0.5, dark = 1100, early = -10, late = -15 },
+            filters = P.clear(4), motions = P.breath(2, 0.35), drive = P.tube(4), top = 13000,
+        },
+        -- A great weight comes round.
+        mass = {
+            seconds = 5, looped = true, seed = 42, level = -9,
+            layers = {
+                { source = "tone", hz = 62, voices = 2, detune = 30, vibrato = sway(0.4, 0.5, "random"),
+                    drive = P.tube(9), width = 0.2, gain = 0 },
+                { source = "noise", colour = "brown", filters = { high(70), low(260, 0.9) },
+                    motions = { sway(7, 0.5, "random") }, drive = P.tube(8), width = 0.7, gain = -2 },
+                { source = "noise", colour = "pink", filters = { moving(band(420, 0.8), 0.4, 0.4, "random") },
+                    motions = { sway(11, 0.4, "random") }, width = 1, gain = -12 },
+                P.air(1700, -26, { sway(9, 0.6, "random") }),
+            },
+            space = { size = 18, seconds = 1.6, dark = 600, early = -11, late = -10 },
+            filters = P.clear(8), motions = P.breath(2.5, 0.45), drive = P.tube(4), top = 12000,
+        },
+        -- The field bends: dark voices in fifths.
+        energy = {
+            seconds = 5, looped = true, seed = 43, level = -9,
+            layers = {
+                { source = "tone", hz = 98, wave = "saw", voices = 5, detune = 24, vibrato = sway(4.4, 0.12),
+                    filters = { band(430, 1.6) }, width = 0.8, gain = 0 },
+                { source = "tone", hz = 147, wave = "saw", voices = 5, detune = 28, vibrato = sway(5, 0.12),
+                    filters = { moving(band(760, 2.2), 0.4, 0.25, "random") }, width = 0.9, gain = -9 },
+                { source = "tone", hz = 49, fm = { ratio = 1, index = 1.6 }, filters = { low(260) },
+                    drive = P.tube(6), gain = -2 },
+                P.air(3000, -27, { sway(49, 0.8, "throb"), sway(3, 0.5, "random") }),
+            },
+            space = { size = 14, seconds = 1.8, dark = 1200, early = -12, late = -9 },
+            filters = P.clear(5), motions = P.breath(2.5, 0.4), drive = P.tube(3), top = 13000,
+        },
+    },
+    -- The hull works under load. Metal that slips and holds makes a row of pushes, and their rate is the groan.
+    HullStress = {
+        -- Girders and rivets.
+        machine = {
+            seconds = 2.6, takes = 3, seed = 44, level = -5, crush = 5, loudness = -18,
+            layers = {
+                { source = "pulses", ms = 5, rate = { { 0, 24 }, { 0.5, 52 }, { 1.1, 38 }, { 1.9, 20 } }, jitter = 0.16,
+                    rough = 0.35, pattern = { 1, 0.7, 0.9, 0.5, 0.8 }, seconds = 2, envelope = P.swell(0.35, 0.7),
+                    body = { kind = "hull", hz = 61, modes = 20, ring = 0.5, damp = 0.35, tilt = 3, split = 10 },
+                    drive = P.tube(8), width = 0.5, gain = 0 },
+                { source = "crackle", at = 0.3, ms = 14, rate = { { 0, 5 }, { 0.6, 26 }, { 1.6, 4 } },
+                    range = { 700, 5200 }, rough = 0.4, spread = 20, seconds = 1.8, width = 1, gain = -20 },
+                { source = "strike", at = 1.32, ms = 1.6, rough = 0.4, hits = { { 0.19, -6 } },
+                    body = { kind = "beam", hz = 148, modes = 12, ring = 0.5, damp = 0.25, tilt = 2 }, width = 0.6,
+                    gain = -9 },
+            },
+            space = { size = 9, seconds = 1, dark = 1500, early = -9, late = -12 },
+            filters = P.clear(5), drive = P.tube(3), top = 13000,
+        },
+        -- A whole deck gives way a little, and settles.
+        mass = {
+            seconds = 4.6, takes = 3, seed = 45, level = -5, crush = 5, loudness = -18,
+            layers = {
+                { source = "tone", hz = { { 0, 74 }, { 0.8, 86 }, { 1.7, 58 }, { 3.2, 37 } }, wave = "saw", voices = 2,
+                    detune = 26, vibrato = sway(6, 0.6, "random"), filters = { low(240, 1.6) }, seconds = 3.4,
+                    motions = { sway(9, 0.7, "random") }, envelope = P.swell(0.7, 1.4), drive = P.tube(12),
+                    width = 0.3, gain = 0 },
+                { source = "pulses", ms = 9, rate = { { 0, 11 }, { 0.9, 31 }, { 1.8, 19 }, { 3, 8 } }, jitter = 0.2,
+                    rough = 0.5, seconds = 3.2, envelope = P.swell(0.6, 1.2),
+                    body = { kind = "hull", hz = 47, modes = 18, ring = 1.6, damp = 0.5, tilt = 4, split = 16 },
+                    drive = P.tube(9), width = 0.6, gain = -2 },
+                { source = "crackle", at = 0.7, ms = 30, rate = { { 0, 3 }, { 0.8, 14 }, { 2.2, 2 } },
+                    range = { 300, 2600 }, rough = 0.5, spread = 22, seconds = 2.6, width = 1, gain = -18 },
+            },
+            space = { size = 45, seconds = 3, dark = 700, early = -11, late = -7 },
+            filters = P.clear(8), drive = P.tube(3), top = 11000,
+        },
+        -- The field takes the load, and the frame answers.
+        energy = {
+            seconds = 3.2, takes = 3, seed = 46, level = -5, crush = 5, loudness = -18,
+            layers = {
+                { source = "tone", hz = { { 0, 61 }, { 0.7, 98 }, { 1.5, 73 }, { 2.4, 49 } },
+                    fm = { ratio = 0.5, index = { { 0, 1 }, { 0.8, 4 }, { 2.4, 1 } } }, seconds = 2.5,
+                    vibrato = sway(8, 0.35, "random"), envelope = P.swell(0.5, 1), drive = P.tube(8), gain = 0 },
+                { source = "pulses", ms = 4, rate = { { 0, 30 }, { 0.8, 73 }, { 2.2, 30 } }, jitter = 0.1, rough = 0.3,
+                    seconds = 2.3, envelope = P.swell(0.4, 0.8),
+                    body = { kind = "beam", hz = 98, modes = 12, ring = 0.6, damp = 0.3, tilt = 3, split = 12 },
+                    width = 0.7, gain = -9 },
+                { source = "crackle", at = 0.5, ms = 5, rate = { { 0, 20 }, { 0.5, 160 }, { 1.6, 10 } },
+                    range = { 900, 6500 }, rough = 0.6, spread = 26, seconds = 1.8, width = 1, gain = -21 },
+            },
+            space = { size = 16, seconds = 1.6, dark = 1500, early = -11, late = -11 },
+            filters = P.clear(4), drive = P.tube(3), top = 13000,
+        },
+    },
 }

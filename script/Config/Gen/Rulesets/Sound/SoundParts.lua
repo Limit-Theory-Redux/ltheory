@@ -41,6 +41,21 @@ function SoundParts.fall(decay, attack, hold) return { decay = decay, attack = a
 ---Up within `attack` and away within `release` at the layer's end.
 function SoundParts.swell(attack, release) return { attack = attack, release = release } end
 
+---Slow swells for a whole machine: load comes and goes, about every `seconds` and within them.
+function SoundParts.breath(seconds, depth)
+    return { SoundParts.sway(1 / seconds, depth, "random"), SoundParts.sway(2.7 / seconds, depth * 0.6, "random") }
+end
+
+---Fine detail above a dark sound: noise from `hz` up, in step with whatever `motions` move it.
+function SoundParts.air(hz, gain, motions, more)
+    local layer = { source = "noise", colour = "white", filters = { SoundParts.high(hz, 0.7, true) },
+        motions = motions, width = 0.8, gain = gain }
+    for key, value in pairs(more or {}) do
+        layer[key] = value
+    end
+    return layer
+end
+
 ---A copy of a recipe with some fields changed.
 function SoundParts.like(recipe, changes)
     local copy = {}

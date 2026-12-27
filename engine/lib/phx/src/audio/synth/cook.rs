@@ -63,6 +63,11 @@ pub fn cook(recipe: &Recipe, take: u32) -> Result<Cooked, String> {
             filter(side, f, whole, &root.part(500 + i as u64));
         }
     }
+    for (i, motion) in recipe.motions.iter().enumerate() {
+        for side in &mut sides {
+            sway(side, motion, whole, &root.part(600 + i as u64));
+        }
+    }
     let settled = whole.len - len;
     if let Some(drive) = &recipe.drive {
         let loudest = peak(&sides[0][settled..]).max(peak(&sides[1][settled..]));
@@ -422,6 +427,7 @@ mod tests {
                 late: -10.0,
             }),
             filters: vec![],
+            motions: vec![],
             drive: None,
             top: 9000.0,
             loudness: -16.0,
@@ -488,6 +494,30 @@ mod tests {
             .iter()
             .fold(0.0f32, |max, p| max.max(*p));
         assert!(highest < db_to_gain(-0.5), "{highest}");
+    }
+
+    #[test]
+    fn a_movement_of_the_whole_moves_all_layers_together() {
+        let mut recipe = recipe(vec![layer(SourceKind::Tone)], true);
+        recipe.space = None;
+        recipe.crush = 0.0;
+        recipe.motions.push(Motion {
+            rate: Curve::Fixed(1.0 / 1.3),
+            depth: Curve::Fixed(0.9),
+            wave: Wave::Sine,
+            phase: 0.0,
+        });
+        let sound = cook(&recipe, 0).expect("a valid recipe");
+        let strength = |part: &[[f32; 2]]| part.iter().map(|f| f[0] * f[0]).sum::<f32>();
+        let parts: Vec<f32> = sound
+            .frames
+            .chunks(sound.frames.len() / 8)
+            .map(strength)
+            .collect();
+        let most = parts.iter().fold(0.0f32, |a, b| a.max(*b));
+        let least = parts.iter().fold(f32::MAX, |a, b| a.min(*b));
+        assert!(most > 10.0 * least, "{parts:?}");
+        assert!(Report::new(&sound).faults(true).is_empty());
     }
 
     #[test]

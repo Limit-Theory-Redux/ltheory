@@ -385,6 +385,10 @@ pub struct Recipe {
     /// Filters over the whole.
     #[serde(default)]
     pub filters: Vec<Filter>,
+    /// Moves the strength of the whole before its saturation, as a machine under changing load does: all its
+    /// parts swell together, and grow brighter with it.
+    #[serde(default)]
+    pub motions: Vec<Motion>,
     /// Saturation over the whole, which binds the layers together.
     #[serde(default)]
     pub drive: Option<Drive>,
@@ -492,6 +496,9 @@ impl Recipe {
             if space.size <= 0.0 || space.seconds <= 0.0 || space.dark <= 0.0 {
                 return Err("space needs size, seconds and dark above 0".into());
             }
+        }
+        for motion in &self.motions {
+            check_motion(motion, "motions")?;
         }
         check_filters(&self.filters, "filters")
     }
