@@ -39,13 +39,14 @@ float sceneAt(vec2 at) {
 
 bool isSky(float dist) { return dist >= 0.5 * farPlane; }
 
-// The gas here, from the texels round it (at a share of the resolution) at about `depth`: those before the ball
-// (`isIn`) or those beside it, as it hides the gas behind it. `dx`, `dy`: how the ray `d` moves from pixel to pixel.
-vec4 gasHere(bool isIn, vec3 d, vec3 dx, vec3 dy, float depth) {
+// The gas here, from the texels round it (at a share of the resolution) at about `depth` and on this side of the
+// ball's edge, which hides the gas behind it. `dx`, `dy`: how the ray `d` moves from pixel to pixel.
+vec4 gasHere(vec3 d, vec3 dx, vec3 dy, float depth) {
   ivec2 size = textureSize(texGas, 0), dsize = textureSize(texDepth, 0);
   vec2 p = uv * vec2(size);
   ivec2 middle = ivec2(floor(p));
   vec2 f = p - vec2(middle) - 0.5;
+  bool isIn = ballMiss(d) < 1.0;
   vec4 sum = vec4(0.0);
   float all = 0.0;
   for (int k = 0; k < 9; ++k) {
@@ -135,7 +136,6 @@ void main() {
   if (miss > 4.3 * nwRadius && (facing <= 0.0 || nwAway * sine > nwReach)) return;
 
   vec3 c = picture;
-  float inside = 0.0;
   if (facing > 0.0 && nwSize > 0.0) {
     vec3 e = side / max(sine, 1e-7);
     float b = nwAway * sine;
@@ -143,7 +143,7 @@ void main() {
     b /= 1.0 + ballWobble(n) * (1.0 - smoothstep(1.0, 0.6 * nwReach, b));
     // A pixel's width there.
     float px = max(nwAway * nwPixel * facing, 1e-6);
-    inside = 1.0 - smoothstep(1.0 - 0.75 * px, 1.0 + 0.75 * px, b);
+    float inside = 1.0 - smoothstep(1.0 - 0.75 * px, 1.0 + 0.75 * px, b);
     // How far off the ball's surface is.
     float surface = away - nwRadius * nwSize * sqrt(max(1.0 - b * b, 0.0));
     if (inside > 0.0 && scene > surface) {
@@ -179,11 +179,6 @@ void main() {
       c = mix(bent, c, inside);
     }
   }
-  float depth = fogDepthOf(scene);
-  vec4 gas = gasHere(inside > 0.5, worldDir, dx, dy, depth);
-  if (inside > 0.0 && inside < 1.0) {
-    vec4 other = gasHere(inside <= 0.5, worldDir, dx, dy, depth);
-    gas = mix(gas, other, inside > 0.5 ? 1.0 - inside : inside);
-  }
+  vec4 gas = gasHere(worldDir, dx, dy, fogDepthOf(scene));
   outColor.rgb = mix(picture, c * gas.a + gas.rgb, drawUser[5].x);
 }
