@@ -117,6 +117,9 @@ local Ruleset = {
             litShare = { type = Rule.Range, min = 0.15, max = 0.45 },
             decks = { type = Rule.Count, min = 1, max = 3 },
         },
+        -- A town's crew each: always lit somewhere, though most of a hull is armour.
+        Battleship = { windows = fixed(true), litShare = range(0.2, 0.45), decks = count(2, 5) },
+        Dreadnought = { windows = fixed(true), litShare = range(0.2, 0.45), decks = count(4, 8) },
     },
     layouts = {
         -- A general freighter: cargo modules or container bays, mixed on some.
