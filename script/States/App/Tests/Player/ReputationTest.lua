@@ -218,10 +218,12 @@ function ReputationTest:contracts()
         Reputation:credit(self.lawful.station, 600, whole)
         return Reputation:standing(self.lawful.history)
     end
-    local job, goods = gain(true), gain(false)
+    local job, goods, half, little = gain(true), gain(false), gain(0.5), gain(0.01)
     setStanding(self.lawful.history, 0)
     self:check(math.abs(job - StandingDefs.jobGain) < 1e-9 and goods > 0 and goods < job,
         "a small finished contract raises standing by a job's worth, goods by their credits (%.4f, %.4f)", job, goods)
+    self:check(math.abs(half - StandingDefs.jobGain / 2) < 1e-9 and math.abs(little - goods) < 1e-9,
+        "half a bounty raises it by half of that, a hundredth of one by its credits (%.4f, %.4f)", half, little)
     -- A valuable recovery is judged on the units it still wants, and checked where it pays
     -- (`ProjectMethods.mayTake`), not only in the list; a small one asks for nothing.
     local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
