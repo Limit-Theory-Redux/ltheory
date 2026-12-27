@@ -8,7 +8,10 @@ local BeamAimHelper = {}
 local ROOT_EPSILON = 0.000001
 local TWO_PI = math.pi * 2
 
-local function getBasis(sourcePosition, targetPosition, previousBasis)
+-- The basis `computeEndpoint` works with, refilled at every call.
+local endpointBasis = {}
+
+local function getBasis(sourcePosition, targetPosition, previousBasis, out)
     local dx = targetPosition.x - sourcePosition.x
     local dy = targetPosition.y - sourcePosition.y
     local dz = targetPosition.z - sourcePosition.z
@@ -57,27 +60,38 @@ local function getBasis(sourcePosition, targetPosition, previousBasis)
         rightZ = rightZ / rightLength
     end
 
-    return {
-        distance = distance,
-        lookX = lookX,
-        lookY = lookY,
-        lookZ = lookZ,
-        rightX = rightX,
-        rightY = rightY,
-        rightZ = rightZ,
-        upX = rightY * lookZ - rightZ * lookY,
-        upY = rightZ * lookX - rightX * lookZ,
-        upZ = rightX * lookY - rightY * lookX,
-    }
+    -- Everything is read by now: `out` may be the previous basis.
+    local basis = out or {}
+    basis.distance = distance
+    basis.lookX, basis.lookY, basis.lookZ = lookX, lookY, lookZ
+    basis.rightX, basis.rightY, basis.rightZ = rightX, rightY, rightZ
+    basis.upX = rightY * lookZ - rightZ * lookY
+    basis.upY = rightZ * lookX - rightX * lookZ
+    basis.upZ = rightX * lookY - rightY * lookX
+    return basis
 end
 
 ---@param sourcePosition Vec3f
 ---@param targetPosition Vec3f
 ---@param previousBasis table|nil
+---@param out table|nil The basis is written into it (it may be `previousBasis`), else into a new table
 ---@return table|nil
-function BeamAimHelper.getBasis(sourcePosition, targetPosition, previousBasis)
+function BeamAimHelper.getBasis(sourcePosition, targetPosition, previousBasis, out)
     assert(sourcePosition and targetPosition)
-    return getBasis(sourcePosition, targetPosition, previousBasis)
+    return (getBasis(sourcePosition, targetPosition, previousBasis, out))
+end
+
+---A basis of its own with the values of `basis` (what keeps one that is refilled each turn takes a copy).
+---@param basis table|nil
+---@return table|nil
+function BeamAimHelper.copyBasis(basis)
+    if not basis then return nil end
+    return {
+        distance = basis.distance,
+        lookX = basis.lookX, lookY = basis.lookY, lookZ = basis.lookZ,
+        rightX = basis.rightX, rightY = basis.rightY, rightZ = basis.rightZ,
+        upX = basis.upX, upY = basis.upY, upZ = basis.upZ,
+    }
 end
 
 ---@param sourcePosition Vec3f
@@ -87,6 +101,7 @@ end
 ---@param phase number
 ---@param aimAngles Vec3f|nil angular right/up offsets in radians
 ---@param previousBasis table|nil
+---@param out Position|nil Written to if given, else a new position is returned
 ---@return Position the endpoint (double precision, like the world positions)
 function BeamAimHelper.computeEndpoint(
     sourcePosition,
@@ -95,16 +110,18 @@ function BeamAimHelper.computeEndpoint(
     time,
     phase,
     aimAngles,
-    previousBasis)
+    previousBasis,
+    out)
     assert(sourcePosition and targetPosition)
-    local basis = getBasis(sourcePosition, targetPosition, previousBasis)
+    out = out or Position()
+    local basis = getBasis(sourcePosition, targetPosition, previousBasis, endpointBasis)
     if not basis then
-        return Position(targetPosition.x, targetPosition.y, targetPosition.z)
+        out.x, out.y, out.z = targetPosition.x, targetPosition.y, targetPosition.z
+        return out
     end
 
-    aimAngles = aimAngles or Vec3f()
-    local angleRight = aimAngles.x or 0
-    local angleUp = aimAngles.y or 0
+    local angleRight = aimAngles and aimAngles.x or 0
+    local angleUp = aimAngles and aimAngles.y or 0
     local sway = type(effect) == "table" and effect.sway or nil
     if sway then
         local amplitude = math.max(0, sway.amplitude or 0)
@@ -125,10 +142,11 @@ function BeamAimHelper.computeEndpoint(
 
     local rightOffset = math.tan(angleRight) * basis.distance
     local upOffset = math.tan(angleUp) * basis.distance
-    return Position(
-        targetPosition.x + basis.rightX * rightOffset + basis.upX * upOffset,
-        targetPosition.y + basis.rightY * rightOffset + basis.upY * upOffset,
-        targetPosition.z + basis.rightZ * rightOffset + basis.upZ * upOffset)
+    local x = targetPosition.x + basis.rightX * rightOffset + basis.upX * upOffset
+    local y = targetPosition.y + basis.rightY * rightOffset + basis.upY * upOffset
+    local z = targetPosition.z + basis.rightZ * rightOffset + basis.upZ * upOffset
+    out.x, out.y, out.z = x, y, z
+    return out
 end
 
 return BeamAimHelper

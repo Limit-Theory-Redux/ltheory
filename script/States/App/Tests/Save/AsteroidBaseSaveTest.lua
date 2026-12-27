@@ -18,10 +18,9 @@
 --     out and stays a dark hulk: its rock, its body, its lights out;
 --   * three dens and three outposts built in a task, as the game builds them: no stretch of a build
 --     between two of its checkpoints runs past a 60 Hz frame (`SLICE_FAIL_MS`), and each past
---     `SLICE_WARN_MS` is warned of with where it ran. Engine calls are logged on their own: the rock's
---     meshing (a volume read back, a surface, its occlusion; single calls of hundreds of milliseconds,
---     #942), looks at its kit's occlusion job, and its trimeshes (the rays' and
---     the body's, one call each). Each frame's most and the whole build are logged. Its timings are taken
+--     `SLICE_WARN_MS` is warned of with where it ran. The rock's meshing is held to it too. Engine calls are
+--     logged on their own: looks at its kit's occlusion job, and its trimeshes (the rays' and the body's,
+--     one call each). Each frame's most and the whole build are logged. Its timings are taken
 --     on whatever machine runs it, often loaded by other work: a stretch of a few milliseconds there can
 --     be far shorter on an idle one.
 -- Every base is built from a fixed seed, so a run builds the same rocks as the last.
@@ -655,11 +654,11 @@ function AsteroidBaseSaveTest:watchScheduler()
         if not probe.since then return end
         local ms = probe.since:getElapsed() * 1000
         probe.frameMs = probe.frameMs + ms
-        -- A stretch ending in the rock's meshing (`AsteroidProcMesh`) is one engine call there: a volume
-        -- read back, a surface or its occlusion made.
+        -- A stretch ending in the rock's meshing (`AsteroidProcMesh`): some slices of a volume or a band of an
+        -- occlusion sent to the GPU, or a look at what is on its way.
         if to:find("AsteroidProcMesh", 1, true) then
             probe.rock = math.max(probe.rock, ms)
-            -- Its calls in all, and those past a 60 Hz frame (each a frame drawn that late).
+            -- Its stretches in all, and those past a 60 Hz frame (each a frame drawn that late).
             probe.rockSum = probe.rockSum + ms
             if ms > 1000 / 60 then probe.rockLong = probe.rockLong + 1 end
         elseif to:find("GenUtil", 1, true) then
@@ -731,7 +730,7 @@ function AsteroidBaseSaveTest:measureSlices()
             longest[#longest + 1] = string.format("rest %.1f ms %s -> %s", t[1], t[2], t[3])
         end
         Log.Info("AsteroidBaseSaveTest: slices: %s seed %d (%s rock, %s cave): %d frames, %.0f ms in all over %.0f ms; "
-            .. "most a frame %.1f ms; the rock's meshing %.0f ms, %d of its calls past a 60 Hz frame; "
+            .. "most a frame %.1f ms; the rock's meshing %.0f ms, %d of its stretches past a 60 Hz frame; "
             .. "longest stretch of the rock's meshing %.1f ms, of an occlusion step %.1f ms, "
             .. "of a trimesh %.1f ms, of the rest %.1f ms; longest: %s",
             spec.type, spec.seed, base and base.base.host and base.base.host.archetype or "?", base and base.base.cave
@@ -753,8 +752,10 @@ function AsteroidBaseSaveTest:measureSlices()
         self:check(self.sliceWorst <= SLICE_FAIL_MS,
             "no stretch of a base's build but its engine calls runs past a 60 Hz frame (longest %.1f ms)",
             self.sliceWorst)
-        Log.Info("AsteroidBaseSaveTest: slices: the longest stretch of a rock's meshing %.1f ms, of an occlusion step "
-            .. "%.1f ms, of a trimesh %.1f ms (engine calls, #942)", self.rockWorst, self.aoWorst, self.bodyWorst)
+        self:check(self.rockWorst <= SLICE_FAIL_MS, "nor does one of its rock's meshing (longest %.1f ms)",
+            self.rockWorst)
+        Log.Info("AsteroidBaseSaveTest: slices: the longest stretch of an occlusion step %.1f ms, of a trimesh %.1f ms "
+            .. "(engine calls)", self.aoWorst, self.bodyWorst)
         return self:finish()
     end
     local start = bodyOf(self.playerShip):getPos()

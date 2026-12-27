@@ -131,6 +131,7 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach)
     local q, golden, found = randQuat(rng), pi * (3 - math.sqrt(5)), {}
     local ways, mean = {}, 0
     for i = 0, WAYS - 1 do
+        FrameScheduler:checkpoint()
         local h = 1 - 2 * (i + 0.5) / WAYS
         local r = math.sqrt(1 - h * h)
         local dx, dy, dz = rotate(q, cos(golden * i) * r, sin(golden * i) * r, h)
@@ -145,6 +146,7 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach)
     -- How far its walls' tops stand out past their feet.
     local out = c.benches * c.benchWide + c.noise + LEAN * c.deep
     for i = 0, WAYS - 1 do
+        FrameScheduler:checkpoint()
         local dx, dy, dz, t = table.unpack(ways[i])
         local m = { cx + dx * t, cy + dy * t, cz + dz * t }
         -- The ground's way out there, over a cut's width.

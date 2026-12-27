@@ -111,13 +111,16 @@ function GravityWellSystem:collectZones()
     Log.Info("GravityWellSystem: found %d zones", #self.zones)
 end
 
---- The position of the body a well belongs to, nil if it has no rigid body.
+-- Values a call works with and nobody keeps.
+local scratchBody, scratchShip, scratchForce = Position(), Position(), Vec3f()
+
+--- The position of the body a well belongs to, nil if it has no rigid body. Good until the next call.
 ---@param zone table
 ---@return Position|nil
 local function bodyPosition(zone)
     local rbCmp = zone.parentEntity:get(PhysicsComponents.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
-    return rb and rb:getPos() or nil
+    return rb and rb:getPos(scratchBody) or nil
 end
 
 --- The smallest well that contains `position`, nil in open space.
@@ -171,10 +174,14 @@ local function frameVelocity(well, zone, dt)
         now = OrbitalSystem:predictPos(zone.parentEntity, 0)
         zone.predicted = now
     end
-    local prev = well:getPrevBodyPos() or bodyPosition(zone)
-    well:setPrevBodyPos(Position(now.x, now.y, now.z))
-
+    local own = well:getPrevBodyPos()
+    local prev = own or bodyPosition(zone)
     local dx, dy, dz = now.x - prev.x, now.y - prev.y, now.z - prev.z
+    if own then
+        own.x, own.y, own.z = now.x, now.y, now.z
+    else
+        well:setPrevBodyPos(Position(now.x, now.y, now.z))
+    end
     if math.max(math.abs(dx), math.abs(dy), math.abs(dz)) > ScaleConfig:toGameUnits(MAX_FOLLOW_DELTA_M, "starSystem") then
         return well:getCarriedVelocity()
     end
@@ -211,9 +218,11 @@ local function carry(well, rb, dt, substeps, vx, vy, vz)
         -- `applyForce` takes single precision and the engine sums the forces in double: the second call
         -- adds what the first one's rounding left out, so the carry's error doesn't build up as a drift.
         local fx, fy, fz = scale * gx, scale * gy, scale * gz
-        local rounded = Vec3f(fx, fy, fz)
-        rb:applyForce(rounded)
-        rb:applyForce(Vec3f(fx - rounded.x, fy - rounded.y, fz - rounded.z))
+        local force = scratchForce
+        force.x, force.y, force.z = fx, fy, fz
+        rb:applyForce(force)
+        force.x, force.y, force.z = fx - force.x, fy - force.y, fz - force.z
+        rb:applyForce(force)
     end
     well:setCarriedVelocity((oldX + gx) / stepDamping, (oldY + gy) / stepDamping, (oldZ + gz) / stepDamping)
 end
@@ -225,7 +234,7 @@ end
 ---@param dt number
 ---@param substeps integer
 function GravityWellSystem:_updateShip(shipEntity, well, rb, dt, substeps)
-    local zone = innermostZone(self.zones, rb:getPos())
+    local zone = innermostZone(self.zones, rb:getPos(scratchShip))
 
     local prevType = well:getZoneType()
     local vx, vy, vz = 0, 0, 0 -- open space carries nothing
@@ -302,12 +311,28 @@ function GravityWellSystem:isStationNear(position, gap)
     return false
 end
 
+--- How far a ship is inside the space round a station that is too near for its drive: what is left to fly
+--- straight away from it.
+---@param position Position The ship's
+---@param gap gameunit As in `isStationNear`
+---@return gameunit distance 0 when no station is too near
+function GravityWellSystem:wayFromStations(position, gap)
+    if not self.stations then self:refreshStations() end
+    local stations, x, y, z = self.stations, position.x, position.y, position.z
+    local most = 0
+    for i = 0, self.stationCount - 1 do
+        local dx, dy, dz = stations[i * 4 + 1] - x, stations[i * 4 + 2] - y, stations[i * 4 + 3] - z
+        most = math.max(most, stations[i * 4 + 4] + gap - math.sqrt(dx * dx + dy * dy + dz * dz))
+    end
+    return most
+end
+
 --- How far a ship can fly straight on before a station is too near for its drive.
 ---@param position Position The ship's
 ---@param dir Vec3f Unit; the way it flies
 ---@param gap gameunit As in `isStationNear`
 ---@return gameunit distance Infinite when no station is in the way
-function GravityWellSystem:_toStation(position, dir, gap)
+function GravityWellSystem:distanceToStation(position, dir, gap)
     if not self.stations then self:refreshStations() end
     local stations, x, y, z = self.stations, position.x, position.y, position.z
     local nearest = math.huge
@@ -344,7 +369,7 @@ function GravityWellSystem:getMaxDriveSpeedAt(position, profile, dir, gap)
     end
     if dir then
         multiplier = math.min(multiplier,
-            TravelDriveMath.stationCap(openCap, self:_toStation(position, dir, gap or 0), rampLength))
+            TravelDriveMath.stationCap(openCap, self:distanceToStation(position, dir, gap or 0), rampLength))
     end
 
     return multiplier

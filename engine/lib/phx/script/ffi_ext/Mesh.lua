@@ -21,6 +21,11 @@ function onDef_Mesh_t(t, mt)
         libphx.Mesh_ComputeOcclusion(self, Renderer, sdf, radius)
     end
 
+    mt.__index.occlusionJob = function(self, sdf, radius)
+        local _instance = libphx.Mesh_OcclusionJob(self, Renderer, sdf, radius)
+        return (Core.ManagedObject(_instance, libphx.MeshOcclusionJob_Free))
+    end
+
     mt.__index.resourceId = function(self)
         return (libphx.Mesh_ResourceId(self, Renderer))
     end

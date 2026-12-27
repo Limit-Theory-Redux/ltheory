@@ -258,6 +258,11 @@ Config.game = {
 
     travelDrive = {
         chargeRequired  = 5.0,     -- seconds the drive charges, in every ship
+        -- Hits knock charge out of a drive that charges or runs (`TravelDriveSystem:onHit`): damage to the hull of this
+        -- share of its whole strength, by the ship's size class, empties a full drive (a kind can have its own,
+        -- `ShipKindDefs`' `driveStrength`). What a shield takes counts `shieldHitShare` of that
+        hitShare        = { small = 0.12, medium = 0.08, large = 0.05 },
+        shieldHitShare  = 1 / 3,
         -- The share of its turn rate a ship steered by hand keeps while the drive runs: a bit harder to
         -- steer, every ship alike (`PlayerController:driveTurnShare`)
         turnShare       = 0.7,

@@ -7,8 +7,9 @@ use rapier3d_f64::prelude::SharedShape;
 use tobj::LoadError;
 
 use super::{
-    Color, DataFormat, ImmDebugState, LoadOp, PassCmd, PipelineDesc, PixelFormat, RenderPassDesc,
-    Samplers, Tex2D, Tex3D, TexFormat, TexView, VertexLayout, occlusion,
+    Color, DataFormat, ImmDebugState, LoadOp, PassCmd, PipelineDesc, PipelineId, PixelFormat,
+    ReadSource, ReadbackTicket, RenderPassDesc, Samplers, Tex2D, Tex3D, TexFormat, TexRegion,
+    TexView, VertexLayout, bytes_to_vec, occlusion,
 };
 use crate::error::Error;
 use crate::math::{Box3, Matrix, Triangle, validate_vec2, validate_vec3};
@@ -24,63 +25,163 @@ const OCCLUSION_SDF_SAMPLES: u64 = 1024;
 /// mesh bake may hold, so other work gets its turn between them.
 const BAKE_STEPS_PER_SUBMIT: u64 = 1 << 25;
 
-/// The compute-style mesh baking shader, as fullscreen passes: `inputs` are
+/// The same of a bake drawn a band a frame (`MeshOcclusionJob`), which shares its GPU with the frames.
+const BAKE_STEPS_PER_FRAME: u64 = 1 << 23;
+
+/// A compute-style mesh baking shader, as fullscreen passes: `inputs` are
 /// sampled with nearest filtering (they hold data, not images), `params` fill
 /// the shader's `Params` block, the result is written to `output`. Each texel
 /// costs about `steps_per_texel` shader steps, and the output is drawn in bands
-/// of rows that each go to the GPU, and finish, on their own (see
-/// `BAKE_STEPS_PER_SUBMIT`). The `ClipRect` stack of whatever UI is being drawn
-/// does not apply.
-fn compute_pass(
-    r: &mut Renderer,
-    shader: &Shader,
-    output: &Tex2D,
-    inputs: &[TexView],
-    params: &[u8],
+/// of rows (`draw_band`), so a caller can let each finish, or a frame go by,
+/// before the next.
+struct ComputePass {
+    pipeline: PipelineId,
+    output: TexView,
+    size: [i32; 2],
+    inputs: Vec<TexView>,
+    /// The bytes of the shader's `Params` block.
+    params: Vec<u8>,
     steps_per_texel: u64,
-) {
-    let size = output.get_size();
-    let (width, height) = (size.x.max(1), size.y.max(1));
-    let steps_per_row = width as u64 * steps_per_texel.max(1);
-    let rows_per_band = (BAKE_STEPS_PER_SUBMIT / steps_per_row).clamp(1, height as u64) as i32;
-    let mut pipeline = PipelineDesc::for_shader(shader);
-    pipeline.vertex = VertexLayout::Fullscreen;
-    let pipeline = r.get_pipeline(&pipeline);
-    let block_size = shader.block_size("Params") as usize;
-    assert!(
-        params.len() <= block_size,
-        "mesh compute shader: {} bytes of params for a {block_size}-byte `Params` block",
-        params.len()
-    );
-    let clip = std::mem::take(&mut r.data.clip_rect);
-    let mut y = 0;
-    while y < height {
-        let rows = rows_per_band.min(height - y);
+    /// The row drawn next (the output's height: done).
+    y: i32,
+}
+
+impl ComputePass {
+    fn new(
+        r: &mut Renderer,
+        shader: &Shader,
+        output: &Tex2D,
+        inputs: &[TexView],
+        params: &[u8],
+        steps_per_texel: u64,
+    ) -> Self {
+        let mut pipeline = PipelineDesc::for_shader(shader);
+        pipeline.vertex = VertexLayout::Fullscreen;
+        let block_size = shader.block_size("Params") as usize;
+        assert!(
+            params.len() <= block_size,
+            "mesh compute shader: {} bytes of params for a {block_size}-byte `Params` block",
+            params.len()
+        );
+        let mut block = vec![0u8; block_size];
+        block[..params.len()].copy_from_slice(params);
+        let size = output.get_size();
+        Self {
+            pipeline: r.get_pipeline(&pipeline),
+            output: output.view(),
+            size: [size.x.max(1), size.y.max(1)],
+            inputs: inputs.to_vec(),
+            params: block,
+            steps_per_texel: steps_per_texel.max(1),
+            y: 0,
+        }
+    }
+
+    /// Draws the next rows, of about `steps` shader steps in all (a row at least). True once the output is
+    /// whole. The `ClipRect` stack of whatever UI is being drawn does not apply.
+    fn draw_band(&mut self, r: &mut Renderer, steps: u64) -> bool {
+        let [width, height] = self.size;
+        if self.y >= height {
+            return true;
+        }
+        let rows = (steps / (width as u64 * self.steps_per_texel)).clamp(1, height as u64) as i32;
+        let rows = rows.min(height - self.y);
+        let clip = std::mem::take(&mut r.data.clip_rect);
         // The first band clears the output, and later ones keep those before.
-        let load = if y == 0 { LoadOp::Clear } else { LoadOp::Load };
-        let pass_desc = RenderPassDesc::with_color("Mesh.compute", output.view(), load, [0.0; 4]);
+        let load = if self.y == 0 {
+            LoadOp::Clear
+        } else {
+            LoadOp::Load
+        };
+        let pass_desc = RenderPassDesc::with_color("Mesh.compute", self.output, load, [0.0; 4]);
         r.begin_pass_intern(&pass_desc);
-        r.pass_set_scissor(Some([0, y, width, rows]));
-        r.pass_record("setPipeline", PassCmd::SetPipeline(pipeline));
-        for (slot, view) in inputs.iter().enumerate() {
+        r.pass_set_scissor(Some([0, self.y, width, rows]));
+        r.pass_record("setPipeline", PassCmd::SetPipeline(self.pipeline));
+        for (slot, view) in self.inputs.iter().enumerate() {
             r.data
                 .encoder
                 .set_input(slot, Some((*view, Samplers::Point.id())));
         }
-        let ptr = r.pass_alloc(block_size as u32);
+        let ptr = r.pass_alloc(self.params.len() as u32);
         #[allow(unsafe_code)]
-        // SAFETY: `pass_alloc` returns `block_size` writable bytes of ring staging.
+        // SAFETY: `pass_alloc` returns as many writable bytes of ring staging as asked for.
         unsafe {
-            std::ptr::copy_nonoverlapping(params.as_ptr(), ptr, params.len());
+            std::ptr::copy_nonoverlapping(self.params.as_ptr(), ptr, self.params.len());
         }
         r.pass_draw(PassCmd::DrawFullscreen);
         r.end_pass_intern();
-        y += rows;
-        if y < height {
-            r.wait_for_gpu();
-        }
+        r.data.clip_rect = clip;
+        self.y += rows;
+        self.y >= height
     }
-    r.data.clip_rect = clip;
+}
+
+/// A mesh's occlusion by a distance field baked a band a frame (`Mesh:occlusionJob`), and read back without
+/// waiting for the GPU.
+pub struct MeshOcclusionJob {
+    mesh: Mesh,
+    pass: ComputePass,
+    output: Tex2D,
+    /// What the pass samples, kept until it is drawn.
+    _inputs: (Tex2D, Tex3D),
+    /// The occlusion on its way back, once it is all drawn.
+    read: Option<ReadbackTicket>,
+    done: bool,
+}
+
+#[luajit_ffi_gen::luajit_ffi]
+impl MeshOcclusionJob {
+    /// Bakes the next band; true once the mesh has its occlusion. Never blocks: poll it once a frame. The
+    /// mesh keeps its vertices until then.
+    pub fn poll(&mut self, r: &mut Renderer) -> bool {
+        if self.done {
+            return true;
+        }
+        match &self.read {
+            None => {
+                if self.pass.draw_band(r, BAKE_STEPS_PER_FRAME) {
+                    self.start_read(r);
+                }
+            }
+            Some(ticket) if ticket.ready() => self.store(),
+            Some(_) => {}
+        }
+        self.done
+    }
+
+    /// Bakes what is left, and waits for it.
+    pub fn wait(&mut self, r: &mut Renderer) {
+        if self.done {
+            return;
+        }
+        if self.read.is_none() {
+            while !self.pass.draw_band(r, BAKE_STEPS_PER_SUBMIT) {
+                r.wait_for_gpu();
+            }
+            self.start_read(r);
+        }
+        if let Some(ticket) = &self.read {
+            ticket.wait(r);
+        }
+        self.store();
+    }
+}
+
+impl MeshOcclusionJob {
+    fn start_read(&mut self, r: &mut Renderer) {
+        let size = self.output.get_size();
+        let region = TexRegion::rect(0, 0, size.x as u32, size.y as u32);
+        let source = ReadSource::Texture(self.output.view().tex);
+        self.read = Some(r.read_texture_async(source, region, TexFormat::R32F));
+    }
+
+    fn store(&mut self) {
+        let bytes = self.read.take().map(ReadbackTicket::into_bytes);
+        let bytes = bytes.unwrap_or_default();
+        let result: Vec<f32> = bytes_to_vec(&bytes, bytes.len() / std::mem::size_of::<f32>());
+        store_bake(&mut self.mesh.shared.as_mut().vertex, &result, "occlusion");
+        self.done = true;
+    }
 }
 
 /// A mesh's ambient occlusion baked on threads of its own (`Mesh:aoJob`), so a
@@ -247,6 +348,16 @@ impl MeshShared {
 }
 
 impl Mesh {
+    /// The mesh of `vertex` and `index`.
+    pub(super) fn from_parts(vertex: Vec<Vertex>, index: Vec<i32>) -> Mesh {
+        let mesh = Mesh::new();
+        let mut shared = mesh.shared.as_mut();
+        shared.vertex = vertex;
+        shared.index = index;
+        drop(shared);
+        mesh
+    }
+
     /// The mesh's collision shape of `kind` at `scale`, shared by everything that asks for it
     /// until the mesh changes.
     /// Keeps `shape` as the mesh's unscaled shape of `kind`, built for its data at `version`:
@@ -923,16 +1034,23 @@ impl Mesh {
         }
     }
 
+    /// Bakes how much of the space round each vertex, up to `radius`, is inside the distance field `sdf` into
+    /// the vertices (`uv.x`), and waits for it.
     pub fn compute_occlusion(&mut self, r: &mut Renderer, sdf: &mut Tex3D, radius: f32) {
-        let this = &mut *self.shared.as_mut();
+        self.occlusion_job(r, sdf, radius).wait(r);
+    }
+
+    /// The bake of `compute_occlusion` a band a frame: poll the job (`MeshOcclusionJob:poll`) until it is done.
+    pub fn occlusion_job(&self, r: &mut Renderer, sdf: &Tex3D, radius: f32) -> MeshOcclusionJob {
+        let this = &*self.shared.as_ref();
 
         let v_dim = f64::ceil(f64::sqrt(this.vertex.len() as f64)) as i32;
         let mut tex_points = Tex2D::new(r, v_dim, v_dim, TexFormat::RGBA32F);
         let tex_output = Tex2D::new(r, v_dim, v_dim, TexFormat::R32F);
 
         let mut point_buffer = vec![Vec3::ZERO; (v_dim * v_dim) as usize];
-        for (i, point) in point_buffer.iter_mut().enumerate().take(this.vertex.len()) {
-            *point = this.vertex[i].p;
+        for (point, vertex) in point_buffer.iter_mut().zip(&this.vertex) {
+            *point = vertex.p;
         }
 
         tex_points.set_data(r, &point_buffer, PixelFormat::RGB, DataFormat::Float);
@@ -942,7 +1060,7 @@ impl Mesh {
         });
 
         // Params { float radius; }
-        compute_pass(
+        let pass = ComputePass::new(
             r,
             &shader,
             &tex_output,
@@ -953,8 +1071,14 @@ impl Mesh {
 
         r.data.occlusion_shader = Some(shader);
 
-        let result: Vec<f32> = tex_output.get_data(r, PixelFormat::Red, DataFormat::Float);
-        store_bake(&mut this.vertex, &result, "occlusion");
+        MeshOcclusionJob {
+            mesh: self.clone(),
+            pass,
+            output: tex_output,
+            _inputs: (tex_points, sdf.clone()),
+            read: None,
+            done: false,
+        }
     }
 }
 
