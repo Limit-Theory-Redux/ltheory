@@ -9,9 +9,44 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local SkyboxEntity = require("Modules.CelestialObjects.Entities.SkyboxEntity")
 local Generator = require("Shared.Generation.Generator")
+local SkyNebula = require("Shared.Generation.SkyNebula")
+local SkyShape = require("Shared.Generation.SkyShape")
+local SkyStars = require("Shared.Generation.SkyStars")
 local Starfield = require("Shared.Generation.Starfield")
+local UserSettings = require("Shared.UserSettings")
 
 local Skybox = {}
+
+---The nebula and the stars of the "Classic" sky (`UserSettings.skies`), drawn from the sky's own stream.
+---@param maps EmptyComponent
+---@param rng RNG
+---@param sun Vec3f|nil
+local function generateClassic(maps, rng, sun)
+    require("Shared.Generation.Nebula1")
+    maps.envMap = Generator.Get('Nebula', rng)(rng, Config.gen.nebulaRes, sun or Vec3f(0, 0, 0))
+    maps.stars  = Starfield(rng, Config.gen.nStars(rng))
+end
+
+---What the "Detailed" sky of a seed is made of: its colours, banks of gas, dust and stars, without making it.
+---@param seed integer
+---@return SkyShape
+---@return RNG rng its stream, for what is drawn after the shape
+function Skybox.shapeOf(seed)
+    local rng = RNG.Create(seed + 0x5C1E5ULL)
+    return SkyShape.Create(rng, Config.gen.skyKind, Config.gen.skyColours), rng
+end
+
+---The lit gas and dust of the "Detailed" sky and the stars behind it, drawn from its shape (`SkyShape`).
+---@param maps EmptyComponent
+---@param seed integer
+---@param sun Vec3f|nil
+local function generateDetailed(maps, seed, sun)
+    local shape, rng = Skybox.shapeOf(seed)
+    Log.Info("Sky: %s, %s", shape.kind, shape.colours)
+    maps.envMap, maps.through = SkyNebula.Create(shape, Config.gen.skyRes, Config.gen.skyBrightness, sun)
+    maps.stars = SkyStars.Create(rng, Config.gen.nSkyStars, shape)
+    maps.shape = shape
+end
 
 ---Generates a seed's nebula, stars and light direction. In a task (`FrameScheduler`) the nebula is
 ---generated over frames (`GenUtil.GenerateCube`). Without a sun baked in (`noBakedStar`) it has no glow
@@ -19,17 +54,19 @@ local Skybox = {}
 ---glows round it from wherever it is seen.
 ---@param seed integer
 ---@param noBakedStar boolean|nil
----@return EmptyComponent maps with `envMap`, `irMap`, `stars` and `starDir`
+---@return EmptyComponent maps with `envMap`, `irMap`, `stars`, `starDir`, and with a detailed sky `through` and `shape`
 local function generate(seed, noBakedStar)
-    require("Shared.Generation.Nebula1")
-    local maps         = CoreComponents.Empty()
-    local rng          = RNG.Create(seed + 0xC0104FULL)
-    local starAngle    = rng:getDir2()
-    maps.starDir       = Vec3f(starAngle.x, 0, starAngle.y)
-    local bakedStarDir = noBakedStar and Vec3f(0, 0, 0) or maps.starDir
-    maps.envMap        = Generator.Get('Nebula', rng)(rng, Config.gen.nebulaRes, bakedStarDir)
-    maps.irMap         = maps.envMap:genIRMap(256)
-    maps.stars         = Starfield(rng, Config.gen.nStars(rng))
+    local maps      = CoreComponents.Empty()
+    local rng       = RNG.Create(seed + 0xC0104FULL)
+    local starAngle = rng:getDir2()
+    maps.starDir    = Vec3f(starAngle.x, 0, starAngle.y)
+    local sun       = not noBakedStar and maps.starDir or nil
+    if UserSettings.skies[GameState.render.sky or 0] == UserSettings.skies.classic then
+        generateClassic(maps, rng, sun)
+    else
+        generateDetailed(maps, seed, sun)
+    end
+    maps.irMap = maps.envMap:genIRMap(256)
     return maps
 end
 

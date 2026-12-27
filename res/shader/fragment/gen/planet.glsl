@@ -159,13 +159,14 @@ void main() {
     o = vec4(base.x, base.z, 0.0, 0.0);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
     if (lava > 0.0) {
-      o.w = 100.0 * min(molten.flow, molten.pool);
+      // Its rivers and lakes are lava as well.
+      o.w = 100.0 * min(min(molten.flow, molten.pool), channelLava(planetPoint(p), o.x, carve, lake, river));
       if (ocean > 0.0) o.w = min(o.w, 100.0 * lavaSea(o.x));
     }
     if (lava <= 0.0 && cracks > 0.0) o.w = crackLines(p, so);
     // Its lakes, and its rivers and their beds by the share of a texel and a half they take, so every texel round one
     // holds some of it: where the ground looks for the river itself (include/planet_surface).
-    if (carve > 0.0) {
+    if (carve > 0.0 && lava <= 0.0) {
       float foot = 1.5 * length(fwidth(p)) * 0.7071;
       o.w = channelLakeDepth(base.x, lake) > 0.0 ? 1.0 : 0.0;
       o.w = max(o.w, channelCover(river.outside, river.wide, foot));

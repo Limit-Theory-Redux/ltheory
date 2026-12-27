@@ -6,7 +6,8 @@
 -- ships, and leaves with the depot when the work is done. A faction far from its own drones hires one too. Then the
 -- player leaves the system and comes back, and saves and loads: the site has at least the goods and the share built
 -- that it had, its money adds up, and the run follows it again. An unfinished station of a faction's is kept too, and
--- one that had the time is a working station on the return. In the end the outpost works, and is the player's: money
+-- one that had the time is a working station on the return, which the history counts; another faction's extension
+-- goes on at its station, made anew, and makes it larger. In the end the outpost works, and is the player's: money
 -- goes in and out of it, it stops and starts hiring guards, its page tells of its modules and stock, it is extended
 -- by a module, and it earns.
 --
@@ -50,6 +51,7 @@ local StationInfo       = require('Modules.Player.Managers.StationInfo')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local DockedScreen      = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local FarAssets         = require('Modules.Player.Managers.FarAssets')
+local LiveHistory       = require('Modules.Strategy.Systems.LiveHistorySystem')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
 local Game              = require('States.App.LTheoryRedux')
 
@@ -215,10 +217,66 @@ function PlayerStationTest:foundTheirs()
     self:check(false, "a faction founds a station of its own")
 end
 
+---The size a station runs a recipe at, 0 without a module for it.
+---@param station Entity
+---@param recipe RecipeDefinition
+---@return integer
+local function sizeAt(station, recipe)
+    for _, line in ipairs(station:get(Economy.Production):getLines()) do
+        if line.recipe == recipe then return line.size end
+    end
+    return 0
+end
+
+---Another faction extends a station of its own: that is kept too, though its station is made anew.
+function PlayerStationTest:extendTheirs()
+    for _, faction in ipairs(SpawnerSystem:getFactions()) do
+        local other = (faction.history or 0) > 0 and not (self.theirs and faction.history == self.theirs.history)
+            and not FactionManager:isMarauders(faction.entity)
+        for _, station in ipairs(other and faction.stations or {}) do
+            AccountManager:deposit(AccountManager:accountOf(faction.leader), 1e6, "test")
+            for _, line in ipairs(station:get(Economy.Production):getLines()) do
+                local size = line.size
+                if ConstructionSites.expand({ station = station, recipe = line.recipe, owner = faction.leader }) then
+                    self.grows = { history = faction.history, recipe = line.recipe, size = size,
+                        at = EntityPosition.Get(station) }
+                    return
+                end
+            end
+        end
+    end
+    self:check(false, "a faction extends a station of its own")
+end
+
+---Checks what the factions built while the player was away: a new station is one of its faction's, which the history
+---counts, and an extended one is larger.
+function PlayerStationTest:checkTheirs()
+    local stations, size = 0, nil
+    for _, faction in ipairs(SpawnerSystem:getFactions()) do
+        if self.theirs and faction.history == self.theirs.history then stations = #faction.stations end
+        for _, station in ipairs(self.grows and faction.history == self.grows.history and faction.stations or {}) do
+            if EntityPosition.Get(station):distance(self.grows.at) < 1 then size = sizeAt(station, self.grows.recipe) end
+        end
+    end
+    self:check(self.theirs ~= nil and stations > self.theirs.stations,
+        "the faction's, with the time it had, is a station of its (%d, were %d)", stations,
+        self.theirs and self.theirs.stations or 0)
+    self:check(self.grows ~= nil and size == self.grows.size + 1, "and the extended one is a size larger (%s, was %s)",
+        tostring(size), tostring(self.grows and self.grows.size))
+    if not self.theirs or LiveHistory:yearUnderWay() then return end
+    LiveHistory:tick(0)
+    local model = LiveHistory:model()
+    local holding = model:holding(model.systems[self.home], self.theirs.history)
+    local before = LiveHistory.seeded[self.theirs.history].heldStations
+    self:check(holding ~= nil and holding.stations > before, "the history counts the new one (%.2f stations, were %.2f)",
+        holding and holding.stations or 0, before)
+end
+
 ---The player builds an outpost by a station in a realm's space, once the realm lets them.
 function PlayerStationTest:found()
     self.home = self.galaxySystem
     self:foundTheirs()
+    self:extendTheirs()
     local player = PlayerManager:getPlayer()
     player:get(Economy.PlayerBankAccount):setAccountBalance(1e6)
     local task = PlayerOperations:newTask("BuildStation")
@@ -419,9 +477,10 @@ function PlayerStationTest:jumping()
         self:check(ownSite() == nil and left == 0, "away, no site is there (%d)", left)
         self:check(#(FarAssets.bySystem[self.home] or {}) > 0, "the player's is kept with its system")
         local theirs = FarAssets.sites[self.home]
-        self:check(theirs ~= nil and #theirs == 1, "and so is the faction's")
-        -- Time enough to finish that one.
-        if theirs then theirs[1].leftAt = theirs[1].leftAt - 4 * ConstructionConfig.awaySupplyS end
+        self:check(theirs ~= nil and #theirs == 2, "and so are a faction's station and another's extension (%d)",
+            #(theirs or {}))
+        -- Time enough to finish them.
+        for _, record in ipairs(theirs or {}) do record.leftAt = record.leftAt - 4 * ConstructionConfig.awaySupplyS end
         self:check(self.run.status == "running" and self.run.away ~= nil, "the run waits for the player")
         self.phase = "away"
     else
@@ -440,13 +499,7 @@ end
 function PlayerStationTest:back()
     self.frames = self.frames + 1
     if self.frames < WARM_FRAMES then return end
-    local stations = 0
-    for _, faction in ipairs(SpawnerSystem:getFactions()) do
-        if self.theirs and faction.history == self.theirs.history then stations = #faction.stations end
-    end
-    self:check(self.theirs ~= nil and stations > self.theirs.stations,
-        "the faction's, with the time it had, is a station of its (%d, were %d)", stations,
-        self.theirs and self.theirs.stations or 0)
+    self:checkTheirs()
     local site = ownSite()
     if not site then return self:toBuilding() end
     self.kept, self.phase = measure(site), "saving"
