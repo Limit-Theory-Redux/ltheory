@@ -124,7 +124,7 @@ end
 ---@return number
 local function distance(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
+    return (math.sqrt(dx * dx + dy * dy + dz * dz))
 end
 
 -- The ships `update` goes through, and their agents: taken first, as deciding changes who has one.

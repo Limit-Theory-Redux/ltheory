@@ -17,6 +17,8 @@ local CostZones = {}
 -- The last result of `costZones`, and the states of the stores it was read from (`Registry:changesOf`).
 local found, costStore, costChanges, zoneStore, zoneChanges = {}, nil, nil, nil, nil
 
+local function byId(a, b) return a.id < b.id end
+
 ---The zones that carry a path cost, in id order so that the same system gives the same buffer.
 ---@return Entity[] zones To read only: the same list while no zone comes or goes
 local function costZones()
@@ -30,7 +32,7 @@ local function costZones()
     for entity in Registry:view(NavigationComponents.PathCost) do
         if entity:get(SpatialComponents.Zone) then found[#found + 1] = entity end
     end
-    table.sort(found, function(a, b) return a.id < b.id end)
+    table.sort(found, byId)
     return found
 end
 

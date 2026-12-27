@@ -249,7 +249,7 @@ end
 ---@return integer
 function AsteroidFieldSystem.fullOf(a)
     local radiusM = ScaleConfig:toRealMeters(a.scale, "starSystem")
-    return math.max(10, math.floor(Config.gen.asteroids.ore.unitsPerMetre * radiusM * (0.3 + (a.richness or 0))))
+    return (math.max(10, math.floor(Config.gen.asteroids.ore.unitsPerMetre * radiusM * (0.3 + (a.richness or 0)))))
 end
 
 --- What a field rock holds at `now`: full unless it was mined, else what was left when its entity
@@ -265,7 +265,7 @@ function AsteroidFieldSystem.leftOf(a, now)
         a.left, a.leftAt = nil, nil
         return full
     end
-    return math.floor(grown)
+    return (math.floor(grown))
 end
 
 -- Keeps what is left in a rock's entity on its entry in the field's data, before the entity goes.
@@ -820,7 +820,7 @@ function AsteroidFieldSystem.rockPosition(beltEntity, index)
     local a = AsteroidFieldSystem.rockOf(beltEntity, index)
     if not a then return nil end
     local x, y, z = AsteroidFieldSystem.originOf(beltEntity)
-    return Position(x + a.px, y + a.py, z + a.pz)
+    return (Position(x + a.px, y + a.py, z + a.pz))
 end
 
 --- The entity a rock of a field is now, while the player is near it.

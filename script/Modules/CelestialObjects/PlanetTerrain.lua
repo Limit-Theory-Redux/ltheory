@@ -331,7 +331,7 @@ end
 local function levelFor(r, metres)
     local units = ScaleConfig:toGameUnits(metres, "planet")
     -- A level-L patch spans 2 / 2^L of the face, about as many radii.
-    return math.max(0, math.ceil(math.log(2 * r / (N * units)) / math.log(2)))
+    return (math.max(0, math.ceil(math.log(2 * r / (N * units)) / math.log(2))))
 end
 
 ---The rotation `q` (x, y, z, w) applied to `x`, `y`, `z`, in doubles.

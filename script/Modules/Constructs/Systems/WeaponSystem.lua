@@ -81,7 +81,7 @@ local function getRayHitPosition(hit, hitBody)
         return hit.position
     end
     if hit and hit.posx ~= nil and hit.posy ~= nil and hit.posz ~= nil then
-        return Position(hit.posx, hit.posy, hit.posz)
+        return (Position(hit.posx, hit.posy, hit.posz))
     end
     if hitBody and hitBody.getPos then
         return hitBody:getPos()
@@ -1177,7 +1177,7 @@ end
 ---@return number
 local function coolDown(cooldown, dt)
     dt = dt or 0
-    return math.max(-dt, (cooldown or 0) - dt)
+    return (math.max(-dt, (cooldown or 0) - dt))
 end
 
 ---A turret that just fired starts its cooldown, less the time it was ready before the step ended.

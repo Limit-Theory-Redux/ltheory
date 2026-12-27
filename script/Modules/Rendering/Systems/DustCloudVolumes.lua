@@ -151,7 +151,7 @@ end
 ---@return Vec3f sun toward the star, in the cloud's axes
 local function sunIn(near)
     local s = near.sun
-    return Vec3f(s:dot(near.xAxis), s:dot(near.yAxis), s:dot(near.zAxis))
+    return (Vec3f(s:dot(near.xAxis), s:dot(near.yAxis), s:dot(near.zAxis)))
 end
 
 --- Gives the slabs to the clouds that look largest, bakes what is new and moves the fades on.

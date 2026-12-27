@@ -42,7 +42,7 @@ end
 ---@return number
 local function apart(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
+    return (math.sqrt(dx * dx + dy * dy + dz * dz))
 end
 
 ---How far an entity at `at` is from the nearest of what looks at the scene: `eye` (the active camera's), when it

@@ -67,7 +67,7 @@ end
 ---@return number
 function ShipModule.condition(module)
     if module.health.max <= 0 then return 0 end
-    return math.max(0, math.min(1, module.health.current / module.health.max))
+    return (math.max(0, math.min(1, module.health.current / module.health.max)))
 end
 
 return ShipModule

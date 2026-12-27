@@ -45,7 +45,7 @@ function HullSide.at(body, at)
     local x, y = along(o.x, box.lowerx, box.upperx), along(o.y, box.lowery, box.uppery)
     local z = along(o.z, box.lowerz, box.upperz)
     local length = math.sqrt(x * x + y * y + z * z)
-    if length < 1e-12 then return Vec3f(0, 1, 0) end
+    if length < 1e-12 then return (Vec3f(0, 1, 0)) end
     return rot:mulV(Vec3f(x / length, y / length, z / length))
 end
 

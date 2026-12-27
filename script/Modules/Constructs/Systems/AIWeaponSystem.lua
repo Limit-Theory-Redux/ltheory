@@ -122,11 +122,15 @@ function AIWeaponSystem:getCandidates(state)
     local assigned, candidates = store.assigned, store.list
     clearTable(assigned)
     clearTable(candidates)
-    for _, body in pairs(state.mountTargetByMount or EMPTY) do
-        local candidate = state.contactRecords and state.contactRecords[body]
-        if candidate and not assigned[candidate.id] then
-            assigned[candidate.id] = true
-            candidates[#candidates + 1] = candidate
+    local targets, records = state.mountTargetByMount, state.contactRecords
+    -- JIT note: `next` first, as in `WeaponTrackingSystem`: a loop over nothing keeps aborting.
+    if targets and records and next(targets) ~= nil then
+        for _, body in pairs(targets) do
+            local candidate = records[body]
+            if candidate and not assigned[candidate.id] then
+                assigned[candidate.id] = true
+                candidates[#candidates + 1] = candidate
+            end
         end
     end
     if #candidates > 0 then

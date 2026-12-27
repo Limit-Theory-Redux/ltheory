@@ -55,7 +55,7 @@ local VIEW = { view = "side", faceGain = 1, edgeGain = 1, edgeAngle = 24 }
 
 local NO_OUTLINE, WHITE = Color(0, 0, 0, 0), { 1, 1, 1 }
 
-local function clamp(x, lo, hi) return math.min(hi, math.max(lo, x)) end
+local function clamp(x, lo, hi) return (math.min(hi, math.max(lo, x))) end
 
 local percents = {} -- the readouts' texts, made once each
 --- A share of 1 in whole percent ("85%").

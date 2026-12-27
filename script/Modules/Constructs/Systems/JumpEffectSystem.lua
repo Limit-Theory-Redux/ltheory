@@ -205,6 +205,11 @@ local function draw(pass, shape, x, y, z, ax, ay, az, sizeX, sizeY, progress, st
     pass:drawMesh(fxMesh)
 end
 
+-- (apart from `render`, which its closure would keep from being compiled)
+local function sortNearest(visible, distances)
+    table.sort(visible, function(a, b) return distances[a] < distances[b] end)
+end
+
 ---Draws the ships spooling up and the moments' effects, nearest first, in the additive pass.
 ---@param blendMode BlendMode
 function JumpEffectSystem:render(blendMode)
@@ -265,7 +270,7 @@ function JumpEffectSystem:render(blendMode)
     end
     for i = n + 1, #visible do visible[i] = nil end
     if n > cfg.maxDraws then
-        table.sort(visible, function(a, b) return distances[a] < distances[b] end)
+        sortNearest(visible, distances)
         n = cfg.maxDraws
     end
     for i = 1, n do

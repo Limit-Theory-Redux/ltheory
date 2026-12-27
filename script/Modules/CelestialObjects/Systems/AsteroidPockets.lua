@@ -117,7 +117,7 @@ function AsteroidPockets.near(x, y, z, reach, max, out)
         end
         out[j + 1] = o
     end
-    return math.min(n, max)
+    return (math.min(n, max))
 end
 
 local nearScratch = {}

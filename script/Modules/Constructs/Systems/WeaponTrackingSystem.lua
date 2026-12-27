@@ -53,7 +53,7 @@ local scratchParent, scratchMount, scratchAim, scratchRot = Quat(), Quat(), Quat
 -- World positions stay in double precision: in a star system the ships are
 -- millions of units from the origin, where a Vec3f is kilometres off.
 local function copyPosition(value)
-    return Position(value.x, value.y, value.z)
+    return (Position(value.x, value.y, value.z))
 end
 
 -- A body's velocity, written into `out` (zero without one).
@@ -452,7 +452,7 @@ local function manualAimPoint(aim, lead, kind)
     local p = Position(o.x + d.x * depth, o.y + d.y * depth, o.z + d.z * depth)
     if not lead then return p end
     local w = aim.weightOf and aim.weightOf(kind, lead) or 0
-    return Position(p.x + (lead.x - p.x) * w, p.y + (lead.y - p.y) * w, p.z + (lead.z - p.z) * w)
+    return (Position(p.x + (lead.x - p.x) * w, p.y + (lead.y - p.y) * w, p.z + (lead.z - p.z) * w))
 end
 
 ---What a hand-aimed mount fires at: the aim's target, but a beam's only while its line (from `source`

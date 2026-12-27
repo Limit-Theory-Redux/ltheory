@@ -110,7 +110,7 @@ end
 ---@param at number
 ---@param now number
 ---@return number
-function ShieldSystem.ageOf(at, now) return math.min(1, (now - at) / HIT_S) end
+function ShieldSystem.ageOf(at, now) return (math.min(1, (now - at) / HIT_S)) end
 
 local function render(_, blendMode)
     if blendMode ~= BlendMode.Additive or not system then return end
@@ -261,7 +261,7 @@ function ShieldSystem:shellAt(entity, position)
     local reach, length = self:bubbleReach(entity, way), way:length()
     if not reach or length <= 0 then return nil end
     local k = reach / length
-    return Position(c.x + way.x * k, c.y + way.y * k, c.z + way.z * k)
+    return (Position(c.x + way.x * k, c.y + way.y * k, c.z + way.z * k))
 end
 
 ---A shot struck a ship's shield at `position`: its bubble shows the hit (the recharge is held off by
@@ -358,8 +358,8 @@ function ShieldSystem:surface(targetId, from, to, origin)
     local t = (-bq - math.sqrt(disc)) / (2 * a)
     if t > 1 then return nil end
     local ux, uy, uz = (ox + dx * t) * b.hx, (oy + dy * t) * b.hy, (oz + dz * t) * b.hz
-    return Position(b.x + b.r.x * ux + b.u.x * uy - b.f.x * uz, b.y + b.r.y * ux + b.u.y * uy - b.f.y * uz,
-        b.z + b.r.z * ux + b.u.z * uy - b.f.z * uz)
+    return (Position(b.x + b.r.x * ux + b.u.x * uy - b.f.x * uz, b.y + b.r.y * ux + b.u.y * uy - b.f.y * uz,
+        b.z + b.r.z * ux + b.u.z * uy - b.f.z * uz))
 end
 
 ---Moves the bubbles of the ships whose travel drive charges or runs in toward their hulls, and lets the others

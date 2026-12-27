@@ -562,7 +562,7 @@ function PlayerController:turnAxes(yawShare, pitchShare, rollShare, turnShare)
     local maxPitchRate, maxYawRate, maxRollRate = ShipFlightSystem:maxTurnRates(self.ship)
     local function axis(share, rate, maxRate)
         if maxRate <= 0 then return 0 end
-        return Math.Clamp(share * rate / maxRate, -1, 1)
+        return (Math.Clamp(share * rate / maxRate, -1, 1))
     end
     return axis(yawShare, turnRate, maxYawRate), axis(pitchShare, turnRate, maxPitchRate),
         axis(rollShare, profile.pilotRollRate, maxRollRate)

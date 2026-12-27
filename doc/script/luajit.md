@@ -36,6 +36,10 @@ types.
   and component helpers in one trace reach it: "loop unroll limit reached". Write `return (f(x))`: with the
   parentheses it is an ordinary call, cut to one value. The generated bindings do so. It matters in helpers that
   everything calls, not everywhere.
+- **A small function that ends in a call to C** (`return math.min(a, b)`, `return Color(...)`, an engine method). When
+  its caller runs interpreted, LuaJIT starts a trace at the function itself, and the return from the C call is already
+  outside it: "leaving loop in root trace", each time, until the function is blacklisted. The parentheses solve this
+  too. A tail call to a Lua function is fine.
 - **A closure made per call** (`function ... end` inside a hot function, an inline `table.sort` comparator) is
   bytecode `FNEW`, which doesn't compile. Define the function once, at file level.
 - **A closure anywhere in a function**, when it uses the function's arguments or locals: every return after them is
@@ -45,7 +49,10 @@ types.
   `Registry:view` does.
 - **A table with keys below 1 beside its list** ("mixed sparse/dense table"). Use two tables.
 - **A loop that always breaks on its first pass** (`for _ in pairs(t) do found = true break end`) never compiles on
-  its own, so the caller's trace keeps aborting ("leaving loop in root trace"). Use `next(t) ~= nil`.
+  its own, so the caller's trace keeps aborting ("leaving loop in root trace"). Use `next(t) ~= nil`. The same goes for
+  a loop over a table that is mostly empty: ask `next` first.
+- **Nested loops of two or three rounds each** (the cells round a point) make a trace for each way through them. One
+  loop that counts all the cells makes far fewer.
 - **`debug.getinfo`, `ffi.string` and string building** don't compile or are slow. Keep them on rare branches
   (errors, logging).
 - **Varargs (`...`)** are partly unsupported (`VARG`). Give hot functions fixed parameters.

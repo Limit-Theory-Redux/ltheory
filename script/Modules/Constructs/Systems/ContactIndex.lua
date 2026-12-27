@@ -297,19 +297,23 @@ function ContactIndex:visit(x, y, z, range, visit)
         return
     end
     local cells = self.cells
-    for cx = x0, x1 do
-        for cy = y0, y1 do
-            for cz = z0, z1 do
-                local cell = cells[key(cx, cy, cz)]
-                if cell then
-                    for i = 1, #cell do
-                        local row = cell[i]
-                        local dx, dy, dz = row.x - x, row.y - y, row.z - z
-                        local d2 = dx * dx + dy * dy + dz * dz
-                        if d2 < r2 then visit(row, d2) end
-                    end
-                end
+    -- JIT note: one loop over the cells, z first, then y and x: three nested ones of two or three rounds each
+    -- make many more traces.
+    local cx, cy, cz = x0, y0, z0
+    for _ = 1, spanned do
+        local cell = cells[key(cx, cy, cz)]
+        if cell then
+            for i = 1, #cell do
+                local row = cell[i]
+                local dx, dy, dz = row.x - x, row.y - y, row.z - z
+                local d2 = dx * dx + dy * dy + dz * dz
+                if d2 < r2 then visit(row, d2) end
             end
+        end
+        cz = cz + 1
+        if cz > z1 then
+            cz, cy = z0, cy + 1
+            if cy > y1 then cy, cx = y0, cx + 1 end
         end
     end
 end

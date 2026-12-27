@@ -197,7 +197,7 @@ end
 ---@return number
 local function distance(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
+    return (math.sqrt(dx * dx + dy * dy + dz * dz))
 end
 
 ---@param ship Entity
@@ -382,7 +382,7 @@ end
 ---@param body RigidBody
 ---@return number
 function DormantShipSystem:showRangeOf(body)
-    return math.max(self.showRange, body:getBoundingRadius() * self.pxPerRadian / self.hidePx)
+    return (math.max(self.showRange, body:getBoundingRadius() * self.pxPerRadian / self.hidePx))
 end
 
 ---Shows the virtual ships within their show range (`showRangeOf`) of the eye and hides those farther off (with no eye,

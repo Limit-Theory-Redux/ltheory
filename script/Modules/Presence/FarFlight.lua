@@ -177,7 +177,7 @@ function FarFlight.speedOf(dormant, clock)
     if dormant.course then return (select(2, FlightCourse.place(dormant.course, clock - dormant.courseAt))) end
     local vx, vy, vz = FarFlight.velocityOf(dormant, clock)
     if dormant.leftScene then vx, vy, vz = vx - dormant.cx, vy - dormant.cy, vz - dormant.cz end
-    return math.sqrt(vx * vx + vy * vy + vz * vz)
+    return (math.sqrt(vx * vx + vy * vy + vz * vz))
 end
 
 ---@param drive TravelDriveComponent
@@ -434,7 +434,7 @@ function FarFlight.comeBack(ship, dormant, clock, ordered)
         controls:setDriveSpeedCap(drive:getCurrentMult())
         controls:setDriveRequest(Enums.TravelDriveRequest.None)
     end
-    return Vec3f(FarFlight.velocityOf(dormant, clock))
+    return (Vec3f(FarFlight.velocityOf(dormant, clock)))
 end
 
 return FarFlight

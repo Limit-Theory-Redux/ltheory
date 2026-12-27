@@ -231,7 +231,7 @@ local function streakLength(component, style, head, speed)
     if style == Style.Missile or style == Style.Torpedo then return head * FLAME_LENGTH end
     local length = speed * (STREAK_SECONDS[style] or 0.04)
     -- Never longer than the shot has flown.
-    return math.min(length, ProjectileSystem:flown(component) or length)
+    return (math.min(length, ProjectileSystem:flown(component) or length))
 end
 
 ---The share of its width a shot shows, by how near the eye comes to its streak: the head at (x, y, z)
@@ -240,7 +240,7 @@ local function shareSeen(x, y, z, bx, by, bz, length)
     local t = math.min(math.max(-(x * bx + y * by + z * bz), 0), length)
     x, y, z = x + bx * t, y + by * t, z + bz * t
     local near = math.sqrt(x * x + y * y + z * z)
-    return math.min(math.max(math.sqrt(near / FULL_SIZE_FROM), LEAST_SHARE), 1)
+    return (math.min(math.max(math.sqrt(near / FULL_SIZE_FROM), LEAST_SHARE), 1))
 end
 
 ---The shots in flight; a guided one's place is kept for its smoke.
@@ -390,7 +390,7 @@ local function packAge(age, behind, comesIn)
 end
 
 ---A colour's channel in 8 bits: 0 .. 4.
-local function channel(v) return math.floor(math.min(math.max(v, 0), 4) * (255 / 4) + 0.5) end
+local function channel(v) return (math.floor(math.min(math.max(v, 0), 4) * (255 / 4) + 0.5)) end
 
 ---A colour in one number: 8 bits a channel of 0 .. 4.
 local function packColor(color)

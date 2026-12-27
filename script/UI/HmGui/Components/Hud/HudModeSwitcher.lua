@@ -122,7 +122,7 @@ function HudModeSwitcher.new(args)
     function switcher:nameAlpha()
         local age = self.namedAge - HudModeSwitcher.NAME_TIME
         if age <= 0 then return 1 end
-        return math.max(0, 1 - age / HudModeSwitcher.NAME_FADE)
+        return (math.max(0, 1 - age / HudModeSwitcher.NAME_FADE))
     end
 
     --- Puts mode `id` in use and closes the wheel; `AUTO` hands the mode back

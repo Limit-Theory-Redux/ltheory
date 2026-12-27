@@ -55,7 +55,7 @@ function StationMotionSystem.rateOf(part, scale)
     if part.rate then return part.rate end
     local rimM = part.radius * scale / ScaleConfig:toGameUnits(1, "starSystem")
     if rimM <= 0 then return 0 end
-    return math.sqrt(part.gravity * G / rimM)
+    return (math.sqrt(part.gravity * G / rimM))
 end
 
 ---A part's angle about its axis at `t`: turning at its rate, or, since `lostAt` (its station's death),

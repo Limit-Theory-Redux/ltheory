@@ -315,7 +315,7 @@ local function new(_, args)
     -- Angles: 0 = up, clockwise; the tag is at the arc's leftmost point
     -- (270) and higher speeds lie clockwise from it (upwards).
     local function angleAt(px) return 270 + math.deg((px - here) / RADIUS) end
-    local function degrees(px) return math.deg(px / RADIUS) end
+    local function degrees(px) return (math.deg(px / RADIUS)) end
 
     -- The scale's pieces this frame, `pieceCount` of them: the line (solid, dashed, dotted), then the ticks
     -- at quarters of max speed and the caps. Each is an arc on the tape's circle from `from` to `to` (pixels

@@ -68,8 +68,8 @@ end
 ---@return number
 local function starStandOff(star, luminosity)
     local cfg = NavConfig.starStandOff
-    return math.max(StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity()) * cfg.warnRadii,
-        PlanFlight.radiusOf(star) * cfg.radii)
+    return (math.max(StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity()) * cfg.warnRadii,
+        PlanFlight.radiusOf(star) * cfg.radii))
 end
 
 ---The direction from `centre` in which a stop `distance` out is `keep` or more from `other`, nearest to

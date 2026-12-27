@@ -80,7 +80,7 @@ function PlanFlight.standOff(targetRadius, shipRadius, profile, gap, radii)
     assert((gap == nil) ~= (radii == nil), "PlanFlight.standOff: takes either a gap or radii")
     local touching = targetRadius + shipRadius
     if gap then return touching + gap end
-    return math.max(targetRadius * radii, touching + profile.approachGapRadii * shipRadius)
+    return (math.max(targetRadius * radii, touching + profile.approachGapRadii * shipRadius))
 end
 
 ---How far from its stand-off point a ship counts as arrived: `NavConfig.arrivalShare` of the gap
@@ -103,7 +103,7 @@ end
 ---@param arrivalRadius gameunit
 ---@return gameunit
 function PlanFlight.placeSpacing(shipRadius, arrivalRadius)
-    return math.max(NavConfig.approachSpread * shipRadius, arrivalRadius)
+    return (math.max(NavConfig.approachSpread * shipRadius, arrivalRadius))
 end
 
 ---The shortest leg the travel drive is used on: what the ship covers in `NavConfig.driveMinLegTimeS`
@@ -142,10 +142,10 @@ function PlanFlight.standOffGoal(shipPos, steerPos, steerDist, targetDist, safeR
         return shipPos
     end
     local back = safeRange / steerDist
-    return Position(
+    return (Position(
         steerPos.x + (shipPos.x - steerPos.x) * back,
         steerPos.y + (shipPos.y - steerPos.y) * back,
-        steerPos.z + (shipPos.z - steerPos.z) * back)
+        steerPos.z + (shipPos.z - steerPos.z) * back))
 end
 
 -- A body's place and an offset from it, for one call.

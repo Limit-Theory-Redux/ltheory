@@ -838,7 +838,7 @@ end
 function RenderCoreSystem:hazeStrength()
     local haze = self.spaceHazeOverride
         or (tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze) * (self.spaceHazeShare or 1)
-    return Math.Clamp(haze, 0, 2)
+    return (Math.Clamp(haze, 0, 2))
 end
 
 --- What the sky's light is times: the player's setting (Settings > Graphics > Nebula brightness) times the
@@ -1426,6 +1426,38 @@ end
 ---@param fill fun(p: ffi.cdata*)|nil
 ---@param extra TexView|nil
 function RenderCoreSystem:applyFilter(fragName, fill, extra, extra2, extra3)
+    local pass, shader = self:beginFilter(fragName, extra, extra2, extra3)
+    if fill then
+        fill(allocParams(pass, shader, fragName))
+    end
+    self:closeFilter(pass)
+end
+
+---Starts the filter pass `applyFilter` describes: write its params, then `closeFilter`.
+---@param fragName string
+---@param extra TexView|nil
+---@param extra2 TexView|nil
+---@param extra3 TexView|nil
+---@return RenderPass pass
+---@return ffi.cdata* params The filter's group-2 `Params` block
+function RenderCoreSystem:openFilter(fragName, extra, extra2, extra3)
+    local pass, shader = self:beginFilter(fragName, extra, extra2, extra3)
+    return pass, allocParams(pass, shader, fragName)
+end
+
+---Draws the filter pass and swaps the buffers.
+---@param pass RenderPass
+function RenderCoreSystem:closeFilter(pass)
+    pass:drawFullscreen()
+
+    pass:finish()
+    self:swap()
+end
+
+---@private
+---@return RenderPass pass
+---@return Shader shader
+function RenderCoreSystem:beginFilter(fragName, extra, extra2, extra3)
     local shader = Cache.Shader('fullscreen_ndc', 'filter/' .. fragName)
     local level = self.level or 0
     local target = self.buffers[Enums.BufferName.buffer1]
@@ -1441,13 +1473,7 @@ function RenderCoreSystem:applyFilter(fragName, fill, extra, extra2, extra3)
     else
         pass:setInputs(src, Samplers.LinearClamp)
     end
-    if fill then
-        fill(allocParams(pass, shader, fragName))
-    end
-    pass:drawFullscreen()
-
-    pass:finish()
-    self:swap()
+    return pass, shader
 end
 
 function RenderCoreSystem:downsampleForPost()
@@ -2680,27 +2706,27 @@ function RenderCoreSystem:bloom(radius)
         self:blur(B, i == 1 and A or blurs[i - 1], 1, 0, radius, width)
         self:blur(blurs[i], B, 0, 1, radius, width)
     end
-    self:applyFilter('bloomcomposite', function(p)
-        p.spread = settings.spread
-        p.haze = settings.haze
-        p.glow = glow / 3
-        p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
-    end, blurs[1]:mipView(0), blurs[2]:mipView(0), blurs[3]:mipView(0))
+    local pass, p = self:openFilter('bloomcomposite', blurs[1]:mipView(0), blurs[2]:mipView(0), blurs[3]:mipView(0))
+    p.spread = settings.spread
+    p.haze = settings.haze
+    p.glow = glow / 3
+    p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
+    self:closeFilter(pass)
 end
 
 -- The narrowest level of the streak's chain (texels across): its light spread over the whole frame.
 local STREAK_NARROWEST = 8
 
 ---The streak's levels for the frame's size: `down` from a quarter of its width, each half as wide as the one
----before, all as tall; `up` the same but the last.
+---before, all as tall; `up` the same but the last. `widths` are those of `down`.
 function RenderCoreSystem:streakLevels()
     local levels = self.streaks
     if levels and levels.x == self.dsResX and levels.y == self.dsResY then return levels end
-    levels = { x = self.dsResX, y = self.dsResY, down = {}, up = {} }
+    levels = { x = self.dsResX, y = self.dsResY, down = {}, up = {}, widths = {} }
     local w, h = math.max(1, math.floor(self.dsResX)), math.max(1, math.floor(self.dsResY))
     repeat
         local n = #levels.down + 1
-        levels.down[n] = Tex2D.Create(w, h, TexFormat.RGBA16F)
+        levels.down[n], levels.widths[n] = Tex2D.Create(w, h, TexFormat.RGBA16F), w
         if w >= 2 * STREAK_NARROWEST then levels.up[n] = Tex2D.Create(w, h, TexFormat.RGBA16F) end
         w = math.floor(w / 2)
     until w < STREAK_NARROWEST
@@ -2708,8 +2734,10 @@ function RenderCoreSystem:streakLevels()
     return levels
 end
 
----One pass of the streak's chain into `target`.
-function RenderCoreSystem:streakPass(name, target, fill, src, wide)
+---Starts one pass of the streak's chain into `target`: write its params, then `closeStreakPass`.
+---@return RenderPass pass
+---@return ffi.cdata* params
+function RenderCoreSystem:openStreakPass(name, target, src, wide)
     local shader = Cache.Shader('fullscreen_ndc', 'filter/' .. name)
     local pass = Renderer:beginPass(self:colorPassDesc('Post.' .. name, target, 0, false))
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
@@ -2718,7 +2746,11 @@ function RenderCoreSystem:streakPass(name, target, fill, src, wide)
     else
         pass:setInputs(src, Samplers.LinearClamp)
     end
-    fill(allocParams(pass, shader, name))
+    return pass, allocParams(pass, shader, name)
+end
+
+---@param pass RenderPass
+function RenderCoreSystem:closeStreakPass(pass)
     pass:drawFullscreen()
     pass:finish()
 end
@@ -2731,33 +2763,35 @@ function RenderCoreSystem:streak()
     if self.photoFx.active and self.photoFx.streak then strength = self.photoFx.streak end
     if strength <= 0 then return end
     local levels = self:streakLevels()
-    local down, up = levels.down, levels.up
+    local down, up, widths = levels.down, levels.up, levels.widths
     local exposure = self:postExposure()
     local frame = self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0)
 
-    self:streakPass('streak_pre', down[1], function(p)
-        p.size.x, p.size.y = self.resX, self.resY
-        -- (never the UI, up to white before the exposure: a raised brightness would streak its text)
-        p.exposure, p.threshold, p.most = exposure, math.max(settings.threshold, 1.5 * exposure), settings.most
-    end, frame)
+    local pass, p = self:openStreakPass('streak_pre', down[1], frame)
+    p.size.x, p.size.y = self.resX, self.resY
+    -- (never the UI, up to white before the exposure: a raised brightness would streak its text)
+    p.exposure, p.threshold, p.most = exposure, math.max(settings.threshold, 1.5 * exposure), settings.most
+    self:closeStreakPass(pass)
     for i = 2, #down do
-        self:streakPass('streak_down', down[i], function(p) p.texel = 1 / down[i - 1]:getSize().x end,
-            down[i - 1]:mipView(0))
+        pass, p = self:openStreakPass('streak_down', down[i], down[i - 1]:mipView(0))
+        p.texel = 1 / widths[i - 1]
+        self:closeStreakPass(pass)
     end
     local wide = down[#down]
     for i = #down - 1, 1, -1 do
-        self:streakPass('streak_up', up[i], function(p)
-            p.texel, p.stretch = 1 / wide:getSize().x, settings.stretch
-        end, down[i]:mipView(0), wide)
+        pass, p = self:openStreakPass('streak_up', up[i], down[i]:mipView(0), wide)
+        p.texel, p.stretch = 1 / widths[i + 1], settings.stretch
+        self:closeStreakPass(pass)
         wide = up[i]
     end
 
     local shader = Cache.Shader('fullscreen_ndc', 'filter/streak')
-    local pass = Renderer:beginPass(self:colorPassDesc('Post.streak', self.buffers[Enums.BufferName.buffer0],
+    pass = Renderer:beginPass(self:colorPassDesc('Post.streak', self.buffers[Enums.BufferName.buffer0],
         self.level or 0, false))
     pass:setPipeline(Pipelines.get(shader, FullscreenAdditive))
     pass:setInputs(wide:mipView(0), Samplers.LinearClamp)
-    local p, coating = allocParams(pass, shader, 'streak'), settings.coating
+    p = allocParams(pass, shader, 'streak')
+    local coating = settings.coating
     p.coating.x, p.coating.y, p.coating.z, p.coating.w = coating[1], coating[2], coating[3], coating[4]
     -- A photo's stronger streaks may also shine brighter than the setting's
     local over = settings.strength > 0 and math.max(1, strength / settings.strength) or 1
@@ -2805,12 +2839,12 @@ function RenderCoreSystem:fxaa()
 
     local settings = self.postSettings.fxaa
 
-    self:applyFilter('fxaa', function(p)
-        p.fxaaQualitySubpix = settings.strength
-        p.fxaaQualityEdgeThreshold = settings.edgeThreshold or 0.125
-        p.fxaaQualityEdgeThresholdMin = settings.edgeThresholdMin or 0.0312
-        p.size.x, p.size.y = self.resX, self.resY
-    end)
+    local pass, p = self:openFilter('fxaa')
+    p.fxaaQualitySubpix = settings.strength
+    p.fxaaQualityEdgeThreshold = settings.edgeThreshold or 0.125
+    p.fxaaQualityEdgeThresholdMin = settings.edgeThresholdMin or 0.0312
+    p.size.x, p.size.y = self.resX, self.resY
+    self:closeFilter(pass)
 end
 
 function RenderCoreSystem:sharpen()
@@ -2819,10 +2853,10 @@ function RenderCoreSystem:sharpen()
     local settings = self.postSettings.sharpen
 
     -- Single-pass CAS
-    self:applyFilter('sharpen_cas', function(p)
-        p.casSharpness = settings.strength
-        p.size.x, p.size.y = self.resX, self.resY -- pixel size for offsets
-    end)
+    local pass, p = self:openFilter('sharpen_cas')
+    p.casSharpness = settings.strength
+    p.size.x, p.size.y = self.resX, self.resY -- pixel size for offsets
+    self:closeFilter(pass)
 end
 
 function RenderCoreSystem:radialBlur()
@@ -2838,14 +2872,14 @@ function RenderCoreSystem:radialBlur()
     if base <= 0 then cx, cy = fx.blurCenterX, 1 - fx.blurCenterY end
 
     -- Slot 1 is the linear depth the filter weighs its taps with
-    self:applyFilter('radialblur', function(p)
-        p.strength = strength
-        p.center.x, p.center.y = cx, cy
-        p.reach = 1 + MOTION_BLUR_REACH * fx.radialBlur
-        p.clearCenter.x, p.clearCenter.y = fx.blurClearX, 1 - fx.blurClearY
-        p.clearRadius = fx.blurClearRadius
-        p.aspect = self.resX / self.resY
-    end, self.buffers[Enums.BufferName.zBufferL]:mipView(0))
+    local pass, p = self:openFilter('radialblur', self.buffers[Enums.BufferName.zBufferL]:mipView(0))
+    p.strength = strength
+    p.center.x, p.center.y = cx, cy
+    p.reach = 1 + MOTION_BLUR_REACH * fx.radialBlur
+    p.clearCenter.x, p.clearCenter.y = fx.blurClearX, 1 - fx.blurClearY
+    p.clearRadius = fx.blurClearRadius
+    p.aspect = self.resX / self.resY
+    self:closeFilter(pass)
 end
 
 --- The travel drive overlay (filter/traveldrive.glsl): a pulsing ring in
@@ -2855,19 +2889,19 @@ end
 function RenderCoreSystem:travelDrive()
     local fx = self.motionFx
     if fx.travelDrive <= 0 and fx.travelCharge <= 0 then return end
-    self:applyFilter('traveldrive', function(p)
-        p.driveSpeed = fx.driveSpeed
-        p.time = Engine:getTime() % 1000 -- keeps the float's precision
-        p.aspect = self.resX / self.resY
-        p.ringCenter.x, p.ringCenter.y = fx.ringX, 1 - fx.ringY
-        p.ringDistance = fx.ringDistance
-        p.charge = fx.travelCharge
-        local tc = Config.render.speedFeel.travelDrive
-        p.firstPerson = fx.firstPerson and 1 or 0
-        -- In third person space bends gently round the ship, not across the whole view.
-        p.warp = fx.travelDrive * math.max(0, math.min(1, (fx.driveSpeed - 2) / tc.warpFullMult))
-            * (fx.firstPerson and 1 or Config.render.speedFeel.thirdPerson.warp)
-    end, self.buffers[Enums.BufferName.zBufferL]:mipView(0))
+    local pass, p = self:openFilter('traveldrive', self.buffers[Enums.BufferName.zBufferL]:mipView(0))
+    p.driveSpeed = fx.driveSpeed
+    p.time = Engine:getTime() % 1000 -- keeps the float's precision
+    p.aspect = self.resX / self.resY
+    p.ringCenter.x, p.ringCenter.y = fx.ringX, 1 - fx.ringY
+    p.ringDistance = fx.ringDistance
+    p.charge = fx.travelCharge
+    local tc = Config.render.speedFeel.travelDrive
+    p.firstPerson = fx.firstPerson and 1 or 0
+    -- In third person space bends gently round the ship, not across the whole view.
+    p.warp = fx.travelDrive * math.max(0, math.min(1, (fx.driveSpeed - 2) / tc.warpFullMult))
+        * (fx.firstPerson and 1 or Config.render.speedFeel.thirdPerson.warp)
+    self:closeFilter(pass)
 end
 
 --- Sensor interference (filter/interference.glsl): torn rows, split colours, static and the
@@ -2876,12 +2910,12 @@ end
 function RenderCoreSystem:interference()
     local fx = self.motionFx
     if fx.interference <= 0 and fx.interferenceFlash <= 0 then return end
-    self:applyFilter('interference', function(p)
-        p.strength = math.min(1, fx.interference)
-        p.flash = fx.interferenceFlash
-        p.time = Engine:getTime() % 1000
-        p.aspect = self.resX / self.resY
-    end)
+    local pass, p = self:openFilter('interference')
+    p.strength = math.min(1, fx.interference)
+    p.flash = fx.interferenceFlash
+    p.time = Engine:getTime() % 1000
+    p.aspect = self.resX / self.resY
+    self:closeFilter(pass)
 end
 
 -- How fast the exposure follows a star's adaptation (`adaptToStar`): the share of the way a second.
@@ -2914,7 +2948,9 @@ function RenderCoreSystem:tonemap(dt)
     local lut, lutSize = self:colorLut(settings.lut.file)
     -- (a photo's table comes last, in a pass of its own: `colorTable`)
     local lutStrength = lutSize > 2 and not self:photoTable() and settings.lut.strength or 0
-    self:applyFilter('tonemap', function(p) self:fillTonemap(p, lutStrength, lutSize) end, lut:view())
+    local pass, p = self:openFilter('tonemap', lut:view())
+    self:fillTonemap(p, lutStrength, lutSize)
+    self:closeFilter(pass)
 end
 
 ---@private
@@ -2978,12 +3014,12 @@ function RenderCoreSystem:vignette()
     -- The speed part is round (the setting's darkens per axis: squarish)
     local round = math.min(1, self.motionFx.vignette)
     if strength <= 0 and round <= 0 then return end
-    self:applyFilter('vignette', function(p)
-        p.strength = strength
-        p.hardness = settings.hardness
-        p.roundStrength = round
-        p.aspect = self.resX / self.resY
-    end)
+    local pass, p = self:openFilter('vignette')
+    p.strength = strength
+    p.hardness = settings.hardness
+    p.roundStrength = round
+    p.aspect = self.resX / self.resY
+    self:closeFilter(pass)
 end
 
 function RenderCoreSystem:aberration()
@@ -2993,18 +3029,18 @@ function RenderCoreSystem:aberration()
     if self.photoFx.active and self.photoFx.aberration then base = self.photoFx.aberration end
     local strength = math.min(1, base + fx.aberration)
     if strength <= 0 then return end
-    self:applyFilter('aberration', function(p)
-        p.strength = strength
-        p.split = MOTION_ABERRATION_SPLIT * fx.aberration
-    end)
+    local pass, p = self:openFilter('aberration')
+    p.strength = strength
+    p.split = MOTION_ABERRATION_SPLIT * fx.aberration
+    self:closeFilter(pass)
 end
 
 function RenderCoreSystem:dither()
     if not self.postSettings.dither.enable then return end
 
-    self:applyFilter('dither', function(p)
-        p.strength = self.postSettings.dither.strength
-    end)
+    local pass, p = self:openFilter('dither')
+    p.strength = self.postSettings.dither.strength
+    self:closeFilter(pass)
 end
 
 function RenderCoreSystem:colorgrade()
@@ -3013,9 +3049,9 @@ function RenderCoreSystem:colorgrade()
     -- A photo's grade applies even with the setting's off
     if not settings.enable and not (photo and (photo.grade or photo.saturation)) then return end
 
-    self:applyFilter('colorgrade', function(p)
-        self:fillColorgrade(p, photo and photo.grade or settings.mode, photo and photo.grade and photo.tableStrength or 1)
-    end)
+    local pass, p = self:openFilter('colorgrade')
+    self:fillColorgrade(p, photo and photo.grade or settings.mode, photo and photo.grade and photo.tableStrength or 1)
+    self:closeFilter(pass)
 end
 
 ---@private
@@ -3122,7 +3158,9 @@ function RenderCoreSystem:colorTable()
     if strength <= 0 then return end
     local entry = ColorTables.get(key)
     if not entry then return end
-    self:applyFilter('lut', function(p) fillLut(p, entry.size, strength) end, entry.tex:view())
+    local pass, p = self:openFilter('lut', entry.tex:view())
+    fillLut(p, entry.size, strength)
+    self:closeFilter(pass)
 end
 
 --- The picture in every colour look side by side (`Config.render.photo.previews`), in the order of
@@ -3322,14 +3360,14 @@ function RenderCoreSystem:film()
     local grain = fx.active and fx.grain or (film.enable and film.grain or 0)
     local letterbox = fx.active and fx.letterbox or 0
     if grain <= 0 and letterbox <= 0 then return end
-    self:applyFilter('film', function(p)
-        p.size.x, p.size.y = self.resX, self.resY
-        p.grain = grain
-        -- The grain keeps its size on screen in a hi-res shot
-        p.grainSize = Config.render.photo.grainSize * self.shotScale
-        p.letterbox = letterbox
-        p.seed = (Engine:getTime() * 7.31) % 61
-    end)
+    local pass, p = self:openFilter('film')
+    p.size.x, p.size.y = self.resX, self.resY
+    p.grain = grain
+    -- The grain keeps its size on screen in a hi-res shot
+    p.grainSize = Config.render.photo.grainSize * self.shotScale
+    p.letterbox = letterbox
+    p.seed = (Engine:getTime() * 7.31) % 61
+    self:closeFilter(pass)
 end
 
 --- The look of photos and cinematic shots on top of the post settings: a
@@ -3399,7 +3437,7 @@ function RenderCoreSystem:fittingShotScale(rx, ry, scale)
     while scale > 1 and math.max(rx, ry) * scale > MAX_TEXTURE_DIMENSION do
         scale = scale - 1
     end
-    return math.max(1, scale)
+    return (math.max(1, scale))
 end
 
 --- Save the frame just drawn, the finished image in buffer0, for the pending hi-res shot. A thread writes it.

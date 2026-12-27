@@ -608,7 +608,7 @@ local function stopOf(head, shipPos, dist)
     local place = head.flight.place
     if not place or dist <= goal.safeRange then return stop end
     local x, y, z = ApproachPlaces.offset(place)
-    return Position(stop.x + x, stop.y + y, stop.z + z)
+    return (Position(stop.x + x, stop.y + y, stop.z + z))
 end
 
 ---Before the step of a goal order: its plan, and its goal on the world unless the plan's corners are flown.
@@ -672,7 +672,7 @@ local function flyCorners(head, plan, flight, arrived, zoneMax)
     if drive and input and plan.phase == Phase.Plan and not head.facing then
         PlanFlight.driveLeg(plan, drive, input, ConstructComponents.FlightProfile.ProfileOf(ship), zoneMax)
     end
-    return math.max(0, plan.goal.time - plan.snapshot.age)
+    return (math.max(0, plan.goal.time - plan.snapshot.age))
 end
 
 -- The ETA the player reads (the HUD's and the route overlay's, of a ship with an autopilot) on the way
@@ -694,7 +694,7 @@ local ETA_REFRESH_S, ETA_SCENE_S = 0.5, 2
 local function playerEta(head, flight, profile, dist, driven, fallback)
     local goal = head.goal
     if flight.etaAt and flight.etaGoalKey == flight.plannedGoalKey and flight.elapsed - flight.etaAt < ETA_REFRESH_S then
-        return math.max(0, flight.eta - (flight.elapsed - flight.etaAt))
+        return (math.max(0, flight.eta - (flight.elapsed - flight.etaAt)))
     end
     if not flight.etaScene or flight.elapsed - flight.etaSceneAt >= ETA_SCENE_S then
         flight.etaScene, flight.etaSceneAt = EstimateRequest.scene(), flight.elapsed

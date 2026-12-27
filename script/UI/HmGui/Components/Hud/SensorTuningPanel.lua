@@ -66,7 +66,7 @@ local STYLE = {
 
 local CHANNELS = { { "EM", "EM" }, { "heat", "HEAT" }, { "light", "LIGHT" } }
 
-local function color(c, alpha) return Color(c[1], c[2], c[3], alpha or 1) end
+local function color(c, alpha) return (Color(c[1], c[2], c[3], alpha or 1)) end
 
 ---@param _ table
 ---@param args UIComponentSensorTuningPanelConstructor

@@ -36,7 +36,7 @@ SensorTuning.dials = {
     { key = "ownMw", name = "OWN", min = 1, max = 2000, log = true, format = SensorText.power },
 }
 
-local function clamp(x, lo, hi) return math.min(hi, math.max(lo, x)) end
+local function clamp(x, lo, hi) return (math.min(hi, math.max(lo, x))) end
 
 --- A dial's value one step up (`direction` 1) or down (-1), within its range;
 --- a toggle flips.

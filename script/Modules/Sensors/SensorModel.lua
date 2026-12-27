@@ -161,7 +161,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@param m SensorMemory
 ---@return integer
 function SensorModel.seenTier(m)
-    return math.min(m.tier, 3)
+    return (math.min(m.tier, 3))
 end
 
 --- A sensor with these dials and nothing around it yet.
@@ -197,11 +197,11 @@ function SensorModel.copyDials(dials)
 end
 
 local function clamp(x, lo, hi)
-    return math.min(hi, math.max(lo, x))
+    return (math.min(hi, math.max(lo, x)))
 end
 
 local function length(v)
-    return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    return (math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z))
 end
 
 --- The angle between two directions from the sensor, in radians. atan2 of
@@ -210,12 +210,12 @@ local function angleBetween(a, b)
     local cx = a.y * b.z - a.z * b.y
     local cy = a.z * b.x - a.x * b.z
     local cz = a.x * b.y - a.y * b.x
-    return math.atan2(math.sqrt(cx * cx + cy * cy + cz * cz), a.x * b.x + a.y * b.y + a.z * b.z)
+    return (math.atan2(math.sqrt(cx * cx + cy * cy + cz * cz), a.x * b.x + a.y * b.y + a.z * b.z))
 end
 
 local function separation(a, b)
     local dx, dy, dz = a.pos.x - b.pos.x, a.pos.y - b.pos.y, a.pos.z - b.pos.z
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
+    return (math.sqrt(dx * dx + dy * dy + dz * dz))
 end
 
 --- The distance from the sensor to an object, in metres.
