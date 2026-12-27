@@ -26,9 +26,11 @@ void main() {
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float end = scene / R;
   // Toward the opening's edge the gas behind its plane shows too, as it does just outside: the tunnel's rags let it.
-  float t = -o.z / (abs(d.z) > 1e-4 ? d.z : 1e-4);
-  if (t > 0.0 && abs(end / (t * max(mWorldIT[0].x, 1.0)) - 1.0) < 0.004) {
-    end = t + 1.5 * smoothstep(0.35, 0.95, length((o + d * t).xy) / max(whOpen, 1e-3));
-  }
+  // It does so round a ship inside, which is seen through the hole they leave.
+  float t = -o.z / (abs(d.z) > 1e-4 ? d.z : 1e-4), deep = max(mWorldIT[0].x, 1.0);
+  float rho = length((o + d * t).xy) / max(whOpen, 1e-3);
+  bool isMouth = abs(end / (t * deep) - 1.0) < 0.004;
+  bool isIn = deep > 1.0 && rho < 1.04 && end > t * 1.002 && end < t * deep;
+  if (t > 0.0 && (isMouth || isIn)) end = t + 1.5 * smoothstep(0.35, 0.95, rho);
   outColor = marchGas(o, d, end, jitter);
 }

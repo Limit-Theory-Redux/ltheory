@@ -21,6 +21,8 @@ local DamageEvents      = require('Shared.Helpers.DamageEvents')
 local CoreComponents    = require('Modules.Core.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local Constructs        = require('Modules.Constructs.Components')
+local RenderingComponents = require('Modules.Rendering.Components')
+local HullCut           = require('Shared.Rendering.HullCut')
 local Economy           = require('Modules.Economy.Components')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -52,8 +54,8 @@ local BEFORE_S, NEARLY_S = 118, 165
 -- Milliseconds a frame for the hulls while the ships are made: a dreadnought's takes minutes at the game's own few when
 -- its worker doesn't answer in time.
 local BUDGET_MS = 100
--- Seconds the eye has for its way back up from the ship's axis at the far end.
-local EYE_S = 3.6
+-- Seconds the eye has at most for its way back up from the ship's axis at the far end, longer where frames are slow.
+local EYE_S = 7
 -- How far the ships that went first may be from the player's at the far end (metres).
 local WAITS_M = 6000
 
@@ -63,6 +65,9 @@ scenario.economyDensity = 1
 scenario.historyYears = 100
 Test.autostartScenario = scenario
 Test.autostartSeed = 1
+
+local function units(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+local function metres(u) return ScaleConfig:toRealMeters(u, "starSystem") end
 
 local function bodyOf(ship) return ship:get(PhysicsComponents.RigidBody):getRigidBody() end
 
@@ -204,10 +209,35 @@ function Test:shootWayIn()
         if self.player:getMode() ~= Enums.CameraMode.Chase then self:lookBack() end
         self:look("half", wormhole, wormhole.half)
     end
-    if gone > 0.45 and self.looks then self:shoot("4-half") end
+    if gone > 0.45 and self.looks and not self.shots["4-half"] then
+        self:logDrawn(wormhole)
+        self:shoot("4-half")
+    end
     if self.shots["4-half"] and not self.shot or gone >= 0.6 then
         self.isSeenIn = true
         self:lookBack(Enums.CameraMode.FirstPerson)
+    end
+end
+
+---Logs what is drawn near a wormhole: each thing, where it is in the wormhole's frame (metres to its right, up and
+---out of it), how large it is, and whether the opening cuts it.
+---@param wormhole OwnWormhole
+function Test:logDrawn(wormhole)
+    local frame = wormhole.frame
+    local m, r, u, f = frame.mouth, frame.r, frame.u, frame.f
+    for entity in Registry:view(RenderingComponents.Render) do
+        local component = entity:get(PhysicsComponents.RigidBody)
+        local body = component and component:getRigidBody()
+        local p = body and body:getPos()
+        local x, y, z = p and p.x - m.x, p and p.y - m.y, p and p.z - m.z
+        local off = p and math.sqrt(x * x + y * y + z * z)
+        if off and off < units(80000) then
+            local cut = HullCut.of(entity.id)
+            Log.Info("OwnWormholeJumpTest: drawn %s, %.0f %.0f %.0f m, radius %.0f m, %s", tostring(entity),
+                metres(x * r.x + y * r.y + z * r.z), metres(x * u.x + y * u.y + z * u.z),
+                metres(x * f.x + y * f.y + z * f.z), metres(body:getBoundingRadius()),
+                cut and (cut.inside and "cut, seen inside" or "cut") or "whole")
+        end
     end
 end
 
@@ -236,8 +266,6 @@ end
 
 function Test:elapsed() return MarketplaceSystem:now() - self.stepStart end
 
-local function units(m) return ScaleConfig:toGameUnits(m, "starSystem") end
-local function metres(u) return ScaleConfig:toRealMeters(u, "starSystem") end
 local function agentOf(ship) return PeopleManager:commandOf(ship, Economy.EconomyAgent) end
 ---The player's ships that follow theirs.
 ---@return Entity[]
@@ -483,11 +511,11 @@ end
 
 function steps.shuts(self)
     local _, exit = next(Travel.WormholeDriveSystem.exits)
-    local isUp = not SHOTS or self:elapsed() > EYE_S
-    if not isUp then
-        self:followEye()
+    if not self.eyeUpAt then
+        local isUp = not SHOTS or self:followEye() > 0.49 or self:elapsed() > EYE_S
         if self:elapsed() > 1.5 then self:shoot("5-bridge-out") end
-        return
+        if not isUp then return end
+        self.eyeUpAt = self:elapsed()
     end
     if self.eye and not self.eye.isChecked then
         self.eye.isChecked = true
@@ -496,10 +524,8 @@ function steps.shuts(self)
             self.eye.from, self.eye.last, self.eye.step)
     end
     if exit then
-        local isFirst = self:elapsed() < EYE_S + 2.5
-        self:lookPast(shipsOf(isFirst and "Frigate" or "Fighter")[1], exit.wormhole)
-        if self:elapsed() > EYE_S + 1.5 then self:shoot("6-frigate-waits") end
-        if self:elapsed() > EYE_S + 4 then self:shoot("6-fighter-waits") end
+        self:lookPast(shipsOf("Frigate")[1], exit.wormhole)
+        if self:elapsed() > self.eyeUpAt + 1.5 then self:shoot("6-fleet-waits") end
     end
     if exit then return end
     self:lookBack()
@@ -542,8 +568,10 @@ function steps.captain(self)
     if drive.to and drive.charge < NEARLY_S and self:elapsed() > 20 then drive.charge = NEARLY_S end
     if drive.wormhole and drive.wormhole:standsOpen() then
         self.half = drive.wormhole.half
-        self:look("whole", drive.wormhole, drive.wormhole.half)
+        local gone = Travel.PassageSystem:goneOf(self.capital)
+        self:look(gone > 0 and "half" or "whole", drive.wormhole, drive.wormhole.half)
         self:shoot("7-captain")
+        if gone > 0.45 then self:shoot("7-captain-half") end
     end
 end
 

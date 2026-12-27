@@ -135,14 +135,15 @@ void main() {
   // The tunnel in it, or the mist behind it, stands in its plane.
   float deep = max(mWorldIT[0].x, 1.0);
   bool isMouth = plane.y > 0.5 && drawUser[6].z < 1.0 && abs(scene / (plane.x * deep) - 1.0) < 0.002;
-  // A ship inside it is left as it is too.
+  // A ship inside it is seen through its hole as the tunnel is.
+  bool isIn = plane.y > 0.5 && deep > 1.0 && scene > plane.x * 1.002 && scene < plane.x * deep * 0.998;
   bool isPast = isMouth || (plane.y > 0.5 ? scene > plane.x * deep * 1.002 : scene > away);
 
   // The picture behind it, bent.
   vec3 bent = vec3(0.0), toC = C / max(away, 1e-9);
   // The way in shows through a hole with a torn edge, from close by and beside it too, where nothing is bent.
   float shown = 0.0;
-  if (isMouth) {
+  if (isMouth || isIn) {
     vec3 in_ = V * plane.x - C;
     vec3 x = drawUser[2].xyz;
     shown = mouthEdge(vec2(dot(in_, x), dot(in_, cross(z, x))) / (R * max(drawUser[3].y, 1e-3)));
