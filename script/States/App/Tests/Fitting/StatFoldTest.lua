@@ -5,8 +5,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   the turning and the boost its machines give are the profile's, whatever number of nozzles its hull has,
   and its modules leave a fifth of its class's mass to its hull, with the most nozzles a design can have.
   It flies by the profile itself, its body at that mass.
-- A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers. A working
-  ship's shield is the one its fights with pirates are tuned for.
+- A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers. What its
+  modules give is written down here for every kind (`AS_BUILT`), so a new design changes no ship by accident.
 - A ship saved before its kind had a shield is loaded with its module's, full, and loses it with the module.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
   part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
@@ -51,11 +51,18 @@ local StatFoldTest = Subclass("StatFoldTest", Application)
 local SEED = 5791
 -- A profile's field -> the fold's: the forces in newtons, then the torques, in the profile's own units.
 local FORCES = { thrustForward = "thrust", thrustReverse = "reverse", thrustRight = "strafe", thrustUp = "lift" }
--- A working ship's shield and what it recharges a second: how many pirates hold each of them hangs on these
--- (doc/script/flight.md).
-local WORKING_SHIELDS = {
-    Hauler = { 375, 15 }, Miner = { 300, 12 }, MiningBarge = { 1600, 45 }, Freighter = { 1900, 50 },
-    IndustryShip = { 3000, 65 }, Tanker = { 3150, 65 }, ContainerShip = { 4200, 80 }, BulkFreighter = { 5000, 90 },
+-- What each kind's modules give it as it is built, in every style: its shield and what that recharges a second (how
+-- many pirates hold a working ship hangs on these, doc/script/flight.md), its capacitor's charge and recharge, its
+-- sensor's sensitivity, the seconds of a scan, and its drones.
+local AS_BUILT = {
+    Fighter = { 0, 0, 90, 50, 1, 6, 0 }, Bomber = { 500, 25, 24, 6, 1, 6, 0 },
+    Corvette = { 1000, 40, 54, 26, 1.5, 6, 0 }, Frigate = { 3000, 75, 54, 26, 1.5, 3, 4 },
+    Destroyer = { 6500, 120, 99, 47.7, 4, 4, 0 }, Cruiser = { 10000, 180, 108, 52, 4, 4, 6 },
+    Battleship = { 15000, 250, 172, 83, 4, 4, 8 }, Dreadnought = { 37500, 600, 365, 176, 4, 4, 16 },
+    Hauler = { 375, 15, 0, 0, 1, 6, 0 }, Miner = { 300, 12, 0, 0, 1, 6, 0 },
+    MiningBarge = { 1600, 45, 0, 0, 4, 6, 0 }, Freighter = { 1900, 50, 0, 0, 1.5, 6, 0 },
+    IndustryShip = { 3000, 65, 0, 0, 1.5, 6, 3 }, Tanker = { 3150, 65, 0, 0, 1.5, 6, 0 },
+    ContainerShip = { 4200, 80, 0, 0, 1.5, 6, 0 }, BulkFreighter = { 5000, 90, 0, 0, 1.5, 6, 0 },
 }
 local TORQUES = { torquePitch = "pitch", torqueYaw = "yaw", torqueRoll = "roll" }
 
@@ -152,16 +159,17 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     local defense, bay = ship:get(Constructs.Defense), ship:get(Drones.DroneBay)
     self:check(defense:getMaxShield() == stats.maxShield and defense:getCurrentShield() == stats.maxShield,
         "%s: its shield, full (%g of %g)", name, defense:getCurrentShield(), stats.maxShield)
-    local shield = WORKING_SHIELDS[kindName]
-    self:check(kind.armed or shield ~= nil, "%s: a working ship with a shield of its own", name)
-    self:check(not shield or defense:getMaxShield() == shield[1] and defense:getShieldRegen() == shield[2],
-        "%s: a shield of %g, %g a second", name, defense:getMaxShield(), defense:getShieldRegen())
-    self:check((bay and bay.capacity or 0) == (stats.droneBay and stats.droneBay.capacity or 0),
-        "%s: its drone bay", name)
+    local drones = stats.droneBay and stats.droneBay.capacity or 0
+    local gives = { defense:getMaxShield(), defense:getShieldRegen(), stats.charge, stats.recharge,
+        stats.sensor.sensitivity, stats.scanTime, drones }
+    self:check(table.concat(gives, ", ") == table.concat(AS_BUILT[kindName] or {}, ", "),
+        "%s: its modules give what its kind has as built (%s)", name, table.concat(gives, ", "))
+    self:check((bay and bay.capacity or 0) == drones, "%s: its drone bay", name)
     local laser = ship:get(Economy.MiningLaser)
     self:check((laser and laser:getCount() or 0) == stats.lasers and (stats.lasers > 0) == (kind.miningLaser == true),
         "%s: its mining lasers (%d)", name, stats.lasers)
-    self:check(not kind.miningLaser or stats.lasers == (kind.lasers or 1), "%s: as many lasers as its kind", name)
+    self:check(not kind.miningLaser or stats.lasers == (kind.lasers or 1) and stats.laserModel == "MkI",
+        "%s: as many Mk I lasers as its kind", name)
     destroy(ship)
 end
 
