@@ -798,7 +798,10 @@ end
 ---meets a faction's ships.
 function PlayerStationTest:raided()
     local station, raid = ownStation(), self.raid
-    if not self:check(station ~= nil, "the station stands") then return self:finish() end
+    if not station then
+        self:check(false, "the station stands")
+        return self:finish()
+    end
     if MarketplaceSystem:now() - raid.at > RAID_S then
         self:check(false, "raid %d ends in time (%s)", raid.count, StationRaidSystem.raid and StationRaidSystem.raid.stage)
         return self:endRaids(station)
