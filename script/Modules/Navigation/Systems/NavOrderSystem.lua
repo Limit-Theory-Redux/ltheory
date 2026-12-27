@@ -61,6 +61,9 @@ local FLIGHT_EVENTS = {
 
 local bodyOf = OrderGoals.bodyOf
 
+-- Where the ship at hand is (read in a call, kept by nobody).
+local scratchShip = Position()
+
 ---@param ship Entity
 ---@return integer The revision of the ship's cost profile, 0 for a ship without one
 local function costProfileRevision(ship)
@@ -430,7 +433,7 @@ end
 ---@param spec Component
 local function ensurePlan(world, head, spec)
     local flight = head.order:get(Components.OrderFlight)
-    local handler, shipPos = head.handler, bodyOf(head.ship):getPos()
+    local handler, shipPos = head.handler, bodyOf(head.ship):getPos(scratchShip)
     local key = handler.key(spec, head.goal, shipPos, head.ship)
     head.drift = handler.drift and handler.drift(spec, head.goal, shipPos, head.ship)
     local advanced = flight.advanced
@@ -523,7 +526,7 @@ end
 ---@return boolean
 local function switchTracking(world, head, spec, flight)
     local track, goal = head.handler.track, head.goal
-    local shipPos = bodyOf(head.ship):getPos()
+    local shipPos = bodyOf(head.ship):getPos(scratchShip)
     if flight.tracking and track.leaves(spec, goal, shipPos, head.ship) then flight.tracking = false end
     if not flight.tracking and track.joins(spec, goal, shipPos, head.ship) then beginTracking(world, head, spec) end
     return flight.tracking
@@ -671,7 +674,7 @@ local function aimGoal(world, head, dt)
     flight.elapsed = flight.elapsed + dt
     if plan.snapshot then plan.snapshot:advance(dt) end
     if plan.phase == Phase.Plan then return end
-    local shipPos = rb:getPos()
+    local shipPos = rb:getPos(scratchShip)
     local dist = shipPos:distance(goal.targetPos)
     PlanFlight.setGoal(world:getNav(), head.slot, goal.frameBody, stopOf(head, shipPos, dist), goal.arrivalRadius)
 end
@@ -860,8 +863,8 @@ local function finishGoal(world, head)
     if not plan then return end
     local rb = bodyOf(ship)
     local arrived = world:getArrived()[head.slot]
-    local dist = rb:getPos():distance(goal.targetPos)
-    local zoneMax = GravityWellSystem:getMaxDriveSpeedAt(rb:getPos(), ConstructComponents.FlightProfile.ProfileOf(ship))
+    local dist = rb:getPos(scratchShip):distance(goal.targetPos)
+    local zoneMax = GravityWellSystem:getMaxDriveSpeedAt(scratchShip, ConstructComponents.FlightProfile.ProfileOf(ship))
     local atCorners = plan.phase == Phase.Plan
 
     if not atCorners and (arrived or flight.turnRevision) and finishArrival(world, head, flight) then return end
@@ -871,7 +874,7 @@ local function finishGoal(world, head)
     else
         eta = flyApproach(head, plan, flight, dist, zoneMax)
     end
-    checkBlocked(order, flight, plan, rb:getPos(), dist, arrived)
+    checkBlocked(order, flight, plan, rb:getPos(scratchShip), dist, arrived)
     local input = ship:get(ConstructComponents.ControlInput)
     if input then NavAgentHelper.writeAxes(world:getAxes(), head.slot, ship, input, head.dt) end
 
@@ -893,7 +896,8 @@ local function finishTrack(world, head)
     finishHold(world, head)
     local goal = head.goal
     local progress = head.order:get(Components.OrderProgress)
-    progress.distanceLeft = math.abs(bodyOf(head.ship):getPos():distance(goal.targetPos) - goal.safeRange)
+    progress.distanceLeft = math.abs(bodyOf(head.ship):getPos(scratchShip):distance(goal.targetPos)
+        - goal.safeRange)
     progress.eta = 0
     progress.nextWaypoint = nil
     head.order:get(Components.OrderStatus):setStatus(Status.Active)

@@ -23,6 +23,15 @@ function ZoneMembershipComponent:setInside(zoneId, inside)
     self._inside[zoneId] = inside or nil
 end
 
+---@param live table<EntityId, true>
+---@return boolean Whether the ship is inside a zone that is not among `live`
+function ZoneMembershipComponent:hasOther(live)
+    for id in pairs(self._inside) do
+        if not live[id] then return true end
+    end
+    return false
+end
+
 ---@return EntityId[] The ids of the zones the ship is inside, in increasing order
 function ZoneMembershipComponent:ids()
     local ids = {}
