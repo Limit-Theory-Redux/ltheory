@@ -332,8 +332,11 @@ end
 function GateEntrySystem:onPreSim(e)
     local game = self.game
     if not game or not game.gates or game.loadJob or not game.playerShip then return end
-    local last = require("Modules.History").Genesis.last
-    GateManager:renew(game, last and last.model)
+    -- (A system on its own, without a galaxy, has no gates to keep up.)
+    if game.galaxy then
+        local genesis = require("Modules.History").Genesis.last
+        GateManager:renew(game, genesis and genesis.model)
+    end
     -- Another system's gates: what was known of the last ones is no more.
     if self.gates ~= game.gates then self:reset(game.gates) end
     local rbCmp = game.playerShip:get(Physics.RigidBody)
