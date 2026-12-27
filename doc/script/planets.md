@@ -425,8 +425,9 @@ Its air, clouds and shading stay the same material's.
   with one even pattern, like leather.
 - **Shades.** The map's variation ends a few texels wide. From afar `groundShade` carries it on down to
   the pixel, every octave as strong as the last, each fading as a pixel grows past it. It breaks up the
-  edges of snow, plants and maria too, and shows snow of many ages. It gives way where the ground's own
-  materials show (from 300 m a pixel to 20 m).
+  edges of snow, plants and maria too, and shows snow of many ages. It eases in with the eye's height
+  over the world (`kFarShade`), not with the distance: a view's far ground is the same as that at its feet,
+  and none of it changes as the eye flies toward it.
 - **Lines on ice.** An icy crust's cracks are found by the pixel (`include/ice_lines`), after Europa's
   lineae: great arcs up to a thousand kilometres long, tapering at their ends, the narrower the more of
   them, with a pair of ridges and darker, reddish ground along them. They swell and thin along their way,

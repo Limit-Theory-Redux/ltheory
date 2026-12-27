@@ -77,6 +77,8 @@ const float kBroadForm = 0.006;
 // How steep such forms are at the terrain's own relief (rise over run) in flat country, and in mountains, whose finer
 // relief is overstated with them.
 const vec2 kBroadSteep = vec2(0.01, 0.045);
+// Between which heights of the eye (metres) the ground takes on the shades it has from orbit.
+const vec2 kFarShade = vec2(3e4, 4e5);
 // How much of the plains' finer relief turns the light from high up (0..1).
 const float kPlainRelief = 0.3;
 
@@ -411,10 +413,12 @@ void main() {
         float snowSlope = slope;
         // Its climate here (include/planet_climate), at its ground's height and the sea's.
         float v = map.y;
-        // From afar its variation goes on past its map's finest, down to the pixel; near by, where what the ground is
-        // made of shows (`groundNear`), that has shades of its own.
+        // From high up its variation goes on past its map's finest, down to the pixel; from lower down what the ground
+        // is made of has shades of its own. By the eye's height over the world, so a view's far ground is that at its
+        // feet, and none of it changes as the eye flies toward it.
         float shade = 0.0;
-        float shadeFar = terrainMesh ? smoothstep(20.0, 300.0, foot * terrainRadiusM) : 1.0;
+        float eyeUpM = (length(eye - origin) / rPlanet - 1.0) * terrainRadiusM;
+        float shadeFar = terrainMesh ? smoothstep(kFarShade.x, kFarShade.y, eyeUpM) : 1.0;
         if (shadeFar > 0.0) shade = shadeFar * groundShade(n0, foot, uint(seed * 65535.0) + 1700u);
         v += 0.22 * shade;
         bool climateHere = hasClimate > 0.5;
