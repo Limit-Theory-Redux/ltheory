@@ -156,6 +156,15 @@ function PhotoCommissionTest:onInput(data)
     end
 end
 
+---Starts a large picture and leaves it being written as the game closes, when the run takes pictures: the file
+---`closing.webp` in their folder has to be whole.
+function PhotoCommissionTest:closeWhileWriting()
+    if not SHOTS then return end
+    RenderCoreSystem:requestHiResShot(SHOTS .. "/closing.webp", Config.render.photo.shotScale)
+    waitUntil("the picture to be drawn", 30, function() return RenderCoreSystem.writingShot ~= nil end)
+    self:check(not File.Exists(SHOTS .. "/closing.webp"), "the game closes while a picture is being written")
+end
+
 ---What the stations of a new game ask for first, and what could be pictured then.
 function PhotoCommissionTest:firstCommission()
     -- A new game's history is made first, behind its loading screen.
@@ -194,6 +203,7 @@ function PhotoCommissionTest:run()
     self:giveUp()
     self:handIn()
     self:lapse()
+    self:closeWhileWriting()
     self:finish()
 end
 
@@ -271,9 +281,22 @@ function PhotoCommissionTest:shutter()
     waitUntil("the last picture", 30, function() return not RenderCoreSystem:isHiResShotPending() end)
     PhotoModeSystem:act("HiResShot")
     local text = PhotoModeSystem:currentVerdict() or ""
-    waitUntil("the picture", 30, function() return not RenderCoreSystem:isHiResShotPending() end)
+    -- The game goes on while a thread writes the file: its frames then, and the longest of them. The first is the
+    -- one that drew the large picture.
+    local at, frames, longest, writing = Engine:getTime(), 0, 0, false
+    waitUntil("the picture", 30, function()
+        local now = Engine:getTime()
+        if writing then frames, longest = frames + 1, math.max(longest, now - at) end
+        at, writing = now, RenderCoreSystem.writingShot ~= nil
+        return not RenderCoreSystem:isHiResShotPending()
+    end)
     self.lastSaved = (PhotoModeSystem:currentNote() or ""):match("^Saved %d+x%d+: (.+)$")
-    if self.lastSaved then self.saved[#self.saved + 1] = self.lastSaved end
+    if self.lastSaved then
+        self.saved[#self.saved + 1] = self.lastSaved
+        Log.Info("PhotoCommissionTest: %d frames while the file was written, the longest %.0f ms", frames,
+            longest * 1000)
+        self:check(frames >= 3, "the game goes on while the file is written (%d frames)", frames)
+    end
     return text
 end
 
@@ -686,6 +709,7 @@ function PhotoCommissionTest:planetPictures()
     local score = record and record.score or 0
     self:aim(along(p, sun, 6 * radius), p)
     self:shutter()
+    self:picture("08-file-saved")
     record = PhotoMissions.recordOf(mission)
     self:check(record ~= nil and record.score >= score, "a worse picture does not replace it (%s, %s)",
         tostring(record and record.score), tostring(score))
@@ -722,8 +746,13 @@ function PhotoCommissionTest:stationPicture()
     local verdict = verdictOf("station", self.other)
     self:expect(verdict, nil, "the station from close by")
     self:live("09-station", self.missions.station, verdict)
+    -- With no room for a file the picture counts all the same.
+    local room = GameState.render.photoSpace
+    GameState.render.photoSpace = 0
     self:shutter()
-    self:check(PhotoMissions.recordOf(self.missions.station) ~= nil, "its commission has its picture")
+    self:check(PhotoMissions.recordOf(self.missions.station) ~= nil and self.lastSaved == nil,
+        "its commission has its picture, without a file")
+    GameState.render.photoSpace = room
 end
 
 ---Launches the test's own ships, far above the player, to stage its battles with: the world's are
