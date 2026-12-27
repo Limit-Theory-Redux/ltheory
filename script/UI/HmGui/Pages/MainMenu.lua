@@ -20,6 +20,8 @@ local LoadgameView = require("UI.HmGui.Views.MainMenu.Loadgame")
 MainMenu:addViewToPage(LoadgameView)
 local SettingsView = require("UI.HmGui.Views.MainMenu.Settings")
 MainMenu:addViewToPage(SettingsView)
+local ScreenSetupView = require("UI.HmGui.Views.MainMenu.ScreenSetup")
+MainMenu:addViewToPage(ScreenSetupView)
 local BackgroundView = require("UI.HmGui.Views.MainMenu.Background")
 MainMenu:addViewToPage(BackgroundView)
 local CreditsView = require("UI.HmGui.Views.MainMenu.Credits")
@@ -31,6 +33,7 @@ function MainMenu:onInput()
         local lastView = MainMenu:getLastView()
         local currentView = MainMenu:getCurrentView()
         if currentView == IntroView then return end -- (it skips the intro)
+        if currentView == ScreenSetupView then return end
 
         if lastView and lastView ~= currentView and currentView.name ~= "Main" then --todo: maybe introduce view hierarchies?
             MainMenu:setView(lastView.name)

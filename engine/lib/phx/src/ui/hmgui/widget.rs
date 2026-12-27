@@ -344,21 +344,25 @@ impl HmGuiWidget {
                 self.min_size = self.calculate_min_size();
             }
             WidgetItem::TextView(image) => {
-                if image.is_some() {
-                    self.inner_min_size = image.as_ref().unwrap().image.get_size().as_vec2();
+                if let Some(image) = image {
+                    self.inner_min_size = image.image.get_size().as_vec2() / image.density;
                 } else {
-                    let scale_factor = hmgui.scale_factor() as f32 * self.scale;
+                    // The text is drawn in the screen's own pixels, and laid out in the GUI's units.
+                    let density = hmgui.scale_factor() as f32;
+                    let scale_factor = density * self.scale;
                     let data = hmgui.data_mut(self.hash);
                     let text_view = data.text_view.as_mut().expect("Cannot get a text view");
 
                     let mut text_ctx = TEXT_CTX.lock().expect("Cannot use text context");
 
-                    let size = text_view
-                        .data_mut()
-                        .calculate_rect(text_ctx.borrow_mut(), scale_factor);
+                    let size = text_view.data_mut().calculate_rect(
+                        text_ctx.borrow_mut(),
+                        scale_factor,
+                        density,
+                    );
 
                     if let Some(size) = size {
-                        self.inner_min_size = size.max(self.min_size_request);
+                        self.inner_min_size = (size / density).max(self.min_size_request);
                     }
                 }
 
@@ -412,7 +416,8 @@ impl HmGuiWidget {
             }
             WidgetItem::TextView(image) => {
                 let mut clipboard = hmgui.clipboard_get_text();
-                let scale_factor = hmgui.scale_factor() as f32 * self.scale;
+                let density = hmgui.scale_factor() as f32;
+                let scale_factor = density * self.scale;
                 let data = hmgui.data_mut(self.hash);
                 let text_view = data.text_view.as_mut().expect("Text view data was not set");
 
@@ -427,12 +432,16 @@ impl HmGuiWidget {
                         text_ctx.borrow_mut(),
                         self.inner_size.x,
                         scale_factor,
+                        density,
                         self.inner_pos,
                         input,
                         focused,
                         &mut clipboard,
                     )
-                    .map(|tex_ref| HmGuiImage::new(tex_ref.clone(), HmGuiImageLayout::TopLeft));
+                    .map(|tex_ref| HmGuiImage {
+                        density,
+                        ..HmGuiImage::new(tex_ref.clone(), HmGuiImageLayout::TopLeft)
+                    });
 
                 if !clipboard.is_empty() {
                     hmgui.clipboard_set_text(clipboard);
@@ -497,6 +506,7 @@ impl HmGuiWidget {
                         .as_ref()
                         .expect("Expected TextView to have a valid image.");
 
+                    let density = image.density;
                     image.draw(hmgui, pos, size);
 
                     if hmgui.in_focus(self) {
@@ -506,10 +516,10 @@ impl HmGuiWidget {
                             data.text_view.as_mut().expect("Text view data was not set");
                         let editable = text_view.is_editable();
                         let cursor_rect = text_view.data().cursor_rect();
-                        let cursor_size = cursor_rect.size();
+                        let cursor_size = cursor_rect.size() / density;
 
                         if editable && cursor_size.x > 0.0 && cursor_size.y > 0.0 {
-                            let cursor_pos = self.inner_pos + cursor_rect.pos();
+                            let cursor_pos = self.inner_pos + cursor_rect.pos() / density;
                             let color = cursor_rect.color();
 
                             hmgui.renderer.rect(cursor_pos, cursor_size, color, None);

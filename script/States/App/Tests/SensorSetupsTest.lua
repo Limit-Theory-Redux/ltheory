@@ -75,18 +75,18 @@ local EXPECT = {
     hiding = {
         fighter = {
             ["In the open"] = 1, ["Next to a rock"] = "0!lost in the background",
-            ["Behind a rock"] = "0!an asteroid blocks EM and heat", ["Cloaked"] = 1, ["Running cold"] = 0,
+            ["Behind a rock"] = "0!an asteroid blocks all below 10¹⁴", ["Cloaked"] = 1, ["Running cold"] = 0,
             ["Firing"] = 0, ["Firing, in the star's glare"] = 0, ["In front of the planet"] = 0,
             ["Behind the planet"] = "0!behind the planet",
         },
         frigate = {
             ["In the open"] = 1, ["Next to a rock"] = "0!lost in the background",
-            ["Behind a rock"] = "0!an asteroid blocks EM and heat", ["Cloaked"] = 1, ["Running cold"] = 0,
+            ["Behind a rock"] = "0!an asteroid blocks all below 10¹⁴", ["Cloaked"] = 1, ["Running cold"] = 0,
             ["Firing"] = 1, ["Firing, in the star's glare"] = 0, ["In front of the planet"] = 0,
             ["Behind the planet"] = "0!behind the planet",
         },
         capital = {
-            ["In the open"] = 2, ["Next to a rock"] = 2, ["Behind a rock"] = "0!an asteroid blocks EM and heat",
+            ["In the open"] = 2, ["Next to a rock"] = 2, ["Behind a rock"] = "0!an asteroid blocks all below 10¹⁴",
             ["Cloaked"] = 2, ["Running cold"] = 2, ["Firing"] = 1, ["Behind the planet"] = "0!behind the planet",
         },
     },

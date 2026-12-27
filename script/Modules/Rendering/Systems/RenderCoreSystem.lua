@@ -247,6 +247,7 @@ function RenderCoreSystem:registerVars()
     -- A screenshot at a multiple of the window's resolution, saved after the
     -- next frame (`requestHiResShot`): { path, scale, done = fun(path)|nil }.
     self.hiResShot       = nil
+    self.writingShot     = nil -- the one a thread writes: { path, done, w, h }
     -- Whether the current frame is that shot's, and the scale it renders at
     self.shotFrame       = false
     self.shotScale       = 1
@@ -573,13 +574,8 @@ function RenderCoreSystem:render(data)
     CameraManager:beginDraw()
     -- The haze's strength the shaders read (Settings > Graphics > Space Haze): a scene may take a share of the
     -- player's (`spaceHazeShare`), or one of its own (`spaceHazeOverride`)
-    local haze = self.spaceHazeOverride
-        or (tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze) * (self.spaceHazeShare or 1)
-    Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
-    -- How bright the sky is: the player's setting (Settings > Graphics > Nebula brightness) times the game's own
-    -- (New Game), which the sky's maps are made without, so either shows at once.
-    local nebula = tonumber(GameState.render.nebulaBrightness) or Config.render.general.nebulaBrightness
-    Renderer:setSkyBrightness(nebula * GameState.gen.nebulaBrightnessScale / Config.gen.nebulaBrightnessScale)
+    Renderer:setSpaceHaze(self:hazeStrength())
+    Renderer:setSkyBrightness(self:skyGain())
     -- The time the shaders animate by (a station's blinking lights): simulated, so it stands still while
     -- paused; wrapped every hour for float precision (every pattern's period divides it).
     Renderer:setShaderTime(SimClock:now() % 3600)
@@ -591,7 +587,8 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
-    self:buildPassLists(self:fadeTime(dt))
+    local viewDt = self:viewTime(dt)
+    self:buildPassLists(viewDt)
     SubscriberProfile:mark("render: pass lists", t) t = Engine:getTime()
     -- What this frame sends to be made ahead (`warm`).
     self.warmLeft = WARM_PER_FRAME
@@ -699,7 +696,7 @@ function RenderCoreSystem:render(data)
     -- Auto exposure: the scene metered, the exposure adapted (ExposureManager), before the UI
     Profiler.Begin('Render.Exposure')
     local exposure, localExposure = ExposureManager:update(self.buffers[Enums.BufferName.buffer0]:mipView(0),
-        self.buffers[Enums.BufferName.zBufferL]:mipView(0), self.ssResX, self.ssResY, dt)
+        self.buffers[Enums.BufferName.zBufferL]:mipView(0), self.ssResX, self.ssResY, viewDt)
     Profiler.End() -- Render.Exposure
     SubscriberProfile:mark("render: exposure", t) t = Engine:getTime()
 
@@ -770,7 +767,7 @@ function RenderCoreSystem:render(data)
     Profiler.End()
 
     Profiler.Begin('Render.Post.Tonemap')
-    self:tonemap(dt)
+    self:tonemap(viewDt)
     self:drawTablePreviews()
     Profiler.End()
 
@@ -817,6 +814,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: present", t)
 
     if self.shotFrame then self:saveHiResShot() end
+    if self.writingShot then self:finishHiResShot() end
 
     ClipRect.Pop()
 
@@ -826,6 +824,22 @@ function RenderCoreSystem:render(data)
     self.frameRate:frame(Engine:getTime())
 
     Profiler.End() -- RenderCore.render
+end
+
+--- The space haze's strength (0-2): the player's setting, or the share or the value the scene takes instead.
+---@return number
+function RenderCoreSystem:hazeStrength()
+    local haze = self.spaceHazeOverride
+        or (tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze) * (self.spaceHazeShare or 1)
+    return Math.Clamp(haze, 0, 2)
+end
+
+--- What the sky's light is times: the player's setting (Settings > Graphics > Nebula brightness) times the
+--- game's own (New Game), which the sky's maps are made without, so either shows at once.
+---@return number
+function RenderCoreSystem:skyGain()
+    local nebula = tonumber(GameState.render.nebulaBrightness) or Config.render.general.nebulaBrightness
+    return nebula * GameState.gen.nebulaBrightnessScale / Config.gen.nebulaBrightnessScale
 end
 
 --- Shows the picture drawn last again, in place of `render`: for a scene that is as good as covered.
@@ -993,14 +1007,15 @@ local function boundOf(meshes)
     return bound
 end
 
---- How long a frame counts for the fades: its simulated time, or the clock's while the game is paused or
---- in slow motion (photo mode), where a body come near would stay a flat dot of its own size.
+--- How long a frame counts for what follows the camera, the fades and the exposure: its simulated time, or the
+--- clock's while the game is paused or in slow motion. The camera still moves then (photo mode): a body come near
+--- would stay a flat dot of its own size, and the picture be exposed for what was in view before.
 ---@param dt number The frame's simulated time
 ---@return number
-function RenderCoreSystem:fadeTime(dt)
+function RenderCoreSystem:viewTime(dt)
     local now = Engine:getTime()
-    local real = math.min(now - (self.fadedAt or now), 0.1)
-    self.fadedAt = now
+    local real = math.min(now - (self.viewedAt or now), 0.1)
+    self.viewedAt = now
     return (GameState.paused or GameState.timeScale < 1) and real or dt
 end
 
@@ -1009,7 +1024,7 @@ end
 --- place by the rigid body, and one item per mesh. An entity wholly behind the
 --- eye is left out before its transform is made; the frustum culling, sorting
 --- and per-draw values happen in `SceneList:submit`.
----@param dt number|nil The frame's time for the fades (`fadeTime`, `Config.render.fade`)
+---@param dt number|nil The frame's time for the fades (`viewTime`, `Config.render.fade`)
 function RenderCoreSystem:buildPassLists(dt)
     local scene = self.scene
     local passRenderFns = self.passRenderFns
@@ -2846,7 +2861,7 @@ function RenderCoreSystem:adaptToStar(exposure)
     self.starExposureWanted = math.min(self.starExposureWanted or 1, exposure)
 end
 
----@param dt number
+---@param dt number seconds the star's exposure follows by (`viewTime`)
 function RenderCoreSystem:tonemap(dt)
     if not self.postSettings.tonemap.enable then return end
 
@@ -3141,6 +3156,92 @@ function RenderCoreSystem:previewPass(name, target, src, lut, fill, x, y)
     pass:finish()
 end
 
+---A small picture's light as the screen would show it: through the bloom, the smoothing, the sharpening, the
+---colour grade and the tone curve in force, without what belongs to the whole screen (the vignette, the grain).
+---The picture counts as a piece of the screen at its own pixels, so the effects reach as far as on the screen.
+---@param light Tex2D RGBA16F
+---@param shown Tex2D RGBA8 of its size
+function RenderCoreSystem:finishPreview(light, shown)
+    local post = self.postSettings
+    local work = self:previewWork(light:getSize())
+    local source = light
+    local function into(name, fill, ...)
+        local target = source == work.a and work.b or work.a
+        self:previewFilter(name, target, fill, source:view(), Samplers.LinearClamp, ...)
+        source = target
+    end
+    if post.bloom.enable then
+        local bloom, tint = post.bloom, post.bloom.glowTint
+        self:previewFilter('bloompre', work.bright, function(p) p.size.x, p.size.y = work.width, work.height end,
+            light:view(), Samplers.LinearClamp)
+        for i = 1, 3 do
+            self:blur(work.across, i == 1 and work.bright or work.rounds[i - 1], 1, 0, bloom.radius, bloom.radius * 0.2)
+            self:blur(work.rounds[i], work.across, 0, 1, bloom.radius, bloom.radius * 0.2)
+        end
+        into('bloomcomposite', function(p)
+            p.spread, p.haze, p.glow = bloom.spread, bloom.haze, bloom.glow / 3
+            p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
+        end, work.rounds[1]:view(), Samplers.LinearClamp, work.rounds[2]:view(), Samplers.LinearClamp,
+            work.rounds[3]:view(), Samplers.LinearClamp)
+    end
+    if post.fxaa.enable then
+        local fxaa = post.fxaa
+        into('fxaa', function(p)
+            p.fxaaQualitySubpix = fxaa.strength
+            p.fxaaQualityEdgeThreshold = fxaa.edgeThreshold or 0.125
+            p.fxaaQualityEdgeThresholdMin = fxaa.edgeThresholdMin or 0.0312
+            p.size.x, p.size.y = work.width, work.height
+        end)
+    end
+    if post.sharpen.enable then
+        into('sharpen_cas', function(p)
+            p.casSharpness = post.sharpen.strength
+            p.size.x, p.size.y = work.width, work.height
+        end)
+    end
+    if post.colorgrade.enable then
+        into('colorgrade', function(p) self:fillColorgrade(p, post.colorgrade.mode, 1) end)
+    end
+    local lut, lutSize = self:colorLut(post.tonemap.lut.file)
+    self:previewFilter('tonemap', shown, function(p)
+        self:fillTonemap(p, lutSize > 2 and post.tonemap.lut.strength or 0, lutSize)
+        p.exposure = self:postExposure()
+        p.vignette.x = 0
+    end, source:view(), Samplers.LinearClamp, lut:view(), Samplers.LinearClamp)
+end
+
+---The textures `finishPreview` works in, for a picture of `size`.
+---@private
+function RenderCoreSystem:previewWork(size)
+    local work = self.previewTextures
+    if work and work.width == size.x and work.height == size.y then return work end
+    local down = self.settings.downSampleRate
+    local function texture(w, h)
+        return Tex2D.Create(math.max(1, math.floor(w)), math.max(1, math.floor(h)), TexFormat.RGBA16F)
+    end
+    work = {
+        width = size.x, height = size.y,
+        a = texture(size.x, size.y), b = texture(size.x, size.y),
+        bright = texture(size.x / down, size.y / down), across = texture(size.x / down, size.y / down),
+        rounds = {},
+    }
+    for i = 1, 3 do work.rounds[i] = texture(size.x / down, size.y / down) end
+    self.previewTextures = work
+    return work
+end
+
+---One filter over a whole target of `finishPreview`, its inputs as `setInputs` takes them.
+---@private
+function RenderCoreSystem:previewFilter(name, target, fill, ...)
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/' .. name)
+    local pass = Renderer:beginPass(self:colorPassDesc('Preview.' .. name, target, 0, false))
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(...)
+    fill(allocParams(pass, shader, name))
+    pass:drawFullscreen()
+    pass:finish()
+end
+
 --- The previews, of the kept copy: each colour grade as the picture's grade and tone curve would have it, the game's
 --- colour table over it; each colour table over the game's own grade.
 ---@private
@@ -3235,20 +3336,21 @@ function RenderCoreSystem:resetPhotoFx()
     self.previews, self.overPicture = nil, nil
 end
 
---- Save the next frame at `scale` times the window's resolution to `path`
---- (PNG), as drawn. The scale is lowered to what fits the texture limit. The
---- frame renders the scene without supersampling, and the buffers are made
---- for it and back after it, so the frame takes longer.
+--- Save the next frame at `scale` times the window's resolution to `path`, as
+--- drawn; its ending names the format (.webp, lossless, or .png). The scale is
+--- lowered to what fits the texture limit. The frame renders the scene without
+--- supersampling, and the buffers are made for it and back after it, so the
+--- frame takes longer. A thread compresses and writes the file.
 ---@param path string
 ---@param scale integer 2 or more
----@param done fun(path: string, width: integer, height: integer)|nil called once it is saved
+---@param done fun(path: string, width: integer, height: integer)|nil called once it is on disk, or could not be saved
 function RenderCoreSystem:requestHiResShot(path, scale, done)
     self.hiResShot = { path = path, scale = scale, done = done }
 end
 
----@return boolean pending a hi-res shot will be taken on the next frame
+---@return boolean pending a hi-res shot will be taken on the next frame, or is being written
 function RenderCoreSystem:isHiResShotPending()
-    return self.hiResShot ~= nil
+    return self.hiResShot ~= nil or self.writingShot ~= nil
 end
 
 --- The largest scale up to `scale` at which a window of `rx` x `ry` fits the
@@ -3265,7 +3367,7 @@ function RenderCoreSystem:fittingShotScale(rx, ry, scale)
     return math.max(1, scale)
 end
 
---- Save the frame just drawn, the finished image in buffer0, for the pending hi-res shot.
+--- Save the frame just drawn, the finished image in buffer0, for the pending hi-res shot. A thread writes it.
 function RenderCoreSystem:saveHiResShot()
     local shot = self.hiResShot
     self.hiResShot = nil
@@ -3280,9 +3382,29 @@ function RenderCoreSystem:saveHiResShot()
     pass:drawFullscreen()
     pass:finish()
     Renderer:sync()
-    flipped:save(shot.path)
-    Log.Info('Hi-res screenshot (%dx%d) saved to <%s>', self.resX, self.resY, shot.path)
-    if shot.done then shot.done(shot.path, self.resX, self.resY) end
+    flipped:saveAsync(shot.path)
+    self.writingShot = { path = shot.path, done = shot.done, w = self.resX, h = self.resY }
+end
+
+--- Tells of the hi-res shot being written once that is over.
+function RenderCoreSystem:finishHiResShot()
+    if Tex2D.SavesRunning() > 0 then return end
+    local shot = self.writingShot
+    self.writingShot = nil
+    if File.Exists(shot.path) then
+        Log.Info('Hi-res screenshot (%dx%d) saved to <%s>', shot.w, shot.h, shot.path)
+    end
+    if shot.done then shot.done(shot.path, shot.w, shot.h) end
+end
+
+---The fit of the finished picture to the screen (include/screen_fit), from the player's screen setup; both 0
+---while the screen is taken as it is.
+---@return number dark
+---@return number bright
+function RenderCoreSystem:screenFit()
+    local reach = Config.render.screenFit.reach
+    local dark, bright = tonumber(GameState.render.screenDark) or 0, tonumber(GameState.render.screenBright) or 0
+    return Math.Clamp(dark, -1, 1) * reach, -Math.Clamp(bright, -1, 1) * reach
 end
 
 --- Draw the final image over the whole window. The `fullscreen_ndc` quad has
@@ -3298,10 +3420,13 @@ function RenderCoreSystem:present(pass)
         local p = allocParams(pass, upscale, 'upscale')
         p.size.x, p.size.y = self.resX, self.resY
         p.stretch = Config.render.general.upscaleStretch
+        p.fit.x, p.fit.y = self:screenFit()
         pass:drawFullscreen()
         return
     end
-    local sh = Cache.Shader('fullscreen_ndc', 'filter/identity')
+    local dark, bright = self:screenFit()
+    local fitted = dark ~= 0 or bright ~= 0
+    local sh = Cache.Shader('fullscreen_ndc', fitted and 'filter/screen_fit' or 'filter/identity')
     pass:setPipeline(Pipelines.get(sh, FullscreenState))
     -- The buffer is the size of the window, so this is a copy: sample exactly one texel per
     -- pixel. (A linear filter at texel centres is a copy only up to the rounding of the
@@ -3310,6 +3435,10 @@ function RenderCoreSystem:present(pass)
     -- On a hi-res shot's frame the image is larger than the window: filter it down.
     local sampler = self.shotFrame and Samplers.LinearClamp or Samplers.Point
     pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), sampler)
+    if fitted then
+        local p = allocParams(pass, sh, 'screen_fit')
+        p.fit.x, p.fit.y = dark, bright
+    end
     pass:drawFullscreen()
 end
 

@@ -53,6 +53,7 @@ local Component = require("Core.ECS.Component")
 ---@field oz number|nil The same, z
 ---@field leftScene boolean|nil It still moves as it did in the scene: it has made no decision since
 ---@field drivenAt number|nil When its drive was last set to its way (`FarFlight.setDrive`)
+---@field charged number|nil The charge a drive that charges was given then (seconds)
 ---@field decideDt number|nil Seconds since its last decision
 ---@field facing Vec3f|nil The heading its body was last turned to
 ---@overload fun(self: DormantComponent): DormantComponent subclass internal

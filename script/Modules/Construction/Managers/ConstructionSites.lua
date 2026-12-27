@@ -16,8 +16,10 @@ local Depots = require("Modules.Construction.Managers.Depots")
 local LateGoods = require("Modules.Construction.Managers.LateGoods")
 local Economy = require("Modules.Economy.Components")
 local Celestial = require("Modules.CelestialObjects.Components")
+local StarHeat = require("Modules.CelestialObjects.StarHeat")
 local Drones = require("Modules.Drones.Components")
 local Physics = require("Modules.Physics.Components")
+local Travel = require("Modules.Travel.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -282,7 +284,8 @@ end
 
 -- Where ----------------------------------------------------------------------------------------------
 
----Whether a body `radius` large at `at` keeps its distance to the stations, sites, planets and ore fields.
+---Whether a body `radius` large at `at` keeps its distance to the stations, sites, planets, moons, gates and ore
+---fields.
 ---@param at Position
 ---@param radius number Game units
 ---@param gapM number|nil That distance in metres, `clearM` by default
@@ -302,8 +305,10 @@ function ConstructionSites.isClear(at, radius, gapM, beside)
             if Registry:hasEntity(entry.entity) and near(entry.entity) then return false end
         end
     end
-    for planet in Registry:view(Celestial.Planet) do
-        if near(planet) then return false end
+    for _, component in ipairs({ Celestial.Planet, Celestial.Moon, Travel.Gate }) do
+        for entity in Registry:view(component) do
+            if near(entity) then return false end
+        end
     end
     for _, field in ipairs(spawner().fields) do
         local c, half = field.centre, field.halfExtent + radius
@@ -312,6 +317,47 @@ function ConstructionSites.isClear(at, radius, gapM, beside)
         end
     end
     return true
+end
+
+---Whether a station can stand at `at` for the star's heat and the way there: no ship is warned of the heat there
+---(`StarHeat`), and it is not much farther out (`ConstructionConfig.edgeShare`) than the outermost planet, gate,
+---station or ore field.
+---@param at Position
+---@return boolean
+function ConstructionSites.isWithin(at)
+    local warn, centre = Config.game.starHeat.warn, nil
+    for star in Registry:view(Celestial.Star) do
+        local position, luminosity = EntityPosition.Get(star), star:get(Celestial.Luminosity)
+        if luminosity and position:distance(at) < StarHeat.radius(warn, luminosity:getLuminosity()) then
+            return false
+        end
+        centre = centre or position
+    end
+    if not centre then return true end
+    local most = at:distance(centre) / (1 + ConstructionConfig.edgeShare)
+    for _, component in ipairs({ Celestial.Planet, Travel.Gate }) do
+        for entity in Registry:view(component) do
+            if EntityPosition.Get(entity):distance(centre) >= most then return true end
+        end
+    end
+    for _, entry in ipairs(spawner():getStations()) do
+        if Registry:hasEntity(entry.entity) and EntityPosition.Get(entry.entity):distance(centre) >= most then
+            return true
+        end
+    end
+    for _, field in ipairs(spawner().fields) do
+        local c = field.centre
+        if Position(c[1], c[2], c[3]):distance(centre) + field.halfExtent >= most then return true end
+    end
+    return false
+end
+
+---Whether a new station `radius` large can stand at `at`.
+---@param at Position
+---@param radius number Game units
+---@return boolean
+local function hasRoom(at, radius)
+    return ConstructionSites.isClear(at, radius) and ConstructionSites.isWithin(at)
 end
 
 ---What a station is placed by: a station or a planet, or an ore or gas field (one of `SpawnerSystem.fields`).
@@ -357,10 +403,26 @@ function ConstructionSites.placeBeside(beside, kind)
         for i = 0, 7 do
             local a = turn + i * math.pi / 4
             local at = Position(centre.x + math.cos(a) * distance, centre.y, centre.z + math.sin(a) * distance)
-            if ConstructionSites.isClear(at, radius) then return at end
+            if hasRoom(at, radius) then return at end
         end
     end
     return nil
+end
+
+---The planet whose space a spot is in: the nearest one it is no farther from than the outermost ring stations are
+---built on round it; nil for open space.
+---@param at Position
+---@return Entity|nil planet
+function ConstructionSites.planetAt(at)
+    local best, least = nil, math.huge
+    local rings = ScaleConfig:toGameUnits(ConstructionConfig.placeM, "starSystem") * (ConstructionConfig.placeRings - 1)
+    for planet in Registry:view(Celestial.Planet) do
+        local centre, first = ringsOf(planet, 0)
+        local distance = centre:distance(at)
+        -- A little over, for a spot on the ring itself.
+        if distance <= (first + rings) * 1.001 and distance < least then best, least = planet, distance end
+    end
+    return best
 end
 
 ---The realm whose space a place is in: its planet's holder, or the system's; nil for unclaimed space.
@@ -455,8 +517,9 @@ end
 ---@field total number
 ---@field why string|nil "building already", "permission", "no room" or "funds"
 
----What a building would cost an owner now: a new station (`kind`, at `position` or a clear place beside `beside`),
----or a station's extension (`module`, `station`).
+---What a building would cost an owner now: a new station (`kind`, at `position` or a clear place beside `beside`; a
+---`position` without one is in the space of the planet it is at, `planetAt`), or a station's extension (`module`,
+---`station`).
 ---@param spec { owner: Entity, kind: string|nil, size: integer|nil, recipes: table|nil, beside: ConstructionPlace|nil, position: Position|nil, module: ProductionModuleDefinition|nil, station: Entity|nil }
 ---@param job FoundingJob|nil The founding it is asked for, which doesn't keep itself from starting
 ---@return ConstructionQuote
@@ -466,10 +529,11 @@ function ConstructionSites.quote(spec, job)
         crew = 0, ownDrones = false, depot = spec.kind and ConstructionConfig.depot.credits or 0, permit = 0 }
     local position, clear, allowed = spec.position, true, true
     if spec.kind then
-        position = position or (spec.beside and ConstructionSites.placeBeside(spec.beside, spec.kind))
-        clear = position ~= nil and ConstructionSites.isClear(position,
+        local beside = spec.beside or (position and ConstructionSites.planetAt(position))
+        position = position or (beside and ConstructionSites.placeBeside(beside, spec.kind))
+        clear = position ~= nil and hasRoom(position,
             ScaleConfig:toGameUnits(StationEconomies[spec.kind].radiusM[2], "starSystem"))
-        quote.holder = ConstructionSites.holderOf(spec.beside)
+        quote.holder = ConstructionSites.holderOf(beside)
         allowed, quote.permit = ConstructionSites.permitOf(spec.owner, quote.holder)
     else
         position = EntityPosition.Get(spec.station)
@@ -547,7 +611,9 @@ end
 ---Founds a new station: its site stands at `position`, or at a clear place beside `beside`, and a `BuildStation`
 ---project of its owner's holds what it costs. In a task its hull is made over frames; the credits are taken, and
 ---the site is there, only once it stands (`settle`).
----@param spec table `kind`, `owner`, `position` or `beside` (`ConstructionPlace`; with both, `beside` says whose space it is in), and optionally `size`, `recipes` (`ConstructionSpec`), `seed` and `founded(site, project)`, called as soon as it is there
+---With both, `beside` says whose space it is in; with only a `position` the planet it is at does (`planetAt`).
+---@param spec table `kind`, `owner`, `position` or `beside` (`ConstructionPlace`), and optionally `size`,
+---`recipes` (`ConstructionSpec`), `seed` and `founded(site, project)`, called as soon as it is there
 ---@return Entity|nil site, string|nil why Why there is none: a quote's `why`, or "gone" when the scene or the owner went meanwhile
 function ConstructionSites.found(spec)
     -- A save meets either no station or a whole one.
@@ -557,7 +623,7 @@ function ConstructionSites.found(spec)
     if not position then return nil, "no room" end
     local whole = {}
     for key, value in pairs(spec) do whole[key] = value end
-    whole.position = position
+    whole.position, whole.beside = position, spec.beside or ConstructionSites.planetAt(position)
     local why = ConstructionSites.quote(whole).why
     if why then return nil, why end
     if not FrameScheduler:inTask() then return raise(whole) end

@@ -19,7 +19,7 @@ armor, its modules' wear and cargo.
 |---|---|---|
 | `load` | scene | each cargo ship docks at one station and buys its share of the plan |
 | `gather` | scene | they meet off the first ship's station |
-| `outbound` | scene | they fly to the gate, each guard with a cargo ship, drift apart on the way and close up there |
+| `outbound` | scene | they fly to the gate as one wing behind the first cargo ship, each guard beside its own, and close up there if a fight split them |
 | `crossing` | scene | the escorts are paid, then the ships go through one by one, the leading one last |
 | `transit` | record | a jump's time (`jumpS`) |
 | `trading` | record | it sells into the system's stock and loads for the way home (`tradeS`) |

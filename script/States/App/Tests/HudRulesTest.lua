@@ -171,14 +171,14 @@ function HudRulesTest:onInit()
     local station = contact("station", "neutral", 3, 3, 8000)
     f.sensor = { scanning = true, heardWithin = 5000, target = { contact = station }, objects = { station,
         contact("ship", "hostile", 1, 2, 3000), contact("ship", "hostile", 0, 2, 900, true),
-        contact("asteroid", nil, 0, 0, 100) } }
+        contact("asteroid", nil, 2, 2, 100), contact("star", nil, 1, 1, 1e9) } }
     f.navigation.zoneType, f.view.cameraName = Enums.GravityWellZone.Planet, "FirstPerson"
     f.navigation.autopilot, f.navigation.autopilotEta, f.navigation.dockState = true, 42, "leaving"
     v = HudRules.state(f, s).values
     check(v["target.exists"] and v["target.kind"] == "station" and v["target.standing"] == "neutral"
         and v["target.tier"] == 3 and v["target.distance"] == 8000, "the target, classed")
     check(v["contacts.heard"] == 2 and v["contacts.hostile"] == 1 and v["contacts.nearest_hostile"] == 3000
-        and v.scanning and v.heard_within == 5000, "contacts: heard, hostile (not ghosts)")
+        and v.scanning and v.heard_within == 5000, "contacts: heard, hostile (not ghosts, nor a rock or a star)")
     check(v.zone == "planet" and v.camera == "first_person" and v["autopilot.eta"] == 42
         and v["dock.state"] == "leaving", "zone, camera, autopilot, docking")
     f.sensor.target = { contact = contact("ship", "hostile", 1, 1, 2000) }

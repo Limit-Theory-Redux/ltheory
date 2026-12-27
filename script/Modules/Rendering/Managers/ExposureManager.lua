@@ -219,7 +219,7 @@ end
 ---@param depth TexView its linear depth (0 where nothing was drawn: the backdrop)
 ---@param w number the scene's width (pixels)
 ---@param h number its height
----@param dt number seconds since the last frame
+---@param dt number seconds since the last frame, by the clock while the game stands still: 0 adapts nothing
 ---@return TexView state
 ---@return TexView localExposure
 function ExposureManager:update(scene, depth, w, h, dt)
