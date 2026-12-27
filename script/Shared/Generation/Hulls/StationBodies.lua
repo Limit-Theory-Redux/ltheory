@@ -19,6 +19,7 @@ local StationBodies = {}
 local FAMILIES = {
     Bloom = require("Shared.Generation.Hulls.Bodies.Bloom"),
     Crescent = require("Shared.Generation.Hulls.Bodies.Crescent"),
+    Depot = require("Shared.Generation.Hulls.Bodies.Depot"),
     Druse = require("Shared.Generation.Hulls.Bodies.Druse"),
     Monolith = require("Shared.Generation.Hulls.Bodies.Monolith"),
     Rig = require("Shared.Generation.Hulls.Bodies.Rig"),
