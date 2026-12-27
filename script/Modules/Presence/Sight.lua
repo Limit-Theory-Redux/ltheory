@@ -13,6 +13,10 @@ local home = nil
 ---Whether the camera shows an entity (nil: all of them).
 ---@type (fun(entity: Entity): boolean)|nil
 local shows = nil
+---The entity the camera goes along with, by id, and how far it keeps from it. On its drive a ship covers more between
+---two frames than what is near: its place measured against the eye of a moment ago would call it far.
+---@type integer|nil, number
+local along, alongAt = nil, 0
 
 ---A camera looks from elsewhere than `ship`, and shows what `showsEntity` accepts (nil: everything).
 ---@param ship Entity|nil
@@ -21,9 +25,16 @@ function Sight.lookFrom(ship, showsEntity)
     home, shows = ship, showsEntity
 end
 
+---The camera goes along with `entity`, `distance` from it (nil: with none).
+---@param entity Entity|nil
+---@param distance number|nil
+function Sight.goAlong(entity, distance)
+    along, alongAt = entity and entity.id, distance or 0
+end
+
 ---The camera is the ship's own again.
 function Sight.reset()
-    home, shows = nil, nil
+    home, shows, along = nil, nil, nil
 end
 
 ---@param a Position
@@ -42,7 +53,8 @@ end
 ---@return number
 function Sight.distance(entity, at, eye)
     if not eye then return math.huge end
-    local d = (shows and not shows(entity)) and math.huge or apart(at, eye)
+    local d = math.huge
+    if not shows or shows(entity) then d = entity.id == along and alongAt or apart(at, eye) end
     if home then
         local rb = Registry:hasEntity(home) and home:get(PhysicsComponents.RigidBody)
         local body = rb and rb:getRigidBody()

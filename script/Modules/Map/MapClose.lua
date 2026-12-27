@@ -211,7 +211,8 @@ return function(MapView)
     ---Opens the look when it was asked for (each frame, before the camera updates).
     function MapView:openCloseAsked()
         local c = stateOf(self)
-        if not c.pending or self.modeSet ~= "command" then return end
+        -- (In its first frame open the map doesn't know yet whether it shows the system.)
+        if not c.pending or self.modeSet ~= "command" or not self.sysAlpha then return end
         c.pending = nil
         if self:closeAllowed() then self:openClose() end
     end

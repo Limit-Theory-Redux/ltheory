@@ -341,6 +341,8 @@ function MapView:useWorldCamera(on)
     if on then
         local tactical = self.cameraMode == "tactical"
         Sight.lookFrom(self.playerShip, tactical and self:sceneSight() or nil)
+        local f = self.follow
+        Sight.goAlong(f and f.entity, self.camera.dist / self.sysScale)
         RenderCoreSystem:setUnseen(tactical and self.unseen or nil)
     else
         Sight.reset()

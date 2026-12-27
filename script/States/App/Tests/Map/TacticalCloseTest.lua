@@ -144,14 +144,14 @@ add(function(self, n, s)
     if n == 3 then self:map().camera:turn(-math.pi, 0) end
     return s > 1
 end)
--- Two ships far above the system's plane, out of the sensors' reach: they go virtual, and nobody has found them.
--- The one found by nobody trades: later it is the player's, and only a trading ship has a hold for the fleet's list.
+-- Three ships far above the system's plane, out of the sensors' reach: they go virtual, and nobody has found them.
+-- One trades (`far`): it flies off to its work at once, and later it is the player's.
 add(function(self, n, s)
     local map = self:map()
     if n == 1 then
         local p = bodyOf(self.playerShip):getPos()
-        for i, name in ipairs({ "hidden", "near" }) do
-            local ship = SpawnerSystem:spawnAgent({ kind = "Hauler", economy = name == "hidden",
+        for i, name in ipairs({ "hidden", "near", "far" }) do
+            local ship = SpawnerSystem:spawnAgent({ kind = "Hauler", economy = name == "far",
                 position = Position(p.x + ScaleConfig:toGameUnits(200e3 * i, "starSystem"), p.y + 0.3 * map.systemReach, p.z) })
             Presence.DormantShips:allow(ship)
             self[name] = ship
@@ -241,16 +241,16 @@ add(function(self, _, s)
     self:check(math.abs(map.camera.dist / self.wide - 1) < 0.05, "2D goes back to the view before (%.3g)", map.camera.dist / self.wide)
     return true
 end)
--- The ship nobody found, now the player's: far off, asleep, and known.
+-- The trading ship, now the player's: far off, asleep, on its way.
 add(function(self, n, s)
     local map = self:map()
     if n == 1 then
-        self.hidden:get(Economy.Ownership):setOwner(PlayerManager:getPlayer().id)
+        self.far:get(Economy.Ownership):setOwner(PlayerManager:getPlayer().id)
         map:setCameraMode("3d")
     end
     if s < 2.5 then return end
-    self:check(self.hidden:get(Presence.Components.Dormant) ~= nil, "a ship of the player's far off is asleep")
-    PlayerFleet:select({ self.hidden })
+    self:check(self.far:get(Presence.Components.Dormant) ~= nil, "a ship of the player's far off is asleep")
+    PlayerFleet:select({ self.far })
     map:setCameraMode("tactical")
     return true
 end)
@@ -258,8 +258,9 @@ add(function(self, _, s)
     local map = self:map()
     if s < 2.5 then return end
     local lead = map:closeLead()
-    self:check(lead ~= nil and lead.entity.id == self.hidden.id, "it opens on the ship picked")
-    self:check(self.hidden:get(Presence.Components.Dormant) == nil, "which is in the scene as the view gets there")
+    self:check(lead ~= nil and lead.entity.id == self.far.id, "it opens on the ship picked")
+    self:check(self.far:get(Presence.Components.Dormant) == nil and self.far:get(Rendering.Render):isVisible(),
+        "which is in the scene as the view gets there")
     shot(self, "far-ship")
     return true
 end)
