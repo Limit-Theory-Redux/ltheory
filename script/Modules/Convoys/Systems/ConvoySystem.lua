@@ -590,13 +590,20 @@ local function guard(cargo, guards)
     end
 end
 
----Flies the convoy to a place, each ship to its own there, side by side: they set off together. Under the travel
----drive they drift apart, a ship that follows another far more than one with a goal of its own; the first at a
----gate waits for the others.
+---Sends each cargo ship to its own place where they meet.
+---@param convoy Convoy
 ---@param cargo { ship: Entity }[]
----@param placeOf fun(slot: integer): Position
-local function flyTo(cargo, placeOf)
-    for i, m in ipairs(cargo) do ConvoyShips.send(m.ship, placeOf(i)) end
+local function meet(convoy, cargo)
+    for i, m in ipairs(cargo) do ConvoyShips.send(m.ship, placeAt(convoy, i)) end
+end
+
+---Flies the convoy to a place as one: the first cargo ship flies there, and the others are its wing, so they leave
+---and arrive with it on the travel drive too.
+---@param cargo { ship: Entity }[]
+---@param place Position
+local function flyTo(cargo, place)
+    ConvoyShips.send(cargo[1].ship, place)
+    for i = 2, #cargo do ConvoyShips.order(cargo[i].ship, "follow", cargo[1].ship) end
 end
 
 ---Whether every ship is within `metres` of a place.
@@ -639,7 +646,7 @@ end
 
 function STAGES.gather(self, convoy, cargo, guards, entry, now)
     guard(cargo, guards)
-    flyTo(cargo, function(slot) return placeAt(convoy, slot) end)
+    meet(convoy, cargo)
     local reach = Config.gatheredM + Config.placeM * #cargo
     if not allNear(cargo, placeAt(convoy, 1), reach) and now - convoy.since < Config.gatherMostS then return end
     -- What it carries now, at the start prices: what raiders see. With nothing aboard there is no convoy.
@@ -675,11 +682,11 @@ function STAGES.outbound(self, convoy, cargo, guards, entry, now)
     local place, reach = self:gatePoint(convoy.to)
     if not place then return self:finish(convoy, "its gate is gone") end
     guard(cargo, guards)
-    flyTo(cargo, function(slot) return Position(place.x, place.y + units(Config.placeM) * (slot - 1), place.z) end)
+    flyTo(cargo, place)
     self:raiders(convoy, cargo, guards, entry, convoy.to)
     if not convoy.atGate and ConvoyShips.at(cargo[1].ship):distance(place) <= reach then convoy.atGate = now end
     if convoy.atGate then
-        -- The others may be some way behind it, and its guards may be in a fight.
+        -- One that a hit knocked out of the drive is some way behind it, and its guards may be in a fight.
         local near = allNear(cargo, place, Config.atGateM) and allNear(guards, place, Config.atGateM)
         if not near and now - convoy.atGate < Config.closeUpMostS then return end
         self:endEscorts(convoy, true)
@@ -718,7 +725,7 @@ end
 
 function STAGES.inbound(self, convoy, cargo, guards, entry, now)
     guard(cargo, guards)
-    flyTo(cargo, function(slot) return placeAt(convoy, slot) end)
+    flyTo(cargo, placeAt(convoy, 1))
     self:raiders(convoy, cargo, guards, entry, convoy.system)
     local there = ConvoyShips.metres(ConvoyShips.at(cargo[1].ship), placeAt(convoy, 1)) <= Config.gatheredM
     if not there and now - convoy.since < Config.flyMostS then return end
