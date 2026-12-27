@@ -372,7 +372,9 @@ leaving it gives back the view as it was.
   no row changes its place while the pointer is over the list. `CommandList` keeps the player's choices,
   saved with the game.
 - **The card** (left) is about the one thing picked: the map's own panel, a fleet ship's with its orders
-  under it, or `MapCommandCard`'s for a wing, several ships, a mission, a project or another system.
+  under it, or `MapCommandCard`'s for a wing, several ships, a mission, a project or another system. A fleet
+  ship's begins with what it does and why ([economy.md](economy.md#why-a-ship-does-what-it-does)); in the list a
+  ship that waits says why in place of what it does.
 - **The system's overview** opens in the card's place with SYSTEM INFO, at the system's name, until
   something is picked.
 - **Show on map** (bottom left, `MapOverlay:drawShown`) has the layers, the search, the modes beside Assets (the

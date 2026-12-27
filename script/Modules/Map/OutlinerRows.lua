@@ -52,6 +52,7 @@ local ICONS = { flagship = "\u{f124}", ship = "\u{f0fb}", station = "\u{f0e8}", 
 ---@field name string
 ---@field icon string|nil
 ---@field note string|nil What it does, or how far it is
+---@field doing string|nil The word for what it does, when `note` says why it waits
 ---@field sign OutlinerSign|nil
 ---@field depth integer 1 for a ship under its wing
 ---@field entity Entity|nil
@@ -118,10 +119,17 @@ local function assetRow(asset, now)
         rate = require("Modules.Economy.Managers.AccountManager"):earningRate(asset.entity)
     end
     local sign = signOf(asset)
+    -- A ship that waits says what for.
+    local waits
+    if asset.kind == "ship" and (asset.state == State.Idle or asset.state == State.Waiting) then
+        local _, why = PlayerAssets.reasonOf(asset)
+        waits = why
+    end
     return {
         kind = kind, key = CommandList.assetKey(asset.entity), name = asset.name, icon = ICONS[kind], depth = 0,
-        note = (sign == SIGNS.fire or sign == SIGNS.idle) and sign.word
+        note = sign == SIGNS.fire and sign.word or waits or sign == SIGNS.idle and sign.word
             or asset.kind == "flagship" and "you fly it" or asset.activity,
+        doing = asset.kind == "ship" and idle(asset) and SIGNS.idle.word or waits and "waits" or nil,
         sign = sign, entity = asset.entity, asset = asset, ships = asset.kind == "ship" and { asset.entity } or nil,
         orders = ordersOf(asset), hull = asset.hull, hold = asset.hold,
         distance = asset.kind ~= "flagship" and asset.distance or nil, rate = rate,
@@ -134,7 +142,7 @@ end
 local function doingOf(rows)
     local word
     for _, row in ipairs(rows) do
-        local own = row.note and row.note:match("^%S+") or ""
+        local own = row.doing or row.note and row.note:match("^%S+") or ""
         if word and own ~= word then return "mixed" end
         word = own
     end

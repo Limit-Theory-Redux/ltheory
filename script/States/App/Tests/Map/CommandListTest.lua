@@ -4,7 +4,7 @@
 -- list's rows, that a wing is made from picked ships and named by typing, that a ship dragged onto it joins it and one
 -- dropped on "no wing" leaves, that the menus offer what they should, that joining, changing numbers and ending a wing
 -- keep every ship, that an order goes to the whole wing, that Expand, a fold, a pin and the names last through a
--- save, and that the system's overview opens at its name. Logs each failed check and ends with a failure exit code.
+-- save, that a ship says why it waits, and that the system's overview opens at its name. Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Map/CommandListTest
 --   LTHEORY_COMMAND_LIST_SHOTS   a folder: a screenshot of the list narrow and wide, a drag, a menu and the overview
@@ -317,7 +317,22 @@ steps[#steps + 1] = function(self)
     -- Orders go to every ship of the wing.
     PlayerFleet:command(PlayerFleet:group(1), "hold")
     self:check(PlayerFleet:commandOf(a) == "hold" and PlayerFleet:commandOf(b) == "hold", "an order goes to the whole wing")
+    -- A ship says what it does and why, from what its captain noted.
+    local AgentReasons = require("Modules.Economy.Managers.AgentReasons")
+    local does, why = AgentReasons.of(b)
+    self:check(does ~= nil and why == "your order", "an ordered ship says it is your order (%s: %s)", tostring(does), tostring(why))
     PlayerFleet:command(PlayerFleet:group(1), "resume")
+    local agent = require("Modules.People.Managers.PeopleManager"):commandOf(c, Economy.EconomyAgent)
+    local state, noted, about, orders, job = agent.state, agent.why, agent.whyAbout, agent.orders, agent.job
+    agent.state, agent.job, agent.orders = Enums.EconomyAgentState.Waiting, nil, "trade"
+    agent.why = AgentReasons.Why.NoWork
+    does, why = AgentReasons.of(c)
+    self:check(does == "waits" and why == "no trade here pays", "a trader without work says so (%s: %s)", tostring(does),
+        tostring(why))
+    agent.why = nil
+    does, why = AgentReasons.of(c)
+    self:check(does == "waits" and why == nil, "and without a known reason it gives none (%s)", tostring(why))
+    agent.state, agent.why, agent.whyAbout, agent.orders, agent.job = state, noted, about, orders, job
     -- A second wing, numbers changed, joined and ended: no ship is lost.
     local n = PlayerWings:create({ c })
     self:check(n == 2, "the next wing is wing 2 (%s)", tostring(n))

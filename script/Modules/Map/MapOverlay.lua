@@ -821,8 +821,14 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         if e.orbitRadius then lines[#lines + 1] = { "Orbit", UniverseScaleConfig:formatDistance(e.orbitRadius) } end
         local asset = e.own and PlayerAssets:rowOf(e.entity)
         if asset then
-            -- One of the player's: what it does, under which orders, its hull.
-            lines[#lines + 1] = { "Doing", asset.activity or "" }
+            -- One of the player's: what it does, under which orders, its hull. On Command a ship says why too.
+            if view.modeSet == "command" and asset.kind == "ship" then
+                for i, text in ipairs(MapCommandCard.reason(asset, w - 28 * k)) do
+                    table.insert(lines, i, { "", text = text })
+                end
+            else
+                lines[#lines + 1] = { "Doing", asset.activity or "" }
+            end
             -- On Command the buttons under the lines show them.
             if asset.orders and view.modeSet ~= "command" then
                 lines[#lines + 1] = { "Orders", AssetsRenderSystem.OrderNames[asset.orders] or asset.orders, color = C.UpInk }
@@ -862,7 +868,9 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         if bodyInfo then
             local told = {}
             for _, l in ipairs(lines) do told[l[1]] = true end
-            if view.modeSet == "command" and asset and asset.orders then told["Orders"] = true end
+            if view.modeSet == "command" and asset then
+                told["Orders"], told["Doing"] = told["Orders"] or asset.orders ~= nil, true
+            end
             for _, l in ipairs(bodyInfo(view, e) or {}) do
                 if not told[l[1]] or l[1] == "" then lines[#lines + 1] = l end
             end
@@ -914,6 +922,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             local bx, bw, by, bh = x + 14 * k, w - 28 * k, ly + rowH * 0.5 - 3 * k, 6 * k
             DrawEx.SimpleRect(bx, by, bw * l.bar - k, bh, MapStyle.color(l.from))
             DrawEx.SimpleRect(bx + bw * l.bar + k, by, bw * (1 - l.bar) - k, bh, MapStyle.color(l.to))
+        elseif l.text then
+            MapStyle.text(l.text, 13, x + 14 * k, ly, w - 28 * k, rowH, C.Ink, 1, F.Regular)
         elseif l.color then
             DrawEx.SimpleRect(x + 14 * k, ly + rowH * 0.5 - 3 * k, 6 * k, 6 * k, MapStyle.color(c))
             MapStyle.row(x + 26 * k, ly, w - 40 * k, rowH, l[1], l[2], c)

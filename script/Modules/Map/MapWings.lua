@@ -405,12 +405,14 @@ return function(MapView)
         return self:dropOnEntry(drag, entry)
     end
 
-    ---What dropping the drag at a point of the screen would do: on a row, or past the panels on the map.
+    ---What dropping the drag at a point of the screen would do: on a row, or past the panels on the map; nothing
+    ---outside the window.
     ---@param drag { ships: Entity[], name: string, wing: integer|nil }
     ---@param x number
     ---@param y number
     ---@return { text: string, apply: fun() }|nil
     function MapView:dropAt(drag, x, y)
+        if x < 0 or y < 0 or x > self.camera.w or y > self.camera.h then return nil end
         local button = self:overControls(x, y)
         if not button then return self:dropOnMap(drag) end
         return button.row and self:dropOn(drag, button.row) or nil
@@ -446,6 +448,13 @@ return function(MapView)
     function MapView:updateDrag(x, y)
         local press = self.press
         if not press then return end
+        if self.drag then
+            -- Ships lost or sold meanwhile are no longer dragged; with the last of them the drag ends.
+            local left = {}
+            for _, ship in ipairs(self.drag.ships) do if PlayerFleet:owns(ship) then left[#left + 1] = ship end end
+            if #left == 0 and #self.drag.ships > 0 then return self:letGoKeys() end
+            self.drag.ships = left
+        end
         if MapActions.Select:isDown() then
             local moved = math.abs(x - press.x) + math.abs(y - press.y)
             if not self.drag and press.ships and moved > DRAG_MIN_PX * MapStyle.scale then

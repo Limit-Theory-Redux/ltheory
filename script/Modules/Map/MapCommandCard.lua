@@ -89,6 +89,21 @@ local function slotsOf(ships)
     return slots.list
 end
 
+---What a fleet ship does and why, as a sentence of at most two lines `w` wide, kept with its row of the list.
+---@param asset PlayerAssetRow
+---@param w number
+---@return string[]
+function MapCommandCard.reason(asset, w)
+    local said = asset.said
+    if not said or said.w ~= w then
+        local does, why = PlayerAssets.reasonOf(asset)
+        local text = (does or ""):gsub("^%l", string.upper) .. (why and ": " .. why or "")
+        said = { w = w, lines = MapStyle.wrap(text, F.Regular, 13, w, 2) }
+        asset.said = said
+    end
+    return said.lines
+end
+
 ---What fleet ships can be told, under a card: orders for now, the work they do when free, and for a single ship its
 ---ten groups. Drawn at `x`, `y`, `w` wide, or with `measure` only its height returned.
 ---@param overlay MapOverlay
