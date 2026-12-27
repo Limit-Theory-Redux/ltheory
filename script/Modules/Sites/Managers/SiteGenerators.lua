@@ -19,6 +19,8 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---@field age number Years since it was left
 ---@field sides SiteSide[] Who left it: the first the site's own (its station's builders, a battle's losers)
 ---@field amount number|nil How much was lost (the history's amount)
+---@field hull table|nil What a cache's gutted hauler is made of, over its kind's: `hull`, `share`, `spread`, `loose`
+---and `looseSpread`, as a piece has them
 ---@field legend integer|nil The history's legend it is the place of (`CivLegend.id`)
 
 ---@class SiteSide
@@ -32,6 +34,7 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---@field what "hulk"|"broken"|"station"|"canister" A ship's whole hull (a wreck's hulk), a ship's
 ---hull broken up, a station's hull broken up (barely drifted apart: ruins), or a cargo canister
 ---@field ship string|nil Its ship kind (`ShipKindDefs`), for a hulk or a broken ship
+---@field hull string|nil Its hull size (`Enums.ShipHulls`), its kind's when nil
 ---@field station string|nil Its station kind (`StationEconomyDefs`), for a broken station
 ---@field radiusM number|nil A station's radius (metres)
 ---@field style string The hull style it was built in
@@ -260,10 +263,11 @@ end)
 
 -- Sealed canisters hidden in the debris of a broken hauler.
 SiteGenerators.register("cache", function(spec, rng, rules)
-    local own = spec.sides[1]
+    local own, given = spec.sides[1], spec.hull or {}
     local hauler = {
         what = "broken", ship = "Hauler", style = own.style, seed = rng:get31(), name = "a gutted hauler",
-        at = { 0, 0, 0 }, turn = turn(rng), share = 0.6, spread = 1.5, cargo = {},
+        at = { 0, 0, 0 }, turn = turn(rng), hull = given.hull, share = given.share or 0.6,
+        spread = given.spread or 1.5, loose = given.loose, looseSpread = given.looseSpread, cargo = {},
     }
     local pieces = { hauler }
     local first = rules:draw(rng, "firstGoods")

@@ -35,7 +35,7 @@ signal (registered with `SiteGenerators.register`; a kind without one has no sit
 | `haven` | A pirates' den that was broken: their station (`Den`) torn open but still seen to be one, its small pieces adrift, one to four of their fighters round it and at times a ship of who broke it. The more the history says was there, the more fighters. |
 | `capital` | A capital lost in a war: its colony, left as ruins are, with haulers. |
 | `fleet` | What was left of a fleet: one side's ships in a long column, most of them whole. |
-| `cache` | Sealed canisters round a gutted hauler. |
+| `cache` | Sealed canisters round a gutted hauler. The site's spec may say how its hull was left (`hull`): a game's first find is a larger one that still shows what it was. |
 
 A piece is a ship's whole hull (`hulk`), a ship's hull broken up (`broken`), a station's hull broken
 up (`station`) or a `canister`; each has its style, its hull's seed, its place and turn from the
