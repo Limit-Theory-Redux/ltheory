@@ -732,6 +732,7 @@ end
 function PhotoModeSystem:judgeShot(path, file)
     local verdict = require("Modules.Missions.Sources.PhotoMissions").judgeShot(path)
     self.verdict, self.verdictFile, self.verdictUntil = verdict, file, Engine:getTime() + VERDICT_SECONDS
+    self.aimIn = 0 -- the live check knows of the picture kept at once
     if verdict then Log.Info("PhotoModeSystem: %s", verdict) end
 end
 

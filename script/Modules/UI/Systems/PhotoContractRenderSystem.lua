@@ -31,7 +31,7 @@ local C, F = MapStyle.Color, MapStyle.Font
 -- length and half its width.
 local W, MARGIN, PAD, ROW, LEAST_RING, EDGE = 360, 24, 16, 20, 14, 36
 local HEAD_LONG, HEAD_HALF = 34, 20
-local TITLE_LINES, STEP_LINES, RESULT_LINES = 2, 3, 6
+local TITLE_LINES, STEP_LINES, RESULT_LINES = 2, 3, 8
 -- Over how the last picture did: what became of its file (`PhotoModeSystem.verdictFile`)
 local LAST = {
     saving = "LAST PICTURE: SAVING THE FILE",

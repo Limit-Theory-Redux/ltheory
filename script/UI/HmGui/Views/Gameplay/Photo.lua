@@ -508,7 +508,7 @@ slider {
 }
 row("In use", nil, function(x, ry, w)
     add(UIComponent.MenuLabel {
-        x = x, y = ry, w = w, h = ROW, size = 14, align = "right",
+        x = x + w, y = ry, w = w, h = ROW, size = 14, align = "right",
         text = function()
             return string.format("%s of %s, %d picture%s", PhotoFolder.sizeText(PhotoFolder.used()),
                 PhotoFolder.sizeText(PhotoFolder.limit()), PhotoFolder.count(), PhotoFolder.count() == 1 and "" or "s")
