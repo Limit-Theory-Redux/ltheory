@@ -592,8 +592,8 @@ local function boldnessOf(person)
 end
 
 ---The naval base of a fleet with battle groups at home here, and what a patrol from it calls at: the faction's
----stations and those of the factions sworn to it, by their distance, one of several close together, the nearest gate, and the base again. Nil without any
----groups.
+---stations and those of the factions sworn to it, by their distance, one of several close together, the nearest gate,
+---and the base again. Nil without any groups.
 ---@param command FleetCommand
 ---@param entry SpawnedFaction
 ---@param now number
