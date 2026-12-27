@@ -1254,7 +1254,7 @@ function SpawnerSystem:loseStation(station)
         entity:remove(Site)
         WorldEvents:report("SiteLost", { station = entity })
     elseif entity:get(Construction.Components.Depot) then
-        Construction.Managers.Depots.lost(entity)
+        Construction.Managers.ConstructionSites.loseDepot(entity)
     else
         WorldEvents:report("StationLost", { station = entity, faction = FactionManager:factionOf(entity) })
     end

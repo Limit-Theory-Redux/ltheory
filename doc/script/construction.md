@@ -43,8 +43,14 @@ depot the site's own docks are closed (`DockingPortsComponent:setOpen`), so nobo
 - **When its site ends**, finished, given up or destroyed, it closes and folds up in `depot.unfoldS`: ships in its docks
   leave, and what the player stores there moves to the site. The ship at work there takes it along; without one, or
   when that is lost, another comes for it (job `fetch`), at no further cost.
-- One that is destroyed isn't replaced: the site opens its own docks and takes its goods itself. So does the site of
-  a save from before there were depots.
+- **Raiders rob it** by the rules they hold ships up by ([factions](factions.md#raids)): they take part of the goods
+  that lie there and aren't built in (`ConstructionSites.looseOf`), at most every `depot.robbedS`. They never shoot at
+  it, and leave one alone that has `RaiderConfig.depotGuards` guards near. The site orders what is gone again.
+- **One that is destroyed**, which raiders never do, leaves `depot.driftShare` of those
+  goods adrift in canisters; the rest burns. What is built in stays. The site waits, and as soon as its owner can pay
+  `depot.credits` a ship is hired that brings another, which stands on another side, clear of the first one's hulk.
+- The site of a save from before there were depots goes on without one: it opens its own docks and takes its goods
+  itself.
 
 An extension has none: its station's docks take the goods.
 
@@ -136,7 +142,8 @@ that is not full yet.
 `ContractorComponent` names its project, which says whose it is, for what and where. Neither knows what is
 built: a further job is an entry of `Contractors.Jobs`, with the ship that does it, whether its work still goes on,
 and, where it needs them, where it stops, where it docks and what it does each step. The jobs are `build`, `depot`
-(bring a depot, for an owner whose own drones build) and `fetch`.
+(bring a depot, for an owner whose own drones build, or in place of one that was destroyed) and `fetch`. The project
+of a ship that has a depot with it says so (`target.brings`) until that is open and paid for.
 
 ## Money
 

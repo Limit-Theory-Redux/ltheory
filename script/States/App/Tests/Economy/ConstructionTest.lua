@@ -1,14 +1,14 @@
--- Checks how stations are built (doc/script/construction.md), stepping the systems by hand in one frame:
--- a new station is founded only with the credits for it, in a clear place, one building an owner at a time;
--- its goods are bid for at the depot beside it, once that is open, with a haul contract each that pays who brings
--- them, and those nobody makes come from outside; without its depot it takes them itself; the drones of its owner's
--- stations build no more than has been brought;
--- finished, it is a working station with its kind's modules, its working capital and an owner's guns and
--- drones, its project is done, and no credits came or went but what the goods from outside cost. Then a
--- station grows by a module size and gets a new module out of goods sold at its own market; a site bids more for a
--- good that doesn't come, enough for its last unit to be worth a trip, within what its owner set aside; a site given up
--- pays its owner back and leaves its goods; a destroyed one ends its project; and one whose scene ends pays its
--- owner back and leaves nothing behind. Logs each failed check and ends with a failure exit code.
+-- Checks how stations are built (doc/script/construction.md), stepping the systems by hand in one frame: a new
+-- station is founded only with the credits for it, in a clear place, one building an owner at a time; its goods are
+-- bid for at the depot beside it, once that is open, with a haul contract each that pays who brings them, and those
+-- nobody makes come from outside; raiders take some of what lies there, and a depot that is destroyed leaves half of
+-- it adrift and is replaced; without one a site takes its goods itself; the drones of its owner's stations build no
+-- more than has been brought; finished, it is a working station with its kind's modules, its working capital and an
+-- owner's guns and drones, its project is done, and no credits came or went but what the goods from outside cost.
+-- Then a station grows by a module size and gets a new module out of goods sold at its own market; a site bids more
+-- for a good that doesn't come, enough for its last unit to be worth a trip, within what its owner set aside; a site
+-- given up pays its owner back and leaves its goods; a destroyed one ends its project; and one whose scene ends pays
+-- its owner back and leaves nothing behind. Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/ConstructionTest
 local Application = require("States.Application")
@@ -124,6 +124,7 @@ function ConstructionTest:onInit()
     self:checkLate()
     self:checkAbandoned()
     self:checkWithoutDepot()
+    self:checkDepotLost()
     self:checkDestroyed()
     self:checkLeft()
     Log.Info("EconomyConstructionTest: %d checks passed, %d failed", self.passed, self.failed)
@@ -407,22 +408,76 @@ function ConstructionTest:checkAbandoned()
     self:checkFolded(depot, "cancelled")
 end
 
----A site whose depot was destroyed, or one of a save from before there were depots, takes its goods itself.
+---A site of a save from before there were depots takes its goods itself.
 function ConstructionTest:checkWithoutDepot()
     local leader = self.leader
     local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
-    if not self:check(site ~= nil, "a site is founded that loses its depot") then return end
-    Depots.raise(site)
-    run(OPEN_S)
-    Depots.of(site):get(CoreComponents.Health):setCurrentHealth(0)
-    SpawnerSystem:loseStations()
+    if not self:check(site ~= nil, "a site without a depot is founded") then return end
+    ProjectManager:finish((Sites.bringerOf(site)), "cancelled")
+    site:get(Construction.Components.ConstructionSite).awaitsDepot = nil
+    Depots.setDocks(site)
     run(20)
-    self:check(Depots.of(site) == nil and #SpawnerSystem.depots == 0 and #SpawnerSystem.sites == 1
-        and Sites.marketOf(site) == site and portsOf(site) > 0, "it opens its own docks")
-    self:check(next(bidsOf(site, site)) ~= nil, "and bids at its own market")
+    self:check(#SpawnerSystem.depots == 0 and Sites.marketOf(site) == site and portsOf(site) > 0,
+        "its own docks are open")
+    self:check(next(bidsOf(site, site)) ~= nil, "and it bids at its own market")
     self:bring(site, site, 1)
     run(3000)
     self:check(site:get(Construction.Components.ConstructionSite) == nil, "and is finished")
+end
+
+---The units of a table of items.
+local function unitsOf(goods)
+    local units = 0
+    for _, count in pairs(goods) do units = units + count end
+    return units
+end
+
+---Raiders take some of what lies at a depot, and not again soon. One that is destroyed leaves half of it adrift; what is
+---built in stays, and another depot is paid for and brought.
+function ConstructionTest:checkDepotLost()
+    local leader, config = self.leader, ConstructionConfig.depot
+    local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
+    if not self:check(site ~= nil, "a site is founded that loses its depot") then return end
+    local depot = Depots.raise(site)
+    run(OPEN_S)
+    self:bring(site, Sites.marketOf(site), 0.8)
+    local data = site:get(Construction.Components.ConstructionSite)
+    data.built = Sites.stateOf(site).delivered / 2
+    local built, held = data.built, unitsOf(Sites.looseOf(site))
+    self:check(held > 0 and Sites.canRob(depot, 0.3), "goods lie at its depot (%d)", held)
+    local raider = Entity.Create("Raider", NameComponent("Raider"), Economy.Inventory())
+    local taken = Sites.rob(depot, raider, 0.3)
+    self:check(taken > 0 and taken <= 0.3 * held and unitsOf(Sites.looseOf(site)) <= held - taken + 1,
+        "raiders take some of them (%d of %d)", taken, held)
+    self:check(not Sites.canRob(depot, 0.3), "and don't come again at once")
+
+    held = unitsOf(Sites.looseOf(site))
+    local before, adrift = bodyOf(depot):getPos(), material()
+    depot:get(CoreComponents.Health):setCurrentHealth(0)
+    SpawnerSystem:loseStations()
+    adrift = material() - adrift
+    self:check(math.abs(adrift - held / 2) <= #data.goods, "its depot destroyed, half of them drift (%d of %d)", adrift,
+        held)
+    local state = Sites.stateOf(site)
+    self:check(data.built == built and state.delivered >= built and unitsOf(Sites.looseOf(site)) == 0,
+        "the rest is burnt, and what was built in stays (%.0f of %.0f)", state.delivered, built)
+    self:check(#SpawnerSystem.depots == 0 and #SpawnerSystem.sites == 1 and Sites.marketOf(site) == nil
+        and portsOf(site) == 0, "it waits for another, its own docks closed")
+    run(5)
+    local _, hire = Sites.bringerOf(site)
+    self:check(hire ~= nil and hire.escrow == config.credits, "a ship is hired to bring one (%d credits)",
+        hire and hire.escrow or 0)
+    local other = Depots.raise(site)
+    if not self:check(other ~= nil and #SpawnerSystem.depots == 1, "it comes") then return end
+    self:check(bodyOf(other):getPos():distance(before) > 2 * bodyOf(other):getBoundingRadius(),
+        "and stands clear of the first one's hulk")
+    run(OPEN_S)
+    self:check(hire.spent == config.credits and hire.status == "done", "it is paid for (%d, %s)", hire.spent,
+        hire.status)
+    self:bring(site, Sites.marketOf(site), 1)
+    run(3000)
+    self:check(site:get(Construction.Components.ConstructionSite) == nil, "and the site is finished")
+    self:checkFolded(other, "finished after a loss")
 end
 
 function ConstructionTest:checkDestroyed()

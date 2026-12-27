@@ -26,6 +26,7 @@ local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/construction.md
 
@@ -159,15 +160,40 @@ function ConstructionSites.dronesNear(ownerId, position)
     return drones, bays
 end
 
----The open `HireShip` project a site's own project has, or nil.
+---The open `HireShip` projects a site's own project has: one for the ship that builds, and, where another brings a
+---depot, one for that.
 ---@param site Entity
----@return Entity|nil project, ProjectComponent|nil
-function ConstructionSites.hireOf(site)
+---@return Entity[]
+function ConstructionSites.hiresOf(site)
     local building = ProjectManager:dataOf(Registry:alive(site:get(Construction.ConstructionSite).projectId))
+    local list = {}
     for _, childId in ipairs(building and building.children or {}) do
         local child = Registry:alive(childId)
         local data = ProjectManager:dataOf(child)
-        if data and data.kind == "HireShip" and data:isOpen() then return child, data end
+        if data and data.kind == "HireShip" and data:isOpen() then list[#list + 1] = child end
+    end
+    return list
+end
+
+---The `HireShip` project whose ship builds at a site, else the one whose ship only brings its depot; or nil.
+---@param site Entity
+---@return Entity|nil project, ProjectComponent|nil
+function ConstructionSites.hireOf(site)
+    local hires = ConstructionSites.hiresOf(site)
+    for _, hire in ipairs(hires) do
+        local data = ProjectManager:dataOf(hire)
+        if data.target.job == "build" then return hire, data end
+    end
+    return hires[1], ProjectManager:dataOf(hires[1])
+end
+
+---The `HireShip` project whose ship brings a site's depot, until that is open; or nil.
+---@param site Entity
+---@return Entity|nil project, ProjectComponent|nil
+function ConstructionSites.bringerOf(site)
+    for _, hire in ipairs(ConstructionSites.hiresOf(site)) do
+        local data = ProjectManager:dataOf(hire)
+        if data.target.brings then return hire, data end
     end
     return nil, nil
 end
@@ -181,12 +207,13 @@ function ConstructionSites.shipOf(site)
     return Contractors.of(hire)
 end
 
----The drones of the ship hired for a site, while it is at work there.
+---The drones of the ship hired to build a site, while it is at work there.
 ---@param site Entity
 ---@return integer
 function ConstructionSites.hiredAt(site)
+    local _, order = ConstructionSites.hireOf(site)
     local ship, contract = ConstructionSites.shipOf(site)
-    return ship and contract.state == "working" and Contractors.dronesOf(ship) or 0
+    return ship and order.target.job == "build" and contract.state == "working" and Contractors.dronesOf(ship) or 0
 end
 
 ---Hires a construction ship for a site: a `HireShip` project under the site's own. It brings the depot the site waits
@@ -200,15 +227,16 @@ function ConstructionSites.hireShip(site, pay, budget)
         parentId = data.projectId,
         budget = (budget or pay) + (data.awaitsDepot and ConstructionConfig.depot.credits or 0),
         target = { station = data.extends or site.id, store = data.extends and site.id or nil,
-            job = pay > 0 and "build" or "depot", pay = pay } })
+            job = pay > 0 and "build" or "depot", pay = pay, brings = data.awaitsDepot } })
     data.idleSince = nil
 end
 
 ---Pays the ship that brought a site's depot, now that it is open.
 ---@param site Entity
 function ConstructionSites.payForDepot(site)
-    local hire = ConstructionSites.hireOf(site)
+    local hire, order = ConstructionSites.bringerOf(site)
     if not hire then return end
+    order.target.brings = nil
     Contractors.owe(hire, ConstructionConfig.depot.credits)
     Contractors.pay(hire, true)
 end
@@ -222,14 +250,14 @@ local function foldDepot(site, stays)
     if depot and contract then Contractors.take(contract, depot) end
 end
 
----Ends the hire of a site's ship, if it has one, with what it has done paid.
+---Ends the hires of a site's ships, with what they have done paid.
 ---@param site Entity
 ---@param status "done"|"cancelled"
 local function endHire(site, status)
-    local hire = ConstructionSites.hireOf(site)
-    if not hire then return end
-    Contractors.pay(hire, true)
-    ProjectManager:finish(hire, status)
+    for _, hire in ipairs(ConstructionSites.hiresOf(site)) do
+        Contractors.pay(hire, true)
+        ProjectManager:finish(hire, status)
+    end
 end
 
 ---Has drones build goods on hand into a site: its owner's own for `seconds`, and a hired ship's for `hiredS`, which
@@ -650,6 +678,21 @@ function ConstructionSites.stateOf(site)
     return { total = total, delivered = delivered, built = data.built, missing = missing }
 end
 
+---The goods that lie at a site and aren't built in yet, item id to units. The drones build in every good alike, so each
+---has the same share left, in whole units.
+---@param site Entity
+---@return table<integer, integer>
+function ConstructionSites.looseOf(site)
+    local state, inventory = ConstructionSites.stateOf(site), site:get(Economy.Inventory)
+    local built, loose = state.delivered > 0 and state.built / state.delivered or 0, {}
+    for _, g in ipairs(site:get(Construction.ConstructionSite).goods) do
+        local have = InventoryManager:count(inventory, g.item)
+        local left = have - math.ceil(math.min(have, g.count) * built - 1e-6)
+        if left > 0 then loose[g.item] = left end
+    end
+    return loose
+end
+
 ---The share of a site that is built, 0 to 1.
 ---@param site Entity
 ---@return number
@@ -684,6 +727,95 @@ function ConstructionSites.refund(site)
     if owner and left > 0 then
         AccountManager:transfer(AccountManager:accountOf(site), AccountManager:accountOf(owner), left, "projects")
     end
+end
+
+---Whether raiders may take goods from a depot: it is open, wasn't robbed lately, and `share` of some good that lies
+---there is a unit at least.
+---@param depot Entity
+---@param share number
+---@return boolean
+function ConstructionSites.canRob(depot, share)
+    local data, now = depot:get(Construction.Depot), MarketplaceSystem:now()
+    local site = data.open and Depots.siteOf(depot)
+    if not site or (data.robbedAt and now - data.robbedAt < ConstructionConfig.depot.robbedS) then return false end
+    for _, units in pairs(ConstructionSites.looseOf(site)) do
+        if units * share >= 1 then return true end
+    end
+    return false
+end
+
+---A raider takes `share` of each good that lies at a depot, as far as its hold has room. What is built in stays.
+---@param depot Entity
+---@param raider Entity
+---@param share number
+---@return integer taken, table<integer, integer> loot Item id to units
+function ConstructionSites.rob(depot, raider, share)
+    local taken, loot = 0, {}
+    local site, data = Depots.siteOf(depot)
+    local hold = raider:get(Economy.Inventory)
+    if not site or not data or not hold then return taken, loot end
+    local inventory, loose = site:get(Economy.Inventory), ConstructionSites.looseOf(site)
+    for _, g in ipairs(data.goods) do
+        local units = math.min(math.floor((loose[g.item] or 0) * share), InventoryManager:getRoomFor(hold, g.item))
+        if units > 0 and InventoryManager:remove(inventory, g.item, units) then
+            InventoryManager:add(hold, g.item, units)
+            taken, loot[g.item] = taken + units, units
+        end
+    end
+    depot:get(Construction.Depot).robbedAt = MarketplaceSystem:now()
+    if taken > 0 then
+        WorldEvents:report("DepotRobbed", { station = depot, site = site, by = raider, units = taken })
+    end
+    return taken, loot
+end
+
+---Leaves goods adrift off a depot that was destroyed, a canister for each kind, in a ring round its far side.
+---@param depot Entity
+---@param site Entity
+---@param goods { item: integer, units: integer }[]
+local function setAdrift(depot, site, goods)
+    local CanisterSystem = require("Modules.Salvage.Systems.CanisterSystem")
+    local at, from = EntityPosition.Get(depot), EntityPosition.Get(site)
+    local body = depot:get(Physics.RigidBody):getRigidBody()
+    local rot, out = body:getRot(), at:distance(from)
+    local radius = body:getBoundingRadius()
+    local up, right = rot:getUp(), rot:getRight()
+    -- Past the depot, as seen from the site: no hulk is there.
+    local k = 2 * radius / math.max(out, 1e-9)
+    local x, y, z = at.x + (at.x - from.x) * k, at.y + (at.y - from.y) * k, at.z + (at.z - from.z) * k
+    for i, g in ipairs(goods) do
+        local a = 2 * math.pi * i / #goods
+        local u, r = math.cos(a) * radius, math.sin(a) * radius
+        CanisterSystem:place({ position = Position(x + up.x * u + right.x * r, y + up.y * u + right.y * r,
+            z + up.z * u + right.z * r), cargo = { [g.item] = g.units }, name = "Building material" })
+    end
+end
+
+---A depot was destroyed. Of the goods that lay there `driftShare` is left adrift, the rest burns; what is built into the
+---site stays. The site waits for another depot, which its owner pays for (`ConstructionSystem`).
+---@param depot Entity
+function ConstructionSites.loseDepot(depot)
+    local site, data = Depots.siteOf(depot)
+    if site and data then
+        local inventory, loose, adrift = site:get(Economy.Inventory), ConstructionSites.looseOf(site), {}
+        for _, g in ipairs(data.goods) do
+            local units = loose[g.item]
+            if units and InventoryManager:remove(inventory, g.item, units) then
+                local left = math.floor(units * ConstructionConfig.depot.driftShare + 0.5)
+                if left > 0 then adrift[#adrift + 1] = { item = g.item, units = left } end
+            end
+        end
+        setAdrift(depot, site, adrift)
+        -- The ship that brought it has no other with it.
+        local hire, order = ConstructionSites.bringerOf(site)
+        if hire then
+            order.target.brings = nil
+            if order.target.job == "depot" then ProjectManager:finish(hire, "failed") end
+        end
+        data.progressAt, data.delivered = MarketplaceSystem:now(), ConstructionSites.stateOf(site).delivered
+        WorldEvents:report("DepotLost", { station = depot, site = site })
+    end
+    Depots.lost(depot)
 end
 
 ---A site was destroyed: its goods burn with it, its credits go back to its owner, and its depot leaves.
@@ -726,7 +858,7 @@ function ConstructionSites.finish(site)
             require("Modules.Projects.Systems.ProjectSystem"):complete(project, projectData)
         end
     end
-    require("Shared.Helpers.WorldEvents"):report("StationBuilt", { station = station, extension = data.extends ~= nil })
+    WorldEvents:report("StationBuilt", { station = station, extension = data.extends ~= nil })
 end
 
 ---Stops what is on its way to a site for now, as it is written down with a system its owner leaves: its bids and
@@ -739,12 +871,13 @@ function ConstructionSites.pause(site)
     local project = Registry:alive(site:get(Construction.ConstructionSite).projectId)
     local data = ProjectManager:dataOf(project)
     if not data or not data:isOpen() then return nil end
-    local hire = ConstructionSites.hireOf(site)
+    local kept, hired = {}, {}
+    for i, hire in ipairs(ConstructionSites.hiresOf(site)) do kept[i], hired[hire.id] = hire.id, true end
     for _, childId in ipairs(data.children) do
         local child = Registry:alive(childId)
-        if child and child ~= hire then ProjectManager:finish(child, "cancelled") end
+        if child and not hired[childId] then ProjectManager:finish(child, "cancelled") end
     end
-    data.children = { hire and hire.id }
+    data.children = kept
     return project
 end
 
@@ -768,9 +901,10 @@ function ConstructionSites.packUp(station)
     for _, site in ipairs(sites) do
         parts[#parts + 1] = ConstructionSites.pause(site)
         parts[#parts + 1] = Depots.of(site)
-        local hire = ConstructionSites.hireOf(site)
-        parts[#parts + 1] = hire
-        for _, part in ipairs(hire and Contractors.partsOf(hire) or {}) do parts[#parts + 1] = part end
+        for _, hire in ipairs(ConstructionSites.hiresOf(site)) do
+            parts[#parts + 1] = hire
+            for _, part in ipairs(Contractors.partsOf(hire)) do parts[#parts + 1] = part end
+        end
         site:get(Construction.ConstructionSite).kept = true
     end
     return parts
@@ -806,6 +940,7 @@ function ConstructionSites.advance(site, seconds)
     -- Nothing came before its depot was there and open.
     local wait = 0
     if data.awaitsDepot then
+        if not ConstructionSites.bringerOf(site) then return end
         wait = ConstructionConfig.hired.flightS + ConstructionConfig.depot.unfoldS
         if seconds < wait then return end
         Depots.raise(site, true)
@@ -831,7 +966,9 @@ function ConstructionSites.advance(site, seconds)
     end
     data.delivered = ConstructionSites.stateOf(site).delivered
     local ship, contract = ConstructionSites.shipOf(site)
-    local drones, hired, hiredS = data.drones, ship and Contractors.dronesOf(ship) or 0, 0
+    local _, order = ConstructionSites.hireOf(site)
+    local builds = ship and order.target.job == "build"
+    local drones, hired, hiredS = data.drones, builds and Contractors.dronesOf(ship) or 0, 0
     if ship and contract.state == "working" then
         drones, hiredS = math.max(0, drones - hired), seconds
     elseif ship then

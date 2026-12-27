@@ -19,6 +19,7 @@ SaveSchema.component(Construction.ConstructionSite, {
         goods = SaveTypes.plainWith({}, { "item" }),
         built = "number", progressAt = "number", delivered = "number", drones = "number", projectId = "entityId",
         idleSince = "number", depotId = "entityId", awaitsDepot = "boolean",
+        lostDepots = "number",
     },
     afterLoad = function(cmp)
         if cmp.kind then cmp.kind = SaveContent.resolve("stationKind", cmp.kind) end
@@ -29,7 +30,8 @@ SaveSchema.component(Construction.ConstructionSite, {
 SaveSchema.component(Construction.Depot, {
     version = 1,
     create = function() return Construction.Depot({}) end,
-    fields = { siteId = "entityId", openAt = "number", open = "boolean", foldedAt = "number" },
+    fields = { siteId = "entityId", openAt = "number", open = "boolean", foldedAt = "number",
+        robbedAt = "number" },
 })
 
 SaveSchema.component(Construction.Contractor, {

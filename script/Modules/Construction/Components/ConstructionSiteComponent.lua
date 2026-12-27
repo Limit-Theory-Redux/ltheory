@@ -29,6 +29,7 @@ local Component = require("Core.ECS.Component")
 ---@field idleSince number|nil Since when goods lie at it that no drone builds, simulated seconds
 ---@field depotId integer|nil The depot its goods are brought to (`DepotComponent`); its own docks take them without one
 ---@field awaitsDepot boolean|nil A ship has yet to bring its depot: nothing can be delivered until then
+---@field lostDepots integer|nil How many of its depots were destroyed: the next one stands on another side
 ---@field kept boolean|nil Its system is being left, and it is written down (`FarAssets`): its credits go with it
 ---@overload fun(self: ConstructionSiteComponent, spec: table): ConstructionSiteComponent subclass internal
 ---@overload fun(spec: table): ConstructionSiteComponent subclass external
@@ -48,6 +49,7 @@ local ConstructionSiteComponent = Subclass("ConstructionSiteComponent", Componen
     self.idleSince = nil
     self.depotId = nil
     self.awaitsDepot = nil
+    self.lostDepots = nil
     self.kept = nil
     self.nextStepAt = nil
 end)
