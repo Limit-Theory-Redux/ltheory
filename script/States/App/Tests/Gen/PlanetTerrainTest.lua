@@ -71,7 +71,7 @@ local WALL_CUT_M = 20
 ---channel passes whatever its bends.
 ---@return table|nil patch as `PATCHES`'
 local function wallPatch(look)
-    local map = PlanetDrainage.prepare(look)
+    local map = PlanetDrainage.mapOf(look)
     if not map then return nil end
     local grid = PlanetDrainage.grid(map.n)
     local perFace = map.n * map.n
@@ -100,7 +100,7 @@ end
 ---@return table|nil right
 ---@return PlanetDrainageLake|nil lake
 local function lakePatches(look)
-    local map = PlanetDrainage.prepare(look)
+    local map = PlanetDrainage.mapOf(look)
     if not map then return nil end
     local n = map.n
     local function wet(c, lake) return map.lake[c] == lake and map.h[c] <= map.lakes[lake].level end
@@ -191,7 +191,7 @@ local function morphTarget(v) return v.altitude + v.morph end
 function PlanetTerrainTest:makeAll()
     self.terrains = {}
     for _, look in ipairs(WORLDS) do
-        if look.rain then self:check(PlanetDrainage.prepare(look) ~= nil, "%s: its drainage solved", look.name) end
+        if look.rain then self:check(PlanetDrainage.mapOf(look) ~= nil, "%s: its drainage solved", look.name) end
         local terrain = PlanetTerrain(look, nil)
         local keys = {}
         for name, p in pairs(PATCHES) do

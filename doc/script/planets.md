@@ -344,9 +344,10 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   up as it freezes; from afar they run together into one calm tone.
 
 A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
-in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
-in memory by look and solved again on the next load, never saved. `request` and `update` run it a slice at a
-time, `solve` at once for tests and tools. `LTHEORY_DRAINAGE=0` turns drainage off: no world is carved.
+in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on. Its texture is
+kept in memory by look and solved again on the next load, never saved; the map itself, tens of megabytes of
+arrays, goes once the texture is made (`mapOf` is for tests and tools that read its cells). `request` and `update`
+run it a slice at a time, `solve` at once for tests and tools. `LTHEORY_DRAINAGE=0` turns drainage off: no world is carved.
 
 ## The terrain: the ground as geometry
 

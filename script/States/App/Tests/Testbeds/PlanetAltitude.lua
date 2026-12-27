@@ -231,7 +231,7 @@ end
 ---`gorge` over the one whose walls climb the most over their run.
 ---@param gorge boolean
 function PlanetAltitudeTestbed:findValley(gorge)
-    local map = PlanetDrainage.prepare(self:drawLook())
+    local map = PlanetDrainage.mapOf(self:drawLook())
     if not map then
         Log.Warn("PlanetAltitude: a %s world has no rivers", self.planetType)
         return
@@ -442,7 +442,7 @@ end
 ---@param which string its rank by size, "dry" for the largest closed one, "cold" for the one nearest `celsius`
 ---@param celsius number|nil
 function PlanetAltitudeTestbed:findLake(which, celsius)
-    local map = PlanetDrainage.prepare(self:drawLook())
+    local map = PlanetDrainage.mapOf(self:drawLook())
     if not map then
         Log.Warn("PlanetAltitude: a %s world has no lakes", self.planetType)
         return
@@ -542,7 +542,7 @@ end
 ---mouth, always up the larger branch, and on past any lake there.
 ---@param share number
 function PlanetAltitudeTestbed:findRiver(share)
-    local map = PlanetDrainage.prepare(self:drawLook())
+    local map = PlanetDrainage.mapOf(self:drawLook())
     if not map then
         Log.Warn("PlanetAltitude: a %s world has no rivers", self.planetType)
         return
@@ -622,7 +622,7 @@ function PlanetAltitudeTestbed:findPlain()
     if not got then return end
     local sea = (look.ocean or 0) > 0 and 0.5005 or 0
     -- No lake's floor: its water stands over it.
-    local map = PlanetDrainage.prepare(look)
+    local map = PlanetDrainage.mapOf(look)
     local function underLake(pu, pv)
         if not map then return false end
         for k = 0, 8 do

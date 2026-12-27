@@ -991,17 +991,16 @@ end
 -- Seconds of each frame a world's solve takes while it is materialized in a task (a load), as its bake's slices.
 PlanetDrainage.SLICE_SECONDS = 0.025
 
----Solves the drainage of a world of look `look` and keeps it for its height readers (`PlanetChannelMap`), once
+---Solves the drainage of a world of look `look` for its height readers (`PlanetChannelMap`), once
 ---a look, before its surface is baked, so its valleys never pop in. Run in a task (a load), the heights are read
 ---and the map solved a slice of each frame at a time (`SLICE_SECONDS`) while the frames go on; outside one, at
 ---once. A world without drainage (`wanted`) has none to solve.
 ---@param look PlanetLookValues
----@return PlanetDrainageMap|nil
+---@return PlanetDrainageMap|nil map Its map, unless it was solved before and nobody holds it (`mapOf`)
 function PlanetDrainage.prepare(look)
     local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
     if not PlanetDrainage.wanted(look) then return nil end
-    local kept = PlanetChannelMap.map(look)
-    if kept then return kept end
+    if PlanetChannelMap.has(look) then return PlanetChannelMap.map(look) end
     local FrameScheduler = require("Shared.Tools.FrameScheduler")
     local map
     if FrameScheduler:inTask() then
@@ -1028,6 +1027,17 @@ function PlanetDrainage.prepare(look)
     end
     PlanetChannelMap.set(look, map)
     return map
+end
+
+---The solved map of a world of look `look` for one who reads its cells (a test, a tool): solved again when
+---nobody has held it since.
+---@param look PlanetLookValues
+---@return PlanetDrainageMap|nil map Nil for a world without drainage
+function PlanetDrainage.mapOf(look)
+    local map = PlanetDrainage.prepare(look)
+    if map then return map end
+    require("Modules.CelestialObjects.PlanetChannelMap").clear(look)
+    return PlanetDrainage.prepare(look)
 end
 
 return PlanetDrainage

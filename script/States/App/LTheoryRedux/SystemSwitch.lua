@@ -543,6 +543,7 @@ return function(LimitTheoryRedux)
         WeatherSystem:clear()
         PlanetTerrainSystem:clear()
         PlayerAssets:clear()
+        require('Modules.Rendering.Systems.RenderCoreSystem'):forgetScene()
         Discovery.System:leaveSystem()
         -- The rocks marked and scanned stay behind; what the player knows of them is kept by system.
         require('Modules.Player.Managers.PlayerProspecting'):clear()
