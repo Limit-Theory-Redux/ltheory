@@ -30,6 +30,20 @@ function EconomySetup.equipStation(station, definition, name, alternates, size)
     end
 end
 
+---The credits a station of its size starts with: its template's, times the size its modules run at.
+---@param station Entity A station with its modules
+---@param definition StationEconomyDefinition
+---@return number
+function EconomySetup.startCredits(station, definition)
+    local size = 1
+    local production = station:get(Economy.Production)
+    local lines = production and production:getLines() or {}
+    for i, m in ipairs(definition.modules) do
+        if lines[i] then size = math.max(size, math.floor(lines[i].size / m.size)) end
+    end
+    return definition.credits * size
+end
+
 ---Makes a finished site a working station of its kind: its template's modules at `size`, and market making. It
 ---opens with the account and the stock it has.
 ---@param station Entity

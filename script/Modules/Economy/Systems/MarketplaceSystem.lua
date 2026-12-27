@@ -52,6 +52,9 @@ function MarketplaceSystem:registerVars()
     self.defaultTaxPercent = 2
     self.foreignTaxFactor = 2
     self.minPrice = 1
+    -- In how many seconds the price of a good with no open order goes about two thirds of the way back to its
+    -- start price (`relaxQuietPrices`).
+    self.quietRelaxS = 600
 
     -- Pull & timeout parameters
     self.pullStrength = 0.1
@@ -609,9 +612,30 @@ end
 ---@param bids Entity[]
 ---@param asks Entity[]
 function MarketplaceSystem:updateMarketPrices(marketplace, bids, asks)
-    for itemType in pairs(self:getActiveItemTypes(bids, asks)) do
+    local active = self:getActiveItemTypes(bids, asks)
+    for itemType in pairs(active) do
         local supplyDemand = self:calculateSupplyDemand(bids, asks, itemType)
         marketplace:setMarketPrice(itemType, self:calculateEmergentPrice(marketplace, itemType, bids, asks, supplyDemand))
+    end
+    self:relaxQuietPrices(marketplace, active)
+end
+
+---The price of a good with no open order goes back toward its start price (`quietRelaxS`), so an order taken
+---back doesn't leave the price where it had it. Prices are whole: what is left of a step is taken by chance.
+---@param marketplace MarketplaceComponent
+---@param active table<integer, boolean> The goods with open orders
+function MarketplaceSystem:relaxQuietPrices(marketplace, active)
+    local passed = self.time - (marketplace:getLastUpdated() or self.time)
+    if passed <= 0 then return end
+    local share = 1 - math.exp(-passed / self.quietRelaxS)
+    for itemType, price in pairs(marketplace:getMarketPrices()) do
+        local start = not active[itemType] and self:getStartPrice(itemType)
+        if start and price ~= start then
+            local step = math.abs(start - price) * share
+            local whole = math.floor(step)
+            if self.rng:getUniform() < step - whole then whole = whole + 1 end
+            marketplace:setMarketPrice(itemType, price < start and price + whole or price - whole)
+        end
     end
 end
 

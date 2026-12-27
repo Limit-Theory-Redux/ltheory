@@ -110,7 +110,7 @@ end
 ---@field quantity integer
 ---@field price integer
 ---@field station boolean Posted by the market's own station
----@field own boolean Posted by the player's ship or warehouse
+---@field own boolean Posted by one of the player's ships or warehouses
 
 ---@class PlayerOrder
 ---@field id integer

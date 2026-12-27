@@ -70,10 +70,12 @@ function CaptainProjectSystem:check()
     if not estimate or estimate <= 0 then return end
     for ownerId, fleet in pairs(independents()) do
         local owner = Registry:getEntityById(ownerId)
-        if fleet.ships < self.maxShips and #ProjectManager:openOf(ownerId, "BuildShip") == 0
-            and AccountManager:balanceOf(owner) >= self.saveShips * estimate then
+        local budget = fleet.ships < self.maxShips and #ProjectManager:openOf(ownerId, "BuildShip") == 0
+            and AccountManager:balanceOf(owner) >= self.saveShips * estimate
+            and ProjectMethods.shipBudget(ownerId, math.ceil(estimate * 1.1))
+        if budget then
             ProjectManager:create({ kind = "BuildShip", ownerId = ownerId, fundFromOwner = true,
-                budget = math.ceil(estimate * 1.1), target = { role = fleet.kind },
+                budget = budget, target = { role = fleet.kind },
                 failIf = { "After", time = MarketplaceSystem:now() + self.orderGiveUpS } })
             Log.Debug("[Projects] independent %s orders another %s", tostring(owner), fleet.kind)
         end

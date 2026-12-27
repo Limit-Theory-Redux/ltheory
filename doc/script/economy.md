@@ -56,7 +56,8 @@ and `equipAgent(ship, { role, capacity, credits | owner, name })`.
   toward the item's start price and the market's shifting equilibrium, clamped to a band around the
   history, with noise that lessens as the market matures. A trade far from the shifting equilibrium
   starts a pull timeout, during which the pull is off. `getSuggestedBidPrice`/`getSuggestedAskPrice`
-  and `quote(market, item, exclude)` read the state.
+  and `quote(market, item, exclude)` read the state. The price of a good with no open order goes back to its
+  start price over about `quietRelaxS`, so an order taken back doesn't leave the price where it had it.
 
 ## Stations
 
@@ -278,11 +279,24 @@ convoy that was bringing them, a station that made them. A shortage of the same 
 station's stores are looked at once in `everyS`, one station a step, and what is known of them is saved with the station
 (`ShortageComponent`). `Economy/ShortagesTest` checks both.
 
+## The money circle
+
+A station's sales, income and market tax go into its own account, and a realm pays for its ships and
+fighters out of its own. Two rules keep the credits going round:
+
+- A realm's station pays the realm what it holds above its starting money, bit by bit
+  (`SpawnerSystem:paySurplus`, `surplusPerMinute`; `EconomySetup.startCredits`). It is no earning of the
+  realm's, so its defense budget still counts what its ships sell.
+- A realm or a captain keeps `reservePerShip` for each working (unarmed) ship before it pays for another
+  ship or fighter (`SpawnerSystem:shipMoneyOf`): an order for one takes only what is left over, and waits
+  for the rest. A home fleet's order brings its own war money, and the player keeps nothing back.
+
 ## The ledger
 
 Credit moves name a category (`AccountManager:deposit`, `withdraw`, `transfer`): `income` (a
 recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes`, `harbour`, `storage`
-(a warehouse's fee), `patrol`, `freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each
+(a warehouse's fee), `patrol`, `freight`, `ships`, `wages`, `loot` and `surplus` (what a station pays its
+realm). Moves into and out of escrow name none. The ledger adds each
 to its owner and category until it is taken (`takeLedger`, by `EconomySampler`), and sales and
 income feed each owner's earning rate (`earningRate`, averaged over half an hour), which prices what
 a station can afford. A book kept for an owner (`keepBook`, the player's) also keeps its latest

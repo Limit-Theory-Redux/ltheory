@@ -15,6 +15,7 @@ local NAMES = {
     levy = "Levy", equipment = "Equipment", ["far fleet"] = "Fleets elsewhere", war = "War chest",
     contract = "Contract pay", bounty = "Bounties", contractors = "Paid to contractors",
     fines = "Fines and bounties", tribute = "Paid to be let go", permits = "Building permits", stations = "Your stations", estate = "Inheritance", protection = "Protection", toll = "Gate tolls",
+    surplus = "Station takings",
 }
 
 ---@param category string
