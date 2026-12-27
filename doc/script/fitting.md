@@ -149,6 +149,9 @@ ShipFit.setHealth(ship, "engine.1", 0)           -- damage or repair
 ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every mining slot
 ```
 
+`swapLasers` takes any model of `LaserDesigns`, so also a laser the player found. That one has no design of its own
+in the catalogue: it is built as the first mining laser there, with its own maker, name, year and model.
+
 Each of them folds the ship again, so nothing is worked out per frame. Only what changed since the last
 fold is written, so a number set by hand (a test's shield) stays until its own modules change. A shield
 or a capacitor that changes keeps its charge, up to what it holds now. An autopilot already under way
@@ -166,7 +169,7 @@ takes no modules.
 - `Fitting/FittingTest` checks the data, broken data, the rules, the loadouts, and the slots and
   modules of every style's ship kinds, a drone, a station and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
-  damage and a module taken out do to a ship.
+  damage, a module taken out and a found mining laser do to a ship.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's
