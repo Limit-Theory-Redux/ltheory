@@ -13,8 +13,8 @@ local Config = require("Config.Economy.StationRaidConfig")
 ---account when the player is back (`finish`), once, as the record goes then.
 ---
 ---Raiders come as they do in a system the player is in: when the loot is worth it to them, by the odds against what
----guards the station, and once in `everyS` at most, a raid while the player was there included. They take a share of its goods and of what it made since
----raiders last came. No raid destroys it.
+---guards the station, and once in `everyS` at most, a raid while the player was there included. They take a
+---share of its goods and of what it made since raiders last came. No raid destroys it.
 ---@class FarStations
 local FarStations = {}
 

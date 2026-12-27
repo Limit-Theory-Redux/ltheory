@@ -24,7 +24,7 @@
 ---| "RaidBegun"      a raider closed in on its prey (`RaidSystem`)
 ---| "RaidEnded"      and it is over: `outcome` is a `RaidOutcome`, `by` whoever saved the ship
 ---| "StationRaidBegun" raiders lie off a station and hold it up (`StationRaidSystem`); `ships` of them
----| "StationRaidEnded" and it is over: "robbed" of `units` worth `worth`, "beatenOff" (`by`, when it is known who did most of it) or "givenUp"
+---| "StationRaidEnded" and it is over: "robbed" of `units` worth `worth`, "beatenOff" (by `by`, if known) or "givenUp"
 ---| "BattleBegun"    a fight grew into a battle (`BattleSystem`)
 ---| "BattleEnded"    nobody fights in it any more; `winner` is the `BattleSide` whose enemies are all gone
 ---| "Surrendered"    a ship gave up to `by`: its cargo, credits or itself (`what`, `SurrenderSystem`)
