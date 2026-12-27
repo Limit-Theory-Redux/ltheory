@@ -113,6 +113,8 @@ Config.game = {
         carryBlendS        = 0.2,
         pickConeDeg        = 25,   -- Target nearest the reticle: within this of the aim ray
         pickRangeM         = 30000,
+        lockConeDeg        = 4,    -- Lock what you look at: within this of the middle of the view, or of the cursor
+        stepHoldS          = 0.5,  -- a controller's lock button held this long steps on through the targets
         missile            = { lockS = 1.2, seekerConeDeg = 10 },
         -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's;
         -- and the share of its rate from which the reticle shows it on a vein.
@@ -234,7 +236,7 @@ Config.game = {
     shipHulls = {
         -- A hull's radius, by a ship kind's hull class: Solo 15 m (the light ships, a fighter some
         -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
-        -- 1 km (a battleship, 800 m to 2 km long)
+        -- 1 km; a kind whose generator sets its size (`radiusM`) has that one instead
         scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
     },
 

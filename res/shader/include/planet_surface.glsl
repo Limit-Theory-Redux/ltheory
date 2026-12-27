@@ -1108,9 +1108,8 @@ void main() {
     setNormal(N);
     // How white it is where neither clouds nor the air hide it: sand is under half as bright, old snow and ice over.
     float seen = (1.0 - cover) * (1.0 - ash.x) * clamp(dot(trans, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-    // A lava world's is black, but for one that sulphur covers (never quite 0, so none of it reads as white where the
-    // terrain's kept picture blends it).
-    setGroundWhite(lava > 0.0 ? -max(seen * smoothstep(0.3, 0.2, dot(colorHigh, vec3(0.2126, 0.7152, 0.0722))), 1e-4)
+    // A lava world's is black, but for one that sulphur covers, which is neither.
+    setGroundWhite(lava > 0.0 ? -seen * smoothstep(0.3, 0.2, dot(colorHigh, vec3(0.2126, 0.7152, 0.0722)))
                    : seen * smoothstep(0.45, 0.65, dot(albedo, vec3(0.2126, 0.7152, 0.0722))));
     setMaterial(Material_NoShade);
 }

@@ -15,6 +15,7 @@ local AutoPilotPlaces = require("Modules.Constructs.Managers.AutoPilotPlaces")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local PlayerAim = require("Modules.Player.Managers.PlayerAim")
+local LockPick = require("Modules.Player.Managers.LockPick")
 
 -- Design: doc/script/player.md ("The free cursor")
 
@@ -220,34 +221,14 @@ local function rockAt(eye, dir, bodies)
     return FlightObjects.ofRock(best, bestIndex)
 end
 
----The object under the pixel `x`, `y` of the flight view, or nil.
----@param ship Entity|nil The player's (never picked)
----@param x number
----@param y number
----@return FlightObject|nil
-function FlightObjects.at(ship, x, y)
-    local eye = CameraManager:getEye()
-    local dir = eye and PlayerAim.directionThrough(x, y)
-    if not (eye and dir) then return nil end
-    ScreenProjection.active(projector)
+---Hands `offer(p, radius, make, a, b)` every small thing of the view but the belts' rocks and the worlds: where it
+---is, its radius, and `make(a, b)` for its object.
+---@param ship Entity|nil The player's (never offered)
+---@param eye Position
+---@param offer fun(p: Position, radius: number, make: function, a: any, b: any)
+local function things(ship, eye, offer)
     local scale = Window:height() / 1080
-    local mark, range = MARK_PX * scale, ScaleConfig:toGameUnits(Config.game.playerAim.pickRangeM, "starSystem")
-    local bodies = bodiesFrom(eye)
-    local best, bestOff, bestDistance = nil, math.huge, math.huge
-
-    -- A thing at `p`: the best so far when the pixel is nearer its middle for its size than any before.
-    local function offer(p, radius, make, a, b, but)
-        local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
-        local sx, sy = ScreenProjection.relativeToScreen(projector, dx, dy, dz)
-        if not sx then return end
-        local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
-        local half = math.max(mark, discOf(radius, distance))
-        local off = math.sqrt((sx - x) ^ 2 + (sy - y) ^ 2) / half
-        if off > 1 or off > bestOff or (off == bestOff and distance >= bestDistance) then return end
-        if hidden(bodies, dx, dy, dz, but) then return end
-        best, bestOff, bestDistance = { make, a, b }, off, distance
-    end
-
+    local range = ScaleConfig:toGameUnits(Config.game.playerAim.pickRangeM, "starSystem")
     local seen = { [ship and ship.id or 0] = true }
     ContactIndex:visit(eye.x, eye.y, eye.z, range, function(row, d2)
         local entity = row.entity
@@ -287,6 +268,36 @@ function FlightObjects.at(ship, x, y)
     for _, m in ipairs(require("Modules.UI.Systems.DiscoveryRenderSystem").marks()) do
         offer(m.pos, 0, ofMark, m)
     end
+end
+
+---The object under the pixel `x`, `y` of the flight view, or nil.
+---@param ship Entity|nil The player's (never picked)
+---@param x number
+---@param y number
+---@return FlightObject|nil
+function FlightObjects.at(ship, x, y)
+    local eye = CameraManager:getEye()
+    local dir = eye and PlayerAim.directionThrough(x, y)
+    if not (eye and dir) then return nil end
+    ScreenProjection.active(projector)
+    local mark = MARK_PX * Window:height() / 1080
+    local bodies = bodiesFrom(eye)
+    local best, bestOff, bestDistance = nil, math.huge, math.huge
+
+    -- A thing at `p`: the best so far when the pixel is nearer its middle for its size than any before.
+    local function offer(p, radius, make, a, b, but)
+        local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
+        local sx, sy = ScreenProjection.relativeToScreen(projector, dx, dy, dz)
+        if not sx then return end
+        local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+        local half = math.max(mark, discOf(radius, distance))
+        local off = math.sqrt((sx - x) ^ 2 + (sy - y) ^ 2) / half
+        if off > 1 or off > bestOff or (off == bestOff and distance >= bestDistance) then return end
+        if hidden(bodies, dx, dy, dz, but) then return end
+        best, bestOff, bestDistance = { make, a, b }, off, distance
+    end
+
+    things(ship, eye, offer)
 
     -- The bodies: a small one is a mark too, a larger one the surface the pixel is on, the nearest.
     local surface
@@ -310,6 +321,46 @@ function FlightObjects.at(ship, x, y)
         object.x, object.y, object.half, object.distance = x, y, math.huge, surface and surface.distance or 0
     end
     return object
+end
+
+---What lies within `cone` of the line of sight through the pixel `x`, `y`, for a lock (`LockPick.choose`):
+---every kind `at` knows, none hidden by a world.
+---@param ship Entity|nil The player's (never listed)
+---@param x number
+---@param y number
+---@param cone number radians
+---@return table[] candidates { key, off, distance, rank, object }
+function FlightObjects.near(ship, x, y, cone)
+    local eye = CameraManager:getEye()
+    local dir = eye and PlayerAim.directionThrough(x, y)
+    if not (eye and dir) then return {} end
+    ScreenProjection.active(projector)
+    local mark = MARK_PX * Window:height() / 1080
+    local bodies = bodiesFrom(eye)
+    local list = {}
+
+    local function add(p, radius, rank, make, a, b, but)
+        local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
+        local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if distance <= 0 then return end
+        local off = LockPick.offOf((dx * dir.x + dy * dir.y + dz * dir.z) / distance, radius, distance)
+        if off > cone or hidden(bodies, dx, dy, dz, but) then return end
+        local object = make(a, b)
+        if object then
+            list[#list + 1] = { key = object.key, off = off, distance = distance, rank = rank, object = object }
+        end
+    end
+
+    things(ship, eye, function(p, radius, make, a, b) add(p, radius, 1, make, a, b) end)
+    local rock = rockAt(eye, dir, bodies)
+    local at = rock and rock.where()
+    if at then add(at, rock.radius, 2, function() return rock end) end
+    for _, b in ipairs(bodies) do
+        local rank = discOf(b.radius, b.distance) <= mark and 1 or 3
+        add(Position(eye.x + b.x, eye.y + b.y, eye.z + b.z), b.radius, rank, FlightObjects.ofEntity, b.entity, b.kind,
+            b.entity)
+    end
+    return list
 end
 
 return FlightObjects

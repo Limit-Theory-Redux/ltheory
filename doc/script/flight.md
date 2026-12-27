@@ -66,6 +66,7 @@ Definitions are authored in real metres and compressed to game units once. The f
 | `Freighter` | haulers, miners | 150 m/s | 2 s | 26°/s | 1.5 s, 1.2 s | 42°/s |
 | `Warship` | frigates | 120 m/s | 4 s | 15°/s | 2.4 s, 2 s | 24°/s |
 | `Capital` | battleships | 60 m/s | 10 s | 3°/s | 6 s, 5 s | 5°/s |
+| `Dreadnought` | dreadnoughts | 50 m/s | 13 s | 2°/s | 8 s, 6.5 s | 3°/s |
 | `Bulk` | big working ships | 60 m/s | 8 s | 6°/s | 4 s, 3.2 s | 10°/s |
 
 The Ship Sizes scenario (`script/Config/Scenarios/ShipSizes.lua`) flies them by hand: the player starts in front of a station in a fighter, and B swaps the ship for the next, a hauler, a frigate, a freighter, a battleship and the fighter again, each with its kind's hull, profile and weapons (`LimitTheoryRedux:replacePlayerShipByKind`). The overlay has the ship's top speed, response time and turn. The left and right arrow keys make the turning slower and quicker in steps (rate and times together, 60% to 200%). A battleship lies still on the way to the station and another passes the start slowly, to judge size by. The new ship lies still where the last one was, or at the nearest spot with room for its hull. `Constructs/ShipSizesTest` presses through them.

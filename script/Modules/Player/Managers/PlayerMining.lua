@@ -4,6 +4,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local Prospecting = require("Modules.Economy.Managers.Prospecting")
 local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---The player's mining laser, fired by hand: the mine key turns it on and off
@@ -92,17 +93,21 @@ function PlayerMining:laserOf(ship)
     return laserOf(ship)
 end
 
----Fits the ship with the mining laser `model` (`Config.game.mining.lasers`), paying its price to the
----station the ship is docked at: true once fitted; else false and why not, as the player reads it.
+---Fits the ship with the mining laser `model` (`LaserDesigns`), paying its price to the station the ship
+---is docked at: true once fitted; else false and why not, as the player reads it. A laser the player found
+---goes on one ship at a time, one that fires a single laser.
 ---@param ship Entity
 ---@param model string
 ---@return boolean fitted
 ---@return string|nil why Not
 function PlayerMining:fit(ship, model)
     local entry = Economy.MiningLaser.modelOf(model)
-    if not entry then return false, "No such laser" end
+    if not entry or entry.state == "gone" then return false, "No such laser" end
     local laser = laserOf(ship)
-    if laser:getModel() == model then return false, "Already fitted" end
+    local fitted = laser:getModel()
+    if fitted == model then return false, "Already fitted" end
+    if entry.state == "fitted" then return false, "It is on another of your ships" end
+    if entry.state and laser:getCount() > 1 then return false, "This ship needs several lasers of one kind" end
     if ship:get(Economy.Mining) then return false, "Turn the laser off first" end
     local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
     local station = PlayerDockingSystem:isDocked() and PlayerDockingSystem:station()
@@ -111,6 +116,8 @@ function PlayerMining:fit(ship, model)
     local from, to = AccountManager:accountOf(PlayerManager:getPlayer()), AccountManager:accountOf(station)
     if not AccountManager:transfer(from, to, entry.price, "equipment") then return false, "Not enough credits" end
     laser:setModel(model)
+    LaserDesigns.swapped(fitted, model)
+    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "fitLaser" })
     return true
 end
 

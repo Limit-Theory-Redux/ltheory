@@ -566,6 +566,7 @@ function FarAssets:load(record, now, names)
         local commander = w.lost and entities[w.index]
         local ship = commander and Registry:hasEntity(commander) and PeopleManager:postOf(commander)
         if ship then
+            require("Modules.Economy.Managers.LaserDesigns").lose(ship)
             for _, member in ipairs(PeopleManager:membersOf(ship)) do Registry:destroyEntity(member.person) end
             Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren)
         end

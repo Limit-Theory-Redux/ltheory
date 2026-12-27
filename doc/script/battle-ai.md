@@ -70,8 +70,8 @@ A small runtime (`Shared/Tools/BehaviourTree`): selector, sequence, condition an
 built once per doctrine from its definition and shared by every ship that uses it. A ship keeps only
 its state (the running node, a maneuver's point and timers) in a component (`CombatTacticsComponent`),
 so a thousand ships share a handful of trees. Conditions read a per-tick blackboard the system fills
-once per ship (distance and bearing to the target, closing speed, own hull share, being hit lately,
-the target's size class). Actions start or keep a maneuver.
+once per ship (distance and bearing to the target, closing speed, own hull share, its armor or hull
+being hit lately, the target's size class). Actions start or keep a maneuver.
 
 The dogfighter's tree, as an example:
 
