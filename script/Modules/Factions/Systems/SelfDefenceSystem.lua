@@ -337,14 +337,14 @@ function SelfDefenceSystem:callForHelp(fight, ship, attacker)
     return #found
 end
 
----Makes the fight's victim run from its attacker, if it is free to: not the ship the player flies, one
----under its owner's direct order, or one in or on its way into a port.
+---Makes the fight's victim run from its attacker, if it is free to: not a building depot, the ship the player
+---flies, one under its owner's direct order, or one in or on its way into a port.
 ---@param fight DefenceFight
 ---@param now number
 function SelfDefenceSystem:run(fight, now)
     local ship, attacker = Registry:alive(fight.victim), Registry:alive(fight.attacker)
     local from, at = positionOf(attacker), positionOf(ship)
-    if not ship or not from or not at then return end
+    if not ship or not from or not at or ship:get(Economy.Marketplace) then return end
     local flown = PlayerManager():getShip()
     if (flown and flown.id == ship.id) or DockingSystem:phaseOf(ship) ~= nil then return end
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
