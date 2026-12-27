@@ -3,7 +3,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
 
 - Every ship kind in every style, as built, folds to its flight profile (`FlightProfileDefs`): the thrust,
   the turning and the boost its machines give are the profile's, whatever number of nozzles its hull has,
-  and its modules weigh less than its class. It flies by the profile itself, its body at that mass.
+  and its modules leave a fifth of its class's mass to its hull, with the most nozzles a design can have.
+  It flies by the profile itself, its body at that mass.
 - A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
   part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
@@ -34,7 +35,9 @@ local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local Items = require("Shared.Registries.Items")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ShipBodyRules = require("Config.Gen.Rulesets.Ships.ShipBodies")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 
 ---@class StatFoldTest: Application
 local StatFoldTest = Subclass("StatFoldTest", Application)
@@ -65,12 +68,12 @@ end
 ---@param loadout string|nil
 ---@return Entity
 local function build(kindName, style, loadout)
-    local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
-    return ShipGenerator:create(SEED, Enums.ShipType.Fighter, {
-        generation = HullStyles.generationOf(style, kind.style or kindName), hull = hull,
-        scale = Config.game.shipHulls.scale[hull], position = Position(0, 0, 0), loadout = loadout,
-        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
-    })
+    local kind = ShipKinds[kindName]
+    local config = { generation = HullStyles.generationOf(style, kind.style or kindName),
+        hull = HullClasses:sizeOf(kindName), position = Position(0, 0, 0), loadout = loadout,
+        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"] }
+    config.scale = SpawnerSystem.scaleOf(config, SEED)
+    return ShipGenerator:create(SEED, Enums.ShipType.Fighter, config)
 end
 
 local function destroy(ship)
@@ -98,6 +101,20 @@ local function classOf(kind)
     return FlightProfileRegistry:get(Enums.FlightProfile[kind.flightProfile or "Solo"])
 end
 
+---What the modules of a kind's ship weigh with the most nozzles a design of the kind can have, an engine on
+---each: the most its rules draw, and the pods some families add (a pair, or a pod's four arms). A big
+---working ship's rules are its own generator's: what `ship` weighs.
+---@param kindName string
+---@param ship Entity
+---@return number kg
+local function heaviestFit(kindName, ship)
+    local slots, rules = ship:get(Fitting.Components.Slots), ShipBodyRules.kinds[kindName]
+    local mass, engines = slots:getBuilt().mass, Fitting.SlotLayout.count(slots:getSlots(), "engine")
+    if not rules then return mass end
+    local _, engine = moduleOf(ship, "engine")
+    return mass + (rules.engines.max + (rules.families.Pod and 4 or 2) - engines) * engine.mass
+end
+
 ---A ship of `kindName` as it is built, against its class.
 function StatFoldTest:checkAsBuilt(name, kindName, style)
     local kind = ShipKinds[kindName]
@@ -114,8 +131,9 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     end
     self:check(near(stats.boost, class.boostGain), "%s: a boost of %g is its profile's %g", name, stats.boost,
         class.boostGain)
-    self:check(stats.mass > 0 and stats.mass < 0.8 * class.mass, "%s: its modules weigh %.0f kg of %.0f", name,
-        stats.mass, class.mass)
+    local heaviest = heaviestFit(kind.style or kindName, ship)
+    self:check(stats.mass > 0 and heaviest <= 0.8 * class.mass, "%s: its modules weigh up to %.0f kg of %.0f", name,
+        heaviest, class.mass)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "%s: flies by its class's profile", name)
     self:check(near(bodyOf(ship):getMass(), class.mass, 1e-3), "%s: weighs its class's mass (%.0f kg)", name,
         bodyOf(ship):getMass())
