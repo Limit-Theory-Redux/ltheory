@@ -1353,6 +1353,8 @@ function PlanetTerrain:draw()
     b.drawScale.z, b.drawScale.w = self.firstRow, self.pastRow
     pass:drawFullscreen()
     pass:clearInput(0)
+    -- What stands on it is coloured and lit by the planet's own settings, which the ground's picture does not read.
+    pass:setMaterial(self.material.handle)
     self:bindShadow(pass, 1)
     self:drawGrass(pass, f, f.it)
     pass:clearInput(1)
