@@ -13,7 +13,7 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---A site's spec (`SignalComponent.site`): what the spawner reads.
 ---@class SiteSpec
 ---@field kind string The signal's kind ("battlefield", "wreckage", "ruins", "cache", "cradle",
----"capital", "fleet")
+---"capital", "fleet", "haven")
 ---@field seed integer
 ---@field sizeM number How far its pieces spread from its middle (metres)
 ---@field age number Years since it was left
@@ -41,6 +41,8 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---@field turn number[] Its turn {yaw, pitch, roll} (radians)
 ---@field share number|nil A broken hull's share of its pieces still there (0..1)
 ---@field spread number|nil How far a broken hull's pieces drifted apart, against a fresh break (1)
+---@field loose number|nil The share of a broken hull's pieces, its smallest, that drifted off by `looseSpread`
+---@field looseSpread number|nil
 ---@field scrap number|nil Units of scrap in it (its kind's when nil)
 ---@field cargo { item: integer, units: integer }[] What it holds, in a set order (its state keeps the units
 ---left in this order)
@@ -199,12 +201,17 @@ SiteGenerators.register("battlefield", function(spec, rng, rules)
     return pieces
 end)
 
--- A station wrecked in a war: broken up and scattered, most of it gone, its defenders' and attackers'
--- ships round it.
-SiteGenerators.register("wreckage", function(spec, rng, rules)
+-- A station wrecked in a war: broken up and scattered (by its kind's `spread` where it has one), most of
+-- it gone, its defenders' and attackers' ships round it.
+local function wreckage(spec, rng, rules)
     local w = weathering(spec.age)
     local own = spec.sides[1]
-    local pieces = { brokenStation(rng, rules, own, spec, 1.2 + w, string.format("%s station", own.name or "a lost")) }
+    local spread = rules.kind.spread and rules:draw(rng, "spread") or 1.2 + w
+    local station = brokenStation(rng, rules, own, spec, spread, string.format("%s station", own.name or "a lost"))
+    if rules.kind.loose then
+        station.loose, station.looseSpread = rules:draw(rng, "loose"), rules:draw(rng, "looseSpread")
+    end
+    local pieces = { station }
     for s, side in ipairs(spec.sides) do
         for _ = 1, rules:draw(rng, s == 1 and "ownShips" or "otherShips") do
             local ship = side.ships[rng:getInt(1, #side.ships)]
@@ -212,7 +219,10 @@ SiteGenerators.register("wreckage", function(spec, rng, rules)
         end
     end
     return pieces
-end)
+end
+SiteGenerators.register("wreckage", wreckage)
+-- A pirates' den that was broken: their station, torn open where it stood, and their ships.
+SiteGenerators.register("haven", wreckage)
 
 -- A station left behind: whole in its shape but dark, its pieces barely drifted apart and some of them
 -- gone; a hauler or two left at it.
