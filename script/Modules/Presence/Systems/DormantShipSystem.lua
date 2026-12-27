@@ -480,8 +480,8 @@ local function isPlaced(ship)
     return phase ~= nil and phase ~= Enums.DockingPhase.Approaching or ship:get(Economy.Mining) ~= nil
 end
 
----A ship that leaves the scene in flight goes on as it was: beside the leader it follows, or at its velocity until its
----first decision.
+---A ship that leaves the scene in flight goes on as it was: beside the leader it follows, when it is near it or flies
+---under its drive (`WingDrive`), or at its velocity until its first decision.
 ---@param ship Entity
 ---@param dormant DormantComponent
 function DormantShipSystem:goOn(ship, dormant)
@@ -492,15 +492,16 @@ function DormantShipSystem:goOn(ship, dormant)
     local follow = order:get(Nav.Components.FollowOrder)
     local leader = follow and Registry:getEntityById(follow:getLeaderEntityId())
     local leaderBody = leader and bodyOf(leader)
-    if leaderBody and distance(leaderBody:getPos(), dormant.position) <= self.followGap then
+    if leaderBody and (distance(leaderBody:getPos(), dormant.position) <= self.followGap
+        or require("Modules.Navigation.Systems.WingDrive").together(ship, leader)) then
         FarFlight.keepWith(dormant, leader, self.clock)
-        return
+    else
+        local well
+        for _, component in ipairs(dormant.stashed) do
+            if component.getCarriedVelocity then well = component end
+        end
+        FarFlight.leave(dormant, dormant.body, well, self.clock)
     end
-    local well
-    for _, component in ipairs(dormant.stashed) do
-        if component.getCarriedVelocity then well = component end
-    end
-    FarFlight.leave(dormant, dormant.body, well, self.clock)
     -- Its drive runs on: no jump out, though its leg is one from here.
     local drive = ship:get(ConstructComponents.TravelDrive)
     if drive and drive:getState() == "active" then
@@ -562,6 +563,9 @@ local GOAL_REFRESH_S = 1
 -- A leg's end within this many seconds of flight (at its speed) of the goal is an arrival: the goal
 -- moves (a ship, a leader) while the leg is flown toward where it was.
 local ARRIVE_S = 0.1
+-- A follower flies along with its leader from within this many seconds of the leader's flight, and closes up from there
+-- in about `CLOSE_S`.
+local NEAR_S, CLOSE_S = 1, 1
 -- A ship that sets out this many seconds of its normal flight from a station, or nearer, moves with it at first.
 local NEAR_STATION_S = 60
 -- A follower whose leader has moved off to this many times the length its leg was timed for is timed again.
@@ -718,12 +722,24 @@ function DormantShipSystem:settle(ship, dormant)
     FarFlight.setDrive(ship, dormant, self.clock)
 end
 
+---Has a virtual ship that flies along with its leader close up to `followGap` from it: faster than the leader by
+---`chaseFactor`, or in about `CLOSE_S` from farther off.
+---@param dormant DormantComponent
+function DormantShipSystem:closeUp(dormant)
+    local x, y, z = dormant.ox, dormant.oy, dormant.oz
+    local left = math.sqrt(x * x + y * y + z * z) - self.followGap
+    if left <= 0 then return end
+    local over = (self.chaseFactor - 1) * FarFlight.speedOf(dormant, self.clock)
+    FarFlight.closeUp(dormant, math.max(self.minSpeed, over, left / CLOSE_S), self.followGap)
+end
+
 ---Decides a virtual ship's leg along a Follow order (toward its leader, `followGap` short of it,
 ---closing at `chaseFactor` times the leader's speed or at its own leg speed, whichever is more) or a
 ---Patrol order (through its points in turn, each on its course). A follower's own speed is timed again when the way
 ---left has grown to `LEG_REGROWN` times the one it was timed for, as when a leader has left it behind.
 ---Within `ARRIVE_S` of flight it is there, and is put there; a follower then keeps its place beside its leader
----(`FarFlight.keepWith`). Neither order ends by itself.
+---(`FarFlight.keepWith`). It does so from within `NEAR_S` of its leader's flight on, and closes up on the way. Neither
+---order ends by itself.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param order Entity
@@ -749,6 +765,7 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
     end
     if leader and dormant.leader and dormant.leader.id == leader.id then
         dormant.speed = FarFlight.speedOf(dormant, self.clock)
+        self:closeUp(dormant)
         local vx, vy, vz = FarFlight.velocityOf(dormant, self.clock)
         local v = math.sqrt(vx * vx + vy * vy + vz * vz)
         if v > 0 then face(dormant, body, vx / v, vy / v, vz / v) end
@@ -769,6 +786,12 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
     local ahead = leader and not leaderVirtual and bodyOf(leader)
     local pace = leaderVirtual and FarFlight.speedOf(leaderVirtual, self.clock) or ahead and ahead:getVelocity():length()
     if pace then speed = math.max(speed, pace * self.chaseFactor) end
+    if pace and d - stop <= pace * NEAR_S then
+        -- Under the drive its leader is millions of kilometres on before a leg to where it is now ends.
+        FarFlight.keepWith(dormant, leader, self.clock)
+        self:closeUp(dormant)
+        return
+    end
     local there
     if patrol then
         there = self:flyTo(ship, dormant, body, leg, goal, { targetPos = goal })

@@ -232,7 +232,8 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   first for a loop, done at the last point otherwise). A Follow's
   own speed is timed again when the way left has grown to several times the one it was timed
   for, as when a leader has left its wing behind, and within a moment's flight of the goal the ship is
-  put there (`Presence/VirtualWingTest`) and moves with its leader from then on. A virtual
+  put there (`Presence/VirtualWingTest`) and moves with its leader from then on
+  ([below](#how-a-virtual-ship-flies)). A virtual
   raider holds up virtual prey as data (the raid is data already). An armed virtual ship fights a
   hostile armed target within `fightRange` by rates: its pairs of guns
   (`Config.game.battles.farPairs`), point defence only against ships that aren't large, or its kind's
@@ -285,12 +286,16 @@ keeps up with it though it goes virtual on the way, and a group with some of its
   the ship comes back is missing there too. A virtual ship isn't slowed or stopped by it, though: raiders hold it up by
   the sum of their guns alone (`HoldUp:isHeld`). A jump ends, with an arrival for whoever listens (`JumpEvents`), once
   the drive is off, a follower's as well.
-- **With a leader**: a follower that is near its leader keeps its place beside it, whatever that one does, the leader
-  virtual or not. Back in the scene with their drives running, they are a wing again
+- **With a leader**: a follower that is near its leader, or goes virtual under its drive, keeps its place beside it,
+  whatever that one does, the leader virtual or not, and closes up to `followGap` from it. One that flies after its
+  leader does the same from within a second of the leader's flight on: under the drive its leader is millions of
+  kilometres on before a leg to where it is now ends, so a chase by legs alone would never catch it in the long steps of
+  sped-up time. Back in the scene with their drives running, they are a wing again
   ([formations](formations.md#under-the-travel-drive)).
 
 `Presence/FarFlightTest` flies pairs of ships side by side, one of them virtual for all or a part of the way, and an
-escort beside a cargo ship. It also hits a virtual ship's drive, and counts the arrivals of a follower.
+escort beside a cargo ship. It also hits a virtual ship's drive, and has
+followers keep up with their leader and catch up with it, in long steps too, counting their arrivals.
 
 ### Steps
 
