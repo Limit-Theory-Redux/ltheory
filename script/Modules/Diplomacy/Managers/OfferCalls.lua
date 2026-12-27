@@ -8,7 +8,7 @@ local Told = require("Shared.Diplomacy.Told")
 -- How long an offer is on the flight's action line, in spans (hours); after that it waits on the page Realms.
 local LINE = 1 / 40
 
----What a leader offers the player, for a short while after it came.
+---What a leader offers the player, for a short while after it came: the key agrees, and held it opens the talk.
 ---@return PlayerCall|nil
 local function takeOffer()
     local model = Diplomacy.model()
@@ -24,6 +24,8 @@ local function takeOffer()
             Diplomacy.agree(offer.from)
             return true
         end,
+        heldVerb = "talk",
+        held = function() require("Modules.Map.Screens.RealmsPage").open(offer.from, true) end,
     }
 end
 

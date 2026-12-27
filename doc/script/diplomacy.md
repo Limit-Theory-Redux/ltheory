@@ -75,8 +75,8 @@ some; at most one agreement comes of a step. Nobody asks again for 20 spans afte
 
 One of them at a time comes to the player, by the same reasons: a truce from an enemy, trade rights from a realm with a
 station in the system the player is in. It is told in a notice, stands on the flight's action line for a moment
-(`OfferCalls`), and waits on the page Realms, whose tab shows a number for it, until it lapses. "Don't ask me again"
-holds for that realm until the player lets it ask.
+(`OfferCalls`: the answer key agrees, and held it opens [the talk](#the-talk)), and waits on the page Realms, whose tab
+shows a number for it, until it lapses. "Don't ask me again" holds for that realm until the player lets it ask.
 
 ## In the running game
 
@@ -96,8 +96,8 @@ ship or frame:
 
 `Modules/Map/Screens/TalkScreen` lies over the page Realms: what the two have, a deal put together from agreements and
 gifts, the leader's answer to it as it stands with its ways out as buttons, the reasons in their eyes, the player's word
-and how it reaches them. It is opened from the page Realms, a realm's card on the map, and the Factions screen of a
-station (`RealmsPage.open`).
+and how it reaches them. It is opened from the page Realms, a realm's card on the map, the Factions screen of a station
+and an offer on the action line (`RealmsPage.open`).
 
 ## The page Realms
 

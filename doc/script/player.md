@@ -708,6 +708,10 @@ has something to say is offered:
 - a ship calls for help and pays for it: the nearest one the player hears, for `offerS` after it called. The key
   takes the contract as the tracked mission. After that it is on the Contracts screen only.
 
+A call that can also be talked over (`held`, with its `heldVerb`: "agree, hold to talk") is said when the key is let
+go, and held for `ActionBinding.holdThreshold` the key does the other thing. A key that went down on one call never
+answers another.
+
 A feature that lets the player say something adds a source (`addSource(order, find)`), not a panel. In a port, or
 on the way in or out, the line and the key are the port's.
 
