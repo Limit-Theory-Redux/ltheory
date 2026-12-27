@@ -407,8 +407,8 @@ function UniverseTabTest:realms()
         self:check(self:find("BOTH OF YOU") and self:find("WHY, IN THEIR EYES"), "the talk is drawn")
         self:check(self:find("+  Credits") ~= nil, "credits can be given")
         for _, t in ipairs(self.texts) do
-            self:check(t[2] >= 0 and t[2] <= w and t[3] >= 0 and t[3] <= h, "\"%s\" is off the screen at %d x %d", t[1], w,
-                h)
+            local on = t[2] >= 0 and t[2] <= w and t[3] >= 0 and t[3] <= h
+            self:check(on, "\"%s\" is off the screen at %d x %d", t[1], w, h)
         end
         self:click("+  Credits")
         self:frame(w, h)
