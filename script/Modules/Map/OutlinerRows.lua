@@ -511,25 +511,42 @@ function OutlinerRows.build(options)
     return model
 end
 
----`text` of a row cut to `w` pixels, kept with the row: it is asked for every frame.
----@param row OutlinerRow
+-- The texts cut to fit, by face, size, width and text; the scale they were cut at, and how many there are.
+local fits, fitsScale, fitsCount = {}, nil, 0
+-- So many and they are all forgotten: distances, clocks and names long gone would pile up.
+local MAX_FITS = 2000
+
+---@param from table
+---@param key any
+---@return table
+local function branch(from, key)
+    local at = from[key]
+    if not at then
+        at = {}
+        from[key] = at
+    end
+    return at
+end
+
+---`text` cut to `w` pixels. It is asked for every frame, and the rows are made anew twice a second with mostly
+---the same texts, so what was cut is kept beyond the rows.
 ---@param text string
----@param face string
+---@param face string|nil
 ---@param size number
 ---@param w number
 ---@return string
-function OutlinerRows.fit(row, text, face, size, w)
-    local fits = row.fits
-    if not fits then
-        fits = {}
-        row.fits = fits
+function OutlinerRows.fit(text, face, size, w)
+    if fitsScale ~= MapStyle.scale or fitsCount >= MAX_FITS then
+        fits, fitsScale, fitsCount = {}, MapStyle.scale, 0
     end
-    local was = fits[text]
-    if not was or was.w ~= w or was.size ~= size then
-        was = { w = w, size = size, text = MapStyle.fit(text, face or F.Medium, size, w) }
-        fits[text] = was
+    face = face or F.Medium
+    local cut = branch(branch(branch(fits, face), size), w)
+    local was = cut[text]
+    if not was then
+        was = MapStyle.fit(text, face, size, w)
+        cut[text], fitsCount = was, fitsCount + 1
     end
-    return was.text
+    return was
 end
 
 return OutlinerRows
