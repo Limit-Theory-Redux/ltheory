@@ -29,7 +29,7 @@ local function onOrder(data)
     local open = {}
     for _, childId in ipairs(data.children) do
         local child = ProjectManager:dataOf(Registry:alive(childId))
-        if child and child:isOpen() then open[child.target.item] = true end
+        if child and child.kind == "Supply" and child:isOpen() then open[child.target.item] = true end
     end
     return open
 end
