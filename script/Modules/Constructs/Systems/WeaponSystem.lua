@@ -122,6 +122,13 @@ local LINE_OF_SIGHT_PERIOD_S = 0.15
 -- (past its own barrels' roots, still short of the deck round it).
 local MOUNT_CLEAR_SHARE = 0.25
 
+---How far out from a mount its own hull doesn't count as in its line of fire, in game units.
+---@param mountBody RigidBody|nil The mount's turret
+---@return number
+function WeaponSystem:mountClearance(mountBody)
+    return mountBody and MOUNT_CLEAR_SHARE * mountBody:getBoundingRadius() or 0
+end
+
 ---What its line of fire, from the mount to where its shots go (`aimPosition`), crosses that it must
 ---not fire through: its own ship's hull ("hull") or a ship its battery does not engage, an ally's or
 ---a neutral's ("friendly"). Nil when clear, as a gunner holds fire while a friend crosses his
@@ -150,7 +157,7 @@ function WeaponSystem:lineOfFireBlock(state, sourcePosition, aimPosition, target
     local dx, dy, dz = aimPosition.x - sourcePosition.x, aimPosition.y - sourcePosition.y,
         aimPosition.z - sourcePosition.z
     local length = math.sqrt(dx * dx + dy * dy + dz * dz)
-    local clear = mountBody and MOUNT_CLEAR_SHARE * mountBody:getBoundingRadius() or 0
+    local clear = self:mountClearance(mountBody)
     if length <= clear then return nil end
     local k = clear / length
     local from = Position(sourcePosition.x + dx * k, sourcePosition.y + dy * k, sourcePosition.z + dz * k)

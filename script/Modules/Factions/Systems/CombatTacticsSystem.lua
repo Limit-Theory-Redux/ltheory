@@ -16,6 +16,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
+local GunBearing = require("Shared.Combat.GunBearing")
 
 -- Design: doc/script/battle-ai.md
 
@@ -339,8 +340,10 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         return Position(p.x + ax / l * out, p.y + ay / l * out, p.z + az / l * out), false
     elseif maneuver == "holdRange" or maneuver == "backOff" then
         -- On the circle round the target at the hold range: straight out from it to back off, a
-        -- part of the way round it (each ship its own way) to hold.
+        -- part of the way round it (each ship its own way) to hold, its nose on the target or, when more of its
+        -- guns bear abeam (`GunBearing`), on its course with the target at its side.
         local rx, ry, rz = -dir.x, -dir.y, -dir.z
+        local facesTarget = true
         if maneuver == "holdRange" then
             local turn = (c.ship.id % 2 == 0) and 1 or -1
             -- Round the target in the plane across "up": the tangent is up x radial.
@@ -348,9 +351,15 @@ function CombatTacticsSystem:pointOf(c, maneuver)
             rx, rz = rx + tx * 0.6, rz + tz * 0.6
             local l = math.max(math.sqrt(rx * rx + ry * ry + rz * rz), 1e-9)
             rx, ry, rz = rx / l, ry / l, rz / l
+            local tactics = c.tactics
+            if tactics.showsSide == nil then
+                local battery = require("Modules.Presence").DormantShips:batteryOf(c.ship)
+                if battery then tactics.showsSide = GunBearing.showsSide(battery, turn) end
+            end
+            facesTarget = not tactics.showsSide
         end
         local hold = units(d.holdM)
-        return Position(q.x + rx * hold, q.y + ry * hold, q.z + rz * hold), true
+        return Position(q.x + rx * hold, q.y + ry * hold, q.z + rz * hold), facesTarget
     elseif maneuver == "extend" then
         -- Out ahead, away from the target, a little off to one side.
         local f = c.forward

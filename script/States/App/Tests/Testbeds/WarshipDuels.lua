@@ -19,6 +19,8 @@ local CoreComponents      = require("Modules.Core.Components")
 local DamageEvents        = require("Shared.Helpers.DamageEvents")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local CombatPower         = require("Shared.Combat.CombatPower")
+local GunBearing          = require("Shared.Combat.GunBearing")
+local DormantShips        = require("Modules.Presence").DormantShips
 
 ---@class WarshipDuels: BattleTestbed
 local WarshipDuels = Subclass("WarshipDuels", BattleTestbed)
@@ -151,6 +153,21 @@ function WarshipDuels:settle(fight)
     end
 end
 
+---Logs how each ship of a fight brings its guns to bear: what its hull lets through ahead and abeam, damage a
+---second when every shot hits (`GunBearing`).
+function WarshipDuels:tellGuns()
+    for _, fight in ipairs(self.fights) do
+        for _, side in ipairs(fight.sides) do
+            local battery = DormantShips:batteryOf(side.ships[1])
+            if battery then
+                Log.Info("WarshipDuels: %s: guns that take on a ship of any size bear with %.0f a second ahead, "
+                    .. "%.0f to starboard, %.0f to port", side.name, GunBearing.rateToward(battery, 0, 1),
+                    GunBearing.rateToward(battery, 1, 0), GunBearing.rateToward(battery, -1, 0))
+            end
+        end
+    end
+end
+
 ---Counts what the light guns (`LightGuns`: point defence) aim at: small and medium ships, large ones they can bring
 ---down in time, and any they can't (by more than what recharges between two choices).
 function WarshipDuels:watchLightGuns()
@@ -177,6 +194,10 @@ end
 function WarshipDuels:onPostSim(data)
     BattleTestbed.onPostSim(self, data)
     if self.done then return end
+    if not self.toldGuns then
+        self.toldGuns = true
+        self:tellGuns()
+    end
     self:watchLightGuns()
     local open = 0
     for _, fight in ipairs(self.fights) do
@@ -192,7 +213,10 @@ function WarshipDuels:onPostSim(data)
     if self.simTime - self.toldAt >= LOG_EVERY_S then
         self.toldAt = self.simTime
         for _, fight in ipairs(self.fights) do
-            if not fight.over then Log.Info("WarshipDuels: %.0f s: %s", self.simTime, told(fight)) end
+            if not fight.over then
+                Log.Info("WarshipDuels: %.0f s: %s, %.0f and %.0f damage a second taken", self.simTime, told(fight),
+                    (fight.sides[1].taken or 0) / self.simTime, (fight.sides[2].taken or 0) / self.simTime)
+            end
         end
     end
     if open == 0 then

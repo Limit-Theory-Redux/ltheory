@@ -27,6 +27,7 @@ local Component = require("Core.ECS.Component")
 ---@field repairedAt number|nil When its damage control last ran
 ---@field threatenedAt number When it last had an enemy on its tail (a lead's wingman covers it)
 ---@field offset table|nil A turn-in's point from its target {x, y, z} (game units), held for the maneuver
+---@field showsSide boolean|nil Whether it circles its target side on (`GunBearing`); nil until it circles one
 ---@field speedCapMS number|nil The combat speed it is held to (its doctrine's), in metres a second
 ---@overload fun(self: CombatTacticsComponent, doctrine: string): CombatTacticsComponent subclass internal
 ---@overload fun(doctrine: string): CombatTacticsComponent subclass external
@@ -50,6 +51,7 @@ local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, fun
     self.slot = 1
     self.side = 1
     self.threatenedAt = -math.huge
+    self.showsSide = nil
 end)
 
 ---@return string
