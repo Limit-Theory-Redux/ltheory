@@ -334,6 +334,7 @@ end
 function MissionSystem:clear()
     MissionManager:clear()
     MissionSources:clear()
+    require("Modules.Missions.Sources.NamedPlaceMissions").restore(nil)
     self:listen()
     self.trackedId = nil
     self.notices = {}

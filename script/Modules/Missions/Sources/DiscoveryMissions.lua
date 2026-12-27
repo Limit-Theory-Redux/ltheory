@@ -2,6 +2,7 @@ local MissionDefs = require("Shared.Definitions.MissionDefs")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local MissionSources = require("Modules.Missions.Managers.MissionSources")
 local TrailMissions = require("Modules.Missions.Sources.TrailMissions")
+local NamedPlaceMissions = require("Modules.Missions.Sources.NamedPlaceMissions")
 
 -- Design: doc/script/discovery.md, doc/script/missions.md
 
@@ -89,8 +90,9 @@ MissionDefs.register({
 -- A body's knowledge that offers a survey: located by the player's own flying or scanning.
 local FOUND = { passive = true, scan = true, resolve = true }
 -- At most this many discovery missions run at once: a scan that hears many things offers a few. A trail
--- being followed lasts until its end and takes none of these places.
+-- being followed lasts until its end, and the way to a named place takes jumps: they take none of these places.
 local MAX_ACTIVE = 3
+local LONG = { FollowTrail = true, FindNamedPlace = true }
 
 ---Whether another discovery mission may be offered.
 ---@return boolean
@@ -99,7 +101,7 @@ function DiscoveryMissions.room()
     local n = 0
     for _, mission in ipairs(MissionManager:active()) do
         local data = MissionManager:dataOf(mission)
-        if data and data.source == "discovery" and data.kind ~= "FollowTrail" then n = n + 1 end
+        if data and data.source == "discovery" and not LONG[data.kind] then n = n + 1 end
     end
     return n < MAX_ACTIVE
 end
@@ -128,8 +130,10 @@ MissionSources:register(SOURCE, {
         if not entity or not DiscoveryMissions.room() then return end
         if e.what == "signal" then
             local signal = entity:get(require("Modules.Discovery.Components").Signal)
-            -- A place on a trail being followed is that mission's (`TrailMissions`).
-            if not signal or TrailMissions.leadsTo(signal.legend) then return end
+            -- A place another mission leads to is that one's (`TrailMissions`, `NamedPlaceMissions`).
+            if not signal or TrailMissions.leadsTo(signal.legend) or NamedPlaceMissions.leadsTo(signal.key) then
+                return
+            end
             if signal.kind == "distress" then
                 sources:offer(SOURCE, { kind = "AnswerDistress", key = entity, given = { signal = entity } })
             elseif e.how == "told" then

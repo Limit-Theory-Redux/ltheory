@@ -18,6 +18,10 @@ DiscoveryDefs.Level = {
     Mapped = 4,   -- close-range detail: a body's resources and sites, a signal's contents
 }
 
+-- The key of a game's first find among its system's signals: a gutted hauler near an ore field, whose old
+-- mining laser still works.
+DiscoveryDefs.FirstFind = "first"
+
 DiscoveryDefs.LevelNames = { [0] = "Unknown", "Detected", "Located", "Surveyed", "Mapped" }
 
 ---What the player knows when a game starts, by the New Game setting's id. `everything` turns

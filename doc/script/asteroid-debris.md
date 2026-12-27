@@ -99,8 +99,9 @@ In a pocket, the rocks round the player's ship are things it can push aside and 
 - **Hits.** Each step the ship's path is swept through the lattice, so hits count at any speed (at
   travel speeds a body would be passed in one step), and the bodies' closing speeds are checked.
   Above `impact.minSpeed` (60 m/s) the rock's kinetic energy (at 2500 kg/m³) is damage,
-  `damagePerMJ` per MJ up to `maxDamage` (25), once per rock every `cooldown` (4 s): to the shield first (its bubble lights,
-  `ShieldSystem`), then the hull (`DamageEvents`), with chips and dust that splash off it (`ImpactEffectEntity`). From
+  `damagePerMJ` per MJ up to `maxDamage` (25), once per rock every `cooldown` (4 s): to the shield first (its bubble
+  lights, `ShieldSystem`), then the armor and the hull ([what a hit does](weapons.md#what-a-hit-does)), with chips and
+  dust that splash off it (`ImpactEffectEntity`). From
   `shatterSpeed` (400 m/s) the rock breaks up and is gone; slower, it is knocked along the ship's
   way. Below the threshold (80 m/s) a rock is only a nudge. A 5 m rock at 120 m/s does about 0.3
   damage, a 12 m one about 4; at 600 m/s about 7 and 25. Measured through a pocket's core: at

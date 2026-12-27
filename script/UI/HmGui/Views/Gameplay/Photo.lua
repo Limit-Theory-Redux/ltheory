@@ -616,14 +616,15 @@ end)
 local READY_COLOR = Color(0.55, 0.95, 0.6, 1.0)
 local AIM_W, AIM_H, AIM_GAP, AIM_MIN_R = 620, 22, 6, 14
 
----@param aim { subject: string, verdict: PhotoVerdict }
+---@param aim { subject: string, verdict: PhotoVerdict, other: boolean }
 ---@return string
 local function aimLine(aim)
     local v = aim.verdict
     local fill = v.fill >= 0.1 and string.format("%.0f%%", v.fill * 100) or string.format("%.1f%%", v.fill * 100)
     if v.ok then
         local ready = "%s: in frame, in sight, lit, %s of the picture (%.0f%%)"
-        return string.format(ready, aim.subject, fill, v.score * 100)
+        local subject = aim.other and aim.subject .. " (not the tracked mission)" or aim.subject
+        return string.format(ready, subject, fill, v.score * 100)
     end
     return aim.subject .. ": " .. v.reason
 end

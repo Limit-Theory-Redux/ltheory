@@ -461,6 +461,41 @@ function ROWS.doors(self, r, f)
     end
 end
 
+-- Hangar bays along a flank: deep openings between piers, most of them dark behind their frames, some lit from within,
+-- a sill below each.
+function ROWS.bays(self, r, f)
+    local O, m, rng = f.O, self.m, self.rng
+    local T, wide = f.t1 - f.t0, f.u1 - f.u0
+    local function ut(x) return x * m / f.Lu end
+    local function tt(x) return x * m / f.Lt * T end
+    local depth = -(r.depth or 30) * m
+    self:channel(O, f.u0, f.u1, f.t0, f.t1, depth, f.k, Fitted.Void, Fitted.Dark)
+    local n = max(1, floor(f.Lt / ((r.pitch or 100) * m) + 0.5))
+    local pier = min(tt(9), T / n * 0.2)
+    for i = 0, n do
+        local b = min(max(f.t0 + T * i / n, f.t0 + pier), f.t1 - pier)
+        self:block(O, f.u0, f.u1, b - pier, b + pier, depth, 2 * m, r.tone or Fitted.Hull, 1, ut(2), tt(2))
+    end
+    local lit, left = true, 0
+    for i = 0, n - 1 do
+        if left <= 0 then lit, left = rng:getUniform() < (r.lit or 0.55), rng:getInt(1, 4) end
+        left = left - 1
+        local b0, b1 = f.t0 + T * i / n + pier, f.t0 + T * (i + 1) / n - pier
+        if b1 > b0 then
+            self:block(O, f.u0, f.u0 + wide * 0.12, b0, b1, depth, -1.5 * m, Fitted.Hull)
+            if lit then
+                -- Its roof lamps, and the light on its back wall.
+                self:sheet(O, f.u0 + wide * 0.84, f.u0 + wide * 0.92, b0 + (b1 - b0) * 0.08, b1 - (b1 - b0) * 0.08,
+                    depth * 0.35, 1, Fitted.Window)
+                self:sheet(O, f.u0 + wide * 0.3, f.u0 + wide * 0.38, b0 + (b1 - b0) * 0.2, b1 - (b1 - b0) * 0.2,
+                    depth * 0.96, 1, Fitted.Window)
+            else
+                self:block(O, f.u0 + wide * 0.16, f.u1 - wide * 0.06, b0, b1, depth, depth * 0.45, Fitted.Panel)
+            end
+        end
+    end
+end
+
 ---The row `r` as the skin's language makes it.
 ---@param r HullSkinRow
 ---@return HullSkinRow
@@ -503,7 +538,7 @@ end
 -- Kept only where the sweep is coarse (`plainOnly`): the body's shape, for its collision and its far levels.
 local COARSE = { windows = Fitted.Void, slits = Fitted.Void, trench = Fitted.Dark, glass = Fitted.Panel,
     fins = Fitted.Panel,
-    ribs = Fitted.Dark, doors = Fitted.Dark,
+    ribs = Fitted.Dark, doors = Fitted.Dark, bays = Fitted.Void,
     line = Fitted.Line }
 
 -- The least swell (in an edge's length) a coarse sweep still shows: sections of ten sides and more have less.
@@ -512,7 +547,7 @@ local FLAT = 0.08
 local FAR_STEPS, FAR_SHARE = 24, 0.7
 
 -- The rows with lights in them.
-local LIT = { windows = true, slits = true, pores = true }
+local LIT = { windows = true, slits = true, pores = true, bays = true }
 
 -- A windowed band seen from far: its lit runs, each one strip along it, as bright as its panes are together.
 local function litRuns(self, r, f)

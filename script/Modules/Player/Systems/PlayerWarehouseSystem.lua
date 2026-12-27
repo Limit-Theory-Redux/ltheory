@@ -21,7 +21,7 @@ end
 function PlayerWarehouseSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     WorldEvents:subscribe("StationLost", function(e) PlayerWarehouse:onStationLost(e.station) end)
-    WorldEvents:subscribe("SiteLost", function(e) PlayerWarehouse:onSiteLost(e.station) end)
+    WorldEvents:subscribe("SiteLost", function(e) PlayerWarehouse:onSiteLost(e.station, e.to) end)
 end
 
 function PlayerWarehouseSystem:onPreSim()
