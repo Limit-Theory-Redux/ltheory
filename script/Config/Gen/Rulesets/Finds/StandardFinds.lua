@@ -23,7 +23,7 @@ local archetype = {
 }
 
 return {
-    -- The one every game has, a gutted hauler near the ore field nearest the home planet.
+    -- The one every game has, a gutted hauler near the ore field the first flight goes to.
     first = {
         -- How far from the field, as a share of the system's reach, and how far it is heard.
         distance = { type = Rule.Range, min = 0.03, max = 0.05 },

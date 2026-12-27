@@ -155,13 +155,12 @@ local function datesOf(rng, rule, model)
     return age, math.max(1, math.floor(now - age))
 end
 
----Picks where the game's first find lies as the game begins: near the ore field nearest the home planet (the
----system's first), or nearest the player's ship without one. None in a system without ore fields.
----@param game { playerShip: Entity|nil, planets: Entity[]|nil, galaxySystem: integer|nil }
+---Picks where the game's first find lies as the game begins: near the ore field nearest the player's ship,
+---the one a new game's first flight goes to, wherever the ship starts. None in a system without ore fields.
+---@param game { playerShip: Entity|nil, galaxySystem: integer|nil }
 function SignalSystem:chooseFirstFind(game)
-    local home = game.planets and game.planets[1] or game.playerShip
-    if not Knowledge:enabled() or not home then return end
-    local at = QueryKinds.positionOf(home)
+    if not Knowledge:enabled() or not game.playerShip then return end
+    local at = QueryKinds.positionOf(game.playerShip)
     local field, nearest
     for index, spec in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").fields or {}) do
         local c = spec.centre

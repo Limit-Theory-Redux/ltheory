@@ -148,7 +148,7 @@ per game, from the seed and the history:
 - **hidden caches**, some of which a ruin's log points at; about one in five has an old mining laser too;
 - **a beacon**, most of the time;
 - **the game's first find** (`DiscoveryDefs.FirstFind`), in the system it began in: a gutted hauler near the ore
-  field nearest the home planet (`SignalSystem:chooseFirstFind`, saved), with an old mining laser that still
+  field nearest the ship's start (`SignalSystem:chooseFirstFind`, saved), with an old mining laser that still
   works. The guided start leads to it ([An old call](missions.md#the-guided-start)).
 
 Which laser, how old and where are drawn from the finds' ruleset (`Rulesets.Finds.Standard`), each by a
