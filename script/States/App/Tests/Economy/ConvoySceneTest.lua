@@ -36,6 +36,7 @@ local SurrenderSystem   = require('Modules.Factions.Systems.SurrenderSystem')
 local DormantShips      = require('Modules.Presence').DormantShips
 local GameSave          = require('States.GameSave')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
+local Nav               = require('Modules.Navigation')
 local Game              = require('States.App.LTheoryRedux')
 
 ---@class ConvoySceneTest: LimitTheoryRedux
@@ -195,12 +196,29 @@ function ConvoySceneTest:report()
         for _, m in ipairs(self:members(role)) do
             local combat = m.ship:get(require('Modules.Factions.Components').CombatAgent)
             local agent = ConvoyShips.agentOf(m.ship)
-            Log.Info("ConvoySceneTest:     %s %s (%s): %.0f km behind, %s, %s", role, tostring(m.ship),
+            Log.Info("ConvoySceneTest:     %s %s (%s): %.0f km behind, %s, %s; %s", role, tostring(m.ship),
                 DormantShips:isDormant(m.ship) and "virtual" or "flown",
                 lead and ConvoyShips.metres(ConvoyShips.at(m.ship), ConvoyShips.at(lead.ship)) / 1000 or -1,
-                tostring(agent and agent.command), tostring(combat and combat.activity or agent and agent.activity))
+                tostring(agent and agent.command), tostring(combat and combat.activity or agent and agent.activity),
+                flightOf(m.ship))
         end
     end
+end
+
+---How a ship's flight stands: its docking, the order it flies, its drive and its own speed.
+---@param ship Entity
+---@return string
+local function flightOf(ship)
+    local docking, queue = ship:get(require('Modules.Docking.Components').Docking), ship:get(Nav.Components.OrderQueue)
+    local order = queue and queue:head() and Registry:getEntityById(queue:head())
+    local progress = order and order:get(Nav.Components.OrderProgress)
+    local drive = ship:get(require('Modules.Constructs.Components').TravelDrive)
+    local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+    local function km(units) return ScaleConfig:toRealMeters(units, "starSystem") / 1000 end
+    return string.format("docking %s, order %s %s, %.0f km left, drive %s x%.3g, %.3g km/s",
+        docking and docking:getPhase() or "-", order and order:get(Nav.Components.NavOrder):getKind() or "-", order and Nav.status(order) or "-",
+        km(progress and progress.distanceLeft or 0), drive and drive:getState() or "-",
+        drive and drive:getCurrentMult() or 0, body and km(body:getVelocity():length()) or -1)
 end
 
 ---Sends a convoy of any faction here to any neighbour, as the system would when one is due.

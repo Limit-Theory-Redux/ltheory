@@ -4,6 +4,7 @@
 --   1. two ships set off together, one of them in the scene all the way, the other virtual at once, from the middle of
 --      the way on, for a part of it, or to and fro every few seconds: they stay within seconds of flight of each other,
 --      and both arrive at the estimated time;
+--      the same holds for one on its way to a port;
 --   2. a leader and its escort that come back into the scene under way fly on together;
 --   3. a ship that flies to a cargo ship as an escort does, again whenever it is there, stays with it, though the cargo
 --      ship goes virtual whenever it is far off, and is near it as it arrives.
@@ -15,6 +16,7 @@
 local Application           = require("States.Application")
 local Nav                   = require("Modules.Navigation")
 local ConstructComponents   = require("Modules.Constructs.Components")
+local Docking               = require("Modules.Docking.Components").Docking
 local ShipFlightSystem      = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem     = require("Modules.Constructs.Systems.TravelDriveSystem")
 local GravityWellSystem     = require("Modules.Physics.Systems.GravityWellSystem")
@@ -118,8 +120,10 @@ end
 ---Two ships side by side to the other station, one in the scene all the way.
 ---@param name string
 ---@param isFar fun(seconds: number): boolean Whether the other is virtual so long after they set off
-function FarFlightTest:flyBeside(name, isFar)
+---@param docks boolean|nil Whether the other is on its way to a port of the station
+function FarFlightTest:flyBeside(name, isFar, docks)
     local flown, other = self:spawn(0), self:spawn(ACROSS_M)
+    if docks then other.entity:add(Docking(self.to.entity.id, 1)) end
     local estimated = Nav.estimate(flown.entity, self.to.entity).time
     local orders = { self:send(flown, self.to.entity), self:send(other, self.to.entity) }
     local drive = flown.entity:get(ConstructComponents.TravelDrive)
@@ -240,7 +244,9 @@ function FarFlightTest:onInit()
     self:flyBeside("virtual at once", function() return true end)
     self:flyBeside("virtual from the middle on", function(seconds) return seconds >= 80 end)
     self:flyBeside("virtual for a part", function(seconds) return seconds >= 40 and seconds < 70 end)
-    self:flyBeside("to and fro", function(seconds) return seconds >= 20 and seconds % 20 < 10 end)
+    local function toAndFro(seconds) return seconds >= 20 and seconds % 20 < 10 end
+    self:flyBeside("to and fro", toAndFro)
+    self:flyBeside("to and fro, to a port", toAndFro, true)
     self:flyWing()
     self:flyEscort()
 

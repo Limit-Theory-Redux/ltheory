@@ -473,6 +473,14 @@ function DormantShipSystem:sleep(ship)
     self:goOn(ship, dormant)
 end
 
+---Whether a port or a mining run places the ship, rather than its own flight: one on its way to a port flies.
+---@param ship Entity
+---@return boolean
+local function isPlaced(ship)
+    local phase = require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship)
+    return phase ~= nil and phase ~= Enums.DockingPhase.Approaching or ship:get(Economy.Mining) ~= nil
+end
+
 ---A ship that leaves the scene in flight goes on as it was: beside the leader it follows, or at its velocity until its
 ---first decision.
 ---@param ship Entity
@@ -481,7 +489,7 @@ function DormantShipSystem:goOn(ship, dormant)
     local Nav = require("Modules.Navigation")
     local queue = ship:get(Nav.Components.OrderQueue)
     local order = queue and queue:head() and Registry:getEntityById(queue:head())
-    if not order or require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) or ship:get(Economy.Mining) then return end
+    if not order or isPlaced(ship) then return end
     local follow = order:get(Nav.Components.FollowOrder)
     local leader = follow and Registry:getEntityById(follow:getLeaderEntityId())
     local leaderBody = leader and bodyOf(leader)
@@ -867,8 +875,7 @@ function DormantShipSystem:wake(ship)
     local queue = ship:get(require("Modules.Navigation").Components.OrderQueue)
     local velocity = FarFlight.comeBack(ship, dormant, self.clock, queue ~= nil and queue:head() ~= nil)
     if body and self.world then
-        local placed = require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) ~= nil
-            or ship:get(Economy.Mining) ~= nil
+        local placed = isPlaced(ship)
         if not placed then body:setPos(dormant.position) end
         self.world:addRigidBody(body)
         -- It moves on as the mover moved it (or rests), not at what it had when it left the world,
