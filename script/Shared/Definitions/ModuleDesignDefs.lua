@@ -73,6 +73,11 @@ local ModuleDesigns = {
         health = 7200, power = { idle = 24, full = 192 }, heat = 480, mass = 25600, volume = 128,
         stats = { thrust = 2400000, boost = 1 },
         traits = {} },
+    { id = "engine-xl-heavy", type = "engine", size = "xl",
+        maker = "Orrin Dynamics", archetype = "Behemoth drive", revision = 1.0, year = 140,
+        health = 9000, power = { idle = 30, full = 240 }, heat = 600, mass = 32000, volume = 160,
+        stats = { thrust = 3076923, boost = 1 },
+        traits = {} },
 
     -- Maneuvering thrusters
     { id = "thrusters-sm", type = "maneuvering-thrusters", size = "sm",
@@ -100,6 +105,12 @@ local ModuleDesigns = {
         health = 5760, power = { idle = 9.6, full = 96 }, heat = 192, mass = 19200, volume = 96,
         stats = { strafe = 360000, lift = 360000, reverse = 2400000, pitch = 80000, yaw = 80000, roll = 24000 },
         traits = {} },
+    { id = "thrusters-xl-heavy", type = "maneuvering-thrusters", size = "xl",
+        maker = "Orrin Dynamics", archetype = "Behemoth thrusters", revision = 1.0, year = 140,
+        health = 7200, power = { idle = 12, full = 120 }, heat = 240, mass = 24000, volume = 120,
+        stats = { strafe = 461538.5, lift = 461538.5, reverse = 3076923, pitch = 480000, yaw = 480000,
+            roll = 144000 },
+        traits = {} },
 
     -- Shield generators
     { id = "shield-sm", type = "shield-generator", size = "sm",
@@ -120,7 +131,7 @@ local ModuleDesigns = {
     { id = "shield-xl", type = "shield-generator", size = "xl",
         maker = "Orrin Dynamics", archetype = "Citadel shield", revision = 1.0, year = 140,
         health = 6400, power = { idle = 60, full = 500 }, heat = 320, mass = 32000, volume = 160,
-        stats = { maxShield = 60000, regen = 600 },
+        stats = { maxShield = 37500, regen = 600 },
         traits = {} },
 
     -- Armor plating

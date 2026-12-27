@@ -28,9 +28,10 @@ local LoadoutDefs = {
         "shield-l", "capacitor-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
         "heatsink-m", "cargo-sm", "comms-m",
     } },
-    Dreadnought = { internal = {
+    -- Twice a battleship's weight, on machinery made for it.
+    Dreadnought = { engine = "engine-xl-heavy", maneuvering = "thrusters-xl-heavy", internal = {
         "shield-xl", "capacitor-xl", "dronebay-l", "dronebay-l", "sensor-l", "computer-l", "armor-l", "armor-l",
-        "repair-m", "repair-m", "heatsink-m", "heatsink-m", "cargo-l", "cargo-m", "comms-m",
+        "repair-m", "repair-m", "heatsink-m", "heatsink-m", "cargo-m", "cargo-sm", "comms-m",
     } },
 
     -- Big working ships: holds of pods, a sensor to find their way and comms to deal. The largest fly on
