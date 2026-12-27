@@ -1,5 +1,6 @@
 local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
+local Ways = require("Shared.History.Ways")
 
 -- Traits a figure may have, two or three of them, which bias what they do.
 local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "just", "pious" }
@@ -119,11 +120,17 @@ local CivModel = Class("CivModel", function(self, options)
     -- How hard a new system is to settle: 1 as calibrated, more leaves more of the galaxy
     -- uncivilized, less civilizes more (`CivInvestmentProcess:settleNeighbour`).
     self.settleDifficulty = options.settleDifficulty or 1
+    -- The rule civilization spreads by (`Shared/History/Ways`): a ruleset's name, or nil for the open rule.
+    ---@type string|nil
+    self.spread = options.spread ~= "OpenSpread" and options.spread or nil
     ---@type CivRemnant[] What the history left behind, for the live game to place later
     self.remnants = {}
     -- Remnants by a key of kind, system, faction and cause, to add to one (lookups only), and by system.
     self.remnantIndex = {}
     self.remnantsAt = {}
+    ---@type CivWay[]|nil The ways between the systems, by the galaxy's link (`Shared/History/Ways`)
+    self.ways = nil
+    self.wayVersion = 0
     ---@type CivLegend[]|nil What of it is remembered by name (`Shared/History/Legends`), once it has run
     self.legends = nil
     ---@type LiveFight[]|nil The running game's fights under way (`Shared/History/LiveLegends`)
@@ -502,6 +509,9 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
         self.systems[id].worlds = self:worldsFor(self.systems[id])
     end
     for _, l in ipairs(graph.links) do self:link(self.systems[l.a], self.systems[l.b]) end
+    Ways.begin(self, graph)
+    -- Where ways have to be opened, one people rises in the start system's cluster.
+    local home = not Ways.isOpen(self) and graph.systems[graph.start] and graph.systems[graph.start].cluster or nil
     local takenCluster = {}
     for _ = 1, math.min(founders, #self.systems) do
         -- A draw weighted by habitability, in a cluster no capital has yet if there is one.
@@ -511,7 +521,7 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
             if not s.owner and not takenCluster[s.cluster] then spare = false end
         end
         for _, s in ipairs(self.systems) do
-            if not s.owner and (spare or not takenCluster[s.cluster]) then
+            if not s.owner and (spare or not takenCluster[s.cluster]) and (not home or s.cluster == home) then
                 local w = s.habitability ^ 2
                 options[#options + 1], total = s, total + w
             end
@@ -524,7 +534,7 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
                 break
             end
         end
-        takenCluster[pick.cluster] = true
+        takenCluster[pick.cluster], home = true, nil
         local faction = self:found(nil)
         self:settle(pick, faction, 6)
         pick.capital = true
@@ -610,6 +620,7 @@ function CivModel:settle(system, faction, stations)
         self:changed()
     end
     self:tally(system)
+    Ways.join(self, system)
 end
 
 -- Holdings ------------------------------------------------------------------------------------------

@@ -65,7 +65,7 @@ local function refresh()
     local seed = GalaxySettings.galaxySeed(gameSeed())
     local g = GameState.gen.galaxy
     local key = table.concat({ tostring(seed), s.id or "", g.size, g.connection, g.clustering,
-        tostring(g.wildLinks), tostring(g.dimensions) }, "|")
+        tostring(g.stableWormholes), tostring(g.dimensions) }, "|")
     local task = preview.task
     if task and task:isDone() then
         -- Shown only when the settings are still the ones it was made from.
@@ -211,6 +211,12 @@ local function choiceOf(key, from)
         function(index) GameState.gen.galaxy[key] = from[index].name end
 end
 
+-- The stable wormholes a new galaxy can have.
+local OFFERED = {}
+for _, entry in ipairs(GalaxySettings.wormholes) do
+    if not entry.old then OFFERED[#OFFERED + 1] = entry end
+end
+
 ---@type MenuRow[]
 local rows = {
     { kind = "section", label = "Galaxy" },
@@ -232,9 +238,9 @@ local rows = {
         options = names(GalaxySettings.connections),
     },
     {
-        kind = "toggle", label = "Wild links", help = "Rare long links between distant parts of the galaxy.",
-        get = function() return GameState.gen.galaxy.wildLinks end,
-        set = function(on) GameState.gen.galaxy.wildLinks = on end,
+        kind = "choice", label = "Stable wormholes",
+        help = "Natural ways between distant parts of the galaxy, there from the beginning and owned by no one.",
+        options = names(OFFERED),
     },
     {
         kind = "choice", label = "Clustering",
@@ -273,6 +279,7 @@ local rows = {
 }
 rows[2].get, rows[2].set = choiceOf("size", GalaxySettings.sizes)
 rows[4].get, rows[4].set = choiceOf("connection", GalaxySettings.connections)
+rows[5].get, rows[5].set = choiceOf("stableWormholes", OFFERED)
 rows[6].get, rows[6].set = choiceOf("clustering", GalaxySettings.clusterings)
 
 -- The height the picked setting's help has under the settings.

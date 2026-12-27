@@ -1,6 +1,7 @@
 local Careers = require("Shared.History.Careers")
 local Character = require("Shared.History.Character")
 local Needs = require("Shared.History.Needs")
+local Ways = require("Shared.History.Ways")
 
 -- Design: doc/script/careers.md ("Strategy"), doc/script/history.md
 
@@ -368,7 +369,7 @@ function CivStrategyProcess:think(model, faction, plan, held)
     for _, entry in ipairs(held) do
         consider(entry[1])
         if entry[2].stations > 0 then
-            for _, id in ipairs(entry[1].links) do consider(model.systems[id]) end
+            for _, id in ipairs(Ways.from(entry[1])) do consider(model.systems[id]) end
         end
     end
     table.sort(options, function(a, b)

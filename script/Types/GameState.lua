@@ -194,6 +194,7 @@ GameState.gen = {
     historyYears          = Config.gen.historyYears,
     historySystems        = Config.gen.historySystems,
     historySettleDifficulty = Config.gen.historySettleDifficulty,
+    historySpread         = Config.gen.historySpread,
     historyTimelapse      = Config.gen.historyTimelapse,
     historyTimelapseEvery = Config.gen.historyTimelapseEvery,
     historyTimelapseSeconds = Config.gen.historyTimelapseSeconds,

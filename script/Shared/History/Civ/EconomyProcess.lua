@@ -12,6 +12,7 @@
 ---slower: up to `lawlessOutput` of both.
 ---@class CivEconomyProcess
 local NameCulture = require("Shared.History.NameCulture")
+local Ways = require("Shared.History.Ways")
 
 local CivEconomyProcess = Class("CivEconomyProcess", function(self)
     self.name = "economy"
@@ -30,7 +31,7 @@ local function threatened(model, system, factionId)
     for _, o in ipairs(system.holdings) do
         if model:atWar(factionId, o.faction) then return true end
     end
-    for _, id in ipairs(system.links) do
+    for _, id in ipairs(Ways.from(system)) do
         local other = model.systems[id].owner
         if other and model:atWar(factionId, other) then return true end
     end

@@ -203,9 +203,45 @@ makes (`LTHEORY_GALAXY=Small,3` for another size and dimensions), and what its s
 It ends with the starts that offer the most by themselves: stations to trade between, some piracy, and war
 fleets of two sides in a system next door.
 
+### Ways
+
+Systems are joined by the galaxy's links, and a link is crossed through gates at both ends. Which links have gates, how
+big and by whom, is the history's to say (`Shared/History/Ways`, `CivModel.ways`: one record a link, by its index), and
+it is saved with the history. So a gate stays what it was built as, whoever holds the systems later, and a load brings
+back the same gates. `Shared/Galaxy/GalaxyGates` shows the ways as gate records for navigation and the map, and brings
+them up to date when `wayVersion` moves. `History/WaysTest` checks it.
+
+How civilization spreads is a ruleset (`GenConfig.historySpread`, `CivModel.spread`, `Config/Gen/Rulesets/History`).
+
+**`StandardSpread`**, new games: ways are opened one by one (`Civ/SpreadProcess`).
+
+- **How hard a way is:** its length against the galaxy's mean link, more through a nebula (`nebula`) and across the gap
+  between two clusters (`gap`). The system at its end adds to that: little life, danger and lawlessness make it harder,
+  ruins half as hard (`Ways.difficulty`).
+- **Who dares it:** a people builds gates from its second era on, up to `reach`, and `reachPerEra` more with each era.
+- **What it costs:** a voyage, an outpost and a gate at both ends, times the difficulty, from a fund every realm puts a
+  share of its tax into (`fund`) and spends on nothing else.
+- **Stable wormholes** (`galaxy.md`) are open from the beginning and need no gates. Whoever lives near one settles
+  through it with an outpost alone, and may learn from it, once, how gates are made (a find).
+- **Far colonies,** behind a hard way (`farAway`), govern themselves, sworn to who founded them. Some breakaways stay on
+  as vassals, a vassal behind its liege's only gate is more loyal, and small realms seek the shelter of a far stronger
+  neighbour (`shelter*`): that is how one large empire can come about.
+- **Fallen realms:** a gate no one holds at either end turns derelict. Mending it costs a share of a new one.
+- **Pirates** build no gates. They gather in wild systems next to a rich one (`wildLure`), and a pirate realm gets one.
+- What passes between systems, trade, borders, war and flight, passes over the ways that work (`system.open`).
+- `liveliness` makes sure a game starts among at least `startSystems` connected, settled systems.
+
+So life fills some regions and leaves others wild. On normal galaxies, at the default settings, a bit over half of the
+systems are settled after 2,000 years, wild systems lie next to each other, and in some galaxies one realm with its
+vassals holds most of what is settled.
+
+**`OpenSpread`**, histories run without a `spread` and saves from before it: every link can be crossed while the history
+runs. The gates are worked out once, when the game first asks: between every two civilized systems, and one way out of the start system in any case. A system settled later
+joins its neighbours.
+
 ### Civilized and uncivilized space
 
-How far civilization spreads follows from a rule, not a quota. A system's hardness to settle is
+How far civilization spreads follows from a rule, not a quota (for new games "Ways"). Under the open rule a system's hardness to settle is
 (1 - habitability) × (1 + danger) × its distance from the settler's system, measured against the
 galaxy's mean link. Ruins are half as hard. A faction settles the easiest unowned neighbour of its
 systems whose hardness, times the settling difficulty, is within reach (0.75), and pays more for a

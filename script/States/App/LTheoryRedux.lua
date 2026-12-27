@@ -900,6 +900,7 @@ function LimitTheoryRedux:beginHistory()
         systems = gen.historySystems, record = every, frames = frames,
         onModel = timelapse and function(model) timelapse:setModel(model) end or nil,
         onDone = timelapse and function(run) timelapse:finish(run.model, run.annals) end or nil,
+        spread = self.scenario.historySpread or (self.isNewGame and gen.historySpread) or nil,
         settleDifficulty = self.scenario.historySettleDifficulty or gen.historySettleDifficulty })
 end
 

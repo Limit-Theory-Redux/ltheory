@@ -16,10 +16,12 @@ local History = {
     Recorder = require("Shared.History.Recorder"),
     Chronicle = require("Shared.History.Chronicle"),
     LocalHistory = require("Shared.History.LocalHistory"),
+    Ways = require("Shared.History.Ways"),
     Processes = {
         Market = require("Shared.History.Civ.MarketProcess"),
         Economy = require("Shared.History.Civ.EconomyProcess"),
         Investment = require("Shared.History.Civ.InvestmentProcess"),
+        Spread = require("Shared.History.Civ.SpreadProcess"),
         Diplomacy = require("Shared.History.Civ.DiplomacyProcess"),
         HomeFleet = require("Shared.History.Civ.HomeFleetProcess"),
         Deployment = require("Shared.History.Civ.DeploymentProcess"),
@@ -35,7 +37,7 @@ local History = {
 }
 
 ---A model with the standard processes, in order: the market (goods made, used and traded), the
----economy, spending, order and piracy, diplomacy, what the leaders decide, then the systems' part of it
+---economy, spending, spreading, order and piracy, diplomacy, what the leaders decide, then the systems' part of it
 ---(the home fleets, the rest of the fleets to garrisons and fronts, battles,
 ---who controls each system), then events, allegiance, rulers and the census.
 ---@param options table|nil As `CivModel`'s
@@ -45,6 +47,7 @@ function History.standard(options)
     model:register(History.Processes.Market())
     model:register(History.Processes.Economy())
     model:register(History.Processes.Investment())
+    model:register(History.Processes.Spread())
     model:register(History.Processes.Order())
     model:register(History.Processes.Diplomacy())
     model:register(History.Processes.Strategy())
@@ -59,11 +62,14 @@ function History.standard(options)
     return model
 end
 
----The factions a galaxy of `count` systems starts with: one for every dozen systems, at least one.
+---The factions a galaxy of `count` systems starts with, at least one: one for every dozen systems, or as many as the
+---rule of `spread` says (`CivModel.spread`).
 ---@param count integer
+---@param spread string|nil
 ---@return integer
-function History.foundersFor(count)
-    return math.max(1, math.floor(count / 12))
+function History.foundersFor(count, spread)
+    local rules = History.Ways.rules({ spread = spread })
+    return math.max(1, math.floor(count / rules.systemsPerFounder))
 end
 
 ---A history of `years` on a galaxy (`Shared/Galaxy`), or without one on a stand-in disc of
@@ -88,7 +94,7 @@ function History.runOnGalaxy(graph, seed, years, opts)
     local model = History.standard(options)
     model.onStep = opts.onStep
     if graph then
-        model:fromGalaxy(graph, History.foundersFor(#graph.systems))
+        model:fromGalaxy(graph, History.foundersFor(#graph.systems, model.spread))
     else
         local count = opts.systems or 200
         model:generate(count, History.foundersFor(count))
@@ -100,6 +106,7 @@ function History.runOnGalaxy(graph, seed, years, opts)
     else
         model:run(years, 1)
     end
+    if graph then model:process("spread"):liveliness(model, graph.start) end
     if opts.annals or (opts.annals == nil and opts.record) then annals = History.Annals(model):compile() end
     if opts.legends ~= false then History.Legends.compile(model, annals) end
     return model, frames, annals

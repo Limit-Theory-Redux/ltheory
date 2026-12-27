@@ -161,7 +161,7 @@ return function(MapView)
             -- A link shows once one of its ends is known.
             if not d:linkKnown(j) then
                 out.a = 0
-            elseif l.kind ~= "wild" then
+            elseif l.kind ~= "stable" then
                 local state = knownGates(l.a, l.b)
                 if state then styleGates(out, state) end
                 linkStates[state or "unknown"] = true
