@@ -380,8 +380,14 @@ refineries, ore works and power plants.
   lost or gone from the system is simply no longer in any group's list. The keys work in flight (not
   while typing, and not while the HUD modes' wheel is held: it reads the digits then) and on the
   map's Command tab, where the digits are the groups and Shift+digit picks a command mode (the
-  other tabs keep the digits for their views). The Fleets screen and the map's Assets panel show each
-  ship's groups as toggles.
+  other tabs keep the digits for their views). The Fleets screen and Command's card of a ship show its
+  groups as toggles.
+- **Wings** (`PlayerWings`): a group with a name; both are the same ten, so Ctrl+digit makes a wing too,
+  called by its number until it is named. A wing made on the Command screen ([map.md](map.md#command))
+  gets a name by what its ships are, which the player can type over, and stays when its last ship
+  leaves; one never named goes with its ships. `create`, `move`, `join`, `renumber`, `rename` and
+  `finish` also change the ships in other systems. Lists show a ship under its first wing. The names are
+  saved (`player.fleets`), the HUD strip and the orders' answers use them.
 - **Direct orders** (`command`, `commandOf`; `AgentCommands`, `EconomyAgentComponent.command`): on top
   of the standing orders, the player orders picked ships to **follow** them (a wedge led by the
   player's ship, unpaced, the Follow slots of `FormationSystem`; a follower more than 20 km behind,
@@ -554,15 +560,16 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
   activity. Under the rows, a line counts what they have in other systems (`FarAssets:counts`), and
   each ship lost there gets a red line for `alertS` seconds (the panel takes `FarAssets.losses`). It
   only reads.
-- **The map's Assets panel** (`MapAssets`, the Assets key, K, or its button under Missions): every
+- **The Command screen's list** (the Assets key, K; [map.md](map.md#command)): all of it in groups, with
+  each ship's and wing's orders. `AssetAlerts` tells it which were hit in the last seconds.
+- **The map's Assets panel** (`MapAssets`, its button under Missions on the Map tab): every
   asset with its hull, activity and distance; a click on a name selects it and flies the view there;
   a fleet ship's standing orders are toggles (any, trade, mine, patrol, escort; those its kit cannot
   carry out are dimmed); GO TO sends the autopilot. Under them, ELSEWHERE: a row for each other
   system the player has ships or stations in (`FarAssets:summary`), with the system's name, what is
   there, what it makes a minute, what it made since the player left, how many ships were lost, and
   RECALL (or, once ordered, when the order reaches them); then the ships on their way and when they
-  arrive (`FarAssets:journeys`). Pressed in flight, the key opens the map with the
-  panel open, as the Missions key does.
+  arrive (`FarAssets:journeys`).
 - **On the map** the player's own ships and stations are drawn in their own colour and named where
   there is room; own ships show wherever they are (other ships only in contact range), and their
   right-click menu gives standing orders besides the autopilot.
