@@ -218,11 +218,11 @@ local function eyeGround(body, dt)
 end
 
 -- The sine of the sun's height over the eye's horizon from which a dark view's brightening is held back, and
--- under which it is held back in full (4 degrees over to 8 under).
-local DUSK_FROM, DUSK_TO = 0.07, -0.14
+-- under which it is held back in full (3 degrees under to 10 under: dusk keeps the air's colours).
+local DUSK_FROM, DUSK_TO = -0.05, -0.17
 
 ---Keeps a night under air dark: the meter would lift its dim ground, and the sky's maps and stars with it, to a
----day's level. Held back by as much as the air veils the backdrop, from sunset on; a night keeps the lift space
+---day's level. Held back by as much as the air veils the backdrop, once the sun is well under; a night keeps the lift space
 ---has (`spaceEvMax`).
 ---@param look PlanetLookValues
 ---@param height number the eye's over the sea level, in the body's radii

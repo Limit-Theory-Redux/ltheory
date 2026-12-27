@@ -51,7 +51,7 @@ const float kSkyGlare = 0.004;
 // fades it toward the horizon). The maps and stars are drawn far brighter against the ground than a night sky's
 // are, so the air's own extinction alone would leave them as bright as a day sky. `PlanetLook.backdropVeil`
 // holds the exposure back by the same figure.
-const float kBackdropVeil = 24.0;
+const float kBackdropVeil = 15.0;
 
 // Whether nothing but the sky's maps and stars lies behind this pixel: no body, ship or other thing with a place.
 bool skyBehind() {

@@ -126,7 +126,7 @@ function PlanetLook.setAir(look, radii, gravity, temperature)
 end
 
 -- include/scattering2's `kAirColumn` and `kRayleigh`, and material/atmosphere's `kBackdropVeil`.
-local AIR_COLUMN, RAYLEIGH, BACKDROP_VEIL = 0.00409, { 11.0, 26.0, 44.8 }, 24
+local AIR_COLUMN, RAYLEIGH, BACKDROP_VEIL = 0.00409, { 11.0, 26.0, 44.8 }, 15
 
 ---How much of the backdrop (the sky's maps and stars) a body's air veils from `height` of its radii over its sea
 ---level (0: nothing, 1: all of it): by the air's optical depth overhead, its Rayleigh column and haze as

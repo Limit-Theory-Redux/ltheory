@@ -116,7 +116,7 @@ by `exp(-light overhead / kSkyGlare - kBackdropVeil * depth overhead)` on top of
 direction's own light lies over them. A day sky hides them. After sunset the air's thickness still veils them:
 under a thick air a night sky keeps the stars and a faint nebula, fading toward the horizon; under a very thin
 air or none they stay as in space. Moons, the sun and ships are told from the sky by the scene's depth. So that a
-night stays dark, the exposure holds back its brightening from sunset on by as much as the air veils
+night stays dark, the exposure holds back its brightening once the sun is well under, by as much as the air veils
 (`PlanetTerrainSystem`, `PlanetLook.backdropVeil`); a night keeps the lift space has.
 
 The look lives on the planet (`CelestialComponents.Gen.Planet`). `SolarSystemVisualizer` bakes
