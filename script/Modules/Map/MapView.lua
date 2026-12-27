@@ -149,6 +149,9 @@ local MapView = Class("MapView", function(self, options)
     self.playerShip = options.playerShip
     ---@type MapPilot|nil
     self.pilot = options.pilot
+    -- Whether the player is in a port; with a screen's name it also closes the map and opens that screen there.
+    ---@type (fun(name: string|nil): boolean)|nil
+    self.openScreen = options.openScreen
     self.camera = MapCamera()
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
@@ -1082,6 +1085,7 @@ function MapView:prepare(dt)
     self.camera.fovY = math.rad(CameraManager:getFov())
     self:updateTactical(dt)
     self.camera:update(dt, w, h)
+    self:updateFarGalaxy(dt, w, h)
     local shown = self:systemAlpha()
     self.inSystem = shown == 1
     local alpha, step = self.sysAlpha or shown, dt / SYSTEM_FADE
@@ -1257,7 +1261,7 @@ function MapView:draw(w, h)
     frame.territoryAlpha = territory
     frame.volumeAlpha = territory * self.heightScale * 0.9
     frame.volumeThickness = self:slabThickness()
-    self.mapRenderer:draw(frame)
+    self:drawWithFarGalaxy(frame)
 
     self.overlay:draw(w, h)
 end
@@ -1278,6 +1282,7 @@ require("Modules.Map.MapRocks")(MapView)
 require("Modules.Map.MapAreas")(MapView)
 require("Modules.Map.MapPick")(MapView)
 require("Modules.Map.MapWings")(MapView)
+require("Modules.Map.MapBuild")(MapView)
 require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapPilot")(MapView)
 require("Modules.Map.MapFilter")(MapView)
@@ -1285,5 +1290,6 @@ require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
 require("Modules.Map.MapTactical")(MapView)
 require("Modules.Map.MapRemembered")(MapView)
+require("Modules.Map.MapFarGalaxy")(MapView)
 
 return MapView

@@ -21,6 +21,14 @@ LoadoutLook.GroupColor = {
     cargo = rgb("a2b1c3"),
 }
 
+-- The groups and what they are called, in the order a ship's power is drawn up in.
+---@type { id: string, name: string }[]
+LoadoutLook.Groups = {
+    { id = "weapon", name = "Weapons" }, { id = "engine", name = "Engines" }, { id = "power", name = "Power" },
+    { id = "defense", name = "Defense" }, { id = "systems", name = "Systems" }, { id = "utility", name = "Utility" },
+    { id = "cargo", name = "Cargo" },
+}
+
 -- Font Awesome (solid) code points.
 local ICON = {
     sun = "\u{f185}", fire = "\u{f06d}", arrows = "\u{f0b2}", shield = "\u{f3ed}", plates = "\u{f009}",
@@ -168,16 +176,27 @@ function LoadoutLook.healthBar(ratio, width, height)
     Gui:endContainer()
 end
 
+-- A size pip, without its border, and the gap between two.
+local PIP, PIP_GAP = 6, 2
+
+---How wide the pips of the largest size are, with their borders.
+---@return number
+function LoadoutLook.pipsWidth()
+    local most = 0
+    for _, rank in pairs(SIZE_RANKS) do most = math.max(most, rank) end
+    return most * (PIP + 2 * Style.borderSize(1)) + (most - 1) * PIP_GAP
+end
+
 ---Adds a size's pips: `count` small squares, the first `filled` of them filled (the module's size),
 ---the rest hollow (the slot's room to spare).
 ---@param count integer
 ---@param filled integer
 function LoadoutLook.pips(count, filled)
     Gui:beginHorizontalContainer()
-    Gui:setSpacing(2)
+    Gui:setSpacing(PIP_GAP)
     for i = 1, count do
         Gui:rect()
-        Gui:setFixedSize(6, 6)
+        Gui:setFixedSize(PIP, PIP)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(i <= filled and C.Ink or C.Ink3)
         Gui:setBackgroundColor(i <= filled and C.Ink or C.Clear)

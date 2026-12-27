@@ -125,6 +125,18 @@ function FarFlightTest:despawn(...)
     self.world:update(STEP)
 end
 
+---Logs, for a ship that has come back into the scene, its drive then and when its plan came. The flight here
+---runs far faster than real time, so a plan that takes milliseconds is seconds of flight.
+---@param name string
+---@param woke { at: number, clock: InstantTime, state: string, mult: number }
+---@param drive TravelDriveComponent
+---@param seconds number Since they set off
+local function logWake(name, woke, drive, seconds)
+    Log.Info("FarFlightTest: %s: back after %.1f s with its drive %s x%.4g; its plan came %.1f s of flight "
+        .. "(%.0f ms) later, the drive then %s x%.4g", name, woke.at, woke.state, woke.mult, seconds - woke.at,
+        InstantTime.Now():durationSince(woke.clock), drive:getState(), drive:getCurrentMult())
+end
+
 ---Two ships side by side to the other station, one in the scene all the way.
 ---@param name string
 ---@param isFar fun(seconds: number): boolean Whether the other is virtual so long after they set off
@@ -136,10 +148,20 @@ function FarFlightTest:flyBeside(name, isFar, docks)
     local orders = { self:send(flown, self.to.entity), self:send(other, self.to.entity) }
     local drive = flown.entity:get(ConstructComponents.TravelDrive)
     local arrived, seconds, most, mostAt, was = {}, 0, 0, 0, at(flown):distance(at(self.to))
+    local otherDrive, woke = other.entity:get(ConstructComponents.TravelDrive), nil
     while not (arrived[1] and arrived[2]) and seconds < FLIGHT_S do
+        local wasFar = DormantShipSystem:isDormant(other.entity)
         setFar(other, not arrived[2] and isFar(seconds))
+        if wasFar and not DormantShipSystem:isDormant(other.entity) then
+            woke = { at = seconds, clock = InstantTime.Now(), state = otherDrive:getState(),
+                mult = otherDrive:getCurrentMult() }
+        end
         self:step()
         seconds = seconds + STEP
+        if woke and Nav.status(orders[2]) ~= Enums.NavOrderStatus.Planning then
+            logWake(name, woke, otherDrive, seconds)
+            woke = nil
+        end
         for i, order in ipairs(orders) do
             if not arrived[i] and Nav.status(order) == Enums.NavOrderStatus.Done then arrived[i] = seconds end
         end

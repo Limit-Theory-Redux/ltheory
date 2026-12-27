@@ -696,13 +696,14 @@ damaged data is dropped or reported.
 
 ## The ship and the system
 
-`PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens (its class is the fleet kind for a ship [taken from the
-fleet](#flying-another-of-your-ships)): hull, flight numbers, defense, engines, the afterburner's
+`PlayerShipInfo:summary(ship)` reads a ship of the player's, the one they fly by default, for the
+Ship overview and Loadout screens (its class is the fleet kind for a ship of the fleet, flown
+[or not](#flying-another-of-your-ships)): hull, flight numbers (how fast it speeds up and turns for the
+mass it has now, too), defense, engines, the afterburner's
 fuel against its tank, hold, its mounts (the hull's sockets, with the weapon its battery puts on
 each and the weapon group that fires it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read
 without changing the ship, so a ship never flown shows the default groups), its capacitor and the
-power its fitted modules supply and draw.
+power its fitted modules supply and draw. `kindOf(ship)` says what the ship is in words.
 `PlayerIntel` is what the player knows of the system, which so far is every market: `market()` (each
 item's prices at every market, best bid and ask), `stations()` (by distance from the player's ship,
 with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
@@ -717,7 +718,8 @@ with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
   take its contracts, the money it puts in each run, and when it gives up. Build ship and Fleet run
   for the player too: the ships come beside the shipyard, crewed by the player's employees, into the
   player's fleet. Build station founds one beside a station, a planet or a field the player knows
-  (`places`) through `ConstructionSites`, which says what it costs (`quoteOf`) and makes its project once
+  (`places`), or at a free spot chosen on the map (`buildAt`; the spot is only of use in its own system),
+  through `ConstructionSites`, which says what it costs (`quoteOf`) and makes its project once
   the site stands; its run waits while the player is in another system. Extend station does the same with
   a module of a station of theirs (`operationAt` finds or makes the operation for one). Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
   orders guard the player's ship); `problem(task)` says why a task can't start.

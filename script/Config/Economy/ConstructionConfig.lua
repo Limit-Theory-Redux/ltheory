@@ -60,6 +60,9 @@ return {
     placeRadii = 2.6,
     placeRings = 2,
     clearM = 8000,
+    -- How much farther from the star than the system's outermost planet, gate, station or field one may stand, as a
+    -- share of that distance: past it haulers would fly for too long.
+    edgeShare = 0.1,
 
     -- While its owner is in another system, a site gets the goods made here at a rate that brings a whole site's in
     -- this long (simulated seconds).

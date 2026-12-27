@@ -10,6 +10,7 @@ local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
 local MenuRows = require("UI.HmGui.Components.MainMenu.Pages.MenuRows")
+local PicturePreview = require("Render.PicturePreview")
 local Scenarios = require("Config.Scenarios")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 ---@type RandomNumberGenerator
@@ -87,7 +88,8 @@ local testSeedIndex = 1
 local scenarioIndex = Scenarios.indexOf(Scenarios.newGame) or 1 -- in Scenarios (Config/Scenarios)
 local ownSeedText = ""
 
-local FIELD_W, FIELD_H = 230, 30
+-- The sign of the button that rolls a new seed (arrows in a circle).
+local ROLL_ICON = "\u{f2f1}"
 local seedView -- rebuilt when the field's state changes
 local seedViewKey
 
@@ -123,13 +125,15 @@ local function getSeedView()
             editable = not usingTestSeed(),
             multiline = false,
             style = {
-                font = { size = 14, family = "Unageo" },
-                brush = usingTestSeed() and MenuStyle.color.disabled or MenuStyle.color.fieldText,
+                -- (the face, size and ink of a choice's name)
+                font = { size = 14, family = "Unageo", weight = 500 },
+                brush = usingTestSeed() and Style.Color.Ink3 or Style.Color.Ink,
                 selectionBrush = MenuStyle.color.selection,
-                cursorBrush = MenuStyle.color.text,
+                cursorBrush = Style.Color.Ink,
             },
-            width = FIELD_W - 24,
-            align = { AlignHorizontal.Left, AlignVertical.Center },
+            alignment = TextAlignment.Middle,
+            width = MenuRows.FIELD_MIDDLE_W,
+            align = { AlignHorizontal.Center, AlignVertical.Center },
             -- with a callback, the TextView copies what is typed into its text data
             callback = function() end,
         }
@@ -216,25 +220,28 @@ end
 ------------------------------------------------------------------------------
 -- The page
 
----@param row MenuRow
-local function drawSeed(row)
+---The seed's field, framed as the page's choices are: the seed between their ends, and a button for a new one
+---where their next arrow stands.
+local function drawSeed()
+    local test = usingTestSeed()
+    MenuRows.beginField(not test and Gui:hasActiveInput())
+    Style.gap(MenuRows.FIELD_BUTTON_W)
     Gui:beginStackContainer()
-    Gui:setFixedSize(FIELD_W, FIELD_H)
+    Gui:setFixedSize(MenuRows.FIELD_MIDDLE_W, MenuRows.FIELD_H)
     Gui:setClipping(true)
-    Gui:setBackgroundColor(usingTestSeed() and Style.Color.Clear or Style.Color.Void)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(Style.Color.Line)
-    Gui:beginStackContainer()
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setMarginEx(12, 0, 0, 0)
     getSeedView():render()
     Gui:endContainer()
-    Gui:endContainer()
-    local look = usingTestSeed() and Style.Button.Off or Style.Button.Plain
-    if Style.button("New seed", 104, FIELD_H, look, 13) then
+    if MenuRows.fieldButton(ROLL_ICON, not test) then
         MenuStyle.playClick()
         rollSeed()
     end
+    Gui:endContainer()
+end
+
+---The sky at the brightness picked: the one behind the menu, as the screen would show it.
+---@param width number design pixels
+local function drawSky(width)
+    PicturePreview.show(width, PicturePreview.sky)
 end
 
 ---The index of the entry of `list` whose `key` is `value`; the first without one.
@@ -332,7 +339,9 @@ local rows = {
     {
         kind = "slider", label = "Nebula",
         help = "How bright the background nebula is in this game: 1 low, 10 high. Settings > Graphics has a slider "
-            .. "that changes it while you play.",
+            .. "that changes it while you play. The picture's sky is the menu's: the colour differs from system "
+            .. "to system.",
+        picture = drawSky,
         min = 1, max = 10, step = 1,
         format = function(v) return string.format("%d", math.floor(v + 0.5)) end,
         get = function() return GameState.gen.nebulaBrightnessScale end,

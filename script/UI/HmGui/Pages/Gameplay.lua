@@ -19,6 +19,7 @@ Gameplay:addViewToPage(DebugView)
 -- The main menu's Settings screen, opened from the pause menu
 local SettingsView = require("UI.HmGui.Views.MainMenu.Settings")
 Gameplay:addViewToPage(SettingsView)
+Gameplay:addViewToPage(require("UI.HmGui.Views.MainMenu.ScreenSetup"))
 local SavesView = require("UI.HmGui.Views.Gameplay.Saves")
 Gameplay:addViewToPage(SavesView)
 local SystemMapView = require("UI.HmGui.Views.Gameplay.SystemMap")

@@ -13,6 +13,7 @@ local CursorManager        = require("Input.CursorManager")
 local ScaleConfig          = require("Config.Gen.UniverseScaleConfig")
 local ColorTables          = require("Modules.Rendering.Managers.ColorTables")
 local PhotoLight           = require("Modules.Cameras.Managers.PhotoLight")
+local PhotoFolder          = require("Modules.Cameras.Managers.PhotoFolder")
 
 local MAX_CAMERA_DT = 0.1   -- seconds of camera motion one frame moves at most
 local APERTURE_STEP = 1.25  -- per press of the aperture keys
@@ -28,7 +29,7 @@ local AIM_SECONDS = 0.25    -- how often the live check looks for a photo commis
 --- looks (Config.render.looks): exposure, depth of
 --- field with a focus picked on screen, a colour table (`ColorTables`: the game's or the
 --- player's own file) with its strength, saturation, contrast and temperature, vignette, chromatic aberration, film grain and a
---- frame to crop to. Enter saves a hi-res screenshot.
+--- frame to crop to. Enter saves a hi-res screenshot; V takes a photo contract's picture without a file.
 ---
 --- The game state calls `toggle` on its key, then `handleInput` each frame while
 --- `isActive`, in place of the flight's input and HUD. The Gameplay page's Photo
@@ -69,6 +70,8 @@ function PhotoModeSystem:registerVars()
     self.noteUntil = 0
     ---@type string|nil what the last shot was to the running photo commissions (`PhotoMissions.judgeShot`)
     self.verdict = nil
+    ---@type "saving"|"saved"|"failed"|"none"|"full"|nil what became of that shot's file
+    self.verdictFile = nil
     self.verdictUntil = 0
     ---@type { subject: string, verdict: PhotoVerdict }|nil the live check of a photo commission's subject
     self.aim = nil
@@ -151,6 +154,8 @@ function PhotoModeSystem:enter(subject)
     self.look = self.look or self:defaultLook()
     -- The player's folder as it is now: a file mended or added since is in, one taken out is not
     ColorTables.refresh()
+    PhotoFolder.clearUnfinished()
+    PhotoFolder.refresh()
     if not ColorTables.index(self.look.table) then self.look.table = self:defaultLook().table end
     PhotoLight.reset()
     local picked = Config.render.looks.order[self.look.lookIndex]
@@ -285,7 +290,7 @@ end
 -- The keys that do one thing per press, in the order they are read
 local PRESS_ACTIONS = {
     "DepthOfField", "FocusPick", "Grade", "GradeBack", "Vignette", "Grain", "Letterbox", "Time", "ShowShip", "Reset",
-    "HidePanel", "HiResShot",
+    "HidePanel", "HiResShot", "ContractShot",
 }
 -- Photo mode's own bindings: the game updates the ones that open and leave it
 -- (Toggle, Cinematic, NextShot) before photo mode reads its keys
@@ -395,7 +400,13 @@ function PhotoModeSystem:act(name)
     elseif name == "HidePanel" then
         self.panelShown = not self.panelShown
     elseif name == "HiResShot" then
-        if not RenderCoreSystem:isHiResShotPending() then self:takeHiResShot() end
+        if RenderCoreSystem:isHiResShotPending() then
+            self:showNote("Still saving the last picture")
+        else
+            self:takeHiResShot()
+        end
+    elseif name == "ContractShot" then
+        self:takeContractShot()
     else
         Log.Warn("PhotoModeSystem: no action '%s'", name)
     end
@@ -521,6 +532,7 @@ function PhotoModeSystem:get(name)
         return PhotoLight.lamps[at.lamp][at.field]
     elseif name == "frame" then return look.frameIndex
     elseif name == "showShip" then return self.showShip
+    elseif name == "photoSpace" then return GameState.render.photoSpace
     end
     return look[name]
 end
@@ -612,6 +624,8 @@ function PhotoModeSystem:set(name, value)
         look.frameIndex = Math.Clamp(math.floor(value), 1, #photo.letterboxes)
     elseif name == "showShip" then
         self.showShip = value and true or false
+    elseif name == "photoSpace" then
+        GameState.render.photoSpace = Math.Clamp(value, photo.space.min, photo.space.max)
     elseif LOOK_RANGES[name] then
         look[name] = Math.Clamp(value, LOOK_RANGES[name]())
     else
@@ -716,27 +730,44 @@ function PhotoModeSystem:formatDistance(d)
     return string.format("%.0f m", m)
 end
 
---- Saves the next frame at `Config.render.photo.shotScale` times the window's resolution.
-function PhotoModeSystem:takeHiResShot()
-    local dir = Config.render.photo.shotDir
-    Directory.Create(dir)
-    local t = Time.GetLocal()
-    local stamp = string.format("%04d-%02d-%02d %02d-%02d-%02d",
-        t.year, t.month, t.dayOfMonth, t.hour, t.minute, t.second)
-    local path = string.format("%sphoto %s.png", dir, stamp)
-    local n = 1
-    while File.Exists(path) do
-        n = n + 1
-        path = string.format("%sphoto %s (%d).png", dir, stamp, n)
-    end
-    -- Judged as the camera stands now, for the commissions being run.
+--- Judges the picture, as the camera stands now, for the running photo commissions.
+---@private
+---@param path string the file it is saved to, "" without one
+---@param file "saving"|"none"|"full" what becomes of the file, for the card
+function PhotoModeSystem:judgeShot(path, file)
     local verdict = require("Modules.Missions.Sources.PhotoMissions").judgeShot(path)
-    self.verdict, self.verdictUntil = verdict, Engine:getTime() + VERDICT_SECONDS
+    self.verdict, self.verdictFile, self.verdictUntil = verdict, file, Engine:getTime() + VERDICT_SECONDS
+    self.aimIn = 0 -- the live check knows of the picture kept at once
     if verdict then Log.Info("PhotoModeSystem: %s", verdict) end
+end
+
+--- Takes the picture for the running photo commissions alone: judged and kept like any, without a file.
+function PhotoModeSystem:takeContractShot()
+    self:judgeShot("", "none")
+    if not self.verdict then self:showNote("No photo contract is running") end
+end
+
+--- Judges the picture for the running photo commissions and saves the next frame at
+--- `Config.render.photo.shotScale` times the window's resolution, while the pictures have room (`PhotoFolder`).
+function PhotoModeSystem:takeHiResShot()
+    PhotoFolder.refresh()
+    if not PhotoFolder.hasRoom() then
+        self:judgeShot("", "full")
+        self:showNote("Not saved: your pictures fill their " .. PhotoFolder.sizeText(PhotoFolder.limit()))
+        return
+    end
+    local path = PhotoFolder.newPath()
+    self:judgeShot(path, "saving")
+    local verdict = self.verdict
     RenderCoreSystem:requestHiResShot(path, Config.render.photo.shotScale, function(saved, w, h)
-        self:showNote(string.format("Saved %dx%d: %s", w, h, saved))
-        -- Saving can hold the game up for longer than the verdict shows: its time starts now.
-        self.verdictUntil = Engine:getTime() + VERDICT_SECONDS
+        local there = File.Exists(saved)
+        PhotoFolder.refresh()
+        self:showNote(there and string.format("Saved %dx%d: %s", w, h, saved) or "Could not save " .. saved)
+        -- Unless another picture was taken for a contract meanwhile
+        if self.verdict == verdict and self.verdictFile == "saving" then
+            self.verdictFile = there and "saved" or "failed"
+            self.verdictUntil = Engine:getTime() + VERDICT_SECONDS
+        end
     end)
 end
 

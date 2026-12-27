@@ -106,7 +106,8 @@ function PhotoAdvice.step(aim)
         return verdict.score >= aim.kept.score - SAME and "You have a picture as good as this one."
             or "It passes, but the one you have is better."
     end
-    return string.format("Press %s to take the picture.", key(PhotoActions.HiResShot))
+    return string.format("Press %s to take it for the contract, or %s to save a file too.",
+        key(PhotoActions.ContractShot), key(PhotoActions.HiResShot))
 end
 
 ---What would make a passing picture pay more: the weakest thing about it. Nil for one that does not pass, or
