@@ -289,7 +289,9 @@ once the ship lets go of it. Dreadnoughts have a drive for it (`wormholeDrive` i
   shut and the charge is gone.
 - **The fleet goes first.** With the gas the wing the ship leads takes its places on both sides of the bow (the shape
   `Vanguard`). Once the wormhole is open they go in, small ships first, in groups of `group`; the ship itself follows
-  as the last. Wing members farther off than `fleetM` (30 km) stay.
+  as the last. A ship goes in only from its place there: from astern its way would lead through the hull ahead of it.
+  Whoever is not there after `fleetS` goes on together with the ship. Wing members farther off than `fleetM` (30 km)
+  stay.
 - From the bridge the eye comes down to the ship's axis on the way in (`PlayerController:eyeToAxis`) and goes back to
   its place once the ship is out at the far end: the opening is hardly wider than the ship, and from there the eye
   would pass over its edge.
