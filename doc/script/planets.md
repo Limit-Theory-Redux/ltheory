@@ -577,6 +577,11 @@ Within a few hundred metres, the ground's own material takes over from the far b
     which `material/planet_tree` fills from the three pictures nearest the eye's way, moved by their depths so that
     they agree. Either is lit as leaves are: through them as well as on them,
     and shaded by the crown toward the star and by the wood round it.
+  - Under them lies a litter (`woodsFloor`, include/planet_canopy). Near the eye its leaves show one by one, 7 to 12 cm
+    long as a beech's are: brown old ones, this autumn's copper ones and a few still yellow, lying over each other in
+    two layers of the baked cells (`GroundNoise.cells`), two leaves to a cell. A cell's place is no good within a texel
+    of its border, where the volume blends two cells, so the leaves end short of it. In places
+    a metre or two wide they lie thin and the soil shows. Needles and moss hide them.
   - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to
     cell toward the star.
   - Each tree ends at a distance of its own over the last quarter of their range, at close to its full size, and the
