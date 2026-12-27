@@ -1410,8 +1410,10 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     local overlay = autopilotOverlay
     overlay.targetPos = targetPos
     overlay.route = AutoPilotSystem:getRoute(ship, overlay.route)
-    overlay.line = AutoPilotSystem:getRouteLine(ship, overlay.line)
-    overlay.flown = AutoPilotSystem:getRouteFlownLine(ship, overlay.flown)
+    -- Only the map draws the lines.
+    local onMap = self.mapMode == 2
+    overlay.line = onMap and AutoPilotSystem:getRouteLine(ship, overlay.line) or nil
+    overlay.flown = onMap and AutoPilotSystem:getRouteFlownLine(ship, overlay.flown) or nil
     overlay.progress = AutoPilotSystem:getProgress(ship)
     overlay.planning = AutoPilotSystem:isPlanning(ship)
     overlay.shipPos = EntityPosition.Get(ship)
