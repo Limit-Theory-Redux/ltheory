@@ -237,6 +237,9 @@ function AIWeaponSystem:update(state, dt)
         return
     end
 
+    if state.weaponTargetEntity ~= target then
+        Log.Info("WeaponSystem AI target: entity %s (sizeClass %s)", tostring(target.id), tostring(sizeClass))
+    end
     if targeting then
         targeting:setTarget(target)
     end
