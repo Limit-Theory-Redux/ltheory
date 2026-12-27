@@ -122,13 +122,28 @@ function FleetJumpTest:jumping()
     return self.loadJob ~= nil and not self.loadJob.done
 end
 
+---The system's shipyard. A seed's history may give the system none: with `build`, one is put up then, beside its
+---first station.
+---@param build boolean
+---@return Entity|nil
+local function shipyard(build)
+    local stations = SpawnerSystem:getStations()
+    for _, station in ipairs(stations) do
+        if station.kind == "Shipyard" then return station.entity end
+    end
+    local faction = SpawnerSystem:getFactions()[1]
+    if not (build and stations[1] and faction) then return nil end
+    Log.Info("FleetJumpTest: the system has no shipyard, one is put up")
+    return SpawnerSystem:spawnStation({ kind = "Shipyard", owner = faction.leader, seed = 4242,
+        position = SpawnerSystem:besideStation(stations[1].entity, 90) })
+end
+
 ---Puts the player by a shipyard and asks to dock there once it is in reach.
 function FleetJumpTest:stepPort()
     if not self.placed then
-        self.yard = nil
+        self.yard = shipyard(true)
         for _, station in ipairs(SpawnerSystem:getStations()) do
-            if station.kind == "Shipyard" then self.yard = station.entity
-            else self.aim = self.aim or station.entity end
+            if station.kind ~= "Shipyard" then self.aim = self.aim or station.entity end
         end
         if not (self.yard and self.aim) then
             self:check(false, "there is a shipyard to dock at, and a station to fly to")
@@ -191,9 +206,8 @@ function FleetJumpTest:onPreSim(data)
     end
     local step = self.step or "place"
     if step == "place" then
-        for _, station in ipairs(SpawnerSystem:getStations()) do
-            if station.kind == "Shipyard" then self.yard = station.entity end
-        end
+        -- A while for the system's own yard to be there before one is put up.
+        self.yard = shipyard(self:elapsed() > 10)
         if not self.yard then
             if self:elapsed() > 60 then
                 self:check(false, "the start system has a shipyard")
