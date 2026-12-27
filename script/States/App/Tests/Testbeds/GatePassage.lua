@@ -226,8 +226,11 @@ function GatePassage:nextCase(why)
     if not self.case then
         self:check((self.leastRing or 0) > 0, "no ship touched the ring (%.2f radii to it at least)",
             self.leastRing or 0)
-        self:check((self.leastShip or 0) > 0, "nor another in the mouth (%.2f radii between them at least)",
-            self.leastShip or 0)
+        -- (The cases played may never have two in the mouth at once.)
+        if self.leastShip then
+            self:check(self.leastShip > 0, "nor another in the mouth (%.2f radii between them at least)",
+                self.leastShip)
+        end
         return self:finish()
     end
     Log.Info("GatePassage: case %d, %s", self.caseAt, self.case.name)
