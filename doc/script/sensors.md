@@ -189,7 +189,7 @@ louder there. A small ship at work is heard by its glow, a big one, whose hum is
 | Frigate, by all of it | 22 km | 34 km | 40 km |
 | Battleship, by its glow | 27 km | 69 km | 88 km |
 | Dreadnought, by its glow | 30 km | 70 km | 88 km |
-| Dreadnought, by all of it | 74 km | 136 km | 165 km |
+| Dreadnought, by all of it | 74 km | 138 km | 167 km |
 
 A dreadnought gives off more heat than a battleship, from a hull of twice the size: it runs cooler, and its glow
 carries as far.
