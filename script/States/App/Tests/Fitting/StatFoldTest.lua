@@ -30,6 +30,7 @@ local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 
 ---@class StatFoldTest: Application
 local StatFoldTest = Subclass("StatFoldTest", Application)
@@ -59,12 +60,12 @@ end
 ---@param loadout string|nil
 ---@return Entity
 local function build(kindName, style, loadout)
-    local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
-    return ShipGenerator:create(SEED, Enums.ShipType.Fighter, {
-        generation = HullStyles.generationOf(style, kind.style or kindName), hull = hull,
-        scale = Config.game.shipHulls.scale[hull], position = Position(0, 0, 0), loadout = loadout,
-        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
-    })
+    local kind = ShipKinds[kindName]
+    local config = { generation = HullStyles.generationOf(style, kind.style or kindName),
+        hull = HullClasses:sizeOf(kindName), position = Position(0, 0, 0), loadout = loadout,
+        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"] }
+    config.scale = SpawnerSystem.scaleOf(config, SEED)
+    return ShipGenerator:create(SEED, Enums.ShipType.Fighter, config)
 end
 
 local function destroy(ship)
