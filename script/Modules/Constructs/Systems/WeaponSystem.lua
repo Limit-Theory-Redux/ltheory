@@ -14,7 +14,7 @@ local WeaponSystem = Class("WeaponSystem", function() end)
 local ffi = require("ffi")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local WeaponResolver = require("Shared.Content.WeaponResolver")
-local PointLightEffectEntity = require("Modules.Constructs.Entities.PointLightEffectEntity")
+local MuzzleLights = require("Shared.Helpers.MuzzleLights")
 local ProjectileRenderSystem = require("Modules.Constructs.Systems.ProjectileRenderSystem")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
@@ -1698,7 +1698,7 @@ function WeaponSystem:updateFromTracking(state)
                 local weapon = weaponByMount[mountId]
                 if mount and mount.component.fireSolution then
                     control.shotSerial = control.shotSerial + 1
-                    self:spawnFiringLight(state, mount, weapon, control.shotSerial)
+                    self:spawnFiringLight(state, mount, weapon)
                     rearm(mount.component, weapon)
                     -- A point-defense beam (an arc projector) strikes; the others fire shots.
                     if weapon.effect.kind == Enums.Weapon.Effect.Beam then
@@ -1733,7 +1733,7 @@ function WeaponSystem:updateFromTracking(state)
         local weapon = weaponByMount[mountId]
         if mount and mount.component.fireSolution then
             control.shotSerial = control.shotSerial + 1
-            self:spawnFiringLight(state, mount, weapon, control.shotSerial)
+            self:spawnFiringLight(state, mount, weapon)
             rearm(mount.component, weapon)
             if weapon.effect.kind == Enums.Weapon.Effect.Beam then
                 state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
@@ -1757,16 +1757,15 @@ local MUZZLE_FLASH_SHARE = 0.4
 -- A firing gun's place, its way and where its flash goes, while its light is made.
 local flashOrigin, flashWay, flashMuzzle = Position(), Vec3f(), Position()
 
+---Lights a gun's muzzle as it fires (`MuzzleLights`), and shows its flash.
 ---@param state table
 ---@param mount table
 ---@param weapon WeaponDefinition
----@param shotSerial integer
----@return Entity|nil
-function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
+function WeaponSystem:spawnFiringLight(state, mount, weapon)
     local presentation = WeaponRegistry:getPresentation(weapon)
     local firingLight = presentation and presentation.firingLight
     if not firingLight or not mount or not mount.body then
-        return nil
+        return
     end
 
     local origin = flashOrigin
@@ -1791,11 +1790,9 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
     end
 
     local muzzleOffset = math.max(0, firingLight.muzzleOffset or 0)
-    local position = Position(origin.x, origin.y, origin.z)
+    local x, y, z = origin.x, origin.y, origin.z
     if direction then
-        position.x = origin.x + direction.x * muzzleOffset
-        position.y = origin.y + direction.y * muzzleOffset
-        position.z = origin.z + direction.z * muzzleOffset
+        x, y, z = x + direction.x * muzzleOffset, y + direction.y * muzzleOffset, z + direction.z * muzzleOffset
     end
 
     -- The flash itself: a burst and a cone at the barrels' muzzles, as large as the gun's own
@@ -1810,20 +1807,8 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
         ProjectileRenderSystem:addMuzzleFlash(mount.entity, muzzle, direction, presentation, gun * MUZZLE_FLASH_SHARE)
     end
 
-    local entity = PointLightEffectEntity(shotSerial, {
-        kind = "weapon_firing",
-        position = position,
-        pointLight = {
-            color = firingLight.color or presentation.lightColor,
-            radius = firingLight.radius and firingLight.radius * GunSize.glow(mount.body:getScale()),
-            intensity = firingLight.intensity,
-        },
-        duration = firingLight.duration,
-        fadeOutDuration = firingLight.fadeOutDuration,
-    })
-    state.lightEffects = state.lightEffects or {}
-    table.insert(state.lightEffects, entity)
-    return entity
+    MuzzleLights:add(state, x, y, z, firingLight, firingLight.color or presentation.lightColor,
+        (firingLight.radius or 0) * GunSize.glow(mount.body:getScale()))
 end
 
 ---@param state table
@@ -2057,7 +2042,7 @@ function WeaponSystem:update(state, dt)
         local weapon = weaponByMount[mountId]
         if mount and mount.component.fireSolution then
             control.shotSerial = control.shotSerial + 1
-            self:spawnFiringLight(state, mount, weapon, control.shotSerial)
+            self:spawnFiringLight(state, mount, weapon)
             rearm(mount.component, weapon)
             if weapon.effect.kind == Enums.Weapon.Effect.Beam then
                 state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)

@@ -570,13 +570,11 @@ end
 function WeaponCombatSystem:explodeDestroyedTargets()
     local dead
     for _, record in ipairs(self.live) do
-        if not record.exploded and record.entity:isValid() then
-            local health = record.health
-            if health and health:isDestroyed() then
-                record.exploded = true
-                dead = dead or {}
-                dead[#dead + 1] = record
-            end
+        local health = record.health
+        if health and health:isDestroyed() and not record.exploded and record.entity:isValid() then
+            record.exploded = true
+            dead = dead or {}
+            dead[#dead + 1] = record
         end
     end
     if not dead then

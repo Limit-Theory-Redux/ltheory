@@ -24,6 +24,7 @@ local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local CombatPower = require("Shared.Combat.CombatPower")
 local LightGuns = require("Shared.Combat.LightGuns")
+local MuzzleLights = require("Shared.Helpers.MuzzleLights")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local CombatEvents = require("Shared.Helpers.CombatEvents")
 local Rendering = require("Modules.Rendering.Components")
@@ -657,6 +658,7 @@ function WeaponBattery:destroy()
         end
     end
     self.lightEffects = {}
+    MuzzleLights:release(self)
     WeaponSystem:releaseStateCapacitorReservation(self)
     self.control:setTriggerHeld(false)
     self.targetCandidates = {}

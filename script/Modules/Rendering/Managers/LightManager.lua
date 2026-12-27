@@ -12,7 +12,8 @@ end)
 
 ---A source of point lights that are not entities' (shots in flight): PointLightSystem asks it for
 ---them each frame, `source:appendLights(lights, append)`, where `append(lights, id, position, color,
----radius, intensity, limited, dim)` adds one as an entity's light would be.
+---radius, intensity, limited, dim)` adds one as an entity's light would be. One with lights that age has
+---`source:advanceLights(dt)` too, called first.
 ---@param source table
 function LightManager:addLightSource(source)
     for _, known in ipairs(self.lightSources) do
