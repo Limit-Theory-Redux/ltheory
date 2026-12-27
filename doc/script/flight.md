@@ -142,6 +142,8 @@ The zone limit is `GravityWellSystem:getMaxDriveSpeedAt`, evaluated at the posit
 
 **Near a station no drive runs.** Within `stationStretchS` seconds of a station's hull at the ship's top speed (`FlightProfileHelper.stationGap`), an engage request does nothing and a drive that charges or runs moves to decelerating, whoever flies the ship. On its way to a station a ship has braked to its top speed by then, so every ship flies the last stretch in about the same time, and one that leaves a station flies that far before it charges. Where a player asks for the drive too near a station, the HUD says so (`PlayerController:getDriveRefusedAt`). Routes go round these spaces (see [system planner](nav/system-planner.md#stations-and-the-drive)), and estimates count the slow stretches.
 
+A leader and the ships on its slots use the drive as one: see [formations](formations.md#under-the-travel-drive).
+
 ### Hits on the drive
 
 A hit knocks charge out of a drive that charges or runs (`TravelDriveSystem:onHit`, told by `DamageEvents`). The reactor fills it again all the time, in `chargeRequired` seconds from empty.

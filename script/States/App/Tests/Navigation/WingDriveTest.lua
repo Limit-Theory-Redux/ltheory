@@ -1,0 +1,202 @@
+-- Wings under the travel drive (`WingDrive`), stepped by hand in a bare physics world. A fast leader with a fast
+-- and a slow ship on its slots flies a long leg:
+--   1. they leave together, keep their slots, fly no faster than the slowest can, and stop together;
+--   2. a ship out of its place holds the leader's drive only for a while;
+--   3. a ship whose drive hits empty drops out alone, and the others fly on;
+--   4. a ship that pursues another (a Follow of a higher priority) is not of its wing.
+-- Logs each failed check, and ends with a failure exit code.
+--
+--   LTHEORY_BACKGROUND=1 ./bin/ltr Navigation/WingDriveTest
+-- Design: doc/script/formations.md
+
+local Application           = require("States.Application")
+local Nav                   = require("Modules.Navigation")
+local ConstructComponents   = require("Modules.Constructs.Components")
+local ShipFlightSystem      = require("Modules.Constructs.Systems.ShipFlightSystem")
+local TravelDriveSystem     = require("Modules.Constructs.Systems.TravelDriveSystem")
+local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
+local FlightScene           = require("States.App.Tests.Support.FlightScene")
+local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
+
+---@class NavigationWingDriveTest: Application
+local WingDriveTest = Subclass("NavigationWingDriveTest", Application)
+
+local STEP = 1 / 60
+local LEADER, FAST, SLOW = Enums.FlightProfile.Corvette, Enums.FlightProfile.Corvette, Enums.FlightProfile.Cruiser
+-- The slots (metres: right, up, forward), the leg the leader flies, and how far off its slot a ship may be.
+local SLOTS = { Vec3d(600, 0, -600), Vec3d(-600, 0, -600) }
+local LEG_M, OFF_SLOT_M = 3e6, 150
+-- How far out of its place a ship starts that is waited for.
+local ASTRAY_M = 6000
+-- Bounds that only turn a flight that never gets there into a failure (seconds).
+local LEAVE_S, FLIGHT_S = 60, 240
+-- The most a leader waits for a ship out of its place, with the time it takes to turn (seconds).
+local WAITED_S = 25
+-- Real seconds a plan may take.
+local PLAN_WAIT_S = 10
+
+local function units(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+
+function WingDriveTest:check(ok, what, ...)
+    if ok then
+        self.passed = self.passed + 1
+    else
+        self.failed = self.failed + 1
+        Log.Warn("NavigationWingDriveTest: FAILED: " .. what, ...)
+    end
+    return ok
+end
+
+---@return TravelDriveComponent
+local function driveOf(ship) return ship.entity:get(ConstructComponents.TravelDrive) end
+
+---A leader at the start with two ships on its slots, all pointing down the leg.
+---@param at number metres across, so the wings of the checks don't meet
+---@param astray number|nil How far behind its slot the second ship starts (metres)
+---@param priority integer|nil The second ship's order's
+---@return table wing
+function WingDriveTest:wing(at, astray, priority)
+    local function spawn(kind, x, z)
+        local ship = FlightScene.spawnShip(self.world, Position(units(at + x), 0, units(z)),
+            { profile = FlightProfileRegistry:get(kind) })
+        ship.rb:setRot(Quat.FromLook(Vec3f(0, 0, 1), Vec3f(0, 1, 0)))
+        ship.profile = FlightProfileRegistry:get(kind)
+        return ship
+    end
+    local wing = { leader = spawn(LEADER, 0, 0) }
+    -- Where the leader's own level frame puts its slots.
+    self.world:update(STEP)
+    local ships, orders = {}, {}
+    for i, kind in ipairs({ FAST, SLOW }) do
+        local slot = Nav.slotPoint(wing.leader.entity, { x = units(SLOTS[i].x), y = 0, z = units(SLOTS[i].z) })
+        local ship = spawn(kind, 0, 0)
+        ship.rb:setPos(Position(slot.x, slot.y, slot.z - (i == 2 and units(astray or 0) or 0)))
+        ship.slot = SLOTS[i]
+        ships[i] = ship
+    end
+    self.world:update(STEP)
+    for i, ship in ipairs(ships) do
+        orders[i] = Nav.order(ship.entity, Nav.Orders.Follow { target = wing.leader.entity, offset = ship.slot,
+            priority = i == 2 and priority or nil })
+    end
+    wing.ships, wing.orders = ships, orders
+    wing.goal = Position(units(at), 0, units(LEG_M))
+    -- As a formation holds its leader, so the slowest keeps up without the drive.
+    Nav.setMaxSpeed(wing.leader.entity, FlightProfileRegistry:get(SLOW).maxSpeed / 2)
+    orders[3] = Nav.order(wing.leader.entity, Nav.Orders.MoveTo { target = wing.goal })
+    self:awaitPlan(orders[3])
+    return wing
+end
+
+function WingDriveTest:step()
+    Nav.update(STEP)
+    TravelDriveSystem:update(STEP)
+    ShipFlightSystem:update()
+    self.world:update(STEP)
+end
+
+---Waits for the plan of `order` with the scene at rest: its worker needs time of its own, not the ships'.
+function WingDriveTest:awaitPlan(order)
+    local start = InstantTime.Now()
+    repeat
+        Nav.update(0)
+    until Nav.status(order) ~= Enums.NavOrderStatus.Planning
+        or InstantTime.Now():durationSince(start) > PLAN_WAIT_S * 1000
+end
+
+---Steps until `done`, at most `seconds`; returns the seconds it took, nil when it never was.
+function WingDriveTest:flyUntil(seconds, done)
+    for i = 1, math.ceil(seconds / STEP) do
+        self:step()
+        if done() then return i * STEP end
+    end
+    return nil
+end
+
+---@return number metres
+local function offSlot(wing, ship)
+    local at = Nav.slotPoint(wing.leader.entity, { x = units(ship.slot.x), y = 0, z = units(ship.slot.z) }, ship.entity)
+    return at:distance(ship.rb:getPos()) / units(1)
+end
+
+function WingDriveTest:endWing(wing)
+    for _, order in ipairs(wing.orders) do Nav.cancelAndRelease(order) end
+    self:step()
+    FlightScene.despawn(self.world, { wing.leader, wing.ships[1], wing.ships[2] })
+end
+
+function WingDriveTest:runTogether()
+    local wing = self:wing(0)
+    local leader, fast, slow = wing.leader, wing.ships[1], wing.ships[2]
+    if not self:check(self:flyUntil(LEAVE_S, function() return driveOf(leader):isActive() end), "the leader's drive runs") then return end
+    self:check(driveOf(fast):isActive() and driveOf(slow):isActive(), "all jump out in the same step (%s, %s)",
+        driveOf(fast):getState(), driveOf(slow):getState())
+    local cap = FlightProfileHelper.driveOpenCap(slow.profile) * slow.profile.maxSpeed
+    local worst, fastest, together = 0, 0, true
+    local took = self:flyUntil(FLIGHT_S, function()
+        if not driveOf(leader):isActive() then return true end
+        worst = math.max(worst, offSlot(wing, fast), offSlot(wing, slow))
+        fastest = math.max(fastest, leader.rb:getSpeed())
+        together = together and driveOf(fast):isActive() and driveOf(slow):isActive()
+        return false
+    end)
+    self:check(took, "the leader's drive stops again")
+    self:check(together, "all drives run as long as the leader's")
+    self:check(worst < OFF_SLOT_M, "the ships keep their slots (%.0f m off at most)", worst)
+    self:check(fastest <= cap * 1.001, "the wing is no faster than its slowest ship")
+    self:check(not driveOf(fast):isActive() and not driveOf(slow):isActive(), "all stop in the same step")
+    self:step()
+    self:check(not driveOf(fast):getWing() and not driveOf(slow):getWing(), "the wing's drive lets go of them")
+    Log.Info("NavigationWingDriveTest: together for %.1f s, %.0f m off a slot at most, up to %.0f km/s", took or -1, worst,
+        fastest / units(1000))
+    self:endWing(wing)
+end
+
+function WingDriveTest:runAstray()
+    local wing = self:wing(100e3, ASTRAY_M)
+    local took = self:flyUntil(LEAVE_S, function() return driveOf(wing.leader):getState() == "charging" end)
+    self:check(took and took > 5 and took < WAITED_S, "the leader waits a while for a ship out of its place (%.1f s)", took or -1)
+    self:endWing(wing)
+end
+
+function WingDriveTest:runKnockedOut()
+    local wing = self:wing(200e3)
+    local leader, fast, slow = wing.leader, wing.ships[1], wing.ships[2]
+    self:flyUntil(LEAVE_S, function() return driveOf(leader):isActive() end)
+    self:flyUntil(2, function() return false end)
+    -- As hits leave it: empty.
+    driveOf(slow):setLostCharge(Config.game.travelDrive.chargeRequired)
+    self:step()
+    self:check(not driveOf(slow):isActive(), "a ship whose drive is empty drops out")
+    self:flyUntil(3, function() return false end)
+    self:check(driveOf(leader):isActive() and driveOf(fast):isActive(), "the others fly on")
+    self:check(offSlot(wing, slow) > OFF_SLOT_M, "it falls behind")
+    self:endWing(wing)
+end
+
+function WingDriveTest:runPursuer()
+    local wing = self:wing(300e3, 0, Nav.Priority.Combat)
+    self:check(self:flyUntil(LEAVE_S, function() return driveOf(wing.leader):isActive() end), "the pursued ship's drive runs")
+    self:check(not driveOf(wing.ships[2]):getWing(), "its pursuer is not of its wing")
+    self:check(driveOf(wing.ships[1]):isActive(), "its wingman is")
+    self:endWing(wing)
+end
+
+function WingDriveTest:onInit()
+    self.passed, self.failed = 0, 0
+    local tuning = Config.game.physics
+    self.world = Physics.Create()
+    self.world:setLengthUnit(tuning.lengthUnit)
+    self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
+    Nav.attach(self.world)
+    self:runTogether()
+    self:runAstray()
+    self:runKnockedOut()
+    self:runPursuer()
+    Nav.detach()
+    Log.Info("NavigationWingDriveTest: %d checks passed, %d failed", self.passed, self.failed)
+    self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+return WingDriveTest

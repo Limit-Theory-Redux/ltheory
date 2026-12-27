@@ -14,6 +14,7 @@ local ProgressWatch       = require("Shared.Helpers.ProgressWatch")
 local CostZones           = require("Shared.Helpers.CostZones")
 local NavZoneSystem       = require("Modules.Navigation.Systems.NavZoneSystem")
 local NavRateSystem       = require("Modules.Navigation.Systems.NavRateSystem")
+local WingDrive           = require("Modules.Navigation.Systems.WingDrive")
 local Stagger             = require("Shared.Helpers.Stagger")
 local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 local EstimateRequest     = require("Shared.Helpers.EstimateRequest")
@@ -788,7 +789,8 @@ local function finishHold(world, head)
     if not input then return end
     NavAgentHelper.writeAxes(world:getAxes(), head.slot, head.ship, input, head.dt)
     local drive = head.ship:get(ConstructComponents.TravelDrive)
-    if drive and drive:getState() ~= "idle" then
+    -- (A wing's drive carries it along: `WingDrive`.)
+    if drive and drive:getState() ~= "idle" and not drive:getWing() then
         input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
     end
 end
@@ -1061,6 +1063,7 @@ function NavOrderSystem:update(dt)
             end
         end
     end
+    WingDrive.update(heads, dt)
 end
 
 ---Ends an order done that something other than the world flew: a virtual ship's mover

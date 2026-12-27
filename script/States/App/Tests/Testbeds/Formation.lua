@@ -7,7 +7,8 @@
 -- Launch: ./bin/ltr.exe Testbeds/Formation
 --         (or: cargo run -- Testbeds/Formation)
 -- Env:    LTHEORY_FORMATION_SHAPE (a FormationDefs id, Wedge by default), LTHEORY_FORMATION_WINGMEN (4),
---         LTHEORY_FORMATION_SPACING (spacing in hull radii), LTHEORY_FORMATION_PACE (the leader's share of top speed)
+--         LTHEORY_FORMATION_LOOP (how many times larger the leader's loop is, 1: past about 3 its legs are flown under
+--         the travel drive, the whole wing together), LTHEORY_FORMATION_SPACING (spacing in hull radii), LTHEORY_FORMATION_PACE (the leader's share of top speed)
 -- Camera: right mouse turns, the wheel zooms.
 -- Design: doc/script/formations.md
 
@@ -47,14 +48,15 @@ local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
 local SHAPES = { "Wedge", "LineAbreast", "Column", "EchelonRight", "Diamond" }
 -- The leader's loop, in game units (a unit is 10 km): a patrol round a point, as a wing's patrol
 -- route is made: many points on a tilted ellipse, so its turns are gentle.
+local LOOP_SCALE = tonumber(os.getenv("LTHEORY_FORMATION_LOOP")) or 1
 local LOOP = {}
 for i = 1, 16 do
     local angle = (i - 1) * 2 * math.pi / 16
-    LOOP[i] = Position(math.cos(angle) * 1.6, math.sin(angle * 2) * 0.15, math.sin(angle) * 1.0)
+    LOOP[i] = Position(math.cos(angle) * 1.6 * LOOP_SCALE, math.sin(angle * 2) * 0.15 * LOOP_SCALE, math.sin(angle) * LOOP_SCALE)
 end
--- Where the leader starts, a kilometre short of the loop's first point: a leg long enough for the travel
--- drive would take it off without its wingmen. They start beside it, this far from ship to ship.
-local START, START_GAP = Position(1.6, 0, -0.1), 0.05
+-- Where the leader starts, a kilometre short of the loop's first point. Its wingmen start beside it, this far from
+-- ship to ship.
+local START, START_GAP = Position(1.6 * LOOP_SCALE, 0, -0.1), 0.05
 -- A wingman is in a turn while the leader turns faster than this (rad/s).
 local TURNING_RAD_S = 0.03
 local SIM_STEP_S, MAX_ADVANCE_S = 0.05, 0.05

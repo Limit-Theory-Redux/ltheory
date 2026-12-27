@@ -18,6 +18,10 @@ local SNAP_OUT_MULT = 4
 local DROPPED_OUT, DROP_OUT_GRACE_S = 1.1, 0.2
 -- How hard a hit shakes the drive's field for the share of its charge it costs, and the seconds that takes to die down.
 local SHAKE, SHAKE_S = 6, 0.45
+-- How a ship a wing's drive carries is held on its slot: how fast it closes on it (1/s of the way), and how
+-- strongly it takes on the leader's velocity (of the difference). With the drive's drag of 1/s it settles in about
+-- a second, without swinging across.
+local SLOT_CLOSE, SLOT_MATCH = 4, 3
 
 --- Travel Drive System — provides high-speed interplanetary travel.
 --- Operates on every ship with a TravelDriveComponent; the drive is requested through
@@ -33,6 +37,8 @@ local SHAKE, SHAKE_S = 6, 0.45
 --- Hits knock charge out of a drive that charges or runs (`onHit`), and its reactor fills it again all the
 --- time, as fast as it charges. A running drive is the slower the less charge it has, and one that is empty
 --- stops.
+--- A ship of a wing whose leader's drive runs is carried by it (`TravelDriveComponent:getWing`, `WingDrive`): it
+--- flies at the leader's velocity, held on its slot, and stops with the leader or when hits empty its own drive.
 --- Under the drive a ship's velocity follows the nose with the drive's own drag, not the ship's, so a
 --- heavy ship answers its drive as a light one does. That drag goes on after the drive lets go until the
 --- ship is down to its normal top speed: a ship with little drag would carry the rest past its goal.
@@ -73,7 +79,7 @@ local function consumeRequest(drive, input, rb, profile)
 
     local state = drive:getState()
     if request == Enums.TravelDriveRequest.Engage then
-        if state == "idle" and not stationNear(rb, profile) then
+        if state == "idle" and (drive:getWing() or not stationNear(rb, profile)) then
             drive:setState("charging")
             drive:setChargeTime(0)
             return JumpEvents.Spool
@@ -105,6 +111,8 @@ local function targetMult(drive, input, rb, profile)
     if drive and drive:isActive() then
         target = TravelDriveMath.chargedMultiplier(target, drive:getChargeProgress())
     end
+    local pace = drive and drive:getPace()
+    if pace then target = math.min(target, math.max(1.0, pace / profile.maxSpeed)) end
     local cap = input and input:getDriveSpeedCap()
     if cap then
         target = math.min(target, math.max(1.0, cap))
@@ -175,6 +183,26 @@ local function brakeTo(rb, profile, well, dir, speed, dt)
     rb:applyForce(dir:scale(rb:getMass() * accel))
 end
 
+--- Flies a ship its wing's drive carries: at the velocity the leader's drive heads for, and toward its slot, at
+--- most at its own top speed.
+---@param dt number
+---@param drive TravelDriveComponent
+---@param wing DriveWing
+---@param lead TravelDriveComponent The leader's
+---@param rb RigidBody
+---@param profile FlightProfile
+---@param well GravityWellComponent|nil
+local function carried(dt, drive, wing, lead, rb, profile, well)
+    local wx, wy, wz = lead:getWanted()
+    drive:setCurrentMult(math.max(1.0, math.sqrt(wx * wx + wy * wy + wz * wz) / profile.maxSpeed))
+    drive:setWanted(wx, wy, wz)
+    local off = SLOT_CLOSE * math.sqrt(wing.x * wing.x + wing.y * wing.y + wing.z * wing.z)
+    local close = off > profile.maxSpeed and SLOT_CLOSE * profile.maxSpeed / off or SLOT_CLOSE
+    local v, lv = rb:getVelocity(), wing.lead:get(PhysicsComponents.RigidBody):getRigidBody():getVelocity()
+    follow(rb, profile, well, wx + close * wing.x + SLOT_MATCH * (lv.x - v.x), wy + close * wing.y + SLOT_MATCH * (lv.y - v.y),
+        wz + close * wing.z + SLOT_MATCH * (lv.z - v.z), dt)
+end
+
 --- Advance one ship's drive.
 ---@param dt number
 ---@param drive TravelDriveComponent
@@ -189,7 +217,16 @@ local function updateDrive(dt, drive, input, rb, profile, well)
     local moment = input and consumeRequest(drive, input, rb, profile) or nil
 
     local state = drive:getState()
-    if (state == "charging" or state == "active") and stationNear(rb, profile) then
+    local wing = drive:getWing()
+    local lead = wing and Registry:hasEntity(wing.lead) and wing.lead:get(ConstructComponents.TravelDrive)
+    if wing and (state == "charging" or state == "active") then
+        -- It goes where its leader's drive goes, and no farther.
+        if not lead or not (lead:getState() == "charging" or lead:getState() == "active")
+            or state == "active" and drive:getChargeProgress() <= 0 then
+            moment = letGo(drive)
+            state = drive:getState()
+        end
+    elseif (state == "charging" or state == "active") and stationNear(rb, profile) then
         moment = letGo(drive)
         state = drive:getState()
     elseif state == "active" and drive:getChargeProgress() <= 0 then
@@ -205,8 +242,9 @@ local function updateDrive(dt, drive, input, rb, profile, well)
     elseif state == "charging" then
         settle(dt, drive, rb, profile, well)
         local chargeTime = drive:getChargeTime() + dt
-        drive:setChargeTime(chargeTime)
-        if chargeTime >= cfg.chargeRequired then
+        drive:setChargeTime(math.min(chargeTime, cfg.chargeRequired))
+        local waits = drive:isHeld() or wing ~= nil and lead:getState() ~= "active"
+        if chargeTime >= cfg.chargeRequired and not waits then
             drive:setState("active")
             drive:setActiveTime(0)
             drive:setLostCharge(0)
@@ -214,6 +252,12 @@ local function updateDrive(dt, drive, input, rb, profile, well)
             moment = JumpEvents.Depart
         end
         currentMult = math.max(1.0, currentMult - cfg.rampDownSpeed * dt)
+
+    elseif state == "active" and wing then
+        drive:setActiveTime(drive:getActiveTime() + dt)
+        drive:setLostCharge(math.max(0, drive:getLostCharge() - dt))
+        carried(dt, drive, wing, lead, rb, profile, well)
+        return moment
 
     elseif state == "active" then
         drive:setActiveTime(drive:getActiveTime() + dt)
@@ -225,7 +269,7 @@ local function updateDrive(dt, drive, input, rb, profile, well)
             currentMult = math.max(target, Math.EMA(currentMult, target, dt, 1.0 / cfg.rampDownSpeed))
         else
             currentMult = TravelDriveMath.rise(currentMult, target,
-                TravelDriveMath.climbRate(profile.driveDoubleS), dt)
+                TravelDriveMath.climbRate(math.max(profile.driveDoubleS, select(2, drive:getPace()) or 0)), dt)
         end
 
         -- Along the nose, with a storm's push off the line
@@ -234,6 +278,7 @@ local function updateDrive(dt, drive, input, rb, profile, well)
         local wx, wy, wz = fwd.x * speed, fwd.y * speed, fwd.z * speed
         local px, py, pz = WeatherSystem:deflectionAt(rb:getPos(), fwd)
         if px then wx, wy, wz = wx + px * speed, wy + py * speed, wz + pz * speed end
+        drive:setWanted(wx, wy, wz)
         follow(rb, profile, well, wx, wy, wz, dt)
 
     elseif state == "decelerating" then
@@ -333,29 +378,48 @@ DamageEvents:subscribe(function(victim, _, amount, absorbed, heat)
     TravelDriveSystem:onHit(victim, amount, absorbed, heat)
 end)
 
+--- Advance one ship's drive, if it has anything to do, and tell of the moment it passed.
+---@param dt number
+---@param shipEntity Entity
+---@param drive TravelDriveComponent
+local function updateShip(dt, shipEntity, drive)
+    local input = shipEntity:get(ConstructComponents.ControlInput)
+    -- An idle drive at rest with nothing asked of it has nothing to do (most ships, most of the time).
+    local resting = drive:getState() == "idle" and drive:getCurrentMult() <= 1.0
+        and drive:getSettleTime() <= 0 and (not input or input:getDriveRequest() == Enums.TravelDriveRequest.None)
+    if not input or resting then return end
+    local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return end
+    local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
+    drive:setShake(drive:getState() == "idle" and 0 or drive:getShake() * math.exp(-dt / SHAKE_S))
+    local moment = updateDrive(dt, drive, input, rb, profile, shipEntity:get(PhysicsComponents.GravityWell))
+    if moment then
+        JumpEvents:report(moment, shipEntity, rb:getPos(), rb:getRot():getForward())
+    end
+end
+
+-- The ships wings carry, of this update (reused): they go after their leaders, whose velocity they take.
+local carriedShips = {}
+
 --- Advance the drive of every ship that has one and controls (a virtual ship, which has none, keeps
 --- its drive for the estimates of its legs but isn't flown by it).
 ---@param dt number Delta time
 function TravelDriveSystem:update(dt)
-    local none = Enums.TravelDriveRequest.None
     GravityWellSystem:refreshStations()
+    local n = 0
     for shipEntity, drive in Registry:iterEntities(ConstructComponents.TravelDrive) do
-        local input = shipEntity:get(ConstructComponents.ControlInput)
-        -- An idle drive at rest with nothing asked of it has nothing to do (most ships, most of the time).
-        local resting = drive:getState() == "idle" and drive:getCurrentMult() <= 1.0
-            and drive:getSettleTime() <= 0 and (not input or input:getDriveRequest() == none)
-        if input and not resting then
-            local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
-            local rb = rbCmp and rbCmp:getRigidBody()
-            if rb then
-                local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
-                drive:setShake(drive:getState() == "idle" and 0 or drive:getShake() * math.exp(-dt / SHAKE_S))
-                local moment = updateDrive(dt, drive, input, rb, profile, shipEntity:get(PhysicsComponents.GravityWell))
-                if moment then
-                    JumpEvents:report(moment, shipEntity, rb:getPos(), rb:getRot():getForward())
-                end
-            end
+        if drive:getWing() then
+            n = n + 1
+            carriedShips[n] = shipEntity
+        else
+            updateShip(dt, shipEntity, drive)
         end
+    end
+    for i = 1, n do
+        local ship = carriedShips[i]
+        carriedShips[i] = nil
+        if Registry:hasEntity(ship) then updateShip(dt, ship, ship:get(ConstructComponents.TravelDrive)) end
     end
 end
 
