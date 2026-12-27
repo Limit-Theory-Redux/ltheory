@@ -2,6 +2,7 @@ local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
 local Cache = require("Render.Cache")
 local Pipelines = require("Render.Pipelines")
+local Primitive = require("Shared.Generation.Meshes.Primitive")
 local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
@@ -263,7 +264,8 @@ local function drawOver(wormhole)
     pass:setInputs(
         depth, Samplers.Point,                       -- texDepth
         scene:mipView(0), Samplers.LinearClamp,      -- texScene
-        target.tex:mipView(0), Samplers.LinearClamp) -- texGas
+        target.tex:mipView(0), Samplers.LinearClamp, -- texGas
+        noise:view(), Samplers.LinearMipRepeat)      -- fogNoise
     openingBlock = openingBlock or shader:blockType("DrawBlock")
     fill(pass:alloc(openingBlock).drawUser, wormhole, quality)
     pass:drawFullscreen()

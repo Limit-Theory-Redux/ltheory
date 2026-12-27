@@ -30,6 +30,7 @@
 
    Usage: #include wormhole_gas (after `fogNoise`, gen/fog_noise)
      gasReach(p)          how far `p` is from any gas at least (radii; <= 0 in it)
+     mouthEdge(q)         how far `q`, in the opening's plane (1 its edge), is outside its torn edge (0..1)
      gasAt(p, foot)       its light (rgb) and its density (a) at `p`; `foot` a pixel's width there
      marchGas(o, d, t1, jitter)  the light along the ray and what it leaves of what lies behind it (a)
 ----------------------------------------------------------------------------- */
@@ -86,6 +87,16 @@ float gasReach(vec3 p) {
   return min(rim, stream);
 }
 
+// Its edge is no line: the tunnel shows through a hole torn in the gas, its rags reaching inward and never quite still.
+float mouthEdge(vec2 q) {
+  float r = length(q);
+  if (r < 0.40) return 0.0;
+  vec4 a = gasNoise(vec3(q * 1.7, 0.10 * whSeconds + whSeed * 2.3), 0.0);
+  vec4 b = gasNoise(vec3(q * 5.0 + (a.xw - 0.5) * 3.0, 0.22 * whSeconds + whSeed), 0.0);
+  float edge = 1.03 - 0.17 * smoothstep(0.30, 0.72, a.x) - 0.15 * b.x;
+  return max(smoothstep(edge - 0.13, edge + 0.03, r), smoothstep(0.92, 0.985, r));
+}
+
 vec4 gasAt(vec3 p, float foot) {
   float rho = max(length(p.xy), 1e-3);
   vec2 n = p.xy / rho;
@@ -112,7 +123,7 @@ vec4 gasAt(vec3 p, float foot) {
   dens *= 1.0 - whLoose * (0.25 + 0.75 * whOld * (2.0 - whOld));
   // The opening itself stays clear.
   float clearIn = whOpen * (1.0 - whLoose);
-  dens *= mix(1.0, smoothstep(-0.30, 0.02, off + 0.10 * (broad.w - 0.5)), clearIn * smoothstep(0.05, 0.35, whOpen));
+  dens *= mix(1.0, smoothstep(-0.46, -0.10, off + 0.24 * (broad.w - 0.5)), clearIn * smoothstep(0.05, 0.35, whOpen));
 
   // How hot it is: struck at the edge, cooling outward; what is left cools as a trail does.
   float edge = exp(-pow2(off / 0.16)) * exp(-pow2(p.z / 0.22));
@@ -135,10 +146,10 @@ vec4 gasAt(vec3 p, float foot) {
       float cw = cos(wind), sw = sin(wind);
       vec2 m = vec2(n.x * cw - n.y * sw, n.x * sw + n.y * cw);
       // A few broad ones, their gas on its way to the rim.
-      float lobe = smoothstep(0.46, 0.66, gasNoise(vec3(m * 1.5, whSeed * 0.7 + 0.2 * s), foot * 2.0).x);
+      float lobe = smoothstep(0.40, 0.62, gasNoise(vec3(m * 1.5, whSeed * 0.7 + 0.2 * s), foot * 2.0).x);
       vec4 a = gasNoise(vec3(m * 2.1, (1.0 - s) * whBow * 1.1 - 0.30 * whSeconds) + whSeed * 0.19, foot * 2.6);
       vec4 b = gasNoise(vec3(m * 4.6, (1.0 - s) * whBow * 2.0 - 0.52 * whSeconds) + (a.xyw - 0.5) * 1.8, foot * 5.0);
-      float body = smoothstep(0.40, 0.78, 0.6 * a.x + 0.4 * b.z);
+      float body = smoothstep(0.30, 0.74, 0.6 * a.x + 0.4 * b.z);
       float ends = smoothstep(1.12, 0.80, p.z / max(whBow, 0.1)) * smoothstep(-0.05, 0.12, p.z);
       float d = whStreams * lobe * body * exp(-across * across) * ends * 0.55;
       sum += vec4(driveGas(0.42 + 0.22 * (1.0 - s), driveKind(whKind, a.w)) * (0.5 + 1.1 * b.y * b.y), 1.0) * d;

@@ -34,7 +34,8 @@ end)
 ---@class GatePassage
 ---@field ship Entity
 ---@field gate GatePassageDoor
----@field way string "leave" or "come"
+---@field way string "leave", "come", or "wreck": destroyed on its way
+---@field isHidden boolean|nil Whether it still waits behind the plane, where nothing can meet it
 ---@field ids integer[] The entities its hull is drawn as (itself, its turrets and moving parts)
 ---@field half number Half its length (game units)
 ---@field frame GatePassageFrame
@@ -89,6 +90,8 @@ local LEAPS_AT, LETS_GO_S = 0.62, 0.25
 local OPENS_S, APART_S = 1.4, 0.4
 -- The line of gas along the cut, in the ship's lengths.
 local LINE = 0.012
+-- How fast one that is destroyed on its way drifts back out (the share of its speed).
+local WRECK_DRIFT = 0.35
 -- How hard its engines burn on the way through.
 local THRUST = 0.55
 
@@ -442,6 +445,7 @@ end
 ---@return boolean done Whether it is over
 function GatePassageSystem:place(passage, body)
     local frame, half, speed, at = passage.frame, passage.half, passage.speed, passage.at
+    self:hide(passage, body, at < 0)
     local reach = 1.1 * half
     local cross = 2 * reach / speed
     local leaves = passage.way == "leave"
@@ -480,12 +484,49 @@ function GatePassageSystem:place(passage, body)
     return done
 end
 
+---Lets nothing meet a ship while it waits behind the plane: it isn't there yet.
+---@param passage GatePassage
+---@param body RigidBody
+---@param isHidden boolean
+function GatePassageSystem:hide(passage, body, isHidden)
+    if (passage.isHidden or false) == isHidden then return end
+    passage.isHidden = isHidden
+    body:setCollidable(not isHidden)
+end
+
+---A ship that was destroyed on its way: nothing steers it any more and it goes nowhere. It drifts back out of the
+---mouth, where its wreck stays, cut as long as part of it is past the plane.
+---@param passage GatePassage
+---@param body RigidBody
+function GatePassageSystem:wreck(passage, body)
+    local frame, reach = passage.frame, 1.1 * passage.half
+    if passage.way ~= "wreck" then
+        passage.way = "wreck"
+        self:hide(passage, body, false)
+        local f, v = frame.f, WRECK_DRIFT * passage.speed
+        velocity.x, velocity.y, velocity.z = f.x * v, f.y * v, f.z * v
+        body:setVelocity(velocity, still)
+    end
+    local z = toFrame(frame, body:getPos()).z
+    self:cut(passage, z < reach)
+    if z >= reach then self:finish(passage) end
+end
+
+---Takes the drones a ship has out aboard as it sinks in: beside it they would fly past the mouth, and be left behind.
+---@param ship Entity
+local function takeDronesIn(ship)
+    local Drones = require("Modules.Drones")
+    local bay = ship:get(Drones.Components.DroneBay)
+    if bay and #bay.out > 0 then Drones.DroneSystem:recallAll(bay) end
+end
+
 ---Cuts the ship's hull at the mouth's plane, or draws it whole again.
 ---@param passage GatePassage
 ---@param isCut boolean
 function GatePassageSystem:cut(passage, isCut)
     if passage.isCut == isCut then return end
     passage.isCut = isCut
+    if isCut and passage.way == "leave" then takeDronesIn(passage.ship) end
     if isCut then HullCut.set(passage.ids, passage.cut) else HullCut.lift(passage.ids) end
 end
 
@@ -493,6 +534,8 @@ end
 ---@param passage GatePassage
 function GatePassageSystem:finish(passage)
     self:cut(passage, false)
+    local body = passage.isHidden and Registry:hasEntity(passage.ship) and bodyOf(passage.ship)
+    if body then self:hide(passage, body, false) end
     self.passages[passage.ship.id] = nil
     if passage.leaps and Registry:hasEntity(passage.ship) then
         local drive = passage.ship:get(Constructs.TravelDrive)
@@ -510,6 +553,8 @@ function GatePassageSystem:step(passage, dt)
     local ship = passage.ship
     local body = Registry:hasEntity(ship) and isThere(passage.gate) and bodyOf(ship)
     if not body then return self:finish(passage) end
+    local health = ship:get(CoreComponents.Health)
+    if health and health:isDestroyed() then return self:wreck(passage, body) end
     passage.at = passage.at + dt
     if passage.way == "leave" and not passage.wanted() then
         if not passage.isCut then return self:finish(passage) end

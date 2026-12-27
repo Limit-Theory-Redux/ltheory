@@ -37,6 +37,8 @@ local GUIDE = {
     maxDistance = 400,
 }
 
+-- How far off the mouth's plane the horizon is drawn, on the eye's side (mouth radii).
+local HORIZON_LIFT = 0.004
 -- The opening seen from behind hides what is past it.
 local BackState = {
     blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true,
@@ -176,6 +178,10 @@ local function render(_, blendMode)
                 local h = pass:alloc(HorizonBlock)
                 local hm = h.mWorld
                 for i = 0, 15 do hm[i] = m[i] end
+                -- A little on the eye's side of the mouth's plane, where the opening's back lies too: at one depth
+                -- the two showed in jagged patches while the wormhole closes.
+                local before = (cx * f.x + cy * f.y + cz * f.z > 0 and -1 or 1) * HORIZON_LIFT * radius
+                hm[12], hm[13], hm[14] = cx + f.x * before, cy + f.y * before, cz + f.z * before
                 local hu = h.drawUser
                 hu[0], hu[1], hu[2], hu[3] = GUIDE.horizon[1], GUIDE.horizon[2], GUIDE.horizon[3],
                     GUIDE.strength * system:horizonShown(id)

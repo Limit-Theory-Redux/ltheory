@@ -38,7 +38,7 @@ local VIEWS = {
     whole = { L = true, { 1.25, 0.42, 1.15 }, { 0, 0, 0.75 } },
     bow = { { 3.2, 1.1, 5.2 }, { 0, 0, 1.2 } },
     chase = { L = true, { 0.16, 0.32, 2.75 }, { 0, 0, 0.6 } },
-    bridge = { L = true, { 0, 0.11, 1.35 }, { 0, 0.02, 0 } },
+    bridge = { L = true, { 0, 0.16, 1.30 }, { 0, 0.03, 0 } },
     front = { { 0.9, 0.35, 3.4 }, { 0, 0, 0 } },
     close = { { 0.75, 0.3, 1.15 }, { 0.9, 0.1, 0 } },
     side = { { 4.2, 0.4, 0.5 }, { 0, 0, 0.5 } },
@@ -146,7 +146,22 @@ function Testbed:look(name)
     local transform = self.camera:get(Physics.Transform)
     transform:setPos(from)
     transform:setRot(Quat.FromLookUp(Vec3f(to.x - from.x, to.y - from.y, to.z - from.z):normalize(), wormhole.frame.u))
-    CameraManager:setActiveCamera("OwnWormhole")
+    self:holdCamera()
+end
+
+---Keeps looking through the scene's own camera: the player's own keys and ship may take it away.
+function Testbed:holdCamera()
+    if self.camera and CameraManager:getActiveCameraEntity() ~= self.camera then
+        CameraManager:setActiveCamera("OwnWormhole")
+    end
+end
+
+---Has the volumes drawn on a quality.
+---@param name string
+function Testbed:setQuality(name)
+    for i, quality in ipairs(UserSettings.volumeQualities) do
+        if quality.quality == name then GameState.render.volumeQuality = i end
+    end
 end
 
 ---@param name string
@@ -204,6 +219,7 @@ function Testbed.steps:settle()
     local _, gate = next(self.gates or {})
     if not self:check(gate ~= nil, "the home system has a gate") then return self:finish() end
     self.hudHidden = true
+    self:setQuality("high")
     local mouth, radius, f, r = Travel.GateManager:frameOf(gate)
     local place = Position(mouth.x + f.x * 260 * radius + r.x * 90 * radius, mouth.y + 40 * radius,
         mouth.z + f.z * 260 * radius + r.z * 90 * radius)
@@ -355,9 +371,7 @@ function Testbed.steps:over()
     if self.isLow then return self:finish() end
     -- Once more on the lowest quality.
     self.isLow = true
-    for i, quality in ipairs(UserSettings.volumeQualities) do
-        if quality.quality == "low" then GameState.render.volumeQuality = i end
-    end
+    self:setQuality("low")
     local at = self.wormhole.frame
     self.holder = self:ship(KIND, { 0, 0, 3 * self.wormhole.half / at.radius })
     self:go("begin")
@@ -368,6 +382,7 @@ function Testbed:onInput(data)
     if not self.playerShip or self.historyTimelapse or self.loadJob then return end
     if not self.step then self:go("settle") end
     self.frames = self.frames + 1
+    self:holdCamera()
     if self.shot then return end
     if Engine:getTime() - self.stepAt > STEP_S then
         self:check(false, "step %s is over in %d s", self.step, STEP_S)

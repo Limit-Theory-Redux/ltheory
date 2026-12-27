@@ -22,5 +22,11 @@ void main() {
   vec3 o = -vec3(dot(C, x), dot(C, y), dot(C, z)) / R;
   vec3 d = vec3(dot(V, x), dot(V, y), dot(V, z));
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  outColor = marchGas(o, d, scene / R, jitter);
+  float end = scene / R;
+  // Toward the opening's edge the gas behind its plane shows too, as it does just outside: the tunnel's rags let it.
+  float t = -o.z / (abs(d.z) > 1e-4 ? d.z : 1e-4);
+  if (t > 0.0 && abs(end / t - 1.0) < 0.004) {
+    end += 1.5 * smoothstep(0.35, 0.95, length((o + d * t).xy) / max(whOpen, 1e-3));
+  }
+  outColor = marchGas(o, d, end, jitter);
 }
