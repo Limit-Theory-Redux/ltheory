@@ -269,8 +269,9 @@ is its own, so a load barely changes how long a trip takes.
   modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
 - `Fitting/ModuleDamageTest` hits a ship from all sides, with a shot and with a beam, and checks which module
-  wears and by how much, what half a module and a broken one still give, that docked ships' modules mend, and
-  that the wear goes through a convoy's jump, to a wreck and through a save.
+  wears and by how much, what half a module and a broken one still give, that a mended drone bay builds its lost
+  drones again, that docked ships' modules mend, and that the wear goes through a convoy's jump, to a wreck and
+  through a save.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's

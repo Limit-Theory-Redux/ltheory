@@ -6,6 +6,7 @@
 --   ship has it a moment after the hit, and at once when a module breaks. A broken one is offline: it draws
 --   nothing and gives nothing.
 -- - What strikes nowhere in particular wears them all in time, and a hull with nothing left to break takes hits.
+-- - A worn drone bay loses drones, and builds them again once it is mended, also one whose drones don't fight.
 -- - A docked ship's modules mend, a flying one's don't; its hull and armor are left as they are.
 -- - A convoy's ship comes out of a jump with the modules it went in with.
 -- - The wreck of a destroyed ship knows its modules' health.
@@ -28,6 +29,7 @@ local Convoys = require('Modules.Convoys.Components')
 local ConvoyShips = require('Modules.Convoys.Managers.ConvoyShips')
 local Docking = require('Modules.Docking.Components')
 local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
+local Drones = require('Modules.Drones.Components')
 local Economy = require('Modules.Economy.Components')
 local Fitting = require('Modules.Fitting')
 local Physics = require('Modules.Physics.Components')
@@ -65,8 +67,9 @@ local SETTLE_FRAMES = 60
 local ABOVE_M, SHOT_M, SHOT_S, STRIKES_WITHIN_S = 60000, 3000, 0.4, 5
 -- Hits from random sides, and hits from nowhere in particular.
 local SIDES, NOWHERE = 200, 600
--- How long a wreck may take to be left, and how long a ship lies docked (simulated seconds).
-local LOST_WITHIN_S, DOCKED_S = 90, 6
+-- How long a wreck may take to be left, how long a ship lies docked, and how soon a bay has its drones again when
+-- it builds one each half second (simulated seconds).
+local LOST_WITHIN_S, DOCKED_S, BUILT_WITHIN_S = 90, 6, 10
 
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 
@@ -166,16 +169,19 @@ function ModuleDamageTest:renew()
     defense:setCurrentArmor(0)
 end
 
----A still frigate above the player's ship, turned some way; `offsetM` metres beside that place.
-function ModuleDamageTest:place(offsetM)
-    local kind, hull = ShipKinds.Frigate, HullClasses:sizeOf("Frigate")
+---A still ship above the player's, turned some way; `offsetM` metres beside that place.
+---@param offsetM number
+---@param kindName string|nil A frigate when nil
+function ModuleDamageTest:place(offsetM, kindName)
+    kindName = kindName or "Frigate"
+    local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
     local p = self.playerShip:get(Physics.RigidBody):getRigidBody():getPos()
     local handle = self.constructManager:createShip({ seed = 5791, shipType = Enums.ShipType.Fighter, config = {
-        generation = HullStyles.generationOf(HullStyles.forFactionType(nil), kind.style or "Frigate"), hull = hull,
-        scale = Config.game.shipHulls.scale[hull], loadout = "Frigate", isKinematic = true,
+        generation = HullStyles.generationOf(HullStyles.forFactionType(nil), kind.style or kindName), hull = hull,
+        scale = Config.game.shipHulls.scale[hull], loadout = kindName, isKinematic = true,
         position = Position(p.x + metres(offsetM), p.y + metres(ABOVE_M), p.z),
         rotation = Quat.FromAxisAngle(Vec3f(0.6, 0, 0.8), 1.1),
-        flightProfile = Enums.FlightProfile[kind.flightProfile],
+        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
     } })
     local health = handle.root:get(CoreComponents.Health)
     health:setMaxHealth(kind.hullHealth)
@@ -368,6 +374,25 @@ function ModuleDamageTest:testNowhere()
         "mended, it flies again")
 end
 
+---A frigate's strike drones, and the builders of an industry ship, which never leave their bay.
+function ModuleDamageTest:testDrones()
+    for _, kindName in ipairs({ "Frigate", "IndustryShip" }) do
+        local handle = self:place(-10000, kindName)
+        local ship = handle.root
+        local bay, id, module = ship:get(Drones.DroneBay), slotOf(ship, "dronebay")
+        local drones = bay.aboard
+        ShipFit.setHealth(ship, id, module.health.max / 2)
+        self:check(drones > 0 and bay.aboard < drones, "%s: half a bay holds %d of its %d drones", kindName, bay.aboard,
+            drones)
+        ShipFit.repairModules(ship, 1)
+        bay.rebuildS = 0.5
+        self:check(wait(BUILT_WITHIN_S, function() return bay.aboard == drones end), "%s: mended, it builds them again"
+            .. " (%d)", kindName, bay.aboard)
+        self.constructManager:destroy(handle)
+        coroutine.yield()
+    end
+end
+
 function ModuleDamageTest:testDock()
     local station
     for _, entry in ipairs(SpawnerSystem:getStations()) do
@@ -497,6 +522,7 @@ function ModuleDamageTest:run()
     self:testStats()
     self:testNowhere()
     self:testWeapons()
+    self:testDrones()
     local ship, owner = self:testDock()
     ship = self:testConvoy(ship, owner)
     local engine, left = self:testWreck(ship)
