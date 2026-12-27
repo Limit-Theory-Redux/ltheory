@@ -76,7 +76,6 @@ GameState.render = {
     speedDust           = Config.render.speedFeel.settings.dust,
     speedIntensity      = Config.render.speedFeel.settings.intensity,
     pulseLights         = Config.render.general.pulseLights,
-    photoSpace          = Config.render.photo.space.start, -- GB photo mode's pictures may take (PhotoFolder)
     renderDistances     = {
         Ship = 10000,
         Station = 100000

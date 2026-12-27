@@ -5,16 +5,15 @@ local Photo = UICore.View {
 }
 
 -- Photo mode's panel (PhotoModeSystem): a narrow, see-through column at the right edge of the window,
--- out of the picture's way. Its settings are in sections (camera, lens, look, colour, light, scene, pictures) that
--- fold away under their headings: only the camera's and the pictures' are open at first. While the mouse turns
--- the camera the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's note: the file it
+-- out of the picture's way. Its settings are in sections (camera, lens, look, colour, light, scene) that fold
+-- away under their headings: only the camera's is open at first. While the mouse turns the camera
+-- the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's note: the file it
 -- was saved to. What a photo commission asks for is drawn apart from it (`PhotoContractRenderSystem`).
 -- The game shows this view while photo mode is on, in place of the HUD's In_Game view.
 
 local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
 local PhotoActions    = require("Input.ActionBindings.PhotoActions")
 local ColorTables     = require("Modules.Rendering.Managers.ColorTables")
-local PhotoFolder     = require("Modules.Cameras.Managers.PhotoFolder")
 local GeneralActions  = require("Input.ActionBindings.GeneralActions")
 local Looks           = require("Shared.Rendering.Looks")
 local CameraActions   = require("Input.ActionBindings.CameraActions")
@@ -496,25 +495,6 @@ row("Your ship", PhotoActions.ShowShip, function(x, ry, w)
     add(UIComponent.MenuCheckbox {
         x = x, y = ry + 2, size = box, get = get("showShip"), set = set("showShip"),
         toolTip = function() return "Shows or hides your ship (" .. keys(PhotoActions.ShowShip) .. ")." end,
-    })
-end)
-finish()
-
-begin("PICTURES", true)
-slider {
-    label = "Room for them", min = photo.space.min, max = photo.space.max, increment = photo.space.step,
-    get = get("photoSpace"), set = set("photoSpace"),
-    format = function(v) return PhotoFolder.sizeText(v * 1e9) end,
-    toolTip = "The most your pictures may take on the disk. When it is full, the oldest pictures of contracts are "
-        .. "deleted. Your own never are: no more are saved then.",
-}
-row("In use", nil, function(x, ry, w)
-    add(UIComponent.MenuLabel {
-        x = x, y = ry, w = w, h = ROW, size = 14, align = "right",
-        text = function()
-            local n = PhotoFolder.count()
-            return string.format("%s, %d picture%s", PhotoFolder.sizeText(PhotoFolder.used()), n, n == 1 and "" or "s")
-        end,
     })
 end)
 finish()

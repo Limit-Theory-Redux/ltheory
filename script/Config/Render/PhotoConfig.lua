@@ -75,9 +75,6 @@ Config.render.photo = {
     -- the 8192 px texture limit), and where they go
     shotScale = 3,
     shotDir   = "./screenshot/",
-    -- The room the pictures may take together, GB (`GameState.render.photoSpace`): at first, and the slider's
-    -- ends and step
-    space     = { start = 1, min = 0.25, max = 20, step = 0.25 },
     -- The free-fly camera
     camera = {
         -- Flying speed per second, as a share of the distance to what the view
