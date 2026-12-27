@@ -6,11 +6,13 @@ local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetWeather       = require("Modules.CelestialObjects.PlanetWeather")
 local PlanetClouds        = require("Modules.CelestialObjects.PlanetClouds")
+local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
 local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
 local ExposureManager     = require("Modules.Rendering.Managers.ExposureManager")
 local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
 local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+local Backdrop            = require("Render.Backdrop")
 
 ---The terrain of the planets and moons whose ground is terrain (`PlanetTerrain`): each is drawn as its far
 ---body (the sphere and its baked map) while it is small on screen, and as terrain geometry once its
@@ -216,9 +218,46 @@ local function eyeGround(body, dt)
     return body.eyeGround or 0
 end
 
+-- The sine of the sun's height over the eye's horizon from which a dark view's brightening is held back, and
+-- under which it is held back in full (3 degrees under to 10 under: dusk keeps the air's colours).
+local DUSK_FROM, DUSK_TO = -0.05, -0.17
+-- From SUNSET_FROM over the horizon down to SUNSET_TO the sky's light on what is near fades under the air, and
+-- the brightening is already held by SUNSET_SHARE of a night's hold.
+local SUNSET_FROM, SUNSET_TO, SUNSET_SHARE = 0.1, -0.02, 0.5
+
+---0 while the sun's height is over `from`, 1 once it is under `to`, smooth between.
+---@param from number
+---@param to number
+---@param sun number
+---@return number
+local function setting(from, to, sun)
+    local t = math.min(math.max((from - sun) / (from - to), 0), 1)
+    return t * t * (3 - 2 * t)
+end
+
+---The sky of an eye under air. The stars keep their light through the air's veil over the nebula. From sunset
+---the nebula's light on what is near is veiled as the nebula is: against the darkening sky it would else read
+---as sunlight. The meter is held back, in part from sunset and in full by night: it would lift the dim ground,
+---and the sky with it, to a day's level (a night keeps the lift space has, `spaceEvMax`).
+---@param look PlanetLookValues
+---@param height number the eye's over the sea level, in the body's radii
+---@param sun number the sine of the sun's height over the eye's horizon
+local function underAir(look, height, sun)
+    local veil = PlanetLook.backdropVeil(look, height)
+    Backdrop.starGain = 1 / (1 - math.min(veil, 0.9))
+    local sunset, night = setting(SUNSET_FROM, SUNSET_TO, sun), setting(DUSK_FROM, DUSK_TO, sun)
+    RenderCoreSystem:setAirShare(1 - veil * sunset)
+    local held = veil * (SUNSET_SHARE * sunset * (1 - night) + night)
+    if held <= 0 then return end
+    local cfg = Config.render.postFx.autoExposure
+    ExposureManager:holdBrightening((1 - cfg.spaceEvMax / cfg.evMax) * held)
+end
+
 ---@param data EventData
 function PlanetTerrainSystem:onPreRender(data)
     PlanetClouds.screen = nil
+    Backdrop.starGain = 1
+    RenderCoreSystem:setAirShare(1)
     local bodies = self.bodies
     for i = #shown, 1, -1 do shown[i] = nil end
     local now = MarketplaceSystem:now()
@@ -255,6 +294,11 @@ function PlanetTerrainSystem:onPreRender(data)
                 local r = rb:getScale()
                 local half = dist > r and math.asin(r / dist) or math.pi
                 local px = dist > r and half * pxPerRadian or math.huge
+                local look = body.terrain.look
+                if dist < r * (look.atmoScale or 1.1) then
+                    local sun = CameraManager:getStarDir()
+                    underAir(look, dist / r - 1, -(dx * sun.x + dy * sun.y + dz * sun.z) / dist)
+                end
                 if px > EXPOSURE_SHARE * resY and inView(dx, dy, dz, dist, half) then
                     ExposureManager:groundInView(px / resY)
                 end

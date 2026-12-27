@@ -48,4 +48,9 @@ function onDef_Tex3D_t(t, mt)
     mt.__index.setDataBytes = function(self, data, pf, df)
         libphx.Tex3D_SetDataBytes(self, Renderer, data, pf, df)
     end
+
+    -- Frees the texture now (`Core.FreeObject`). What still draws with it, or holds it in the engine, keeps it.
+    mt.__index.free = function(self)
+        Core.FreeObject(self, libphx.Tex3D_Free)
+    end
 end
