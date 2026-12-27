@@ -517,8 +517,10 @@ Cost: a pass over the factions and their holdings a step. `History/HomeFleetsHis
 
 A new game runs the history before the spawner populates the star system: `Genesis` runs
 `GenConfig.historyYears` (2,000 by default) over the game's galaxy from the game's seed (or, in a
-scenario without a galaxy, a stand-in of `historySystems` systems). `Shared.History.Seeder` then lifts
-the history's present into the system's planned economy (`EconomyLayoutComponent`). The system is the
+scenario without a galaxy, a stand-in of `historySystems` systems). New Game's galaxy step sets the
+years (250 to 5,000) and how hard new systems are to settle (`historySettleDifficulty`, 50 to 200 %).
+`Shared.History.Seeder` then lifts the history's present into the system's planned economy
+(`EconomyLayoutComponent`). The system is the
 galaxy's start system, the history's system of the same id; without a galaxy, the history's most
 developed system stands in.
 
@@ -560,7 +562,8 @@ New Game's loading screen is the history's timelapse, playing while the game is 
 galaxy is generated, `LTheoryRedux:beginHistory` starts the history (`Genesis:begin`) as a task of its
 own (`FrameScheduler`), beside the start's task that generates the star system's bodies: the two share
 the frame's budget, and neither stalls a frame. `Shared.History.Recorder` takes a frame every
-`historyTimelapseEvery` years (5) into a list the timelapse plays from as it fills: each system's owner,
+`historyTimelapseEvery` years (5; further apart in a history longer than the default, so the film has
+no more frames) into a list the timelapse plays from as it fills: each system's owner,
 its rival and whether it is contested, the capitals, each system's stations, the wars on and each
 sworn faction's liege.
 `buildScene` waits for the history to end (`Genesis:finish`) before it seeds the system

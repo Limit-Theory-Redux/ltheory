@@ -120,7 +120,7 @@ what it is built for, a broken one nothing. It changes nothing itself.
 
 | Modules | Give | By |
 |---|---|---|
-| engines | forward thrust and top speed, boost | averaged over the engine slots |
+| engines | forward thrust and top speed, with the travel drive too, and boost | averaged over the engine slots |
 | maneuvering thrusters | reverse, sideways and vertical thrust; pitch, yaw and roll | their one slot |
 | shield generators | the shield and its recharge | sum |
 | capacitors | the one pool the ship's weapons draw on, and its recharge | sum |

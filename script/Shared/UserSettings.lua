@@ -49,6 +49,15 @@ UserSettings.volumeQualities = {
     { name = "Ultra",  quality = "ultra" },
 }
 
+---How the sky behind a star system is made, for the Sky setting (`GameState.render.sky` is an index into this
+---list): lit gas and dust with sharp stars (`Shared/Generation/SkyNebula`), or the abstract gas and soft stars
+---of `Shared/Generation/Nebula1`.
+UserSettings.skies = {
+    { name = "Classic" },
+    { name = "Detailed" },
+}
+UserSettings.skies.classic = UserSettings.skies[1]
+
 ---How much small debris an asteroid field shows round the camera, for the Asteroid Detail
 ---setting (`GameState.render.asteroidDetail` is an index into this list): a quality of
 ---Config.render.asteroidDebris.qualities, or none (AsteroidDebrisSystem). `ground` is how fine
@@ -109,6 +118,8 @@ local defaults = {
         effectQuality       = Config.render.general.effectQuality,
         volumeQuality       = Config.render.general.volumeQuality,
         asteroidDetail      = Config.render.general.asteroidDetail,
+        nebulaBrightness    = Config.render.general.nebulaBrightness,
+        sky                 = Config.render.general.sky,
         speedFov            = Config.render.speedFeel.settings.fov,
         speedShake          = Config.render.speedFeel.settings.shake,
         speedBlur           = Config.render.speedFeel.settings.radialBlur,
@@ -327,10 +338,11 @@ local groups = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "panini" }, { "render", "brightness" },
-        { "render", "spaceHaze" }, { "render", "look" },
+        { "render", "spaceHaze" }, { "render", "nebulaBrightness" }, { "render", "look" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "filmGrain" }, { "render", "localExposure" },
         { "render", "textureQuality" },
         { "render", "effectQuality" }, { "render", "volumeQuality" }, { "render", "asteroidDetail" },
+        { "render", "sky" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },
         { "render", "speedAberration" }, { "render", "speedVignette" },
         { "render", "speedTravelDrive" }, { "render", "speedDust" }, { "render", "speedIntensity" },

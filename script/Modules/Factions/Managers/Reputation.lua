@@ -168,13 +168,18 @@ function Reputation:mayServe(data, sold)
 end
 
 ---Raises the player's standing with a payer's realm for work paid (a contract, a bounty): by
----`gainStep` a `gainPer` credits, at most `gainMax`, and half that with the realm's liege. The player's
----own money (their projects, their faction's) earns no standing.
+---`gainStep` a `gainPer` credits, at most `gainMax`, and half that with the realm's liege. A whole
+---contract finished counts at least `jobGain`, a share of one (a bounty's, by damage) that share of
+---`jobGain`; pay by the unit (goods sold) only its credits. The player's own money (their projects, their
+---faction's) earns no standing.
 ---@param payer Entity|nil The project's owner
 ---@param credits number
-function Reputation:credit(payer, credits)
+---@param whole boolean|number|nil Whether it pays for a whole contract, finished; or for what share of it, 0 to 1
+function Reputation:credit(payer, credits, whole)
     if credits <= 0 then return end
-    self:raise(payer, math.min(StandingDefs.gainMax, StandingDefs.gainStep * credits / StandingDefs.gainPer))
+    local gain = math.min(StandingDefs.gainMax, StandingDefs.gainStep * credits / StandingDefs.gainPer)
+    local share = whole == true and 1 or whole or 0
+    self:raise(payer, math.max(StandingDefs.jobGain * share, gain))
 end
 
 ---Raises the player's standing with the realm of a ship they saved from a raider, by `rescueGain`.

@@ -1,8 +1,8 @@
 ---How a ship flies with the modules it has now. Its class's flight profile (`FlightProfileDefs`) is the
----ship as it is built, its default loadout sound. From there the engines move its forward thrust and
----top speed, the maneuvering thrusters its reverse, sideways and vertical thrust and its turning, each
----by what they give against what the built ones gave; no ship falls below what a bare hull still has
----(`BareHullDefs`).
+---ship as it is built, its default loadout sound. From there the engines move its forward thrust and its
+---top speed, with the travel drive too, the maneuvering thrusters its reverse, sideways and vertical
+---thrust and its turning, each by what they give against what the built ones gave; no ship falls below
+---what a bare hull still has (`BareHullDefs`).
 ---Design: doc/script/fitting.md
 
 local BareHull = require("Shared.Definitions.BareHullDefs")
@@ -53,7 +53,8 @@ function FittedFlight.profileOf(class, built, stats, own)
     own.thrustForward = class.thrustForward * engines
     -- The top speed is where the drag holds the thrust.
     own.maxSpeed = class.maxSpeed * engines
-    own.boost = stats.boost
+    own.driveSpeed = class.driveSpeed * engines
+    own.boostGain = stats.boost
     for field, thruster in pairs(THRUSTERS) do
         own[field] = class[field] * share(stats[thruster.from], built[thruster.from], thruster.least)
     end

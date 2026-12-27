@@ -1,18 +1,22 @@
 -- The station's menu: what shows beside the station in the station view (`StationViewSystem`). At the left
 -- of the screen the station's name, whose it is and how they stand to the player, and what is known of it
 -- (`StationInfo`); then the ways on: the docked screens as they were last left, a few of them directly
--- (`DockedScreen.quick`), and out of the port. The mouse, the up and down keys and Enter, or a gamepad's
+-- (`DockedScreen.quick`), at a station of the player's extending it and whether it hires guards, and out of
+-- the port. The mouse, the up and down keys and Enter, or a gamepad's
 -- D-pad and A, pick one. The docked screens' messages show under it. At the right, the ships in the
 -- station's ports.
 -- Design: doc/script/docked-screens.md
 
 local Docking = require("Modules.Docking.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local PlayerOperations = require("Modules.Player.Managers.PlayerOperations")
+local PlayerStations = require("Modules.Player.Managers.PlayerStations")
 local StationInfo = require("Modules.Player.Managers.StationInfo")
 local MissionHud = require("Modules.Missions.Managers.MissionHud")
 local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local DockedScreen = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
+local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 
 local C, F = Style.Color, Style.Font
@@ -93,6 +97,18 @@ local function read(station, name)
     entries = { { title = "Open station", main = true, go = function() DockedScreen.open() end } }
     for _, title in ipairs(DockedScreen.quick(station)) do
         entries[#entries + 1] = { title = title, go = function() DockedScreen.open(title) end }
+    end
+    if PlayerStations.isOwn(station) then
+        entries[#entries + 1] = { title = "Extend station", go = function()
+            local op, task = PlayerOperations:operationAt("ExpandStation", station)
+            Projects.openBuilder(op.id, task.id)
+            DockedScreen.open("Projects")
+        end }
+        local hires = PlayerStations.hiresGuards(station)
+        entries[#entries + 1] = { title = hires and "Stop hiring guards" or "Hire guards from its takings", go = function()
+            PlayerStations.setHiresGuards(station, not hires)
+            readLeft = 0
+        end }
     end
     entries[#entries + 1] = { title = "Undock", main = true, go = undock, hint = "J" }
     pick = math.min(pick, #entries)

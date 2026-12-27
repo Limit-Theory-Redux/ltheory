@@ -6,7 +6,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   It flies by the profile itself.
 - A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
-  part of the thrust and the top speed. Repaired, the ship flies by its class's profile again.
+  part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
+  class's profile again.
 - A module taken out gives nothing; one that doesn't fit its slot is refused.
 - A hull built without a loadout keeps its profile and takes no module.
 
@@ -98,7 +99,8 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
         self:check(near(stats[stat], class[field]), "%s: %s of %g is its profile's %g", name, stat, stats[stat],
             class[field])
     end
-    self:check(near(stats.boost, class.boost), "%s: a boost of %g is its profile's %g", name, stats.boost, class.boost)
+    self:check(near(stats.boost, class.boostGain), "%s: a boost of %g is its profile's %g", name, stats.boost,
+        class.boostGain)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "%s: flies by its class's profile", name)
     local defense, bay = ship:get(Constructs.Defense), ship:get(Drones.DroneBay)
     self:check(defense:getMaxShield() == stats.maxShield and defense:getCurrentShield() == stats.maxShield,
@@ -134,6 +136,7 @@ function StatFoldTest:checkDamage(style)
     self:check(near(profile.thrustForward, class.thrustForward * share)
         and near(profile.maxSpeed, class.maxSpeed * share) and profile.thrustReverse == class.thrustReverse,
         "one of its %d engines out takes its part of the thrust", engines)
+    self:check(near(profile.driveSpeed, class.driveSpeed * share), "and of its speed with the travel drive")
     ShipFit.setHealth(ship, engineId, engine.health.max)
     self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "repaired, it flies by its class's profile again")
 

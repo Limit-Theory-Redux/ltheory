@@ -134,8 +134,10 @@ function ScaleChartTestbed:onInit()
     -- The drones as `DroneSystem:launch` builds them: the industrial style's where the style has none.
     for _, name in ipairs(namesOf(DroneKinds)) do
         local kind = DroneKinds[name]
-        ship(name .. " drone", nil, kind, HullStyles.generationOf(style, "Drone")
-            or HullStyles.generationOf(HullStyles.styles.Industrial, "Drone"), kind.scale)
+        if kind.scale then
+            ship(name .. " drone", nil, kind, HullStyles.generationOf(style, "Drone")
+                or HullStyles.generationOf(HullStyles.styles.Industrial, "Drone"), kind.scale)
+        end
     end
 
     -- The stations as `SpawnerSystem:spawnStation` builds them: the body rescaled to the radius asked for,

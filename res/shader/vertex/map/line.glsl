@@ -40,8 +40,6 @@ void main() {
     vec4 endColor = styleAt((t < 0.5 ? ia : ib) + 1);
     color = vec4(mix(own.rgb, endColor.rgb, ends.w), own.a);
     style = styleAt(b + 2);
-    // Links of the system the system layer stands in for dim with its point.
-    if (ends.x == mapFade.z || ends.y == mapFade.z) color.a *= 1.0 - 0.92 * mapFade.w;
   } else {
     int s = (j - links) * 4;
     pa = mapShaped(texelFetch(styleNew, mapTexel(s), 0).xyz);
