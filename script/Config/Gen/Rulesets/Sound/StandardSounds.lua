@@ -1,4 +1,4 @@
--- The computed sounds: recipes the engine makes them from (`SoundBank`), each in up to three characters.
+-- The computed sounds: recipes the engine makes them from (`SoundBank`), each in one to three characters.
 --   machine: dry and hard; pistons, bolts, steel.
 --   mass:    slow and deep; great weight in a great space.
 --   energy:  dark current; humming, growling, crackling.
