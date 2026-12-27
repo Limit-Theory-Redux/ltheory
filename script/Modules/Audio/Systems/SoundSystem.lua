@@ -44,6 +44,8 @@ end)
 ---@private
 function SoundSystem:registerVars()
     self.now = 0
+    -- Its number once it has been read in this game: before, `state` has no place to play anything at.
+    self.shipId = nil
     ---@type ShipState | WorkState
     self.state = { radius = 0, thrust = 0, boost = 0, speed = 0, turn = 0, travelling = false, lasing = false,
         recharging = false, taken = 0, rockEmpty = false }
@@ -167,8 +169,8 @@ function SoundSystem:onPreRender(e)
         return
     end
     self.now = self.now + dt
-    self.shipId = game.playerShip.id
     self:readShip(game.playerShip, body)
+    self.shipId = game.playerShip.id
     local ear = self:placeEar(game, body)
 
     local health = game.playerShip:get(CoreComponents.Health)

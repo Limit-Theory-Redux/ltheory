@@ -10,6 +10,7 @@ SoundTest: checks what the game asks the audio engine for, with a recorder in it
   missile's warnings come sooner the nearer it is.
 - The volumes: the sound switch, a slider and the pause reach the groups at once.
 - `CombatEvents` tells its listeners, until they unsubscribe.
+- The music: a track starts with and without a fade, through the engine itself.
 - The screens: every moment has a sound of its own, what happens within one frame makes one sound, the mouse makes a
   sound only over something new, a stream goes on while a screen is open, and without computed sounds a click is
   left to whoever reports it.
@@ -24,6 +25,8 @@ local FightSound   = require('Modules.Audio.Managers.FightSound')
 local WorkSound    = require('Modules.Audio.Managers.WorkSound')
 local ScreenSound  = require('Modules.Audio.Managers.ScreenSound')
 local SoundVolumes = require('Shared.Audio.SoundVolumes')
+local MusicPlayer  = require('Shared.Audio.MusicPlayer')
+local MusicObject  = require('Types.MusicObject')
 local CombatEvents = require('Shared.Helpers.CombatEvents')
 local ScreenEvents = require('Shared.Helpers.ScreenEvents')
 local WeaponRegistry = require('Shared.Registries.WeaponRegistry')
@@ -43,24 +46,40 @@ function SoundTest:check(ok, what)
     end
 end
 
----Notes what is asked of it, by the sounds' names.
-local Recorder = Class("SoundTestRecorder", function(self)
+---Notes what is asked of it, by the sounds' names, and asks the engine the same: that stops at a number that is missing
+---or no number. No sounds are cooked here, so it plays none of them.
+local Recorder = Class("SoundTestRecorder", function(self, engine)
+    self.engine = engine
     self.played, self.voices, self.volumes, self.last = {}, {}, {}, 0
 end)
 
+---The engine reads a place without asking whether there is one.
+local function placed(pos) return pos or error("a sound without a place") end
+
 function Recorder:hasDevice() return true end
-function Recorder:emit(id) self.played[id] = (self.played[id] or 0) + 1 end
-function Recorder:startVoice(id)
+function Recorder:emit(id, group, source, pos, ...)
+    self.engine:emit(id, group, source, placed(pos), ...)
+    self.played[id] = (self.played[id] or 0) + 1
+end
+function Recorder:startVoice(id, group, pos, ...)
+    self.engine:startVoice(id, group, placed(pos), ...)
     self.last = self.last + 1
     self.voices[self.last] = { id = id }
     return self.last
 end
-function Recorder:setVoice(voice, _, gain, pitch, muffle)
+function Recorder:setVoice(voice, pos, gain, pitch, muffle)
+    self.engine:setVoice(voice, placed(pos), gain, pitch, muffle)
     local v = self.voices[voice]
     if v then v.gain, v.pitch, v.muffle = gain, pitch, muffle end
 end
-function Recorder:stopVoice(voice) self.voices[voice] = nil end
-function Recorder:setGroupVolume(group, volume) self.volumes[tonumber(group)] = volume end
+function Recorder:stopVoice(voice, fadeMs)
+    self.engine:stopVoice(voice, fadeMs)
+    self.voices[voice] = nil
+end
+function Recorder:setGroupVolume(group, volume, fadeMs)
+    self.engine:setGroupVolume(group, volume, fadeMs)
+    self.volumes[tonumber(group)] = volume
+end
 
 ---How often a sound was played.
 function Recorder:count(name) return self.played[SoundBoard:idOf(name)] or 0 end
@@ -76,7 +95,7 @@ end
 
 ---@return Recorder
 function SoundTest:listen()
-    local recorder = Recorder()
+    local recorder = Recorder(self.engineAudio)
     GameState.audio.manager = recorder
     return recorder
 end
@@ -265,9 +284,39 @@ function SoundTest:checkScreens()
     self:check(not ScreenEvents:report("click"), "who unsubscribed is not asked any more")
 end
 
+---The music, through the engine itself, silently.
+function SoundTest:checkMusic()
+    local audio = GameState.audio
+    audio.manager = self.engineAudio
+    local file
+    for _, name in ipairs((io.listdirex(Config.paths.soundAmbiance))) do
+        if name:lower():find("%.ogg$") then file = file or name end
+    end
+    local musicVolume = audio.musicVolume
+    audio.musicVolume = 0
+    local track = MusicObject:create {
+        name = file, path = Config.paths.soundAmbiance .. file, volume = 0, isLooping = false }
+    MusicPlayer.trackList, MusicPlayer.queue, MusicPlayer.volume = { track }, {}, 0
+    for what, start in pairs {
+        ["without a fade"] = function() MusicPlayer:startTrack(track) end,
+        ["with a fade"] = function() MusicPlayer:startTrack(track, 500) end,
+        ["from a point in it"] = function() MusicPlayer:playFrom(track, 2) end,
+    } do
+        local ok, err = pcall(start)
+        self:check(ok, "a track starts " .. what .. ": " .. tostring(err))
+        self:check(ok and (track:isStarted() or not audio.manager:hasDevice()), "and plays: " .. what)
+        MusicPlayer:clearQueue()
+        MusicPlayer:stopTrack(track)
+    end
+    self:check(pcall(function() audio.manager:playIn(MixGroup.Interface, track.sound):stop() end),
+        "a sound plays in a group without a volume and a fade")
+    audio.musicVolume = musicVolume
+end
+
 function SoundTest:onInit()
     self.passed, self.failed = 0, 0
     local engine, ids, made = GameState.audio.manager, SoundBoard.ids, SoundBoard.made
+    self.engineAudio = engine
     SoundBoard.ids = {}
     for i, entry in ipairs(require("Config.Gen.Rulesets.Sound.GameSounds")) do SoundBoard.ids[entry.name] = i end
     self:checkNames()
@@ -277,6 +326,7 @@ function SoundTest:onInit()
     self:checkVolumes()
     self:checkEvents()
     self:checkScreens()
+    self:checkMusic()
     GameState.audio.manager, SoundBoard.ids, SoundBoard.made = engine, ids, made
     Log.Info("SoundTest: %d checks passed, %d failed", self.passed, self.failed)
     if self.failed > 0 then error("SoundTest failed") end
