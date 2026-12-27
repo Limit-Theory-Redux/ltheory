@@ -269,13 +269,13 @@ end
 --- (`TravelDriveMath.bodyCap`: the height over its surface covered in a braking time, so slower the
 --- closer it is), the lowest winning, at most the open-space cap.
 ---@param position Position
----@param profile FlightProfile The ship's (its top speed and drag)
+---@param profile FlightProfile The ship's (its top speed)
 ---@return number multiplier
 function GravityWellSystem:getMaxDriveSpeedAt(position, profile)
     local drive = Config.game.travelDrive
     local cfg = drive.maxSpeedByZone
     local openCap = cfg[Enums.GravityWellZone.OpenSpace]
-    local rampLength = TravelDriveMath.rampLength(drive.rampDownSpeed, profile.linearDrag, profile.maxSpeed)
+    local rampLength = TravelDriveMath.rampLength(drive.rampDownSpeed, drive.drag, profile.maxSpeed)
     local multiplier = openCap
 
     for _, zone in ipairs(self.zones) do

@@ -14,6 +14,7 @@ opaque	fullscreen_ray	light/directional	1	-	-	-	-	-	1
 opaque	point_light	light/point	1	-	-	F	-	-	-
 opaque	fullscreen_ray	light/composite	-	-	-	-	-	-	1
 additive	farplane	starbg	1	0	T	F	6	-	-
+additive	sky_star	sky_star	1	0	T	F	6	-	-
 additive	asteroid_debris_mote	effect/asteroid_debris_mote	1	0	T	F	6	-	-
 additive	billboard/shot	effect/shot	1	0	T	F	6	-	-
 alpha	billboard/plume	effect/engine_plume_draw	1	0	T	F	6	-	-
