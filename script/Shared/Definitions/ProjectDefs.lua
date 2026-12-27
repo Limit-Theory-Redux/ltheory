@@ -79,6 +79,14 @@ local Kinds = {
         done = function(t) return { "Built", target = t } end,
         methods = { "BuildWithDrones" },
     },
+    -- A ship hired for `job` (`Contractors.Jobs`) at `station`, on it or on `store` (the extension being built at it):
+    -- it comes, works and leaves. `pay` is what it gets for all of the work, as it does it.
+    HireShip = {
+        id = "HireShip",
+        target = { "station", "store", "job", "pay" },
+        done = function() return nil end,
+        methods = { "SendShip" },
+    },
     -- A battle group (`group`, a `BattleGroupDefs` id) kept at a station (standing): the owner's own
     -- ships of its kinds, recruited from those not working another project or built, assigned to it;
     -- the owner's admiral leads them as one wing, from that base.

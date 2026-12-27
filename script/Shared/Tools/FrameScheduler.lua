@@ -102,6 +102,25 @@ function FrameScheduler:atOnce(fn, ...)
     return result, second
 end
 
+---Runs one task on for its turn, and notes its result or error once it ended.
+---@param task FrameTask
+local function resume(task)
+    local ok, value = coroutine.resume(task.co)
+    if not ok then
+        task.done, task.failed = true, tostring(value)
+        Log.Error("FrameScheduler: %s failed: %s\n%s", task.name, tostring(value), debug.traceback(task.co))
+    elseif coroutine.status(task.co) == "dead" then
+        task.done, task.result = true, value
+    end
+end
+
+---Runs what is left of a task whole, now, for a caller that can't wait for it (the scene it works in is about to
+---end). Not from within that task.
+---@param task FrameTask
+function FrameScheduler:finish(task)
+    while not task.done do self:atOnce(resume, task) end
+end
+
 ---Resumes the tasks in turn until the budget is spent or every task has had a turn; called once a
 ---frame. Tasks that end are dropped; their result (or error) is kept on the task.
 function FrameScheduler:run()
@@ -113,15 +132,10 @@ function FrameScheduler:run()
         if self.cursor > #tasks then self.cursor = 1 end
         local task = tasks[self.cursor]
         local t = Engine:getTime()
-        local ok, value = coroutine.resume(task.co)
+        -- One that another task finished (`finish`) only leaves the list.
+        if not task.done then resume(task) end
         -- The section's name is built only while sections are timed.
         if SubscriberProfile.enabled then SubscriberProfile:mark("scheduler: " .. task.name, t) end
-        if not ok then
-            task.done, task.failed = true, tostring(value)
-            Log.Error("FrameScheduler: %s failed: %s\n%s", task.name, tostring(value), debug.traceback(task.co))
-        elseif coroutine.status(task.co) == "dead" then
-            task.done, task.result = true, value
-        end
         if task.done then table.remove(tasks, self.cursor) else self.cursor = self.cursor + 1 end
     end
 end

@@ -306,25 +306,28 @@ SaveGame.section {
 
 -- The records of the player's ships and stations in other systems, and of those flying between
 -- systems on an order: each as `EntitySerializer` wrote it, so its sections migrate as a save's do
--- when it comes back. Version 2: a record a ship or station.
+-- when it comes back; and the unfinished stations others left in them. Version 2: a record a ship or station.
 SaveGame.section {
     id = "player.farAssets",
     version = 2,
     optional = true,
     save = function()
         local FarAssets = require("Modules.Player.Managers.FarAssets")
-        if not next(FarAssets.bySystem) and #FarAssets.travelling == 0 then return nil end
-        local systems = {}
-        for system, records in pairs(FarAssets.bySystem) do
-            systems[#systems + 1] = { system = system, records = records }
+        if not next(FarAssets.bySystem) and not next(FarAssets.sites) and #FarAssets.travelling == 0 then return nil end
+        local function listed(bySystem)
+            local systems = {}
+            for system, records in pairs(bySystem) do systems[#systems + 1] = { system = system, records = records } end
+            table.sort(systems, function(a, b) return a.system < b.system end)
+            return systems
         end
-        table.sort(systems, function(a, b) return a.system < b.system end)
-        return { systems = systems, travelling = FarAssets.travelling }
+        return { systems = listed(FarAssets.bySystem), sites = listed(FarAssets.sites), travelling = FarAssets.travelling }
     end,
     load = function(data)
         local FarAssets = require("Modules.Player.Managers.FarAssets")
         FarAssets:clear()
         for _, entry in ipairs(data.systems or {}) do FarAssets.bySystem[entry.system] = entry.records end
+        -- (A save from before sites were kept has none.)
+        for _, entry in ipairs(data.sites or {}) do FarAssets.sites[entry.system] = entry.records end
         FarAssets.travelling = data.travelling or {}
     end,
 }
