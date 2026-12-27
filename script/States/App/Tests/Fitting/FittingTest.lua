@@ -4,7 +4,8 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 - The module catalogue and the slot rules (`ModuleTypeDefs`, `ModuleDesignDefs`, `SlotDefs`) check, and a
   module copies its design's numbers.
 - The first design of a type at a size is its plain one, which slots and ships as built get. From size m up there
-  are two or more of each size there is, of different makers, and none beats another in every number.
+  are two or more of each size there is, of different makers, and none beats another in every number. A cargo
+  pod that holds more than another of its size weighs more.
 - Every module type and weapon mount says what it does and what a ship can't do without it, for the
   Loadout screen's card.
 - Broken data is refused, each problem named.
@@ -186,6 +187,18 @@ function FittingTest:checkChoice(data, typeId, size)
         string.format("%s: a choice, of more than one maker: %d of %d", name, #designs, makers))
     local beaten = beatenOf(designs)
     self:check(#beaten == 0, name .. ": each is better at something: " .. table.concat(beaten, ", "))
+end
+
+---Of two cargo pods of a size, which cost the same, the one that holds more weighs more.
+function FittingTest:checkPods(data, size)
+    local pods = designsOf(data, "cargo-pod", size)
+    table.sort(pods, function(a, b) return a.mass < b.mass end)
+    for i = 2, #pods do
+        local less, more = pods[i - 1], pods[i]
+        self:check(less.mass < more.mass and less.stats.capacity < more.stats.capacity,
+            string.format("%s (%g at %g kg) holds and weighs less than %s (%g at %g kg)", less.id, less.stats.capacity,
+                less.mass, more.id, more.stats.capacity, more.mass))
+    end
 end
 
 ---What a player reads of a kind of module or mount: a sentence, and the end of "Without one: ...".
@@ -520,6 +533,7 @@ function FittingTest:onInit()
     for _, typeId in ipairs(data.typeOrder) do
         for _, size in ipairs(FittingData.SIZES) do self:checkChoice(data, typeId, size) end
     end
+    for _, size in ipairs(FittingData.SIZES) do self:checkPods(data, size) end
     self:checkTexts()
     self:checkGameDesigns(data)
     self:checkBrokenData()

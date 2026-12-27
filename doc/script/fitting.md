@@ -84,6 +84,10 @@ and trades one thing for another:
   farther, a computer that scans sooner); or
 - less of what it gives for a much lighter module (reactors, armor, cargo pods).
 
+The cargo pods of size `l` come in more steps, as a big working ship's have to add up to its hold. They cost the
+same, so one that holds more has to weigh more, which `Fitting/FittingTest` checks as well. The Lattice pod holds
+almost what the Stack pod does at 70% of its weight, but breaks sooner.
+
 It goes after the ones of its type and size: the first of them is what a slot gets by default
 ([Default loadouts](#default-loadouts)). The plain one has the plain id (`shield-xl`), the other says what it is for
 (`shield-xl-quick`).
@@ -213,10 +217,11 @@ Engines average so that a design's number of nozzles doesn't change how its kind
 light ship or a warship has room of its own beside its pods: a hauler's two hold 300 of its 600, a
 dreadnought's 750 of its 1,000. A big working ship's hull has none, so its pods add up to its `capacity` and
 a broken one takes its part of the hold with it: change one of the two and the other has to follow. There
-are four pods of size `l` to do it with, the Barge, Deep, Stack and Silo pod (2,400, 3,000, 5,000 and
-6,250). A loadout that needs another size gets a new design: a pod that changes would also change the hold
-of every ship of an older save that has it. What a hold takes is up to the kind as well, whatever pods are
-in it: anything, or the item groups and items its `accepts` names (a tanker's gases and liquid water).
+are five pods of size `l` to do it with, the Barge, Deep, Lattice, Stack and Silo pod (2,400, 3,000, 4,800,
+5,000 and 6,250). A loadout that needs another size gets a new design: a pod that changes would also change
+the hold of every ship of an older save that has it. What a hold takes is up to the kind as well, whatever
+pods are in it: anything, or the item groups and items its `accepts` names (a tanker's gases and liquid
+water).
 
 `ShipFit` puts the result on the ship. **With its default loadout of the starting designs, a ship is
 exactly its class**: it flies by its class's flight profile (`FlightProfileDefs`), and those designs give
@@ -293,9 +298,8 @@ is its own, so a load barely changes how long a trip takes.
   sells the modules to refit that ship, or another of the player's docked at the same station
   ([Refitting](player.md#refitting)).
 - `Fitting/FittingTest` checks the data and its texts, broken data, that every type has its sizes and a choice
-  from `m` up, the designs of two games one after the
-  other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
-  and a legacy hull.
+  from `m` up, the designs of two games one after the other, the rules, the loadouts, and the slots and
+  modules of every style's ship kinds, a drone, a station and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
   the big ones make up their holds at every size they are built at, and what damage, a module taken out,
   cargo and a found mining laser do to a ship.
