@@ -408,7 +408,9 @@ function StatFoldTest:onInit()
     self:checkCargo(styled)
     self:checkPods(styled)
     SaveGame.loadSchemas()
-    for kindName in pairs(WORKING_SHIELDS) do self:checkOldShip(kindName, styled) end
+    for kindName in pairs(AS_BUILT) do
+        if not ShipKinds[kindName].armed then self:checkOldShip(kindName, styled) end
+    end
     self:checkFoundLaser(styled)
     self:checkBare(styled)
     self:checkChangedDesign(styled)
