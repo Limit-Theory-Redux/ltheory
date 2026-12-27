@@ -177,7 +177,7 @@ With a drive block, a leg is timed as the travel drive flies it, because the dri
 No drive runs near a station ([zones](../zones.md)). `PlannerSnapshot.addDriveOffZones` adds each station's space to the end of the cost zones, and `OffZones` counts them. They differ from the other zones in two ways:
 
 - **On the way** they are dear only to a leg flown under the drive, which goes round them. A leg without the drive crosses them as open space.
-- **Holding the start or the goal**, they aren't gone round, as with any zone, but they bound the drive (`Scene.drivePart`): the leg flies at `speed` out of the start's space before it charges, and the drive stops at the edge of the goal's, down to `speed` there (`TravelDriveMath.brakingInset`). What is left between them must be at least `MinLength`, or the leg is flown without the drive.
+- **Holding the start or the goal**, they aren't gone round, as with any zone, but they bound the drive (`Scene.drivePart`): the leg flies at `speed` out of the start's space before it charges, and the drive stops at the edge of the goal's, down to `speed` there (`TravelDriveMath.brakingInset`). What is left of the leg past the start's space must be at least `MinLength`, or the leg is flown without the drive.
 
 ### Run through a well's entry
 
