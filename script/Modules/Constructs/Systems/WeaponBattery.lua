@@ -490,6 +490,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         swayPhase = solution.swayPhase,
         swayTime = solution.swayTime,
         swayBasis = BeamAimHelper.copyBasis(solution.swayBasis),
+        gunScale = mount.body:getScale(),
     })
     local beam = {
         entity = entity,
@@ -563,6 +564,7 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         visual = visual,
         -- Each shot's own phase for its look's noise (`ProjectileRenderSystem`).
         seed = (shotSerial * 0.618034) % 1 * 97,
+        gunScale = mount.body:getScale(),
         -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
         shieldMultiplier = projectile.shieldMultiplier,
         hullMultiplier = projectile.hullMultiplier,

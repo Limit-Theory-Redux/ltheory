@@ -12,11 +12,15 @@ local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local DamageChain = require("Shared.Helpers.DamageChain")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local SizeDamage = require("Shared.Combat.SizeDamage")
+local GunSize = require("Shared.Helpers.GunSize")
 local ffi = require("ffi")
 
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local TICK_EPSILON = 1e-9
 local clearTable = require("table.clear")
+
+-- The least an impact flash is of its preset's size, however small the gun: its light still shows on the hull.
+local LEAST_IMPACT = 0.5
 local EMPTY = {}
 
 -- Values a call works with and nobody keeps.
@@ -410,7 +414,7 @@ function BeamSystem:update(state, dt)
             if tickInterval and damageDuration >= tickInterval then
                 self:spawnImpactEffect(state, component.effect,
                     hitPosition or targetPoint or (targetBody and targetBody:getPos()),
-                    absorbed > 0, target.id, rawDamage)
+                    absorbed > 0, target.id, rawDamage, component:getGunScale())
             end
             state.lastBeamImpact = {
                 shotSerial = beam.shotSerial,
@@ -482,7 +486,8 @@ function BeamSystem:updateFreeBeam(state, beam, index, dt, duration)
         if beam.reportIn <= 0 or targetHealth:isDestroyed() then
             DamageEvents:report(targetHealth:getEntityId(), component:getSource(), beam.unreported,
                 beam.unreportedShield)
-            self:spawnImpactEffect(state, component.effect, hitPosition, absorbed > 0, target.id, beam.unreported)
+            self:spawnImpactEffect(state, component.effect, hitPosition, absorbed > 0, target.id, beam.unreported,
+                component:getGunScale())
             beam.unreported, beam.unreportedShield, beam.reportIn = 0, 0, tick
         end
         if targetHealth:isDestroyed() and not destroyedTargets[target] then
@@ -503,7 +508,8 @@ end
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param targetId integer|nil The entity hit (its impact lights are budgeted)
 ---@param damage number|nil What the beam did since its last flash (the flash's size, `ImpactEffectEntity`)
-function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId, damage)
+---@param gunScale number|nil The scale of the gun it leaves, which the flash follows too (`GunSize`)
+function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId, damage, gunScale)
     -- A beam keeps its impacts on itself (`BeamDefs`); its visual may be a laser profile's.
     local impact = effectDef and (effectDef.impact or effectDef.visual and effectDef.visual.impact)
     if not impact or not position then
@@ -528,7 +534,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         color = preset.color,
         intensity = preset.intensity,
         dim = share,
-        radius = preset.radius,
+        radius = preset.radius * math.max(LEAST_IMPACT, GunSize.glow(gunScale)),
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,

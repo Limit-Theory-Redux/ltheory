@@ -91,14 +91,16 @@ function MiningEffectsSystem:updateLaser(ship, mining, dt)
     local spot = beam:getTargetPoint()
     if not spot then return end
 
-    -- A laser of its own, whose width and light flicker.
+    -- A laser of its own, whose width flickers: the stronger its model, the wider.
     local base = MiningLaser.effect.visual
     mining.visual = mining.visual or {
         bodyColor = base.bodyColor, lightColor = base.lightColor, beamWidth = base.beamWidth,
         lightRadius = base.lightRadius, lightIntensity = base.lightIntensity,
     }
     local flicker = 0.9 + 0.1 * math.sin(self.time * 41 + mining.rock % 7) + 0.05 * self.rng:getUniformRange(-1, 1)
-    mining.visual.beamWidth = base.beamWidth * flicker
+    local laser = ship:get(Economy.MiningLaser)
+    local strength = laser and math.sqrt(laser:getRate() / Config.game.mining.lasers[1].rate) or 1
+    mining.visual.beamWidth = base.beamWidth * strength * flicker
     beam.visual = mining.visual
 
     self:spray(ship, mining, beam:getBaseTargetPoint() or spot, dt)

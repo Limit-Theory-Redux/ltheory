@@ -61,8 +61,12 @@ higher priority and is no part of its wing.
 Hits that empty the leader's drive stop the wing. Hits that empty another ship's drop out that ship alone: it falls
 behind and flies after the wing with its own drive.
 
-The time a leader's plan gives a flight counts its own drive, not a slower wing's. Wings far from the camera follow
-their leader as before ([presence](presence.md)). `Navigation/WingDriveTest` checks all of this.
+A ship whose own drive runs as it comes onto its slot by a leader under way joins the wing then: one that has caught up,
+or one that comes back from far off together with its leader.
+
+The time a leader's plan gives a flight counts its own drive, not a slower wing's. Wings far from the camera keep
+their places beside their leader ([presence](presence.md#how-a-virtual-ship-flies)). `Navigation/WingDriveTest`
+checks all of this.
 
 ## What keeps a wing tight
 
