@@ -124,18 +124,23 @@ local function distance(a, b)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+-- The ships `update` goes through, and their agents: taken first, as deciding changes who has one.
+local seenShips, seenAgents = {}, {}
+
 function CombatAgentSystem:update()
     self.profiler:start()
     local now = MarketplaceSystem:now()
-    local agents = {}
+    local ships, agents, n = seenShips, seenAgents, 0
     local engagers = {}
     for ship, agent in Registry:view(Factions.CombatAgent) do
-        agents[#agents + 1] = { ship, agent }
+        n = n + 1
+        ships[n], agents[n] = ship, agent
         if agent.target then engagers[agent.target] = (engagers[agent.target] or 0) + 1 end
     end
     self.engagers = engagers
-    for _, entry in ipairs(agents) do
-        local ship, agent = entry[1], entry[2]
+    for i = 1, n do
+        local ship, agent = ships[i], agents[i]
+        ships[i], agents[i] = nil, nil
         if ship:get(PhysicsComponents.RigidBody) then
             if now >= (agent.nextScanAt or 0) then
                 agent.nextScanAt = now + self.scanS
