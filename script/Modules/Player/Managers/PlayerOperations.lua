@@ -11,6 +11,7 @@ local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
 local ConstructionSite = require("Modules.Construction.Components").ConstructionSite
 local ConstructionConfig = require("Config.Economy.ConstructionConfig")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 local Recipes = require("Shared.Definitions.RecipeDefs")
@@ -1692,14 +1693,26 @@ function PlayerOperations:operationAt(kind, station)
     return self:newOperation(task), task
 end
 
----Makes an operation that builds a station of a kind at a free spot of this system, chosen on the map.
+---An operation that builds a station of a kind at a free spot of this system, chosen on the map, and no more. One
+---that isn't running and has a spot so near that only one of the two stations could stand there is taken, moved to
+---this spot; without one it is made.
 ---@param stationKind string A `StationEconomyDefs` kind
 ---@param at Position
 ---@return PlayerOperation op, PlayerTask task
 function PlayerOperations:buildAt(stationKind, at)
+    self:player()
+    local spot = { system = systemHere(), at = Position(at.x, at.y, at.z) }
+    local near = ScaleConfig:toGameUnits(ConstructionConfig.clearM, "starSystem")
+    for _, op in ipairs(self.operations) do
+        local task = #op.steps == 1 and not op.run and not op.draft and self:task(op.steps[1])
+        local place = task and task.kind == "BuildStation" and task.stationKind == stationKind and task.place
+        if isSpot(place) and place.system == spot.system and place.at:distance(spot.at) < near then
+            task.place = spot
+            return op, task
+        end
+    end
     local task = self:newTask("BuildStation")
-    task.stationKind = stationKind
-    task.place = { system = systemHere(), at = Position(at.x, at.y, at.z) }
+    task.stationKind, task.place = stationKind, spot
     return self:newOperation(task), task
 end
 
