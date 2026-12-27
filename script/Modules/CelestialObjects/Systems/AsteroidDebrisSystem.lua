@@ -12,9 +12,11 @@ local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFi
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
 local AsteroidPockets     = require("Modules.CelestialObjects.Systems.AsteroidPockets")
+local DenseFields         = require("Modules.CelestialObjects.Managers.DenseFields")
 local UserSettings        = require("Shared.UserSettings")
 local Pipelines           = require("Render.Pipelines")
 local GroundNoise         = require("Modules.CelestialObjects.GroundNoise")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local StreakStrips        = require("Shared.Helpers.StreakStrips")
 
 ---Asteroid debris: the small rocks, gravel and motes round the camera inside an
@@ -307,8 +309,19 @@ function AsteroidDebrisSystem:onPreRender(e)
     local reach = 0
     for _, t in ipairs(debris.tiers) do reach = math.max(reach, 0.5 * t.cell) end
     debris.fields = AsteroidFieldSystem:dustFieldsNear(eye, 2, reach)
-    if #debris.fields == 0 then self:stopProfiler() return end
-    self:pickShapes(debris, debris.fields[1].entity)
+    -- A dense field has no band: its debris lies round its rocks, in its knots and along its lane
+    local dense, dx, dy, dz = DenseFields.near(ex, ey, ez, reach)
+    if #debris.fields == 0 and not dense then self:stopProfiler() return end
+    local lane = dense and dense:get(CelestialComponents.DenseField):getSpec().lane
+    debris.lane = lane or nil
+    if dense and lane then
+        debris.laneFrom[1], debris.laneFrom[2], debris.laneFrom[3] = dx, dy, dz
+        debris.laneLength = dense:get(CelestialComponents.AsteroidBeltData):getOrbitRadius()
+        local t = math.max(0, -(dx * lane.x + dy * lane.y + dz * lane.z))
+        local qx, qy, qz = dx + lane.x * t, dy + lane.y * t, dz + lane.z * t
+        debris.laneGap = math.sqrt(qx * qx + qy * qy + qz * qz) - ScaleConfig:toGameUnits(lane.radiusM, "starSystem")
+    end
+    self:pickShapes(debris, dense or debris.fields[1].entity)
     if #debris.variants == 0 then self:stopProfiler() return end
 
     -- The rubble pockets near enough to matter to the biggest cube
@@ -374,6 +387,7 @@ function AsteroidDebrisSystem:onPreRender(e)
         else
             for _, f in ipairs(debris.fields) do env = math.max(env, bandWithin(f, 0.5 * cell)) end
             env = env + haloOn + pocketEnv * cfg.pockets.boost
+            if debris.lane and math.abs(debris.laneGap) < 0.5 * cell then env = env + cfg.lane.swept end
         end
         t.density = math.min(1, t.baseDensity * (t.pocket and 1 or crowd)) * speedFade
         env = math.min(1, env * speedFade)
@@ -517,6 +531,15 @@ local function writeCommon(p, debris)
     end
     p.pocketParams.x, p.pocketParams.y = 0, np
     p.pocketParams.z, p.pocketParams.w = cfg.pockets.boost, cfg.pockets.core
+    local lane, from = debris.lane, debris.laneFrom
+    if lane then
+        p.laneFrom.x, p.laneFrom.y, p.laneFrom.z = from[1], from[2], from[3]
+        p.laneFrom.w = ScaleConfig:toGameUnits(lane.radiusM, "starSystem")
+        p.laneAxis.x, p.laneAxis.y, p.laneAxis.z, p.laneAxis.w = lane.x, lane.y, lane.z, debris.laneLength
+    else
+        p.laneFrom.w = 0
+    end
+    p.fieldParams.w = cfg.lane.swept
     p.clusterB.x, p.clusterB.y, p.clusterB.z, p.clusterB.w = cl.floor, cl.edge[1], cl.edge[2], NOISE_PERIOD
     local c = debris.clear
     p.clearSphere.x, p.clearSphere.y, p.clearSphere.z, p.clearSphere.w = c[1], c[2], c[3], c[4]

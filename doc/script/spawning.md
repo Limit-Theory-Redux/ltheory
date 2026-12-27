@@ -64,6 +64,8 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   `ConstructManager:createStation`, sized by a radius in metres), ore fields (`OreField`), and ships,
   their numbers scaled by `density`. The game calls it for every scenario with stations, with the
   New Game **Economy** setting (`Config.gen.economyDensities`: Off, Light, Normal, Busy).
+- In a game laid out by `spaceVersion` 1 the first refinery and a den are built into rocks, and there are fields of
+  rocks round them ([dense places](dense-places.md)); `spawnDenseField(spec)` makes one.
 - Direct calls for scenarios, testbeds and debugging: `spawnFaction`, `spawnStation`,
   `spawnOreField`, `spawnAgent({ kind, position, owner })`, `spawnAgentsAround`.
 - A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser), a fighter (turrets,

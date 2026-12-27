@@ -143,7 +143,7 @@ function RealmFacts.story(model, id, played, count)
     local you, ours, others = Standing.playerId(model), {}, {}
     for i = #model.events, 1, -1 do
         local e = model.events[i]
-        local has, mine = false, e.kind == model.Kind.Deed
+        local has, mine = false, e.kind == model.Kind.Deed or e.kind == model.Kind.GoodDeed
         for _, actor in ipairs(e.actors) do
             has = has or actor == id
             mine = mine or you ~= Standing.ALONE and actor == you

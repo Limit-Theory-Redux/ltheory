@@ -730,6 +730,8 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self.playTime = 0
     self.autosaveAt = nil
     local load = options and options.load
+    -- (A load has set it to the save's.)
+    if not load then GameState.gen.spaceVersion = Config.gen.spaceVersion end
     local clock = TimeStamp.Now()
     -- A load runs as a task (`loadGame`): its frames are drawn between the steps of the start.
     FrameScheduler:checkpoint()
@@ -911,7 +913,8 @@ end
 function LimitTheoryRedux:attachSpawner()
     SpawnerSystem:attach(self.world, self.constructManager, {
         weaponCombat = self.weaponCombat,
-        onSpawned = function(entity, label)
+        onSpawned = function(entity, label, kind)
+            if kind == "denseField" then table.insert(self.beltEntities, entity) end
             if label then table.insert(self.occluders, { entity = entity }) end
         end,
     })
@@ -1219,7 +1222,10 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- The system's hunts and the wings in it (the history's hunts go on, `HunterSystem:leave`)
     require('Modules.Factions.Systems.HunterSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
-    if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
+    if not keepShip then
+        require('Modules.Strategy.Systems.LiveHistorySystem'):clear()
+        require('Modules.History').PlayerDeeds:clear()
+    end
     -- So do the convoys between its systems (a jump keeps them, `ConvoySystem:leave`).
     if not keepShip then require('Modules.Convoys.Systems.ConvoySystem'):clear() end
     -- Beams, projectiles and effect lights, before the ships they came from

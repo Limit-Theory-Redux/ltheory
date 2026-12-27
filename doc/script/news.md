@@ -85,7 +85,7 @@ from before the game began is no news.
 What the history doesn't write down comes from `WorldEvents` at once: shortages, robberies, convoys, strikes, new
 stations and the player's ships lost elsewhere. `NewsFacts.of` turns each into plain facts, with names and the
 history's ids, because entities are others after a load. Battles, lost stations and deeds are history entries
-(`LiveEntries`). `Desks/Live.lua` has the words for both.
+(`LiveEntries`), and so is good the player did (`goodDeed`, `LiveDeeds`). `Desks/Live.lua` has the words for all.
 
 A shortage is only known while the player is in its system: the history's own stocks move too slowly for one to begin
 during play.

@@ -558,7 +558,8 @@ local function markPx(view, e, depth)
     return math.max(view.camera:pixels(e.radius * view.sysScale, depth), least)
 end
 
-local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, field = 4, ship = 6, battle = 1 }
+local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, field = 4, rocks = 4, ship = 6,
+    battle = 1 }
 -- The kinds whose label tries every side of its mark before it is left out.
 local BODY_LABEL = { star = true, planet = true, moon = true }
 
@@ -786,7 +787,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     elseif s.entry then
         local e = s.entry
         title = e.label
-        note = e.kind == "player" and "Your ship" or (e.kind == "field" and "Asteroids")
+        note = e.kind == "player" and "Your ship" or ((e.kind == "field" or e.kind == "rocks") and "Asteroids")
             or (e.own and ("Your " .. e.kind)) or (e.kind:gsub("^%l", string.upper))
         accent = C.Cyan
         if e.kind == "player" then
@@ -825,6 +826,13 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
                 lines[#lines + 1] = { "Ore left", string.format("%d%%", math.floor(100 * e.ore / e.oreMax + 0.5)) }
             end
             lines[#lines + 1] = { "Extent", UniverseScaleConfig:formatDistance((e.radius or 0) * 2) }
+        elseif e.kind == "rocks" then
+            lines[#lines + 1] = { "Travel drive", "Doesn't run in here" }
+            if e.lane then
+                local wide = UniverseScaleConfig:toGameUnits(2 * e.lane.radiusM, "starSystem")
+                lines[#lines + 1] = { "Clear lane", UniverseScaleConfig:formatDistance(wide) .. " wide" }
+            end
+            lines[#lines + 1] = { "Extent", UniverseScaleConfig:formatDistance(e.radius * 2) }
         elseif e.kind == "field" then
             lines[#lines + 1] = { "Known", "Located · fly close to survey" }
         elseif (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then

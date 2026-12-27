@@ -338,7 +338,7 @@ function SignalSystem:place(seed, here, model)
     if title then put(DiscoveryDefs.FirstFind, title, spec) end
     Atlas:forgetPlaces(here)
     LegendTrail.link(model, placed)
-    if model and model.legends then NamedPlaces.nameFields(model, placed) end
+    if model and model.legends then NamedPlaces.nameFields(model, placed, here) end
     Log.Info("[Discovery] %d signals placed in the live system", #placed)
 end
 

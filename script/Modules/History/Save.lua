@@ -1,5 +1,6 @@
 local SaveGame = require("Core.Save.SaveGame")
 local SaveSchema = require("Core.Save.SaveSchema")
+local SaveTypes = require("Core.Save.SaveTypes")
 local Components = require("Modules.History.Components")
 
 -- What the History module saves: the universe's history as it stood when the game began (the
@@ -89,6 +90,23 @@ SaveGame.section {
         model:process("homefleet"):begin(model, t and t.system)
         require("Modules.History.Managers.Genesis").last = { years = data.years, seconds = data.seconds,
             events = model.events, model = model, taken = taken }
+    end,
+}
+
+-- What the player did since the history was last written to, and the fight they are in.
+SaveGame.section {
+    id = "history.deeds",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local entity = SaveTypes.resolve("entityId")
+        return require("Modules.History.Managers.PlayerDeeds"):data(function(id) return entity.save(id, ctx) end,
+            SaveTypes.itemKey)
+    end,
+    load = function(data, ctx)
+        local entity = SaveTypes.resolve("entityId")
+        require("Modules.History.Managers.PlayerDeeds"):load(data, function(saved) return entity.load(saved, ctx) end,
+            function(key) return SaveTypes.itemId(key, ctx) end)
     end,
 }
 

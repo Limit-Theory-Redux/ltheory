@@ -88,6 +88,8 @@ local function lodsOf(lodMesh)
     return lods
 end
 local timeSinceUpdate = 0
+-- The seconds to the next look for rocks to make entities (`UPDATE_INTERVAL`, less in a dense field).
+local interval = UPDATE_INTERVAL
 local totalSpawned = 0       -- Global count across all belts/rings, without the held ones
 
 -- Reused across calls (and across belts within one `update()`, since each
@@ -395,8 +397,8 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
     lastPhysicsWorld = physicsWorld or lastPhysicsWorld
 
     timeSinceUpdate = timeSinceUpdate + dt
-    if timeSinceUpdate < UPDATE_INTERVAL then return end
-    timeSinceUpdate = 0
+    if timeSinceUpdate < interval then return end
+    timeSinceUpdate, interval = 0, UPDATE_INTERVAL
 
     local refX, refY, refZ
     if refEntity then
@@ -492,6 +494,10 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             end
 
             ::next_candidate::
+        end
+        -- Among more rocks than one look makes entities, a dense field has the next one sooner.
+        if spawnedThisUpdate >= MAX_SPAWN_PER_UPDATE and beltEntity:get(CelestialComponents.DenseField) then
+            interval = Config.gen.denseFields.spawnInterval
         end
 
         ::next_belt::
@@ -1051,7 +1057,8 @@ function AsteroidFieldSystem:clearSphere(beltEntity, centre, radius, redraw)
         local render = beltEntity:get(RenderComp)
         if render and render:getRenderFn() then
             local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
-            local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, beltCmp:getLodMesh())
+            local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, beltCmp:getLodMesh(),
+                require("Modules.CelestialObjects.Managers.DenseFields").drawOptions(beltEntity))
             render:setRenderFn(renderFn)
             render:setShadowFn(shadowFn)
         end
@@ -1061,6 +1068,25 @@ function AsteroidFieldSystem:clearSphere(beltEntity, centre, radius, redraw)
             centre.y, centre.z)
     end
     return cleared
+end
+
+--- Takes the rocks of a field that are entities out of the scene, before the field itself goes.
+---@param beltEntity Entity
+---@param physicsWorld Physics
+function AsteroidFieldSystem:dropField(beltEntity, physicsWorld)
+    for field, spawned in pairs(spawnedAsteroids) do
+        if field.id == beltEntity.id then
+            local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+            local asteroids = beltCmp and beltCmp:getAsteroidData() or {}
+            for idx, entity in pairs(spawned) do
+                local a = asteroids[idx]
+                if Registry:hasEntity(entity) then despawnAsteroid(entity, physicsWorld, a) end
+                if not (a and a.holders) then totalSpawned = math.max(0, totalSpawned - 1) end
+            end
+            spawnedAsteroids[field] = nil
+            return
+        end
+    end
 end
 
 --- Clean up all spawned entities (on regenerate, etc.)
