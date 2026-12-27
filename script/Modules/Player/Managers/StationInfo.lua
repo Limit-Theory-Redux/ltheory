@@ -5,12 +5,14 @@ local Docking = require("Modules.Docking.Components")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Reputation = require("Modules.Factions.Managers.Reputation")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local PlayerStations = require("Modules.Player.Managers.PlayerStations")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 local Items = require("Shared.Registries.Items")
@@ -24,6 +26,8 @@ local StationInfo = {}
 
 -- The most goods a list names.
 local MOST_GOODS = 3
+-- The most goods of its stock the player's own station names.
+local MOST_STOCK = 5
 
 -- The words for how a faction stands to the player (`PlayerFaction:stanceOf`).
 local STANCES = { own = "Yours", liege = "Your liege", hostile = "Hostile", friendly = "Friendly", neutral = "Neutral" }
@@ -146,7 +150,44 @@ local function ownersPast(station)
     return founder and string.format("%s by %s %s", text, founder.given, founder.family) or text
 end
 
----The facts of a station, in the order they are told; none left out has something to say.
+-- What a production line that doesn't run waits for (`ProductionLine.waiting`), in words.
+local WAITS = { stocked = "stocked up, nobody buys", starved = "short of goods", blocked = "no room" }
+
+---How the player's own station works: its modules and what each does now, its stock, the largest
+---first, and what guards it.
+---@param station Entity
+---@param add fun(label: string, text: string|nil)
+local function ownFacts(station, add)
+    local lines = {}
+    for _, line in ipairs(station:get(Economy.Production):getLines()) do
+        lines[#lines + 1] = string.format("%s%s: %s", line.recipe.name, line.size > 1 and ", size " .. line.size or "",
+            line.running and "running" or WAITS[line.waiting] or "starting")
+    end
+    add("Modules", #lines > 0 and table.concat(lines, "; ") or nil)
+    -- In its hold, and in its own offers on its market.
+    local stock, inventory = {}, station:get(Economy.Inventory)
+    local _, items = station:get(Economy.Production):getFlows()
+    for id in pairs(inventory:getInventory()) do items[id] = true end
+    for id in pairs(items) do
+        local count = InventoryManager:count(inventory, id) + MarketplaceSystem:goodsHeldBy(station, station, id)
+        if count > 0 then stock[#stock + 1] = { count = count, name = goodName(id) } end
+    end
+    table.sort(stock, function(a, b)
+        if a.count ~= b.count then return a.count > b.count end
+        return a.name < b.name
+    end)
+    local parts = {}
+    for i = 1, math.min(MOST_STOCK, #stock) do parts[i] = string.format("%d %s", stock[i].count, stock[i].name) end
+    add("Stock", #parts > 0 and table.concat(parts, ", ") .. (#stock > MOST_STOCK and " and more" or "") or "empty")
+    local d = PlayerStations.defence(station)
+    local hired = not PlayerStations.hiresGuards(station) and "" or d.setAside > 0
+        and string.format(", %d cr set aside for more", math.floor(d.setAside)) or ""
+    add("Guards", string.format("%d %s, %d %s, %d %s on patrol%s", d.guns, d.guns == 1 and "gun" or "guns", d.drones,
+        d.drones == 1 and "drone" or "drones", d.guards, d.guards == 1 and "ship" or "ships", hired))
+end
+
+---The facts of a station, in the order they are told; none left out has something to say. The player's own tells how
+---it works, too.
 ---@param station Entity
 ---@return { label: string, text: string }[]
 function StationInfo.facts(station)
@@ -157,6 +198,7 @@ function StationInfo.facts(station)
     local makes, needs = StationInfo.goods(station)
     add("Makes", makes)
     add("Needs", needs)
+    if PlayerStations.isOwn(station) then ownFacts(station, add) end
     local colony = ColonyInfo.of(station)
     if colony then
         add("People", ColonyInfo.people(colony.people))

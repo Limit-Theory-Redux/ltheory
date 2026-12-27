@@ -33,7 +33,8 @@ local LoadoutDefs = {
     Tanker = { internal = { "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
     MiningBarge = { internal = { "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
     IndustryShip = { internal = {
-        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l", "sensor-m", "comms-m",
+        "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l", "dronebay-m-builder", "sensor-m",
+        "comms-m",
     } },
 }
 

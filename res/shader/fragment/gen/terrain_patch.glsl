@@ -86,7 +86,7 @@ vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot, ou
     LavaPlace molten = planetLava(pp, s);
     fine = lavaGround(fine, h, molten);
     coarse = lavaGround(coarse, h, molten);
-    waterM = max(-kLavaShoreSlope * min(molten.flow, molten.pool) * earthRadii * 6.371e6, kDryM);
+    waterM = max(waterM, -kLavaShoreSlope * min(molten.flow, molten.pool) * earthRadii * 6.371e6);
   }
   return (vec2(fine, coarse) - 0.5) * relief.x;
 }

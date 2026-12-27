@@ -8,7 +8,8 @@
 -- - a Friendly-only contract (security work) shows only at Friendly; a valuable recovery, judged on the
 --   units it still wants, pays the player only at Friendly, and so does a valuable haul the sale fills;
 -- - a contract of the player's own faction asks for no standing;
--- - paid work raises standing with the issuer's realm; the player's own station never refuses them, adds
+-- - paid work raises standing with the issuer's realm, a small finished contract by at least `jobGain`,
+--   goods sold by the unit by their credits only; the player's own station never refuses them, adds
 --   no markup, and its money earns no standing;
 -- - an own hauler plans no trade at a station that turns the player away;
 -- - the Factions screen draws the standing column (with LTHEORY_REPUTATION_SHOTS=<dir>, a screenshot of
@@ -211,6 +212,18 @@ function ReputationTest:contracts()
     self:check(after > before and after - before <= StandingDefs.gainMax + 1e-9,
         "paid work raises standing with the issuer's realm (%.3f to %.3f)", before, after)
     setStanding(self.lawful.history, 0)
+    -- A small whole contract counts as a job; the same credits by the unit count as credits.
+    local function gain(whole)
+        setStanding(self.lawful.history, 0)
+        Reputation:credit(self.lawful.station, 600, whole)
+        return Reputation:standing(self.lawful.history)
+    end
+    local job, goods, half, little = gain(true), gain(false), gain(0.5), gain(0.01)
+    setStanding(self.lawful.history, 0)
+    self:check(math.abs(job - StandingDefs.jobGain) < 1e-9 and goods > 0 and goods < job,
+        "a small finished contract raises standing by a job's worth, goods by their credits (%.4f, %.4f)", job, goods)
+    self:check(math.abs(half - StandingDefs.jobGain / 2) < 1e-9 and math.abs(little - goods) < 1e-9,
+        "half a bounty raises it by half of that, a hundredth of one by its credits (%.4f, %.4f)", half, little)
     -- A valuable recovery is judged on the units it still wants, and checked where it pays
     -- (`ProjectMethods.mayTake`), not only in the list; a small one asks for nothing.
     local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")

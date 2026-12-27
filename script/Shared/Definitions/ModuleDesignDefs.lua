@@ -255,6 +255,12 @@ local ModuleDesigns = {
         health = 400, power = { idle = 1, full = 10 }, heat = 6, mass = 3000, volume = 30,
         stats = { drones = "Strike", capacity = 4, rangeM = 30000, launchS = 1.2, quietS = 10, rebuildS = 45 },
         traits = {} },
+    -- Builder drones never launch at anyone, so the range and the times say nothing here.
+    { id = "dronebay-m-builder", type = "drone-bay", size = "m",
+        maker = "Halden Yards", archetype = "Mason drone bay", revision = 1.0, year = 142,
+        health = 400, power = { idle = 1, full = 10 }, heat = 6, mass = 3000, volume = 30,
+        stats = { drones = "Builder", capacity = 3, rangeM = 30000, launchS = 1.2, quietS = 10, rebuildS = 45 },
+        traits = {} },
     { id = "dronebay-l", type = "drone-bay", size = "l",
         maker = "Orrin Dynamics", archetype = "Brood drone bay", revision = 1.0, year = 140,
         health = 1600, power = { idle = 2, full = 20 }, heat = 12, mass = 6000, volume = 60,

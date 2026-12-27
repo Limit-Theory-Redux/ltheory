@@ -57,6 +57,16 @@ local SaveGame = {
 
 SaveGame.EXTENSION = ".ltrsave"
 
+---@type (fun())[] What `collect` calls before it captures the world (`SaveGame.before`)
+local hooks = {}
+
+---Calls `fn` before each save captures the world: for work under way that a save can't keep half done. In the
+---save's task it may wait for that work over frames (`FrameScheduler:nextFrame`); outside one it has to end it.
+---@param fn fun()
+function SaveGame.before(fn)
+    hooks[#hooks + 1] = fn
+end
+
 ---Registers a section: a subsystem's state that is not in components.
 ---@param spec { id: string, version: integer, order: number|nil, optional: boolean|nil, save: function, load: function }
 function SaveGame.section(spec)
@@ -154,6 +164,7 @@ end
 ---@return SaveContext ctx
 function SaveGame.collect(onProgress)
     SaveGame.loadSchemas()
+    for _, hook in ipairs(hooks) do hook() end
     local ctx = SaveContext("save")
     ctx.onProgress = onProgress
     local sections = EntitySerializer.save(ctx, Registry)
