@@ -10,6 +10,8 @@ local Component = require("Core.ECS.Component")
 ---made on its first draw (a hull's wear, `HullMaterials.wearOf`); goes with the entity
 ---@field emitterTint number[]|nil {r, g, b, brightness}: the colour its hull material's emitters (its
 ---inlays) glow in, in place of the accent (a laser turret's, `TurretLoadoutGenerator:emitterTintOf`)
+---@field look RenderLook|nil what is drawn of it, as `RenderCoreSystem` keeps it from frame to frame; made anew
+---after a setter changed it
 ---@field passes table<integer, true>|nil the blend modes of the scene passes its render function draws in; nil: all
 ---@overload fun(self: RenderComponent, meshesOrRenderFn: MeshWithMaterial[]|function, blendModes: BlendMode[]|nil): RenderComponent subclass internal
 ---@overload fun(meshesOrRenderFn: MeshWithMaterial[]|function, blendModes: BlendMode[]|nil): RenderComponent subclass external
@@ -24,11 +26,12 @@ local RenderComponent = Subclass("RenderComponent", Component, function(self, me
         self:setMeshes(meshesOrRenderFn)
     end
     self:setVisible(true)
+    self.atOnce = false
 end)
 
 ---@param meshes MeshWithMaterial[]
 function RenderComponent:setMeshes(meshes)
-    self.meshes = meshes
+    self.meshes, self.look = meshes, nil
 end
 
 ---@return MeshWithMaterial[]
@@ -39,7 +42,7 @@ end
 ---@param renderFn function `renderFn(entity, blendMode)`, called in each scene pass it draws in
 ---@param blendModes BlendMode[]|nil The blend modes of the passes it draws in; every pass when nil
 function RenderComponent:setRenderFn(renderFn, blendModes)
-    self.renderFn = renderFn
+    self.renderFn, self.look = renderFn, nil
     self.passes = nil
     if not blendModes then return end
     self.passes = {}
@@ -56,7 +59,7 @@ end
 --- pass (RenderCoreSystem:starShadows).
 ---@param shadowFn function|nil
 function RenderComponent:setShadowFn(shadowFn)
-    self.shadowFn = shadowFn
+    self.shadowFn, self.look = shadowFn, nil
 end
 
 ---@return function|nil
@@ -70,7 +73,7 @@ end
 ---in a cascade it covers too few texels of. Nil draws its meshes in every cascade.
 ---@param lods Mesh[]|nil
 function RenderComponent:setShadowLods(lods)
-    self.shadowLods = lods
+    self.shadowLods, self.look = lods, nil
 end
 
 ---@return Mesh[]|nil
@@ -85,7 +88,7 @@ end
 ---@param px number[]|nil The radius on screen below which each is drawn, in pixels, in place of the config's
 function RenderComponent:setLods(lods, px)
     self.lods, self.lodPx = lods, px
-    self.lodAt = nil
+    self.lodAt, self.look = nil, nil
 end
 
 ---Sets Visibility of Mesh
@@ -109,7 +112,7 @@ end
 ---@return boolean
 function RenderComponent:takeAppearAtOnce()
     local atOnce = self.atOnce == true
-    self.atOnce = nil
+    self.atOnce = false
     return atOnce
 end
 

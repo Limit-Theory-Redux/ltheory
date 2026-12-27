@@ -554,6 +554,20 @@ end
 -- Alias
 Registry.iterComponentsByType = Registry.view
 
+local NONE = {}
+
+---The components of a type as they are kept, to read only: for a loop over thousands of them each frame, which a
+---`view` with a `get` for each would make several times as dear. Each tells its entity by `entityId`.
+---@param componentType any
+---@return Component[] dense One after the other, as `view` gives them
+---@return integer n How many
+---@return table<EntityId, Component> sparse The same by their entity's id
+function Registry:arraysOf(componentType)
+    local storage = self.components[componentType]
+    if not storage or not storage.dense then return NONE, 0, NONE end
+    return storage.dense, rawlen(storage.dense), storage.sparse
+end
+
 ---@generic T
 ---@param componentType T
 ---@param callback fun(entity: Entity, component: T)
