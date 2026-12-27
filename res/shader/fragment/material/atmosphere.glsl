@@ -41,9 +41,9 @@ uniform sampler2D sceneDepth;   // the scene's linear depth: the sky's own pixel
 #include planet_weather
 #include cloud_screen
 
-// The air's light (game radiance) an eye used to it loses the backdrop by: what gets through falls as
-// exp(-light / kSkyGlare). An Earth's day sky (about 0.08 straight up) hides it all; through its twilight the
-// brightest comes out first; a very thin air's stays near clear.
+// The sky's light overhead (game radiance) an eye used to it loses the backdrop by: what gets through falls as
+// exp(-light / kSkyGlare). An Earth's day sky (about 0.08) hides it all; through its twilight the backdrop comes
+// out step by step, the brightest first; a very thin air's stays near clear.
 const float kSkyGlare = 0.004;
 
 // Whether nothing but the sky's maps and stars lies behind this pixel: no body, ship or other thing with a place.
@@ -128,9 +128,13 @@ void main() {
   float lum = dot(atmo.xyz, vec3(0.2126, 0.7152, 0.0722));
   float a = outside ? atmo.w : max(atmo.w, saturate(lum * 15.0));
   if (!outside && skyBehind()) {
-    // Toward the air's top the eye's adaptation fades out, to the view from outside it.
-    float inAir = saturate(2.0 * (rAtmo - length(ro)) / (rAtmo - rPlanet));
-    a = max(a, 1.0 - (1.0 - atmo.w) * exp(-lum * inAir / kSkyGlare));
+    // The eye adapts to the sky as a whole, by the light overhead, so the backdrop fades evenly all round and
+    // each direction's own light lies over it, the sunset's colours low down among them. With height the air
+    // overhead thins, to the view from outside it.
+    vec3 overhead;
+    vec4 zenith = atmospherePlanetSpan(normalize(ro), ro, 1e30, rClip, rPlanet, rAtmo, sky, haze, air, overhead);
+    float adapted = dot(zenith.xyz, vec3(0.2126, 0.7152, 0.0722));
+    a = 1.0 - (1.0 - atmo.w) * exp(-adapted / kSkyGlare);
   }
   vec4 c;
   if (outside) {
