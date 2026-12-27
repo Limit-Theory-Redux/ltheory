@@ -209,10 +209,12 @@ wears one of its modules as well (`ModuleDamage.strike`):
 - a **random** one, the larger the likelier, for what strikes nowhere in particular: a star's heat, and the
   fights of virtual ships.
 
-A hit that costs the hull a tenth of its strength costs that module a twentieth of what all the ship's modules
-have together (`share`, 0.5). So a small module breaks from a few hits at the same place, and a ship is
-destroyed about when half its modules are. A broken one is passed by: the next hit there wears the one beside
-it. What is left of the hit that breaks one is lost. The numbers are in `ModuleDamageDefs`.
+A hit that costs the hull a tenth of its strength costs the ship a twentieth of its modules (`share`, 0.5), all of
+it taken from that one: on a ship of twelve modules, 60% of its health. It is counted in shares of a module's own
+health. So a few hits at the same place break it, a small one is no easier to break than the huge engines beside
+it, and a ship is destroyed about when half its modules are. A module's `health` says how much there is to mend,
+not how soon it breaks. A broken one is passed by: the next hit there wears the one beside it. What is left of the
+hit that breaks one is lost. The numbers are in `ModuleDamageDefs`.
 
 A worn module gives [less by its health](#what-a-ship-gets-from-its-modules). At 0 it is **offline**: it gives
 nothing and draws no power, but still weighs what it did. The ship is folded a moment after a hit (`foldS`), so

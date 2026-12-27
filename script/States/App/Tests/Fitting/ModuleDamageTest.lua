@@ -6,7 +6,8 @@
 --   ship has it a moment after the hit, and at once when a module breaks. A broken one is offline: it draws
 --   nothing and gives nothing.
 -- - What strikes nowhere in particular wears them all in time, and a hull with nothing left to break takes hits.
--- - Hits all over a larger warship reach its mounts, its engines and what is inside, and break them one by one.
+-- - Hits all over a larger warship reach its engines and what is inside, and none of it breaks from a scratch, however
+--   small it is beside the engines.
 -- - A mining laser the player found wears, breaks and is mended as any other, and stays the one it is.
 -- - A ship that loses one of its two drone bays keeps the drones of the other.
 -- - A worn drone bay loses drones, and builds them again once it is mended, also one whose drones don't fight.
@@ -74,8 +75,10 @@ local SETTLE_FRAMES = 60
 local ABOVE_M, SHOT_M, SHOT_S, STRIKES_WITHIN_S = 60000, 3000, 0.4, 5
 -- Hits from random sides, and hits from nowhere in particular.
 local SIDES, NOWHERE = 200, 600
--- Larger warships, and the hits that take the whole of one's hull.
+-- Larger warships, the hits that take the whole of one's hull, and the share of it none of its modules breaks before
+-- when they land all over it.
 local WARSHIPS, HITS = { "Corvette", "Destroyer", "Cruiser", "Battleship", "Dreadnought" }, 200
+local HOLDS = 0.15
 -- A mining laser the player found.
 local FOUND = { model = "found:damage", name = "Orrin Dynamics Rockbiter", maker = "Orrin Dynamics",
     archetype = "Rockbiter", revision = 1, year = 60, price = 0, rangeM = 1200, rate = 2, burnS = 14, rechargeS = 5 }
@@ -137,9 +140,9 @@ local function whole(ship)
     return sum
 end
 
----What a loss of `damage` hull costs the ship's modules.
+---The share of its health a module loses with `damage` of the ship's hull.
 local function wearFor(ship, damage)
-    return damage / ship:get(CoreComponents.Health):getMaxHealth() * whole(ship) * DamageDefs.share
+    return damage / ship:get(CoreComponents.Health):getMaxHealth() * #fitted(ship) * DamageDefs.share
 end
 
 ---Where a slot is in the world.
@@ -160,14 +163,12 @@ local function isNearest(ship, id, at)
     return own ~= nil and own <= 1.0001 * least
 end
 
----The ids of the slots whose modules aren't whole, as text, and the health they lack.
+---The ids of the slots whose modules aren't whole, as text, and the shares of their health they lack, together.
 local function worn(ship)
     local ids, lost = {}, 0
     for _, entry in ipairs(fitted(ship)) do
-        local health = entry.module.health
-        if health.current < health.max then
-            ids[#ids + 1], lost = entry.slot.id, lost + health.max - health.current
-        end
+        local condition = ShipModule.condition(entry.module)
+        if condition < 1 then ids[#ids + 1], lost = entry.slot.id, lost + 1 - condition end
     end
     return table.concat(ids, " "), lost
 end
@@ -251,19 +252,22 @@ end
 
 ---Takes the whole of a ship's hull with hits all over it.
 ---@return table<string, integer> hits How many the slots of a kind took
+---@return integer reached The modules hit
 ---@return integer broken The modules that broke
 ---@return integer|nil first The hits until the first one did
 local function batter(ship, rng)
-    local health, hits, broken, first = ship:get(CoreComponents.Health), { mount = 0, engine = 0, internal = 0 }, 0, nil
+    local health, hits, seen = ship:get(CoreComponents.Health), { engine = 0, internal = 0 }, {}
+    local reached, broken, first = 0, 0, nil
     for i = 1, HITS do
         local id = ModuleDamage.strike(ship, health:getMaxHealth() / HITS, onHull(ship, rng))
         local slot = id and slotsOf(ship):getSlot(id)
         if slot then
-            hits[slot.kind] = hits[slot.kind] + 1
+            hits[slot.kind], reached = hits[slot.kind] + 1, reached + (seen[id] and 0 or 1)
+            seen[id] = true
             if ShipModule.condition(slotsOf(ship):getModule(id)) == 0 then broken, first = broken + 1, first or i end
         end
     end
-    return hits, broken, first
+    return hits, reached, broken, first
 end
 
 function ModuleDamageTest:testWarships()
@@ -271,13 +275,11 @@ function ModuleDamageTest:testWarships()
     for _, kindName in ipairs(WARSHIPS) do
         local handle = self:place(-20000, kindName)
         local ship = handle.root
-        local modules, hits, broken, first = fitted(ship), batter(ship, rng)
-        self:check(hits.mount > 0 and hits.engine > 0 and hits.internal > 0,
-            "%s: %d hits reach its mounts, %d its engines, %d what is inside", kindName, hits.mount, hits.engine,
-            hits.internal)
-        self:check(broken > 0 and broken < #modules and first > HITS / 20,
-            "the first of its %d modules breaks at %.0f%% of its hull, %d by the end", #modules,
-            100 * (first or HITS) / HITS, broken)
+        local modules, hits, reached, broken, first = #fitted(ship), batter(ship, rng)
+        self:check(hits.engine > 0 and hits.internal > 0 and reached > modules / 2, "%s: %d hits reach its engines, %d"
+            .. " what is inside, %d of its %d modules in all", kindName, hits.engine, hits.internal, reached, modules)
+        self:check(broken < modules / 2 and (first or HITS) > HOLDS * HITS,
+            "the first breaks at %.0f%% of its hull, %d by the end", 100 * (first or HITS) / HITS, broken)
         ShipFit.refresh(ship)
         self:check(Constructs.FlightProfile.ProfileOf(ship).thrustForward > 0, "and what is left still flies")
         self.constructManager:destroy(handle)
@@ -361,7 +363,7 @@ function ModuleDamageTest:wearTo(slotType, share)
     local at = placeOf(ship, slotsOf(ship):getSlot(id))
     -- One that is to break is hit a little harder than it takes.
     local hit = share > 0 and 1 - share or 1.01
-    DamageChain.deal(ship, hit * module.health.max / perHull, nil, nil, nil, at)
+    DamageChain.deal(ship, hit / perHull, nil, nil, nil, at)
     self:check(near(ShipModule.condition(module), share, 1e-4), "the %s is at %.2f of its health (%.4f)", slotType,
         share, ShipModule.condition(module))
     return id
@@ -422,7 +424,7 @@ function ModuleDamageTest:testNowhere()
     local ids, lost = worn(ship)
     local count = select(2, ids:gsub("%S+", ""))
     self:check(count == #fitted(ship), "hits from nowhere wear all modules in time (%d of %d)", count, #fitted(ship))
-    self:check(near(lost, wearFor(ship, 5 * NOWHERE), 1e-3), "and lose none of what they do (%.1f of %.1f)", lost,
+    self:check(near(lost, wearFor(ship, 5 * NOWHERE), 1e-3), "and lose none of what they do (%.2f of %.2f)", lost,
         wearFor(ship, 5 * NOWHERE))
     for _, entry in ipairs(fitted(ship)) do ShipFit.setHealth(ship, entry.slot.id, 0) end
     health:setCurrentHealth(1000)
@@ -517,9 +519,9 @@ function ModuleDamageTest:testFoundLaser()
     self:check(found and minesWith == FOUND.model, "a miner mines with a found laser")
     local at = placeOf(ship, slotsOf(ship):getSlot(id))
     local perHull = wearFor(ship, 1)
-    DamageChain.deal(ship, 0.5 * module.health.max / perHull, true, nil, nil, at)
+    DamageChain.deal(ship, 0.5 / perHull, true, nil, nil, at)
     self:check(near(ShipModule.condition(module), 0.5, 1e-4), "a hit wears it (%.2f)", ShipModule.condition(module))
-    DamageChain.deal(ship, 0.51 * module.health.max / perHull, true, nil, nil, at)
+    DamageChain.deal(ship, 0.51 / perHull, true, nil, nil, at)
     wait(2 * DamageDefs.foldS)
     id, module, found, minesWith = laserOf(ship)
     self:check(ShipModule.condition(module) == 0 and minesWith == nil and found and ShipFit.lasersOf(ship) == 1,

@@ -59,7 +59,8 @@ local function anyOf(working)
     return working[#working]
 end
 
----Wears a module of `ship` for `damage` its hull took.
+---Wears a module of `ship` for `damage` its hull took: by a share of its own health, so that a small module of a
+---ship with huge engines doesn't break from a scratch.
 ---@param ship Entity
 ---@param damage number What the hull lost
 ---@param at Position|Vec3f|nil Where it was struck, in the world; nil for nowhere in particular
@@ -67,11 +68,11 @@ end
 function ModuleDamage.strike(ship, damage, at)
     local slots, health = ship:get(Fitting.Slots), ship:get(CoreComponents.Health)
     if damage <= 0 or not health or not (slots and slots:getBuilt()) then return nil end
-    local working, whole = {}, 0
+    local working, count = {}, 0
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
         if module then
-            whole = whole + module.health.max
+            count = count + 1
             if ShipModule.condition(module) > 0 then
                 working[#working + 1] = { id = slot.id, module = module, position = slot.position }
             end
@@ -81,7 +82,7 @@ function ModuleDamage.strike(ship, damage, at)
     local place = at and inMesh(ship, at)
     local hit = place and nearest(working, place) or anyOf(working)
     local left = hit.module.health
-    left.current = math.max(0, left.current - damage / health:getMaxHealth() * whole * Defs.share)
+    left.current = math.max(0, left.current - damage / health:getMaxHealth() * count * Defs.share * left.max)
     worn[ship.id] = left.current <= 0 and 0 or worn[ship.id] or Defs.foldS
     return hit.id
 end

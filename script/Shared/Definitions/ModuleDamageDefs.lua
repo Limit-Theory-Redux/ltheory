@@ -3,8 +3,8 @@
 ---Design: doc/script/fitting.md
 
 ---@class ModuleDamageDefinition
----@field share number The share of all its modules' health a ship has lost with the whole of its hull. The
----hull and the modules' health together set what a hit does, so it does as much to ships of every size.
+---@field share number The share of its modules a ship has lost with the whole of its hull. A hit takes it from the
+---one module it strikes, as a share of that one's own health, so it does as much to ships of every size.
 ---@field sizeWeights table<string, number> How likely a module of a size is hit, against the others, by what
 ---strikes the ship nowhere in particular (a star's heat, a fight away from the camera)
 ---@field foldS number Seconds from a hit until the ship has what its worn modules come to: a beam hits every
