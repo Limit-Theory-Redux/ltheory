@@ -9,6 +9,7 @@
 --
 --   LTHEORY_PASSAGE_SHOTS   a folder: screenshots of every phase
 --   LTHEORY_PASSAGE_KIND    the ship that gets the order (default Frigate)
+--   LTHEORY_PASSAGE_CASES   the cases to play, by number with commas between (default all)
 local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
 local Economy = require('Modules.Economy.Components')
@@ -51,6 +52,12 @@ local CASES = {
     { step = "wing", name = "a wing comes out" },
     { step = "unseen", name = "a ship goes and comes with nobody near" },
 }
+local PLAYED = os.getenv('LTHEORY_PASSAGE_CASES')
+if PLAYED then
+    for i = #CASES, 1, -1 do
+        if not ("," .. PLAYED .. ","):find("," .. i .. ",", 1, true) then table.remove(CASES, i) end
+    end
+end
 -- The wing that comes out together.
 local WING = { "Fighter", "Fighter", "Corvette", "Fighter", "Frigate", "Fighter" }
 -- Places the camera looks from, and at, in the gate's frame (mouth radii: along its right, up and forward axes).
