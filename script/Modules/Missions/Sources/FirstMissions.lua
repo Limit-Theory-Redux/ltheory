@@ -218,7 +218,7 @@ GuideMissions.add({
         { kind = "Reach", role = "pirate", within = AT_PIRATE, text = "Find {pirate}" },
         -- One that gets away is to be found again.
         { kind = "Destroy", role = "pirate", within = LOST_PIRATE,
-            text = "Target it ({key.LockTarget}), fire ({key.Fire})" },
+            text = "Target it ({key.LockAhead}), fire ({key.Fire})" },
     },
     -- Its system left, the pirate is gone.
     needs = { "pirate" },

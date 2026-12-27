@@ -70,8 +70,7 @@ Config.game = {
 
         -- How steering input becomes a share of the turn rate full steering asks for
         -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, under the
-        -- travel drive at most `driveTurnRate` (deg/s).
-        driveTurnRate       = 30,
+        -- travel drive `travelDrive.turnShare` of it.
         -- The Throttle setting's default (Settings > Interface): true holds a set speed, false
         -- thrusts while the key is held.
         holdSpeed           = true,
@@ -98,14 +97,6 @@ Config.game = {
         -- little and holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
         rollSensitivity     = 0.5,
         rollDeadZone        = 0.05,
-        -- First person, and the travel drive in every camera mode: mouse movement, in full
-        -- steerings (`SteeringResponse.mouseMovement`) times `aimSensitivity`, moves an aim
-        -- target within -1..1 that the ship turns by. It drifts back to centre at `aimDecay` per
-        -- second, so a steady mouse movement holds a steady turn. No turn within `aimDeadZone` of
-        -- centre.
-        aimSensitivity      = 1.0,
-        aimDecay            = 3.0,
-        aimDeadZone         = 0.02,
     },
 
     -- Aiming the weapons by hand (Modules/Player/Managers/PlayerAim.lua). The Aim Assist settings
@@ -122,6 +113,8 @@ Config.game = {
         carryBlendS        = 0.2,
         pickConeDeg        = 25,   -- Target nearest the reticle: within this of the aim ray
         pickRangeM         = 30000,
+        lockConeDeg        = 4,    -- Lock what you look at: within this of the middle of the view, or of the cursor
+        stepHoldS          = 0.5,  -- a controller's lock button held this long steps on through the targets
         missile            = { lockS = 1.2, seekerConeDeg = 10 },
         -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's;
         -- and the share of its rate from which the reticle shows it on a vein.
@@ -257,6 +250,9 @@ Config.game = {
 
     travelDrive = {
         chargeRequired  = 3.0,     -- seconds holding T to activate
+        -- The share of its turn rate a ship steered by hand keeps while the drive runs: a bit harder to
+        -- steer, every ship alike (`PlayerController:driveTurnShare`)
+        turnShare       = 0.7,
         -- The traces a drive leaves where a ship jumps out or drops out (DriveTraceSystem): gone in
         -- `lifeS`, at most `max` kept (the oldest give way). A trace has a point wherever the ship's way
         -- bent by `bendDeg`, at most `maxPoints` (the oldest go)

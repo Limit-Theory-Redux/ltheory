@@ -132,6 +132,7 @@ end
 ---@field active fun(): boolean whether the autopilot flies the ship
 ---@field target fun(): Entity|nil the entity the autopilot flies to (nil while it is off, or flying to a point)
 ---@field targetName fun(): string the autopilot's target as the HUD names it
+---@field waiting fun(): boolean what the autopilot flies to is a course that waits for the undocking
 ---@field engage fun(entity: Entity) fly to an entity (through a gate, which jumps)
 ---@field engagePoint fun(pos: Position) fly to a point of the system (a discovery mark's)
 ---@field engagePlace fun(place: AutoPilotPlace) fly to a point beside a belt's rock or a wreck
