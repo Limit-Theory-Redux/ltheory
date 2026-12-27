@@ -44,6 +44,11 @@ return {
     -- What of a history becomes a legend, and what legends are called (`Shared/History/Legends`).
     History = {
         Legends = require("Config.Gen.Rulesets.History.StandardLegends"),
+        -- How civilization spreads, by name (`CivModel.spread`).
+        Spread = {
+            StandardSpread = require("Config.Gen.Rulesets.History.StandardSpread"),
+            OpenSpread = require("Config.Gen.Rulesets.History.OpenSpread"),
+        },
     },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")

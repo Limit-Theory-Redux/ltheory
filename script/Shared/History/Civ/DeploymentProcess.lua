@@ -1,4 +1,5 @@
 local HomeFleets = require("Shared.History.HomeFleets")
+local Ways = require("Shared.History.Ways")
 
 -- Design: doc/script/history.md
 
@@ -59,7 +60,7 @@ local function frontier(model, s, factionId)
     for _, o in ipairs(s.holdings) do
         if o.stations > 0 and model:atWar(factionId, o.faction) then return true end
     end
-    for _, id in ipairs(s.links) do
+    for _, id in ipairs(Ways.from(s)) do
         local owner = model.systems[id].owner
         if owner and model:atWar(factionId, owner) then return true end
     end

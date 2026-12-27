@@ -1,6 +1,7 @@
 -- New Game's galaxy settings and what they change in a galaxy ruleset: its size, how many links
--- systems have, how clustered it is, wild links, flat or with height. `GalaxySettings.apply` returns a
--- changed copy; the ruleset itself stays as it is. The defaults are `Config.gen.galaxy`.
+-- systems have, how clustered it is, how many stable wormholes it has, flat or with height.
+-- `GalaxySettings.apply` returns a changed copy; the ruleset itself stays as it is. The defaults are
+-- `Config.gen.galaxy`.
 
 local Rule = Enums.Gen.Rule
 
@@ -29,6 +30,15 @@ GalaxySettings.clusterings = {
     { name = "High",   size = { 6, 9 },   clustered = 3 },
 }
 
+-- Stable wormholes per 100 systems. `old`: a rate older settings had, not offered any more.
+GalaxySettings.wormholes = {
+    { name = "None",   per100 = { 0, 0 } },
+    { name = "Few",    per100 = { 1.5, 1.5 } },
+    { name = "Normal", per100 = { 3, 3 } },
+    { name = "Many",   per100 = { 6, 6 } },
+    { name = "Rare",   per100 = { 0.3, 1.0 }, old = true },
+}
+
 local function byName(list, name)
     for _, entry in ipairs(list) do
         if entry.name == name then return entry end
@@ -42,6 +52,17 @@ end
 ---@return integer
 function GalaxySettings.galaxySeed(seed)
     return tonumber(seed % 2147483647ULL)
+end
+
+---Brings settings of an older game up to date: what was `wildLinks` is `stableWormholes`, none or at its old rate.
+---@param settings table Changed in place
+---@return table settings
+function GalaxySettings.upToDate(settings)
+    if settings.stableWormholes == nil and settings.wildLinks ~= nil then
+        settings.stableWormholes = settings.wildLinks and "Rare" or "None"
+    end
+    settings.wildLinks = nil
+    return settings
 end
 
 ---The default settings (`Config.gen.galaxy`), with the size and the dimensions of a text as "Small,3".
@@ -66,14 +87,22 @@ local function scaleWeights(rule, factors)
     end
 end
 
+---@class GalaxyGenSettings
+---@field size string|nil
+---@field count integer|nil
+---@field connection string|nil
+---@field clustering string|nil
+---@field stableWormholes string|nil
+---@field dimensions integer|nil
+
 ---A copy of the galaxy ruleset with the settings applied (missing ones keep the ruleset's rules).
 ---@param ruleset Ruleset
----@param settings { size: string|nil, count: integer|nil, connection: string|nil, clustering: string|nil, wildLinks: boolean|nil, dimensions: integer|nil }
+---@param settings GalaxyGenSettings
 ---@return Ruleset
 function GalaxySettings.apply(ruleset, settings)
     local out = DeepClone(ruleset)
     local g = out.galaxy
-    settings = settings or {}
+    settings = GalaxySettings.upToDate(DeepClone(settings or {}))
     local size = settings.size and byName(GalaxySettings.sizes, settings.size)
     if settings.count then
         g.count = { type = Rule.Fixed, value = settings.count }
@@ -97,9 +126,10 @@ function GalaxySettings.apply(ruleset, settings)
         g.clusters.size = { type = Rule.Range, min = clustering.size[1], max = clustering.size[2] }
         scaleWeights(g.shape, { [Enums.Gen.GalaxyShapes.Clustered] = clustering.clustered })
     end
-    if settings.wildLinks ~= nil and g.links then
-        g.links.wild = settings.wildLinks and (g.links.wildOn or { type = Rule.Range, min = 0.3, max = 1.0 })
-            or { type = Rule.Fixed, value = 0 }
+    local wormholes = settings.stableWormholes and byName(GalaxySettings.wormholes, settings.stableWormholes)
+    if wormholes and g.links then
+        g.links.stable = { type = Rule.Range, min = wormholes.per100[1], max = wormholes.per100[2] }
+        if wormholes.old then g.links.stableLeast = 0 end
     end
     if settings.dimensions then
         g.dimensions = { type = Rule.Fixed, value = settings.dimensions }

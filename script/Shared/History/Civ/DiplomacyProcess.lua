@@ -1,5 +1,6 @@
 local Needs = require("Shared.History.Needs")
 local Goods = require("Shared.History.Civ.MarketProcess").Goods
+local Ways = require("Shared.History.Ways")
 
 -- Design: doc/script/history.md, "What a faction needs"
 
@@ -91,7 +92,7 @@ function CivDiplomacyProcess:takeSides(model, key, holdings)
             local s = entry[1]
             local h = model:holding(s, enemy.id)
             if s.owner == enemy.id or (h and h.stations > 0) then return true end
-            for _, id in ipairs(s.links) do
+            for _, id in ipairs(Ways.from(s)) do
                 if model.systems[id].owner == enemy.id then return true end
             end
         end
@@ -146,7 +147,7 @@ function CivDiplomacyProcess:step(model, years)
     local borders = {}
     for _, s in ipairs(model.systems) do
         if s.owner then
-            for _, id in ipairs(s.links) do
+            for _, id in ipairs(Ways.from(s)) do
                 local o = model.systems[id]
                 if o.owner and o.owner ~= s.owner then
                     local key = model.pairKey(s.owner, o.owner)

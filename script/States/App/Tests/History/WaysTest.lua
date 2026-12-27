@@ -2,7 +2,10 @@
 -- - under the open rule the ways are recorded once, with a gate between every two civilized systems and a way out of
 --   the start system, and the galaxy's gates show them;
 -- - a realm that falls leaves its gates standing;
--- - a system settled later joins its civilized neighbours, and gates made before show it.
+-- - a system settled later joins its civilized neighbours, and gates made before show it;
+-- - where ways have to be opened, a people starts without a gate, stable wormholes are open from the start, every held
+--   system can be reached, part of the galaxy stays wild, the start has settled neighbours, and it all comes back from
+--   a save; a galaxy saved before keeps its wild links as stable wormholes behind the gates they had.
 -- Logs each failed check and ends with a failure exit code. Design: doc/script/history.md ("Ways")
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr History/WaysTest
@@ -45,7 +48,7 @@ function WaysTest:open()
         if works then open = open + 1 end
         local start = link.a == graph.start or link.b == graph.start
         out = out or (start and works)
-        if both ~= works and not start then wrong = wrong + 1 end
+        if both ~= works and not start and link.kind ~= "stable" then wrong = wrong + 1 end
         if works ~= Ways.works(model.ways[index].state) then wrong = wrong + 1 end
     end
     self:check(wrong == 0, "a gate stands between every two civilized systems, and nowhere else (%d wrong)", wrong)
@@ -72,9 +75,77 @@ function WaysTest:open()
     end
 end
 
+---Whether each system's `open` list holds what its working ways reach, and nothing else.
+local function listsMatch(model)
+    for _, s in ipairs(model.systems) do
+        local reached = 0
+        for i, index in ipairs(s.ways) do
+            local way = model.ways[index]
+            local listed = false
+            for _, id in ipairs(s.open) do listed = listed or id == s.links[i] end
+            if listed ~= Ways.works(way.state) then return false end
+            if listed then reached = reached + 1 end
+        end
+        if reached ~= #s.open then return false end
+    end
+    return true
+end
+
+function WaysTest:spread()
+    local graph = galaxyOf(100, 5)
+    local options = { legends = false, model = { spread = "StandardSpread" } }
+    local first = History.runOnGalaxy(graph, 5, 1, options)
+    local gates, stable, home = 0, 0, {}
+    for _, id in ipairs(Ways.region(first, graph.start)) do home[id] = true end
+    for _, way in ipairs(first.ways) do
+        if way.kind == "stable" then
+            stable = stable + (Ways.works(way.state) and 1 or 0)
+        elseif Ways.works(way.state) and not home[way.a] then
+            gates = gates + 1
+        end
+    end
+    self:check(stable >= 1, "stable wormholes are open from the start (%d)", stable)
+    self:check(gates == 0, "no people has gates in its first year, but round the start (%d)", gates)
+    local model = History.runOnGalaxy(graph, 5, 1000, options)
+    local settled, cut = 0, 0
+    for _, s in ipairs(model.systems) do
+        if s.owner then settled = settled + 1 end
+        if s.owner and #s.open == 0 and not s.capital then cut = cut + 1 end
+    end
+    self:check(settled > 0.1 * #model.systems and settled < 0.98 * #model.systems,
+        "part of the galaxy stays wild (%d of %d)", settled, #model.systems)
+    self:check(cut == 0, "a colony has a way in (%d have none)", cut)
+    self:check(listsMatch(model), "what a system reaches is what its ways say")
+    self:check(#Ways.region(model, graph.start) >= Ways.rules(model).startSystems, "the start has settled neighbours")
+    local again = History.runOnGalaxy(graph, 5, 1000, options)
+    self:check(#again.events == #model.events and again.wayVersion == model.wayVersion, "the same seed gives the same ways")
+end
+
+function WaysTest:older()
+    local graph = galaxyOf(100, 5)
+    local data = graph:toData()
+    local wild
+    for _, link in ipairs(data.links) do
+        if link.kind == "stable" then link.kind, link.gated, wild = "wild", nil, true end
+    end
+    if not self:check(wild, "the galaxy has a stable wormhole") then return end
+    local loaded = Galaxy.Graph.fromData(data)
+    local stable, gated = 0, 0
+    for _, link in ipairs(loaded.links) do
+        if link.kind == "stable" then
+            stable = stable + 1
+            if link.gated then gated = gated + 1 end
+        end
+    end
+    self:check(stable > 0 and stable == gated, "wild links of an older save are stable wormholes with gates (%d of %d)",
+        gated, stable)
+end
+
 function WaysTest:onInit()
     self.passed, self.failed = 0, 0
     self:open()
+    self:spread()
+    self:older()
     Log.Info("WaysTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

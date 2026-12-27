@@ -50,6 +50,8 @@ local FADED = { 0.2, 0.2, 0.28 }
 ---@field zoom number|nil
 ---@field haze boolean|nil A soft glow of the galaxy behind its systems: wide faint lights over cells of
 --- nearby systems, stronger the more systems a cell holds, cool at the thin rim and warm in the core
+---@field nebulae boolean|nil The galaxy's nebulae (`GalaxyGraph.nebulae`) as soft clouds where they lie: map and
+--- side views only
 ---@field glow boolean|nil A soft halo round each dot, brighter where the galaxy is dense
 ---@field tintLinks boolean|nil Links in their ends' colours, fainter, instead of white by kind
 ---@field backdrop boolean|nil Deep space behind the galaxy, filling the box: a dark gradient towards
@@ -67,9 +69,18 @@ local PALETTE = {
 local LINK_COLORS = {
     tree = { 0.75, 0.8, 0.9, 0.55 },
     extra = { 0.55, 0.6, 0.75, 0.4 },
-    wild = { 1.0, 0.35, 0.85, 0.75 },
+    stable = { 1.0, 0.35, 0.85, 0.75 },
     between = { 0.95, 0.95, 1.0, 0.6 },
 }
+
+-- Nebulae by kind: colour, and the alpha in a blob's middle. A dark one shows as a dull brown.
+local CLOUD_COLORS = {
+    emission = { 0.85, 0.3, 0.45, 0.3 },
+    reflection = { 0.3, 0.5, 1.0, 0.28 },
+    dark = { 0.42, 0.3, 0.22, 0.3 },
+}
+-- How much wider a blob's light is drawn than the blob.
+local CLOUD_SPREAD = 1.5
 
 -- Dot sizes of small and tiny systems.
 local DOT_SIZE = { small = 3, tiny = 2 }
@@ -313,6 +324,7 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
 
     -- The haze, under the links and systems.
     if options.haze then self:drawHazeMesh(xs, ys, zs, at, params) end
+    if options.nebulae and at == "real" then self:drawNebulae(params) end
 
     -- Each link's colour and width: by kind, or tinted by its ends' colours. Worked out again when the
     -- systems' colours or the link options may have changed.
@@ -323,13 +335,13 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
             local ea, eb = link.a, link.b
             local r, g, b, a
             if options.linkColor then r, g, b, a = options.linkColor(link) end
-            if not r and options.tintLinks and link.kind ~= "wild" then
+            if not r and options.tintLinks and link.kind ~= "stable" then
                 r, g, b = 0.5 * (cr[ea] + cr[eb]), 0.5 * (cg[ea] + cg[eb]), 0.5 * (cb[ea] + cb[eb])
                 a = link.kind == "tree" and 0.5 or 0.32
             end
             if not r then
                 local c = LINK_COLORS[link.kind] or LINK_COLORS.extra
-                if link.kind ~= "wild" and not colorFn and graph.systems[ea].cluster ~= graph.systems[eb].cluster then
+                if link.kind ~= "stable" and not colorFn and graph.systems[ea].cluster ~= graph.systems[eb].cluster then
                     c = LINK_COLORS.between
                 end
                 r, g, b, a = c[1], c[2], c[3], c[4]
@@ -536,6 +548,51 @@ function GalaxyMap:hazeCells(xs, ys, zs)
     return list
 end
 
+---Adds a soft round light to a mesh of them (`drawLights`): at a place in the galaxy, of a colour, an alpha in the
+---middle, and as wide as `scale` times what the mesh is drawn at.
+local function addLight(mesh, i, x, y, z, r, g, b, alpha, scale)
+    -- Alpha in the density's place, size scale in its own (`vertex/galaxymap`).
+    local qa = 2 * math.floor(alpha * 255 + 0.5)
+    local qs = 2 * math.floor(scale * 64 + 0.5)
+    mesh:addVertex(x, y, z, r, g, b, qa, qs)
+    mesh:addVertex(x, y, z, r, g, b, qa + 1, qs)
+    mesh:addVertex(x, y, z, r, g, b, qa + 1, qs + 1)
+    mesh:addVertex(x, y, z, r, g, b, qa, qs + 1)
+    local v = 4 * (i - 1)
+    mesh:addQuad(v, v + 1, v + 2, v + 3)
+end
+
+---Draws a mesh of lights, each `reach` light years across at a scale of 1.
+local function drawLights(mesh, params, reach)
+    local pass = Renderer:currentPass()
+    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_haze')
+    pass:setPipeline(Pipelines.get(shader, MESH_STATES.glow))
+    meshParams(pass, shader, params, { 0, 0, 0, 0 }, 2, 1, 0.5 * reach * params.scale * GLOW_SHRINK, false, 0, 1,
+        GLOW_PAD)
+    pass:drawMesh(mesh)
+end
+
+---The galaxy's nebulae: each blob a soft light of its nebula's colour, wider than the blob, since a light fades
+---toward its edge.
+function GalaxyMap:drawNebulae(params)
+    local graph = self.graph
+    if #graph.nebulae == 0 then return end
+    local across = 2 * (graph.medianLink > 0 and graph.medianLink or 1)
+    if not self.nebulaMesh then
+        local mesh, i = Mesh.Create(), 0
+        for _, nebula in ipairs(graph.nebulae) do
+            local c = CLOUD_COLORS[nebula.kind] or CLOUD_COLORS.emission
+            for _, b in ipairs(nebula.blobs) do
+                i = i + 1
+                addLight(mesh, i, nebula.x + b.x, nebula.y + b.y, nebula.z + b.z, c[1], c[2], c[3], c[4],
+                    math.min(7, 2 * b.r * CLOUD_SPREAD / across))
+            end
+        end
+        self.nebulaMesh = mesh
+    end
+    drawLights(self.nebulaMesh, params, across)
+end
+
 ---The haze as one mesh of cell lights, at the positions `at` names: each cell's light at its middle,
 ---tinted by its density, the thin rim's cool blue to the core's warm white, stronger and wider the
 ---more systems it holds.
@@ -550,28 +607,14 @@ function GalaxyMap:drawHazeMesh(xs, ys, zs, at, params)
             local r = HAZE_COOL[1] + (HAZE_WARM[1] - HAZE_COOL[1]) * d
             local g = HAZE_COOL[2] + (HAZE_WARM[2] - HAZE_COOL[2]) * d
             local b = HAZE_COOL[3] + (HAZE_WARM[3] - HAZE_COOL[3]) * d
-            local alpha, scale = math.min(0.45, 0.07 + 0.05 * k), 1 + 0.12 * math.sqrt(k)
-            -- Alpha in the density's place, size scale in its own (`vertex/galaxymap`).
-            local qa = 2 * math.floor(alpha * 255 + 0.5)
-            local qs = 2 * math.floor(scale * 64 + 0.5)
-            local x, y, z = c[1] / k, c[2] / k, c[3] / k
-            mesh:addVertex(x, y, z, r, g, b, qa, qs)
-            mesh:addVertex(x, y, z, r, g, b, qa + 1, qs)
-            mesh:addVertex(x, y, z, r, g, b, qa + 1, qs + 1)
-            mesh:addVertex(x, y, z, r, g, b, qa, qs + 1)
-            local v = 4 * (i - 1)
-            mesh:addQuad(v, v + 1, v + 2, v + 3)
+            addLight(mesh, i, c[1] / k, c[2] / k, c[3] / k, r, g, b, math.min(0.45, 0.07 + 0.05 * k),
+                1 + 0.12 * math.sqrt(k))
         end
         m = { mesh = mesh, at = at }
         self.hazeMeshes = m
     end
-    local pass = Renderer:currentPass()
-    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_haze')
-    pass:setPipeline(Pipelines.get(shader, MESH_STATES.glow))
     -- A cell's light reaches about three links (more for a full cell).
-    local reach = 3.2 * (graph.medianLink > 0 and graph.medianLink or 1) * params.scale
-    meshParams(pass, shader, params, { 0, 0, 0, 0 }, 2, 1, 0.5 * reach * GLOW_SHRINK, false, 0, 1, GLOW_PAD)
-    pass:drawMesh(m.mesh)
+    drawLights(m.mesh, params, 3.2 * (graph.medianLink > 0 and graph.medianLink or 1))
 end
 
 -- The clouds' ring fans: points round the circle, and the rings' radii and alphas (of the middle's),
@@ -655,7 +698,7 @@ function GalaxyMap:drawClusters(x0, y0, w, h)
         local bx, by = project(layout.x[cl.b], layout.y[cl.b])
         local c = LINK_COLORS.tree
         for _, li in ipairs(cl.links) do
-            if graph.links[li].kind == "wild" then c = LINK_COLORS.wild end
+            if graph.links[li].kind == "stable" then c = LINK_COLORS.stable end
         end
         Imm.Line(ax, ay, bx, by, paint(ink, c[1], c[2], c[3], c[4]), 1 + 3 * #cl.links / most)
     end

@@ -109,6 +109,10 @@ local TEMPLATES = {
             factionName(m, e.actors[2]))
     end,
     charter = function(m, e)
+        if e.outcome == "far" then
+            return string.format("%s settles far-off %s, which governs itself as %s, sworn to it",
+                factionName(m, e.actors[2]), systemName(m, e.place), factionName(m, e.actors[1]))
+        end
         return string.format("%s charters %s at %s, sworn to it", factionName(m, e.actors[2]),
             factionName(m, e.actors[1]), systemName(m, e.place))
     end,
@@ -119,6 +123,10 @@ local TEMPLATES = {
         elseif e.outcome == "sworn" then
             return string.format("%s's people at %s break away as %s and swear to %s", factionName(m, e.actors[2]),
                 systemName(m, e.place), factionName(m, e.actors[1]), factionName(m, e.actors[3]))
+        end
+        if e.outcome == "vassal" then
+            return string.format("%s leads %s at %s to rule itself, still sworn to %s", figureName(m, e.figures[1]),
+                factionName(m, e.actors[1]), systemName(m, e.place), factionName(m, e.actors[2]))
         end
         if e.outcome == "branch" then
             return string.format("%s's people at %s break away as %s", factionName(m, e.actors[2]), systemName(m, e.place),
@@ -133,6 +141,10 @@ local TEMPLATES = {
     end,
     extinction = function(m, e) return string.format("%s is no more", factionName(m, e.actors[1])) end,
     discovery = function(m, e)
+        if e.outcome == "wormhole" then
+            return string.format("%s studies the wormhole at %s and learns how gates are made",
+                factionName(m, e.actors[1]), systemName(m, e.place))
+        end
         return string.format("%s's discoveries bring %s into its %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),
             e.outcome or "next era")
     end,
@@ -234,7 +246,7 @@ local TOLD = {
     },
     schism = {
         us = function(m, e)
-            if e.outcome == "loyal" then
+            if e.outcome == "loyal" or e.outcome == "vassal" then
                 return string.format("%s founds us at %s, sworn to %s", figureName(m, e.figures[1]),
                     systemName(m, e.place), factionName(m, e.actors[2]))
             end
@@ -242,7 +254,7 @@ local TOLD = {
                 factionName(m, e.actors[2]))
         end,
         them = function(m, e)
-            if e.outcome == "loyal" then
+            if e.outcome == "loyal" or e.outcome == "vassal" then
                 return string.format("our people at %s found %s, sworn to us", systemName(m, e.place),
                     factionName(m, e.actors[1]))
             end

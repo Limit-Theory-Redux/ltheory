@@ -96,9 +96,10 @@ end
 local function gave(e, systemId, faction, from)
     if e.actors[1] ~= faction then return false end
     -- A breakaway takes systems next to the one it is recorded at.
-    if e.kind == Kind.Schism then return e.outcome == nil and e.actors[2] == from end
+    if e.kind == Kind.Schism then return (e.outcome == nil or e.outcome == "vassal") and e.actors[2] == from end
     if e.place ~= systemId then return false end
     return e.kind == Kind.Conquest or e.kind == Kind.Dominance or (e.kind == Kind.Colony and e.outcome == nil)
+        or (e.kind == Kind.Charter and e.outcome == "far")
         or (e.kind == Kind.Haven and e.outcome == "realm")
 end
 

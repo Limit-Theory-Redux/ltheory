@@ -28,6 +28,7 @@ end)
 ---@field frames table[]|nil The list the frames go into as they are taken (`record`)
 ---@field onModel fun(model: CivModel)|nil Called with the model once it is made, before it runs
 ---@field onDone fun(run: GenesisRun)|nil Called once the history has run, with its model, frames and annals
+---@field spread string|nil How civilization spreads (`Config/Gen/Rulesets/History`); nil: by the open rule
 ---@field settleDifficulty number|nil How hard new systems are to settle (`CivModel.settleDifficulty`, 1 by default)
 
 ---@class GenesisRun
@@ -52,7 +53,8 @@ function Genesis:begin(opts)
         local clock = TimeStamp.Now()
         local model, frames, annals = History.runOnGalaxy(opts.galaxy, opts.seed, opts.years, {
             systems = opts.systems, record = opts.record, frames = opts.frames, onModel = opts.onModel,
-            model = { settleDifficulty = opts.settleDifficulty }, onStep = function() FrameScheduler:checkpoint() end })
+            model = { settleDifficulty = opts.settleDifficulty, spread = opts.spread },
+            onStep = function() FrameScheduler:checkpoint() end })
         -- The history's present is the game's start: from here its realms keep their home fleets.
         model:process("homefleet"):begin(model)
         run.model, run.frames, run.annals, run.seconds = model, frames, annals, clock:getElapsed()
