@@ -178,6 +178,23 @@ function ConvoySceneTest:track(leg, place, reach)
     end
 end
 
+---How a ship's flight stands: its docking, the order it flies, its drive and its own speed.
+---@param ship Entity
+---@return string
+local function flightOf(ship)
+    local docking, queue = ship:get(require('Modules.Docking.Components').Docking), ship:get(Nav.Components.OrderQueue)
+    local order = queue and queue:head() and Registry:getEntityById(queue:head())
+    local progress = order and order:get(Nav.Components.OrderProgress)
+    local drive = ship:get(require('Modules.Constructs.Components').TravelDrive)
+    local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+    local function km(units) return ScaleConfig:toRealMeters(units, "starSystem") / 1000 end
+    return string.format("docking %s, order %s %s, %.0f km left, drive %s x%.3g, %.3g km/s",
+        docking and docking:getPhase() or "-", order and order:get(Nav.Components.NavOrder):getKind() or "-",
+        order and Nav.status(order) or "-",
+        km(progress and progress.distanceLeft or 0), drive and drive:getState() or "-",
+        drive and drive:getCurrentMult() or 0, body and km(body:getVelocity():length()) or -1)
+end
+
 ---The convoy's stage and where its ships are, now and then.
 function ConvoySceneTest:report()
     if self:elapsed() < (self.logAt or 0) then return end
@@ -203,22 +220,6 @@ function ConvoySceneTest:report()
                 flightOf(m.ship))
         end
     end
-end
-
----How a ship's flight stands: its docking, the order it flies, its drive and its own speed.
----@param ship Entity
----@return string
-local function flightOf(ship)
-    local docking, queue = ship:get(require('Modules.Docking.Components').Docking), ship:get(Nav.Components.OrderQueue)
-    local order = queue and queue:head() and Registry:getEntityById(queue:head())
-    local progress = order and order:get(Nav.Components.OrderProgress)
-    local drive = ship:get(require('Modules.Constructs.Components').TravelDrive)
-    local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
-    local function km(units) return ScaleConfig:toRealMeters(units, "starSystem") / 1000 end
-    return string.format("docking %s, order %s %s, %.0f km left, drive %s x%.3g, %.3g km/s",
-        docking and docking:getPhase() or "-", order and order:get(Nav.Components.NavOrder):getKind() or "-", order and Nav.status(order) or "-",
-        km(progress and progress.distanceLeft or 0), drive and drive:getState() or "-",
-        drive and drive:getCurrentMult() or 0, body and km(body:getVelocity():length()) or -1)
 end
 
 ---Sends a convoy of any faction here to any neighbour, as the system would when one is due.
