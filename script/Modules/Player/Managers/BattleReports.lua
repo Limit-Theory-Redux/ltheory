@@ -3,6 +3,8 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 local BattleSystem = require("Modules.Factions.Systems.BattleSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Reputation = require("Modules.Factions.Managers.Reputation")
+local CoreComponents = require("Modules.Core.Components")
+local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerStance = require("Modules.Player.Managers.PlayerStance")
@@ -61,6 +63,30 @@ end)
 ---@field balance number The first side's part of the balance
 ---@field change number
 ---@field standing integer `CombatPower.standing`, for the first side
+---@field track { at: number, balance: number }[] The balance each time it was told
+---@field members table<integer, string> What the ships the player saw in it are, by id
+
+---One kind of ship on a side of a battle.
+---@class BattleKind
+---@field name string
+---@field own boolean Whether it is the ship the player flies, not a kind
+---@field count integer
+---@field lost integer
+---@field hull number What is left of their hulls and armor
+---@field full number And at most
+---@field strength number
+
+---What the player makes out of one side of a battle.
+---@class BattleSideDetail
+---@field hull number|nil What is left of its hulls and armor, 0 to 1; nil when it is only sensed
+---@field shield number|nil And of its shields; nil without any
+---@field rate number|nil Damage a second its weapons deal when every shot hits
+---@field kinds BattleKind[] Strongest first
+---@field own Entity[] The player's ships on it
+---@field unknown integer Ships nobody could make out
+
+-- The most points of a battle's balance a report keeps.
+local TRACK_MOST = 120
 
 ---Forgets every report, for a new world.
 function BattleReports:clear()
@@ -111,7 +137,7 @@ end
 
 ---The tier the player's sensor reads each thing at now, by entity.
 ---@return table<integer, integer>
-local function tiersNow()
+function BattleReports.tiersNow()
     local tiers, ship = {}, PlayerManager:getShip()
     local Sensor = require("Modules.Sensors.Components").Sensor
     local sensor = ship and Registry:alive(ship.id) and ship:get(Sensor)
@@ -224,6 +250,17 @@ local function offBy(id, side)
     return (x - math.floor(x)) * 2 - 1
 end
 
+---A strength as someone who can't make it all out would put it: between two rounded numbers.
+---@param strength number
+---@param id integer What the guess is about, and `side`: the same guess every time
+---@param side integer
+---@return number low, number high
+function BattleReports.guessOf(strength, id, side)
+    local guess = Config.game.battles.guess
+    local middle = strength * (1 + offBy(id, side) * guess * 0.5)
+    return rough(middle * (1 - guess)), rough(middle * (1 + guess))
+end
+
 ---@param side BattleSide
 ---@return string
 local function sideName(side)
@@ -265,18 +302,100 @@ function BattleReports:write(battle, source, by, now)
             if Reputation:isPlayers(member.entity) then own = own + 1 end
         end
         local low, high = side.strength, side.strength
-        if not exact then
-            local middle = side.strength * (1 + offBy(battle.id, i) * self.config.guess * 0.5)
-            low, high = rough(middle * (1 - self.config.guess)), rough(middle * (1 + self.config.guess))
-        end
+        if not exact then low, high = self.guessOf(side.strength, battle.id, i) end
         sides[i] = { name = sideName(side), faction = side.faction, stance = stanceOf(side, ship), low = low,
             high = high, own = own, ships = exact and #side.ships or nil,
             arriving = exact and side.arrivingStrength or nil, lost = exact and side.lost or nil }
     end
     local before = self.reports[battle.id]
+    -- How the balance went, as far as the player heard of it.
+    local track = before and before.track or {}
+    track[#track + 1] = { at = now, balance = battle.balance }
+    if #track > TRACK_MOST then
+        -- Half as many tell a long battle as well: every other one goes, not the first or the last.
+        for i = math.floor((#track - 1) / 2), 1, -1 do table.remove(track, i * 2) end
+    end
     return { id = battle.id, at = now, source = source, by = by, x = battle.x, y = battle.y, z = battle.z,
         radius = battle.radius, place = before and before.place or placeOf(battle), since = battle.since, sides = sides,
-        balance = battle.balance, change = battle.change, standing = battle.standing }
+        balance = battle.balance, change = battle.change, standing = battle.standing, track = track,
+        members = before and before.members or {} }
+end
+
+-- What the ship the player flies is called among the kinds of a battle.
+local FLOWN = "Your ship"
+
+---What each ship in the system is, in words, by id.
+---@return table<integer, string>
+local function shipKinds()
+    local ShipKinds, kinds = require("Shared.Definitions.ShipKindDefs"), {}
+    for _, record in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
+        kinds[record.entity.id] = ShipKinds[record.kind] and ShipKinds[record.kind].name
+    end
+    for drone in Registry:view(ConstructComponents.StationDrone) do kinds[drone.id] = "Drone" end
+    local flown = PlayerManager:getShip()
+    if flown then kinds[flown.id] = FLOWN end
+    return kinds
+end
+
+---What the player makes out of the ships in a battle, side by side with the report's; nil for one they only heard of,
+---or that is over. Read from the ships as they are, so asked for while someone looks at it.
+---@param report BattleReport
+---@return BattleSideDetail[]|nil
+function BattleReports:detail(report)
+    local battle = report.source ~= "reported" and BattleSystem:getBattle(report.id)
+    if not battle then return nil end
+    local exact = report.source == "seen"
+    local kindOf, tiers = shipKinds(), exact and {} or self.tiersNow()
+    local details = {}
+    for i, side in ipairs(battle.sides) do
+        local out = { rate = 0, kinds = {}, own = {}, unknown = 0 }
+        local hull, hullFull, shield, shieldFull, byKind = 0, 0, 0, 0, {}
+        local function entryOf(name)
+            local entry = byKind[name]
+            if not entry then
+                entry = { name = name, own = name == FLOWN, count = 0, lost = 0, hull = 0, full = 0, strength = 0 }
+                byKind[name], out.kinds[#out.kinds + 1] = entry, entry
+            end
+            return entry
+        end
+        for _, member in ipairs(side.ships) do
+            local ship = Registry:alive(member.id)
+            local health = ship and ship:get(CoreComponents.Health)
+            local defense = ship and ship:get(ConstructComponents.Defense)
+            if health and not exact and (tiers[member.id] or 0) < 2 then
+                out.unknown = out.unknown + 1
+            elseif health then
+                local name = kindOf[member.id] or "Ship"
+                local h = health:getCurrentHealth() + (defense and defense:getArmor() or 0)
+                local full = health:getMaxHealth() + (defense and defense:getMaxArmor() or 0)
+                hull, hullFull, out.rate = hull + h, hullFull + full, out.rate + member.rate
+                if defense then
+                    shield, shieldFull = shield + defense:getCurrentShield(), shieldFull + defense:getMaxShield()
+                end
+                local entry = entryOf(name)
+                entry.count, entry.strength = entry.count + 1, entry.strength + member.strength
+                entry.hull, entry.full = entry.hull + h, entry.full + full
+                if Reputation:isPlayers(ship) then out.own[#out.own + 1] = ship end
+            end
+        end
+        if exact then
+            out.hull = hullFull > 0 and hull / hullFull or 0
+            out.shield = shieldFull > 0 and shield / shieldFull or nil
+        else
+            out.rate = nil
+        end
+        -- Those the player saw in it before they were lost.
+        for _, id in ipairs(side.fallen) do
+            local name = report.members[id]
+            if name then entryOf(name).lost = entryOf(name).lost + 1 end
+        end
+        table.sort(out.kinds, function(a, b)
+            if a.strength ~= b.strength then return a.strength > b.strength end
+            return a.name < b.name
+        end)
+        details[i] = out
+    end
+    return details
 end
 
 ---Brings the reports up to date with what the player can see and is told.
@@ -285,12 +404,20 @@ function BattleReports:update(now)
     local ship = PlayerManager:getShip()
     if not ship or not Registry:alive(ship.id) then return end
     local battles = BattleSystem:getBattles()
-    local tiers = #battles > 0 and tiersNow() or {}
+    local tiers = #battles > 0 and self.tiersNow() or {}
+    local kinds
     for _, battle in ipairs(battles) do
         local report = self.reports[battle.id]
         local source = self:sourceOf(battle, tiers)
         if source then
-            self.reports[battle.id] = self:write(battle, source, nil, now)
+            report = self:write(battle, source, nil, now)
+            self.reports[battle.id] = report
+            if source == "seen" then
+                kinds = kinds or shipKinds()
+                for _, side in ipairs(battle.sides) do
+                    for _, member in ipairs(side.ships) do report.members[member.id] = kinds[member.id] or "Ship" end
+                end
+            end
         elseif not report or now - report.at >= self.config.reportS then
             local witness = self:witnessOf(battle)
             if witness then

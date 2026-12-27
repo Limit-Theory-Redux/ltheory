@@ -39,7 +39,7 @@ deterministic identity in `ProceduralCatalog`.
   its `style` (`Enums.Weapon.ProjectileStyle`), colours, head and tail sizes, a
   `muzzleFlash`, a `firingLight` and its `impact` presets for hull and shield.
 - **Beams** (`BeamDefs.lua`): tick interval, sway, a `duration`, a `visual` with
-  its `style` (`Enums.Weapon.BeamStyle`) and width, and `impact` presets on the
+  its `style` (`Enums.Weapon.BeamStyle`) and width (from a gun of `GunSize`'s reference), and `impact` presets on the
   beam itself. A laser's visual is its laser profile's presentation.
 
 | Kind | Effect | Look |
@@ -85,7 +85,15 @@ deterministic identity in `ProceduralCatalog`.
   where it passed close to the eye.
 - **Beams**: `BeamEntity` picks its fragment shader by the visual's style and
   passes the time. They share `include/beam.glsl`: light round a segment, like the
-  shots', with fine structure left out where a pixel cannot show it.
+  shots', with fine structure left out where a pixel cannot show it. However thin, a beam is drawn a
+  pixel or so wide and keeps nearly half its light, so it is seen from far off; the fewer pixels it
+  covers, the more of its core takes its own colour, so its weapon is told by it from any distance.
+- **The gun's size**: a visual's widths are authored for a gun of one size, and `Shared/Helpers/GunSize.lua`
+  fits them to the gun that fires: a beam is as much thinner as its gun is smaller (`GunSize.beam`), and
+  thicker by the square root for a larger one. Shots' glow, their smoke, and the reach of shots', beams' and
+  firing guns' lights shrink by the square root and never grow (`GunSize.glow`); so do a beam's impact flashes,
+  to half at the least (a shot's go by its damage). A muzzle flash is as large as its turret. A mining laser
+  counts as a gun of a twentieth of its ship's radius (`GunSize.emitterOf`), and is wider the stronger its model.
 - **Impacts**: `ImpactEffectEntity` throws off what was hit, out of its surface
   (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy
   (metal boiled off in a jet), kinetic (a flash and molten drops), shield (thin plasma;

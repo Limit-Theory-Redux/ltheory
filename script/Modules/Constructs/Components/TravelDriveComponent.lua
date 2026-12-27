@@ -67,11 +67,6 @@ function TravelDriveComponent:setWing(v)        self._wing = v end
 function TravelDriveComponent:setPace(speed, doubleS) self._paceSpeed, self._paceDoubleS = speed, doubleS end
 function TravelDriveComponent:setWanted(x, y, z) self._wantX, self._wantY, self._wantZ = x, y, z end
 
----Puts the drive at idle, as if it had never charged.
-function TravelDriveComponent:rest()
-    self._state, self._currentMult, self._chargeTime, self._activeTime = "idle", 1.0, 0, 0
-end
-
 --- How full the drive is (0-1): how far it has charged, and what hits left of it once it runs.
 ---@return number
 function TravelDriveComponent:getChargeProgress()

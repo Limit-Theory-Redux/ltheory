@@ -186,6 +186,24 @@ fn a_removed_agent_is_no_longer_in_the_scene() {
 }
 
 #[test]
+fn a_lost_agent_gets_no_input_and_is_no_longer_in_the_scene() {
+    let (mut world, flier, blocker) = flier_and_blocker();
+    world.set_behaviour(blocker, Some(goal(DVec3::new(500.0, 0.0, -200.0))));
+    world.step(TICK_S);
+    let blocked = axes_of(&world, flier);
+    world.lose(blocker);
+    world.step(TICK_S);
+    let mut alone = World::new();
+    let only = alone.add_agent(PROFILE);
+    alone.set_behaviour(only, Some(goal(DVec3::new(0.0, 0.0, -1000.0))));
+    alone.step(TICK_S);
+    assert_ne!(axes_of(&world, flier), blocked);
+    assert_eq!(axes_of(&world, flier), axes_of(&alone, only));
+    assert_eq!(axes_of(&world, blocker), [0.0; AXIS_COUNT]);
+    assert!(!world.arrived(blocker));
+}
+
+#[test]
 fn a_free_slot_before_an_agent_does_not_change_how_it_is_steered() {
     let (mut compact, flier, _) = flier_and_blocker();
     compact.step(TICK_S);

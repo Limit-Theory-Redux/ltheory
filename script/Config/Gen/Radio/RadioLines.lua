@@ -227,6 +227,32 @@ return {
             },
         },
     },
+    -- And for a station that raiders hold up.
+    stationRaided = {
+        channel = "distress", priority = 3,
+        parts = {
+            {
+                "Raiders are lying off our docks!", "Pirates! They want our stores!",
+                "Raiders out there, just past our guns!",
+                { "This is a distress call. Raiders are holding us up.", manner = "formal" },
+                { "They want us to pay. Let them come closer!", manner = "brash" },
+            },
+            {
+                "Anyone in range, we need help!", "All guards, get out there!", "Requesting any armed ship nearby!",
+                { "We can't hold out long.", manner = "nervous" },
+            },
+        },
+    },
+    stationRobbed = {
+        channel = "distress", priority = 4,
+        parts = {
+            {
+                "They have what they came for.", "Part of our stores is gone!",
+                { "We gave them the goods. Nobody was hurt.", manner = "formal" },
+                { "Next time we have guards out there!", manner = "brash" },
+            },
+        },
+    },
     retreating = {
         channel = "open", priority = 2,
         parts = {

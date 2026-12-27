@@ -7,6 +7,9 @@ use crate::controller::Gain;
 /// Below this squared length (length units squared), a vector is too short to take a direction from.
 pub(crate) const TINY_SQ: f64 = 1e-24;
 
+/// The system's up in world axes: the normal of its reference plane. What is level is across it.
+pub const SYSTEM_UP: DVec3 = DVec3::Y;
+
 /// The fraction of the forward thrust an agent spends on holding a circular orbit.
 pub const ORBIT_THRUST_SHARE: f64 = 0.5;
 
@@ -315,8 +318,7 @@ fn stand_off_point(body: &Body, target: &Body, stand_off: f64) -> DVec3 {
 /// one before, kept square to its nose: the horizontal there turns too fast with the nose to use.
 const NEAR_VERTICAL_SQ: f64 = 1e-4;
 
-/// The right of a leader's level frame: square to its nose and horizontal (the system's up is
-/// +y), so a leader that banks or rolls doesn't swing its slots about its nose. Of the two
+/// The right of a leader's level frame: square to its nose and level (across [`SYSTEM_UP`]), so a leader that banks or rolls doesn't swing its slots about its nose. Of the two
 /// horizontals, the one on the side of `previous`, the right of the step before, so the frame
 /// never flips: not as the nose passes through straight up or down (a loop, a dive), nor as the
 /// leader rolls through a knife edge. Near vertical it is `previous` kept square to the nose.
@@ -324,7 +326,7 @@ const NEAR_VERTICAL_SQ: f64 = 1e-4;
 pub fn level_right(leader: &Body, previous: Option<DVec3>) -> DVec3 {
     let forward = leader.frame.forward;
     let reference = previous.unwrap_or(leader.frame.right);
-    let level = forward.cross(DVec3::Y);
+    let level = forward.cross(SYSTEM_UP);
     if level.length_squared() < NEAR_VERTICAL_SQ {
         let square = reference - forward * reference.dot(forward);
         return unit_or(square, leader.frame.right);
