@@ -10,11 +10,15 @@ local Component = require("Core.ECS.Component")
 ---@field openS number Seconds since it stands open
 ---@field fleet WormholeFleetShip[]|nil Who goes through before the ship itself, once it stands open
 ---@field isGoing boolean|nil Whether the ship itself is on its way in
----@overload fun(self: WormholeDriveComponent): WormholeDriveComponent subclass internal
----@overload fun(): WormholeDriveComponent subclass external
-local WormholeDriveComponent = Subclass("WormholeDriveComponent", Component, function(self)
+---@field isSlow boolean|nil An expedition ship's: it charges as long as the way is hard (`ExpeditionSystem.chargeFor`)
+---@field chargeS number|nil How long this charge takes in all, for one that differs from ship to ship
+---@field isDamaged boolean|nil A slow one that a hard crossing damaged: it charges longer until the ship docks
+---@field takesPlayer boolean|nil Whether the player goes along with the ship
+---@overload fun(self: WormholeDriveComponent, isSlow: boolean|nil): WormholeDriveComponent subclass internal
+---@overload fun(isSlow: boolean|nil): WormholeDriveComponent subclass external
+local WormholeDriveComponent = Subclass("WormholeDriveComponent", Component, function(self, isSlow)
     self:setComponentName("WormholeDrive")
-    self.charge, self.openS = 0, 0
+    self.charge, self.openS, self.isSlow = 0, 0, isSlow or nil
 end)
 
 ---@class WormholeFleetShip
@@ -32,6 +36,7 @@ end
 ---Lets go of everything it was doing.
 function WormholeDriveComponent:rest()
     self.to, self.charge, self.wormhole, self.fleet, self.isGoing, self.openS = nil, 0, nil, nil, nil, 0
+    self.chargeS, self.takesPlayer = nil, nil
 end
 
 return WormholeDriveComponent

@@ -160,7 +160,8 @@ function AgentCommands:canTake(ship, kind, target)
     end
     if wants == "system" then
         if type(target) ~= "number" then return "no system" end
-        if not farAssets():gateToward(target) then return "no way there" end
+        local opens = wormholes():driveOf(ship) and wormholes():isNextDoor(target)
+        if not opens and not farAssets():gateToward(target) then return "no way there" end
     end
     return nil
 end
@@ -474,7 +475,8 @@ function AgentCommands:openWay(ship, agent)
         if drives:isCharging(ship) and speedOf(ship) > self.restMS then self:holdHere(ship, agent) end
         return
     end
-    local next = farAssets():nextToward(agent.commandSystem)
+    local next = drives:isNextDoor(agent.commandSystem) and agent.commandSystem
+        or farAssets():nextToward(agent.commandSystem)
     if not next then return self:lift(ship, agent) end
     local ok, _, centre, reach = drives:begin(ship, next)
     if ok then

@@ -122,6 +122,10 @@ local TEMPLATES = {
             return string.format("%s settles far-off %s, which governs itself as %s, sworn to it",
                 factionName(m, e.actors[2]), systemName(m, e.place), factionName(m, e.actors[1]))
         end
+        if e.outcome == "cutOff" then
+            return string.format("a wormhole closes behind settlers of %s, who are left at %s and call themselves %s",
+                factionName(m, e.actors[2]), systemName(m, e.place), factionName(m, e.actors[1]))
+        end
         return string.format("%s charters %s at %s, sworn to it", factionName(m, e.actors[2]),
             factionName(m, e.actors[1]), systemName(m, e.place))
     end,

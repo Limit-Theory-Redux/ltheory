@@ -26,6 +26,7 @@ end)
 ---@field ships integer|nil Warships seen
 ---@field system integer|nil The galaxy's system it happened in
 ---@field place string|nil What it happened near
+---@field passing integer|nil The wormhole it tells of (`PassingWormhole.id`)
 ---@field at number When it happened (`MarketplaceSystem:now()`)
 ---@field worth number What it is worth before anyone's interest in it
 ---@field fee number What decrypting it costs

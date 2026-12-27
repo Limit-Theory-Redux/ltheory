@@ -4,6 +4,7 @@ local Legends = require("Shared.History.Legends")
 local Order = require("Shared.History.Civ.OrderProcess")
 local Lawlessness = require("Shared.Law.Lawlessness")
 local HomeFleets = require("Shared.History.HomeFleets")
+local Ways = require("Shared.History.Ways")
 local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
 
 -- Design: doc/script/history.md
@@ -104,7 +105,8 @@ end
 ---The factions present in the system, largest first, as { faction, stations, fleet, groups }: its fleet there without
 ---the home fleet, and that one's groups (`HomeFleets.split`). A system no living
 ---faction holds stations in takes the factions of the nearest systems that are held (by links), up to
----`model.maxHolders` of them, each with a station's foothold.
+---`model.maxHolders` of them, each with a station's foothold; where the history builds its ways one by one
+---(`Ways.isOpen`) it stays empty instead.
 ---@param model CivModel
 ---@param system CivSystem
 ---@return { faction: CivFaction, stations: number, fleet: number, groups: table[]|nil }[] present, boolean settled
@@ -120,7 +122,7 @@ local function presentIn(model, system)
             if h.stations > 0 then held = true end
         end
     end
-    if held then return present, false end
+    if held or not Ways.isOpen(model) then return present, false end
     -- No one holds it: the neighbours come, nearest first, in link order.
     present = {}
     local seen, frontier, taken = { [system.id] = true }, { system.id }, {}
@@ -317,6 +319,20 @@ end
 ---@field faction CivFaction The largest of them
 ---@field factionSystems integer The systems the largest controls in the history
 
+---The layout of a system nobody lives in: its ore, its gas and its raiders, no factions and no stations.
+---@param model CivModel
+---@param system CivSystem
+---@param layout EconomyLayout
+---@return EconomyLayout seeded, HistorySeeded taken
+local function wild(model, system, layout)
+    local seeded = DeepClone(layout)
+    seeded.factions, seeded.relations = {}, {}
+    seeded.history = { system = system.id, name = system.name, year = model.year }
+    Seeder.raiders(model, system, seeded, 1)
+    return seeded, { system = system, factions = {}, relations = {}, settled = false, scale = 0, factionSystems = 0,
+        shipsPerShip = 1 }
+end
+
 ---A layout for the star system that takes the history's present.
 ---@param model CivModel A history that has run
 ---@param layout EconomyLayout The system's planned economy (not changed)
@@ -327,6 +343,11 @@ function Seeder.seed(model, layout, systemId)
     local system = Seeder.systemFor(model, systemId)
     if not system or #layout.factions == 0 then return DeepClone(layout), nil end
     local present, settled = presentIn(model, system)
+    if not Ways.isOpen(model) then
+        local lived = false
+        for _, p in ipairs(present) do lived = lived or p.stations > 0 end
+        if not lived then return wild(model, system, layout) end
+    end
     if #present == 0 then return DeepClone(layout), nil end
     local seeded = DeepClone(layout)
     local plans = layout.factions

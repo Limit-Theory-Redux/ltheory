@@ -34,6 +34,7 @@ local ROLE = {
     Hauler = "Carries goods between stations: trade runs, sales and delivery contracts.",
     Miner = "Mines rocks and salvages wrecks with its laser, and sells what it takes.",
     Fighter = "Armed: patrols, sweeps, escorts and bounties, or escorts your own ship.",
+    ExpeditionShip = "Opens a way into a system without gates, slowly, and carries what an outpost there needs.",
     Bomber = "Heavy missiles against large ships.",
     Corvette = "A fast hunter and escort: it catches what a frigate can't and outlasts fighters.",
     Frigate = "A warship for long fights: far more hull than any light ship, but slower.",

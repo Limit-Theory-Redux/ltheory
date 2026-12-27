@@ -471,7 +471,12 @@ function MapView:scanBodies()
         local gate = entity:get(TravelComponents.Gate)
         local record = GateManager.gates and GateManager.gates.list[gate.gateId]
         local d = self.data
-        local e = add(entryOf(entity, "gate", "Gate to " .. (d.count > 0 and d.names[gate.toward] or tostring(gate.toward))))
+        local there = d.count > 0 and d.names[gate.toward] or tostring(gate.toward)
+        local name = (record and record.isNatural and "Wormhole to " or "Gate to ") .. there
+        if record and record.passing then
+            name = string.format("%s, closes in %d min", name, math.max(1, math.ceil(record.passing.left / 60)))
+        end
+        local e = add(entryOf(entity, "gate", name))
         if e then
             e.gateToward, e.gateState = gate.toward, record and record.state or "active"
             e.color = (MapStyle.GateStates[e.gateState] or MapStyle.GateStates.active).color

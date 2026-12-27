@@ -139,6 +139,18 @@ function IntelSources.fromStation(station, ship)
     })
 end
 
+---A wormhole that opened by itself, seen from near: a realm can learn from it while it is open.
+---@param passing PassingWormhole
+---@return IntelPiece|nil learned
+function IntelSources.fromWormhole(passing)
+    local names = require("Modules.Player.Managers.FarAssets")
+    return IntelStore:add({
+        key = "wormhole " .. passing.id, what = "wormhole", how = "sighting",
+        name = string.format("Wormhole from %s to %s", names:systemName(passing.a), names:systemName(passing.b)),
+        system = Atlas.here, at = now(), worth = IntelDefs.Worth.wormhole, fee = 0, passing = passing.id,
+    })
+end
+
 ---@class SightedShips
 ---@field faction Entity
 ---@field name string
