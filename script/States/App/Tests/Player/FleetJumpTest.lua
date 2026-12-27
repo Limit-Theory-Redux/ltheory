@@ -5,8 +5,9 @@
 -- and checks that they fly to the gate and go on as records in transit (`FarAssets`, 180 s a jump),
 -- that a save and a load mid-transit keep them, and that once the player is back there they are live
 -- again when their time is up, on their standing orders. A Supply run started just before the first jump
--- ends with it: its project pays back what it held, and a notice says so. Logs each failed check and ends
--- with a failure exit code.
+-- ends with it: its project pays back what it held, and a notice says so. The player's ship and one of the
+-- three jump under a truce and come out on their own teams. Logs each failed check and ends with a failure
+-- exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/FleetJumpTest
 
@@ -23,6 +24,9 @@ local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
 local PlayerFaction     = require('Modules.Player.Managers.PlayerFaction')
 local PlayerOperations  = require('Modules.Player.Managers.PlayerOperations')
+local FactionManager    = require('Modules.Factions.Managers.FactionManager')
+local ConstructComponents = require('Modules.Constructs.Components')
+local SurrenderSystem   = require('Modules.Factions.Systems.SurrenderSystem')
 local ProjectManager    = require('Modules.Projects.Managers.ProjectManager')
 local FarAssets         = require('Modules.Player.Managers.FarAssets')
 local GameSave          = require('States.GameSave')
@@ -70,6 +74,12 @@ function FleetJumpTest:startRun()
         if kind == "leftBehind" then self.told = title end
         return self.notify(faction, kind, eyebrow, title, text)
     end
+end
+
+---The team the weapons know a ship by.
+local function teamOf(ship)
+    local targetable = ship:get(ConstructComponents.Targetable)
+    return targetable and targetable:getTeam()
 end
 
 function FleetJumpTest:finish()
@@ -152,6 +162,11 @@ function FleetJumpTest:onPreSim(data)
         self.home, self.away = self.galaxySystem, here.links[1]
         local ok, why = false, "no link"
         self:startRun()
+        local ally = PlayerFleet:ownShips()[1]
+        SurrenderSystem:truce(self.playerShip.id, true)
+        if ally then SurrenderSystem:truce(ally.id, true) end
+        self:check(teamOf(self.playerShip) == FactionManager.TRUCE_TEAM and ally ~= nil
+            and teamOf(ally) == FactionManager.TRUCE_TEAM, "the player's ship and one of the three are under truce")
         if self.away then ok, why = self:switchSystem(self.away) end
         if not self:check(ok, "the jump to system %s starts (%s)", tostring(self.away), tostring(why)) then
             return self:finish()
@@ -171,6 +186,13 @@ function FleetJumpTest:onPreSim(data)
         self:check(self.told == string.format("%d credits paid back", self.held),
             "the run's project pays back what it held, and says so (%s of %d)", tostring(self.told), self.held)
         self:check(self.run and self.run.status == "stopped", "and the run stops")
+        self:check(teamOf(self.playerShip) == FactionManager.PLAYER_TEAM, "the player's ship is on its own team (%s)",
+            tostring(teamOf(self.playerShip)))
+        local truced = 0
+        for _, ship in ipairs(PlayerFleet:ownShips()) do
+            if teamOf(ship) ~= FactionManager.PLAYER_FLEET_TEAM then truced = truced + 1 end
+        end
+        self:check(truced == 0, "and the three on the fleet's (%d are not)", truced)
         self:go("slots")
     elseif step == "slots" then
         local slotted, own = 0, PlayerFleet:ownShips()

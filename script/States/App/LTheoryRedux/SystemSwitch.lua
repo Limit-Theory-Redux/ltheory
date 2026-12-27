@@ -493,6 +493,8 @@ return function(LimitTheoryRedux)
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
+        -- Truces end with the system, before the player's ships are written down: each keeps its own team.
+        require('Modules.Factions.Managers.FactionManager'):clearTruces()
         -- Their ships that follow them near enough go through the jump with them (`FarAssets:carry`).
         FarAssets:setGame(self)
         local carried = FarAssets:carry(self.playerShip)
