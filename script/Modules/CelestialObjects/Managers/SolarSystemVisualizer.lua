@@ -27,6 +27,7 @@ local PlanetTerrainSystem = require("Modules.CelestialObjects.Systems.PlanetTerr
 local RuleEvaluator       = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext   = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+local NearbyBodies        = require("Shared.Helpers.NearbyBodies")
 local StarGasVolumes      = require("Modules.Rendering.Systems.StarGasVolumes")
 
 ---@class SolarSystemVisualizer
@@ -248,7 +249,6 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     rb:setKinematic(true)
     rb:setPos(transform:getPos())
     rb:setScale(transform:getScale())
-    if look.style == PlanetLook.Styles.Terrain and not hull then rb:setCollisionGroup(NearbyBodies.GROUND_GROUP) end
     rbCmp:setRigidBody(rb)
     physicsWorld:addRigidBody(rb)
 end
@@ -343,6 +343,8 @@ function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh
     rb:setKinematic(true)
     rb:setPos(transform:getPos())
     rb:setScale(transform:getScale())
+    -- A terrain body's ships are held over its ground, which may lie under its sphere (`GroundContactSystem`).
+    if look.style == PlanetLook.Styles.Terrain and not hull then rb:setCollisionGroup(NearbyBodies.GROUND_GROUP) end
     rbCmp:setRigidBody(rb)
     physicsWorld:addRigidBody(rb)
 end
