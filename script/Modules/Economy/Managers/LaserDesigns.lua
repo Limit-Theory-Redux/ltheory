@@ -120,6 +120,13 @@ function LaserDesigns.lose(ship)
     if design then design.state = "gone" end
 end
 
+---The found lasers that are on no ship are not the player's any more.
+function LaserDesigns.leaveStored()
+    for _, design in ipairs(found) do
+        if design.state == "stored" then design.state = "gone" end
+    end
+end
+
 ---Whether one of the player's found lasers waits to be fitted and `ship` could take it: it fires a single
 ---laser, one that isn't a found one already.
 ---@param ship Entity

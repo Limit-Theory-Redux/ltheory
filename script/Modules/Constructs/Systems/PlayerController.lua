@@ -215,8 +215,9 @@ function PlayerController:setMode(mode)
     newController:enable()
     CameraManager:setActiveCamera(modeToCamera[mode])
 
-    -- Manage cursor and ship visibility based on mode
-    local renderCmp = self.ship:get(RenderComp)
+    -- Manage cursor and ship visibility based on mode. A hull that broke up isn't drawn: its pieces are.
+    local dying = self.ship:get(require("Modules.Salvage.Components").Dying)
+    local renderCmp = not (dying and dying.brokeUp) and self.ship:get(RenderComp) or nil
     if mode == Enums.CameraMode.FirstPerson or mode == Enums.CameraMode.Chase then
         -- The flight's own cursor steers (`cursorX`, `cursorY`): it starts at the centre (no turn),
         -- and the HUD draws the aim marker where it is, in the same frame as the view. The system

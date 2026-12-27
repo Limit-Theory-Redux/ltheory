@@ -1323,32 +1323,44 @@ function SpawnerSystem:vacateStation(entity)
     end
 end
 
----Ends a ship's jobs and destroys it, leaving its wreck (with its cargo) drifting on as it moved.
+---Tells of a ship's loss once: who destroyed it gets the credit, and what it was is written down (`LossRecords`).
 ---@param ship SpawnedShip
-function SpawnerSystem:removeShip(ship)
+---@param killerId integer|nil Whose attack it was; the one its crew was last hit by, by default
+---@return table record
+function SpawnerSystem:tellLoss(ship, killerId)
     local entity = ship.entity
-    require("Modules.Presence").DormantShips:wake(entity)
-    Log.Debug("[Spawner] %s was destroyed", ship.name)
     local CrewSystem = require("Modules.People.Systems.CrewSystem")
+    if killerId then CrewSystem.lastAttacker[entity.id] = killerId end
     -- Read before the kill is credited (which forgets the attacker) and the job ended.
     local record = LossRecords.of(entity, ship.name, ship.kind, CrewSystem.lastAttacker[entity.id])
     CrewSystem:creditKill(entity)
+    WorldEvents:report("ShipLost", { ship = entity, record = record })
+    return record
+end
+
+---Leaves the wreck of a destroyed ship, with its cargo, where it is and drifting on as it moved. The ship itself
+---stays, to be taken out next (`ShipRemoval`).
+---@param ship SpawnedShip
+---@param record table Of its loss (`tellLoss`): the wreck's log
+function SpawnerSystem:leaveWreck(ship, record)
+    local entity = ship.entity
     local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     local p, v = body:getPos(), body:getVelocity()
-    local cargo = {}
-    local inventory = entity:get(Economy.Inventory)
-    for itemId in pairs(inventory and inventory:getInventory() or {}) do
-        local quantity = InventoryManager:count(inventory, itemId)
-        if quantity > 0 then cargo[itemId] = quantity end
-    end
-    -- The loss is told before its wreck is made, the order they happen in.
-    WorldEvents:report("ShipLost", { ship = entity, record = record })
     local burning = entity:get(Salvage.Burning)
     WreckSystem:wreck({ kind = ship.kind, seed = ship.seed, generation = ship.generation, hull = ship.hull,
         burnUntil = burning and burning:getUntil(),
         name = ship.name, position = Position(p.x, p.y, p.z),
-        velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo,
+        velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = record.cargo,
         field = DestructionSystem:takeField(entity), record = record })
+end
+
+---Ends a ship's jobs and destroys it, leaving its wreck. The loss is told before the wreck is made, the order they
+---happen in.
+---@param ship SpawnedShip
+function SpawnerSystem:removeShip(ship)
+    require("Modules.Presence").DormantShips:wake(ship.entity)
+    Log.Debug("[Spawner] %s was destroyed", ship.name)
+    self:leaveWreck(ship, self:tellLoss(ship))
     ShipRemoval.takeOut(self, ship)
 end
 

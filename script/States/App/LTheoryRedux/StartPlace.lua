@@ -165,8 +165,9 @@ end
 ---Where the player's ship starts in a system with stations: before one of the first planet's that isn't hostile to
 ---them; without one that can be seen in light, of the nearest planet's that has one. Nil when there is none.
 ---@param game table The game state, its stations made
+---@param only Entity|nil This station alone
 ---@return Position|nil at, Quat|nil rotation
-function StartPlace.byStation(game)
+function StartPlace.byStation(game, only)
     local home = game.planets and game.planets[1]
     if not home or not game.starEntity then return nil end
     local planets = {}
@@ -177,7 +178,8 @@ function StartPlace.byStation(game)
     end
     for _, entry in ipairs(SpawnerSystem:getStations()) do
         local body = bodyOf(entry.entity)
-        if body and not FactionManager:isHostile(FactionManager:factionOf(entry.entity), nil) then
+        if body and (not only or entry.entity == only)
+            and not FactionManager:isHostile(FactionManager:factionOf(entry.entity), nil) then
             local at, best, least = vector(body:getPos()), nil, nil
             for _, planet in ipairs(planets) do
                 local _, d = unit(plus(at, planet.at, -1))
@@ -201,6 +203,33 @@ function StartPlace.byStation(game)
         if at then
             local up = math.abs(look[2]) > 0.9 and Vec3f(1, 0, 0) or Vec3f(0, 1, 0)
             return Position(at[1], at[2], at[3]), Quat.FromLookUp(Vec3f(look[1], look[2], look[3]), up)
+        end
+    end
+    return nil
+end
+
+---A place before `station` as `byStation` finds one, else, for one in the dark or far from every planet, any clear
+---one round it. Nil when it is hemmed in.
+---@param game table
+---@param station Entity
+---@return Position|nil at, Quat|nil rotation
+function StartPlace.before(game, station)
+    local at, rotation = StartPlace.byStation(game, station)
+    if at then return at, rotation end
+    local body = bodyOf(station)
+    if not body then return nil end
+    local function units(metres) return ScaleConfig:toGameUnits(metres, "starSystem") end
+    local place = { at = vector(body:getPos()), radius = body:getBoundingRadius(), entity = station }
+    local distance = place.radius + units(NEAREST_M)
+    local near = solidsNear(game, place, 1.5 * distance)
+    for _, turn in ipairs(TURNS) do
+        for _, out in ipairs({ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+            local way = turned(out, { 0, 1, 0 }, turn)
+            local spot = plus(place.at, way, distance)
+            if isClear(spot, place, near, units(ROOM_M), units(VIEW_ROOM_M)) then
+                return Position(spot[1], spot[2], spot[3]),
+                    Quat.FromLookUp(Vec3f(-way[1], -way[2], -way[3]), Vec3f(0, 1, 0))
+            end
         end
     end
     return nil

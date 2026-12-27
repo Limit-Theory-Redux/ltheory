@@ -521,6 +521,8 @@ function DestructionSystem:hide(hull)
         end
     end
     hideTree(hull, 0)
+    local dying = hull:get(Salvage.Dying)
+    if dying then dying.brokeUp = true end
     local targetable = hull:get(ConstructComponents.Targetable)
     if targetable then targetable:setEnabled(false) end
 end

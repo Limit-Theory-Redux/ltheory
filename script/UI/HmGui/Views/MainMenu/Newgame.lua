@@ -138,6 +138,34 @@ local function getSeedView()
     return seedView
 end
 
+---A field the player types one line of text into.
+---@param text string
+---@return UIComponentTextView
+local function nameField(text)
+    return UIComponent.TextView {
+        text = text,
+        editable = true,
+        multiline = false,
+        style = {
+            font = { size = 14, family = "Unageo" },
+            brush = MenuStyle.color.fieldText,
+            selectionBrush = MenuStyle.color.selection,
+            cursorBrush = MenuStyle.color.text,
+        },
+        width = FIELD_W - 24,
+        align = { AlignHorizontal.Left, AlignVertical.Center },
+        callback = function() end,
+    }
+end
+local nameView -- the player's name, made when first drawn; it stays as typed for the next new game
+
+---The name typed for the player, or nil while the field is empty.
+---@return string|nil
+local function typedName()
+    local name = nameView and textOf(nameView):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "") or ""
+    return name ~= "" and name or nil
+end
+
 ---The player's own seed text (also while a test seed hides it).
 local function getOwnSeedText()
     if seedView and not usingTestSeed() then
@@ -203,6 +231,7 @@ local function startNewGame()
     -- Route through the app state's scene builder (UniverseManager +
     -- Rulesets + SolarSystemVisualizer) via the seam the state exposes
     -- in onInit (GameState.startGame).
+    GameState.player.newName = typedName()
     if GameState.startGame then
         GameState.startGame(seed, Scenarios[scenarioIndex])
     end
@@ -235,6 +264,22 @@ local function drawSeed(row)
         MenuStyle.playClick()
         rollSeed()
     end
+end
+
+local function drawName()
+    nameView = nameView or nameField("")
+    Gui:beginStackContainer()
+    Gui:setFixedSize(FIELD_W, FIELD_H)
+    Gui:setClipping(true)
+    Gui:setBackgroundColor(Style.Color.Void)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(Style.Color.Line)
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setMarginEx(12, 0, 0, 0)
+    nameView:render()
+    Gui:endContainer()
+    Gui:endContainer()
 end
 
 ---The index of the entry of `list` whose `key` is `value`; the first without one.
@@ -274,6 +319,10 @@ local rows = {
         options = scenarioNames,
         get = function() return scenarioIndex end,
         set = function(index) scenarioIndex = index end,
+    },
+    {
+        kind = "custom", label = "Your name", draw = drawName,
+        help = "Who you are when the game starts. Leave it empty and your home realm names you.",
     },
     {
         kind = "custom", label = "Universe seed", draw = drawSeed,
