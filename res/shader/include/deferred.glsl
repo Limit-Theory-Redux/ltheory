@@ -58,7 +58,8 @@ void setMaterial(float m) {
 }
 
 // A planet's ground is lit by itself, so its roughness lights nothing: that lane says how white the ground is
-// (snow, ice, salt), for the exposure (filter/exposure_white): from 2 (not at all) to 3 (white), over any roughness.
+// (snow, ice, salt), for the exposure (filter/exposure_white): from 2 (not at all) to 3 (white), over any roughness;
+// and past 3, up to 4, how black, for ground as dark as a lava world's crust (`white` below 0, to -1).
 void setGroundWhite(float white) {
-  outGBuffer1.z = 2.0 + white;
+  outGBuffer1.z = white < 0.0 ? 3.0 - white : 2.0 + white;
 }

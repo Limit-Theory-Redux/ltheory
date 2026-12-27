@@ -35,8 +35,8 @@ local MAX_ARC_HALVINGS  = 4
 -- A corner that turns by less than this (radians) is not rounded and is passed at the planning speed.
 local MIN_ARC_ANGLE     = 0.02
 
--- A corner flown under the drive is a turn of the velocity toward the new leg with the drag's time
--- constant. The nose turns one time constant before the corner (the lead). The turn counts as done
+-- A corner flown under the drive is a turn of the velocity toward the new leg with the time constant
+-- of the drive's drag. The nose turns one time constant before the corner (the lead). The turn counts as done
 -- when the velocity is off the new heading by at most this share of the run's speed (the error
 -- starts at `2 · sin(turn / 2)` of the speed and falls by `e^-τ`), and it is checked against the
 -- bodies as this many chords.
@@ -51,16 +51,18 @@ local speed, bodyCount
 -- The ship's forward acceleration and drag, its top speed (infinite without drag) and the arc
 -- radius at the turn-speed knee (infinite without drag).
 local shipAccel, shipDrag, shipTopSpeed, kneeRadius
+-- The drag rate the ship's velocity follows the drive with.
+local driveDrag
 -- The timeline of one chord of an arc or of a drive turn, checked against the bodies.
 local chordProfile = Profile.new()
 
 ---Sets the plan's speed and body count and the ship scratch from its forward acceleration and drag:
 ---the top speed, and the arc radius at which the turn speed reaches `TURN_SPEED_KNEE` of its limit
 ---`share · accel / drag`, which is `s² / (share · accel · √(1 − knee²))` for `s = knee · limit`.
----Both are infinite without drag.
-function Corners.begin(planSpeed, count, accel, drag)
+---Both are infinite without drag. `dragUnderDrive`, above zero, is the drag rate of a drive turn.
+function Corners.begin(planSpeed, count, accel, drag, dragUnderDrive)
     speed, bodyCount = planSpeed, count
-    shipAccel, shipDrag = accel, drag
+    shipAccel, shipDrag, driveDrag = accel, drag, dragUnderDrive
     if drag > 0 then
         shipTopSpeed = accel / drag
         kneeRadius = TURN_SPEED_KNEE * TURN_SPEED_KNEE * TURN_THRUST_SHARE * accel
@@ -175,7 +177,7 @@ end
 ---that its velocity, which follows the nose with the drag's time constant, meets that leg: the
 ---distance it covers in one time constant.
 ---@param speed number Speed at the corner, game units per second
----@param drag number Linear drag rate, per second, above zero
+---@param drag number The drag rate the velocity follows the drive with, per second, above zero
 ---@return number Game units
 function Corners.driveTurnLead(speed, drag)
     return speed / drag
@@ -210,9 +212,9 @@ end
 ---@return integer body Body index (0-based), or -1
 local function driveTurnBlocker(cx, cy, cz, u1x, u1y, u1z, u2x, u2y, u2z, lead, tCorner, turn)
     local step = driveTurnSettle(turn) / DRIVE_TURN_CHORDS
-    local duration = step / shipDrag
+    local duration = step / driveDrag
     local px, py, pz = pointOnDriveTurn(cx, cy, cz, u1x, u1y, u1z, u2x, u2y, u2z, lead, 0)
-    local t = tCorner - DRIVE_TURN_LEAD_TAUS / shipDrag
+    local t = tCorner - DRIVE_TURN_LEAD_TAUS / driveDrag
     local times, along, vmax = chordProfile.t, chordProfile.s, chordProfile.vmax
     for j = 1, DRIVE_TURN_CHORDS do
         local qx, qy, qz = pointOnDriveTurn(cx, cy, cz, u1x, u1y, u1z, u2x, u2y, u2z, lead, step * j)
@@ -248,7 +250,7 @@ function Corners.driveCornerHolds(px, py, pz, cx, cy, cz, nx, ny, nz, v, tCorner
     if not turn then return false end
     if turn < MIN_ARC_ANGLE then return true end
     if v * cos(turn * HALF) < TravelDriveMath.HANDOVER_MULT * speed then return false end
-    local lead = driveTurnLead(v, shipDrag)
+    local lead = driveTurnLead(v, driveDrag)
     local settle = lead * (driveTurnSettle(turn) - DRIVE_TURN_LEAD_TAUS)
     if lead > ARC_LEG_SHARE * la or settle > ARC_LEG_SHARE * lb then return false end
     local blocker = driveTurnBlocker(cx, cy, cz, u1x, u1y, u1z, u2x, u2y, u2z, lead, tCorner, turn)

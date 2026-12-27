@@ -298,6 +298,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.photopicLog2 = math.log(cfg.photopicLuminance) / math.log(2)
         p.dimLog2 = math.log(cfg.dimLuminance) / math.log(2)
         p.whiteLift, p.whiteHeadroom = cfg.whiteLift, cfg.whiteHeadroom
+        p.blackDrop = cfg.blackDrop
         p.liftMax = self:liftMax()
         pass:drawFullscreen()
         pass:finish()

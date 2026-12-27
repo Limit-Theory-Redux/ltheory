@@ -776,6 +776,25 @@ function ConstructionSites.packUp(station)
     return parts
 end
 
+---Where a faction's extension goes on once its system is made anew, and the faction's stations with it: at the one
+---of its kind nearest to where the extended one stood, which has room for the module.
+---@param owner Entity
+---@param was { kind: string, recipe: string, x: number, y: number, z: number } The station it was built at, and what the module runs
+---@return Entity|nil station, boolean moved Whether it stands elsewhere
+function ConstructionSites.stationFor(owner, was)
+    local at, best, nearest = Position(was.x, was.y, was.z), nil, math.huge
+    for _, entry in ipairs(spawner():getStations()) do
+        local station = entry.entity
+        local ownership = entry.kind == was.kind and Registry:hasEntity(station) and station:get(Economy.Ownership)
+        if ownership and ownership:getOwner() == owner.id then
+            local _, full = ConstructionSites.lineFor(station, Recipes[was.recipe])
+            local d = at:distance(EntityPosition.Get(station))
+            if not full and d < nearest then best, nearest = station, d end
+        end
+    end
+    return best, nearest > ScaleConfig:toGameUnits(ConstructionConfig.hired.gapM, "starSystem")
+end
+
 ---Takes up what was being built at a station or site that is back (`packUp`), `seconds` after it was written down.
 ---@param station Entity
 ---@param seconds number

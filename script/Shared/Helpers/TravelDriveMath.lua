@@ -20,11 +20,11 @@ TravelDriveMath.HANDOVER_MULT = HANDOVER_MULT
 --- The height over a body a drive's cap covers in one braking time (`bodyCap`): the braking time times
 --- the ship's top speed.
 ---@param rampDownSpeed number
----@param linearDrag number
+---@param drag number
 ---@param maxSpeed number The ship's top speed without the drive
 ---@return gameunit
-function TravelDriveMath.rampLength(rampDownSpeed, linearDrag, maxSpeed)
-    return TravelDriveMath.brakingTime(rampDownSpeed, linearDrag) * maxSpeed
+function TravelDriveMath.rampLength(rampDownSpeed, drag, maxSpeed)
+    return TravelDriveMath.brakingTime(rampDownSpeed, drag) * maxSpeed
 end
 
 --- The drive multiplier one body allows at `distance` from its centre: the speed that covers the
@@ -53,10 +53,23 @@ end
 
 --- The time constant of the braking law: the wanted speed is the distance to the goal over it.
 ---@param rampDownSpeed number The drive multiplier's fall rate, per second
----@param linearDrag number The ship's drag rate, per second
+---@param drag number The drag rate the ship's velocity follows the drive with, per second
 ---@return number seconds
-function TravelDriveMath.brakingTime(rampDownSpeed, linearDrag)
-    return BRAKING_LAG_MARGIN * (1 / rampDownSpeed + 1 / linearDrag)
+function TravelDriveMath.brakingTime(rampDownSpeed, drag)
+    return BRAKING_LAG_MARGIN * (1 / rampDownSpeed + 1 / drag)
+end
+
+--- How long the drive's drag has to go on after the drive is let go, to bring the ship down to its
+--- normal top speed from `speed`: 0 for a ship already that slow, and for one whose own drag slows it
+--- as quickly.
+---@param speed number The ship's speed as the drive lets go
+---@param maxSpeed number The ship's top speed without the drive
+---@param drag number The drive's drag rate, per second
+---@param ownDrag number The ship's own drag rate, per second
+---@return number seconds
+function TravelDriveMath.settleTime(speed, maxSpeed, drag, ownDrag)
+    if speed <= maxSpeed or ownDrag >= drag then return 0 end
+    return log(speed / maxSpeed) / drag
 end
 
 --- The drive multiplier after `dt` seconds of climbing from `m` toward `target`: geometric, 1 to
@@ -108,11 +121,11 @@ end
 --- scales its input by `1 / (1 - r·τ)`, so `r` solves `r = 1 / (T · (1 - r·τ₁) · (1 - r·τ₂))`;
 --- the iteration contracts (factor under 0.5 at `BRAKING_LAG_MARGIN` 4).
 ---@param rampDownSpeed number
----@param linearDrag number
+---@param drag number
 ---@return number rate
-function TravelDriveMath.decayRate(rampDownSpeed, linearDrag)
-    local driveLag, velocityLag = 1 / rampDownSpeed, 1 / linearDrag
-    local gain = 1 / TravelDriveMath.brakingTime(rampDownSpeed, linearDrag)
+function TravelDriveMath.decayRate(rampDownSpeed, drag)
+    local driveLag, velocityLag = 1 / rampDownSpeed, 1 / drag
+    local gain = 1 / TravelDriveMath.brakingTime(rampDownSpeed, drag)
     local rate = gain
     for _ = 1, DECAY_RATE_ITERATIONS do
         rate = gain / ((1 - driveLag * rate) * (1 - velocityLag * rate))
@@ -143,12 +156,12 @@ end
 ---@param arrivalRadius gameunit
 ---@param maxSpeed number The ship's top speed without the drive
 ---@param rampDownSpeed number
----@param linearDrag number
+---@param drag number The drag rate the ship's velocity follows the drive with, per second
 ---@param zoneMax number The drive multiplier the zone allows
 ---@param driveUsed boolean Whether the drive is, or will be, engaged
 ---@return number seconds
-function TravelDriveMath.travelTime(goalDist, arrivalRadius, maxSpeed, rampDownSpeed, linearDrag, zoneMax, driveUsed)
-    local lag = TravelDriveMath.brakingTime(rampDownSpeed, linearDrag)
+function TravelDriveMath.travelTime(goalDist, arrivalRadius, maxSpeed, rampDownSpeed, drag, zoneMax, driveUsed)
+    local lag = TravelDriveMath.brakingTime(rampDownSpeed, drag)
     local handoverDist = HANDOVER_MULT * lag * maxSpeed
     local decayEnd = max(handoverDist, arrivalRadius)
     if not driveUsed or goalDist <= decayEnd then
@@ -162,7 +175,7 @@ function TravelDriveMath.travelTime(goalDist, arrivalRadius, maxSpeed, rampDownS
         seconds = seconds + (goalDist - decayTop) / cruiseSpeed
     end
     if decayTop > decayEnd then
-        seconds = seconds + log(decayTop / decayEnd) / TravelDriveMath.decayRate(rampDownSpeed, linearDrag)
+        seconds = seconds + log(decayTop / decayEnd) / TravelDriveMath.decayRate(rampDownSpeed, drag)
     end
     return seconds
 end
