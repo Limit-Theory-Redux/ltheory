@@ -265,7 +265,9 @@ function steps.arrive(self)
     self:check(DormantShips:isDormant(self.raider) == not self.near, "it is %s", self.near and "in the scene" or "far")
     local left = combat.leaveAt - now()
     self:check(left > 0 and left <= RaiderConfig.waitS + 1, "it lies in wait there, %.0f s more", left)
-    self.kept = { leaveAt = combat.leaveAt, place = self:agent().job.placeId }
+    -- The place's id may be a gate's or a station's entity id, which a load changes: the circle it flies tells.
+    local circle = combat.patrol[1]
+    self.kept = { leaveAt = combat.leaveAt, circle = Position(circle.x, circle.y, circle.z) }
     if self.fights then return self:go("shotAt") end
     self:go(SHOTS and self.near and "pictureWaits" or "saveWaits")
 end
@@ -275,7 +277,8 @@ function steps.pictureWaits(self) self:picture("waits", "saveWaits") end
 function steps.loadedWaits(self)
     local agent, combat = self:agent(), self:combat()
     if not agent or not agent.job then return end
-    self:check(agent.job.kind == "raid" and agent.job.placeId == self.kept.place and combat ~= nil
+    local circle = combat and combat.patrol[1]
+    self:check(agent.job.kind == "raid" and circle ~= nil and circle:distance(self.kept.circle) < units(100)
         and combat.leaveAt == self.kept.leaveAt and agent.waitUntil == combat.leaveAt,
         "loaded, it waits on at its place until its time (%s)", self:doing())
     self:go("prey")
