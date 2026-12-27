@@ -5,6 +5,7 @@ local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
 local Contractors = require("Modules.Construction.Managers.Contractors")
+local LateGoods = require("Modules.Construction.Managers.LateGoods")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -99,14 +100,16 @@ function ConstructionSystem:mindShip(site, data, state, now)
 end
 
 ---Orders the goods a site misses: a bid for each the system makes, the rest from outside at once. Prices that rose
----past its reserve are paid by its owner, as far as they can.
+---past its reserve are paid by its owner, as far as they can. What it bids more for late goods (`LateGoods`) comes
+---only out of what the site has over all it still has to buy, never from its owner.
 ---@param site Entity
 ---@param data ConstructionSiteComponent
 ---@param market Entity
 ---@param made table<integer, boolean>
 function ConstructionSystem:order(site, data, market, made)
     MarketplaceSystem:cancelOrdersOf(market, site)
-    local missing = ConstructionSites.stateOf(site).missing
+    local state = ConstructionSites.stateOf(site)
+    local missing = state.missing
     if #missing == 0 then return end
     local marketplace = market:get(Economy.Marketplace)
     local cost = 0
@@ -123,6 +126,7 @@ function ConstructionSystem:order(site, data, market, made)
         local project = Registry:alive(data.projectId)
         ProjectManager:pay(project, site, ProjectManager:fund(project, short), "projects")
     end
+    self:raiseLate(data, state, made, AccountManager:balanceOf(site) - cost)
     local inventory, account = site:get(Economy.Inventory), AccountManager:accountOf(site)
     for _, g in ipairs(missing) do
         local count = math.min(g.count, math.floor(AccountManager:balanceOf(site) / g.price))
@@ -133,6 +137,25 @@ function ConstructionSystem:order(site, data, market, made)
             if AccountManager:withdraw(account, count * g.price, "purchases", note) then
                 InventoryManager:add(inventory, g.item, count)
             end
+        end
+    end
+end
+
+---Raises the prices of the goods that keep a site waiting (`LateGoods`), out of `spare`.
+---@param data ConstructionSiteComponent
+---@param state table `ConstructionSites.stateOf`'s, each missing good with its usual `price`
+---@param made table<integer, boolean>
+---@param spare number The credits left once all of them are paid at that price
+function ConstructionSystem:raiseLate(data, state, made, spare)
+    local now, left = MarketplaceSystem:now(), {}
+    local nearEnd = state.delivered >= ConstructionConfig.late.endShare * state.total
+    for _, g in ipairs(state.missing) do left[g.item] = g end
+    for _, own in ipairs(data.goods) do
+        local g = left[own.item]
+        if g and made[own.item] then
+            LateGoods.wait(own, g.count, nearEnd, now)
+            local extra = LateGoods.extra(own, g.price, spare)
+            g.price, spare = g.price + extra, spare - extra * g.count
         end
     end
 end

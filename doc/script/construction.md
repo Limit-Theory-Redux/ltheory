@@ -50,6 +50,22 @@ and for a new station the frame the modules are mounted in, by its kind's radius
 
 The goods wait in the building's inventory until it is finished.
 
+### Late goods
+
+Haulers skip a trip that earns too little (`EconomyAgentSystem.minProfit`), and the last unit or two of a good
+always do. So a site bids more for a good that keeps it waiting (`LateGoods`), in `late.steps` steps: one each
+`late.afterS` the good doesn't come, or, once `late.endShare` of all goods is there, one at once and one each
+`late.endAfterS`. The full raise is `late.share` of the usual bid, and `late.trip` credits shared over the units
+missing. It is the same for every owner, and for extensions.
+
+- **It never costs more than was said.** The most it can come to is part of the building's budget, and a site
+  raises a bid only out of what it has over all the goods it still has to buy. Its owner is never asked for it,
+  and what isn't used comes back.
+- **A delivery doesn't take a step back,** so a hauler on its way finds the bid it set out for.
+- **Holding goods back for it doesn't pay.** `late.trip` is paid once a good, in however many loads it comes, and
+  the share is less than the contract's fee on the same unit.
+- Goods from outside, and those that come while the owner is in another system, have their usual price.
+
 ## Work
 
 The drones aboard the bays of the owner's stations and ships within `drone.reachM` build: each puts
@@ -95,7 +111,7 @@ goes on.
 ## Money
 
 The owner's project (`BuildStation`, `ExpandStation`) holds the building's budget
-(`ConstructionSites.budgetOf`): the goods with a reserve for rising prices, the haulers' fees, and for a
+(`ConstructionSites.budgetOf`): the goods with a reserve for rising prices and late goods, the haulers' fees, and for a
 new station the working capital its kind starts with, paid the moment it opens. A hired ship's pay comes out of it too; a permit is
 paid from the owner's account. The project's method, `BuildWithDrones`, pays the
 goods' share to the site's account, which bids with it. If prices rise past the reserve, the owner tops
