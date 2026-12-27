@@ -10,7 +10,7 @@ a hold, markets they trade at, contracts they may take and projects they can set
 and makes them the owner of the ship they fly (`Economy.Ownership`), with a hold of `holdCapacity`.
 What the ship earns or spends goes through the ship's ownership to the player's account
 (`AccountManager:accountOf`). The player is independent, with no faction, so only marauders are
-hostile to them. A swapped ship (`replacePlayerShip`) is given to the player the same way, and the
+hostile to them; [in a realm's service](careers.md#the-player) its enemies are too. A swapped ship (`replacePlayerShip`) is given to the player the same way, and the
 player goes with the ship when a game ends.
 
 ## Docking
@@ -382,7 +382,10 @@ refineries, ore works and power plants.
   while typing, and not while the HUD modes' wheel is held: it reads the digits then) and on the
   map's Command tab, where the digits are the groups and Shift+digit picks a command mode (the
   other tabs keep the digits for their views). The Fleets screen and Command's card of a ship show its
-  groups as toggles.
+  groups as toggles. For the admiral of a realm's fleet the digit of an empty group, held, opens that fleet's wheel.
+- **Lent ships** (`isLent`, `commands`): those a realm lends its [wing leader](careers.md#in-a-realms-service) take
+  the player's direct orders and are in every list of the fleet, marked as lent. They are not the player's property
+  (`owns`): no sale, no swap, no new name and no standing orders.
 - **Wings** (`PlayerWings`): a group with a name; both are the same ten, so Ctrl+digit makes a wing too,
   called by its number until it is named. A wing made on the Command screen ([map.md](map.md#command))
   gets a name by what its ships are, which the player can type over, and stays when its last ship
@@ -638,7 +641,9 @@ on the way in or out, the line and the key are the port's.
   the realm's markets the domestic tax. Every `levyPeriodS` it pays the liege its levy
   (`TerritoryManager:levyOf`) of what the player earned since the last levy. The liege takes its
   side: whoever hits the player, the liege turns against too (`FactionSystem.liegeShare`).
-- **Independence.** `declareIndependence` follows the history's rule. A faction with at least
+- **Service.** Chartered by a player in a realm's service it swears to that realm (`swear`).
+- **Independence.** `declareIndependence` follows the history's rule, and ends the service of the realm.
+  A faction with at least
   `warRatio` of its liege's ships here goes to war with it; a weaker one splits coldly, at a cool
   disposition.
 - **Notices.** The player is told of the charter, each levy paid, each war the liege enters (as taking

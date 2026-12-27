@@ -57,7 +57,8 @@ from their career: experience of "war" counts the ships theirs destroyed.
 - An **independent** ship is owned by its captain (`PeopleManager:manIndependent`): it trades from
   the captain's wallet, and the captain employs and pays the rest of the crew. An independent has no
   faction: it is neutral to the factions, hostile to marauders, and its weapons' team is
-  `FactionManager.INDEPENDENT_TEAM`. Star systems plan a few (`EconomyDefaults.independents`).
+  `FactionManager.INDEPENDENT_TEAM`. Star systems plan a few (`EconomyDefaults.independents`). One in an armed ship may
+  take [service with a realm](careers.md#in-a-realms-service) at war.
 
 ## What happens to people
 

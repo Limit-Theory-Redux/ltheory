@@ -64,6 +64,7 @@ reach it, each with what it needs and what it costs. The first set:
 | **Build station** | the station's site | it is a working station | build with drones: Supply its goods, the owner's drones build ([construction](construction.md)) |
 | **Expand station** | a station and a recipe | the module is a size larger, or added | as Build station, the goods gathered beside the station |
 | **Hire ship** | a station or a site, and a job (`Contractors.Jobs`) | the work is over | send a ship: one from outside comes, works, is paid as it does and leaves; one lost is replaced ([construction](construction.md#hired-ships)) |
+| **Commission** | a captain, their rank and what they are owed | never by itself: until they resign or are discharged (standing) | serve: carry out the admiral's orders for the owner's pay ([careers](careers.md#in-a-realms-service)) |
 | **Photo** | station, subject (`PhotoSubjectDefs`), the thing when it is one | a picture is handed in | post a photo contract |
 
 Steal (raid for cargo) is a method of Acquire open only to owners whose character allows it (the

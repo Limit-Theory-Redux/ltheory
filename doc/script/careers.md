@@ -55,7 +55,59 @@ the player is in as one: the same name, character, record and fate in both.
 - In the live system only the live game decides who dies in battle.
 
 Not yet: people move between posts without flying there; captains and admirals who leave the system without a place
-in the history are forgotten; nobody quits or changes sides.
+in the history are forgotten.
+
+## In a realm's service
+
+A captain can serve a realm for pay, the player and the independent captains by the same rules (`Commissions`,
+`Config.game.commissions`). A commission is a [project](projects.md) of the realm's leader, open until the captain
+resigns or is discharged, so what they are owed is paid from the realm's own account. What it can't pay it owes.
+
+| Rank | Asks for | Has |
+|---|---|---|
+| Pilot | the realm's trust above the limit at which any officer is relieved | orders, and pay for each one carried out |
+| Wing leader | experience of war `wingAt`, trust `wingTrust` | ships of the fleet lent to them: `wing`, from `squadronAt` on a squadron |
+| Admiral | experience of war `admiralAt`, and clearly the best score of the fleet's captains (`AdmiralSystem:compete`) | the fleet of the system |
+
+- **Trust** goes the way of any officer's (`Careers`): an order carried out raises it, one failed or refused lowers it,
+  and an enemy destroyed raises it (`Careers.earn`). Under the limit each further failure costs a rank, a pilot's the
+  commission. Nothing else is lost by it.
+- **Pay** is by rank for an order (`pay`), and `killShare` of the worth of each enemy ship destroyed. Raiders are no
+  enemy of the realm in this: they have their bounties.
+- **Lent ships** stay the realm's (`ServiceComponent` says who leads them and whose orders they take). A leader gets
+  them out of the fleet, never its admiral's ship and never more than half of the fleet, and gets others for those
+  lost while the fleet has any. They go back when the rank, the service or the fleet's stay here ends.
+- **Independent captains** in an armed ship take service with a realm at war here, one every `signUpS` and `perRealm`
+  at most, the bold ones. They are its members meanwhile, leave with the war, and stay behind when its fleet goes home.
+
+### The player
+
+`PlayerCommission` is the player's side of it.
+
+- **Joining** is on a station's [Factions screen](docked-screens.md), with a standing of `standing`, not wanted there,
+  one realm at a time. Resigning is free, at any time. Without a commission nothing changes for the player.
+- **Whose enemies.** The realm's enemies are theirs, and the player's ships are targets of its enemies
+  (`FactionManager:setService`, `sideOf`), without a change to any relation. It ends with the service.
+- **Orders** are the admiral's plan as a [mission](missions.md#the-first-missions) (`CommissionMissions`): "Admiral
+  Orsa: defend Teyl Yard". One against the enemy comes at once and takes the place of any other, one of peace waits
+  `restS` after the last. An order is failed after `orderS`, refused by dropping it, and not given again while the
+  admiral's plan stays the same. It is lifted for nothing when the plan changes.
+- **The lent wing** is in the player's fleet ([player.md](player.md#the-fleet)): it follows, fights and has its groups
+  like ships of their own, but can't be sold, swapped, renamed or given work.
+- **Admiral.** The player tells the fleet what to do (`directFleet`): the digit of an empty group, held, opens its
+  wheel with attack, defend, hold and patrol. The plan stands until they give another. Its captains carry it out as
+  they would any admiral's, and the history has the player as its officer in the system, whom it neither kills nor
+  sends elsewhere (`CivFigure.player`).
+- **Ships.** A realm's shipyard sells a wing leader frigates and its admiral battleships as well
+  (`PlayerShipyard.RankKinds`).
+- **A faction of their own** swears to the realm as the player joins, if it is sworn to no one; one sworn to another
+  realm can't. Declaring independence ends the service and costs trust.
+- **Other systems.** The service goes on wherever the player is. Where the realm has no fleet they are on leave. On
+  leaving, the lent ships and the fleet's command stay behind, and the player has them again when they are back; an
+  order against the enemy they fly away from has failed.
+- **Death** ends it at any rank (`onPlayerDied`), and whoever the player goes on as starts without any trust.
+- The realm, the rank, the pay owed, the order and what each realm thinks of the player are saved
+  (`player.commission`).
 
 ## Cost
 
@@ -66,4 +118,5 @@ Only a faction whose year is up, or whose wars or goals changed, thinks.
 
 `Strategy/StrategyModelTest` steps the same start by a year, a tick and a tenth of a tick (`stepping`).
 `Strategy/CareersTest` checks the rules above on a small galaxy, `Factions/OfficersTest` the officers in the live
-game.
+game. `Factions/CommissionTest` takes the player through a career in a realm, from joining to being discharged, with a
+save and a load and a trip to another system on the way (`LTHEORY_COMMISSION_SHOTS=<dir>` for pictures).
