@@ -73,15 +73,21 @@ local freed = {}
 ---@return function
 function GC.Finalizer(instance, free) return free end
 
+---Seconds since the engine started; 0 where none runs (a worker's state has the engine's type, not the engine).
+---@return number
+local function now()
+    return Engine and Engine.getTime and Engine:getTime() or 0
+end
+
 ---@param instance ffi.cdata*
 ---@param free function
 ---@return function
 local function timed(instance, free)
     local kind = tostring(ffi.typeof(instance))
     return function(object)
-        local from = Engine and Engine:getTime() or 0
+        local from = now()
         free(object)
-        local ms = Engine and (Engine:getTime() - from) * 1000 or 0
+        local ms = (now() - from) * 1000
         local f = freed[kind]
         if not f then
             f = { kind = kind, n = 0, ms = 0, worst = 0 }
