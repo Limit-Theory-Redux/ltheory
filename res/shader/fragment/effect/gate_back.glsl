@@ -10,8 +10,7 @@
 
 /* -- A wormhole's opening from behind -----------------------------------------------
    The far side of an opening that stands in a gate (GateGuideSystem), on a disc
-   (vertex/wvp) of its ring's radius: uv.x the angle round it (0..1), uv.y the distance
-   from its centre (0..1). It leads nowhere from this side: a dim sheet of mist, and in it
+   (vertex/wvp) of its ring's radius. It leads nowhere from this side: a dim sheet of mist, and in it
    the sky behind the opening, its light bent round the middle, so stars near the rim are
    drawn aside and those of the far side show mirrored further in. Opaque, with its depth:
    a ship half through is seen as a dark shape before it from the front alone, and from
@@ -32,9 +31,12 @@ const float kEinstein = 0.78;
 const float kMostTurn = 2.2;
 
 void main() {
-  float a = uv.x * TAU, r = uv.y / max(width, 1e-3);
+  // Where on the disc this is (its radii), from its place: an angle round the middle, handed from corner to corner,
+  // tears there.
+  vec3 at = (pos - middle) / radius, axis = normalize(mWorld[2].xyz);
+  float away = length(at), r = away / max(width, 1e-3);
   // Uneven at its edge while it opens and closes.
-  float torn = wsNoise(vec3(cos(a) * 2.0, sin(a) * 2.0, time * 0.4 + seed));
+  float torn = wsNoise(at * (2.0 / max(away, 1e-4)) + axis * (time * 0.4 + seed));
   if (r > 1.0 - 0.45 * torn * 4.0 * width * (1.0 - width)) discard;
 
   // The sky, bent: seen at the angle `r` from the middle is what lies at r - E^2 / r (as include/wormhole_sky).
@@ -51,9 +53,9 @@ void main() {
   sky = mix(sky, spaceBackdropHaze(d), spaceSkyHaze);
 
   // The mist: slow billows that hardly move, denser toward the middle, where nothing is seen through it.
-  vec2 at = vec2(cos(a), sin(a)) * r;
-  float billow = wsFbm(vec3(at * 1.8, time * 0.03 + seed));
-  float fine = wsFbm(vec3(at * 5.0 + 2.0 * billow, time * 0.05 - seed));
+  at /= max(width, 1e-3);
+  float billow = wsFbm(at * 1.8 + axis * (time * 0.03 + seed));
+  float fine = wsFbm(at * 5.0 + 2.0 * billow + axis * (time * 0.05 - seed));
   float smoke = smoothstep(0.25, 0.8, 0.65 * billow + 0.35 * fine);
   float cover = clamp(mix(0.92, 0.35, smoothstep(0.15, 0.95, r)) * (0.55 + 0.75 * smoke), 0.0, 0.97);
   vec3 mist = mix(vec3(0.05, 0.07, 0.17), 0.12 * travelGasColor(billow), 0.5) * (0.25 + 0.9 * smoke);

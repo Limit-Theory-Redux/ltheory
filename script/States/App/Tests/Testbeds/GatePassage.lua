@@ -1,7 +1,7 @@
 -- Gate passage testbed: starts a Galaxy game and has ships go through the home system's gate while a camera
 -- of its own looks on (`GatePassageSystem`), one case after the other (`CASES`): a destroyer is held half through,
--- seen from in front, from the side and from behind, and breaks off there; a corvette is destroyed in the mouth; the
--- wormhole closes, seen from behind; a loaded freighter goes through; a frigate of the player's, a drone out beside
+-- seen from in front, from the side and from behind, and breaks off there; a corvette is destroyed in the mouth; a
+-- loaded freighter goes through, and the wormhole closes, seen from behind; a frigate of the player's, a drone out beside
 -- it, gets the order to jump, is a record in transit once it is through and comes back out of the same gate; a wing
 -- comes out one after the other; and a frigate goes and comes back while nobody is near. A case that fails, or
 -- takes too long, is logged and left for the next. Checks each one, and that no ship touches another or the ring,
@@ -45,8 +45,8 @@ local STEP_S = 60
 local CASES = {
     { step = "through", name = "a destroyer breaks off half through", kind = "Destroyer", breaksOff = true },
     { step = "lost", name = "a corvette is destroyed in the mouth" },
-    { step = "close", name = "the wormhole closes" },
     { step = "through", name = "a loaded freighter goes through", kind = "Freighter", isLoaded = true },
+    { step = "close", name = "the wormhole closes" },
     { step = "order", name = "a ship jumps on an order, and comes back" },
     { step = "wing", name = "a wing comes out" },
     { step = "unseen", name = "a ship goes and comes with nobody near" },
@@ -162,7 +162,11 @@ function GatePassage:lookRound(ship, name)
     passage.at = passage.glide + 1.1 * passage.half / passage.speed
     self.viewed = self.viewed + 1
     if self.viewed < VIEW_FRAMES then return false end
-    self:take(name .. "-" .. self.view)
+    if self.viewed == VIEW_FRAMES then
+        self:take(name .. "-" .. self.view)
+        return false
+    end
+    -- (The picture is saved after the step that asked for it: the camera moves on in the next one.)
     local next = ({ front = "side", side = "behind" })[self.view]
     if not next then return true end
     self:look(next)
@@ -235,6 +239,8 @@ function GatePassage.steps:through()
     end
     local ship = c.ship
     if not Registry:hasEntity(ship) then
+        -- (Its passage ends with the next step of the simulation.)
+        if self:passageOf(ship) then return end
         self:check(HullCut.of(ship.id) == nil and not case.breaksOff, "the %s is through", case.kind)
         return self:nextCase()
     end
@@ -303,17 +309,17 @@ function GatePassage.steps:lost()
         return
     end
     local since = self.frames - c.lostAt
-    for i, frames in ipairs({ 12, 45, 90 }) do
+    for i, frames in ipairs({ 4, 14 }) do
         if since >= frames and (c.shots or 0) < i then
             c.shots = i
             return self:take("destroyed-in-the-mouth-" .. i)
         end
     end
-    if there and since >= 20 and not c.drifts then
+    if there and since >= 10 and not c.drifts then
         c.drifts = true
         self:check(self:front(ship:get(Physics.RigidBody):getRigidBody():getPos()) > c.z, "its wreck drifts back out")
     end
-    if c.shots ~= 3 or self:passageOf(ship) then return end
+    if c.shots ~= 2 or self:passageOf(ship) then return end
     self:check(c.wentOn == nil, "the destroyed corvette did not go on")
     self:check(HullCut.of(ship.id) == nil, "and nothing is left of its passage")
     self:nextCase()
