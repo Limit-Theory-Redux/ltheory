@@ -24,6 +24,7 @@ Only marauders lie: a [lure](factions.md#lures) is a call for help from a ship t
 | `raided` | a raider closes in on the ship (`RaidBegun`) | distress | 3 |
 | `robbed`, `saved` | the raid's end (`RaidEnded`): the cargo is gone, or thanks to whoever saved the ship | distress | 4 |
 | `depotRaided`, `depotRobbed` | the same for a building depot | distress | 3, 4 |
+| `stationRaided`, `stationRobbed` | raiders hold a station up (`StationRaidBegun`), and it gave them goods (`StationRaidEnded`); beaten off, it thanks whoever did it (`saved`) | distress | 3, 4 |
 | `battle` | the first report of a battle (`BattleReports`, [battles.md](battles.md)) | distress | 2 |
 | `lure` | marauders call falsely for help ([lures](factions.md#lures)) | distress | 3 |
 | `trap` | and what they say once the player has come | open | 3 |

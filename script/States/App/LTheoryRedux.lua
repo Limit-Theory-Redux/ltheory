@@ -48,6 +48,7 @@ local CelestialLightingSystem  = require('Modules.Rendering.Systems.CelestialLig
 local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
 local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
+local PhotoContractRenderSystem = require('Modules.UI.Systems.PhotoContractRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local GameMenu                 = require('Modules.Map.GameMenu')
 local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
@@ -266,6 +267,7 @@ function LimitTheoryRedux:onInit()
     -- compiled pipelines are kept across runs where it keeps them (Vulkan).
     Renderer:setPipelineCacheDir(Config.paths.files)
     require('Modules.Travel.Managers.LaneScene').prewarm()
+    require('Modules.Travel.Systems.OwnWormholeSystem').prewarm()
     RenderCoreSystem:warmLearned()
 
     self:initMainMenu(true)
@@ -602,6 +604,9 @@ function LimitTheoryRedux:endGame()
     MissionSystem:clear()
     PlayerAssets:clear()
     require('Modules.Player.Managers.PlayerFleet'):clearSelection()
+    require('Modules.Player.Managers.PlayerWings'):clear()
+    require('Modules.Player.Managers.CommandList'):clear()
+    require('Modules.Player.Managers.AssetAlerts'):clear()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Salvage.Managers.LeftWrecks'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
@@ -1177,6 +1182,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
     require('Modules.Factions.Systems.RaidSystem'):clear()
     require('Modules.Factions.Systems.RaiderSystem'):clear()
+    require('Modules.Factions.Systems.StationRaidSystem'):clear()
     require('Modules.Factions.Systems.LureSystem'):clear()
     require('Modules.Factions.Systems.SurrenderSystem'):clear()
     require('Modules.Projects.Systems.RescueProjectSystem'):clear()
@@ -1410,7 +1416,10 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     local overlay = autopilotOverlay
     overlay.targetPos = targetPos
     overlay.route = AutoPilotSystem:getRoute(ship, overlay.route)
-    overlay.flown = AutoPilotSystem:getRouteFlown(ship, overlay.flown)
+    -- Only the map draws the lines.
+    local onMap = self.mapMode == 2
+    overlay.line = onMap and AutoPilotSystem:getRouteLine(ship, overlay.line) or nil
+    overlay.flown = onMap and AutoPilotSystem:getRouteFlownLine(ship, overlay.flown) or nil
     overlay.progress = AutoPilotSystem:getProgress(ship)
     overlay.planning = AutoPilotSystem:isPlanning(ship)
     overlay.shipPos = EntityPosition.Get(ship)
@@ -1561,6 +1570,8 @@ function LimitTheoryRedux:onRender(data)
             local th = Engine:getTime()
             if not flaresInPicture then self:drawFlares() end
             SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
+            -- What a photo commission asks for, under the photo panel.
+            if PhotoModeSystem:isActive() then PhotoContractRenderSystem:draw(Window:width(), Window:height()) end
             Gui:draw()
             -- How to leave the cinematic camera, for a moment after it starts.
             if filming then CinematicDirector:drawHint(Window:width(), Window:height()) end
@@ -1859,8 +1870,10 @@ function LimitTheoryRedux:onInput(data)
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif self:capturesText() then
-            -- Escape leaves the map's search, not the map; a docked text field reads it itself.
-            if self.mapMode == 2 then self.gameMap:endSearch(true) end
+            -- Escape leaves the map's search, a name typed there or a drag, not the map; a docked text field reads it itself.
+            if self.mapMode == 2 then self.gameMap:letGoKeys() end
+        elseif self.mapMode == 2 and self.gameMap:closeBattle() then
+            -- The window on a battle closes first.
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)

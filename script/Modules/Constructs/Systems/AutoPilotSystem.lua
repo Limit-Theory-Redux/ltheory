@@ -414,6 +414,25 @@ function AutoPilotSystem:getRouteFlown(shipEntity, out)
     return order and Nav.routeFlown(order, out) or nil
 end
 
+--- The path left to fly as the line it is flown along (`Nav.routeLine`), for a map to draw.
+---@param shipEntity Entity
+---@param out Position[]|nil A table to fill; a new one when nil
+---@return Position[]|nil line Nil while the autopilot is off
+function AutoPilotSystem:getRouteLine(shipEntity, out)
+    local order = orderOf(shipEntity)
+    return order and Nav.routeLine(order, out) or nil
+end
+
+--- The path the autopilot has flown under its current plan (`Nav.routeFlownLine`): the ship's place
+--- when the plan was asked for, then the line up to where it is.
+---@param shipEntity Entity
+---@param out Position[]|nil A table to fill; a new one when nil
+---@return Position[]|nil line Nil while the autopilot is off
+function AutoPilotSystem:getRouteFlownLine(shipEntity, out)
+    local order = orderOf(shipEntity)
+    return order and Nav.routeFlownLine(order, out) or nil
+end
+
 --- Where the autopilot's target is now: the place's or the entity's position, or the point (which moves with its
 --- frame entity, if it has one).
 ---@param shipEntity Entity

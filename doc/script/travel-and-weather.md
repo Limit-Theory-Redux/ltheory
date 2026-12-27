@@ -37,11 +37,12 @@ stops; see [flight](flight.md). The changes that matter to the eye are reported 
 | Moment | When | Reported by |
 |---|---|---|
 | `spool` | idle → charging (the ship asked for its drive) | `TravelDriveSystem` |
-| `depart` | charging → active: the jump out | `TravelDriveSystem`; a virtual ship's leg long enough for the drive (`NavConfig.driveMinLegTimeS`) as it starts |
-| `arrive` | active → decelerating: the drop out | `TravelDriveSystem`; that virtual leg's end |
+| `depart` | charging → active: the jump out | `TravelDriveSystem`; a virtual ship as its drive would start on its leg |
+| `arrive` | active → decelerating: the drop out | `TravelDriveSystem`; a virtual ship as its drive would stop |
 | `abort` | a charge cancelled before it engaged | `TravelDriveSystem` |
+| `resume` | a ship goes virtual, or comes back into the scene, with its drive running | `DormantShipSystem` |
 
-A virtual ship (`DormantShipSystem`) has no drive running; its long legs are reported as if it did,
+A virtual ship (`DormantShipSystem`) has no drive running; its jumps are reported as if it did,
 marked `virtual`, so the same listeners serve every ship.
 
 ### Seen from outside: `JumpEffectSystem`
@@ -259,6 +260,39 @@ the travel drive's gas. Uncut ships only test one number.
 **From behind.** The wormhole leads one way. Seen from behind, an open one is a dim disc of mist that bends the stars
 round its rim (`effect/gate_back`), and hides the ships in front of it.
 
+## A ship's own wormhole
+
+A ship large enough can open a wormhole without a gate (`OwnWormholeSystem:open`): its drive bends space ahead of its
+bow until that tears open, and holds the way open. Same gas and colours as round a travel drive and in a gate, but
+nothing built holds it: its rim is thick and torn, it breathes, streams of gas tie it to the ship, and it falls shut
+once the ship lets go of it. Nothing in the game opens one yet; `Testbeds/OwnWormhole` does.
+
+| Phase (`OwnWormhole`) | Seconds | What shows |
+|---|---|---|
+| `gather` | 60 | Gas streams off the hull to one place a ship's length ahead of the bow, where the stars begin to swing aside. The place goes where the ship points |
+| `tear` | 3 | It tears open, unevenly, and stands still from here on |
+| `open` | until it is let go of | Ships go through |
+| `close` | 4 | The rim draws in, one last glow. Never on a ship that is half through |
+| `trace` | 150 | A torn ring of gas that drifts apart and cools from blue to rose |
+
+**Size.** 1.4 times the ship's width, and at least wide enough for its corners.
+
+**Going through.** `OwnWormholeSystem:send` hands a ship to `GatePassageSystem`, which takes such a wormhole as it
+takes a gate: same lanes, same cut, same disc of mist from behind. Only faster: each ship's travel drive gathers its gas on the
+way in, it bursts out of that and leaps through. The largest takes six seconds from bow to stern.
+
+**How it is drawn**, by its size on the screen:
+
+- From near: the tunnel shows through it (`LaneScene:openIn`, with a rough edge). There is no star at its end, as
+  nobody knows yet what lies there. Its gas is marched at a share of the resolution (`light/wormhole_gas`,
+  `include/wormhole_gas`), then `light/wormhole_opening` puts it over the lit picture and bends what lies behind:
+  what stands at the angle b from its middle shows at θ where b = θ − E² / θ. Bending adds no light.
+- From further off: a disc of the tunnel's mist in the same pass, in place of the tunnel.
+- From far off: a point of light with a slow swell, from any distance.
+- Behind the eye: nothing.
+
+Volumetric Quality sets the gas's resolution and steps. On Low only the sky is bent, not what stands before it.
+
 ## Space weather: ion storms
 
 `Modules/Weather` (`Config.game.weather`). `WeatherSystem` keeps a few storms (`storms`) in the
@@ -334,4 +368,7 @@ premium pays them for the risk.
   with a HUD screenshot at full and at half throttle.
 - `Testbeds/GatePassage` (`LTHEORY_PASSAGE_SHOTS`): a frigate out through the home system's gate and back, seen half
   through from every side, and a wing that comes out; checks that nothing is left of it afterwards.
+- `Testbeds/OwnWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_KIND`): a dreadnought opens its own wormhole for a
+  small fleet: every phase, from near and far and from every side, the fleet and the dreadnought going through; then
+  some of it again on the lowest Volumetric Quality. Checks each step.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.

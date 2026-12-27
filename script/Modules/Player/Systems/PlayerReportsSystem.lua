@@ -74,6 +74,17 @@ local PlayerReportsSystem = Class("PlayerReportsSystem", function(self)
         local name = EntityName.kept(e.station, "A depot")
         self:onDepot(e, string.format("%s was destroyed, another has to be brought", name))
     end)
+    WorldEvents:subscribe("StationRaidBegun", function(e)
+        self:onStationRaid(e, string.format("%d raiders hold up %s. Drive them off, or it gives them goods.", e.ships,
+            EntityName.kept(e.station, "a station")))
+    end)
+    WorldEvents:subscribe("StationRaidEnded", function(e)
+        local name = EntityName.kept(e.station, "a station")
+        self:onStationRaid(e, e.outcome == "robbed" and string.format("Raiders took %d units of goods from %s, worth %d cr",
+                e.units, name, math.floor(e.worth))
+            or e.outcome == "beatenOff" and string.format("The raiders at %s were beaten off", name)
+            or string.format("The raiders at %s gave up", name))
+    end)
     WorldEvents:subscribe("ProjectEnded", function(e) self:onProjectEnded(e) end)
     WorldEvents:subscribe("ContractTaken", function(e) self:onContract(e, "taken") end)
     WorldEvents:subscribe("ContractEnded", function(e) self:onContract(e, e.why) end)
@@ -404,6 +415,15 @@ function PlayerReportsSystem:onDepot(e, text)
     require("UI.HmGui.Views.Gameplay.InGame"):noticef("%s", text)
     local report = self:reportOfProject(e.site:get(Construction.ConstructionSite).projectId)
     if report then self:book(report, { at = MarketplaceSystem:now(), type = "note", amount = 0, text = text }) end
+end
+
+---Raiders came to a station: its owner is told, when that is the player.
+---@param e table `StationRaidBegun` or `StationRaidEnded`
+---@param text string
+function PlayerReportsSystem:onStationRaid(e, text)
+    local ownership = e.station:get(Economy.Ownership)
+    if not self.of or not ownership or ownership:getOwner() ~= self.of then return end
+    require("UI.HmGui.Views.Gameplay.InGame"):noticef("%s", text)
 end
 
 local ENDED = { done = "Done", failed = "Failed", cancelled = "Called off" }

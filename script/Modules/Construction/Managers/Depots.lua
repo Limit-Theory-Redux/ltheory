@@ -154,11 +154,14 @@ end
 
 ---Waits until no depot's hull is being made (`ConstructionSites.settle`).
 function Depots.settle()
-    for id, task in pairs(raising) do
+    -- Others may begin or end while frames pass, so the table is looked at anew after each.
+    local id, task = next(raising)
+    while id do
         while not task.done do
             if FrameScheduler:inTask() then FrameScheduler:nextFrame() else FrameScheduler:finish(task) end
         end
-        raising[id] = nil
+        if raising[id] == task then raising[id] = nil end
+        id, task = next(raising)
     end
 end
 
