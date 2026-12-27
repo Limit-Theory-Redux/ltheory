@@ -54,6 +54,24 @@ function HoldUp:clear()
     self.kinds = {}
     ---@type table<integer, RaiderFire> Raider id -> how it fires at its prey
     self.fires = {}
+    self.pruneAt = 0
+end
+
+---Drops, once in `pruneS`, what is past or gone: hold-ups and bursts of a while ago, the kinds of ships that are no
+---more.
+---@param now number Economy seconds
+function HoldUp:prune(now)
+    if now < self.pruneAt then return end
+    self.pruneAt = now + RaiderConfig.pruneS
+    for id, ship in pairs(self.ships) do
+        if now - ship.seenAt > RaiderConfig.matesS then self.ships[id] = nil end
+    end
+    for id, fire in pairs(self.fires) do
+        if now - fire.at > RaiderConfig.matesS then self.fires[id] = nil end
+    end
+    for id in pairs(self.kinds) do
+        if not Registry:alive(id) then self.kinds[id] = nil end
+    end
 end
 
 ---Whether a raider holds its target up: an unarmed ship it is after, not one that shot at it nor a building depot.
@@ -139,6 +157,7 @@ end
 ---@param now number
 ---@return Entity[]
 function HoldUp:company(raider, now)
+    self:prune(now)
     local own, at = FactionManager:factionOf(raider), EntityPosition.Get(raider)
     local range, list = units(RaiderConfig.joinM), { raider }
     for other, agent in Registry:view(Factions.CombatAgent) do
@@ -263,6 +282,7 @@ end
 ---@param now number Economy seconds
 ---@return "waits"|"struck"|"escaped" state
 function HoldUp:step(raider, prey, range, now)
+    self:prune(now)
     local ship = self.ships[prey.id]
     if ship and (now - ship.seenAt > RaiderConfig.matesS or now < ship.seenAt) then
         self.ships[prey.id], ship = nil, nil

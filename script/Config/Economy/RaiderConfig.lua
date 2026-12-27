@@ -47,6 +47,8 @@ return {
     -- one they shouldn't be able to hold, by their number, only `standS` after they struck.
     heldCharge = 0.5,
     standS = 20,
+    -- How often what is kept of raids that are over is dropped.
+    pruneS = 60,
 
     -- How long a raider rests at home (its captain draws a time round this one).
     restS = 90,
