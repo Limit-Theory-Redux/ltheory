@@ -7,6 +7,11 @@ local Pipelines = require("Render.Pipelines")
 local Backdrop = {
     -- The stars drawn brighter by this: what the air round the eye would else take from them as from the nebula.
     starGain = 1,
+    -- What the sky's stars were drawn from last (`through`, `stars`; none with a `Starfield`).
+    sky = nil, ---@type table|nil
+    -- Where stars are left out, as something bends the light there and draws them itself: the way to its middle (unit)
+    -- and the cosine of how far off that. Held for a frame.
+    bent = nil, ---@type { x: number, y: number, z: number, w: number }|nil
 }
 
 local starParamsType, skyStarParamsType
@@ -19,7 +24,10 @@ local function drawSkyStars(stars, through)
     pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
     pass:setInputs(through:view(), Samplers.LinearClamp)
     skyStarParamsType = skyStarParamsType or shader:blockType('SkyStarParams')
-    pass:alloc(skyStarParamsType).brightness = Config.gen.skyStarBrightness * Backdrop.starGain
+    local p, bent = pass:alloc(skyStarParamsType), Backdrop.bent
+    p.brightness = Config.gen.skyStarBrightness * Backdrop.starGain
+    p.bent.x, p.bent.y, p.bent.z, p.bent.w = 0, 0, 0, 2
+    if bent then p.bent.x, p.bent.y, p.bent.z, p.bent.w = bent.x, bent.y, bent.z, bent.w end
     pass:drawMesh(stars)
 end
 
@@ -29,6 +37,7 @@ end
 ---@param placeholder table
 ---@param blendMode BlendMode|nil
 function Backdrop.draw(placeholder, blendMode)
+    Backdrop.sky = placeholder.through and placeholder or nil
     if blendMode == BlendMode.Disabled then
         local shader = Cache.Shader('farplane', 'skybox')
         local pass = Renderer:currentPass()

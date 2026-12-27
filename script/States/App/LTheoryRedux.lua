@@ -268,6 +268,7 @@ function LimitTheoryRedux:onInit()
     Renderer:setPipelineCacheDir(Config.paths.files)
     require('Modules.Travel.Managers.LaneScene').prewarm()
     require('Modules.Travel.Systems.OwnWormholeSystem').prewarm()
+    require('Modules.Travel.Systems.NaturalWormholeSystem').prewarm()
     RenderCoreSystem:warmLearned()
 
     self:initMainMenu(true)

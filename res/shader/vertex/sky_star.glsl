@@ -11,6 +11,8 @@
 #group 2
 layout(std140) uniform SkyStarParams {
   float brightness; // light of the faintest star, at 1080 lines and a 60 degree view
+  vec4 bent;        // xyz the way to what bends the sky round it, w the cosine of how far off that: the stars
+                    // nearer to it are drawn where they show (vertex/wormhole_star)
 };
 #group 3
 uniform samplerCube through; // how much light comes through the sky's gas from behind it
@@ -42,5 +44,6 @@ void main() {
   if (peak > FAINTEST) reach = starWidth * min(1.0 + sqrt(2.0 * log(peak / FAINTEST)) + 1.5 * sqrt(peak), 14.0);
   starAt = vertex_uv * reach;
   at.xy += starAt * (2.0 / ubo_viewport.zw) * at.w;
-  gl_Position = at.w > 0.0 && reach > 0.0 ? sceneBackdrop(at) : vec4(0.0, 0.0, -2.0, 1.0);
+  bool isBent = dot(normalize(vertPos), bent.xyz) > bent.w;
+  gl_Position = at.w > 0.0 && reach > 0.0 && !isBent ? sceneBackdrop(at) : vec4(0.0, 0.0, -2.0, 1.0);
 }

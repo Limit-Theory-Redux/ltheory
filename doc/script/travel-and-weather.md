@@ -293,6 +293,48 @@ way in, it bursts out of that and leaps through. The largest takes six seconds f
 
 Volumetric Quality sets the gas's resolution and steps. On Low only the sky is bent, not what stands before it.
 
+## Natural wormholes
+
+A wormhole nobody made (`NaturalWormhole`, put into the system with `NaturalWormholeSystem:add`). Nothing holds it, so
+nothing gives it an edge: it is a ball, and from every side one looks through its throat into the sky of the system it
+leads to. Nothing in the game makes one yet; `Testbeds/NaturalWormhole` does.
+
+**Why it looks as it does.** Its shape and the way light runs round it are those of James, von Tunzelmann, Franklin and
+Thorne, "Visualizing Interstellar's Wormhole" (2015): a throat, whose space widens to flat space over the *bending
+width*, 0.2 of its radius here. So the whole other sky is in the ball, that way round which a crystal ball shows, and
+what lies behind the eye is crowded along its edge. Our own sky is bent round it, and shows once more mirrored inside
+a ring. Bending moves light and makes none: there is no glowing rim.
+
+**Two kinds.** A stable one stays as it is: round it turns a thin old veil of gas, lit only by what shines through the
+throat. An unstable one lives 45 minutes, and its look says how long it still has. `trouble` grows from its first
+minute to its last by the share of its time that is gone (as much from ten minutes to three as from three to one):
+
+| | Little trouble | Much |
+|---|---|---|
+| Edge | sways a little | is drawn out of shape, in slow broad waves |
+| The other sky | as it is | waves run through it |
+| Gas | the old veil | breaks out in torn plumes, blue-white at the throat, rose further out |
+| Light | even | slow surges, seconds long; it never flickers |
+
+It opens in 7 seconds out of a point the stars crowd round, and closes to one in 5. Its gas is seen for another minute.
+
+**Going in.** The nearer the eye comes, the longer the throat: the other sky shrinks into the middle and repeats in
+rings round it, which close round the ship as the tunnel's walls. Mist fills it at the last.
+
+**How it is drawn.**
+
+- `light/wormhole_rays`, once a frame: the angle light sweeps round the ball, for one line of rays from where the eye
+  is. All around it is alike, so that is all there is to know; the other shaders read it (`include/wormhole_rays`).
+- `light/wormhole_veil`: its gas (`include/wormhole_veil`), marched at a share of the resolution.
+- `light/wormhole_ball`: the other sky, our own bent round it, and the gas, over the lit picture.
+- `vertex/wormhole_star`: the stars of both skies, each placed as a sharp point where its bent light shows. The sky's
+  own pass leaves those out (`Backdrop.bent`). Only for the nearest wormhole, and once its ball is a few pixels wide.
+- From far off a faint point of light in the other sky's colour.
+
+The other system's sky is made from its seed as when one is there (`Skybox.CreateDistant`), in a sixteenth of the
+memory. With the Classic sky the soft stars are not bent, and the other sky shows without stars.
+Volumetric Quality sets the gas's resolution and steps. On Low only the sky is bent, not what stands before it.
+
 ## Space weather: ion storms
 
 `Modules/Weather` (`Config.game.weather`). `WeatherSystem` keeps a few storms (`storms`) in the
@@ -371,4 +413,7 @@ premium pays them for the risk.
 - `Testbeds/OwnWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_KIND`): a dreadnought opens its own wormhole for a
   small fleet: every phase, from near and far and from every side, the fleet and the dreadnought going through; then
   some of it again on the lowest Volumetric Quality. Checks each step.
+- `Testbeds/NaturalWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_VIEWS`): a stable one from far off to right
+  before it, before a planet and with other skies in it; an unstable one opening, at each age and closing; some of it
+  again on the lowest Volumetric Quality.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.

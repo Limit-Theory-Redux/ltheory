@@ -22,9 +22,10 @@ local Skybox = {}
 ---@param maps EmptyComponent
 ---@param rng RNG
 ---@param sun Vec3f|nil
-local function generateClassic(maps, rng, sun)
+---@param res integer texels per side of a face
+local function generateClassic(maps, rng, sun, res)
     require("Shared.Generation.Nebula1")
-    maps.envMap = Generator.Get('Nebula', rng)(rng, Config.gen.nebulaRes, sun or Vec3f(0, 0, 0))
+    maps.envMap = Generator.Get('Nebula', rng)(rng, res, sun or Vec3f(0, 0, 0))
     maps.stars  = Starfield(rng, Config.gen.nStars(rng))
 end
 
@@ -41,10 +42,11 @@ end
 ---@param maps EmptyComponent
 ---@param seed integer
 ---@param sun Vec3f|nil
-local function generateDetailed(maps, seed, sun)
+---@param res integer texels per side of a face
+local function generateDetailed(maps, seed, sun, res)
     local shape, rng = Skybox.shapeOf(seed)
     Log.Info("Sky: %s, %s", shape.kind, shape.colours)
-    maps.envMap, maps.through = SkyNebula.Create(shape, Config.gen.skyRes, Config.gen.skyBrightness, sun)
+    maps.envMap, maps.through = SkyNebula.Create(shape, res, Config.gen.skyBrightness, sun)
     maps.stars = SkyStars.Create(rng, Config.gen.nSkyStars, shape)
     maps.shape = shape
 end
@@ -55,22 +57,28 @@ end
 ---glows round it from wherever it is seen.
 ---@param seed integer
 ---@param noBakedStar boolean|nil
----@return EmptyComponent maps with `envMap`, `irMap`, `stars`, `starDir`, and with a detailed sky `through` and `shape`
-local function generate(seed, noBakedStar)
+---@param res integer|nil texels per side of its map's faces, if not the sky's usual ones
+---@return EmptyComponent maps with `envMap`, `stars`, `starDir`, and with a detailed sky `through` and `shape`
+local function generate(seed, noBakedStar, res)
     local maps      = CoreComponents.Empty()
     local rng       = RNG.Create(seed + 0xC0104FULL)
     local starAngle = rng:getDir2()
     maps.starDir    = Vec3f(starAngle.x, 0, starAngle.y)
     local sun       = not noBakedStar and maps.starDir or nil
     if UserSettings.skies[GameState.render.sky or 0] == UserSettings.skies.classic then
-        generateClassic(maps, rng, sun)
+        generateClassic(maps, rng, sun, res or Config.gen.nebulaRes)
     else
-        generateDetailed(maps, seed, sun)
+        generateDetailed(maps, seed, sun, res or Config.gen.skyRes)
     end
+    return maps
+end
+
+---The light a sky throws on the materials.
+---@param maps EmptyComponent
+local function addIrradiance(maps)
     -- One sample: the engine doesn't convolve the map (`CONVOLVE_IRMAP` in texcube.rs), so every sample of a texel
     -- reads the same place. A convolution needs the count raised again.
     maps.irMap = maps.envMap:genIRMap(1)
-    return maps
 end
 
 ---@param entity Entity
@@ -88,6 +96,7 @@ function Skybox.Create(seed, noBakedStar)
     -- Generated before the entity is there to be drawn: generating renders to textures, which no open
     -- render pass allows.
     local maps = generate(seed, noBakedStar)
+    addIrradiance(maps)
     local entity = SkyboxEntity(seed, render)
     entity:add(maps)
     CameraManager:setStarDir(maps.starDir)
@@ -95,6 +104,14 @@ function Skybox.Create(seed, noBakedStar)
     -- The system's own colour grade, from its seed on a stream of its own
     RenderCoreSystem:setSystemGrade(RNG.Create(seed + 0x6EADE5ULL))
     return entity
+end
+
+---The sky of another system, as it shows small and far off: its maps alone, in a sixteenth of a sky's memory, with
+---its star's glow in it. The scene's own sky stays as it is. Run in a task, the frames go on meanwhile.
+---@param seed integer
+---@return EmptyComponent maps with `envMap`, `stars`, `starDir`, and with a detailed sky `through` and `shape`
+function Skybox.CreateDistant(seed)
+    return generate(seed, false, Config.gen.distantSkyRes)
 end
 
 ---Destroys a skybox and frees its maps at once: they are large, and a collection may take its time to find them. The
