@@ -422,7 +422,8 @@ DebugRows.events = {
     choice("Kind of signal", event, "signal", named(DevEvents.Signals, function(s) return s.name end),
         "Each has its place to visit, with its wrecks or ruins. A beacon and a distress call are only heard."),
     button("Place the signal", "Place", making(function() DevEvents.makeSignal(event.signal) end),
-        "Some 20 km from you or where there is room, and on your map. It holds something to find, as the game's own do."),
+        "Some 20 km from you or where there is room, and on your map. It holds something to find, as the game's own "
+        .. "do."),
 
     section("Weather"),
     button("Ion storm round me", "Start", saying(DevEvents.startStorm), "A storm at its full strength."),
