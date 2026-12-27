@@ -4,7 +4,6 @@
 
 local FittingComponents = require("Modules.Fitting.Components")
 local ShipFit = require("Modules.Fitting.ShipFit")
-local ShipModule = require("Modules.Fitting.ShipModule")
 local Economy = require("Modules.Economy.Components")
 local PlayerRefit = require("Modules.Player.Managers.PlayerRefit")
 local PlayerShipInfo = require("Modules.Player.Managers.PlayerShipInfo")
@@ -125,7 +124,7 @@ local function planFor(station, ship, s, id, design, tried)
     end
     local plan = { design = design, price = design and quote.price or nil, yours = yours, quote = quote,
         changes = {}, why = PlayerRefit.blocker(station, ship, quote) }
-    local trial = tried and ShipFit.try(ship, id, design and ShipModule.create(design) or nil)
+    local trial = tried and ShipFit.try(ship, id, design and PlayerRefit.moduleOf(design) or nil)
     if trial then
         plan.after = PlayerShipInfo:tried(s, trial)
         local slots = ship:get(FittingComponents.Slots)

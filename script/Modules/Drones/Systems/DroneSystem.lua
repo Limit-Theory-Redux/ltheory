@@ -191,11 +191,11 @@ end
 ---@param bay DroneBayComponent
 ---@param dt number
 function DroneSystem:updateBay(carrier, bay, dt)
-    if not (DroneKinds[bay.kind] or {}).armament then return end
     local now = self.now
     local building = rebuildLost(bay, now, dt)
     if building or bay.building then ShipPower.report(carrier, "drone-bay", building and 1 or 0) end
     bay.building = building
+    if not (DroneKinds[bay.kind] or {}).armament then return end
     if not active(carrier) then
         -- Gone virtual (or lost, or out of the scene): its drones aboard at once, or left alone.
         if #bay.out > 0 and carrier:get(PresenceComponents.Dormant) then self:recallAll(bay) end

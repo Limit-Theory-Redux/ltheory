@@ -6,8 +6,8 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 ---The mining laser designs of the running game: the ones stations sell (`Config.game.mining.lasers`), then
 ---the old ones the player found, which the game saves. A found one is a single laser: it is fitted to one
----ship at a time, free, and is the player's again once taken off. It goes with a ship that is lost or
----taken from the player.
+---ship at a time, free, and is the player's again once taken off, as worn as it was. It goes with a ship that
+---is lost or taken from the player.
 ---@class LaserDesigns
 local LaserDesigns = {}
 
@@ -24,6 +24,8 @@ local LaserDesigns = {}
 ---@field burnS number
 ---@field rechargeS number
 ---@field state "stored"|"fitted"|"gone"|nil Where a found one is; nil for one that stations sell
+---@field condition number|nil The health a stored one has left, as a share; nil when whole. One that is fitted
+---has its module's.
 
 ---@type LaserDesign[] In the order they were found
 local found = {}
@@ -41,9 +43,10 @@ end
 ---@param ship Entity
 ---@return LaserDesign|nil design
 ---@return integer count How many lasers the ship has
+---@return number|nil condition The health it has left, as a share
 local function foundOn(ship)
-    local count, model = require("Modules.Fitting.ShipFit").lasersOf(ship)
-    return model and foundOf(model) or nil, count
+    local count, model, condition = require("Modules.Fitting.ShipFit").lasersOf(ship)
+    return model and foundOf(model) or nil, count, condition
 end
 
 ---@param model string
@@ -95,22 +98,30 @@ function LaserDesigns.add(design)
     found[#found + 1] = own
 end
 
+---A found laser is off its ship: the player's again, with the health it has left.
+---@param design LaserDesign
+---@param condition number|nil As a share; nil when whole
+local function store(design, condition)
+    design.state, design.condition = "stored", condition and condition < 1 and condition or nil
+end
+
 ---Notes that a ship's laser of the model `from` was replaced with one of `to`; nil for no laser.
 ---@param from string|nil
 ---@param to string|nil
-function LaserDesigns.swapped(from, to)
+---@param condition number|nil The health the one replaced has left, as a share; nil when whole
+function LaserDesigns.swapped(from, to, condition)
     local off, on = foundOf(from), foundOf(to)
-    if off then off.state = "stored" end
-    if on then on.state = "fitted" end
+    if off then store(off, condition) end
+    if on then on.state, on.condition = "fitted", nil end
 end
 
 ---Takes a found laser off a ship, which has the first design again.
 ---@param ship Entity
 function LaserDesigns.takeOff(ship)
-    local design = foundOn(ship)
+    local design, _, condition = foundOn(ship)
     if not design then return end
     require("Modules.Fitting.ShipFit").swapLasers(ship, Config.game.mining.lasers[1].model)
-    design.state = "stored"
+    store(design, condition)
 end
 
 ---The player's ship with a found laser on it is no longer theirs, and the laser with it.
@@ -159,6 +170,8 @@ function LaserDesigns.load(data, ctx)
         for _, name in ipairs(NUMBERS) do ok = ok and rawtype(d[name]) == "number" and d[name] > 0 end
         if ok then
             d.price, d.state = d.price or 0, STATES[d.state] and d.state or "stored"
+            local condition = rawtype(d.condition) == "number" and d.condition
+            d.condition = condition and condition >= 0 and condition < 1 and condition or nil
             found[#found + 1] = d
         else
             ctx:warn("lasers: the design '%s' is incomplete", tostring(d.model))

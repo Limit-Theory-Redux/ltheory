@@ -74,6 +74,12 @@ local NavConfig = {
     -- that leg.
     approachGateS = 3.5,
     approachTurnS = 1,
+    -- When a ship's flight limits aren't the ones its autopilot plans with any more (worn engines, a reactor that
+    -- can't feed them, cargo), its flight starts over with the new ones: once they have stayed as they are for
+    -- `settledS`, in seconds, or at once when one of them is higher by more than the share `gained`. Until then the
+    -- ship flies on by the old ones. With less thrust than those it still stops in time, as braking is planned on a
+    -- tenth of it; with much more it would fly slower than it can.
+    changedLimits = { settledS = 5, gained = 0.25 },
     -- Share of the ship's top speed: the least speed of that corner. A leg that points straight back
     -- leaves no room for an arc, and a ship held to the zero speed of such a corner never arrives.
     approachMinSpeedShare = 0.25,
