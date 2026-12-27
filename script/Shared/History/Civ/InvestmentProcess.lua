@@ -11,7 +11,8 @@
 ---
 ---How far civilization spreads is a rule, not a quota: a system's hardness to settle grows with how
 ---poor it is (1 - habitability), how dangerous, and how far it lies (its link against the galaxy's mean
----link). A faction settles the easiest unowned neighbour whose hardness, times the model's
+---link). A faction settles the easiest unowned neighbour (one that promises what it is short of looks
+---easier, `needSettles`) whose hardness, times the model's
 ---`settleDifficulty`, stays within `settleReach`, at a cost that grows with it; ruins are half as hard.
 ---What lies beyond stays uncivilized. A hardy faction (from a harsh cradle) finds settling easier.
 ---
@@ -25,6 +26,7 @@
 ---system is harder to settle (`lawlessSettle`).
 ---@class CivInvestmentProcess
 local Order = require("Shared.History.Civ.OrderProcess")
+local Needs = require("Shared.History.Needs")
 
 local CivInvestmentProcess = Class("CivInvestmentProcess", function(self)
     self.name = "investment"
@@ -36,6 +38,8 @@ local CivInvestmentProcess = Class("CivInvestmentProcess", function(self)
     -- The hardest system a faction settles, at a `settleDifficulty` of 1; a hardy faction's difficulty.
     self.settleReach = 0.75
     self.hardyDifficulty = 0.7
+    -- How much easier than its hardness a place looks that could make what the faction is short of most.
+    self.needSettles = 1
     -- An insular faction's footholds, and a prospector's research, against another's.
     self.insularFootholds = 0.5
     self.prospectorResearch = 1.3
@@ -199,15 +203,19 @@ end
 function CivInvestmentProcess:settleNeighbour(model, faction, held)
     local rates = model.rates
     local difficulty = model.settleDifficulty * (model:fromOrigin(faction, model.Origin.Hardy) and self.hardyDifficulty or 1)
-    local best, bestHard
+    local best, bestHard, bestLooks
     for _, entry in ipairs(held) do
         if entry[2].stations > 0 then
             for _, id in ipairs(entry[1].links) do
                 local n = model.systems[id]
                 if not n.owner and #n.holdings == 0 then
                     local hard = self:hardness(model, entry[1], n) * difficulty
-                    if hard <= self.settleReach and (not best or hard < bestHard or (hard == bestHard and n.id < best.id)) then
-                        best, bestHard = n, hard
+                    if hard <= self.settleReach then
+                        -- What it could make of what the faction is short of makes up for some of it.
+                        local looks = hard / (1 + self.needSettles * Needs.promise(faction, n))
+                        if not best or looks < bestLooks or (looks == bestLooks and n.id < best.id) then
+                            best, bestHard, bestLooks = n, hard, looks
+                        end
                     end
                 end
             end

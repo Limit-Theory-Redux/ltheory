@@ -18,7 +18,7 @@ local function spawnMoon(game)
     transform:setPos(Helpers.outward(game, radius * 4))
     SolarSystemVisualizer:materializeEntity(moon, game.world)
 
-    game:addSceneEntity(moon, { label = "Moon", bodyAdded = true })
+    game:addSceneEntity(moon, { occludes = true, bodyAdded = true })
     game.scenarioData.moon = moon
     game:setOrbitFocus(moon, game:orbitDistances(radius))
 end

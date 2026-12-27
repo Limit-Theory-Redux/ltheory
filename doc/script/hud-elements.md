@@ -9,7 +9,8 @@ aiming reticle (the flight's cursor, the gun pip, the target's brackets and its
 leads; `Hud/Aim/AimReticle.lua`), the weapons' capacitor, the missile warning
 under the reticle (a red triangle and LOCK DETECTED, blinking while a guided
 missile closes in on your ship, nothing while none does), the weapon groups
-(`Hud/Aim/WeaponGroupsRow.lua`), and the sensor's parts (the radar, the target
+(`Hud/Aim/WeaponGroupsRow.lua`), the action line beside the reticle (what the player can do now, see
+[the player](player.md#the-action-line); `Hud/Aim/ActionLine.lua`), and the sensor's parts (the radar, the target
 panel, the contacts in your view, the target's brackets, the edge glow and the
 edge markers). Each element:
 - draws from the [HUD feeds](hud-feeds.md) alone,
@@ -149,7 +150,9 @@ An element shows **always**, as a **popup** or is **hidden**
 (`HudElement.SHOWS`). `HudElement.presence(element, show, feeds, popupTime, dt)`
 works out how much it shows, from 0 to 1, and keeps that in `element.shown`:
 
-- **Always** is 1 and **hidden** 0.
+- **Always** is 1 and **hidden** 0. While the cursor is free, an element whose
+  declaration has `marks` (it marks what the cursor picks) always shows
+  (`HudProfile.showing`).
 - **A popup** shows while it has news, and for the popup time after. News is
   one of the element's `news` events (see [HUD feeds](hud-feeds.md)), or its own
   `hasNews()` if it has one: the radar has news while it's focused, the

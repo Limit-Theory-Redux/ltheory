@@ -3,10 +3,10 @@ Sensor model test: checks Modules/Sensors/SensorModel against the numbers it
 is tuned to and against reference readings of a fixed scene.
 
 - The hull table: for a 20 m ship drawing 50 MW in open space, the distances
-  at which each hull hears it (T1), classes it (T2), sees who it is (T3), reads
-  it with a scan (T3, T4) and finds it with a pulse, and how far the hull's
+  at which each hull hears it (L1), classes it (L2), sees who it is (L3), reads
+  it with a scan (L3, L4) and finds it with a pulse, and how far the hull's
   pulse and its own power draw are heard. The frigate gives the 1.0 spec's
-  sensor table (T1 50 km, T2 10 km, T3 2 km, T4 200 m).
+  sensor table (L1 50 km, L2 10 km, L3 2 km, L4 200 m).
 - Scans by size: each hull's scan reads a 150 m ship at 7.5 times the 20 m
   ship's distances and an 8 m one at 0.4 times.
 - The reference scene (a star, a planet, a station, a freighter, a fighter
@@ -35,7 +35,7 @@ local SensorModelTest = Subclass("SensorModelTest", Application)
 
 local DEG = math.pi / 180
 
--- Reference distances: hears it, class, sees who, scan T3, scan T4, pulse
+-- Reference distances: hears it, class, sees who, scan L3, scan L4, pulse
 -- finds it, pulse heard, you're heard.
 local HULL_TABLE = {
     fighter = { "35 km", "2.3 km", "458 m", "632 m", "63 m", "28 km", "100 km", "22 km" },
@@ -237,7 +237,7 @@ local function checkScene()
             local o = state.objects[i]
             local r = results[o]
             check(o.label == label, "%s: object %d is %s, expected %s", name, i, o.label, tostring(label))
-            check(r.tier == tonumber(tier), "%s, %s: T%d, expected T%s", name, label, r.tier, tier)
+            check(r.tier == tonumber(tier), "%s, %s: L%d, expected L%s", name, label, r.tier, tier)
             check(r.count == (tonumber(count) or 1), "%s, %s: %d signals, expected %s", name, label, r.count, count)
             check(r.why == why, "%s, %s: '%s', expected '%s'", name, label, r.why, why)
             check(close(r.passive.snr, tonumber(snr)), "%s, %s: SNR %g, expected %s", name, label, r.passive.snr, snr)
@@ -268,27 +268,57 @@ local function checkOverTime()
     check(SensorModel.evaluate(state)[wreck].tier == 0, "nebula: the wreck shows before a pulse")
     SensorModel.firePulse(state)
     local r = SensorModel.evaluate(state)[wreck]
-    check(r.tier == 2 and r.why == "pulse echo, 37 cells", "nebula: after a pulse the wreck is T%d '%s', expected T2 'pulse echo, 37 cells'", r.tier, r.why)
+    check(r.tier == 2 and r.why == "pulse echo, 37 cells", "nebula: after a pulse the wreck is L%d '%s', expected L2 'pulse echo, 37 cells'", r.tier, r.why)
     check(state.pulseHeardBy == 3, "nebula: %d ships and stations heard the pulse, expected 3", state.pulseHeardBy)
     -- The echo fades after its time
     local steps = math.ceil(SensorModel.constants.pulseEchoTime / 0.5) + 1
     for _ = 1, steps do SensorModel.step(state, SensorModel.evaluate(state), 0.5) end
     check(SensorModel.evaluate(state)[wreck].tier == 0, "nebula: the pulse echo didn't fade")
 
-    -- The capital ship's scan reads the wreck's T4 after one scan time, and heats it up
+    -- The capital ship's scan reads the wreck's L4 after one scan time, and heats it up
     state = newState("capital")
     wreck = state.objects[8]
     state.target, state.scanning = wreck, true
     local dt, t = 0.1, 0
     while (state.reads[wreck] or 0) < 4 and t < 10 do
-        SensorModel.step(state, SensorModel.evaluate(state), dt)
+        local results = SensorModel.evaluate(state)
+        SensorModel.step(state, results, dt)
+        SensorModel.stepScan(state, results, dt)
         t = t + dt
     end
-    check(state.reads[wreck] == 4, "scan: read T%d, expected T4", state.reads[wreck] or 0)
+    check(state.reads[wreck] == 4, "scan: read L%d, expected L4", state.reads[wreck] or 0)
     check(math.abs(t - state.dials.scanTime) < 2 * dt, "scan: took %.1f s, expected %.1f s", t, state.dials.scanTime)
     r = SensorModel.evaluate(state)[wreck]
-    check(r.tier == 4 and r.why == "full scan read", "scan: the wreck shows T%d '%s'", r.tier, r.why)
+    check(r.tier == 4 and r.why == "full scan read", "scan: the wreck shows L%d '%s'", r.tier, r.why)
     check(close(state.heat, SensorModel.constants.heatUp * t), "scan: heat %.3f after %.1f s", state.heat, t)
+
+    -- A scan that is let go, or whose target is out of view, falls back as fast as it came
+    state = newState("capital")
+    wreck = state.objects[8]
+    state.target, state.scanning = wreck, true
+    local results = SensorModel.evaluate(state)
+    local function scan(seconds)
+        SensorModel.stepScan(state, results, seconds)
+        return state.progress[wreck] or 0
+    end
+    local part = 1 / state.dials.scanTime
+    check(close(scan(1), part) and close(scan(1), 2 * part), "scan: %.2f after 2 s", state.progress[wreck] or 0)
+    state.inView = false
+    check(close(scan(1), part), "scan: %.2f after 1 s out of view, expected %.2f", state.progress[wreck] or 0, part)
+    state.inView, state.scanning = true, false
+    check(scan(2) == 0 and not state.reads[wreck], "scan: let go, it doesn't fall back to nothing")
+
+    -- What was read before is known again, and stays so while the sensor hears less
+    SensorModel.remember(state, wreck, 4)
+    check(SensorModel.evaluate(state)[wreck].tier == 4, "remember: the wreck isn't read in full")
+
+    -- A stronger scan reaches further, by the root of its gain
+    local dials = SensorModel.copyDials(SensorModel.hulls.frigate)
+    dials.scanGain = 9
+    state = newState("frigate")
+    local plain, strong = SensorModel.ranges(state, wreck), SensorModel.ranges(state, wreck, dials)
+    check(math.abs(strong.scan4 / plain.scan4 - 3) < 0.05, "scan gain 9: L4 from %.0f m, %.0f m without", strong.scan4,
+        plain.scan4)
 
     -- A ship firing heats up, and cools down after
     local fighter = { kind = "ship", label = "Fighter", pos = { x = 0, y = 0, z = 1e4 }, radius = 8, mw = 8, activity = "firing", hot = 0 }

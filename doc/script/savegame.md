@@ -35,7 +35,8 @@ Saving (`SaveGame.save(path, options)`):
 `EntitySerializer` also writes a part of the world on its own (`save(ctx, registry, part)`): only
 the part's entities, with names standing for the few outside it that it refers to, and none of the
 generated world's keys. A context whose `byKey` holds those names loads it into another world
-(`FarAssets`, the player's ships and stations in the systems they are not in).
+(`FarAssets`, the player's ships and stations in the systems they are not in; `LeftWrecks`, the wrecks
+there).
 
 Loading is two steps, because the world is regenerated, not read:
 
@@ -65,10 +66,15 @@ so the frame is drawn. What needs no Lua state runs on Rust threads.
   frame's render stages reach only the application (which draws the loading screen) and what runs
   whatever the scene (a subscriber with `runsWithoutScene`, the music), so no scene system (cameras,
   plumes, shields, fires) runs on a scene that has no camera or player yet.
+- **Work under way** that a save can't keep half done is waited for: a module names it with
+  `SaveGame.before(fn)`, called before the capture (a new station's hull:
+  [construction](construction.md)).
 - **Saving** (`SaveGame.startSave`, `LimitTheoryRedux:saveGame`): the capture (the components'
   records, the sections) and the encoding of each section to bytes run in slices; then the world
   runs on while a background thread compresses, checksums and writes the file (atomically). The HUD
   says "Saving … please don't close the game" until it is written; quitting meanwhile waits for it.
+  `SaveGame.save` (`saveGame` with `now`) saves within one frame instead and holds nothing still, so
+  it never pauses, whatever coroutine calls it (`FrameScheduler:atOnce`).
 - **Loading** (`LimitTheoryRedux:loadGame`): a background thread reads, checks and inflates the file
   (`SaveFile.readAsync`), its sections decode one at a time, and `SaveGame.check` decides whether it
   loads, all while the running game goes on. Only then does the running game end, the loading
@@ -85,7 +91,7 @@ so the frame is drawn. What needs no Lua state runs on Rust threads.
   surface through a `TexGenJob` (`render/gpu/gen.rs`), `GenUtil.STEP_SECONDS` of GPU work a frame,
   and the loading screen counts the bodies as they go. New Game from the menu
   (`LimitTheoryRedux:newGame`) builds its world the same way, behind the same loading screen with
-  the new galaxy behind it.
+  the new galaxy behind it, and its history's timelapse and [end screen](history.md#the-end-screen).
 
 A step that has no checkpoints of its own runs whole within one frame; give long loops a
 `FrameScheduler:checkpoint()` (a no-op outside a task).
@@ -164,7 +170,7 @@ SaveSchema.component(Components.Defense, {
 
 ```lua
 SaveMigrations.register("DefenseComponent", 1, function(rec, ctx)
-    rec._currentShield, rec.shield = rec.shield, nil -- v1 -> v2: `shield` renamed
+    rec._maxArmor, rec._currentArmor, rec._armor = rec._armor, rec._armor, nil -- v1 -> v2: `_armor` split
     return rec
 end)
 ```
@@ -207,6 +213,9 @@ Recipes are versioned and migrated like components (kind id `archetype.<name>`).
 (`spawner.station`) is at version 2: version 2 added `base = { type, hostSeed, archetype, fingerprint }`
 for a station built into a rock (`doc/script/asteroid-bases.md`), and its migration from version 1
 keeps the recipe as it was, a station that is no base.
+
+What a build needs of the loaded components goes into `finish`: a station's turrets and drones are its
+owner's, so they are given to it there (`SpawnerSystem:defendStation`, which a new station gets them from too).
 
 ## Upgrade rules
 

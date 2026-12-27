@@ -286,7 +286,7 @@ The game builds bases only in its tasks (`FrameScheduler`): New Game's, a jump's
 past the rock (the kit, its placing, the berths and the sockets) is made on a worker thread from the rock's
 `RAY_LOD` mesh (`AsteroidBaseGenerator:fit`, `HullJobs.fit`), and the frames are drawn meanwhile. They are
 drawn too between the steps of each of the rock's levels (its volume read back, its surface, its occlusion),
-the kit's occlusion (a job run `GenUtil.STEP_SECONDS` a frame), the collision mesh, the entity, the field rocks
+the kit's occlusion (a job on threads of its own), the collision mesh, the entity, the field rocks
 cleared and the turrets' mounts. The rock's steps are single
 engine calls, each far longer than the rest (`Save/AsteroidBaseSaveTest` measures them apart). A direct
 call outside a task (a test, a testbed) builds the whole base in one frame. A rock is made once while a

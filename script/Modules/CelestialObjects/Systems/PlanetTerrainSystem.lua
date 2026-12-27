@@ -81,7 +81,8 @@ local warmed = {}
 local function warm(terrain)
     if not warmed.ground then
         warmed.ground = true
-        RenderCoreSystem:warm("opaque", { 'fullscreen_ray', 'material/planet_terrain' }, PlanetTerrain.groundState())
+        RenderCoreSystem:warm("opaque", { 'fullscreen_ray', 'material/planet_terrain_shown' }, PlanetTerrain.groundState())
+        RenderCoreSystem:setBeforeScene(PlanetTerrain.warmGround)
     end
     local shaders = { terrain.rocks.kind.shaders }
     if (terrain.look.plants or 0) > 0 then
@@ -114,7 +115,7 @@ end
 ---@param meshes table its render meshes, the surface's first
 function PlanetTerrainSystem:attach(planet, look, material, meshes)
     if not ENABLED then return end
-    if (look.clouds or 0) > 0 and (look.air or 0) > 0 then PlanetClouds.warm(RenderCoreSystem) end
+    if PlanetClouds.has(look) then PlanetClouds.warm(RenderCoreSystem) end
     self:subscribe()
     local body = {
         planet = planet,

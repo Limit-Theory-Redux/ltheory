@@ -29,6 +29,7 @@ local SaveContext = require('Core.Save.SaveContext')
 local DevTools = require('Shared.Tools.DevTools')
 local Chronicle = require('Shared.History.Chronicle')
 local Mind = require('Shared.Strategy.Mind')
+local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
 local Genesis = require('Modules.History.Managers.Genesis')
 local Game = require('States.App.LTheoryRedux')
@@ -40,6 +41,8 @@ local SHOTS = os.getenv('LTHEORY_STRATEGY_SHOTS')
 local SETTLE_FRAMES = 240
 -- Frames a phase may wait for what it waits on.
 local WAIT_FRAMES = 3600
+-- Milliseconds of a frame a jump may build in: the crossing isn't watched here, so it needn't stay smooth.
+local JUMP_BUDGET_MS = 100
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -47,10 +50,12 @@ scenario.historyYears = 150
 scenario.economyDensity = 1
 scenario.knowledge = "everything"
 LiveHistoryTest.autostartScenario = scenario
-LiveHistoryTest.autostartSeed = 7
+-- Two factions share its start system, so the test need not jump to find one that is shared.
+LiveHistoryTest.autostartSeed = 149
 
 function LiveHistoryTest:onInit()
     Game.onInit(self)
+    SaveGame.FRAME_BUDGET_MS = JUMP_BUDGET_MS
     if SHOTS then self.captureMode = true end
 end
 
@@ -85,6 +90,20 @@ end
 
 ---The model.
 local function model() return Genesis.last and Genesis.last.model end
+
+---The system linked to one that has the fewest stations, so the least to build.
+---@param m CivModel
+---@param from integer
+---@return integer
+local function quietestNeighbour(m, from)
+    local best, fewest
+    for _, id in ipairs(m.systems[from].links) do
+        local stations = 0
+        for _, h in ipairs(m.systems[id].holdings) do stations = stations + h.stations end
+        if not best or stations < fewest then best, fewest = id, stations end
+    end
+    return best
+end
 
 ---A linked faction with a station and a ship here, and another linked faction with a ship.
 local function pickFactions()
@@ -223,8 +242,10 @@ function LiveHistoryTest:onInput(data)
         end
         self:check(status.fleet == "applied" and #ProjectManager:openOf(entry.leader.id, "BuildShip") > projectsBefore,
             "a fleet directive orders ships (%s)", tostring(status.fleet))
-        self:check(status.expand == "applied" and #entry.stations == stationsBefore + 1, "an expand directive builds a station (%s, %d -> %d)",
-            tostring(status.expand), stationsBefore, #entry.stations)
+        self:check(status.expand == "applied" and #ConstructionSites.openOf(entry.leader) == 1
+            and #entry.stations == stationsBefore, "an expand directive founds a station, none before it is built (%s, "
+            .. "%d sites, %d -> %d stations)", tostring(status.expand), #ConstructionSites.openOf(entry.leader),
+            stationsBefore, #entry.stations)
         self:check(status.war == "applied" and FactionManager:isHostile(entry.entity, LiveHistory.liveOf[g].entity),
             "a war directive makes the factions hostile (%s)", tostring(status.war))
         self:to("years")
@@ -272,7 +293,7 @@ function LiveHistoryTest:onInput(data)
             m = m2
         end
         self.chronicle0 = Chronicle.count(model(), self.home)
-        local there = model().systems[self.home].links[1]
+        local there = quietestNeighbour(model(), self.home)
         self.away = there
         local ok, why = DevTools:jumpTo(there)
         self:check(ok, "a jump to a linked system starts (%s)", tostring(why))

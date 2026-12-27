@@ -218,6 +218,8 @@ end
 ---@field kind string
 ---@field icons string[] Its weapons' icons ("gun", "beam", "missile", "mining"), one a mount
 ---@field firing boolean
+---@field charge number|nil The mining laser's charge while it is on, 0..1
+---@field recharging boolean It is empty, and fires again once refilled
 
 ---The HUD's view of the groups: each group's kind, its weapons' icons and whether it fires now, and
 ---the picked group's number; nil before `sync`.
@@ -228,7 +230,7 @@ function PlayerWeaponGroups:feed()
     local weapons = {}
     for _, m in ipairs(mountsOf(self.battery)) do weapons[m.id] = m.weapon end
     local triggered = self.battery ~= nil and self.battery:isValid() and self.battery.manualTrigger == true
-    local mining = self.ship ~= nil and self.ship:get(Economy.Mining) ~= nil
+    local run = self.ship and self.ship:get(Economy.Mining)
     local groups = {}
     for i, group in ipairs(cmp.groups) do
         local icons = {}
@@ -237,8 +239,10 @@ function PlayerWeaponGroups:feed()
             if weapons[id] then icons[#icons + 1] = PlayerWeaponGroups.iconOf(weapons[id]) end
         end
         local firing = i == cmp.picked and triggered
-        if group.kind == "mining" then firing = mining end
-        groups[i] = { kind = group.kind, icons = icons, firing = firing }
+        local laser = group.kind == "mining" and run or nil
+        if group.kind == "mining" then firing = laser ~= nil end
+        groups[i] = { kind = group.kind, icons = icons, firing = firing, charge = laser and laser.charge,
+            recharging = laser ~= nil and laser.recharging == true }
     end
     return { groups = groups, picked = cmp.picked }
 end

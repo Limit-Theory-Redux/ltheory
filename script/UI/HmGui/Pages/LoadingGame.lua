@@ -12,6 +12,7 @@ local SaveGame = require("Core.Save.SaveGame")
 local GalaxyMap = require("UI.GalaxyMap")
 local GalaxyGraph = require("Shared.Galaxy.GalaxyGraph")
 local DrawEx = require("UI.DrawEx")
+local EnterScreen = require("UI.EnterScreen")
 
 -- The screen while a save loads (`LimitTheoryRedux:loadGame`) or a new game is generated
 -- (`LimitTheoryRedux:newGame`). Behind it, the game's galaxy fills the screen in the galaxy map's
@@ -21,7 +22,8 @@ local DrawEx = require("UI.DrawEx")
 -- its clusters; a save's by the faction its history left holding each system (as the history's
 -- timelapse colours them), its territories' links in their colours, with a legend of the factions in
 -- view. Over it, the save's name (or a new galaxy's size and seed), where and how long it was
--- played, and how far the load is. The world is built over frames, so this screen keeps drawing,
+-- played, and how far the load is. A new game's history plays in the galaxy's place and ends on the
+-- screen the player enters the game from (`EnterScreen`). The world is built over frames, so this screen keeps drawing,
 -- and the galaxy keeps turning, the whole time.
 
 ---@param hex string "rrggbb"
@@ -59,6 +61,8 @@ local DRAG = 0.008
 local FOCUS_AFTER, FOCUS_SECONDS, FOCUS_ZOOM, FOCUS_AMOUNT = 1.5, 7, 1.3, 0.6
 -- Seconds between the start system's pulses, and how many are on the way out at once.
 local PULSE_EVERY, PULSES = 1.8, 3
+-- How far a pulse's glow reaches past its ring, in pixels at every window size (`ui/ring.glsl`).
+local PULSE_GLOW = 75
 local MARK = Color(UI.Cyan.r, UI.Cyan.g, UI.Cyan.b, 1)
 local MARK_INK = Color(UI.Line2.r, UI.Line2.g, UI.Line2.b, 1)
 local NAME_INK = Color(1, 1, 1, 1)
@@ -83,6 +87,24 @@ local SHADE = Color(0, 0, 0, 0)
 ---@return SaveJob|nil
 local function job()
     return SaveGame.loading
+end
+
+---How much of the page's own panel and text shows: they make way for a new game's last screen.
+---@return number
+local function shown()
+    local j = job()
+    return j and j.enter and j.enter:before() or 1
+end
+
+---`color` as far as the page's text shows.
+---@param color Color
+---@return fun(): Color
+local function fading(color)
+    local faded = Color(color.r, color.g, color.b, color.a)
+    return function()
+        faded.a = color.a * shown()
+        return faded
+    end
 end
 
 ---What the backdrop draws, from a save that was read: its galaxy, the player's system, and who
@@ -260,7 +282,7 @@ local function drawStart(backdrop, t, scale)
         local phase = ((t / PULSE_EVERY) + i / PULSES) % 1
         local r = (5 + 40 * phase) * scale
         MARK.a = (1 - phase) ^ 1.5
-        local side = 2 * r + 40 * scale
+        local side = 2 * (r + PULSE_GLOW)
         Imm.Shape(Shape.RingGlow, x - side / 2, y - side / 2, side, side, MARK, r, 0, 0, 0)
     end
     -- The system itself, a bright point in the pulses' middle.
@@ -303,7 +325,7 @@ end
 ---The glass panel the page's text sits on (as the page lays it out: the bar 40% of the width, the
 ---text in a block 70 pixels over the bottom).
 local function drawTextPanel(w, h)
-    glassPanel(w * 0.28, h - 250, w * 0.44, 206, 1)
+    glassPanel(w * 0.28, h - 250, w * 0.44, 206, 1, shown())
 end
 
 ---A shade under the page's text, so it reads over the galaxy.
@@ -311,39 +333,45 @@ local function drawShade(w, h)
     local top = h * SHADE_FROM
     local strip = (h - top) / SHADE_STRIPS
     for i = 0, SHADE_STRIPS - 1 do
-        SHADE.a = 0.82 * smooth((i + 0.5) / SHADE_STRIPS)
+        SHADE.a = 0.82 * smooth((i + 0.5) / SHADE_STRIPS) * shown()
         DrawEx.SimpleRect(0, top + i * strip, w, strip + 1, SHADE)
     end
 end
 
 ---A new game's history playing as it is made (`HistoryTimelapse`), in place of the still galaxy: it
----turns, takes its clicks and keys, and once it reaches the present moves in on the start system and
----names it.
+---turns and takes its clicks and keys. Once it reaches the present, played or skipped, the last screen
+---(`EnterScreen`) goes on from there.
 local function drawTimelapse(j, timelapse, w, h)
     local now = Engine:getTime()
     local dt = math.min(now - (timelapse.drawnAt or now), 0.1)
     timelapse.drawnAt = now
-    timelapse:handleInput()
+    local enter = j.enter
+    if not enter then
+        timelapse:handleInput()
+        j.hint = timelapse:hintText()
+    elseif timelapse:pressed() then
+        enter:press()
+    end
     timelapse:update(dt)
-    local backdrop = j.backdrop
-    timelapse:draw(0, 0, w, h, { focus = backdrop and backdrop.system, hint = false })
-    if backdrop and timelapse.presentFor then
-        backdrop.map = timelapse.map
-        -- Its name plate fades in soon after the present is reached.
-        drawStart(backdrop, FOCUS_AFTER - 0.3 + timelapse.presentFor, math.max(1, h / 720))
+    if not enter and timelapse:atPresent() then
+        enter = EnterScreen(timelapse, j.backdrop and j.backdrop.system or timelapse.graph.start, j.unattended)
+        j.enter = enter
     end
-    drawShade(w, h)
-    drawTextPanel(w, h)
-    -- The key's text: a skip or a begin waits for the star system too, while it is still being built.
-    local hint
-    if (j.fraction or 0) < 1 then
-        if timelapse.done or (timelapse.skipWanted and timelapse.complete) then
-            hint = "Skipping: starting once the system is ready"
-        elseif timelapse:atPresent() then
-            hint = "Begin once the system is ready"
-        end
+    if enter then
+        enter:update(dt, j.ready == true)
+        enter:drawGalaxy(w, h)
+        drawStart({ map = timelapse.map, system = enter.system }, enter.age, math.max(1, h / 720))
+    else
+        timelapse:draw(0, 0, w, h, { hint = false })
     end
-    timelapse:drawHint(0, 0, w, h, hint)
+    if shown() > 0 then
+        drawShade(w, h)
+        drawTextPanel(w, h)
+        DrawEx.PushAlpha(shown())
+        timelapse:drawHint(0, 0, w, h, j.hint)
+        DrawEx.PopAlpha()
+    end
+    if enter then enter:drawStory(w, h, j.label, j.fraction) end
 end
 
 ---Draws the backdrop of the load under way (immediate mode, under the page's own widgets).
@@ -446,6 +474,7 @@ local function playTime(seconds)
 end
 
 LoadingGame:addContent(UIComponent.Container {
+    visible = function() return shown() > 0 end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Bottom },
     layoutType = GuiLayoutType.Vertical,
@@ -458,7 +487,7 @@ LoadingGame:addContent(UIComponent.Container {
             end,
             font = FONT.Semibold,
             size = 14,
-            color = UI.Holo,
+            color = fading(UI.Holo),
         },
         UIComponent.Text {
             text = function()
@@ -467,8 +496,10 @@ LoadingGame:addContent(UIComponent.Container {
             end,
             font = FONT.Semibold,
             size = 38,
-            color = UI.Ink,
+            color = fading(UI.Ink),
             outline = true,
+            outlineColor = fading(Color(0, 0, 0, 1)),
+            haloColor = fading(Color(0, 0, 0, 1)),
         },
         UIComponent.Text {
             text = function()
@@ -484,9 +515,11 @@ LoadingGame:addContent(UIComponent.Container {
             end,
             font = FONT.Regular,
             size = 17,
-            color = UI.Ink2,
+            color = fading(UI.Ink2),
         },
         UIComponent.ProgressBar {
+            -- The last screen has its own.
+            visible = function() return shown() == 1 end,
             size = ResponsiveSize(640, 4, true),
             margin = { 0, 20 },
             padding = { 0, 0 },
@@ -510,7 +543,7 @@ LoadingGame:addContent(UIComponent.Container {
             end,
             font = FONT.Regular,
             size = 15,
-            color = UI.Ink2,
+            color = fading(UI.Ink2),
         },
     },
 })

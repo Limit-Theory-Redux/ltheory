@@ -1,10 +1,10 @@
 -- The sensor model: what a ship's sensors make of the objects around it.
 --
 -- One sensor system with two modes. Passive listening is all round and always
--- on: an object is heard (T1) once its strongest signal beats the noise,
--- classed (T2) once it fills one resolution cell, and identified by sight (T3)
+-- on: an object is heard (L1) once its strongest signal beats the noise,
+-- classed (L2) once it fills one resolution cell, and identified by sight (L3)
 -- once it fills five cells and its reflected light alone beats the noise.
--- Active sensing shouts: the aimed scan reads T3 and then T4 from its echo,
+-- Active sensing shouts: the aimed scan reads L3 and then L4 from its echo,
 -- and the all-round pulse finds whatever echoes back strongly enough; a bigger
 -- object echoes more, so both reach it from farther away. Both are heard by
 -- everyone in range.
@@ -20,7 +20,7 @@
 -- tables and holds no engine types, so it runs without a scene.
 --
 -- The constants are tuned so a frigate against a 20 m ship drawing 50 MW, in
--- open space, gives T1 at 50 km, T2 at 10 km, T3 at 2 km and T4 at 200 m (the
+-- open space, gives L1 at 50 km, L2 at 10 km, L3 at 2 km and L4 at 200 m (the
 -- 1.0 spec's sensor table). The other values are placeholders to tune.
 
 local SensorModel = {}
@@ -36,11 +36,11 @@ local M = {
     heatPerMw = 0.05,       -- heat given off = 0.05 x power draw x (1 + 3 x how hot it runs)
     hotHeat = 3,
     light = 0.04,           -- light reflected = 0.04 x reflects x (size / 20 m)^2
-    classCells = 1,         -- T2: the object fills one resolution cell
-    identifyCells = 5,      -- T3: it fills five, and its light alone beats the noise
+    classCells = 1,         -- L2: the object fills one resolution cell
+    identifyCells = 5,      -- L3: it fills five, and its light alone beats the noise
     scanFactor = 0.016,
-    scanT3Snr = 1000,       -- scan echo SNR that reads T3
-    scanT4Snr = 1e5,        -- and T4
+    scanL3Snr = 1000,       -- scan echo SNR that reads L3
+    scanL4Snr = 1e5,        -- and L4
     pulseFactor = 0.25,
     pulseEchoTime = 20,     -- seconds a pulse echo stays on the contacts
     heatUp = 1 / 8,         -- own heat per second while scanning
@@ -74,6 +74,8 @@ SensorModel.kinds = {
 ---@field power number how hard the active modes shout
 ---@field scanTime number seconds to read one tier
 ---@field ownMw number the ship's own power draw, MW: others hear it as EM
+---@field scanGain number|nil how much stronger an aimed scan's echo is than the model's (1)
+---@field scanConeDeg number|nil how far off the nose the aimed scan reaches, not through things; nil: all round
 
 --- Sensor presets per hull: a bigger hull carries a bigger array, so finer
 --- resolution, more power and more sensitivity, but it is louder too.
@@ -111,18 +113,19 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field label string
 ---@field pos SensorVec metres from the sensor
 ---@field radius number metres
----@field hull integer|nil ships and wrecks: the hull's size (`Enums.ShipHulls`), the class their icon shows
+---@field sizeTier integer|nil ships and wrecks: the hull's size tier (`ShipTierDefs`), which their icon shows
+---@field shipKind string|nil ships: what kind it is, a `ShipKindDefs` key, as an L3 read shows it
 ---@field mw number|nil power draw, MW
 ---@field activity string|nil ships: idle, thrust, firing or cloak
 ---@field hot number|nil ships: how hot it runs, 0 to 1 (see `SensorModel.stepObjectHeat`)
 ---@field fixedEm number|nil EM given off, instead of its power draw's
 ---@field fixedHeat number|nil heat given off, instead of its power draw's
 ---@field glow number|nil light of its own (a star)
----@field name string|nil what a T3 read shows, "[Manufacturer] [Model] (Year)" for vessels
----@field details string|nil a second T3 line (faction, condition ...)
----@field shield number|nil its shields, 0 to 1, as a T3 read shows them
----@field standing string|nil owned, friendly, neutral or hostile; known once the object is classed (T2)
----@field contents string[]|nil what a T4 read shows (cargo, logs ...)
+---@field name string|nil what an L3 read shows, "[Manufacturer] [Model] (Year)" for vessels
+---@field details string|nil a second L3 line (faction, condition ...)
+---@field shield number|nil its shields, 0 to 1, as an L3 read shows them
+---@field standing string|nil owned, friendly, neutral or hostile; known once the object is classed (L2)
+---@field contents string[]|nil what an L4 read shows (cargo, logs ...)
 ---@field world table|nil a sensor's view: where it is in the world, game units
 ---@field seenAt table|nil a sensor's view: where it last had it as a contact, game units
 ---@field lastPos SensorVec|nil a sensor's view: that place relative to the sensor, metres
@@ -138,6 +141,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field progress table<SensorObject, number> the running scan's progress, 0 to 1
 ---@field target SensorObject|nil what the scan aims at
 ---@field scanning boolean
+---@field inView boolean the scan's target is where the scan can reach it (`SensorDials.scanConeDeg`)
 ---@field heat number own heat from scanning, 0 to 1
 ---@field pulseAge number seconds since the last pulse
 ---@field pulseHeardBy number ships and stations within earshot of the last pulse
@@ -149,8 +153,16 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 --- identified stays a fighter.
 ---@class SensorMemory
 ---@field tier integer the best tier it has had: 1 heard, 2 classed, 3 identified, 4 read in full
----@field age number seconds since it last sensed that much of it (or a scan could read that much)
+---@field age number seconds since it last sensed that much, as far as it can see (or a scan could read it)
 ---@field lost number seconds since it last heard the object at all (0 while it does)
+
+--- The best tier known of an object as far as passive sensing can show it: a
+--- full scan's read says nothing newer of what is in plain sight.
+---@param m SensorMemory
+---@return integer
+function SensorModel.seenTier(m)
+    return math.min(m.tier, 3)
+end
 
 --- A sensor with these dials and nothing around it yet.
 ---@param dials SensorDials
@@ -167,6 +179,7 @@ function SensorModel.newState(dials)
         progress = {},
         target = nil,
         scanning = false,
+        inView = true,
         heat = 0,
         pulseAge = math.huge,
         pulseHeardBy = 0,
@@ -283,7 +296,7 @@ local OPEN = { em = 1, heat = 1, light = 1, by = "", blocked = false, background
 --- asteroids block EM and heat, a star's glare hides heat and light, nebulae
 --- block light. Nebulae, debris fields, radiation belts, a rock next to the
 --- target and a planet behind it add background to its cell. Radiation belts
---- cap everything at T1.
+--- cap everything at L1.
 ---@param state SensorState
 ---@param o SensorObject
 ---@return SensorSurroundings
@@ -433,12 +446,22 @@ end
 function SensorModel.scanEcho(state, p, dials)
     dials = dials or state.dials
     local fit = math.min(1, p.cells) ^ 2
-    local echo = M.scanFactor * dials.power * p.emissions.reflects * (p.radius / M.sizeReference) ^ 2
-        * dials.sensitivity * fit * (M.reference / p.distance) ^ 2 * p.surroundings.em
+    local echo = M.scanFactor * (dials.scanGain or 1) * dials.power * p.emissions.reflects
+        * (p.radius / M.sizeReference) ^ 2 * dials.sensitivity * fit
+        * (M.reference / p.distance) ^ 2 * p.surroundings.em
     local snr = echo / p.noise
     local level = 0
-    if snr >= M.scanT4Snr then level = 4 elseif snr >= M.scanT3Snr then level = 3 end
+    if snr >= M.scanL4Snr then level = 4 elseif snr >= M.scanL3Snr then level = 3 end
     return { fit = fit, echo = echo, snr = snr, level = level }
+end
+
+--- The tier a scan on the target reads now: its echo's, or 0 while the target
+--- is out of the scan's view.
+---@param state SensorState
+---@param p SensorPassive the target's passive reading
+---@return integer
+function SensorModel.scanLevel(state, p)
+    return state.inView and SensorModel.scanEcho(state, p).level or 0
 end
 
 --- The all-round pulse: spread over every direction, so its echo falls with
@@ -596,11 +619,11 @@ function SensorModel.maxRange(test)
 end
 
 ---@class SensorRanges
----@field detect number T1, heard
----@field classify number T2
----@field identify number T3 by sight
----@field scan3 number a scan reads T3
----@field scan4 number a scan reads T4
+---@field detect number L1, heard
+---@field classify number L2
+---@field identify number L3 by sight
+---@field scan3 number a scan reads L3
+---@field scan4 number a scan reads L4
 ---@field pulse number a pulse finds it
 
 --- Where an object would reach each tier, in open space, for a set of dials.
@@ -632,11 +655,11 @@ function SensorModel.ranges(state, o, dials)
         end),
         scan3 = SensorModel.maxRange(function(d)
             local _, p = at(d)
-            return SensorModel.scanEcho(state, p, dials).snr >= M.scanT3Snr
+            return SensorModel.scanEcho(state, p, dials).snr >= M.scanL3Snr
         end),
         scan4 = SensorModel.maxRange(function(d)
             local _, p = at(d)
-            return SensorModel.scanEcho(state, p, dials).snr >= M.scanT4Snr
+            return SensorModel.scanEcho(state, p, dials).snr >= M.scanL4Snr
         end),
         pulse = SensorModel.maxRange(function(d)
             local q, p = at(d)
@@ -688,9 +711,8 @@ function SensorModel.firePulse(state)
 end
 
 --- Moves the sensor on by `dt`: pulse echoes fade, own heat builds while
---- scanning and cools after, a scan on a contact reads its next tier once it
---- has run for the scan time and its echo is strong enough, and the memory of
---- every contact keeps its best tier and ages.
+--- scanning and cools after, and the memory of every contact keeps its best
+--- tier and ages. The scan itself moves on in `stepScan`.
 ---@param state SensorState
 ---@param results table<SensorObject, SensorResult> this frame's `evaluate`
 ---@param dt number seconds
@@ -704,13 +726,13 @@ function SensorModel.step(state, results, dt)
                 state.memory[o] = m
             end
             if r.tier > m.tier then m.tier = r.tier end
-            -- What it knows is current while it senses that much now, or a scan
-            -- on it could read that much; older than that, it ages
+            -- What it knows is current while it senses as much of it as it can
+            -- see, or a scan on it could read that much; older than that, it ages
             local now = r.sensed
             if o == state.target and state.scanning then
-                now = math.max(now, SensorModel.scanEcho(state, r.passive).level)
+                now = math.max(now, SensorModel.scanLevel(state, r.passive))
             end
-            if now >= m.tier then m.age = 0 else m.age = m.age + dt end
+            if now >= SensorModel.seenTier(m) then m.age = 0 else m.age = m.age + dt end
             m.lost = 0
         elseif m then
             m.age, m.lost = m.age + dt, m.lost + dt
@@ -720,21 +742,43 @@ function SensorModel.step(state, results, dt)
         state.echoes[o] = left > dt and left - dt or nil
     end
     state.heat = clamp(state.heat + (state.scanning and M.heatUp or -M.heatDown) * dt, 0, 1)
+end
 
+--- Moves the aimed scan on by `dt`: on a contact it reads its next tier once
+--- it has run for the scan time with an echo strong enough. A scan that reads
+--- nothing (let go, too far, out of view) falls back as fast as it came.
+---@param state SensorState
+---@param results table<SensorObject, SensorResult> the last `evaluate`
+---@param dt number seconds
+function SensorModel.stepScan(state, results, dt)
     local o = state.target
-    local r = o and results[o]
-    if state.scanning and r and r.tier >= 1 then
-        local level = SensorModel.scanEcho(state, r.passive).level
-        local read = state.reads[o] or 0
-        if level > read then
-            local progress = (state.progress[o] or 0) + dt / state.dials.scanTime
-            if progress >= 1 then
-                state.reads[o] = level
-                progress = 0
-            end
-            state.progress[o] = progress
+    local r = state.scanning and o and results[o]
+    -- The target's distance changes between two evaluations
+    local level = r and r.tier >= 1 and SensorModel.scanLevel(state, SensorModel.passive(state, o)) or 0
+    local reads = o ~= nil and level > (state.reads[o] or 0)
+    local part = dt / state.dials.scanTime
+    for other, progress in pairs(state.progress) do
+        if not (reads and other == o) then
+            state.progress[other] = progress > part and progress - part or nil
         end
     end
+    if not reads then return end
+    local progress = (state.progress[o] or 0) + part
+    if progress >= 1 then
+        state.reads[o] = level
+        progress = nil
+    end
+    state.progress[o] = progress
+end
+
+--- Gives the sensor what was read of an object earlier, by a scan of a sensor
+--- before this one or before the object was out of range.
+---@param state SensorState
+---@param o SensorObject
+---@param tier integer the tier the scan read
+function SensorModel.remember(state, o, tier)
+    state.reads[o] = tier
+    state.memory[o] = { tier = tier, age = 0, lost = 0 }
 end
 
 --- Forgets everything an object left behind: echoes, reads, scan progress,

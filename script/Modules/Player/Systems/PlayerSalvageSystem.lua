@@ -35,6 +35,8 @@ function PlayerSalvageSystem:registerVars()
     self.untilScan = 0
     ---@type Entity|nil The wreck in reach
     self.inReach = nil
+    -- Whether it holds a black box: asked on reaching it and after a cut.
+    self.boxInReach = false
     -- Whether the laser cuts now, the units cut but not yet whole, and its entities (`salvageLaser`).
     self.cutting = false
     self.carry = 0
@@ -118,6 +120,7 @@ function PlayerSalvageSystem:onPreSim(e)
         local reached = self:scan(ship)
         if reached and reached ~= self.inReach then
             require("Shared.Helpers.WorldEvents"):report("Examined", { by = ship, entity = reached })
+            self.boxInReach = require("Modules.Intel.Managers.IntelSources").holdsBox(reached)
         end
         self.inReach = reached
     end
@@ -129,6 +132,9 @@ end
 ---@param down boolean
 function PlayerSalvageSystem:cut(down)
     if down and self.inReach then
+        if not self.cutting then
+            require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "cutWreck" })
+        end
         self.cutting = true
     elseif self.cutting then
         self:stop()
@@ -166,6 +172,7 @@ function PlayerSalvageSystem:cutStep(ship, dt)
             self.lastItem = itemId
             require("Shared.Helpers.WorldEvents"):report("Salvaged", { by = ship, entity = wreck, item = itemId, units = take })
             require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "salvage" })
+            self.boxInReach = self.boxInReach and require("Modules.Intel.Managers.IntelSources").holdsBox(wreck)
         end
     end
 end
@@ -177,23 +184,27 @@ local function nameOf(wreck)
     return name and name:getName() or "wreck"
 end
 
----The salvage line for the HUD: the prompt by a wreck, or what the laser is doing.
----@param key string The salvage key's name
----@return string
-function PlayerSalvageSystem:status(key)
+---What the action line shows of salvage (`PlayerActions`): the wreck in reach and how much is in it, or
+---how much is left of it while the laser cuts, or why it doesn't.
+---@param _ship Entity
+---@return PlayerAction|nil
+function PlayerSalvageSystem:action(_ship)
     local wreck = self.inReach
     local data = wreck and Registry:hasEntity(wreck) and wreck:get(Salvage.Wreck)
-    if not data then return "" end
+    if not data then return nil end
     if self.cutting then
-        if self.problem then return string.format("Salvaging %s  ·  %s", nameOf(wreck), self.problem) end
-        local item = self.lastItem and require("Modules.Player.Managers.PlayerTrade"):itemName(self.lastItem)
-        return string.format("Salvaging %s  ·  %s  ·  %d%% left", nameOf(wreck), item or "...",
-            math.floor(data:getShareLeft() * 100 + 0.5))
+        if self.problem then
+            return { id = "cutWreck", text = "Can't salvage: " .. self.problem, warn = true, busy = true }
+        end
+        local left = data:getShareLeft()
+        return { id = "cutWreck", text = nameOf(wreck), value = string.format("%d%% left", math.floor(left * 100 + 0.5)),
+            progress = 1 - left, busy = true }
     end
-    local parts = 0
-    for _, quantity in pairs(data:getCargo()) do parts = parts + quantity end
-    return string.format("%s (hold)  Salvage %s  ·  %d scrap, %d cargo", key, nameOf(wreck),
-        math.floor(data:getScrap()), parts)
+    local units = math.floor(data:getScrap())
+    for _, quantity in pairs(data:getCargo()) do units = units + quantity end
+    local text = nameOf(wreck) .. (self.boxInReach and ", a black box" or "")
+    return { id = "cutWreck", text = text, value = tostring(units),
+        binding = require("Input.ActionBindings.ShipActions").Salvage, verb = "salvage", hold = true }
 end
 
 return PlayerSalvageSystem()

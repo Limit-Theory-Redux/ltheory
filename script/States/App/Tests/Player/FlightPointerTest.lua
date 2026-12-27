@@ -38,6 +38,7 @@ local DiscoveryRenderSystem = require('Modules.UI.Systems.DiscoveryRenderSystem'
 local TravelComponents = require('Modules.Travel.Components')
 local QueryKinds = require('Shared.Query.QueryKinds')
 local DiscoverySystem = require('Modules.Discovery.Systems.DiscoverySystem')
+local ContactNames = require('Modules.Sensors.ContactNames')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
 
@@ -251,6 +252,8 @@ local TOUR = {
     end },
 }
 local STOP_FRAMES = 60
+-- Seconds the sensor may take to make a ship out.
+local SENSOR_S = 10
 
 ---A frame of the tour, `f` from its start.
 ---@return boolean done
@@ -272,6 +275,15 @@ function FlightPointerTest:tour(f)
         if x then FlightPointer:pointTo(x, y) end
         return false
     end
+    if at == 50 and stop.kind == "target" and not ContactNames.of(self.pointEntity) then
+        -- A ship is "Contact" until the sensor has made it out: hold the tour a frame, for so long at most.
+        self.unknownAt = self.unknownAt or Engine:getTime()
+        if Engine:getTime() - self.unknownAt < SENSOR_S then
+            if x then FlightPointer:pointTo(x, y) end
+            self.frames = self.frames - 1
+            return false
+        end
+    end
     if at == 50 then
         local hover = FlightPointer.hover
         self:check(x ~= nil, "%s is on screen", stop.name)
@@ -280,6 +292,11 @@ function FlightPointerTest:tour(f)
         self:check(hover and (not self.pointEntity or (hover.entity and hover.entity.id == self.pointEntity.id)),
             "%s: the right one", stop.name)
         if hover then
+            if stop.kind == "target" or stop.kind == "station" then
+                -- As the sensor and the survey know it.
+                self:check(hover.name ~= "Contact" and hover.name == ContactNames.of(hover.entity),
+                    "%s: its name is what the player knows it by (%s)", stop.name, hover.name)
+            end
             Log.Info("FlightPointerTest: %s: %s, %s away, %.0f px", stop.name, hover.name,
                 ScaleConfig:formatDistance(hover.distance), hover.half)
         end

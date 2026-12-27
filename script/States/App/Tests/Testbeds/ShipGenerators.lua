@@ -12,6 +12,7 @@
 -- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
 -- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
 -- ships, constructors), each at its size, under the style's frigates and battleships for scale;
+-- LTHEORY_GALLERY_CAPITAL=1 shows the styles' battleships and dreadnoughts, a row of each per style;
 -- LTHEORY_GALLERY_FILL=<0..1|ramp> shows their cargo at that fill (ramp: empty to full along a row).
 -- LTHEORY_GALLERY_WORK=1 moves their cranes, boom and drill as if they worked (docked, mining).
 -- LTHEORY_GALLERY_SLOTS=1 marks each hull's slots (`SlotLayout`): weapon mounts as squares (energy cyan,
@@ -38,6 +39,7 @@ local ConstructManager        = require("Modules.Constructs.Managers.ConstructMa
 local HullGenerators          = require("Modules.Constructs.Managers.Generators.HullGenerators")
 local HullStyles              = require("Shared.Definitions.HullStyleDefs")
 local HullClasses             = require("Shared.Economy.HullClasses")
+local SpawnerSystem           = require("Modules.Spawning.Systems.SpawnerSystem")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local StationMotionSystem     = require("Modules.Constructs.Systems.StationMotionSystem")
@@ -189,14 +191,15 @@ function ShipGeneratorsTestbed:onInit()
         for _, styleName in ipairs(styleNames) do
             local style = HullStyles.styles[styleName]
             local frigate = HullStyles.generationOf(style, "Frigate")
-            if frigate and style.kinds.Freighter then
-                -- Frigates in the odd columns, battleships (the frigate's hull, large) in the even ones.
+            local battleship = HullStyles.generationOf(style, "Battleship")
+            if frigate and battleship and style.kinds.Freighter then
+                -- Frigates in the odd columns, battleships in the even ones.
                 self.rows[#self.rows + 1] = { label = styleName .. " Frigate and Battleship (for scale)",
-                    generation = function() return frigate end,
-                    scale = Config.game.shipHulls.scale[Enums.ShipHulls.Large],
-                    scaleOf = function(_, column)
-                        local hull = column % 2 == 1 and Enums.ShipHulls.Medium or Enums.ShipHulls.Large
-                        return Config.game.shipHulls.scale[hull]
+                    generation = function(column) return column % 2 == 1 and frigate or battleship end,
+                    scale = metres(battleship.params.radiusM[2]),
+                    scaleOf = function(seed, column)
+                        local generation = column % 2 == 1 and frigate or battleship
+                        return SpawnerSystem.scaleOf({ hull = Enums.ShipHulls.Medium, generation = generation }, seed)
                     end }
             end
             for _, kind in ipairs(HullStyles.BIG_KIND_ORDER) do
@@ -208,6 +211,21 @@ function ShipGeneratorsTestbed:onInit()
                         scale = metres(generation.params.radiusM[2]),
                         scaleOf = function(seed) return metres(freighter.radiusOf(seed, generation.params)) end }
                 end
+            end
+        end
+    end
+    -- The larger warships instead: a row per style and kind, each design at its own size.
+    if os.getenv("LTHEORY_GALLERY_CAPITAL") == "1" then
+        local styleNames = {}
+        for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
+        table.sort(styleNames)
+        for _, styleName in ipairs(styleNames) do
+            for _, kind in ipairs({ "Corvette", "Destroyer", "Cruiser", "Battleship", "Dreadnought" }) do
+                local generation = HullStyles.generationOf(HullStyles.styles[styleName], kind)
+                self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
+                    generation = function() return generation end,
+                    scale = ScaleConfig:toGameUnits(generation.params.radiusM[2], "starSystem"),
+                    scaleOf = function(seed) return SpawnerSystem.scaleOf({ generation = generation }, seed) end }
             end
         end
     end

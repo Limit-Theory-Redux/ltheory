@@ -83,11 +83,14 @@ SaveGame.section {
 
 SaveGame.rng("game", function() return GameSave.game and GameSave.game.rng end)
 
--- The player's ship as New Game makes it (`LimitTheoryRedux:createPlayerShip`). A ship the player
--- took over from the spawner is that ship's archetype instead.
+-- The player's ship as New Game makes it (`LimitTheoryRedux:createPlayerShip`), flown or, after the
+-- player took another of theirs (`PlayerShipSwap`), a fleet ship (`parked`). A ship the player took
+-- over from the spawner is that ship's archetype instead.
 SaveArchetypes.define("player.ship", {
     version = 1,
     save = function(entity)
+        local parked = require("Modules.Player.Managers.PlayerShipSwap"):parkedRecipe(entity)
+        if parked then return parked end
         local data = entity:get(ShipData)
         local game = GameSave.game
         return {
@@ -105,9 +108,16 @@ SaveArchetypes.define("player.ship", {
             local HullStyles = require("Shared.Definitions.HullStyleDefs")
             generation = HullStyles.generationOf(HullStyles.forFactionType(nil), "Fighter")
         end
+        if recipe.parked then
+            return require("Modules.Player.Managers.PlayerShipSwap"):buildParked(game, recipe, generation)
+        end
         game:createPlayerShip(SavedBody.position(recipe.body), recipe.shipType, recipe.hullIdx, recipe.seed, generation)
         SavedBody.apply(game.playerShip, recipe.body)
         return game.playerShip
+    end,
+    finish = function(ship, recipe)
+        if GameSave.game then GameSave.game:strengthenPlayerHull(ship) end
+        if recipe.parked then require("Modules.Player.Managers.PlayerShipSwap"):finishParked(ship, recipe) end
     end,
 })
 

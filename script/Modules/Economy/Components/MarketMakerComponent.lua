@@ -16,6 +16,10 @@ local MarketMakerComponent = Subclass("MarketMakerComponent", Component, functio
     self.resupplyS = resupplyS or 240
     self.interval = interval or 6
     self.nextRepostAt = nil
+    -- The risk premium in its posted prices, by side and item, as a share of the price without it. Made
+    -- anew with the orders, so not saved.
+    ---@type table<"bid"|"ask", table<integer, number>>
+    self.risk = { bid = {}, ask = {} }
 end)
 
 ---@return number cycles
@@ -43,5 +47,26 @@ function MarketMakerComponent:setNextRepostAt(time)
     self.nextRepostAt = time
 end
 
+---The risk premium in the price it posts an item at: 0.06 for 6 % more; 0 without one.
+---@param side "bid"|"ask"
+---@param itemId integer
+---@return number
+function MarketMakerComponent:getRisk(side, itemId)
+    return self.risk[side][itemId] or 0
+end
+
+---@param side "bid"|"ask"
+---@param itemId integer
+---@param share number
+function MarketMakerComponent:setRisk(side, itemId, share)
+    self.risk[side][itemId] = share
+end
+
+---Forgets the premiums of the orders it takes back.
+function MarketMakerComponent:clearRisk()
+    local bid, ask = self.risk.bid, self.risk.ask
+    for itemId in pairs(bid) do bid[itemId] = nil end
+    for itemId in pairs(ask) do ask[itemId] = nil end
+end
 
 return MarketMakerComponent

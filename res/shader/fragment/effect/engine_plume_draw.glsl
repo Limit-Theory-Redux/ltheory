@@ -20,11 +20,12 @@ flat in vec4 vLook;
 flat in vec4 vColor;
 flat in vec3 vAcross;
 flat in float vRoot;
+flat in float vBoost;
 in float vFog;
 
 #define plumeType (vNozzle.w)
 #define seed (vLook.y)
-#define throttle (vLook.z)
+#define brightness (vLook.z)
 #define samples (vLook.w)
 #define engineColor (vColor.rgb)
 #define pixelWidth (vColor.a)
@@ -127,6 +128,8 @@ vec3 gasLight(vec2 u, float t, float w, float along, float fine) {
     c = engineColor * fan * streak * surge * 0.85 * pow(w, 0.3)
       + glowHot(engineColor, 0.6) * heart * exp(-along * 0.11) * 3.4;
   }
+  // Boosted, more fuel burns hotter: a white-hot core that reaches far down the jet.
+  c += glowHot(engineColor, 0.8) * spread(u2, 0.26, pixel) * (vBoost * 2.2 * pow(w, 0.6));
   // The gas fades out before the quad's edge and its tip, so neither ever shows.
   return c * (thin * ends * (1.0 - smoothstep(0.75, 1.0, r)));
 }
@@ -166,7 +169,7 @@ void main() {
   // others with it, so a plume seen end on is a hot centre fading out through its colour rather than a
   // disc burnt white.
   light *= 1.0 / (1.0 + max3(light.x, light.y, light.z) / PEAK);
-  light *= 0.2 + 0.8 * throttle;
+  light *= brightness;
   outColor = vec4(light * vFog, 0.0);
   float where = -(mView * vec4(d * (depth / sum), 0.0)).z;
   gl_FragDepth = sceneDepthAt(where);

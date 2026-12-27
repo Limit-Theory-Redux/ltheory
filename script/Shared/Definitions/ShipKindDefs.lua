@@ -19,21 +19,24 @@
 ---@field shieldRegen number|nil Shield it recharges a second, after a few seconds without a hit
 ---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
----@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera (`DormantShipSystem`), for an armed kind
+---@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera (`DormantShipSystem`), for
+---an armed kind without point defence; one with it goes by its pairs of guns (`HullStyleDefs.gunPairsOf`)
 ---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil). Tuned for combat
 ---at the doctrines' combat speeds: a fighter lasts about forty seconds in a dogfight.
 ---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
 ---@field droneBay table|nil The drone bay it carries (`DroneBayComponent` spec: kind, capacity, ...), if any
 ---@field style string|nil The kind whose hull style it is built in (`HullStyleDefs`), when not its own
 ---@field hullClass string|nil Its hull ("Solo" by default), an `Enums.ShipHulls` name: the shipyard hull it
----is built from (the item `ShipHull,<class>`, made by that class's drydock), the size its hull is built at
----and the size its icon shows (`Shared/Economy/HullClasses`)
+---is built from (the item `ShipHull,<class>`, made by that class's drydock), and the size its hull is built at
+---when its kind has no size of its own (`HullStyleDefs.radiusOf`); its length gives its size tier
+---(`Shared/Economy/HullClasses`)
 ---@field upkeep number|nil Its defense upkeep, in fighters' (1 by default)
 ---@field big boolean|nil A big working ship (`HullStyleDefs`' big kinds, sized by their generator): factions buy
 ---one for work too large for a light hold (`SpawnerSystem:upkeepFleets`); kept off the player's lists
 ---@field accepts string[]|nil What its hold takes, by item group or item name as the registry keeps it
 ---(no spaces: "LiquidWater"); anything when nil
----@field buys boolean|nil False for a big kind no faction buys or seeds yet (its work is still to come)
+---@field buys boolean|nil False for a kind that isn't bought yet: a big one whose work is still to come, a dreadnought
+---until it has a price of its own (its hull is a battleship's)
 ---@field lasers integer|nil Mining lasers it fires at once (1 by default): a run takes ore that many times as fast
 ---@field refineLines integer|nil Lines of an on-board refinery (`OnboardRefineryComponent`); none when nil
 
@@ -50,15 +53,37 @@ local ShipKinds = {
         shield = 500, shieldRegen = 25 },
     Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
-        armament = "Frigate", sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship", virtualDps = 120,
+        armament = "Frigate", sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship",
         shield = 3000, shieldRegen = 75, droneBay = { kind = "Strike", capacity = 4 }, hullClass = "Medium", upkeep = 4 },
-    -- A capital ship: a very large hull in its builder's frigate style, slow and heavily armed, that leads a
-    -- battle group (`BattleGroupDefs`) rather than working on its own.
+    -- A fast hunter and escort: it catches what a frigate can't and outlasts the fighters it flies with, with no
+    -- heavy gun and no drones.
+    Corvette = { name = "Corvette", capacity = 200, miningLaser = false, armed = true, credits = 6000,
+        crew = { "Captain", "Mate", "Hand" }, scrap = 75, wreckIntegrity = 500, armament = "Capital",
+        sizeClass = "small", hullHealth = 3000, flightProfile = "Corvette",
+        shield = 1000, shieldRegen = 40, hullClass = "Compact", upkeep = 2 },
+    -- A guard for big ships: point defence all round against fighters, bombers and missiles, one pair of heavy guns.
+    Destroyer = { name = "Destroyer", capacity = 350, miningLaser = false, armed = true, credits = 30000,
+        crew = { "Captain", "Mate", "Mate", "Hand", "Hand" }, scrap = 280, wreckIntegrity = 1900,
+        armament = "Capital", sizeClass = "large", hullHealth = 22000, flightProfile = "Destroyer",
+        shield = 6500, shieldRegen = 120, hullClass = "Large", upkeep = 6 },
+    -- Leads a group where there is no battleship: as many heavy guns, two thirds of the hull, drones of its own.
+    Cruiser = { name = "Cruiser", capacity = 380, miningLaser = false, armed = true, credits = 45000,
+        crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 420, wreckIntegrity = 2800,
+        armament = "Capital", sizeClass = "large", hullHealth = 38000, flightProfile = "Cruiser",
+        shield = 10000, shieldRegen = 180, droneBay = { kind = "Strike", capacity = 6 }, hullClass = "Heavy",
+        upkeep = 8 },
+    -- Capital ships: very large hulls, slow and heavily armed, that lead a battle group (`BattleGroupDefs`) rather
+    -- than work on their own.
     Battleship = { name = "Battleship", capacity = 400, miningLaser = false, armed = true, credits = 60000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 4000,
-        armament = "Frigate", style = "Frigate", sizeClass = "large", hullHealth = 60000,
-        flightProfile = "Warship", virtualDps = 400, shield = 15000, shieldRegen = 250,
+        armament = "Capital", sizeClass = "large", hullHealth = 60000,
+        flightProfile = "Capital", shield = 15000, shieldRegen = 250,
         droneBay = { kind = "Strike", capacity = 8 }, hullClass = "VeryLarge", upkeep = 10 },
+    Dreadnought = { name = "Dreadnought", capacity = 1000, miningLaser = false, armed = true, credits = 150000,
+        crew = { "Captain", "Mate", "Mate", "Mate", "Hand", "Hand", "Hand", "Hand" }, scrap = 1800,
+        wreckIntegrity = 12000, armament = "Capital", sizeClass = "large", hullHealth = 150000,
+        flightProfile = "Dreadnought", shield = 37500, shieldRegen = 600,
+        droneBay = { kind = "Strike", capacity = 16 }, hullClass = "VeryLarge", upkeep = 25, buys = false },
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its
     -- kind's size, from a large hull, or a very large one for the biggest holds.
     Freighter = { name = "Freighter", capacity = 8000, miningLaser = false, armed = false, credits = 40000,
@@ -83,10 +108,11 @@ local ShipKinds = {
         sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true,
         buys = false },
     -- Mines with several lasers, refines its ore on board as it flies and sells the material
-    -- (`OnboardRefining`); other miners feed it ore while it mines.
+    -- (`OnboardRefining`); other miners feed it ore while it mines. Its drones build for its owner, or for
+    -- whoever hires it (`Contractors`).
     IndustryShip = { name = "IndustryShip", capacity = 10000, miningLaser = true, lasers = 4, refineLines = 4,
         armed = false, credits = 60000, crew = { "Captain", "Mate", "Mate", "Hand", "Hand" }, scrap = 500,
-        wreckIntegrity = 3000, hullHealth = 18000, sizeClass = "large",
+        wreckIntegrity = 3000, hullHealth = 18000, sizeClass = "large", droneBay = { kind = "Builder", capacity = 3 },
         flightProfile = "Bulk", hullClass = "Large", big = true },
 }
 

@@ -105,6 +105,23 @@ the weapons' targeting; or, if it broke up, as its debris field. Shots that hit 
 wreck's integrity, which stays with the wreck when the hulk is taken down. A wreck is gone when it
 breaks up (no integrity left) or is salvaged empty.
 
+### Wrecks left behind
+
+A jump tears down the system the player leaves. Its wrecks are first written into a record of it
+(`LeftWrecks:leave`), as a save writes them, and come back when the player does (`LeftWrecks:enter`):
+where they lay, with their cargo, scrap and log. The log's factions are found again by name; the ships
+and stations it names are gone. The wrecks at a signal's site are its site's, which makes them itself.
+
+Kept are at most `perSystem` (40) wrecks a system, the emptiest going first and of equally empty ones
+the oldest, and `inAll` (400) in all, those of the system left longest ago going first. The records are
+the save's optional `salvage.leftWrecks` section; a save without it has none. While the player is away
+the wrecks lie still: nobody salvages them, and they do not drift. Drifting canisters are not kept.
+
+Neither a save nor a record holds a debris field, only the seed its hull broke up by
+(`WreckComponent.brokeSeed`). When such a wreck comes into view, its field is made again from it over a
+few frames (`WreckSystem:breakAgain`), cold and drifted apart, with the share of its pieces salvage has
+left. A wreck saved without the seed comes back as a whole hulk.
+
 ## Salvage
 
 A salvage job on the job board for ships with a mining laser (the salvage tool): fly to where a
@@ -178,12 +195,14 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   its target is disabled and its render hidden.
 - **Flight**: a virtual ship flies four kinds of head order, and no others. `move` flies a MoveTo (a
   job's leg or a docking's approach) straight at the order's goal (`OrderHandlers`' MoveTo goal), at
-  the leg's length over the navigation estimate's time (`Nav.estimate`), and ends it done on arrival
+  the leg's length over the navigation estimate's time (`NavEstimate`), and ends it done on arrival
   (`Nav.complete`, which sends the flight's arrival event as a flown arrival does); `moveAlong` flies
   a Follow and a Patrol (below); a Hold keeps it where it is. The order's status stays as it was
   (Active) while the mover flies it. A ship whose head order is another kind (an Orbit, a Seek) isn't
   made virtual, and a virtual one given such an order comes back into the scene to fly it. The mover
-  is coarser than the navigation world: a leg flies straight at its estimated speed, a Follow closes
+  is coarser than the navigation world: a leg flies straight at its estimated speed, through a planet in its
+  way (its time is that of the way round, and one that starts or ends inside a body is timed from over it,
+  `NavEstimate.outside`), a Follow closes
   on the leader rather than holding the slot, and the facing goal is not kept. Navigation treats a
   virtual ship it flies to as a moving point, not a body to ride on. What the mover decides is a
   **leg**: a straight line from where the ship is, at a velocity, until an end time (the arrival, or
@@ -200,15 +219,22 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   every target and ward) is far from the camera: one flying maneuvers trades them for a Follow on its
   target (`CombatAgentSystem:fightVirtual`), and takes them up again when it comes back. A virtual ship
   flies a Follow order toward its leader or target (a raider its prey, an escort its ward, a wingman
-  its leader), `followGap` short of it and up to `chaseFactor` times its speed, and a Patrol order
-  through its points (round to the first for a loop, done at the last point otherwise). A virtual
+  its leader), `followGap` short of it and up to `chaseFactor` times its speed (a leader's in the scene,
+  watched by the camera, as well as a virtual one's), and a Patrol order through its points (round to the
+  first for a loop, done at the last point otherwise). A Follow's or
+  Patrol's own speed is timed again when the way left has grown to several times the one it was timed
+  for, as when a leader has left its wing behind, and within a moment's flight of the goal the ship is
+  put there (`Presence/VirtualWingTest`). A virtual
   raider holds up virtual prey as data (the raid is data already). An armed virtual ship fights a
-  hostile armed target within `fightRange` by rates: its kind's `virtualDps` (`ShipKindDefs`) times
-  `hitBySize` for the target's size class (small targets are harder to hit), times its luck (drawn once)
+  hostile armed target within `fightRange` by rates: its pairs of guns
+  (`Config.game.battles.farPairs`), point defence only against ships that aren't large, or its kind's
+  `virtualDps` (`ShipKindDefs`) when it has no point defence,
+  times the share of the shots that hit such a target (`CombatPower.hitOn`: small ones are harder to hit, and so
+  is a large ship with a narrow hull), times its luck (drawn once)
   and a draw each decision, so a fleet's losses spread over the fight as they do in the scene. The
-  damage takes the target's shield down first, holding off its recharge, and then its hull, reported as
-  hits are (`DamageEvents`), so the target dies and leaves its wreck as a shot-down ship does, and
-  bounties pay as for hits. A fighting ship and its target or ward are decided together, so neither
+  damage takes the target's shield down first, holding off its recharge, then its armor and its hull
+  ([what a hit does](weapons.md#what-a-hit-does)), reported as hits are (`DamageEvents`), so the target
+  dies and leaves its wreck as a shot-down ship does, and bounties pay as for hits. A fighting ship and its target or ward are decided together, so neither
   flips in and out of the scene: both are in the scene while either is within `sleepRange` of the
   camera, else both may be virtual; one that fights a ship that can't be virtual (a station, the
   player's) stays in the scene. A ship in the scene that follows or circles a virtual one brings it
@@ -219,7 +245,7 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   or a speck at that distance moving along its leg, so a fleet the camera approaches doesn't pop in;
   farther off it is hidden. The ships a check wakes come back `wakesPerFrame` a frame, the nearest
   first, so a battle the camera reaches doesn't come back in one frame; each takes up its fight from
-  the hull and shield the rates left it, where its leg had it.
+  the hull, armor and shield the rates left it, where its leg had it.
 - **Back in the scene** where it is, when the camera comes within `wakeRange`, when a raider picks it
   as prey or an escort takes it as its ward; its order then flies on from there, a docked one is
   held in its port, a mining one glides onto its circle. It comes back moving as the mover moved it
@@ -235,7 +261,7 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 2. Virtual flight: done (as above). Legs fly at the estimate's time, where flown legs take longer,
    so virtual trips are somewhat shorter than flown ones.
 3. Virtual docking and mining: done (as above).
-4. Virtual combat by rates: done (as above). Shields are not counted in virtual fights yet.
+4. Virtual combat by rates: done (as above).
 5. Tuning: ranges, spreading, the frame budget at 1-2k ships.
 
 ### Checks

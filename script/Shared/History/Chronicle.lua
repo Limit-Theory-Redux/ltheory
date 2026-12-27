@@ -34,20 +34,49 @@ local function index(model)
     return at
 end
 
----A system's events, newest first: at most `limit` (all with nil).
+-- The event kinds a system's lawless eras are told from (`lawlessEras`).
+Chronicle.LAWLESS = { lawless = true, cleared = true }
+
+---A system's events, newest first: at most `limit` (all with nil), leaving out the kinds in `without`.
 ---@param model CivModel
 ---@param systemId integer
 ---@param limit integer|nil
+---@param without table<string, boolean>|nil
 ---@return CivEvent[]
-function Chronicle.events(model, systemId, limit)
+function Chronicle.events(model, systemId, limit, without)
     local list = index(model)[systemId]
     local out = {}
     if not list then return out end
     for i = #list, 1, -1 do
-        out[#out + 1] = model.events[list[i]]
-        if limit and #out >= limit then break end
+        local e = model.events[list[i]]
+        if not without or not without[e.kind] then
+            out[#out + 1] = e
+            if limit and #out >= limit then break end
+        end
     end
     return out
+end
+
+---The times a system was lawless, newest first, at most `limit`.
+---@param model CivModel
+---@param systemId integer
+---@param limit integer|nil
+---@return { from: number, to: number|nil, by: integer|nil }[] eras The year each began and ended (nil: it
+---goes on) and the faction that cleared it (nil: none did)
+function Chronicle.lawlessEras(model, systemId, limit)
+    local eras, ended = {}, nil
+    local list = index(model)[systemId] or {}
+    for i = #list, 1, -1 do
+        local e = model.events[list[i]]
+        if e.kind == model.Kind.Cleared then
+            ended = e
+        elseif e.kind == model.Kind.Lawless then
+            eras[#eras + 1] = { from = e.year, to = ended and ended.year, by = ended and ended.actors[1] }
+            ended = nil
+            if limit and #eras >= limit then break end
+        end
+    end
+    return eras
 end
 
 ---A system's chronicle as lines, newest first ("Year 1243: the Varn Compact settles Tudruk"), at most

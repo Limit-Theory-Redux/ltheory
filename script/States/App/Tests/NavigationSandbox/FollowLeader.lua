@@ -8,6 +8,7 @@ local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 
 return NavigationSandbox.ScenarioApp {
     name = "FollowLeader",
+    layoutScale = 0.2,
     timeLimit = 60,
     ships = {
         { start = { 0, 0, 0 }, target = { 0, 0, -15000 }, facing = { 0, 0, -1 } },

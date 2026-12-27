@@ -16,6 +16,7 @@
 --                          home: the map shows only that (default: everything, discovery off)
 --   LTHEORY_MAP_HISTORY    years of the universe's history to run first (default none), for the
 --                          history's holders and measures; needs an economy (LTHEORY_MAP_ECONOMY)
+--   LTHEORY_MAP_SHOTS      the folder the action `shot=<name>` saves <name>.png in (default: the working folder)
 --
 --   ./target/release/ltr Map/MapCaptureTest
 local Scenarios = require('Config.Scenarios')
@@ -26,6 +27,7 @@ local MapCaptureTest = Subclass("MapCaptureTest", Game)
 
 local STATS_EVERY = tonumber(os.getenv('LTHEORY_MAP_STATS') or '')
 local STEP = 1 / 60
+local SHOTS = os.getenv('LTHEORY_MAP_SHOTS') or '.'
 
 -- The Galaxy scenario (or LTHEORY_MAP_SCENARIO), with the galaxy's settings and the economy from the
 -- environment when given.
@@ -83,9 +85,19 @@ local ACTIONS = {
     end,
     system = function(map)
         local x, y, z = map:systemCenter()
-        map.camera:set(x, y, z, (map.sysRadius or 1) * 3.2)
+        map.camera:set(x, y, z, map:systemDistance())
         map.follow = nil
     end,
+    -- The system `value` of the screen's height wide (`MapView:systemSize`), seen from over its middle.
+    size = function(map, value)
+        local x, y, z = map:systemCenter()
+        map.camera:set(x, y, z, map.sysRadius / ((tonumber(value) or 1) * math.tan(map.camera.fovY * 0.5)))
+        map.follow = nil
+    end,
+    -- 2d, 3d or tactical.
+    camera = function(map, value) map:setCameraMode(value) end,
+    -- As the Tab key: from the system out to the galaxy, and back.
+    tab = function(map) map:toggleScale() end,
     fly = function(map, value)
         if value == "galaxy" then map:overview() else map:flyTo({ system = map.here }) end
     end,
@@ -163,7 +175,8 @@ function MapCaptureTest:map()
 end
 
 ---Runs the script's actions of this frame: `open` and `close` open and close the map, `autopilot` and
----`drive` press the map's autopilot and travel drive buttons, the rest act on the map.
+---`drive` press the map's autopilot and travel drive buttons, `shot` saves this frame's picture and `quit`
+---ends the run, the rest act on the map.
 function MapCaptureTest:onInput(data)
     Game.onInput(self, data)
     if not self.playerShip or self.historyTimelapse then return end
@@ -183,10 +196,22 @@ function MapCaptureTest:onInput(data)
         elseif key == "drive" then
             -- As the travel drive's button: engage or stop it.
             map.pilot.toggleDrive()
+        elseif key == "shot" then
+            self.mapShot = value
+        elseif key == "quit" then
+            self:quit()
         elseif ACTIONS[key] then
             ACTIONS[key](map, value)
         end
     end
+end
+
+---@param data EventData
+function MapCaptureTest:onPostRender(data)
+    Game.onPostRender(self, data)
+    if not self.mapShot then return end
+    self:captureSave(string.format("%s/%s.png", SHOTS, self.mapShot))
+    self.mapShot = nil
 end
 
 return MapCaptureTest

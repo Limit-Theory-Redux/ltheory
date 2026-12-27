@@ -16,6 +16,8 @@ pub struct RendererData {
     /// Consumer end, owned solely by this `Renderer` and drained once per
     /// frame in `end_frame_triple_buffered`.
     pub destroy_rx: Receiver<ResourceId>,
+    /// Can the adapter sample `BC6H` textures?
+    pub compressed_hdr: bool,
     /// Textures referenced by live bind groups: their destruction waits.
     pub tex_pins: TexturePins,
     /// The open render pass (one at a time) and the size of the last target.
@@ -65,8 +67,6 @@ pub struct RendererData {
     pub shader_errors: ShaderErrorQueue,
     /// File-watcher state for shader hot-reload; `None` until `ShaderWatcher::Init` runs
     pub shader_watcher: Option<ShaderWatcherInner>,
-    /// Lazily-created shader for `Mesh::compute_ao` (was `static mut SHADER`)
-    pub ao_shader: Option<Shader>,
     /// Lazily-created shader for `Mesh::compute_occlusion` (was `static mut SHADER`)
     pub occlusion_shader: Option<Shader>,
     /// Lazily-created shader for `TexCube::gen_ir_map` (was `static mut SHADER`)
@@ -90,6 +90,7 @@ impl RendererData {
             next_resource_id: 1,
             destroy_tx,
             destroy_rx,
+            compressed_hdr: false,
             tex_pins: TexturePins::default(),
             pass: PassState::default(),
             encoder: PassEncoder::new(),
@@ -113,7 +114,6 @@ impl RendererData {
             imm_batch: ImmBatcher::new(),
             shader_errors: ShaderErrorQueue::new(),
             shader_watcher: None,
-            ao_shader: None,
             occlusion_shader: None,
             irmap_shader: None,
         }

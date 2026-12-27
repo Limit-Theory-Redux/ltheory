@@ -69,37 +69,34 @@ Config.game = {
         invertPitch = false,
 
         -- How steering input becomes a share of the turn rate full steering asks for
-        -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, or under the
-        -- travel drive `driveTurnRate` (deg/s).
-        driveTurnRate       = 30,
+        -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, under the
+        -- travel drive `travelDrive.turnShare` of it.
+        -- The Throttle setting's default (Settings > Interface): true holds a set speed, false
+        -- thrusts while the key is held.
+        holdSpeed           = true,
+        -- Hold speed (Modules/Constructs/Managers/SetSpeed.lua). A held key moves the set speed by
+        -- `setSpeedRate` ship accelerations (top speed times linear drag, per second) away from zero,
+        -- `setSpeedBrakeRate` towards it: never slower than the ship, at 1 and 2. The thrust closes
+        -- the gap to the set speed over about `setSpeedResponseS` seconds. A stick or trigger within
+        -- `setSpeedDeadZone` of rest moves nothing.
+        setSpeedRate        = 1.0,
+        setSpeedBrakeRate   = 2.0,
+        setSpeedResponseS   = 0.2,
+        setSpeedDeadZone    = 0.15,
         -- The Steering Sensitivity and Steering Curve settings' defaults (GameState.input):
         -- 0.5 is 1x; 0 is a linear response, 1 a cube.
         steeringSensitivity = 0.5,
         steeringCurve       = 0.5,
-        -- Full turns per second the steering follows its target at, at most: a full turn builds
-        -- up over 1 / slewRate seconds, and eases off over 1 / slewReturnRate seconds.
-        slewRate            = 4.0,
-        slewReturnRate      = 8.0,
         -- Chase camera: the cursor's offset from the screen's centre steers, as a share of the
         -- half-screen. No turn within this share of the half-height of the centre (on both axes,
         -- the same distance on screen).
         chaseDeadZone       = 0.04,
-        -- Roll (Q/E, the triggers): full roll input asks for `rollRate` (deg/s), times the Roll
-        -- Sensitivity setting (its default here, 0.5 is 1x). It builds up at `rollSlewRate` full
-        -- rolls per second and eases off at `slewReturnRate`, so a tap rolls the ship a little and
-        -- holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
-        rollRate            = 72,
+        -- Roll (Q/E, the triggers): full roll input asks for the flight profile's `pilotRollRate`,
+        -- times the Roll Sensitivity setting (its default here, 0.5 is 1x). It builds up to that over
+        -- the profile's `rollBuildS` and eases off over its `turnEaseS`, so a tap rolls the ship a
+        -- little and holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
         rollSensitivity     = 0.5,
-        rollSlewRate        = 2.0,
         rollDeadZone        = 0.05,
-        -- First person, and the travel drive in every camera mode: mouse movement, as a share of
-        -- the window times `aimSensitivity` (and the Mouse Sensitivity setting), moves an aim
-        -- target within -1..1 that the ship turns by. It drifts back to centre at `aimDecay` per
-        -- second, so a steady mouse movement holds a steady turn. No turn within `aimDeadZone` of
-        -- centre.
-        aimSensitivity      = 2.0,
-        aimDecay            = 3.0,
-        aimDeadZone         = 0.02,
     },
 
     -- Aiming the weapons by hand (Modules/Player/Managers/PlayerAim.lua). The Aim Assist settings
@@ -112,12 +109,114 @@ Config.game = {
         -- The cone per kind of weapon, against the setting's: a beam has no lead to find, a missile seeks.
         coneScale          = { projectile = 1, beam = 0.8, missile = 1.5 },
         fireToleranceDeg   = 2,    -- a gun fires once it points within this of where it is asked to
-        freeConvergenceM   = 1500, -- how far ahead the guns converge with nothing under the cursor
+        -- How long the shots take to go between hitting what is under the cursor and moving with the ship.
+        carryBlendS        = 0.2,
         pickConeDeg        = 25,   -- Target nearest the reticle: within this of the aim ray
         pickRangeM         = 30000,
+        lockConeDeg        = 4,    -- Lock what you look at: within this of the middle of the view, or of the cursor
+        stepHoldS          = 0.5,  -- a controller's lock button held this long steps on through the targets
         missile            = { lockS = 1.2, seekerConeDeg = 10 },
-        -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's.
-        mining             = { gimbalDeg = 20, coneScale = 2.5 },
+        -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's;
+        -- and the share of its rate from which the reticle shows it on a vein.
+        mining             = { gimbalDeg = 20, coneScale = 2.5, onVeinShare = 0.9 },
+    },
+
+    -- Battles (Modules/Factions/Systems/BattleSystem.lua) and what the player hears of them
+    -- (Modules/Player/Managers/BattleReports.lua).
+    battles = {
+        tickS       = 2,
+        lookPerFrame = 60, -- ships looked at a frame, so that a system full of them causes no hitch
+        minShips    = 10, -- armed ships in a fight that make it a battle, `minSide` of them on each side
+        minSide     = 3,
+        engageM     = 50e3, -- m: ships within this of the enemy they are after are in the fight
+        joinM       = 40e3, -- m: fights of the same factions this near each other are one
+        hitS        = 20,   -- s a hit counts as fighting
+        calmS       = 60,   -- s without a fight until a battle is over
+        trendS      = 60,   -- s the balance's change is taken over
+        -- The share of the shots at a target of each size that hit (as `DormantShipSystem.hitBySize`).
+        hitBySize   = { small = 0.6, medium = 1, large = 1 },
+        -- And the part of it at a large hull this narrow (a destroyer's), up to all of it at a radius of `fullM`:
+        -- heavy bolts scatter wider than its shield from the range large ships fight at.
+        hitNarrow   = { share = 0.6, radiusM = 180, fullM = 370 },
+        -- The damage a second a pair of a ship's guns deals in a fight far from the camera when every shot hits: what
+        -- of a pair its hull lets bear, about the same over the four styles. `heavyAndLine` against ships of any
+        -- size, `pointDefense` against all but large ones. A frigate has a pair of each: 120, the rate its far
+        -- fights were calibrated with (`Testbeds/Battle`, its twin mode).
+        farPairs    = { heavyAndLine = 32, pointDefense = 56 },
+        -- What the player is told: a witness reports again after `reportS`; a report is forgotten after
+        -- `forgetS`; a guess is off by up to `guess` of the strength either way.
+        reportS     = 30,
+        forgetS     = 900,
+        guess       = 0.25,
+        witnessM    = 100e3, -- m: ships and stations this near a battle see it
+        seenShare   = 0.5,   -- of the strength the player's sensor has to make out for a picture of its own
+    },
+
+    -- The admirals of war fleets (Modules/Factions/Systems/AdmiralSystem.lua, Shared/Strategy/AdmiralPlan.lua).
+    admirals = {
+        tickS         = 2,    -- between looks at who commands and which ships lack their order
+        thinkS        = 10,   -- between an admiral's decisions
+        sightM        = 60e3, -- m: what a wing or a station of theirs sees of the enemy
+        memoryS       = 180,  -- s an enemy ship out of sight is reckoned with where it was seen
+        placeM        = 50e3, -- m: enemies this near a place fight for it
+        fightM        = 30e3, -- m: enemies this near the fleet are in its fight
+        wingSize      = 8,
+        crewLearns    = 0.5,  -- of the experience its captain has from a ship destroyed, the rest of the crew's
+        -- Odds are a fight's balance (`CombatPower.balance`, 0.5: even).
+        acceptOdds    = 0.58, -- that they attack at
+        quitOdds      = 0.18, -- under which they withdraw
+        homeStand     = 0.4,  -- of the above for one with stations here
+        boldShift     = 0.1,  -- what a bold (or careful) character moves both by
+        patienceS     = 1200, -- s of holding until they ask for the least
+        patienceShift = 0.14, -- by which that is less
+        goalShift     = 0.05, -- what one sent to take a system allows more, one sent to hold it less
+        resolve       = 0.1,  -- what they allow the place they are at over another
+        farM          = 400e3, -- m at which a place is worth half
+        regroupS      = 1800, -- s until a fleet that withdrew can come again
+        stationShare  = 0.1,  -- of a station's hull counted in a fight: its guns fall silent long before it does
+        anchorS       = 600,  -- s that a home fleet lies at its base before its group goes on patrol
+        anchorShift   = 0.5,  -- by which a bold one makes that shorter, a careful one longer
+        lookS         = 150,  -- s that a patrol stays at each place it calls at
+        patrolStops   = 4,    -- stations it calls at, at most, `stopsApartM` from each other
+        stopsApartM   = 200e3,
+        fleetValue    = 0.6,  -- an enemy fleet's in the open, against a plain station's
+        stationValue  = { Shipyard = 1.6 },
+    },
+
+    -- The home fleets of the system's factions (Modules/Factions/Systems/HomeFleetSystem.lua).
+    homeFleets = {
+        tickS        = 15,   -- between looks at which ships a group is short of
+        orderS       = 1800, -- s an ordered ship may take
+        budgetFactor = 1.1,  -- of its price now, set aside for a ship
+        berthRadii   = 4,    -- of the base's radius to where its groups lie, and `berthOffM` more
+        berthOffM    = 4e3,
+        groupGapM    = 6e3,  -- m between two groups at one base
+        gapRadii     = 0.5,  -- of each hull's radius left free on either side of it
+    },
+
+    -- The history's leaders and officers in the live game (Modules/Factions/Systems/OfficerSystem.lua).
+    officers = {
+        tickS      = 2,   -- between looks at who holds which post
+        movesInS   = 180, -- s until the next holder of an office is there, or one who lost their home has another
+        guardShift = 0.3, -- what a careful governor spends more on guards, a bold one less
+    },
+
+    -- The radio calls of ships and stations near the player (Modules/Comms/Systems/RadioSystem.lua).
+    radio = {
+        perMinute        = 12, -- calls a minute at most, `burst` of them one after the other
+        burst            = 3,
+        senderS          = 45, -- s until a ship speaks again, unless it has something more urgent to say
+        stationPerMinute = 4,  -- calls a minute between a station and the ships that dock there
+        -- How far each channel is heard, m; a distress call carries this share of the system's reach.
+        rangeM           = { traffic = 50e3, open = 25e3 },
+        distressReach    = 0.4,
+        fightQuietS      = 10, -- s without traffic calls after a call from a fight or a hit on the player
+        hitLookS         = 5,  -- s until another hit on the same ship is looked at
+        maxQueue         = 16,
+        staleS           = 5,  -- s a call waits for its turn at most
+        tickS            = 0.5,
+        noRepeat         = 8,  -- calls until the same words are used again
+        keep             = 40, -- calls kept
     },
 
     -- Physics tuning for ship-scale contacts, set by apps with ship flight.
@@ -141,16 +240,27 @@ Config.game = {
     end)(),
 
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
-    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
+    -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6, Heavy=7
     shipHulls = {
         -- A hull's radius, by a ship kind's hull class: Solo 15 m (the light ships, a fighter some
-        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
-        -- 1 km (a battleship, 800 m to 2 km long)
-        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
+        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m, VeryLarge
+        -- 1 km and Heavy, the last, 700 m; a kind whose generator sets its size (`radiusM`) has that one instead
+        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000), metres(700) },
+    },
+
+    -- The aimed scan of every ship's sensor (`SensorDials`), whoever flies it. It reaches 3 times (the root
+    -- of its gain) as far as the sensor model's: who a 15 m ship is from 4.5 km and its cargo from 450 m,
+    -- further for a bigger one
+    sensors = {
+        scanGain    = 9,
+        scanConeDeg = 40, -- round the nose
     },
 
     travelDrive = {
         chargeRequired  = 3.0,     -- seconds holding T to activate
+        -- The share of its turn rate a ship steered by hand keeps while the drive runs: a bit harder to
+        -- steer, every ship alike (`PlayerController:driveTurnShare`)
+        turnShare       = 0.7,
         -- The traces a drive leaves where a ship jumps out or drops out (DriveTraceSystem): gone in
         -- `lifeS`, at most `max` kept (the oldest give way). A trace has a point wherever the ship's way
         -- bent by `bendDeg`, at most `maxPoints` (the oldest go)
@@ -159,10 +269,14 @@ Config.game = {
         -- seconds (a snap: slow off the line, then a whip to full speed)
         rampUpSpeed     = 1 / 0.35,
         -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
-        -- goal, slow enough for the ship to keep turning onto it. With the ship's drag it sets the
-        -- braking time (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a
-        -- body (`TravelDriveMath.bodyCap`)
+        -- goal, slow enough for the ship to keep turning onto it. With `drag` it sets the braking time
+        -- (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a body
+        -- (`TravelDriveMath.bodyCap`)
         rampDownSpeed   = 2.0,
+        -- The drag (1/s) a ship's velocity follows its drive with, in place of the drag of its flight
+        -- profile: 1 / drag is the drive's response time, the same for every ship however heavy, so a
+        -- heavy ship makes a trip in about the time a light one of its top speed does
+        drag            = 1.0,
         -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
         -- in this many seconds
         snapOutS        = 0.35,
@@ -190,6 +304,9 @@ Config.game = {
         -- Crews are paid a share of what their post earns, and spend their savings at the system's
         -- settlements (`PeopleManager:reportEarnings`, `CrewSystem`). Off: the owner keeps the earnings.
         wages = false,
+        -- The chance of each person aboard to die with their ship or station; the others are free for a new
+        -- post (`CrewSystem`).
+        deathChance = 0.5,
     },
 
     -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one every ship has
@@ -209,10 +326,30 @@ Config.game = {
         },
         veinFloor = 0.35,
         veinCos = 0.85,
-        -- The prospect pulse (`PlayerProspecting`): how far it reaches (metres) and how long it takes
-        -- to sweep out there, how long its finds stay marked and how many (the nearest), and how long
-        -- after one it can pulse again.
-        prospect = { rangeM = 8000, sweepS = 1.5, holdS = 90, most = 24, cooldownS = 8 },
+        -- Finding ore (`Prospecting`), the same for the player and captains.
+        prospect = {
+            -- The pulse: how far it reaches (metres) and how long it takes to sweep out there, how long
+            -- its finds stay marked and how many (the nearest), and how long after one a ship can pulse
+            -- again.
+            rangeM = 8000, sweepS = 1.5, holdS = 90, most = 24, cooldownS = 8,
+            -- The share of the rocks whose ore a pulse takes right, and the units from which a rock's
+            -- signal shows a second and a third bar.
+            sureOre = 0.75, bars = { 60, 250 },
+            -- The close scan: from how near a rock's surface (metres), within what angle of the ship's
+            -- nose and for how long; and how often it looks for the rock ahead.
+            scan = { rangeM = 1200, coneDeg = 12, holdS = 3, lookS = 0.25 },
+            -- The most rocks a faction keeps in mind in a system: half of them big ones (three bars), half
+            -- small.
+            factionRocks = 64,
+            -- What living there has taught a faction: this many rocks of each ore, the nearest its stations.
+            startRocks = 4,
+            -- A captain looks for ore from places over an ore field, and at one of them again only after
+            -- this many seconds; it reckons with finding what it looks for there in `searchShare` of them.
+            searchAgainS = 1200, searchShare = 0.5,
+            -- In the belts and rings it looks at this many large rocks in each of this many stretches for
+            -- each ore, the nearest a station.
+            bandStretches = 3, bandRocks = 3,
+        },
     },
 
     -- The player in a game with an economy (`PlayerManager`): what they start with, and how close to a

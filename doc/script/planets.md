@@ -15,7 +15,7 @@ colour, so a ruleset alone can retune a type or add one.
 | Rocky | mixed terrain, seas when it is warm enough, ice caps when it is cold |
 | Desert | dunes, dry basins and dust, no sea, thin dusty air |
 | Barren | airless grey rock, cratered |
-| Lava | close to its star: a dark crust of old flows, glowing fissures, calderas and seas; volcanoes and ash |
+| Lava | close to its star: scorched crust; rivers, lakes and seas of lava; fissures; erupting, smoking volcanoes |
 | Toxic | a thick yellow-brown cloud deck hides the surface |
 | Icy | white and blue ice crossed by reddish cracks |
 | Ice giant | blue-green, faint bands |
@@ -171,8 +171,10 @@ Each texel holds:
   `lavaSea`, in `include/lava_field`):
   - volcanic provinces lie between old, quiet crust: more of them the more lava shows;
   - in them fissures open along the zero lines of a warped noise, each to its own width, winding and tapering out,
-    with thinner cracks beside them;
-  - calderas a few tens to a few hundred kilometres wide (on an Earth) hold lakes, as Io's paterae do;
+    smaller ones branching off to one side of each; elsewhere the crust pulled apart in thin arcs side by side;
+  - its drainage's rivers and lakes hold lava as well (`channelLava`, in `include/planet_channels`);
+  - calderas a few tens to a few hundred kilometres wide (on an Earth) hold lakes, as Io's paterae do, and a few of the
+    larger ones erupt (`lavaEruption`);
   - seas of lava fill the lowest ground (`ocean`), as water does on other worlds, their shores its own;
   - each active volcano (`include/volcano`) raises a shield in the height, with a lava lake in its
     caldera and flows winding down its flanks.
@@ -216,6 +218,18 @@ with its detail, the map's height and the variation. So colliders, landing and t
 stand on the ground the shading shows. `PlanetHeight.altitude` turns a height into a distance over the
 sphere in the planet's radii, at the same scale the shading's slopes use.
 
+### Ships and the ground
+
+A terrain body's collider is its sphere, but ships don't collide with it (`NearbyBodies.GROUND_GROUP`).
+`GroundContactSystem` holds them instead, after each physics step: it reads the ground under a ship and
+ahead of it as small tiles of the terrain's own heights (`PlanetGround`, `PlanetTerrain.requestGround`),
+keeps the ship over it and takes away the part of its velocity that runs into the slope, so it slides.
+Under seas the ground is the water's surface. A ship whose ground is not yet read comes no lower, and one
+found under the ground rises to it a little at a time. Gas giants and lumpy moons keep their colliders.
+Only ships near a body are looked at. Routes and stand-offs keep 1.5 radii out, above any mountain.
+Rays (shots, beams, sensors, aiming) see the sphere, but one from or to a low valley under it passes that
+body's sphere and is stopped by one under all its ground (`GroundSpheres`).
+
 A unit direction in 32-bit floats resolves about 6e-8 radians, under a metre on an Earth-sized
 world, and the noise scales it up, so its rounding would show as steps in the ground. A
 `PlanetPoint` holds a direction as two parts instead: `hi`, rounded to 12 significant bits, and
@@ -257,7 +271,12 @@ loss, m a year), laid out by latitude as Earth's circulation lays them: wet at t
 mid-latitudes' storm tracks, dry under the subtropics' sinking air and at the cold poles, varied by a smooth
 field from the seed. A climate's precipitation can be given in their place. Terran, Ocean and temperate Rocky
 worlds rain enough for rivers that run and lakes that overflow; Desert and cold Rocky worlds rain little, so
-their beds are mostly dry and their basins closed; Barren, Lava and Icy worlds have no rain and no drainage.
+their beds are mostly dry and their basins closed; Barren and Icy worlds have no rain and no drainage.
+
+A lava world drains lava. Its springs stand in for rain (`PlanetDrainage.springs`): its active ground pours it out, by
+the cube of its activity (`LavaPlace.activity`, which the heights are read with), and it runs downhill, joins, gathers
+in lakes and reaches the seas by the same solve, skinning over on the way (`evaporation`). Its rivers are some five
+times as wide as water's for their flow, and the smallest run on out of sight under their own crust.
 
 The rivers carve their valleys. A few implicit steps of stream-power incision (Braun & Willett 2013) cut each
 channel's bed toward the cell it flows to, faster the larger the area draining through it, never below a fall that
@@ -342,11 +361,20 @@ Its air, clouds and shading stay the same material's.
   where the eye is closer than a few patch sizes. A patch behind the horizon or outside the view
   is not drawn and its children not made. The patches in view are drawn nearest first.
 - **Seen, then shaded.** The patches are drawn before the scene with no more than which patch each pixel shows and how
-  far off it is (`PlanetTerrain.see`, `material/planet_terrain_seen`). `material/planet_terrain` then shades every pixel
-  of the ground once, over the whole view: a pixel's place is its ray's at that distance, and its patch's values lie in
+  far off it is (`PlanetTerrain.see`, `material/planet_terrain_seen`). `material/planet_terrain` then shades the ground
+  over the whole view: a pixel's place is its ray's at that distance, and its patch's values lie in
   a texture, a row a patch. Shaded as they are drawn, triangles about a pixel large run the ground's shader several
-  times a pixel, as a GPU shades two by two pixels for every triangle that touches one of them. Rocks, grass and trees
-  are drawn after it, against the depth it writes.
+  times a pixel, as a GPU shades two by two pixels for every triangle that touches one of them.
+- **A quarter a frame.** The ground's shading is most of what a planet that fills the view costs, so a frame shades
+  one pixel of every two by two, each of the four in turn (`PlanetTerrain:shade`, before the scene).
+  `material/planet_terrain_kept` puts the whole picture together: the pixels shaded now, and the others from the last
+  picture, where the same place was (found by its distance and the last view). A view that stands still shows after four
+  frames exactly what shading every pixel would. A place that was not in the last picture (it lay behind a hill or
+  outside the view) takes the mean of the pixels shaded round it until its own turn, within three frames, and while the
+  view moves a pixel kept stays within the light of those round it. When the view
+  cuts (the first frame, a new size, a turn or a move too large to follow: `isCut`), all four turns are shaded at once.
+  `material/planet_terrain_shown` then copies the picture into the scene with its depth, which rocks, grass and trees
+  are drawn after and against.
 - **Coarser grids.** A patch is drawn with every fourth or every second vertex of its grid where that moves its
   ground by less than about a pixel (`PlanetTerrain.errorPx`). Seen at a low angle, quads a few pixels wide are
   a fraction of a pixel high, and triangles that small cost more than they show. How far off each
@@ -625,17 +653,25 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - the crust beside it is darker, glows dull red as it cools, and is broken by cooling joints that glow where it is
     still hot; from near by that dull glow shows in winding cracks and thin patches, its skin dark; levees line the
     cracks and the cracks sink into the ground;
-  - a lake or a sea lies level under a dark crust: it glows along a broken rim, in the joined seams between the
-    plates the drifting crust breaks into, and where the crust has sunk (Kilauea's lakes, and Io's hot-rimmed ones).
-    The plates come at eight scales, from ~150 km across down to ~10 m on an Earth, each drawn while the pixel
-    shows, the light of the finer seams together. The finer ones' noise bends the wider seams, which zigzag and keep
-    their width along their length; one wide enough to look into is hottest along its middle, where the lava wells
-    up, under the thin plates it skins over with. Where the crust grinds on a shore its plates lie apart on open
-    lava, closer together farther out. That rim narrows with the pixel (its narrow side) down to a few metres.
+  - a lake or a sea lies level under a black, wrinkled crust (`lavaCrust`, in `include/lava_crust`): it glows along a
+    broken rim, in the seams between the plates the drifting crust breaks into, and where the crust has sunk (Kilauea's
+    lakes, and Io's hot-rimmed ones). The plates come at eight scales, from ~150 km across down to ~10 m on an Earth,
+    each drawn while the pixel shows, the light of the finer seams together. The finer ones' noise tears the wider
+    seams ragged and opens and shuts them along their length, so most of the net is only a line in the skin; one wide
+    enough to look into is hottest along its middle, where the lava wells up, under the thin plates it skins over with.
+    Where the crust grinds on a shore or has sunk its plates lie apart on open lava, angular as they broke, closer
+    together farther out. That rim narrows with the pixel (its narrow side) down to a few metres.
   - its glow is a black body's, and falls with its temperature as the light one sees does (`kLavaFade`), not as its
     heat: lava a fifth cooler than the hottest is orange, a third cooler a dim red (as USGS reads lava's colours).
     Lava too bright for its temperature clips to pink on the screen.
   - the molten lava churns slowly;
+  - from orbit, where a pixel spans some hundred metres and more, its crust and its lava are drawn whole instead
+    (`lavaAfar`, in `include/lava_afar`): old ground under wind-drawn ash, black fresh flows round the lava, sulphur a
+    way off it; seas and lakes under a black crust of the same two broadest plates, which glows along its shores, in
+    its seams and between the rafts where lava wells up; streams that run open in some stretches and half under their
+    crust in others; and a wide red glow on the smoke
+    round them. A few small, very hot vents outshine all of it, as on Io, where half of the volcanoes' heat comes from
+    1.2 % of the ground and dark flows cover far more for little of it (Veeder et al. 2012);
   - it glows the same by day and by night, so on the night side its fissures and lakes show.
   The edges are smoothed over the pixel's footprint and follow the rock's detail close up; the
   cracks, joints and churn fade out where a pixel would cover them, so none of it aliases.
@@ -644,7 +680,14 @@ Within a few hundred metres, the ground's own material takes over from the far b
     as it drifts and shades the ground beneath;
   - under none, an umbrella of frost that falls back round the vent;
   - each eruption waxes and wanes on its own, and its vent lights the ash from below;
-  - close up, finer billows show, darker where denser ash shades them from the star.
+  - close up, finer billows show, darker where denser ash shades them from the star;
+  - a lava world's erupting calderas trail smoke of their own (`lavaSmoke`);
+  - from lower than 30 km their smoke stands over the ground, marched with the clouds (`light/clouds`,
+    `include/volcano_plume`): a column that widens by some 0.15 of its height as it takes in air (Morton, Taylor and
+    Turner 1956), leans with the wind and spreads into an umbrella that drifts off downwind, its foot lit by its own
+    fire. It rises 8 to 24 km over the volcanoes and the calderas, as great eruptions do (Mastin et al. 2009), and one
+    to four over small vents along the lava. Which vents smoke is found once a frame's corner
+    (`vertex/fullscreen_clouds`): the five that look largest.
 - An airless body's regolith scatters the light back toward the star (Lommel-Seeliger): its disk
   is lit evenly to the limb, and brighter still opposite the star (the opposition surge).
 - The clouds drift in two layers, each its own way, and shade the ground beneath them.

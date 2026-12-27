@@ -15,8 +15,10 @@
 --
 --   LTHEORY_MISSIONS_SHOTS=<dir>   a scripted run instead: a ship lost, its wreck examined and its
 --                                  lead tracked, the flight view saved (the cards, the tracker, the mark); the best
---                                  contract tracked, saved again; the map with the Missions panel,
---                                  saved; then it quits. The files are flight.png, contract.png, map.png.
+--                                  contract tracked, saved again; up to ten more taken on, and leads from more
+--                                  lost ships, more than the panel has room for;
+--                                  the map with the Missions panel, saved; then it quits. The files are
+--                                  flight.png, contract.png, map.png.
 --
 -- Design: doc/script/missions.md
 
@@ -49,7 +51,8 @@ local MESSAGE_S = 6
 local SHOTS = os.getenv('LTHEORY_MISSIONS_SHOTS')
 local SCRIPT = {
     { 60, "lose" }, { 75, "examine" }, { 80, "lead" }, { 110, "shot", "flight" }, { 130, "contract" },
-    { 170, "shot", "contract" }, { 180, "missions" }, { 230, "shot", "map" }, { 240, "quit" },
+    { 170, "shot", "contract" }, { 172, "losemore" }, { 175, "board" }, { 178, "examineall" },
+    { 180, "missions" }, { 230, "shot", "map" }, { 240, "quit" },
 }
 
 local function rigidBodyOf(entity)
@@ -146,6 +149,31 @@ local function takeContract(game)
     say(game, "No open contract the player can take (%d open)", #rows)
 end
 
+---The scripted run: more ships lost, so their leads fill the panel past what it has room for.
+local function loseMore(game)
+    for _ = 1, 8 do loseShip(game) end
+end
+
+---The scripted run: every wreck examined.
+local function examineAll()
+    local ship = PlayerManager:getShip()
+    for _, wreck in ipairs(WreckSystem:getWrecks()) do
+        if wreck:isValid() then WorldEvents:report("Examined", { by = ship, entity = wreck }) end
+    end
+end
+
+---The scripted run: up to ten of the board's contracts tracked, the last one the tracked mission.
+local function takeBoard(game)
+    local taken = 0
+    for _, row in ipairs(PlayerContracts:open()) do
+        if taken < 10 and row.playable and ContractMissions.trackable[row.kind]
+            and ContractMissions.track(row.project, row.kind) then
+            taken = taken + 1
+        end
+    end
+    say(game, "Tracking %d contracts from the board", taken)
+end
+
 ---R: the player's ship is moved 1.5 km short of the tracked mission's mark (to an area's centre).
 local function jumpToMark(game)
     local mission = MissionSystem:tracked()
@@ -209,6 +237,9 @@ function Missions:onInput(data)
                 local lead = MissionManager:find(self.scenarioData.examined or "", true)
                 if lead then MissionSystem:track(lead) end
             elseif what == "contract" then takeContract(self)
+            elseif what == "board" then takeBoard(self)
+            elseif what == "losemore" then loseMore(self)
+            elseif what == "examineall" then examineAll()
             elseif what == "missions" then self:toggleMissions()
             elseif what == "shot" then self.pendingShot = SHOTS .. "/" .. step[3] .. ".png"
             elseif what == "quit" then self:quit(Core.ExitCode.Success) end

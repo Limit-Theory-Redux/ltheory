@@ -18,6 +18,10 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 -- Links are coloured by kind, those between clusters brighter, unless `options.linkColor(link)` says
 -- otherwise. After a draw, `screenOf(id)` gives where a system went, for drawing overlays on the map.
 
+-- What a system that doesn't stand out (`GalaxyMapOptions.fade`) turns to: a little over the haze's own colour,
+-- as black would show as a hole in it.
+local FADED = { 0.2, 0.2, 0.28 }
+
 ---@class GalaxyMapOptions
 ---@field view string|nil "map" (default), "side", "topo" or "clusters"
 ---@field color (fun(system: GalaxySystem): number, number, number)|nil
@@ -38,6 +42,8 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field focus integer|nil A system to move the view towards (map and side views), `focusAmount` of
 --- the way from the galaxy's middle (0..1, default 1), and to zoom in on by `zoom` (default 1)
 ---@field alpha number|nil How much of the map is drawn (0..1, default 1): to fade it in or out
+---@field fade (fun(systemId: integer): number)|nil How much a system stands out (0..1): its colour turns to the
+--- sky's, its ring and links go
 ---@field focusAt number[]|nil A point to move the view towards instead of a system: { x, y, z } in the
 --- galaxy (`focus` takes the system's own)
 ---@field focusAmount number|nil
@@ -47,8 +53,8 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field glow boolean|nil A soft halo round each dot, brighter where the galaxy is dense
 ---@field tintLinks boolean|nil Links in their ends' colours, fainter, instead of white by kind
 ---@field backdrop boolean|nil Deep space behind the galaxy, filling the box: a dark gradient towards
---- the edges, a few faint distant nebulae and a field of tiny stars (from the galaxy's seed) that
---- shift a little as the galaxy turns
+--- the edges and a few faint distant nebulae (from the galaxy's seed). No stars of its own: the only
+--- stars in the box are the systems
 
 
 -- Distinct cluster colours.
@@ -178,7 +184,6 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixed
     -- Turned about the axis by the yaw, then tilted: screen right, screen up, towards the viewer.
     local function rot(x, y, z)
         z = (z or 0) * stretch
-        if tilt == 0 then return x, y, 0 end
         local u, v = x * cy - y * sy, x * sy + y * cy
         return u, v * ct + z * st, z * ct - v * st
     end
@@ -217,7 +222,7 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixed
     scale = scale * (zoom or 1)
     -- The same projection as numbers, for the meshes' shader (`vertex/galaxymap`).
     local params = {
-        turned = tilt ~= 0, cosYaw = cy, sinYaw = sy, cosTilt = ct, sinTilt = st, stretch = stretch,
+        cosYaw = cy, sinYaw = sy, cosTilt = ct, sinTilt = st, stretch = stretch,
         centreU = cx, centreV = cyy, scale = scale, depthScale = depthScale, x = x0 + w * 0.5, y = y0 + h * 0.5,
     }
     return function(x, y, z)
@@ -251,7 +256,7 @@ end
 
 function GalaxyMap:drawInBox(x0, y0, w, h, options)
     local view = options.view or "map"
-    if options.backdrop then self:drawBackdrop(x0, y0, w, h, options.yaw or 0) end
+    if options.backdrop then self:drawBackdrop(x0, y0, w, h) end
     if view == "clusters" then return self:drawClusters(x0, y0, w, h) end
     local graph = self.graph
     local n = #graph.systems
@@ -292,12 +297,18 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
 
     -- Each system's colour: by the colour function every draw (it may change), else the clusters', once.
     local cr, cg, cb = self.colorR, self.colorG, self.colorB
-    local colorFn = options.color
-    if colorFn ~= nil or self.colorsFrom ~= "cluster" then
+    local colorFn, fade = options.color, options.fade
+    if colorFn ~= nil or fade or self.colorsFrom ~= "cluster" then
         for i, s in ipairs(graph.systems) do
             if colorFn then cr[i], cg[i], cb[i] = colorFn(s) else cr[i], cg[i], cb[i] = self:clusterColor(s) end
+            if fade then
+                local k = fade(i)
+                cr[i] = FADED[1] + (cr[i] - FADED[1]) * k
+                cg[i] = FADED[2] + (cg[i] - FADED[2]) * k
+                cb[i] = FADED[3] + (cb[i] - FADED[3]) * k
+            end
         end
-        self.colorsFrom = colorFn and "function" or "cluster"
+        self.colorsFrom = (colorFn or fade) and "function" or "cluster"
     end
 
     -- The haze, under the links and systems.
@@ -307,7 +318,7 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     -- systems' colours or the link options may have changed.
     local lr, lg, lb, la = self.linkR, self.linkG, self.linkB, self.linkA
     local linksFrom = (options.tintLinks and "tint" or "kind") .. (colorFn and "+function" or "")
-    if colorFn ~= nil or options.linkColor ~= nil or self.linksFrom ~= linksFrom then
+    if colorFn ~= nil or fade or options.linkColor ~= nil or self.linksFrom ~= linksFrom then
         for li, link in ipairs(graph.links) do
             local ea, eb = link.a, link.b
             local r, g, b, a
@@ -323,9 +334,10 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
                 end
                 r, g, b, a = c[1], c[2], c[3], c[4]
             end
+            if fade then a = (a or 1) * math.min(fade(ea), fade(eb)) end
             lr[li], lg[li], lb[li], la[li] = r, g, b, a
         end
-        self.linksFrom = options.linkColor and "function" or linksFrom
+        self.linksFrom = (options.linkColor or fade) and "function" or linksFrom
     end
 
     -- Each system's size scale: by the size function every draw, else 1, once.
@@ -367,7 +379,9 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
             local rr, rg, rb, ra = options.ring(s)
             if rr then
                 local ring = math.max(size, 3) * 1.6
-                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, rr, rg, rb, (ra or 1) * (options.alpha or 1)), ring * 2.4)
+                local shown = (ra or 1) * (options.alpha or 1) * (fade and fade(i) or 1)
+                paint(ink, rr, rg, rb, shown)
+                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, ink, ring * 2.4)
             end
         end
         local marker = options.marker and options.marker(s)
@@ -462,7 +476,7 @@ local function meshParams(pass, shader, params, area, mode, alpha, dotSize, size
     local size = Window:size()
     p.box.x, p.box.y, p.box.z, p.box.w = params.x, params.y, size.x, size.y
     p.area.x, p.area.y, p.area.z, p.area.w = area[1], area[2], pad or area[3], brightness or area[4]
-    p.mode.x, p.mode.y, p.mode.z, p.mode.w = mode, params.turned and 1 or 0, params.depthScale, alpha
+    p.mode.x, p.mode.y, p.mode.z, p.mode.w = mode, 0, params.depthScale, alpha
     p.dots.x, p.dots.y, p.dots.z, p.dots.w = dotSize or 0, sized and 1 or 0, alphaBase or 1, alphaDensity or 0
 end
 
@@ -552,7 +566,7 @@ function GalaxyMap:drawHazeMesh(xs, ys, zs, at, params)
         self.hazeMeshes = m
     end
     local pass = Renderer:currentPass()
-    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_glow')
+    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_haze')
     pass:setPipeline(Pipelines.get(shader, MESH_STATES.glow))
     -- A cell's light reaches about three links (more for a full cell).
     local reach = 3.2 * (graph.medianLink > 0 and graph.medianLink or 1) * params.scale
@@ -570,7 +584,7 @@ local NEBULA_TINTS = { { 0.45, 0.25, 0.7 }, { 0.15, 0.5, 0.55 }, { 0.6, 0.22, 0.
 
 -- The projection's numbers for meshes drawn in box units (the clouds): unused but the block's.
 local CLOUD_PARAMS = {
-    turned = false, cosYaw = 1, sinYaw = 0, cosTilt = 1, sinTilt = 0, stretch = 1,
+    cosYaw = 1, sinYaw = 0, cosTilt = 1, sinTilt = 0, stretch = 1,
     centreU = 0, centreV = 0, scale = 1, depthScale = 0, x = 0, y = 0,
 }
 
@@ -606,48 +620,27 @@ function GalaxyMap:cloudMesh(clouds)
     return mesh
 end
 
----Deep space filling the box: its stars and nebulae are made once, from the galaxy's seed, in box
----units (0..1), and drawn each frame shifted a little with the turn.
-function GalaxyMap:drawBackdrop(x0, y0, w, h, yaw)
+---Deep space filling the box: its nebulae are made once, from the galaxy's seed, in box units (0..1).
+function GalaxyMap:drawBackdrop(x0, y0, w, h)
     if not self.backdrop then
         local rng = RNG.Create((self.graph.seed or 1) + 7919)
-        local stars, nebulae = {}, {}
-        for i = 1, 320 do
-            -- Most faint, a few bright; a few bigger.
-            local b = rng:getUniform() ^ 3
-            stars[i] = { rng:getUniform(), rng:getUniform(), 0.15 + 0.85 * b, rng:getUniform() < 0.06 and 2 or 1,
-                0.6 + 0.4 * rng:getUniform() }
-        end
-        -- Three broad clouds round the middle, behind the galaxy, each its own tint.
+        -- A dim blue light in the middle (darker towards the edges), and three broad clouds round it behind
+        -- the galaxy, each its own tint: one mesh.
+        local clouds = { { 0.5, 0.5, 0.55, { 0.1, 0.13, 0.26 }, 0.28 } }
         local first = rng:getInt(1, #NEBULA_TINTS)
         for i = 1, 3 do
             local t = NEBULA_TINTS[(first + i - 2) % #NEBULA_TINTS + 1]
-            nebulae[i] = { 0.5 + rng:getUniformRange(-0.24, 0.24), 0.5 + rng:getUniformRange(-0.2, 0.2),
+            clouds[#clouds + 1] = { 0.5 + rng:getUniformRange(-0.24, 0.24), 0.5 + rng:getUniformRange(-0.2, 0.2),
                 0.28 + 0.14 * rng:getUniform(), t, 0.14 + 0.06 * rng:getUniform() }
         end
-        self.backdrop = { stars = stars, nebulae = nebulae }
+        self.backdrop = self:cloudMesh(clouds)
     end
-    local ink = self.ink
-    Imm.Rect(x0, y0, w, h, paint(ink, 0.008, 0.01, 0.022, 1))
-    -- The clouds: a dim blue light in the middle (darker towards the edges) and the nebulae, one mesh.
-    if not self.backdrop.clouds then
-        local clouds = { { 0.5, 0.5, 0.55, { 0.1, 0.13, 0.26 }, 0.28 } }
-        for _, n in ipairs(self.backdrop.nebulae) do clouds[#clouds + 1] = n end
-        self.backdrop.clouds = self:cloudMesh(clouds)
-    end
+    Imm.Rect(x0, y0, w, h, paint(self.ink, 0.008, 0.01, 0.022, 1))
     local pass = Renderer:currentPass()
     local shader = Cache.Shader('galaxymap', 'ui/galaxymap_flat')
     pass:setPipeline(Pipelines.get(shader, MESH_STATES.dots))
     meshParams(pass, shader, CLOUD_PARAMS, { x0, y0, w, h }, 3, 1)
-    pass:drawMesh(self.backdrop.clouds)
-    -- Far stars drift a little with the turn (their depth), each wrapping round the box.
-    local shift = yaw / (2 * math.pi) * 0.08
-    for _, st in ipairs(self.backdrop.stars) do
-        local u = (st[1] + shift * st[5]) % 1
-        local px, py = x0 + u * w, y0 + st[2] * h
-        local a = st[3]
-        Imm.Rect(px, py, st[4], st[4], paint(ink, 0.8 + 0.2 * st[5], 0.85, 1, a))
-    end
+    pass:drawMesh(self.backdrop)
 end
 
 ---Draws the cluster graph into the box.

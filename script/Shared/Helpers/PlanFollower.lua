@@ -4,7 +4,7 @@
 -- frame bodies are now, except a well's entry, which is sought where it is planned to be on arrival;
 -- when the entry is the last corner, it is the point where the line from the ship to the target's
 -- centre meets the entry sphere. The arcs are the ones the planner cleared, kept at their planned
--- offsets. A drive run's corner (`through`, no arc) is passed a lead (`speed / drag`) before it,
+-- offsets. A drive run's corner (`through`, no arc) is passed a lead (`speed / driveDrag`) before it,
 -- where the drive turn begins. The follower stops after the last corner; the owner flies the leg
 -- to the goal.
 -- Design: doc/script/nav/system-planner.md
@@ -48,18 +48,23 @@ local MAX_ARC_LOOKAHEAD = 0.6
 ---@field legChanged fun(self: table, time: number) The ship was sent on to another corner, or finished
 ---@field finished fun(self: table, time: number) The last corner is passed
 
----@class PlanFollower
+---What a follower is made with.
+---@class PlanFollowerSpec
 ---@field nav NavWorld
 ---@field agent integer
 ---@field rb RigidBody The ship's body
 ---@field frames PlanFrame[] Indexed by a waypoint's `frame`
 ---@field points PlanWaypoint[] The corners, in order
 ---@field goal PlanWaypoint The plan's last waypoint, which the last corner's arc leaves toward
----@field standOff gameunit The distance the plan's last leg stops short of the target's centre; 0 for a point
+---@field standOff gameunit|nil The distance the plan's last leg stops short of the target's centre; none for a point
 ---@field start table { x, y, z } where the ship was when the plan was made
 ---@field passRadius number A corner is reached within this distance, game units
 ---@field accel number The ship's forward acceleration, game units per second squared
 ---@field drag number The ship's linear drag rate
+---@field driveDrag number|nil The drag rate the ship's velocity follows the drive with; nil when no run is driven
+
+---@class PlanFollower: PlanFollowerSpec
+---@field standOff gameunit 0 for a point
 ---@field index integer The corner being flown to
 ---@field arc PlanArcFlight|nil The arc being flown; nil on a leg
 ---@field finished boolean Whether the last corner has been passed
@@ -80,15 +85,20 @@ end
 ---@return Position
 local function toPosition(v) return Position(v.x, v.y, v.z) end
 
+-- The angle, in radians, within which the ship's velocity counts as settled onto its course.
+local SETTLED_ANGLE = 0.05
+local SETTLED_COS = math.cos(SETTLED_ANGLE)
+
 ---Starts flying the corners of a plan, and sends the ship to the first.
----@param spec { nav: NavWorld, agent: integer, rb: RigidBody, frames: PlanFrame[], points: PlanWaypoint[], goal: PlanWaypoint, standOff: gameunit|nil, start: table, passRadius: number, accel: number, drag: number }
+---@param spec PlanFollowerSpec
 ---@return PlanFollower
 function PlanFollower.new(spec)
     assert(#spec.points > 0, "PlanFollower: a plan with no corner has nothing to follow")
     local follower = setmetatable({
         nav = spec.nav, agent = spec.agent, rb = spec.rb, frames = spec.frames, points = spec.points,
         goal = spec.goal, standOff = spec.standOff or 0, start = spec.start, passRadius = spec.passRadius,
-        accel = spec.accel, drag = spec.drag, index = 1, finished = false, carried = false,
+        accel = spec.accel, drag = spec.drag, driveDrag = spec.driveDrag,
+        index = 1, finished = false, carried = false,
     }, PlanFollower)
     follower:seekLeg(follower:currentArc())
     return follower
@@ -112,6 +122,33 @@ function PlanFollower:pointPlanned(waypoint)
     if not waypoint.frame then return offset end
     local centre = self.frames[waypoint.frame].positionAt(waypoint.time)
     return Position(centre.x + offset.x, centre.y + offset.y, centre.z + offset.z)
+end
+
+---How far the ship lies from the plan's last leg, the line from the corner before the last point to the
+---last point, that leg's length, and whether the ship's velocity has settled onto the course to the
+---point it is sent to (within `SETTLED_ANGLE`: a drive's turn takes several time constants, and
+---until then the ship's path is a curve, not a line). Nil unless the ship is flying to the last point
+---and a corner has been flown before it.
+---@return gameunit|nil offset
+---@return gameunit|nil length
+---@return boolean|nil settled
+function PlanFollower:lastLegOffset()
+    local count = #self.points
+    if self.finished or count < 2 or self.index ~= count then return nil end
+    local a, b = self:pointNow(self.points[count - 1]), self:pointNow(self.points[count])
+    local abx, aby, abz = b.x - a.x, b.y - a.y, b.z - a.z
+    local length = math.sqrt(abx * abx + aby * aby + abz * abz)
+    if length <= 0 then return nil end
+    local ship = self.rb:getPos()
+    local px, py, pz = ship.x - a.x, ship.y - a.y, ship.z - a.z
+    local cx, cy, cz = aby * pz - abz * py, abz * px - abx * pz, abx * py - aby * px
+    local offset = math.sqrt(cx * cx + cy * cy + cz * cz) / length
+    local velocity, to = self.rb:getVelocity(), self.target
+    local dx, dy, dz = to.x - ship.x, to.y - ship.y, to.z - ship.z
+    local speed, distance = velocity:length(), math.sqrt(dx * dx + dy * dy + dz * dz)
+    local settled = speed > 0 and distance > 0
+        and (velocity.x * dx + velocity.y * dy + velocity.z * dz) / (speed * distance) >= SETTLED_COS
+    return offset, length, settled
 end
 
 ---The arc of the corner the ship is flying to. The corner is where it is now; its neighbours (the
@@ -292,7 +329,7 @@ function PlanFollower:reachedCorner(speed)
     local before = self.index == 1 and toPosition(self.start) or self:pointNow(self.points[self.index - 1])
     local leg = sub(corner, before)
     local left = dot(leg, sub(corner, self.rb:getPos())) / length(leg)
-    local lead = self:isEntry(self.index) and 0 or SystemPlanner.driveTurnLead(speed, self.drag)
+    local lead = self:isEntry(self.index) and 0 or SystemPlanner.driveTurnLead(speed, self.driveDrag)
     return left <= lead
 end
 

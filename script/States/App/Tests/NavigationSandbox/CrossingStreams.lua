@@ -17,5 +17,6 @@ end
 
 return NavigationSandbox.ScenarioApp {
     name = "CrossingStreams",
+    layoutScale = 0.2,
     ships = ships,
 }

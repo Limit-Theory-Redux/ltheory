@@ -16,7 +16,7 @@ local Component = require("Core.ECS.Component")
 ---@field causes table[] What made it (a lead's loss record...), shown with it
 ---@field startedAt number Simulated seconds
 ---@field endedAt number|nil
----@field title string|nil Its title as it read when it ended (its roles are let go then)
+---@field title string|nil Its title as it last read with the things it names there
 ---@field farS number|nil Seconds its range role has been out of range while untaken (not saved)
 ---@overload fun(self: MissionComponent, spec: table): MissionComponent subclass internal
 ---@overload fun(spec: table): MissionComponent subclass external

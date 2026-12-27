@@ -19,5 +19,6 @@ end
 
 return NavigationSandbox.ScenarioApp {
     name = "CircleSwap",
+    layoutScale = 0.5,
     ships = ships,
 }

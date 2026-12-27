@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use glam::*;
 use internal::EngineSettings;
 use mlua::Function;
@@ -310,6 +312,13 @@ impl ApplicationHandler for MainLoop {
             event_loop.exit();
             return;
         }
+
+        // A frame before its time waits (`Engine::set_max_fps`). The input that comes meanwhile is the next frame's.
+        if let Some(due) = engine.frame_cap.wait_until(Instant::now()) {
+            event_loop.set_control_flow(ControlFlow::WaitUntil(due));
+            return;
+        }
+        event_loop.set_control_flow(ControlFlow::Poll);
 
         // If the window is hidden, we can now show it, unless a script still holds it.
         if !engine.window_is_held()

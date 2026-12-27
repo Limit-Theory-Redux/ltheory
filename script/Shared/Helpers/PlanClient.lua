@@ -53,9 +53,12 @@ local PlanClient = {}
 
 ---How many times a leg may be split: a request's `depth`.
 PlanClient.DEPTH_LIMIT = 5
----The waypoints a plan of `DEPTH_LIMIT` can hold (at most one per leg, and the goal): a request's
----`capacity`.
-PlanClient.CAPACITY = 2 ^ PlanClient.DEPTH_LIMIT
+---The legs a plan starts at depth 0: a plan into a well has two (the part in the system and the
+---part in the body's frame).
+PlanClient.ROOT_LEGS = 2
+---The waypoints a plan of `DEPTH_LIMIT` can hold (each root leg writes at most `2^depth`, the
+---last one the goal): a request's `capacity`.
+PlanClient.CAPACITY = PlanClient.ROOT_LEGS * 2 ^ PlanClient.DEPTH_LIMIT
 
 local workerId = nil
 ---Replies that have come and not been taken, by task id.

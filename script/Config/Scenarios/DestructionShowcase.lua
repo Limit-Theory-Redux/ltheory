@@ -20,6 +20,7 @@ local Items = require("Shared.Registries.Items")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local HullClasses = require("Shared.Economy.HullClasses")
+local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local Helpers = require("Config.Scenarios.Helpers")
 local PhysicsComponents = require("Modules.Physics.Components")
 
@@ -103,7 +104,7 @@ local function spawn(game)
                 generation = HullStyles.stationGenerationOf(style, STATION_KIND) } })
         local body = data.handle.rigidBody
         body:setScale(body:getScale() * radius / body:getBoundingRadius())
-        game:addSceneConstruct(data.handle, "Station")
+        game:addSceneConstruct(data.handle)
         local health = data.handle.root:get(CoreComponents.Health)
         health:setMaxHealth(STATION_HEALTH)
         health:setCurrentHealth(STATION_HEALTH)
@@ -122,12 +123,12 @@ local function spawn(game)
             hull = hull,
             generation = data.design.generation,
             position = data.anchor,
-            scale = Config.game.shipHulls.scale[hull],
+            scale = SpawnerSystem.scaleOf(data.design, data.design.seed),
             isKinematic = true,
             flightProfile = Enums.FlightProfile.Solo,
         },
     })
-    game:addSceneConstruct(data.handle, kindName)
+    game:addSceneConstruct(data.handle)
     local health = data.handle.root:get(CoreComponents.Health)
     health:setMaxHealth(kind.hullHealth or 600)
     health:setCurrentHealth(kind.hullHealth or 600)

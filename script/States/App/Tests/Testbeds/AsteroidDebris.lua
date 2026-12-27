@@ -4,7 +4,7 @@
 -- (AsteroidDebrisSystem) and measure what they cost. The HUD is hidden.
 --
 --   LTHEORY_DEBRIS_SHOT=ship     (default) the player's ship, the star to one side
---   LTHEORY_DEBRIS_SHOT=sun      the ship against the star (the motes glint)
+--   LTHEORY_DEBRIS_SHOT=sun      the ship against the star (the motes glint, once it flies: _FLY)
 --   LTHEORY_DEBRIS_SHOT=rock     the nearest big belt rock and the rubble round it
 --   LTHEORY_DEBRIS_SHOT=wide     far back from the ship, into the field
 --   LTHEORY_DEBRIS_SHOT=core     the ship moved well into a star-system belt's band, where the

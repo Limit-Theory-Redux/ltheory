@@ -239,7 +239,7 @@ void main() {
   vec3 color = albedo * (beam * (among * self * (lit + through * throughLeaf))
                          + skyLit * ((0.55 + 0.45 * facing) * open)
                          + 0.12 * levelLit * (0.5 - 0.5 * facing) * open);
-  color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * 0.4 * open;
+  color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * (0.4 * skyBrightness * open);
 
   float distM = length(pos - eye) / drawScale.x * radiusM;
   if (distM > 120.0) {  // nearer, the air between shows nothing

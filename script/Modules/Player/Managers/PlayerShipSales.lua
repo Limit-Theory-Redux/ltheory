@@ -6,6 +6,7 @@ local Docking = require("Modules.Docking.Components")
 local Fitting = require("Modules.Fitting.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -19,9 +20,9 @@ local ShipRemoval = require("Modules.Spawning.Managers.ShipRemoval")
 ---The player's ships sold back to a shipyard: any ship of their fleet (not the one they fly) docked at
 ---the yard. The yard pays what the ship would cost new there, its hull and its parts (`ShipPrices`), up
 ---to a little over their usual worth (`MOST_FACTOR`), less the damage to its hull and less its wear
----(`WEAR`). The ship leaves the scene and the fleet; its
----hull goes into the yard's stock, its cargo into the hold of the ship the player flies, and its crew
----stays on the player's books to man the next ship they buy.
+---(`WEAR`). The ship leaves the scene and the fleet; its hull goes into the yard's stock, its cargo
+---into the hold of the ship the player flies, a mining laser the player found stays theirs
+---(`LaserDesigns`), and its crew stays on the player's books to man the next ship they buy.
 ---@class PlayerShipSales
 local PlayerShipSales = {}
 
@@ -201,14 +202,6 @@ local function moveCargo(ship)
     end
 end
 
----Takes a ship's crew off it, the lowest rank first so none is promoted on the way out. They stay
----employed, on no ship: the next ship their employer mans hires them first.
----@param ship Entity
-local function disembark(ship)
-    local members = PeopleManager:membersOf(ship)
-    for i = #members, 1, -1 do PeopleManager:unassign(members[i].person) end
-end
-
 ---Sells one of the player's ships to the shipyard it is docked at (`saleOf`), paid from the yard's
 ---account and booked under "ships". What the ship was doing ends; a contract it worked is given up.
 ---Nil and why (`blocker`, or "none" where it can't be sold at all) when it isn't sold.
@@ -234,9 +227,10 @@ function PlayerShipSales:sell(station, ship)
     -- A ship docked out of sight may be virtual: back in the scene before it is taken out of it.
     require("Modules.Presence").DormantShips:wake(ship)
     moveCargo(ship)
+    LaserDesigns.takeOff(ship)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     local gaveUp = agent and require("Modules.Economy.Managers.AgentCommands"):stopWork(ship, agent) or nil
-    disembark(ship)
+    PeopleManager:disembark(ship)
     ShipRemoval.takeOut(spawner(), entry)
     -- The hull is the yard's to sell again; one with no room for it breaks it up.
     local stock = station:get(Economy.Inventory)

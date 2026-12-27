@@ -58,12 +58,12 @@ end
 ---@field keyboard? table[]
 ---@field mouse? table[]
 ---@field gamepad? table[]
----@field label? string shown in Settings > Keybinding (default: the action's name, split into words)
----@field group? string Settings > Keybinding group, e.g. "Flight" (default: "Other")
----@field hidden? boolean leave out of Settings > Keybinding (bindings that don't do anything yet)
+---@field label? string shown in Settings > Controls (default: the action's name, split into words)
+---@field group? string Settings > Controls group, e.g. "Flight" (default: "Other")
+---@field hidden? boolean leave out of Settings > Controls (bindings that don't do anything yet)
 
 -- Creation counter: Lua evaluates a table constructor's fields in order, so this
--- is the order the bindings are declared in their file (Settings > Keybinding
+-- is the order the bindings are declared in their file (Settings > Controls
 -- lists them in that order; Lua tables themselves don't keep it).
 local nextOrder = 0
 

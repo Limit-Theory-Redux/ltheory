@@ -6,6 +6,18 @@ local PhysicsComponents = require("Modules.Physics.Components")
 
 local SavedBody = {}
 
+-- A body moving or spinning slower than this (game units or radians a second: 10 cm/s) is saved as at
+-- rest: what is left of a stop, which would not come back to the last digit.
+local RESTING = 1e-5
+
+---@param v Vec3f
+---@return number[]
+local function motion(v)
+    if v.x * v.x + v.y * v.y + v.z * v.z < RESTING * RESTING then return { 0, 0, 0 } end
+    -- `+ 0` turns a -0 into 0.
+    return { v.x + 0, v.y + 0, v.z + 0 }
+end
+
 ---@param entity Entity
 ---@return table|nil
 function SavedBody.capture(entity)
@@ -20,8 +32,8 @@ function SavedBody.capture(entity)
     return {
         pos = { p.x + 0, p.y + 0, p.z + 0 },
         rot = { q.x + 0, q.y + 0, q.z + 0, q.w + 0 },
-        vel = { v.x + 0, v.y + 0, v.z + 0 },
-        spin = { w.x + 0, w.y + 0, w.z + 0 },
+        vel = motion(v),
+        spin = motion(w),
         scale = body:getScale() + 0,
     }
 end

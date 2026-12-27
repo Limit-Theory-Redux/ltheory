@@ -1,10 +1,11 @@
 -- How long a mining trip takes the player, and what it earns: starts the Galaxy scenario and plays whole
 -- trips with the starting ship, as a player would fly them, on the autopilot: to the nearest rock whose
--- ore a station buys, the mining laser on it until the hold is full, to the nearest station that buys
--- the ore, docked, sold. The first trip starts where a new game does, the others at the station the last
--- one sold at, with an empty hold. It logs each part's time in simulated seconds, and checks that every
--- trip ends in a sale. Stations stop bidding for an ore while they have enough of it: a full ship that
--- finds no buyer waits for one, a part of the trip of its own.
+-- ore a station buys (an ore field's if there is one, else a belt's), the mining laser on it until the
+-- hold is full, to the nearest station that buys the ore, docked, sold. The first trip starts where a
+-- new game does, the others at the station the last one sold at, with an empty hold. It logs each
+-- part's time in simulated seconds, and checks that every trip ends in a sale. Stations stop bidding
+-- for an ore while they have enough of it: a full ship that finds no buyer waits for one, a part of the
+-- trip of its own.
 --
 -- The nose is put on the rock at once: the seconds a player takes to turn and aim are left out. The
 -- simulation steps at a fixed 0.05 s, `STEPS` times a frame, so a slow machine measures the same.
@@ -102,16 +103,17 @@ function MiningTripTest:buyerOf(itemId)
     return best, bid
 end
 
----The nearest rock with ore a station buys: not a belt's, which leave the scene as the ship moves off.
+---The nearest rock with ore a station buys, among the belts' or among the others.
+---@param belts boolean
 ---@return Entity|nil rock, number distance In game units, to its surface
-function MiningTripTest:nearestRock()
+function MiningTripTest:nearestOf(belts)
     local from = bodyOf(self.playerShip):getPos()
     local bought = {}
     local best, bestD = nil, math.huge
     for rock in Registry:view(CelestialComponents.Asteroid) do
         local quantity, rb = rock:get(Economy.Quantity), bodyOf(rock)
         if rb and quantity and quantity:getQuantity() > 0 and rock:get(Economy.Yield)
-            and not rock:get(CelestialComponents.FieldRock) then
+            and (rock:get(CelestialComponents.FieldRock) ~= nil) == belts then
             local itemId = rock:get(Economy.Item):getItem()
             if bought[itemId] == nil then bought[itemId] = self:buyerOf(itemId) ~= nil end
             local d = from:distance(rb:getPos()) - rb:getBoundingRadius()
@@ -119,6 +121,15 @@ function MiningTripTest:nearestRock()
         end
     end
     return best, bestD
+end
+
+---The nearest rock with ore a station buys: an ore field's before a belt's, which leave the scene as the ship
+---moves off.
+---@return Entity|nil rock, number distance In game units, to its surface
+function MiningTripTest:nearestRock()
+    local rock, distance = self:nearestOf(false)
+    if rock then return rock, distance end
+    return self:nearestOf(true)
 end
 
 ---Starts the next part of the trip, and books the last one's time.
@@ -203,7 +214,7 @@ function MiningTripTest:onPreSim(data)
     if not self.trip then
         -- What the prospect pulse shows a new player where the game starts.
         PlayerProspecting:survey(bodyOf(ship):getPos())
-        Log.Info("MiningTripTest: at the start the prospect pulse finds %d rocks", PlayerProspecting.rocks)
+        Log.Info("MiningTripTest: at the start the prospect pulse finds %d rocks", #PlayerProspecting.found)
         PlayerProspecting:clear()
         self:startTrip()
         self:flyToRock()

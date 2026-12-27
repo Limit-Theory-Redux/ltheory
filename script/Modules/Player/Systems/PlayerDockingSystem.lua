@@ -10,6 +10,11 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 -- Design: doc/script/player.md
 
+---@class PlayerCourse
+---@field entity Entity|nil Flown to, or through when it is a gate
+---@field point Position|nil
+---@field place AutoPilotPlace|nil A point beside it is flown to
+
 ---Docking for the player's ship. Every frame it finds the station the player could dock at: the
 ---nearest with docking ports whose hull is within `Config.game.player.dockRangeRadii` of its radius.
 ---`dock` asks `DockingSystem` for a port there, before ships still flying in: the ship's controls go
@@ -18,7 +23,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---waits: it is made again until a port is free (a waiting ship may be leaving for the player), while
 ---the station stays in reach. `undock` glides the ship out (or stops the wait), and once it is clear
 ---the player has the controls again, or the autopilot flies a course plotted while docked
----(`setCourse`). `status` is what the HUD shows. Runs at PreSim.
+---(`plot`), or a journey to another system begun there (`GalaxyRoute`). `status` is what the HUD
+---shows. Runs at PreSim.
 ---@class PlayerDockingSystem
 local PlayerDockingSystem = Class("PlayerDockingSystem", function(self)
     self:registerVars()
@@ -34,7 +40,7 @@ function PlayerDockingSystem:registerVars()
     -- Whether the player's ship docks (or leaves a port) now, as last seen.
     self.docking = false
     self.lastPhase = nil
-    ---@type Entity|nil What the autopilot flies to once the ship is out of its port
+    ---@type PlayerCourse|nil What the autopilot flies once the ship is out of its port
     self.course = nil
     -- Seconds between looks for a station in reach.
     self.scanS = 0.25
@@ -64,6 +70,19 @@ local function nameOf(entity)
     return name and name:getName() or tostring(entity)
 end
 
+---Has the autopilot fly a course plotted.
+---@param ship Entity
+---@param course PlayerCourse
+---@return boolean flying False when its place is gone or its gate is closed
+local function fly(ship, course)
+    if course.place then return AutoPilotSystem:engagePlace(ship, course.place) end
+    if course.entity and require("Modules.Travel.Managers.GateManager"):isGate(course.entity) then
+        return (require("Modules.Travel.Systems.GateEntrySystem"):flyThrough(course.entity))
+    end
+    AutoPilotSystem:engage(ship, course.point or course.entity)
+    return true
+end
+
 ---@param e EventData
 function PlayerDockingSystem:onPreSim(e)
     local ship = PlayerManager:getShip()
@@ -75,13 +94,11 @@ function PlayerDockingSystem:onPreSim(e)
     local phase = DockingSystem:phaseOf(ship)
     if self.docking and phase == nil then
         -- Out of the port (or the docking failed and was released): the player flies again, or the
-        -- autopilot flies the course plotted while docked.
+        -- autopilot flies the course plotted, or the journey begun, while docked.
         self.docking = false
-        local course = self.course
+        local course = self:plotted()
         self.course = nil
-        if course and Registry:hasEntity(course) then
-            AutoPilotSystem:engage(ship, course)
-        else
+        if not (course and fly(ship, course)) and not require("Modules.Travel.Managers.GalaxyRoute"):leftPort() then
             ControlOwnerSystem:setManual(ship, true)
         end
     elseif phase == Enums.DockingPhase.Failed then
@@ -161,6 +178,7 @@ function PlayerDockingSystem:dock()
     -- The docking's order flies the ship in: the player's input lets go of it.
     ControlOwnerSystem:setManual(ship, false)
     self.docking = true
+    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "dock" })
     Log.Info("Player: docking at %s", nameOf(station))
     return true
 end
@@ -179,18 +197,34 @@ function PlayerDockingSystem:undock()
     return undocked
 end
 
----Plots a course while docked: once the ship is out of its port, the autopilot flies to `target`
----(nil: no course, the player flies).
+---Plots a course while docked: once the ship is out of its port, the autopilot flies it (nil: no course, the
+---player flies). It takes the place of a journey that waits for the undocking.
+---@param course PlayerCourse|nil
+function PlayerDockingSystem:plot(course)
+    self.course = course
+    local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
+    if course and GalaxyRoute.waiting then GalaxyRoute:clear() end
+end
+
+---Plots a course to an entity (`plot`); nil: no course.
 ---@param target Entity|nil
 function PlayerDockingSystem:setCourse(target)
-    self.course = target
+    self:plot(target and { entity = target } or nil)
 end
 
 ---The course plotted while docked, or nil.
+---@return PlayerCourse|nil
+function PlayerDockingSystem:plotted()
+    local entity = self.course and self.course.entity
+    if entity and not Registry:hasEntity(entity) then self.course = nil end
+    return self.course
+end
+
+---The entity the course plotted leads to; nil without one, and for a course to a point or a place.
 ---@return Entity|nil
 function PlayerDockingSystem:getCourse()
-    if self.course and not Registry:hasEntity(self.course) then self.course = nil end
-    return self.course
+    local course = self:plotted()
+    return course and course.entity or nil
 end
 
 ---The player took the controls while the ship flies in: the docking is called off.
@@ -208,34 +242,45 @@ function PlayerDockingSystem:station()
     return station and Registry:hasEntity(station) and station or nil
 end
 
+---Whether the player's ship docks, is docked or leaves a port: the docking has its controls.
+---@return boolean
+function PlayerDockingSystem:isInPort()
+    local ship = PlayerManager:getShip()
+    return ship ~= nil and DockingSystem:phaseOf(ship) ~= nil
+end
+
 ---@return boolean
 function PlayerDockingSystem:isDocked()
     local ship = PlayerManager:getShip()
     return ship ~= nil and DockingSystem:isDocked(ship)
 end
 
----What the HUD shows: the dock prompt, or the docking's phase; "" for nothing.
----@param dockKey string
----@param undockKey string
----@return string
-function PlayerDockingSystem:status(dockKey, undockKey)
+---What the action line shows of docking (`PlayerActions`): the station in reach, the docking's phase, the
+---wait for a port, or why the station refuses.
+---@param _ship Entity
+---@return PlayerAction|nil
+function PlayerDockingSystem:action(_ship)
+    local ShipActions = require("Input.ActionBindings.ShipActions")
     local phase = self.lastPhase
     if phase == Enums.DockingPhase.Approaching then
-        return string.format("Docking at %s  ·  %s to call off", nameOf(self:station()), undockKey)
+        return { id = "undock", text = "Docking at " .. nameOf(self:station()), busy = true,
+            binding = ShipActions.Undock, verb = "call off", keep = true }
     elseif phase == Enums.DockingPhase.Entering then
-        return string.format("Entering %s", nameOf(self:station()))
+        return { id = "dock", text = "Entering " .. nameOf(self:station()), busy = true }
     elseif phase == Enums.DockingPhase.Docked then
-        return string.format("Docked at %s  ·  %s to undock", nameOf(self:station()), undockKey)
+        return nil -- the docked screens show
     elseif phase == Enums.DockingPhase.Leaving then
-        return "Undocking"
+        return { id = "undock", text = "Undocking", busy = true }
     elseif self.refusedAt and self.refusedAt == self.inReach then
-        return string.format("%s refuses docking: %s", nameOf(self.refusedAt), self.refusedWhy)
+        return { id = "dock", text = string.format("%s refuses docking: %s", nameOf(self.refusedAt), self.refusedWhy),
+            warn = true }
     elseif self.waitingAt then
-        return string.format("Waiting for a free port at %s  ·  %s to call off", nameOf(self.waitingAt), undockKey)
+        return { id = "undock", text = "Waiting for a free port at " .. nameOf(self.waitingAt), busy = true,
+            binding = ShipActions.Undock, verb = "call off", keep = true }
     elseif self.inReach then
-        return string.format("%s  Dock at %s", dockKey, nameOf(self.inReach))
+        return { id = "dock", text = nameOf(self.inReach), binding = ShipActions.Dock, verb = "dock" }
     end
-    return ""
+    return nil
 end
 
 return PlayerDockingSystem()

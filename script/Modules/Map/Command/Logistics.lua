@@ -14,13 +14,14 @@ local JOBS = {
     trade = { 0.98, 0.698, 0.098, "Trading" },
     sale = { 1.0, 0.86, 0.52, "Selling" },
     mining = { 0.95, 0.5, 0.25, "Mining" },
+    search = { 0.95, 0.68, 0.5, "Prospecting" },
     salvage = { 0.6, 0.78, 0.9, "Salvaging" },
     patrol = { 0.45, 0.72, 1.0, "Patrolling" },
     raid = { 1.0, 0.51, 0.533, "Raiding" },
     park = { 0.55, 0.6, 0.7, "Parked" },
 }
 local IDLE = { 0.5, 0.56, 0.66, "Idle" }
-local ORDER = { "trade", "sale", "mining", "salvage", "patrol", "raid", "park", "idle" }
+local ORDER = { "trade", "sale", "mining", "search", "salvage", "patrol", "raid", "park", "idle" }
 local TO_SOURCE = { buy = true, mine = true, salvage = true }
 
 ---How full an asset's hold is, 0 to 1 (nil: it has none).
@@ -134,7 +135,7 @@ return MapMode {
                 local c = styleOf(w.kind)
                 local lines = { { "Job", c[4], color = { c[1], c[2], c[3] } } }
                 local job = w.job
-                if job and job.itemId then
+                if job and job.itemId and job.quantity then
                     lines[#lines + 1] = { "Goods", string.format("%s × %d", SystemMarks.itemName(job.itemId), job.quantity or 0) }
                 end
                 if job and job.buyPrice and job.sellPrice then

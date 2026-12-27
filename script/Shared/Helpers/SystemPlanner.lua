@@ -666,8 +666,9 @@ function SystemPlanner.plan(bodiesBuffer, count, sx, sy, sz, frame, gx, gy, gz, 
     end
     obstacleCount = bodyCount + zoneCount
     Scene.begin(bodies, bodyCount, zones, zoneCount, planSpeed)
-    Corners.begin(planSpeed, bodyCount, accel, drag)
-    if not Timeline.setDrive(driveBuffer, planSpeed, drag) or not Scene.prepare() then return Status.InvalidInput, 0 end
+    if not Timeline.setDrive(driveBuffer, planSpeed) then return Status.InvalidInput, 0 end
+    Corners.begin(planSpeed, bodyCount, accel, drag, Timeline.drag())
+    if not Scene.prepare() then return Status.InvalidInput, 0 end
     wellMode = chooseWellMode(sx, sy, sz, gx, gy, gz)
     if outrunsBeforePlanning(frame, planSpeed) then return Status.GoalOutrun, 0 end
 

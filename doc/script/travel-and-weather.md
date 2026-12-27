@@ -227,7 +227,8 @@ round it, so that would show as no more than a haze along the bottom of the view
 open space between pairs of the system's stations, clear of every station and of each other. A
 storm lives `lifeS`, grows in and dies down over `rampS`, and the sky stays clear of it for
 `clearS` before the next forms elsewhere. A new scene starts with its storms part way through their
-lives. `LTHEORY_NO_WEATHER=1` turns the weather off for a run.
+lives, and none of these reaches the place where the player comes into it, so a game never starts in
+one. `LTHEORY_NO_WEATHER=1` turns the weather off for a run.
 
 A storm is a sphere zone (`ZoneEntity`, tag `storm`) with a `Storm` component and a `PathCost`.
 

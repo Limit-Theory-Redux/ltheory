@@ -1,9 +1,11 @@
 -- The Finances screen of the docked station screens: two views under one tab strip. The Overview has
 -- four tiles (the player's credits with the change this session, the goods in the hold at the best
--- bids known, what the open orders hold, and the net worth, their sum, with its change over a week);
+-- bids known, what the open orders hold, and the net worth, their sum with the stations' money, with its
+-- change over a week);
 -- the net worth over the last 30 days; this period's income and expenses by category, each against
--- the period before, and the result; and the recent transactions, the newest first. Project reports
--- are `FinancesReports`.
+-- the period before, and the result; and the recent transactions, the newest first, with the player's
+-- stations beside them, once they have one: what each holds and earns, and money moved in and out.
+-- Project reports are `FinancesReports`.
 -- Data: `PlayerFinancesSystem` (doc/script/player.md), through the docked screens' cache.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
@@ -12,6 +14,7 @@ local Text = require("UI.HmGui.Views.Gameplay.Docked.FinancesText")
 local Reports = require("UI.HmGui.Views.Gameplay.Docked.FinancesReports")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local PlayerFinancesSystem = require("Modules.Player.Systems.PlayerFinancesSystem")
+local PlayerStations = require("Modules.Player.Managers.PlayerStations")
 
 local C = Style.Color
 local F = Style.Font
@@ -445,6 +448,74 @@ local function drawMoves()
 end
 
 ------------------------------------------------------------------------------
+-- The player's stations
+
+-- The panel's width, a row's height, and what a button moves.
+local STATIONS_W, STATION_H = 620, 58
+local STATION_STEPS = { 1000, 10000 }
+
+---Moves money in or out of a station and says so.
+---@param ctx DockedContext
+---@param row PlayerStationRow
+---@param amount number
+local function moveMoney(ctx, row, amount)
+    local moved = PlayerStations.move(row.station, amount)
+    if moved == 0 then
+        ctx.notify(amount > 0 and "You have no credits to put in" or string.format("%s has no credits to take", row.name))
+    elseif moved > 0 then
+        ctx.notify(string.format("Put %s into %s", Style.thousands(moved), row.name))
+    else
+        ctx.notify(string.format("Took %s out of %s", Style.thousands(-moved), row.name))
+    end
+end
+
+---A station's row: its name, what it earns or where it is, what it holds, and the buttons that move money.
+---@param ctx DockedContext
+---@param row PlayerStationRow
+local function stationRow(ctx, row)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(STATION_H)
+    Gui:setPadding(16, 0)
+    Gui:setSpacing(6)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Gui:beginVerticalContainer()
+    Gui:setSpacing(2)
+    Gui:setFixedWidth(0)
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+    Style.cutText(row.name, 14, C.Ink, F.Medium)
+    Style.cutText(row.station and string.format("earns %s an hour", Style.thousands(math.floor(row.rate)))
+        or "in " .. row.where, 11, C.Ink3, F.Regular)
+    Gui:endContainer()
+    Style.cell(Style.thousands(math.floor(row.credits)), 90, 14, C.Ink, F.Number, AlignHorizontal.Right)
+    if row.station then
+        Style.gap(4, 0)
+        for i = #STATION_STEPS, 1, -1 do
+            if Style.button("−" .. Style.thousands(STATION_STEPS[i]), 64, 28, Style.Button.Plain, 11) then
+                moveMoney(ctx, row, -STATION_STEPS[i])
+            end
+        end
+        for _, step in ipairs(STATION_STEPS) do
+            if Style.button("+" .. Style.thousands(step), 64, 28, Style.Button.Plain, 11) then moveMoney(ctx, row, step) end
+        end
+    end
+    Gui:endContainer()
+    Style.rule()
+end
+
+---The stations panel: the player's stations and their money, those of other systems last.
+---@param ctx DockedContext
+---@param rows PlayerStationRow[]
+local function drawStations(ctx, rows)
+    Style.beginPanel(STATIONS_W, nil)
+    Style.panelHead("Your stations", "out of its account and into it")
+    local first, last = Style.beginList("finances-stations", #rows, STATION_H + 1)
+    for i = first, last do stationRow(ctx, rows[i]) end
+    Style.endList("finances-stations")
+    Style.endPanel()
+end
+
+------------------------------------------------------------------------------
 
 ---Draws the Finances screen into the content area.
 ---@param ctx DockedContext
@@ -469,7 +540,17 @@ function Finances.draw(ctx)
     drawWorth(worthW)
     drawPeriod(width - GAP - worthW)
     Gui:endContainer()
-    drawMoves()
+    local stations = Cache.get("finances.stations", PlayerStations.rows)
+    if #stations > 0 then
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+        Gui:setSpacing(GAP)
+        drawStations(ctx, stations)
+        drawMoves()
+        Gui:endContainer()
+    else
+        drawMoves()
+    end
     Gui:endContainer()
 end
 

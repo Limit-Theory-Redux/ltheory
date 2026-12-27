@@ -62,7 +62,7 @@ function PlayerFaction:clear()
 end
 
 ---@class PlayerFactionNotice
----@field kind string "charter", "independence", "levy" or "war"
+---@field kind string "charter", "independence", "levy", "war", "wanted" or "hail"
 ---@field eyebrow string
 ---@field title string
 ---@field text string
@@ -92,6 +92,18 @@ end
 ---@return Entity|nil faction The player's faction
 function PlayerFaction:get()
     return Registry:alive(self.faction)
+end
+
+---How a faction stands to the player (by their faction, when they have one).
+---@param faction Entity
+---@return "own"|"liege"|"hostile"|"friendly"|"neutral"
+function PlayerFaction:stanceOf(faction)
+    local own = self:get()
+    if own and faction == own then return "own" end
+    if own and FactionManager:liegeOf(own) == faction then return "liege" end
+    if FactionManager:isHostile(own, faction) then return "hostile" end
+    if own and FactionManager:relation(own, faction) > 0.3 then return "friendly" end
+    return "neutral"
 end
 
 ---Why the player can't charter a faction at `station` now, or nil when they can.

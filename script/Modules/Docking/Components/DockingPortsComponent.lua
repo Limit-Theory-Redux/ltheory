@@ -22,7 +22,7 @@ local Component = require("Core.ECS.Component")
 
 ---@class DockingBerth
 ---@field lengthM number How long a ship it takes
----@field beamM number How wide (its hologram's: `BerthGuideSystem`)
+---@field beamM number How wide the way along its axis is that the station keeps clear
 
 ---@class DockingTraffic
 ---@field lane integer|nil The ship gliding at the station: one glide at a time
@@ -42,6 +42,7 @@ local Component = require("Core.ECS.Component")
 ---@field ports DockingPort[]
 ---@field form string|nil The form its station is built in (`HullStyleDefs`): its holograms' shape
 ---@field traffic DockingTraffic|nil
+---@field closed boolean|nil Its ports take no ships for now: `getPorts` lists none
 ---@overload fun(self: DockingPortsComponent, count: integer|nil, portRadii: number|nil, approachRadii: number|nil): DockingPortsComponent subclass internal
 ---@overload fun(count: integer|nil, portRadii: number|nil, approachRadii: number|nil): DockingPortsComponent subclass external
 local DockingPortsComponent = Subclass("DockingPortsComponent", Component, function(self, count, portRadii, approachRadii)
@@ -97,8 +98,34 @@ function DockingPortsComponent:setBerths(top, bottom)
     end
 end
 
+---Gives every large berth the same length and beam, in metres.
+---@param lengthM number
+---@param beamM number
+function DockingPortsComponent:sizeBerths(lengthM, beamM)
+    for _, port in ipairs(self.ports) do
+        if port.berth then
+            port.berth.lengthM, port.berth.beamM, port.maxShipRadiusM = lengthM, beamM, lengthM / 2
+        end
+    end
+end
+
+---Opens or closes all ports. A ship that holds one keeps it until it leaves.
+---@param open boolean
+function DockingPortsComponent:setOpen(open)
+    self.closed = not open or nil
+end
+
+local NONE = {}
+
+---The ports ships can use now: none while they are closed.
 ---@return DockingPort[]
 function DockingPortsComponent:getPorts()
+    return self.closed and NONE or self.ports
+end
+
+---Every port the hull has, open or closed.
+---@return DockingPort[]
+function DockingPortsComponent:getBuiltPorts()
     return self.ports
 end
 

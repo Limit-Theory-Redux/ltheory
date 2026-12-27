@@ -1156,8 +1156,8 @@ field was already a quad mesh (`pass:drawMesh`), so no point sprites were needed
 `shader` argument and `BSP.Create(mesh)` its (hidden) renderer; the BSP debug draws, which set `wireframe` through the old
 state stack, use `ImmDebugState { blend, depth_test, wireframe }` pipelines.
 
-*Fullscreen compute.* `Mesh:computeAO`/`computeOcclusion` (the asteroid meshes) draw their fullscreen quad in a pass with
-a `Params` block (their sizes and `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion*.glsl` declare them under
+*Fullscreen compute.* `Mesh:computeOcclusion` (the asteroid meshes) draws its fullscreen quad in a pass with a `Params`
+block (its `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion_sdf.glsl` declares them under
 `#group 2/3`).
 
 *Shaders.* `create_shader` rejects a program with an active uniform that is neither in a block nor a sampler, with the
@@ -1274,7 +1274,7 @@ ticket has `:ready()` (the read is over, successfully or not; it never blocks), 
 empty until ready or after a failure), `:getWidth()/getHeight()` and `:free()` (`release`; the garbage collector frees
 the ticket anyway, and a read still in flight just drops its pixels when it arrives). The Rust side is
 `Renderer::read_texture_sync/read_texture_async(ReadSource, TexRegion, TexFormat)`; `Tex1D/2D/3D/Cube::get_data` (and
-`getDataBytes`, `Tex2D:save`, `TexCube:save`, `Mesh::compute_ao/occlusion`, `SDF.FromTex3D`) are one `read_layout` call over
+`getDataBytes`, `Tex2D:save`, `TexCube:save`, `Mesh::compute_occlusion`, `SDF.FromTex3D`) are one `read_layout` call over
 it (`(PixelFormat, DataFormat)` mapped to a `TexFormat` by `format_for_layout`; a three-component layout has none and
 reads as zeros with a warning). `Tex2D.ScreenCapture` (and so `LTHEORY_CAPTURE`, which is Lua in `Application:captureTick`,
 not Rust) reads `ReadSource::Backbuffer` synchronously.

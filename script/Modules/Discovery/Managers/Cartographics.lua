@@ -6,6 +6,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+local NamedPlaces = require("Modules.Discovery.Managers.NamedPlaces")
 
 local Level, Prices = DiscoveryDefs.Level, DiscoveryDefs.Prices
 
@@ -55,7 +56,7 @@ end
 
 local function nameOf(space, key, record)
     if space == "system" then return systemName(key) end
-    if space == "field" then return "Ore field " .. key end
+    if space == "field" then return NamedPlaces.fieldName(key) or ("Ore field " .. key) end
     local entity = Entity(key)
     if not Registry:hasEntity(entity) then return DiscoveryThings.kindName(record.what) end
     return DiscoveryThings.shownName(entity, DiscoveryThings.fullName(record.what, entity))

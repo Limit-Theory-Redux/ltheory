@@ -52,6 +52,14 @@ function ProjectSystem:onPreSim(e)
     self.profiler:stop()
 end
 
+---Settles a project that reached its end with its planner, and finishes it done.
+---@param project Entity
+---@param data ProjectComponent
+function ProjectSystem:complete(project, data)
+    if self.planner and self.planner.done then self.planner.done(project, data) end
+    ProjectManager:finish(project, "done")
+end
+
 ---Looks at every open project once.
 function ProjectSystem:check()
     local open = {}
@@ -63,8 +71,7 @@ function ProjectSystem:check()
         local data = project:get(ProjectComponent)
         if data and data:isOpen() then
             if ProjectConditions.holds(data.condition) then
-                if planner and planner.done then planner.done(project, data) end
-                ProjectManager:finish(project, "done")
+                self:complete(project, data)
             elseif data.failIf and ProjectConditions.holds(data.failIf) then
                 ProjectManager:finish(project, "failed")
             elseif planner then

@@ -17,7 +17,7 @@ local function spawnStation(game)
     -- Placed once its size is known: three radii beyond the ship
     local radius = Helpers.radius(station)
     station:get(PhysicsComponents.RigidBody):getRigidBody():setPos(Helpers.outward(game, radius * 3))
-    game:addSceneEntity(station, { label = "Station", addBody = true })
+    game:addSceneEntity(station, { occludes = true, addBody = true })
     game.scenarioData.station = station
     game:setOrbitFocus(station, game:orbitDistances(radius))
 end

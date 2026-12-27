@@ -5,7 +5,6 @@
 -- - The flight's cursor: four short ticks round a gap and a dot, where the mouse steers and aims;
 --   the ticks close in while the trigger is held. In the chase view a faint dashed ring round the
 --   screen's middle marks where it doesn't turn the ship, and a faint line runs to it from there.
---   Under the travel drive it marks the drive's aim target.
 -- - The nose: a small dot where the ship points; all there is while the cursor is free of the
 --   steering (`FlightPointer`).
 -- - The assist cone: a faint dotted ring round the cursor as wide as the Aim Assist's cone (none
@@ -14,12 +13,13 @@
 --   the turrets turn, and stays inside their arcs.
 -- - The target: corner brackets round it with its name, its distance and its shield and hull, bright
 --   when picked, dimmer and shorter when the assist found it. Off screen, an arrow at the edge.
--- - The leads: where each kind of weapon's shot meets the target, on a dotted line from it: a
+-- - The leads: where to put the cursor for each kind of weapon's shot to meet the target, on a dotted
+--   line from it: a
 --   diamond (a circle for missiles), dotted out of range, with a dot in it while the assist pulls
 --   the guns to it.
 -- - A missile launcher's lock: an arc closing round the target, a full ring and LOCK once locked.
 -- - The mining laser while it fires by hand: a small ring where it points, within its reach, dotted
---   until it cuts.
+--   until it cuts, with a big dot in it while it is on a vein.
 --
 -- Positions come from the world through the active camera (`ScreenProjection`); the painter
 -- (`HudPainter`) draws at 1080p sizes.
@@ -196,7 +196,7 @@ function AimReticle.render(p, aim, s, alpha, options)
         if mx then
             local lasing = aim.mining.lasing
             ring(p, (lasing and 0.95 or 0.6) * alpha, 1.1, mx / s, my / s, 7, 0, 360, not lasing and { 2, 3 } or nil)
-            dot(p, alpha, mx / s, my / s, 1.2)
+            dot(p, alpha, mx / s, my / s, aim.mining.onVein and 3.4 or 1.2)
         end
     end
 

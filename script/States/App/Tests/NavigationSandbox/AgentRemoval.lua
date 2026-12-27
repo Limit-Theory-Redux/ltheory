@@ -12,6 +12,7 @@ local JOIN_S   = 2.0
 
 return NavigationSandbox.ScenarioApp {
     name = "AgentRemoval",
+    layoutScale = 0.2,
     ships = {
         { start = { 0, 0, 5000 }, target = { 0, 0, -10000 }, removeAtS = REMOVE_S },
         { start = { 0, 0, 10000 }, target = { 0, 0, -15000 } },

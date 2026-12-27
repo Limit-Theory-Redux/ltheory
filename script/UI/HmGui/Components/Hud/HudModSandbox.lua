@@ -187,7 +187,7 @@ function HudModSandbox.constructor(code, reads, news, sizedBy, failed)
             inner.state = self.state
             Gui:beginStackContainer()
             Gui:setClipping(false)
-            painter.begin(view, view.s * (sizedBy == "text" and view.textSize or view.size))
+            painter.beginFrame(view,view.s * (sizedBy == "text" and view.textSize or view.size))
             local done, problem = pcall(inner.draw, inner, view, painter.api)
             Gui:endContainer()
             Gui:setPosition(0, 0)

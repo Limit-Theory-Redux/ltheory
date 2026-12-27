@@ -99,6 +99,19 @@ void main() {
     vec2 p = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
     float d = abs(p.x) + abs(p.y) - 1.0;
     col = base * (band(d, 0.09) * 1.2 + (1.0 - smoothstep(0.0, 0.35, r)) * 0.9 + exp(-r * r * 1.2) * 0.25);
+  } else if (kind > 11.5) {
+    // A battle: two crossed swords, points up.
+    float swords = 0.0;
+    for (int i = 0; i < 2; i++) {
+      vec2 p = vec2(i == 0 ? q.x : -q.x, -q.y);
+      float along = (p.x + p.y) * 0.70711;
+      float across = abs(p.x - p.y) * 0.70711;
+      float blade = max(across - 0.1 * smoothstep(1.05, 0.75, along), max(along - 1.05, -along - 0.5));
+      float guard = max(abs(along + 0.5) - 0.07, across - 0.3);
+      float grip = max(across - 0.06, max(along + 0.5, -along - 0.9));
+      swords = max(swords, 1.0 - smoothstep(-0.02, 0.06, min(blade, min(guard, grip))));
+    }
+    col = base * (swords * (1.0 + 0.25 * sin(time * 3.0)) + exp(-r * r * 1.4) * 0.2);
   } else if (kind > 10.5) {
     // Drifting cargo: a crate, its lid across it.
     vec2 p = abs(q);

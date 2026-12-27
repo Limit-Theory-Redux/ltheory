@@ -47,6 +47,7 @@ return {
             Refinery = { 600, 900 },
             Foundry = { 600, 900 },
             Colony = { 700, 1000 },
+            Den = { 500, 900 },
         },
     },
 
@@ -122,9 +123,60 @@ return {
             broken = { type = Rule.Chance, value = 0.7 },
         },
 
+        -- A pirates' den, shot to pieces, the ships lost with it round it.
+        haven = {
+            station = { type = Rule.Fixed, value = "Den" },
+            -- How far its pieces drifted apart, against a fresh break (1): torn open, but still seen to be a den.
+            spread = { type = Rule.Range, min = 0.035, max = 0.055 },
+            -- The share of them that came loose, the smallest, and how far those drifted.
+            loose = { type = Rule.Range, min = 0.2, max = 0.3 },
+            looseSpread = { type = Rule.Range, min = 0.2, max = 0.3 },
+            left = {
+                type = Rule.Range, min = 0.5, max = 0.65,
+                condition = byAge {
+                    { max = 100, from = 0.65, to = 0.8 },
+                    { max = 300, from = 0.58, to = 0.72 },
+                },
+            },
+            -- The pirates' ships, more of them where the history had more stations live beside the den.
+            ownShips = {
+                type = Rule.Count, min = 3, max = 4,
+                condition = {
+                    type = Condition.Context, key = "amount",
+                    ranges = {
+                        { max = 1.5, from = 1, to = 2 },
+                        { max = 3, from = 2, to = 3 },
+                    },
+                },
+            },
+            -- Those of who broke it.
+            otherShips = { type = Rule.Count, min = 0, max = 1 },
+            broken = { type = Rule.Chance, value = 0.5 },
+        },
+
         ruins = ruins,
         -- Where a faction first rose: a small station left, as ruins are.
         cradle = ruins,
+
+        -- A capital lost in a war and never held again: the seat's colony, a hauler or more left at it.
+        capital = {
+            station = { type = Rule.Fixed, value = "Colony" },
+            left = ruins.left,
+            haulers = { type = Rule.Count, min = 1, max = 3 },
+            broken = ruins.broken,
+        },
+
+        -- What was left of a fleet, adrift where it was lost: most of its hulls whole.
+        fleet = {
+            ships = { type = Rule.Count, min = 8, max = 12 },
+            left = {
+                type = Rule.Range, min = 0.6, max = 0.75,
+                condition = byAge {
+                    { max = 200, from = 0.8, to = 1 },
+                },
+            },
+            broken = { type = Rule.Chance, value = 0.35 },
+        },
 
         -- Sealed canisters hidden in the debris of a broken hauler.
         cache = {

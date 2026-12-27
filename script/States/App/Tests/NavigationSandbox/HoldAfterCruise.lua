@@ -5,6 +5,7 @@ local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 return NavigationSandbox.ScenarioApp {
     name = "HoldAfterCruise",
     timeLimit = 60,
+    speedScaled = true,
     ships = {
         {
             start = { 0, 0, 0 },

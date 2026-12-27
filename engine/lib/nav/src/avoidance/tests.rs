@@ -28,6 +28,7 @@ fn wanted_toward(direction: DVec3, speed: f64) -> Wanted {
     Wanted {
         velocity: direction * speed,
         direction,
+        stops: false,
     }
 }
 

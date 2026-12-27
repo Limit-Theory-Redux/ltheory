@@ -7,6 +7,7 @@ local ConstructComponents  = require("Modules.Constructs.Components")
 local NavigationComponents = require("Modules.Navigation.Components")
 local NavConfig            = require("Config.Navigation.NavConfig")
 local EntityPosition       = require("Shared.Helpers.EntityPosition")
+local FlightProfileHelper  = require("Shared.Helpers.FlightProfileHelper")
 local NavEstimate          = require("Shared.Helpers.NavEstimate")
 local OrderGoals           = require("Shared.Helpers.OrderGoals")
 local PlanFlight           = require("Shared.Helpers.PlanFlight")
@@ -38,6 +39,7 @@ local function sceneOf(snapshot)
         row[EstBody.Hull + 1] = snapshot.bodies[base + PlannerBody.Radius]
         row[EstBody.ZoneRadius + 1] = snapshot.bodies[base + PlannerBody.ZoneRadius]
         row[EstBody.ZoneCap + 1] = snapshot.bodies[base + PlannerBody.ZoneCap]
+        row[EstBody.Safe + 1] = snapshot.bodies[base + PlannerBody.SafeRadius]
         for k = 1, NavEstimate.BODY_STRIDE do bodies[#bodies + 1] = row[k] end
     end
     local zones = {}
@@ -63,12 +65,12 @@ end
 ---@param profile FlightProfile
 ---@return NavEstimateShip
 local function shipOf(from, profile)
-    local ship = { maxSpeed = profile.maxSpeed, linearDrag = profile.linearDrag, detourFactor = NavConfig.estimateDetourFactor }
+    local ship = { maxSpeed = profile.maxSpeed, detourFactor = NavConfig.estimateDetourFactor }
     local drive = isEntity(from) and from:get(ConstructComponents.TravelDrive)
     if drive and Config.game.autoPilot.enableTravelDrive ~= false then
         local cfg = Config.game.travelDrive
-        ship.openCap = cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
-        ship.rampDownSpeed = cfg.rampDownSpeed
+        ship.openCap = FlightProfileHelper.driveOpenCap(profile)
+        ship.rampDownSpeed, ship.driveDrag = cfg.rampDownSpeed, cfg.drag
         local state = drive:getState()
         if state ~= "active" then
             ship.rampUpSpeed = cfg.rampUpSpeed
