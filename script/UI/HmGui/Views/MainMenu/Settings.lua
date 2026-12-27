@@ -275,6 +275,11 @@ end
 --- What Escape does: closes the question or the dialog in front of the page, or goes back. An open list, a
 --- text field and the HUD layout editor take their own Escape as they draw, later in the frame.
 function SettingsView:escape()
+    local setup = require("UI.HmGui.Views.MainMenu.ScreenSetup")
+    if setup:isOpen() then
+        setup:skip()
+        return
+    end
     if HudLayoutEditor.isOpen() or PageKit.hasList() or Gui:hasActiveInput() then return end
     if not confirmBack and covered() then
         closeHudDialogs()

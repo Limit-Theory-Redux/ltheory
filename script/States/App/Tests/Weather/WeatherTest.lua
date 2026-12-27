@@ -173,21 +173,20 @@ end
 
 ---A virtual ship's leg is a jump when a flown ship would take its drive on it.
 function WeatherTest:checkVirtualJumps()
-    local DormantShipSystem = require("Modules.Presence.Systems.DormantShipSystem")
-    local Constructs = require("Modules.Constructs.Components")
+    local NavEstimate = require("Shared.Helpers.NavEstimate")
+    local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
     local PlanFlight = require("Shared.Helpers.PlanFlight")
-    local profile = { maxSpeed = 2 }
-    local profileComponent = { getProfile = function() return profile end }
-    local function shipWith(drive)
-        return { get = function(_, kind)
-            if kind == Constructs.TravelDrive then return drive end
-            if kind == Constructs.FlightProfile then return profileComponent end
-        end }
+    local shortest = PlanFlight.driveMinLength({ maxSpeed = 2 })
+    local scene = { bodies = {}, bodyCount = 0, zones = {}, zoneCount = 0 }
+    local function jumps(length, openCap)
+        local ship = { maxSpeed = 2, detourFactor = 1, openCap = openCap, rampDownSpeed = 2, driveDrag = 1,
+            climbRate = TravelDriveMath.climbRate(1), charge = 5 }
+        local course = NavEstimate.course(scene, ship, { 0, 0, 0 }, { length, 0, 0, 0, shortest })
+        return course.driveAt < course.seconds
     end
-    local shortest = PlanFlight.driveMinLength(profile)
-    self:check(DormantShipSystem:legJumps(shipWith({}), shortest * 1.01), "a leg past the drive's shortest jumps")
-    self:check(not DormantShipSystem:legJumps(shipWith({}), shortest * 0.99), "a shorter leg does not")
-    self:check(not DormantShipSystem:legJumps(shipWith(nil), shortest * 10), "a ship with no drive never jumps")
+    self:check(jumps(shortest * 1.01, 1e6), "a leg past the drive's shortest jumps")
+    self:check(not jumps(shortest * 0.99, 1e6), "a shorter leg does not")
+    self:check(not jumps(shortest * 10, nil), "a ship with no drive never jumps")
 end
 
 function WeatherTest:onInit()

@@ -110,7 +110,7 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   a running project where its run is.
 - **Task details**: its kind, its target (station, item and how many more for Supply; station for
   Secure and Guard; a hostile ship for a bounty; a role, and for Fleet how many, for Build ship and
-  Fleet; for Build station its kind and what it is built beside, for Extend station
+  Fleet; for Build station its kind and what it is built beside, or the spot chosen on the map, for Extend station
   which one and the module; for Escort, the minutes escorts fly with
   the ship the player flies), when it is
   done in words and in the project manager's terms, how (its kind's methods, tried in order), who may
@@ -214,7 +214,7 @@ operation's log.
   Fleets; the Loadout screen's hologram from above with a pin on each weapon
   mount and engine, and the HUD's side view small in its corner (`LoadoutStage.plan`); its condition
   as segmented bars (hull, shield or none fitted, the capacitor with its charge and rate, and the
-  afterburner's fuel); and four tiles: top speed, mass, travel
+  afterburner's fuel); and four tiles: top speed, mass (its modules and cargo included), travel
   drive, and power (what the fitted modules draw at full work against the reactors' output, a block a
   module in its group's colour, amber when they draw more). **The hold**: how full it is by mass, a
   bar split by good in its item group's colour, and a row a good with its share of the hold and this

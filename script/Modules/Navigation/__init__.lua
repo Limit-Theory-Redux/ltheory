@@ -16,6 +16,7 @@ local NearbyBodies        = require("Shared.Helpers.NearbyBodies")
 local PlanFlight          = require("Shared.Helpers.PlanFlight")
 local NavConfig           = require("Config.Navigation.NavConfig")
 local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
+local PlanLine            = require("Shared.Helpers.PlanLine")
 
 local Kind = Enums.NavOrderKind
 
@@ -384,6 +385,40 @@ function Nav.routeFlown(order, out)
         local passed = follower.finished and #follower.points or follower.index - 1
         for i = 1, passed do out[#out + 1] = follower:pointNow(follower.points[i]) end
     end
+    return out
+end
+
+---`Nav.route` as the line it is flown along, for a map to draw: the arcs and drive turns of the
+---corners, then the goal. Its points are many, and its first is not the next waypoint.
+---@param order Entity
+---@param out Position[]|nil A table to fill, which is cleared first; a new one when nil
+---@return Position[]
+function Nav.routeLine(order, out)
+    out = Nav.route(order, out)
+    local flight = flyingGoal(order)
+    local plan = flight and flight.plan
+    local follower = plan and plan.follower
+    local planned = follower and plan.phase == PlanFlight.Phase.Plan and not follower.finished
+    -- The turn at the last corner goes on after the corners are flown.
+    if not follower or not (planned or follower.turning) or #out == 0 then return out end
+    local goal = out[#out]
+    for i = #out, 1, -1 do out[i] = nil end
+    PlanLine.ahead(follower, out)
+    out[#out + 1] = goal
+    return out
+end
+
+---`Nav.routeFlown` as the line it was flown along, as `Nav.routeLine` draws it.
+---@param order Entity
+---@param out Position[]|nil A table to fill, which is cleared first; a new one when nil
+---@return Position[]
+function Nav.routeFlownLine(order, out)
+    out = Nav.routeFlown(order, out)
+    local flight = flyingGoal(order)
+    local follower = flight and flight.plan and flight.plan.follower
+    if not follower or #out == 0 then return out end
+    for i = #out, 2, -1 do out[i] = nil end
+    PlanLine.flown(follower, out)
     return out
 end
 

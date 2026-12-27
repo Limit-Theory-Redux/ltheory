@@ -21,8 +21,8 @@ return {
     -- The mass of goods one construction drone builds in a second, and how near the site (metres) the drone bay it
     -- flies from must be: farther than the outermost ring a station is built on (`placeM`, `placeRings`).
     drone = { massPerS = 0.4, reachM = 65000 },
-    -- The construction ship an owner with no drone bay in reach hires (its kind's `droneBay` says how many drones
-    -- build): its pay for a whole site, as a share of the goods' start prices. A site whose goods lie unbuilt for
+    -- The construction ship an owner with no drone bay in reach hires (as many drones build as the bay in its loadout
+    -- holds): its pay for a whole site, as a share of the goods' start prices. A site whose goods lie unbuilt for
     -- `afterS` simulated seconds, its owner's drones gone, hires one too.
     crew = { ship = "IndustryShip", share = 0.1, afterS = 600 },
     -- A hired ship (`Contractors`): it parks this far off the hull it works at (metres) and is there within
@@ -60,6 +60,9 @@ return {
     placeRadii = 2.6,
     placeRings = 2,
     clearM = 8000,
+    -- How much farther from the star than the system's outermost planet, gate, station or field one may stand, as a
+    -- share of that distance: past it haulers would fly for too long.
+    edgeShare = 0.1,
 
     -- While its owner is in another system, a site gets the goods made here at a rate that brings a whole site's in
     -- this long (simulated seconds).

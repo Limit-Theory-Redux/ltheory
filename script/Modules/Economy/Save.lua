@@ -48,6 +48,8 @@ SaveSchema.component(Economy.Ownership, { version = 1, fields = { owner = "entit
 SaveSchema.component(Economy.MiningLaser, {
     version = 1,
     fields = { model = { type = "string", default = "MkI" }, count = { type = "number", default = 1 } },
+    -- The ship is built with its loadout's laser: the one it was saved with goes into its slot.
+    afterLoad = function(cmp, entity) require("Modules.Fitting.ShipFit").swapLasers(entity, cmp:getModel()) end,
 })
 
 -- The old mining lasers the player found. Read before the ships that carry them.

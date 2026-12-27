@@ -49,6 +49,8 @@ GameState.render = {
     superSampleRate     = Config.render.general.superSampleRate,
     vsync               = Config.render.general.vsync,
     brightness          = Config.render.general.brightness,
+    screenDark          = Config.render.general.screenDark,
+    screenBright        = Config.render.general.screenBright,
     spaceHaze           = Config.render.spaceLight.haze,
     look                = Config.render.looks.default, -- Settings > Graphics > Look (Enums.Looks)
     bloom               = Config.render.postFx.bloom.enable,
@@ -76,6 +78,7 @@ GameState.render = {
     speedDust           = Config.render.speedFeel.settings.dust,
     speedIntensity      = Config.render.speedFeel.settings.intensity,
     pulseLights         = Config.render.general.pulseLights,
+    photoSpace          = Config.render.photo.space.start, -- GB photo mode's pictures may take (PhotoFolder)
     renderDistances     = {
         Ship = 10000,
         Station = 100000
@@ -92,6 +95,7 @@ GameState.audio = {
 }
 
 GameState.ui = {
+    screenSetupDue                   = false, -- set at a first start, until the screen setup was seen
     controlBarHeight                 = Config.ui.general.controlBarHeight,
     hudStyle                         = Config.ui.general.hudStyle,
     cursorStyle                      = Config.ui.general.cursorStyle,

@@ -73,12 +73,13 @@ function SensorSystem:disable()
     self.game, self.signatures = nil, nil
 end
 
---- The dials a ship's sensor gets, whoever flies it: the frigate's preset,
---- whatever the hull, with the game's scan (`Config.game.sensors`).
----@param _ship Entity
+--- The dials a ship's sensor gets: its fitted array's and computer's, or the frigate's preset for a ship
+--- built without modules. The game's scan (`Config.game.sensors`) is every ship's, whatever it is fitted with.
+---@param ship Entity
 ---@return SensorDials
-function SensorSystem:dialsFor(_ship)
-    local dials = SensorModel.copyDials(SensorModel.hulls.frigate)
+function SensorSystem:dialsFor(ship)
+    local dials = require("Modules.Fitting.ShipFit").sensorDials(ship)
+        or SensorModel.copyDials(SensorModel.hulls.frigate)
     dials.scanGain, dials.scanConeDeg = Config.game.sensors.scanGain, Config.game.sensors.scanConeDeg
     return dials
 end
