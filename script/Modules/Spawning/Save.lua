@@ -189,8 +189,9 @@ SaveArchetypes.define("spawner.depot", {
     build = function(recipe)
         -- One that was destroyed: its hulk isn't kept.
         if not recipe.seed then return nil end
-        local s = spawner()
-        local handle = s:buildDepotHull({ position = SavedBody.position(recipe.body) }, recipe.seed,
+        local s, r = spawner(), recipe.body and recipe.body.rot
+        local handle = s:buildDepotHull({ position = SavedBody.position(recipe.body),
+            rotation = r and Quat.Create(r[1], r[2], r[3], r[4]) or nil }, recipe.seed,
             HullStyles.forFactionType(recipe.factionType))
         SavedBody.apply(handle.root, recipe.body, true)
         s.depots[#s.depots + 1] = { entity = handle.root, handle = handle, name = recipe.name }
