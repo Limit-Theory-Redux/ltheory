@@ -108,6 +108,7 @@ function CinematicDirector:start(attract, opening)
 
     self.film:take()
     self.active = true
+    if self.attract then RenderCoreSystem.spaceHazeShare = Config.render.cinematic.attractLook.haze end
     self.startedAt = Engine:getTime()
     self.shot, self.edge, self.roaming = nil, nil, false
     self.scanTimer = 0
@@ -143,6 +144,7 @@ end
 function CinematicDirector:stop()
     if not self.active then return end
     self.active = false
+    if self.attract then RenderCoreSystem.spaceHazeShare = nil end
     self.shot, self.opening, self.edge = nil, nil, nil
     self.film:release()
     Log.Info("CinematicDirector: off")
