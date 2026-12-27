@@ -368,12 +368,13 @@ it and its controls rest:
 | Map | M | the galaxy and system map | `MapOverlay` |
 | Command | K | the same map turned to what the player commands: its own modes (below), Hologram and Overlay only, with its list, its card and "Show on map" | `MapOverlay`, `MapOutliner`, `MapCommandCard`, `MapWings`, `Modules/Map/Command/` |
 | Missions | Y | the active missions (track, drop) and those that ended | `Screens/MissionsScreen.lua` |
-| Codex | L | what the player knows, by kind and level, the galaxy's systems known and the latest discoveries, the first ones marked | `Screens/CodexScreen.lua` |
+| Universe | L | two pages. News: the galaxy's stories the player heard ([news](news.md), "The page"). Finds: what the player knows, by kind and level, the galaxy's systems known and the latest discoveries, the first ones marked | `Screens/UniverseScreen.lua`, `Screens/NewsPage.lua`, `Screens/CodexScreen.lua` |
 
 A tab's key opens the menu on that tab from flight, shows it from any other tab and closes the menu
 from its own. Q and E step through the tabs. Escape opens the pause menu over any tab, and closing
 the pause menu goes back to it. A screen is drawn immediately, its buttons in the overlay's list
-like the map's own (`Screens/ScreenKit.lua` has the pieces). On the map tab, the modes are a rail
+like the map's own (`Screens/ScreenKit.lua` has the pieces). A screen may say where the map stays bright
+(`window`) and how much on it is unread (`unread`, the number on its tab). On the map tab, the modes are a rail
 down the left side, the Missions and Assets panels beside it.
 
 ### Command
@@ -482,7 +483,7 @@ again when the map scans its bodies, not every frame.
 | Input | What |
 |---|---|
 | M | open and close the map (the game menu's Map tab) |
-| I, K, Y, L | the game menu's Ship, Command, Missions and Codex tabs |
+| I, K, Y, L | the game menu's Ship, Command, Missions and Universe tabs |
 | Q / E, or the tab bar | the game menu's previous and next tab |
 | scroll | zoom, towards the selection; with nothing selected, or another system pointed at in the galaxy, towards what is under the cursor |
 | right drag | turn and tilt |

@@ -180,6 +180,26 @@ function NewsList:article(item)
     return Writer.write(item.sheet, item.paper, {}, item.picks)
 end
 
+---The stories the player heard that can be read, the latest added last.
+---@return NewsItem[]
+function NewsList:heard()
+    local out = {}
+    for _, item in ipairs(self.items) do
+        if item.picks then out[#out + 1] = item end
+    end
+    return out
+end
+
+---How many of them were not read yet.
+---@return integer
+function NewsList:unread()
+    local n = 0
+    for _, item in ipairs(self.items) do
+        if item.picks and not item.read then n = n + 1 end
+    end
+    return n
+end
+
 ---Whether a big story waits to be heard, or was heard a short while ago.
 ---@param now number
 ---@return boolean

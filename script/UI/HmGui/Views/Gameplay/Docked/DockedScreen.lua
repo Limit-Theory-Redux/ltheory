@@ -192,6 +192,14 @@ function DockedScreen.tell(text)
     if not newsOpen then unread = unread + 1 end
 end
 
+---The messages in the news feed, the latest first, each with how many seconds ago it came.
+---@return { text: string, ago: number }[]
+function DockedScreen.messages()
+    local now, out = clock and clock:getElapsed() or 0, {}
+    for i, item in ipairs(news) do out[i] = { text = item.text, ago = now - item.at } end
+    return out
+end
+
 ---Shows a short message for a few seconds, in the top strip or by the station's menu, and keeps it in the feed.
 ---@param text string
 function DockedScreen.notify(text)
