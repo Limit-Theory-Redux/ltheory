@@ -60,6 +60,9 @@ The victor who keeps firing, past a few stray hits (`strayHits`, after `settleS`
 assault between enemies too, and that ship gives up to its owner no more for `faithlessS`. The player who fires
 on under truce breaks it as well.
 
+A jump ends every truce: the ship flown, and the fleet ships that jump along or stay behind, are on their own
+teams again.
+
 ## A ship taken over
 
 - It is the victor's owner's. Its crew stay aboard and work for them; a captain who owned the ship becomes an

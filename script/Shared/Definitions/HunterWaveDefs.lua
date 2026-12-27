@@ -17,7 +17,8 @@ local HunterWaveDefs = {
     Heavy = { name = "Heavy", ships = { { kind = "Frigate", count = 2 }, { kind = "Fighter", count = 3 } } },
     heavyEvery = 3,
     -- What a hunter costs its realm when it is lost, by kind.
-    worth = { Fighter = 6000, Bomber = 9000, Frigate = 25000, Battleship = 90000 },
+    worth = { Fighter = 6000, Bomber = 9000, Frigate = 25000, Battleship = 90000,
+        Dreadnought = 225000 },
 }
 
 ---The wave a realm sends as its `n`th.

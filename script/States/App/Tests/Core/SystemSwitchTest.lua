@@ -69,7 +69,7 @@ scenario.knowledge = "home"
 SystemSwitchTest.autostartScenario = scenario
 SystemSwitchTest.autostartSeed = 7
 
---- The shots through the lane's portal (`LaneScene:open`): as it opens, and as the approach brings the
+--- The shots through the lane's portal (`LaneScene:startApproach`): as it opens, and as the approach brings the
 --- far end up and past: sets `shot` when one is due.
 function SystemSwitchTest:portalShot()
     local lane, job = self.lane, self.jumpJob

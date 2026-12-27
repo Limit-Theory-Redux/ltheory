@@ -31,6 +31,16 @@ return {
     -- as it works, each `payShare` of its pay; after one was lost the next comes `againS` later.
     hired = { gapM = 400, arriveM = 1000, flightS = 300, leaveM = 30000, leaveMostS = 1800, payShare = 0.1,
         againS = 180 },
+    -- The depot a new station's goods are brought to while it is built (`Depots`): its hull is that of the station kind
+    -- `body` (`Rulesets/Stations/StationBodies`), `radiusM` large (metres), with large berths for ships up to
+    -- `berthLengthM` long. It stands `gapM` off the site's hull, and at least `clearRadii` of the site's radii from
+    -- its centre: navigation keeps ships that near to a station from flying on. A hired ship brings it for `credits`;
+    -- it unfolds and folds up in `unfoldS` simulated seconds, and has `hullShare` of a station's hull strength. Of the
+    -- goods not built in yet `driftShare` is left adrift when it is destroyed, the rest burns. Raiders rob one at most
+    -- every `robbedS` simulated seconds. Its racks are seen to be full once `fullShare` of all the site's goods, by
+    -- mass, lies there unbuilt.
+    depot = { body = "Depot", radiusM = 200, gapM = 1000, clearRadii = 1.5, berthLengthM = 1100, berthBeamM = 300,
+        credits = 500, unfoldS = 60, hullShare = 0.1, driftShare = 0.5, robbedS = 1800, fullShare = 0.25 },
     -- What the realm that holds a place asks of an owner that is none of its own: the standing
     -- (`StandingDefs`) its ruler has to have of them, and the credits a new station pays it once it is founded.
     permit = { level = "Friendly", fee = 5000 },

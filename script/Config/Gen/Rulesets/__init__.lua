@@ -19,6 +19,10 @@ return {
     Sites = {
         Standard = require("Config.Gen.Rulesets.Sites.StandardSites"),
     },
+    -- What some signals hold besides their credits (`Modules/Discovery/Systems/SignalSystem`).
+    Finds = {
+        Standard = require("Config.Gen.Rulesets.Finds.StandardFinds"),
+    },
     -- What a station's bulk is built of, from the modules it runs (`Shared/Generation/Hulls/Generators/StationHull`).
     Stations = {
         Standard = require("Config.Gen.Rulesets.Stations.StandardStations"),

@@ -83,6 +83,8 @@ local Slots = {
             Frigate = { "shield", "capacitor", "dronebay", "sensor", "computer", "armor", "free" },
             Battleship = { "shield", "capacitor", "dronebay", "sensor", "computer", "armor", "repair", "heatsink",
                 "cargo", "comms", "free" },
+            Dreadnought = { "shield", "capacitor", "dronebay", "dronebay", "sensor", "computer", "armor", "armor",
+                "repair", "repair", "heatsink", "heatsink", "cargo", "cargo", "comms", "free" },
             Freighter = { "cargo", "cargo", "sensor", "comms", "free" },
             ContainerShip = { "cargo", "cargo", "cargo", "cargo", "sensor", "comms", "free" },
             BulkFreighter = { "cargo", "cargo", "cargo", "cargo", "sensor", "comms", "free" },

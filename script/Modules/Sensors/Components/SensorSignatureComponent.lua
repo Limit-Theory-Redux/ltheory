@@ -4,17 +4,18 @@ local Component = require("Core.ECS.Component")
 ---@field kind string a key of `SensorModel.kinds`
 ---@field label string
 ---@field radius number|nil metres; nil = the entity's bounding radius
----@field hull integer|nil ships and wrecks: the hull's size (`Enums.ShipHulls`), the class their icon shows
+---@field sizeTier integer|nil ships and wrecks: the hull's size tier (`ShipTierDefs`), which their icon shows
+---@field shipKind string|nil ships: what kind it is, a `ShipKindDefs` key, as an L3 read shows it
 ---@field mw number|nil power draw, MW
 ---@field activity string|nil ships: idle (default), thrust, firing or cloak
 ---@field fixedEm number|nil EM given off, instead of its power draw's
 ---@field fixedHeat number|nil heat given off, instead of its power draw's
 ---@field glow number|nil light of its own (a star)
----@field name string|nil what a T3 read shows
----@field details string|nil a second T3 line
----@field contents string[]|nil what a T4 read shows
----@field shield number|nil its shields, 0 to 1, as a T3 read shows them; nil for none
----@field standing string|nil owned, friendly, neutral (default) or hostile; known once the object is classed (T2)
+---@field name string|nil what an L3 read shows
+---@field details string|nil a second L3 line
+---@field contents string[]|nil what an L4 read shows
+---@field shield number|nil its shields, 0 to 1, as an L3 read shows them; nil for none
+---@field standing string|nil owned, friendly, neutral (default) or hostile; known once the object is classed (L2)
 
 --- What sensors can pick up of an entity: the sensor model's three facts
 --- (what it gives off, what it reflects, its size) and what a scan reads.
@@ -28,7 +29,8 @@ local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component,
         kind = args.kind,
         label = args.label,
         radius = args.radius,
-        hull = args.hull,
+        sizeTier = args.sizeTier,
+        shipKind = args.shipKind,
         mw = args.mw,
         activity = args.activity or "idle",
         hot = 0,

@@ -601,6 +601,7 @@ function LimitTheoryRedux:endGame()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Salvage.Managers.LeftWrecks'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
+    require('Modules.Economy.Managers.LaserDesigns').clear()
     require('Modules.Factions.Systems.LureSystem'):forget()
     PlayerArmament:clear()
     PlayerAim:clear()
@@ -720,7 +721,10 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The stations are built here, in the start's task, so their hulls and bakes spread over frames
     -- like the bodies'; the timelapse only shows the history. A load's stations and ships are the
     -- save's.
-    if not load then self:populateScene() end
+    if not load then
+        self:populateScene()
+        self:placePlayerShip()
+    end
     -- The system's gates to its linked systems (a galaxy's), at its edge.
     GravityWellSystem:collectZones()
     self:materializeGates()
@@ -1151,6 +1155,8 @@ function LimitTheoryRedux:destroyScene(keepShip)
     end
     -- A player's ship in a port leaves it before the stations go.
     if self.playerShip and DockingSystem:phaseOf(self.playerShip) then DockingSystem:release(self.playerShip) end
+    -- A course plotted in that port goes with it.
+    PlayerDockingSystem:plot(nil)
     self:setDockedView(false)
     -- The spawner's stations and ships go while their bodies are still in the physics world.
     SpawnerSystem:clear()
@@ -1660,36 +1666,67 @@ function LimitTheoryRedux:map()
     return map
 end
 
---- What the map flies the player's ship with: the autopilot and the travel drive (`MapPilot`).
+--- The course plotted while the ship is in a port, or nil.
+---@return PlayerCourse|nil
+local function waitingCourse()
+    return PlayerDockingSystem:isInPort() and PlayerDockingSystem:plotted() or nil
+end
+
+--- Plots `course` while the ship is in a port, to be flown once it is out, and says so.
+---@param course PlayerCourse
+---@return boolean plotted False in flight: the caller engages the autopilot
+local function plotInPort(course)
+    if not PlayerDockingSystem:isInPort() then return false end
+    PlayerDockingSystem:plot(course)
+    UIViewInGame:noticef("Course set: the autopilot flies it once you have undocked")
+    return true
+end
+
+--- What the map flies the player's ship with: the autopilot and the travel drive (`MapPilot`). In a port it
+--- plots the course the autopilot flies after undocking.
 ---@return MapPilot
 function LimitTheoryRedux:mapPilot()
     return {
-        active = function() return AutoPilotSystem:isActive(self.playerShip) end,
+        active = function() return waitingCourse() ~= nil or AutoPilotSystem:isActive(self.playerShip) end,
+        waiting = function() return waitingCourse() ~= nil end,
         target = function()
+            local course = waitingCourse()
+            if course then return course.entity end
             local ap = self.playerShip:get(ConstructComponents.AutoPilot)
             return ap and ap:isActive() and ap:getTargetEntity() or nil
         end,
-        targetName = function() return AutoPilotSystem:getTargetName(self.playerShip) end,
+        targetName = function()
+            local course = waitingCourse()
+            if not course then return AutoPilotSystem:getTargetName(self.playerShip) end
+            if course.place then return course.place.name end
+            if not course.entity then return "Position" end
+            local name = course.entity:get(require('Modules.Core.Components.NameComponent'))
+            return name and name:getName() or tostring(course.entity)
+        end,
         -- A gate is flown through, which jumps; anything else is flown to. It takes the place of a journey.
         engage = function(entity)
             GalaxyRoute:clear()
+            if plotInPort({ entity = entity }) then return true end
             if GateManager:isGate(entity) then return GateEntrySystem:flyThrough(entity) end
             AutoPilotSystem:engage(self.playerShip, entity)
         end,
         engagePoint = function(pos)
             GalaxyRoute:clear()
-            AutoPilotSystem:engage(self.playerShip, pos)
+            if not plotInPort({ point = pos }) then AutoPilotSystem:engage(self.playerShip, pos) end
         end,
         engagePlace = function(place)
             GalaxyRoute:clear()
-            AutoPilotSystem:engagePlace(self.playerShip, place)
+            if not plotInPort({ place = place }) then AutoPilotSystem:engagePlace(self.playerShip, place) end
         end,
         placeKey = function()
+            local course = waitingCourse()
+            if course then return course.place and course.place.key or nil end
             local ap = self.playerShip:get(ConstructComponents.AutoPilot)
             local place = ap and ap:getPlace()
             return place and place.key or nil
         end,
         cancel = function()
+            PlayerDockingSystem:plot(nil)
             AutoPilotSystem:disengage(self.playerShip)
             GalaxyRoute:clear()
         end,
@@ -1860,10 +1897,19 @@ function LimitTheoryRedux:onInput(data)
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
-        -- Targets: the contact nearest the reticle (again: the next one there), or none.
+        -- Targets: what the player looks at, the next contact near the reticle, or none.
+        if ShipActions.LockAhead:isPressed() and not typing and self.mapMode == 0 then
+            FlightPointer:lockAhead(self.player)
+        end
         if ShipActions.LockTarget:isPressed() and not typing and self.mapMode == 0 then
             PlayerAim:targetNearestReticle(self.playerShip)
         end
+        -- Held, once: the lock's own press has gone before it.
+        local holding = ShipActions.StepTarget:isHeld(Config.game.playerAim.stepHoldS)
+        if holding and not self.steppedTarget and not typing and self.mapMode == 0 then
+            PlayerAim:targetNearestReticle(self.playerShip)
+        end
+        self.steppedTarget = holding
         if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then
             PlayerAim:clearTarget()
             FlightPointer:select(nil)
@@ -2081,6 +2127,7 @@ function LimitTheoryRedux:finishRegenerate()
     self:attachNavigation()
     self:buildScene()
     self:populateScene()
+    self:placePlayerShip()
     self.player:setShip(self.playerShip)
     UIViewInGame:setPlayer(self.player)
     self:setupScenario()

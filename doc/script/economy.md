@@ -357,7 +357,7 @@ entities (`AsteroidFieldSystem`). Captains find and mine them by the same rules:
   that rock alone for `badRockS`.
 
 **One laser rule.** Captains and the player work the laser by the same rule and the stats of the ship's
-`MiningLaserComponent` (its model's in `Config.game.mining.lasers`, times how many it fires):
+`MiningLaserComponent` (its model's in `LaserDesigns`, times how many it fires):
 - while the trigger is held the capacitor empties, in `burnS`; once empty it refills in `rechargeS`
   before the laser fires again (`MiningSystem:power`);
 - a firing laser takes ore from the rock it hits within its reach at its rate times how near a vein it
