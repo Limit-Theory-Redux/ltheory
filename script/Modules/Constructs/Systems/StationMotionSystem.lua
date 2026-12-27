@@ -8,6 +8,9 @@ local Salvage = require("Modules.Salvage.Components")
 local Rendering = require("Modules.Rendering.Components")
 local Docking = require("Modules.Docking.Components")
 local Economy = require("Modules.Economy.Components")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local Construction = require("Modules.Construction.Components")
+local Parts = require("Shared.Generation.Hulls.Bodies.BodyParts")
 
 --- StationMotionSystem — a station's moving parts (`StationPart`: its habitat rings) turn about the
 --- station's own axes, at the rate that pulls their gravity at the rim; its works (radars, dishes, cranes)
@@ -25,6 +28,8 @@ local Economy = require("Modules.Economy.Components")
 --- while it mines and stays where it stopped. A part is drawn as its owner is: hidden with it, and
 --- left out while its owner draws the coarsest level of its hull (`RenderComponent:setLods`), but for one
 --- with levels of its own (a station's wheel), which its owner's levels don't hold.
+--- A building depot's racks (`fold`) open and fold up with it, and stay where they are once it is lost; its crates
+--- (`load`) are drawn as far as its racks are filled.
 ---@class StationMotionSystem
 local StationMotionSystem = {}
 
@@ -34,7 +39,8 @@ local TAU = 2 * math.pi
 -- Seconds a part of a dead station takes to coast to a stop.
 local SPIN_DOWN_S = 45
 
--- What each part was last placed from: its station's position and scale ({x, y, z, s}).
+-- What each part was last placed from: its station's position and scale, whether it had stopped, and how far its
+-- depot was unfolded ({x, y, z, s, still, open}).
 local placedFrom = setmetatable({}, { __mode = "k" })
 -- A working part's run: `since` it began (nil at rest), the angle it rests at (`rest`), and for a swing
 -- the time it is back where it was built (`stopAt`) once its owner stopped.
@@ -124,6 +130,14 @@ function StationMotionSystem.workingAngleOf(entity, part, rate, t, owner)
     return (run.rest + part.sign * rate * (t - run.since)) % TAU
 end
 
+---A rack's angle with its depot unfolded by `open` (0..1): it starts and ends its way slowly.
+---@param fold StationPartFold
+---@param open number
+---@return number
+function StationMotionSystem.foldAngleOf(fold, open)
+    return fold.angle * (1 - Parts.smooth((open - fold.from) / (fold.to - fold.from)))
+end
+
 ---Places every moving part; drops those whose station is gone.
 function StationMotionSystem:update()
     local t = SimClock:now()
@@ -144,10 +158,12 @@ function StationMotionSystem:update()
         -- Drawn as its owner is: hidden with it, left out while it draws its coarsest level
         local ownerRender = parent and station:get(Rendering.Render)
         local render = ownerRender and entity:get(Rendering.Render)
+        local depot = parent and (part.fold or part.load) and station:get(Construction.Depot)
         if render then
             local levels = ownerRender.lods
             local shown = ownerRender:isVisible()
                 and (render.lods ~= nil or not levels or (ownerRender.lodAt or 0) < #levels)
+                and (not part.load or depot ~= nil and depot.filled > part.load)
             if render:isVisible() ~= shown then render:setVisible(shown) end
         end
         if parent and rb then
@@ -161,6 +177,12 @@ function StationMotionSystem:update()
             -- Stopped: placed once more where it stopped, then only when its station moves
             local still = lostAt and t >= lostAt + SPIN_DOWN_S
             if last and still and last[5] then near = false end
+            -- A depot's parts are placed while it unfolds or folds up
+            local open
+            if part.fold or part.load then
+                open = depot and depot:getUnfolded(MarketplaceSystem:now()) or last and last[6] or 1
+                near = near and last ~= nil and last[6] ~= open
+            end
             -- A part its owner moves only while working is placed while it moves
             if part.when and not lostAt and near then
                 local run = runs[entity]
@@ -174,7 +196,9 @@ function StationMotionSystem:update()
                 local at = rot:mulV(Vec3f(part.pivot.x * s, part.pivot.y * s, part.pivot.z * s))
                 local rate = StationMotionSystem.rateOf(part, s)
                 local angle
-                if part.when then
+                if open then
+                    angle = part.fold and StationMotionSystem.foldAngleOf(part.fold, open) or 0
+                elseif part.when then
                     -- A dead ship's parts stay where they were
                     local run = runs[entity]
                     angle = lostAt and (run and run.rest or part.phase)
@@ -195,9 +219,9 @@ function StationMotionSystem:update()
                 rb:setScale(s)
                 rb:setRot(rot:mul(Quat.FromAxisAngle(part.axis, angle)))
                 if last then
-                    last[1], last[2], last[3], last[4], last[5] = p.x, p.y, p.z, s, still or false
+                    last[1], last[2], last[3], last[4], last[5], last[6] = p.x, p.y, p.z, s, still or false, open
                 else
-                    placedFrom[entity] = { p.x, p.y, p.z, s, still or false }
+                    placedFrom[entity] = { p.x, p.y, p.z, s, still or false, open }
                 end
             end
         end

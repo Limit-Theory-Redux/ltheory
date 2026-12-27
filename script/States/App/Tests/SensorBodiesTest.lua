@@ -118,7 +118,7 @@ end
 
 function SensorBodiesTest:checkHeard(where, what, entity, tier)
     local r = self:readingOf(entity)
-    self:check(r ~= nil and r.tier >= tier, "%s: %s is T%s (%s), expected at least T%d", where, what,
+    self:check(r ~= nil and r.tier >= tier, "%s: %s is L%s (%s), expected at least L%d", where, what,
         tostring(r and r.tier), tostring(r and r.why), tier)
 end
 
@@ -133,7 +133,7 @@ end
 
 function SensorBodiesTest:checkUnheard(where, what, entity)
     local r = self:readingOf(entity)
-    self:check(r ~= nil and r.tier == 0, "%s: %s isn't heard (T%s, SNR %s)", where, what, tostring(r and r.tier),
+    self:check(r ~= nil and r.tier == 0, "%s: %s isn't heard (L%s, SNR %s)", where, what, tostring(r and r.tier),
         tostring(r and r.passive.snr))
 end
 

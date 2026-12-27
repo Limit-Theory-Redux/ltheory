@@ -157,7 +157,7 @@ end
 --- asteroids the axis below sight, a star's glare hides heat and light, nebulae
 --- block light. Nebulae, debris fields, radiation belts, a rock next to the
 --- target and a planet behind it add background to its cell. Radiation belts
---- cap everything at T1.
+--- cap everything at L1.
 ---@param state SensorState
 ---@param o SensorObject
 ---@param bodies SensorBodies|nil the state's objects' (`bodiesOf`), for a caller that asks of many objects

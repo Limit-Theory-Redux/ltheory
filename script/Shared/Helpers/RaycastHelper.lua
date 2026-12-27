@@ -3,8 +3,10 @@
 ---compound), while `ignoredBodies` and `shouldIgnore` are skipped by advancing past
 ---them (bounded by maxIgnoredHits). Returns a normalized hit record
 ---{position, normal, body, t, rayOrigin}. Used for line-of-sight and impact
----checks.
+---checks. A ray from or to a low valley passes its planet's sphere (`GroundSpheres`).
 local ffi = require("ffi")
+local GroundSpheres = require("Shared.Helpers.GroundSpheres")
+local NearbyBodies = require("Shared.Helpers.NearbyBodies")
 
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local ROOT_EPSILON = 0.000001
@@ -113,6 +115,8 @@ function RaycastHelper:castSegment(world, origin, target, options)
         origin.z + nz * originEpsilon)
     local ray = Ray()
     local ignoredHits = 0
+    local under = GroundSpheres.under(world, origin, target)
+    local mask = under and NearbyBodies.ALL_BUT_GROUND or nil
 
     while ignoredHits < maxIgnoredHits do
         local remainingX = target.x - rayOrigin.x
@@ -123,7 +127,8 @@ function RaycastHelper:castSegment(world, origin, target, options)
         end
 
         setRay(ray, rayOrigin, target)
-        local hit = makeHit(world:rayCastFiltered(ray, options.ignoreBody), rayOrigin)
+        local hit = makeHit(world:rayCastFiltered(ray, options.ignoreBody, mask), rayOrigin)
+        if under then hit = GroundSpheres.nearer(hit, origin, rayOrigin, target) end
         if not hit then
             return nil
         end

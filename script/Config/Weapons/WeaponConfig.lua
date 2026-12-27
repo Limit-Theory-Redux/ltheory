@@ -43,6 +43,30 @@ Config.weapons.targetPriorityByRole = {
     },
 }
 
+-- How well a target's size suits a weapon's role, times its priority in `WeaponSystem:chooseBestTarget`; `other` for
+-- the sizes a role doesn't name, 1 for a role without a list.
+Config.weapons.sizeMatchByRole = {
+    [Enums.Weapon.CombatRole.PointDefense] = { munition = 2.5, small = 2.0, medium = 1.0, other = 0.35 },
+    [Enums.Weapon.CombatRole.CapitalHeavy] = { capital = 2.2, large = 1.6, other = 0.5 },
+    [Enums.Weapon.CombatRole.Line] = { capital = 1.8, large = 1.6, medium = 1.2, other = 0.8 },
+    [Enums.Weapon.CombatRole.Heavy] = { capital = 1.8, large = 1.6, medium = 1.2, other = 0.8 },
+}
+
+-- The share of its damage a gun deals to a large target (`Enums.Target.SizeClass`: large, capital), by the role of the
+-- mount that fires it; all of it for a role without one. Point defence fires light rounds, made for missiles and small
+-- craft, that do little to a large ship's shield and hull. A fighter's guns of the same kinds are on line mounts.
+Config.weapons.damageToLarge = {
+    [Enums.Weapon.MountRole.PointDefense] = 0.25,
+}
+
+-- Under the weapon AI, a gun on a mount of this role takes on only what it could bring down alone within so many
+-- seconds, from the hull and shield it has left; no limit for a role without one. Point defence does little damage a
+-- shot: on a ship it can't hurt in the time a fight lasts it would miss the missiles and small craft it is there for.
+-- 300 s: each style's point defence takes on a whole frigate (265 s at most) and no whole destroyer (over 1000 s).
+Config.weapons.mostSecondsToKill = {
+    [Enums.Weapon.MountRole.PointDefense] = 300,
+}
+
 -- A missile in flight as a contact (ProjectileSystem:munitionContact): its size class, its health and
 -- the radius shots strike it within (metres, compressed to game units at use). A missile's guidance may
 -- set its own `hitPoints` and `contactRadius`.

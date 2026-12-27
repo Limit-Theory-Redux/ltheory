@@ -33,8 +33,8 @@ side whose enemies it fights or is hostile to. One that is against both sides st
 
 ## Strength
 
-A ship brings two things: the damage a second its weapons deal, and how much it can still take (hull, shield,
-and what the shield recharges while it is under fire). Both are read from the ship as it is, so a hurt or
+A ship brings two things: the damage a second its weapons deal, and how much it can still take (hull, armor,
+shield, and what the shield recharges while it is under fire). Both are read from the ship as it is, so a hurt or
 badly armed ship counts for less.
 
 A side's strength is
@@ -44,7 +44,11 @@ A side's strength is
 each summed over the side first. This is Lanchester's square law for ships that can choose whom they shoot at:
 the product decides who wins, so its root grows evenly with the number of ships. Twice the ships are twice as
 strong, and a frigate can be compared with a wing of fighters. The share that hits depends on the enemies'
-sizes, as small ships are hard to hit.
+sizes, as small ships are hard to hit (`CombatPower.hitOn`). A large ship with a narrow hull is hit less too
+(`hitNarrow`): from the range large ships fight at, heavy bolts scatter wider than a destroyer is.
+
+A ship's point defence counts only against the enemies it would pick: those one of its guns can bring down in reasonable
+time (`CombatPower.canKill`, [weapons.md](weapons.md)), by how much of the enemy they are.
 
 The **balance** is the first main side's part of the two squares. How it **stands** (even, ahead, far ahead)
 goes by the balance and by how it moved in the last `trendS`: a side that is even but losing ground is behind.

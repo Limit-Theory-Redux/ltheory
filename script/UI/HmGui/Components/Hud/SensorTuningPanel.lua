@@ -6,7 +6,7 @@
 -- (amber) and the response curve (pale) with it, and the stretch the sensor
 -- hears the target by lit, with its SNR. Then how much the background raises
 -- the noise, and why; how many resolution cells the target fills against the
--- T2 and T3 marks; the scan echo against the T3 and T4 marks and the pulse echo
+-- L2 and L3 marks; the scan echo against the L3 and L4 marks and the pulse echo
 -- against "found" (SNR 1); the tiers it has reached and why. Bottom: the dials,
 -- each with ticks where the fighter, frigate and capital ship have it, the
 -- selected one framed.
@@ -163,7 +163,7 @@ local function drawTitle(P, target, reading)
     local class = SensorModel.shipClass(target)
     local what = class > 0 and "CLASS " .. SensorText.roman[class] or string.upper(SensorModel.kinds[target.kind].name)
     local distance = string.upper(SensorText.distance(reading.passive.distance))
-    P.text(string.format("T%d · %s · %s", reading.tier, what, distance), COL.value, ROWS.title, TITLE, STYLE.pale,
+    P.text(string.format("L%d · %s · %s", reading.tier, what, distance), COL.value, ROWS.title, TITLE, STYLE.pale,
         "right")
 end
 
@@ -246,22 +246,22 @@ local function drawMarks(P, c, bar, y, wordsY, marks)
     end
 end
 
---- Its size in resolution cells, against T2 and T3.
+--- Its size in resolution cells, against L2 and L3.
 local function drawCells(P, p)
     P.text("CELLS", COL.label, ROWS.cells, BODY, STYLE.grey)
     P.bar(STYLE.cyan, 0.8, ROWS.cells, SensorTuning.logBar(p.cells, CELLS_BAR[1], CELLS_BAR[2]))
     drawMarks(P, STYLE.pale, CELLS_BAR, ROWS.cells, ROWS.cellMarks,
-        { { SensorModel.constants.classCells, "T2" }, { SensorModel.constants.identifyCells, "T3" } })
+        { { SensorModel.constants.classCells, "L2" }, { SensorModel.constants.identifyCells, "L3" } })
     P.text(SensorModel.formatCells(p.cells), COL.value, ROWS.cells, BODY, STYLE.pale, "right")
 end
 
---- The active echoes: the scan against T3 and T4, the pulse against "found".
+--- The active echoes: the scan against L3 and L4, the pulse against "found".
 local function drawEchoes(P, state, target, p)
     local scan = SensorModel.scanEcho(state, p)
     P.text("SCAN", COL.label, ROWS.scan, BODY, STYLE.amber)
     P.bar(STYLE.amber, 0.8, ROWS.scan, SensorTuning.logBar(scan.snr, SCAN_BAR[1], SCAN_BAR[2]))
     drawMarks(P, STYLE.amberPale, SCAN_BAR, ROWS.scan, ROWS.scanMarks,
-        { { SensorModel.constants.scanT3Snr, "T3" }, { SensorModel.constants.scanT4Snr, "T4" } })
+        { { SensorModel.constants.scanL3Snr, "L3" }, { SensorModel.constants.scanL4Snr, "L4" } })
     P.text(SensorText.number(scan.snr), COL.value, ROWS.scan, BODY, STYLE.amberPale, "right")
 
     local pulse = SensorModel.pulseEcho(state, target, p)
@@ -277,10 +277,10 @@ local function drawTiers(P, reading)
         local x = COL.bar + (t - 1) * 42
         if t <= reading.tier then
             P.rect(STYLE.cyan, 0.85, x, ROWS.tiers - 9, 36, 18)
-            P.text("T" .. t, x + 18, ROWS.tiers, STRONG, STYLE.back, "center")
+            P.text("L" .. t, x + 18, ROWS.tiers, STRONG, STYLE.back, "center")
         else
             P.frame(STYLE.dim, 1, x, ROWS.tiers - 9, 36, 18)
-            P.text("T" .. t, x + 18, ROWS.tiers, BODY, STYLE.grey, "center")
+            P.text("L" .. t, x + 18, ROWS.tiers, BODY, STYLE.grey, "center")
         end
     end
     P.text(reading.why, COL.value, ROWS.tiers, BODY, STYLE.pale, "right", 0.9)

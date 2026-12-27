@@ -263,6 +263,8 @@ function AgentCommands:dockAt(ship, wanted)
         return station and not dead(station) and not FactionManager:isHostile(own, FactionManager:factionOf(station))
     end
     if welcome(wanted) and DockingSystem:requestDock(ship, wanted, false) then return wanted end
+    -- A hired ship has no use for another port than that of the place it works at.
+    if ship:get(require("Modules.Construction.Components").Contractor) then return nil end
     local stations = {}
     for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
         local station = Registry:alive(entry.entity and entry.entity.id)
@@ -439,6 +441,8 @@ function AgentCommands:keepsPort(ship, agent)
     if agent.command ~= "dock" then return false end
     -- The ship the player left to fly another stays where they left it.
     if agent.moored then return true end
+    -- A hired ship works from its berth.
+    if ship:get(require("Modules.Construction.Components").Contractor) then return true end
     if not require("Modules.Player.Managers.PlayerShipSales").isPicked(ship) then return false end
     local Docking = require("Modules.Docking.Components").Docking
     local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
