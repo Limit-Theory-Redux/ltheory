@@ -315,12 +315,14 @@ refineries, ore works and power plants.
 
 `PlayerFleet` is the player's ships beyond the one they fly:
 
-- **Buying**: a shipyard sells the player haulers, miners and fighters ready to fly
-  (`PlayerShipyard`: `offers`, `buy`; `PlayerFleet:buy` goes through it) while it has a hull in
+- **Buying**: a shipyard sells the player haulers, miners and fighters ready to fly, and its realm's
+  warships at the standing they take ([law](law.md#reputation-l2))
+  (`PlayerShipyard`: `Shelves`, `offers`, `buy`; `PlayerFleet:buy` goes through it) while it has a hull in
   stock; in a system with no shipyard every market sells them, from afar. Each kind is offered on the
   design the player's next ship of it is built on: their ships of a kind take its designs in turn
   (`designOf`, `SpawnerSystem:designsOf`), and the ship bought is built on that design's seed, so it
-  is the ship shown. Its price is its hull's (the yard's asking price, or `shipCost` from afar) plus
+  is the ship shown. Its price is its hull's (the yard's asking price, or `shipCost` times its class's
+  weight from afar) plus
   its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it) and
   the modules in its slots, its mining laser among them. A part is priced as other goods are
   (`ShipPrices.partPrice`): a base price by its type and size, moved by the station's market. Each

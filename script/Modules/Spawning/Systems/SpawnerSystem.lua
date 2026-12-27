@@ -338,18 +338,28 @@ end
 ---the owner when the parts cost more than the budget (`estimate`, a rough figure for them). The ship
 ---is spawned beside the owner's faction's first station (an owner with none, the player, beside the
 ---shipyard, or the system's first station). It also tells whether a kind's hulls are on hand, and what
----parts they take at a shipyard, for projects that supply them.
+---parts they take at a shipyard, for projects that supply them. A shipyard sells its warships to those its
+---realm trusts (`ShipTrust`).
 function SpawnerSystem:offerShipyard()
     local spawner = self
     local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
+    local ShipTrust = require("Modules.Factions.Managers.ShipTrust")
+    -- The shipyards that sell an owner a kind. The player's orders began while one did (`PlayerOperations:problem`),
+    -- and stay good at any of them when their standing falls.
+    local function yardsFor(role, buyer)
+        local open, refusing = ShipTrust.yards(buyer, role)
+        if #open == 0 and buyer and require("Modules.Factions.Managers.Reputation"):isPlayers(buyer) then
+            return refusing
+        end
+        return open
+    end
     -- A shipyard with a hull for a ship of the kind: its hulls are on sale on its market (escrowed out
     -- of its stock), so the sale is taken back first, as `buyHull` does.
-    local function yardWithHull(role)
+    local function yardWithHull(role, buyer)
         local hullId = HullClasses:itemOf(role)
         local Marketplace = EconomySystems.Marketplace
-        for _, station in ipairs(spawner.stations) do
-            local yard = station.entity
-            local inventory = station.kind == "Shipyard" and Registry:hasEntity(yard) and yard:get(Economy.Inventory)
+        for _, yard in ipairs(yardsFor(role, buyer)) do
+            local inventory = yard:get(Economy.Inventory)
             if inventory then
                 for _, order in ipairs(Marketplace:getOrdersOf(yard, yard)) do
                     if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(yard, order) end
@@ -366,12 +376,12 @@ function SpawnerSystem:offerShipyard()
         return nil
     end
     require("Modules.Projects.Managers.ProjectMethods").setShipyard({
-        -- The hull a ship of the kind takes, built and on hand at a shipyard now.
-        ready = function(role) return yardWithHull(role) ~= nil end,
-        -- A shipyard and what the hull of a ship of the kind takes there (its class's drydock inputs),
+        -- The hull a ship of the kind takes, built and on hand at a shipyard that sells it to the owner now.
+        ready = function(role, ownerId) return yardWithHull(role, Registry:alive(ownerId)) ~= nil end,
+        -- A shipyard that sells the owner the kind and what its hull takes there (its class's drydock inputs),
         -- for supplying the parts.
-        parts = function(role)
-            local yard, recipe = anyYard(), HullClasses:recipeOf(role)
+        parts = function(role, ownerId)
+            local yard, recipe = yardsFor(role, Registry:alive(ownerId))[1], HullClasses:recipeOf(role)
             if not yard or not recipe then return nil end
             local parts = {}
             for _, input in ipairs(recipe.inputs) do
@@ -429,7 +439,7 @@ function SpawnerSystem:offerShipyard()
                 return data.escrow >= price and price
             end
             if spawner:hasShipyard() then
-                local yard, inventory = yardWithHull(role)
+                local yard, inventory = yardWithHull(role, leader)
                 if not yard then return false end
                 -- An owner with no faction home (the player) gets its ship beside the shipyard.
                 home = home or yard
@@ -439,6 +449,12 @@ function SpawnerSystem:offerShipyard()
                 paid = ProjectManager:pay(project, yard, price, "ships")
                 InventoryManager:remove(inventory, hullId, 1)
             else
+                -- From afar, but not to an enemy of the realm that holds the system.
+                local holder = require("Modules.Factions.Managers.TerritoryManager"):systemGovernor()
+                if not require("Modules.Factions.Managers.Reputation"):isPlayers(leader)
+                    and ShipTrust.short(leader, role, holder) then
+                    return false
+                end
                 -- With no shipyard, a ship for an owner with no faction home comes by the first station.
                 home = home or (spawner.stations[1] and spawner.stations[1].entity)
                 if not home or not Registry:hasEntity(home) then return false end
