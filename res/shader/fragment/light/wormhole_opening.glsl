@@ -21,7 +21,8 @@
    tunnel's mist.
 
    The values are include/wormhole_gas's, and drawUser[6]: z how much of its inside is drawn here, w how much of all
-   this is (0..1: from far off a point of light takes its place). */
+   this is (0..1: from far off a point of light takes its place). The normal matrix's first value: how many times
+   farther off than the opening its tunnel is drawn, 1 unless a ship is seen inside it. */
 
 in vec3 worldDir;
 
@@ -132,8 +133,10 @@ void main() {
   // What is in the opening, before it or behind it stands where it is.
   vec2 plane = planeAt(V);
   // The tunnel in it, or the mist behind it, stands in its plane.
-  bool isMouth = plane.y > 0.5 && drawUser[6].z < 1.0 && abs(scene / plane.x - 1.0) < 0.002;
-  bool isPast = isMouth || (plane.y > 0.5 ? scene > plane.x * 1.002 : scene > away);
+  float deep = max(mWorldIT[0].x, 1.0);
+  bool isMouth = plane.y > 0.5 && drawUser[6].z < 1.0 && abs(scene / (plane.x * deep) - 1.0) < 0.002;
+  // A ship inside it is left as it is too.
+  bool isPast = isMouth || (plane.y > 0.5 ? scene > plane.x * deep * 1.002 : scene > away);
 
   // The picture behind it, bent.
   vec3 bent = vec3(0.0), toC = C / max(away, 1e-9);

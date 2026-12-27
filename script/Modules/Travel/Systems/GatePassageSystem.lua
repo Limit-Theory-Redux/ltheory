@@ -103,6 +103,12 @@ local THRUST = 0.55
 
 local velocity, still = Vec3f(0, 0, 0), Vec3f(0, 0, 0)
 
+---@param door GatePassageDoor|nil
+---@return boolean
+local function isOwn(door)
+    return door ~= nil and door.standsOpen ~= nil
+end
+
 function GatePassageSystem:clear()
     HullCut.clear()
     ---@type table<integer, GatePassage> By ship's entity id
@@ -121,6 +127,25 @@ end
 ---@return boolean
 function GatePassageSystem:isPassing(ship)
     return self.passages[ship.id] ~= nil
+end
+
+---Shows what is past the plane of a ship on its way in as well, as far as it is seen through the mouth: the player's
+---own, whose bow is in the tunnel while its stern is still out. The tunnel is drawn beyond it (`LaneScene.past`).
+---@param ship Entity
+function GatePassageSystem:showInside(ship)
+    local passage = self.passages[ship.id]
+    if not passage or passage.cut.inside then return end
+    passage.cut.inside = passage.frame.radius
+    local lane = isOwn(passage.gate) and passage.gate.lane
+    if lane then lane.past = 4 * passage.half end
+end
+
+---How far a ship has gone through (0..1); 0 for one that is on no way through.
+---@param ship Entity
+---@return number
+function GatePassageSystem:goneOf(ship)
+    local passage = self.passages[ship.id]
+    return passage and passage.cut.gone or 0
 end
 
 ---The place a ship that comes out of a gate is brought to; nil for any other.
@@ -150,12 +175,6 @@ local function isSeen(frame)
     if not eye then return false end
     local d = (m.x - eye.x) ^ 2 + (m.y - eye.y) ^ 2 + (m.z - eye.z) ^ 2
     return frame.radius * frame.radius >= SEEN * SEEN * d
-end
-
----@param door GatePassageDoor|nil
----@return boolean
-local function isOwn(door)
-    return door ~= nil and door.standsOpen ~= nil
 end
 
 ---Whether ships can go through it.
@@ -607,6 +626,16 @@ end
 function GatePassageSystem:isInUse(door)
     for _, passage in pairs(self.passages) do
         if passage.gate == door and (passage.isCut or passage.at > 0.5 * passage.glide) then return true end
+    end
+    return false
+end
+
+---Whether a ship is on its way through `door`, or waits behind it to come out.
+---@param door GatePassageDoor
+---@return boolean
+function GatePassageSystem:isAwaited(door)
+    for _, passage in pairs(self.passages) do
+        if passage.gate == door then return true end
     end
     return false
 end

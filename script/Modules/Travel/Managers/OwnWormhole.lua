@@ -28,8 +28,11 @@ local GATHER_S, TEAR_S, CLOSE_S, TRACE_S = 60, 3, 4, 150
 ---@field hull number How far that ship's hull reaches to the side (its radii)
 ---@field half number|nil Half that ship's length, and
 ---@field side number|nil how far its hull reaches to the side (game units)
+---@field to integer|nil The galaxy system it leads to; nil where ships only come out of it
 ---@field isLeft boolean|nil Whether it is to fall shut once nobody is in it
+---@field lingersS number How long it still stands open once it is let go of
 ---@field lane LaneScene|nil The tunnel that shows through it
+---@field flownInto LaneScene|nil The same, once the player's ship flies on in it (`OwnWormholeSystem:handOver`)
 ---@field shape table|nil How it is drawn from where the eye is (`OwnWormholeSystem`)
 ---@overload fun(self: OwnWormhole, spec: OwnWormholeSpec): OwnWormhole class internal
 ---@overload fun(spec: OwnWormholeSpec): OwnWormhole class external
@@ -39,7 +42,9 @@ local OwnWormhole = Class("OwnWormhole", function(self, spec)
     self.phase, self.at, self.bow, self.hull = "gather", 0, 0, 0
     -- How far on it was in each when it was let go of: from there it falls shut.
     self.gathered, self.torn = 0, 0
-    self.time = 0
+    self.time, self.lingersS = 0, 0
+    self.to = spec.to
+    if spec.isOpen then self.phase, self.gathered, self.torn = "open", 1, 1 end
 end)
 
 ---@class OwnWormholeSpec
@@ -49,6 +54,8 @@ end)
 ---@field gatherS number|nil
 ---@field seed number|nil
 ---@field kind number|nil
+---@field to integer|nil
+---@field isOpen boolean|nil It stands open from the start
 
 OwnWormhole.TRACE_S = TRACE_S
 -- How much it breathes (the share of its radius).
@@ -73,6 +80,12 @@ function OwnWormhole:letGo()
     if self.phase == "gather" then return self:go("trace") end
     if self.phase ~= "tear" and self.phase ~= "open" then return end
     self:go("close")
+end
+
+---Its gas has gathered for `seconds`, whatever it was before: what gathers it lost some, or caught up.
+---@param seconds number
+function OwnWormhole:gatherTo(seconds)
+    if self.phase == "gather" then self.at = math.max(0, seconds) end
 end
 
 ---Moves it on by `dt` seconds.
