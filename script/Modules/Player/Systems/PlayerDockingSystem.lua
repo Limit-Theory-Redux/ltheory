@@ -10,6 +10,11 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 -- Design: doc/script/player.md
 
+---@class PlayerCourse
+---@field entity Entity|nil Flown to, or through when it is a gate
+---@field point Position|nil
+---@field place AutoPilotPlace|nil A point beside it is flown to
+
 ---Docking for the player's ship. Every frame it finds the station the player could dock at: the
 ---nearest with docking ports whose hull is within `Config.game.player.dockRangeRadii` of its radius.
 ---`dock` asks `DockingSystem` for a port there, before ships still flying in: the ship's controls go
@@ -20,11 +25,6 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---the player has the controls again, or the autopilot flies a course plotted while docked
 ---(`plot`), or a journey to another system begun there (`GalaxyRoute`). `status` is what the HUD
 ---shows. Runs at PreSim.
----@class PlayerCourse
----@field entity Entity|nil Flown to, or through when it is a gate
----@field point Position|nil
----@field place AutoPilotPlace|nil A point beside it is flown to
-
 ---@class PlayerDockingSystem
 local PlayerDockingSystem = Class("PlayerDockingSystem", function(self)
     self:registerVars()
