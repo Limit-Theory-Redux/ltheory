@@ -1,6 +1,7 @@
 local Registry = require('Core.ECS.Registry')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local CoreComponents = require('Modules.Core.Components')
+local Constructs = require('Modules.Constructs.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -156,8 +157,9 @@ local function solidsNear(game, station, within)
     end
     for entity in Registry:view(PhysicsComponents.RigidBody) do
         local body = entity ~= station.entity and entity ~= game.playerShip and bodyOf(entity)
-        -- A planet is no obstacle but what the ship is to look at.
-        if body and not entity:get(CelestialComponents.Planet) then
+        -- A planet is no obstacle but what the ship is to look at, and nothing collides with a moving part, whose
+        -- owner is here itself.
+        if body and not entity:get(CelestialComponents.Planet) and not entity:get(Constructs.StationPart) then
             local p = body:getPos()
             add(p.x, p.y, p.z, body:getBoundingRadius(), entity)
         end

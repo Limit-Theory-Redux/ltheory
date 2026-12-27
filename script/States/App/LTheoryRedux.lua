@@ -1618,7 +1618,9 @@ function LimitTheoryRedux:onRender(data)
                 SlowWorldNotice.draw(Window:width(), Window:height(),
                     SimPace.ofClock(self.simPace.speed, self.simPace:typical()))
             end
-            if not self.hudHidden and not self.pauseMenuOpen and not filming and not self:isStationShown() then
+            -- Between two lives every card waits: who they are for isn't settled.
+            if not self.hudHidden and not self.pauseMenuOpen and not filming and not self:isStationShown()
+                and not Succession:isBetween() then
                 -- Over the docked screens a card would cover their heads: a mission's is told in their message
                 -- line, and a discovery's waits until they are closed.
                 local tell = self:dockedTell()

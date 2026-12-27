@@ -36,6 +36,7 @@ local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
 local Succession        = require('Modules.Player.Managers.Succession')
 local FlightPointer     = require('Modules.Player.Managers.FlightPointer')
 local FlightObjects     = require('Modules.Player.Managers.FlightObjects')
+local MissionRenderSystem = require('Modules.UI.Systems.MissionRenderSystem')
 local Presence          = require('Modules.Presence')
 local Guide             = require('Modules.Missions').Guide
 local ScanReads         = require('Modules.Sensors.Managers.ScanReads')
@@ -303,8 +304,9 @@ function SuccessionTest:testHeir()
     local row = LawSystem:rowOf("player", history)
     self:check(not row or row.bounty == 0 and row.fine == 0, "%s: the bounty and the fine are gone", what)
     self:check(Guide.isRunning(), "%s: the guide goes on", what)
-    local notice = PlayerFaction:nextNotice()
-    self:check(not notice or notice.kind ~= "wanted", "%s: no news for the one who died waits for them", what)
+    local notice, card = PlayerFaction:nextNotice(), MissionRenderSystem.card
+    self:check((not notice or notice.kind ~= "wanted") and (not card or card.kind ~= "wanted"),
+        "%s: no news for the one who died waits or is shown", what)
     self:check(metresToStation(self.playerShip) < 60e3, "%s: they start before a station (%.0f m off)", what,
         metresToStation(self.playerShip))
     self:wait(3)

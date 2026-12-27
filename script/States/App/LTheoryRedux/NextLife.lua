@@ -16,6 +16,7 @@ local DrawEx = require('UI.DrawEx')
 local SolarSystemVisualizer = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
 local PhotoModeSystem = require('Modules.Cameras.Systems.PhotoModeSystem')
 local CinematicDirector = require('Modules.Cameras.Systems.CinematicDirector')
+local MissionRenderSystem = require('Modules.UI.Systems.MissionRenderSystem')
 local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
 local FarAssets = require('Modules.Player.Managers.FarAssets')
 local Succession = require('Modules.Player.Managers.Succession')
@@ -99,6 +100,8 @@ return function(LimitTheoryRedux)
     ---@param ship Entity
     function LimitTheoryRedux:boardNextShip(ship)
         Succession:takeSeat(self, ship)
+        -- One still on the screen was for who they were.
+        MissionRenderSystem:clear()
         self.player:resetSteering()
         self.player:setMode(self.modeBeforeDeath or self.player:getMode())
         self.modeBeforeDeath = nil
