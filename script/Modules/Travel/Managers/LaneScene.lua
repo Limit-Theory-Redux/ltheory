@@ -71,6 +71,8 @@ local FAR, NEAR, NEARING_S = 26, 13, 40
 -- The strength of the lens flare of the star in the opening (a Sun's), how much stronger it gets as the opening nears,
 -- and how far off the way in is (its radii) where half of that is left, seen from outside.
 local FLARE, FLARE_NEAR, FLARE_HALF = 0.6, 0.35, 9
+-- How wide its glow is at most, as a share of the opening's radius: the sky round the star stays in view.
+local FLARE_GLOW = 0.35
 -- How far short of the tunnel's shell something must be to hide that star (share of the way).
 local FLARE_CLEAR = 0.03
 -- The tunnel's radius without a gate (ship radii).
@@ -807,7 +809,8 @@ function LaneScene:drawFlare()
     if real then dist = math.max(real.position:distance(eye), dist) end
     local k = dist / l
     LensFlareSystem:drawStarAt(Position(eye.x + dx * k, eye.y + dy * k, eye.z + dz * k), dist * math.sin(star.angle),
-        dist * FLARE_CLEAR, look, FLARE * PlanetMaterials.starGlow(look) * (1 + FLARE_NEAR * near), share)
+        dist * FLARE_CLEAR, look, FLARE * PlanetMaterials.starGlow(look) * (1 + FLARE_NEAR * near), share,
+        FLARE_GLOW / (v.ahead * 2 * math.tan(math.rad(CameraManager:getFov()) * 0.5)))
 end
 
 ---The entities of the lane itself (its sky), which a jump's sweep keeps.

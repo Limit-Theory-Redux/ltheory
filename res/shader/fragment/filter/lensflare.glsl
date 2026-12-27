@@ -115,7 +115,7 @@ void main() {
   }
 
   // The glow: as wide as a larger disc, and fainter round it (the disc is its own light)
-  float core = 1.0 / 300.0 + size * size;
+  float core = glowWidth * glowWidth + size * size;
   flare += lightColor * core / (core + dist * dist) * intensity * 0.5 / (1.0 + size * 8.0) * smoothstep(1.5, 0.0, dist);
 
   if (ghosts > 0.0) {

@@ -20,10 +20,12 @@ uniform samplerCube nextSky; // the next system's sky and stars (`NextSky`), lin
 
 // The star's glow in the mist is left out below this share of its light.
 const float kLeastGlow = 0.002;
-// How much of the mist's light is left before the next system's sky.
+// How much of the mist's light, and of the star's glow in it, is left before the next system's sky.
 const float kThinMist = 0.12;
 // How far off the way ahead the sky at the opening's edge lies when it is bent together, as the tangent of the angle.
 const float kLensEdge = 0.5;
+// How far from the star its glow still is whole there (its radii).
+const float kGlowKept = 2.5;
 
 // The next system's sky at `m` from the opening's middle (its radii), and in a how far it has come up. The opening
 // bends a wide part of it together, as a wormhole's mouth does; without the lens it lies as it is seen past it.
@@ -57,15 +59,17 @@ void main() {
   float u = w.ahead <= 0.0 ? 0.0 : throughRing(d, w.aside, w.ahead);
   vec2 n = w.ahead <= 0.0 ? vec2(1.0, 0.0) : d.xy * (w.ahead / max(d.z, 1e-4)) - w.aside;
   n /= max(length(n), 1e-4);
-  float cover = 0.0, clear = 1.0;
+  float cover = 0.0, clear = 1.0, skyThere = 0.0;
   float px = 2.0 / (mProj[1][1] * ubo_viewport.w);
   vec3 c = vec3(0.0);
   if (u < 1.9) {
     vec4 a = tunnelNoise(vec3(n * u * 1.3, w.fixedAt * 0.05 + w.stir * 0.03 + 3.0), 0.02 * max(w.ahead, 1.0));
     float gone = 2.3 * (1.0 - w.mist);
     // Whole up to the walls' end, then thinning unevenly over them.
-    cover = (1.0 - smoothstep(1.0, 1.35 + 0.5 * a.x, u)) * smoothstep(gone - 0.6, gone, u + 0.5 * a.x);
+    float within = 1.0 - smoothstep(1.0, 1.35 + 0.5 * a.x, u);
+    cover = within * smoothstep(gone - 0.6, gone, u + 0.5 * a.x);
     vec4 sky = laneNextSky(w, n * u, px);
+    skyThere = sky.a * within;
     c = (farMist(w, u, n) * mix(1.0, kThinMist, sky.a) + sky.rgb * sky.a) * cover;
     // Torn as the walls are, and streaming by with them.
     vec3 at = vec3(n * u * 0.6, w.fixedAt * 0.12 + w.stir * 0.03 + 7.0);
@@ -90,7 +94,9 @@ void main() {
     cover += 1.0 - clear;
   }
   // Its glow lies in the mist all along the way: what of that lies before the walls, as far as the star shines on it.
-  float glow = star.y * w.glow - kLeastGlow;
+  // Before the next sky only close to the star, or it would lie over all of that.
+  float off = length(d - w.toStar) / (kGlowKept * max(w.starAng, 1e-4));
+  float glow = star.y * w.glow * mix(1.0, mix(kThinMist, 1.0, 1.0 / (1.0 + pow2(off * off))), skyThere) - kLeastGlow;
   if (glow > 0.0) c += w.star * (glow * tunnelClear(d, w, 0.5).y * mix(0.15, 1.0, tunnelClear(w.toStar, w, 0.5).x));
   outColor = vec4(c * inside + vec3(0.25, 0.4, 0.9) * ringGlow, cover * inside);
   if (max(outColor.a, max(outColor.r, max(outColor.g, outColor.b))) < 0.0005) discard;
