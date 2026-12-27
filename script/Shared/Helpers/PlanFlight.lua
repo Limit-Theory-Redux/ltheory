@@ -97,6 +97,15 @@ function PlanFlight.arrivalRadius(targetRadius, shipRadius, profile, gap, radii)
     return NavConfig.arrivalShare * (standOff - targetRadius - shipRadius)
 end
 
+---How far apart the places of ships that fly to one entity are (`NavConfig.approachSpread`), no less than
+---the arrival radius, inside which a ship may stop anywhere.
+---@param shipRadius gameunit
+---@param arrivalRadius gameunit
+---@return gameunit
+function PlanFlight.placeSpacing(shipRadius, arrivalRadius)
+    return math.max(NavConfig.approachSpread * shipRadius, arrivalRadius)
+end
+
 ---The shortest leg the travel drive is used on: what the ship covers in `NavConfig.driveMinLegTimeS`
 ---at its top speed without the drive. A shorter leg gains little, and nothing avoids obstacles under
 ---the drive.

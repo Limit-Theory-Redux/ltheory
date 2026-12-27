@@ -616,8 +616,7 @@ local function spreadApproaches(heads)
 end
 
 ---Where a goal order's ship stops: the stand-off point on its line to the target, moved to its place
----beside it when it shares the target (`spreadApproaches`). The places are `approachSpread` ship radii
----apart, and no less than the arrival radius, inside which a ship may stop anywhere.
+---beside it when it shares the target (`spreadApproaches`, `PlanFlight.placeSpacing`).
 ---@param head OrderHead
 ---@param shipPos Position
 ---@param dist gameunit
@@ -627,7 +626,7 @@ local function stopOf(head, shipPos, dist)
     local stop = PlanFlight.standOffGoal(shipPos, goal.targetPos, dist, dist, goal.safeRange)
     local e = head.spreadAxes
     if not e or dist <= goal.safeRange then return stop end
-    local step = math.max(NavConfig.approachSpread * PlanFlight.radiusOf(head.ship), goal.arrivalRadius)
+    local step = PlanFlight.placeSpacing(PlanFlight.radiusOf(head.ship), goal.arrivalRadius)
     local u, v = head.spreadU * step, head.spreadV * step
     return Position(stop.x + e[1] * u + e[4] * v, stop.y + e[2] * u + e[5] * v, stop.z + e[3] * u + e[6] * v)
 end
