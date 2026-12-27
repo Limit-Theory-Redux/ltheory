@@ -18,6 +18,7 @@ local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem"
 local DockedScreen = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local UndockWarning = require("UI.HmGui.Views.Gameplay.Docked.UndockWarning")
 
 local C, F = Style.Color, Style.Font
 
@@ -27,6 +28,8 @@ local StationMenu = {}
 local DESIGN_W, DESIGN_H = 1920, 1080
 local LEFT, WIDTH = 116, 460
 local ROW_W = 330
+-- Where the warning beside Undock starts in its row.
+local WARNING_X = 140
 -- Seconds it takes to show and to go, and how long without a frame of it makes it show anew.
 local SHOW_S, GO_S, GAP_S = 0.6, 0.4, 1.5
 -- What it offers and says of the station is read again this often, and its ships, seconds.
@@ -105,7 +108,8 @@ local function read(station, name)
             DockedScreen.open("Projects")
         end }
         local hires = PlayerStations.hiresGuards(station)
-        entries[#entries + 1] = { title = hires and "Stop hiring guards" or "Hire guards from its takings", go = function()
+        local guards = hires and "Stop hiring guards" or "Hire guards from its takings"
+        entries[#entries + 1] = { title = guards, go = function()
             PlayerStations.setHiresGuards(station, not hires)
             readLeft = 0
         end }
@@ -200,6 +204,42 @@ local function drawShips(alpha)
     return mouse
 end
 
+---The warning beside Undock, past the entry's hint.
+---@param alpha number
+local function drawWarning(alpha)
+    local title, rest = UndockWarning.words()
+    if not title then return end
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setMarginLeft(WARNING_X)
+    Gui:setSpacing(8)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    text(Style.Icon.Warning, 15, C.Warn, F.Icon, alpha)
+    text(title, 14, C.Warn, F.Medium, alpha)
+    text(rest, 14, SOFT, F.Regular, alpha)
+    Gui:endContainer()
+end
+
+---What an entry shows: its title, or that the ship waits to leave, its key, and beside Undock the warning.
+---@param entry table
+---@param lit boolean Whether it is picked
+---@param alpha number
+---@param waits boolean
+local function drawWords(entry, lit, alpha, waits)
+    local title, color = entry.title, entry.main and C.Ink or SOFT
+    if waits then title, color = "Waiting for a free way out", C.Ink2 elseif lit then color = C.Cyan end
+    text(title, entry.main and 21 or 16, color, entry.main and F.Medium or F.Regular, alpha)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setMarginLeft(18)
+    if waits then return end
+    if entry.hint then
+        text(entry.hint, 13, C.Ink2, F.Medium, alpha)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setMarginLeft(108)
+    end
+    if entry.go == undock then drawWarning(alpha) end
+end
+
 ---One way on; true when it was clicked.
 ---@return boolean clicked
 local function drawEntry(entry, index, alpha, waits)
@@ -217,16 +257,7 @@ local function drawEntry(entry, index, alpha, waits)
         Style.rect(2, height - 18, fade(C.Cyan, alpha))
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     end
-    local color = waits and C.Ink2 or (lit and C.Cyan or (entry.main and C.Ink or SOFT))
-    text(waits and "Waiting for a free way out" or entry.title, entry.main and 21 or 16, color,
-        entry.main and F.Medium or F.Regular, alpha)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setMarginLeft(18)
-    if entry.hint and not waits then
-        text(entry.hint, 13, C.Ink2, F.Medium, alpha)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setMarginLeft(108)
-    end
+    drawWords(entry, lit, alpha, waits)
     Gui:endContainer()
     return hover and not waits and Style.pressed()
 end

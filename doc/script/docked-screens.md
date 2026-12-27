@@ -18,7 +18,7 @@ When the player's ship docks, the view glides out to a camera that circles the s
   ships are sold);
 - at a station of the player's, **Extend station**, which opens the Projects screen on that task, and
   whether it hires guards out of its takings;
-- **Undock**.
+- **Undock**, with the warning beside it when there is one (below).
 
 At the right are the ships in the station's ports, read off the ports twice a second: the player's
 first, then by name, each with its kind where its name doesn't say it, its owner's faction, and whether
@@ -36,7 +36,9 @@ layouts' frame:
 
 - **The rail**, on the left: the station's name and owner, the player's credits (with the change since
   docking), the screens by section (Ship; Occupation with Contracts, the jobs the player does; Market
-  with Finances, the money moving) and the Back and Undock buttons.
+  with Finances, the money moving) and the Back and Undock buttons. A **warning** stands over Undock
+  (`UndockWarning`) while the ship the player flies has no reactor, or no engine, that works: which of the
+  two, and what is left of its top speed. The ship can still undock.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades (as many as fit beside the rest), and short messages (an order
   placed, filled, expired or cancelled). While docked the game's notices (`InGame:notice`: a fleet

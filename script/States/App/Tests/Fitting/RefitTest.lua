@@ -14,6 +14,8 @@ drawing.
   not at all, isn't the player's, is mining, or carries more than its hold would take.
 - What a change would come to is worked out first without touching the ship, and is what it comes to.
 - The player's other ships docked there are refitted too, asleep or awake.
+- The warning beside Undock comes when the reactor or the last engine that works goes out of the ship flown, with
+  what that leaves of its speed, and goes when one is fitted again. Another ship of the player's gives none.
 - A mining laser the player found is listed with the modules for sale and fitted for nothing, to one ship at a
   time and as its only laser; replaced or taken out it is the player's again, never sold, also after a load.
 - The Loadout screen's pick: a module on offer lights the slots it fits and goes to an empty one first; its
@@ -52,6 +54,7 @@ local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local LoadoutDrag = require("UI.HmGui.Views.Gameplay.Docked.LoadoutDrag")
 local LoadoutPick = require("UI.HmGui.Views.Gameplay.Docked.LoadoutPick")
 local LoadoutPlan = require("UI.HmGui.Views.Gameplay.Docked.LoadoutPlan")
+local UndockWarning = require("UI.HmGui.Views.Gameplay.Docked.UndockWarning")
 
 ---@class RefitTest: Application
 local RefitTest = Subclass("RefitTest", Application)
@@ -342,6 +345,60 @@ function RefitTest:checkFleetShip()
         and moduleIn(PlayerManager:getShip(), "engine").blueprint ~= "engine-sm", "that ship alone flies otherwise")
 end
 
+---The warning beside Undock says what is missing (nil: there is none), and the ship's real share of its speed.
+function RefitTest:warns(ship, title, what)
+    local shown, rest = UndockWarning.words()
+    local flight = ship:get(Constructs.FlightProfile)
+    local left = string.format("%.0f%%", 100 * flight:getProfile().maxSpeed / flight:getClass().maxSpeed)
+    self:check(shown == title and (not title or rest:find(left, 1, true) ~= nil), "%s: '%s, %s'", what, tostring(shown),
+        tostring(rest))
+end
+
+---Takes the modules out of the slots of a type, one by one.
+---@param each fun(left: integer)|nil Called after each, with how many are left
+function RefitTest:takeOutAll(ship, slotType, each)
+    local filled = {}
+    for _, slot in ipairs(slotsOf(ship):getSlots()) do
+        if slot.type == slotType and slotsOf(ship):getModule(slot.id) then filled[#filled + 1] = slot.id end
+    end
+    for n, id in ipairs(filled) do
+        self:check(self:refit(ship, id, nil), "%s is taken out", id)
+        if each then each(#filled - n) end
+    end
+end
+
+function RefitTest:checkUndockWarning()
+    local ship = self:beginWorld("Frigate")
+    local engine, reactor = moduleIn(ship, "engine").blueprint, moduleIn(ship, "reactor").blueprint
+    self:warns(ship, nil, "a ship as built has no warning beside Undock")
+    self:takeOutAll(ship, "engine", function(left)
+        self:warns(ship, left == 0 and "No engines" or nil, "with " .. left .. " engines left")
+    end)
+    self:check(self:refit(ship, slotOf(ship, "engine"), engine), "an engine is fitted again")
+    self:warns(ship, nil, "one engine is enough")
+    ShipFit.setHealth(ship, slotOf(ship, "engine"), 0)
+    self:warns(ship, "No engines", "the only one broken")
+    ShipFit.setHealth(ship, slotOf(ship, "engine"), 1)
+    self:warns(ship, nil, "and working again")
+
+    self:takeOutAll(ship, "reactor")
+    self:warns(ship, "No reactor", "without a reactor")
+    local stats, profile = slotsOf(ship):getStats(), Constructs.FlightProfile.ProfileOf(ship)
+    self:check(stats.maxShield == 0 and stats.charge == 0 and stats.thrust == 0 and profile.maxSpeed > 0,
+        "nothing has power then, and the ship still moves")
+    self:takeOutAll(ship, "engine")
+    self:warns(ship, "No reactor", "with neither, the reactor comes first")
+    self:check(self:refit(ship, slotOf(ship, "reactor"), reactor), "a reactor is fitted again")
+    self:warns(ship, "No engines", "then the engines")
+    self:check(self:refit(ship, slotOf(ship, "engine"), engine), "and an engine")
+    self:warns(ship, nil, "the warning goes")
+
+    local other = build("Miner")
+    ShipFit.unfit(other, slotOf(other, "reactor"))
+    self:check(ShipFit.lacksToFly(other) == "reactor", "another ship here has no reactor")
+    self:warns(ship, nil, "the ship flown gives no warning for it")
+end
+
 ---Fits a ship of the player's with the laser found, as its offer in the store does.
 function RefitTest:fitFound(ship, id)
     return PlayerRefit.refit(self.station, ship, id, PlayerRefit.designOf(FOUND.model))
@@ -508,7 +565,8 @@ function RefitTest:onInit()
     self.passed, self.failed = 0, 0
     SaveGame.loadSchemas()
     for _, name in ipairs({ "checkStore", "checkBuy", "checkReplace", "checkTakeOut", "checkRefusals", "checkTrial",
-        "checkFleetShip", "checkFoundLaser", "checkPick", "checkDrag", "checkSave", "checkFoundSave" }) do
+        "checkFleetShip", "checkUndockWarning", "checkFoundLaser", "checkPick", "checkDrag", "checkSave",
+        "checkFoundSave" }) do
         local ok, err = xpcall(function() self[name](self) end, debug.traceback)
         if not ok then self:check(false, "%s ran: %s", name, tostring(err)) end
     end

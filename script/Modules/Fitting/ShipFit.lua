@@ -25,6 +25,8 @@ local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local ShipFit = {}
 
 local LASER = "mining-laser"
+-- What a ship can't fly properly without: the reactor first, as it feeds the engines too.
+local TO_FLY = { "reactor", "engine" }
 -- Cargo that changes a ship's mass by less than this share of it waits for more: a hold filling unit by
 -- unit is no new flight profile each time.
 local LOAD_STEP = 0.001
@@ -267,6 +269,34 @@ function ShipFit.switch(ship, id, on)
     power:setOff(id, not on)
     ShipFit.refresh(ship)
     return true, nil
+end
+
+---Whether a module of a type in the slots is unbroken. Whether it is on or gets power isn't counted.
+---@param slots SlotsComponent
+---@param moduleType string
+---@return boolean
+local function hasUnbroken(slots, moduleType)
+    for _, slot in ipairs(slots:getSlots()) do
+        local module = slots:getModule(slot.id)
+        if module and module.type == moduleType and ShipModule.condition(module) > 0 then return true end
+    end
+    return false
+end
+
+---What the ship can't fly properly without and hasn't got: a reactor, or else an engine, that isn't broken. It
+---limps then, as a bare hull does (`BareHullDefs`).
+---@param ship Entity
+---@return string|nil moduleType "reactor" or "engine"; nil when it has both, or was built without a loadout
+---@return number speed Its top speed now, as a share of its class's
+function ShipFit.lacksToFly(ship)
+    local slots, flight = slotsOf(ship), ship:get(Constructs.FlightProfile)
+    if not (slots and flight) then return nil, 1 end
+    for _, moduleType in ipairs(TO_FLY) do
+        if not hasUnbroken(slots, moduleType) then
+            return moduleType, flight:getProfile().maxSpeed / flight:getClass().maxSpeed
+        end
+    end
+    return nil, 1
 end
 
 ---The mining lasers in the ship's slots, working or not: how many there are and the model of the first.

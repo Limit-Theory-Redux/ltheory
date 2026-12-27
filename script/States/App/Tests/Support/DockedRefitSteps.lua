@@ -3,7 +3,8 @@
 -- narrowed to a slot, a module on offer, a mining laser the player found on offer and about to be taken out, a
 -- module that fits nowhere; then, with the card's own buttons, a cargo pod
 -- bought for the fighter's free slot, taken out and kept, and taken out and sold. The credits and the slots
--- follow, a button asks once before a module is sold, and each state fits the window.
+-- follow, a button asks once before a module is sold, and each state fits the window. Last, the ship flown
+-- without its engines and without its reactor: the warning beside Undock says which, here and in the station's menu.
 
 local FittingComponents = require('Modules.Fitting.Components')
 local FittingData       = require('Modules.Fitting.FittingData')
@@ -13,9 +14,11 @@ local PlayerRefit       = require('Modules.Player.Managers.PlayerRefit')
 local ShipFit           = require('Modules.Fitting.ShipFit')
 local DockedSaleSteps   = require('States.App.Tests.Support.DockedSaleSteps')
 local Cache             = require('UI.HmGui.Views.Gameplay.Docked.DockedCache')
+local DockedScreen      = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local Loadout           = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local LoadoutShips      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutShips')
 local LoadoutStore      = require('UI.HmGui.Views.Gameplay.Docked.LoadoutStore')
+local UndockWarning     = require('UI.HmGui.Views.Gameplay.Docked.UndockWarning')
 
 local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 local POD, LASER = "cargo-sm", "mining-sm-mk2"
@@ -46,6 +49,24 @@ local function offer(test, designId) Loadout.offer(test.yard, FittingData.get().
 local function show(test, name)
     if SHOTS then test.shotPending = name end
     test:checkFits(name)
+end
+
+---Takes the modules out of the flown ship's slots of a type, with its other slots as they are.
+local function strip(test, slotType)
+    test.stripped = {}
+    for _, slot in ipairs(test.playerShip:get(FittingComponents.Slots):getSlots()) do
+        if slot.type == slotType then
+            table.insert(test.stripped, { id = slot.id, module = ShipFit.unfit(test.playerShip, slot.id) })
+        end
+    end
+    Cache.clear()
+    Loadout.select(slotId(test.playerShip, slotType))
+end
+
+---Puts back what `strip` took.
+local function restore(test)
+    for _, taken in ipairs(test.stripped) do ShipFit.fit(test.playerShip, taken.id, taken.module) end
+    Cache.clear()
 end
 
 -- What the step does at each of its frames.
@@ -146,6 +167,28 @@ local ACTS = {
     end,
     [88] = function(self)
         LoadoutStore.showGroup(nil)
+        LoadoutShips.show(self.playerShip.id)
+        self:check(UndockWarning.words() == nil, "the ship flown gives no warning beside Undock")
+    end,
+    [90] = function(self) strip(self, "engine") end,
+    [96] = function(self)
+        self:check(UndockWarning.words() == "No engines", "without engines the warning says so")
+        show(self, "Loadout without engines")
+    end,
+    [98] = function(self)
+        restore(self)
+        strip(self, "reactor")
+    end,
+    [104] = function(self)
+        self:check(UndockWarning.words() == "No reactor", "without a reactor the warning says that")
+        show(self, "Loadout without a reactor")
+    end,
+    [106] = function() DockedScreen.close() end,
+    -- By now the station's menu has come up.
+    [190] = function(self) if SHOTS then self.shotPending = "Station menu without a reactor" end end,
+    [192] = function(self)
+        restore(self)
+        self:check(UndockWarning.words() == nil, "with its reactor back the warning goes")
         self:leaveLoadout()
     end,
 }

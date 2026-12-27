@@ -178,7 +178,8 @@ exactly its class**: it flies by its class's flight profile (`FlightProfileDefs`
 the numbers the profiles have. From there `FittedFlight` moves each number by what its modules give now
 against what that loadout gives (`Loadouts.classStats`), so a ship built after its game improved an engine
 is faster than its class. A bare hull still does something (`BareHullDefs`): a tenth of its thrust, a fifth of its
-turning, and what can be seen by eye.
+turning, and what can be seen by eye. `ShipFit.lacksToFly` says whether a ship limps like that for want of a
+reactor or an engine, and at what share of its speed.
 
 ```lua
 ShipFit.fit(ship, "internal.3", module)          -- false and why when it doesn't fit
