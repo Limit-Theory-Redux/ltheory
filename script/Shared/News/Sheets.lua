@@ -410,6 +410,7 @@ end
 ---@field dist integer|nil Jumps from home to the story
 ---@field also table[] The other events of the story
 ---@field fall table|nil What is known of a realm that is gone (`downfall`)
+---@field named string|nil What people call the place of a deed since
 ---@field who string|nil The player whose deed it was
 ---@field lostA number|nil Ships A lost in the battle
 ---@field lostB number|nil
@@ -454,7 +455,9 @@ function Sheets.event(model, e, others, now, jumps)
     elseif e.kind == "extinction" then
         downfall(sheet, model, e)
     end
-    sheet.who = e.who
+    sheet.who, sheet.station, sheet.good = e.who, e.site, e.good
+    local named = e.who and e.legend and model.legends and model.legends[e.legend]
+    sheet.named = named and named.notable and named.name:gsub("^The ", "the ") or nil
     if jumps then
         for _, system in ipairs(model.systems) do
             local away = system.owner and (system.owner == a or system.owner == b) and jumps[system.id]

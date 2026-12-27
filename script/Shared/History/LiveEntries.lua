@@ -23,6 +23,8 @@ end
 ---@return boolean
 local function closed(model, event)
     if not event.legend then return false end
+    local legend = model.legends and model.legends[event.legend]
+    if legend and legend.open then return false end
     for _, fight in ipairs(model.fights or {}) do
         if fight.event == event.id then return false end
     end

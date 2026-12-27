@@ -8,7 +8,7 @@ local Sheets = require("Shared.News.Sheets")
 local PastNews = {}
 
 -- Entries of the running game that take more in as it goes on (`LiveEntries`).
-local GROWS = { battle = true, stationLost = true, deed = true }
+local GROWS = { battle = true, stationLost = true, deed = true, goodDeed = true }
 -- Events about who leads a realm: one story each realm.
 local LEADS = { succession = true, coup = true, assassination = true, fallen = true }
 
@@ -23,7 +23,7 @@ local function keyOf(model, e, known)
         local war = Sheets.warNow(model, a, b)
         if war then return "war:" .. war, { a, b } end
         return string.format("%s:%d:%d:%d", e.kind, a, b or 0, e.place or 0)
-    elseif e.kind == "deed" then
+    elseif e.kind == "deed" or e.kind == "goodDeed" then
         return string.format("deed:%s:%d:%d", e.outcome or "ships", a or 0, e.place or 0)
     end
     local war = Sheets.warOf(model, e)

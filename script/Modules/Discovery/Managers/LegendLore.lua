@@ -56,7 +56,7 @@ local function factionOf(station)
 end
 
 ---A story told at a station the player docked at: what the station is named for, else a legend of the system
----its faction was in, the first the player does not know yet. It is learnt; nil when there is none left.
+---its faction was in or the player's own deed there, the first the player does not know yet. It is learnt; nil when there is none left.
 ---@param station Entity
 ---@return string|nil
 function LegendLore.heardAt(station)
@@ -66,7 +66,9 @@ function LegendLore.heardAt(station)
     if own and LegendLore.learn(own, "docked") then return LegendLore.story(own) end
     local faction = factionOf(station)
     for _, legend in ipairs(faction and Atlas.here and Legends.at(model, Atlas.here) or {}) do
-        local about = legend.sides[1] == faction or legend.sides[2] == faction
+        -- What the player did here everyone here tells, while it has its name.
+        local about = legend.who and legend.notable or not legend.who
+            and (legend.sides[1] == faction or legend.sides[2] == faction)
         if about and LegendLore.learn(legend.id, "docked") then return LegendLore.story(legend.id) end
     end
     return nil

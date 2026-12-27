@@ -207,6 +207,13 @@ Desks.stationLost = {
     background = function(s, w) return { warOrNot(s, w) } end,
 }
 
+---What the place of a deed is called since.
+---@param s NewsSheet
+---@return table|nil
+local function named(s)
+    return s.named and { "People there speak of {:N}.", { N = s.named } } or nil
+end
+
 Desks.deed = {
     angles = {
         {
@@ -237,6 +244,33 @@ Desks.deed = {
             lead = { "A station in {P} has been destroyed. It belonged to {:w}." },
         },
         {
+            name = "raiders",
+            worth = 7,
+            when = function(s)
+                return s.outcome == "raiders" and { n = Words.num(s.magnitude), w = s.who or "a pilot nobody knows" }
+            end,
+            head = {
+                "Raiders beaten back in {P}", "{:n} ships lost in fight with raiders in {P}",
+                "Single pilot stands up to raiders in {P}",
+            },
+            lead = {
+                "Raiders have been beaten back in {P}, with {:n} ships lost. In the thick of it was {:w}.",
+                "{:n} ships were lost in {P} in a fight with raiders. {:w} was there from the start.",
+            },
+        },
+        {
+            name = "fight",
+            worth = 7,
+            when = function(s)
+                return s.outcome == "fight" and { n = Words.num(s.magnitude), w = s.who or "a pilot nobody knows" }
+            end,
+            head = { "{:n} ships lost in {P}", "Heavy fighting in {P}, and an outsider in it" },
+            lead = {
+                "{:n} ships have been lost in a fight in {P}. One of those who fought was {:w}.",
+                "A fight in {P} has cost {:n} ships. Among those who fought was {:w}.",
+            },
+        },
+        {
             name = "ships",
             worth = 6,
             when = function(s)
@@ -256,7 +290,50 @@ Desks.deed = {
             },
         },
     },
-    details = function(s, w) return Clauses.placeFacts(s, w) end,
+    details = function(s, w) return Clauses.add(Clauses.placeFacts(s, w), named(s)) end,
+}
+
+---What a pilot did for a place.
+local function good(outcome, T)
+    return function(s)
+        return s.outcome == outcome and { T = s.station or T, g = s.good or "goods", w = s.who or "a pilot nobody knows" }
+    end
+end
+
+Desks.goodDeed = {
+    angles = {
+        {
+            name = "saved",
+            worth = 7,
+            when = good("saved", "a station"),
+            head = { "Raid on {:T} fails", "Raiders driven off {:T}", "Help came in time for {:T}" },
+            lead = {
+                "Raiders have been driven off {:T} in {P}. The station has {:w} to thank for it.",
+                "A raid on {:T} in {P} has failed. {:w} drove the raiders off.",
+            },
+        },
+        {
+            name = "relief",
+            worth = 6,
+            when = good("relief", "a station"),
+            head = { "{:T} has {:g} again", "Delivery ends shortage at {:T}" },
+            lead = {
+                "{:T} in {P} has enough {:g} again. Most of it was brought by {:w}.",
+                "The shortage of {:g} at {:T} in {P} is over. The deliveries came from {:w}.",
+            },
+        },
+        {
+            name = "trail",
+            worth = 6,
+            when = good("trail", "an old site"),
+            head = { "Old trail followed to its end in {P}", "Remains of an old war found in {P}" },
+            lead = {
+                "An old trail has been followed to its end in {P}. The finder is {:w}.",
+                "What an old war left in {P} has been found. The finder is {:w}.",
+            },
+        },
+    },
+    details = function(s, w) return Clauses.add(Clauses.placeFacts(s, w), named(s)) end,
 }
 
 ---What is known of why a station runs short, as an angle's words.
