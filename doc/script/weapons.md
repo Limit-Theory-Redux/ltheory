@@ -86,7 +86,8 @@ deterministic identity in `ProceduralCatalog`.
 - **Beams**: `BeamEntity` picks its fragment shader by the visual's style and
   passes the time. They share `include/beam.glsl`: light round a segment, like the
   shots', with fine structure left out where a pixel cannot show it. However thin, a beam is drawn a
-  pixel or so wide and keeps nearly half its light, so it is seen from far off.
+  pixel or so wide and keeps nearly half its light, so it is seen from far off; the fewer pixels it
+  covers, the more of its core takes its own colour, so its weapon is told by it from any distance.
 - **The gun's size**: a visual's widths are authored for a gun of one size, and `Shared/Helpers/GunSize.lua`
   fits them to the gun that fires: a beam is as much thinner as its gun is smaller (`GunSize.beam`), and
   thicker by the square root for a larger one. Shots' glow, their smoke, and the reach of shots', beams' and

@@ -16,6 +16,8 @@
                  spread over a pixel wider than itself
        b.pixels  its half width in pixels, for `glowLine`
        b.detail  0..1, how much of its fine structure the pixels can show
+       b.hot     0..1, how much of a white-hot core they can show inside its colour: a thin beam
+                 is all its own colour, by which its weapon is told
 ----------------------------------------------------------------------------- */
 
 #include math
@@ -43,6 +45,7 @@ struct BeamPoint {
   float light;
   float pixels;
   float detail;
+  float hot;
 };
 
 BeamPoint beamPoint() {
@@ -68,6 +71,7 @@ BeamPoint beamPoint() {
           * exp(-pow2(g.past / drawn * 5.0));
   b.pixels = drawn / max(dist * pixel, 1e-9);
   b.detail = smoothstep(2.0, 5.0, b.pixels);
+  b.hot = smoothstep(4.0, 24.0, b.pixels);
   return b;
 }
 
