@@ -49,6 +49,7 @@ function SoundSystem:registerVars()
     self.dipAt = -math.huge
     -- What was there last frame, to notice what is new.
     self.sweepAt, self.foundAt, self.calls, self.credits = nil, nil, nil, nil
+    self.rock = nil
     -- Others' engines near the ear: ship id -> PowerLoop, and the search for the nearest.
     self.others, self.nearest, self.searchIn = {}, {}, 0
 end
@@ -258,7 +259,9 @@ function SoundSystem:hearWork()
     state.lasing = mining ~= nil and mining.lasing == true and not mining.done
     state.recharging = mining ~= nil and mining.recharging == true
     state.taken = mining and mining.taken or 0
-    local rock = state.lasing and mining and Registry:alive(mining.rock) or nil
+    -- The laser goes off as the rock runs out, and the run may end with it: the rock is looked at on.
+    self.rock = mining and mining.rock or self.rock
+    local rock = Registry:alive(self.rock)
     local ore = rock and rock:get(Economy.Quantity)
     state.rockEmpty = ore ~= nil and ore:getQuantity() <= 0
 
