@@ -628,19 +628,21 @@ function PhotoCommissionTest:planetPictures()
         eye:distance(far) / radius, CameraManager:getFov(), t:getScale() / radius,
         verdictOf(self.planetSubject, self.planet).fill * 100)
     case("03-too-small", "too small", "the planet from far off")
-    local room, count = GameState.render.photoSpace, PhotoFolder.count()
-    GameState.render.photoSpace = 0
-    self:check(self:shutter():find("too small", 1, true) ~= nil and self.lastSaved == nil
-        and (PhotoModeSystem:currentNote() or ""):find("Not saved", 1, true) == 1 and PhotoFolder.count() == count
-        and PhotoModeSystem.verdictFile == "full",
-        "with no room for pictures it is judged, not saved, and says so")
-    GameState.render.photoSpace = room
+    local count = PhotoFolder.count()
     self:check(self:shutter():find("too small", 1, true) ~= nil, "the shutter tells why")
     local path = self.lastSaved
     self:check(path ~= nil and path:find("/photo .+%.webp$") ~= nil and File.Exists(path)
         and PhotoFolder.count() == count + 1 and PhotoFolder.used() > 0 and PhotoModeSystem.verdictFile == "saved",
         "the picture is saved and counted (%s, %s)", tostring(path), PhotoFolder.sizeText(PhotoFolder.used()))
     self:picture("04-shutter-too-small")
+    local room = GameState.render.photoSpace
+    GameState.render.photoSpace = PhotoFolder.used() / 1e9 * 0.999
+    self:check(self:shutter():find("too small", 1, true) ~= nil and self.lastSaved == nil
+        and (PhotoModeSystem:currentNote() or ""):find("Not saved", 1, true) == 1 and PhotoFolder.count() == count + 1
+        and PhotoModeSystem.verdictFile == "full" and File.Exists(path or ""),
+        "with no room for pictures it is judged, not saved, says so, and nothing is deleted")
+    self:picture("04-full-folder")
+    GameState.render.photoSpace = room
     self:check(stepKind(mission) == "Photograph" and not PhotoMissions.recordOf(mission),
         "a failed picture leaves the mission waiting")
 
