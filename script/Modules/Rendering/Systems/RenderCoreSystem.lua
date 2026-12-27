@@ -1856,6 +1856,26 @@ end
 ---@field fy number along the light, toward the scene
 ---@field fz number along the light, toward the scene
 
+---Draws a caster's mesh into the shadow map.
+---@param pass RenderPass
+---@param DrawBlock ffi.ctype*
+---@param block ffi.cdata* the cascade's block, copied into the draw's
+---@param size integer the block's bytes
+---@param eye Position
+---@param world ffi.cdata* the caster's transform
+---@param mesh Mesh
+---@param cut HullCutPlane|nil the plane that cuts it
+local function drawCaster(pass, DrawBlock, block, size, eye, world, mesh, cut)
+    local d = pass:alloc(DrawBlock)
+    ffi.copy(d, block, size)
+    ffi.copy(d.mWorld, world, 64)
+    if cut then
+        local user, n = d.drawUser, cut.normal
+        user[16], user[17], user[18], user[19] = n.x, n.y, n.z, HullCut.distance(cut, eye)
+    end
+    pass:drawMesh(mesh)
+end
+
 --- The star's shadow map: the casters `buildPassLists` collected, seen along
 --- the star's light (orthographic), into an atlas of up to three cascades centred on
 --- the eye (light/shadow_depth: the distance along the light). Sets
@@ -1958,16 +1978,6 @@ function RenderCoreSystem:starShadows()
     -- The cascade's frame, the same in every caster's block: filled once per
     -- cascade, copied into each draw's block with the caster's transform
     local block, blockSize = ffi.new(DrawBlock), ffi.sizeof(DrawBlock)
-    local function draw(pass, world, mesh, cut)
-        local d = pass:alloc(DrawBlock)
-        ffi.copy(d, block, blockSize)
-        ffi.copy(d.mWorld, world, 64)
-        if cut then
-            local user, n = d.drawUser, cut.normal
-            user[16], user[17], user[18], user[19] = n.x, n.y, n.z, HullCut.distance(cut, eye)
-        end
-        pass:drawMesh(mesh)
-    end
     local pass = Renderer:beginPass(self.shadowPassDesc)
     local pipeline = Pipelines.get(shader, Pipelines.ShadowCaster)
     for k = 1, count do
@@ -1988,13 +1998,13 @@ function RenderCoreSystem:starShadows()
             if math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel then
                 if c.lods then
                     local mesh = c.cascadeMesh[k]
-                    if mesh then draw(pass, c.world, mesh, c.cut) end
+                    if mesh then drawCaster(pass, DrawBlock, block, blockSize, eye, c.world, mesh, c.cut) end
                 else
                     local meshes = c.meshes
                     for mi = 1, #meshes do
                         local meshmat = meshes[mi]
                         if meshmat.material.blend == BlendMode.Disabled then
-                            draw(pass, c.world, meshmat.mesh, c.cut)
+                            drawCaster(pass, DrawBlock, block, blockSize, eye, c.world, meshmat.mesh, c.cut)
                         end
                     end
                 end

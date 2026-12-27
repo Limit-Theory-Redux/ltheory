@@ -112,79 +112,86 @@ end
 ---@return number
 function ShieldSystem.ageOf(at, now) return (math.min(1, (now - at) / HIT_S)) end
 
+---Draws a ship's bubble, if it glows or was hit of late.
+---@param id integer The ship's
+---@param hits table Its hits of late, the last the newest
+---@param glow number
+---@param now number
+local function drawBubble(id, hits, glow, now)
+    local ship = Registry:getEntityById(id)
+    local rbc = ship and ship:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    local last = hits[#hits]
+    local broken = hits.broken and now - hits.broken.at < BREAK_S and hits.broken
+    if body and (glow > 0 or last and (broken or now - last.at < HIT_S)) then
+        if not sphereMesh then
+            sphereMesh = Primitive.IcoSphere(4, 1)
+            largeSphereMesh = Primitive.IcoSphere(5, 1)
+            shieldShader = Cache.Shader("wvp", "effect/shield_draw")
+            DrawBlock = shieldShader:blockType("DrawBlock")
+        end
+        local pass = Renderer:currentPass()
+        pass:setPipeline(Pipelines.get(shieldShader, Pipelines.Additive))
+        local b = bubbleOf(body, ship)
+        local hx, hy, hz = b.hx, b.hy, b.hz
+        local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+        local cx, cy, cz = b.x - eye.x, b.y - eye.y, b.z - eye.z
+        local r, u, f = b.r, b.u, b.f
+        -- The mesh's axes: right, up and back (+z is the tail), scaled to the bubble.
+        local d = pass:alloc(DrawBlock)
+        local m = d.mWorld
+        m[0], m[1], m[2], m[3] = r.x * hx, r.y * hx, r.z * hx, 0
+        m[4], m[5], m[6], m[7] = u.x * hy, u.y * hy, u.z * hy, 0
+        m[8], m[9], m[10], m[11] = -f.x * hz, -f.y * hz, -f.z * hz, 0
+        m[12], m[13], m[14], m[15] = cx, cy, cz, 1
+        -- A bubble round the eye or close to it lights less of itself, and a hit's patch is dimmed by
+        -- how much of the screen it covers, as a burst is (`ImpactGlare`): the eye's distance from
+        -- the centre in the bubble's own radii (1 on its shell), and the size and distance on the
+        -- near side of the patch a ship's gun lights. A heavier hit spreads its greater energy over a
+        -- patch as much larger, so it is as bright and gives more light in all.
+        local ex = (cx * r.x + cy * r.y + cz * r.z) / hx
+        local ey = (cx * u.x + cy * u.y + cz * u.z) / hy
+        local ez = (cx * f.x + cy * f.y + cz * f.z) / hz
+        local patch = math.min(PATCH_M * METRE, math.max(hx, hy, hz) * PATCH_SHARE)
+        local near = math.max(math.sqrt(cx * cx + cy * cy + cz * cz) - math.min(hx, hy, hz), patch)
+        local user = d.drawUser
+        local dim = ImpactGlare.bubbleDim(math.sqrt(ex * ex + ey * ey + ez * ez))
+        user[0], user[1], user[2], user[3] = COLOR[1], COLOR[2], COLOR[3], dim * ImpactGlare.patchDim(patch, near)
+        -- The centre, and the seconds (wrapped) its lattice flickers by.
+        user[4], user[5], user[6], user[7] = cx, cy, cz, now % 1000
+        for k = 1, MAX_HITS do
+            local hit = hits[#hits - k + 1]
+            local base = 4 + k * 4
+            if broken and k == MAX_HITS then
+                -- As long as its breaking is bright: thin panels all over the bubble, no burst, so only
+                -- the eye's nearness to the bubble dims it, not how large it is on screen.
+                local v = broken.dir
+                local s = dim / math.max(math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z), 1e-6)
+                user[base], user[base + 1], user[base + 2] = v.x * s, v.y * s, v.z * s
+                user[base + 3] = 2 + (now - broken.at) / BREAK_S
+            elseif hit then
+                user[base], user[base + 1], user[base + 2], user[base + 3] = hit.dir.x, hit.dir.y, hit.dir.z,
+                    ShieldSystem.ageOf(hit.at, now)
+            else
+                user[base], user[base + 1], user[base + 2], user[base + 3] = 0, 0, 1, 1
+            end
+            -- No hit in the last place: there it says how bright the whole bubble shows.
+            if k == MAX_HITS and user[base + 3] == 1 then user[base + 3] = 1 + DRAW_GLOW * glow end
+        end
+        -- Its size in metres: its lattice's cells and its hits are as large on any bubble.
+        user[24], user[25], user[26], user[27] = hx, hy, hz, METRE
+        pass:drawMesh(math.max(hx, hy, hz) > LARGE_BUBBLE and largeSphereMesh or sphereMesh)
+    end
+end
+
 local function render(_, blendMode)
     if blendMode ~= BlendMode.Additive or not system then return end
     local now = Engine:getTime()
-    local pass
-    local function draw(id, hits, glow)
-        local ship = Registry:getEntityById(id)
-        local rbc = ship and ship:get(Physics.RigidBody)
-        local body = rbc and rbc:getRigidBody()
-        local last = hits[#hits]
-        local broken = hits.broken and now - hits.broken.at < BREAK_S and hits.broken
-        if body and (glow > 0 or last and (broken or now - last.at < HIT_S)) then
-            if not sphereMesh then
-                sphereMesh = Primitive.IcoSphere(4, 1)
-                largeSphereMesh = Primitive.IcoSphere(5, 1)
-                shieldShader = Cache.Shader("wvp", "effect/shield_draw")
-                DrawBlock = shieldShader:blockType("DrawBlock")
-            end
-            pass = pass or Renderer:currentPass()
-            pass:setPipeline(Pipelines.get(shieldShader, Pipelines.Additive))
-            local b = bubbleOf(body, ship)
-            local hx, hy, hz = b.hx, b.hy, b.hz
-            local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
-            local cx, cy, cz = b.x - eye.x, b.y - eye.y, b.z - eye.z
-            local r, u, f = b.r, b.u, b.f
-            -- The mesh's axes: right, up and back (+z is the tail), scaled to the bubble.
-            local d = pass:alloc(DrawBlock)
-            local m = d.mWorld
-            m[0], m[1], m[2], m[3] = r.x * hx, r.y * hx, r.z * hx, 0
-            m[4], m[5], m[6], m[7] = u.x * hy, u.y * hy, u.z * hy, 0
-            m[8], m[9], m[10], m[11] = -f.x * hz, -f.y * hz, -f.z * hz, 0
-            m[12], m[13], m[14], m[15] = cx, cy, cz, 1
-            -- A bubble round the eye or close to it lights less of itself, and a hit's patch is dimmed by
-            -- how much of the screen it covers, as a burst is (`ImpactGlare`): the eye's distance from
-            -- the centre in the bubble's own radii (1 on its shell), and the size and distance on the
-            -- near side of the patch a ship's gun lights. A heavier hit spreads its greater energy over a
-            -- patch as much larger, so it is as bright and gives more light in all.
-            local ex = (cx * r.x + cy * r.y + cz * r.z) / hx
-            local ey = (cx * u.x + cy * u.y + cz * u.z) / hy
-            local ez = (cx * f.x + cy * f.y + cz * f.z) / hz
-            local patch = math.min(PATCH_M * METRE, math.max(hx, hy, hz) * PATCH_SHARE)
-            local near = math.max(math.sqrt(cx * cx + cy * cy + cz * cz) - math.min(hx, hy, hz), patch)
-            local user = d.drawUser
-            local dim = ImpactGlare.bubbleDim(math.sqrt(ex * ex + ey * ey + ez * ez))
-            user[0], user[1], user[2], user[3] = COLOR[1], COLOR[2], COLOR[3], dim * ImpactGlare.patchDim(patch, near)
-            -- The centre, and the seconds (wrapped) its lattice flickers by.
-            user[4], user[5], user[6], user[7] = cx, cy, cz, now % 1000
-            for k = 1, MAX_HITS do
-                local hit = hits[#hits - k + 1]
-                local base = 4 + k * 4
-                if broken and k == MAX_HITS then
-                    -- As long as its breaking is bright: thin panels all over the bubble, no burst, so only
-                    -- the eye's nearness to the bubble dims it, not how large it is on screen.
-                    local v = broken.dir
-                    local s = dim / math.max(math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z), 1e-6)
-                    user[base], user[base + 1], user[base + 2] = v.x * s, v.y * s, v.z * s
-                    user[base + 3] = 2 + (now - broken.at) / BREAK_S
-                elseif hit then
-                    user[base], user[base + 1], user[base + 2], user[base + 3] = hit.dir.x, hit.dir.y, hit.dir.z,
-                        ShieldSystem.ageOf(hit.at, now)
-                else
-                    user[base], user[base + 1], user[base + 2], user[base + 3] = 0, 0, 1, 1
-                end
-                -- No hit in the last place: there it says how bright the whole bubble shows.
-                if k == MAX_HITS and user[base + 3] == 1 then user[base + 3] = 1 + DRAW_GLOW * glow end
-            end
-            -- Its size in metres: its lattice's cells and its hits are as large on any bubble.
-            user[24], user[25], user[26], user[27] = hx, hy, hz, METRE
-            pass:drawMesh(math.max(hx, hy, hz) > LARGE_BUBBLE and largeSphereMesh or sphereMesh)
-        end
+    for id, hits in pairs(system.hits) do
+        drawBubble(id, hits, system.drawn[id] and system.drawn[id].glow or 0, now)
     end
-    for id, hits in pairs(system.hits) do draw(id, hits, system.drawn[id] and system.drawn[id].glow or 0) end
     for id, drawn in pairs(system.drawn) do
-        if drawn.glow > 0 and not system.hits[id] then draw(id, NO_HITS, drawn.glow) end
+        if drawn.glow > 0 and not system.hits[id] then drawBubble(id, NO_HITS, drawn.glow, now) end
     end
 end
 

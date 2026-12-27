@@ -304,10 +304,12 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range, armedOnly)
     -- A virtual ship (`DormantShipSystem`) fights virtual ships too; one in the scene only those in it.
     local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
     local spared = sparedBy(ship)
-    ContactIndex:visit(from.x, from.y, from.z, range, function(row, d2)
+    local rows, d2s, count = ContactIndex:near(from, range)
+    for i = 1, count do
+        local row = rows[i]
         local other = row.entity
         if other ~= ship and other.id ~= spared and row.source == "body" and (row.enabled or virtual) then
-            local score = math.sqrt(d2) * (1 + crowding * (engagers[other.id] or 0)) * lean
+            local score = math.sqrt(d2s[i]) * (1 + crowding * (engagers[other.id] or 0)) * lean
             if prefers and prefers[row.sizeClass] then score = score * 0.25 end
             if (score < bestScore or (score == bestScore and best and other.id < best.id))
                 and FactionManager:engages(own, other, ship)
@@ -315,7 +317,7 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range, armedOnly)
                 best, bestScore = other, score
             end
         end
-    end)
+    end
     return best
 end
 

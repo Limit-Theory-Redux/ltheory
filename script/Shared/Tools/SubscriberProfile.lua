@@ -66,12 +66,14 @@ function SubscriberProfile:call(tunnelId, tunnel, ...)
 end
 
 ---Where a section starts: the time and the KB on the Lua heap, both 0 while disabled (a clock read for each
----ship is a real cost in a large battle). `mark` takes both:
+---ship is a real cost in a large battle). The heap is read only for the report, the one that shows it: that call
+---is never compiled, so it would slow down the very loops that are timed. `mark` takes both:
 ---`local t, kb = SubscriberProfile:clock() ... SubscriberProfile:mark("weapons: AI", t, kb)`.
 ---@return number t0
 ---@return number kb0
 function SubscriberProfile:clock()
     if not self.enabled then return 0, 0 end
+    if not self.reporting then return Engine:getTime(), 0 end
     return Engine:getTime(), count("count")
 end
 

@@ -57,6 +57,8 @@ nothing and the entity is no contact; whoever made the entity destroys it.
 - `all()`: every row, in the registry's order.
 - `get(id)`: one entity's row.
 - `visit(x, y, z, range, fn)`: calls `fn(row, d2)` for every row nearer than `range`, in no set order.
+- `near(from, range)`: the same rows, with their squared distances and how many there are, in lists of the
+  index's own that the next question refills. For code that asks often and picks among them itself.
 - `within(from, range, accept, max)`: the rows `accept` takes, nearest first, at most `max`.
 - `nearest(from, range, accept)`: the nearest row `accept` takes, and its distance.
 

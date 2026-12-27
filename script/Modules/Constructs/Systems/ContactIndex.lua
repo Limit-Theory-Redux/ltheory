@@ -318,6 +318,28 @@ function ContactIndex:visit(x, y, z, range, visit)
     end
 end
 
+-- What `near` found last.
+local nearRows, nearD2s, nearCount = {}, {}, 0
+
+local function gather(row, d2)
+    nearCount = nearCount + 1
+    nearRows[nearCount], nearD2s[nearCount] = row, d2
+end
+
+---The rows whose position lies nearer than `range` to `from`, in the order `visit` meets them, for a caller that
+---picks among them in a loop of its own. The lists are the index's: read them before anything else is asked of it,
+---and don't keep them.
+---@param from Position
+---@param range number
+---@return ContactRow[] rows
+---@return number[] d2s Their squared distances
+---@return integer count
+function ContactIndex:near(from, range)
+    nearCount = 0
+    self:visit(from.x, from.y, from.z, range, gather)
+    return nearRows, nearD2s, nearCount
+end
+
 ---The rows nearer than `range` to `from` that `accept` takes (all, without one), nearest first, ties by
 ---id; at most `max`.
 ---@param from Position
