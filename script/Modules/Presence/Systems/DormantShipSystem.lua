@@ -7,6 +7,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local PresenceComponents = require("Modules.Presence.Components")
+local VirtualWork = require("Modules.Presence.VirtualWork")
 local Rendering = require("Modules.Rendering.Components")
 local DamageChain = require("Shared.Helpers.DamageChain")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
@@ -144,7 +145,6 @@ function DormantShipSystem:onPreSim(e)
     if not self.world or not self.enabled then return end
     self.profiler:start()
     local dt = e:deltaTime()
-    local CombatAgent = require("Modules.Factions.Components").CombatAgent
     local every = self.decideEvery
     self.frame = self.frame + 1
     self.clock = self.clock + dt
@@ -159,8 +159,7 @@ function DormantShipSystem:onPreSim(e)
         local due = (dormant.decideDt or 0) + dt
         if ship.id % every == turn or dormant.legEnded then
             dormant.decideDt = 0
-            self:move(ship, dormant, due)
-            if ship:get(CombatAgent) then self:fight(ship, dormant, due) end
+            self:decide(ship, dormant, due)
         else
             dormant.decideDt = due
         end
@@ -538,6 +537,15 @@ function DormantShipSystem:legSpeed(ship, target, length)
     return seconds > 0 and length / seconds or self.minSpeed
 end
 
+---Has a virtual ship's drive do what it does on its way now, so that hits take charge from it as in the scene, and
+---ends its jump once the drive is off: a follower's, at rest beside its leader or slow behind it.
+---@param ship Entity
+---@param dormant DormantComponent
+function DormantShipSystem:tendDrive(ship, dormant)
+    local drive = FarFlight.setDrive(ship, dormant, self.clock)
+    if dormant.jumped and drive and drive:getState() ~= "active" then self:endJump(ship, dormant, dormant.body) end
+end
+
 ---Ends the jump a virtual ship's leg was under, where it is, if it was.
 ---@param ship Entity
 ---@param dormant DormantComponent
@@ -649,7 +657,6 @@ function DormantShipSystem:move(ship, dormant, dt)
     local spec = order and order:get(Nav.Components.MoveToOrder)
     local running = navOrder and not order:get(Nav.Components.OrderStatus):hasEnded()
     if running and (order:get(Nav.Components.FollowOrder) or order:get(Nav.Components.PatrolOrder)) then
-        if order:get(Nav.Components.FollowOrder) then self:endJump(ship, dormant, body) end
         dormant.anchorId, dormant.offset = nil, nil
         return self:moveAlong(ship, dormant, order, body)
     end
@@ -734,9 +741,7 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
         end
         goal, stop = leaderBody:getPos(), self.followGap
     else
-        local points = patrol:getPoints()
-        local index = patrol:getIndex()
-        goal = points[index]
+        goal = patrol:getPoints()[patrol:getIndex()]
         if not goal then
             FarFlight.rest(dormant)
             return
@@ -778,8 +783,7 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
             body:setPos(p)
         end
         if patrol then
-            -- As the order handler takes a patrol on (`OrderHandlers`): the next point, round to the
-            -- first for a loop; done at the last point of one that doesn't loop.
+            -- As `OrderHandlers` does: the next point, round to the first for a loop, else done at the last.
             local points = patrol:getPoints()
             if patrol:getIndex() >= #points and not patrol:isLoop() then
                 dormant.legKey = nil
@@ -829,25 +833,31 @@ end
 ---shot-down ship's.
 ---@param ship Entity
 ---@param dormant DormantComponent
+---@param target Entity One it fires at (`VirtualWork.foeOf`)
 ---@param dt number
-function DormantShipSystem:fight(ship, dormant, dt)
-    local Factions = require("Modules.Factions.Components")
-    local combat = ship:get(Factions.CombatAgent)
-    local target = combat and combat.target and Registry:getEntityById(combat.target)
-    if not target or not target:get(ConstructComponents.WeaponControl) then return end
-    local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    if not FactionManager:engages(FactionManager:factionOf(ship), target, ship) then return end
-    local a, b = bodyOf(ship), bodyOf(target)
-    if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
+---@return boolean fires Whether its guns do that one any damage
+function DormantShipSystem:fight(ship, dormant, target, dt)
     if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
     if not dormant.luck then dormant.luck = 1 + (2 * self.rng:getUniform() - 1) * self.luckSpread end
     local dps = dormant.kindDef and self:rateAt(dormant.kindDef, target) or 0
     local health = target:get(require("Modules.Core.Components").Health)
-    if dps <= 0 or not health or health:isDestroyed() then return end
+    if dps <= 0 or not health or health:isDestroyed() then return false end
     local burst = 1 + (2 * self.rng:getUniform() - 1) * self.burstSpread
-    local damage = dps * dormant.luck * burst * dt
-    local _, armor, hull = DamageChain.deal(target, damage)
+    local _, armor, hull = DamageChain.deal(target, dps * dormant.luck * burst * dt)
     DamageEvents:report(target.id, ship, armor + hull)
+    return true
+end
+
+---A virtual ship's turn: it moves on, with its drive, fires at its foe, and tells its power what it does.
+---@param ship Entity
+---@param dormant DormantComponent
+---@param dt number seconds since its last one
+function DormantShipSystem:decide(ship, dormant, dt)
+    self:move(ship, dormant, dt)
+    -- (one that has come back by its move flies on its own)
+    if ship:get(PresenceComponents.Dormant) == dormant then self:tendDrive(ship, dormant) end
+    local foe = VirtualWork.foeOf(ship, self.fightRange)
+    VirtualWork.report(ship, foe ~= nil and self:fight(ship, dormant, foe, dt), 2 * self.followGap)
 end
 
 ---The `ShipKindDefs` entry of a spawned ship (its kind, as the spawner made it), or nil.
@@ -881,6 +891,12 @@ function DormantShipSystem:wake(ship)
     -- that wakes with no order would fly off on them. The next order's step sets them again.
     local controls = ship:get(ConstructComponents.ControlInput)
     if controls then controls:clearAxes() end
+    -- What a wing it led made of its drive (`WingDrive`) went with that wing.
+    local drive = ship:get(ConstructComponents.TravelDrive)
+    if drive then
+        drive:setHeld(false)
+        drive:setPace(nil, nil)
+    end
     local queue = ship:get(require("Modules.Navigation").Components.OrderQueue)
     local velocity = FarFlight.comeBack(ship, dormant, self.clock, queue ~= nil and queue:head() ~= nil)
     if body and self.world then

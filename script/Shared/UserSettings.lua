@@ -108,6 +108,8 @@ local defaults = {
         fov                 = Config.render.camera.fov,
         panini              = Config.render.camera.panini,
         brightness          = Config.render.general.brightness,
+        screenDark          = Config.render.general.screenDark,
+        screenBright        = Config.render.general.screenBright,
         spaceHaze           = Config.render.spaceLight.haze,
         look                = Config.render.looks.default,
         bloom               = Config.render.postFx.bloom.enable,
@@ -339,6 +341,7 @@ local groups = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "panini" }, { "render", "brightness" },
+        { "render", "screenDark" }, { "render", "screenBright" },
         { "render", "spaceHaze" }, { "render", "nebulaBrightness" }, { "render", "look" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "filmGrain" }, { "render", "localExposure" },
         { "render", "textureQuality" },

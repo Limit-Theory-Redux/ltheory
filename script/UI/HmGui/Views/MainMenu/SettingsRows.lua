@@ -5,6 +5,7 @@ local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local Looks = require("Shared.Rendering.Looks")
+local PicturePreview = require("Render.PicturePreview")
 
 ---The settings as the Settings screen's rows (`MenuRows`), by category. Only settings the game acts on
 ---are here. They apply as they change.
@@ -90,6 +91,14 @@ end
 ---@return MenuRow
 local function section(label)
     return { kind = "section", label = label }
+end
+
+---A row whose effect a small picture of a test scene shows under its help.
+---@param row table
+---@return table
+local function pictured(row)
+    row.picture = function(width) PicturePreview.show(width, PicturePreview.scene) end
+    return row
 end
 
 ---The names of a list of tables with a `name`.
@@ -339,7 +348,7 @@ SettingsRows.graphics = {
         "Waits for the screen's refresh before showing a frame: no tearing, but the frame rate is capped to the "
             .. "refresh rate.", UserSettings.applyVsync),
     section("Picture"),
-    choiceOf("render", "look", Config.render.looks.order, {
+    pictured(choiceOf("render", "look", Config.render.looks.order, {
         label = "Look", options = lookNames,
         help = function()
             return "How the picture is graded: Realistic (the scene's own colour), Limit Theory Redux (the game's "
@@ -347,9 +356,19 @@ SettingsRows.graphics = {
                 .. "The Look key (" .. ControlsHelp.keysOf(GeneralActions.CycleLook)
                 .. ") switches it in flight and in photo mode."
         end,
-    }, UserSettings.applyLook),
-    slider("render", "brightness", "Brightness", { 0, 1, 0.05 }, "Brightens or darkens the picture (the exposure).",
-        UserSettings.applyBrightness),
+    }, UserSettings.applyLook)),
+    pictured(slider("render", "brightness", "Brightness", { 0, 1, 0.05 },
+        "Brightens or darkens the picture (the exposure). Aim for a dark ship, at the picture's lower right, that "
+            .. "is only just visible against black.", UserSettings.applyBrightness)),
+    {
+        kind = "button", label = "Screen setup", title = "Set up your screen",
+        help = "Fits the dark and the bright end of the picture to your screen, each on a picture of its own.",
+        run = function()
+            local UIRouter = require("UI.HmGui.UICore.UIRouter")
+            local page = UIRouter:getCurrentPage()
+            require("UI.HmGui.Views.MainMenu.ScreenSetup"):openFrom(page, function() page:setView("Settings") end)
+        end,
+    },
     slider("render", "fov", "Field of view",
         { 60, 120, 1, format = function(v) return string.format("%d°", math.floor(v + 0.5)) end },
         "How much of the scene you see from side to side, in degrees. Lower shows things larger, as they are to "
@@ -357,25 +376,32 @@ SettingsRows.graphics = {
     slider("render", "panini", "Wide-angle correction", { 0, 1, 0.05 },
         "Draws the sides of a wide view in instead of stretching them (the Panini projection): straight "
             .. "up-and-down lines stay straight. 0% is the plain perspective.", UserSettings.applyFov),
-    slider("render", "spaceHaze", "Space haze", { 0, 2, 0.05 },
+    pictured(slider("render", "spaceHaze", "Space haze", { 0, 2, 0.05 },
         "How thick the haze between you and distant things is: how far planets, stations and ships sink into the "
-            .. "nebula's colour."),
-    slider("render", "nebulaBrightness", "Nebula brightness", { 0.2, 2, 0.05 },
+            .. "nebula's colour. In the picture: the far ship.")),
+    pictured(slider("render", "nebulaBrightness", "Nebula brightness", { 0.2, 2, 0.05 },
         "How bright the nebulae far behind a star system are, and the light they cast on everything. Changes at "
-            .. "once; the stars keep their brightness."),
+            .. "once; the stars keep their brightness. The picture's sky is one system's: the colour differs.")),
     setting("render", "localExposure", {
         kind = "toggle", label = "Local exposure",
         help = "Exposes bright and dark parts of the view apart, as the eye adapts: dark ground under a bright "
             .. "sky stays readable at dusk.",
         get = function() return GameState.render.localExposure ~= false end,
     }, UserSettings.applyPostFx),
-    toggle("render", "bloom", "Bloom", "The glow around bright light sources.", UserSettings.applyPostFx),
+    pictured(toggle("render", "bloom", "Bloom", "The glow around bright light sources.", UserSettings.applyPostFx)),
     toggle("render", "filmGrain", "Film grain",
         "The fine film grain the Limit Theory and Deep Space looks lay over the picture. Photo mode's own grain "
             .. "still works with it off.", UserSettings.applyPostFx),
-    toggle("render", "smoothing", "Smoothing",
-        "Smooths jagged edges (FXAA). Cheap; a render resolution above 100% smooths them better.",
-        UserSettings.applyPostFx),
+    setting("render", "smoothing", {
+        kind = "toggle", label = "Smoothing",
+        help = "Smooths jagged edges (FXAA). Cheap; a render resolution above 100% smooths them better. Below the "
+            .. "picture, a piece of it enlarged.",
+        picture = function(width)
+            PicturePreview.show(width, PicturePreview.scene)
+            Gui:image(PicturePreview.enlarged(0.45, 0.55, 4))
+            Gui:setFixedSize(width, math.floor(width * 9 / 32))
+        end,
+    }, UserSettings.applyPostFx),
     section("Quality"),
     choice("render", "textureQuality", "Texture quality", names(UserSettings.textureQualities),
         "Size of the planet and moon surface textures. Shows from the next new game.",

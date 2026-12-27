@@ -11,7 +11,6 @@ local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
 local MenuRows = require("UI.HmGui.Components.MainMenu.Pages.MenuRows")
 local PicturePreview = require("Render.PicturePreview")
-local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local Scenarios = require("Config.Scenarios")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 ---@type RandomNumberGenerator
@@ -242,10 +241,7 @@ end
 ---The sky at the brightness picked: the one behind the menu, as the screen would show it.
 ---@param width number design pixels
 local function drawSky(width)
-    local high = math.floor(width * 9 / 16)
-    local scale = Gui:containerScale()
-    Gui:image(PicturePreview.sky(math.floor(width * scale), math.floor(high * scale), RenderCoreSystem:skyGain()))
-    Gui:setFixedSize(width, high)
+    PicturePreview.show(width, PicturePreview.sky)
 end
 
 ---The index of the entry of `list` whose `key` is `value`; the first without one.

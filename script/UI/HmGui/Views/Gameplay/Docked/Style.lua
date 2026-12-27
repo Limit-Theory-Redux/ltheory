@@ -96,6 +96,8 @@ Style.Icon = {
     Trash = "\u{f1f8}",
     Bars = "\u{f0c9}",
     Pencil = "\u{f303}",
+    ChevronLeft = "\u{f053}",
+    ChevronRight = "\u{f054}",
 }
 
 -- Colours told apart in charts, one a series (a station's line), in this order.

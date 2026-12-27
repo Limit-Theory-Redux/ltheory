@@ -4,7 +4,9 @@
 --   2. a ship out of its place holds the leader's drive only for a while;
 --   3. a ship whose drive hits empty drops out alone, and the others fly on;
 --   4. a ship that pursues another (a Follow of a higher priority) is not of its wing;
---   5. ships that find themselves in each other's places as the wing charges change back without touching.
+--   5. ships that find themselves in each other's places as the wing charges change back without touching;
+--   6. a ship that escorts a wingman flies with its ward's wing, on its place by the ward;
+--   7. a stranger's ship is not waited for and doesn't slow the leader; one that keeps up leaves with it.
 -- Logs each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Navigation/WingDriveTest
@@ -13,6 +15,8 @@
 local Application           = require("States.Application")
 local Nav                   = require("Modules.Navigation")
 local ConstructComponents   = require("Modules.Constructs.Components")
+local Economy               = require("Modules.Economy.Components")
+local EscortHire            = require("Modules.Economy.Managers.EscortHire")
 local ShipFlightSystem      = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem     = require("Modules.Constructs.Systems.TravelDriveSystem")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
@@ -225,6 +229,75 @@ function WingDriveTest:runChangeSides()
     self:endWing(wing)
 end
 
+---A guard beside the slow ship of a wing: a convoy's.
+function WingDriveTest:runGuarded()
+    local wing = self:wing(600e3)
+    local ward = wing.ships[2]
+    local slot = Nav.slotPoint(ward.entity, { x = units(SLOTS[2].x), y = 0, z = units(SLOTS[2].z) })
+    local guard = FlightScene.spawnShip(self.world, slot, { profile = FlightProfileRegistry:get(FAST) })
+    guard.rb:setRot(Quat.FromLook(Vec3f(0, 0, 1), Vec3f(0, 1, 0)))
+    local order = Nav.order(guard.entity, Nav.Orders.Follow { target = ward.entity, offset = SLOTS[2] })
+    self:check(self:flyUntil(LEAVE_S, function() return driveOf(wing.leader):isActive() end),
+        "a leader with a guarded wingman leaves")
+    local own = driveOf(guard):getWing()
+    self:check(driveOf(guard):isActive() and own ~= nil and own.lead.id == wing.leader.entity.id,
+        "the wingman's guard jumps out with the leader (%s)", driveOf(guard):getState())
+    local worst, together = 0, true
+    self:flyUntil(FLIGHT_S, function()
+        if not driveOf(wing.leader):isActive() then return true end
+        local at = Nav.slotPoint(ward.entity, { x = units(SLOTS[2].x), y = 0, z = units(SLOTS[2].z) }, guard.entity)
+        worst = math.max(worst, at:distance(guard.rb:getPos()) / units(1))
+        together = together and driveOf(guard):isActive()
+        return false
+    end)
+    self:check(together and worst < 2 * OFF_SLOT_M, "it flies beside its ward all the way (%.0f m off at most)", worst)
+    Nav.cancelAndRelease(order)
+    self:step()
+    FlightScene.despawn(self.world, { guard })
+    self:endWing(wing)
+end
+
+---A slow ship of another owner far out of its place.
+function WingDriveTest:runStranger()
+    local wing = self:wing(500e3, ASTRAY_M)
+    local leader, slow = wing.leader, wing.ships[2]
+    leader.entity:add(Economy.Ownership(leader.entity.id))
+    wing.ships[1].entity:add(Economy.Ownership(leader.entity.id))
+    slow.entity:add(Economy.Ownership(slow.entity.id))
+    self:check(not EscortHire.fliesFor(slow.entity, leader.entity), "a ship of another owner is a stranger's")
+    local took = self:flyUntil(LEAVE_S, function() return driveOf(leader):getState() == "charging" end)
+    self:check(took and took < 5, "the leader doesn't wait for a stranger's ship (%.1f s)", took or -1)
+    self:flyUntil(LEAVE_S, function() return driveOf(leader):isActive() end)
+    self:step()
+    local own = FlightProfileHelper.driveOpenCap(leader.profile) * leader.profile.maxSpeed
+    self:check((driveOf(leader):getPace() or 0) >= 0.999 * own and not driveOf(slow):getWing(),
+        "nor flies at its speed")
+    self:endWing(wing)
+end
+
+---Two ships of other owners on their places, one with the leader's drive and one with twice that, and no ship the
+---leader waits for: they leave with it all the same.
+function WingDriveTest:runStrangersAlong()
+    local wing = self:wing(700e3, 0, nil, LEADER)
+    local leader, same, twice = wing.leader, wing.ships[1], wing.ships[2]
+    local profile = {}
+    for k, v in pairs(twice.profile) do profile[k] = v end
+    profile.driveSpeed, profile.driveDoubleS = 2 * profile.driveSpeed, profile.driveDoubleS / 2
+    twice.entity:get(ConstructComponents.FlightProfile):setProfile(profile)
+    leader.entity:add(Economy.Ownership(leader.entity.id))
+    for _, ship in ipairs(wing.ships) do ship.entity:add(Economy.Ownership(ship.entity.id)) end
+    self:check(self:flyUntil(LEAVE_S, function() return driveOf(leader):isActive() end), "a leader beside strangers leaves")
+    self:flyUntil(1, function() return false end)
+    self:check(driveOf(same):isActive() and driveOf(same):getWing(), "a stranger with the same drive leaves with it (%s)",
+        driveOf(same):getState())
+    self:check(driveOf(twice):isActive() and driveOf(twice):getWing(), "one with twice the drive too (%s)",
+        driveOf(twice):getState())
+    self:flyUntil(10, function() return false end)
+    self:check(math.max(offSlot(wing, same), offSlot(wing, twice)) < OFF_SLOT_M, "they keep their places (%.0f and %.0f m off)",
+        offSlot(wing, same), offSlot(wing, twice))
+    self:endWing(wing)
+end
+
 function WingDriveTest:onInit()
     self.passed, self.failed = 0, 0
     local tuning = Config.game.physics
@@ -237,6 +310,9 @@ function WingDriveTest:onInit()
     self:runKnockedOut()
     self:runPursuer()
     self:runChangeSides()
+    self:runGuarded()
+    self:runStranger()
+    self:runStrangersAlong()
     Nav.detach()
     Log.Info("NavigationWingDriveTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

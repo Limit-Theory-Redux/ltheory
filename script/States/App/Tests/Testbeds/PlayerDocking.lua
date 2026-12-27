@@ -174,9 +174,12 @@ function PlayerDocking:measureTurn(dt)
     end
 end
 
----Refits the mining laser with the next model: the player pays its price to the station.
+---Refits the mining laser with the next model from the station's store: the player pays its price to the
+---station, less what the station pays for the old one.
 function PlayerDocking:fitLaser()
-    local PlayerMining = require('Modules.Player.Managers.PlayerMining')
+    local PlayerRefit = require('Modules.Player.Managers.PlayerRefit')
+    local FittingData = require('Modules.Fitting.FittingData')
+    local FittingComponents = require('Modules.Fitting.Components')
     local AccountManager = require('Modules.Economy.Managers.AccountManager')
     local Economy = require('Modules.Economy.Components')
     local laser = Config.game.mining.lasers[2]
@@ -185,12 +188,21 @@ function PlayerDocking:fitLaser()
         AccountManager:deposit(AccountManager:accountOf(player), laser.price, "test")
     end
     local mine, theirs = AccountManager:balanceOf(player), AccountManager:balanceOf(self.station)
-    local ok, why = PlayerMining:fit(self.playerShip, laser.model)
+    local slotId
+    for _, slot in ipairs(self.playerShip:get(FittingComponents.Slots):getSlots()) do
+        if slot.type == "mining" then slotId = slot.id end
+    end
+    local design = FittingData.get().designs["mining-sm-mk2"]
+    local quote = PlayerRefit.quote(self.station, self.playerShip, slotId, design)
+    local ok, why = PlayerRefit.refit(self.station, self.playerShip, slotId, design)
     self:check(ok, string.format("docked, the player refits the mining laser (%s)", tostring(why)))
     self:check(self.playerShip:get(Economy.MiningLaser):getModel() == laser.model, "the ship has the new laser")
-    self:check(AccountManager:balanceOf(player) == mine - laser.price
-        and AccountManager:balanceOf(self.station) == theirs + laser.price, "its price is paid to the station")
-    self:check(not PlayerMining:fit(self.playerShip, laser.model), "the same laser isn't fitted twice")
+    self:check(quote.price == laser.price and quote.net == laser.price - quote.refund
+        and AccountManager:balanceOf(player) == mine - quote.net
+        and AccountManager:balanceOf(self.station) == theirs + quote.net,
+        "its price is paid to the station, less what the old one is worth")
+    self:check(not PlayerRefit.refit(self.station, self.playerShip, slotId, design),
+        "the same laser isn't fitted twice")
 end
 
 ---Buys a unit of something the station asks, then sells it back to a bid when it has one.

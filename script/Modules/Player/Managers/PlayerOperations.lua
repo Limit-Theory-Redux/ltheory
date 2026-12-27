@@ -11,6 +11,7 @@ local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
 local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
 local ConstructionSite = require("Modules.Construction.Components").ConstructionSite
 local ConstructionConfig = require("Config.Economy.ConstructionConfig")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 local Recipes = require("Shared.Definitions.RecipeDefs")
@@ -67,13 +68,17 @@ end)
 ---@field entity integer|nil The ship (Destroy)
 ---@field stationKind string|nil A `StationEconomyDefs` kind (Build station)
 ---@field recipe string|nil What the new module runs, a `RecipeDefs` key (Extend station; `station` is the one it extends)
----@field place integer|string|nil What it is built by (Build station): a station's or planet's id, or "field:" and
----a field's number (`places`)
+---@field place integer|string|PlayerSpot|nil What it is built by (Build station): a station's or planet's id, or
+---"field:" and a field's number (`places`); or the spot it is built at
 ---@field takers string Who may take its contracts (`ProjectDefs.Takers`)
 ---@field budget integer Money in: what a run of it holds in escrow, out of the player's account
 ---@field giveUpS number|nil It fails this long after it starts; nil never
 ---@field ships integer[] The player's ships assigned to its project while it runs (`PlayerFleet:assign`)
 ---@field runIf string|nil "notDone": its step is skipped when its done condition already holds as its turn comes
+
+---@class PlayerSpot A free spot in a system, chosen on the map
+---@field system integer|nil The galaxy's id of the system
+---@field at Position
 
 ---@class PlayerOperation
 ---@field id integer
@@ -274,10 +279,30 @@ end
 -- A task's `place` for a field: this and its number in `SpawnerSystem.fields`.
 local FIELD = "field:"
 
+---The galaxy's id of the system the player is in, or nil without a galaxy.
+---@return integer|nil
+local function systemHere()
+    local game = require("Modules.Player.Managers.FarAssets").game
+    return game and game.galaxySystem
+end
+
+---Whether a task's `place` is a spot chosen on the map.
+---@param place integer|string|PlayerSpot|nil
+---@return boolean
+local function isSpot(place)
+    return rawtype(place) == "table"
+end
+
 ---What a place reads as, as far as the player knows it; nil for one they don't, or that is gone.
----@param place integer|string|nil A task's `place`
+---@param place integer|string|PlayerSpot|nil A task's `place`
 ---@return string|nil
 local function placeName(place)
+    if isSpot(place) then
+        if place.system ~= systemHere() then return "a spot in another system" end
+        local planet = ConstructionSites.planetAt(place.at)
+        local name = planet and placeName(planet.id)
+        return name and "a spot by " .. name or "a spot in open space"
+    end
     if rawtype(place) == "string" then
         local number = tonumber(place:sub(#FIELD + 1))
         local field = require("Modules.Spawning.Systems.SpawnerSystem").fields[number]
@@ -310,15 +335,32 @@ function PlayerOperations:places()
     return list
 end
 
----What a task's station is built by, for `ConstructionSites`; nil when it is gone or not chosen.
+---The places a task can choose from, by name: `places`, and first the spot it is built at, when it has one.
 ---@param task PlayerTask
----@return ConstructionPlace|nil
+---@param known { [1]: integer|string, [2]: string }[]|nil `places`' list, when it is at hand
+---@return { [1]: integer|string|PlayerSpot, [2]: string }[]
+function PlayerOperations:placesFor(task, known)
+    known = known or self:places()
+    if not isSpot(task.place) then return known end
+    local list = { { task.place, placeName(task.place) } }
+    for _, place in ipairs(known) do list[#list + 1] = place end
+    return list
+end
+
+---Where a task's station is built, for `ConstructionSites`: `beside` a place, or at the `position` of a spot; nil
+---when that is gone, in another system or not chosen.
+---@param task PlayerTask
+---@return { beside: ConstructionPlace|nil, position: Position|nil }|nil
 function PlayerOperations:placeOf(task)
-    local place = task.place
-    if rawtype(place) == "string" then
-        return require("Modules.Spawning.Systems.SpawnerSystem").fields[tonumber(place:sub(#FIELD + 1))]
+    local place, beside = task.place, nil
+    if isSpot(place) then
+        return place.system == systemHere() and { position = place.at } or nil
+    elseif rawtype(place) == "string" then
+        beside = require("Modules.Spawning.Systems.SpawnerSystem").fields[tonumber(place:sub(#FIELD + 1))]
+    else
+        beside = place and Registry:alive(place)
     end
-    return place and Registry:alive(place) or nil
+    return beside and { beside = beside } or nil
 end
 
 ---What a building task would cost now, and what keeps it from starting; nil while its target is incomplete.
@@ -336,7 +378,8 @@ function PlayerOperations:quoteOf(task)
         return quote
     end
     if not player or not place or not task.stationKind then return nil end
-    return ConstructionSites.quote({ owner = player, kind = task.stationKind, beside = place })
+    return ConstructionSites.quote({ owner = player, kind = task.stationKind, beside = place.beside,
+        position = place.position })
 end
 
 -- What keeps a building from starting (a quote's `why`), in words.
@@ -405,7 +448,7 @@ function PlayerOperations:fillTarget(task)
         end
     elseif task.kind == "BuildStation" then
         task.stationKind = task.stationKind or "Outpost"
-        if not self:placeOf(task) then
+        if not self:placeOf(task) and not isSpot(task.place) then
             local first = self:places()[1]
             task.place = first and first[1] or nil
         end
@@ -581,6 +624,9 @@ function PlayerOperations:problem(task)
                 local station = Registry:alive(task.station)
                 -- `fillTarget` leaves no recipe only where there is none to choose.
                 if PlayerStations.isOwn(station) and not task.recipe then return HINDRANCE.full end
+            end
+            if task.kind == "BuildStation" and isSpot(task.place) then
+                return "Its spot is in another system: go there, or choose a place here."
             end
             return "Choose what to build and where."
         end
@@ -1043,7 +1089,7 @@ function PlayerOperations:foundStep(run, task)
         local site, why = nil, "gone"
         if place then
             site, why = ConstructionSites.found({ owner = PlayerManager:getPlayer(), kind = task.stationKind,
-                beside = place, founded = function(_, project)
+                beside = place.beside, position = place.position, founded = function(_, project)
                     run.founding = nil
                     followed = run.status == "running"
                     if followed then self:follow(run, project) end
@@ -1644,6 +1690,29 @@ function PlayerOperations:operationAt(kind, station)
     local task = self:newTask(kind)
     task.station = station.id
     self:fillTarget(task)
+    return self:newOperation(task), task
+end
+
+---An operation that builds a station of a kind at a free spot of this system, chosen on the map, and no more. One
+---that isn't running and has a spot so near that only one of the two stations could stand there is taken, moved to
+---this spot; without one it is made.
+---@param stationKind string A `StationEconomyDefs` kind
+---@param at Position
+---@return PlayerOperation op, PlayerTask task
+function PlayerOperations:buildAt(stationKind, at)
+    self:player()
+    local spot = { system = systemHere(), at = Position(at.x, at.y, at.z) }
+    local near = ScaleConfig:toGameUnits(ConstructionConfig.clearM, "starSystem")
+    for _, op in ipairs(self.operations) do
+        local task = #op.steps == 1 and not op.run and not op.draft and self:task(op.steps[1])
+        local place = task and task.kind == "BuildStation" and task.stationKind == stationKind and task.place
+        if isSpot(place) and place.system == spot.system and place.at:distance(spot.at) < near then
+            task.place = spot
+            return op, task
+        end
+    end
+    local task = self:newTask("BuildStation")
+    task.stationKind, task.place = stationKind, spot
     return self:newOperation(task), task
 end
 

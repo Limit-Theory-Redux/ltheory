@@ -1,14 +1,17 @@
 -- Loads every game save kept in the repository (res/test/save/game-*.ltrsave, one per generation
 -- of the save system and its schemas) through the game's own load path, and checks each still
 -- loads: this game accepts it, the world comes back with the player's ship, stations and ships, and
--- it runs on for a while. The saves are never rewritten: a change that breaks one of them breaks
--- the promise that every earlier save loads in every later game. Logs what each load reported
--- (migrations, skipped and gone content), which is allowed; refusing or failing is not.
+-- it runs on for a while. A save from before a game's module designs were saved has the ones every game
+-- starts with, whatever the game that ran before had, and its ships their default loadouts. The saves
+-- are never rewritten: a change that breaks one of them breaks the promise that every earlier save
+-- loads in every later game. Logs what each load reported (migrations, skipped and gone content), which
+-- is allowed; refusing or failing is not.
 local Registry       = require('Core.ECS.Registry')
 local SaveGame       = require('Core.Save.SaveGame')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
 local Constructs     = require('Modules.Constructs.Components')
 local Economy        = require('Modules.Economy.Components')
+local Fitting        = require('Modules.Fitting')
 local Recipes        = require('Shared.Definitions.RecipeDefs')
 local ShipKinds      = require('Shared.Definitions.ShipKindDefs')
 local Game           = require('States.App.LTheoryRedux')
@@ -47,6 +50,10 @@ function SaveFixturesTest:next()
         return self:quit((self.failed or 0) == 0 and #self.list > 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
     end
     self.current, self.loaded, self.framesAfter = path, false, 0
+    -- The game that runs until the save is in has a design of its own.
+    local design = DeepClone(Fitting.FittingData.get().designs["shield-sm"])
+    design.id = "test-shield"
+    Fitting.ModuleDesigns.put(design)
     self.loadError = nil
     local ok, err = self:requestLoad(path)
     self:check(ok, "%s is accepted: %s", path, tostring(err))
@@ -64,7 +71,28 @@ function SaveFixturesTest:restoreSave(save)
     self:check(#SpawnerSystem:getStations() > 0 and #SpawnerSystem:getAgents() > 0, "%s has its stations and ships", self.current)
     self:checkShields()
     self:checkStations()
+    self:checkModules(save)
     self.loaded = true
+end
+
+---Checks that no module design of the game before is left, and that a save from before module designs and
+---ships' modules were saved has the starting ones, and ships with their default loadouts.
+function SaveFixturesTest:checkModules(save)
+    local data, starting = Fitting.FittingData.get(), Fitting.FittingData.starting()
+    self:check(data.designs["test-shield"] == nil, "%s has no design of the game before it", self.current)
+    if save.sections[Fitting.ModuleDesigns.SECTION] then return end
+    self:check(#data.designOrder == #starting.designOrder, "%s has the starting module designs", self.current)
+    local ships, changed = 0, 0
+    for _, entry in ipairs(SpawnerSystem:getAgents()) do
+        local slots = Registry:hasEntity(entry.entity) and entry.entity:get(Fitting.Components.Slots)
+        local built = slots and slots:getBuilt()
+        if built then
+            ships = ships + 1
+            if slots:getStats().mass ~= built.mass then changed = changed + 1 end
+        end
+    end
+    self:check(ships > 0 and changed == 0, "%s: %d of %d ships have other modules than their loadout", self.current,
+        changed, ships)
 end
 
 ---Logs the loaded stations by kind, and checks that every station making glassiron or transparent aluminum

@@ -6,7 +6,9 @@
 --   * a section one version behind is migrated;
 --   * a component kind and a section this build does not have are skipped and reported;
 --   * a kind saved by a newer schema version, and one with a gap in its migrations, are skipped
---     and reported, and nothing crashes.
+--     and reported, and nothing crashes;
+--   * a save from before a game's module designs were saved has the ones every game starts with, whatever
+--     the game before it had.
 --
 -- LTHEORY_SAVE_WRITE_FIXTURE=1 writes the fixture instead, with the old schemas (the fixture is
 -- committed: write it again only when the old schemas below change).
@@ -17,6 +19,8 @@ local Component = require("Core.ECS.Component")
 local SaveGame = require("Core.Save.SaveGame")
 local SaveSchema = require("Core.Save.SaveSchema")
 local SaveMigrations = require("Core.Save.SaveMigrations")
+local FittingData = require("Modules.Fitting.FittingData")
+local ModuleDesigns = require("Modules.Fitting.ModuleDesigns")
 
 ---@class SaveMigrationTest: Application
 local SaveMigrationTest = Subclass("SaveMigrationTest", Application)
@@ -113,7 +117,14 @@ function SaveMigrationTest:onInit()
     local save, err = SaveGame.read(FIXTURE)
     self:check(save ~= nil, "the fixture reads: %s", tostring(err))
     if not save then return self:finish() end
+    local design = DeepClone(FittingData.get().designs["shield-sm"])
+    design.id = "test-shield"
+    ModuleDesigns.put(design)
+    SaveGame.begin()
     local ctx = SaveGame.restore(save)
+    self:check(save.sections[ModuleDesigns.SECTION] == nil and FittingData.get().designs["test-shield"] == nil
+        and #FittingData.get().designOrder == #FittingData.starting().designOrder,
+        "a save without module designs has the starting ones, not the last game's")
 
     local ship
     for entity in Registry:view(ShipLog) do ship = entity end

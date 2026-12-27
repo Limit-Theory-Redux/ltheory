@@ -106,10 +106,10 @@ local function render(entity, blendMode)
     local burstSize = radius * SIZE_PER_RADIUS * effect.impactScale
     local halfSize = math.max(burstSize, distance * MIN_ANGULAR_SIZE)
     -- Dimmer the more of the screen it covers (`ImpactGlare`), and a hit on the camera's own ship dimmer.
-    local brightness = effect.impactAlpha * ImpactGlare.burstDim(halfSize, distance)
+    local brightness = effect.impactAlpha * effect:getLeft() * ImpactGlare.burstDim(halfSize, distance)
     local kind = effect.impactKind
     spec.kind, spec.pos = VacuumBlast.Kind[kind.blast], pos
-    spec.age, spec.life = effect.duration - effect.remaining, effect.duration
+    spec.age, spec.life = effect.duration - effect.remaining, effect:getWholeDuration()
     spec.size, spec.seed, spec.way = halfSize * FIRE_SIZE * (kind.wide or 1), effect.impactSeed, effect.impactWay
     spec.brightness, spec.color = brightness, kind.tinted and effect.impactColor or nil
     VacuumBlast.draw(blendMode, spec)
@@ -133,12 +133,13 @@ end
 ---the hull it struck and carried on with it. Colour, size and duration come from the damage source's
 ---impact definition.
 ---@param seed integer
----@param config table {position, color, intensity, dim, radius, duration, kind, damage, targetId} (`dim`: the
+---@param config table {position, color, intensity, dim, radius, duration, kind, damage, targetId, place} (`dim`: the
 ---share of its light it gives, default 1; `kind`: "energy", "kinetic", "shield", "ion", "blast", "rock", or
 ---"crumble" or "shards": a rock or a wreck's piece that runs into a ship, far too slow to flash into vapour;
 ---default "energy", and a hit on an asteroid throws off rock whatever struck it; `damage` the hit's, its
 ---burst's size: a ship's gun's when nil; `targetId` the entity hit: a hit on the ship the camera follows
----bursts a little smaller and brighter and gives far less light, `ImpactGlare`)
+---bursts a little smaller and brighter and gives far less light, `ImpactGlare`; `place`: its light's among its
+---target's, `ImpactLightBudget.claim`)
 ---@return Entity
 return function(seed, config)
     config = config or {}
@@ -151,7 +152,9 @@ return function(seed, config)
     end
     -- What it throws off flies on after its light, unless enough of its target's do
     local life = math.max(duration * FLIGHT, FLIGHT_MIN_S)
-    if not ImpactLightBudget.claimBurst(config.targetId, life, Engine:getTime()) then life = duration end
+    local flies, burst = ImpactLightBudget.claimBurst(config.targetId, life, Engine:getTime(),
+        config.damage or SIZE_DAMAGE)
+    if not flies then life = duration end
     local entity = Entity.CreateKind(
         "ImpactEffectEntity",
         Core.Seed(seed or 0),
@@ -169,6 +172,8 @@ return function(seed, config)
     -- The hit's look rides on its lifetime component (an entity is only a handle).
     local effect = entity:get(Rendering.LightEffect)
     effect.lightS = duration
+    if config.place then config.place.effect = effect end
+    if burst then burst.effect = effect end
     local target = config.targetId and Entity(config.targetId)
     if target and not Registry:hasEntity(target) then target = nil end
     local kind = config.kind or "energy"

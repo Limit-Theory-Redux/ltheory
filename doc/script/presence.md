@@ -217,6 +217,11 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 - **Mining**: a virtual ship's run takes ore at the rate flown runs take it (`MiningSystem:expectedRate`;
   virtual runs don't teach it), with no circle or laser.
 - **Waiting**: one that waits with no order waits by the nearest station, moving with it.
+- **Power**: its modules draw [power](power.md) for what it does (`VirtualWork`), so the Command map and
+  the sensors have it as loud as it would be in the scene. At each decision its engines are asked for all
+  they can on a MoveTo, a Patrol or the way after a leader, for as much as the leader's beside it, and for
+  nothing while it waits or is in port; in a fight its engines and its capacitor work. A run's mining laser
+  works while it takes ore, and shields recharge as in the scene (`Presence/VirtualWorkTest`).
 - **Fighting**: fighting ships go virtual too, mid-fight as well, when their whole fight (both ends of
   every target and ward) is far from the camera: one flying maneuvers trades them for a Follow on its
   target (`CombatAgentSystem:fightVirtual`), and takes them up again when it comes back. A virtual ship
@@ -272,14 +277,19 @@ keeps up with it though it goes virtual on the way, and a group with some of its
   or the goal has moved well off.
 - **Into the virtual state and back**: a course can start at any speed, with the drive idle, charging or running, so a ship
   that goes virtual on its way starts its course where, and as fast as, it is. One that comes back has the speed and the
-  drive its course has there, and its order flies on from that. Charge that hits took is still missing, less what the
-  drive has made good since. A ship that goes to and fro arrives when it would have anyway.
+  drive its course has there, and its order flies on from that. A ship that goes to and fro arrives when it would have
+  anyway.
+- **Its drive**: at each decision the ship's drive is set to what it does on the way then: off, charging or running.
+  Hits take charge from it as they do in the scene, and it makes that good at the same rate; what is still missing when
+  the ship comes back is missing there too. A virtual ship isn't slowed or stopped by it, though: raiders hold it up by
+  the sum of their guns alone (`HoldUp:isHeld`). A jump ends, with an arrival for whoever listens (`JumpEvents`), once
+  the drive is off, a follower's as well.
 - **With a leader**: a follower that is near its leader keeps its place beside it, whatever that one does, the leader
   virtual or not. Back in the scene with their drives running, they are a wing again
   ([formations](formations.md#under-the-travel-drive)).
 
 `Presence/FarFlightTest` flies pairs of ships side by side, one of them virtual for all or a part of the way, and an
-escort beside a cargo ship.
+escort beside a cargo ship. It also hits a virtual ship's drive, and counts the arrivals of a follower.
 
 ### Steps
 

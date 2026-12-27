@@ -54,7 +54,7 @@ local function sensorPicture()
     local state = SensorModel.newState(SensorModel.copyDials(SensorModel.hulls.frigate))
     local objects, target = scene()
     state.objects, state.target = objects, target
-    state.reads[target] = 3
+    state.reads[target], state.ownMw = 3, 50
     SensorModel.step(state, SensorModel.evaluate(state), 0)
     local readings = SensorModel.evaluate(state)
     local sensor = {
@@ -104,7 +104,7 @@ function HudSample.feeds()
         ship = { meshes = shipMeshes(), shield = 0.82, hull = 0.94, turn = { 0, 0.15, 0 } },
         navigation = {
             driveState = "active", driveCharge = 1, zoneType = Enums.GravityWellZone.Planet, travelCap = travelCap,
-            driveThrottle = 1, throttleChangedAt = 0, driveRefusedAt = -math.huge,
+            driveThrottle = 1, throttleChangedAt = 0, driveRefusedAt = -math.huge, drivePaced = false,
             autopilot = true, autopilotTarget = "SpaceStationEntity(7)", autopilotPlanning = false,
             autopilotEta = 125, autopilotDistance = 1.8e6 * metres, autopilotNext = nil, autopilotToGo = 0,
         },

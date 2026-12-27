@@ -120,12 +120,12 @@ function Contractors.workerAt(beside)
     return nil
 end
 
----The drones a ship has aboard.
+---The drones a ship has aboard to build with: none while its bay is off.
 ---@param ship Entity
 ---@return integer
 function Contractors.dronesOf(ship)
     local bay = ship:get(Drones.DroneBay)
-    return bay and bay.aboard or 0
+    return bay and bay.on and bay.aboard or 0
 end
 
 -- Coming ---------------------------------------------------------------------------------------------

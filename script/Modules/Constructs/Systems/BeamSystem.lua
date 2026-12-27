@@ -523,8 +523,9 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
     if not preset then
         return
     end
-    -- A target lights a few impacts at once, the more lit the dimmer (`ImpactLightBudget`).
-    local share = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.duration, Engine:getTime())
+    -- A target lights a few impacts at once, the heaviest, the more lit the dimmer (`ImpactLightBudget`).
+    local share, place = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.duration,
+        Engine:getTime(), damage)
     if not share then
         return
     end
@@ -541,6 +542,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,
         targetId = targetId,
+        place = place,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

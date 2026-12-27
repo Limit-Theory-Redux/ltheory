@@ -3,7 +3,8 @@
 -- question before leaving it, Credits, and in a game the pause menu, its Settings and its saves. It also
 -- changes every setting through its row, and checks that each is saved to user.ini, read back from there and
 -- put back by Undo and by Reset, that the arrow keys, Enter and Escape do what the pages say, and that a pick
--- from a list by mouse does no more than pick. Logs each failed check and ends with a failure exit code. The
+-- from a list by mouse does no more than pick, and that the screen setup walks its steps, keeps what was set
+-- with Done and puts it back with Escape. Logs each failed check and ends with a failure exit code. The
 -- player's settings are as before afterwards.
 --
 --   ./target/release/ltr UI/MenuPagesTest
@@ -21,6 +22,7 @@ local UIPageGameplay  = require('UI.HmGui.Pages.Gameplay')
 local NewgameView     = require('UI.HmGui.Views.MainMenu.Newgame')
 local SettingsView    = require('UI.HmGui.Views.MainMenu.Settings')
 local CreditsView     = require('UI.HmGui.Views.MainMenu.Credits')
+local ScreenSetupView = require('UI.HmGui.Views.MainMenu.ScreenSetup')
 local PageKit         = require('UI.HmGui.Components.MainMenu.Pages.PageKit')
 local SettingsRows    = require('UI.HmGui.Views.MainMenu.SettingsRows')
 local Style           = require('UI.HmGui.Views.Gameplay.Docked.Style')
@@ -193,7 +195,8 @@ end
 local function eachSetting(visit)
     for _, rows in ipairs({ SettingsRows.interface, SettingsRows.graphics, SettingsRows.audio }) do
         for _, row in ipairs(rows) do
-            if row.kind ~= "section" and not WINDOW_ROWS[row.label] then visit(row) end
+            -- (a button holds no value)
+            if row.kind ~= "section" and row.kind ~= "button" and not WINDOW_ROWS[row.label] then visit(row) end
         end
     end
 end
@@ -418,11 +421,41 @@ function MenuPagesTest:game(frame)
         tostring(viewOf(UIPageGameplay)))
 end
 
+function MenuPagesTest:screenSetup(frame)
+    local dark = GameState.render.screenDark
+    local function open()
+        show("Settings")()
+        wait(frame, 3)
+        ScreenSetupView:openFrom(UIPageMainMenu, show("Settings"))
+        wait(frame, SETTLE)
+    end
+    open()
+    self:check(ScreenSetupView:isOpen() and ScreenSetupView:getStep() == 1, "the screen setup opens on its first step")
+    GameState.render.screenDark = 0.5
+    tap(frame, Button.KeyboardEnter)
+    self:check(ScreenSetupView:getStep() == 2, "Enter goes on (step %d)", ScreenSetupView:getStep())
+    tap(frame, Button.KeyboardEscape)
+    self:check(viewOf(UIPageMainMenu) == "Settings", "Escape leaves the setup to Settings (%s)",
+        tostring(viewOf(UIPageMainMenu)))
+    self:check(same(GameState.render.screenDark, dark), "Escape puts the screen's values back")
+    open()
+    GameState.render.screenDark = 0.5
+    for _ = 1, 3 do tap(frame, Button.KeyboardEnter) end
+    self:check(viewOf(UIPageMainMenu) == "Settings", "Done after the last step leaves (%s)",
+        tostring(viewOf(UIPageMainMenu)))
+    self:check(same(GameState.render.screenDark, 0.5), "Done keeps what was set")
+    GameState.render.screenDark = dark
+    InitFiles:writeUserInits()
+    show("Main")()
+    wait(frame, 3)
+end
+
 function MenuPagesTest:run(frame)
     wait(frame, 30)
     self:keys(frame)
     self:mouse(frame)
     self:settings(frame)
+    self:screenSetup(frame)
     local w, h = Window:width(), Window:height()
     for size in SIZES:gmatch("[^,]+") do
         local x, y = size:match("(%d+)x(%d+)")

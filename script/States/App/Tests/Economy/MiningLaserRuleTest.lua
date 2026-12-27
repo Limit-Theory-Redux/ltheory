@@ -8,6 +8,7 @@
 --   - the largest industry ships take about a third of their laser's best, at the largest rock: from their
 --     circles, what a shot of theirs meets is nearly always within their laser's range;
 --   - far from the camera (virtual ships) they take about as much as near it.
+--     Their lasers draw power as they do.
 -- One captain's circle may meet its veins half as well as another's, so the captains' runs are averaged, over
 -- some rounds of new circles.
 -- Logs each failed check, and what each run took, and ends with a failure exit code.
@@ -21,6 +22,7 @@ local Economy = require('Modules.Economy.Components')
 local EconomyAgentSystem = require('Modules.Economy.Systems.EconomyAgentSystem')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local MiningSystem = require('Modules.Economy.Systems.MiningSystem')
+local ShipPower = require('Modules.Fitting.ShipPower')
 local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
 local PeopleManager = require('Modules.People.Managers.PeopleManager')
@@ -194,9 +196,12 @@ function MiningLaserRuleTest:stopAll()
     local groups, off = self.groups, 0
     for _, run in ipairs(self.runs) do
         local laser = run.ship:get(Economy.MiningLaser)
+        local work = ShipPower.of(run.ship):askedOf("mining-laser")
         local taken = MiningSystem:finish(run.ship)
         local seconds = MarketplaceSystem:now() - run.from
-        if run.group ~= "far" then
+        if run.group == "far" then
+            self:check(work == 1, "a run far from the camera works its laser (%.1f)", work)
+        else
             off = math.max(off, math.abs(taken - run.onVein * laser:getRate() * laser:getCount()))
         end
         local share = taken / seconds / MiningSystem:sustainedRate(laser)

@@ -10,6 +10,7 @@
 --   LTHEORY_MAP_STATS      every that many frames, log the map's CPU time a frame and the renderer's
 --   LTHEORY_GALAXY_COUNT   an exact number of systems for the galaxy (default: New Game's settings)
 --   LTHEORY_GALAXY_DIMS    2 or 3
+--   LTHEORY_GALAXY_SHAPE   the galaxy's shape (`Enums.Gen.GalaxyShapes`)
 --   LTHEORY_MAP_SCENARIO   another scenario's id (default Galaxy), e.g. SinglePlanetWithBelt
 --   LTHEORY_MAP_ECONOMY    the scenario's economy density (its ships), e.g. 1
 --   LTHEORY_MAP_KNOWLEDGE  what the player knows at the start (`DiscoveryDefs.StartKnowledge`), e.g.
@@ -46,6 +47,11 @@ do
         settings.dimensions = dims or settings.dimensions
         scenario.galaxySettings = settings
     end
+end
+local shape = os.getenv('LTHEORY_GALAXY_SHAPE')
+if shape then
+    scenario.galaxy = DeepClone(scenario.galaxy)
+    scenario.galaxy.galaxy.shape = { type = Enums.Gen.Rule.Fixed, value = shape }
 end
 MapCaptureTest.autostartScenario = scenario
 MapCaptureTest.autostartSeed = 19
@@ -112,6 +118,12 @@ local ACTIONS = {
     dist = function(map, value)
         local v = tonumber(value) or 1
         map.camera.dist, map.camera.distTarget = v, v
+    end,
+    -- The whole galaxy from so many of its radii.
+    away = function(map, value)
+        local d = map.data
+        map.camera:set(0, d.planeY or 0, 0, (d.radius or 1) * (tonumber(value) or 1.7))
+        map.follow = nil
     end,
     -- Scroll steps (positive in), within the zoom's limits, at once.
     zoom = function(map, value)
