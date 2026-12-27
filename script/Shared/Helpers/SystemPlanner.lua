@@ -43,6 +43,7 @@ SystemPlanner.cornerArc = Corners.cornerArc
 SystemPlanner.pointOnArc = Corners.pointOnArc
 SystemPlanner.driveTurnLead = Corners.driveTurnLead
 SystemPlanner.pointOnDriveTurn = Corners.pointOnDriveTurn
+SystemPlanner.driveTurnSettle = Corners.driveTurnSettle
 
 local bodyPosition, legBodyPosition, detourFrame = Scene.bodyPosition, Scene.legBodyPosition, Scene.detourFrame
 local firstHit, overlapExitTime, detourPoint = Scene.firstHit, Scene.overlapExitTime, Scene.detourPoint

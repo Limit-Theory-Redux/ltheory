@@ -214,7 +214,9 @@ end
 ---@param shipEntity Entity
 ---@param input ControlInputComponent The ship's
 ---@param dt number Seconds until the axes are written again
-function NavAgentHelper.writeAxes(axes, agent, shipEntity, input, dt)
+---@param torqueShare number|nil Above zero: under the drive, pitch and yaw are asked harder by its
+---inverse, up to full input (nil: as copied)
+function NavAgentHelper.writeAxes(axes, agent, shipEntity, input, dt, torqueShare)
     local base = agent * NavWorld.AxisCount()
     local pitch, yaw, roll = axes[base + AXIS_PITCH], axes[base + AXIS_YAW], axes[base + AXIS_ROLL]
     local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
@@ -225,6 +227,8 @@ function NavAgentHelper.writeAxes(axes, agent, shipEntity, input, dt)
     if not (drive and drive:isActive()) then
         pitch = pacedAxis(pitch, pitchSpin, maxPitch, turnRate, profile.turnBuildS, profile.turnEaseS, drag, dt)
         yaw = pacedAxis(yaw, yawSpin, maxYaw, turnRate, profile.turnBuildS, profile.turnEaseS, drag, dt)
+    elseif torqueShare then
+        pitch, yaw = Math.Clamp(pitch / torqueShare, -1, 1), Math.Clamp(yaw / torqueShare, -1, 1)
     end
     input:setPitch(pitch)
     input:setYaw(yaw)
