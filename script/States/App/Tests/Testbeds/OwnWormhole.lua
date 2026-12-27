@@ -1,8 +1,10 @@
 -- Own wormhole testbed: starts a Galaxy game, and in open space before the home system's gate a dreadnought opens a
--- wormhole of its own (`OwnWormholeSystem`) for a small fleet. A camera of its own looks on: the gas gathering, the
--- tear, the open wormhole from every side and from further and further off, the fleet leaping in, the dreadnought
--- half through and gone, the rim falling shut and what is left of it. Then the same once more on the lowest
--- Volumetric Quality, a few of the views. Checks each step and ends with a failure exit code when one failed.
+-- wormhole of its own (`OwnWormholeSystem`). A camera of its own looks on, in three rounds (`ROUNDS`): the open
+-- wormhole from in front, the side and behind, the dreadnought half through it, and the point of light it is from far
+-- off; then a whole one with a small fleet: the gas gathering, the tear, the open wormhole from nearer and further
+-- off, the fleet leaping in, the dreadnought gone, the rim falling shut and what is left of it; then a few of the
+-- views on the lowest Volumetric Quality. What breaks, or takes too long, is logged and left for the next picture or
+-- round. Checks each step and ends with a failure exit code when a check failed.
 --
 --   LTHEORY_WORMHOLE_SHOTS   a folder: screenshots of every phase
 --   LTHEORY_WORMHOLE_KIND    the ship that opens it (default Dreadnought)
@@ -48,8 +50,15 @@ local VIEWS = {
     farthest = { { 260, 110, 500 }, { 0, 0, 0 } },
 }
 
+-- What happens, in this order: the quality, whether it starts wide open, and what comes after it was looked at open.
+local ROUNDS = {
+    { name = "key", quality = "high", isOpen = true, after = "last" },
+    { name = "full", quality = "high", after = "gathers" },
+    { name = "low", quality = "low", after = "closing" },
+}
+
 -- What is looked at while the wormhole is held at one moment: its phase, the seconds into it (or a share of the
--- gathering), the view and the picture's name. On the lowest quality only those marked `low`.
+-- gathering), the view and the picture's name. `key`: only in that round; `low`: on the lowest quality too.
 local STILLS = {
     gather = {
         { share = 0.55, view = "whole", name = "01-gathering-whole", low = true },
@@ -63,16 +72,16 @@ local STILLS = {
         { at = 1.7, view = "front", name = "07-tears-front" },
     },
     open = {
+        { view = "front", name = "open-front", key = true, low = true },
+        { view = "side", name = "open-side", key = true, low = true },
+        { view = "behind", name = "open-behind", key = true, low = true },
+        { view = "farthest", name = "open-farthest", key = true },
         { view = "whole", name = "08-open-whole", low = true },
         { view = "chase", name = "09-open-chase", low = true },
         { view = "bridge", name = "10-open-bridge" },
-        { view = "front", name = "11-open-front", low = true },
         { view = "close", name = "12-open-rim", low = true },
-        { view = "side", name = "13-open-side", low = true },
-        { view = "behind", name = "14-open-behind", low = true },
         { view = "far", name = "15-open-far" },
         { view = "farther", name = "16-open-farther", low = true },
-        { view = "farthest", name = "17-open-farthest" },
     },
     close = {
         { at = 1.4, view = "front", name = "24-closes", low = true },
@@ -166,7 +175,7 @@ end
 
 ---@param name string
 function Testbed:take(name)
-    if SHOTS then self.shot = string.format("%s/%s%s.png", SHOTS, self.isLow and "low-" or "", name) end
+    if SHOTS then self.shot = string.format("%s/%s-%s.png", SHOTS, self.round.name, name) end
 end
 
 ---Starts a step.
@@ -175,12 +184,21 @@ function Testbed:go(step)
     self.step, self.stepAt, self.frames, self.still, self.viewed = step, Engine:getTime(), 0, 1, 0
 end
 
+---Whether a still belongs to the round that runs.
+---@param still table
+---@return boolean
+function Testbed:isWanted(still)
+    local round = self.round.name
+    if round == "low" then return still.low == true end
+    return (still.key == true) == (round == "key")
+end
+
 ---Goes through the stills of a phase, the wormhole held at each one's moment.
 ---@param phase string
 ---@return boolean done
 function Testbed:stills(phase)
     local list, wormhole = STILLS[phase], self.wormhole
-    while list[self.still] and self.isLow and not list[self.still].low do self.still = self.still + 1 end
+    while list[self.still] and not self:isWanted(list[self.still]) do self.still = self.still + 1 end
     local still = list[self.still]
     if not still then return true end
     if self.viewed == 0 then
@@ -199,17 +217,42 @@ function Testbed:stills(phase)
     return false
 end
 
----Places a ship in the wormhole's frame (its radii), its bow toward it.
+---Places a ship in a frame (its radii), its bow toward it.
 ---@param kind string
 ---@param p number[]
+---@param frame GatePassageFrame|nil The wormhole's
 ---@return Entity
-function Testbed:ship(kind, p)
-    local frame = self.wormhole.frame
+function Testbed:ship(kind, p, frame)
+    frame = frame or self.wormhole.frame
     local ship = SpawnerSystem:spawnAgent({ kind = kind, position = placeIn(frame, p, frame.radius),
         owner = PlayerManager:getPlayer(), economy = false })
     local body = ship:get(Physics.RigidBody):getRigidBody()
     body:setRot(Quat.FromLookUp(Vec3f(-frame.f.x, -frame.f.y, -frame.f.z), frame.u))
+    self.ships[#self.ships + 1] = ship
     return ship
+end
+
+---Goes on to the next round, or ends after the last one. What the round before left behind goes.
+---@param why string|nil Why the one before could not go on
+function Testbed:nextRound(why)
+    if why then self:check(false, "round %s: %s", self.round and self.round.name or "none", why) end
+    Travel.OwnWormholeSystem:clear()
+    for _, ship in ipairs(self.ships or {}) do
+        if Registry:hasEntity(ship) then
+            local passage = Travel.PassageSystem.passages[ship.id]
+            if passage then Travel.PassageSystem:finish(passage) end
+            Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        end
+    end
+    self.ships, self.fleet, self.asked, self.wormhole = {}, {}, {}, nil
+    self.leapt, self.sinks, self.gone, self.halfView, self.breaks = nil, nil, nil, 1, 0
+    self.roundAt = (self.roundAt or 0) + 1
+    self.round = ROUNDS[self.roundAt]
+    if not self.round then return self:finish() end
+    Log.Info("OwnWormhole: round %s", self.round.name)
+    self:setQuality(self.round.quality)
+    self.holder = self:ship(KIND, { 0, 0, 0 }, self.place)
+    self:go("begin")
 end
 
 Testbed.steps = {}
@@ -224,19 +267,24 @@ function Testbed.steps:settle()
     local place = Position(mouth.x + f.x * 260 * radius + r.x * 90 * radius, mouth.y + 40 * radius,
         mouth.z + f.z * 260 * radius + r.z * 90 * radius)
     self:placeShip(self.playerShip, Position(place.x + r.x * 40, place.y, place.z + r.z * 40), Vec3f(1, 0, 0), 0)
-    self.holder = SpawnerSystem:spawnAgent({ kind = KIND, position = place, owner = PlayerManager:getPlayer(),
-        economy = false })
-    self:go("begin")
+    -- Where the ship that opens it stands, its bow away from the gate.
+    self.place = { mouth = place, radius = radius, f = Vec3f(-f.x, 0, -f.z):normalize(),
+        r = Vec3f(-r.x, 0, -r.z):normalize(), u = Vec3f(0, 1, 0) }
+    self:nextRound()
 end
 
 function Testbed.steps:begin()
     if self.frames < 30 then return end
-    self.quality = self.quality or GameState.render.volumeQuality
     self.wormhole = Travel.OwnWormholeSystem:open(self.holder, { gatherS = GATHER_S, seed = 11 })
-    if not self:check(self.wormhole ~= nil, "a %s opens a wormhole", KIND) then return self:finish() end
+    if not self.wormhole then return self:nextRound("the ship opens no wormhole") end
     local w, metre = self.wormhole, 1e-4
     self:check(w.frame.radius * 0.85 >= w.side, "it is wide enough for it: %.0f m across for a ship %.0f m long",
         2 * w.frame.radius / metre, 2 * w.half / metre)
+    if self.round.isOpen then
+        w.gathered, w.torn = 1, 1
+        w:go("open")
+        return self:go("open")
+    end
     self:go("gather")
 end
 
@@ -253,14 +301,13 @@ end
 
 function Testbed.steps:open()
     if not self:stills("open") then return end
-    if self.isLow then
+    self.sent, self.through, self.nextAt = 0, 0, 0
+    self:look("whole")
+    if self.round.after == "closing" then
         self:look("front")
         Travel.OwnWormholeSystem:close(self.wormhole)
-        return self:go("closing")
     end
-    self.fleet = {}
-    self:look("whole")
-    self:go("gathers")
+    self:go(self.round.after)
 end
 
 -- The fleet takes its places before the opening, a ship every other frame.
@@ -277,14 +324,12 @@ function Testbed.steps:gathers()
     end
     if self.frames < 2 * #FLEET + 40 then return end
     self:take("18-the-fleet-waits")
-    self.sent, self.through, self.nextAt = 0, 0, 0
     self:look("bow")
     self:go("fleet")
 end
 
 function Testbed.steps:fleet()
     local now = Travel.PassageSystem.time
-    self.asked = self.asked or {}
     if self.sent < #FLEET and now >= self.nextAt then
         self.sent = self.sent + 1
         self.asked[self.sent] = true
@@ -322,6 +367,8 @@ function Testbed.steps:last()
     if not Registry:hasEntity(ship) then
         self:check(Engine:getTime() - self.stepAt < 40, "the %s is through after %.1f s", KIND,
             Engine:getTime() - self.stepAt)
+        -- (The next round shows how it closes.)
+        if self.round.name == "key" then return self:nextRound() end
         self:look("front")
         return self:go("closing")
     end
@@ -333,12 +380,11 @@ function Testbed.steps:last()
     if not passage then return end
     if not self.gone and passage.at > 0.5 * passage.glide then
         self.gone = 1
-        self:take("21-the-dreadnought-goes")
+        return self:take("21-the-dreadnought-goes")
     end
     if passage.at < passage.glide + 1.1 * passage.half / passage.speed then return end
     -- Held as far as the plane through its middle, and seen from three sides.
-    local views = { "whole", "side", "behind", "chase" }
-    self.halfView = self.halfView or 1
+    local views = self.round.name == "key" and { "whole", "side", "behind", "chase" } or {}
     if self.halfView > #views then return end
     passage.at = passage.glide + 1.1 * passage.half / passage.speed
     if self.viewed == 0 then self:look(views[self.halfView]) end
@@ -368,13 +414,7 @@ end
 function Testbed.steps:over()
     if #Travel.OwnWormholeSystem.all > 0 then return end
     self:check(self.wormhole.lane == nil, "nothing is left of it")
-    if self.isLow then return self:finish() end
-    -- Once more on the lowest quality.
-    self.isLow = true
-    self:setQuality("low")
-    local at = self.wormhole.frame
-    self.holder = self:ship(KIND, { 0, 0, 3 * self.wormhole.half / at.radius })
-    self:go("begin")
+    self:nextRound()
 end
 
 function Testbed:onInput(data)
@@ -385,10 +425,25 @@ function Testbed:onInput(data)
     self:holdCamera()
     if self.shot then return end
     if Engine:getTime() - self.stepAt > STEP_S then
-        self:check(false, "step %s is over in %d s", self.step, STEP_S)
+        local why = string.format("%s takes over %d s", self.step, STEP_S)
+        if self.step ~= "settle" then return self:nextRound(why) end
+        self:check(false, "%s", why)
         return self:finish()
     end
-    Testbed.steps[self.step](self)
+    local ok, err = pcall(Testbed.steps[self.step], self)
+    if ok then return end
+    if self.step == "settle" then
+        self:check(false, "settle: %s", tostring(err))
+        return self:finish()
+    end
+    -- One picture that breaks must not take the others with it.
+    self.breaks = self.breaks + 1
+    self:check(false, "%s, picture %d: %s", self.step, self.still, tostring(err))
+    if STILLS[self.step] and self.breaks < 20 then
+        self.still, self.viewed = self.still + 1, 0
+    else
+        self:nextRound()
+    end
 end
 
 return Testbed
