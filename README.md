@@ -73,6 +73,7 @@ Exposure, shadows, haze, antialiasing: what the renderer does to every scene
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [planet-haze](rendering/planet-haze) | 1 | 2026-12-27 | 2026-12-27 | [`9ad938762`](https://github.com/Limit-Theory-Redux/ltheory/commit/9ad938762) | 0 | [#1544](https://github.com/Limit-Theory-Redux/ltheory/issues/1544) |
 | [flare-occlusion](rendering/flare-occlusion) | 8 | 2026-12-26 | 2026-12-26 | [`a5dfc02bf`](https://github.com/Limit-Theory-Redux/ltheory/commit/a5dfc02bf) | 9 | [#1410](https://github.com/Limit-Theory-Redux/ltheory/issues/1410) |
 | [belt-cull](rendering/belt-cull) | 2 | 2026-12-24 | 2026-12-24 | [`8bf281bf0`](https://github.com/Limit-Theory-Redux/ltheory/commit/8bf281bf0) | 60 | [#1163](https://github.com/Limit-Theory-Redux/ltheory/issues/1163) |
 | [fog-detail](rendering/fog-detail) | 2 | 2026-12-24 | 2026-12-24 | [`eab2a4157`](https://github.com/Limit-Theory-Redux/ltheory/commit/eab2a4157) | 34 | [#1197](https://github.com/Limit-Theory-Redux/ltheory/issues/1197) |
