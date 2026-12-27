@@ -155,7 +155,7 @@ local function names(card, age, alpha)
             Gui:setSpacing(2)
             Gui:setChildrenHorizontalAlignment(AlignHorizontal.Center)
             rising(person.name, size, card.hero and 0.08 or 0.04, C.Ink, since, alpha)
-            if person.note then quiet(person.note, 17, C.Ink3, since - 0.4, alpha) end
+            if person.note then quiet(person.note, 17, C.Ink2, since - 0.4, alpha) end
             Gui:endContainer()
         end
         Gui:endContainer()
@@ -186,7 +186,7 @@ local function stage(ctx, bar)
     end
     if card.foot then
         Style.gap(nil, 18)
-        quiet(card.foot, 14, C.Ink3, age - NAMES_AT - 0.9, alpha)
+        quiet(card.foot, 15, C.Ink2, age - NAMES_AT - 0.9, alpha)
     end
     Style.fill()
     Gui:endContainer()
