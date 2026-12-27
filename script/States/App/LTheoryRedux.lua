@@ -1858,10 +1858,19 @@ function LimitTheoryRedux:onInput(data)
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
-        -- Targets: the contact nearest the reticle (again: the next one there), or none.
+        -- Targets: what the player looks at, the next contact near the reticle, or none.
+        if ShipActions.LockAhead:isPressed() and not typing and self.mapMode == 0 then
+            FlightPointer:lockAhead(self.player)
+        end
         if ShipActions.LockTarget:isPressed() and not typing and self.mapMode == 0 then
             PlayerAim:targetNearestReticle(self.playerShip)
         end
+        -- Held, once: the lock's own press has gone before it.
+        local holding = ShipActions.StepTarget:isHeld(Config.game.playerAim.stepHoldS)
+        if holding and not self.steppedTarget and not typing and self.mapMode == 0 then
+            PlayerAim:targetNearestReticle(self.playerShip)
+        end
+        self.steppedTarget = holding
         if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then
             PlayerAim:clearTarget()
             FlightPointer:select(nil)

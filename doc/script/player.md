@@ -118,7 +118,12 @@ group (see [Weapon groups](#weapon-groups)) whenever the trigger is held, at a t
   apart), so the stream runs to the cursor however the ship flies or slides. With something solid
   under the cursor it carries none, and hits that point. The change takes `carryBlendS`. Beams and
   homing missiles are not affected. The AI's shots carry none of their ship's velocity.
-- **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
+- **Targets**: the middle mouse button (X on a controller) locks what is at the middle of the view, at
+  the pointer while the cursor is free, of any kind the free cursor knows. It takes what lies within
+  `lockConeDeg` of that line (`LockPick`): small things before belts' rocks and before worlds, the more
+  in the middle first and, within a degree of each other, the nearer. Pressed again it takes the one
+  behind, then the first again; with nothing there what is locked stays. What the weapons can't target
+  is selected, as a click on it does. Tab (X held) picks the contact nearest the reticle (again: the next
   one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
   whose lead lies nearest the aim ray within its cone.
 - **The lead**: for each kind of weapon in the picked group, where the cursor is put for its shot to meet the
