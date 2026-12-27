@@ -778,21 +778,22 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
     face(dormant, body, nx, ny, nz)
 end
 
----The damage a second a ship of a kind deals from afar when every shot hits: against a large ship, whom point defence
----does little to, by its pairs of heavy and line guns, else its `virtualDps`.
+---The damage a second a ship of a kind deals from afar when every shot hits: by its pairs of guns, those of its point
+---defence only against ships that aren't large; a kind without point defence by its `virtualDps`.
 ---@param kindDef ShipKindDefinition
 ---@param size string The target's size class
 ---@return number
 local function farRate(kindDef, size)
-    local count = CombatPower.LARGE[size] and HullStyleDefs.heavyAndLinePairs(kindDef.name)
-    return count and count * Config.game.battles.pairToLarge or kindDef.virtualDps or 0
+    local guns, light = HullStyleDefs.gunPairsOf(kindDef.name)
+    if not guns then return kindDef.virtualDps or 0 end
+    local pair = Config.game.battles.farPairs
+    return guns * pair.heavyAndLine + (CombatPower.LARGE[size] and 0 or light * pair.pointDefense)
 end
 
 ---A virtual armed ship fights its target by rates: while the target is hostile, armed (a raid's prey
----is held up, not shot) and within `fightRange`, it deals the ship's kind's `virtualDps` a second
----(`farRate`), times the share of the
----shots that hit such a target (`CombatPower.hitOn`), its luck and the decision's burst. As a shot in
----the scene does, the damage takes the target's shield down first (holding off its recharge,
+---is held up, not shot) and within `fightRange`, it deals its kind's damage a second (`farRate`), times
+---the share of the shots that hit such a target (`CombatPower.hitOn`), its luck and the decision's
+---burst. As a shot in the scene does, the damage takes the target's shield down first (holding off its recharge,
 ---`ShieldSystem:absorbed`) and the rest its hull, reported as hits are (`DamageEvents`), so the target
 ---is destroyed and its wreck left as a shot-down ship's.
 ---@param ship Entity

@@ -150,9 +150,11 @@ Config.game = {
         -- And the part of it at a large hull this narrow (a destroyer's), up to all of it at a radius of `fullM`:
         -- heavy bolts scatter wider than its shield from the range large ships fight at.
         hitNarrow   = { share = 0.6, radiusM = 180, fullM = 370 },
-        -- The damage a second a pair of heavy or line guns deals a large ship in a fight far from the camera: what
-        -- of the pair the hull lets bear, about the same over the four styles.
-        pairToLarge = 32,
+        -- The damage a second a pair of a ship's guns deals in a fight far from the camera when every shot hits: what
+        -- of a pair its hull lets bear, about the same over the four styles. `heavyAndLine` against ships of any
+        -- size, `pointDefense` against all but large ones. A frigate has a pair of each: 120, the rate its far
+        -- fights were calibrated with (`Testbeds/Battle`, its twin mode).
+        farPairs    = { heavyAndLine = 32, pointDefense = 56 },
         -- What the player is told: a witness reports again after `reportS`; a report is forgotten after
         -- `forgetS`; a guess is off by up to `guess` of the strength either way.
         reportS     = 30,

@@ -187,8 +187,8 @@ a destroyer, with four pairs of them, would beat a cruiser.
 - `Config.weapons.damageToLarge` holds the share by role. `SizeDamage.shareOn`
   applies it where a shot or a beam strikes.
 - Stations are not of a large size class, so they take all of it.
-- A virtual ship fights a large ship by its pairs of heavy and line guns (`Config.game.battles.pairToLarge` each),
-  others by its kind's `virtualDps`.
+- A virtual ship with point defence fights by its pairs of guns (`Config.game.battles.farPairs`), and its point
+  defence counts nothing against a large ship.
 
 ## What point defence aims at
 

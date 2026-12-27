@@ -257,16 +257,18 @@ function HullStyleDefs.radiusOf(kindName)
     return sized and sized.radiusM
 end
 
----How many pairs of heavy and line guns a kind has, the ones that do a large ship full damage, or nil for a kind
----without point defence, all of whose guns do.
+---How many pairs of guns a kind with point defence has: its heavy and line guns, which do a ship of any size full
+---damage, and its point defence. Nil for a kind without point defence.
 ---@param kindName string
----@return integer|nil
-function HullStyleDefs.heavyAndLinePairs(kindName)
-    local count, light = 0, false
+---@return integer|nil heavyAndLine
+---@return integer|nil pointDefense
+function HullStyleDefs.gunPairsOf(kindName)
+    local guns, light = 0, 0
     for _, mount in ipairs(HARDPOINTS[kindName] or {}) do
-        if mount.mountRole == Weapon.MountRole.PointDefense then light = true else count = count + 1 end
+        if mount.mountRole == Weapon.MountRole.PointDefense then light = light + 1 else guns = guns + 1 end
     end
-    return light and count or nil
+    if light == 0 then return nil end
+    return guns, light
 end
 
 ---Roll hull features by another ship-generation ruleset (`Config.Gen.ShipRulesets`) from now on.
