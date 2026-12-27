@@ -20,8 +20,6 @@
 ---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
 ---@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera (`DormantShipSystem`), for an armed kind
----@field virtualDpsLarge number|nil The same against a large ship (`CombatPower.LARGE`), whom its point defence does
----little to; `virtualDps` when nil
 ---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil). Tuned for combat
 ---at the doctrines' combat speeds: a fighter lasts about forty seconds in a dogfight.
 ---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
@@ -55,25 +53,25 @@ local ShipKinds = {
     Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
         armament = "Frigate", sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship",
-        virtualDps = 120, virtualDpsLarge = 55,
+        virtualDps = 120,
         shield = 3000, shieldRegen = 75, droneBay = { kind = "Strike", capacity = 4 }, hullClass = "Medium", upkeep = 4 },
     -- A fast hunter and escort: it catches what a frigate can't and outlasts the fighters it flies with, with no
     -- heavy gun and no drones.
     Corvette = { name = "Corvette", capacity = 200, miningLaser = false, armed = true, credits = 6000,
         crew = { "Captain", "Mate", "Hand" }, scrap = 75, wreckIntegrity = 500, armament = "Capital",
-        sizeClass = "small", hullHealth = 3000, flightProfile = "Corvette", virtualDps = 60, virtualDpsLarge = 35,
+        sizeClass = "small", hullHealth = 3000, flightProfile = "Corvette", virtualDps = 60,
         shield = 1000, shieldRegen = 40, hullClass = "Compact", upkeep = 2 },
     -- A guard for big ships: point defence all round against fighters, bombers and missiles, one pair of heavy guns.
     Destroyer = { name = "Destroyer", capacity = 350, miningLaser = false, armed = true, credits = 30000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand" }, scrap = 280, wreckIntegrity = 1900,
         armament = "Capital", sizeClass = "large", hullHealth = 22000, flightProfile = "Destroyer",
-        virtualDps = 200, virtualDpsLarge = 100,
+        virtualDps = 200,
         shield = 6500, shieldRegen = 120, hullClass = "Large", upkeep = 6 },
     -- Leads a group where there is no battleship: as many heavy guns, two thirds of the hull, drones of its own.
     Cruiser = { name = "Cruiser", capacity = 380, miningLaser = false, armed = true, credits = 45000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 420, wreckIntegrity = 2800,
         armament = "Capital", sizeClass = "large", hullHealth = 38000, flightProfile = "Cruiser",
-        virtualDps = 300, virtualDpsLarge = 140,
+        virtualDps = 300,
         shield = 10000, shieldRegen = 180, droneBay = { kind = "Strike", capacity = 6 }, hullClass = "Heavy",
         upkeep = 8 },
     -- Capital ships: very large hulls, slow and heavily armed, that lead a battle group (`BattleGroupDefs`) rather
@@ -81,12 +79,12 @@ local ShipKinds = {
     Battleship = { name = "Battleship", capacity = 400, miningLaser = false, armed = true, credits = 60000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 4000,
         armament = "Capital", sizeClass = "large", hullHealth = 60000,
-        flightProfile = "Capital", virtualDps = 400, virtualDpsLarge = 130, shield = 15000, shieldRegen = 250,
+        flightProfile = "Capital", virtualDps = 400, shield = 15000, shieldRegen = 250,
         droneBay = { kind = "Strike", capacity = 8 }, hullClass = "VeryLarge", upkeep = 10 },
     Dreadnought = { name = "Dreadnought", capacity = 1000, miningLaser = false, armed = true, credits = 150000,
         crew = { "Captain", "Mate", "Mate", "Mate", "Hand", "Hand", "Hand", "Hand" }, scrap = 1800,
         wreckIntegrity = 12000, armament = "Capital", sizeClass = "large", hullHealth = 150000,
-        flightProfile = "Dreadnought", virtualDps = 1000, virtualDpsLarge = 240, shield = 37500, shieldRegen = 600,
+        flightProfile = "Dreadnought", virtualDps = 1000, shield = 37500, shieldRegen = 600,
         droneBay = { kind = "Strike", capacity = 16 }, hullClass = "VeryLarge", upkeep = 25, buys = false },
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its
     -- kind's size, from a large hull, or a very large one for the biggest holds.

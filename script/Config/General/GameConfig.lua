@@ -150,6 +150,9 @@ Config.game = {
         -- And the part of it at a large hull this narrow (a destroyer's), up to all of it at a radius of `fullM`:
         -- heavy bolts scatter wider than its shield from the range large ships fight at.
         hitNarrow   = { share = 0.6, radiusM = 180, fullM = 370 },
+        -- The damage a second a pair of heavy or line guns deals a large ship in a fight far from the camera: what
+        -- of the pair the hull lets bear, about the same over the four styles.
+        pairToLarge = 32,
         -- What the player is told: a witness reports again after `reportS`; a report is forgotten after
         -- `forgetS`; a guess is off by up to `guess` of the strength either way.
         reportS     = 30,

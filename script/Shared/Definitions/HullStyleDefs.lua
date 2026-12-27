@@ -92,7 +92,7 @@ local CAPITAL_KINDS = {
 -- The other kinds, drones to dreadnoughts, and the mounts each has.
 local HARDPOINTS = { Drone = DRONE_GUNS, Fighter = FIGHTER_GUNS, Bomber = BOMBER_LAUNCHERS, Hauler = {}, Miner = {},
     Frigate = FRIGATE_DECKS, Corvette = capitalGuns(0, 1, 1), Destroyer = capitalGuns(1, 2, 4),
-    Cruiser = capitalGuns(2, 2, 2), Battleship = capitalGuns(2, 2, 3), Dreadnought = capitalGuns(4, 3, 4) }
+    Cruiser = capitalGuns(2, 2, 2), Battleship = capitalGuns(2, 3, 3), Dreadnought = capitalGuns(4, 3, 4) }
 
 ---@class HullStyle
 ---@field name string
@@ -255,6 +255,18 @@ HullStyleDefs.BIG_KIND_ORDER = BIG_KIND_ORDER
 function HullStyleDefs.radiusOf(kindName)
     local sized = BIG_KINDS[kindName] or CAPITAL_KINDS[kindName]
     return sized and sized.radiusM
+end
+
+---How many pairs of heavy and line guns a kind has, the ones that do a large ship full damage, or nil for a kind
+---without point defence, all of whose guns do.
+---@param kindName string
+---@return integer|nil
+function HullStyleDefs.heavyAndLinePairs(kindName)
+    local count, light = 0, false
+    for _, mount in ipairs(HARDPOINTS[kindName] or {}) do
+        if mount.mountRole == Weapon.MountRole.PointDefense then light = true else count = count + 1 end
+    end
+    return light and count or nil
 end
 
 ---Roll hull features by another ship-generation ruleset (`Config.Gen.ShipRulesets`) from now on.

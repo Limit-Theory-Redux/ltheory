@@ -11,6 +11,7 @@ local PresenceComponents = require("Modules.Presence.Components")
 local Rendering = require("Modules.Rendering.Components")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 local CombatPower = require("Shared.Combat.CombatPower")
+local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
 
 -- Design: doc/script/presence.md
 
@@ -777,9 +778,19 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
     face(dormant, body, nx, ny, nz)
 end
 
+---The damage a second a ship of a kind deals from afar when every shot hits: against a large ship, whom point defence
+---does little to, by its pairs of heavy and line guns, else its `virtualDps`.
+---@param kindDef ShipKindDefinition
+---@param size string The target's size class
+---@return number
+local function farRate(kindDef, size)
+    local count = CombatPower.LARGE[size] and HullStyleDefs.heavyAndLinePairs(kindDef.name)
+    return count and count * Config.game.battles.pairToLarge or kindDef.virtualDps or 0
+end
+
 ---A virtual armed ship fights its target by rates: while the target is hostile, armed (a raid's prey
 ---is held up, not shot) and within `fightRange`, it deals the ship's kind's `virtualDps` a second
----(`virtualDpsLarge` to a large ship, whom its point defence does little to), times the share of the
+---(`farRate`), times the share of the
 ---shots that hit such a target (`CombatPower.hitOn`), its luck and the decision's burst. As a shot in
 ---the scene does, the damage takes the target's shield down first (holding off its recharge,
 ---`ShieldSystem:absorbed`) and the rest its hull, reported as hits are (`DamageEvents`), so the target
@@ -801,7 +812,7 @@ function DormantShipSystem:fight(ship, dormant, dt)
     local targetable = target:get(ConstructComponents.Targetable)
     local size = targetable and targetable:getSizeClass() or "small"
     local kindDef = dormant.kindDef
-    local dps = kindDef and (CombatPower.LARGE[size] and kindDef.virtualDpsLarge or kindDef.virtualDps) or 0
+    local dps = kindDef and farRate(kindDef, size) or 0
     local health = target:get(require("Modules.Core.Components").Health)
     if dps <= 0 or not health or health:isDestroyed() then return end
     local burst = 1 + (2 * self.rng:getUniform() - 1) * self.burstSpread
