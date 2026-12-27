@@ -164,4 +164,4 @@ A hit knocks charge out of a drive that charges or runs (`TravelDriveSystem:onHi
 | Freighter | about 4 | about 8 |
 | Bulk freighter | about 10 | far more |
 
-The ships' numbers in `ShipKindDefs` come from this table, with a fighter's average fire from afar: 18 damage a second at a small or a narrow ship, up to 30 at a wide one.
+The ships' shields (a module of each one's loadout, `ModuleDesignDefs`) and their `driveStrength` come from this table, with a fighter's average fire from afar: 18 damage a second at a small or a narrow ship, up to 30 at a wide one.

@@ -23,6 +23,7 @@ local PlayerController      = require("Modules.Constructs.Systems.PlayerControll
 local ShipActions           = require("Input.ActionBindings.ShipActions")
 local CoreComponents        = require("Modules.Core.Components")
 local DamageEvents          = require("Shared.Helpers.DamageEvents")
+local Fitting               = require("Modules.Fitting")
 local ShipKinds             = require("Shared.Definitions.ShipKindDefs")
 
 ---@class ConstructsFlightControlTest: Application
@@ -586,6 +587,17 @@ function FlightControlTest:checkDriveHits()
     self:despawn(ship)
 end
 
+---The shield a ship of `kind` is built with: what its loadout's shield generators hold.
+---@param kind ShipKindDefinition
+---@return number
+local function shieldOf(kind)
+    local designs, shield = Fitting.FittingData.get().designs, 0
+    for _, id in ipairs(Fitting.Loadouts.get()[kind.name].internal) do
+        shield = shield + (designs[id].stats.maxShield or 0)
+    end
+    return shield
+end
+
 ---Seconds a ship of `kind` takes to charge its drive under steady fire, that starts `before` seconds earlier (as it
 ---does for a ship that leaves a station); nil when the fire holds it.
 ---@param kind ShipKindDefinition
@@ -597,7 +609,7 @@ function FlightControlTest:chargeUnderFire(kind, fire, before)
     ship.entity:add(CoreComponents.Health(kind.hullHealth))
     ship.entity:add(ConstructComponents.Targetable()):setSizeClass(kind.sizeClass or "small")
     ship.drive:setStrength(kind.driveStrength)
-    local shield, seconds = kind.shield, 0
+    local shield, seconds = shieldOf(kind), 0
     local function step()
         local absorbed = math.min(shield, fire * STEP)
         shield = shield - absorbed
