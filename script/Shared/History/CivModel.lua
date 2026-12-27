@@ -264,6 +264,8 @@ CivModel.Kind = {
     -- What the live game wrote into the history (`Modules/Strategy`): a battle fought in a system, a
     -- station lost in one, and the player's deeds (outcome station: one destroyed; built, lost: one of their own).
     Battle = "battle", StationLost = "stationLost", Deed = "deed",
+    -- Good done by the player (`LiveDeeds`; outcome saved, relief or trail).
+    GoodDeed = "goodDeed",
     -- Order and piracy (`CivOrderProcess`): a system falling into lawlessness and cleared again, and a
     -- pirate haven rising in one, becoming a pirate realm, or falling (`outcome` rose, realm or fell).
     -- A leader or a known officer killed in war (`CivStrategyProcess`; outcome "leader" for a leader).

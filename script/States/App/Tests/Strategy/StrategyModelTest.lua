@@ -90,7 +90,6 @@ function StrategyModelTest:rules()
     local fleet, worth = model.factions[a].fleet, held[1].fleet / 10
     sig:emit("combat.stationLost", b, a, system.id)
     sig:emit("player.shipKill", a, system.id)
-    sig:emit("player.stationBuilt", a, system.id)
     sig:emit("player.stationLost", b, system.id)
     sig:emit("economy.traded", a, system.id, nil, 100000)
     local tension = model:relation(a, b).tension
@@ -99,7 +98,8 @@ function StrategyModelTest:rules()
     local state = { grown = {}, ticks = 0 }
     local year = model.year
     -- The facts alone first (a tick of no time, as a jump writes them), then a tick that steps.
-    Mind.tick(model, state, { system = system.id, live = live, signals = sig:fold(), years = 0, who = "Captain Test" }, StrategyConfig)
+    Mind.tick(model, state, { system = system.id, live = live, signals = sig:fold(), years = 0, who = "Captain Test",
+        deeds = { { kind = "built", system = system.id, realm = a } } }, StrategyConfig)
     for _, f in ipairs(live) do
         local h = model:holding(system, f.faction)
         local want = f.stations * Mind.stationRatio(f)
