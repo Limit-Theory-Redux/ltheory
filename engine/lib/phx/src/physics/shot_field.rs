@@ -99,9 +99,15 @@ impl ShotField {
             return;
         };
         let c = self.contacts[ci];
-        let desired = (c.pos + c.vel * g.lead - from).normalize_or(DVec3::NEG_Z);
         let v = self.vel[s];
         let speed = v.length();
+        // No further ahead than the time left to fly: near a fast target it would pass in front of it.
+        let lead = if speed > 0.0 {
+            g.lead.min((c.pos - from).length() / speed)
+        } else {
+            g.lead
+        };
+        let desired = (c.pos + c.vel * lead - from).normalize_or(DVec3::NEG_Z);
         let current = v.normalize_or(DVec3::NEG_Z);
         let dir = rotate_toward(current, desired, g.turn_rate * dt);
         let max_speed = if g.max_speed > 0.0 {
@@ -261,9 +267,9 @@ impl ShotField {
         slot as u32
     }
 
-    /// Makes the shot at `slot` guided: it turns toward its target's place `lead` seconds ahead at
-    /// up to `turn_rate` radians a second, speeding up by `accel` up to `max_speed` (0: no limit),
-    /// for `fuel` seconds (negative: as long as it flies).
+    /// Makes the shot at `slot` guided: it turns toward its target's place `lead` seconds ahead (or
+    /// when it gets there, if that is sooner) at up to `turn_rate` radians a second, speeding up by
+    /// `accel` up to `max_speed` (0: no limit), for `fuel` seconds (negative: as long as it flies).
     #[bind(name = "SetGuidance")]
     pub fn set_guidance(
         &mut self,
@@ -556,6 +562,24 @@ mod tests {
         f.clear_contacts();
         f.step(1.0);
         assert!(!f.is_steering(s));
+    }
+
+    #[test]
+    fn a_guided_shot_meets_a_small_fast_target_crossing_its_way() {
+        // Whatever the step: at the lead's full 0.35 s it would pass 140 ahead of a target 20 wide.
+        for rate in [20.0, 60.0, 240.0] {
+            let (dt, speed, lead) = (1.0 / rate, 400.0, 0.35);
+            let mut f = ShotField::new();
+            let s = f.add(0.0, 0.0, 0.0, 16_000.0, 0.0, 0.0, 4.0, 1, 2, 7, 0.0);
+            f.set_guidance(s, 1.0, 34_000.0, 37_000.0, lead, 4.0);
+            let hit = (1..=(2.0 * rate) as i32).any(|i| {
+                f.clear_contacts();
+                let y = speed * dt * f64::from(i);
+                f.add_contact(7, 20_000.0, y, 0.0, 0.0, speed, 0.0, 20.0, true, 0);
+                f.step(dt) == 1
+            });
+            assert!(hit, "at {rate} steps a second");
+        }
     }
 
     #[test]
