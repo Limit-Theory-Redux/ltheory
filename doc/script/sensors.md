@@ -629,7 +629,8 @@ cargo run -p ltr -- SensorNearbyTest
 `SensorBodiesTest` checks, in a game, that every star, planet, moon and belt rock near the ship has a
 signature and goes by the name discovery allows, that the star is heard and marked wherever the ship is, and that a
 planet and a moon are marked, classed from close by, identified in good starlight, and not heard from afar.
-With `LTHEORY_BODIES_SHOT` set to a path, it saves pictures of the tuning panel for each there:
+With `LTHEORY_BODIES_SHOT` set to a path, it saves pictures there of the tuning panel for each, and of the star's
+mark from afar:
 
 ```sh
 cargo run -p ltr -- SensorBodiesTest

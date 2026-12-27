@@ -9,7 +9,7 @@
 -- - the HUD marks the star, the planet and the moon the ship is at, and the star past the outermost orbit too.
 -- Logs each failed check and ends with a failure exit code. With LTHEORY_BODIES_SHOT set to a path
 -- without an ending, saves screenshots there of the tuning panel with the star, a planet and a moon as the
--- sensor's target, and of the ship among a belt's rocks.
+-- sensor's target, of the star's mark from past the outermost orbit, and of the ship among a belt's rocks.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr SensorBodiesTest
 local Scenarios = require('Config.Scenarios')
@@ -137,11 +137,12 @@ function SensorBodiesTest:checkUnheard(where, what, entity)
         tostring(r and r.passive.snr))
 end
 
---- Makes a body the sensor's target, and shows the panel with it if there are shots to take.
+--- Makes a body the sensor's target, and shows the panel with it if there are shots to take; with nil, no target
+--- and no panel.
 function SensorBodiesTest:aimAt(entity)
     local sensor = self.playerShip:get(SensorComponents.Sensor)
     sensor:setTargetEntity(entity)
-    panel:update(SHOT and { sensor = sensor, hull = "frigate", selected = 0 } or nil)
+    panel:update(SHOT and entity and { sensor = sensor, hull = "frigate", selected = 0 } or nil)
 end
 
 function SensorBodiesTest:shoot(name)
@@ -248,7 +249,11 @@ function steps.leave(self)
     if self:elapsed() < 1 then return end
     local s, far = transformOf(self.star):getPos(), 0
     for _, planet in ipairs(self.planetList) do far = math.max(far, s:distance(transformOf(planet):getPos())) end
-    self:movePlayer(Position(s.x + 0.6 * far, s.y + 1.2 * far, s.z))
+    -- the ship never turns: on the first planet's side of the star, a little above it, the star is in view
+    -- as it is at that planet
+    local p = transformOf(self.planetList[1]):getPos()
+    local out = 1.35 * far / s:distance(p)
+    self:movePlayer(Position(s.x + (p.x - s.x) * out, s.y + (p.y - s.y) * out + 0.05 * far, s.z + (p.z - s.z) * out))
     self:aimAt(self.star)
     self:go("edge")
 end
@@ -262,6 +267,19 @@ function steps.edge(self)
     end
     self:checkUnheard("past the outermost orbit", "a moon", self.moons[1])
     self:shoot("star")
+    self:go("untarget")
+end
+
+function steps.untarget(self)
+    if self:elapsed() < 1 then return end
+    self:aimAt(nil)
+    self:go("unaimed")
+end
+
+function steps.unaimed(self)
+    if self:elapsed() < SETTLE_S then return end
+    self:checkMarked("past the outermost orbit, no target", "the star", self.star)
+    self:shoot("far")
     self:go("last")
 end
 

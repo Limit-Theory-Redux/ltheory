@@ -139,12 +139,13 @@ all on the quick switcher; the first mode is in use.
 | Edge markers | hidden | hidden | always | always | hidden |
 
 **Places in view** marks the stars, planets, moons, stations and gates the player knows, at any distance, with their
-map icons; ships and what else the sensor hears are the contacts' (see [sensors.md](sensors.md)), as long as the mode
-shows those: where it hides them, a station the sensor hears keeps its icon here. Rocks get no mark. Its words are
-quiet: the nearest three have their name in faint words, and what is near the middle of the view its name and distance
-in clear ones. What the free cursor names itself, under it or selected ([player.md](player.md)), gets no second name
-here nor at a contact's mark. A place shows under the name discovery gives it ([discovery.md](discovery.md)), a planet
-only clear of its star, a moon only clear of its planet, and a station the sensor marks only once.
+map icons, a star with a ring round it (its glare would drown an icon). Ships and what else the sensor hears are the
+contacts' (see [sensors.md](sensors.md)), as long as the mode shows those: where it hides them, a station the sensor
+hears keeps its icon here. Rocks get no mark. Its words are quiet: the nearest three have their name in faint words,
+and what is near the middle of the view its name and distance in clear ones. What the free cursor names itself, under
+it or selected ([player.md](player.md)), gets no second name here nor at a contact's mark. A place shows under the
+name discovery gives it ([discovery.md](discovery.md)), a planet only clear of its star, a moon only clear of its
+planet, and a station the sensor marks only once.
 
 **While the cursor is free**, places, contacts and the target's brackets show in every mode, clearly: they are what
 it points at (`HudProfile.showing`, for the elements whose declaration has `marks`). With the HUD off they stay off.
