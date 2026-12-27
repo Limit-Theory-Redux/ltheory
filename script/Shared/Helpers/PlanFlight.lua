@@ -152,14 +152,15 @@ end
 local scratchBody, scratchOffset = Position(), Vec3d()
 
 ---Fly the agent to `goal`: a point that moves with `frameBody` keeps its place relative to the
----body, so the NavWorld matches the body's velocity; a bare point stays where it is.
+---body, so the NavWorld matches the body's velocity; a bare point, or one whose body is out of the
+---physics world, stays where it is.
 ---@param nav NavWorld
 ---@param agent integer
 ---@param frameBody RigidBody|nil
 ---@param goal Position
 ---@param arrivalRadius gameunit
 function PlanFlight.setGoal(nav, agent, frameBody, goal, arrivalRadius)
-    if not frameBody then
+    if not frameBody or not nav:hasRigidBody(frameBody) then
         nav:setArrive(agent, goal, arrivalRadius)
         return
     end

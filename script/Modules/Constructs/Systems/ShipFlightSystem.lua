@@ -41,6 +41,13 @@ local function torqueGain(shipEntity)
     return isDriveActive(shipEntity) and DRIVE_STEER_GAIN or 1.0
 end
 
+--- The share of its profile's torque the ship turns with now: a full turn axis gives that much of it.
+---@param shipEntity Entity
+---@return number
+function ShipFlightSystem:torqueShare(shipEntity)
+    return torqueGain(shipEntity)
+end
+
 --- The spin about each of the ship's axes, positive as a positive input on that axis turns it.
 ---@param rb RigidBody
 ---@return number pitch, number yaw, number roll rad/s
