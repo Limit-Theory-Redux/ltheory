@@ -375,18 +375,37 @@ function Commissions:lend(person, data)
     return lent
 end
 
+---A ship serves its owner alone again.
+---@param ship Entity
+function Commissions:recall(ship)
+    local FleetGroup = require("Modules.Player.Components").FleetGroup
+    local ownership = ship:get(Economy.Ownership)
+    local command = ownership and admirals():commandOf(ownership:getOwner())
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    if agent then AgentCommands:lift(ship, agent) end
+    ship:remove(Factions.Service)
+    if ship:get(FleetGroup) then ship:remove(FleetGroup) end
+    if command then command.given[ship.id], command.wings = nil, nil end
+end
+
 ---The ships lent to a person go back to their realm's fleet.
 ---@param person Entity
 function Commissions:release(person)
-    local FleetGroup = require("Modules.Player.Components").FleetGroup
-    for _, ship in ipairs(self:wingOf(person)) do
+    for _, ship in ipairs(self:wingOf(person)) do self:recall(ship) end
+end
+
+---Whoever led a wing is gone: its ships are the realm's again, and one of them that has another owner by now leaves the
+---realm's fleet.
+---@param personId integer
+function Commissions:disband(personId)
+    local ships = {}
+    for ship, service in Registry:view(Factions.Service) do
+        if service.wing == personId then ships[#ships + 1] = ship end
+    end
+    for _, ship in ipairs(ships) do
         local ownership = ship:get(Economy.Ownership)
-        local command = ownership and admirals():commandOf(ownership:getOwner())
-        local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
-        if agent then AgentCommands:lift(ship, agent) end
-        ship:remove(Factions.Service)
-        if ship:get(FleetGroup) then ship:remove(FleetGroup) end
-        if command then command.given[ship.id], command.wings = nil, nil end
+        if not (ownership and admirals():commandOf(ownership:getOwner())) then admirals():leave(ship) end
+        self:recall(ship)
     end
 end
 
@@ -398,6 +417,7 @@ end
 function Commissions:review(project, data)
     local person, leader = Registry:alive(data.target.person), Registry:alive(data.ownerId)
     if not person or not leader then
+        self:disband(data.target.person)
         ProjectManager:finish(project, "failed")
         return
     end
