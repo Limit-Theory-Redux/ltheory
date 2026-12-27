@@ -2,10 +2,11 @@
 -- game survives it whole: starts the Galaxy scenario with its economy, runs it a while, jumps to a
 -- linked system, runs there, and jumps back. After each jump: it ended well, the player is in the
 -- system asked for, in the same ship, at rest at the system's edge on the side it came from; the old
--- system left nothing behind (`sweepSystem`: not its signals nor a fire, and the player's missions are kept); no
+-- system left nothing behind (`sweepSystem`: not its signals, a fire, a blast or its wreckage, and the player's
+-- missions are kept); no
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
--- placed. Back in the first system, the entities and the Lua heap are about where they were on the
--- first visit. The cameras run in the lane, where the scene is held.
+-- placed. Back in the first system, the entities, the event subscriptions and the Lua heap are about where
+-- they were on the first visit. The cameras run in the lane, where the scene is held.
 -- A ship the player bought there before the first jump waits there while they are away
 -- (`FarAssets`) and is back on their return, where it was, with its cargo and crew;
 -- given books that earn, it pays the player while away, as time passes there and not only at the
@@ -45,6 +46,9 @@ local PlayerFinances = require('Modules.Player.Systems.PlayerFinancesSystem')
 local SimClock = require('Shared.Helpers.SimClock')
 local FireSystem = require('Modules.Salvage.Systems.FireSystem')
 local CameraSystem = require('Modules.Cameras.Systems.CameraSystem')
+local DebrisSystem = require('Modules.Constructs.Systems.DebrisSystem')
+local ExplosionEffectEntity = require('Modules.Constructs.Entities.ExplosionEffectEntity')
+local Materials = require('Shared.Registries.Materials')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
@@ -59,6 +63,8 @@ local SHOT_TIMES = { 2.5, 6 }
 local LONGEST_FRAME_MS = 500
 -- How far the entities and the Lua heap may be off their first visit's, back in the first system.
 local RETURN_TOLERANCE = 0.25
+-- The event subscriptions a trip may add: systems the other system needs for the first time.
+local SUBSCRIPTIONS_GROW = 12
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -129,15 +135,31 @@ local function entityCount()
     return n
 end
 
+-- The handlers the event bus calls: a component of a system that is left has none any more.
+local function subscriptionCount()
+    local n = 0
+    for _ in pairs(EventTunnels) do n = n + 1 end
+    return n
+end
+
 local function heapKb()
     collectgarbage("collect")
     collectgarbage("collect")
     return collectgarbage("count")
 end
 
+---A blast that goes on and wreckage that drifts, far from the ship: they go with the system.
+function SystemSwitchTest:leaveBlast()
+    local p = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    local at = Position(p.x, p.y + 500, p.z)
+    ExplosionEffectEntity(1, { position = at, size = 1, duration = 100, loop = true })
+    DebrisSystem:spray(at, Vec3f(0, 1, 0), Vec3f(0, 0, 0), 1, 3, Materials.Metal:instance())
+end
+
 ---What a system looks like when the player is settled in it.
 function SystemSwitchTest:measure()
     return { system = self.galaxySystem, entities = entityCount(), heap = heapKb(),
+        subscriptions = subscriptionCount(),
         stations = #SpawnerSystem:getStations() }
 end
 
@@ -548,6 +570,7 @@ function SystemSwitchTest:onInput(data)
         self:stockWarehouse()
         -- What burns in a system goes out with it (the sweep finds none of it).
         FireSystem:ignite(self.playerShip, SimClock:now() + 1000, { count = 1 })
+        self:leaveBlast()
     end
     if os.getenv('LTHEORY_SWITCH_RECALL') == '1' and self.frames >= 10 and self:recallStep() then return end
     if self.frames < FRAMES then return end
@@ -575,6 +598,11 @@ function SystemSwitchTest:onInput(data)
             again.stations, again.entities, self.first.entities, again.heap, self.first.heap)
         self:check(math.abs(again.entities - self.first.entities) <= RETURN_TOLERANCE * self.first.entities,
             "back home, about as many entities as the first time (%d, %d)", again.entities, self.first.entities)
+        Log.Info("SystemSwitchTest: %d event subscriptions (%d the first time)", again.subscriptions,
+            self.first.subscriptions)
+        self:check(again.subscriptions <= self.first.subscriptions + SUBSCRIPTIONS_GROW,
+            "back home, about as many event subscriptions as the first time (%d, %d)", again.subscriptions,
+            self.first.subscriptions)
         self:check(again.heap <= (1 + RETURN_TOLERANCE) * self.first.heap,
             "back home, the Lua heap is about as large as the first time (%.0f kB, %.0f kB)", again.heap, self.first.heap)
         self:finish()

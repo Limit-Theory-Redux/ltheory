@@ -550,6 +550,20 @@ return function(LimitTheoryRedux)
         self:sweepSystem()
     end
 
+    ---The names of an entity's components: what it was, for one that has no name.
+    ---@param id integer
+    ---@return string
+    local function componentsOf(id)
+        local names = {}
+        for archetype in pairs(Registry.entities[id] or {}) do
+            local store = Registry.components[archetype]
+            local component = store and store.sparse[id]
+            if component then names[#names + 1] = tostring(component:getComponentName()) end
+        end
+        table.sort(names)
+        return table.concat(names, ", ")
+    end
+
     --- Destroys whatever the system made that is still in the registry after its teardown: every
     --- entity made since it began (`systemSince`) that is not the game's (`gameEntities`).
     function LimitTheoryRedux:sweepSystem()
@@ -567,7 +581,8 @@ return function(LimitTheoryRedux)
             local entity = Entity(id)
             if Registry:hasEntity(entity) and not keep[id] then
                 local name = entity:get(NameComponent)
-                Log.Warn("Jump: %s (%d) outlived its system; destroyed", name and name:getName() or "an entity", id)
+                Log.Warn("Jump: %s (%d) outlived its system; destroyed (%s)", name and name:getName() or "an entity", id,
+                    componentsOf(id))
                 Registry:destroyEntity(entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
                 self.lastSystemSweep = self.lastSystemSweep + 1
             end
