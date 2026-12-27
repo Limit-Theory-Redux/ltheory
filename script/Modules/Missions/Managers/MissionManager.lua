@@ -205,12 +205,14 @@ local function itemName(id)
     return require("Modules.Player.Managers.PlayerTrade"):itemName(id)
 end
 
----The player's keys for an action of the ship's or the general bindings, by its name there.
+---The player's keys for an action of the ship's or the general bindings, by its name there, or of photo
+---mode's, by its name with "Photo" before it ("PhotoToggle").
 ---@param action string
 ---@return string
 local function keysOf(action)
     local binding = require("Input.ActionBindings.ShipActions")[action]
         or require("Input.ActionBindings.GeneralActions")[action]
+        or require("Input.ActionBindings.PhotoActions")[action:match("^Photo(.+)$") or ""]
     return binding and require("Input.ControlsHelp").keysOf(binding) or action
 end
 

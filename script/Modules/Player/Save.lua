@@ -5,8 +5,8 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, the fleet groups and weapon groups of the
--- player's ships, the player's warehouses, who the player and the player's ship are and the course
--- plotted while docked, the key hints they have learned, the player's finances and project reports, and what the player owns in the
+-- player's ships, the names of their wings, how they keep the Command screen's list,
+-- the player's warehouses, who the player and the player's ship are and the course plotted while docked, the key hints they have learned, the player's finances and project reports, and what the player owns in the
 -- systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
@@ -301,6 +301,47 @@ SaveGame.section {
             nextId = math.max(nextId, r.id + 1)
         end
         Reports:restore(id, reports, nextId)
+    end,
+}
+
+-- The player's wings (`PlayerWings`): the name of each that has one, by its fleet group's number. Which ships are in
+-- it is on the ships (`FleetGroupComponent`).
+SaveGame.section {
+    id = "player.fleets",
+    version = 1,
+    optional = true,
+    save = function()
+        local PlayerWings = require("Modules.Player.Managers.PlayerWings")
+        local wings = {}
+        for _, n in ipairs(PlayerWings.ORDER) do
+            local wing = PlayerWings.made[n]
+            if wing then wings[#wings + 1] = { n = n, name = wing.name } end
+        end
+        return #wings > 0 and { wings = wings } or nil
+    end,
+    load = function(data)
+        local PlayerWings = require("Modules.Player.Managers.PlayerWings")
+        PlayerWings:clear()
+        for _, wing in ipairs(type(data.wings) == "table" and data.wings or {}) do
+            local n = type(wing) == "table" and wing.n
+            if type(n) == "number" and n >= 0 and n <= 9 and n % 1 == 0 then
+                PlayerWings.made[n] = { name = type(wing.name) == "string" and wing.name or nil }
+            end
+        end
+    end,
+}
+
+-- How the player keeps the Command screen's list (`CommandList`): wide or not, what is folded and pinned, and
+-- what its rows are sorted by. A pin of a ship or station that is gone is dropped.
+SaveGame.section {
+    id = "player.commandList",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        return require("Modules.Player.Managers.CommandList"):saved(function(id) return ctx:refOf(id) end)
+    end,
+    load = function(data, ctx)
+        require("Modules.Player.Managers.CommandList"):restore(data, function(ref) return ctx:idOf(ref) end)
     end,
 }
 
