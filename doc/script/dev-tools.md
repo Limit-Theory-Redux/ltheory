@@ -24,12 +24,12 @@ The tools call what the game calls. A ship is made by `SpawnerSystem:spawnAgent`
 an ore field by `spawnOreField`, a wreck by `WreckSystem:wreck`. So a test ship behaves as a real one does,
 and a new type in `ShipKindDefs` or `StationEconomyDefs` is in the lists by itself.
 
-The same holds for what the *Events* tab starts. A raid, a patrol and a battle are ships with the orders any
-commander gives (`AgentCommands:issue`), in the mix the game itself sends: a war wing
-(`WarFleetDefs.compose`) for a battle and for a raid on a station, a realm's patrol (`SpawnerSystem:patrolOf`),
-fighters for pirates. Pirates raid only ships, so a raid on a station is another realm's. Bounty hunters come from the realm's own books, with their waits cut
-short. A signal is made by `SignalSystem:make`, a storm by `WeatherSystem:formStorm`. A building site is finished
-by `ConstructionSites.finish`, with all its goods. A ship made the player's changes hands as a captured one does
+The same holds for what the *Events* tab starts. A raid, a patrol and a battle are ships with the orders any commander
+gives (`AgentCommands:issue`), in the mix the game itself sends: a war wing (`WarFleetDefs.compose`) for a battle and
+for a raid on a station, a realm's patrol (`SpawnerSystem:patrolOf`), fighters for pirates. Pirates raid only ships,
+so a raid on a station is another realm's. Bounty hunters come from the realm's own books, with their waits cut short.
+A signal is made by `SignalSystem:make`, a storm by `WeatherSystem:formStorm`. A building site is finished by
+`ConstructionSites.finish`, with all its goods. A ship made the player's changes hands as a captured one does
 (`SurrenderSystem:handShip`).
 
 ## Switches
@@ -54,10 +54,10 @@ renderer's settings of this run (`RenderCoreSystem.settings`), the ones that `LT
 
 ## Where they appear
 
-`DevSpawner.placesBy` puts things on a flat disc beside the player's ship or ahead of it. Each keeps its own
-radius of free space, and all stay clear of every body in the system. When a side of the ship has no room for
-all, the next is tried, and then all sides again further out. When none has, fewer are made and the lower edge
-says so; with no place at all it names what is in the way. The log has the number of tries. Signals also keep clear of each other.
+`DevSpawner.placesBy` puts things on a flat disc beside the player's ship or ahead of it. Each keeps its own radius of
+free space, and all stay clear of every body in the system. When a side of the ship has no room for all, the next is
+tried, and then all sides again further out. When none has, fewer are made and the lower edge says so; with no place
+at all it names what is in the way. The log has the number of tries. Signals also keep clear of each other.
 
 Each ship's hull is made first, over frames, also while the game is paused, so many large ones take a while.
 Each gets a design of its own, unless *Different designs* is off.
