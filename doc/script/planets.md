@@ -218,6 +218,16 @@ with its detail, the map's height and the variation. So colliders, landing and t
 stand on the ground the shading shows. `PlanetHeight.altitude` turns a height into a distance over the
 sphere in the planet's radii, at the same scale the shading's slopes use.
 
+### Ships and the ground
+
+A terrain body's collider is its sphere, but ships don't collide with it (`NearbyBodies.GROUND_GROUP`).
+`GroundContactSystem` holds them instead, after each physics step: it reads the ground under a ship and
+ahead of it as small tiles of the terrain's own heights (`PlanetGround`, `PlanetTerrain.requestGround`),
+keeps the ship over it and takes away the part of its velocity that runs into the slope, so it slides.
+Under seas the ground is the water's surface. A ship whose ground is not yet read comes no lower, and one
+found under the ground rises to it a little at a time. Gas giants and lumpy moons keep their colliders.
+Only ships near a body are looked at. Routes and stand-offs keep 1.5 radii out, above any mountain.
+
 A unit direction in 32-bit floats resolves about 6e-8 radians, under a metre on an Earth-sized
 world, and the noise scales it up, so its rounding would show as steps in the ground. A
 `PlanetPoint` holds a direction as two parts instead: `hi`, rounded to 12 significant bits, and

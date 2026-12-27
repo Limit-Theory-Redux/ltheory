@@ -248,6 +248,7 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     rb:setKinematic(true)
     rb:setPos(transform:getPos())
     rb:setScale(transform:getScale())
+    if look.style == PlanetLook.Styles.Terrain and not hull then rb:setCollisionGroup(NearbyBodies.GROUND_GROUP) end
     rbCmp:setRigidBody(rb)
     physicsWorld:addRigidBody(rb)
 end
