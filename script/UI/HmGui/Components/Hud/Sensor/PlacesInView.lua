@@ -34,6 +34,18 @@ local WORDS = {
 
 local PlacesInView = {}
 
+local function byKind(a, b)
+    if a.kind.order ~= b.kind.order then return a.kind.order < b.kind.order end
+    if a.place.distance ~= b.place.distance then return a.place.distance < b.place.distance end
+    return a.place.entity.id < b.place.entity.id
+end
+
+local function byLook(a, b)
+    if a.looked ~= b.looked then return a.looked > b.looked end
+    if a.place.distance ~= b.place.distance then return a.place.distance < b.place.distance end
+    return a.place.entity.id < b.place.entity.id
+end
+
 ---The places to mark of `list`, each with where it is on the screen: those in view that the sensor's own marks
 ---(`shown`) don't show, none on top of another. In the order they win in.
 ---@param view table `HudViewSpace.camera`
@@ -56,11 +68,7 @@ function PlacesInView.marksOf(view, list, shown, kept)
             end
         end
     end
-    table.sort(seen, function(a, b)
-        if a.kind.order ~= b.kind.order then return a.kind.order < b.kind.order end
-        if a.place.distance ~= b.place.distance then return a.place.distance < b.place.distance end
-        return a.place.entity.id < b.place.entity.id
-    end)
+    table.sort(seen, byKind)
     local marks = {}
     for _, m in ipairs(seen) do
         local free = true
@@ -91,11 +99,7 @@ function PlacesInView.wordsOf(marks, pointed, framed)
         local id = m.place.entity.id
         if not (pointed and pointed[id]) and id ~= framed then list[#list + 1] = m end
     end
-    table.sort(list, function(a, b)
-        if a.looked ~= b.looked then return a.looked > b.looked end
-        if a.place.distance ~= b.place.distance then return a.place.distance < b.place.distance end
-        return a.place.entity.id < b.place.entity.id
-    end)
+    table.sort(list, byLook)
     local words, faint = {}, 0
     for _, m in ipairs(list) do
         if m.looked > 0 then

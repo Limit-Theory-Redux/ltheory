@@ -648,6 +648,9 @@ local function ringOf(beltEntity)
     return parentCmp and parentCmp:getParent() or nil
 end
 
+local function byPlane(a, b) return a.plane < b.plane end
+local function byNear(a, b) return a.near < b.near end
+
 --- The asteroid fields (rings, belts) whose band comes within `reach` of a
 --- point, nearest plane first, at most `maxCount`. With `ringsOnly` the planets' rings alone: those have
 --- dust the rocks' shafts show in (RenderCoreSystem:setDustFields, laid out as light/fog_fill's
@@ -676,7 +679,7 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach, ringsOnly)
             end
         end
     end
-    table.sort(fields, function(a, b) return a.plane < b.plane end)
+    table.sort(fields, byPlane)
     for i = #fields, maxCount + 1, -1 do fields[i] = nil end
     return fields
 end
@@ -720,7 +723,7 @@ function AsteroidFieldSystem:dustBands(pos, maxCount)
             }
         end
     end
-    table.sort(bands, function(a, b) return a.near < b.near end)
+    table.sort(bands, byNear)
     for i = #bands, maxCount + 1, -1 do bands[i] = nil end
     return bands
 end

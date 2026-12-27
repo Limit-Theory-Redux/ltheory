@@ -785,15 +785,17 @@ function PlanetTerrain.faceDir(face, x, y)
 end
 
 
+local function coarseFirst(a, b)
+    if a.level ~= b.level then return a.level < b.level end
+    return a.dist < b.dist
+end
+
 ---Makes up to `GEN_PER_FRAME` of the wanted tiles (coarse ones first, then near ones), outside any pass.
 function PlanetTerrain:generate()
     local queue = self.queue
     self.stats.made = 0
     if #queue == 0 then return end
-    table.sort(queue, function(a, b)
-        if a.level ~= b.level then return a.level < b.level end
-        return a.dist < b.dist
-    end)
+    table.sort(queue, coarseFirst)
     local tex = atlasTex()
     local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_patch')
     self.paramsType = self.paramsType or shader:blockType('Params')

@@ -154,6 +154,8 @@ local function sunIn(near)
     return (Vec3f(s:dot(near.xAxis), s:dot(near.yAxis), s:dot(near.zAxis)))
 end
 
+local function largestFirst(a, b) return a.looks > b.looks end
+
 --- Gives the slabs to the clouds that look largest, bakes what is new and moves the fades on.
 ---@param clouds DustCloudNear[] the clouds round the eye (NebulaCloudSystem:cloudsNear)
 ---@param noise Tex3D|nil the fog's noise volume, nil until it is baked
@@ -175,7 +177,7 @@ function DustCloudVolumes:update(clouds, noise, now)
         ranked[i] = { near = near, slab = slab,
             looks = near.fade * near.shape.size / math.max(near.dist, 1e-3) * (slab and KEEP or 1) }
     end
-    table.sort(ranked, function(a, b) return a.looks > b.looks end)
+    table.sort(ranked, largestFirst)
 
     local busy = self.task and not self.task:isDone()
     for _, slab in ipairs(self.slabs) do slab.wanted = false end

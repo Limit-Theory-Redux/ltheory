@@ -232,6 +232,14 @@ Frames.__index = function(frames, i)
     return frame
 end
 
+---@param costProfile CostProfile|nil
+---@param index table<EntityId, integer> each body's frame
+---@return number[] values
+---@return integer count
+local function collectZones(costProfile, index)
+    return CostZones.collect(costProfile, function(entity) return index[entity.id] end)
+end
+
 ---Takes a snapshot of the system as it is now. `bodies` holds until the next one is taken: later its
 ---moving numbers (the orbits' phases, the places) are the later snapshot's.
 ---@param costProfile CostProfile|nil How the ship weighs the cost zones; nil takes each at its path cost
@@ -250,7 +258,7 @@ function PlannerSnapshot.take(costProfile)
         index = layout.index, stations = layout.stations, layout = layout, age = 0,
     }, PlannerSnapshot)
     self.frames = setmetatable({ snapshot = self }, Frames)
-    self.zones, self.zoneCount = CostZones.collect(costProfile, function(entity) return self.index[entity.id] end)
+    self.zones, self.zoneCount = collectZones(costProfile, layout.index)
     return self
 end
 
