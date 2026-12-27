@@ -173,6 +173,23 @@ A hull without a style fights as an industrial one.
 `ArmamentRecipes.armFightersWith` and `armHeaviesWith` fit every style's
 fighters or frigates' heavy mounts with one weapon, for testbeds.
 
+## Point defence and large ships
+
+A gun on a point defence mount deals a quarter of its damage to a large ship
+(size class `large` or `capital`: destroyers and up, and the big working ships),
+to its shield and its hull alike. It fires light rounds, fast and nearly free of
+energy, made for missiles and small craft. Without this the guns with the most
+damage a second would be a warship's best against the largest ships as well, and
+a destroyer, with four pairs of them, would beat a cruiser.
+
+- It goes by the mount's role (`MountRole`), not by the weapon: a fighter's
+  autocannon or fast bolt sits on a line mount and hits everything in full.
+- `Config.weapons.damageToLarge` holds the share by role. `SizeDamage.shareOn`
+  applies it where a shot or a beam strikes; `BattleSystem.weaponRate` gives a
+  ship's damage a second with and without it, for the strength of fleets.
+- Stations are not of a large size class, so they take all of it.
+- A virtual ship's fight goes by its kind's `virtualDps`, whatever its target.
+
 ## Engine plumes
 
 `EngineExhaustSystem` (`script/Modules/Constructs/Systems/EngineExhaustSystem.lua`)

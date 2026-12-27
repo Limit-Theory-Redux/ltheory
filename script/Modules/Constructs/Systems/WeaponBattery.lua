@@ -424,6 +424,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         targetPoint = beamTargetPoint,
         targetPointLocal = solution.targetPointLocal,
         mountId = mount.mountId,
+        mountRole = mount.mountRole,
         shotSerial = shotSerial,
         lightColor = presentation.lightColor,
         lightRadius = presentation.lightRadius,
@@ -491,6 +492,7 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
         shieldMultiplier = projectile.shieldMultiplier,
         hullMultiplier = projectile.hullMultiplier,
+        mountRole = mount.mountRole,
         mountId = mount.mountId,
         shotSerial = shotSerial,
     })

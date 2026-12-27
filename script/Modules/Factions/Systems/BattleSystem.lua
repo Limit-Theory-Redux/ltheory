@@ -138,24 +138,26 @@ local function teamOf(entity)
     return faction.id, faction
 end
 
----The damage a second an entity's turrets deal when every shot hits.
+---The damage a second an entity's turrets deal when every shot hits, and that to a large target (`SizeDamage`).
 ---@param entity Entity
----@return number
+---@return number rate, number rateLarge
 function BattleSystem.weaponRate(entity)
+    local SizeDamage = require("Shared.Combat.SizeDamage")
     local WeaponResolver = require("Shared.Content.WeaponResolver")
     local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
-    local rate, children = 0, entity:get(CoreComponents.Children)
-    if not children then return 0 end
+    local rate, rateLarge, children = 0, 0, entity:get(CoreComponents.Children)
+    if not children then return 0, 0 end
     for child in children:iterChildren() do
         local turret = Registry:hasEntity(child) and child:get(ConstructComponents.Turret)
         if turret then
             local weapon = WeaponResolver:resolve({ weaponId = turret.weaponId, weaponRef = turret.weaponRef })
             if weapon then
-                rate = rate + CombatPower.weaponRate(weapon, WeaponRegistry:getDamagePerSecond(weapon))
+                local each = CombatPower.weaponRate(weapon, WeaponRegistry:getDamagePerSecond(weapon))
+                rate, rateLarge = rate + each, rateLarge + each * SizeDamage.toLarge(turret.mountRole)
             end
         end
     end
-    return rate
+    return rate, rateLarge
 end
 
 ---How much an entity can still take (`CombatPower.staying`); nil for one without a hull, or destroyed.
@@ -178,7 +180,8 @@ function BattleSystem:look(entity)
     local known = self.known[entity.id]
     if not known then
         local targetable = entity:get(ConstructComponents.Targetable)
-        known = { id = entity.id, entity = entity, rate = BattleSystem.weaponRate(entity), strength = 0,
+        local rate, rateLarge = BattleSystem.weaponRate(entity)
+        known = { id = entity.id, entity = entity, rate = rate, rateLarge = rateLarge, strength = 0,
             size = targetable and targetable:getSizeClass() or "small" }
         self.known[entity.id] = known
     end

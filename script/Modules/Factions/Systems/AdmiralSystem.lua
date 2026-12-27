@@ -344,14 +344,14 @@ function AdmiralSystem:measure(entity)
     if not entity or not entity:get(ConstructComponents.WeaponControl) then return nil end
     local staying = BattleSystem.stayingOf(entity)
     if not staying then return nil end
-    local rate = self.rates[entity.id]
-    if not rate then
-        rate = BattleSystem.weaponRate(entity)
-        self.rates[entity.id] = rate
+    local rates = self.rates[entity.id]
+    if not rates then
+        rates = { BattleSystem.weaponRate(entity) }
+        self.rates[entity.id] = rates
     end
     local at, targetable = EntityPosition.Get(entity), entity:get(ConstructComponents.Targetable)
-    return { rate = rate, staying = staying, size = targetable and targetable:getSizeClass() or "small",
-        x = at.x, y = at.y, z = at.z }
+    return { rate = rates[1], rateLarge = rates[2], staying = staying,
+        size = targetable and targetable:getSizeClass() or "small", x = at.x, y = at.y, z = at.z }
 end
 
 ---A station in a fight: its guns, and the part of its hull they last for.

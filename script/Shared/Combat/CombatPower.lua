@@ -13,9 +13,13 @@ local CombatPower = {}
 ---What a ship brings to a fight.
 ---@class Combatant
 ---@field rate number Damage a second its weapons deal when every shot hits
+---@field rateLarge number|nil The same against a large target (`SizeDamage`); `rate` when nil
 ---@field staying number Damage it can still take: hull, shield, and what the shield recharges in a fight
 ---@field size string Its size as a target (`Enums.Target.SizeClass`)
 
+-- The size classes (`Enums.Target.SizeClass`) that take `rateLarge`.
+local LARGE = { large = true, capital = true }
+CombatPower.LARGE = LARGE
 -- A shield's recharge counts for this many seconds: about as long as a ship is under fire at a time.
 local RECHARGE_S = 20
 -- Makes a sound fighter about 10.
@@ -48,14 +52,17 @@ end
 ---the fire it soaks up.
 ---@param targets Combatant[]
 ---@param hitBySize table<string, number> The share of the shots at a target of each size that hit
----@return number
+---@return number share
+---@return number large The part of that share that lands on large targets
 function CombatPower.hitShare(targets, hitBySize)
-    local total, hits = 0, 0
+    local total, hits, large = 0, 0, 0
     for _, t in ipairs(targets) do
-        total = total + t.staying
-        hits = hits + t.staying * (hitBySize[t.size] or 1)
+        local hit = t.staying * (hitBySize[t.size] or 1)
+        total, hits = total + t.staying, hits + hit
+        if LARGE[t.size] then large = large + hit end
     end
-    return total > 0 and hits / total or 1
+    if total <= 0 then return 1, 0 end
+    return hits / total, large / total
 end
 
 ---A side's strength against its enemies: a number that grows evenly with its ships and falls as they are
@@ -65,9 +72,12 @@ end
 ---@param hitBySize table<string, number>
 ---@return number
 function CombatPower.strength(side, enemies, hitBySize)
-    local rate, staying = 0, 0
-    for _, c in ipairs(side) do rate, staying = rate + c.rate, staying + c.staying end
-    return math.sqrt(rate * CombatPower.hitShare(enemies, hitBySize) * staying) * SCALE
+    local rate, rateLarge, staying = 0, 0, 0
+    for _, c in ipairs(side) do
+        rate, rateLarge, staying = rate + c.rate, rateLarge + (c.rateLarge or c.rate), staying + c.staying
+    end
+    local share, large = CombatPower.hitShare(enemies, hitBySize)
+    return math.sqrt((rate * (share - large) + rateLarge * large) * staying) * SCALE
 end
 
 -- By how much of a fight's balance (0.5: even) a side leads, and leads clearly.

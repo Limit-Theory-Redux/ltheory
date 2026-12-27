@@ -9,6 +9,7 @@ local RenderingComponents = require("Modules.Rendering.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local SizeDamage = require("Shared.Combat.SizeDamage")
 local ffi = require("ffi")
 
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
@@ -369,6 +370,7 @@ function BeamSystem:update(state, dt)
             local defense = onShield and target and target:get(
                 require("Modules.Constructs.Components").Defense) or nil
             local rawDamage = component.damagePerSecond * damageDuration
+                * SizeDamage.shareOn(beam.mountRole, target)
             local absorbed = 0
             if defense then
                 absorbed = math.min(defense:getCurrentShield(), rawDamage)
@@ -458,6 +460,7 @@ function BeamSystem:updateFreeBeam(state, beam, index, dt, duration, destroyedTa
     if targetHealth and not targetHealth:isDestroyed() and damageDuration > 0 then
         local defense = target:get(require("Modules.Constructs.Components").Defense)
         local rawDamage = component.damagePerSecond * damageDuration
+            * SizeDamage.shareOn(beam.mountRole, target)
         local absorbed = 0
         if defense then
             absorbed = math.min(defense:getCurrentShield(), rawDamage)

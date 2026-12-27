@@ -43,6 +43,13 @@ Config.weapons.targetPriorityByRole = {
     },
 }
 
+-- The share of its damage a gun deals to a large target (`Enums.Target.SizeClass`: large, capital), by the role of the
+-- mount that fires it; all of it for a role without one. Point defence fires light rounds, made for missiles and small
+-- craft, that do little to a large ship's shield and hull. A fighter's guns of the same kinds are on line mounts.
+Config.weapons.damageToLarge = {
+    [Enums.Weapon.MountRole.PointDefense] = 0.25,
+}
+
 -- A missile in flight as a contact (ProjectileSystem:munitionContact): its size class, its health and
 -- the radius shots strike it within (metres, compressed to game units at use). A missile's guidance may
 -- set its own `hitPoints` and `contactRadius`.
