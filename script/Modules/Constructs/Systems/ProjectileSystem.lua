@@ -83,6 +83,7 @@ local Components = {
     Constructs = require("Modules.Constructs.Components"),
 }
 local LightManager = require("Modules.Rendering.Managers.LightManager")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 local DamageChain = require("Shared.Helpers.DamageChain")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EMPTY = {}
@@ -543,6 +544,7 @@ end
 ---@param targetId integer|nil The entity hit (its impact lights are budgeted)
 ---@param damage number|nil The hit's (its burst's size, `ImpactEffectEntity`)
 function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, targetId, damage)
+    CombatEvents:impact(targetId, position, shieldUp, damage, false)
     local impact = visual and visual.impact
     self.impactDiagCount = (self.impactDiagCount or 0) + 1
     if self.impactDiagCount <= 5 then

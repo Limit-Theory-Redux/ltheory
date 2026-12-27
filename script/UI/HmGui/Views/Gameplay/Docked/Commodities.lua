@@ -175,7 +175,7 @@ local function drawGroups(byGroup)
             Style.fill()
             Style.text(tostring(#list), 11, C.Ink3, F.Number)
             Gui:endContainer()
-            if hover and Style.pressed() then chosen.group, chosen.itemId, chosen.limit = group, nil, nil end
+            if hover and Style.clicked() then chosen.group, chosen.itemId, chosen.limit = group, nil, nil end
         end
     end
     Gui:endContainer()
@@ -262,7 +262,7 @@ local function drawItemRow(row)
     Gui:endContainer()
     Gui:endContainer()
     Style.rule()
-    if hover and Style.pressed() and chosen.itemId ~= row.itemId then chosen.itemId, chosen.limit = row.itemId, nil end
+    if hover and Style.clicked() and chosen.itemId ~= row.itemId then chosen.itemId, chosen.limit = row.itemId, nil end
 end
 
 ---@param list PlayerTradeRow[]
@@ -629,7 +629,7 @@ local function drawBookRows(list, depths, deepest, color, shade, side, traderW)
         Style.cell(Style.thousands(order.price), 70, 13, color, F.Number, AlignHorizontal.Right)
         Gui:endContainer()
         Gui:endContainer()
-        if hover and Style.pressed() and not order.own then chosen.side, chosen.limit = side, order.price end
+        if hover and Style.clicked() and not order.own then chosen.side, chosen.limit = side, order.price end
     end
 end
 

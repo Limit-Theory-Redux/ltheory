@@ -259,7 +259,7 @@ local function drawEntry(entry, index, alpha, waits)
     end
     drawWords(entry, lit, alpha, waits)
     Gui:endContainer()
-    return hover and not waits and Style.pressed()
+    return hover and not waits and Style.clicked()
 end
 
 ---Whether the ship was told to leave and waits for its way out (a base with one lane in and out).

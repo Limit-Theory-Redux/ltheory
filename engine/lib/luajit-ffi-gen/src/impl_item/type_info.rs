@@ -52,6 +52,7 @@ const COPY_TYPES: &[&str] = &[
     "GamepadAxis",
     "InputDeviceType",
     "PresentMode",
+    "MixGroup",
     "CursorIcon",
     "CursorGrabMode",
     "FocusType",

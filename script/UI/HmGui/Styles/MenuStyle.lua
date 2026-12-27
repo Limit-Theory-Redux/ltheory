@@ -7,6 +7,7 @@
 --- this live in
 --- `UI/HmGui/Components/MainMenu/MenuWidgets/` (one file per widget).
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 
 local MenuStyle = {}
 
@@ -134,8 +135,10 @@ function MenuStyle.clicked()
     return Input:mouse():isPressed(MouseControl.Left)
 end
 
-function MenuStyle.playClick()
-    if Config.audio.sounds.click then
+---The sound of a click, or of what it does (`ScreenEvents`); the click's file where the computed sounds don't play.
+---@param moment ScreenMoment|nil "click" when nil
+function MenuStyle.playClick(moment)
+    if not ScreenEvents:report(moment or "click") and Config.audio.sounds.click then
         Config.audio.sounds.click:play(1.0)
     end
 end

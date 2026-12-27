@@ -2,6 +2,7 @@ local DrawEx = require("UI.DrawEx")
 local MapStyle = require("Modules.Map.MapStyle")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 
 -- The game's menus (doc/script/map.md): a bar of tabs across the top of the map screen, in the map's
 -- style, each its own screen: the ship the player flies (Ship), the galaxy and system map (Map), the
@@ -104,6 +105,7 @@ function GameMenu.show(key)
         if screen.leave then screen.leave() end
     end
     GameMenu.current = key
+    ScreenEvents:report("tab")
     if key == "missions" then require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "missions" }) end
 end
 

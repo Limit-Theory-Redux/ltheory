@@ -12,6 +12,7 @@ local GateManager = require("Modules.Travel.Managers.GateManager")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local OrbitMath = require("Shared.Helpers.OrbitMath")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local MapCamera = require("Modules.Map.MapCamera")
 local MapBattles = require("Modules.Map.MapBattles")
 local MapData = require("Modules.Map.MapData")
@@ -783,6 +784,7 @@ end
 function MapView:setMode(index)
     if index < 1 or index > #self.modes or index == self.mode then return end
     self.mode = index
+    ScreenEvents:report("tab")
     if self.modeSet == "command" then self:startSweep(MODE_SWEEP_SECONDS) end
     -- A filter belongs to its mode's legend.
     self.filter.key = nil
@@ -920,6 +922,7 @@ end
 function MapView:flyTo(target)
     local cam, d = self.camera, self.data
     if not target then return end
+    ScreenEvents:report("mapFly")
     self.zoomedAway = nil
     if target.system then
         self:letGo()
@@ -996,6 +999,7 @@ end
 function MapView:overview()
     local d = self.data
     if d.count == 0 then return end
+    ScreenEvents:report("mapFly")
     self:letGo()
     self.camera:flyTo(0, d.planeY, 0, d.radius * 1.7, 1.6)
 end

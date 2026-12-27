@@ -25,6 +25,7 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local CombatPower = require("Shared.Combat.CombatPower")
 local LightGuns = require("Shared.Combat.LightGuns")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 local Rendering = require("Modules.Rendering.Components")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local clearTable = require("table.clear")
@@ -523,6 +524,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         beam.sourceShip = self.ship
     end
     table.insert(self.beams, beam)
+    CombatEvents:shot(self.ship, weapon)
 end
 
 ---WeaponSystem callback: a projectile weapon fired.
@@ -557,6 +559,7 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
     if self.manualAim and projectile.guidance and not (self.manualAim.lock and self.manualAim.lock.locked) then
         targetEntity, targetBody = nil, nil
     end
+    CombatEvents:shot(self.ship, weapon, sourcePosition)
     -- A shot is no entity: the shot field flies it, the renderer draws it from its record.
     local record = ProjectileSystem:newShot({
         source = mount.entity,

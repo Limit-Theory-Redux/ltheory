@@ -7,6 +7,7 @@ local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 local ShipPower = require("Modules.Fitting.ShipPower")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
@@ -293,7 +294,10 @@ function ShieldSystem:hit(targetId, position, damage)
     local hits = self.hits[targetId] or {}
     hits[#hits + 1] = { dir = dir, at = now }
     local defense = ship:get(Constructs.Defense)
-    if defense and defense:getCurrentShield() <= 0 then hits.broken = { dir = dir, at = now } end
+    if defense and defense:getCurrentShield() <= 0 then
+        hits.broken = { dir = dir, at = now }
+        CombatEvents:shieldBroken(targetId, position)
+    end
     while #hits > MAX_HITS do table.remove(hits, 1) end
     self.hits[targetId] = hits
 end

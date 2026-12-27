@@ -4,6 +4,15 @@ local SoundManager = require('Legacy.Systems.SFX.SoundManager')
 local MusicObject = {}
 MusicObject.__index = MusicObject
 
+---What brings a track to the loudness all have (`Config.audio.mix.music`); 1 for one that isn't measured.
+---@param path string
+---@return number
+local function trimOf(path)
+    local music = Config.audio.mix.music
+    local loudness = music.tracks[path:match("[^/\\]+$")]
+    return loudness and 10 ^ (math.min(music.most, music.loudness - loudness) / 20) or 1
+end
+
 function MusicObject:create(arg)
     if not arg.name or not arg.path or not arg.volume then
         Log.Warn("Cannot create MusicObject")
@@ -22,6 +31,7 @@ function MusicObject:create(arg)
     object.path = arg.path
     object.sound = sound
     object.volume = arg.volume
+    object.trim = trimOf(arg.path)
     object.instance = nil
     setmetatable(object, MusicObject)
     return object
@@ -40,7 +50,7 @@ function MusicObject:play(volume, fadeInMS)
 
     if SoundManager:canSoundPlay(soundGroup) then
         -- Log.Debug("[MusicObject:Play] " .. self.name)
-        local instance = GameState.audio.manager:play(self.sound, vol, fadeInMS)
+        local instance = GameState.audio.manager:playIn(MixGroup.Music, self.sound, vol * self.trim, fadeInMS)
         -- One the engine can't play (its sound limit) is stopped from the start: the track counts as not
         -- started, to be tried again, and not as ended.
         if instance:isStopped() then return end
@@ -84,7 +94,7 @@ end
 function MusicObject:setVolume(volume, fadeMS)
     self.volume = volume
     if self.instance then
-        self.instance:setVolume(volume, fadeMS)
+        self.instance:setVolume(volume * self.trim, fadeMS)
     end
 end
 

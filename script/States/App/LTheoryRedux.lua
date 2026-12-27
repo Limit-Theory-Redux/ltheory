@@ -10,6 +10,7 @@ LimitTheoryRedux = require('States.Application')
 -- Sound / persistence
 local SoundManager = require('Legacy.Systems.SFX.SoundManager')
 local MusicPlayer  = require('Shared.Audio.MusicPlayer')
+local SoundVolumes = require('Shared.Audio.SoundVolumes')
 local InitFiles    = require('Legacy.Systems.Files.InitFiles')
 local UserSettings = require('Shared.UserSettings')
 local Looks = require('Shared.Rendering.Looks')
@@ -51,6 +52,7 @@ local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem
 local PhotoContractRenderSystem = require('Modules.UI.Systems.PhotoContractRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local GameMenu                 = require('Modules.Map.GameMenu')
+local ScreenEvents             = require('Shared.Helpers.ScreenEvents')
 local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
 local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
@@ -255,6 +257,8 @@ function LimitTheoryRedux:onInit()
     Window:setCursorPosition(Vec2f(GameState.ui.cursorX, GameState.ui.cursorY))
     SoundManager:init()
     MusicPlayer:loadMusic()
+    SoundVolumes.apply(0)
+    require('Modules.Audio.Systems.SoundSystem'):prepare()
     -- Captures (LTHEORY_CAPTURE) are silent: nobody listens to them, and the
     -- render validation runs a dozen in a row. (Not saved: captures never
     -- write user.ini.)
@@ -466,6 +470,7 @@ end
 --- From a map, the map closes under it and opens again when it closes.
 function LimitTheoryRedux:openPauseMenu()
     self.pauseMenuOpen = true
+    ScreenEvents:report("menuOpen")
     if self.mapMode and self.mapMode > 0 then
         self.pausedFromMap = self.mapMode
         self:setMapMode(0)
@@ -479,6 +484,7 @@ end
 
 --- Close the in-game pause menu and resume the sim.
 function LimitTheoryRedux:closePauseMenu()
+    if self.pauseMenuOpen then ScreenEvents:report("menuClose") end
     self.pauseMenuOpen = false
     self.debugOpen = false
     if self.settingsOpen then
@@ -935,6 +941,8 @@ function LimitTheoryRedux:setupScenario()
     self.scenarioData = {}
     -- The speed effects, as Settings has them (a scenario may try others)
     require('Modules.Rendering.Systems.SpeedFeelSystem'):enable(self)
+    -- Engines, guns, blasts, work and signals (Settings: Audio)
+    require('Modules.Audio.Systems.SoundSystem'):enable(self)
     -- Small rocks, gravel and dust round the camera in asteroid fields (Settings: Asteroid Detail)
     require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):enable(self)
     -- In rubble pockets, rocks round the player's ship it can push and hit
@@ -1148,6 +1156,12 @@ function LimitTheoryRedux:destroyScene(keepShip)
     CinematicDirector:reset()
     StationViewSystem:reset()
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
+    -- On a jump the ship is heard on through the lane.
+    if keepShip then
+        require('Modules.Audio.Systems.SoundSystem'):leave()
+    else
+        require('Modules.Audio.Systems.SoundSystem'):disable()
+    end
     require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):disable()
     require('Modules.Salvage.Systems.DebrisContactSystem'):disable()
     require('Modules.CelestialObjects.Systems.StarHeatSystem'):disable()
@@ -1801,6 +1815,10 @@ function LimitTheoryRedux:setMapMode(mode)
     self.mapMode = mode
     if mode ~= 0 and was == 0 then require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "map" }) end
     if was == 2 and mode ~= 2 and self.gameMap then self.gameMap:close() end
+    if (was == 2) ~= (mode == 2) then
+        local screen = GameMenu.onMap() and "map" or "menu"
+        ScreenEvents:report(screen .. (mode == 2 and "Open" or "Close"))
+    end
     if mode == 2 then
         self:map():open()
         CursorManager:free()
@@ -2176,11 +2194,13 @@ require('States.App.LTheoryRedux.DockedInput')(LimitTheoryRedux)
 function LimitTheoryRedux:soundOn()
     GameState.audio.soundEnabled = true
     MusicPlayer:setVolume(MusicPlayer.lastVolume)
+    SoundVolumes.apply()
 end
 
 function LimitTheoryRedux:soundOff()
     GameState.audio.soundEnabled = false
     MusicPlayer:setVolume(0)
+    SoundVolumes.apply()
 end
 
 --* any operations we want to do before exiting the game

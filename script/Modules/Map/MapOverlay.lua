@@ -921,7 +921,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     MapStyle.panel(x, y, w, hgt)
     if view.modeSet == "command" then
         -- A click between the card's buttons is none on the map under it.
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, action = function() end }
+        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, ground = true,
+            action = function() end }
     end
     local ly = MapStyle.head(x, y, w - 14 * k, title, note, accent)
     MapScroll.bar(scrollId, x, ly, w, linesH, first, count, #lines)
@@ -1118,7 +1119,8 @@ function MapOverlay:drawLegend(x, bottom, measure)
     local title = inSystem and (mode.name .. " · " .. (view.here and view.data.names[view.here] or "this system")) or mode.name
     local ly
     if command then
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, action = function() end }
+        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, ground = true,
+            action = function() end }
         ly = MapStyle.head(x, y, w, "Show on map", view.filter.key ~= nil and "filtered" or nil)
         -- The active plane's height, which Shift and the wheel move.
         if view:planeShown() then
@@ -1328,7 +1330,8 @@ function MapOverlay:drawMenu(sw, sh)
     local x = math.min(menu.x + 6 * k, sw - w - 8 * k)
     local y = math.min(menu.y + 6 * k, sh - hgt - 8 * k)
     MapStyle.panel(x, y, w, hgt)
-    self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, action = function() end }
+    self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = hgt, ground = true,
+        action = function() end }
     MapStyle.text(title:upper(), 11, x + 12 * k, y, w - 24 * k, headH, C.Ink3, 1, F.Semibold)
     local mp = Input:mouse():position()
     for i, item in ipairs(items) do

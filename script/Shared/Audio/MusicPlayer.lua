@@ -74,7 +74,9 @@ function MusicPlayer:onPreRender(dt)
     if self.currentlyPlaying and self.currentlyPlaying:hasEnded() then
         self.currentlyPlaying = nil
         self.currentTrackNum = 0
-    elseif self.currentlyPlaying and not self.currentlyPlaying:isStarted() and GameState.audio.soundEnabled then
+    -- Without an output device no track ever starts, and it would be tried again every frame.
+    elseif self.currentlyPlaying and not self.currentlyPlaying:isStarted() and GameState.audio.soundEnabled
+        and GameState.audio.manager:hasDevice() then
         self.currentlyPlaying:play(self.volume, 2000)
     end
 
