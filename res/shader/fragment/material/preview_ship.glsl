@@ -1,6 +1,7 @@
 // A ship in a settings picture (`Render/PicturePreview`): its hull lit by the picture's star and the sky round
 // it, its windows and nozzles glowing, as the light the scene holds. Alpha says which ship it is. The dark one
-// is a flat shade: a mark to set the picture's dark end by.
+// (3) is one flat shade: a mark to set the picture's dark end by. The bright one (4) is its plates in a few shades
+// close to white, as screen values: a mark for the bright end.
 #include fragment
 #include gamma
 
@@ -17,7 +18,7 @@ const vec3 nozzleLight = vec3(3.2, 5.0, 7.0);
 
 void main() {
   float kind = shipKind.x;
-  if (kind > 2.5) {
+  if (kind > 2.5 && kind < 3.5) {
     outColor = vec4(vec3(shipKind.y), kind);
     return;
   }
@@ -26,6 +27,12 @@ void main() {
   bool fitted = tag > 8.5;
   float fit = fitted ? floor((tag - 9.0) * 20.0 + 0.5) : -1.0;
   if (fit > 9.5) fit -= 10.0;
+  if (kind > 3.5) {
+    // Eight-bit steps under white, a plate's tone to each.
+    float under = fit == 2.0 ? 5.0 : fit == 1.0 ? 19.0 : fit == 3.0 ? 27.0 : 11.0;
+    outColor = vec4(vec3((255.0 - under) / 255.0), kind);
+    return;
+  }
   vec3 albedo = shipPaint.rgb;
   if (fit == 1.0) albedo *= 0.5;
   else if (fit == 2.0) albedo *= 1.3;
