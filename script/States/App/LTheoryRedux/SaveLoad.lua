@@ -174,6 +174,8 @@ return function(LimitTheoryRedux)
         for k, v in pairs(game.gen or {}) do
             if GameState.gen[k] ~= nil then GameState.gen[k] = v end
         end
+        -- Its systems stay laid out as they were, also those not seen yet.
+        GameState.gen.spaceVersion = game.gen and game.gen.spaceVersion or 0
         require("Config.Gen.Rulesets.Galaxy.GalaxySettings").upToDate(GameState.gen.galaxy)
         job.label, job.fraction = "Generating the star system", 0.1
         FrameScheduler:nextFrame()

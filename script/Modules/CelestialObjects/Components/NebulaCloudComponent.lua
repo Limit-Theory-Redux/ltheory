@@ -3,7 +3,7 @@ local Component = require("Core.ECS.Component")
 ---How a dust cloud lies, in its own unit (`size` world units): x along its orbit, y across the
 ---orbit's plane, z toward the body it orbits (doc/script/nebula-clouds.md).
 ---@class DustCloudShape
----@field kind string "trojan", "wake" or "collision"
+---@field kind string "trojan", "wake", "collision" or "trail"
 ---@field size number world units per unit of the cloud
 ---@field body Vec3f the body's radii along x, y and z
 ---@field bow number how far its ends bend toward z (z = bow x^2)

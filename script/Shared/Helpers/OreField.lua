@@ -6,6 +6,7 @@ local CelestialEntities = require("Modules.CelestialObjects.Entities")
 local RenderComp        = require("Modules.Rendering.Components").Render
 local AsteroidMeshPool  = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local EconomySetup      = require("Modules.Economy.Managers.EconomySetup")
+local DenseFieldLayout  = require("Modules.CelestialObjects.Managers.DenseFieldLayout")
 
 local OreField = {}
 
@@ -20,6 +21,8 @@ local OreField = {}
 ---@field item ItemDefinition
 ---@field quantity integer What each rock holds, and grows back to
 ---@field regrowPerSecond number|nil
+---@field keepOut gameunit|nil No rock comes within this of the centre
+---@field lane table|nil Nor into this way out from it (`DenseFieldSpec.lane`)
 
 ---A rock that yields `item`, with its body in `world`.
 ---@param world Physics
@@ -57,14 +60,18 @@ function OreField.createRock(world, seed, position, radius, item, quantity, regr
     return entity
 end
 
----Rocks spread through a flat box around the centre, not touching, with their bodies in `world`.
----@param world Physics
+---Where a field's rocks are: spread through a flat box around its middle, not touching.
 ---@param rng RNG
----@param spec OreFieldSpec
----@return Entity[] rocks Up to `count`, fewer when the box has no room for more
-function OreField.build(world, rng, spec)
+---@param spec { halfExtent: gameunit, flatten: number|nil, count: integer, minRadius: gameunit, maxRadius: gameunit, gap: gameunit, keepOut: gameunit|nil, lane: table|nil }
+---`keepOut`: no rock comes within this of the middle; `lane`: nor into this way out from it
+---(`DenseFieldSpec.lane`)
+---@return { x: number, y: number, z: number, r: number, seed: integer }[] rocks Relative to the middle; up to
+---`count`, fewer when the box has no room for more
+function OreField.layOut(rng, spec)
     local flatten = spec.flatten or 0.25
-    local rocks, placed = {}, {}
+    local clear = spec.keepOut and { { 0, 0, 0, spec.keepOut } }
+    local free = (clear or spec.lane) and { clear = clear, lane = spec.lane }
+    local placed = {}
     for _ = 1, spec.count * 50 do
         if #placed >= spec.count then break end
         local r = rng:getUniformRange(spec.minRadius, spec.maxRadius)
@@ -74,20 +81,32 @@ function OreField.build(world, rng, spec)
             z = rng:getUniformRange(-1, 1) * spec.halfExtent,
             r = r,
         }
-        local free = true
+        local alone = not free or DenseFieldLayout.isFree(free, p.x, p.y, p.z, r)
         for _, q in ipairs(placed) do
             local dx, dy, dz = p.x - q.x, p.y - q.y, p.z - q.z
             if math.sqrt(dx * dx + dy * dy + dz * dz) < p.r + q.r + spec.gap then
-                free = false
+                alone = false
                 break
             end
         end
-        if free then
+        if alone then
+            p.seed = rng:get31()
             placed[#placed + 1] = p
-            local c = spec.centre
-            rocks[#rocks + 1] = OreField.createRock(world, rng:get31(), Position(c.x + p.x, c.y + p.y, c.z + p.z), r,
-                spec.item, spec.quantity, spec.regrowPerSecond)
         end
+    end
+    return placed
+end
+
+---The rocks of a field (`layOut`), with their bodies in `world`.
+---@param world Physics
+---@param rng RNG
+---@param spec OreFieldSpec
+---@return Entity[] rocks
+function OreField.build(world, rng, spec)
+    local rocks, c = {}, spec.centre
+    for i, p in ipairs(OreField.layOut(rng, spec)) do
+        rocks[i] = OreField.createRock(world, p.seed, Position(c.x + p.x, c.y + p.y, c.z + p.z), p.r, spec.item,
+            spec.quantity, spec.regrowPerSecond)
     end
     return rocks
 end

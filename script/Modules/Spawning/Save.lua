@@ -318,9 +318,27 @@ SaveGame.section {
                 centre = Position(f.centre[1], f.centre[2], f.centre[3]), halfExtent = f.halfExtent, count = f.count,
                 minRadius = f.minRadius, maxRadius = f.maxRadius, gap = f.gap, quantity = f.quantity,
                 regrowPerSecond = f.regrowPerSecond, seed = f.seed, name = f.name, legend = f.legend,
-                item = itemId and Items:getDefinition(itemId) or nil,
+                item = itemId and Items:getDefinition(itemId) or nil, keepOut = f.keepOut, lane = f.lane,
             })
         end
+    end,
+}
+
+-- The dense fields of rocks, laid out again from their specs. A save without the section has none.
+SaveGame.section {
+    id = "spawner.denseFields",
+    version = 1,
+    order = -50,
+    optional = true,
+    save = function()
+        local s = spawner()
+        if not s:isAttached() or #s.denseFields == 0 then return nil end
+        local fields = {}
+        for i, f in ipairs(s.denseFields) do fields[i] = f.spec end
+        return { fields = fields }
+    end,
+    load = function(data)
+        for _, spec in ipairs(data.fields or {}) do spawner():spawnDenseField(spec) end
     end,
 }
 

@@ -196,6 +196,18 @@ local function makeShape(kind, size, stretch, taper, rng, along, out)
     }
 end
 
+--- The shape of a cloud of `kind` for an entity that is one itself: it lies along `along`, away from the body
+--- it orbits by `out`.
+---@param kind string
+---@param size number world units
+---@param rng RNG
+---@param along Vec3f
+---@param out Vec3f
+---@return DustCloudShape
+function NebulaCloudSystem.shapeOf(kind, size, rng, along, out)
+    return makeShape(kind, size, 1, 0, rng, along, out)
+end
+
 --- Puts a cloud of `shape` in the world: a child of `parent`, so it goes with the star system when the
 --- scene is torn down (the universe is destroyed with its children) and, with an `orbit`, round it.
 ---@param shape DustCloudShape

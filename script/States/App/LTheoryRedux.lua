@@ -727,6 +727,8 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self.playTime = 0
     self.autosaveAt = nil
     local load = options and options.load
+    -- (A load has set it to the save's.)
+    if not load then GameState.gen.spaceVersion = Config.gen.spaceVersion end
     local clock = TimeStamp.Now()
     -- A load runs as a task (`loadGame`): its frames are drawn between the steps of the start.
     FrameScheduler:checkpoint()
@@ -908,7 +910,8 @@ end
 function LimitTheoryRedux:attachSpawner()
     SpawnerSystem:attach(self.world, self.constructManager, {
         weaponCombat = self.weaponCombat,
-        onSpawned = function(entity, label)
+        onSpawned = function(entity, label, kind)
+            if kind == "denseField" then table.insert(self.beltEntities, entity) end
             if label then table.insert(self.occluders, { entity = entity }) end
         end,
     })

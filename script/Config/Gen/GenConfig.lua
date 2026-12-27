@@ -58,6 +58,9 @@ Config.gen = {
     historySettleDifficulty          = 1.0,
     -- The rule it spreads by (`Config/Gen/Rulesets/History`): StandardSpread, or OpenSpread.
     historySpread                    = "StandardSpread",
+    -- The version of what a system's stations and rocks are laid out by, kept with a game: from 1 on mines and
+    -- dens sit in rocks and there are dense places (doc/script/dense-places.md). A game saved without one has 0.
+    spaceVersion                     = 1,
     -- New Game plays the history's ownership timelapse (`UI/HistoryTimelapse`) while the game is built:
     -- a frame every `historyTimelapseEvery` years, played over `historyTimelapseSeconds`.
     historyTimelapse                 = true,
