@@ -337,6 +337,18 @@ function PlanetCollisionTest:valley(one, two, body)
     self:park(two)
 end
 
+---Both ships into a sea, which only the ground system holds them over.
+function PlanetCollisionTest:sea(ships, body)
+    local x, y, z = self:peak(body.look, -1)
+    local depth = self:ground(body, x, y, z) - body.radius
+    self:check((body.look.ocean or 0) > 0 and depth < METRE, "%s: its lowest spot is sea, %.0f m over the sphere",
+        body.name, depth / METRE)
+    for _, ship in ipairs(ships) do
+        self:dive(ship, body, { name = "sea", x = x, y = y, z = z }, "boost")
+        self:dive(ship, body, { name = "sea", x = x, y = y, z = z }, "drive")
+    end
+end
+
 ---Both ships into a dry body's lowest ground, under its sphere, and rays there.
 function PlanetCollisionTest:low(ships, body)
     local x, y, z = self:peak(body.look, -1)
@@ -418,6 +430,7 @@ function PlanetCollisionTest:run()
             end
         end
     end
+    self:sea(ships, bodies[1])
     self:low(ships, bodies[3])
     self:trip(ships[1], bodies[1])
     self:idleCost(bodies[3].look, bodies[3].radius, 100)
