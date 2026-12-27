@@ -145,7 +145,7 @@ end
 ---@param damage number
 function StarHeatSystem:burn(ship, damage)
     local _, armor, hull = DamageChain.deal(ship, damage)
-    DamageEvents:report(ship.id, nil, armor + hull)
+    DamageEvents:report(ship.id, nil, armor + hull, 0, true)
 end
 
 ---@param data EventData
