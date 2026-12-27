@@ -32,6 +32,11 @@ function ZoneMembershipComponent:hasOther(live)
     return false
 end
 
+---The ids of the zones the ship is inside, in no order: `for id in membership:each() do`.
+function ZoneMembershipComponent:each()
+    return next, self._inside
+end
+
 ---@return EntityId[] The ids of the zones the ship is inside, in increasing order
 function ZoneMembershipComponent:ids()
     local ids = {}

@@ -1753,6 +1753,8 @@ end
 
 -- A muzzle flash's burst against its turret's scale (its ring is 0.95 of it across, each way).
 local MUZZLE_FLASH_SHARE = 0.4
+-- A firing gun's place, its way and where its flash goes, while its light is made.
+local flashOrigin, flashWay, flashMuzzle = Position(), Vec3f(), Position()
 
 ---@param state table
 ---@param mount table
@@ -1766,7 +1768,8 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
         return nil
     end
 
-    local origin = mount.body:getPos()
+    local origin = flashOrigin
+    mount.body:getPos(origin)
     local direction
     local aimPosition = mount.component and mount.component.aimPosition
     if aimPosition then
@@ -1775,7 +1778,8 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
         local dz = aimPosition.z - origin.z
         local length = math.sqrt(dx * dx + dy * dy + dz * dz)
         if length > ROOT_EPSILON then
-            direction = Vec3f(dx / length, dy / length, dz / length)
+            direction = flashWay
+            direction.x, direction.y, direction.z = dx / length, dy / length, dz / length
         end
     end
     if not direction and mount.entity then
@@ -1788,10 +1792,9 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
     local muzzleOffset = math.max(0, firingLight.muzzleOffset or 0)
     local position = Position(origin.x, origin.y, origin.z)
     if direction then
-        position = Position(
-            origin.x + direction.x * muzzleOffset,
-            origin.y + direction.y * muzzleOffset,
-            origin.z + direction.z * muzzleOffset)
+        position.x = origin.x + direction.x * muzzleOffset
+        position.y = origin.y + direction.y * muzzleOffset
+        position.z = origin.z + direction.z * muzzleOffset
     end
 
     -- The flash itself: a burst and a cone at the barrels' muzzles, as large as the gun's own
@@ -1799,8 +1802,10 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
     if direction and weapon.effect and weapon.effect.kind == Enums.Weapon.Effect.Projectile then
         local gun = mount.body:getScale()
         local reach = gun * require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator"):muzzleReachOf(weapon)
-        local muzzle = Position(origin.x + direction.x * reach, origin.y + direction.y * reach,
-            origin.z + direction.z * reach)
+        local muzzle = flashMuzzle
+        muzzle.x = origin.x + direction.x * reach
+        muzzle.y = origin.y + direction.y * reach
+        muzzle.z = origin.z + direction.z * reach
         ProjectileRenderSystem:addMuzzleFlash(mount.entity, muzzle, direction, presentation, gun * MUZZLE_FLASH_SHARE)
     end
 
