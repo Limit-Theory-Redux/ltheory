@@ -8,4 +8,8 @@ function onDef_SDF(t, mt)
         local _instance = libphx.SDF_FromTex3D(Renderer, tex)
         return (Core.ManagedObject(_instance, libphx.SDF_Free))
     end
+    t.MeshJob = function(tex, loose)
+        local _instance = libphx.SDF_MeshJob(Renderer, tex, loose)
+        return (Core.ManagedObject(_instance, libphx.SdfMeshJob_Free))
+    end
 end
