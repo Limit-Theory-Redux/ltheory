@@ -1,6 +1,7 @@
 local Registry            = require("Core.ECS.Registry")
 local NavComponents       = require("Modules.Navigation.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
+local BodySignatures      = require("Modules.Sensors.BodySignatures")
 local SensorComponents    = require("Modules.Sensors.Components")
 local SensorModel         = require("Modules.Sensors.SensorModel")
 local SensorSignatures    = require("Modules.Sensors.SensorSignatures")
@@ -27,8 +28,8 @@ local RaycastHelper       = require("Shared.Helpers.RaycastHelper")
 --- works the model out: fires the pulse, evaluates the model and moves the
 --- sensor's state on by the time since it last did (echoes fade, scans read,
 --- heat). So the readings change at the sensor's pace while where its contacts
---- are and how far its scan has come follow every update. Ships' heat follows their activity at every
---- update, for all sensors alike.
+--- are and how far its scan has come follow every update. Signatures move on at
+--- every update (ships' heat follows their activity), for all sensors alike.
 ---
 --- A sensor sees each signature through a view of its own (its `pos` and the
 --- signature's `entity`), kept for as long as the signature exists, so pulse
@@ -104,6 +105,7 @@ function SensorSystem:onPostSim(e)
         end
     end
     SensorSignatures.sign(self.signatures, game)
+    BodySignatures.update(e:deltaTime())
     if self.signatures == SensorSignatures.game and ship and ship:isValid() then
         NearbySignatures:update(ship, e:deltaTime())
     end
@@ -147,7 +149,7 @@ function SensorSystem:update(dt)
         if signature:getRadius() == nil then
             signature:setRadius(self:radiusOf(entity))
         end
-        SensorModel.stepObjectHeat(signature:getObject(), dt)
+        signature:step(dt)
         local pos = self:positionOf(entity)
         if pos then
             signatures[#signatures + 1] = { entity = entity, signature = signature, pos = pos }
