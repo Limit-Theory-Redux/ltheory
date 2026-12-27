@@ -1708,6 +1708,8 @@ function RenderCoreSystem:deferredLighting()
         depth, Samplers.LinearClamp,              -- texDepth
         lightingView, Samplers.LinearClamp,       -- texLighting
         detail:mipView(0), Samplers.LinearClamp)  -- texDetail
+    -- The planets and moons, which the haze veils less than other things
+    packOccluders(pass:alloc(compShader:blockType('Params')), star and star.occluders)
     pass:drawFullscreen()
     pass:finish()
 

@@ -227,3 +227,12 @@ function Core.ManagedObject(instance, free_func)
 
     return (ffi.gc(instance, GC.Finalizer(instance, free_func)))
 end
+
+---Frees an engine object (`Core.ManagedObject`) now, not when a collection finds it: for textures of tens of megabytes,
+---which the collector sees as a few bytes and gets to seconds later. Nothing may use the object afterwards.
+---@param instance ffi.cdata*
+---@param free_func function what it was made with
+function Core.FreeObject(instance, free_func)
+    ffi.gc(instance, nil)
+    free_func(instance)
+end
