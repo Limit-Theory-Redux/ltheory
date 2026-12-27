@@ -2,6 +2,7 @@
 
 | Picture | Taken | Game commit | Changes since | PR |
 |---|---|---|---|---|
+| [edges-6-sun-gold-live.jpg](edges-6-sun-gold-live.jpg)<br><img src="edges-6-sun-gold-live.jpg" width="360"> | 2026-12-27 | [`36be86432`](https://github.com/Limit-Theory-Redux/ltheory/commit/36be86432) | 0 | [#1561](https://github.com/Limit-Theory-Redux/ltheory/issues/1561) |
 | [edges-5-ramp.jpg](edges-5-ramp.jpg)<br><img src="edges-5-ramp.jpg" width="360"> | 2026-12-27 | [`0f05ec456`](https://github.com/Limit-Theory-Redux/ltheory/commit/0f05ec456) | 11 | [#1561](https://github.com/Limit-Theory-Redux/ltheory/issues/1561) |
 | [edges-4-orange.jpg](edges-4-orange.jpg)<br><img src="edges-4-orange.jpg" width="360"> | 2026-12-27 | [`0f05ec456`](https://github.com/Limit-Theory-Redux/ltheory/commit/0f05ec456) | 11 | [#1561](https://github.com/Limit-Theory-Redux/ltheory/issues/1561) |
 | [edges-3-planet.jpg](edges-3-planet.jpg)<br><img src="edges-3-planet.jpg" width="360"> | 2026-12-27 | [`0f05ec456`](https://github.com/Limit-Theory-Redux/ltheory/commit/0f05ec456) | 11 | [#1561](https://github.com/Limit-Theory-Redux/ltheory/issues/1561) |
