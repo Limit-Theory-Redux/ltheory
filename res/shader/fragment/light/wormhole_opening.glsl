@@ -211,7 +211,9 @@ void main() {
       // The tunnel hides what stands right behind the opening. The nearer to its edge, the less the picture is bent,
       // so that a planet goes on to the rim, with no kink, and nothing small is drawn out to a streak.
       vec3 way = (e1 * (q.x * thin) + e2 * q.y) * (R / max(r, 1e-3));
-      float edge = edgeAlong(way), least = kLeastSlope * max(r - edge, 0.0), past = r * (1.0 - back) - edge - least;
+      // (From its side the disc is thinner than what it bends: no thin line of its own.)
+      float edge = max(edgeAlong(way), 1.06 * drawUser[3].y);
+      float least = kLeastSlope * max(r - edge, 0.0), past = r * (1.0 - back) - edge - least;
       float eased = edge + least + 0.5 * (past + sqrt(past * past + kEases * kEases));
       // The sky round one without a back goes with it: no bright place behind it becomes a ring.
       if (mWorldIT[1].x > 0.5) to = C + way * eased;
