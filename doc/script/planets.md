@@ -537,7 +537,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
   draws each tuft as a fan of blades that lean, curve and sway in a drifting gust field. Each blade's root
   lies on the ground at its own place, its slope read from the tufts beside its own, a little under it, and
   is slim there. Farther patches draw every second or fourth tuft with wider blades. The tufts such a patch
-  lacks sink into the ground just before it changes, one by one as the eye moves, so it stays as full and nothing pops. Blades stay at least part of a pixel wide, and the grass thins out with distance into the ground's own plants. `material/planet_grass`
+  lacks sink into the ground just before it changes, one by one as the eye moves, so it stays as full and
+  nothing pops. Blades stay at least part of a pixel wide, and the grass thins out with distance into the
+  ground's own plants. `material/planet_grass`
   lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
   light through a blade when the star is behind it. A blade's root has the colour of the ground's plants, in the
   ground's light, so it grows out of them without an edge. Snow round it lights it from below, as half of what a
