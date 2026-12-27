@@ -219,9 +219,9 @@ is made when the first goods go in and is gone once it is empty and paid for. It
 
 - **The entity.** A warehouse is an entity of its own (`WarehouseComponent`), a child of the player's,
   which owns it, with an inventory for the goods. The market takes it as any holder of goods: it posts
-  asks itself, and its sales pay into the player's account. The ship and the warehouse are one trader
-  (`Traders:treatAsOne`): their orders never trade with each other, so the player can't sell to themself
-  for a contract's fee.
+  asks itself, and its sales pay into the player's account. The player's ships, the one they fly and the
+  rest, and their warehouses are one trader (`Traders:treatAsOne`): their orders never trade with each
+  other, so the player can't sell to themself for a contract's fee.
 - **The fee.** Storing costs `feePerUnitHour` a unit and hour at a station of the player's realm: their
   faction's, its liege's, or one of a faction sworn to the same liege (`FactionManager:sameRealm`, as for
   the market tax). Any other station asks `foreignFactor` times as much, so a player of no faction pays

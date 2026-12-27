@@ -298,6 +298,11 @@ function WarehouseTest:checkContract()
     data.contract = { kind = "haul", station = self.port.id, item = self.item, fee = 5 }
     -- The ship's own bid is the best here: the sale passes it by.
     PlayerTrade:place(self.port, self.item, "buy", 10, 60)
+    -- So does a higher bid another of the player's ships left open.
+    local other = Entity.Create("Other Ship", Economy.Ownership(self.player.id), Economy.Inventory(1e4))
+    local agents = require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()
+    agents[#agents + 1] = { entity = other, kind = "Hauler" }
+    self:check(Marketplace:postBid(self.port, other, self.item, 10, 70) ~= nil, "another ship of the player's bids")
     local fees = data.escrow
     local alone = PlayerTrade:sell(self.port, self.item, 10, "warehouse")
     self:check(alone == 0 and data.escrow == fees, "a sale to the player's own bid pays no contract (%d sold)", alone)
@@ -306,6 +311,7 @@ function WarehouseTest:checkContract()
     local sold = PlayerTrade:sell(self.port, self.item, 10, "warehouse")
     self:check(sold == 6 and shown == 30 and fees - data.escrow == 30,
         "the contract pays for what the station buys (%d sold, %g shown, %g paid)", sold, shown, fees - data.escrow)
+    table.remove(agents)
 end
 
 ---A mission to deliver 10 units to the port, with goods in the warehouse there and in another.
