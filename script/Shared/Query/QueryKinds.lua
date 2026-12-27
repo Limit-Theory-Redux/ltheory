@@ -311,12 +311,12 @@ QueryKinds.register("station", {
     },
 })
 
--- Where goods are hauled to: the stations, and the building sites that buy their material. It reads as a
--- station does.
+-- Where goods are hauled to: the stations, and the building sites that buy their material, themselves or at the depot
+-- beside them. It reads as a station does.
 QueryKinds.register("depot", {
     list = function()
         local spawner, out = M("Modules.Spawning.Systems.SpawnerSystem"), {}
-        for _, list in ipairs({ spawner:getStations(), spawner.sites }) do
+        for _, list in ipairs({ spawner:getStations(), spawner.sites, spawner.depots }) do
             for _, station in ipairs(list) do
                 if alive(station.entity) and marketOf(station.entity) then out[#out + 1] = station.entity end
             end

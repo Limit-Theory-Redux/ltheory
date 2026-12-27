@@ -124,6 +124,9 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
   another captain. The ship's realm thinks better of the player, or its faction of the captain's, by
   `StandingDefs.rescueGain`, at most once in `thanksS` for the same ship, and the crew remembers who it was
   (`Rescued`).
+- **A building depot** ([construction](construction.md#the-depot)) is prey too, next after ships with cargo
+  (`CombatAgentSystem:findDepot`): one with goods to take and fewer than `depotGuards` guards within `guardsM`. It
+  can't run, but it calls the patrols near it, and a guard drives the raider off as from a ship.
 - The ship says over the [radio](radio.md) that a raider is closing in, and how it ended. A mark in the flight
   view shows where a ship is that called.
 

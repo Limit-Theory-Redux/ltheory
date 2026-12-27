@@ -234,7 +234,11 @@ local STATION_DETAIL_SCALE = 5
 ---@return table {radiusM, modules}
 function HullStyleDefs.stationEconomyParams(kindName)
     local economy = require("Shared.Definitions.StationEconomyDefs")[kindName]
-    if not economy then return {} end
+    if not economy then
+        -- A building depot has no economy, but a size.
+        local depot = require("Config.Economy.ConstructionConfig").depot
+        return kindName == depot.body and { radiusM = { depot.radiusM, depot.radiusM } } or {}
+    end
     local typeOf = {}
     for key, def in pairs(require("Shared.Definitions.ProductionModuleDefs")) do typeOf[def] = key end
     local modules = {}
