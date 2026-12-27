@@ -570,8 +570,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
     which `material/planet_tree` fills from the three pictures nearest the eye's way, moved by their depths so that
     they agree. Either is lit as leaves are: through them as well as on them,
     and shaded by the crown toward the star and by the wood round it.
-  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to
-    cell toward the star.
+  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), row by
+    row of cells toward the star. It looks at more cells beside the way than a crown's shadow is wide, and a tree's
+    shade fades before the edge of what is looked at, so no cell shows as a straight line in it.
   - Each tree ends at a distance of its own over the last quarter of their range, at close to its full size, and the
     ground shows as large a share of its painted crowns there as trees have ended: no line where one hands over to
     the other.
