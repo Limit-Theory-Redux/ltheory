@@ -21,6 +21,7 @@ local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local Construction = require("Modules.Construction")
 local ConstructionConfig = require("Config.Economy.ConstructionConfig")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+local Constructs = require("Modules.Constructs.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local CoreComponents = require("Modules.Core.Components")
@@ -159,6 +160,14 @@ function ConstructionTest:checkDepot(site)
     local gapM = (hull:getPos():distance(own:getPos()) - hull:getBoundingRadius() - own:getBoundingRadius()) / unit
     self:check(gapM > config.gapM - 1, "its depot stands off its hull (%.0f m)", gapM)
     self:check(portsOf(depot) == 0 and portsOf(site) == 0 and Sites.marketOf(site) == nil, "both are closed while it unfolds")
+    local racks, loads = 0, 0
+    for _, part in Registry:view(Constructs.StationPart) do
+        if part.station == depot and part.fold then racks = racks + 1 end
+        if part.station == depot and part.load then loads = loads + 1 end
+    end
+    local unfolded = depot:get(Construction.Components.Depot):getUnfolded(MarketplaceSystem:now())
+    self:check(racks > 0 and loads > 0 and unfolded < 0.1, "it stands there folded (%d racks, %d loads of crates)",
+        racks, loads)
     run(ConstructionConfig.stepS)
     self:check(site:get(Construction.Components.ConstructionSite) ~= nil and hire.spent == 0,
         "its ship is not paid before it is open")
@@ -166,6 +175,8 @@ function ConstructionTest:checkDepot(site)
     self:check(hire.spent == config.credits and hire.status == "done", "then it is paid and may go (%d, %s)", hire.spent,
         hire.status)
     self:check(Sites.marketOf(site) == depot and portsOf(depot) > 0 and portsOf(site) == 0, "then its depot is open")
+    self:check(depot:get(Construction.Components.Depot):getUnfolded(MarketplaceSystem:now()) == 1,
+        "its racks are open")
     self:check(portsOf(depot, config.berthLengthM / 2) == 2, "and has two berths for the longest ships (%d)",
         portsOf(depot, config.berthLengthM / 2))
 end
@@ -236,6 +247,8 @@ function ConstructionTest:checkFounding(faction)
     local sold, fees = self:bring(site, Sites.marketOf(site), 0.5)
     self:check(sold > 0 and fees > 0, "a trader sells it goods and is paid to bring them (%d, %d)", sold, fees)
     run(5)
+    local racks = depot:get(Construction.Components.Depot)
+    self:check(racks.filled > 0 and racks.filled <= 1, "its racks show them (%.2f full)", racks.filled)
     local state = Sites.stateOf(site)
     self:check(state.built > 0 and state.built <= state.delivered, "its owner's drones build (%.1f of %.1f)",
         state.built, state.delivered)
@@ -245,6 +258,7 @@ function ConstructionTest:checkFounding(faction)
         "they build in all that was brought (%.1f of %.1f), and wait for the rest of %.1f", state.built,
         state.delivered, state.total)
     self:check(site:get(Construction.Components.ConstructionSite) ~= nil, "it is not finished without all its goods")
+    self:check(racks.filled < 1e-6, "its racks are empty again (%.2f full)", racks.filled)
 
     -- The rest: a station.
     local heard = nil

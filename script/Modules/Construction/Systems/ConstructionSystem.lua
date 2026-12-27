@@ -96,6 +96,7 @@ function ConstructionSystem:stepSite(site, dt, made)
     local drones, hired = self:dronesFor(site, data.extends and market or site)
     data.drones = drones + hired
     if ConstructionSites.build(site, drones, dt, hired, dt) then data.progressAt = now end
+    Depots.fill(site, state.delivered - data.built, state.total)
     if #state.missing == 0 and data.built >= state.total then return ConstructionSites.finish(site) end
     self:mindShip(site, data, state, now)
 end

@@ -174,7 +174,7 @@ function Depots.fold(site, stays)
     Depots.setDocks(site)
     if not depot then return nil end
     local own = depot:get(Construction.Depot)
-    own.open, own.foldedAt = false, MarketplaceSystem:now() + ConstructionConfig.depot.unfoldS
+    own.open, own.filled, own.foldedAt = false, 0, MarketplaceSystem:now() + ConstructionConfig.depot.unfoldS
     WorldEvents:report("SiteLost", { station = depot, to = stays and site or nil })
     -- Its other guests leave while it folds; the ship that takes it stays in its berth.
     for _, guest in ipairs(DockingSystem:shipsAt(depot)) do
@@ -225,6 +225,17 @@ function Depots.step(site)
     data.open = true
     Depots.tie(depot)
     return true
+end
+
+---Shows in the racks of a site's depot how much lies there.
+---@param site Entity
+---@param unbuilt number The mass of the goods there that aren't built in yet
+---@param total number The mass of all its goods
+function Depots.fill(site, unbuilt, total)
+    local depot = Depots.of(site)
+    if not depot then return end
+    local full = total * ConstructionConfig.depot.fullShare
+    depot:get(Construction.Depot).filled = full > 0 and math.max(0, math.min(1, unbuilt / full)) or 0
 end
 
 ---The site a depot serves, unless that has ended.

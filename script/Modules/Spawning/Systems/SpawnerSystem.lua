@@ -587,7 +587,7 @@ function SpawnerSystem:buildStationHull(spec, seed, style)
     local radius = ScaleConfig:toGameUnits(spec.radiusM or self:stationRadiusM(spec.kind, seed), "starSystem")
     local handle = self.constructs:createStation({
         seed = seed,
-        config = { position = spec.position, scale = radius, isKinematic = true,
+        config = { position = spec.position, rotation = spec.rotation, scale = radius, isKinematic = true,
             generation = HullStyles.stationGenerationOf(style, spec.kind) },
     })
     -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
@@ -642,9 +642,8 @@ end
 ---@return table handle
 function SpawnerSystem:buildDepotHull(spec, seed, style)
     local config = require("Config.Economy.ConstructionConfig").depot
-    local handle = self:buildStationHull({ kind = config.body, position = spec.position, radiusM = config.radiusM,
-        owner = spec.owner }, seed, style)
-    if spec.rotation then handle.rigidBody:setRot(spec.rotation) end
+    local handle = self:buildStationHull({ kind = config.body, position = spec.position, rotation = spec.rotation,
+        radiusM = config.radiusM, owner = spec.owner }, seed, style)
     handle.root:get(require("Modules.Docking.Components").DockingPorts)
         :sizeBerths(config.berthLengthM, config.berthBeamM)
     return handle

@@ -37,6 +37,11 @@ depot the site's own docks are closed (`DockingPortsComponent:setOpen`), so nobo
 - **A hired ship brings it** for `depot.credits`, part of the price of the station, paid when it opens. The ship that
   will build the station brings it along; with drones of the owner's own in reach one comes just for that, and leaves.
 - It unfolds in `depot.unfoldS` once the ship is there. Until it is open nothing is ordered.
+- **Its look** is its own in every faction's form (`Depot` in [station bodies](station-bodies.md)): a slim hub with four
+  docks, a mast through it whose ends take the large ships, and open racks out from the hub's rims. The racks lie along
+  the mast while it is folded and swing out one after another (`DepotComponent:getUnfolded`, `StationMotionSystem`).
+  The crates in them are the goods that aren't built in yet: none in an empty depot, every rack full once
+  `depot.fullShare` of all the site's goods, by mass, lies there (`Depots.fill`, each step of the site).
 - The site buys at the depot's market in its own name (`ConstructionSites.marketOf`), and the goods are the site's:
   they are in its inventory and go where it goes. The player docks at the depot and sells there as at any market.
 - Drones carry the goods from the depot to the hull.
