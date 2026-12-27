@@ -205,6 +205,98 @@ step("a station's stock", function(self)
     return true
 end)
 
+-- The target -----------------------------------------------------------------------------------------
+
+making("a target", function()
+    return DevSpawner:spawn({ kind = "Corvette", side = DevSpawner.Side.Friendly, count = 1, distanceM = 20000 })
+end, function(self) self.other = DevSpawner.made[1] end)
+
+step("orders to the target", function(self)
+    local ship = self.other
+    if not ship or not DevOrders.hasCaptain(ship) then return end
+    PlayerAim:pick(ship)
+    Log.Info("DebugToolsTest: %s", (DevOrders.describe(ship):gsub("\n", "; ")))
+    DevOrders.standStill(ship, true)
+    self:check(DevOrders.standsStill(ship), "it stands still")
+    DevOrders.standStill(ship, false)
+    self:check(not DevOrders.standsStill(ship), "it goes back to work")
+    Log.Info("DebugToolsTest: %s", DevOrders.bringHere(ship))
+    self:check(metresTo(ship) < 2000, "it is beside the player (%d m)", metresTo(ship))
+    DevCheats.setSafe(true)
+    local says = DevOrders.attackMe(ship)
+    local combat = ship:get(Factions.CombatAgent)
+    self:check(combat ~= nil and combat.forcedTarget == PlayerManager:getShip().id, "it goes for the player (%s)", says)
+    says = DevOrders.giveUp(ship)
+    self:check(says:find("surrenders") ~= nil, "it gives up (%s)", says)
+    DevCheats.setSafe(false)
+    return true
+end)
+
+step("the ship that gave up", function(self)
+    if not Registry:hasEntity(self.other) then return self:check(false, "it is still there") or true end
+    if not SurrenderSystem:capture(self.other, PlayerManager:getShip()) then return end
+    self:check(PlayerFleet:owns(self.other), "the player takes it over, as after a fight")
+    return true
+end)
+
+making("another target", function()
+    return DevSpawner:spawn({ kind = "Hauler", side = DevSpawner.Side.Neutral, count = 1, distanceM = 5000 })
+end, function(self) self.other = DevSpawner.made[1] end)
+
+step("pictures", function(self)
+    if not SHOTS then return true end
+    if not self.tab then
+        if not self.other or not DevOrders.hasCaptain(self.other) then return end
+        PlayerAim:pick(self.other)
+        self.tab, self.wait = 1, SHOT_FRAMES
+        self:openPauseMenu()
+        self:openDebug()
+        DebugView:setTab(1)
+        return
+    end
+    self.wait = self.wait - 1
+    if self.wait == 3 then
+        local name = DebugView:getTabName(self.tab):lower():gsub(" ", "-")
+        self.shot = string.format("%s/tools-%d-%s.png", SHOTS, self.tab, name)
+    end
+    if self.wait > 0 then return end
+    self.tab, self.wait = self.tab + 1, SHOT_FRAMES
+    if self.tab > DebugView:getTabCount() then
+        self:closePauseMenu()
+        return true
+    end
+    DebugView:setTab(self.tab)
+end)
+
+step("a target made the player's", function(self)
+    local ship = self.other
+    if not ship or not DevOrders.hasCaptain(ship) then return end
+    self:check(DevOrders.canBeMine(ship), "it can be the player's")
+    local says = DevOrders.makeMine(ship)
+    self:check(PlayerFleet:owns(ship) and PlayerFleet:commandOf(ship) == "follow", "it is, and follows (%s)", says)
+    PlayerAim:pick(ship)
+    return true
+end)
+
+making("big ships", function()
+    return DevSpawner:spawn({ kind = "IndustryShip", side = DevSpawner.Side.Mine, count = 5, distanceM = 5000,
+        sameDesign = true })
+end, function(self)
+    local touching = 0
+    for _, ship in ipairs(DevSpawner.made) do
+        local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+        for entity in Registry:view(PhysicsComponents.RigidBody) do
+            local isPart = entity:get(ConstructComponents.Turret) or entity:get(ConstructComponents.StationPart)
+            local other = not isPart and entity ~= ship and entity:get(PhysicsComponents.RigidBody):getRigidBody()
+            if other and body:getPos():distance(EntityPosition.Get(entity))
+                < body:getBoundingRadiusCompound() + other:getBoundingRadiusCompound() then
+                touching = touching + 1
+            end
+        end
+    end
+    self:check(#DevSpawner.made == 5 and touching == 0, "five industry ships touch nothing (%d)", touching)
+end)
+
 -- Events ---------------------------------------------------------------------------------------------
 
 step("storms", function(self)
@@ -305,73 +397,6 @@ step("missions", function(self)
     return true
 end)
 
--- The target -----------------------------------------------------------------------------------------
-
-making("a target", function()
-    return DevSpawner:spawn({ kind = "Corvette", side = DevSpawner.Side.Friendly, count = 1, distanceM = 20000 })
-end, function(self) self.other = DevSpawner.made[1] end)
-
-step("orders to the target", function(self)
-    local ship = self.other
-    if not ship or not DevOrders.hasCaptain(ship) then return end
-    PlayerAim:pick(ship)
-    Log.Info("DebugToolsTest: %s", (DevOrders.describe(ship):gsub("\n", "; ")))
-    DevOrders.standStill(ship, true)
-    self:check(DevOrders.standsStill(ship), "it stands still")
-    DevOrders.standStill(ship, false)
-    self:check(not DevOrders.standsStill(ship), "it goes back to work")
-    Log.Info("DebugToolsTest: %s", DevOrders.bringHere(ship))
-    self:check(metresTo(ship) < 2000, "it is beside the player (%d m)", metresTo(ship))
-    DevCheats.setSafe(true)
-    local says = DevOrders.attackMe(ship)
-    local combat = ship:get(Factions.CombatAgent)
-    self:check(combat ~= nil and combat.forcedTarget == PlayerManager:getShip().id, "it goes for the player (%s)", says)
-    says = DevOrders.giveUp(ship)
-    self:check(says:find("surrenders") ~= nil, "it gives up (%s)", says)
-    DevCheats.setSafe(false)
-    return true
-end)
-
-step("the ship that gave up", function(self)
-    if not Registry:hasEntity(self.other) then return self:check(false, "it is still there") or true end
-    if not SurrenderSystem:capture(self.other, PlayerManager:getShip()) then return end
-    self:check(PlayerFleet:owns(self.other), "the player takes it over, as after a fight")
-    return true
-end)
-
-making("another target", function()
-    return DevSpawner:spawn({ kind = "Hauler", side = DevSpawner.Side.Neutral, count = 1, distanceM = 5000 })
-end, function(self) self.other = DevSpawner.made[1] end)
-
-step("a target made the player's", function(self)
-    local ship = self.other
-    if not ship or not DevOrders.hasCaptain(ship) then return end
-    self:check(DevOrders.canBeMine(ship), "it can be the player's")
-    local says = DevOrders.makeMine(ship)
-    self:check(PlayerFleet:owns(ship) and PlayerFleet:commandOf(ship) == "follow", "it is, and follows (%s)", says)
-    PlayerAim:pick(ship)
-    return true
-end)
-
-making("big ships", function()
-    return DevSpawner:spawn({ kind = "IndustryShip", side = DevSpawner.Side.Mine, count = 5, distanceM = 5000,
-        sameDesign = true })
-end, function(self)
-    local touching = 0
-    for _, ship in ipairs(DevSpawner.made) do
-        local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
-        for entity in Registry:view(PhysicsComponents.RigidBody) do
-            local isPart = entity:get(ConstructComponents.Turret) or entity:get(ConstructComponents.StationPart)
-            local other = not isPart and entity ~= ship and entity:get(PhysicsComponents.RigidBody):getRigidBody()
-            if other and body:getPos():distance(EntityPosition.Get(entity))
-                < body:getBoundingRadiusCompound() + other:getBoundingRadiusCompound() then
-                touching = touching + 1
-            end
-        end
-    end
-    self:check(#DevSpawner.made == 5 and touching == 0, "five industry ships touch nothing (%d)", touching)
-end)
-
 -- The switches ---------------------------------------------------------------------------------------
 
 ---Everything a switch changes, as text.
@@ -415,30 +440,7 @@ step("the switches", function(self)
     return true
 end)
 
--- The screen, and a jump -----------------------------------------------------------------------------
-
-step("pictures", function(self)
-    if not SHOTS then return true end
-    if not self.tab then
-        self.tab, self.wait = 1, SHOT_FRAMES
-        self:openPauseMenu()
-        self:openDebug()
-        DebugView:setTab(1)
-        return
-    end
-    self.wait = self.wait - 1
-    if self.wait == 3 then
-        local name = DebugView:getTabName(self.tab):lower():gsub(" ", "-")
-        self.shot = string.format("%s/tools-%d-%s.png", SHOTS, self.tab, name)
-    end
-    if self.wait > 0 then return end
-    self.tab, self.wait = self.tab + 1, SHOT_FRAMES
-    if self.tab > DebugView:getTabCount() then
-        self:closePauseMenu()
-        return true
-    end
-    DebugView:setTab(self.tab)
-end)
+-- A jump -------------------------------------------------------------------------------------------
 
 step("a jump by name", function(self)
     if not self.to then
