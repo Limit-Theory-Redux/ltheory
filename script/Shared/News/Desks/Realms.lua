@@ -229,15 +229,43 @@ Desks.extinction = {
             lead = { "{A} has lost its last station and no longer exists. It was {:y} old." },
         },
     },
-    details = function(s, w)
-        local out = {}
-        if s.war then
-            Clauses.add(out, {
-                "The war with {X} began in {:y}.",
-                x = { X = s.war.a == s.A.name and s.war.b or s.war.a, y = tostring(s.war.year) },
-            })
+    details = function(s)
+        local out, fall = {}, s.fall
+        local war = s.war and { X = s.war.a == s.A.name and s.war.b or s.war.a, y = tostring(s.war.year) }
+        if fall.place then
+            Clauses.add(out, { "The last station was at {:p}, and {X} took it.", x = { p = fall.place, X = fall.by } })
+        end
+        if war and war.X == fall.by and fall.place then
+            Clauses.add(out, { s.war.year == s.year and "The war between the two had begun earlier in the same year."
+                or "The war between the two had begun in {:y}.", x = war })
+        elseif war then
+            Clauses.add(out, { "The war with {X} began in {:y}.", x = war })
         end
         return out
+    end,
+    background = function(s)
+        local out, fall = {}, s.fall
+        if fall.from and fall.from ~= s.A.name then Clauses.add(out, { "{A} had once broken away from {X}.", x = { X = fall.from } }) end
+        if fall.most > 0 then
+            Clauses.add(out, {
+                "At its largest, around {:y}, it held {:n} {:S}.",
+                x = { y = tostring(fall.year), n = Words.num(fall.most), S = Words.plural(fall.most, "system") },
+            })
+        elseif not fall.governed then
+            Clauses.add(out, { "As far as the records show, it never governed a system of its own." })
+        end
+        if fall.wars >= 2 then Clauses.add(out, { "It had fought {:n} wars.", x = { n = Words.num(fall.wars) } }) end
+        return out
+    end,
+    next = function(s)
+        if not s.K then return nil end
+        local led = s.fall.led
+        return {
+            {
+                led and led >= 1 and "Its last {A=title} was {K}, who had led it for {:n}." or "Its last {A=title} was {K}.",
+                x = { n = led and Words.years(led) },
+            },
+        }
     end,
 }
 

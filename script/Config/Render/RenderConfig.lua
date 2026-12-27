@@ -19,12 +19,19 @@ Config.render.general = {
                                  -- screen the next rate up that it shows evenly: 72 at 144 Hz. While the left
                                  -- mouse button is held, at the screen's own rate.
     brightness          = 0.5,   -- 0-1, 0.5 = the tonemap's own exposure
+    screenDark          = 0,     -- the screen setup's dark and bright areas, -1..1, 0 = the screen as it is
+    screenBright        = 0,
     textureQuality      = 3,     -- index into UserSettings.textureQualities (3 = High, 1024 px)
     effectQuality       = 3,     -- index into UserSettings.effectQualities (3 = High)
     volumeQuality       = 3,     -- index into UserSettings.volumeQualities (3 = High)
     asteroidDetail      = 3,     -- index into UserSettings.asteroidDetails (3 = Medium)
     nebulaBrightness    = 1,     -- of the sky behind a star system, and of its light on everything
     sky                 = 2,     -- index into UserSettings.skies (2 = Detailed)
+}
+
+-- How far the screen setup moves the finished picture's values at its sliders' ends (include/screen_fit).
+Config.render.screenFit = {
+    reach = 0.08,
 }
 
 Config.render.window = {

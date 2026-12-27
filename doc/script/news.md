@@ -33,6 +33,9 @@ alone, so an article still tells what was true on its day when the galaxy has mo
 `Past.index` is kept with the model and only grows with its events. Looking up a place, a realm or a war costs
 what that one has, not what the galaxy has.
 
+A story tells what was known on its day. What happened later in the same war is left out of the sheet, so a declaration
+of war has no losses and no conquests yet: those are stories of their own.
+
 ## The text program
 
 `Writer.write(sheet, paper, memory, saved)`:
@@ -60,7 +63,8 @@ A paper belongs to a realm or to nobody (`NewsPaper.realm`). A realm's paper tel
 ## Quotes
 
 A leader or an admiral speaks by their first trait and the moment: an attack, a defence, a victory, a loss, a treaty.
-A line claims a mood and nothing else, because the game knows no more. The dead don't speak.
+A line claims a mood and nothing else, because the game knows no more. The dead don't speak. Each
+voice has a paragraph of its own.
 
 ## From the history
 

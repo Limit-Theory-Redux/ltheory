@@ -352,6 +352,15 @@ local function newcomer(sheet)
     return id
 end
 
+---Clauses one by one.
+---@param clauses table[]
+---@return table[][]
+local function voices(clauses)
+    local out = {}
+    for i, clause in ipairs(clauses) do out[i] = { clause } end
+    return out
+end
+
 ---Writes the article of a sheet for a paper.
 ---@param sheet NewsSheet
 ---@param paper NewsPaper
@@ -384,8 +393,11 @@ function Writer.write(sheet, paper, memory, saved)
     article.paras[1] = Words.cap(self:fill(self:pick("lead" .. sheet.event .. angle.name, leads)))
     for part in self:pick("order", ORDERS):gmatch("%a+") do
         local clauses = desk[part] and desk[part](sheet, self)
-        local text = clauses and self:sentences(clauses) or ""
-        if #text > 0 then article.paras[#article.paras + 1] = text end
+        -- Each voice has a paragraph of its own.
+        for _, group in ipairs(clauses and (part == "quote" and voices(clauses) or { clauses }) or {}) do
+            local text = self:sentences(group)
+            if #text > 0 then article.paras[#article.paras + 1] = text end
+        end
     end
     self.picks.angle = angle.name
     article.picks = self.picks

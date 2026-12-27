@@ -89,7 +89,7 @@ the budget allows it.
 ## What there is today
 
 - **Presence** (`presence.md`): a far ship is data, not a physics construct. `DormantShipSystem`
-  flies its head order straight at its estimated speed and steps the virtual ships in turn, a
+  flies its head order straight, at the speeds a flown ship has on the way, and steps the virtual ships in turn, a
   share of them each frame along straight legs, so a virtual ship within `showRange` of the camera
   is drawn (a dot there) and moves smoothly. Fights nobody watches go virtual too and are fought by
   rates (`DormantShipSystem:fight`), shield first, calibrated against the same battle in the scene
@@ -117,7 +117,7 @@ the budget allows it.
   share goes to the shaders as `drawScale.y`, where the opaque materials drop that share of their
   pixels by a still screen-space dither (`include/fade.glsl`, no blending or sorting, the G-buffer
   intact), and the dot's to its alpha. While the game is paused or in slow motion (photo mode) the fades run by
-  the clock (`RenderCoreSystem:fadeTime`). A dot has the body's size, so a body suddenly near (a jump, a teleport)
+  the clock (`RenderCoreSystem:viewTime`). A dot has the body's size, so a body suddenly near (a jump, a teleport)
   shows as its mesh at once rather than fading out of a large flat square. A body behind the eye keeps its
   presence, so turning round
   shows what was there; one not seen for a frame is gone, and fades in if it comes back. An entity

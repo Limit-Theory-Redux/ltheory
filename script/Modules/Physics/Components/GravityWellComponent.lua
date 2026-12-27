@@ -39,6 +39,9 @@ function GravityWellComponent:getZoneName()
 end
 
 -- SETTERS
+---@param linearDrag number
+function GravityWellComponent:setLinearDrag(linearDrag) self._linearDrag = linearDrag end
+
 ---@param v Position|nil
 function GravityWellComponent:setPrevBodyPos(v) self._prevBodyPos = v end
 

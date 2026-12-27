@@ -17,6 +17,22 @@ local InventoryComponent = Subclass("InventoryComponent", Component, function(se
     self:init(capacity)
 end)
 
+-- The inventories changed since they were last taken (`takeChanged`); one that is gone meanwhile is let go.
+local changed = setmetatable({}, { __mode = "k" })
+
+---Marks its contents as changed. `InventoryManager` does so for a stack's quantity.
+function InventoryComponent:touch()
+    changed[self] = true
+end
+
+---The inventories whose contents have changed since the last call.
+---@return table<InventoryComponent, boolean>
+function InventoryComponent.takeChanged()
+    local taken = changed
+    if next(taken) then changed = setmetatable({}, { __mode = "k" }) end
+    return taken
+end
+
 ---@param capacity number|nil
 function InventoryComponent:init(capacity)
     self.items = {}
@@ -74,6 +90,7 @@ function InventoryComponent:addItem(itemEntity)
         self.items[itemId] = {}
     end
     self.items[itemId][itemEntity.id] = itemEntity
+    self:touch()
 end
 
 ---@param itemEntity Entity
@@ -83,6 +100,7 @@ function InventoryComponent:removeItem(itemEntity)
     if self.items[itemId] and self.items[itemId][itemEntity.id] then
         local removed = self.items[itemId][itemEntity.id]
         self.items[itemId][itemEntity.id] = nil
+        self:touch()
         if next(self.items[itemId]) == nil then
             self.items[itemId] = nil
         end

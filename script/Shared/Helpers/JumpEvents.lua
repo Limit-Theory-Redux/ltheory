@@ -15,7 +15,9 @@ end)
 ---| "depart"  the drive engaged: the ship jumps out
 ---| "arrive"  the drive dropped out: the ship arrives
 ---| "abort"   the charge was cancelled before it engaged
+---| "resume"  a ship goes virtual, or comes back into the scene, with its drive running
 JumpEvents.Spool, JumpEvents.Depart, JumpEvents.Arrive, JumpEvents.Abort = "spool", "depart", "arrive", "abort"
+JumpEvents.Resume = "resume"
 
 ---@param listener fun(kind: JumpEventKind, ship: Entity, pos: Position, dir: Vec3f, virtual: boolean)
 ---@return fun() unsubscribe

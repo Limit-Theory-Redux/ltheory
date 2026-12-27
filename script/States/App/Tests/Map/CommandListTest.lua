@@ -4,11 +4,12 @@
 -- list's rows, that a wing is made from picked ships and named by typing, that a ship dragged onto it joins it and one
 -- dropped on "no wing" leaves, that the menus offer what they should, that joining, changing numbers and ending a wing
 -- keep every ship, that an order goes to the whole wing, that Expand, a fold, a pin and the names last through a
--- save, that a ship says why it waits, that a battle's window draws a made-up battle with the player's side first, and
+-- save, that a right click on a free spot of the system offers to build a station there and puts one on the Projects
+-- screen without starting it, that a ship says why it waits, that a battle's window draws a made-up battle with the player's side first, and
 -- that the system's overview opens at its name. Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Map/CommandListTest
---   LTHEORY_COMMAND_LIST_SHOTS   a folder: a screenshot of the list narrow and wide, a drag, a menu, a battle, the overview
+--   LTHEORY_COMMAND_LIST_SHOTS   a folder: a screenshot of the list narrow and wide, a drag, a menu, Build here, a battle, the overview
 
 local Scenarios     = require('Config.Scenarios')
 local Registry      = require('Core.ECS.Registry')
@@ -18,6 +19,11 @@ local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet   = require('Modules.Player.Managers.PlayerFleet')
 local PlayerWings   = require('Modules.Player.Managers.PlayerWings')
 local PlayerAssets  = require('Modules.Player.Managers.PlayerAssets')
+local PlayerOperations = require('Modules.Player.Managers.PlayerOperations')
+local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
+local StationEconomies = require('Shared.Definitions.StationEconomyDefs')
+local Celestial     = require('Modules.CelestialObjects.Components')
+local Reputation    = require('Modules.Factions.Managers.Reputation')
 local BattleReports = require('Modules.Player.Managers.BattleReports')
 local CommandList   = require('Modules.Player.Managers.CommandList')
 local MapOutliner   = require('Modules.Map.MapOutliner')
@@ -136,7 +142,7 @@ local function names(list)
     return table.concat(out, ", ")
 end
 
-local LEFT = Button.MouseLeft
+local LEFT, RIGHT = Button.MouseLeft, Button.MouseRight
 
 ---The rows of the list now.
 local function model(map) return MapOutliner.model(map.overlay) end
@@ -384,6 +390,120 @@ steps[#steps + 1] = function(self)
     MapOutliner.setFilter(map.overlay, nil)
     local moved = pcall(map.nextTrouble, map)
     self:check(moved, "the key to the next that needs the player works")
+    return true
+end
+
+---A free spot of the system on the screen, one a station can be built at when there is any.
+---@return Vec2f|nil
+local function freeSpot(map)
+    local other
+    for i = 2, 14 do
+        for j = 3, 13 do
+            local x, y = Window:width() * i / 16, Window:height() * j / 16
+            local _, _, _, at = map:cursorOnPlane(x, y)
+            if at and not map:overControls(x, y) and not map:pickEntry(x, y) then
+                local player = PlayerManager:getPlayer()
+                local quote = ConstructionSites.quote({ owner = player, kind = "Outpost", position = at })
+                if not quote.why then return Vec2f(x, y) end
+                other = other or Vec2f(x, y)
+            end
+        end
+    end
+    return other
+end
+
+-- A right click on a free spot offers to build a station there, once its realm lets the player.
+steps[#steps + 1] = function(self)
+    for planet in Registry:view(Celestial.Planet) do
+        local holder = ConstructionSites.holderOf(planet)
+        if holder then Reputation:raise(holder, 0.5) end
+    end
+    CommandList:setExpanded(false)
+    self:map().menu = nil
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    local map = self:map()
+    if not self:check(map:planeShown(), "Command shows the player's system") then return self:finish() end
+    pointer = freeSpot(map)
+    if not self:check(pointer ~= nil, "the map has a free spot") then return self:finish() end
+    return true
+end
+
+steps[#steps + 1] = function()
+    held[RIGHT], tapped[RIGHT] = true, true
+    return true
+end
+
+steps[#steps + 1] = function()
+    held[RIGHT] = nil
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    local map = self:map()
+    local row = map.menu and map.menu.items and itemOf(map.menu.items(), "Build here")
+    if not self:check(row ~= nil, "a right click on it offers Build here") then return self:finish() end
+    row[2]()
+    local kinds = map.menu.items()
+    self:check(#kinds == #ConstructionSites.kinds(), "it lists every kind of station (%d)", #kinds)
+    local outpost = itemOf(kinds, "Outpost")
+    self:check(outpost ~= nil and #outpost.hint > 0, "each with its price, or why not (Outpost: %s)",
+        tostring(outpost and outpost.hint))
+    if SHOTS then self.shot = SHOTS .. "/command-list-build.png" end
+    return true
+end
+
+-- With too little money for the dearest kind, that one says so and the others keep their price.
+steps[#steps + 1] = function(self)
+    local map, player = self:map(), PlayerManager:getPlayer()
+    local account = player:get(Economy.PlayerBankAccount)
+    local _, _, _, at = map:cursorOnPlane(pointer.x, pointer.y)
+    local least, most, dearest = math.huge, 0, nil
+    for _, kind in ipairs(ConstructionSites.kinds()) do
+        local quote = ConstructionSites.quote({ owner = player, kind = kind, position = at })
+        least = math.min(least, quote.total)
+        if quote.total > most then most, dearest = quote.total, kind end
+    end
+    self.credits = account:getAccountBalance()
+    account:setAccountBalance(math.max(least + 1, most - 1))
+    map:openKinds(at, pointer.x, pointer.y)
+    local row = itemOf(map.menu.items(), StationEconomies[dearest].name)
+    self:check(row ~= nil and not row.hint:match("credits$"), "one the player can't pay for says why (%s: %s)",
+        dearest, tostring(row and row.hint))
+    if SHOTS then self.shot = SHOTS .. "/command-list-build-short.png" end
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    local map = self:map()
+    PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(self.credits)
+    local _, _, _, at = map:cursorOnPlane(pointer.x, pointer.y)
+    map:openKinds(at, pointer.x, pointer.y)
+    itemOf(map.menu.items(), "Outpost")[2]()
+    if SHOTS then self.shot = SHOTS .. "/command-list-build-start.png" end
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    local map = self:map()
+    local before = #PlayerOperations.operations
+    local rows = map.menu.items()
+    local _, _, _, at = map:cursorOnPlane(pointer.x, pointer.y)
+    local quote = ConstructionSites.quote({ owner = PlayerManager:getPlayer(), kind = "Outpost", position = at })
+    self:check((itemOf(rows, "Start: ") ~= nil) == (quote.why == nil), "the last step starts it when it can (%s, %s)",
+        rows[1][1], tostring(quote.why))
+    itemOf(rows, "Change it on the Projects screen")[2]()
+    itemOf(rows, "Change it on the Projects screen")[2]()
+    local op = PlayerOperations.operations[#PlayerOperations.operations]
+    local task = op and PlayerOperations:task(op.steps[1])
+    self:check(#PlayerOperations.operations == before + 1 and op.run == nil and task.stationKind == "Outpost",
+        "changed on the Projects screen, it waits there once and does not start (%s)", PlayerOperations:operationName(op))
+    self:check(PlayerOperations:placesFor(task)[1][1] == task.place, "where its spot is one of the places to choose")
+    PlayerOperations:deleteOperation(op)
+    PlayerOperations:deleteTask(task)
+    map.menu, pointer = nil, nil
     return true
 end
 
