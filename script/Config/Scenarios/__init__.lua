@@ -21,6 +21,8 @@
 --   spawnShip(game)        where the player's ship starts: a Position, or nil
 --                          for the default (next to the belt rock nearest the
 --                          first planet)
+--   placeShip(game)        moves the ship there once the stations are made: a
+--                          Position and a Quat, or nil to leave it where it is
 --   setup(game)            spawns the scenario's own things; runs after the
 --                          star system, the player's ship and the stations
 --   update(game, dt)       each simulation step, before the physics step
@@ -62,6 +64,7 @@
 ---@field orbits boolean|nil
 ---@field stations boolean|nil
 ---@field spawnShip fun(game: table): Position|nil
+---@field placeShip nil|fun(game: table): Position|nil, Quat|nil
 ---@field setup fun(game: table)|nil
 ---@field update fun(game: table, dt: number)|nil
 ---@field postUpdate fun(game: table, dt: number)|nil

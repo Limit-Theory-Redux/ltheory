@@ -101,6 +101,23 @@ return function(LimitTheoryRedux)
         self:createPlayerShip(spawnPos, Enums.ShipType.Fighter, 1, self.rng:get31(), generation)
     end
 
+    --- Moves the player's ship to where the scenario has it start among the stations (`placeShip`), at rest.
+    --- It stays where it was spawned when the scenario has no such place.
+    function LimitTheoryRedux:placePlayerShip()
+        if not self.scenario.placeShip or not self.playerShip then return end
+        local at, rotation = self.scenario.placeShip(self)
+        if not at then return end
+        local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+        body:setPos(at)
+        body:setRot(rotation)
+        body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+        -- What reads the start before the first physics step reads the Transform.
+        local transform = self.playerShip:get(PhysicsComponents.Transform)
+        transform:setPos(at)
+        transform:setRot(rotation)
+        Log.Info("Player ship placed at (%.1f, %.1f, %.1f)", at.x, at.y, at.z)
+    end
+
     --- Build a ship that flies as a fighter for the player.
     ---@param position Position
     ---@param shipType integer Enums.ShipType

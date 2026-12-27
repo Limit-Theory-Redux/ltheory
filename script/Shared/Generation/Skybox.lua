@@ -66,7 +66,9 @@ local function generate(seed, noBakedStar)
     else
         generateDetailed(maps, seed, sun)
     end
-    maps.irMap = maps.envMap:genIRMap(256)
+    -- One sample: the engine doesn't convolve the map (`CONVOLVE_IRMAP` in texcube.rs), so every sample of a texel
+    -- reads the same place. A convolution needs the count raised again.
+    maps.irMap = maps.envMap:genIRMap(1)
     return maps
 end
 

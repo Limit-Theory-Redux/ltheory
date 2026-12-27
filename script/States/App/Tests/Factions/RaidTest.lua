@@ -4,6 +4,8 @@
 -- - a patrol of the hauler's faction comes close during the raid: the raider leaves without cargo;
 -- - the player's armed ship comes close: the raider leaves, the hauler thanks the player, and their standing
 --   with the hauler's realm rises, but only once for the same ship.
+-- Then a raider robs the building depot of an unfinished station of that faction, which calls over the radio, and
+-- leaves what is built in; one with two guards near is no prey.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Factions/RaidTest
@@ -12,11 +14,16 @@ local Registry = require('Core.ECS.Registry')
 local PhysicsComponents = require('Modules.Physics.Components')
 local CoreComponents = require('Modules.Core.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
+local Construction = require('Modules.Construction.Components')
+local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
+local Depots = require('Modules.Construction.Managers.Depots')
 local Economy = require('Modules.Economy.Components')
+local AccountManager = require('Modules.Economy.Managers.AccountManager')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local Factions = require('Modules.Factions.Components')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
+local CombatAgentSystem = require('Modules.Factions.Systems.CombatAgentSystem')
 local Reputation = require('Modules.Factions.Managers.Reputation')
 local RaidSystem = require('Modules.Factions.Systems.RaidSystem')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -235,6 +242,66 @@ function steps.player(self)
     RaidSystem:closing(self.raider, self.hauler, now())
     RaidSystem:drivenOff(self.raider, self.playerShip)
     self:check(Reputation:standing(history) == self.raised, "saved again at once, it rises no further")
+    self:retire()
+    self:depot()
+end
+
+---An unfinished station of the faction's far from everyone, with goods at its depot, some of them built in, and a
+---raider that looks for prey near it.
+function RaidTest:depot()
+    local leader = self.entry.leader
+    for _, site in ipairs(ConstructionSites.openOf(leader)) do ConstructionSites.abandon(site) end
+    AccountManager:accountOf(leader):setAccountBalance(1e6)
+    local at = off(self.at, 0, 3e6)
+    local site, why = ConstructionSites.found({ kind = "Outpost", owner = leader, position = at })
+    if not self:check(site ~= nil, "a station is founded (%s)", tostring(why)) then return self:finish() end
+    self.site, self.depotOf = site, Depots.raise(site)
+    self.depotOf:get(Construction.Depot).openAt = now()
+    local data = site:get(Construction.ConstructionSite)
+    for _, g in ipairs(data.goods) do InventoryManager:add(site:get(Economy.Inventory), g.item, g.count) end
+    -- No drones of its own finish it meanwhile.
+    data.goods[#data.goods + 1] = { item = Items.RawMaterials.IronOre.id, count = 1e6 }
+    data.built = ConstructionSites.stateOf(site).delivered / 2
+    self.hauler = self.depotOf
+    self:movePlayer(off(at, 0, 60e3))
+    self.begun, self.ended, self.farthest, self.start, self.raider = nil, nil, 0, now(), nil
+    self.step = "depot"
+end
+
+function steps.depot(self)
+    if not self.raider then
+        if not Depots.isOpen(self.depotOf) then return end
+        self.unsubscribe[#self.unsubscribe + 1] = WorldEvents:subscribe("DepotRobbed", function(e)
+            if e.station == self.depotOf then self.taken = e.units end
+        end)
+        self.raider = self:spawn("Fighter", self.marauders, off(EntityPosition.Get(self.depotOf), 0, START_M),
+            Enums.CombatTask.Raid)
+        self.start = now()
+        return
+    end
+    if not self:over() then return end
+    local state = ConstructionSites.stateOf(self.site)
+    self:check(self.ended.outcome == "robbed" and (self.taken or 0) > 0 and state.delivered >= state.built,
+        "a raider comes to the depot: %s after %.0f s, %d units taken, %.0f left with %.0f built in", self:outcome(),
+        now() - self.begun, self.taken or 0, state.delivered, state.built)
+    self:check(self:called("depotRaided") ~= nil, "it called for help over the radio")
+    local data, at, own = self.depotOf:get(Construction.Depot), EntityPosition.Get(self.raider), self.marauders
+    self:check(CombatAgentSystem:findDepot(self.raider, at, own) == nil, "it is left alone for a while then")
+    data.robbedAt = nil
+    self:check(CombatAgentSystem:findDepot(self.raider, at, own) == self.depotOf, "later it is prey again")
+    for i = 1, 2 do
+        self:spawn("Fighter", self.entry.leader, off(EntityPosition.Get(self.depotOf), 10e3 * i, 10e3),
+            Enums.CombatTask.Patrol)
+    end
+    self.step = "guarded"
+end
+
+function steps.guarded(self)
+    -- The guards are found from the next frame on.
+    self.waited = (self.waited or 0) + 1
+    if self.waited < 10 then return end
+    self:check(CombatAgentSystem:findDepot(self.raider, EntityPosition.Get(self.raider), self.marauders) == nil,
+        "with two guards near it is none")
     self:finish()
 end
 
