@@ -45,7 +45,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.build_name.outputs.build }}
-      macos: ${{ steps.changes.outputs.macos }}
+      engine-version: ${{ steps.engine.outputs.version }}
+      windows-key: ${{ steps.engine.outputs.windows-key }}
+      macos-key: ${{ steps.engine.outputs.macos-key }}
+      linux-key: ${{ steps.engine.outputs.linux-key }}
+      macos-runner: ${{ steps.macos.outputs.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -72,27 +76,50 @@ jobs:
         run: |
           echo ${NEXT_VERSION}-${BRANCH}-${SHA_SHORT}
           echo build="${NEXT_VERSION}-${BRANCH}-${SHA_SHORT}" >> $GITHUB_OUTPUT
-      # macOS runners are scarce, so a pull request asks for one only when it changes more than what
-      # the listed folders and documents hold. Anything unknown counts as a change that needs one.
-      - name: See whether the changes need a macOS build
-        id: changes
+      # Builds with the same key have the same engine, so only the first of them compiles it. The tests of the
+      # engine also load scripts and resources: Linux runs them again when those change.
+      - name: Name the engine
+        id: engine
         shell: bash
         run: |
+          keys=$(bash .github/scripts/engine_key.sh HEAD)
+          engine=$(sed -n 's/^engine=//p' <<< "$keys")
+          tests=$(sed -n 's/^tests=//p' <<< "$keys")
+          {
+            echo "key=${engine}"
+            echo "version=${NEXT_VERSION}-engine-${engine}"
+            echo "windows-key=engine-windows-${engine}"
+            echo "macos-key=engine-macos-${engine}"
+            echo "linux-key=engine-linux-${engine}-${tests}"
+          } | tee -a "$GITHUB_OUTPUT"
+      - name: Look for the macOS engine in the cache
+        id: macos_engine
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: bin
+          key: ${{ steps.engine.outputs.macos-key }}
+          enableCrossOsArchive: true
+          lookup-only: true
+      # macOS runners are scarce. With the engine in the cache, Linux can package the macOS game. Without it, only a
+      # pull request that changes the engine asks for a Mac; for any other the base branch builds it.
+      - name: Choose the runner for macOS
+        id: macos
+        shell: bash
+        env:
+          CACHED: ${{ steps.macos_engine.outputs.cache-hit }}
+          ENGINE: ${{ steps.engine.outputs.key }}
+        run: |
           # The checkout is the pull request merged into its base, so the first parent is the base.
-          if git rev-parse --verify --quiet HEAD^2 > /dev/null; then
-            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-            needs_macos=$(grep -vE '^(ai|doc|res|script|tools)/|\.md$' <<< "$files" || true)
+          base=$(bash .github/scripts/engine_key.sh HEAD^1 | sed -n 's/^engine=//p')
+          if [ "$CACHED" = true ]; then
+            runner=ubuntu-latest
+          elif [ "$ENGINE" != "$base" ]; then
+            runner=macos-latest
           else
-            needs_macos="(not a merge commit)"
+            runner=
+            echo "::notice::No macOS build: the engine doesn't change, and there is no built one to use yet."
           fi
-          if [ -n "$needs_macos" ]; then
-            echo "A macOS build is needed for:"
-            echo "$needs_macos"
-            echo "macos=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::No macOS build: nothing in the engine or the build changes."
-            echo "macos=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "runner=${runner}" | tee -a "$GITHUB_OUTPUT"
 
   build-windows:
     needs: gen-build-version
@@ -100,82 +127,26 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - uses: ./.github/actions/build-game
         with:
-          shared-key: "windows"
-      - name: Stamp build version
-        shell: bash
-        env:
-          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
-        run: |
-          version_file=script/Config/Version.lua
-          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
-          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
-          rm "${version_file}.bak"
-          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
-      - name: Build
-        shell: bash
-        run: |
-          export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
-          ./build.sh --run-tests --licenses
-      - name: Upload development binaries
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: dev-binaries-windows
-          path: ${{github.workspace}}/bin/*
-      - name: Upload distributable
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ltheory-windows
-          path: |
-            ${{github.workspace}}/bin/*
-            !${{github.workspace}}/bin/*.pdb
-            ${{github.workspace}}/docs/*
-            ${{github.workspace}}/engine/lib/phx/script/*
-            ${{github.workspace}}/res/*
-            ${{github.workspace}}/script/*
-            ${{github.workspace}}/LICENSE-APACHE-2.0
-            ${{github.workspace}}/LICENSE-MIT
-            ${{github.workspace}}/UNLICENSE-ORIGINAL.txt
-            ${{github.workspace}}/NOTICE
-            ${{github.workspace}}/README.md
+          platform: windows
+          build-version: ${{ needs.gen-build-version.outputs.build }}
+          engine-version: ${{ needs.gen-build-version.outputs.engine-version }}
+          engine-key: ${{ needs.gen-build-version.outputs.windows-key }}
 
   build-macos:
     needs: gen-build-version
-    if: needs.gen-build-version.outputs.macos == 'true'
+    if: needs.gen-build-version.outputs.macos-runner != ''
     name: Build macOS
-    runs-on: macos-latest
+    runs-on: ${{ needs.gen-build-version.outputs.macos-runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - uses: ./.github/actions/build-game
         with:
-          shared-key: "macos"
-      - name: Stamp build version
-        shell: bash
-        env:
-          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
-        run: |
-          version_file=script/Config/Version.lua
-          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
-          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
-          rm "${version_file}.bak"
-          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
-      - name: Build
-        run: |
-          export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
-          ./build.sh --run-tests --licenses --bundle
-      - name: Upload development binaries
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: dev-binaries-macos
-          path: |
-            ${{github.workspace}}/bin/*
-            !${{github.workspace}}/bin/*.app
-      - name: Upload distributable
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ltheory-macos
-          path: ${{github.workspace}}/bin/*.app
+          platform: macos
+          build-version: ${{ needs.gen-build-version.outputs.build }}
+          engine-version: ${{ needs.gen-build-version.outputs.engine-version }}
+          engine-key: ${{ needs.gen-build-version.outputs.macos-key }}
 
   build-linux:
     needs: gen-build-version
@@ -183,53 +154,9 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Update packages
-        run: sudo apt-get update
-      - name: Install packages
-        run: sudo apt-get install -y libasound2-dev libudev-dev
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - uses: ./.github/actions/build-game
         with:
-          shared-key: "linux"
-      - name: Stamp build version
-        shell: bash
-        env:
-          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
-        run: |
-          version_file=script/Config/Version.lua
-          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
-          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
-          rm "${version_file}.bak"
-          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
-      - name: Build
-        run: |
-          export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
-          ./build.sh --run-tests --licenses
-      - name: Check the generated Lua bindings are committed
-        run: |
-          changes=$(git status --porcelain --untracked-files=all -- engine/lib/phx/script/ffi_gen engine/lib/phx/script/meta)
-          if [ -n "$changes" ]; then
-            echo "::error::The build changed generated Lua bindings. Build locally and commit engine/lib/phx/script/ffi_gen and engine/lib/phx/script/meta."
-            echo "$changes"
-            git diff --stat -- engine/lib/phx/script/ffi_gen engine/lib/phx/script/meta
-            exit 1
-          fi
-      - name: Upload development binaries
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: dev-binaries-linux
-          path: ${{github.workspace}}/bin/*
-      - name: Upload distributable
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ltheory-linux
-          path: |
-            ${{github.workspace}}/bin/*
-            ${{github.workspace}}/docs/*
-            ${{github.workspace}}/engine/lib/phx/script/*
-            ${{github.workspace}}/res/*
-            ${{github.workspace}}/script/*
-            ${{github.workspace}}/LICENSE-APACHE-2.0
-            ${{github.workspace}}/LICENSE-MIT
-            ${{github.workspace}}/UNLICENSE-ORIGINAL.txt
-            ${{github.workspace}}/NOTICE
-            ${{github.workspace}}/README.md
+          platform: linux
+          build-version: ${{ needs.gen-build-version.outputs.build }}
+          engine-version: ${{ needs.gen-build-version.outputs.engine-version }}
+          engine-key: ${{ needs.gen-build-version.outputs.linux-key }}
