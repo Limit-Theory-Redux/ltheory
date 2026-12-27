@@ -31,9 +31,12 @@ local FittingComponents     = require("Modules.Fitting.Components")
 local SlotLayout            = require("Modules.Fitting.SlotLayout")
 local Loadouts              = require("Modules.Fitting.Loadouts")
 local ShipFit               = require("Modules.Fitting.ShipFit")
-local StatFold              = require("Modules.Fitting.StatFold")
--- Keeps the ships' mass by their cargo; it runs from its first `require` on.
+local ShipPower             = require("Modules.Fitting.ShipPower")
+-- Keep the ships' mass by their cargo, and their modules by their reactors' output; they run from their first
+-- `require` on.
+require("Modules.Fitting.Systems.ModuleHealthSystem")
 require("Modules.Fitting.Systems.ShipLoadSystem")
+require("Modules.Fitting.Systems.ShipPowerSystem")
 
 -- The hulls made so far, by design, while a ship still uses one (weak: a mesh goes with its last
 -- ship), and what each mesh came with (its sockets and generator record).
@@ -189,7 +192,10 @@ end
 local function slotsOf(mesh, generated, config)
     local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship", config.loadout))
     Loadouts.fit(slots, config.loadout)
-    if config.loadout then slots:setBuilt(StatFold.of(slots)) end
+    if config.loadout then
+        slots:setBuilt(Loadouts.classStats(slots, config.loadout))
+        slots:setPower(ShipPower(slots, config.loadout))
+    end
     return slots
 end
 

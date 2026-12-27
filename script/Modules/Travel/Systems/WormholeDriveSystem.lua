@@ -13,6 +13,7 @@ local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityName = require("Shared.Helpers.EntityName")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
+local Nav = require("Modules.Navigation")
 local GatePassageSystem = require("Modules.Travel.Systems.GatePassageSystem")
 local OwnWormholeSystem = require("Modules.Travel.Systems.OwnWormholeSystem")
 
@@ -48,6 +49,8 @@ end)
 
 -- The shape a wing takes its places in (`FormationDefs`).
 local CALLED = "Vanguard"
+-- How far off its place there a ship may be and still go in from it, in the wing's spacings.
+local BESIDE = 0.06
 -- Charge this far below where the wormhole begins to show lets its gas go (seconds).
 local LOST_S = 10
 -- The player's ship goes on in the lane once the eye is this near the opening (its radii).
@@ -370,17 +373,34 @@ function WormholeDriveSystem:goUnseen(ship, drive, body)
     farAssets():queueOwn(ship, drive.to, door)
 end
 
+---Whether a ship of a wing has its place beside the bow of the one that leads it. From anywhere else its way in could
+---go through that ship's hull.
+---@param ship Entity
+---@param leader Entity
+---@return boolean
+local function isBeside(ship, leader)
+    local member, body = ship:get(Formations.FormationMember), bodyOf(ship)
+    local offset = member and member.offset
+    if not offset or not body or member.leaderId ~= leader.id then return false end
+    local place = Nav.slotPoint(leader, { x = units(offset.x), y = units(offset.y), z = units(offset.z) }, ship)
+    return place ~= nil
+        and body:getPos():distance(place) <= math.max(body:getBoundingRadius(), units(BESIDE * member.spacingM))
+end
+
 ---Sends one of the wing in, or on at once where nobody would see it go.
+---It waits until it is in its place.
+---@param opener Entity
 ---@param drive WormholeDriveComponent
 ---@param entry WormholeFleetShip
 ---@param leads boolean Whether the player's ship opened it
-function WormholeDriveSystem:sendIn(drive, entry, leads)
+function WormholeDriveSystem:sendIn(opener, drive, entry, leads)
     local ship, wormhole = entry.ship, drive.wormhole
     ---@cast wormhole OwnWormhole
     if not Registry:hasEntity(ship) then
         entry.isGone = true
         return
     end
+    if not isBeside(ship, opener) then return end
     local function through()
         farAssets():queueOwn(ship, wormhole.to, { radius = wormhole.frame.radius, leads = leads })
     end
@@ -414,7 +434,7 @@ function WormholeDriveSystem:goThrough(ship, drive, body, dt)
     local waits = false
     if drive.openS <= cfg.fleetS then
         for _, entry in ipairs(drive.fleet) do
-            if not entry.isGone and drive.openS >= entry.at then self:sendIn(drive, entry, leads) end
+            if not entry.isGone and drive.openS >= entry.at then self:sendIn(ship, drive, entry, leads) end
             waits = waits or not entry.isGone
         end
     end
@@ -452,7 +472,10 @@ function WormholeDriveSystem:takePlayer(ship, drive)
     local wormhole, game = drive.wormhole, farAssets().game
     ---@cast wormhole OwnWormhole
     if not game or game.loadJob and not game.loadJob.done then return end
-    local function jump() game:switchSystem(wormhole.to, wormhole) end
+    local function jump()
+        drive.isGoing = true
+        game:switchSystem(wormhole.to, wormhole)
+    end
     if not drive.isGoing then require("Modules.Constructs.Systems.AutoPilotSystem"):disengage(ship) end
     local flies, waits = OwnWormholeSystem:send(ship, wormhole, jump)
     if flies then
@@ -647,6 +670,13 @@ function WormholeDriveSystem:leave()
             for _, entry in ipairs(fleet) do
                 if Registry:hasEntity(entry.ship) then
                     farAssets():queueOwn(entry.ship, wormhole.to, { radius = wormhole.frame.radius })
+                end
+            end
+        elseif o.drive.isGoing then
+            -- Whoever of the player's wing was not in its place in time goes with them, as those that went ahead did.
+            for _, entry in ipairs(fleet) do
+                if not entry.isGone and Registry:hasEntity(entry.ship) then
+                    farAssets():queueOwn(entry.ship, wormhole.to, { radius = wormhole.frame.radius, leads = true })
                 end
             end
         end

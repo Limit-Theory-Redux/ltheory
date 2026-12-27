@@ -10,12 +10,14 @@ local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 ---@class MiningLaserComponent: Component
 ---@field model string The model's key in `LaserDesigns`
 ---@field count integer How many of them the ship fires at once, for a captain and by hand (an industry ship's several)
+---@field supply number The share its capacitor refills at, by the power it gets (`ShipPower`)
 ---@overload fun(self: MiningLaserComponent, model: string|nil, count: integer|nil): MiningLaserComponent subclass internal
 ---@overload fun(model: string|nil, count: integer|nil): MiningLaserComponent subclass external
 local MiningLaserComponent = Subclass("MiningLaserComponent", Component, function(self, model, count)
     self:setComponentName("EconomyMiningLaser")
     self.model = model or Config.game.mining.lasers[1].model
     self.count = math.max(1, count or 1)
+    self.supply = 1
 end)
 
 ---@return integer
@@ -27,6 +29,12 @@ end
 function MiningLaserComponent:setCount(count)
     self.count = math.max(1, count)
 end
+
+---@return number
+function MiningLaserComponent:getSupply() return self.supply end
+
+---@param supply number 0 to 1
+function MiningLaserComponent:setSupply(supply) self.supply = supply end
 
 ---The design of a model; nil for one the game doesn't have.
 ---@param model string
@@ -66,7 +74,7 @@ function MiningLaserComponent:getBurnS()
     return self:getStats().burnS
 end
 
----@return number seconds An empty capacitor takes to refill
+---@return number seconds An empty capacitor takes to refill with all the power it asks for
 function MiningLaserComponent:getRechargeS()
     return self:getStats().rechargeS
 end

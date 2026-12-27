@@ -20,6 +20,7 @@ local AutoPilotPlaces = {}
 ---@field frame fun(): Entity|nil The body it keeps its place from (a ring's planet); nil for none
 ---@field stopRadii number|nil Where a ship stops, in its radii from its centre
 ---@field stopGap gameunit|nil Or how far from its surface (exactly one of the two)
+---@field aimedRadius gameunit|nil Its radius when the autopilot last aimed at it
 
 local function fields()
     return require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")

@@ -285,6 +285,7 @@ function LawSystem:onHit(victim, attacker, amount)
     if not LawLedger.watching(self.watch, attacker.id, victim.id, now) and not self:isCrime(attacker, victim) then
         return
     end
+    if require("Modules.Factions.Systems.SurrenderSystem"):underWay(attacker, victim) then return end
     local _, law = self:realmOf(victim)
     if law.enforces == "none" then return end
     local station = isStation(victim)
@@ -298,6 +299,7 @@ end
 function LawSystem:onShipLost(e)
     local killer = e.record and e.record.killer
     if not killer or not Registry:hasEntity(killer) or killer.id == e.ship.id then return end
+    if require("Modules.Factions.Systems.SurrenderSystem"):underWay(killer, e.ship) then return end
     if LawLedger.watching(self.watch, killer.id, e.ship.id, self:now()) or self:isCrime(killer, e.ship) then
         self:offence("murder", killer, e.ship)
     end

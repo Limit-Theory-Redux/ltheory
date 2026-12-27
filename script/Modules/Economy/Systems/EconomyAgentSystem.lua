@@ -869,6 +869,8 @@ function EconomyAgentSystem:raiderIdles(ship, agent, now)
         return true
     end
     agent.restUntil = nil
+    -- The base it was flying home to may be gone since.
+    if agent.homeward and not RaiderSystem():homeOf(ship) then agent.homeward = nil end
     if agent.homeward and RaiderSystem():inHomePort(ship) then
         self:rest(agent, now)
         return true
@@ -1203,7 +1205,8 @@ function EconomyAgentSystem:endFight(ship, agent)
         agent:addEarnings("patrol", paid)
         PeopleManager:reportEarnings(ship, "patrol", paid)
     end
-    if job and job.defends then agent.homeward = true end
+    -- Only one with a base left is on its way back: without one it raids on.
+    if job and job.defends then agent.homeward = RaiderSystem():homeOf(ship) ~= nil or nil end
     agent:finishTrip()
     self:endJob(agent)
 end

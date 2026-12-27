@@ -248,6 +248,12 @@ for _, tab in ipairs({ "ship", "command", "missions", "codex", "map" }) do
         assert(Game.mapMode == 2 and GameMenu.current == tab, "the menu shows the " .. tab .. " tab")
     end)
 end
+screen('Game > Menu > codex > Your story', function()
+    GameMenu.show("codex")
+    local UniverseScreen = require('Modules.Map.Screens.UniverseScreen')
+    UniverseScreen.show("story")
+    assert(UniverseScreen.page == "story", "the Universe tab shows what the player did")
+end)
 screen('Game > Menu > codex > Finds', function()
     GameMenu.show("codex")
     local UniverseScreen = require('Modules.Map.Screens.UniverseScreen')

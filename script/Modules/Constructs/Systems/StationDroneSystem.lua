@@ -359,8 +359,9 @@ function StationDroneSystem:clear()
 end
 
 function StationDroneSystem:onPreRender(e)
+    -- Nobody sees them without a camera.
+    if not CameraManager:getActiveCameraEntity() then return end
     local eye = CameraManager:getEye()
-    if not eye then return end
     self.untilPick = self.untilPick - e:deltaTime()
     if self.untilPick <= 0 then
         self.untilPick = PICK_S

@@ -84,7 +84,8 @@ stations have docks for large ships apart from their pads.
   a ship docks against the hull. Berths come after the other ports, so those keep their numbers.
 - **Which ships.** `fits` sends a ship of `berthShipM` or more to a berth up to half the berth's length
   (`maxShipRadiusM`), and a smaller one to the other ports. Of the free berths it takes the one that fits it
-  most closely. A ship that fits no port of a station is refused (`canTake` false): the economy's agent drops
+  most closely, and of those that fit it as well, one in the cave of a station built into a rock before one
+  outside it (`outer`), then the nearest. A ship that fits no port of a station is refused (`canTake` false): the economy's agent drops
   that job, not waiting for a port that will never take it. An asteroid base has no berths, and its cave
   berths take only ships that fit the tunnel.
 - **The place.** By the ship's size (`portPlace`): the ship docks on the berth's axis, nose out, its stern

@@ -1,9 +1,14 @@
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local CoreComponents = require("Modules.Core.Components")
+local ShipPower = require("Modules.Fitting.ShipPower")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local Constructs = require("Modules.Constructs.Components")
+local Economy = require("Modules.Economy.Components")
 local FittingComponents = require("Modules.Fitting.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 
 -- Design: doc/script/player.md
 
@@ -44,6 +49,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---@field profile string The flight profile's name
 ---@field mass number kg
 ---@field maxSpeed number m/s, without the travel drive
+---@field acceleration number m/s2 along the nose at full thrust, without boost, for the mass it has now
+---@field turnRate number deg/s of full steering, for the mass it has now
 ---@field travelDrive boolean
 ---@field health number|nil
 ---@field maxHealth number|nil
@@ -63,9 +70,9 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---@field groups PlayerShipGroup[] Its weapon groups, in the order the wheel picks them
 ---@field picked integer The weapon group the trigger fires
 
----The ship the player flies, read: its hull, flight numbers, defense, engines, hold and mounts (each
----mount's socket from the hull's generation, the weapon its turret carries when the ship is armed,
----from its weapon battery, and the weapon group that fires it), its capacitor, and the power
+---The ship the player flies, or another of theirs, read: its hull, flight numbers, defense, engines, hold
+---and mounts (each mount's socket from the hull's generation, the weapon its turret carries when the ship
+---is armed, from its weapon battery, and the weapon group that fires it), its capacitor, and the power
 ---its fitted modules supply and draw. Read only.
 ---@class PlayerShipInfo
 local PlayerShipInfo = Class("PlayerShipInfo", function(self) end)
@@ -75,12 +82,13 @@ local TYPES = {
     [Enums.ShipType.Fighter] = "Fighter", [Enums.ShipType.Basic] = "Basic", [Enums.ShipType.Capital] = "Capital",
 }
 
----The weapon battery of the ship (`WeaponCombatSystem`, through `DormantShipSystem:batteryOf`), or
----nil for an unarmed ship.
+---The weapon battery of the ship (`WeaponCombatSystem`, through `DormantShipSystem:batteryOf`; a virtual
+---ship, as one docked is, keeps its own), or nil for an unarmed ship.
 ---@param ship Entity
 ---@return WeaponBattery|nil
 local function batteryOf(ship)
-    return require("Modules.Presence").DormantShips:batteryOf(ship)
+    local dormant = ship:get(require("Modules.Presence.Components").Dormant)
+    return dormant and dormant.battery or require("Modules.Presence").DormantShips:batteryOf(ship)
 end
 
 ---The weapons on the battery's turrets by mount id.
@@ -145,17 +153,20 @@ local function capacitorOf(ship)
     return pool.maxCharge > 0 and pool or nil
 end
 
----What the fitted reactors supply and the fitted modules draw; nil without a module fitted.
+---What the fitted reactors supply, by their health, and the fitted modules draw (`ShipPower`); nil without a
+---module fitted.
 ---@param slots SlotsComponent|nil
 ---@return PlayerShipPower|nil
 local function powerOf(slots)
-    local power, fitted = { output = 0, idle = 0, full = 0, draws = {} }, false
-    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+    if not slots then return nil end
+    local share, fitted = slots:getPower() or ShipPower(slots), false
+    local power = { output = share:reactorOutput(), idle = 0, full = 0, draws = {} }
+    for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
         if module then
             fitted = true
-            if module.type == "reactor" then power.output = power.output + (module.stats.output or 0) end
-            local idle, full = module.power and module.power.idle or 0, module.power and module.power.full or 0
+            local idle, range = share:drawsOf(module)
+            local full = idle + range
             if full > 0 then
                 power.idle, power.full = power.idle + idle, power.full + full
                 power.draws[#power.draws + 1] =
@@ -174,18 +185,46 @@ function PlayerShipInfo:nameOf(ship, name)
     return name and name:getOwnName() or "Your ship"
 end
 
+---How fast a ship picks up speed and turns, for the mass its profile has.
+---@param profile FlightProfile|nil
+---@return number acceleration m/s2, along the nose at full thrust
+---@return number turnRate deg/s of full steering
+local function agilityOf(profile)
+    if not profile then return 0, 0 end
+    return profile.thrustForward / profile.mass / ScaleConfig:toGameUnits(1, "starSystem"), profile.pilotTurnRate
+end
+
+---Puts what a flight profile makes of a ship in `s`: its mass, its top speed and its agility.
+---@param s PlayerShipSummary
+---@param profile FlightProfile|nil
+local function setFlight(s, profile)
+    s.mass = profile and profile.mass or 0
+    s.maxSpeed = profile and profile.maxSpeed / ScaleConfig:toGameUnits(1, "starSystem") or 0
+    s.acceleration, s.turnRate = agilityOf(profile)
+end
+
+---What the nimblest kinds of ship reach, as they are built: what a ship's own figures compare with.
+---@return number acceleration m/s2, along the nose at full thrust
+---@return number turnRate deg/s of full steering
+function PlayerShipInfo:nimblest()
+    local acceleration, turnRate = 0, 0
+    for _, kind in pairs(ShipKinds) do
+        local a, t = agilityOf(FlightProfileRegistry:get(Enums.FlightProfile[kind.flightProfile or "Solo"]))
+        acceleration, turnRate = math.max(acceleration, a), math.max(turnRate, t)
+    end
+    return acceleration, turnRate
+end
+
 ---Adds the hull's type and class and its flight numbers to `s`.
 ---@param s PlayerShipSummary
 ---@param ship Entity
 ---@param data ShipDataComponent|nil
 local function addFlight(s, ship, data)
     local profile = Constructs.FlightProfile.ProfileOf(ship)
-    local perMetre = ScaleConfig:toGameUnits(1, "starSystem")
     s.type = data and TYPES[data:getShipType()] or "?"
     s.class = data and (data:getClass() or data:getVariant()) or nil
     s.profile = profile and profile.name or "?"
-    s.mass = profile and profile.mass or 0
-    s.maxSpeed = profile and perMetre > 0 and profile.maxSpeed / perMetre or 0
+    setFlight(s, profile)
     s.travelDrive = ship:get(Constructs.TravelDrive) ~= nil
 end
 
@@ -204,13 +243,44 @@ local function addCondition(s, ship)
     if engines then s.afterburnerFuel, s.afterburnerMax = engines:getCurrentFuel(), engines:getAfterburnerFuel() end
 end
 
----The player's ship, or nil without one.
+---What the ship is in words ("Hauler") when it is one of the player's fleet, flown or not; nil otherwise.
+---@param ship Entity
+---@return string|nil
+local function fleetKindOf(ship)
+    if ship == PlayerManager:getShip() then
+        return require("Modules.Player.Managers.PlayerShipSwap"):kindOf(ship)
+    end
+    for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
+        if entry.entity == ship then return ShipKinds[entry.kind].name end
+    end
+    return nil
+end
+
+---What the ship is in words: one of the player's fleet by its kind ("Hauler"), else by its hull's class.
+---@param ship Entity
+---@return string
+function PlayerShipInfo:kindOf(ship)
+    local data = ship:get(Constructs.ShipData)
+    return fleetKindOf(ship) or data and (data:getClass() or data:getVariant() or TYPES[data:getShipType()]) or "?"
+end
+
+---The mass of what the ship's hold carries, and what it takes.
+---@param ship Entity
+---@return number used, number capacity
+local function holdOf(ship)
+    local inventory = ship:get(Economy.Inventory)
+    if not inventory then return 0, 0 end
+    return InventoryManager:getMass(inventory), inventory:getCapacity()
+end
+
+---A ship of the player's: the one they fly by default. Nil without one.
+---@param ship Entity|nil
 ---@return PlayerShipSummary|nil
-function PlayerShipInfo:summary()
-    local ship = PlayerManager:getShip()
+function PlayerShipInfo:summary(ship)
+    ship = ship or PlayerManager:getShip()
     if not ship then return nil end
     local data = ship:get(Constructs.ShipData)
-    local _, used, capacity = PlayerManager:cargo()
+    local used, capacity = holdOf(ship)
     local battery = batteryOf(ship)
     local mounts = mountsOf(data, armamentOf(battery))
     local groups, picked = groupsOf(ship, battery, mounts)
@@ -223,9 +293,22 @@ function PlayerShipInfo:summary()
         capacitor = capacitorOf(ship), power = powerOf(slots),
     }
     addFlight(s, ship, data)
-    s.class = require("Modules.Player.Managers.PlayerShipSwap"):kindOf(ship) or s.class
+    s.class = fleetKindOf(ship) or s.class
     addCondition(s, ship)
     return s
+end
+
+---A ship's summary as a change of its modules would make it (`ShipFit.try`): its power and how it flies are
+---the change's, the rest is `s`'s.
+---@param s PlayerShipSummary
+---@param trial FitTrial
+---@return PlayerShipSummary
+function PlayerShipInfo:tried(s, trial)
+    local after = {}
+    for key, value in pairs(s) do after[key] = value end
+    after.power = powerOf(trial.slots)
+    if trial.profile then setFlight(after, trial.profile) end
+    return after
 end
 
 return PlayerShipInfo()

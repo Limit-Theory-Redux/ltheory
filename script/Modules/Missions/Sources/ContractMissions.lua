@@ -154,22 +154,27 @@ end
 -- Work that needs no fight and holds no slot of the contract's.
 local PEACEFUL = { haul = true, scout = true, recover = true, photo = true }
 
----Tracks the best paid contract on the job board that asks for no fight (`PEACEFUL`): a bounty's target or
----a rescue's attacker may be any ship.
----@return Entity|nil mission
-function ContractMissions.trackBest()
+---The contracts on the job board the player can work on that ask for no fight (`PEACEFUL`), the best paid first: a
+---bounty's target or a rescue's attacker may be any ship.
+---@return table[] rows As `PlayerContracts:open` gives them
+function ContractMissions.ranked()
     local rows = {}
     for _, row in ipairs(require("Modules.Player.Managers.PlayerContracts"):open()) do
-        if row.playable and PEACEFUL[row.kind] then
-            rows[#rows + 1] = { row = row, worth = row.total or row.pay * (row.units or 1) }
-        end
+        if row.playable and PEACEFUL[row.kind] then rows[#rows + 1] = row end
     end
+    local function worth(row) return row.total or row.pay * (row.units or 1) end
     table.sort(rows, function(a, b)
-        if a.worth ~= b.worth then return a.worth > b.worth end
-        return a.row.project.id < b.row.project.id
+        if worth(a) ~= worth(b) then return worth(a) > worth(b) end
+        return a.project.id < b.project.id
     end)
-    for _, entry in ipairs(rows) do
-        local mission = ContractMissions.track(entry.row.project, entry.row.kind)
+    return rows
+end
+
+---Tracks the best paid contract on the job board that asks for no fight.
+---@return Entity|nil mission
+function ContractMissions.trackBest()
+    for _, row in ipairs(ContractMissions.ranked()) do
+        local mission = ContractMissions.track(row.project, row.kind)
         if mission then return mission end
     end
     return nil

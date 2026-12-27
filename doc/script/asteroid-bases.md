@@ -132,7 +132,9 @@ on the kit's `kitUnitM`:
 - on each lot a **works** that backs into the rock: a foot with doors or windows by its zone, tiers over it, pillars up
   its front, and its crown;
 - **mains** from one lot to the next, **galleries** over the floor clear of the ships' ways, **pads** lit round;
-- **gun towers** up the bare walls to the rim, until the base has its fewest sockets. A gun whose deck something else
+- **gun towers** up the bare walls to the rim, until the base has its fewest sockets. A turret is built no larger than
+  its pad, and the smallest pad (`leastPad`) is large enough for the base's recipe, so a base run as a large kind of
+  station (a mine that is a refinery) is armed as one run as a small kind. A gun whose deck something else
   stands on or over is left out first.
 
 Each form masses its works its own way:

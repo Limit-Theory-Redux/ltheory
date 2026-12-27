@@ -6,7 +6,7 @@ local INTERVAL = 1
 
 --- A ship's sensor system: its dials and what it has made of its
 --- surroundings. The state (`SensorState`) holds the dials, the objects as
---- this sensor sees them, pulse echoes, scan reads and its own heat; the
+--- this sensor sees them, pulse echoes, scan reads and how hot its ship runs; the
 --- readings are the last update's `SensorModel.evaluate`.
 ---
 --- The objects are views of the `SensorSignature`s around it: tables with this
@@ -202,12 +202,12 @@ function SensorComponent:setMerging(merge)
 end
 
 --- Forgets everything this sensor learned: echoes, reads, scan progress, its
---- memory of contacts, its heat and its target. The model is due again at the
+--- memory of contacts and its target. The model is due again at the
 --- next update.
 function SensorComponent:reset()
     local state = self.state
     state.echoes, state.reads, state.progress, state.memory = {}, {}, {}, {}
-    state.target, state.scanning, state.heat = nil, false, 0
+    state.target, state.scanning = nil, false
     state.pulseAge, state.pulseHeardBy = math.huge, 0
     self.targetEntity = nil
     self.pulseRequested = false

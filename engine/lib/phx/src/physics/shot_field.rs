@@ -103,10 +103,11 @@ impl ShotField {
         let c = self.contacts[ci];
         let v = self.vel[s];
         let speed = v.length();
-        // No further ahead than the time left to fly: near a fast target it would pass in front of it.
+        // No further ahead than the time left to fly: near a fast target it would pass in front of it. The
+        // contact already stands where it is at the end of this step, the shot where it starts it.
         let lead = if speed > 0.0 {
             g.lead
-                .min(((c.pos - from).length() / speed).max(g.least_lead))
+                .min(((c.pos - from).length() / speed - dt).max(g.least_lead))
         } else {
             g.lead
         };
@@ -586,7 +587,7 @@ mod tests {
 
     #[test]
     fn a_guided_shot_meets_a_small_fast_target_crossing_its_way() {
-        for rate in [20.0, 60.0, 240.0] {
+        for rate in [15.0, 20.0, 60.0, 240.0] {
             assert!(meets_a_crosser(rate, 0.0), "at {rate} steps a second");
             // Always looking the whole lead ahead, it passes in front of it.
             assert!(!meets_a_crosser(rate, 0.35), "at {rate} steps a second");

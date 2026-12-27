@@ -1,0 +1,81 @@
+name: Retry lost macOS builds
+
+# At busy hours GitHub has too few macOS runners. A job that gets none is cancelled after about 15 minutes
+# without having run a step, and no workflow setting changes that limit. This starts such jobs again.
+#
+# It only reads which jobs ran and starts them again: it never checks out or runs code of a pull request.
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Release
+    types:
+      - completed
+
+permissions: {}
+
+jobs:
+  retry:
+    name: Retry lost macOS builds
+    # A run that a newer push stopped ends as 'cancelled', not as 'failure'. Only the first attempt starts
+    # this job, and the loop below follows the later ones: a rerun may or may not raise this event again.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    permissions:
+      actions: write
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Start lost jobs again
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          MAX_RETRIES: 3
+          PAUSE: 10m
+        run: |
+          set -euo pipefail
+          run="repos/${REPO}/actions/runs/${RUN_ID}"
+
+          for (( retry = 1; retry <= MAX_RETRIES; retry++ )); do
+            # A lost job never had a runner and never ran a step.
+            counts=$(gh api "${run}/jobs?filter=latest&per_page=100" --jq '
+              [.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == ""
+                and (.steps | length) == 0)] as $lost
+              | [.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")] as $broken
+              | "\($lost | length) \($broken | length)"')
+            read -r lost broken <<< "$counts"
+            echo "Jobs without a runner: ${lost}, jobs that failed: ${broken}"
+            if (( lost == 0 || broken > 0 )); then exit 0; fi
+
+            sleep "$PAUSE"
+            # Starting an old run again would cancel the run of a newer push. A merged branch is gone.
+            tip=$(gh api "repos/${HEAD_REPO}/git/ref/heads/${HEAD_BRANCH}" --jq .object.sha 2> /dev/null || true)
+            if [ "$tip" != "$HEAD_SHA" ]; then
+              echo "The branch has moved on or is gone, so its old run stays as it is."
+              exit 0
+            fi
+
+            read -r attempt status <<< "$(gh api "$run" --jq '"\(.run_attempt) \(.status)"')"
+            if [ "$status" != completed ]; then
+              echo "Somebody else has started it again already."
+              exit 0
+            fi
+            echo "Retry ${retry} of ${MAX_RETRIES}"
+            gh api -X POST "${run}/rerun-failed-jobs" > /dev/null
+
+            # Until the new attempt has ended.
+            while true; do
+              sleep 60
+              state=$(gh api "$run" --jq '"\(.run_attempt) \(.status) \(.conclusion)"' || true)
+              read -r now status conclusion <<< "$state"
+              if (( ${now:-0} > attempt )) && [ "$status" = completed ]; then break; fi
+            done
+            echo "Attempt ${now} ended: ${conclusion}"
+            if [ "$conclusion" != failure ]; then exit 0; fi
+          done
+          echo "::warning::The run still fails after ${MAX_RETRIES} retries."

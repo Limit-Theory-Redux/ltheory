@@ -38,6 +38,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FieldMark = require("Shared.Helpers.FieldMark")
 local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+local ShipPower = require("Modules.Fitting.ShipPower")
 local clearTable = require("table.clear")
 
 -- A position a call reads and nobody keeps.
@@ -533,7 +534,9 @@ function WeaponCombatSystem:update(dt)
             SubscriberProfile:mark("weapons: AI", t, kb) t, kb = clock()
             WeaponTrackingSystem:update(battery, turnDt)
             SubscriberProfile:mark("weapons: tracking", t, kb) t, kb = clock()
+            local recharges = battery:isRecharging()
             WeaponSystem:update(battery, turnDt)
+            ShipPower.report(battery.ship, "capacitor", recharges and 1 or 0)
             SubscriberProfile:mark("weapons: firing", t, kb)
         end
     end
