@@ -29,6 +29,7 @@ local SpawnerSystem         = require("Modules.Spawning.Systems.SpawnerSystem")
 local ShipKinds             = require("Shared.Definitions.ShipKindDefs")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
 local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
+local NearbyBodies          = require("Shared.Helpers.NearbyBodies")
 local RaycastHelper         = require("Shared.Helpers.RaycastHelper")
 local BeamSystem            = require("Modules.Constructs.Systems.BeamSystem")
 
@@ -338,14 +339,15 @@ function PlanetCollisionTest:valley(one, two, body)
 end
 
 ---Both ships into a sea, which only the ground system holds them over.
-function PlanetCollisionTest:sea(ships, body)
+function PlanetCollisionTest:sea(ships, body, modes)
     local x, y, z = self:peak(body.look, -1)
     local depth = self:ground(body, x, y, z) - body.radius
     self:check((body.look.ocean or 0) > 0 and depth < METRE, "%s: its lowest spot is sea, %.0f m over the sphere",
         body.name, depth / METRE)
     for _, ship in ipairs(ships) do
-        self:dive(ship, body, { name = "sea", x = x, y = y, z = z }, "boost")
-        self:dive(ship, body, { name = "sea", x = x, y = y, z = z }, "drive")
+        for _, mode in ipairs(modes or { "boost", "drive" }) do
+            self:dive(ship, body, { name = "sea", x = x, y = y, z = z }, mode)
+        end
     end
 end
 
@@ -360,6 +362,34 @@ function PlanetCollisionTest:low(ships, body)
         self:dive(ship, body, target, "drive")
     end
     self:valley(ships[1], ships[2], body)
+end
+
+---Terrain planets' and moons' spheres are in the ground's collision group, which the ships held there are
+---masked from; a gas giant's and a star's are not.
+function PlanetCollisionTest:groups(bodies)
+    local star = CelestialEntities.Star(5)
+    local transform = star:get(PhysicsComponents.Transform)
+    local at, radius = Position(0, 0, -1e7), ScaleConfig:solarRadiiToGameUnits(1)
+    transform:setPos(at)
+    transform:setScale(radius)
+    SolarSystemVisualizer:materializeEntity(star, self.world)
+    self:step()
+    ---Whether a ray through a sphere's middle meets it under a mask.
+    local function meets(center, r, rb, mask)
+        local ray = Ray()
+        ray.tMin, ray.tMax = 0, 1
+        ray.px, ray.py, ray.pz = center.x + 2 * r, center.y, center.z
+        ray.dirx, ray.diry, ray.dirz = -4 * r, 0, 0
+        return self.world:rayCastFiltered(ray, nil, mask).body == rb
+    end
+    for _, body in ipairs(bodies) do
+        local ground = body.look.style == PlanetLook.Styles.Terrain
+        local there = meets(body.center, body.radius, body.rb, NearbyBodies.ALL_GROUPS)
+        local passed = not meets(body.center, body.radius, body.rb, NearbyBodies.ALL_BUT_GROUND)
+        self:check(there and passed == ground, "%s: its sphere in the ground's group %s", body.name, tostring(passed))
+    end
+    local rb = star:get(PhysicsComponents.RigidBody):getRigidBody()
+    self:check(meets(at, radius, rb, NearbyBodies.ALL_BUT_GROUND), "a star's sphere is not in the ground's group")
 end
 
 ---The autopilot from one side of a body to a station on the other.
@@ -432,6 +462,7 @@ function PlanetCollisionTest:run()
     end
     self:sea(ships, bodies[1])
     self:low(ships, bodies[3])
+    self:groups(bodies)
     self:trip(ships[1], bodies[1])
     self:idleCost(bodies[3].look, bodies[3].radius, 100)
 end
