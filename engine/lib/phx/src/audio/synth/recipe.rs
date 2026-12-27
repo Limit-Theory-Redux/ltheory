@@ -393,6 +393,9 @@ pub struct Recipe {
     /// Saturation over the whole, which binds the layers together.
     #[serde(default)]
     pub drive: Option<Drive>,
+    /// Whether left and right may differ in the bass too, as for a place that is all around.
+    #[serde(default)]
+    pub wide: bool,
     /// Nothing sounds above this.
     #[serde(default = "default_top")]
     pub top: f32,

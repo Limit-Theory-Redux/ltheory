@@ -871,6 +871,7 @@ mod tests {
             filters: vec![],
             motions: vec![],
             drive: None,
+            wide: false,
             top: 9000.0,
             loudness: -18.0,
             crush: 4.0,

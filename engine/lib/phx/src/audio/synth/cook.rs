@@ -11,7 +11,8 @@ use super::{body, measure, space};
 
 /// The highest a finished sound gets, between its samples too: one dB below full scale.
 const CEILING_DB: f32 = -1.0;
-/// Left and right are alike below this, in Hz: bass from one side only is weak and unpleasant.
+/// Left and right are alike below this, in Hz, unless the recipe is `wide`: bass from one side only is weak and
+/// unpleasant.
 const MONO_BELOW: f64 = 120.0;
 /// Nothing sounds below this, in Hz; it would only take headroom.
 const FLOOR: f64 = 24.0;
@@ -57,7 +58,9 @@ pub fn cook(recipe: &Recipe, take: u32) -> Result<Cooked, String> {
     }
 
     let mut sides = split(&out);
-    keep_bass_central(&mut sides);
+    if !recipe.wide {
+        keep_bass_central(&mut sides);
+    }
     for (i, f) in recipe.filters.iter().enumerate() {
         for side in &mut sides {
             filter(side, f, whole, &root.part(500 + i as u64));
@@ -378,7 +381,7 @@ fn limit(frames: &mut [[f32; 2]], looped: bool) {
 #[cfg(test)]
 mod tests {
     use super::super::measure::{Report, true_peaks};
-    use super::super::recipe::{Curve, Motion, Space, Wave};
+    use super::super::recipe::{Curve, Filter, Motion, Space, Wave};
     use super::*;
 
     fn layer(source: SourceKind) -> Layer {
@@ -429,6 +432,7 @@ mod tests {
             filters: vec![],
             motions: vec![],
             drive: None,
+            wide: false,
             top: 9000.0,
             loudness: -16.0,
             crush: 4.0,
@@ -567,6 +571,33 @@ mod tests {
         let least = parts.iter().fold(f32::MAX, |a, b| a.min(*b));
         assert!(most > 10.0 * least, "{parts:?}");
         assert!(Report::new(&sound).faults(true).is_empty());
+    }
+
+    #[test]
+    fn only_a_wide_sound_differs_between_the_sides_in_its_bass() {
+        let mut rumble = layer(SourceKind::Noise);
+        rumble.width = 1.0;
+        rumble.filters.push(Filter {
+            kind: FilterKind::Low,
+            hz: Curve::Fixed(50.0),
+            q: 0.707,
+            db: 0.0,
+            steep: true,
+            motion: None,
+        });
+        let mut recipe = recipe(vec![rumble], true);
+        recipe.space = None;
+        let mut difference = |wide| {
+            recipe.wide = wide;
+            let frames = cook(&recipe, 0).expect("a valid recipe").frames;
+            let power = |part: &dyn Fn(&[f32; 2]) -> f32| {
+                frames.iter().map(|f| part(f).powi(2)).sum::<f32>()
+            };
+            power(&|f| f[0] - f[1]) / power(&|f| f[0] + f[1])
+        };
+        let (central, wide) = (difference(false), difference(true));
+        assert!(central < 0.1, "{central}");
+        assert!(wide > 0.3, "{wide}");
     }
 
     #[test]
