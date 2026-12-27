@@ -63,7 +63,7 @@ end
 ---@param entry SpawnedFaction
 ---@param near Entity
 ---@param distanceM number
----@return Entity[]
+---@return Entity[] # None when they couldn't be made: `DevSpawner` has said why
 local function sideOf(entry, near, distanceM)
     local ships = DevSpawner:makeShips({ kind = SIDE.kind, count = SIDE.count, distanceM = distanceM, entry = entry,
         near = near, side = DevSpawner.Side.Friendly })
@@ -95,6 +95,7 @@ function DevEvents.raidStation()
         local station = DevBuild.station()
         if not station then return DevSpawner:say("There is no station here to raid") end
         local ships = sideOf(DevRealms.pirates(), station, NEAR_M)
+        if #ships == 0 then return end
         if not Registry:hasEntity(station) then return DevSpawner:say("The station is gone") end
         local n = command(ships, "assault", function() return station end)
         DevSpawner:say(n > 0 and string.format("%d pirates attack %s", n, DevCheats.nameOf(station))
@@ -122,6 +123,7 @@ function DevEvents.raidConvoy()
         local cargo = convoyShip()
         if not cargo then return DevSpawner:say("No convoy flies through this system now") end
         local ships = sideOf(DevRealms.pirates(), cargo, NEAR_M)
+        if #ships == 0 then return end
         if not Registry:hasEntity(cargo) then return DevSpawner:say("The convoy has left") end
         local n = command(ships, "attack", function() return cargo end)
         DevSpawner:say(n > 0 and string.format("%d pirates attack the convoy's %s", n, DevCheats.nameOf(cargo))
@@ -153,7 +155,7 @@ function DevEvents.battle()
         local mine = PlayerManager:getShip()
         local first = sideOf(a, mine, NEAR_M)
         local second = first[1] and sideOf(b, first[1], NEAR_M) or {}
-        if #second == 0 then return DevSpawner:say("There is no free place for a battle here") end
+        if #second == 0 then return end
         local n = command(first, "attack", function(i) return Registry:alive(second[(i - 1) % #second + 1].id) end)
             + command(second, "attack", function(i) return Registry:alive(first[(i - 1) % #first + 1].id) end)
         if n == 0 then return DevSpawner:say("Their ships are here, but won't fight: a truce holds") end
@@ -168,6 +170,7 @@ function DevEvents.patrol()
         local station, entry = DevBuild.station(), DevRealms.friend()
         if not station or not entry then return DevSpawner:say("It takes a station and a realm in this system") end
         local ships = sideOf(entry, station, NEAR_M)
+        if #ships == 0 then return end
         if not Registry:hasEntity(station) then return DevSpawner:say("The station is gone") end
         local n = command(ships, "guard", function() return station end)
         DevSpawner:say(string.format("%d ships of %s patrol round %s", n, DevRealms.nameOf(entry),
@@ -262,6 +265,17 @@ local function signalSpec(signals, kind, at)
     return signals.kindName(kind), spec
 end
 
+---The places of the signals there are, to keep new ones apart from them.
+---@param radius number How far each spreads
+---@return DevObstacle[]
+local function signalPlaces(radius)
+    local list = {}
+    for _, signal in Registry:view(require("Modules.Discovery.Components").Signal) do
+        list[#list + 1] = { x = signal.x, y = signal.y, z = signal.z, r = radius }
+    end
+    return list
+end
+
 ---A signal ahead of the player's ship, with what there is to see at its place; the player knows where it is.
 ---@param index integer In `Signals`
 ---@return boolean started
@@ -269,7 +283,8 @@ function DevEvents.makeSignal(index)
     return DevSpawner:run(function()
         local wanted, signals = DevEvents.Signals[index], require("Modules.Discovery.Systems.SignalSystem")
         local radius = ScaleConfig:toGameUnits(2000, "starSystem")
-        local place = DevSpawner.placesBy({ radius }, ScaleConfig:toGameUnits(SIGNAL_M, "starSystem"))[1]
+        local place = DevSpawner.placesBy({ radius }, ScaleConfig:toGameUnits(SIGNAL_M, "starSystem"), nil,
+            signalPlaces(radius))[1]
         if not place then return DevSpawner:say("There is no free place for a signal") end
         local signal = signals:make(signalSpec(signals, wanted.kind, place))
         DevEvents.signal = signal
@@ -279,7 +294,10 @@ function DevEvents.makeSignal(index)
                 DiscoverySystem:learn(thing, require("Shared.Definitions.DiscoveryDefs").Level.Located, "told")
             end
         end
-        DevSpawner:say(string.format("Made %d km ahead of you: %s", SIGNAL_M / 1000, wanted.name))
+        local ship = PlayerManager:getShip()
+        local at = ship and require("Shared.Helpers.EntityPosition").Get(ship)
+        local km = at and ScaleConfig:toRealMeters(at:distance(place), "starSystem") / 1000 or SIGNAL_M / 1000
+        DevSpawner:say(string.format("Made %.0f km from you: %s", km, wanted.name))
     end)
 end
 

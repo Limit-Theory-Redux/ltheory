@@ -54,7 +54,8 @@ renderer's settings of this run (`RenderCoreSystem.settings`), the ones that `LT
 
 `DevSpawner.placesBy` puts things on a flat disc beside the player's ship or ahead of it. Each keeps its own
 radius of free space, and all stay clear of every body in the system. When a side of the ship has no room for
-all, the next is tried. When none has, fewer are made and the lower edge says so.
+all, the next is tried, and then all sides again further out. When none has, fewer are made and the lower edge
+says so; with no place at all the log names what is in the way. Signals also keep clear of each other.
 
 Each ship's hull is made first, over frames, also while the game is paused, so many large ones take a while.
 Each gets a design of its own, unless *Different designs* is off.

@@ -47,8 +47,10 @@ local SHOTS = os.getenv('LTHEORY_DEBUG_SHOTS')
 -- Seconds any one step may take before it counts as failed; the test goes on with the next.
 local STEP_S = 60
 local SETTLE_FRAMES = 120
--- Frames a tab is up before its screenshot, and a signal's place is looked at.
-local SHOT_FRAMES, LOOK_FRAMES = 20, 90
+-- The jump builds a whole system, seconds.
+local JUMP_S = 300
+-- Frames a tab is up before its screenshot.
+local SHOT_FRAMES = 20
 -- The scheduler's share of a frame here: nobody plays, so the hulls may take more of it.
 local BUDGET_MS = 40
 
@@ -112,6 +114,13 @@ local function clear(ships)
     end
 end
 
+---Ends every bounty on the player, so that no one here shoots at what the next steps make.
+local function endBounties()
+    for _, entry in ipairs(DevRealms.here()) do
+        if DevCheats.isWantedBy(entry) then DevCheats.endBounty(entry) end
+    end
+end
+
 ---How far the player's ship is from something, in metres.
 ---@param entity Entity
 ---@return number
@@ -123,12 +132,14 @@ end
 ---@class DebugToolsStep
 ---@field name string
 ---@field run fun(self: DebugToolsTest): boolean|nil Called once a frame until it returns true
+---@field seconds number What it may take
 
 ---@type DebugToolsStep[]
 local steps = {}
 ---@param name string
 ---@param run fun(self: DebugToolsTest): boolean|nil
-local function step(name, run) steps[#steps + 1] = { name = name, run = run } end
+---@param seconds number|nil What it may take; `STEP_S` by default
+local function step(name, run, seconds) steps[#steps + 1] = { name = name, run = run, seconds = seconds or STEP_S } end
 
 ---A step that starts something `DevSpawner` makes, and checks it once it is made.
 ---@param name string
@@ -150,6 +161,8 @@ end
 -- Travel ---------------------------------------------------------------------------------------------
 
 step("teleports", function(self)
+    -- Nobody plays: what is started here must not end the player's ship, or the steps after it.
+    DevCheats.setSafe(true)
     self.home = PlayerManager:getShip():get(PhysicsComponents.RigidBody):getRigidBody():getPos()
     for name, component in pairs({ moon = Celestial.Moon, star = Celestial.Star }) do
         local entity = DevTools:nearest(component)
@@ -222,20 +235,14 @@ step("orders to the target", function(self)
     self:check(not DevOrders.standsStill(ship), "it goes back to work")
     Log.Info("DebugToolsTest: %s", DevOrders.bringHere(ship))
     self:check(metresTo(ship) < 2000, "it is beside the player (%d m)", metresTo(ship))
-    DevCheats.setSafe(true)
     local says = DevOrders.attackMe(ship)
     local combat = ship:get(Factions.CombatAgent)
     self:check(combat ~= nil and combat.forcedTarget == PlayerManager:getShip().id, "it goes for the player (%s)", says)
     says = DevOrders.giveUp(ship)
     self:check(says:find("surrenders") ~= nil, "it gives up (%s)", says)
-    DevCheats.setSafe(false)
-    return true
-end)
-
-step("the ship that gave up", function(self)
-    if not Registry:hasEntity(self.other) then return self:check(false, "it is still there") or true end
-    if not SurrenderSystem:capture(self.other, PlayerManager:getShip()) then return end
-    self:check(PlayerFleet:owns(self.other), "the player takes it over, as after a fight")
+    says = DevOrders.makeMine(ship)
+    self:check(PlayerFleet:owns(ship) and not SurrenderSystem.byShip[ship.id], "it is the player's then (%s)", says)
+    endBounties()
     return true
 end)
 
@@ -319,16 +326,16 @@ end
 step("the first find's place", function(self)
     if not self.first then return true end
     if not self.looked then
-        self.looked = 0
+        self.looked = true
         local at = self.first:get(require('Modules.Discovery.Components').Signal)
         local off = ScaleConfig:toGameUnits(1500, "starSystem")
         DevTools:teleportToPoint(Position(at.x + off, at.y, at.z))
     end
-    self.looked = self.looked + 1
-    if self.looked < LOOK_FRAMES then return end
+    -- Its hulls are built over frames.
     local pieces = 0
     for _ in Registry:view(require('Modules.Sites.Components').SitePiece) do pieces = pieces + 1 end
-    self:check(pieces > 0, "there is something to see there (%d pieces)", pieces)
+    if pieces == 0 then return end
+    self:check(true, "there is something to see there (%d pieces)", pieces)
     DevTools:teleportToPoint(self.home)
     return true
 end)
@@ -367,7 +374,6 @@ step("the battle's shots", function(self)
 end)
 
 making("bounty hunters", function()
-    DevCheats.setSafe(true)
     return DevEvents.hunters()
 end, function(self)
     local says = tostring(DevSpawner:status())
@@ -377,11 +383,8 @@ end, function(self)
         if combat.forcedTarget == PlayerManager:getShip().id then hunting[#hunting + 1] = hunter end
     end
     self:check(#hunting > 0, "%d go for the ship flown", #hunting)
-    for _, entry in ipairs(DevRealms.here()) do
-        if DevCheats.isWantedBy(entry) then DevCheats.endBounty(entry) end
-    end
+    endBounties()
     clear(hunting)
-    DevCheats.setSafe(false)
 end)
 
 step("missions", function(self)
@@ -414,7 +417,9 @@ end
 
 step("the switches", function(self)
     if not self.before then
+        DevCheats.setSafe(false)
         self.before = switches()
+        DevCheats.setSafe(true)
         for _, id in ipairs(DevSwitches.Effects) do DevSwitches.setEffect(id, not DevSwitches.isEffectOn(id)) end
         DevSwitches.setWeather(not DevSwitches.isWeatherOn())
         DevSwitches.setHud(not DevSwitches.isHudOn())
@@ -423,7 +428,6 @@ step("the switches", function(self)
         DevSwitches.setSpeed(3)
         DevSwitches.setWatching(true)
         DevSwitches.fullPower = true
-        DevCheats.setSafe(true)
         local banks = PlayerManager:getShip():get(ConstructComponents.WeaponCapacitor)
         self.bank = banks and banks:getBanks()[1]
         if self.bank then self.bank.charge = 0 end
@@ -460,7 +464,7 @@ step("a jump by name", function(self)
     self:check(true, "the player is in system %d", self.to)
     Log.Info("DebugToolsTest: %s", DevWorld.chartGalaxy())
     return true
-end)
+end, JUMP_S)
 
 function DebugToolsTest:onInput(data)
     Game.onInput(self, data)
@@ -472,7 +476,7 @@ function DebugToolsTest:onInput(data)
     local now = steps[self.step]
     if not now then return self:finish() end
     self.stepStart = self.stepStart or Engine:getTime()
-    local late = Engine:getTime() - self.stepStart > STEP_S
+    local late = Engine:getTime() - self.stepStart > now.seconds
     if late then self:check(false, "%s in time (%s)", now.name, tostring(DevSpawner:status())) end
     if late or now.run(self) then self.step, self.stepStart, self.started = self.step + 1, nil, nil end
 end

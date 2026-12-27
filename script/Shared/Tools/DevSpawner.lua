@@ -1,6 +1,7 @@
 local Registry          = require("Core.ECS.Registry")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Celestial         = require("Modules.CelestialObjects.Components")
+local Constructs        = require("Modules.Constructs.Components")
 local ShipKinds         = require("Shared.Definitions.ShipKindDefs")
 local HullClasses       = require("Shared.Economy.HullClasses")
 local ScaleConfig       = require("Config.Gen.UniverseScaleConfig")
@@ -30,6 +31,9 @@ local TRIES = 200
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 -- The directions tried when there is no room ahead: turns from the one asked for (degrees).
 local TURNS = { 0, 45, -45, 90, -90, 135, -135, 180 }
+-- How much further out is tried when there is no room on any side: shares of the way there, from one thing to the
+-- other.
+local FURTHER = { 1, 2, 4 }
 
 local function spawner()
     return require("Modules.Spawning.Systems.SpawnerSystem")
@@ -73,6 +77,7 @@ end
 ---@field y number
 ---@field z number
 ---@field r number
+---@field entity Entity|nil Whose body it is
 
 ---Whether a ball at a place keeps `gap` from every obstacle.
 ---@param obstacles DevObstacle[]
@@ -121,15 +126,24 @@ function DevSpawner.placesFor(centre, radii, obstacles)
     return places
 end
 
+---Whether an entity is only a part of something: a turret, a station's moving part or its drone. Nothing collides
+---with those.
+---@param entity Entity
+---@return boolean
+local function isPart(entity)
+    return (entity:get(Constructs.Turret) or entity:get(Constructs.StationPart)
+        or entity:get(Constructs.StationDrone)) ~= nil
+end
+
 ---Every body in the system, as large as it is.
 ---@return DevObstacle[]
 local function bodies()
     local list = {}
     for entity in Registry:view(PhysicsComponents.RigidBody) do
-        local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
+        local body = not isPart(entity) and entity:get(PhysicsComponents.RigidBody):getRigidBody()
         if body then
             local at = EntityPosition.Get(entity)
-            list[#list + 1] = { x = at.x, y = at.y, z = at.z, r = body:getBoundingRadiusCompound() }
+            list[#list + 1] = { x = at.x, y = at.y, z = at.z, r = body:getBoundingRadiusCompound(), entity = entity }
         end
     end
     -- A star may have no body: its transform says how large it is.
@@ -137,19 +151,37 @@ local function bodies()
         local transform = star:get(PhysicsComponents.Transform)
         if transform and not star:get(PhysicsComponents.RigidBody) then
             local at = transform:getPos()
-            list[#list + 1] = { x = at.x, y = at.y, z = at.z, r = transform:getScale() }
+            list[#list + 1] = { x = at.x, y = at.y, z = at.z, r = transform:getScale(), entity = star }
         end
     end
     return list
 end
 
+---What is in the way at a place: the obstacle reaching furthest over it, in words.
+---@param obstacles DevObstacle[]
+---@param at { x: number, y: number, z: number }
+---@return string
+local function inTheWay(obstacles, at)
+    local worst, over = nil, -math.huge
+    for _, o in ipairs(obstacles) do
+        local dx, dy, dz = at.x - o.x, at.y - o.y, at.z - o.z
+        local reach = o.r - math.sqrt(dx * dx + dy * dy + dz * dz)
+        if reach > over then worst, over = o, reach end
+    end
+    if not worst then return "nothing" end
+    return string.format("%s, %.1f km across", tostring(worst.entity or "a signal"),
+        ScaleConfig:toRealMeters(worst.r * 2, "starSystem") / 1000)
+end
+
 ---Places for things of the given radii, `distance` from the player's ship between the hulls: at its right side for
----none, else ahead of it; to another side when there is no room.
+---none, else ahead of it; to another side when there is no room, and then further out. The log says what was in the
+---way when there is none at all.
 ---@param radii number[] Game units
 ---@param distance number Game units
 ---@param near Entity|nil Something else with a body to place them by
+---@param others DevObstacle[]|nil What else to keep clear of
 ---@return Position[] places Fewer than asked for when no side has room for all
-function DevSpawner.placesBy(radii, distance, near)
+function DevSpawner.placesBy(radii, distance, near, others)
     local ship = near or players():getShip()
     if not ship then return {} end
     local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
@@ -158,15 +190,24 @@ function DevSpawner.placesBy(radii, distance, near)
     local largest = 0
     for _, r in ipairs(radii) do largest = math.max(largest, r) end
     local out = body:getBoundingRadiusCompound() + largest * (1 + GAP) * SPARE + distance
-    local obstacles, best = bodies(), {}
-    for _, turn in ipairs(TURNS) do
-        local a = math.rad(turn)
-        local x = toward.x * math.cos(a) + toward.z * math.sin(a)
-        local z = toward.z * math.cos(a) - toward.x * math.sin(a)
-        local centre = { x = at.x + x * out, y = at.y + toward.y * out, z = at.z + z * out }
-        local places = DevSpawner.placesFor(centre, radii, obstacles)
-        if #places > #best then best = places end
+    local obstacles, best, first = bodies(), {}, nil
+    for _, other in ipairs(others or {}) do obstacles[#obstacles + 1] = other end
+    for _, share in ipairs(FURTHER) do
+        for _, turn in ipairs(TURNS) do
+            local a = math.rad(turn)
+            local x = toward.x * math.cos(a) + toward.z * math.sin(a)
+            local z = toward.z * math.cos(a) - toward.x * math.sin(a)
+            local d = out * share
+            local centre = { x = at.x + x * d, y = at.y + toward.y * d, z = at.z + z * d }
+            first = first or centre
+            local places = DevSpawner.placesFor(centre, radii, obstacles)
+            if #places > #best then best = places end
+            if #best == #radii then break end
+        end
         if #best == #radii then break end
+    end
+    if #best == 0 and first then
+        Log.Warn("DevSpawner: no free place by %s: in the way is %s", tostring(ship), inTheWay(obstacles, first))
     end
     local positions = {}
     for i, p in ipairs(best) do positions[i] = Position(p.x, p.y, p.z) end
@@ -265,6 +306,7 @@ function DevSpawner:make(order)
         owner, whose = ownerOf(order.side)
     end
     if not whose then return self:say("Nothing made: no such realm is known here") end
+    if not owner and order.count == 1 then whose = "with a captain of its own" end
     local seeds, radii = designsFor(owner, order), {}
     local config = s.hullConfigOf(ShipKinds[order.kind], { owner = owner })
     for i, seed in ipairs(seeds) do radii[i] = s.scaleOf(config, seed) end
@@ -294,7 +336,7 @@ function DevSpawner:make(order)
     if hunts and #places > 0 then DevRealms.makeEnemy(owner) end
     if order.fly and self.made[1] then return self:board(self.made[1], words) end
     if #places == 0 then
-        self:say("Nothing made: there is no free place that far away")
+        self:say("Nothing made: there is no free place there")
     elseif #places < order.count then
         self:say(string.format("Made %d of %d %s, %s: no free place for more", #places, order.count, words, whose))
     elseif order.side == Side.Enemy and not hunts then
@@ -344,7 +386,9 @@ function DevSpawner:run(work)
         self.report = "Wait: the last one is still being made"
         return false
     end
-    if not players():getShip() or not players():getPlayer() or not spawner():isAttached() then
+    local flown = players():getShip()
+    if not require("Shared.Tools.DevCheats").hasHull(flown) or not players():getPlayer()
+        or not spawner():isAttached() then
         self.report = "Nothing made: you fly no ship"
         return false
     end
