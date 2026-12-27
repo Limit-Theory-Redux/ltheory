@@ -433,14 +433,14 @@ function WeaponBattery:syncTurretTransforms()
     local ship = self.shipBodyComponent:getRigidBody()
     local shipRotation = ship:getRot(scratchRot)
     local scale = ship:getScale()
-    local at, base = scratchPos, scratchLocal
+    local at, base = ship:getPos(scratchPos), scratchLocal
+    local x, y, z = at.x, at.y, at.z
     for _, turret in ipairs(self.turrets) do
         -- Its place on the hull in the world (as `RigidBodyComponent:toWorldScaled`).
         local place = turret.bodyLocalPosition or turret.localPosition
         base.x, base.y, base.z = scale * place.x, scale * place.y, scale * place.z
         local offset = shipRotation:mulV(base, scratchOffset)
-        ship:getPos(at)
-        at.x, at.y, at.z = at.x + offset.x, at.y + offset.y, at.z + offset.z
+        at.x, at.y, at.z = x + offset.x, y + offset.y, z + offset.z
         turret.body:setPos(at)
         local rotation = shipRotation:mul(turret.localRotation, scratchBase)
         local aim = turret.component

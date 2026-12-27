@@ -163,9 +163,7 @@ end
 -- `step`th; the normal's x 1 on the skirt), quads split from their first corner to their last. Step 1 is the
 -- patch's own grid; the coarser ones read the same tile at every `step`th texel, for a shadow's casters.
 local gridMeshes = {}
-local function grid(step)
-    step = step or 1
-    if gridMeshes[step] then return gridMeshes[step] end
+local function makeGrid(step)
     local mesh = Mesh.Create()
     local n = math.floor(N / step)
     local function vertex(i, j, skirt)
@@ -204,6 +202,11 @@ local function grid(step)
     skirt(function(k) return 0, n - k end)
     gridMeshes[step] = mesh
     return mesh
+end
+
+-- JIT note: apart from the making, whose closures would keep LuaJIT from compiling every loop that asks for a grid.
+local function grid(step)
+    return gridMeshes[step or 1] or makeGrid(step or 1)
 end
 
 -- The atlas, and beside it one texel a slot: the altitudes its tile spans, and how far off the coarser grids lie

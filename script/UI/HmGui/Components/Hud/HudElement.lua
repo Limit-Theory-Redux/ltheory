@@ -236,6 +236,11 @@ function HudElement.scale()
     return Window:height() / 1080 * GameState.ui.hudScale
 end
 
+-- (Apart from `render`: a closure made there would keep LuaJIT from compiling it.)
+local function drawTurned(element, view)
+    HudElement.turned(view.turn, function() element:draw(view) end)
+end
+
 --- A new element of type `id`: a component for a view, at its default place and
 --- shown always until its fields are set (HudProfile.keep). It draws at `scale`
 --- (window pixels per reference pixel; default `HudElement.scale`), while
@@ -266,7 +271,7 @@ function HudElement.create(id, args)
     function element:render()
         local view = HudElement.viewOf(self, scale(), kept)
         if view.turn then
-            HudElement.turned(view.turn, function() self:draw(view) end)
+            drawTurned(self, view)
         else
             self:draw(view)
         end

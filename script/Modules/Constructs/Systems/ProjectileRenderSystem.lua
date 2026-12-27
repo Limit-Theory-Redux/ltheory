@@ -389,9 +389,11 @@ local function packAge(age, behind, comesIn)
     return age + 2 * math.floor(math.min(math.max(behind, 0) / comesIn, NEW_MOST) * NEW_STEPS)
 end
 
+---A colour's channel in 8 bits: 0 .. 4.
+local function channel(v) return math.floor(math.min(math.max(v, 0), 4) * (255 / 4) + 0.5) end
+
 ---A colour in one number: 8 bits a channel of 0 .. 4.
 local function packColor(color)
-    local function channel(v) return math.floor(math.min(math.max(v, 0), 4) * (255 / 4) + 0.5) end
     return channel(color.r) * 65536 + channel(color.g) * 256 + channel(color.b)
 end
 

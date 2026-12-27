@@ -58,13 +58,19 @@ function HullMaterials.albedoOf(mesh)
     return albedos[mesh] or 1
 end
 
+local function byName(a, b) return tostring(a) < tostring(b) end
+
 function HullMaterials.signature(value)
     local kind = type(value)
     if kind == "number" then return string.format("%.6g", value) end
     if kind ~= "table" then return tostring(value) end
-    local keys = {}
-    for key in pairs(value) do keys[#keys + 1] = key end
-    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    local keys, named = {}, true
+    for key in pairs(value) do
+        keys[#keys + 1] = key
+        named = named and type(key) == "string"
+    end
+    -- (The plain sort gives names the same order, without a call for each comparison.)
+    if named then table.sort(keys) else table.sort(keys, byName) end
     local parts = {}
     for i, key in ipairs(keys) do parts[i] = tostring(key) .. "=" .. HullMaterials.signature(value[key]) end
     return "{" .. table.concat(parts, ",") .. "}"

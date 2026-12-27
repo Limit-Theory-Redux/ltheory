@@ -221,8 +221,7 @@ function NavAgentHelper.writeAxes(axes, agent, shipEntity, input, dt, torqueShar
     local pitch, yaw, roll = axes[base + AXIS_PITCH], axes[base + AXIS_YAW], axes[base + AXIS_ROLL]
     local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
     local drag, turnRate = profile.angularDrag, profile.pilotTurnRate
-    local maxPitch, maxYaw, maxRoll = ShipFlightSystem:maxTurnRates(shipEntity)
-    local pitchSpin, yawSpin, rollSpin = ShipFlightSystem:getTurnRates(shipEntity)
+    local maxPitch, maxYaw, maxRoll, pitchSpin, yawSpin, rollSpin = ShipFlightSystem:turnState(shipEntity, profile)
     local drive = shipEntity:get(ConstructComponents.TravelDrive)
     if not (drive and drive:isActive()) then
         pitch = pacedAxis(pitch, pitchSpin, maxPitch, turnRate, profile.turnBuildS, profile.turnEaseS, drag, dt)
