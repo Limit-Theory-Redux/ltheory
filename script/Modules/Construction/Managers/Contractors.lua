@@ -242,6 +242,14 @@ function Contractors.park(ship, data)
     data.state, data.since = "working", MarketplaceSystem:now()
 end
 
+---Sends a hired ship to work beside another station than the one it was hired at.
+---@param ship Entity
+---@param data ContractorComponent
+---@param beside Entity
+function Contractors.moveTo(ship, data, beside)
+    data.spot, data.state, data.since = plain(spotAt(beside, ship)), "coming", MarketplaceSystem:now()
+end
+
 -- Pay ------------------------------------------------------------------------------------------------
 
 ---Counts a share of a `HireShip` project's work as done by its ship.

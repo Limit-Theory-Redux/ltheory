@@ -148,16 +148,15 @@ it up as far as it can. What is left when it is finished goes back.
   with its station.
 - **Destroyed**: a site has `siteHullShare` of a station's hull and no guns or shield. Its goods burn, its
   credits go back, and its project fails.
-- **The game ends**, or a faction's extension is left behind with its system: its credits go back to its
-  owner, its project is cancelled, and the log names the goods lost.
+- **The game ends**, or what a faction the history doesn't know is building is left behind with its system: its
+  credits go back to its owner, its project is cancelled, and the log names the goods lost.
 
 ## While the player is away
 
 A jump tears the system down, but what is being built there is kept in its records (`FarAssets`, see
 [player](player.md)): the player's sites and extensions, with their depot, goods, credits and project, and the
-new stations of the factions the history knows. A hired ship on its way or at work goes
-with its site, its project, crew and hull as they are. A faction's extension is not kept: its station is made
-anew from the history. Its bids and haul contracts end first and their credits come back to it
+new stations and extensions of the factions the history knows. A hired ship on its way or at work goes
+with its site, its project, crew and hull as they are. Its bids and haul contracts end first and their credits come back to it
 (`packUp`).
 
 When the player is back, the site stands where it was and has moved on by the time passed (`advance`):
@@ -169,8 +168,14 @@ When the player is back, the site stands where it was and has moved on by the ti
 - the rest came from outside at once.
 
 One that had time to be finished is finished at the next step, by the same path as any other: a
-faction's then is one of its stations, and the history counts it as such. A site whose faction holds
-nothing in the system any more is gone.
+faction's then is one of its stations, and the history counts it as such at its next tick. A site whose faction
+holds nothing in the system any more is gone.
+
+A faction's stations are made anew from the history, so its extension goes on at the one of the same kind nearest to
+where the extended one stood (`ConstructionSites.stationFor`): the same one, unless the count of stations there has
+changed. A hired ship flies there if it stands elsewhere. With none of that kind left, the extension is given up.
+Once finished, a faction's extension lasts until the player leaves: the history knows how many stations a faction
+has, not how large they are.
 
 ## Who builds
 

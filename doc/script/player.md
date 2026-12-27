@@ -461,8 +461,8 @@ own there. `FarAssets` first writes their ships (all but the one they fly) and s
 parts, cargo and crews, into a record of that system, as a save writes the world
 (`EntitySerializer` of that part alone). When the player comes back, everything returns after the
 system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. A station
-they are building or extending goes on without them, and so do the unfinished stations of the system's
-factions, kept in a list of their own ([construction](construction.md#while-the-player-is-away)). While
+they are building or extending goes on without them, and so does what the system's
+factions are building, kept in a list of their own ([construction](construction.md#while-the-player-is-away)). While
 the player is away it stays where it was, and each ship goes on earning and may be lost. Each ship
 and station is a record of its own (with its parts, cargo and crew), so each can take orders on its
 own.
