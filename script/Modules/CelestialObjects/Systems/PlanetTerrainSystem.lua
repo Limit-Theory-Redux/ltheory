@@ -6,6 +6,7 @@ local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetWeather       = require("Modules.CelestialObjects.PlanetWeather")
 local PlanetClouds        = require("Modules.CelestialObjects.PlanetClouds")
+local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
 local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
 local ExposureManager     = require("Modules.Rendering.Managers.ExposureManager")
 local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
@@ -216,6 +217,24 @@ local function eyeGround(body, dt)
     return body.eyeGround or 0
 end
 
+-- The sine of the sun's height over the eye's horizon from which a dark view's brightening is held back, and
+-- under which it is held back in full (4 degrees over to 8 under).
+local DUSK_FROM, DUSK_TO = 0.07, -0.14
+
+---Keeps a night under air dark: the meter would lift its dim ground, and the sky's maps and stars with it, to a
+---day's level. Held back by as much as the air veils the backdrop, from sunset on; a night keeps the lift space
+---has (`spaceEvMax`).
+---@param look PlanetLookValues
+---@param height number the eye's over the sea level, in the body's radii
+---@param sun number the sine of the sun's height over the eye's horizon
+local function holdNight(look, height, sun)
+    local t = math.min(math.max((DUSK_FROM - sun) / (DUSK_FROM - DUSK_TO), 0), 1)
+    if t <= 0 then return end
+    local cfg = Config.render.postFx.autoExposure
+    local most = 1 - cfg.spaceEvMax / cfg.evMax
+    ExposureManager:holdBrightening(most * PlanetLook.backdropVeil(look, height) * t * t * (3 - 2 * t))
+end
+
 ---@param data EventData
 function PlanetTerrainSystem:onPreRender(data)
     PlanetClouds.screen = nil
@@ -255,6 +274,11 @@ function PlanetTerrainSystem:onPreRender(data)
                 local r = rb:getScale()
                 local half = dist > r and math.asin(r / dist) or math.pi
                 local px = dist > r and half * pxPerRadian or math.huge
+                local look = body.terrain.look
+                if dist < r * (look.atmoScale or 1.1) then
+                    local sun = CameraManager:getStarDir()
+                    holdNight(look, dist / r - 1, -(dx * sun.x + dy * sun.y + dz * sun.z) / dist)
+                end
                 if px > EXPOSURE_SHARE * resY and inView(dx, dy, dz, dist, half) then
                     ExposureManager:groundInView(px / resY)
                 end

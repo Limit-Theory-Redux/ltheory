@@ -46,6 +46,13 @@ uniform sampler2D sceneDepth;   // the scene's linear depth: the sky's own pixel
 // out step by step, the brightest first; a very thin air's stays near clear.
 const float kSkyGlare = 0.004;
 
+// Day or night, the air above also veils the backdrop by its thickness: what gets through falls as
+// exp(-kBackdropVeil * depth) with the optical depth overhead, on top of the extinction along the ray (which
+// fades it toward the horizon). The maps and stars are drawn far brighter against the ground than a night sky's
+// are, so the air's own extinction alone would leave them as bright as a day sky. `PlanetLook.backdropVeil`
+// holds the exposure back by the same figure.
+const float kBackdropVeil = 24.0;
+
 // Whether nothing but the sky's maps and stars lies behind this pixel: no body, ship or other thing with a place.
 bool skyBehind() {
   ivec2 at = min(ivec2(gl_FragCoord.xy), textureSize(sceneDepth, 0) - 1);
@@ -134,7 +141,8 @@ void main() {
     vec3 overhead;
     vec4 zenith = atmospherePlanetSpan(normalize(ro), ro, 1e30, rClip, rPlanet, rAtmo, sky, haze, air, overhead);
     float adapted = dot(zenith.xyz, vec3(0.2126, 0.7152, 0.0722));
-    a = 1.0 - (1.0 - atmo.w) * exp(-adapted / kSkyGlare);
+    float depth = -log(max(dot(overhead, vec3(0.2126, 0.7152, 0.0722)), 1e-4));
+    a = 1.0 - (1.0 - atmo.w) * exp(-adapted / kSkyGlare - kBackdropVeil * depth);
   }
   vec4 c;
   if (outside) {

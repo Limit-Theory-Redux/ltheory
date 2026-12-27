@@ -111,11 +111,13 @@ and sulphuric-acid clouds), low in saturation. The colour cast comes from the at
 scattering and the star's light, and the contrast from the lighting: the terminator, the limb,
 the slopes and their shadows.
 
-From within, the sky's light outshines what lies behind it (`material/atmosphere`): the nebula and the stars get
-through by `exp(-light overhead / kSkyGlare)` on top of the air's extinction, as much in every direction, and each
-direction's own light lies over them. A day sky hides them, they come out through dusk, the brightest first, and
-under a very thin air or none they stay. Moons, the sun and ships are told from
-the sky by the scene's depth.
+From within, the air hides what lies behind it (`material/atmosphere`): the nebula and the stars get through
+by `exp(-light overhead / kSkyGlare - kBackdropVeil * depth overhead)` on top of the air's extinction, and each
+direction's own light lies over them. A day sky hides them. After sunset the air's thickness still veils them:
+under a thick air a night sky keeps the stars and a faint nebula, fading toward the horizon; under a very thin
+air or none they stay as in space. Moons, the sun and ships are told from the sky by the scene's depth. So that a
+night stays dark, the exposure holds back its brightening from sunset on by as much as the air veils
+(`PlanetTerrainSystem`, `PlanetLook.backdropVeil`); a night keeps the lift space has.
 
 The look lives on the planet (`CelestialComponents.Gen.Planet`). `SolarSystemVisualizer` bakes
 it and writes it into the materials (`PlanetMaterials.planet`); the map's planetshine reads its
