@@ -58,6 +58,8 @@ local BUDGET_MS = 100
 local EYE_S = 7
 -- How far the ships that went first may be from the player's at the far end (metres).
 local WAITS_M = 6000
+-- How far from the wormhole a captain's ships come out of they may be at first (metres).
+local COMES_M = 30000
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -86,6 +88,19 @@ local function shipsOf(kind)
         if entry.kind == kind and PlayerFleet:owns(entry.entity) then out[#out + 1] = entry.entity end
     end
     return out
+end
+
+---The player's ship of one kind that is nearest another of theirs.
+---@param kind string
+---@param to Entity
+---@return Entity|nil
+local function nearestOf(kind, to)
+    local best, least, at = nil, math.huge, EntityPosition.Get(to)
+    for _, ship in ipairs(shipsOf(kind)) do
+        local d = EntityPosition.Get(ship):distance(at)
+        if ship.id ~= to.id and d < least then best, least = ship, d end
+    end
+    return best
 end
 
 local function agentOf(ship) return PeopleManager:commandOf(ship, Economy.EconomyAgent) end
@@ -379,11 +394,12 @@ function Test:goClear(to)
     return why
 end
 
----The player leaves the dreadnought to its captain and goes over to a fighter.
+---The player leaves the dreadnought to its captain and goes over to a fighter of the fleet (not the ship they left
+---behind for the dreadnought, which is far off).
 ---@return boolean ok
 function Test:goOver()
-    self.capital, self.escort = self.playerShip, shipsOf("Frigate")[1]
-    local fighter = shipsOf("Fighter")[1]
+    self.capital, self.escort = self.playerShip, nearestOf("Frigate", self.playerShip)
+    local fighter = nearestOf("Fighter", self.playerShip)
     if not self:check(fighter ~= nil and self.escort ~= nil, "a fighter to go over to, and a frigate") then
         return false
     end
@@ -583,7 +599,11 @@ function steps.captain(self)
     if going == 2 then
         self:check(own == 2, "both are on their way through the wormhole, not the gate (%d of 2)", own)
         self:lookBack()
-        for _, t in ipairs(FarAssets.travelling) do t.arriveAt = MarketplaceSystem:now() + 30 end
+        for _, t in ipairs(FarAssets.travelling) do
+            t.arriveAt = MarketplaceSystem:now() + 30
+            -- As ships far from the player leave: asleep, which must not keep them from coming out at the wormhole.
+            t.record.sections["ecs.entities"].data.recipes[t.record.root].dormant = true
+        end
         local ok, why = self:switchSystem(self.home)
         if not self:check(ok, "the player jumps after them (%s)", tostring(why)) then return self:finish() end
         return self:go("home")
@@ -613,11 +633,18 @@ end
 function steps.arrive(self)
     local _, exit = next(Travel.WormholeDriveSystem.exits)
     if exit then
-        self.sawExit = true
+        self.sawExit, self.exitAt = true, exit.wormhole.frame.mouth
         if self.half then self:look("whole", exit.wormhole, self.half) end
     end
     if #shipsOf("Dreadnought") == 0 or #shipsOf("Frigate") == 0 then return end
-    self.cameAt = self.cameAt or self:elapsed()
+    if not self.cameAt then
+        self.cameAt = self:elapsed()
+        local far = 0
+        for _, ship in ipairs({ shipsOf("Dreadnought")[1], shipsOf("Frigate")[1] }) do
+            far = math.max(far, self.exitAt and metres(EntityPosition.Get(ship):distance(self.exitAt)) or math.huge)
+        end
+        self:check(far < COMES_M, "both come out at the wormhole (%.0f km from it at most)", far / 1000)
+    end
     local since = self:elapsed() - self.cameAt
     for _, at in ipairs({ 1, 3, 5, 8 }) do
         if since > at then self:shoot("8-arrive-" .. at) end
