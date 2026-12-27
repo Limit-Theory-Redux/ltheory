@@ -3,15 +3,15 @@
 The `Docking` module (`script/Modules/Docking`) docks ships at stations: a ship takes a port, flies to
 it, glides in, stays with the station while docked, and glides out again.
 
-- **Closed ports.** `DockingPortsComponent:setOpen(false)` closes all ports of a station: `getPorts` lists none, so
-  no ship can ask for one. `getBuiltPorts` still lists them. A station being built whose goods go to a depot has
-  its own closed ([construction](construction.md#the-depot)).
 - **Ports.** A station's `DockingPortsComponent` (every `SpaceStationEntity` has one) holds its ports,
   spread around its equator: each has the place a docked ship sits (`offsetRadii`, just outside the
   hull) and an approach point further out (`approachRadii`), both in station radii along the station's
   own axes. The approach point is straight out of the port, which need not look out from the station's middle.
   A docked ship's back points along `upRadii`, or the station's up without one.
   A port is held by one ship from its request until it has left.
+- **Closed ports.** `DockingPortsComponent:setOpen(false)` closes all ports of a station: `getPorts` lists none, so
+  no ship can ask for one. `getBuiltPorts` still lists them. A station being built whose goods go to a depot has
+  its own closed ([construction](construction.md#the-depot)).
 - **Phases.** A docking ship has a `DockingComponent` with its station, port and phase
   (`Enums.DockingPhase`):
   1. `Approaching`: a navigation `MoveTo` to the station with a `StandOff` of `approachGapM` (1.5 km)
