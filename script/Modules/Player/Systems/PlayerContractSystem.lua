@@ -103,7 +103,7 @@ end
 function PlayerContractSystem:pay(ship, contract)
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
     local paid = ProjectManager:payContract(Registry:getEntityById(contract.projectId), ship, contract.payout,
-        "patrol", Registry:getEntityById(contract.ownerId))
+        "patrol", Registry:getEntityById(contract.ownerId), true)
     Log.Info("Player: %s contract served, paid %d", contract.kind, paid)
     self.lastResult = { kind = contract.kind, paid = paid }
     self:drop(ship, contract, "served")
