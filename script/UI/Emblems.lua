@@ -33,8 +33,9 @@ local pending = {}
 local waiting = 0
 
 ---The history shown, the number of its factions sent, and its emblems.
----@type { model: CivModel|nil, sent: integer, cells: table<integer, table>, pages: table[], count: integer }
-local shown = { model = nil, sent = 0, cells = {}, pages = {}, count = 0 }
+---@type { model: CivModel|nil, sent: integer, cells: table<integer, table>, pages: table[], count: integer,
+---  coming: boolean }
+local shown = { model = nil, sent = 0, cells = {}, pages = {}, count = 0, coming = false }
 
 local function send(task, job)
     if not workerId then
@@ -67,7 +68,8 @@ local function skyOf(graph)
     return function(id)
         local s = graph and graph.systems[id]
         if not s then return "G" end
-        local stars = (s.ruleset:find("Trinary") and 3) or (s.ruleset:find("Binary") and 2) or 1
+        local ruleset = s.ruleset or ""
+        local stars = ruleset:find("Trinary") and 3 or ruleset:find("Binary") and 2 or 1
         local star = require("Shared.Galaxy.GalaxyGenerator").primaryStar(graph, s)
         local nebula = require("Shared.Galaxy.GalaxyNebulae").at(graph, s.x, s.y, s.z) ~= nil
         return EmblemFacts.star(stars, star and star.type or "G", s.resources, nebula)
@@ -76,7 +78,7 @@ end
 
 ---Gives up every picture; those asked for again are made again. Pictures still coming are thrown away.
 local function clear()
-    shown.cells, shown.pages, shown.count = {}, {}, 0
+    shown.cells, shown.pages, shown.count, shown.coming = {}, {}, 0, false
 end
 
 ---Sends the factions the worker doesn't know yet: all of a history not shown before, later those founded since.
@@ -112,8 +114,9 @@ local function place(cell, path)
     return true
 end
 
----Takes the pictures that have come, and shows them on their pages.
+---Takes the pictures that have come, and shows them on their pages. Nothing to do once all have.
 local function collect()
+    if waiting == 0 and not shown.coming then return end
     while waiting > 0 do
         local taskId, value, err = TaskQueue:nextTaskResult(workerId)
         if not taskId then break end
@@ -129,11 +132,13 @@ local function collect()
                 shown.model = nil
             elseif cell and shown.cells[cell.key] == cell and place(cell, job.path) then
                 cell.page.coming[#cell.page.coming + 1] = cell
+                shown.coming = true
             end
             if job.path then os.remove(job.path) end
         end
     end
     local now = TimeStamp.Now()
+    shown.coming = false
     for _, page in ipairs(shown.pages) do
         if #page.coming > 0 and (waiting == 0 or not page.at or page.at:getDifference(now) > UPLOAD_S) then
             page.texture:setDataBytes(Bytes.FromData(page.data, PAGE * PAGE * 4), PixelFormat.RGBA, DataFormat.U8)
@@ -142,6 +147,7 @@ local function collect()
             for _, cell in ipairs(page.coming) do cell.ready = true end
             page.coming = {}
         end
+        shown.coming = shown.coming or #page.coming > 0
     end
 end
 

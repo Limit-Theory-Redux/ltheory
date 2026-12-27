@@ -69,7 +69,8 @@ function EmblemFacts.of(model, faction, sky, hue)
         kind = faction.player and "Player" or NameCulture.KindOfPolity[culture.polity or ""] or "Kingdom",
         voice = culture.voice or "annals", star = home and sky(home.id) or "G",
         livable = home and home.habitability or 0.5, living = origin[seed % math.max(1, #origin) + 1],
-        hue = Colors.hueOf(hue(faction.id)), age = math.max(0, model.year - faction.founded), parent = parent,
+        hue = Colors.hueOf(hue(faction.id)),
+        age = math.max(0, model.year - (faction.founded or model.year)), parent = parent,
         broke = parent ~= nil and event.kind == kinds.Schism and event.outcome ~= "loyal" and event.outcome ~= "vassal"
             or nil,
     }
