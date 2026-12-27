@@ -8,6 +8,7 @@ local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
+local ShipRepair = require("Modules.Docking.Managers.ShipRepair")
 
 local function spawner() return require("Modules.Spawning.Systems.SpawnerSystem") end
 local function liveHistory() return require("Modules.Strategy.Systems.LiveHistorySystem") end
@@ -22,6 +23,9 @@ local function projects() return require("Modules.Projects.Managers.ProjectManag
 ---A ship a group has lost is ordered at the shipyard, one at a time, the largest first, for what the realm sets
 ---aside for it: the history replaces the ships of its fleet out of its treasury (`CivInvestmentProcess`). Ships of a
 ---group the realm no longer keeps are the rest of its fleet's.
+---
+---A ship that comes back to its anchorage damaged is mended there by the base, for its owner's credits
+---(`ShipRepair`), until its group sails.
 ---
 ---Cost: a pass over the ships of the groups every `tickS`.
 ---@class HomeFleetSystem
@@ -357,7 +361,29 @@ function HomeFleetSystem:onProjectEnded(e)
     if home and home.chest then home.chest = math.max(0, home.chest - spentOn(e.project)) end
 end
 
+---Has the groups at anchor by a faction's base mended there, and ends the work on ships that sail.
+---@param entry SpawnedFaction
+function HomeFleetSystem:mend(entry)
+    local base = self:baseOf(entry)
+    if not base then return end
+    local radius = base:get(Physics.RigidBody):getRigidBody():getBoundingRadius()
+    local reach = 2 * (radius * self.config.berthRadii + ScaleConfig:toGameUnits(self.config.berthOffM, "starSystem"))
+    local at = EntityPosition.Get(base)
+    for _, group in ipairs(require("Modules.Factions.Systems.AdmiralSystem"):groupsOf(entry)) do
+        for _, id in ipairs(group.ids) do
+            local ship = Registry:alive(id)
+            local lies = ship and group.work == "anchor" and EntityPosition.Get(ship):distance(at) <= reach
+            if lies and ShipRepair:wanted(ship, base) then
+                ShipRepair:begin(ship, base)
+            elseif ship and not lies and ShipRepair:isAnchored(ship) then
+                ShipRepair:stop(ship)
+            end
+        end
+    end
+end
+
 function HomeFleetSystem:tick()
+    for _, entry in ipairs(spawner():getFactions()) do self:mend(entry) end
     local by, live = self:ships(), liveHistory()
     if not live.system or live:yearUnderWay() then return end
     for _, entry in ipairs(spawner():getFactions()) do

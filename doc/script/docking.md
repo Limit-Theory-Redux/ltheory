@@ -50,6 +50,27 @@ it, glides in, stays with the station while docked, and glides out again.
   passes through other ships; neither physics nor navigation sees it as an obstacle. At an ordinary
   station that is all; a station with traffic control keeps its glides apart (below).
 
+## Repairs
+
+Every station mends the hull and the armor of a ship docked there (`ShipRepair`, the numbers in `RepairConfig`).
+
+- **The price** is worked out when the work begins. For the whole hull it is half the alloy and steel of its drydock
+  recipe, and labour of a quarter of that metal's start price, times 1 + the station's lawlessness
+  (`LawlessnessSystem:levelOf`). A point of armor costs what a point of the hull does.
+- **The metal** comes from the station's stock (what it has up for sale is part of it) at its asking price. What it
+  lacks comes from the player's hold and their warehouse there, for the ship they fly, at no cost; the rest from
+  outside, at `ConstructionConfig.importFactor` times its start price, which the station pays on.
+- **The work** takes 1 % of the hull a second. It is billed and uses up the metal as it goes, so a ship that leaves
+  half-way has paid for what was mended. It ends when the owner's credits run out. An owner pays nothing at a
+  station whose account is their own, but for metal from outside.
+- **The player** starts it with the button on the Ship overview's hull line, or on Fleets for another of their ships
+  that is docked (`RepairButton`), and can end it there. Nothing forces a repair.
+- **Captains** of anyone else have a ship with less than 80 % of its hull left mended when it docks, if the owner can
+  pay for all of it, and stay in port until it is done. This is decided on the `Docked` event.
+- **Home fleets**: a ship at anchor by its base is mended there by the same rule, without a port, until its group
+  sails (`HomeFleetSystem`).
+- Modules are not part of it. `Tests/Docking/ShipRepairTest` checks the rules.
+
 ## Large berths
 
 Ships of `berthShipM` (100 m in radius) or more, the big working ships and capital ships, don't use the
