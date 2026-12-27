@@ -3,7 +3,9 @@
 --   1. they leave together, keep their slots, fly no faster than the slowest can, and stop together;
 --   2. a ship out of its place holds the leader's drive only for a while;
 --   3. a ship whose drive hits empty drops out alone, and the others fly on;
---   4. a ship that pursues another (a Follow of a higher priority) is not of its wing.
+--   4. a ship that pursues another (a Follow of a higher priority) is not of its wing;
+--   5. a ship that escorts a wingman flies with its ward's wing, on its place by the ward;
+--   6. a stranger's ship is not waited for and doesn't slow the leader.
 -- Logs each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Navigation/WingDriveTest
@@ -12,6 +14,8 @@
 local Application           = require("States.Application")
 local Nav                   = require("Modules.Navigation")
 local ConstructComponents   = require("Modules.Constructs.Components")
+local Economy               = require("Modules.Economy.Components")
+local EscortHire            = require("Modules.Economy.Managers.EscortHire")
 local ShipFlightSystem      = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem     = require("Modules.Constructs.Systems.TravelDriveSystem")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
@@ -183,6 +187,51 @@ function WingDriveTest:runPursuer()
     self:endWing(wing)
 end
 
+---A guard beside the slow ship of a wing: a convoy's.
+function WingDriveTest:runGuarded()
+    local wing = self:wing(400e3)
+    local ward = wing.ships[2]
+    local slot = Nav.slotPoint(ward.entity, { x = units(SLOTS[2].x), y = 0, z = units(SLOTS[2].z) })
+    local guard = FlightScene.spawnShip(self.world, slot, { profile = FlightProfileRegistry:get(FAST) })
+    guard.rb:setRot(Quat.FromLook(Vec3f(0, 0, 1), Vec3f(0, 1, 0)))
+    local order = Nav.order(guard.entity, Nav.Orders.Follow { target = ward.entity, offset = SLOTS[2] })
+    self:check(self:flyUntil(LEAVE_S, function() return driveOf(wing.leader):isActive() end), "a leader with a guarded wingman leaves")
+    local own = driveOf(guard):getWing()
+    self:check(driveOf(guard):isActive() and own ~= nil and own.lead.id == wing.leader.entity.id,
+        "the wingman's guard jumps out with the leader (%s)", driveOf(guard):getState())
+    local worst, together = 0, true
+    self:flyUntil(FLIGHT_S, function()
+        if not driveOf(wing.leader):isActive() then return true end
+        local at = Nav.slotPoint(ward.entity, { x = units(SLOTS[2].x), y = 0, z = units(SLOTS[2].z) }, guard.entity)
+        worst = math.max(worst, at:distance(guard.rb:getPos()) / units(1))
+        together = together and driveOf(guard):isActive()
+        return false
+    end)
+    self:check(together and worst < 2 * OFF_SLOT_M, "it flies beside its ward all the way (%.0f m off at most)", worst)
+    Nav.cancelAndRelease(order)
+    self:step()
+    FlightScene.despawn(self.world, { guard })
+    self:endWing(wing)
+end
+
+---A slow ship of another owner far out of its place.
+function WingDriveTest:runStranger()
+    local wing = self:wing(500e3, ASTRAY_M)
+    local leader, slow = wing.leader, wing.ships[2]
+    leader.entity:add(Economy.Ownership(leader.entity.id))
+    wing.ships[1].entity:add(Economy.Ownership(leader.entity.id))
+    slow.entity:add(Economy.Ownership(slow.entity.id))
+    self:check(not EscortHire.fliesFor(slow.entity, leader.entity), "a ship of another owner is a stranger's")
+    local took = self:flyUntil(LEAVE_S, function() return driveOf(leader):getState() == "charging" end)
+    self:check(took and took < 5, "the leader doesn't wait for a stranger's ship (%.1f s)", took or -1)
+    self:flyUntil(LEAVE_S, function() return driveOf(leader):isActive() end)
+    self:step()
+    local own = FlightProfileHelper.driveOpenCap(leader.profile) * leader.profile.maxSpeed
+    self:check((driveOf(leader):getPace() or 0) >= 0.999 * own and not driveOf(slow):getWing(),
+        "nor flies at its speed")
+    self:endWing(wing)
+end
+
 function WingDriveTest:onInit()
     self.passed, self.failed = 0, 0
     local tuning = Config.game.physics
@@ -194,6 +243,8 @@ function WingDriveTest:onInit()
     self:runAstray()
     self:runKnockedOut()
     self:runPursuer()
+    self:runGuarded()
+    self:runStranger()
     Nav.detach()
     Log.Info("NavigationWingDriveTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

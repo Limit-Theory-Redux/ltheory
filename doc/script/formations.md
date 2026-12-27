@@ -44,8 +44,13 @@ leader's level frame) is the [Follow behaviour](../engine/nav.md).
 
 A wing uses the travel drive as one (`Modules/Navigation/Systems/WingDrive.lua`, called by `NavOrderSystem`). The
 wing is the leader and every ship that keeps a slot by it with a Routine Follow order and has come near it: a
-formation's wingmen, an escort beside its ward, the player's fleet. A ship that pursues another follows it with a
+formation's wingmen, an escort beside its ward, the player's fleet, a convoy. An escort of a wingman is of the wing its
+ward is of. A ship that pursues another follows it with a
 higher priority and is no part of its wing.
+
+Only ships that fly for the leader's owner hold the leader back: their own, and escorts they have hired
+(`EscortHire`). A stranger's ship, one that guards somebody else's hauler for instance, is not waited for. It comes
+along while its drive is a match for the wing's, and otherwise flies after it with its own.
 
 1. **Wait.** A leader that flies by orders charges once its ships are in place, at the latest `PLACE_WAIT_S` after it
    first wants to. It doesn't wait for a ship under fire, nor when it is under fire itself. The player's ship charges
@@ -54,7 +59,7 @@ higher priority and is no part of its wing.
    longer than its own needs. A ship that isn't ready by then stays behind.
 3. **Fly.** The leader's drive carries the others (`TravelDriveSystem`, `carried`): they fly at its velocity, each
    held on its slot. It builds up speed as the slowest ship's drive does and is no faster than that one
-   (`TravelDriveComponent:getPace`).
+   (`TravelDriveComponent:getPace`). The drive's bar on the HUD tells the player when a wingmate sets the speed.
 4. **Stop.** They drop out with the leader, before a station too, wherever their own drives would stop. Their
    arrival pushes ships near them aside, but not each other.
 

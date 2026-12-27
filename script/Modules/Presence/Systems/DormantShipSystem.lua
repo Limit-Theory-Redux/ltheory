@@ -872,6 +872,12 @@ function DormantShipSystem:wake(ship)
     -- that wakes with no order would fly off on them. The next order's step sets them again.
     local controls = ship:get(ConstructComponents.ControlInput)
     if controls then controls:clearAxes() end
+    -- What a wing it led made of its drive (`WingDrive`) went with that wing.
+    local drive = ship:get(ConstructComponents.TravelDrive)
+    if drive then
+        drive:setHeld(false)
+        drive:setPace(nil, nil)
+    end
     local queue = ship:get(require("Modules.Navigation").Components.OrderQueue)
     local velocity = FarFlight.comeBack(ship, dormant, self.clock, queue ~= nil and queue:head() ~= nil)
     if body and self.world then
