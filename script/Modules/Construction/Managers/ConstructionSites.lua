@@ -12,6 +12,7 @@ local SaveGame = require("Core.Save.SaveGame")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
 local Contractors = require("Modules.Construction.Managers.Contractors")
+local LateGoods = require("Modules.Construction.Managers.LateGoods")
 local Economy = require("Modules.Economy.Components")
 local Celestial = require("Modules.CelestialObjects.Components")
 local Drones = require("Modules.Drones.Components")
@@ -98,21 +99,25 @@ function ConstructionSites.madeHere()
 end
 
 ---What a building's goods cost its owner: what it bids for those made here and what the rest costs from outside
----(`purchases`, with a reserve for rising prices), and the haulers' fees (`fees`).
+---(`purchases`, with a reserve for rising prices and for what it may bid more for late goods), and the haulers' fees
+---(`fees`).
 ---@param goods ConstructionGoods[]
 ---@param made table<integer, boolean>|nil `madeHere`'s
 ---@param station Entity|nil Where the goods are hauled to; nil for a place with no station yet
 ---@return number purchases, number fees
 function ConstructionSites.costOf(goods, made, station)
     made = made or ConstructionSites.madeHere()
-    local purchases, fees = 0, 0
+    local purchases, fees, late = 0, 0, 0
     for _, g in ipairs(goods) do
         local price = MarketplaceSystem:getStartPrice(g.item)
         local factor = made[g.item] and ConstructionConfig.bidFactor or ConstructionConfig.importFactor
         purchases = purchases + g.count * price * factor
-        if made[g.item] then fees = fees + g.count * ProjectMethods.feeCap(g.item, station) end
+        if made[g.item] then
+            fees = fees + g.count * ProjectMethods.feeCap(g.item, station)
+            late = late + LateGoods.most(price * factor, g.count)
+        end
     end
-    return math.ceil(purchases * (1 + ConstructionConfig.reserveShare)), math.ceil(fees)
+    return math.ceil(purchases * (1 + ConstructionConfig.reserveShare) + late), math.ceil(fees)
 end
 
 ---The credits a building takes: its goods, their haulage, and, for a new station, the working capital it opens with.

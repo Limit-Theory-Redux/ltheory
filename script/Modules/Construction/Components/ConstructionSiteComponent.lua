@@ -3,6 +3,11 @@ local Component = require("Core.ECS.Component")
 ---@class ConstructionGoods
 ---@field item integer Item id
 ---@field count integer Units the building takes
+---@field missing integer|nil Units a site missed at its last step (this and the rest are `LateGoods`')
+---@field since number|nil Since when it waits for the good or its next step, simulated seconds
+---@field steps integer|nil How many steps its bid is raised by
+---@field tripEach number|nil The part of the raise a unit that comes out of `late.trip`
+---@field tripPaid number|nil How much of `late.trip` is paid
 
 ---What an entity is being built into (doc/script/construction.md): the goods it takes, how much of it the drones
 ---have built, and what it becomes. On a new station's hull (`kind`), or on an entity of its own for an extension

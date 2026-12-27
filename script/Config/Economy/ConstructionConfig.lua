@@ -10,6 +10,13 @@ return {
     importFactor = 2,
     -- The share of its goods' cost a project sets aside over it, for prices that rise while it is supplied.
     reserveShare = 0.15,
+    -- What a site bids more for a good made in the system that keeps it waiting, in `steps` equal steps: one each
+    -- `afterS` simulated seconds the good doesn't come; once `endShare` of the goods' mass is there, one at once and
+    -- one each `endAfterS`. All of them are `share` of the usual bid, and `trip` credits over all units missing: the
+    -- last few make a load that wouldn't pay a hauler's trip (`EconomyAgentSystem.minProfit`). So that holding goods
+    -- back for it doesn't pay, `share` stays under what a haul contract pays a unit anyway (`ProjectMethods.feeShare`),
+    -- and `trip` under what a good load earns. A project sets the most of it aside.
+    late = { afterS = 600, endShare = 0.9, endAfterS = 120, steps = 4, share = 0.1, trip = 100 },
 
     -- The mass of goods one construction drone builds in a second, and how near the site (metres) the drone bay it
     -- flies from must be: farther than the outermost ring a station is built on (`placeM`, `placeRings`).
