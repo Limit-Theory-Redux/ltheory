@@ -644,7 +644,11 @@ function FarAssets:load(record, now, names)
     for _, w in ipairs(record.work or {}) do
         local commander = not w.lost and entities[w.index]
         local agent = commander and Registry:hasEntity(commander) and commander:get(Economy.EconomyAgent)
-        if agent and w.unmoored then agent.moored = nil end
+        -- One sent off from its mooring takes its standing orders up again, not the order to stay docked.
+        if agent and w.unmoored then
+            require("Modules.Economy.Managers.AgentCommands"):lift(PeopleManager:postOf(commander), agent, true)
+            agent.moored = nil
+        end
         if agent and w.earned ~= 0 then
             if w.earned > 0 then
                 agent:addEarnings("away", w.keep > 0 and w.earned / w.keep or w.earned)
