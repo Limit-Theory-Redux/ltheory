@@ -26,23 +26,46 @@ Config.audio.mix = {
         fight = { dip = 6, down = 0.3, hold = 5, back = 4 },
     },
 
-    -- The music of a battle: it follows how many ships shoot around the ear. One within the first of `near` metres
-    -- counts whole, one past the second not at all, and the player being hit for `struck` ships, each for `remember`
-    -- seconds. A layer comes in at `from` ships and is full at `full`, one of `danger` by how badly it goes. The
-    -- strength rises and falls over `rise` and `fall` seconds, and after `calm` seconds of silence the layers stop.
+    -- The music of a battle: it goes by the heat, how many ships shoot around the ear. One within the first of `near`
+    -- metres counts whole, one past the second not at all, and the player being hit for `struck` ships, each for
+    -- `remember` seconds. Heat and danger rise and fall over `rise` and `fall` seconds.
     battle = {
-        path = "./res/sound/system/audio/battle/",
-        layers = {
-            { file = "LTR_Battle_1.ogg", from = 1.2, full = 3 },
-            { file = "LTR_Battle_2.ogg", from = 4, full = 8 },
-            { file = "LTR_Battle_3.ogg", from = 10, full = 18 },
-            { file = "LTR_Battle_Danger.ogg", danger = true, from = 0.1, full = 0.8 },
+        path = "./res/sound/system/audio/battle/LTR_Battle_%s.ogg",
+        bar = 1645696 / 48000 / 16, -- seconds: every file is 16 bars
+        -- How many seconds an instrument takes to come in and to go.
+        instruments = {
+            March = { comes = 3, goes = 4 },  -- big drums, walking on
+            Stomp = { comes = 3, goes = 4 },  -- big drums, slow and heavy
+            Pulse = { comes = 1, goes = 3 },  -- a synth bass without a pause
+            Gallop = { comes = 1, goes = 3 }, -- a synth bass that rides
+            Roll = { comes = 0.1, goes = 1.5 }, -- fast drums
+            Line = { comes = 2, goes = 3 },   -- a synth that climbs
+            Swell = { comes = 3, goes = 4 },  -- wide synth chords
+            Horns = { comes = 0.1, goes = 2.5 }, -- huge horns made of saws
+            Iron = { comes = 0.1, goes = 1.5 }, -- iron, and all the drums
+            Blades = { comes = 0.5, goes = 2 }, -- short high strings
+            Heart = { comes = 0.1, goes = 2 }, -- a heartbeat
+            Call = { comes = 3, goes = 4 },   -- a clashing tone, and something that calls
         },
-        -- Danger rises from the first to the second share of the hull left, and from the first to the second number of
-        -- foes for each on the player's side, once there are this many foes.
-        danger = { hull = { 0.6, 0.2 }, odds = { 1.5, 3.5 }, foes = 3 },
-        near = { 4000, 14000 }, struck = 3, remember = 4,
-        rise = 3.5, fall = 4.5, calm = 6, gain = 0,
+        -- Who can be in a battle's band, `least` to `most` of each row, and the heat at which the first of it, the
+        -- second and so on joins.
+        heat = { joins = { 1.2, 2.5, 6, 11, 17 }, who = {
+            { from = { "March", "Stomp" }, least = 1, most = 1 },
+            { from = { "Pulse", "Gallop" }, least = 1, most = 1 },
+            { from = { "Roll", "Line", "Swell" }, least = 1, most = 2 },
+            { from = { "Horns", "Iron", "Blades" }, least = 1, most = 1 },
+        } },
+        -- Danger, from 0 to 1, rises from the first to the second share of the hull left, and from the first to the
+        -- second number of foes for each on the player's side, once there are this many foes.
+        danger = { joins = { 0.4 }, who = { { from = { "Heart", "Call" }, least = 1, most = 1 } },
+            hull = { 0.6, 0.2 }, odds = { 1.5, 3.5 }, foes = 3 },
+        -- One leaves below this share of what it joined at, after it stayed for `stay` bars; `apart` bars lie between
+        -- two that join. All stop after `calm` seconds without anybody, and a fight within `lull` seconds after
+        -- that is still the same battle, unless it is more than `away` metres off.
+        leaves = 0.6, stay = 6, apart = 2, calm = 6, lull = 60, away = 30000,
+        near = { 4000, 14000 }, struck = 3, remember = 4, rise = 3.5, fall = 3,
+        -- How loud all are, and how much quieter when it is only warm, in dB.
+        gain = -1, swell = 5,
     },
 
     -- What the ear is in: how open the world around is, how loud the cabin hums and the engine is, and the room

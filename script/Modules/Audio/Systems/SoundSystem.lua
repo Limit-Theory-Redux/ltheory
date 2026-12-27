@@ -195,7 +195,7 @@ function SoundSystem:onPreRender(e)
     self:hearOthers(ear, dt)
     local fierce, foes = self.fight:fierceness()
     local whole = health and health:getMaxHealth() or 0
-    self.battle:update(dt, fierce, foes, whole > 0 and health:getCurrentHealth() / whole or 1)
+    self.battle:update(dt, fierce, foes, whole > 0 and health:getCurrentHealth() / whole or 1, ear)
     self:mix(audio)
     audio:update(dt)
 end
