@@ -29,6 +29,25 @@ function HoloLines.line(mesh, points, w, k)
     end
 end
 
+---Adds a light from `a` to `b` (each {x, y, z}), half as wide as `w`, `k` bright (above 0): far off it stays long
+---enough on the screen to be in every frame (vertex/guide_line).
+---@param mesh Mesh
+---@param a number[]
+---@param b number[]
+---@param w number
+---@param k number
+function HoloLines.light(mesh, a, b, w, k)
+    local base = mesh:getVertexCount()
+    local dx, dy, dz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
+    local x, y, z = (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (a[3] + b[3]) / 2
+    local length = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
+    local s, part = w / length, 2 + length / 2 / w
+    for way = -1, 1, 2 do
+        for side = -1, 1, 2 do mesh:addVertex(x, y, z, dx * s, dy * s, dz * s, k * way, side * part) end
+    end
+    mesh:addQuad(base, base + 1, base + 3, base + 2)
+end
+
 local function guideOf(form) return form and Languages[form] and Languages[form].guide end
 
 ---The angles round the axis at which a form's frame has its corners: a polygon's with a side up and one down,

@@ -14,6 +14,19 @@ return {
     -- The mass of goods one construction drone builds in a second, and how near the site (metres) the drone bay it
     -- flies from must be: farther than the outermost ring a station is built on (`placeM`, `placeRings`).
     drone = { massPerS = 0.4, reachM = 65000 },
+    -- The construction ship an owner with no drone bay in reach hires (its kind's `droneBay` says how many drones
+    -- build): its pay for a whole site, as a share of the goods' start prices. A site whose goods lie unbuilt for
+    -- `afterS` simulated seconds, its owner's drones gone, hires one too.
+    crew = { ship = "IndustryShip", share = 0.1, afterS = 600 },
+    -- A hired ship (`Contractors`): it parks this far off the hull it works at (metres) and is there within
+    -- `arriveM` of its spot; with its hirer in another system its flight there takes `flightS`. With no gate to
+    -- leave by it flies `leaveM` out, and it is gone after `leaveMostS` at the latest (simulated seconds). It is paid
+    -- as it works, each `payShare` of its pay; after one was lost the next comes `againS` later.
+    hired = { gapM = 400, arriveM = 1000, flightS = 300, leaveM = 30000, leaveMostS = 1800, payShare = 0.1,
+        againS = 180 },
+    -- What the realm that holds a place asks of an owner that is none of its own: the standing
+    -- (`StandingDefs`) its ruler has to have of them, and the credits a new station pays it once it is founded.
+    permit = { level = "Friendly", fee = 5000 },
 
     -- The frame a new station's modules are mounted in, for each kilometre of its kind's middle radius
     -- (item group, item, count).
@@ -24,10 +37,16 @@ return {
     },
 
     -- A station built beside another: on rings this far apart round it (metres), at most so many, and this far clear
-    -- of the hulls of stations and planets.
+    -- of the hulls of stations and planets. One at a planet stands `placeRadii` of its radii from its centre, one at
+    -- an ore or gas field `clearM` outside it, the next rings as far apart.
     placeM = 30000,
+    placeRadii = 2.6,
     placeRings = 2,
     clearM = 8000,
+
+    -- While its owner is in another system, a site gets the goods made here at a rate that brings a whole site's in
+    -- this long (simulated seconds).
+    awaySupplyS = 3600,
 
     -- A site that got no goods and no work for this long (simulated seconds) is given up.
     giveUpS = 7200,
