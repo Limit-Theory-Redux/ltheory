@@ -12,7 +12,8 @@
 --   goods sold by the unit by their credits only; the player's own station never refuses them, adds
 --   no markup, and its money earns no standing;
 -- - a realm's shipyard sells the player a frigate only at Friendly and a battleship only at Allied (the Shipyard
---   screen shows them locked, a Build ship task can't start), and a faction buys no warship from its enemy;
+--   screen shows them locked, a Build ship task can't start), an order that has begun goes on when the standing
+--   falls, and a faction buys no warship from its enemy;
 -- - an own hauler plans no trade at a station that turns the player away;
 -- - the Factions screen draws the standing column (with LTHEORY_REPUTATION_SHOTS=<dir>, a screenshot of
 --   it, of the order form's standing line and of the shipyard's locked ships).
@@ -37,6 +38,7 @@ local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem'
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
 local PeopleManager = require('Modules.People.Managers.PeopleManager')
+local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local ShipTrust = require('Modules.Factions.Managers.ShipTrust')
 local PlayerShipyard = require('Modules.Player.Managers.PlayerShipyard')
 local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
@@ -353,6 +355,7 @@ end
 
 ---The Shipyard screen's warships while the player docks there: locked at Neutral, a frigate bought at Friendly.
 function ReputationTest:buyFrigate()
+    PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(400000)
     setStanding(self.yardRealm, 0)
     local ship, why = PlayerShipyard:buy(self.yard, "Frigate")
     self:check(ship == nil and why == "trust", "at Neutral the shipyard doesn't sell a frigate (%s)", tostring(why))
@@ -362,7 +365,22 @@ function ReputationTest:buyFrigate()
     setStanding(self.yardRealm, 0.3)
     ship, why = PlayerShipyard:buy(self.yard, "Frigate")
     self:check(ship ~= nil, "at Friendly it does (%s)", tostring(why))
+end
+
+---Orders a frigate as a Build ship task at Friendly, then lets the standing drop to Neutral and gives the yard the
+---hull it waits for: the order has begun, so it goes on (phase "order").
+function ReputationTest:orderFrigate()
+    local PlayerOperations = require("Modules.Player.Managers.PlayerOperations")
+    setStanding(self.yardRealm, 0.3)
+    local task = PlayerOperations:newTask("BuildShip")
+    task.role, task.budget = "Frigate", 60000
+    self.order = PlayerOperations:start(PlayerOperations:newOperation(task))
+    self:check(self.order ~= nil, "at Friendly a Build ship task for a frigate starts (%s)",
+        tostring(PlayerOperations:problem(task)))
     setStanding(self.yardRealm, 0)
+    self:check(PlayerOperations:problem(task) ~= nil, "at Neutral another one can't")
+    require("Modules.Economy.Managers.InventoryManager"):add(self.yard:get(Economy.Inventory),
+        require("Shared.Registries.Items").Constructs["ShipHull,Medium"].id, 1)
 end
 
 ---A contract of the player's own faction asks for no standing, though its realm is one the history knows.
@@ -483,12 +501,14 @@ function ReputationTest:onInput(data)
         self.phase, self.frames = self.yard and "yard" or "fleet", 0
     elseif self.phase == "yard" then
         -- To the shipyard, once out of the port.
-        if self.frames == SCREEN_FRAMES then self:placeBy(self.yard) end
-        if self.frames > SCREEN_FRAMES and PlayerDockingSystem.inReach == self.yard
-            and not PlayerDockingSystem:isDocked() and not PlayerDockingSystem.docking then
+        local free = DockingSystem:phaseOf(self.playerShip) == nil
+        if free and not self.moved then
+            self.moved = true
+            self:placeBy(self.yard)
+        elseif free and PlayerDockingSystem.inReach == self.yard then
             PlayerDockingSystem:dock()
         end
-        if self.frames > SCREEN_FRAMES and PlayerDockingSystem:isDocked() then
+        if self.moved and PlayerDockingSystem:isDocked() then
             Shipyard.state().tab = "escorts"
             self:check(DockedScreen.show("Shipyard"), "the Shipyard screen opens")
             self.phase, self.frames = "locked", 0
@@ -506,6 +526,14 @@ function ReputationTest:onInput(data)
         if self.shown < SCREEN_FRAMES * 2 then return end
         self:check(ready, "the escort ships' designs are drawn")
         self:buyFrigate()
+        self:orderFrigate()
+        self.phase, self.frames = "order", 0
+    elseif self.phase == "order" then
+        local running = self.order and self.order.status == "running"
+        if running and self.frames < DESIGN_FRAMES then return end
+        self:check(self.order and self.order.status == "done",
+            "the order begun at Friendly brings the frigate, though the standing is Neutral now (%s after %d frames)",
+            tostring(self.order and self.order.status), self.frames)
         Shipyard.state().tab = "new"
         PlayerDockingSystem:undock()
         self.phase, self.frames = "fleet", 0
