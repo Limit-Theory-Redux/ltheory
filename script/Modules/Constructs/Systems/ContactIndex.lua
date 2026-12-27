@@ -2,6 +2,7 @@ local Registry            = require("Core.ECS.Registry")
 local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local CoreComponents      = require("Modules.Core.Components")
+local clearTable          = require("table.clear")
 
 ---Every `Targetable` in the registry: who the contacts are, where, how fast and how large, for whatever
 ---must find, target or hit them. Read again on the first question after a physics step
@@ -30,7 +31,21 @@ local ContactIndex = Class("ContactIndex", function(self)
     -- The physics step the rows were read after (-1 for none), and the `Targetable` store and its count of
     -- changes then.
     self.builtAt, self.builtStore, self.builtChanges = -1, nil, -1
+    -- The tables of the last two steps' reads (`takeRead`): this step's, and the step's before.
+    ---@type ContactRead[]
+    self.reads, self.used, self.readsStep = {}, 0, -1
+    ---@type ContactRead[]
+    self.earlier = {}
 end)
+
+---One read of the contacts: its rows in order, the same by entity id and by cell, and the tables they are
+---made of (`pool`, the rows; `lists`, the cells' lists), refilled when the read is used again.
+---@class ContactRead
+---@field rows ContactRow[]
+---@field byId table<integer, ContactRow>
+---@field cells table<integer, ContactRow[]>
+---@field pool ContactRow[]
+---@field lists ContactRow[][]
 
 ---@class ContactRow
 ---@field entity Entity
@@ -81,48 +96,89 @@ function ContactIndex:invalidate()
     self.builtAt = -1
 end
 
+-- How many reads a step keeps the tables of. The contacts are read once a step, and again for each time a
+-- `Targetable` came or went between two questions; the reads past these are left to the collector.
+local KEPT_READS = 4
+-- A velocity on its way into a row.
+local scratchVel = Vec3f()
+
+---@return ContactRead
+local function newRead()
+    return { rows = {}, byId = {}, cells = {}, pool = {}, lists = {} }
+end
+
+---The tables for a read after `step`, empty. They come from a read two steps back, so what was handed out
+---since stays as it was: a step's reads are used again only once a later step's have been read too.
+---@param step integer
+---@return ContactRead
+function ContactIndex:takeRead(step)
+    if step ~= self.readsStep then
+        self.reads, self.earlier = self.earlier, self.reads
+        self.used, self.readsStep = 0, step
+    end
+    self.used = self.used + 1
+    if self.used > KEPT_READS then return newRead() end
+    local read = self.reads[self.used]
+    if not read then
+        read = newRead()
+        self.reads[self.used] = read
+    end
+    clearTable(read.rows)
+    clearTable(read.byId)
+    clearTable(read.cells)
+    return read
+end
+
 ---Reads the rows and fills the grid.
 ---@param step integer the physics step they are read after
 function ContactIndex:build(step)
     self.builtAt = step
-    -- New lists each read too: a list taken from an earlier read (`all`) stays as it was.
-    local rows, byId, cells = {}, {}, {}
+    local read = self:takeRead(step)
+    local rows, byId, cells, pool, lists = read.rows, read.byId, read.cells, read.pool, read.lists
     self.rows, self.byId, self.cells = rows, byId, cells
-    local n = 0
+    local n, listCount = 0, 0
     local VirtualBody = require("Modules.Presence.Components").VirtualBody
     for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
         local rbComponent = entity:get(PhysicsComponents.RigidBody)
         local body = rbComponent and rbComponent:getRigidBody()
-        local source, position, vx, vy, vz, fieldBody
+        local source, vx, vy, vz, fieldBody
+        local row = pool[n + 1]
+        if not row then
+            row = { position = Position() }
+            pool[n + 1] = row
+        end
+        -- The row's own, written to: a virtual ship's is its component's, and moves with it.
+        local position = row.position
         if body then
-            source, position = "body", body:getPos()
-            local v = body:getVelocity()
+            source = "body"
+            body:getPos(position)
+            local v = body:getVelocity(scratchVel)
             vx, vy, vz = v.x, v.y, v.z
         else
             local virtual = entity:get(VirtualBody)
             if virtual then
-                source, position = "virtual", virtual:getPosition()
-                local v = virtual:getVelocity()
+                source = "virtual"
+                local p, v = virtual:getPosition(), virtual:getVelocity()
+                position.x, position.y, position.z = p.x, p.y, p.z
                 vx, vy, vz = v.x, v.y, v.z
             else
                 fieldBody = entity:get(PhysicsComponents.FieldBody)
                 if fieldBody and fieldBody:isCurrent() then
-                    source, position = "field", fieldBody:getPosition()
-                    local v = fieldBody:getVelocity()
+                    source = "field"
+                    fieldBody:getPosition(position)
+                    local v = fieldBody:getVelocity(scratchVel)
                     vx, vy, vz = v.x, v.y, v.z
                 end
             end
         end
         if source then
             n = n + 1
-            -- A new row each read: one kept from an earlier read stays as it was.
-            local row = {}
             rows[n] = row
             local health = entity:get(CoreComponents.Health)
             row.entity, row.id = entity, entity.id
             row.team, row.sizeClass = targetable:getTeam(), targetable:getSizeClass()
             row.enabled = targetable:isEnabled()
-            row.source, row.body, row.position = source, body, position
+            row.source, row.body = source, body
             row.x, row.y, row.z, row.vx, row.vy, row.vz = position.x, position.y, position.z, vx, vy, vz
             row.radius = rbComponent and rbComponent:getRadius() or (fieldBody and fieldBody:getRadius()) or 0
             row.health, row.destroyed = health, health ~= nil and health:isDestroyed()
@@ -130,18 +186,28 @@ function ContactIndex:build(step)
             local k = key(math.floor(position.x / CELL), math.floor(position.y / CELL), math.floor(position.z / CELL))
             local cell = cells[k]
             if not cell then
-                cell = {}
+                listCount = listCount + 1
+                cell = lists[listCount]
+                if cell then clearTable(cell) else cell = {} lists[listCount] = cell end
                 cells[k] = cell
             end
             cell[#cell + 1] = row
         end
     end
+    -- The rows and lists this read left over hold nothing: a contact that is gone is not kept by them.
+    for i = n + 1, #pool do
+        local row = pool[i]
+        if row.entity then row.entity, row.body, row.health = nil, nil, nil end
+    end
+    for i = listCount + 1, #lists do
+        if #lists[i] > 0 then clearTable(lists[i]) end
+    end
     self.count = n
 end
 
 ---The contacts in order of their place in the registry, read after the last physics step. The list
----and its rows are the index's own: don't change them. They stay as they were when the index reads
----the contacts again.
+---and its rows are the index's own: don't change them, and don't keep them. They stay as they were when the
+---index reads the contacts again in this step or the next, and are refilled after that.
 ---@return ContactRow[] rows
 ---@return integer count
 function ContactIndex:all()

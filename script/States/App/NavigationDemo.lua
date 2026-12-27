@@ -434,7 +434,7 @@ function NavigationDemo:simStep(dt)
     self.simSteps = self.simSteps + 1
     OrbitalSystem:update(self.scene.orbiters, dt, self.scene.followers)
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     ShipFlightSystem:update()
     self.world:update(dt)
 end
