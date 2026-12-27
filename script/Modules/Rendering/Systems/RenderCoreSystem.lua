@@ -561,8 +561,10 @@ function RenderCoreSystem:render(data)
     CameraManager:updateViewMatrix()
     CameraManager:updateProjectionMatrix(self.resX, self.resY)
     CameraManager:beginDraw()
-    -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
-    local haze = self.spaceHazeOverride or tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
+    -- The haze's strength the shaders read (Settings > Graphics > Space Haze): a scene may take a share of the
+    -- player's (`spaceHazeShare`), or one of its own (`spaceHazeOverride`)
+    local haze = self.spaceHazeOverride
+        or (tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze) * (self.spaceHazeShare or 1)
     Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
     -- How bright the sky is: the player's setting (Settings > Graphics > Nebula brightness) times the game's own
     -- (New Game), which the sky's maps are made without, so either shows at once.
