@@ -1,9 +1,10 @@
--- Checks that a trip under the travel drive takes a heavy ship about as long as a light one. A MoveTo
+-- Checks that a trip under the travel drive takes a ship as long as it is estimated to, light or heavy. A MoveTo
 -- order flies each flight profile to a point straight off the ship's side, near and far: the ship comes
 -- round to it, keeps its nose on it while the drive brakes, and arrives. A ship whose torque is too weak
--- for its size flies past instead. From the moment the drive starts to charge, every profile's trip lasts
--- as long as the Solo's: to the same distance from the point, since a ship has arrived once the point is
--- within its hull, which a huge ship reaches much sooner. The simulation is stepped by hand with `Nav.update`. Logs each trip's time and
+-- for its size flies past instead. From the moment the drive starts to charge, the trip lasts as long as
+-- the estimate from rest says, which counts the charge and the ship's own climb: to the same distance from the
+-- point, since a ship has arrived once the point is within its hull, which a huge ship reaches much sooner. A
+-- heavier ship builds up speed more slowly, so its trip is the longer one. The simulation is stepped by hand with `Nav.update`. Logs each trip's time and
 -- each failed check, and ends with a failure exit code.
 
 local Application           = require("States.Application")
@@ -33,9 +34,10 @@ local SHIPS = {
     { profile = "Warship",   radiusM = 90 },
     { profile = "Bulk",      radiusM = 400 },
     { profile = "Capital",   radiusM = 800 },
+    { profile = "Dreadnought", radiusM = 1650 },
 }
--- A trip, from the drive's charge on, is within this share of the Solo's.
-local SAME_TRIP = 0.1
+-- A trip, from the drive's charge on, is within this share of its estimate.
+local AS_ESTIMATED = 0.1
 -- Bounds that turn a trip or a plan that never ends into a failure.
 local MAX_TRIP_S  = 400
 local PLAN_WAIT_S = 30
@@ -75,6 +77,7 @@ end
 ---@return number|nil turn Simulated seconds until the drive charged; nil when the ship did not arrive
 ---@return number trip Simulated seconds from then until the ship is, or at its top speed would be, within
 ---`NavConfig.pointArrival` of the point
+---@return number estimated Seconds the estimate gives the trip, from rest
 function DriveTripTest:fly(case, au)
     local profile = FlightProfileRegistry:get(Enums.FlightProfile[case.profile])
     local ship = FlightScene.spawnShip(self.world, Position(0, 0, 0),
@@ -83,6 +86,7 @@ function DriveTripTest:fly(case, au)
     local side, length = ship.rb:getRot():getRight(), ScaleConfig:auToGameUnits(au)
     local goal = Position(side.x * length, side.y * length, side.z * length)
 
+    local estimated = Nav.estimate(ship.entity, goal).time
     local order = Nav.order(ship.entity, Nav.Orders.MoveTo { target = goal })
     self:awaitPlan(order)
     local drive = ship.entity:get(ConstructComponents.TravelDrive)
@@ -107,7 +111,7 @@ function DriveTripTest:fly(case, au)
     self.world:update(STEP)
     turn = turn or 0
     local hullAhead = math.max(0, ScaleConfig:toGameUnits(case.radiusM, "starSystem") - NavConfig.pointArrival())
-    return arrived and turn or nil, seconds - turn + hullAhead / profile.maxSpeed
+    return arrived and turn or nil, seconds - turn + hullAhead / profile.maxSpeed, estimated
 end
 
 function DriveTripTest:onInit()
@@ -118,16 +122,20 @@ function DriveTripTest:onInit()
     self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
     Nav.attach(self.world)
 
+    local soloDoubleS = FlightProfileRegistry:get(Enums.FlightProfile.Solo).driveDoubleS
     for _, au in ipairs(TRIPS_AU) do
         local solo
         for _, case in ipairs(SHIPS) do
-            local turn, trip = self:fly(case, au)
+            local turn, trip, estimated = self:fly(case, au)
             if turn then
                 solo = solo or trip
-                Log.Info("NavigationDriveTripTest: %s, %g AU: %.1f s turning, then %.1f s", case.profile, au,
-                    turn, trip)
-                self:check(math.abs(trip - solo) <= SAME_TRIP * solo,
-                    string.format("%s, %g AU: the trip lasts as long as the Solo's", case.profile, au),
+                Log.Info("NavigationDriveTripTest: %s, %g AU: %.1f s turning, then %.1f s (estimated %.1f s)",
+                    case.profile, au, turn, trip, estimated)
+                self:check(math.abs(trip - estimated) <= AS_ESTIMATED * estimated,
+                    string.format("%s, %g AU: the trip lasts as long as estimated", case.profile, au),
+                    string.format("%.1f s against %.1f s", trip, estimated))
+                self:check(FlightProfileRegistry:get(Enums.FlightProfile[case.profile]).driveDoubleS <= soloDoubleS
+                    or trip > solo, string.format("%s, %g AU: a heavier ship takes longer than the Solo", case.profile, au),
                     string.format("%.1f s against %.1f s", trip, solo))
             end
         end

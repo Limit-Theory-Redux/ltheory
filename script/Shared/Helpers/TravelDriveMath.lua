@@ -2,7 +2,7 @@
 --- ship in on a goal. Pure numbers in and out (no entities, no config, no globals), so the game's
 --- systems and the system planner kernel, which runs on a worker, share one implementation.
 --- Design: doc/script/zones.md, doc/script/nav/system-planner.md.
-local log, min, max = math.log, math.min, math.max
+local exp, log, min, max = math.exp, math.log, math.min, math.max
 
 local TravelDriveMath = {}
 
@@ -72,16 +72,35 @@ function TravelDriveMath.settleTime(speed, maxSpeed, drag, ownDrag)
     return log(speed / maxSpeed) / drag
 end
 
---- The drive multiplier after `dt` seconds of climbing from `m` toward `target`: geometric, 1 to
---- `target` in `1 / rampUpSpeed` seconds, so the speed builds slowly and then whips up to the cap.
+--- The rate a drive's multiplier climbs at, for a ship whose speed doubles every `doubleS` seconds.
+---@param doubleS number The flight profile's `driveDoubleS`
+---@return number climbRate Per second, of the multiplier's logarithm
+function TravelDriveMath.climbRate(doubleS)
+    return log(2) / doubleS
+end
+
+--- The drive multiplier after `dt` seconds of climbing from `m` toward `target`: it doubles again and
+--- again in the same time, whatever the target, so a longer way builds up more speed.
 ---@param m number
----@param target number
----@param rampUpSpeed number Share of the climb (in log terms) per second
+---@param target number 1 or more
+---@param climbRate number
 ---@param dt number
 ---@return number multiplier
-function TravelDriveMath.rise(m, target, rampUpSpeed, dt)
-    if target <= 1 then return min(m, target) end
-    return min(target, max(1, m) * target ^ (rampUpSpeed * dt))
+function TravelDriveMath.rise(m, target, climbRate, dt)
+    return min(target, max(1, m) * exp(climbRate * dt))
+end
+
+--- The most speed a ship has built up `along` the way from where its flight starts, as a multiple of its
+--- top speed: it flies at that while the drive charges, and then gains speed evenly with the distance
+--- (what a geometric climb comes to), so the climb is one more limit beside the bodies' and the braking law's.
+---@param along gameunit
+---@param charge number Seconds of charging left
+---@param start number The multiplier the climb starts from
+---@param climbRate number
+---@param maxSpeed number The ship's top speed without the drive
+---@return number multiple
+function TravelDriveMath.climbLimit(along, charge, start, climbRate, maxSpeed)
+    return start + max(0, along / maxSpeed - charge) * climbRate
 end
 
 --- The speed `t` seconds into a drop out of the drive that takes `duration`: from `from` down to
@@ -133,21 +152,6 @@ function TravelDriveMath.decayRate(rampDownSpeed, drag)
     return rate
 end
 
---- The seconds a jump out of the drive costs over a ship already at `peak`: it charges for `charge`
---- seconds at its normal top speed, then the multiplier climbs geometrically from 1 to `peak` in
---- `1 / rampUpSpeed` seconds (`rise`), covering `(peak - 1) / (rampUpSpeed · ln peak)` top-speed
---- seconds of distance; at `peak` the same distance takes that over `peak`. 0 for a peak of 1 or less.
----@param charge number Seconds of charging left
----@param rampUpSpeed number
----@param peak number The multiplier the flight climbs to (the braking law's at the start, under the cap)
----@return number seconds
-function TravelDriveMath.jumpOutDelay(charge, rampUpSpeed, peak)
-    if peak <= 1 then return 0 end
-    local rampS = 1 / rampUpSpeed
-    local rampDistance = (peak - 1) / (rampUpSpeed * log(peak))
-    return charge + rampS - (charge + rampDistance) / peak
-end
-
 --- Seconds until the ship is within `arrivalRadius` of the goal, from the braking law: a cruise at
 --- the zone's cap while the law wants more, an exponential decay down to the hand-over distance or
 --- the arrival radius (whichever is larger), then the flight at `maxSpeed`. Charging and the ramp-up
@@ -178,6 +182,33 @@ function TravelDriveMath.travelTime(goalDist, arrivalRadius, maxSpeed, rampDownS
         seconds = seconds + log(decayTop / decayEnd) / TravelDriveMath.decayRate(rampDownSpeed, drag)
     end
     return seconds
+end
+
+--- The seconds a flight takes longer than `travelTime` says, which has the ship at the braking law's
+--- speed from the start: what is left of the charge, flown at the normal top speed, and the climb up to
+--- where the braking law or the open cap holds it (`climbLimit`). 0 for a drive that runs as fast as it may.
+---@param charge number Seconds of charging left, 0 for a running drive
+---@param start number The multiplier the climb starts from: 1, or a running drive's
+---@param climbRate number
+---@param goalDist gameunit Distance to the goal
+---@param maxSpeed number The ship's top speed without the drive
+---@param rampDownSpeed number
+---@param drag number The drag rate the ship's velocity follows the drive with, per second
+---@param openCap number The most the drive gives anywhere
+---@return number seconds
+function TravelDriveMath.jumpOutDelay(charge, start, climbRate, goalDist, maxSpeed, rampDownSpeed, drag, openCap)
+    local braking, climbLength = TravelDriveMath.brakingTime(rampDownSpeed, drag), 1 / climbRate
+    -- Where the climb meets the braking law: a multiple `peak` of the top speed, with the law's distance left.
+    local peak = min(openCap, (goalDist / maxSpeed - charge + start * climbLength) / (braking + climbLength))
+    local seconds, covered = charge, charge
+    if peak > start then
+        -- The ship's velocity lags the climbing drive by the same share all the way.
+        seconds = seconds + (log(peak / start) + log(1 + climbRate / drag)) * climbLength
+        covered = covered + (peak - start) * climbLength
+    end
+    local left = max(0, goalDist - covered * maxSpeed)
+    return max(0, seconds + TravelDriveMath.travelTime(left, 0, maxSpeed, rampDownSpeed, drag, openCap, true)
+        - TravelDriveMath.travelTime(goalDist, 0, maxSpeed, rampDownSpeed, drag, openCap, true))
 end
 
 return TravelDriveMath

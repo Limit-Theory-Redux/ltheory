@@ -175,18 +175,34 @@ local function brakingMultiplier(goalDist, profile)
         TravelDriveMath.brakingTime(cfg.rampDownSpeed, cfg.drag))
 end
 
+---The jump out a ship's drive still has to make (`TravelDriveMath.jumpOutDelay`): the seconds left of its
+---charge, and the multiplier it climbs from.
+---@param drive TravelDriveComponent
+---@return number charge
+---@return number start
+function PlanFlight.jumpOutOf(drive)
+    local state, charge = drive:getState(), Config.game.travelDrive.chargeRequired
+    if state == "active" then return 0, math.max(1, drive:getCurrentMult()) end
+    return state == "charging" and math.max(0, charge - drive:getChargeTime()) or charge, 1
+end
+
 ---Seconds until the ship is within `arrivalRadius` of the goal, from the same law that
----`updateDrive` flies (`TravelDriveMath.travelTime`).
+---`updateDrive` flies (`TravelDriveMath.travelTime`), with the jump out its drive still has to make.
 ---@param goalDist gameunit Distance to the goal, 0 or more
 ---@param arrivalRadius gameunit
 ---@param profile FlightProfile
 ---@param zoneMax number The drive multiplier the zone allows
 ---@param driveUsed boolean Whether the drive is, or will be, engaged
+---@param drive TravelDriveComponent|nil The ship's; needed when it is used
 ---@return number seconds
-function PlanFlight.travelTime(goalDist, arrivalRadius, profile, zoneMax, driveUsed)
+function PlanFlight.travelTime(goalDist, arrivalRadius, profile, zoneMax, driveUsed, drive)
     local cfg = Config.game.travelDrive
-    return TravelDriveMath.travelTime(goalDist, arrivalRadius, profile.maxSpeed, cfg.rampDownSpeed, cfg.drag,
-        zoneMax, driveUsed)
+    local seconds = TravelDriveMath.travelTime(goalDist, arrivalRadius, profile.maxSpeed, cfg.rampDownSpeed,
+        cfg.drag, zoneMax, driveUsed)
+    if not driveUsed or not drive then return seconds end
+    local charge, start = PlanFlight.jumpOutOf(drive)
+    return seconds + TravelDriveMath.jumpOutDelay(charge, start, TravelDriveMath.climbRate(profile.driveDoubleS),
+        goalDist, profile.maxSpeed, cfg.rampDownSpeed, cfg.drag, math.max(1, zoneMax))
 end
 
 ---Is the drive engaged, or far enough away that it will be?
@@ -287,7 +303,7 @@ local function driveBlock(shipEntity, profile, minLength)
     local block = {}
     block[Drive.OpenCap + 1] = FlightProfileHelper.driveOpenCap(profile)
     block[Drive.Charge + 1] = drive.chargeRequired
-    block[Drive.RampUp + 1] = drive.rampUpSpeed
+    block[Drive.Climb + 1] = TravelDriveMath.climbRate(profile.driveDoubleS)
     block[Drive.RampDown + 1] = drive.rampDownSpeed
     block[Drive.MinLength + 1] = minLength
     block[Drive.Drag + 1] = drive.drag

@@ -257,7 +257,7 @@ Config.game = {
     },
 
     travelDrive = {
-        chargeRequired  = 3.0,     -- seconds holding T to activate
+        chargeRequired  = 5.0,     -- seconds the drive charges, in every ship
         -- The share of its turn rate a ship steered by hand keeps while the drive runs: a bit harder to
         -- steer, every ship alike (`PlayerController:driveTurnShare`)
         turnShare       = 0.7,
@@ -265,9 +265,6 @@ Config.game = {
         -- `lifeS`, at most `max` kept (the oldest give way). A trace has a point wherever the ship's way
         -- bent by `bendDeg`, at most `maxPoints` (the oldest go)
         traces          = { lifeS = 150, max = 256, bendDeg = 1.5, maxPoints = 64 },
-        -- The jump out: the multiplier climbs geometrically from 1 to its cap in 1 / rampUpSpeed
-        -- seconds (a snap: slow off the line, then a whip to full speed)
-        rampUpSpeed     = 1 / 0.35,
         -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
         -- goal, slow enough for the ship to keep turning onto it. With `drag` it sets the braking time
         -- (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a body

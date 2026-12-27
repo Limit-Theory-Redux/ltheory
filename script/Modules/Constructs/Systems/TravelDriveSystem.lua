@@ -19,9 +19,9 @@ local DROPPED_OUT, DROP_OUT_GRACE_S = 1.1, 0.2
 --- the ship's ControlInputComponent and the system reads no input device.
 ---
 --- States: Idle -> Charging -> Active -> Decelerating -> Idle
---- The drive snaps in and out. Engaged, its multiplier climbs geometrically to the cap (a whip to
---- full speed in `1 / rampUpSpeed` seconds); a lower cap (a zone, the autopilot's braking law) it
---- approaches exponentially. Switched off from above `SNAP_OUT_MULT`, it brakes the ship to its
+--- Engaged, its multiplier climbs to the cap, doubling again and again in the time of the ship's flight
+--- profile (`driveDoubleS`); a lower cap (a zone, the autopilot's braking law) it approaches
+--- exponentially. It snaps out: switched off from above `SNAP_OUT_MULT`, it brakes the ship to its
 --- normal top speed in `snapOutS`, hardest first.
 --- Under the drive a ship's velocity follows the nose with the drive's own drag, not the ship's, so a
 --- heavy ship answers its drive as a light one does. That drag goes on after the drive lets go until the
@@ -180,7 +180,8 @@ local function updateDrive(dt, drive, input, rb, profile, well)
             -- Exponential approach, exact for any step length.
             currentMult = math.max(target, Math.EMA(currentMult, target, dt, 1.0 / cfg.rampDownSpeed))
         else
-            currentMult = TravelDriveMath.rise(currentMult, target, cfg.rampUpSpeed, dt)
+            currentMult = TravelDriveMath.rise(currentMult, target,
+                TravelDriveMath.climbRate(profile.driveDoubleS), dt)
         end
 
         -- Along the nose, with a storm's push off the line
