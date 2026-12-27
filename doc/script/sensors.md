@@ -107,7 +107,8 @@ What a ship or a station gives off is what its [modules](fitting.md) do.
 - **its heat**, a hump at 10¹³ (0.05 per MW of all it draws, up to four times
   that as it runs hot);
 - **the light it reflects** of every star, by how far off the star is, as
-  natural bodies do (`StarLight`). A cloak that works hides it;
+  natural bodies do (`StarLight`). So far out in a system you have to come
+  closer to identify a ship by sight. A cloak that works hides it;
 - what its sensor shouts while it scans.
 
 What a ship does, as others read it, comes from its modules too: cloaked while a
