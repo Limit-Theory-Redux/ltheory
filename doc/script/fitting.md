@@ -223,7 +223,7 @@ a beam held on it doesn't fold it every step, and at the next step when a module
 
 `ShipFit.repairModules(ship, share, most)` is the one way modules are mended, broken ones too. It leaves the hull
 and the armor alone, and returns the health the modules got back and what they have when whole, so that a price
-can be put on it. Two things call it:
+can be put on it. In the game two things call it (and the debug menu's repair):
 
 - **A dock** makes modules whole. Ships that lie docked get theirs mended 1% each second, for nothing (`mendPerS`).
 - **A crew** patches them along with the hull, 3% each second and up to 80%, while its ship keeps out of a fight it

@@ -6,12 +6,13 @@
 --   ship has it a moment after the hit, and at once when a module breaks. A broken one is offline: it draws
 --   nothing and gives nothing.
 -- - What strikes nowhere in particular wears them all in time, and a hull with nothing left to break takes hits.
--- - Hits all over a larger warship reach its engines and what is inside, and none of it breaks from a scratch, however
---   small it is beside the engines.
+-- - Hits all over a larger warship or a hauler go through its shield and armor first. Then they reach its engines and
+--   what is inside, and none of it breaks from a scratch, however small it is beside the engines.
 -- - A mining laser the player found wears, breaks and is mended as any other, and stays the one it is.
 -- - A ship that loses one of its two drone bays keeps the drones of the other.
 -- - A worn drone bay loses drones, and builds them again once it is mended, also one whose drones don't fight.
 -- - A crew patches worn modules with the hull, to 80% at most: a broken one works again, one that has more keeps it.
+--   The debug menu's repair makes them whole.
 -- - A docked ship's modules mend, a flying one's don't, also those a crew has patched; its hull and armor are left
 --   as they are.
 -- - A convoy's ship comes out of a jump with the modules it went in with.
@@ -52,6 +53,7 @@ local HullClasses = require('Shared.Economy.HullClasses')
 local DamageChain = require('Shared.Helpers.DamageChain')
 local BeamRegistry = require('Shared.Registries.BeamRegistry')
 local ProjectileRegistry = require('Shared.Registries.ProjectileRegistry')
+local DevCheats = require('Shared.Tools.DevCheats')
 local GameSave = require('States.GameSave')
 local Game = require('States.App.LTheoryRedux')
 
@@ -75,9 +77,9 @@ local SETTLE_FRAMES = 60
 local ABOVE_M, SHOT_M, SHOT_S, STRIKES_WITHIN_S = 60000, 3000, 0.4, 5
 -- Hits from random sides, and hits from nowhere in particular.
 local SIDES, NOWHERE = 200, 600
--- Larger warships, the hits that take the whole of one's hull, and the share of it none of its modules breaks before
--- when they land all over it.
-local WARSHIPS, HITS = { "Corvette", "Destroyer", "Cruiser", "Battleship", "Dreadnought" }, 200
+-- Larger warships and a working ship, the hits that take the whole of one's hull, and the share of it none of its
+-- modules breaks before when they land all over it.
+local SHIPS, HITS = { "Corvette", "Destroyer", "Cruiser", "Battleship", "Dreadnought", "Hauler" }, 200
 local HOLDS = 0.15
 -- A mining laser the player found.
 local FOUND = { model = "found:damage", name = "Orrin Dynamics Rockbiter", maker = "Orrin Dynamics",
@@ -270,11 +272,16 @@ local function batter(ship, rng)
     return hits, reached, broken, first
 end
 
-function ModuleDamageTest:testWarships()
+function ModuleDamageTest:testShips()
     local rng = RNG.Create(1475)
-    for _, kindName in ipairs(WARSHIPS) do
+    for _, kindName in ipairs(SHIPS) do
         local handle = self:place(-20000, kindName)
         local ship = handle.root
+        local defense, hull = ship:get(Constructs.Defense), ship:get(CoreComponents.Health):getMaxHealth()
+        local shield, armor = defense:getCurrentShield(), defense:getArmor()
+        DamageChain.deal(ship, 0.999 * (shield + armor))
+        self:check(shield > 0 and defense:getCurrentShield() < 0.01 * shield and worn(ship) == "",
+            "%s: its shield takes %g and its armor %g before its hull of %g", kindName, shield, armor, hull)
         local modules, hits, reached, broken, first = #fitted(ship), batter(ship, rng)
         self:check(hits.engine > 0 and hits.internal > 0 and reached > modules / 2, "%s: %d hits reach its engines, %d"
             .. " what is inside, %d of its %d modules in all", kindName, hits.engine, hits.internal, reached, modules)
@@ -465,6 +472,12 @@ function ModuleDamageTest:testRest()
     ShipFit.setHealth(ship, shield, 0.5 * shieldModule.health.max)
     CombatTacticsSystem:patch(ship, LONG_REST_S)
     self:check(near(ShipModule.condition(shieldModule), PATCHED), "modules are patched under a hull that needs none")
+    local defense = ship:get(Constructs.Defense)
+    ShipFit.setHealth(ship, shield, 0)
+    DevCheats.repair(ship)
+    wait(PowerDefs.resetS + 1)
+    self:check(ShipFit.wearOf(ship) == nil and near(defense:getMaxShield(), shieldModule.stats.maxShield),
+        "the debug menu's repair makes them whole, a broken shield too (%g)", defense:getMaxShield())
 end
 
 ---A frigate's strike drones, and the builders of an industry ship, which never leave their bay.
@@ -674,7 +687,7 @@ function ModuleDamageTest:run()
     self:testSides()
     self:testStats()
     self:testNowhere()
-    self:testWarships()
+    self:testShips()
     self:testWeapons()
     self:testRest()
     self:testDrones()
