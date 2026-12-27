@@ -13,7 +13,7 @@ local Component = require("Core.ECS.Component")
 ---@field order Entity|nil Its navigation order
 ---@field orderKind string|nil "patrol", "follow", "escort", "wing" or "tactics"
 ---@field closeSince number|nil Simulated seconds it has been within raid range of its target since
----@field armedOnly boolean|nil Whether it fights armed ships only: a raider, and one that defends its home
+---@field armedOnly boolean Whether it fights armed ships only: a raider, and one that defends its home
 ---@field raids integer Cargo taken by raids, in units
 ---@field leaveAt number|nil Until when a raider lies in wait at its place, in economy seconds; nil until it is there
 ---@field over string|nil Why a raider's raid is over: "fled" or "robbed"; nil while it goes on

@@ -34,6 +34,7 @@ local MissionSteps = {}
 ---@field roles fun(step: table): string[] The roles it needs while it is to be done
 ---@field mark fun(step: table, view: MissionView): MissionMark|nil
 ---@field progress fun(step: table, view: MissionView): number|nil 0 to 1, for a step done bit by bit
+---@field line fun(step: table, view: MissionView): string|nil A line in place of its text, while it has one
 ---@field text string Its line by default
 
 ---@type table<string, MissionStepKind>
@@ -52,7 +53,8 @@ function MissionSteps.register(name, def)
     assert(def.text, "MissionSteps: " .. name .. " needs a line")
     local kind = {
         name = name, events = def.events or {}, heard = def.heard or noop, check = def.check or noop,
-        prepare = def.prepare, roles = def.roles or roleOnly, mark = def.mark, progress = def.progress, text = def.text,
+        prepare = def.prepare, roles = def.roles or roleOnly, mark = def.mark, progress = def.progress,
+        line = def.line, text = def.text,
     }
     kinds[name] = kind
     return kind
@@ -468,21 +470,30 @@ MissionSteps.register("SellData", {
 -- Where each step's way out of the system the player is in begins, looked up once a second.
 local ways = setmetatable({}, { __mode = "k" })
 
+---The way to the system of `step`, as the player's journey there would start (`FarAssets:journeyToward`).
+---@return { at: number, position: Position|nil, cut: boolean }
+local function wayOf(step)
+    local way, at = ways[step], now()
+    if not way or at < way.at or at - way.at > 1 then
+        way = { at = at }
+        way.position, way.cut = require("Modules.Player.Managers.FarAssets"):journeyToward(step.system)
+        ways[step] = way
+    end
+    return way
+end
+
 -- The player is in the galaxy's system `system` (its `name` for the line). Marks the gate the way there
--- begins at.
+-- begins at; where the ways the player knows are all closed, nothing is marked and the line says so.
 MissionSteps.register("Arrive", {
     check = function(step)
         return require("Modules.Discovery.Managers.Atlas").here == step.system and "done" or nil
     end,
     roles = function() return {} end,
     mark = function(step)
-        local way, at = ways[step], now()
-        if not way or at < way.at or at - way.at > 1 then
-            way = { at = at, position = require("Modules.Player.Managers.FarAssets"):gateToward(step.system) }
-            ways[step] = way
-        end
+        local way = wayOf(step)
         return way.position and way or nil
     end,
+    line = function(step) return wayOf(step).cut and "No open way to the {name} system" or nil end,
     text = "Travel to the {name} system",
 })
 

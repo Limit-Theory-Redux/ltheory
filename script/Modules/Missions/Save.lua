@@ -7,8 +7,9 @@ local Missions = require("Modules.Missions.Components")
 -- their state), the tracked mission and the keys each source has offered. Rules:
 -- doc/script/savegame.md
 
--- Bound roles and steps are plain data naming entities under `id` and items under `item`.
-local missionData = SaveTypes.plainWith({ "id" }, { "item" })
+-- Bound roles and steps are plain data naming entities under `id`, or `entity` (a kept condition's), and
+-- items under `item`.
+local missionData = SaveTypes.plainWith({ "id", "entity" }, { "item" })
 
 SaveSchema.component(Missions.Mission, {
     version = 1,

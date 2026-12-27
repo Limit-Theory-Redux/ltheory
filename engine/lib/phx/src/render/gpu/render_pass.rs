@@ -705,6 +705,13 @@ impl Renderer {
         self.rebuild_open_view();
     }
 
+    /// Set what the shaders read the sky's light times (the w of `ubo_eye`) for
+    /// the passes that begin from now on and the open pass.
+    pub fn set_sky_brightness_intern(&mut self, brightness: f32) {
+        self.data.camera.sky_brightness = brightness;
+        self.rebuild_open_view();
+    }
+
     /// Set the star's light colour the shaders read (`ubo_starLight`) for the
     /// passes that begin from now on and the open pass.
     pub fn set_star_light_intern(&mut self, color: Vec3) {

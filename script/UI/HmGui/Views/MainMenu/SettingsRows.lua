@@ -129,6 +129,34 @@ end
 
 local HALF = { 0.05, 1, 0.05 }
 
+-- The mouse sensitivity's slider goes in equal factors, `MOUSE_STEPS` to ten times as much, from a tenth of
+-- the default to twice it: as fine for a mouse with a high DPI, which needs a low setting, as for any other.
+local MOUSE_STEPS, MOUSE_DEFAULT = 20, 0.5
+local MOUSE_LOWEST, MOUSE_HIGHEST = -20, 6
+
+---@return MenuRow
+local function mouseSensitivity()
+    local function settingAt(step)
+        return step >= MOUSE_HIGHEST and 1 or math.max(MOUSE_DEFAULT * 10 ^ (step / MOUSE_STEPS), 0.05)
+    end
+    local function stepOf(value)
+        return MOUSE_STEPS * math.log10(math.max(value, 0.05) / MOUSE_DEFAULT)
+    end
+    return setting("input", "mouseSensitivity", {
+        kind = "slider", label = "Mouse sensitivity",
+        help = "How far a mouse movement steers and aims, in flight and with the free and map cameras. Lower it for "
+            .. "a mouse with a high DPI: 3200 DPI at about 12.5% steers as 800 DPI does at 50%.",
+        min = MOUSE_LOWEST, max = MOUSE_HIGHEST, step = 1,
+        format = function(step)
+            local value = settingAt(step)
+            return value < 0.2 and string.format("%.1f%%", value * 100) or percent(value)
+        end,
+        default = stepOf(UserSettings.defaultOf("input", "mouseSensitivity")),
+        get = function() return stepOf(GameState.input.mouseSensitivity) end,
+        set = function(step) GameState.input.mouseSensitivity = settingAt(step) end,
+    })
+end
+
 SettingsRows.interface = {
     section("Flight"),
     toggle("input", "invertPitch", "Invert vertical look",
@@ -142,9 +170,7 @@ SettingsRows.interface = {
         end,
         options = { "Hold speed", "Hold to thrust" },
     }),
-    slider("input", "mouseSensitivity", "Mouse sensitivity", HALF,
-        "How far a mouse movement aims: the first-person view, steering under the travel drive, and the free "
-            .. "and map cameras."),
+    mouseSensitivity(),
     slider("input", "steeringSensitivity", "Steering sensitivity", HALF,
         "How fast the ship turns, in every flight view: at 50% the cursor at the screen's edge turns a fighter "
             .. "45° a second; 100% doubles every turn."),
@@ -333,6 +359,9 @@ SettingsRows.graphics = {
     slider("render", "spaceHaze", "Space haze", { 0, 2, 0.05 },
         "How thick the haze between you and distant things is: how far planets, stations and ships sink into the "
             .. "nebula's colour."),
+    slider("render", "nebulaBrightness", "Nebula brightness", { 0.2, 2, 0.05 },
+        "How bright the nebulae far behind a star system are, and the light they cast on everything. Changes at "
+            .. "once; the stars keep their brightness."),
     setting("render", "localExposure", {
         kind = "toggle", label = "Local exposure",
         help = "Exposes bright and dark parts of the view apart, as the eye adapts: dark ground under a bright "
@@ -357,6 +386,9 @@ SettingsRows.graphics = {
             .. "nebulae's and storms' detail every frame (sharper while turning), at several times High's cost."),
     choice("render", "asteroidDetail", "Asteroid detail", names(UserSettings.asteroidDetails),
         "Small rocks, gravel and dust round you inside an asteroid field. Lower draws fewer of them, more simply."),
+    choice("render", "sky", "Sky", names(UserSettings.skies),
+        "The nebulae and stars far behind a star system: lit gas and dust, or the older, plainer look. Shows from "
+            .. "the next star system."),
     -- (SpeedFeelSystem reads these every frame)
     section("Speed effects"),
     toggle("render", "speedFov", "Field of view",
