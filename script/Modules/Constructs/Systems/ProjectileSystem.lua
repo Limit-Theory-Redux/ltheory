@@ -346,13 +346,14 @@ end
 ---again after the physics step: the enabled ones with a body, and the missiles in flight (`source`
 ---"field"), each with its position, radius and health, and hands them to the shot field. A missile is
 ---handed over where it will be after the field's next step of `dt` seconds, as a body is after the
----physics step, and as its launcher's, whose shots pass it.
+---physics step, and as its launcher's, whose shots pass it. A field with no shot in it gets none.
 ---@param dt number|nil the field's next step (0 if not given)
 ---@return ContactRow[] contacts
 function ProjectileSystem:refreshContacts(dt)
     local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
     local field = self:field()
     field:clearContacts()
+    local inFlight = next(self.shotOf) ~= nil
     local rows, count = ContactIndex:all()
     -- The frame's lists are the system's own, filled anew each time.
     local contacts, byId = self.contacts or {}, self.contactById or {}
@@ -364,6 +365,8 @@ function ProjectileSystem:refreshContacts(dt)
         if row.enabled and (row.source == "body" or munition) then
             contacts[#contacts + 1] = row
             byId[row.id] = row
+        end
+        if inFlight and row.enabled and (row.source == "body" or munition) then
             -- Its hull read now: it may have been destroyed since the index read the contacts.
             local whole = not (row.health and row.health:isDestroyed())
             if munition then

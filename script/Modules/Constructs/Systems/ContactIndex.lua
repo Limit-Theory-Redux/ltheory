@@ -31,6 +31,11 @@ local ContactIndex = Class("ContactIndex", function(self)
     -- The physics step the rows were read after (-1 for none), and the `Targetable` store and its count of
     -- changes then.
     self.builtAt, self.builtStore, self.builtChanges = -1, nil, -1
+    -- Every `Targetable` with the components its row is read from (`refreshMembers`), and the stores of those
+    -- components with their counts of changes then.
+    ---@type ContactMember[]
+    self.members, self.memberCount = {}, 0
+    self.memberStores, self.memberChanges = {}, {}
     -- The tables of the last two steps' reads (`takeRead`): this step's, and the step's before.
     ---@type ContactRead[]
     self.reads, self.used, self.readsStep = {}, 0, -1
@@ -46,6 +51,15 @@ end)
 ---@field cells table<integer, ContactRow[]>
 ---@field pool ContactRow[]
 ---@field lists ContactRow[][]
+
+---A `Targetable` and what its row is read from.
+---@class ContactMember
+---@field entity Entity
+---@field targetable TargetableComponent
+---@field rigidBody RigidBodyComponent|nil
+---@field virtual VirtualBodyComponent|nil
+---@field fieldBody FieldBodyComponent|nil
+---@field health HealthComponent|nil
 
 ---@class ContactRow
 ---@field entity Entity
@@ -75,9 +89,10 @@ local CELL = 20000
 -- distance test each.
 local WRAP = 131072
 
----The grid key of a cell's integer coordinates (exact in a double: 51 bits).
+---The grid key of a cell's integer coordinates (exact in a double: 52 bits). It is never a small number: a
+---table that holds some of those keeps them in its array part, and the compiler gives up on the others in it.
 local function key(cx, cy, cz)
-    return ((cx % WRAP) * WRAP + (cy % WRAP)) * WRAP + (cz % WRAP)
+    return ((cx % WRAP + 1) * WRAP + (cy % WRAP)) * WRAP + (cz % WRAP)
 end
 
 ---Reads every `Targetable` again if a physics step has run since the last read.
@@ -129,6 +144,37 @@ function ContactIndex:takeRead(step)
     return read
 end
 
+---Lists the `Targetable`s with the components their rows are read from, when one of those components came or
+---went since the last time: with a thousand contacts, most of a read was finding the same components again.
+function ContactIndex:refreshMembers()
+    local VirtualBody = require("Modules.Presence.Components").VirtualBody
+    local stores, counts, same = self.memberStores, self.memberChanges, true
+    for i = 1, 5 do
+        local kind = i == 1 and ConstructComponents.Targetable or i == 2 and PhysicsComponents.RigidBody
+            or i == 3 and VirtualBody or i == 4 and PhysicsComponents.FieldBody or CoreComponents.Health
+        local store, changes = Registry:changesOf(kind)
+        store = store or false
+        if stores[i] ~= store or counts[i] ~= changes then
+            stores[i], counts[i], same = store, changes, false
+        end
+    end
+    if same then return end
+    local members, n = self.members, 0
+    for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
+        n = n + 1
+        local member = members[n]
+        if not member then
+            member = {}
+            members[n] = member
+        end
+        member.entity, member.targetable = entity, targetable
+        member.rigidBody, member.virtual = entity:get(PhysicsComponents.RigidBody), entity:get(VirtualBody)
+        member.fieldBody, member.health = entity:get(PhysicsComponents.FieldBody), entity:get(CoreComponents.Health)
+    end
+    for i = n + 1, self.memberCount do members[i] = nil end
+    self.memberCount = n
+end
+
 ---Reads the rows and fills the grid.
 ---@param step integer the physics step they are read after
 function ContactIndex:build(step)
@@ -137,9 +183,11 @@ function ContactIndex:build(step)
     local rows, byId, cells, pool, lists = read.rows, read.byId, read.cells, read.pool, read.lists
     self.rows, self.byId, self.cells = rows, byId, cells
     local n, listCount = 0, 0
-    local VirtualBody = require("Modules.Presence.Components").VirtualBody
-    for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
-        local rbComponent = entity:get(PhysicsComponents.RigidBody)
+    self:refreshMembers()
+    local members = self.members
+    for i = 1, self.memberCount do
+        local member = members[i]
+        local entity, targetable, rbComponent = member.entity, member.targetable, member.rigidBody
         local body = rbComponent and rbComponent:getRigidBody()
         local source, vx, vy, vz, fieldBody
         local row = pool[n + 1]
@@ -155,14 +203,14 @@ function ContactIndex:build(step)
             local v = body:getVelocity(scratchVel)
             vx, vy, vz = v.x, v.y, v.z
         else
-            local virtual = entity:get(VirtualBody)
+            local virtual = member.virtual
             if virtual then
                 source = "virtual"
                 local p, v = virtual:getPosition(), virtual:getVelocity()
                 position.x, position.y, position.z = p.x, p.y, p.z
                 vx, vy, vz = v.x, v.y, v.z
             else
-                fieldBody = entity:get(PhysicsComponents.FieldBody)
+                fieldBody = member.fieldBody
                 if fieldBody and fieldBody:isCurrent() then
                     source = "field"
                     fieldBody:getPosition(position)
@@ -174,7 +222,7 @@ function ContactIndex:build(step)
         if source then
             n = n + 1
             rows[n] = row
-            local health = entity:get(CoreComponents.Health)
+            local health = member.health
             row.entity, row.id = entity, entity.id
             row.team, row.sizeClass = targetable:getTeam(), targetable:getSizeClass()
             row.enabled = targetable:isEnabled()

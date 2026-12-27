@@ -1532,6 +1532,8 @@ local function firingStoreOf(state)
     return store
 end
 
+---Fires a battery's tracked mounts. A mount's line of sight is asked for once it could fire otherwise: in
+---range, on its aim and loaded.
 ---@param state table
 function WeaponSystem:updateFromTracking(state)
     local control = state.control
@@ -1578,7 +1580,6 @@ function WeaponSystem:updateFromTracking(state)
         local turret = mount.component
         local tracking = trackingByMount[mount.mountId] or EMPTY
         local weapon = tracking.weapon or self:resolveWeapon(turret)
-        assert(weapon, "unregistered weapon: " .. tostring(turret.weaponId))
         weaponByMount[mount.mountId] = weapon
         turret.burstGap = math.max(0, (turret.burstGap or 0) - (state.deltaTime or 0))
         turret.cooldown = coolDown(turret.cooldown, state.deltaTime)
@@ -1593,12 +1594,19 @@ function WeaponSystem:updateFromTracking(state)
             + (sourcePosition.y - targetPoint.y) ^ 2
             + (sourcePosition.z - targetPoint.z) ^ 2)
         local inRange = manual or distance <= weapon.range
+        local aimed = aim ~= nil and aim.ready == true
+        local burstReady = (turret.burstRemaining or 0) > 0
+            and (turret.burstGap or 0) <= 0
+        local couldFire = solution ~= nil and inRange and aimed
+            and (turret.cooldown <= 0 or burstReady)
+            and ((turret.burstRemaining or 0) == 0 or (turret.burstGap or 0) <= 0)
         local hasSight = false
         local sightReason = solution and "none" or "no_solution"
         local sightHitPosition
         if manual then
             hasSight = solution ~= nil
-        elseif solution and inRange then
+        elseif couldFire then
+            -- (A gun that is still turning, or loading, casts no rays: its line is looked at once it could fire.)
             -- LOS validates against THIS mount's engaged contact; role
             -- groups engaging different contacts don't block each other.
             local mountTargetBody = tracking.targetBody or targetBody
@@ -1611,7 +1619,7 @@ function WeaponSystem:updateFromTracking(state)
                 targetPoint,
                 aimPosition)
         elseif solution then
-            sightReason = "out_of_range"
+            sightReason = inRange and "not_ready" or "out_of_range"
         end
         if sightHitPosition and not state.sightHitPosition then
             state.sightHitPosition = sightHitPosition
@@ -1629,15 +1637,8 @@ function WeaponSystem:updateFromTracking(state)
         turret.aimPosition = aimPosition
         turret.inRange = inRange
         turret.hasLineOfSight = hasSight
-        turret.ready = aim ~= nil and aim.ready == true
-        local burstReady = (turret.burstRemaining or 0) > 0
-            and (turret.burstGap or 0) <= 0
-        readyByMount[mount.mountId] = solution ~= nil
-            and inRange
-            and hasSight
-            and turret.ready
-            and (turret.cooldown <= 0 or burstReady)
-            and ((turret.burstRemaining or 0) == 0 or (turret.burstGap or 0) <= 0)
+        turret.ready = aimed
+        readyByMount[mount.mountId] = couldFire and hasSight
         if readyByMount[mount.mountId] then
             readyCount = readyCount + 1
         end

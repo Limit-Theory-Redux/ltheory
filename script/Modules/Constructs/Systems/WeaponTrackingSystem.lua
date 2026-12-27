@@ -667,7 +667,7 @@ function WeaponTrackingSystem:update(state, dt)
         local turret = mount.component
         local weapon = resolveWeapon(turret)
         local effect = weapon.effect
-        assert(effect, "ship weapon has no effect definition: " .. tostring(turret.weaponId))
+        if not effect then error("ship weapon has no effect definition: " .. tostring(turret.weaponId)) end
         local isBeam = effect.kind == Enums.Weapon.Effect.Beam
         -- Per-mount target: role groups may engage different contacts. A light gun (`LightGuns`) that chose none
         -- doesn't take the battery's.
