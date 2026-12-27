@@ -2,6 +2,7 @@ local Registry            = require("Core.ECS.Registry")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RadioLines          = require("Config.Gen.Radio.RadioLines")
 local DiscoveryThings     = require("Modules.Discovery.Managers.DiscoveryThings")
+local Construction        = require("Modules.Construction.Components")
 local Docking             = require("Modules.Docking.Components")
 local Factions            = require("Modules.Factions.Components")
 local FactionManager      = require("Modules.Factions.Managers.FactionManager")
@@ -74,7 +75,9 @@ function RadioSystem:registerEvents()
     WorldEvents:subscribe("Retreating", function(e)
         self:ask { kind = "retreating", sender = e.ship, other = e.from }
     end)
-    WorldEvents:subscribe("RaidBegun", function(e) self:ask { kind = "raided", sender = e.ship, other = e.by } end)
+    WorldEvents:subscribe("RaidBegun", function(e)
+        self:ask { kind = e.ship:get(Construction.Depot) and "depotRaided" or "raided", sender = e.ship, other = e.by }
+    end)
     WorldEvents:subscribe("RaidEnded", function(e) self:onRaidEnded(e) end)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
 end
@@ -153,13 +156,13 @@ function RadioSystem:onDockRequested(e)
     self:ask { kind = "dockRequest", sender = e.ship, other = e.station, station = e.station, onSpoken = answered }
 end
 
----A ship that was saved thanks whoever did it; one that was robbed says so.
+---A ship, or a building depot, that was saved thanks whoever did it; one that was robbed says so.
 ---@param e { ship: Entity, outcome: RaidOutcome, by: Entity|nil }
 function RadioSystem:onRaidEnded(e)
     if e.by then
         self:ask { kind = "saved", sender = e.ship, other = e.by }
     elseif e.outcome == "robbed" then
-        self:ask { kind = "robbed", sender = e.ship }
+        self:ask { kind = e.ship:get(Construction.Depot) and "depotRobbed" or "robbed", sender = e.ship }
     end
 end
 

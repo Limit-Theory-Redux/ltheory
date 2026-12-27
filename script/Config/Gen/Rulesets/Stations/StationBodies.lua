@@ -33,6 +33,8 @@ return {
         PartsFactory = { Star = 3, Rig = 1, Stack = 1, Spine = 2, Crescent = 1, Saucer = 2, Spindle = 1,
             Monolith = 1, Shards = 1, Bloom = 1 },
         Shipyard = { Yard = 5, Crescent = 1, Rig = 1, Star = 1, Stack = 1, Saucer = 1 },
+        -- The depot beside a building site (`ConstructionConfig.depot`).
+        Depot = { Depot = 1 },
     },
     -- The plant a family is itself: a shipyard built as a slip needs none.
     has = { Yard = "slip" },
@@ -187,6 +189,18 @@ return {
             reach = range(0.7, 0.95), wide = range(0.12, 0.24), lift = range(-0.12, 0.28), curl = range(-0.6, 0.9),
             inner = chance(0.5), under = chance(0.75), berths = count(3, 6),
         },
+        -- A hub `hub` long either way on a mast (both of a `section`), a head of `sides` sides at either end of that.
+        -- `racks` of open cells stand out from each rim of the hub, `long` by `deep` and at most `wide` either way,
+        -- the first at `turn`; folded they lie `core` off the mast's axis, and the last of them starts to open after
+        -- `lag` of the time that takes. In them `rows` of crates (`crate`: their section, `ends`: how far their ends
+        -- draw in), which come and go in `loads` steps, as unevenly as `scatter` (rows) from the hub out.
+        Depot = {
+            section = only("BLOCK"), sides = only(8), racks = weighted({ { 4, 3 }, { 3, 1 } }),
+            turn = only(math.pi / 2), lag = only(0.35),
+            hub = range(0.32, 0.38), core = range(0.115, 0.135), deep = range(0.16, 0.19), wide = range(0.13, 0.16),
+            long = range(0.56, 0.68), rows = count(5, 7), crate = only("BLOCK"), ends = only(0), loads = only(16),
+            scatter = range(1.2, 2.4), mix = count(1, 1000000),
+        },
     },
     -- What a style's form builds in its own way, over the families' rules (its surfaces are its language's:
     -- `Hulls/HullLanguages`): industry builds straight and bare, an ancient order square, even and high, a grown
@@ -201,12 +215,19 @@ return {
             Star = { curve = weighted({ { 0.7, 1 }, { -0.7, 1 }, { 1.3, 1 } }), waist = range(0.45, 0.6),
                 arms = weighted({ { 3, 2 }, { 5, 2 }, { 6, 2 }, { 7, 1 } }) },
             Yard = { wrap = range(2.3, 2.95), lean = range(0.08, 0.2), ribs = count(11, 16) },
+            Depot = { section = only("ROUND"), sides = only(40), racks = weighted({ { 3, 1 }, { 5, 2 } }),
+                crate = only("ROUND"), ends = only(0.5) },
+        },
+        crystalline = {
+            Depot = { section = only("HEX"), sides = only(6), racks = weighted({ { 3, 2 }, { 6, 1 } }),
+                crate = only("HEX"), ends = only(0.6) },
         },
         ancient = {
             Spindle = { sweep = range(0, 0), spokes = weighted({ { 4, 2 }, { 6, 1 } }), thick = range(0.75, 1),
                 blade = range(0.1, 0.13), slim = range(0.25, 0.45), gap = weighted({ { 0, 2 }, { 0.2, 1 } }) },
             Star = { arms = weighted({ { 4, 3 }, { 6, 1 } }), curve = range(0, 0), spread = range(6.3, 6.3),
                 longer = range(1, 1), tower = range(0.35, 0.6), waist = range(0.8, 1) },
+            Depot = { section = only("BOX"), sides = only(4), racks = only(4), crate = only("BOX") },
         },
     },
     -- What moves on a station (`Bodies/Movers`): its rings' weight (g at the rim) and how many quarters stand out of

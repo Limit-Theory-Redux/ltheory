@@ -72,18 +72,18 @@ key and the station's name.
 - **Scanning** (hold Z): reads who the target ship or the selected wreck is, and from close by its
   cargo and log; with the free cursor on one, that one. See
   [Sensors](sensors.md#scanning-ships-and-wrecks).
-- **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
-  that drifts back to centre, so a steady movement holds a steady turn. The reticle's cursor marks
-  where the target points.
+- **The travel drive** changes nothing about the cursor or the stick: they steer as before, and the
+  cursor stays where it is as the drive starts, runs and stops. The ship is a bit harder to steer: it
+  has `travelDrive.turnShare` of its turn rate, and goes to that and back smoothly
+  (`PlayerController:driveTurnShare`), as the drive charges and in the ship's own time once it stops.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The ship swings after that target
   in its own time (`SteeringResponse.follow`, with the flight profile's `turnBuildS` and
   `turnEaseS`): a turn starts gently, takes as long to build up whether it is small or full, runs on
   after letting go, and never overshoots. It is a share of a turn rate: full steering asks for the
-  flight profile's `pilotTurnRate` (45°/s for the Solo fighter), at most `driveTurnRate` under the
-  travel drive, and
-  `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
+  flight profile's `pilotTurnRate` (45°/s for the Solo fighter), under the travel drive a share of it,
+  and `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
   (`ShipFlightSystem:maxTurnRates`). The defaults and limits are `Config.game.playerFlight`;
   `Constructs/SteeringFeelTest` checks the response and logs the fighter's turn rates.
 - **Roll** (Q/E, the triggers) is a rate too: a full roll input asks for the flight profile's
@@ -91,7 +91,7 @@ key and the station's name.
   battleship) times the Roll Sensitivity setting. It builds up and eases off as
   the turns do, so a tap rolls the ship a few degrees at most and holding the key builds the roll up.
 - **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
-  (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
+  (`MouseState::update_raw_delta`), so the flight's cursor and the orbit and free
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
   raw motion too. Steering counts it in full steerings (`SteeringResponse.mouseMovement`): 960
   across and 540 down from the centre to a full turn, the same in every window and on every screen,
@@ -463,8 +463,8 @@ own there. `FarAssets` first writes their ships (all but the one they fly) and s
 parts, cargo and crews, into a record of that system, as a save writes the world
 (`EntitySerializer` of that part alone). When the player comes back, everything returns after the
 system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. A station
-they are building or extending goes on without them, and so do the unfinished stations of the system's
-factions, kept in a list of their own ([construction](construction.md#while-the-player-is-away)). While
+they are building or extending goes on without them, and so does what the system's
+factions are building, kept in a list of their own ([construction](construction.md#while-the-player-is-away)). While
 the player is away it stays where it was, and each ship goes on earning and may be lost. Each ship
 and station is a record of its own (with its parts, cargo and crew), so each can take orders on its
 own.
