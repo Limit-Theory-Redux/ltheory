@@ -1127,6 +1127,27 @@ local function gridSpacing(dist)
     return 10 ^ fl, l - fl
 end
 
+-- How far round the view's focus a plane grid's quad reaches zoomed in, in view distances: past it the
+-- grid has faded out.
+local GRID_REACH = 40
+
+---A plane grid for the renderer (`MapFrame.grids`): its centre (`cx`, `cy`, `cz`), its `extent` each way,
+---its `alpha` and a lit disc out to `disc` (0: none). Zoomed in, its quad lies under the view's focus
+---instead of round the centre, so the shader works from positions no larger than the view; the
+---pattern's phase at the quad's middle is worked out here, in doubles.
+local function placeGrid(g, cx, cy, cz, extent, alpha, disc, cam, spacing)
+    local ex, ey, ez = cam.eye[1], cam.eye[2], cam.eye[3]
+    local reach = GRID_REACH * math.max(cam.dist, math.abs(ey - cy))
+    local qx, qz, half = cx, cz, extent
+    if reach < extent then qx, qz, half = cam.focus[1], cam.focus[3], reach end
+    local ax, az = qx - cx, qz - cz
+    local a = math.sqrt(ax * ax + az * az)
+    g[1], g[2], g[3], g[4], g[5], g[6] = qx - ex, cy - ey, qz - ez, half, alpha, disc
+    g[7], g[8], g[9], g[10] = ax, az, a - disc, extent
+    g[11], g[12], g[13] = (a / spacing) % 1, (a / (spacing * 10)) % 1, (a / (spacing * 50)) % 1
+    g[14] = (math.atan2(az, ax) * 12 / math.pi) % 1
+end
+
 ---Draws the map into the open UI pass.
 ---@param w number
 ---@param h number
@@ -1180,13 +1201,11 @@ function MapView:draw(w, h)
     local cx, cy, cz = self:systemCenter()
     local grids = frame.grids or { {}, {} }
     frame.grids = grids
-    local g1, g2 = grids[1], grids[2]
-    g1[1], g1[2], g1[3], g1[4], g1[5] = -ex, (d.planeY or 0) - ey, -ez, (d.radius or 1) * 1.35, (1 - sysA) * (d.count > 0 and 1 or 0)
-    g2[1], g2[2], g2[3], g2[4], g2[5] = cx - ex, cy - ey, cz - ez, (self.sysRadius or 1) * 1.8,
-        sysA * (1 + (view.grid - 1) * worldA)
+    placeGrid(grids[1], 0, d.planeY or 0, 0, (d.radius or 1) * 1.35, (1 - sysA) * (d.count > 0 and 1 or 0), 0,
+        cam, frame.gridSpacing)
     -- The system's plane as a lit disc out to its outermost orbit.
-    g2[6] = (self.sysRadius or 1) * 1.04
-    g1[6] = 0
+    placeGrid(grids[2], cx, cy, cz, (self.sysRadius or 1) * 1.8, sysA * (1 + (view.grid - 1) * worldA),
+        (self.sysRadius or 1) * 1.04, cam, frame.gridSpacing)
     -- The territory floor and its volumes: in the galaxy view, the volumes as the map rises into 3D.
     local territory = (1 - sysA) * (d.count > 0 and 1 or 0)
     frame.territoryAlpha = territory

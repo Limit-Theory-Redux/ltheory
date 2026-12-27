@@ -424,8 +424,10 @@ end
 ---@field hazeRadius number
 ---@field gridSpacing number
 ---@field gridBlend number
----@field grids number[][] Each plane grid: its centre relative to the eye (x, y, z), extent, alpha and a
---- lit disc's radius (0: none); the first is the galaxy's plane, which the territory floor lies on
+---@field grids number[][] Each plane grid: its quad's middle relative to the eye (x, y, z), half width,
+--- alpha and a lit disc's radius (0: none); then the middle from the grid's centre in the plane (x, z),
+--- that distance less the disc's radius, the grid's extent, and the pattern's phase there (three ring
+--- spacings, the spokes); the first is the galaxy's plane, which the territory floor lies on
 ---@field territoryAlpha number|nil How strong the territory floor is (0: not drawn)
 ---@field volumeAlpha number|nil How strong the territory volumes are (0: not drawn)
 ---@field volumeThickness number|nil The volumes' half thickness, light years
@@ -484,6 +486,9 @@ function MapRenderer:draw(frame)
         if grid[5] > 0.001 then
             p.mapCenter.x, p.mapCenter.y, p.mapCenter.z, p.mapCenter.w = grid[1], grid[2], grid[3], grid[6] or 0
             p.mapScale.w, p.mapGrid.z = grid[4], grid[5]
+            local a, f = p.mapAnchor, p.mapPhase
+            a.x, a.y, a.z, a.w = grid[7] or 0, grid[8] or 0, grid[9] or -(grid[6] or 0), grid[10] or grid[4]
+            f.x, f.y, f.z, f.w = grid[11] or 0, grid[12] or 0, grid[13] or 0, grid[14] or 0
             self:submit(pass, s.grid, ADDITIVE, nil, ORIGIN_ZERO, 1, nil)
             pass:drawMesh(self.quad)
         end
@@ -494,7 +499,8 @@ function MapRenderer:draw(frame)
     local t = self.territory
     local floorGrid = frame.grids[1]
     if t and t.drawn and (frame.territoryAlpha or 0) > 0.001 and floorGrid then
-        p.mapCenter.x, p.mapCenter.y, p.mapCenter.z = floorGrid[1], floorGrid[2], floorGrid[3]
+        local origin = frame.galaxyOrigin
+        p.mapCenter.x, p.mapCenter.y, p.mapCenter.z = origin[1], floorGrid[2], origin[3]
         p.mapScale.w, p.mapGrid.z = t.extent, frame.territoryAlpha
         self:submit(pass, s.territory, ADDITIVE, t.floorGroup, ORIGIN_ZERO, 1, nil)
         pass:drawMesh(self.quad)
