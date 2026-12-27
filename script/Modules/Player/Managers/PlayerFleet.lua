@@ -473,6 +473,14 @@ function PlayerFleet:commandOf(ship)
     return agent and agent.command or nil
 end
 
+---What a ship's direct order is about: the ship or station it follows, attacks, guards or docks at; or nil.
+---@param ship Entity
+---@return Entity|nil
+function PlayerFleet:orderTarget(ship)
+    local agent = self:owns(ship) and agentOf(ship)
+    return agent and agent.command and agent.commandTargetId and Registry:alive(agent.commandTargetId) or nil
+end
+
 ---@param n integer
 ---@return string
 local function shipsText(n)
@@ -539,11 +547,12 @@ end
 ---The order wheel's slots for these ships (`PlayerFleet.WHEEL`'s order): each order, where it goes,
 ---and whether one of them can take it now.
 ---@param ships Entity[]
+---@param kinds string[]|nil Other orders than the wheel's
 ---@return { kind: string, name: string, hint: string|nil, enabled: boolean }[]
-function PlayerFleet:orderSlots(ships)
+function PlayerFleet:orderSlots(ships, kinds)
     local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
     local slots = {}
-    for i, kind in ipairs(self.WHEEL) do
+    for i, kind in ipairs(kinds or self.WHEEL) do
         local enabled, why = false, nil
         local target = kind ~= "resume" and self:targetFor(kind) or nil
         local note = self:passNote(kind, target)
@@ -589,7 +598,7 @@ end
 ---news. Also tells the player when an order ends by itself (its target gone, the ships docked), as it
 ---sees the change since the last call. Nil while the player has no ship in the system.
 ---@param now number The HUD feeds' clock
----@return { groups: { n: integer, count: integer, doing: string }[], ack: string|nil, ackAge: number }|nil
+---@return { groups: { n: integer, name: string|nil, count: integer, doing: string }[], ack: string|nil, ackAge: number }|nil
 function PlayerFleet:feed(now)
     local own = self:ownShips()
     self:watchOrders(own)
@@ -606,7 +615,10 @@ function PlayerFleet:feed(now)
                 doing = doing or d
             end
         end
-        if count > 0 then groups[#groups + 1] = { n = n, count = count, doing = mixed and "mixed orders" or doing } end
+        if count > 0 then
+            groups[#groups + 1] = { n = n, name = require("Modules.Player.Managers.PlayerWings"):ownName(n), count = count,
+                doing = mixed and "mixed orders" or doing }
+        end
     end
     local ack = self.lastAck
     local age = ack and now - ack.at or math.huge
