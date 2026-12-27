@@ -6,42 +6,49 @@ local ZoneSphere        = require("Shared.Helpers.ZoneSphere")
 
 local ZONE_EVENTS = { entered = "NavZoneEntered", left = "NavZoneLeft" }
 
--- Kept between updates and refilled in place: the zone list is rebuilt every update, so fresh tables
--- would be garbage every frame. `zoneCount` entries of `zoneScratch` are the current ones.
-local zoneScratch, liveScratch, zoneCount = {}, {}, 0
+-- Every zone entity in id order, so that events come in the same order for the same scene, and the state of the
+-- zones' store it was made for (`Registry:changesOf`).
+local everyZone, zoneStore, zoneChanges = {}, nil, nil
 
--- Where the ship under test is.
-local scratchShip = Position()
+---The zones that are spheres, as they are now: read once an update, as every ship is tested against them and no
+---body moves meanwhile.
+---@class NavZoneSpheres
+---@field n integer How many
+---@field ids EntityId[] In increasing order
+---@field at number[] Four numbers each: the centre's x, y and z, and the radius squared
+---@field live table<EntityId, true> The same ids
+local spheres = { n = 0, ids = {}, at = {}, live = {} }
 
-local function byZoneId(a, b) return a.zone.id < b.zone.id end
+-- Where a zone and the ship under test are.
+local scratchZone, scratchShip = Position(), Position()
 
----The zones that are spheres, in id order so that events come in the same order for the same scene.
----The tables are reused by the next call: valid until then.
----@return table<integer, { zone: Entity, radius: gameunit, centre: Position }> zones
----@return table<EntityId, true> live The ids of those zones
+local function byId(a, b) return a.id < b.id end
+
+---@return NavZoneSpheres spheres The same table each time, good until the next call
 local function sphereZones()
-    local previous = zoneCount
-    zoneCount = 0
-    for zone in Registry:view(SpatialComponents.Zone) do
+    local store, changes = Registry:changesOf(SpatialComponents.Zone)
+    if store ~= zoneStore or changes ~= zoneChanges then
+        zoneStore, zoneChanges, everyZone = store, changes, {}
+        for zone in Registry:view(SpatialComponents.Zone) do everyZone[#everyZone + 1] = zone end
+        table.sort(everyZone, byId)
+    end
+    local ids, at, n, others = spheres.ids, spheres.at, 0, false
+    for i = 1, #everyZone do
+        local zone = everyZone[i]
         local radius = ZoneSphere.radius(zone)
         if radius then
-            zoneCount = zoneCount + 1
-            local entry = zoneScratch[zoneCount]
-            if entry then
-                entry.zone, entry.radius = zone, radius
-            else
-                entry = { zone = zone, radius = radius, scratch = Position() }
-                zoneScratch[zoneCount] = entry
-            end
-            -- (Read once: every ship is tested against it, and no body moves meanwhile.)
-            entry.centre = ZoneSphere.centreInto(zone, entry.scratch)
+            local centre, k = ZoneSphere.centreInto(zone, scratchZone), 4 * n
+            at[k + 1], at[k + 2], at[k + 3], at[k + 4] = centre.x, centre.y, centre.z, radius * radius
+            n = n + 1
+            if ids[n] ~= zone.id then ids[n], others = zone.id, true end
         end
     end
-    for i = zoneCount + 1, previous do zoneScratch[i] = nil end
-    table.sort(zoneScratch, byZoneId)
-    for id in pairs(liveScratch) do liveScratch[id] = nil end
-    for _, entry in ipairs(zoneScratch) do liveScratch[entry.zone.id] = true end
-    return zoneScratch, liveScratch
+    if others or n ~= spheres.n then
+        for i = n + 1, #ids do ids[i] = nil end
+        spheres.n, spheres.live = n, {}
+        for i = 1, n do spheres.live[ids[i]] = true end
+    end
+    return spheres
 end
 
 ---@param event string
@@ -72,21 +79,23 @@ end)
 ---Checks one ship against the zones, announcing what changed since its last check.
 ---@param ship Entity
 ---@param rb RigidBody
----@param zones table<integer, { zone: Entity, radius: gameunit, centre: Position }>
----@param live table<EntityId, true>
+---@param zones NavZoneSpheres
 ---@return boolean changed Whether the ship entered or left a zone
-local function checkShip(ship, rb, zones, live)
+local function checkShip(ship, rb, zones)
     local membership = ship:get(Components.ZoneMembership)
     if not membership then
         membership = Components.ZoneMembership()
         ship:add(membership)
     end
     local changed = false
-    local position = rb:getPos(scratchShip)
-    for _, entry in ipairs(zones) do
-        local id = entry.zone.id
-        local inside = entry.centre:distance(position) <= entry.radius
-        if inside ~= membership:isInside(id) then
+    rb:getPos(scratchShip)
+    local x, y, z = scratchShip.x, scratchShip.y, scratchShip.z
+    local ids, at, live, held = zones.ids, zones.at, zones.live, membership:held()
+    for i = 1, zones.n do
+        local id, k = ids[i], 4 * i
+        local dx, dy, dz = at[k - 3] - x, at[k - 2] - y, at[k - 1] - z
+        local inside = dx * dx + dy * dy + dz * dz <= at[k]
+        if inside ~= (held[id] == true) then
             membership:setInside(id, inside)
             announce(inside and ZONE_EVENTS.entered or ZONE_EVENTS.left, ship, id)
             changed = true
@@ -106,12 +115,12 @@ end
 ---Announces the zones entered and left since the last update by the ships that have orders.
 ---@return table<EntityId, true> changed The ships that entered or left a zone
 function NavZoneSystem:update()
-    local zones, live = sphereZones()
+    local zones = sphereZones()
     local changed = {}
     for ship, queue in Registry:view(Components.OrderQueue) do
         local rb = OrderGoals.bodyOf(ship)
         if queue:count() > 0 and rb then
-            if checkShip(ship, rb, zones, live) then changed[ship.id] = true end
+            if checkShip(ship, rb, zones) then changed[ship.id] = true end
         elseif ship:get(Components.ZoneMembership) then
             ship:remove(Components.ZoneMembership)
         end

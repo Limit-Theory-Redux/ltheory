@@ -23,6 +23,12 @@ function ZoneMembershipComponent:setInside(zoneId, inside)
     self._inside[zoneId] = inside or nil
 end
 
+---The zones the ship is inside, to read only: for a loop over many of them.
+---@return table<EntityId, true>
+function ZoneMembershipComponent:held()
+    return self._inside
+end
+
 ---@param live table<EntityId, true>
 ---@return boolean Whether the ship is inside a zone that is not among `live`
 function ZoneMembershipComponent:hasOther(live)

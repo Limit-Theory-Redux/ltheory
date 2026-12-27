@@ -397,11 +397,19 @@ function GravityWellSystem:getMaxDriveSpeedAt(position, profile, dir, gap)
     local rampLength = TravelDriveMath.rampLength(drive.rampDownSpeed, drive.drag, profile.maxSpeed)
     local multiplier = openCap
 
-    for _, zone in ipairs(self.zones) do
-        local bodyPos = bodyPosition(zone)
-        if bodyPos then
-            multiplier = math.min(multiplier, TravelDriveMath.bodyCap(
-                openCap, cfg[zone.zoneType], zone.bodyRadius or 0, position:distance(bodyPos), rampLength))
+    -- (Every driven ship asks this of every body each step: plain numbers, and one call a body.)
+    local x, y, z, zones = position.x, position.y, position.z, self.zones
+    local _, _, bodies = Registry:arraysOf(PhysicsComponents.RigidBody)
+    for i = 1, #zones do
+        local zone = zones[i]
+        local rbCmp = bodies[zone.parentEntity.id]
+        local rb = rbCmp and rbCmp:getRigidBody()
+        if rb then
+            rb:getPos(scratchBody)
+            local dx, dy, dz = scratchBody.x - x, scratchBody.y - y, scratchBody.z - z
+            local cap = TravelDriveMath.bodyCap(openCap, cfg[zone.zoneType], zone.bodyRadius or 0,
+                math.sqrt(dx * dx + dy * dy + dz * dz), rampLength)
+            if cap < multiplier then multiplier = cap end
         end
     end
     if dir then
