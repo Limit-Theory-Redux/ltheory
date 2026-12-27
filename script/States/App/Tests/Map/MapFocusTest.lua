@@ -541,7 +541,7 @@ add(function(self, n)
         if n % WHEEL_FRAMES == 0 then wheel = 1 end
     elseif n > 5 + 24 * WHEEL_FRAMES + 60 then
         self:check(self.strayed < HELD_PX, "the wheel closes on that system (%.2f px off at most)", self.strayed)
-        self:check(map:systemAlpha() > 0.5, "down to a system's scale")
+        self:check(map:bodiesAlpha() > 0.5, "down to a system's scale")
         local s = map.selected and map.selected.entry
         self:check(s ~= nil and s.entity.id == self.target.id, "and the planet stays selected")
         return true

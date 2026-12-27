@@ -221,28 +221,32 @@ return {
         look = {
             style = fixed(0),
             palette = palettes {
-                -- (peak: its heights, and the ash and salts its vents breathe out)
-                -- fresh basalt crust, dark grey-brown, its ash grey
-                { low = { 0.02, 0.019, 0.016 }, high = { 0.043, 0.041, 0.035 }, peak = { 0.1, 0.092, 0.078 } },
-                -- older crust stained by sulphur
-                { low = { 0.03, 0.028, 0.024 }, high = { 0.06, 0.055, 0.045 }, peak = { 0.19, 0.16, 0.085 } },
+                -- (low: fresh crust; high: old crust under ash; peak: what its vents breathe out)
+                -- scorched basalt under grey-mauve ash, stained by sulphur
+                { low = { 0.02, 0.013, 0.012 }, high = { 0.14, 0.105, 0.098 }, peak = { 0.26, 0.15, 0.05 } },
+                -- darker, its ash like soot, its sulphur burnt orange
+                { low = { 0.016, 0.012, 0.012 }, high = { 0.1, 0.082, 0.08 }, peak = { 0.22, 0.1, 0.035 } },
                 -- crust rusted by hot steam
-                { low = { 0.026, 0.02, 0.016 }, high = { 0.066, 0.043, 0.031 }, peak = { 0.15, 0.09, 0.055 } },
+                { low = { 0.024, 0.013, 0.01 }, high = { 0.17, 0.09, 0.065 }, peak = { 0.28, 0.16, 0.06 } },
             },
             -- Seas of lava on its low ground.
             ocean = range(0.04, 0.22), oceanColor = DEEP_WATER, ice = NO,
             lava = range(0.25, 0.6),
-            -- Hotter than real basalt lava (about 1400 K), so its glow reads yellow-white at its middle.
-            lavaHeat = range(1900, 2500),
+            -- Hotter than basalt lava (about 1400 K), which a screen shows as red where the eye sees orange: orange,
+            -- yellow only where it wells up.
+            lavaHeat = range(1750, 2050),
             -- Active volcanoes: shields with a lava lake in each caldera, flows down their flanks, ash.
             volcanoes = range(0.25, 1.0),
-            -- Ash clouds; thin air under a sulphur-yellow haze (its scattering red and yellow, little blue),
-            -- the dark crust seen through it.
+            -- Lava springs from its active ground and runs down in rivers, into lakes and the seas: so much of it, how
+            -- fast it sets on the way, and how easily its hot streams cut their beds.
+            rain = fixed(0.6), evaporation = fixed(0.8), erodibility = fixed(0.5),
+            -- Ash clouds; thin air under a little rust-coloured haze (its scattering red and yellow, little blue),
+            -- the black crust seen through it.
             rocks = fixed(0.1), rocksRough = fixed(0.4),
-            beds = fixed(0.7), pebbles = fixed(0.55),
+            beds = fixed(0.15), pebbles = fixed(0.55),
             rainy = fixed(0), dusty = fixed(0.5), misty = fixed(0),
             clouds = range(0, 0.15), cloudColor = fixed({ 0.1, 0.09, 0.08 }),
-            air = range(0.1, 0.35), sky = fixed({ 1.0, 0.5, 0.15 }), haze = range(0.5, 0.8),
+            air = range(0.1, 0.35), sky = fixed({ 1.0, 0.45, 0.17 }), haze = range(0.15, 0.35),
             airMass = fixed(64), -- sulphur dioxide
             relief = range(0.9, 1.3), craters = NO, bands = NO, storms = NO,
         },

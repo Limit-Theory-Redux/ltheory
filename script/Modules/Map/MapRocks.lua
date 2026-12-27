@@ -360,7 +360,7 @@ return function(MapView)
     ---@param py number
     ---@return table|nil entry
     function MapView:bandUnder(px, py)
-        if not self.rockFields or (self.sysAlpha or 0) < 0.5 then return nil end
+        if not self.rockFields or (self.bodyAlpha or 0) < 0.5 then return nil end
         local cam, k, o = self.camera, self.sysScale, self.originPos
         local cx, cy, cz = self:systemCenter()
         local hs = math.max(self.heightScale, self:worldAlpha(), 1e-3)

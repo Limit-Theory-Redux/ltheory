@@ -186,7 +186,7 @@ HudFeeds.COMMS_S, HudFeeds.COMMS_MAX = 10, 3
 local fleetLeft, fleetSeen = 0, nil
 
 ---@param ship Entity
----@param profile FlightProfile
+---@param profile FlightProfile the ship's
 ---@param driveState string
 ---@param setSpeed number|nil the share of the top speed the ship holds
 ---@return HudFlightFeed
@@ -195,8 +195,7 @@ local function flightOf(ship, profile, driveState, setSpeed)
     return {
         speed = ShipFlightSystem:getSpeed(ship),
         maxSpeed = maxSpeed,
-        -- With linear drag the top speed grows with the thrust, so by what boost adds to that.
-        boostSpeed = maxSpeed * (1 + profile.boost),
+        boostSpeed = maxSpeed * (1 + profile.boostGain), -- with linear drag the top speed scales with the thrust
         travelSpeed = maxSpeed * TravelDriveSystem:targetMultOf(ship),
         travel = driveState == "active" or driveState == "decelerating",
         setSpeed = setSpeed and setSpeed * maxSpeed,

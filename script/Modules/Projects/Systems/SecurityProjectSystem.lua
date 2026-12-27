@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -29,6 +30,7 @@ end
 ---   its balance. Done once calm for `calmS`, given up after `giveUpS`; any captain not hostile to
 ---   the owner may take its contracts (the player too);
 --- - a standing **Guard** project at each faction's best earning station (not the marauders');
+---   a station told to hire no guards (`setHiring`) opens neither of these two;
 --- - an **Escort** project for each unarmed ship that carries, or is loading, cargo through danger
 ---   (`escortDanger` along its way; a miner's way runs by its rock), funded by the ship: `escortShare` of the cargo's value by the
 ---   danger, at most `escortMax` and `escortBudgetShare` of its balance, at least `escortMinPayout`;
@@ -164,6 +166,28 @@ local function covered(kind, field)
     return set
 end
 
+---Whether a station hires guards out of its takings.
+---@param station Entity
+---@return boolean
+local function hires(station)
+    local data = station:get(ConstructComponents.SpaceStation)
+    return not (data and data.noGuards)
+end
+
+---Has a station hire guards out of its takings, or stop: then its open Secure and Guard projects end, and what they
+---hold goes back to it.
+---@param station Entity
+---@param hire boolean
+function SecurityProjectSystem:setHiring(station, hire)
+    local data = station:get(ConstructComponents.SpaceStation)
+    if not data then return end
+    data.noGuards = not hire or nil
+    if hire then return end
+    for _, kind in ipairs({ "Secure", "Guard" }) do
+        for _, project in ipairs(ProjectManager:openOf(station.id, kind)) do ProjectManager:finish(project, "cancelled") end
+    end
+end
+
 function SecurityProjectSystem:check()
     local now = MarketplaceSystem:now()
     local threats = require("Modules.Factions.Systems.ThreatSystem")
@@ -177,7 +201,7 @@ function SecurityProjectSystem:check()
     table.sort(stations, function(a, b) return a.id < b.id end)
 
     for _, station in ipairs(stations) do
-        if not securedStations[station.id] and threats:threatOf(station) >= self.minThreat then
+        if not securedStations[station.id] and hires(station) and threats:threatOf(station) >= self.minThreat then
             local budget = math.floor(self.securityShare * AccountManager:earningRate(station) * self.stationBudgetS)
             if budget > 0 then
                 ProjectManager:create({ kind = "Secure", ownerId = station.id, budget = budget,
@@ -192,7 +216,7 @@ function SecurityProjectSystem:check()
     local guarded, best = covered("Guard", "station"), {}
     for _, station in ipairs(stations) do
         local faction = FactionManager:factionOf(station)
-        if faction and not FactionManager:isMarauders(faction) then
+        if faction and hires(station) and not FactionManager:isMarauders(faction) then
             local rate = AccountManager:earningRate(station)
             if not best[faction.id] or rate > best[faction.id].rate then best[faction.id] = { station = station, rate = rate } end
         end

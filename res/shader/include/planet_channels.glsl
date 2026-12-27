@@ -596,6 +596,34 @@ ChannelRiver planetRiver(PlanetPoint pp) {
   return planetRiver(pp, plain);
 }
 
+// The signed distance (radians) to the lava of a lava world's rivers and lakes at `pp`, of height `h`: `lake` and
+// `river` those there (`planetChanneled`). Past a river's valley, how far it lies from the line it follows, growing
+// faster than that toward a cell's width, past which no river is looked for.
+float channelLava(PlanetPoint pp, float h, float carve, ChannelLake lake, ChannelRiver river) {
+  if (carve <= 0.0) return 1.0;
+  float depth = channelLakeDepth(h, lake);
+  float o = depth > -1.0 ? -0.45 * depth : 1.0;
+  if (river.wide > 0.0) return min(o, river.outside);
+  ChannelPlace at = channelPlace(pp);
+  int n = at.n;
+  float cellWide = 1.4 / float(n);
+  for (int dj = -1; dj <= 1; ++dj) {
+    for (int di = -1; di <= 1; ++di) {
+      ivec3 c = channelCellAt(at, at.at + ivec2(di, dj));
+      vec4 cell = channelOf(c, n);
+      float wide = channelWater(c, n).z;
+      if (wide <= 0.0 || cell.w < 0.0) continue;
+      int to = int(floor(cell.w));
+      vec3 a = channelWhole(c, n);
+      vec3 ab = channelFrom(a, planetPoint(channelWhole(ivec3(to / (n * n), to % n, (to / n) % n), n)));
+      vec3 aq = channelFrom(a, at.bent);
+      float off = length(aq - clamp(dot(aq, ab) / dot(ab, ab), 0.0, 1.0) * ab);
+      o = min(o, off - wide + 0.25 * smoothstep(0.35, 1.0, off / cellWide));
+    }
+  }
+  return o;
+}
+
 // The share of a pixel `foot` wide (radians) that a band of half-width `wide` covers whose edge lies `outside` it:
 // a band thinner than a pixel fades instead of flickering.
 float channelCover(float outside, float wide, float foot) {

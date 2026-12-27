@@ -173,7 +173,7 @@ SettingsRows.interface = {
     mouseSensitivity(),
     slider("input", "steeringSensitivity", "Steering sensitivity", HALF,
         "How fast the ship turns, in every flight view: at 50% the cursor at the screen's edge turns a fighter "
-            .. "90° a second; 100% doubles every turn."),
+            .. "45° a second; 100% doubles every turn."),
     slider("input", "steeringCurve", "Steering curve", { 0, 1, 0.05 },
         "How gentle the steering is near the centre, for fine aiming. 0% turns in proportion to the cursor's "
             .. "distance; higher keeps small movements slow and still turns fully at the edge."),
@@ -359,6 +359,9 @@ SettingsRows.graphics = {
     slider("render", "spaceHaze", "Space haze", { 0, 2, 0.05 },
         "How thick the haze between you and distant things is: how far planets, stations and ships sink into the "
             .. "nebula's colour."),
+    slider("render", "nebulaBrightness", "Nebula brightness", { 0.2, 2, 0.05 },
+        "How bright the nebulae far behind a star system are, and the light they cast on everything. Changes at "
+            .. "once; the stars keep their brightness."),
     setting("render", "localExposure", {
         kind = "toggle", label = "Local exposure",
         help = "Exposes bright and dark parts of the view apart, as the eye adapts: dark ground under a bright "
@@ -383,6 +386,9 @@ SettingsRows.graphics = {
             .. "nebulae's and storms' detail every frame (sharper while turning), at several times High's cost."),
     choice("render", "asteroidDetail", "Asteroid detail", names(UserSettings.asteroidDetails),
         "Small rocks, gravel and dust round you inside an asteroid field. Lower draws fewer of them, more simply."),
+    choice("render", "sky", "Sky", names(UserSettings.skies),
+        "The nebulae and stars far behind a star system: lit gas and dust, or the older, plainer look. Shows from "
+            .. "the next star system."),
     -- (SpeedFeelSystem reads these every frame)
     section("Speed effects"),
     toggle("render", "speedFov", "Field of view",

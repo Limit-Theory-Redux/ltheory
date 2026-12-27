@@ -1,7 +1,8 @@
 -- The map's resource areas (doc/script/map.md, "Resource areas"): starts the Galaxy scenario with what the
 -- player knows at a game's start, opens the map's Resources mode in the system and raises what is known
 -- step by step, checking that
---   1. a located body's ring and a located ore field are grey: nothing tells their ore;
+--   1. a located body's ring and a located ore field are grey: nothing tells their ore; "Unsurveyed" picked
+--      lists them, and a click on a line, a ring's or a field's, flies there;
 --   2. a pulse's record of one ring rock colours that part of the ring alone;
 --   3. the system scan makes the rest likely, the same each time it is read, and says so;
 --   4. a survey shows the ore each holds, in zones at its rocks, each ore in a colour of its own; the marks of
@@ -186,6 +187,23 @@ local function checkSwitch(self, map)
     map:useModeSet("map")
 end
 
+---The line of the picked "Unsurveyed" list that flies to a field (or, with `field` false, to anything else).
+local function unsurveyedLine(map, field)
+    local info = map:keyInfo()
+    for i, place in ipairs(ResourceAreas.places(map, ResourceAreas.Unsurveyed, #(info and info.lines or {}))) do
+        if (place.entry.kind == "field") == field then return info.lines[i] end
+    end
+end
+
+---The autopilot flies to what was clicked or selected.
+local function checkFlies(what)
+    return function(self, map)
+        self:check(map.selected ~= nil and map:selectedEntry() ~= nil, "unsurveyed: %s is selected", what)
+        self:check(map.pilot ~= nil and map.pilot.active(), "unsurveyed: the autopilot flies to %s", what)
+        if map.pilot then map.pilot.cancel() end
+    end
+end
+
 local Steps = {
     {
         name = "1-rocks", start = function(_, map)
@@ -206,6 +224,43 @@ local Steps = {
             self:check(grey > 0 and map.areasDrawn == #areas, "located: they show grey (%d zones, %d areas drawn)",
                 grey, map.areasDrawn)
         end,
+    },
+    {
+        name = "1b-unsurveyed", start = function(_, map) map:setFilter(ResourceAreas.Unsurveyed) end,
+        check = function(self, map)
+            local info = map:keyInfo()
+            self:check(info ~= nil and #info.lines > 0, "unsurveyed: picked, it lists the places")
+            for _, line in ipairs(info and info.lines or {}) do Log.Info("ResourceAreasTest:   %s: %s", line[1], line[2]) end
+        end,
+    },
+    {
+        name = "1c-ring-line", start = function(self, map)
+            local line = unsurveyedLine(map, false)
+            if self:check(line ~= nil, "unsurveyed: a ring or belt is listed") then line.go(map) end
+        end,
+        check = checkFlies("a rock of a ring or belt"),
+    },
+    {
+        name = "1d-field-line", start = function(self, map)
+            local line = unsurveyedLine(map, true)
+            if self:check(line ~= nil, "unsurveyed: an ore field is listed") then line.go(map) end
+        end,
+        check = checkFlies("an ore field"),
+    },
+    {
+        name = "1e-field-entry", start = function(self, map)
+            map:setFilter(nil)
+            map:select(nil)
+            for _, area in ipairs(areasOf(map)) do
+                if area.entry then
+                    map:select({ entry = area.entry })
+                    map:flyTo(map.selected)
+                    if map:pilotAction() == "engage" then map:runPilotAction() end
+                    return
+                end
+            end
+        end,
+        check = checkFlies("the field's map entry"),
     },
     {
         name = "2-pulse", start = function(self, map)

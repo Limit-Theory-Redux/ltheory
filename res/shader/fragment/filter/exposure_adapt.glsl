@@ -43,7 +43,10 @@
    as a photographer does for snow, for the eye anchors to white, not to a
    mid-grey (Krawczyk et al. 2005), but only until the highlights are
    `whiteHeadroom` over the key: past that a white slope in full sun loses its
-   shapes in the tonemap's shoulder. */
+   shapes in the tonemap's shoulder. Black ground (a lava world's crust) it takes
+   for grey ground in a dim light the same way: of a brightening such a view is
+   given `blackDrop` EV less, so the ground stays black and the lava in it keeps
+   its colour; none is darkened for it. */
 
 #group 2
 layout(std140) uniform Params {
@@ -74,6 +77,7 @@ layout(std140) uniform Params {
     float dimLog2;        // ..and up to which it manages `darkAdaptation` and sees the night look in full
     float whiteLift;      // EV a view of white ground alone is exposed over what the meter asks for..
     float whiteHeadroom;  // ..and how far over the key (EV) it may take the highlights
+    float blackDrop;      // EV a view of black ground alone is brightened less than what the meter asks for
     float liftMax;        // the most EV this view is brightened by (space: little)
 };
 #group 3
@@ -143,6 +147,8 @@ void main() {
     // as it keeps its shapes
     float whitest = whiteLift * eye * clamp(white / max(surf, 1e-6), 0.0, 1.0);
     target = min(target + whitest, max(target, key + whiteHeadroom - light));
+    float black = clamp(-white / max(surf, 1e-6), 0.0, 1.0);
+    target = min(target, max(target - blackDrop * black, 0.0));
     target = everything > 0.0 ? smoothstep(coverageLo, coverageHi, coverage) * target : 0.0;
     target = min(target, liftMax);
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
