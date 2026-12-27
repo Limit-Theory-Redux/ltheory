@@ -137,7 +137,10 @@ local function touching(ships)
             if at:distance(other:getPos()) < r + other:getBoundingRadiusCompound() then between = between + 1 end
         end
         for entity in Registry:view(PhysicsComponents.RigidBody) do
-            local body = not isOne[entity.id] and entity:get(PhysicsComponents.RigidBody):getRigidBody()
+            -- Turrets and moving parts have bodies of their own, on their ship or station, that nothing collides with.
+            local isPart = entity:get(ConstructComponents.Turret) or entity:get(ConstructComponents.StationPart)
+            local body = not isPart and not isOne[entity.id]
+                and entity:get(PhysicsComponents.RigidBody):getRigidBody()
             if body and at:distance(EntityPosition.Get(entity)) < r + body:getBoundingRadiusCompound() then
                 others = others + 1
             end
@@ -456,12 +459,13 @@ steps[#steps + 1] = function(self)
     DebugView:setTab(self.tab)
 end
 
--- Escape goes back to the pause menu.
+-- Escape goes back to the pause menu. The menu's screens speak to the app the game runs, which this test's is a
+-- subclass of: that one is asked.
 steps[#steps + 1] = function(self)
     if not self.pauseMenuOpen then self:openPauseMenu() end
-    self:openDebug()
+    LimitTheoryRedux:openDebug()
     DebugView:escape()
-    self:check(not self.debugOpen and self.pauseMenuOpen, "Escape goes back to the pause menu")
+    self:check(not LimitTheoryRedux.debugOpen and self.pauseMenuOpen, "Escape goes back to the pause menu")
     self:closePauseMenu()
     self:finish()
     return true
