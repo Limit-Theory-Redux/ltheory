@@ -43,6 +43,7 @@ local SpawnerSystem      = require('Modules.Spawning.Systems.SpawnerSystem')
 local JumpEvents         = require('Shared.Helpers.JumpEvents')
 local WeatherSystem      = require('Modules.Weather.Systems.WeatherSystem')
 local CameraManager      = require('Modules.Cameras.Managers.CameraManager')
+local clearOfStations    = require('States.App.Tests.Support.ClearOfStations')
 local Game               = require('States.App.LTheoryRedux')
 
 ---@class JumpDriveTestbed: LimitTheoryRedux
@@ -85,6 +86,7 @@ end
 
 scenario.setup = function(game)
     if Scenarios.default.setup then Scenarios.default.setup(game) end
+    clearOfStations(game.playerShip)
     local data = game.scenarioData
     data.t = 0
     data.unsubscribe = JumpEvents:subscribe(function(kind, ship, pos)

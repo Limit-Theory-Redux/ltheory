@@ -257,7 +257,7 @@ Config.game = {
     },
 
     travelDrive = {
-        chargeRequired  = 3.0,     -- seconds holding T to activate
+        chargeRequired  = 5.0,     -- seconds the drive charges, in every ship
         -- The share of its turn rate a ship steered by hand keeps while the drive runs: a bit harder to
         -- steer, every ship alike (`PlayerController:driveTurnShare`)
         turnShare       = 0.7,
@@ -265,21 +265,21 @@ Config.game = {
         -- `lifeS`, at most `max` kept (the oldest give way). A trace has a point wherever the ship's way
         -- bent by `bendDeg`, at most `maxPoints` (the oldest go)
         traces          = { lifeS = 150, max = 256, bendDeg = 1.5, maxPoints = 64 },
-        -- The jump out: the multiplier climbs geometrically from 1 to its cap in 1 / rampUpSpeed
-        -- seconds (a snap: slow off the line, then a whip to full speed)
-        rampUpSpeed     = 1 / 0.35,
         -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
         -- goal, slow enough for the ship to keep turning onto it. With `drag` it sets the braking time
         -- (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a body
         -- (`TravelDriveMath.bodyCap`)
         rampDownSpeed   = 2.0,
         -- The drag (1/s) a ship's velocity follows its drive with, in place of the drag of its flight
-        -- profile: 1 / drag is the drive's response time, the same for every ship however heavy, so a
-        -- heavy ship makes a trip in about the time a light one of its top speed does
+        -- profile: 1 / drag is the drive's response time, the same for every ship however heavy (how
+        -- fast it builds up speed is the profile's own, `driveDoubleS`)
         drag            = 1.0,
         -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
         -- in this many seconds
         snapOutS        = 0.35,
+        -- No drive runs or charges closer to a station's hull than a ship flies in this many seconds at its
+        -- top speed (`FlightProfileHelper.stationGap`): the last stretch takes about as long in every ship
+        stationStretchS = 20,
 
         -- The drive's multiplier near a body is the height over its surface covered in a braking time
         -- (`TravelDriveMath.bodyCap`: every approach takes about as long, a moon's as a star's), at

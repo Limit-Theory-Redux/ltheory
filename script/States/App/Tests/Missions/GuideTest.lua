@@ -48,6 +48,7 @@ local DiscoverySystem     = require('Modules.Discovery.Systems.DiscoverySystem')
 local DiscoveryThings     = require('Modules.Discovery.Managers.DiscoveryThings')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
+local clearOfStations     = require('States.App.Tests.Support.ClearOfStations')
 local MiningGuide         = require('Modules.Player.Managers.MiningGuide')
 local PlayerMining        = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting   = require('Modules.Player.Managers.PlayerProspecting')
@@ -322,6 +323,7 @@ function GuideTest:on_fly()
     if step == "Approach" and not self.tried then
         self.tried = true
         placeAt(at, playerPosition():distance(at) - units(2e3))
+        clearOfStations(PlayerManager:getShip())
     elseif step == "Drive" and self.tried ~= "drive" then
         self.tried = "drive"
         self.player:toggleDrive()

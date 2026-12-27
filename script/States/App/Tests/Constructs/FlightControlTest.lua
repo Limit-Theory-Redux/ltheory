@@ -269,6 +269,7 @@ function FlightControlTest:onInit()
     self:checkTorque()
     self:checkDriveRequests()
     self:checkDriveSpeedCap()
+    self:checkDriveClimb()
     self:checkResponseTimes()
     self:checkDriveResponse()
     self:checkDriveRelease()
@@ -561,6 +562,27 @@ function FlightControlTest:checkDriveSpeedCap()
     local slow, fast = self:multAfter(period, 1 / 30), self:multAfter(period, 1 / 120)
     self:check(close(slow, fast, 1e-6), "the ramp does not depend on the step length",
         string.format("%.6f vs %.6f", slow, fast))
+end
+
+---A running drive doubles the speed every `driveDoubleS` seconds, a heavy ship's more slowly, whatever the
+---cap ahead and the step length.
+function FlightControlTest:checkDriveClimb()
+    self:eachSizedShip(function(ship, profile, name)
+        for _, case in ipairs({ { cap = HIGH_MULT, dt = STEP }, { cap = 1e6, dt = 1 / 30 } }) do
+            ship.drive:setState("active")
+            ship.drive:setCurrentMult(1)
+            ship.input:setDriveSpeedCap(case.cap)
+            local steps = math.floor(2 * profile.driveDoubleS / case.dt + 0.5)
+            for _ = 1, steps do self:step(case.dt) end
+            local mult, expected = ship.drive:getCurrentMult(), 2 ^ (steps * case.dt / profile.driveDoubleS)
+            self:check(close(mult, math.min(case.cap, expected), RELATIVE_TOLERANCE),
+                name .. ": the drive doubles the speed in the profile's time", string.format("%.3f, expected %.3f", mult,
+                    expected))
+        end
+    end)
+    local fighter = FlightProfileRegistry:get(Enums.FlightProfile.Solo)
+    local battleship = FlightProfileRegistry:get(Enums.FlightProfile.Capital)
+    self:check(battleship.driveDoubleS > fighter.driveDoubleS, "a battleship builds up speed more slowly than a fighter")
 end
 
 ---Each sized profile's ship, with its profile and a name for the messages.
