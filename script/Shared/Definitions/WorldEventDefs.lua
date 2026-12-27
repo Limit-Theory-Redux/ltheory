@@ -23,6 +23,8 @@
 ---| "HelpCalled"     an unarmed ship came under attack and calls for help (`SelfDefenceSystem`); `by` attacks it
 ---| "RaidBegun"      a raider closed in on its prey (`RaidSystem`)
 ---| "RaidEnded"      and it is over: `outcome` is a `RaidOutcome`, `by` whoever saved the ship
+---| "StationRaidBegun" raiders lie off a station and hold it up (`StationRaidSystem`); `ships` of them
+---| "StationRaidEnded" and it is over: "robbed" of `units` worth `worth`, "beatenOff" (by `by`, if known) or "givenUp"
 ---| "BattleBegun"    a fight grew into a battle (`BattleSystem`)
 ---| "BattleEnded"    nobody fights in it any more; `winner` is the `BattleSide` whose enemies are all gone
 ---| "Surrendered"    a ship gave up to `by`: its cargo, credits or itself (`what`, `SurrenderSystem`)
@@ -63,6 +65,8 @@ return {
     HelpCalled = { ship = "entity", by = "entity" },
     RaidBegun = { ship = "entity", by = "entity" },
     RaidEnded = { ship = "entity", raider = "entity?", outcome = "string", by = "entity?" },
+    StationRaidBegun = { station = "entity", by = "entity", ships = "number" },
+    StationRaidEnded = { station = "entity", outcome = "string", by = "entity?", units = "number", worth = "number" },
     BattleBegun = { battle = "table" },
     BattleEnded = { battle = "table", winner = "table?" },
     Surrendered = { ship = "entity", by = "entity", what = "string" },

@@ -509,11 +509,11 @@ own.
   the time they ran before the player left, at most a tenth (`StationRaidConfig.awayUptime`). A station
   too new to tell gets that tenth. Raiders come at the risk a far ship has of being lost, once an hour at most, and only
   when a station without guards would be worth it to them, as in a
-  [raid on a station here](factions.md#raids-on-stations). They take 30 % of its goods and of what it made since
-  they last came, and the player is told (`takeNotices`). Each ship that guarded the station when the player left
-  saves a tenth of that (`guardsEnough`): with five guards half as much is lost as with none, however long the
-  player is away, and with ten nothing. It is never destroyed. When the player
-  is back, the station's account gets what it made, once: the record goes then.
+  [raid on a station here](factions.md#raids-on-stations). They take 30 % of what it made since they last came
+  and of its goods, of these no more than their holds carry, and the player is told (`takeNotices`). Each ship that
+  guarded the station when the player left saves a tenth of that (`guardsEnough`): with five guards half as much is
+  lost as with none, however long the player is away, and with ten nothing. It is never destroyed. When the player is
+  back, the station's account gets what it made, once: the record goes then.
 
 - **References.** A record names the player and the ship they fly (`game:player`, `game:ship`), so
   ownership, wages and an escort's ward hold. A reference to anything else outside it (a station of
