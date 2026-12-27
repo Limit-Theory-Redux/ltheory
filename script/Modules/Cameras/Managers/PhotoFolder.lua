@@ -64,7 +64,11 @@ function PhotoFolder.hasRoom() return sizeOf(own) < PhotoFolder.limit() end
 ---@return string path
 function PhotoFolder.newPath(forContract)
     local dir = Config.render.photo.shotDir .. (forContract and CONTRACTS or "")
-    Directory.Create(dir)
+    -- Directory.Create makes one folder, not the ones it is in.
+    for at in dir:gmatch("()/") do
+        local folder = dir:sub(1, at - 1)
+        if not File.IsDir(folder) then Directory.Create(folder) end
+    end
     local t = Time.GetLocal()
     local stamp = string.format("%04d-%02d-%02d %02d-%02d-%02d",
         t.year, t.month, t.dayOfMonth, t.hour, t.minute, t.second)
