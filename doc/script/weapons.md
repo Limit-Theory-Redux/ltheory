@@ -71,7 +71,8 @@ deterministic identity in `ProceduralCatalog`.
   few pixels on screen far off, where their detail is left out, and are not drawn
   beyond 100 km. Guided shots leave a trail of motor dust, lit by the star,
   that widens evenly as each grain flies on (`effect/smoke_trail.glsl`), kept after the shot is gone and drawn
-  premultiplied in the alpha pass so it can darken. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a
+  premultiplied in the alpha pass so it can darken. It comes in behind the missile and fades out toward where it
+  began; its pieces give way to one another where they overlap, so no seam shows from any side. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a
   second.
 - **Muzzle flashes**: firing adds what that weapon lets out
   (`ProjectileRenderSystem:addMuzzleFlash`, `muzzleFlash` in `effect/shot.glsl`): a gun
