@@ -83,6 +83,20 @@ local function fill(shaderName, name, target, params, src)
     pass:finish()
 end
 
+---The picture drawn into `t`: `from`, turned the way the page shows it.
+local function finished(t, from)
+    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
+    t.ready = t.ready or Tex2D.Create(t.width, t.height, TexFormat.RGBA8)
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/preview_show')
+    local pass = Renderer:beginPass(RenderCoreSystem:colorPassDesc('Preview.show', t.ready, 0, false))
+    pass:setPipeline(Pipelines.get(shader, pipelineStates().fill))
+    pass:setInputs(from:view(), Samplers.Point)
+    pass:drawFullscreen()
+    pass:finish()
+    t.last = t.ready
+    return t.ready
+end
+
 ---The sky of the scene's environment, as bright as `gain` makes it, under the haze in force.
 ---@param width integer pixels
 ---@param height integer
@@ -101,7 +115,7 @@ function PicturePreview.sky(width, height, gain)
         p.gain, p.haze = gain, RenderCoreSystem:hazeStrength()
     end)
     RenderCoreSystem:finishPreview(t.light, t.shown)
-    return t.shown
+    return finished(t, t.shown)
 end
 
 ---Makes the scene's hull, over frames in a task.
@@ -209,7 +223,7 @@ function PicturePreview.scene(width, height, gain)
         set(p.clear, CLEAR[1], CLEAR[2], CLEAR[3], CLEAR[4])
     end, t.ship:view())
     RenderCoreSystem:finishPreview(t.light, t.shown)
-    return t.shown
+    return finished(t, t.shown)
 end
 
 ---A piece of the picture drawn last, `factor` times as large: as wide as the picture and half as high, round
@@ -223,7 +237,7 @@ function PicturePreview.enlarged(u, v, factor)
         p.origin.x = math.floor(u * t.width - t.width / factor / 2)
         p.origin.y = math.floor(v * t.height - high / factor / 2)
         p.factor = factor
-    end, t.shown:view())
+    end, t.last:view())
     return t.zoom
 end
 
