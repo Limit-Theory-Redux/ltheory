@@ -252,6 +252,9 @@ QueryKinds.register("ship", {
         inWait = { type = "boolean", get = function(e)
             return M("Modules.Factions.Systems.CombatAgentSystem"):liesInWait(e)
         end },
+        waitLeftS = { type = "number", get = function(e)
+            return M("Modules.Factions.Systems.CombatAgentSystem"):waitLeftS(e)
+        end },
         -- Not shot down: a destroyed ship is still listed while it dies.
         intact = { type = "boolean", get = function(e)
             local health = e:get(M("Modules.Core.Components").Health)

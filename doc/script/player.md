@@ -104,7 +104,8 @@ key and the station's name.
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
   raw motion too. Steering counts it in full steerings (`SteeringResponse.mouseMovement`): 960
   across and 540 down from the centre to a full turn, the same in every window and on every screen,
-  so neither resolution nor scale changes how the ship steers. The unit is the platform's: the
+  so neither resolution nor scale changes how the ship steers. A count moves the cursor as many
+  pixels either way; where the window goes on past a full turn, so does the cursor. The unit is the platform's: the
   mouse's own counts on Windows and Linux, points after the system's pointer speed on macOS. The
   Mouse Sensitivity setting scales it, for a mouse with a high DPI down to a tenth. The orbit and
   free cameras' sensitivities are radians a point of motion (the free camera's times the Mouse
@@ -833,7 +834,9 @@ player empties stays empty. The screens only read and ask; they don't seed.
 On the game menu's Ship tab (`doc/script/map.md`) every item in the hold can be dropped or vented, a
 unit or all of it (`PlayerCargo`). A drop leaves the goods in a canister (`CanisterSystem`) thrown
 clear of the ship to its side, drifting on as the ship moved and tumbling slowly; the player's ship
-takes the goods back when it comes within 60 m of the canister, as much as its hold has room for.
+takes the goods back when it comes within 60 m of the canister, as much as its hold has room for,
+once it has been farther from it than that. Cargo given up to a raider stays theirs while the truce
+lasts.
 A canister is gone after half an hour, and with its system. Venting destroys the goods. Neither
 works docked.
 
