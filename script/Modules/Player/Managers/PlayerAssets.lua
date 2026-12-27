@@ -167,6 +167,13 @@ function PlayerAssets:owns(entity)
     return entity ~= nil and self.ownIds[entity.id] == true
 end
 
+---What `owns` tells, for many entities at once: the ids on the list.
+---@return table<integer, boolean>
+function PlayerAssets:ids()
+    self:list()
+    return self.ownIds
+end
+
 ---The row of `entity`, or nil when it is not on the player's list.
 ---@param entity Entity|nil
 ---@return PlayerAssetRow|nil
