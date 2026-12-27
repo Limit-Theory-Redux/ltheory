@@ -10,6 +10,7 @@ local low, high, band, moving, sway = P.low, P.high, P.band, P.moving, P.sway
 -- Heavy pistons in a steel block, a gear over them, exhaust noise behind.
 ---@param rate number strokes a second
 ---@param strain number 0 at rest .. 1 boosting
+---@param soft number? how much rounder and quieter the strokes are, 0 to 6; each gets that many milliseconds longer
 local function pistons(rate, strain, level, soft)
     soft = soft or 0
     local bright = 1 - soft / 12
