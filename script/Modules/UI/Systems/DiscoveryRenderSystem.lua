@@ -129,6 +129,9 @@ function DiscoveryRenderSystem:onExamined(e)
         title = nameOfEvent({ entity = e.entity, what = "signal" }), text = holds.log or "", note = note }
 end
 
+---@param counts table<string, integer> by kind of thing
+local function bodiesIn(counts) return (counts.star or 0) + (counts.planet or 0) + (counts.moon or 0) end
+
 ---The system's things found of those the last scan counted: "Bodies 4 of 7 · Signals 1 of 3".
 ---@return string|nil
 function DiscoveryRenderSystem:countsText()
@@ -141,10 +144,8 @@ function DiscoveryRenderSystem:countsText()
         end
     end
     local c = scan.counts
-    local function n(t, ...) local s = 0 for _, k in ipairs({ ... }) do s = s + (t[k] or 0) end return s end
     return string.format("Bodies %d of %d  ·  Stations %d of %d  ·  Signals %d of %d",
-        n(known, "star", "planet", "moon"), n(c, "star", "planet", "moon"), n(known, "station"), n(c, "station"),
-        n(known, "signal"), n(c, "signal"))
+        bodiesIn(known), bodiesIn(c), known.station or 0, c.station or 0, known.signal or 0, c.signal or 0)
 end
 
 -- Marks ------------------------------------------------------------------------------------------------

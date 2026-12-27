@@ -7,7 +7,7 @@ local SensorGeometry = {}
 ---@param v SensorVec
 ---@return number
 function SensorGeometry.length(v)
-    return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    return (math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z))
 end
 
 --- The angle between two directions from the sensor, in radians. atan2 of
@@ -19,7 +19,7 @@ function SensorGeometry.angleBetween(a, b)
     local cx = a.y * b.z - a.z * b.y
     local cy = a.z * b.x - a.x * b.z
     local cz = a.x * b.y - a.y * b.x
-    return math.atan2(math.sqrt(cx * cx + cy * cy + cz * cz), a.x * b.x + a.y * b.y + a.z * b.z)
+    return (math.atan2(math.sqrt(cx * cx + cy * cy + cz * cz), a.x * b.x + a.y * b.y + a.z * b.z))
 end
 
 --- The distance between two places.
@@ -28,7 +28,7 @@ end
 ---@return number
 function SensorGeometry.separation(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
+    return (math.sqrt(dx * dx + dy * dy + dz * dz))
 end
 
 return SensorGeometry

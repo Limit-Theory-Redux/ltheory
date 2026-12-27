@@ -130,6 +130,20 @@ function CameraManager:getViewRot()
     return self.activeCameraTransform:getRot()
 end
 
+local scratchForward = Vec3f()
+
+---Whether a sphere lies wholly behind the eye, where nothing of it can be seen: for what draws itself, which the
+---scene list doesn't cull.
+---@param dx number Its middle from the eye
+---@param dy number
+---@param dz number
+---@param reach number Its radius
+---@return boolean
+function CameraManager:isBehind(dx, dy, dz, reach)
+    local f = self:getViewRot():getForward(scratchForward)
+    return dx * f.x + dy * f.y + dz * f.z < -reach
+end
+
 ---Where a direction from the eye lands on the screen, as the scene is drawn
 ---(`getViewRot`, the field of view): normalized device coordinates (-1..1, y
 ---up) and how far along the view axis the direction points (its length times

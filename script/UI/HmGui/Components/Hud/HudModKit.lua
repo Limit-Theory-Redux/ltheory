@@ -83,7 +83,7 @@ function HudModKit.painter()
     }
 end
 
-local function colorOf(rgb, a) return Color(rgb[1], rgb[2], rgb[3], a or 1) end
+local function colorOf(rgb, a) return (Color(rgb[1], rgb[2], rgb[3], a or 1)) end
 
 --- The HUD's colours, as a mod's element type gets them (`Colors`): new
 --- Colors each call, so code that changes one changes only its own element

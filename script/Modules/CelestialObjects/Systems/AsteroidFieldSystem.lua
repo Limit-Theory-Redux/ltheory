@@ -72,7 +72,7 @@ local function spawnedOf(beltEntity)
     return nil
 end
 
--- Spawned rocks' levels of detail: [entity id] = { lods = Mesh[], meshmat, scale, lod }
+-- Spawned rocks' levels of detail: [entity id] = { lods = Mesh[], meshmat, render, scale, lod }
 local spawnedLods = {}
 
 
@@ -251,7 +251,7 @@ end
 ---@return integer
 function AsteroidFieldSystem.fullOf(a)
     local radiusM = ScaleConfig:toRealMeters(a.scale, "starSystem")
-    return math.max(10, math.floor(Config.gen.asteroids.ore.unitsPerMetre * radiusM * (0.3 + (a.richness or 0))))
+    return (math.max(10, math.floor(Config.gen.asteroids.ore.unitsPerMetre * radiusM * (0.3 + (a.richness or 0)))))
 end
 
 --- What a field rock holds at `now`: full unless it was mined, else what was left when its entity
@@ -267,7 +267,7 @@ function AsteroidFieldSystem.leftOf(a, now)
         a.left, a.leftAt = nil, nil
         return full
     end
-    return math.floor(grown)
+    return (math.floor(grown))
 end
 
 -- Keeps what is left in a rock's entity on its entry in the field's data, before the entity goes.
@@ -339,7 +339,7 @@ local function spawnAsteroid(beltEntity, beltCmp, idx, a, beltPosX, beltPosY, be
         render:setShadowLods(lods)
         -- It takes the place of the field's instance of it: no fade in.
         render:appearAtOnce()
-        spawnedLods[entity.id] = { lods = lods, meshmat = meshmat, scale = a.scale, lod = #lods }
+        spawnedLods[entity.id] = { lods = lods, meshmat = meshmat, render = render, scale = a.scale, lod = #lods }
     end
 
     -- Sphere collider
@@ -588,7 +588,7 @@ function AsteroidFieldSystem:updateLods()
     for i = 1, nFinest do finest[i] = nil end
     for _, l in pairs(spawnedLods) do
         local mesh = l.lods[l.lod]
-        if mesh and l.meshmat.mesh ~= mesh then l.meshmat.mesh = mesh end
+        if mesh and l.meshmat.mesh ~= mesh then l.render:swapMesh(l.meshmat, mesh) end
     end
 end
 
@@ -654,6 +654,9 @@ local function ringOf(beltEntity)
     return parentCmp and parentCmp:getParent() or nil
 end
 
+local function byPlane(a, b) return a.plane < b.plane end
+local function byNear(a, b) return a.near < b.near end
+
 --- The asteroid fields (rings, belts) whose band comes within `reach` of a
 --- point, nearest plane first, at most `maxCount`. With `ringsOnly` the planets' rings alone: those have
 --- dust the rocks' shafts show in (RenderCoreSystem:setDustFields, laid out as light/fog_fill's
@@ -682,7 +685,7 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach, ringsOnly)
             end
         end
     end
-    table.sort(fields, function(a, b) return a.plane < b.plane end)
+    table.sort(fields, byPlane)
     for i = #fields, maxCount + 1, -1 do fields[i] = nil end
     return fields
 end
@@ -726,7 +729,7 @@ function AsteroidFieldSystem:dustBands(pos, maxCount)
             }
         end
     end
-    table.sort(bands, function(a, b) return a.near < b.near end)
+    table.sort(bands, byNear)
     for i = #bands, maxCount + 1, -1 do bands[i] = nil end
     return bands
 end
@@ -826,7 +829,7 @@ function AsteroidFieldSystem.rockPosition(beltEntity, index)
     local a = AsteroidFieldSystem.rockOf(beltEntity, index)
     if not a then return nil end
     local x, y, z = AsteroidFieldSystem.originOf(beltEntity)
-    return Position(x + a.px, y + a.py, z + a.pz)
+    return (Position(x + a.px, y + a.py, z + a.pz))
 end
 
 --- The entity a rock of a field is now, while the player is near it.
@@ -1059,7 +1062,7 @@ function AsteroidFieldSystem:clearSphere(beltEntity, centre, radius, redraw)
             local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
             local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, beltCmp:getLodMesh(),
                 require("Modules.CelestialObjects.Managers.DenseFields").drawOptions(beltEntity))
-            render:setRenderFn(renderFn)
+            render:setRenderFn(renderFn, { BlendMode.Disabled })
             render:setShadowFn(shadowFn)
         end
     end

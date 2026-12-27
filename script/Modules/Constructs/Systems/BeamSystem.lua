@@ -28,6 +28,9 @@ local scratchLocal, scratchTurned, scratchRot = Vec3f(), Vec3f(), Quat()
 -- The contacts a battery's beams destroyed in the step under way, and the same in order.
 local destroyedTargets, destroyedTargetOrder = {}, {}
 
+-- The shields' system, looked up at the first beam (not while the modules load).
+local ShieldSystem = nil
+
 ---A beam's own position by the name `key`, written to each step instead of making a new one.
 ---@param beam table The beam's record, or its component
 ---@param key string
@@ -346,6 +349,7 @@ end
 ---@param dt number
 function BeamSystem:update(state, dt)
     if #state.beams == 0 then return end
+    ShieldSystem = ShieldSystem or require("Modules.Constructs.Systems.ShieldSystem")
     clearTable(destroyedTargets)
     clearTable(destroyedTargetOrder)
     for index = #state.beams, 1, -1 do
@@ -411,7 +415,7 @@ function BeamSystem:update(state, dt)
         -- A shield up stops the beam at its bubble: the beam ends there, and strikes there.
         local onShield = nil
         if hitValidated and target then
-            onShield = require("Modules.Constructs.Systems.ShieldSystem"):surface(target.id, sourcePosition,
+            onShield = ShieldSystem:surface(target.id, sourcePosition,
                 hitPosition or baseTargetPoint or targetPoint, sourcePosition)
             if onShield then
                 hitPosition = onShield

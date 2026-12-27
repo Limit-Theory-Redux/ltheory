@@ -163,7 +163,7 @@ SensorModel.resolutionRules = { "background", "dim" }
 ---@param m SensorMemory
 ---@return integer
 function SensorModel.seenTier(m)
-    return math.min(m.tier, 3)
+    return (math.min(m.tier, 3))
 end
 
 --- A sensor with these dials and nothing around it yet.

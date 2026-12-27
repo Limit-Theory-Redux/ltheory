@@ -88,8 +88,10 @@ end
 ---@param forward Vec3f|SensorVec the ship's nose (unit length)
 ---@param right Vec3f|SensorVec the ship's right (unit length)
 ---@param up Vec3f|SensorVec the ship's up (unit length)
+---@param kept SensorContact[]|nil contacts of an earlier picture nobody reads any more, to write into (a list
+---       only for this); nil makes new ones
 ---@return SensorPictureData
-function SensorPicture.build(sensor, forward, right, up)
+function SensorPicture.build(sensor, forward, right, up, kept)
     local state = sensor:getState()
     local readings = sensor:getReadings()
     local dials = state.dials
@@ -103,24 +105,28 @@ function SensorPicture.build(sensor, forward, right, up)
             local m = state.memory[o]
             local ghost = r.tier == 0 and m ~= nil and m.tier >= 2 and o.lastPos ~= nil
             local bearing, elevation, distance = place(ghost and o.lastPos or o.pos, forward, right, up)
-            local c = {
-                object = o,
-                reading = r,
-                bearing = bearing,
-                elevation = elevation,
-                distance = distance,
-                world = ghost and o.seenAt or o.world,
-                index = i,
-                echo = state.echoes[o] or 0,
-                known = m and m.tier or 0,
-                age = m and m.age or 0,
-                stale = r.tier >= 1 and m ~= nil and SensorModel.seenTier(m) > r.sensed and m.age > 0,
-                ghost = ghost,
-                lost = m and m.lost or 0,
-            }
+            local at = #objects + 1
+            local c = kept and kept[at]
+            if not c then
+                c = {}
+                if kept then kept[at] = c end
+            end
+            c.object = o
+            c.reading = r
+            c.bearing = bearing
+            c.elevation = elevation
+            c.distance = distance
+            c.world = ghost and o.seenAt or o.world
+            c.index = i
+            c.echo = state.echoes[o] or 0
+            c.known = m and m.tier or 0
+            c.age = m and m.age or 0
+            c.stale = r.tier >= 1 and m ~= nil and SensorModel.seenTier(m) > r.sensed and m.age > 0
+            c.ghost = ghost
+            c.lost = m and m.lost or 0
             c.heardPulse = not ghost and pulseRecent and (o.kind == "ship" or o.kind == "station")
                 and c.distance <= pulseHeardWithin
-            objects[#objects + 1] = c
+            objects[at] = c
             if o == state.target then targetContact = c end
         end
     end

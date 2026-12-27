@@ -103,7 +103,7 @@ function HudLayout.sameEverywhere(id)
     return true
 end
 
-local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local function clamp(v, lo, hi) return (math.max(lo, math.min(hi, v))) end
 
 local function round(v, step) return math.floor(v / step + 0.5) * step end
 

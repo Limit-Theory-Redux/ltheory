@@ -59,7 +59,7 @@ function DenseFields.create(spec)
     entity:add(render)
     FrameScheduler:checkpoint()
     local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(rocks, set, DenseFields.drawOptions(entity))
-    render:setRenderFn(renderFn)
+    render:setRenderFn(renderFn, { BlendMode.Disabled })
     render:setShadowFn(shadowFn)
     render:setVisible(true)
     Log.Info("Dense field: %d rocks, %d knots, at (%.0f, %.0f, %.0f)", #rocks, #knots, spec.centre[1], spec.centre[2],

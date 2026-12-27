@@ -154,17 +154,34 @@ Turrets aim at points on a target's hull, not at its centre. A hull's
 `TargetSurface` (its mesh's triangles by area, made once per mesh by
 `WeaponSystem:targetSurfaceOf` and freed with the mesh) is what the points are
 drawn from. Each battery has an `AimField`
-(`engine/lib/phx/src/physics/aim_field.rs`) that `WeaponTrackingSystem:update`
-calls once per mount a frame:
+(`engine/lib/phx/src/physics/aim_field.rs`), and the engine moves and aims the
+turrets of all batteries in two calls a frame (`gun_batteries.rs`):
 
-- `AimField:aim`, for shot weapons, picks a triangle facing the mount (kept
-  while the mount's view of the target turns less than about 25 degrees), places
+- `AimField.PlaceGuns` puts every turret where its ship moved, turned as its
+  component says.
+- `AimField.AimGuns` aims every mount that has a target, over a few threads
+  when there are many. The result doesn't depend on how many.
+
+`WeaponCombatSystem:update` therefore takes all batteries whose turn it is
+through one step before the next: they choose their targets and triggers
+(`AIWeaponSystem`), fill their entries (`WeaponTrackingSystem:prepare`), are
+aimed together, and then each takes its answers (`WeaponTrackingSystem:update`)
+and fires. A battery's guns are kept as an array of `GunRow` (`GunRows`): what a
+gun and its weapon are is written once, its target and that one's track each
+turn. A mount that turns, loads or is out of reach gets no solution, only that
+it waits.
+
+For each mount:
+
+- A shot weapon's aim (`AimField:aim` does it for one) picks a triangle
+  facing the mount (kept while the mount's view of the target turns less than about 25 degrees), places
   the point on it, solves the intercept of the target's track
   (`Intercept::solve`), applies the weapon's spread and jitter, turns the turret
   toward the result at its traverse rate within its limits, and sets the mount
   body's rotation.
-- `AimField:point` gives only the point, for beams, which the script aims
-  itself (`BeamAimHelper`).
+- A beam gets only the point (`AimField:point`); the script aims it itself
+  (`BeamAimHelper`). A mount that aims at a missile in flight, which has no
+  body, is aimed by the script too.
 
 Each mount takes the next seed of the battery's target-point stream, in mount
 order, so a battery's picks repeat from run to run. Aiming by hand

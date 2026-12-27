@@ -214,6 +214,24 @@ function ShipFlightSystem:getTurnRates(shipEntity)
     return math.deg(pitch), math.deg(yaw), math.deg(roll)
 end
 
+--- `maxTurnRates` and `getTurnRates` of a ship in one call.
+---@param shipEntity Entity
+---@param profile FlightProfile The ship's
+---@return number maxPitch, number maxYaw, number maxRoll, number pitch, number yaw, number roll Degrees per second;
+---0s without a rigid body
+function ShipFlightSystem:turnState(shipEntity, profile)
+    local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return 0, 0, 0, 0, 0, 0 end
+    local gain = torqueGain(shipEntity)
+    local inertia, drag = rb:getInertiaLocal(scratchInertia), profile.angularDrag
+    local pitch, yaw, roll = spinOf(rb)
+    return settledRate(profile.torquePitch * gain, inertia.x, drag),
+        settledRate(profile.torqueYaw * gain, inertia.y, drag),
+        settledRate(profile.torqueRoll * gain, inertia.z, drag),
+        math.deg(pitch), math.deg(yaw), math.deg(roll)
+end
+
 --- Actuate every ship that has a control input and a rigid body.
 function ShipFlightSystem:update()
     for shipEntity, input in Registry:iterEntities(ConstructComponents.ControlInput) do

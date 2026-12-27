@@ -231,7 +231,7 @@ local function streakLength(component, style, head, speed)
     if style == Style.Missile or style == Style.Torpedo then return head * FLAME_LENGTH end
     local length = speed * (STREAK_SECONDS[style] or 0.04)
     -- Never longer than the shot has flown.
-    return math.min(length, ProjectileSystem:flown(component) or length)
+    return (math.min(length, ProjectileSystem:flown(component) or length))
 end
 
 ---The share of its width a shot shows, by how near the eye comes to its streak: the head at (x, y, z)
@@ -240,7 +240,7 @@ local function shareSeen(x, y, z, bx, by, bz, length)
     local t = math.min(math.max(-(x * bx + y * by + z * bz), 0), length)
     x, y, z = x + bx * t, y + by * t, z + bz * t
     local near = math.sqrt(x * x + y * y + z * z)
-    return math.min(math.max(math.sqrt(near / FULL_SIZE_FROM), LEAST_SHARE), 1)
+    return (math.min(math.max(math.sqrt(near / FULL_SIZE_FROM), LEAST_SHARE), 1))
 end
 
 ---The shots in flight; a guided one's place is kept for its smoke.
@@ -389,9 +389,11 @@ local function packAge(age, behind, comesIn)
     return age + 2 * math.floor(math.min(math.max(behind, 0) / comesIn, NEW_MOST) * NEW_STEPS)
 end
 
+---A colour's channel in 8 bits: 0 .. 4.
+local function channel(v) return (math.floor(math.min(math.max(v, 0), 4) * (255 / 4) + 0.5)) end
+
 ---A colour in one number: 8 bits a channel of 0 .. 4.
 local function packColor(color)
-    local function channel(v) return math.floor(math.min(math.max(v, 0), 4) * (255 / 4) + 0.5) end
     return channel(color.r) * 65536 + channel(color.g) * 256 + channel(color.b)
 end
 
@@ -409,6 +411,11 @@ function ProjectileRenderSystem:addTrail(trail, eye, now)
     local goesOut, comesIn = math.max(whole * SMOKE_GOES_OUT, 1e-9), base * SMOKE_COMES_IN
     local seed = trail.seed * 7.0
     local a = points[1]
+    -- Behind the eye with all its smoke (its pieces grow a little wider than its length alone says).
+    local reach = whole + 2 * base * (1 + SMOKE_SPREAD)
+    local toA = math.sqrt((a.x - ex) ^ 2 + (a.y - ey) ^ 2 + (a.z - ez) ^ 2)
+    reach = reach + (toA + whole) * MIN_TAIL_ANGLE * 2
+    if CameraManager:isBehind(a.x - ex, a.y - ey, a.z - ez, reach) then return end
     -- The trail's direction at its older end, toward older smoke.
     local ax, ay, az = 0, 0, 1
     if count > 1 then
@@ -461,7 +468,7 @@ function ProjectileRenderSystem:onPreRender()
     self.trails, self.trailOf, self.flashes = {}, {}, {}
     self.drawer = Entity.Create("ProjectileRenderer", Rendering.Render(function(_, blendMode)
         self:render(blendMode)
-    end))
+    end, { BlendMode.Additive, BlendMode.Alpha }))
 end
 
 return ProjectileRenderSystem()

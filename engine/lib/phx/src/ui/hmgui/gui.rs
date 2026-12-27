@@ -477,6 +477,31 @@ impl HmGui {
         self.shape(HmGuiShapeKind::Stroke(form), color, false);
     }
 
+    /// A `strokeBetween` with its size, place and look in one call: what
+    /// `setFixedSize(width, height)`, `setPosition(left, top)` and
+    /// `setStrokeLook(look)` after it would do.
+    #[allow(clippy::too_many_arguments)]
+    pub fn stroke_placed(
+        &mut self,
+        color: &Color,
+        left: f32,
+        top: f32,
+        width: f32,
+        height: f32,
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        bend: f32,
+        thickness: f32,
+        look: &str,
+    ) {
+        self.stroke_between(color, x1, y1, x2, y2, bend, thickness);
+        self.set_fixed_size(width, height);
+        self.set_position(left, top);
+        self.set_stroke_look(look);
+    }
+
     /// Add a bendable stroke that starts at (`x`, `y`), a fraction of the
     /// widget, leaves in `direction` degrees (0 = up, clockwise) and is
     /// `length` pixels long, turning `bend` degrees in all (positive =

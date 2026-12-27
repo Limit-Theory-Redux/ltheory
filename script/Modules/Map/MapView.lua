@@ -386,6 +386,9 @@ function MapView:systemCenter()
     return 0, 0, 0
 end
 
+-- A place read at once and not kept (`posOf`).
+local scratchPos = Position()
+
 ---Whether two entities are the same one (lookups may give different tables for one entity).
 local function same(a, b)
     return a ~= nil and b ~= nil and a.id == b.id
@@ -393,13 +396,16 @@ end
 
 ---An entry's position (a `Position`, in doubles): its body's, or a discovery mark's own, or what its
 ---`where` gives (a rock's, a wreck's: where it was last, once it is gone).
-local function posOf(e)
+---@param e table
+---@param into Position|nil Written for a body, instead of a new one: for a place read at once and not kept
+---@return Position
+local function posOf(e, into)
     if e.where then
         e.last = e.where() or e.last or Position(0, 0, 0)
         return e.last
     end
     if e.pos then return e.pos end
-    if e.rb then return e.rb:getPos() end
+    if e.rb then return e.rb:getPos(into) end
     return e.transform:getPos()
 end
 
@@ -428,6 +434,7 @@ function MapView:scanBodies()
     local playerFaction = self.playerShip and FactionManager:factionOf(self.playerShip)
     local historyColor, historyId = self:historyFactionColors()
     local layers = self.layers
+    local ownIds = PlayerAssets:ids()
     ---@type table<integer, boolean> The ships and wrecks the map keeps to itself, by entity id
     self.unseen = {}
 
@@ -451,7 +458,7 @@ function MapView:scanBodies()
         if e then e.color = planetColor(entity, true) or NATURAL.moon end
     end
     for entity in Registry:view(ConstructsComponents.SpaceStation) do
-        local own = PlayerAssets:owns(entity)
+        local own = ownIds[entity.id] == true
         local e = (layers.own or not own) and add(entryOf(entity, "station", nameOf(entity) or "Station"))
         if e then
             e.color = own and OWN or NATURAL.station
@@ -480,7 +487,7 @@ function MapView:scanBodies()
         local rb = entity:get(PhysicsComponents.RigidBody)
         if rb and rb:getRigidBody() then
             local kind = same(entity, self.playerShip) and "player" or "ship"
-            local own = kind == "ship" and PlayerAssets:owns(entity)
+            local own = kind == "ship" and ownIds[entity.id] == true
             local show = kind == "player" or (own and layers.own) or (not own and layers.traffic)
             if not show and not own then self.unseen[entity.id] = true end
             local e = show and add(entryOf(entity, kind, kind == "player" and "You" or (nameOf(entity) or "Ship")))
@@ -525,16 +532,21 @@ function MapView:scanBodies()
 
     -- A ship at a station (in a port, or holding just outside it, within 3 of its radii) lies under
     -- the station's mark: the station counts it, so its label and panel tell what is there.
-    local stations = {}
+    local stations, places = {}, {}
     for _, e in ipairs(entries) do
-        if e.kind == "station" then stations[#stations + 1] = e end
+        if e.kind == "station" then
+            local p = posOf(e, scratchPos)
+            stations[#stations + 1] = e
+            places[#stations] = { x = p.x, y = p.y, z = p.z, reach2 = (e.radius * 3) ^ 2 }
+        end
     end
     for _, e in ipairs(entries) do
         if e.kind == "ship" then
-            local p = posOf(e)
-            for _, st in ipairs(stations) do
-                local q, reach = posOf(st), st.radius * 3
-                if (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2 < reach * reach then
+            local p = posOf(e, scratchPos)
+            local x, y, z = p.x, p.y, p.z
+            for i, st in ipairs(stations) do
+                local q = places[i]
+                if (x - q.x) ^ 2 + (y - q.y) ^ 2 + (z - q.z) ^ 2 < q.reach2 then
                     st.shipsHere = st.shipsHere or {}
                     st.shipsHere[#st.shipsHere + 1] = e
                     break
@@ -576,24 +588,27 @@ function MapView:scanBodies()
         end
     end
 
-    -- Factions and stances of stations and ships.
+    -- Factions and stances of stations and ships: worked out once for each faction, all its ships show the same.
+    local banners = {}
+    local function bannerOf(faction)
+        local key = faction and faction.id or "none"
+        local banner = banners[key]
+        if banner then return banner end
+        banner = { stance = PlayerStance.between(playerFaction, faction) }
+        banners[key] = banner
+        local fc = faction and faction:get(Factions.Faction)
+        if fc then
+            local name, c = fc:getName(), fc:getColor()
+            banner.name, banner.id = name, name and historyId[name]
+            banner.color = name and historyColor[name] or { c.r, c.g, c.b }
+        end
+        return banner
+    end
     for _, e in ipairs(entries) do
         if e.kind == "station" or e.kind == "ship" or e.kind == "player" then
-            local faction = FactionManager:factionOf(e.entity)
-            if faction then
-                local fc = faction:get(Factions.Faction)
-                local name = fc and fc:getName()
-                local hc = name and historyColor[name]
-                e.factionId = name and historyId[name]
-                if hc then
-                    e.factionColor = hc
-                elseif fc then
-                    local c = fc:getColor()
-                    e.factionColor = { c.r, c.g, c.b }
-                end
-                e.factionName = name
-            end
-            e.stance = (e.kind == "player" or e.own) and "own" or PlayerStance.between(playerFaction, faction)
+            local banner = bannerOf(FactionManager:factionOf(e.entity))
+            e.factionId, e.factionName, e.factionColor = banner.id, banner.name, banner.color
+            e.stance = (e.kind == "player" or e.own) and "own" or banner.stance
         end
     end
 
@@ -878,11 +893,10 @@ end
 ---@param entity Entity|nil
 ---@param keepView boolean|nil
 function MapView:selectEntity(entity, keepView)
-    for _, e in ipairs(self.entries) do
-        if same(e.entity, entity) then
-            self.selected = { entry = e }
-            return
-        end
+    local e = self:entryOf(entity)
+    if e then
+        self.selected = { entry = e }
+        return
     end
     if not keepView then self.selected = nil end
 end
@@ -891,10 +905,17 @@ end
 ---@param entity Entity|nil
 ---@return table|nil
 function MapView:entryOf(entity)
-    for _, e in ipairs(self.entries) do
-        if same(e.entity, entity) then return e end
+    if not entity then return nil end
+    -- By entity id, made once for a scan's list; of two of one id the first.
+    if self.indexed ~= self.entries then
+        local byId = {}
+        for _, e in ipairs(self.entries) do
+            local id = e.entity and e.entity.id
+            if id and not byId[id] then byId[id] = e end
+        end
+        self.indexed, self.entryById = self.entries, byId
     end
-    return nil
+    return self.entryById[entity.id]
 end
 
 ---Moves the selection to the fresh entry of its entity, a discovery mark to where it is now (a scan
@@ -1124,9 +1145,8 @@ end
 
 ---The position of an entity of the system (from its entry when it has one).
 function MapView:entryPos(entity)
-    for _, e in ipairs(self.entries) do
-        if same(e.entity, entity) then return posOf(e) end
-    end
+    local e = self:entryOf(entity)
+    if e then return posOf(e) end
     local t = entity:get(PhysicsComponents.Transform)
     return t and t:getPos() or self.originPos
 end

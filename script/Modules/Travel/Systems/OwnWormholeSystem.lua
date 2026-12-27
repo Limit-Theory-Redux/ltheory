@@ -403,7 +403,9 @@ end
 function OwnWormholeSystem:onPreRender()
     if not self.all[1] then return end
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
-        self.drawer = Entity.Create("OwnWormholes", Rendering.Render(function(_, blendMode) self:render(blendMode) end))
+        self.drawer = Entity.Create("OwnWormholes",
+            Rendering.Render(function(_, blendMode) self:render(blendMode) end,
+                { BlendMode.Disabled, BlendMode.Additive }))
     end
     if not CameraManager:getActiveCameraEntity() then return end
     local eye = CameraManager:getEye()

@@ -34,7 +34,7 @@ function FrameOffset.point(frame, offset)
     local body = bodyOf(frame)
     if not body then return nil end
     local at = body:getPos()
-    return Position(at.x + offset.x, at.y + offset.y, at.z + offset.z)
+    return (Position(at.x + offset.x, at.y + offset.y, at.z + offset.z))
 end
 
 return FrameOffset

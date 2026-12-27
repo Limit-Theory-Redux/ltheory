@@ -21,7 +21,7 @@ local BREAKS = { rock = "crumble", metal = "shards" }
 ---@return number
 function DebrisImpact.damage(cfg, radiusM, speed)
     local mass = cfg.density * 4 / 3 * math.pi * radiusM ^ 3
-    return math.min(cfg.maxDamage, 0.5 * mass * speed * speed / 1e6 * cfg.damagePerMJ)
+    return (math.min(cfg.maxDamage, 0.5 * mass * speed * speed / 1e6 * cfg.damagePerMJ))
 end
 
 ---Where a ship's hull lies toward world point `pos`: what struck it is known by its own middle, on a

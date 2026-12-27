@@ -236,6 +236,11 @@ function HudElement.scale()
     return Window:height() / 1080 * GameState.ui.hudScale
 end
 
+-- (Apart from `render`: a closure made there would keep LuaJIT from compiling it.)
+local function drawTurned(element, view)
+    HudElement.turned(view.turn, function() element:draw(view) end)
+end
+
 --- A new element of type `id`: a component for a view, at its default place and
 --- shown always until its fields are set (HudProfile.keep). It draws at `scale`
 --- (window pixels per reference pixel; default `HudElement.scale`), while
@@ -262,10 +267,11 @@ function HudElement.create(id, args)
     end
     element.state = UICore.ComponentState(fields)
 
+    local kept = {} -- the view it draws with, written again each frame
     function element:render()
-        local view = HudElement.viewOf(self, scale())
+        local view = HudElement.viewOf(self, scale(), kept)
         if view.turn then
-            HudElement.turned(view.turn, function() self:draw(view) end)
+            drawTurned(self, view)
         else
             self:draw(view)
         end
@@ -284,22 +290,32 @@ end
 --- Where `element` sits now: its place fields, or nil for one that follows
 --- things in space.
 ---@param element table from `HudElement.create`
+---@param into table|nil a table to write it into, instead of a new one
 ---@return HudPlace|nil
-function HudElement.placeOf(element)
+function HudElement.placeOf(element, into)
     local state = element.state
     if not state.anchor then return nil end
-    return { anchor = state.anchor(), x = state.x(), y = state.y(), size = state.size(), text = state.text(),
-        rotate = state.rotate(), tiltBack = state.tiltBack(), turnIn = state.turnIn() }
+    local place = into or {}
+    place.anchor, place.x, place.y = state.anchor(), state.x(), state.y()
+    place.size, place.text = state.size(), state.text()
+    place.rotate, place.tiltBack, place.turnIn = state.rotate(), state.tiltBack(), state.turnIn()
+    return place
 end
 
 --- What `element` draws with this frame, at `s` window pixels per reference
 --- pixel: at its place, as much as it shows times its opacity.
 ---@param element table from `HudElement.create`
 ---@param s number
+---@param into table|nil a view of an earlier call to write into, instead of a new one
 ---@return HudView
-function HudElement.viewOf(element, s)
-    return HudElement.view(HudElement.declarationOf(element), HudElement.placeOf(element), s,
-        element.shown * element.state.opacity())
+function HudElement.viewOf(element, s, into)
+    local place = into and into.place
+    if into and not place then
+        place = {}
+        into.place = place
+    end
+    return HudElement.view(HudElement.declarationOf(element), HudElement.placeOf(element, place), s,
+        element.shown * element.state.opacity(), into)
 end
 
 --- Seconds since `element` last had news: since the latest of its `news`
@@ -359,8 +375,20 @@ end
 ---@param H number
 ---@return number x, number y
 function HudElement.resolve(place, s, W, H)
-    local a = ANCHORS[place.anchor]
-    return a[1] * W + (place.x - a[1] * REF_W) * s, a[2] * H + (place.y - a[2] * REF_H) * s
+    return HudElement.resolveAt(place.anchor, place.x, place.y, s, W, H)
+end
+
+--- The same (`resolve`) for the point `x`, `y` of the reference, measured from `anchor`.
+---@param anchor string a key of `ANCHORS`
+---@param x number
+---@param y number
+---@param s number
+---@param W number
+---@param H number
+---@return number x, number y
+function HudElement.resolveAt(anchor, x, y, s, W, H)
+    local a = ANCHORS[anchor]
+    return a[1] * W + (x - a[1] * REF_W) * s, a[2] * H + (y - a[2] * REF_H) * s
 end
 
 --- The point on the 1920 x 1080 reference that a window point is, measured
@@ -423,20 +451,24 @@ end
 ---@param place HudPlace|nil nil: its default place
 ---@param s number
 ---@param alpha number|nil how much it shows; default 1
+---@param into table|nil a view to write it into, instead of a new one
 ---@return HudView
-function HudElement.view(declaration, place, s, alpha)
+function HudElement.view(declaration, place, s, alpha, into)
     local W, H = Window:width(), Window:height()
-    local home = HudElement.defaultPlace(declaration)
-    place = place or home
+    place = place or HudElement.defaultPlace(declaration)
     local x, y, dx, dy, turn = nil, nil, 0, 0, nil
     if place then
         x, y = HudElement.resolve(place, s, W, H)
-        local x0, y0 = HudElement.resolve(home, s, W, H)
+        local home = declaration.home
+        local x0, y0 = HudElement.resolveAt(declaration.anchor, home[1], home[2], s, W, H)
         dx, dy = x - x0, y - y0
         turn = HudElement.turnOf(declaration, place, s, W, H)
     end
-    return { x = x, y = y, dx = dx, dy = dy, size = place and place.size or 1, textSize = place and place.text or 1,
-        alpha = alpha or 1, s = s, W = W, H = H, turn = turn }
+    local view = into or {}
+    view.x, view.y, view.dx, view.dy = x, y, dx, dy
+    view.size, view.textSize = place and place.size or 1, place and place.text or 1
+    view.alpha, view.s, view.W, view.H, view.turn = alpha or 1, s, W, H, turn
+    return view
 end
 
 --- How an element at `place` is turned (HudTurn.of): round the middle of its

@@ -168,6 +168,13 @@ impl Bytes {
         self.cursor.read_f32::<LittleEndian>().unwrap_or_default()
     }
 
+    /// Fills `out` as that many `read_f32` would: 0 past the end.
+    pub fn read_floats(&mut self, out: &mut [f32]) {
+        for value in out {
+            *value = self.read_f32();
+        }
+    }
+
     pub fn read_f64(&mut self) -> f64 {
         self.cursor.read_f64::<LittleEndian>().unwrap_or_default()
     }

@@ -17,12 +17,13 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
+local Stagger = require("Shared.Helpers.Stagger")
 local GunBearing = require("Shared.Combat.GunBearing")
 
 -- Design: doc/script/battle-ai.md
 
 ---Flies the maneuvers of the ships that fight by a doctrine (`CombatDoctrineDefs`): for every ship on
----a fighting job with a target and a `CombatTacticsComponent`, every `tickS` (the ships staggered) it
+---a fighting job with a target and a `CombatTacticsComponent`, every `tickS` (each at its own time, `Stagger`) it
 ---reads what the fight looks like (distance and bearing to the target, closing, its hull, a hit since
 ---the last look), runs the doctrine's behaviour tree, and keeps the maneuver it picks for at least the
 ---doctrine's `minManeuverS`, unless an evasion or a retreat comes first. A maneuver is flown as the
@@ -67,7 +68,6 @@ function CombatTacticsSystem:registerVars()
     self.rng = require("Shared.Helpers.SimRandom").get("CombatTacticsSystem")
     ---@type table<string, BehaviourTree>
     self.trees = {}
-    self.counter = 0
 end
 
 function CombatTacticsSystem:registerEvents()
@@ -110,9 +110,8 @@ function CombatTacticsSystem:adopt(ship)
     local doctrine = self:doctrineOf(ship)
     if not doctrine then return false end
     local tactics = ship:add(CombatTactics(doctrine))
-    -- Staggered: a fleet spawned at once doesn't think in one frame.
-    self.counter = self.counter + 1
-    tactics.nextTickAt = MarketplaceSystem:now() + (self.counter % 8) * self.tickS / 8
+    -- A fleet spawned at once doesn't think in one frame.
+    tactics.nextTickAt = Stagger.next(nil, MarketplaceSystem:now(), self.tickS, ship.id)
     return true
 end
 
@@ -492,7 +491,7 @@ function CombatTacticsSystem:update()
     for i = 1, n do
         local ship, tactics = dueShips[i], dueTactics[i]
         dueShips[i], dueTactics[i] = nil, nil
-        tactics.nextTickAt = now + self.tickS
+        tactics.nextTickAt = Stagger.next(tactics.nextTickAt, now, self.tickS, ship.id)
         self:repair(ship, tactics, now)
         local agent = ship:get(Factions.CombatAgent)
         -- A wingman fights its lead's target, its weapons on it too.

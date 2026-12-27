@@ -23,6 +23,11 @@ local MAX_FOLLOW_DELTA_M = 1e7
 ---@overload fun(): GravityWellSystem
 local GravityWellSystem = Class("GravityWellSystem", function(self)
     self.zones = {} -- collected wells: { zoneEntity, parentEntity, parentName, zoneType, radius }
+    -- The wells' bodies, read in one call (`refreshZones`), and the state of the store the wells' rigid body
+    -- components were looked up in (nil: not looked up).
+    ---@type BodyList|nil
+    self.bodies = nil
+    self.bodyStore, self.bodyChanges = nil, nil
     -- Where the stations are (`refreshStations`): x, y, z and radius of each, one after the other.
     self.stations, self.stationCount = nil, 0
     -- The dense fields of rocks no drive runs in (`refreshStations`): each one's middle, how far it reaches, and its
@@ -79,7 +84,7 @@ end
 
 --- Collect the wells of every star, planet and moon that has a zone (or, for a planet, moons).
 function GravityWellSystem:collectZones()
-    self.zones = {}
+    self.zones, self.bodyStore = {}, nil
     local declaredRadii = declaredZoneRadii()
     local moonOrbits = outermostMoonOrbits()
 
@@ -150,12 +155,26 @@ local function innermostZone(zones, position)
 end
 
 ---Reads each zone's body position once for the frame, and forgets the frame's predicted positions.
----@param zones table[]
-local function refreshZones(zones)
-    for _, zone in ipairs(zones) do
-        local bodyPos = bodyPosition(zone)
-        if bodyPos then
-            zone.bx, zone.by, zone.bz = bodyPos.x, bodyPos.y, bodyPos.z
+function GravityWellSystem:refreshZones()
+    local zones = self.zones
+    local store, changes = Registry:changesOf(PhysicsComponents.RigidBody)
+    if store ~= self.bodyStore or changes ~= self.bodyChanges then
+        self.bodyStore, self.bodyChanges = store, changes
+        for i = 1, #zones do zones[i].rbComponent = zones[i].parentEntity:get(PhysicsComponents.RigidBody) end
+    end
+    local list = self.bodies or RigidBody.List()
+    self.bodies = list
+    list:reserve(#zones)
+    local bodies = list.bodies
+    for i = 1, #zones do
+        local rbComponent = zones[i].rbComponent
+        bodies[i - 1] = rbComponent and rbComponent:getRigidBody() or nil
+    end
+    local at = list:readPositions(#zones)
+    for i = 1, #zones do
+        local zone, k = zones[i], 3 * (i - 1)
+        if bodies[i - 1] ~= nil then
+            zone.bx, zone.by, zone.bz = at[k], at[k + 1], at[k + 2]
         else
             zone.bx, zone.by, zone.bz = nil, nil, nil
         end
@@ -273,7 +292,7 @@ function GravityWellSystem:update(dt, substeps)
     if #self.zones == 0 or dt <= 0 then return end
     -- `Physics:update` takes single precision: the carry has to use the step the engine integrates.
     dt = tonumber(ffi.new("float[1]", dt)[0])
-    refreshZones(self.zones)
+    self:refreshZones()
     for shipEntity, well in Registry:iterEntities(PhysicsComponents.GravityWell) do
         local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
         local rb = rbCmp and rbCmp:getRigidBody()
@@ -456,11 +475,19 @@ function GravityWellSystem:getMaxDriveSpeedAt(position, profile, dir, gap)
     local rampLength = TravelDriveMath.rampLength(drive.rampDownSpeed, drive.drag, profile.maxSpeed)
     local multiplier = openCap
 
-    for _, zone in ipairs(self.zones) do
-        local bodyPos = bodyPosition(zone)
-        if bodyPos then
-            multiplier = math.min(multiplier, TravelDriveMath.bodyCap(
-                openCap, cfg[zone.zoneType], zone.bodyRadius or 0, position:distance(bodyPos), rampLength))
+    -- (Every driven ship asks this of every body each step: plain numbers, and one call a body.)
+    local x, y, z, zones = position.x, position.y, position.z, self.zones
+    local _, _, bodies = Registry:arraysOf(PhysicsComponents.RigidBody)
+    for i = 1, #zones do
+        local zone = zones[i]
+        local rbCmp = bodies[zone.parentEntity.id]
+        local rb = rbCmp and rbCmp:getRigidBody()
+        if rb then
+            rb:getPos(scratchBody)
+            local dx, dy, dz = scratchBody.x - x, scratchBody.y - y, scratchBody.z - z
+            local cap = TravelDriveMath.bodyCap(openCap, cfg[zone.zoneType], zone.bodyRadius or 0,
+                math.sqrt(dx * dx + dy * dy + dz * dz), rampLength)
+            if cap < multiplier then multiplier = cap end
         end
     end
     if dir then

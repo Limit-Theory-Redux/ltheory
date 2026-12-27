@@ -357,6 +357,18 @@ function MarketplaceSystem:removeEndedOrders(marketplace)
     end
 end
 
+local function dearestFirst(a, b)
+    local priceA, priceB = a:get(Economy.Price):getPrice(), b:get(Economy.Price):getPrice()
+    if priceA ~= priceB then return priceA > priceB end
+    return a.id < b.id
+end
+
+local function cheapestFirst(a, b)
+    local priceA, priceB = a:get(Economy.Price):getPrice(), b:get(Economy.Price):getPrice()
+    if priceA ~= priceB then return priceA < priceB end
+    return a.id < b.id
+end
+
 ---@param orders Entity[]
 ---@param itemType integer
 ---@param descending boolean
@@ -368,14 +380,7 @@ local function sortedOrders(orders, itemType, descending)
             sorted[#sorted + 1] = order
         end
     end
-    table.sort(sorted, function(a, b)
-        local priceA, priceB = a:get(Economy.Price):getPrice(), b:get(Economy.Price):getPrice()
-        if priceA ~= priceB then
-            if descending then return priceA > priceB end
-            return priceA < priceB
-        end
-        return a.id < b.id
-    end)
+    table.sort(sorted, descending and dearestFirst or cheapestFirst)
     return sorted
 end
 
@@ -570,7 +575,7 @@ end
 ---@param bidPrice integer
 ---@param askPrice integer
 function MarketplaceSystem:calculateTradePrice(bidPrice, askPrice)
-    return math.floor((bidPrice + askPrice) / 2)
+    return (math.floor((bidPrice + askPrice) / 2))
 end
 
 ---Where a market's price for the item starts (`StartPrices`: a made item's from its recipe's inputs).
@@ -762,7 +767,7 @@ function MarketplaceSystem:calculateEmergentPrice(marketplace, itemType, bids, a
     local maturity = math.min(1.0, tradeCount / self.priceDiscoveryPeriod)
     local vol = self.volatility * (1.0 - maturity * 0.5)
     targetPrice = targetPrice * math.exp(self.rng:getUniformRange(-vol, vol))
-    return math.max(self.minPrice, math.floor(targetPrice))
+    return (math.max(self.minPrice, math.floor(targetPrice)))
 end
 
 ---@param bids Entity[]
@@ -857,7 +862,7 @@ function MarketplaceSystem:getSuggestedBidPrice(market, itemType)
         basePrice = math.floor(self:getStartPrice(itemType) * 0.95)
     end
     local conditions = self:analyzeMarketConditions(marketplace, itemType, bids, asks)
-    return math.max(self.minPrice, self:applyMarketModifiers(conditions, basePrice))
+    return (math.max(self.minPrice, self:applyMarketModifiers(conditions, basePrice)))
 end
 
 ---An ask price that should trade soon: a little over the market price, moved by the conditions.
@@ -881,7 +886,7 @@ function MarketplaceSystem:getSuggestedAskPrice(market, itemType)
         basePrice = math.ceil(self:getStartPrice(itemType) * 1.05)
     end
     local conditions = self:analyzeMarketConditions(marketplace, itemType, bids, asks)
-    return math.max(self.minPrice, self:applyMarketModifiers(conditions, basePrice))
+    return (math.max(self.minPrice, self:applyMarketModifiers(conditions, basePrice)))
 end
 
 ---@param market Entity|MarketplaceComponent
@@ -974,7 +979,7 @@ function MarketplaceSystem:calculatePriceVariance(history)
         local diff = trade.price - mean
         varianceSum = varianceSum + diff * diff
     end
-    return math.sqrt(varianceSum / #history)
+    return (math.sqrt(varianceSum / #history))
 end
 
 ---@param order Entity
@@ -1006,7 +1011,7 @@ function MarketplaceSystem:applyMarketModifiers(conditions, price)
     if conditions.highSupply then modifier = modifier - 0.03 end
     modifier = math.max(-0.15, math.min(0.15, modifier))
     local newPrice = math.exp(math.log(price + 1) + modifier) - 1
-    return math.max(self.minPrice, math.floor(newPrice))
+    return (math.max(self.minPrice, math.floor(newPrice)))
 end
 
 return MarketplaceSystem()

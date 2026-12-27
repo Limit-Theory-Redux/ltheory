@@ -151,14 +151,21 @@ function DormantShipSystem:onPreSim(e)
     self.clock = self.clock + dt
     local clock, turn = self.clock, self.frame % every
     local t = Engine:getTime()
-    for ship, dormant in Registry:view(PresenceComponents.Dormant) do
+    -- (The components as they are kept: most ships only move, which needs no look at their entity.)
+    local kept, count = Registry:arraysOf(PresenceComponents.Dormant)
+    for i = 1, count do
+        local dormant = kept[i]
+        -- A ship that came back by its move has left the list, which is shorter then.
+        if not dormant then break end
         -- Its leg, where it has it now (held at its end once it ends).
         if dormant.t0 then
             FarFlight.advance(dormant, clock)
             dormant.body:setPos(dormant.position)
         end
         local due = (dormant.decideDt or 0) + dt
-        if ship.id % every == turn or dormant.legEnded then
+        local id = dormant.entityId
+        if id % every == turn or dormant.legEnded then
+            local ship = Registry:handleOf(id)
             dormant.decideDt = 0
             self:decide(ship, dormant, due)
         else
@@ -187,7 +194,7 @@ end
 ---@return number
 local function distance(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
+    return (math.sqrt(dx * dx + dy * dy + dz * dz))
 end
 
 ---@param ship Entity
@@ -372,7 +379,7 @@ end
 ---@param body RigidBody
 ---@return number
 function DormantShipSystem:showRangeOf(body)
-    return math.max(self.showRange, body:getBoundingRadius() * self.pxPerRadian / self.hidePx)
+    return (math.max(self.showRange, body:getBoundingRadius() * self.pxPerRadian / self.hidePx))
 end
 
 ---Shows the virtual ships within their show range (`showRangeOf`) of the eye and hides those farther off (with no eye,

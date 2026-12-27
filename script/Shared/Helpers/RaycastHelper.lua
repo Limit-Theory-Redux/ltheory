@@ -55,7 +55,7 @@ local function readHitPosition(result)
         return nil
     end
     if ffi.istype(RAY_CAST_RESULT, result) then
-        return Position(result.posx, result.posy, result.posz)
+        return (Position(result.posx, result.posy, result.posz))
     end
     return result.position
 end
@@ -65,7 +65,7 @@ local function readHitNormal(result)
         return nil
     end
     if ffi.istype(RAY_CAST_RESULT, result) then
-        return Vec3f(result.normx, result.normy, result.normz)
+        return (Vec3f(result.normx, result.normy, result.normz))
     end
     return result.normal
 end

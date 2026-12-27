@@ -127,21 +127,31 @@ function FactionManager:createMember(faction, name, credits)
     return player
 end
 
+---The faction `entity` tells of itself (it is one, or is a member of one), else its owner.
+---@param entity Entity
+---@return Entity|nil faction
+---@return Entity|nil owner
+local function factionOrOwner(entity)
+    if entity:get(Factions.Faction) then return entity, nil end
+    local membership = entity:get(Factions.FactionMembership)
+    if membership then return (Registry:alive(membership:getFaction())), nil end
+    local ownership = entity:get(Economy.Ownership)
+    return nil, ownership and Registry:alive(ownership:getOwner()) or nil
+end
+
 ---The faction an entity belongs to: itself for a faction, its membership's for a player, its owner's
 ---for an owned ship or station.
 ---@param entityOrId Entity|integer|nil
 ---@return Entity|nil faction
 function FactionManager:factionOf(entityOrId)
     local entity = Registry:alive(entityOrId)
-    for _ = 1, 3 do
-        if not entity then return nil end
-        if entity:get(Factions.Faction) then return entity end
-        local membership = entity:get(Factions.FactionMembership)
-        if membership then return (Registry:alive(membership:getFaction())) end
-        local ownership = entity:get(Economy.Ownership)
-        entity = ownership and Registry:alive(ownership:getOwner()) or nil
-    end
-    return nil
+    if not entity then return nil end
+    -- JIT note: a ship's player and the player's faction, step by step. A loop over so few steps never compiles,
+    -- and keeps what calls it from compiling.
+    local faction, owner = factionOrOwner(entity)
+    if owner then faction, owner = factionOrOwner(owner) end
+    if owner then faction = factionOrOwner(owner) end
+    return faction
 end
 
 ---The faction a faction is sworn to (`AllegianceComponent`), when it has one here.

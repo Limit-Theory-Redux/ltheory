@@ -51,6 +51,21 @@ function onDef_Math(t, mt)
     t.ToRadians     = rad
     t.ToDegrees     = deg
 
+    -- The engine's clamps, without a call into it for two comparisons. (Numbers from C may be 64-bit integers.)
+    t.Clamp         = function(x, a, b)
+        x, a, b = tonumber(x), tonumber(a), tonumber(b)
+        if x < a then return a end
+        if x > b then return b end
+        return x
+    end
+
+    t.Clamp01       = function(x)
+        x = tonumber(x)
+        if x < 0 then return 0 end
+        if x > 1 then return 1 end
+        return x
+    end
+
     t.Approx        = function(a, b)
         return abs(a - b) < 1e-4
     end

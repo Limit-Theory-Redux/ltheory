@@ -133,6 +133,12 @@ function FarFlight.advance(dormant, clock)
     pos.x, pos.y, pos.z = x, y, z
 end
 
+---One axis of the way a ship moves that is drawn from its start to its course's end: at the start `l` moving at `v`,
+---at the end `g` moving at `gv`, `s` seconds in, `share` of the way there and that share growing at `rate`.
+local function drawnTo(l, v, g, gv, s, share, rate)
+    return v + (gv - v) * share + (g + gv * s - l - v * s) * rate
+end
+
 ---How the ship moves now.
 ---@param dormant DormantComponent
 ---@param clock number
@@ -158,9 +164,9 @@ function FarFlight.velocityOf(dormant, clock, behind)
     local left, s = course.length - dormant.along, clock - dormant.t0
     local share = left > 0 and (along - dormant.along) / left or 1
     local rate = left > 0 and speed / left or 0
-    local function part(l, v, g, gv) return v + (gv - v) * share + (g + gv * s - l - v * s) * rate end
-    return part(dormant.lx, vx, dormant.gx, dormant.gvx), part(dormant.ly, vy, dormant.gy, dormant.gvy),
-        part(dormant.lz, vz, dormant.gz, dormant.gvz)
+    return drawnTo(dormant.lx, vx, dormant.gx, dormant.gvx, s, share, rate),
+        drawnTo(dormant.ly, vy, dormant.gy, dormant.gvy, s, share, rate),
+        drawnTo(dormant.lz, vz, dormant.gz, dormant.gvz, s, share, rate)
 end
 
 ---How fast the ship flies by itself now: less what the body it is near carries it at.
@@ -171,7 +177,7 @@ function FarFlight.speedOf(dormant, clock)
     if dormant.course then return (select(2, FlightCourse.place(dormant.course, clock - dormant.courseAt))) end
     local vx, vy, vz = FarFlight.velocityOf(dormant, clock)
     if dormant.leftScene then vx, vy, vz = vx - dormant.cx, vy - dormant.cy, vz - dormant.cz end
-    return math.sqrt(vx * vx + vy * vy + vz * vz)
+    return (math.sqrt(vx * vx + vy * vy + vz * vz))
 end
 
 ---@param drive TravelDriveComponent
@@ -428,7 +434,7 @@ function FarFlight.comeBack(ship, dormant, clock, ordered)
         controls:setDriveSpeedCap(drive:getCurrentMult())
         controls:setDriveRequest(Enums.TravelDriveRequest.None)
     end
-    return Vec3f(FarFlight.velocityOf(dormant, clock))
+    return (Vec3f(FarFlight.velocityOf(dormant, clock)))
 end
 
 return FarFlight

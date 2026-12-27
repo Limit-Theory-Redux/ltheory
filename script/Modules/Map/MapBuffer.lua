@@ -246,6 +246,9 @@ return function(MapView)
         return marks
     end
 
+    -- The body's place `writeSystem` is at.
+    local bodyPos = Position()
+
     ---Writes the system's bodies, their footprints on the system's plane, its orbits and the mode's
     ---marks (relative to the eye) into the renderer's system texture: the bodies first (with drop
     ---lines), then the footprints, then the orbits and the marks (both drawn as orbits). Returns the
@@ -339,7 +342,7 @@ return function(MapView)
         end
         local foot = nBodies
         for i, e in ipairs(entries) do
-            local p = posOf(e)
+            local p = posOf(e, bodyPos)
             -- Heights above the system's plane scale with the map's 2D/3D blend.
             e.mx, e.my, e.mz = cx + (p.x - origin.x) * k, cy + (p.y - origin.y) * k * hs, cz + (p.z - origin.z) * k
             e.wx, e.wy, e.wz = p.x, p.y, p.z

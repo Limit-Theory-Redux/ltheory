@@ -65,7 +65,7 @@ local FADE_GONE = 230        -- gone beyond this distance
 local LINE_WIDTH = 2
 local DOT_WIDTH = 2.5
 local DASH = { 7, 4 }        -- boost part: dash, gap
-local DOT_GAP = 5            -- travel part: dots this far apart
+local DOTS = { 0, 5 }        -- travel part: dots this far apart
 local MINOR_TICK = { length = 8, width = 1.6 }
 local CAP_TICK = { length = 18, width = 2 }
 -- The set speed's mark: a short bar inside the arc, clear of the line, and its "REV" further in.
@@ -222,7 +222,10 @@ local function new(_, args)
 
     --- (Re)defines this tape's looks from the style at this scale, each only
     --- when its values changed (a style change, or a new window size).
+    local definedLooksOf, definedScale -- the looks and the scale they were last defined from
     local function defineLooks(looks, scale)
+        if looks == STYLE.looks and looks == definedLooksOf and scale == definedScale then return end
+        definedLooksOf, definedScale = looks, scale
         for key, values in pairs(looks) do
             local scaled = {}
             for param, value in pairs(values) do
@@ -294,141 +297,163 @@ local function new(_, args)
         return LENGTH_NORMAL + LENGTH_BOOST + LENGTH_TRAVEL * math.min(1, t)
     end
 
+    -- What this frame draws with: the opacity, the scale, the arc's centre and radius (window pixels), where the
+    -- speed sits along the arc, the fade's two ends (degrees) and the labels' font and its size.
+    local opacity, scale, cx, cy, r, here = 1, 1, 0, 0, 0, 0
+    local fadeVisible, fadeGone = 0, 0
+    local labelFont, labelSize
+    local tagWidth, tagWidthOf -- the tag's box, for its font's size
+    -- The colour drawn now and a text's glow: the drawing calls copy them.
+    local ink, glowInk = Color(0, 0, 0, 0), Color(0, 0, 0, 0)
+
+    --- `c` with its alpha times `a`, as much as the tape shows: the same Color each time.
+    local function faded(c, a)
+        ink.r, ink.g, ink.b, ink.a = c.r, c.g, c.b, c.a * a * opacity
+        return ink
+    end
+
+    -- Angles: 0 = up, clockwise; the tag is at the arc's leftmost point
+    -- (270) and higher speeds lie clockwise from it (upwards).
+    local function angleAt(px) return 270 + math.deg((px - here) / RADIUS) end
+    local function degrees(px) return (math.deg(px / RADIUS)) end
+
+    -- The scale's pieces this frame, `pieceCount` of them: the line (solid, dashed, dotted), then the ticks
+    -- at quarters of max speed and the caps. Each is an arc on the tape's circle from `from` to `to` (pixels
+    -- along), `inset` pixels inside it. The travel part and its cap are `travel`: their core line keeps
+    -- their own colour (`style.travelCoreBrightness`).
+    local pieces, pieceCount = {}, 0
+
+    local function addPiece(color, alpha, width, from, to, inset, corner, dash, roundCaps, travel)
+        pieceCount = pieceCount + 1
+        local piece = pieces[pieceCount]
+        if not piece then
+            piece = {}
+            pieces[pieceCount] = piece
+        end
+        piece.color, piece.alpha, piece.width, piece.from, piece.to = color, alpha, width, from, to
+        piece.inset, piece.corner, piece.dash = inset, corner, dash
+        piece.roundCaps, piece.travel = roundCaps, travel
+    end
+
+    --- A tick across the line. Near the tag it gives way: it fades to
+    --- its inner half (the two cross-fade, so the inner half keeps its
+    --- brightness), and nothing crosses the tag outside the line.
+    local function addTick(at, size, color, travel)
+        local away = (math.abs(at - here) - TICK_CLEAR.hidden) / (TICK_CLEAR.shown - TICK_CLEAR.hidden)
+        away = math.max(0, math.min(1, away))
+        local from, to, corner = at - 0.5 * size.width, at + 0.5 * size.width, 0.5 * size.width
+        if away > 0 then addPiece(color, away, size.length, from, to, 0, corner, nil, false, travel) end
+        if away < 1 then
+            addPiece(color, 1 - away, 0.5 * size.length, from, to, 0.25 * size.length, corner, nil, false, travel)
+        end
+    end
+
+    local function drawPiece(piece, look, style)
+        local radius = r - piece.inset * scale
+        local start = angleAt(piece.from)
+        Gui:arc(faded(piece.color, piece.alpha), piece.width * scale, start, angleAt(piece.to) - start)
+        Gui:setFixedSize(2 * radius, 2 * radius)
+        Gui:setPosition(cx - radius, cy - radius)
+        Gui:setShapeFade(270, fadeVisible, fadeGone)
+        Gui:setStrokeLook(lookNames[look])
+        local dash = piece.dash
+        if dash then Gui:setStrokeDash(dash[1] * scale, dash[2] * scale, 0) end
+        if piece.roundCaps then Gui:setStrokeRoundCaps(true) end
+        if piece.corner then Gui:setStrokeCornerRadius(piece.corner * scale) end
+        if look == "tapeCore" and piece.travel then
+            Gui:setStrokeLookParam('boost', style.travelCoreBrightness)
+        end
+    end
+
+    --- A text right-aligned in a box `w` x `h`, its right edge at `right`,
+    --- centred on `y`; outlined, so it reads on any background, and glowing in `glowColor` if given.
+    local function textAt(text, font, size, textColor, glowColor, right, y, w, h)
+        Gui:beginStackContainer()
+        Gui:setClipping(false) -- halo and glow reach past the box
+        Gui:setFixedSize(w, h)
+        Gui:setPosition(right - w, y - 0.5 * h)
+        UIComponent.Text.addOutlined(text, font, size, textColor, glowColor)
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:endContainer()
+    end
+
+    -- Names beside their parts, scrolling and fading with them, and
+    -- stepping aside near the tag, which is outside the arc too.
+    local function label(text, at, labelColor, alpha)
+        local distance = math.abs(at - here)
+        local clear = (distance - LABEL_CLEAR.hidden) / (LABEL_CLEAR.shown - LABEL_CLEAR.hidden)
+        local fade = fadeAt(distance, FADE_VISIBLE, FADE_GONE) * math.max(0, math.min(1, clear))
+        if fade <= 0 then return end
+        local a = math.rad(angleAt(at))
+        local x = cx + r * math.sin(a) - LABEL_GAP * scale
+        local y = cy - r * math.cos(a)
+        textAt(text, labelFont, labelSize, faded(labelColor, alpha * fade), nil, x, y,
+            LABEL_WIDTH * scale, LABEL_HEIGHT * scale)
+    end
+
+    --- The set speed's mark at `at`, in `look`.
+    local function drawMark(at, markColor, look)
+        local radius = r - SET_MARK.inset * scale
+        Gui:arc(faded(markColor, 1), SET_MARK.length * scale, angleAt(at - 0.5 * SET_MARK.width),
+            degrees(SET_MARK.width))
+        Gui:setFixedSize(2 * radius, 2 * radius)
+        Gui:setPosition(cx - radius, cy - radius)
+        Gui:setStrokeCornerRadius(0.5 * SET_MARK.width * scale)
+        Gui:setStrokeLook(lookNames[look])
+        -- Its own colour: brightened, the reverse mark's would turn towards white.
+        if look == "tapeCore" then Gui:setStrokeLookParam('boost', 1) end
+    end
+
     function tape:render()
-        local opacity = opacityOf()
+        opacity = opacityOf()
         if not input or opacity <= 0 or not self.state.visible() then
             return
         end
-        local function faded(c, a) return (Color(c.r, c.g, c.b, c.a * a * opacity)) end
-
-        local scale = self.state.scale()
+        scale = self.state.scale()
         local style = currentStyle()
         defineLooks(style.looks, scale)
-        local cx, cy = centreOf()
-        local r = RADIUS * scale
-        local here = along(input.speed)
-
-        -- Angles: 0 = up, clockwise; the tag is at the arc's leftmost point
-        -- (270) and higher speeds lie clockwise from it (upwards).
-        local function angleAt(px) return 270 + math.deg((px - here) / RADIUS) end
-        local function degrees(px) return math.deg(px / RADIUS) end
-        local fadeVisible, fadeGone = degrees(FADE_VISIBLE), degrees(FADE_GONE)
+        cx, cy = centreOf()
+        r = RADIUS * scale
+        here = along(input.speed)
+        fadeVisible, fadeGone = degrees(FADE_VISIBLE), degrees(FADE_GONE)
 
         -- A full-window layer; everything in it is placed in window pixels.
         Gui:beginStackContainer()
         Gui:setClipping(false)
 
-        --- An arc on the tape's circle, from `from` to `to` (pixels along);
-        --- `inset` pixels inside it if given.
-        local function arc(lineColor, width, from, to, look, inset)
-            local radius = r - (inset or 0) * scale
-            local start = angleAt(from)
-            Gui:arc(faded(lineColor, 1), width * scale, start, angleAt(to) - start)
-            Gui:setFixedSize(2 * radius, 2 * radius)
-            Gui:setPosition(cx - radius, cy - radius)
-            Gui:setShapeFade(270, fadeVisible, fadeGone)
-            Gui:setStrokeLook(look)
-        end
-
         local maxAt = LENGTH_NORMAL
         local boostAt = maxAt + LENGTH_BOOST
         local topAt = boostAt + LENGTH_TRAVEL
-
-        -- The pieces: the line (solid, dashed, dotted), then the ticks at
-        -- quarters of max speed and the caps.
-        -- The travel part and its cap are `travel`: their core line keeps
-        -- their own colour (`style.travelCoreBrightness`).
-        local pieces = {
-            { color = style.normal, width = LINE_WIDTH, from = 0, to = maxAt },
-            { color = style.boost, width = LINE_WIDTH, from = maxAt, to = boostAt, dash = { DASH[1], DASH[2] } },
-            { color = style.travel, width = DOT_WIDTH, from = boostAt, to = topAt, dash = { 0, DOT_GAP },
-                roundCaps = true, travel = true },
-        }
-        --- A tick across the line. Near the tag it gives way: it fades to
-        --- its inner half (the two cross-fade, so the inner half keeps its
-        --- brightness), and nothing crosses the tag outside the line.
-        local function tick(at, size, tickColor, travel)
-            local away = (math.abs(at - here) - TICK_CLEAR.hidden) / (TICK_CLEAR.shown - TICK_CLEAR.hidden)
-            away = math.max(0, math.min(1, away))
-            local function add(alpha, width, inset)
-                if alpha <= 0 then return end
-                local c = tickColor
-                pieces[#pieces + 1] = { color = Color(c.r, c.g, c.b, c.a * alpha), width = width,
-                    inset = inset, from = at - 0.5 * size.width, to = at + 0.5 * size.width,
-                    corner = 0.5 * size.width, travel = travel }
-            end
-            add(away, size.length)
-            add(1 - away, 0.5 * size.length, 0.25 * size.length)
-        end
+        pieceCount = 0
+        addPiece(style.normal, 1, LINE_WIDTH, 0, maxAt, 0, nil, nil, false, false)
+        addPiece(style.boost, 1, LINE_WIDTH, maxAt, boostAt, 0, nil, DASH, false, false)
+        addPiece(style.travel, 1, DOT_WIDTH, boostAt, topAt, 0, nil, DOTS, true, true)
         for i = 1, TICKS_PER_MAX - 1 do
-            tick(maxAt * i / TICKS_PER_MAX, MINOR_TICK, style.normal)
+            addTick(maxAt * i / TICKS_PER_MAX, MINOR_TICK, style.normal, false)
         end
-        tick(0, CAP_TICK, style.cap)
-        tick(maxAt, CAP_TICK, style.cap)
-        tick(boostAt, CAP_TICK, style.cap)
-        tick(topAt, CAP_TICK, style.travel, true)
+        addTick(0, CAP_TICK, style.cap, false)
+        addTick(maxAt, CAP_TICK, style.cap, false)
+        addTick(boostAt, CAP_TICK, style.cap, false)
+        addTick(topAt, CAP_TICK, style.travel, true)
 
-        local function draw(piece, look)
-            arc(piece.color, piece.width, piece.from, piece.to, lookNames[look], piece.inset)
-            if piece.dash then
-                Gui:setStrokeDash(piece.dash[1] * scale, piece.dash[2] * scale, 0)
-            end
-            if piece.roundCaps then
-                Gui:setStrokeRoundCaps(true)
-            end
-            if piece.corner then
-                Gui:setStrokeCornerRadius(piece.corner * scale)
-            end
-            if look == "tapeCore" and piece.travel then
-                Gui:setStrokeLookParam('boost', style.travelCoreBrightness)
-            end
-        end
         -- The texts come first and the scale over them: the texts' dark
         -- halos never cover the line or a tick passing the tag.
-
-        --- A text right-aligned in `box` (`w` x `h`, its right edge at `right`,
-        --- centred on `y`), in `look` (`font`, `size`, `color`); outlined, so
-        --- it reads on any background, and glowing in `look.glow` if given.
-        local function textAt(text, look, box)
-            Gui:beginStackContainer()
-            Gui:setClipping(false) -- halo and glow reach past the box
-            Gui:setFixedSize(box.w, box.h)
-            Gui:setPosition(box.right - box.w, box.y - 0.5 * box.h)
-            UIComponent.Text.addOutlined(text, look.font, look.size, look.color, look.glow)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            Gui:endContainer()
-        end
-
-        -- Names beside their parts, scrolling and fading with them, and
-        -- stepping aside near the tag, which is outside the arc too.
-        local labelSize = math.max(LABEL_FONT_MIN, math.floor(LABEL_FONT_SIZE * scale + 0.5))
-        local labelFont = Cache.Font(LABEL_FONT, labelSize)
-        local function label(text, at, labelColor, alpha)
-            local distance = math.abs(at - here)
-            local clear = (distance - LABEL_CLEAR.hidden) / (LABEL_CLEAR.shown - LABEL_CLEAR.hidden)
-            local fade = fadeAt(distance, FADE_VISIBLE, FADE_GONE) * math.max(0, math.min(1, clear))
-            if fade <= 0 then return end
-            local a = math.rad(angleAt(at))
-            local x = cx + r * math.sin(a) - LABEL_GAP * scale
-            local y = cy - r * math.cos(a)
-            textAt(text, { font = labelFont, size = labelSize, color = faded(labelColor, alpha * fade) },
-                { right = x, y = y, w = LABEL_WIDTH * scale, h = LABEL_HEIGHT * scale })
-        end
+        labelSize = math.max(LABEL_FONT_MIN, math.floor(LABEL_FONT_SIZE * scale + 0.5))
+        labelFont = Cache.Font(LABEL_FONT, labelSize)
         label("BOOST", 0.5 * (maxAt + boostAt), style.boost, style.boostLabelAlpha)
         label("TRAVEL MODE", 0.5 * (boostAt + topAt), style.travel, style.travelLabelAlpha)
 
         -- The set speed's mark, drawn however far it is from the tag (it doesn't fade with the scale).
-        local mark
+        local markAt, markColor
         if input.setSpeed then
-            local at = along(math.abs(input.setSpeed))
             local reverse = input.setSpeed < 0
-            mark = { at = at, color = reverse and style.setSpeedReverse or style.setSpeed }
+            markAt, markColor = along(math.abs(input.setSpeed)), reverse and style.setSpeedReverse or style.setSpeed
             if reverse then
-                local a = math.rad(angleAt(at))
+                local a = math.rad(angleAt(markAt))
                 local radius = r - (SET_MARK.inset + SET_MARK.labelGap) * scale
-                textAt("REV", { font = labelFont, size = labelSize, color = faded(mark.color, 1) },
-                    { right = cx + radius * math.sin(a) + 0.5 * LABEL_HEIGHT * scale,
-                        y = cy - radius * math.cos(a), w = LABEL_HEIGHT * 2 * scale, h = LABEL_HEIGHT * scale })
+                textAt("REV", labelFont, labelSize, faded(markColor, 1), nil,
+                    cx + radius * math.sin(a) + 0.5 * LABEL_HEIGHT * scale, cy - radius * math.cos(a),
+                    LABEL_HEIGHT * 2 * scale, LABEL_HEIGHT * scale)
             end
         end
 
@@ -436,32 +461,23 @@ local function new(_, args)
         -- glyph of it, so it has the text's size, weight, halo and glow.
         local tagSize = math.max(LABEL_FONT_MIN, math.floor(TAG_FONT_SIZE * scale + 0.5))
         local tagFont = Cache.Font(TAG_FONT, tagSize)
-        local tint = mix(color, { 1, 1, 1 }, style.tag.textTint)
-        textAt(UniverseScaleConfig:formatSpeed(input.speed) .. " " .. TAG_POINTER,
-            { font = tagFont, size = tagSize, color = Color(tint[1], tint[2], tint[3], opacity),
-                glow = Color(color[1], color[2], color[3], glow * opacity) },
-            { right = cx - r - TAG_TIP_GAP * scale, y = cy, w = tagFont:getSize2(TAG_WIDEST_TEXT).x,
-                h = TAG_HEIGHT * scale })
+        if tagWidthOf ~= tagSize then
+            tagWidthOf, tagWidth = tagSize, tagFont:getSize2(TAG_WIDEST_TEXT).x
+        end
+        local tint = style.tag.textTint -- toward white
+        ink.r, ink.g, ink.b = color[1] + (1 - color[1]) * tint, color[2] + (1 - color[2]) * tint,
+            color[3] + (1 - color[3]) * tint
+        ink.a = opacity
+        glowInk.r, glowInk.g, glowInk.b, glowInk.a = color[1], color[2], color[3], glow * opacity
+        textAt(UniverseScaleConfig:formatSpeed(input.speed) .. " " .. TAG_POINTER, tagFont, tagSize, ink, glowInk,
+            cx - r - TAG_TIP_GAP * scale, cy, tagWidth, TAG_HEIGHT * scale)
 
         -- All the neon first, then every core line on top of it (see STYLE).
-        for _, piece in ipairs(pieces) do
-            draw(piece, "tape")
-        end
-        for _, piece in ipairs(pieces) do
-            draw(piece, "tapeCore")
-        end
-        if mark then
-            local radius = r - SET_MARK.inset * scale
-            local from = angleAt(mark.at - 0.5 * SET_MARK.width)
-            for _, look in ipairs({ "tape", "tapeCore" }) do
-                Gui:arc(faded(mark.color, 1), SET_MARK.length * scale, from, degrees(SET_MARK.width))
-                Gui:setFixedSize(2 * radius, 2 * radius)
-                Gui:setPosition(cx - radius, cy - radius)
-                Gui:setStrokeCornerRadius(0.5 * SET_MARK.width * scale)
-                Gui:setStrokeLook(lookNames[look])
-                -- Its own colour: brightened, the reverse mark's would turn towards white.
-                if look == "tapeCore" then Gui:setStrokeLookParam('boost', 1) end
-            end
+        for i = 1, pieceCount do drawPiece(pieces[i], "tape", style) end
+        for i = 1, pieceCount do drawPiece(pieces[i], "tapeCore", style) end
+        if markAt then
+            drawMark(markAt, markColor, "tape")
+            drawMark(markAt, markColor, "tapeCore")
         end
 
         Gui:endContainer()

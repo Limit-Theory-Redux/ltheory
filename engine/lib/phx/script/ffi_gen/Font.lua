@@ -23,7 +23,7 @@ function Loader.defineType()
             void  Font_DrawOutlined  (Font const*, Renderer* r, cstr text, float x, float y, Color const* color, Color const* outline, Color const* halo);
             int   Font_GetLineHeight (Font const*);
             void  Font_GetSize       (Font const*, Renderer* r, cstr text, Vec4i* out);
-            Vec2i Font_GetSize2      (Font const*, Renderer* r, cstr text);
+            void  Font_GetSize2      (Font const*, Renderer* r, cstr text, Vec2i* out);
         ]]
     end
 

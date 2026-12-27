@@ -53,7 +53,7 @@ end
 ---@param floor gameunit
 ---@return gameunit
 local function driftRange(shipPos, goal, floor)
-    return math.max(NavConfig.goalDriftShare * shipPos:distance(goal.targetPos), floor)
+    return (math.max(NavConfig.goalDriftShare * shipPos:distance(goal.targetPos), floor))
 end
 
 ---Where a follower's slot is now: its offset from the leader in the leader's level frame. The
@@ -67,7 +67,7 @@ local function slotPoint(leader, offset, follower)
 end
 
 local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
-local function length(a) return math.sqrt(dot(a, a)) end
+local function length(a) return (math.sqrt(dot(a, a))) end
 local function cross(a, b)
     return { x = a.y * b.z - a.z * b.y, y = a.z * b.x - a.x * b.z, z = a.x * b.y - a.y * b.x }
 end

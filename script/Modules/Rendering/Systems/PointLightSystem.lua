@@ -127,6 +127,10 @@ function PointLightSystem:advance(dt)
         return
     end
 
+    for _, source in ipairs(LightManager.lightSources) do
+        if source.advanceLights then source:advanceLights(dt) end
+    end
+
     local expired = {}
     for entity, effect in Registry:view(Rendering.LightEffect) do
         if entity:isValid() then
@@ -185,7 +189,7 @@ function PointLightSystem:collect()
             end
         end
     end
-    -- The lights that are not entities' (shots in flight)
+    -- The lights that are not entities' (shots in flight, muzzles)
     for _, source in ipairs(LightManager.lightSources) do
         source:appendLights(lights, appendValues)
     end

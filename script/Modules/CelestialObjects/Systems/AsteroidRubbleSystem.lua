@@ -73,7 +73,7 @@ function AsteroidRubbleSystem:enable(game)
         local rubble = CelestialComponents.AsteroidRubble()
         local render = Rendering.Render(function(_, blendMode)
             if blendMode == BlendMode.Disabled then self:draw(rubble) end
-        end)
+        end, { BlendMode.Disabled })
         self.entity = Entity.Create("AsteroidRubble", rubble, render)
     end
 end

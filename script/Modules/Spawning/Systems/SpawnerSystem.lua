@@ -1993,6 +1993,27 @@ function SpawnerSystem:keepFleetProject(leader, role, count)
     ProjectManager:create({ kind = "Fleet", ownerId = leader.id, target = { role = role, count = count } })
 end
 
+---Each faction's ships by kind, by the faction's id, without its home fleet (the realm pays for that one, wherever
+---it is: `CivHomeFleetProcess`).
+---@return table<integer, table<string, integer>>
+function SpawnerSystem:countFleets()
+    local fleets = {}
+    for _, ship in ipairs(self.agents) do
+        local entity = ship.entity
+        local faction = Registry:hasEntity(entity) and not entity:get(Factions.HomeFleet)
+            and FactionManager:factionOf(entity)
+        if faction then
+            local fleet = fleets[faction.id]
+            if not fleet then
+                fleet = {}
+                fleets[faction.id] = fleet
+            end
+            fleet[ship.kind] = (fleet[ship.kind] or 0) + 1
+        end
+    end
+    return fleets
+end
+
 ---Buys ships for the factions the spawner made, where there is work for them: for the unfilled work of
 ---the job board (trade, mining) furthest over its `fleetDemand`, a ship of the kind it calls for, of the
 ---kinds the faction has fewer than `maxFleetPerKind` of, when it can pay: a hull from the system's
@@ -2014,18 +2035,11 @@ function SpawnerSystem:upkeepFleets()
     local demand = {}
     for _, work in ipairs(DEMAND_WORK) do demand[work] = board:unfilledValue(work, claimed) end
 
-    local yards = self:hasShipyard()
+    local yards, fleets = self:hasShipyard(), self:countFleets()
     for _, entry in ipairs(self.factions) do
         -- A visiting faction (a war front's attacker) keeps no fleet in a system it holds nothing of.
         if entry.visiting then goto continue end
-        local fleet = {}
-        for _, ship in ipairs(self.agents) do
-            -- (The realm pays for its home fleet, wherever it is: `CivHomeFleetProcess`.)
-            if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity
-                and not ship.entity:get(Factions.HomeFleet) then
-                fleet[ship.kind] = (fleet[ship.kind] or 0) + 1
-            end
-        end
+        local fleet = fleets[entry.entity.id] or {}
         local marauders = entry.entity:get(Factions.Faction):getType() == Enums.FactionType.Marauders
         if not marauders then self:paySurplus(entry) end
         local work = nil

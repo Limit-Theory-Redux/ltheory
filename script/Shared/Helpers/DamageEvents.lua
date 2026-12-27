@@ -12,18 +12,28 @@ local DamageEvents = Class("DamageEvents", function(self)
     self.listeners = {}
 end)
 
+---The entity `entity` is a part of, while there is one.
+local function above(entity)
+    local parent = entity:get(ParentComponent)
+    local up = parent and parent:getParent()
+    return up and Registry:hasEntity(up) and up or nil
+end
+
 ---The entity at the top of `entity`'s parent chain (a turret's ship).
 ---@param entity Entity|nil
 ---@return Entity|nil
 function DamageEvents:rootOf(entity)
-    local seen = 0
-    while entity and Registry:hasEntity(entity) and seen < 16 do
-        local parent = entity:get(ParentComponent)
-        local up = parent and parent:getParent()
-        if not up or not Registry:hasEntity(up) then return entity end
-        entity, seen = up, seen + 1
+    if not entity or not Registry:hasEntity(entity) then return entity end
+    -- JIT note: the usual one step (a turret's ship) apart from the loop, which never compiles for so few.
+    local up = above(entity)
+    if not up then return entity end
+    local seen, higher = 1, above(up)
+    if not higher then return up end
+    while higher and seen < 16 do
+        up, seen = higher, seen + 1
+        higher = above(up)
     end
-    return entity
+    return up
 end
 
 ---@param listener fun(victim: Entity, attacker: Entity|nil, amount: number, absorbed: number, heat: boolean) `amount`,

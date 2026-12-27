@@ -37,7 +37,7 @@ SensorTuning.dials = {
         format = function(v) return string.format("%.1f s", v) end },
 }
 
-local function clamp(x, lo, hi) return math.min(hi, math.max(lo, x)) end
+local function clamp(x, lo, hi) return (math.min(hi, math.max(lo, x))) end
 
 --- A dial's value one step up (`direction` 1) or down (-1), within its range;
 --- one of two choices flips.

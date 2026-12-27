@@ -58,7 +58,7 @@ end
 
 local function number(v, lo, hi, default)
     if type(v) ~= "number" or v ~= v then return default end
-    return math.max(lo, math.min(hi, v))
+    return (math.max(lo, math.min(hi, v)))
 end
 
 --- Takes `src`'s place into `item` (an item with a place): its anchor, point,

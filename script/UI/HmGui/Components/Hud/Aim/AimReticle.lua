@@ -43,6 +43,12 @@ local BRACKET = { min = 22, arm = 9, assistedArm = 5 }
 local LEAD = { size = 5.5 }
 local EDGE_MARGIN = 56
 
+-- The four ways out from a point, and a box's corners
+local WAYS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
+-- Dashes, in pixels: on and off
+local ZONE_DASH, OUT_DASH, CONE_DASH = { 3, 5 }, { 2, 3 }, { 1, 6 }
+
 local projector = {}
 
 --- Window pixels of a world point, or nil behind the eye.
@@ -64,13 +70,6 @@ local function stroke(p, alpha, width, x0, y0, x1, y1, dash)
     p.line(WHITE, alpha, width, x0, y0, x1, y1, "line", 0, dash)
 end
 
-local function strokes(p, alpha, width, points, dash)
-    for i = 1, #points - 1 do
-        local a, b = points[i], points[i + 1]
-        stroke(p, alpha, width, a[1], a[2], b[1], b[2], dash)
-    end
-end
-
 --- A thin white ring (or arc) over a faint dark one.
 local function ring(p, alpha, width, x, y, r, start, sweep, dash)
     p.arc(SHADOW, SHADOW_ALPHA * alpha, width + SHADOW_WIDTH, x, y, r, start or 0, sweep or 360, "line", dash)
@@ -88,7 +87,7 @@ local function drawCursor(p, marker, s, alpha, firing)
     local x, y = marker.x / s, marker.y / s
     local W, H = projector.w / s, projector.h / s
     if marker.kind == "cursor" and marker.deadZone > 0 then
-        p.arc(WHITE, 0.14 * alpha, 1, W / 2, H / 2, marker.deadZone / s, 0, 360, "line", { 3, 5 })
+        p.arc(WHITE, 0.14 * alpha, 1, W / 2, H / 2, marker.deadZone / s, 0, 360, "line", ZONE_DASH)
     end
     local dx, dy = x - W / 2, y - H / 2
     local d = math.sqrt(dx * dx + dy * dy)
@@ -97,7 +96,7 @@ local function drawCursor(p, marker, s, alpha, firing)
         p.line(WHITE, 0.14 * alpha, 1, W / 2 + ux * 6, H / 2 + uy * 6, x - ux * CURSOR.line, y - uy * CURSOR.line)
     end
     local gap = firing and CURSOR.firingGap or CURSOR.gap
-    for _, k in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+    for _, k in ipairs(WAYS) do
         stroke(p, 0.92 * alpha, 1.2, x + k[1] * gap, y + k[2] * gap,
             x + k[1] * (gap + CURSOR.tick), y + k[2] * (gap + CURSOR.tick))
     end
@@ -129,9 +128,10 @@ local function drawTarget(p, target, x, y, half, alpha)
     local picked = target.picked
     local a = (picked and 0.95 or 0.6) * alpha
     local arm = picked and BRACKET.arm or BRACKET.assistedArm
-    for _, k in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+    for _, k in ipairs(CORNERS) do
         local cx, cy = x + k[1] * half, y + k[2] * half
-        strokes(p, a, 1.2, { { cx, cy - k[2] * arm }, { cx, cy }, { cx - k[1] * arm, cy } })
+        stroke(p, a, 1.2, cx, cy - k[2] * arm, cx, cy)
+        stroke(p, a, 1.2, cx, cy, cx - k[1] * arm, cy)
     end
     local label = target.name or "Contact"
     p.text(label:upper(), x + half + 6, y - half + 9, 11, WHITE, a, "left")
@@ -154,12 +154,15 @@ end
 --- assist pulls the guns to it.
 local function drawLead(p, lead, x, y, alpha, primary)
     local z = LEAD.size * (primary and 1 or 0.7)
-    local dash = not lead.inRange and { 2, 3 } or nil
+    local dash = not lead.inRange and OUT_DASH or nil
     local a = (primary and 0.9 or 0.65) * alpha
     if lead.kind == "missile" then
         ring(p, a, 1.1, x, y, z * 0.85, 0, 360, dash)
     else
-        strokes(p, a, 1.1, { { x, y - z }, { x + z, y }, { x, y + z }, { x - z, y }, { x, y - z } }, dash)
+        stroke(p, a, 1.1, x, y - z, x + z, y, dash)
+        stroke(p, a, 1.1, x + z, y, x, y + z, dash)
+        stroke(p, a, 1.1, x, y + z, x - z, y, dash)
+        stroke(p, a, 1.1, x - z, y, x, y - z, dash)
     end
     if lead.weight > 0.05 and lead.inRange then dot(p, a * lead.weight, x, y, 1.4) end
 end
@@ -171,8 +174,8 @@ local function drawEdgeArrow(p, target, s, alpha)
     local ux, uy = math.cos(angle), math.sin(angle)
     local vx, vy = -uy, ux
     local a = (target.picked and 0.95 or 0.6) * alpha
-    strokes(p, a, 1.3, { { x - ux * 4 + vx * 7, y - uy * 4 + vy * 7 }, { x + ux * 8, y + uy * 8 },
-        { x - ux * 4 - vx * 7, y - uy * 4 - vy * 7 } })
+    stroke(p, a, 1.3, x - ux * 4 + vx * 7, y - uy * 4 + vy * 7, x + ux * 8, y + uy * 8)
+    stroke(p, a, 1.3, x + ux * 8, y + uy * 8, x - ux * 4 - vx * 7, y - uy * 4 - vy * 7)
     p.text(distanceText(target.distance), x - ux * 20, y - uy * 20 + 4, 10, WHITE, 0.8 * a, "center")
 end
 
@@ -195,7 +198,7 @@ function AimReticle.render(p, aim, s, alpha, options)
         local mx, my = screen(Position(n.x + d.x * reach, n.y + d.y * reach, n.z + d.z * reach))
         if mx then
             local lasing = aim.mining.lasing
-            ring(p, (lasing and 0.95 or 0.6) * alpha, 1.1, mx / s, my / s, 7, 0, 360, not lasing and { 2, 3 } or nil)
+            ring(p, (lasing and 0.95 or 0.6) * alpha, 1.1, mx / s, my / s, 7, 0, 360, not lasing and OUT_DASH or nil)
             dot(p, alpha, mx / s, my / s, aim.mining.onVein and 3.4 or 1.2)
         end
     end
@@ -217,7 +220,7 @@ function AimReticle.render(p, aim, s, alpha, options)
                 if lx then
                     lx, ly = lx / s, ly / s
                     if (lx - x) ^ 2 + (ly - y) ^ 2 > 16 then
-                        p.line(WHITE, 0.3 * alpha, 1, x, y, lx, ly, "line", 0, { 2, 3 })
+                        p.line(WHITE, 0.3 * alpha, 1, x, y, lx, ly, "line", 0, OUT_DASH)
                     end
                     drawLead(p, lead, lx, ly, alpha, i == 1)
                 end
@@ -242,7 +245,7 @@ function AimReticle.render(p, aim, s, alpha, options)
         if gx then
             gx, gy = gx / s, gy / s
             local a = (aim.firing and 0.95 or 0.7) * alpha
-            for _, k in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+            for _, k in ipairs(WAYS) do
                 stroke(p, a, 1.1, gx + k[1] * PIP.hole, gy + k[2] * PIP.hole,
                     gx + k[1] * (PIP.hole + PIP.arm), gy + k[2] * (PIP.hole + PIP.arm))
             end
@@ -254,7 +257,7 @@ function AimReticle.render(p, aim, s, alpha, options)
         if options.cone and aim.armed and aim.strength > 0 and aim.cone > 0 then
             local r = pixelsOf(aim.cone, s)
             if r > CURSOR.gap + CURSOR.tick + 10 then
-                p.arc(WHITE, (0.08 + 0.14 * aim.strength) * alpha, 1, cx, cy, r, 0, 360, "line", { 1, 6 })
+                p.arc(WHITE, (0.08 + 0.14 * aim.strength) * alpha, 1, cx, cy, r, 0, 360, "line", CONE_DASH)
             end
         end
     end

@@ -89,7 +89,7 @@ local function drawFlash(effect, dx, dy, dz, distance, burstSize, brightness)
         FLASH * kind.flash * left * math.sqrt(size / shown) * brightness, 0, 0)
 end
 
----Render callback, run by RenderCoreSystem in every scene pass: the flash, what the hit throws off
+---Render callback, run by RenderCoreSystem in the see-through passes: the flash, what the hit throws off
 ---(`VacuumBlast`), and an ion bolt's arcs.
 local spec = {}
 local function render(entity, blendMode)
@@ -105,12 +105,16 @@ local function render(entity, blendMode)
     local radius = light:getRadius() > 0 and light:getRadius() or ScaleConfig:toGameUnits(40, "starSystem")
     local burstSize = radius * SIZE_PER_RADIUS * effect.impactScale
     local halfSize = math.max(burstSize, distance * MIN_ANGULAR_SIZE)
+    local kind = effect.impactKind
+    local size = halfSize * FIRE_SIZE * (kind.wide or 1)
+    -- (Its flash is a square: its corners reach further than its half size.)
+    local flashReach = 1.5 * math.max(burstSize * FLASH_SIZE, distance * FLASH_MIN_ANGULAR)
+    if CameraManager:isBehind(dx, dy, dz, math.max(size * VacuumBlast.FARTHEST, flashReach)) then return end
     -- Dimmer the more of the screen it covers (`ImpactGlare`), and a hit on the camera's own ship dimmer.
     local brightness = effect.impactAlpha * effect:getLeft() * ImpactGlare.burstDim(halfSize, distance)
-    local kind = effect.impactKind
     spec.kind, spec.pos = VacuumBlast.Kind[kind.blast], pos
     spec.age, spec.life = effect.duration - effect.remaining, effect:getWholeDuration()
-    spec.size, spec.seed, spec.way = halfSize * FIRE_SIZE * (kind.wide or 1), effect.impactSeed, effect.impactWay
+    spec.size, spec.seed, spec.way = size, effect.impactSeed, effect.impactWay
     spec.brightness, spec.color = brightness, kind.tinted and effect.impactColor or nil
     VacuumBlast.draw(blendMode, spec)
     if blendMode == BlendMode.Alpha then return end
@@ -167,7 +171,7 @@ return function(seed, config)
             life,
             duration,
             "transient"),
-        Rendering.Render(render))
+        Rendering.Render(render, { BlendMode.Additive, BlendMode.Alpha }))
 
     -- The hit's look rides on its lifetime component (an entity is only a handle).
     local effect = entity:get(Rendering.LightEffect)

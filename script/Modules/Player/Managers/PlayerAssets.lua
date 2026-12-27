@@ -24,6 +24,8 @@ local PlayerAssets = Class("PlayerAssets", function(self)
     self.rows = {}
     self.builtAt = -math.huge
     self.ownIds = {}
+    ---@type table<integer, PlayerAssetRow>
+    self.rowById = {}
 end)
 
 local REFRESH_S = 0.5
@@ -84,7 +86,7 @@ end
 function PlayerAssets:rebuild()
     local rows, ids = {}, {}
     local player, flagship = PlayerManager:getPlayer(), PlayerManager:getShip()
-    self.rows, self.ownIds, self.builtAt = rows, ids, Engine:getTime()
+    self.rows, self.ownIds, self.rowById, self.builtAt = rows, ids, {}, Engine:getTime()
     if not player then return end
     local here = flagship and Registry:hasEntity(flagship) and QueryKinds.positionOf(flagship) or nil
     local function distanceTo(entity)
@@ -131,6 +133,7 @@ function PlayerAssets:rebuild()
             }
         end
     end
+    for _, row in ipairs(rows) do self.rowById[row.entity.id] = self.rowById[row.entity.id] or row end
 end
 
 ---The player's assets, the ship they fly first, then their fleet in the order it was bought, then
@@ -167,15 +170,20 @@ function PlayerAssets:owns(entity)
     return entity ~= nil and self.ownIds[entity.id] == true
 end
 
+---What `owns` tells, for many entities at once: the ids on the list.
+---@return table<integer, boolean>
+function PlayerAssets:ids()
+    self:list()
+    return self.ownIds
+end
+
 ---The row of `entity`, or nil when it is not on the player's list.
 ---@param entity Entity|nil
 ---@return PlayerAssetRow|nil
 function PlayerAssets:rowOf(entity)
     if not entity then return nil end
-    for _, row in ipairs(self:list()) do
-        if row.entity.id == entity.id then return row end
-    end
-    return nil
+    self:list()
+    return self.rowById[entity.id]
 end
 
 ---What a fleet ship of the list does and why (`AgentReasons`), in words made once a rebuild; `why` nil when no
@@ -216,7 +224,7 @@ end
 
 ---Forgets the list (another game, or another system).
 function PlayerAssets:clear()
-    self.rows, self.ownIds, self.builtAt = {}, {}, -math.huge
+    self.rows, self.ownIds, self.rowById, self.builtAt = {}, {}, {}, -math.huge
 end
 
 return PlayerAssets()

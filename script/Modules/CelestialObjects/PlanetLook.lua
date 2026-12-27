@@ -63,8 +63,8 @@ end
 ---A colour from a rule's result: { r, g, b }, or a weighted entry's `{ low = { r, g, b } }`.
 local function color(v)
     if type(v) == "table" and v.low and not v[1] then v = v.low end
-    if type(v) ~= "table" then return Vec3f(0, 0, 0) end
-    return Vec3f(v[1] or 0, v[2] or 0, v[3] or 0)
+    if type(v) ~= "table" then return (Vec3f(0, 0, 0)) end
+    return (Vec3f(v[1] or 0, v[2] or 0, v[3] or 0))
 end
 
 ---Draws a look from `rules` (a type's `look` table of rules) with `rng`, in `context` (the

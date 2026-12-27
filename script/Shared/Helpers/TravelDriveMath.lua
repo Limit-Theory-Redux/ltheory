@@ -39,7 +39,7 @@ end
 ---@param rampLength gameunit `brakingTime` times the ship's top speed
 ---@return number multiplier
 function TravelDriveMath.bodyCap(openCap, surfaceCap, bodyRadius, distance, rampLength)
-    return min(openCap, max(surfaceCap, (distance - bodyRadius) / rampLength))
+    return (min(openCap, max(surfaceCap, (distance - bodyRadius) / rampLength)))
 end
 
 --- The share of a full drive's charge a hit knocks out.
@@ -84,7 +84,7 @@ end
 ---@param rampLength gameunit As in `bodyCap`
 ---@return number multiplier
 function TravelDriveMath.stationCap(openCap, toEdge, rampLength)
-    return min(openCap, 1 + max(0, toEdge) / rampLength)
+    return (min(openCap, 1 + max(0, toEdge) / rampLength))
 end
 
 --- Where a line crosses a sphere, as distances along it: the sphere's centre is at (wx, wy, wz) from the
@@ -154,7 +154,7 @@ end
 ---@param dt number
 ---@return number multiplier
 function TravelDriveMath.rise(m, target, climbRate, dt)
-    return min(target, max(1, m) * exp(climbRate * dt))
+    return (min(target, max(1, m) * exp(climbRate * dt)))
 end
 
 --- The most speed a ship has built up `along` the way from where its flight starts, as a multiple of its
@@ -199,7 +199,7 @@ end
 ---@param rampLength gameunit As in `bodyCap`
 ---@return gameunit
 function TravelDriveMath.brakingInset(stretch, rampLength)
-    return max(0, stretch - rampLength)
+    return (max(0, stretch - rampLength))
 end
 
 --- The drive multiplier the drive is held to: what the braking law wants, at least 1 (the drive
@@ -208,7 +208,7 @@ end
 ---@param zoneMax number The multiplier the zone allows
 ---@return number
 function TravelDriveMath.cappedMultiplier(wanted, zoneMax)
-    return min(zoneMax, max(1, wanted))
+    return (min(zoneMax, max(1, wanted)))
 end
 
 --- The rate (1/s) at which the distance to the goal decays under the braking law. The drive
@@ -288,8 +288,8 @@ function TravelDriveMath.jumpOutDelay(charge, start, climbRate, goalDist, maxSpe
         covered = covered + (peak - start) * climbLength
     end
     local left = max(0, goalDist - covered * maxSpeed)
-    return max(0, seconds + TravelDriveMath.travelTime(left, 0, maxSpeed, rampDownSpeed, drag, openCap, true)
-        - TravelDriveMath.travelTime(goalDist, 0, maxSpeed, rampDownSpeed, drag, openCap, true))
+    return (max(0, seconds + TravelDriveMath.travelTime(left, 0, maxSpeed, rampDownSpeed, drag, openCap, true)
+        - TravelDriveMath.travelTime(goalDist, 0, maxSpeed, rampDownSpeed, drag, openCap, true)))
 end
 
 return TravelDriveMath

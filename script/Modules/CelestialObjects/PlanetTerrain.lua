@@ -163,9 +163,7 @@ end
 -- `step`th; the normal's x 1 on the skirt), quads split from their first corner to their last. Step 1 is the
 -- patch's own grid; the coarser ones read the same tile at every `step`th texel, for a shadow's casters.
 local gridMeshes = {}
-local function grid(step)
-    step = step or 1
-    if gridMeshes[step] then return gridMeshes[step] end
+local function makeGrid(step)
     local mesh = Mesh.Create()
     local n = math.floor(N / step)
     local function vertex(i, j, skirt)
@@ -204,6 +202,11 @@ local function grid(step)
     skirt(function(k) return 0, n - k end)
     gridMeshes[step] = mesh
     return mesh
+end
+
+-- JIT note: apart from the making, whose closures would keep LuaJIT from compiling every loop that asks for a grid.
+local function grid(step)
+    return gridMeshes[step or 1] or makeGrid(step or 1)
 end
 
 -- The atlas, and beside it one texel a slot: the altitudes its tile spans, and how far off the coarser grids lie
@@ -328,7 +331,7 @@ end
 local function levelFor(r, metres)
     local units = ScaleConfig:toGameUnits(metres, "planet")
     -- A level-L patch spans 2 / 2^L of the face, about as many radii.
-    return math.max(0, math.ceil(math.log(2 * r / (N * units)) / math.log(2)))
+    return (math.max(0, math.ceil(math.log(2 * r / (N * units)) / math.log(2))))
 end
 
 ---The rotation `q` (x, y, z, w) applied to `x`, `y`, `z`, in doubles.
@@ -782,15 +785,17 @@ function PlanetTerrain.faceDir(face, x, y)
 end
 
 
+local function coarseFirst(a, b)
+    if a.level ~= b.level then return a.level < b.level end
+    return a.dist < b.dist
+end
+
 ---Makes up to `GEN_PER_FRAME` of the wanted tiles (coarse ones first, then near ones), outside any pass.
 function PlanetTerrain:generate()
     local queue = self.queue
     self.stats.made = 0
     if #queue == 0 then return end
-    table.sort(queue, function(a, b)
-        if a.level ~= b.level then return a.level < b.level end
-        return a.dist < b.dist
-    end)
+    table.sort(queue, coarseFirst)
     local tex = atlasTex()
     local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_patch')
     self.paramsType = self.paramsType or shader:blockType('Params')
@@ -1026,6 +1031,8 @@ local MAX_SEEN = 2047
 -- What the terrain's draws read of this frame, a texture of 8 texels a row: its first row the star's shadow's frame
 -- (include/planet_sun_shadow), then a row a patch seen (its drawUser[0..6], material/planet_terrain).
 local noShadow, frameTex
+-- The rows `frameTex` has: it goes up to the card whole each frame, so it is only as long as the patches seen need.
+local frameTexRows = 256
 local frameRows = ffi.new("float[?]", 32 * (MAX_SEEN + 1))
 ---The star's shadow map the terrain reads (the last frame's: RenderCoreSystem:starShadows); its frame for this
 ---frame's eye goes into `frameRows`.
@@ -1034,7 +1041,7 @@ local function shadowInputs()
     if not noShadow then
         noShadow = Tex2D.Create(1, 1, TexFormat.R32F)
         noShadow:clear(1e30, 0, 0, 0)
-        frameTex = Tex2D.Create(8, MAX_SEEN + 1, TexFormat.RGBA32F)
+        frameTex = Tex2D.Create(8, frameTexRows, TexFormat.RGBA32F)
     end
     local frame = RenderCoreSystem.shadowFrameData
     local map = RenderCoreSystem.shadowMap
@@ -1281,7 +1288,12 @@ function PlanetTerrain.see(core, shown)
         self.cpu.draw = self.cpu.draw + started:getDifference(TimeStamp.Now()) * 1000
     end
     pass:finish()
-    frameTex:setDataBytes(Bytes.FromData(ffi.cast("const uint8_t*", frameRows), ffi.sizeof(frameRows)), PixelFormat.RGBA, DataFormat.Float)
+    if row > frameTexRows then
+        while row > frameTexRows do frameTexRows = 2 * frameTexRows end
+        frameTex = Tex2D.Create(8, frameTexRows, TexFormat.RGBA32F)
+    end
+    frameTex:setDataBytes(Bytes.FromData(ffi.cast("const uint8_t*", frameRows), 128 * frameTexRows), PixelFormat.RGBA,
+        DataFormat.Float)
     if row == 1 then return end
 
     local t = seen

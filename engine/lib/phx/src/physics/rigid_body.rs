@@ -1,5 +1,6 @@
 #![allow(unsafe_code)] // TODO: remove
 
+use std::cell::Cell;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashSet};
 use std::ptr::NonNull;
@@ -70,6 +71,8 @@ pub struct RigidBody {
     // Fields to allow us to reconstruct the collision shape object.
     shape_type: CollisionShapeType,
     shape_scale: f32,
+    /// The shape's bounding radius, once asked for: a convex hull's takes all its corners to find.
+    bounding_radius: Cell<Option<f32>>,
 
     mass: f32,
 
@@ -99,6 +102,7 @@ impl RigidBody {
             triggers: vec![],
             shape_type,
             shape_scale,
+            bounding_radius: Cell::new(None),
             mass: 1.0,
             collidable: true,
             collision_group: rp::InteractionGroups::default(),
@@ -601,11 +605,17 @@ impl RigidBody {
     }
 
     pub fn get_bounding_radius(&self) -> f32 {
-        self.collider
+        if let Some(radius) = self.bounding_radius.get() {
+            return radius;
+        }
+        let sphere = self
+            .collider
             .as_ref()
             .shape()
-            .compute_local_bounding_sphere()
-            .radius() as f32
+            .compute_local_bounding_sphere();
+        let radius = sphere.radius() as f32;
+        self.bounding_radius.set(Some(radius));
+        radius
     }
 
     pub fn get_bounding_radius_compound(&self) -> f32 {
@@ -944,6 +954,7 @@ impl RigidBody {
         self.collider
             .as_mut()
             .set_shape(self.shape_type.shape(scale));
+        self.bounding_radius.set(None);
 
         // Children keep the same relative position.
         for child in self.children.iter_mut() {

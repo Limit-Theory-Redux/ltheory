@@ -204,6 +204,20 @@ end
 
 -- The tracker ------------------------------------------------------------------------------------------
 
+-- The tracker's texts as they were broken into lines last, by their place.
+local trackerLines = {}
+
+---`MapStyle.wrap` of the tracker's text at `place`, broken again only when it or its room is another.
+---@return string[] lines To read only
+local function trackerWrap(place, text, face, size, w, max)
+    local kept = trackerLines[place]
+    if not kept or kept.text ~= text or kept.w ~= w or kept.scale ~= MapStyle.scale then
+        kept = { text = text, w = w, scale = MapStyle.scale, lines = MapStyle.wrap(text, face, size, w, max) }
+        trackerLines[place] = kept
+    end
+    return kept.lines
+end
+
 ---Draws the tracked mission at the top right of a `w` x `h` screen while it has news (`PanelNews`: another
 ---mission, step or count of them, a bar that moved on), always for a tutorial or with `hold`. Returns how
 ---far down it takes the screen in design pixels (`MapStyle.scale`), nil while it doesn't show, and its box in
@@ -232,8 +246,8 @@ function MissionRenderSystem:drawTracker(w, h, hold)
     local tw = math.floor(360 * k)
     local x, y = w - tw - math.floor(24 * k), math.floor(96 * k)
     local ix, iw = x + 16 * k, tw - 30 * k
-    local title = MapStyle.wrap(line.title, F.Semibold, 16, iw, TRACKER_TITLE_LINES)
-    local step = line.step and MapStyle.wrap(line.step, F.Medium, 13, iw - 14 * k, TRACKER_STEP_LINES) or {}
+    local title = trackerWrap("title", line.title, F.Semibold, 16, iw, TRACKER_TITLE_LINES)
+    local step = line.step and trackerWrap("step", line.step, F.Medium, 13, iw - 14 * k, TRACKER_STEP_LINES) or {}
     local more = (math.max(0, #title - 1) * 20 + math.max(0, #step - 1) * 18) * k
     local th = 92 * k + more + (line.progress and 10 * k or 0) + (line.hidden > 0 and 18 * k or 0)
     MapStyle.panel(x, y, tw, th, 0.85 * alpha)

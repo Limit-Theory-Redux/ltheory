@@ -991,6 +991,12 @@ function AdmiralSystem:tick()
     end
 end
 
+---@private
+---@param command table
+function AdmiralSystem:startThinking(command)
+    self.task = FrameScheduler:spawn("admiral", function() self:think(command) end)
+end
+
 ---@param e EventData
 function AdmiralSystem:onPostSim(e)
     local dt = e:deltaTime()
@@ -1008,7 +1014,7 @@ function AdmiralSystem:onPostSim(e)
         local command, now = self.commands[self.next], SimClock:now()
         if not self.task and command.person and not command.awaits and now >= command.thinkAt then
             command.thinkAt = now + self.config.thinkS
-            self.task = FrameScheduler:spawn("admiral", function() self:think(command) end)
+            self:startThinking(command)
         end
         -- One wing a frame, of the fleets in turn. None before they have a plan.
         for i = 0, n - 1 do

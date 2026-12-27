@@ -46,7 +46,7 @@ local function homeIn(view, scale)
 end
 
 --- `c` with its alpha times `alpha`.
-local function faded(c, alpha) return Color(c.r, c.g, c.b, c.a * alpha) end
+local function faded(c, alpha) return (Color(c.r, c.g, c.b, c.a * alpha)) end
 
 ------------------------------------------------------------------------------
 -- The autopilot's line, top centre, while it flies: its target, how far, the
@@ -166,9 +166,10 @@ HudElement.define {
             if not feeds.navigation then return end
             updateAutopilot(feeds.navigation, dt)
         end
+        local function drawn() autopilotLine:render() end
         function element:draw(v)
             view = v
-            HudElement.shifted(v.dx, v.dy, function() autopilotLine:render() end)
+            HudElement.shifted(v.dx, v.dy, drawn)
         end
         return element
     end,
@@ -197,7 +198,7 @@ HudElement.define {
     news = { "zone" },
     new = function()
         local view
-        local zoneText = ""
+        local zoneText, zoneShown, capShown = "", nil, nil -- the line, and the zone and the cap it tells
         local zoneLine = UIComponent.Container {
             align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
             layoutType = GuiLayoutType.Vertical,
@@ -226,12 +227,16 @@ HudElement.define {
                 zoneText = ""
                 return
             end
+            local cap = math.floor(nav.travelCap + 0.5)
+            if zoneText ~= "" and nav.zoneType == zoneShown and cap == capShown then return end
+            zoneShown, capShown = nav.zoneType, cap
             zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
-                Enums.GravityWellZoneNames[nav.zoneType], thousands(nav.travelCap))
+                Enums.GravityWellZoneNames[nav.zoneType], thousands(cap))
         end
+        local function drawn() zoneLine:render() end
         function element:draw(v)
             view = v
-            HudElement.shifted(v.dx, v.dy, function() zoneLine:render() end)
+            HudElement.shifted(v.dx, v.dy, drawn)
         end
         return element
     end,
@@ -271,7 +276,7 @@ HudElement.define {
                     text = function() return cameraText end,
                     font = "Unageo-Medium",
                     size = 20,
-                    color = function() return Color(0.80, 0.88, 0.97, cameraAlpha * view.alpha) end,
+                    color = function() return (Color(0.80, 0.88, 0.97, cameraAlpha * view.alpha)) end,
                     outline = true,
                 },
             },
@@ -304,11 +309,12 @@ HudElement.define {
                 cameraAlpha = 0
             end
         end
+        local function drawn() cameraLabel:render() end
         function element:draw(v)
             view = v
             -- the view skips a component that isn't visible; this one draws only with a text
             if cameraLabel.state.visible() then
-                HudElement.shifted(v.dx, v.dy, function() cameraLabel:render() end)
+                HudElement.shifted(v.dx, v.dy, drawn)
             end
         end
         return element
@@ -378,11 +384,12 @@ HudElement.define {
                 heatText = string.format("STAR HEAT  ·  %d%% OF THE SHIELDS' LIMIT", share)
             end
         end
+        local function drawn() heatLine:render() end
         function element:draw(v)
             view = v
             -- the view skips a component that isn't visible; this one draws only with a text
             if heatLine.state.visible() then
-                HudElement.shifted(v.dx, v.dy, function() heatLine:render() end)
+                HudElement.shifted(v.dx, v.dy, drawn)
             end
         end
         return element
@@ -410,7 +417,7 @@ HudElement.define {
     new = function()
         local view
         local ackText, ackAlpha = "", 0
-        local rows = {}
+        local rows, fleetShown = {}, nil -- the groups' lines, and the feed they tell
         for i = 1, FLEET_GROUPS do rows[i] = "" end
 
         local contents = {
@@ -450,20 +457,24 @@ HudElement.define {
         local element = {}
         function element:update(feeds)
             local fleet = feeds.fleet
-            local groups = fleet and fleet.groups or {}
-            for i = 1, FLEET_GROUPS do
-                local g = groups[i]
-                rows[i] = g and string.format("%d  ·  %s%d %s  ·  %s", g.n, g.name and g.name .. "  ·  " or "", g.count,
-                    g.count == 1 and "ship" or "ships", g.doing) or ""
+            if fleet ~= fleetShown then -- the feed is a new table each time it is refreshed
+                fleetShown = fleet
+                local groups = fleet and fleet.groups or {}
+                for i = 1, FLEET_GROUPS do
+                    local g = groups[i]
+                    rows[i] = g and string.format("%d  ·  %s%d %s  ·  %s", g.n, g.name and g.name .. "  ·  " or "",
+                        g.count, g.count == 1 and "ship" or "ships", g.doing) or ""
+                end
             end
             ackText = fleet and fleet.ack or ""
             local left = fleet and (require("Modules.Player.Managers.PlayerFleet").ACK_S - fleet.ackAge) or 0
             ackAlpha = math.max(0, math.min(1, left / FLEET_ACK_FADE))
         end
+        local function drawn() strip:render() end
         function element:draw(v)
             view = v
             if strip.state.visible() then
-                HudElement.shifted(v.dx, v.dy, function() strip:render() end)
+                HudElement.shifted(v.dx, v.dy, drawn)
             end
         end
         return element
@@ -558,10 +569,11 @@ HudElement.define {
 
         local element = {}
         function element:update(feeds) calls = feeds.comms or {} end
+        local function drawn() log:render() end
         function element:draw(v)
             view = v
             if log.state.visible() then
-                HudElement.shifted(v.dx, v.dy, function() log:render() end)
+                HudElement.shifted(v.dx, v.dy, drawn)
             end
         end
         return element

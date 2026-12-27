@@ -81,7 +81,7 @@ function NavAgentHelper.noseOff(rb, point)
     local dx, dy, dz = point.x - at.x, point.y - at.y, point.z - at.z
     local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
     if distance == 0 then return 0 end
-    return math.deg(math.acos(Math.Clamp((dx * nose.x + dy * nose.y + dz * nose.z) / distance, -1, 1)))
+    return (math.deg(math.acos(Math.Clamp((dx * nose.x + dy * nose.y + dz * nose.z) / distance, -1, 1))))
 end
 
 ---Where an order's facing is now: its entity's position, or its point.
@@ -167,7 +167,7 @@ local EASE_SHARE = 0.9
 local function stoppingRate(error, gain, decel)
     local near = decel / (gain * gain)
     if error <= near then return gain * error end
-    return math.sqrt(2 * decel * (error - near / 2))
+    return (math.sqrt(2 * decel * (error - near / 2)))
 end
 
 ---The axis that brings a ship's spin about one of its axes to what the world's axis asks for, at the
@@ -189,7 +189,7 @@ local function pacedAxis(axis, spin, maxRate, rate, buildS, easeS, drag, dt)
     -- (a collision's spin is left to the drag, which stops it far sooner than the ship eases out of a turn)
     local eased = ShipFlightSystem.EASED_RATES * rate
     spin = Math.Clamp(spin, -eased, eased)
-    if dt <= 0 then return Math.Clamp(axis, -rate / maxRate, rate / maxRate) end
+    if dt <= 0 then return (Math.Clamp(axis, -rate / maxRate, rate / maxRate)) end
     local frequency = math.min(MAX_TURN_FREQUENCY, 1 / dt)
     local limit = math.rad(maxRate) * drag
     local gain = math.min(limit / TURN_SATURATION_ANGLE, frequency * frequency) / drag
@@ -199,7 +199,7 @@ local function pacedAxis(axis, spin, maxRate, rate, buildS, easeS, drag, dt)
     local target = SteeringResponse.slew(spin, wanted, rate / buildS, rate / easeS, dt)
     -- The drag settles the spin at the axis's rate, and a physics step leaves 1 / (1 + drag * dt) of the way
     -- there open: the axis leads the spin by as much.
-    return Math.Clamp((spin + (target - spin) * (1 + 1 / (drag * dt))) / maxRate, -1, 1)
+    return (Math.Clamp((spin + (target - spin) * (1 + 1 / (drag * dt))) / maxRate, -1, 1))
 end
 
 ---Copy one agent's slice of the buffer that `NavWorld:copyAxes` filled into its ship's control input.
@@ -221,8 +221,7 @@ function NavAgentHelper.writeAxes(axes, agent, shipEntity, input, dt, torqueShar
     local pitch, yaw, roll = axes[base + AXIS_PITCH], axes[base + AXIS_YAW], axes[base + AXIS_ROLL]
     local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
     local drag, turnRate = profile.angularDrag, profile.pilotTurnRate
-    local maxPitch, maxYaw, maxRoll = ShipFlightSystem:maxTurnRates(shipEntity)
-    local pitchSpin, yawSpin, rollSpin = ShipFlightSystem:getTurnRates(shipEntity)
+    local maxPitch, maxYaw, maxRoll, pitchSpin, yawSpin, rollSpin = ShipFlightSystem:turnState(shipEntity, profile)
     local drive = shipEntity:get(ConstructComponents.TravelDrive)
     if not (drive and drive:isActive()) then
         pitch = pacedAxis(pitch, pitchSpin, maxPitch, turnRate, profile.turnBuildS, profile.turnEaseS, drag, dt)

@@ -36,7 +36,7 @@ end
 ---@return number
 function GunSize.shot(scale, grows)
     if not scale or not grows then return GunSize.glow(scale) end
-    return math.min(MOST_SHOT, math.sqrt(scale / REFERENCE))
+    return (math.min(MOST_SHOT, math.sqrt(scale / REFERENCE)))
 end
 
 ---How large a gun's hits are, on a hull and on a shield, against their preset's: less for a smaller gun, never more
@@ -44,7 +44,7 @@ end
 ---@param scale number|nil The gun's scale, in game units (nil: as authored)
 ---@return number
 function GunSize.hit(scale)
-    return math.max(LEAST_HIT, GunSize.glow(scale))
+    return (math.max(LEAST_HIT, GunSize.glow(scale)))
 end
 
 ---The size of the emitter a ship of a radius fires its mining laser from, as a gun's scale.

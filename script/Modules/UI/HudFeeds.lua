@@ -703,6 +703,9 @@ function HudFeeds:readTarget(target)
     target.contents = held.lines
 end
 
+-- The contacts of the sensor feed's picture, written into again by the next.
+local keptContacts = {}
+
 --- Refreshes the sensor feed from the ship's sensor and notes its events: nil
 --- without a sensor, or without a rigid body to point it. `update` calls it
 --- after the other feeds.
@@ -715,7 +718,7 @@ function HudFeeds:updateSensor(ship)
         forgetSensor()
         return
     end
-    self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp())
+    self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp(), keptContacts)
     if self.sensor.target then
         self:briefTarget(self.sensor.target, ship)
         self:readTarget(self.sensor.target)

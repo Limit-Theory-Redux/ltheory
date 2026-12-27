@@ -84,7 +84,8 @@ function AsteroidDebrisSystem:enable(game)
     end
     if not self.entity then
         local debris = CelestialComponents.AsteroidDebris()
-        local render = Rendering.Render(function(_, blendMode) self:render(debris, blendMode) end)
+        local render = Rendering.Render(function(_, blendMode) self:render(debris, blendMode) end,
+            { BlendMode.Disabled, BlendMode.Additive })
         render:setShadowFn(function(_, pass, cascade) self:drawShadows(debris, pass, cascade) end)
         self.entity = Entity.Create("AsteroidDebris", debris, render)
     end
@@ -173,7 +174,7 @@ local function wrapOf(cell)
     local lattice = Config.render.asteroidDebris.cluster.lattice
     local most = 0
     for _, L in ipairs(lattice) do most = math.max(most, L / cell) end
-    return math.max(1, math.floor(most * NOISE_PERIOD + 0.5))
+    return (math.max(1, math.floor(most * NOISE_PERIOD + 0.5)))
 end
 
 ---The small rock shapes of the field round the camera, as this frame draws them

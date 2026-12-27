@@ -257,7 +257,7 @@ end
 function GateGuideSystem:onPreRender()
     if not next(self.gates) then return end
     if self.drawer and Registry:hasEntity(self.drawer) then return end
-    self.drawer = Entity.Create("GateGuides", Rendering.Render(render))
+    self.drawer = Entity.Create("GateGuides", Rendering.Render(render, { BlendMode.Disabled, BlendMode.Additive }))
 end
 
 return GateGuideSystem()
