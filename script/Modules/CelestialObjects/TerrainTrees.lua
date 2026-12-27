@@ -76,11 +76,42 @@ function TerrainTrees:bindPlacing(pass, first)
     pass:setInput(first, (PlanetChannelMap.of(self.look)):view(), Samplers.Point)
 end
 
-function TerrainTrees:fillPlacing(p, tier, terrain)
+-- The tile of the patch `dx`, `dy` patches beside `s` on its face, once it is made.
+local function tileBeside(terrain, s, dx, dy)
+    local x, y, across = s.ix + dx, s.iy + dy, 2 ^ s.level
+    if x < 0 or y < 0 or x >= across or y >= across then return nil end
+    return terrain.tiles[terrain.keyOf(s.face, s.level, x, y)]
+end
+
+-- How many of the eight patches round `s` have their tiles.
+local function countBeside(terrain, s)
+    local n = 0
+    for k = 0, 8 do
+        if k ~= 4 and tileBeside(terrain, s, k % 3 - 1, math.floor(k / 3) - 1) then n = n + 1 end
+    end
+    return n
+end
+
+-- The trees in a patch's border shade its ground: they are placed again once more of the ground they stand on is made.
+function TerrainTrees:outdated(terrain, tier, s)
+    if tier.shrubs > 0 then return false end
+    local had = s.tile.treesBeside or 0
+    return had < 8 and countBeside(terrain, s) > had
+end
+
+function TerrainTrees:fillPlacing(p, tier, terrain, s)
     local look, mp = self.look, terrain.material:params()
     p.weather.z, p.weather.w = mp.climateRelief, mp.season
     p.seed, p.ocean, p.dunes, p.earthRadii = look.seed or 0, look.ocean or 0, look.dunes or 0, look.earthRadii or 1
     p.plants, p.shrubs, p.border = look.plants or 0, tier.shrubs, tier.border
+    for k = 0, 8 do
+        local tile = tileBeside(terrain, s, k % 3 - 1, math.floor(k / 3) - 1)
+        if tile then
+            p.around[4 * k], p.around[4 * k + 1] = terrain.slotOrigin(tile.slot)
+            p.around[4 * k + 2] = 1
+        end
+    end
+    if tier.shrubs == 0 then s.tile.treesBeside = countBeside(terrain, s) end
 end
 
 function TerrainTrees:meshFor(tier, cells, nearM)
