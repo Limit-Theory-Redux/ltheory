@@ -2,8 +2,8 @@
 
 use std::f64::consts::PI;
 
-use super::dsp::{BLOCK, RATE, Rng, Stretch, db_to_gain, moves};
-use super::recipe::{Colour, Layer, SourceKind, Wave};
+use super::dsp::{BLOCK, Coefficients, RATE, Rng, State, Stretch, db_to_gain, moves};
+use super::recipe::{Colour, FilterKind, Layer, SourceKind, Wave};
 
 /// One or two channels of equal length. One stands for both sides alike.
 pub(crate) type Channels = Vec<Vec<f32>>;
@@ -307,10 +307,11 @@ fn crackle(layer: &Layer, stretch: Stretch, rng: &Rng) -> Channels {
     for block in 0..stretch.len.div_ceil(BLOCK) {
         let from = (block * BLOCK) as f64 / RATE;
         let expected = rate.at(from as f32).max(0.0) as f64 * BLOCK as f64 / RATE;
-        // How many come by chance when `expected` do on average.
-        let mut chance = dice.unit();
+        // What comes by chance, one after each other's mean time apart on average, has such gaps.
+        let gap = |dice: &mut Rng| -(1.0 - dice.unit()).ln();
+        let mut chance = gap(&mut dice);
         while chance < expected {
-            chance += dice.unit().max(1e-3);
+            chance += gap(&mut dice);
             let at = from + dice.unit() * BLOCK as f64 / RATE;
             let hz = low as f64 * (high as f64 / low as f64).powf(dice.unit());
             let gain = db_to_gain(-layer.spread * dice.unit() as f32) as f64
@@ -319,11 +320,18 @@ fn crackle(layer: &Layer, stretch: Stretch, rng: &Rng) -> Channels {
             let pan = dice.signed() as f32 * layer.width;
             let rough = layer.rough as f64;
             let seed = dice.part(block as u64);
+            // A tone that rings on is a drop of water: this one is gone after three waves.
+            let knock = seconds.min(3.0 / hz);
+            let around = Coefficients::new(FilterKind::Band, hz, 0.8, 0.0);
+            // A deep band holds little of the noise, and is to be as strong as a high one.
+            let lift = 0.6 * (RATE / hz).sqrt();
             for (channel, side) in channels.iter_mut().zip([1.0 + pan, 1.0 - pan]) {
-                let mut noise = seed.clone();
+                let (mut noise, mut state) = (seed.clone(), State::default());
                 add(channel, looped, at, seconds, |t| {
-                    let ring = (t * hz * 2.0 * PI).sin() * (1.0 - rough) + noise.signed() * rough;
-                    ring * 10f64.powf(-3.0 * t / seconds) * gain * side as f64
+                    let knock = (t * hz * 2.0 * PI).sin() * 10f64.powf(-3.0 * t / knock);
+                    let grit =
+                        state.run(&around, noise.signed() * lift) * 10f64.powf(-3.0 * t / seconds);
+                    (knock * (1.0 - rough) + grit * rough) * gain * side as f64
                 });
             }
         }

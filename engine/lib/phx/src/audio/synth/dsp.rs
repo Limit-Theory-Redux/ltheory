@@ -84,7 +84,7 @@ impl Stretch {
 /// Coefficients of a state variable filter (after A. Simper, "Solving the continuous SVF equations using
 /// trapezoidal integration"), which stays stable while its frequency moves.
 #[derive(Clone, Copy)]
-struct Coefficients {
+pub(crate) struct Coefficients {
     a1: f64,
     a2: f64,
     a3: f64,
@@ -94,7 +94,7 @@ struct Coefficients {
 }
 
 impl Coefficients {
-    fn new(kind: FilterKind, hz: f64, q: f64, db: f64) -> Self {
+    pub fn new(kind: FilterKind, hz: f64, q: f64, db: f64) -> Self {
         let warped = (PI * (hz / RATE).clamp(1e-5, 0.49)).tan();
         let a = 10f64.powf(db / 40.0);
         let (g, k, m0, m1, m2) = match kind {
@@ -129,14 +129,14 @@ impl Coefficients {
 }
 
 #[derive(Clone, Copy, Default)]
-struct State {
+pub(crate) struct State {
     ic1: f64,
     ic2: f64,
 }
 
 impl State {
     #[inline]
-    fn run(&mut self, c: &Coefficients, v0: f64) -> f64 {
+    pub fn run(&mut self, c: &Coefficients, v0: f64) -> f64 {
         let v3 = v0 - self.ic2;
         let v1 = c.a1 * self.ic1 + c.a2 * v3;
         let v2 = self.ic2 + c.a2 * self.ic1 + c.a3 * v3;

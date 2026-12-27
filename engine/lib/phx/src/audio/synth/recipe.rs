@@ -76,7 +76,8 @@ pub enum SourceKind {
     Strike,
     /// Regular pushes of `ms` at `rate` a second, each as strong as `pattern` says in turn: a motor.
     Pulses,
-    /// Many short grains at random times, `rate` a second on average: sparks, splitting rock, debris.
+    /// Many short grains at random times, `rate` a second on average: sparks, splitting rock, debris. Each is a
+    /// knock of a few waves and grit of up to 1.5 `ms`, both around a pitch out of `range`.
     Crackle,
 }
 
@@ -294,7 +295,7 @@ pub struct Layer {
     /// A blast's positive phase, a strike's or pulse's contact, a grain's length to 60 dB down.
     #[serde(default)]
     pub ms: Option<f32>,
-    /// Share of noise in a strike or a grain, 0 to 1.
+    /// Share of noise in a strike, or of grit in a grain, 0 to 1.
     #[serde(default)]
     pub rough: f32,
     /// A blast or strike comes again: `{ seconds, dB }` each.

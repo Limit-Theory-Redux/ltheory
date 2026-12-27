@@ -447,6 +447,55 @@ mod tests {
         SourceKind::Crackle,
     ];
 
+    fn crackle(rate: f32, seconds: f32) -> Vec<f32> {
+        let mut layer = layer(SourceKind::Crackle);
+        layer.rate = Some(Curve::Fixed(rate));
+        layer.spread = 0.0;
+        layer.width = 0.0;
+        let stretch = Stretch {
+            len: (seconds as f64 * RATE) as usize,
+            turn: None,
+        };
+        source::render(&layer, stretch, &Rng::new(5)).remove(0)
+    }
+
+    #[test]
+    fn a_crackle_has_as_many_grains_as_asked_for() {
+        // Grains of random signs add up by their power.
+        let power = |rate| crackle(rate, 40.0).iter().map(|s| s * s).sum::<f32>();
+        let one = power(100.0) / 100.0;
+        for rate in [400.0, 1500.0] {
+            let grains = power(rate) / one;
+            assert!((grains / rate - 1.0).abs() < 0.12, "{grains} for {rate}");
+        }
+    }
+
+    #[test]
+    fn a_grain_does_not_ring() {
+        let mut layer = layer(SourceKind::Crackle);
+        layer.rate = Some(Curve::Fixed(2.0));
+        layer.range = Some([1000.0, 1000.0]);
+        layer.ms = Some(60.0);
+        layer.rough = 0.0;
+        let stretch = Stretch {
+            len: RATE as usize * 4,
+            turn: None,
+        };
+        let grains = source::render(&layer, stretch, &Rng::new(5)).remove(0);
+        // A grain is over once a whole wave has stayed 40 dB below the loudest sample.
+        let quiet = peak(&grains) * 0.01;
+        let (mut longest, mut started, mut last) = (0, None, 0);
+        for (at, _) in grains.iter().enumerate().filter(|(_, s)| s.abs() > quiet) {
+            if started.is_none() || at - last > 48 {
+                started = Some(at);
+            }
+            last = at;
+            longest = longest.max(at + 1 - started.unwrap_or(at));
+        }
+        // Three waves of 1000 Hz.
+        assert!((48..=150).contains(&longest), "{longest} samples");
+    }
+
     #[test]
     fn every_source_makes_a_sound_without_a_fault() {
         for source in KINDS {
