@@ -776,7 +776,7 @@ local function drawCost(task)
         Style.money(quote.total, 15, C.Ink)
         local parts = { string.format("goods %s", Style.thousands(quote.purchases)),
             string.format("haulage %s", Style.thousands(quote.fees)) }
-        if quote.crew > 0 then parts[#parts + 1] = string.format("a hired crew %s", Style.thousands(quote.crew)) end
+        if quote.crew > 0 then parts[#parts + 1] = string.format("a construction ship %s", Style.thousands(quote.crew)) end
         if quote.permit > 0 then
             parts[#parts + 1] = string.format("a permit from %s %s", EntityName.of(quote.holder, "the realm"),
                 Style.thousands(quote.permit))
@@ -784,7 +784,11 @@ local function drawCost(task)
         if quote.capital > 0 then
             parts[#parts + 1] = string.format("%s to open with, which stays the station's", Style.thousands(quote.capital))
         end
-        Style.wrapped(table.concat(parts, ", ") .. ". What is left over comes back.", 11, C.Ink3, F.Regular, CONTROL_W)
+        local text = table.concat(parts, ", ") .. ". What is left over comes back."
+        if quote.ownDrones then
+            text = text .. " Your own drones will build this. If they leave, you pay for a construction ship."
+        end
+        Style.wrapped(text, 11, C.Ink3, F.Regular, CONTROL_W)
     end)
 end
 

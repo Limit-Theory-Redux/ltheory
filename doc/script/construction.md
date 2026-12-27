@@ -52,23 +52,53 @@ The goods wait in the building's inventory until it is finished.
 
 ## Work
 
-The drones aboard the bays of the owner's stations and carriers within `drone.reachM` build: each puts
+The drones aboard the bays of the owner's stations and ships within `drone.reachM` build: each puts
 `drone.massPerS` of the goods on hand in place, never more than has come. A bay that fights, or has
-drones out, builds nothing meanwhile.
-
-An owner with no bay in reach hires a **building crew** with the site: `crew.drones` drones, for
-`crew.share` of the goods' start prices, spent out of the project. A site whose goods have lain there
-for `crew.afterS` with no drone to build them, its owner's stations lost, hires one too, if its owner
-can pay it.
+drones out, builds nothing meanwhile. Gun drones of stations and carriers build, and so do the unarmed
+builders of an industry ship ([economy](economy.md#industry-ships)): one of the owner's that mines in
+reach builds as it does, and one that works elsewhere isn't called away for it.
 
 Work is counted, not flown, so it goes on far from the camera
-too; near it, `StationDroneSystem` shows the drones carrying crates from the bays to the hull.
+too; near it, `StationDroneSystem` shows the drones carrying crates from the bays, or from a hired ship,
+to the hull.
+
+### Hired ships
+
+An owner with no bay in reach hires a **construction ship** with the site, an industry ship
+(`crew.ship`) with its own drones. A site whose goods have lain there for `crew.afterS` with no drone to
+build them, its owner's stations lost, hires one too, if its owner can pay it. The hire is a project of
+its own under the building's, `HireShip` ([projects](projects.md)), the same for the factions and the
+player.
+
+- **It comes** into the system by the nearest shipyard that isn't its hirer's enemy; with none, as a ship
+  bought there does: by the first station of its hirer's faction, or of the system; with no station,
+  out of a gate. It flies to a spot off the hull and parks (`ParkingSpot`): `hired.gapM` from hull to hull, clear
+  of the ports' ways in, of other stations, sites and planets, and of the spots of other hired ships. The spot is
+  on the side the ship comes from, so its straight way there never comes nearer the hull than the spot, and
+  stopping short of it, by up to two of its radii, only leaves more room.
+- **It works**: there its drones build at that site (`ConstructionSites.hiredAt`).
+- **It leaves** through the nearest gate once its project has ended, finished or called off.
+
+It is an independent's ship: its captain owns it, so its hirer can't order, sell or keep it, and it is on
+none of the player's ship lists. On its way it can be attacked as any other ship. One hired by marauders
+flies as theirs.
+
+Its pay for a whole site is `crew.share` of the goods' start prices, held in the `HireShip` project's escrow
+and paid as the work is done, in instalments of `hired.payShare`. What is left goes back to the building's
+project. A ship lost costs only what it had built, and another comes `hired.againS` later; when the owner has
+a bay in reach by then, the hire is called off instead. A building its owner calls off pays no instalment
+that is not full yet.
+
+`Contractors` runs the ships, and the project's method, `SendShip`, sends and pays them. A ship's
+`ContractorComponent` names its project, which says whose it is, for what and where. Neither knows what is
+built: a further job is an entry of `Contractors.Jobs`, with the ship that does it and whether its work still
+goes on.
 
 ## Money
 
 The owner's project (`BuildStation`, `ExpandStation`) holds the building's budget
 (`ConstructionSites.budgetOf`): the goods with a reserve for rising prices, the haulers' fees, and for a
-new station the working capital its kind starts with. A hired crew's pay is held by it too; a permit is
+new station the working capital its kind starts with, paid the moment it opens. A hired ship's pay comes out of it too; a permit is
 paid from the owner's account. The project's method, `BuildWithDrones`, pays the
 goods' share to the site's account, which bids with it. If prices rise past the reserve, the owner tops
 it up as far as it can. What is left when it is finished goes back.
@@ -90,13 +120,15 @@ it up as far as it can. What is left when it is finished goes back.
 
 A jump tears the system down, but what is being built there is kept in its records (`FarAssets`, see
 [player](player.md)): the player's sites and extensions, with their goods, credits and project, and the
-new stations of the factions the history knows. A faction's extension is not kept: its station is made
+new stations of the factions the history knows. A hired ship on its way or at work goes
+with its site, its project, crew and hull as they are. A faction's extension is not kept: its station is made
 anew from the history. Its bids and haul contracts end first and their credits come back to it
 (`packUp`).
 
 When the player is back, the site stands where it was and has moved on by the time passed (`advance`):
 
-- its drones built as fast as when the player left, in what was there;
+- its drones built as fast as when the player left, in what was there; a hired ship that was on its way
+  is at its spot, and built from `hired.flightS` after they left;
 - the goods made in the system came at a rate that brings a whole site's in `awaySupplyS`, paid at what
   the site bids, and their haulers with them;
 - the rest came from outside at once.
@@ -118,7 +150,7 @@ nothing in the system any more is gone.
 ## Saves
 
 A site's hull is the archetype `spawner.site`, built again from its kind, seed and owner's style; the
-`ConstructionSite`, inventory, account, orders and projects are saved components
+`ConstructionSite`, a hired ship's `Contractor`, inventory, account, orders and projects are saved components
 ([savegame](savegame.md)). An extension is saved as it is. What is being built in other systems is in
 the section `player.farAssets`.
 
@@ -126,7 +158,8 @@ the section `player.farAssets`.
 
 - Station module kits as items of their own, made at a kit yard: a module's `kit` lists the goods a
   kit would be made of.
-- A constructor ship, and a hull that grows piece by piece: the hologram lights up from one end to the
+- A construction ship of one's own to buy, and other jobs for a hired one.
+- A hull that grows piece by piece: the hologram lights up from one end to the
   other as it is built.
 - Module slots and a reactor budget: `maxModules` is the limit.
 - An industry planner that chooses what the system lacks: a new station is of a kind its owner runs.
@@ -136,6 +169,6 @@ the section `player.farAssets`.
 - `Economy/ConstructionTest`: founding, goods, drones, credits, extensions, giving up and loss, stepped by hand.
 - `Economy/ConstructionSceneTest`: a living system's haulers supply a site until it is a working station.
 - `Player/PlayerStationTest`: the player's outpost from the task to the working station: the permit, the
-  hired crew, a jump away and back, a save and a load, money in and out, the guard switch, an extension and
+  hired ship (lost on its way, then at work, paid and gone), a jump away and back, a save and a load, money in and out, the guard switch, an extension and
   its first earnings; and a faction's site kept over the jump.
 - `Save/GameSaveTest`: a site and an extension under way are saved, loaded and go on.

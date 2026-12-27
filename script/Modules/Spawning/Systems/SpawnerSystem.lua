@@ -175,6 +175,8 @@ function SpawnerSystem:reset()
     self.known = {}
     -- The hull design of each faction's ships of a kind: a seed, keyed "<faction leader id>:<kind>".
     self.designs = {}
+    -- The seed of the design of each kind of ship that is for hire (`hireDesign`).
+    self.hireDesigns = {}
     -- Their hulls, made ahead of their first ship and held while the scene lasts (`prepareDesigns`),
     -- by the same key.
     self.designHulls = {}
@@ -291,6 +293,19 @@ function SpawnerSystem:designsReady(owner, kindName, seed)
         if held[i] == nil then return false end
     end
     return true
+end
+
+---The design the ships of a kind that are for hire here are built on, one a system, or nil while its hull is being
+---made (the first ask starts it): whoever hires one asks again later.
+---@param kindName string A `ShipKindDefs` key
+---@return integer|nil seed
+function SpawnerSystem:hireDesign(kindName)
+    local kind, key = ShipKinds[kindName], "hire:" .. kindName
+    local seed = self.hireDesigns[kindName] or self.rng:get31()
+    self.hireDesigns[kindName] = seed
+    self:makeHulls(key, { seed }, kind, SpawnerSystem.hullConfigOf(kind, {}))
+    if self.designHulls[key][1] == nil then return nil end
+    return seed
 end
 
 function SpawnerSystem:registerEvents()
