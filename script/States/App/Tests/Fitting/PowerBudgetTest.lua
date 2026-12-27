@@ -424,8 +424,31 @@ function PowerBudgetTest:checkFoundLaser(style)
     destroy(ship)
 end
 
----Logs what a kind's default loadout draws; `nozzles` counts its engine slots in each style.
-local function logLoadout(kindName, slots, nozzles)
+---@class PowerHullCount
+---@field least integer The fewest engine slots a style gives the kind
+---@field most integer
+---@field outputs table<number, string[]> The styles by the output of the reactor they give it, in MW
+
+---Counts a kind's hull in one style: a longer one has larger slots, and with them a larger reactor.
+---@param styleName string
+---@param slots SlotsComponent
+---@param count PowerHullCount|nil The kind's count so far
+---@return PowerHullCount
+local function countHull(styleName, slots, count)
+    local engines, power = Fitting.SlotLayout.count(slots:getSlots(), "engine"), ShipPower(slots)
+    power:measure()
+    count = count or { least = engines, most = engines, outputs = {} }
+    count.least, count.most = math.min(count.least, engines), math.max(count.most, engines)
+    local styles = count.outputs[power:getOutput()] or {}
+    styles[#styles + 1], count.outputs[power:getOutput()] = styleName, styles
+    return count
+end
+
+---Logs what a kind's default loadout draws, and its engine slots and reactors in all styles.
+---@param kindName string
+---@param slots SlotsComponent
+---@param count PowerHullCount
+local function logLoadout(kindName, slots, count)
     local power, sum = ShipPower(slots, kindName), 0
     power:measure()
     local at = {}
@@ -444,15 +467,21 @@ local function logLoadout(kindName, slots, nozzles)
         local module = slots:getModule(slot.id)
         if module and module.type == "engine" then sum = module.power.full end
     end
+    local outputs = {}
+    for output, styles in pairs(count.outputs) do
+        outputs[#outputs + 1] = string.format("%g MW: %s", output, table.concat(styles, ", "))
+    end
+    table.sort(outputs)
+    Log.Info("PowerBudgetTest: REACTORS %-13s %s", kindName, table.concat(outputs, "; "))
     Log.Info("PowerBudgetTest: LOADOUT %-13s output %6.1f idle %6.1f flying %6.1f full %6.1f boosted %6.1f"
         .. " (%s MW an engine, %d to %d nozzles)", kindName, power:getOutput(), at.idle, power:getAsked(), at.full,
-        at.boosted, sum, nozzles.least, nozzles.most)
+        at.boosted, sum, count.least, count.most)
 end
 
 function PowerBudgetTest:onInit()
     self.passed, self.failures, self.over = 0, {}, 0
     self.rng = RNG.Create(SEED)
-    local names, styled, loadouts, nozzles = {}, nil, {}, {}
+    local names, styled, loadouts, counts = {}, nil, {}, {}
     for name in pairs(HullStyles.styles) do names[#names + 1] = name end
     table.sort(names)
     self:checkOrders()
@@ -466,10 +495,7 @@ function PowerBudgetTest:onInit()
                 local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, {
                     generation = HullStyles.generationOf(style, kind.style or kindName), hull = hull,
                     scale = Config.game.shipHulls.scale[hull], loadout = kindName })
-                local engines = Fitting.SlotLayout.count(slots:getSlots(), "engine")
-                local count = nozzles[kindName] or { least = engines, most = engines }
-                count.least, count.most = math.min(count.least, engines), math.max(count.most, engines)
-                loadouts[kindName], nozzles[kindName] = slots, count
+                loadouts[kindName], counts[kindName] = slots, countHull(styleName, slots, counts[kindName])
             end
         end
     end
@@ -481,7 +507,7 @@ function PowerBudgetTest:onInit()
     self:checkLeaving(styled)
     self:checkBays(styled)
     self:checkFoundLaser(styled)
-    self:logLoadouts(loadouts, nozzles)
+    self:logLoadouts(loadouts, counts)
 
     Log.Info("PowerBudgetTest: %d checks passed, %d failed", self.passed, #self.failures)
     if #self.failures > 0 then
@@ -491,16 +517,16 @@ function PowerBudgetTest:onInit()
 end
 
 ---The default loadouts of every kind, and the player's, in a fighter's hull.
-function PowerBudgetTest:logLoadouts(loadouts, nozzles)
+function PowerBudgetTest:logLoadouts(loadouts, counts)
     local hull = HullClasses:sizeOf("Fighter")
     loadouts.Player = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, { hull = hull,
         generation = HullStyles.generationOf(HullStyles.forFactionType(nil), "Fighter"),
         scale = Config.game.shipHulls.scale[hull], loadout = "Player" })
-    nozzles.Player = nozzles.Fighter
+    counts.Player = counts.Fighter
     local names = {}
     for name in pairs(loadouts) do names[#names + 1] = name end
     table.sort(names)
-    for _, name in ipairs(names) do logLoadout(name, loadouts[name], nozzles[name]) end
+    for _, name in ipairs(names) do logLoadout(name, loadouts[name], counts[name]) end
 end
 
 return PowerBudgetTest
