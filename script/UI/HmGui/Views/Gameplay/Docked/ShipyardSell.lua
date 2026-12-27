@@ -11,6 +11,7 @@ local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local FleetsLook = require("UI.HmGui.Views.Gameplay.Docked.FleetsLook")
 local LoadoutStage = require("UI.HmGui.Views.Gameplay.Docked.LoadoutStage")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local ShipTierDefs = require("Shared.Definitions.ShipTierDefs")
 local Registry = require("Core.ECS.Registry")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -32,9 +33,6 @@ local STAGE_W, STAGE_H = 420, 270
 local PRICE_ROW_H = 30
 -- The goods a sale names before it counts the rest.
 local GOODS_NAMED = 2
-
-local HULL_NAMES = {}
-for name, value in pairs(Enums.ShipHulls) do HULL_NAMES[value] = name end
 
 -- The ship picked, and the one whose Sell waits for a Confirm, by id.
 local state = { selected = nil, asking = nil }
@@ -81,7 +79,7 @@ local function shipRow(station, sale)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     local hover = Style.hover()
     Gui:setBackgroundColor(on and C.HoloDim or (hover and C.Raise or C.Clear))
-    FleetsLook.hullIcon(row.hull, 22, C.Ink)
+    FleetsLook.hullIcon(row.sizeTier, 22, C.Ink)
     Gui:beginVerticalContainer()
     Gui:setSpacing(5)
     -- Room for the chip's border, which sits outside its size.
@@ -127,7 +125,7 @@ local function head(sale, width, clock)
     Gui:setPadding(PAD, 0)
     Gui:setSpacing(8)
     Style.text(row.name, 24, C.Ink, F.Semibold)
-    Style.text(string.format("%s \u{00b7} %s hull", kind and kind.name or row.kind, HULL_NAMES[row.hull] or "?"), 13,
+    Style.text(string.format("%s, %s", kind and kind.name or row.kind, ShipTierDefs.label(row.sizeTier)), 13,
         C.Ink3, F.Regular)
     Style.gap(nil, 6)
     Gui:beginHorizontalContainer()

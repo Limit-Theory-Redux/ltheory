@@ -291,7 +291,7 @@ local function buildSetup(game, index)
         local position, dist = placeObject(game, spec, pos, forward, right, up)
         local entity, handle, marker = newObject(game, spec, position, dist)
         local signature = SensorComponents.SensorSignature {
-            kind = spec.kind, label = spec.label, radius = spec.radius, hull = spec.hull, mw = spec.mw,
+            kind = spec.kind, label = spec.label, radius = spec.radius, sizeTier = spec.sizeTier, mw = spec.mw,
             activity = spec.activity, name = spec.name, details = spec.details, contents = spec.contents,
             shield = spec.shield, standing = spec.standing,
         }
@@ -372,7 +372,7 @@ local function listenerLines(game, sensor)
             end
             local heard = reading and reading.tier >= 1
             local line = string.format("%s: %s", string.upper(object.spec.label),
-                heard and string.format("HEARS YOU, T%d (%s)", reading.tier, string.upper(reading.why))
+                heard and string.format("HEARS YOU, L%d (%s)", reading.tier, string.upper(reading.why))
                 or "DOESN'T HEAR YOU" .. (reading and " (" .. string.upper(reading.why) .. ")" or ""))
             local dist = distanceBetween(shipPos, SensorSystem:positionOf(object.entity)) / G
             if pulseHeard and dist <= SensorModel.heardWithin(state.dials.power) then
