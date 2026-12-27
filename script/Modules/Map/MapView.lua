@@ -149,6 +149,9 @@ local MapView = Class("MapView", function(self, options)
     self.playerShip = options.playerShip
     ---@type MapPilot|nil
     self.pilot = options.pilot
+    -- Whether the player is in a port; with a screen's name it also closes the map and opens that screen there.
+    ---@type (fun(name: string|nil): boolean)|nil
+    self.openScreen = options.openScreen
     self.camera = MapCamera()
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
@@ -1279,6 +1282,7 @@ require("Modules.Map.MapRocks")(MapView)
 require("Modules.Map.MapAreas")(MapView)
 require("Modules.Map.MapPick")(MapView)
 require("Modules.Map.MapWings")(MapView)
+require("Modules.Map.MapBuild")(MapView)
 require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapPilot")(MapView)
 require("Modules.Map.MapFilter")(MapView)

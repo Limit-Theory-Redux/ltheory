@@ -717,7 +717,8 @@ with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
   take its contracts, the money it puts in each run, and when it gives up. Build ship and Fleet run
   for the player too: the ships come beside the shipyard, crewed by the player's employees, into the
   player's fleet. Build station founds one beside a station, a planet or a field the player knows
-  (`places`) through `ConstructionSites`, which says what it costs (`quoteOf`) and makes its project once
+  (`places`), or at a free spot chosen on the map (`buildAt`; the spot is only of use in its own system),
+  through `ConstructionSites`, which says what it costs (`quoteOf`) and makes its project once
   the site stands; its run waits while the player is in another system. Extend station does the same with
   a module of a station of theirs (`operationAt` finds or makes the operation for one). Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
   orders guard the player's ship); `problem(task)` says why a task can't start.
