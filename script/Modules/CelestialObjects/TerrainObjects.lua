@@ -109,17 +109,7 @@ end
 ---@param p table
 ---@param tier table
 ---@param terrain PlanetTerrain
----@param s table the patch, one of `seen`
-function TerrainObjects:fillPlacing(p, tier, terrain, s) end
-
----Whether a patch whose objects are placed is to have them placed again, as more is known round it now.
----@param terrain PlanetTerrain
----@param tier table
----@param s table the patch, one of `seen`
----@return boolean
-function TerrainObjects:outdated(terrain, tier, s)
-    return false
-end
+function TerrainObjects:fillPlacing(p, tier, terrain) end
 
 ---The shared mesh of `cells` x `cells` objects of `tier`, seen from `nearM` metres.
 ---@param tier table
@@ -168,7 +158,7 @@ function TerrainObjects:update(terrain)
                     s.dx, s.dy, s.dz = terrain.faceDir(d.face, s.firstX + 0.5 * size, s.firstY + 0.5 * size)
                     local slot = slotOf(at, tier)
                     if slot then usedAt[slot] = tick end
-                    if not slot or at.objectsClimate[tier.id] ~= climate or self:outdated(terrain, tier, s) then
+                    if not slot or at.objectsClimate[tier.id] ~= climate then
                         queue.n = queue.n + 1
                         queue[queue.n] = s
                     end
@@ -218,7 +208,7 @@ function TerrainObjects:make(terrain, terrainAtlas)
         p.centreHi.z, p.centreLo.z = split(s.dz)
         p.place.x, p.place.y, p.place.w = s.ix % 4096, s.iy % 4096, math.min(4096, 2 ^ s.level)
         p.place.z = (s.face - 1) * 65536 + math.floor(s.ix / 4096) * 256 + math.floor(s.iy / 4096)
-        self:fillPlacing(p, tier, terrain, s)
+        self:fillPlacing(p, tier, terrain)
         pass:drawFullscreen()
         self.stats.made = self.stats.made + 1
     end

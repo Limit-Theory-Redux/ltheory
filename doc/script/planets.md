@@ -573,8 +573,6 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), row by
     row of cells toward the star. It looks at more cells beside the way than a crown's shadow is wide, and a tree's
     shade fades before the edge of what is looked at, so no cell shows as a straight line in it.
-    A tile's border holds the trees of the tiles beside it, each placed on that tile's own ground, so a shadow goes on
-    over the border. A tile made before those beside it is placed again once they are there.
   - Each tree ends at a distance of its own over the last quarter of their range, at close to its full size, and the
     ground shows as large a share of its painted crowns there as trees have ended: no line where one hands over to
     the other.
@@ -790,8 +788,7 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - `Gen/TerrainTreesTest` places the trees of a square of patches under one climate at a time and checks that a wet
   temperate land is closed forest, its crowns over as much of the ground as its rule has; that a dry one has few
   trees and more shrubs, a desert and a polar land none; that a cold one's are conifers; that a patch's border
-  holds its neighbours' trees, in closed forest and on hills with woods in patches, and a patch placed again has the
-  same.
+  holds its neighbours' trees and a patch placed again has the same.
 - `Gen/TreeImagesTest` checks that each kind of tree grows the same twice inside its ball, that each of its pictures
   shows it and none cuts it off, and that a spray's picture covers a fair share of its square.
   `LTHEORY_TREES=<dir>` saves the pictures.

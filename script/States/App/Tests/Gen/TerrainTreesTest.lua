@@ -6,8 +6,7 @@
 -- - a cold one's are conifers, a temperate one's mostly not;
 -- - land between wet and dry is forest in some places and open in others, and the grass's tiles, whose shader reads the
 --   ground's noise from its volume, have each in the same places as the trees;
--- - a patch's border holds its neighbours' trees, in closed forest as on hilly land with patches of woods, and a patch
---   placed again has the same;
+-- - a patch's border holds its neighbours' trees, and a patch placed again has the same;
 -- - none before its climate is known, on a world without plants, or under the sea.
 local Application   = require('States.Application')
 local PlanetTerrain = require('Modules.CelestialObjects.PlanetTerrain')
@@ -25,8 +24,6 @@ local SIDE = 2
 local PLACE = { face = 3, x = 0.231, y = -0.318 }
 -- The share of a border's trees its neighbour must have too (all but those a rounding of the ground turns).
 local SHARED = 0.98
--- Metres of height a unit of a hilly world's climate map, about as an Earth's.
-local HILLS_M = 30000
 -- Places far apart (a row over a face, some 370 km each) to look for forest and open land in, and how many of them must
 -- agree: a stretch's edge may run through one's patches.
 local PLACES, AGREE = 16, 14
@@ -52,9 +49,9 @@ local function climate(mean, swing, rain)
     return map
 end
 
----A material with that climate, or none; `relief` its map's metres of height a unit (0).
-local function material(map, relief)
-    local params = { hasClimate = map and 1 or 0, climateRelief = relief or 0, season = 0 }
+---A material with that climate, or none.
+local function material(map)
+    local params = { hasClimate = map and 1 or 0, climateRelief = 0, season = 0 }
     return { textures = { climate = map }, params = function() return params end }
 end
 
@@ -222,16 +219,11 @@ function TerrainTreesTest:run()
     self:check(forests >= 3 and forests <= PLACES - 3 and agree >= AGREE,
         "land between wet and dry is forest in %d of %d places, and the grass has the trees' woods in %d (%s)", forests,
         PLACES, agree, table.concat(seen, ", "))
-    -- Woods in patches on hills: whether a tree stands there goes by its own ground's height and slope.
-    local hilly = place(wooded, material(climate(285, 9, 780), HILLS_M))
-    held, shared = borders(hilly)
-    self:check(held > 30 and shared >= SHARED * held,
-        "%d of the %d trees in the borders of hilly patches are their neighbours'", shared, held)
     local none = {
         { "a desert", wooded, climate(298, 6, 25) }, { "a polar land", wooded, climate(255, 12, 300) },
         { "a world without plants", world(0), wet }, { "a world whose climate is not known", wooded, nil },
     }
-    local placed = { forest, again, steppe, boreal, hilly }
+    local placed = { forest, again, steppe, boreal }
     for _, case in ipairs(none) do
         local terrain = place(case[2], material(case[3]))
         placed[#placed + 1] = terrain
