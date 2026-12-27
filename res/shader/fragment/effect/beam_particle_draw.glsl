@@ -10,7 +10,7 @@ void main() {
   BeamPoint b = beamPoint();
   float core = glowLine(b.s, 16.0, b.pixels);
   float sheath = exp(-pow2(b.s * 3.0));
-  vec3 c = glowHot(color, 0.85) * core * 2.4 + color * sheath * 0.35;
+  vec3 c = glowHot(color, mix(0.2, 0.85, b.hot)) * core * 2.4 + color * sheath * mix(0.6, 0.35, b.hot);
 
   if (b.detail > 0.0) {
     // The strands draw in at the muzzle and wind out from it; each is brighter on the near side of

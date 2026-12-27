@@ -6,7 +6,7 @@ local function metres(m)
 end
 
 ---The mining laser: the beam a miner plays on an asteroid's ore. A beam effect for `BeamEntity`'s
----drawing only; it does no damage.
+---drawing only; it does no damage. Its width and light are a gun's of `GunSize`'s reference: a ship's follow its size.
 local MiningLaser = {
     effect = {
         kind = Enums.Weapon.Effect.Beam,
