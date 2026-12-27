@@ -41,6 +41,8 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---@field turn number[] Its turn {yaw, pitch, roll} (radians)
 ---@field share number|nil A broken hull's share of its pieces still there (0..1)
 ---@field spread number|nil How far a broken hull's pieces drifted apart, against a fresh break (1)
+---@field loose number|nil The share of a broken hull's pieces, its smallest, that drifted off by `looseSpread`
+---@field looseSpread number|nil
 ---@field scrap number|nil Units of scrap in it (its kind's when nil)
 ---@field cargo { item: integer, units: integer }[] What it holds, in a set order (its state keeps the units
 ---left in this order)
@@ -205,7 +207,11 @@ local function wreckage(spec, rng, rules)
     local w = weathering(spec.age)
     local own = spec.sides[1]
     local spread = rules.kind.spread and rules:draw(rng, "spread") or 1.2 + w
-    local pieces = { brokenStation(rng, rules, own, spec, spread, string.format("%s station", own.name or "a lost")) }
+    local station = brokenStation(rng, rules, own, spec, spread, string.format("%s station", own.name or "a lost"))
+    if rules.kind.loose then
+        station.loose, station.looseSpread = rules:draw(rng, "loose"), rules:draw(rng, "looseSpread")
+    end
+    local pieces = { station }
     for s, side in ipairs(spec.sides) do
         for _ = 1, rules:draw(rng, s == 1 and "ownShips" or "otherShips") do
             local ship = side.ships[rng:getInt(1, #side.ships)]

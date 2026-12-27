@@ -241,10 +241,13 @@ local function breakUp(piece, mesh, material, position, rotation, scale, age)
     local field = DebrisFieldSystem:breakUp(DebrisFieldSystem.pose(position, rotation, scale,
         mesh:getRadius() * scale), mesh, material, piece.seed, brokeAt)
     local data = field:get(Salvage.DebrisField)
-    -- Drifted as far apart as it asks; a piece that barely drifted barely turns.
-    local spread = piece.spread or 1
-    local turning = math.min(1, spread)
-    for _, m in ipairs(data.motions) do
+    -- Drifted as far apart as it asks; a piece that barely drifted barely turns. Of those still there (the
+    -- largest: `setShown`) the smallest may have come loose.
+    local still = math.ceil(#data.motions * (piece.share or 1))
+    local held = still - math.floor(still * (piece.loose or 0) + 0.5)
+    for i, m in ipairs(data.motions) do
+        local spread = i > held and piece.looseSpread or piece.spread or 1
+        local turning = math.min(1, spread)
         m.vx, m.vy, m.vz = m.vx * spread, m.vy * spread, m.vz * spread
         m.spin, m.kick = m.spin * turning, m.kick * turning
     end

@@ -127,7 +127,10 @@ return {
         haven = {
             station = { type = Rule.Fixed, value = "Den" },
             -- How far its pieces drifted apart, against a fresh break (1): torn open, but still seen to be a den.
-            spread = { type = Rule.Range, min = 0.08, max = 0.13 },
+            spread = { type = Rule.Range, min = 0.035, max = 0.055 },
+            -- The share of them that came loose, the smallest, and how far those drifted.
+            loose = { type = Rule.Range, min = 0.2, max = 0.3 },
+            looseSpread = { type = Rule.Range, min = 0.2, max = 0.3 },
             left = {
                 type = Rule.Range, min = 0.5, max = 0.65,
                 condition = byAge {

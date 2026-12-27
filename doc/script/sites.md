@@ -32,7 +32,7 @@ signal (registered with `SiteGenerators.register`; a kind without one has no sit
 | `battlefield` | Both sides' losses, each side's line a third of the way out: fighters, bombers and a frigate, whole hulks and hulls broken up. The more was lost the more there are; the older, the fewer left and the more of them broken and drifted. |
 | `wreckage` | A station of the first side broken up and scattered, most of it gone, with one to three of its ships and one or two of its enemy's. |
 | `ruins`, `cradle` | A station left behind: its pieces barely drifted apart, its lights out and its hull weathered, some pieces gone; a hauler or two. |
-| `haven` | A pirates' den that was broken: their station (`Den`) torn open, its pieces near enough to still see what it was, one to four of their fighters round it and at times a ship of who broke it. The more the history says was there, the more fighters. |
+| `haven` | A pirates' den that was broken: their station (`Den`) torn open but still seen to be one, its small pieces adrift, one to four of their fighters round it and at times a ship of who broke it. The more the history says was there, the more fighters. |
 | `capital` | A capital lost in a war: its colony, left as ruins are, with haulers. |
 | `fleet` | What was left of a fleet: one side's ships in a long column, most of them whole. |
 | `cache` | Sealed canisters round a gutted hauler. |
@@ -53,7 +53,7 @@ The generators lay a site out; what it holds comes from the site ruleset
   - a battlefield's `losses` (more for a bigger loss), the share `left` (less the older it is), the
     site's own side's share and the chance a ship is `broken`;
   - wreckage's, a den's and ruins' `station` kind and the share of it `left`, the ships or haulers left round it;
-  - a den's `spread`: how far its pieces drifted;
+  - a den's `spread`, how far its pieces drifted, and the share of them that came `loose` and drifted further;
   - a cache's `canisters` and how many kinds of goods the first holds. `cradle` takes the ruins' rules.
 - **Shared:**
   - the `goods` a hold or a cache may have, by weight;
