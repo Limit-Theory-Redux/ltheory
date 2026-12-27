@@ -16,6 +16,7 @@ local Component = require("Core.ECS.Component")
 ---@field sellPrice integer|nil The price it plans to get per unit
 ---@field payout number|nil What a patrol pays when it ends
 ---@field duration number|nil Seconds a patrol or a raid lasts
+---@field full boolean|nil Whether its mining or salvage filled the hold
 ---@field score number Profit per second, which the AI chose the job by
 ---@field claims table[] The market, asteroid and patrol shares it holds against other agents
 
@@ -38,6 +39,8 @@ local Component = require("Core.ECS.Component")
 ---@field payouts number[] What its last jobs earned, the latest last (at most `PAYOUTS`)
 ---@field earnedAtTrip number What it had earned, all told, when its last job ended
 ---@field activity string What the agent does now, for display
+---@field why AgentWhy|nil Why it waits, or waited last (`AgentReasons`)
+---@field whyAbout integer|nil Entity id of the station that is about
 ---@overload fun(self: EconomyAgentComponent, kind: string|nil): EconomyAgentComponent subclass internal
 ---@overload fun(kind: string|nil): EconomyAgentComponent subclass external
 local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, function(self, kind)
@@ -56,6 +59,7 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     self.payouts = {}
     self.earnedAtTrip = 0
     self.activity = "idle"
+    self.why, self.whyAbout = nil, nil
     -- Its owner's standing orders (`EconomyAgentComponent.Orders`): which work its captain takes.
     self.orders = "any"
     ---@type integer|nil The ship it escorts under "escort" orders

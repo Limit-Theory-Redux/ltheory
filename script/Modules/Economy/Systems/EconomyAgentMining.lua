@@ -133,6 +133,7 @@ return function(EconomyAgentSystem, parts)
         local held = InventoryManager:count(ship:get(Economy.Inventory), job.itemId)
         if held <= 0 then return self:endJob(agent) end
         job.quantity = held
+        job.full = InventoryManager:getRoomFor(ship:get(Economy.Inventory), job.itemId) <= 0
         job.stage = "sell"
         self:startStage(ship, agent, now)
     end

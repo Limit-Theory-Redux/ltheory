@@ -44,13 +44,45 @@ local function strengthOf(side)
     return string.format("%s to %s", number(side.low), number(side.high))
 end
 
+MapBattles.number, MapBattles.strengthText, MapBattles.STANCE = number, strengthOf, STANCE
+
+---A battle as it is drawn, seen from its left side.
+---@class BattleFacing
+---@field left BattleReportSide
+---@field right BattleReportSide
+---@field first integer Which of the report's sides is the left one
+---@field balance number The left side's part of the balance
+---@field change number
+---@field standing integer
+
+---A battle's two main sides as they face each other on the screen: the player's, or the one that is no enemy, at the
+---left. Nil with fewer than two.
+---@param report BattleReport
+---@return BattleFacing|nil
+function MapBattles.facing(report)
+    local one, two = report.sides[1], report.sides[2]
+    if not two then return nil end
+    local turned = two.stance == "own" or one.stance ~= "own" and one.stance == "hostile" and two.stance ~= "hostile"
+    if turned then
+        return { left = two, right = one, first = 2, balance = 1 - report.balance, change = -report.change,
+            standing = -report.standing }
+    end
+    return { left = one, right = two, first = 1, balance = report.balance, change = report.change,
+        standing = report.standing }
+end
+
+---The id a battle's mark goes by on the map.
+---@param report BattleReport
+---@return integer
+function MapBattles.idOf(report) return FIRST_ID - report.id end
+
 ---Adds a mark for each battle the player knows of; it fades as its report gets old.
 ---@param add fun(e: table)
 function MapBattles.addMarks(add)
     for _, report in ipairs(BattleReports:list()) do
         local place = report.place and ("Battle near " .. report.place) or "Battle"
         add({
-            kind = "battle", entity = { id = FIRST_ID - report.id }, pos = Position(report.x, report.y, report.z),
+            kind = "battle", entity = { id = MapBattles.idOf(report) }, pos = Position(report.x, report.y, report.z),
             radius = math.max(report.radius, 1e-3), label = place, color = COLOR, battle = report.id,
         })
     end
@@ -84,17 +116,24 @@ local LIVE_S = 6
 ---The lines of a battle's panel: each side's strength, a bar of the balance, who is ahead, and how the
 ---player knows.
 ---@param entry table
+---@param faced boolean|nil The sides stand as in `facing`: the player's first
 ---@return table[]
-function MapBattles.lines(entry)
+function MapBattles.lines(entry, faced)
     local report = MapBattles.reportOf(entry)
     if not report then return { { "Report", "Too old to go by" } } end
     local lines = {}
-    for _, side in ipairs(report.sides) do
+    local sides, balance = report.sides, report.balance
+    local facing = faced and MapBattles.facing(report)
+    if facing then
+        sides, balance = { facing.left, facing.right }, facing.balance
+        for i = 3, #report.sides do sides[i] = report.sides[i] end
+    end
+    for _, side in ipairs(sides) do
         lines[#lines + 1] = { side.name, strengthOf(side), color = STANCE[side.stance] }
     end
-    if #report.sides >= 2 then
-        lines[#lines + 1] = { "", "", bar = report.balance, from = STANCE[report.sides[1].stance],
-            to = report.sides[1].stance == report.sides[2].stance and C.Ink3 or STANCE[report.sides[2].stance] }
+    if #sides >= 2 then
+        lines[#lines + 1] = { "", "", bar = balance, from = STANCE[sides[1].stance],
+            to = sides[1].stance == sides[2].stance and C.Ink3 or STANCE[sides[2].stance] }
     end
     lines[#lines + 1] = { "Standing", standingOf(report) }
     if report.source ~= "reported" and BattleReports:age(report) > LIVE_S then
@@ -148,6 +187,8 @@ local function shipsToSend()
     end
     return ships
 end
+
+MapBattles.shipsToSend = shipsToSend
 
 ---What sends the player's ships to a battle: a title and what a click does; nil without ships to send or
 ---an enemy of theirs in it.

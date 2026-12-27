@@ -129,6 +129,7 @@ end
 function GateEntrySystem:clear()
     self:reset(nil)
     GatePassageSystem:clear()
+    require("Modules.Travel.Systems.OwnWormholeSystem"):clear()
     self.game = nil
 end
 

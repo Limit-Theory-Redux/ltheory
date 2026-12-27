@@ -230,10 +230,15 @@ function ThreatSystem:onIncident(victim, amount, nearestOtherwise, attacker)
     end
 end
 
----A raid on the victim: its faction's stations near it feel it, or else its nearest.
+---A raid on the victim: its faction's stations near it feel it, or else its nearest. An independent's station feels its
+---own.
 ---@param victim Entity
 ---@param raider Entity|nil
 function ThreatSystem:reportRaid(victim, raider)
+    if not FactionManager:factionOf(victim) and victim:get(Economy.Marketplace) then
+        self.threat[victim.id] = (self.threat[victim.id] or 0) + self.raidThreat
+        return
+    end
     self:onIncident(victim, self.raidThreat, true, raider)
 end
 

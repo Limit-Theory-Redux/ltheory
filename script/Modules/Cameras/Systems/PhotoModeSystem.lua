@@ -284,7 +284,7 @@ end
 
 -- The keys that do one thing per press, in the order they are read
 local PRESS_ACTIONS = {
-    "DepthOfField", "FocusPick", "Grade", "Vignette", "Grain", "Letterbox", "Time", "ShowShip", "Reset",
+    "DepthOfField", "FocusPick", "Grade", "GradeBack", "Vignette", "Grain", "Letterbox", "Time", "ShowShip", "Reset",
     "HidePanel", "HiResShot",
 }
 -- Photo mode's own bindings: the game updates the ones that open and leave it
@@ -329,9 +329,12 @@ function PhotoModeSystem:handleInput(realDt)
     if PhotoActions.Aperture:isPressed() then
         self:act(PhotoActions.Aperture:get() > 0 and "ApertureUp" or "ApertureDown")
     end
+    -- C is the next colour look, with Shift the previous; a Shift that comes while C is down is neither
+    local grade, back = PhotoActions.Grade, PhotoActions.GradeBack
+    local silent = back:isPressed() and (grade:isDown() and not grade:isPressed() and "GradeBack" or "Grade") or nil
     for _, name in ipairs(PRESS_ACTIONS) do
         -- The middle mouse picks the focus on the scene only
-        if PhotoActions[name]:isPressed() and not (name == "FocusPick" and overPanel and
+        if name ~= silent and PhotoActions[name]:isPressed() and not (name == "FocusPick" and overPanel and
                 Input:mouse():isPressed(MouseControl.Middle)) then
             self:act(name)
         end
@@ -373,7 +376,9 @@ function PhotoModeSystem:act(name)
     elseif name == "Look" then
         self:set("look", nextIndex(Config.render.looks.order, look.lookIndex))
     elseif name == "Grade" then
-        self:nextTable()
+        self:stepTable(1)
+    elseif name == "GradeBack" then
+        self:stepTable(-1)
     elseif name == "Vignette" then
         self:set("vignette", nextStep(photo.vignettes, look.vignette))
     elseif name == "Grain" then
@@ -404,15 +409,22 @@ function PhotoModeSystem:resetLook()
     self:applyLook()
 end
 
---- The next colour table of the list that can be used.
-function PhotoModeSystem:nextTable()
+--- The next (`step` 1) or previous (-1) colour table of the list that can be used, round its ends.
+---@param step integer
+function PhotoModeSystem:stepTable(step)
     local at = ColorTables.index(self.look.table) or 1
     for _ = 1, #ColorTables.list() do
         local list = ColorTables.list()
-        at = at % #list + 1
+        at = (at - 1 + step) % #list + 1
         if self:set("table", list[at].key) then return end
-        at = at - 1 -- the broken one is out of the list
+        if step > 0 then at = at - 1 end -- the broken one is out of the list
     end
+end
+
+--- Whether the colour look chosen has a strength: Neutral changes nothing, whatever its strength.
+---@return boolean
+function PhotoModeSystem:hasTableStrength()
+    return self.look.table ~= ColorTables.gradeKey(Enums.ColorGrades.Neutral)
 end
 
 --- For a frame that shows the tables' previews: they are drawn in it, and a table more is loaded for them. What is
@@ -723,6 +735,8 @@ function PhotoModeSystem:takeHiResShot()
     if verdict then Log.Info("PhotoModeSystem: %s", verdict) end
     RenderCoreSystem:requestHiResShot(path, Config.render.photo.shotScale, function(saved, w, h)
         self:showNote(string.format("Saved %dx%d: %s", w, h, saved))
+        -- Saving can hold the game up for longer than the verdict shows: its time starts now.
+        self.verdictUntil = Engine:getTime() + VERDICT_SECONDS
     end)
 end
 
