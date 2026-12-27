@@ -187,9 +187,9 @@ them than they are, or `givenUp` when they had no success in `mostS`.
 
 - **They never fire at the station**, not even back at it (`WeaponControlComponent:setSpared`).
 - **Guards decide it**, not guns: a station's guns reach everything near its docks, so raiders stay out of their reach.
-  The ships on patrol at a station are its guards (`StationRaids.guardsOf`). A threatened station hires them from its
-  takings ([threat](#threat-and-fighting-jobs)), the player's as well. A chief sends two more than there are guards, or as
-  many as it takes to carry the loot, `raidersMost` at most.
+  The ships on patrol at a station and those ordered to guard it are its guards (`StationRaids.guardsOf`). A threatened
+  station hires them from its takings ([threat](#threat-and-fighting-jobs)), the player's as well. A chief sends two
+  more than there are guards, or as many as it takes to carry the loot, `raidersMost` at most.
 - **Help counts** whoever it is. The one who hit them last is thanked as for a ship they saved.
 - **A robbery** costs the band what robbing a ship does: the station's faction likes it less, the law of the place holds
   it a theft, and the history records it.

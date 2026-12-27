@@ -23,15 +23,16 @@ local StationRaids = {}
 ---@field count integer
 ---@field price number Its start price
 
----The ships that guard a station: those on patrol at it. Its own guns and drones keep raiders off its docks, not from
----lying off it out of their reach.
+---The ships that guard a station: those on patrol at it, and those with a direct order to guard it. Its own guns and
+---drones keep raiders off its docks, not from lying off it out of their reach.
 ---@param station Entity
 ---@return Entity[]
 function StationRaids.guardsOf(station)
     local ships = {}
     for commander, agent in Registry:view(Economy.EconomyAgent) do
         local job = agent.job
-        if job and job.kind == "patrol" and job.destination == station.id then
+        if (job and job.kind == "patrol" and job.destination == station.id)
+            or (agent.command == "guard" and agent.commandTargetId == station.id) then
             local ship = PeopleManager:postOf(commander)
             local health = ship and ship:get(CoreComponents.Health)
             if ship and not (health and health:isDestroyed()) then ships[#ships + 1] = ship end

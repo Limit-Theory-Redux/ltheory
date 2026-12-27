@@ -582,8 +582,8 @@ function StationRaidSystem:finish(raid, outcome, now)
         if combat and (not lives(target) or ids[target.id]) then combat.forcedTarget = nil end
     end
     if not lives(station) then return end
-    -- Loot one got away with before the rest were beaten is loot all the same.
-    if outcome == "beatenOff" and raid.units > 0 then outcome = "robbed" end
+    -- Loot one got away with before the rest were beaten or gave up is loot all the same.
+    if raid.units > 0 then outcome = "robbed" end
     local by = outcome == "beatenOff" and Registry:alive(raid.by) or nil
     if by then
         local mine, theirs = by:get(Economy.Ownership), station:get(Economy.Ownership)
