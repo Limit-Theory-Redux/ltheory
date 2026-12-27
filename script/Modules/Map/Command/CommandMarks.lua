@@ -1,10 +1,10 @@
 -- What the Command tab's modes (`Modules.Map.Command`) share: the player's assets in the system, and
 -- what the sensor model (`SensorModel`) makes of them and of the ships round them. In play only the
 -- ship the player flies carries a live sensor, so a sensor here is its hull's preset (`SensorModel.hulls`, by its size)
--- listening in open space, a ship's power draw what its modules draw now (`HullSignatures`), and its heat
--- what it does (its travel drive or weapons on: hot; speeding up or slowing down: warm), stepped the way
--- the model heats and cools a ship (`SensorModel.stepObjectHeat`).
+-- listening in open space, and a ship's power draw and its heat are what its modules draw and give off now
+-- (`HullSignatures`).
 
+local HullGlow = require("Modules.Sensors.HullGlow")
 local HullSignatures = require("Modules.Sensors.HullSignatures")
 local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local SensorModel = require("Modules.Sensors.SensorModel")
@@ -37,6 +37,9 @@ end
 local function radiusOf(entry)
     return CommandMarks.toMetres(entry.radius or 0)
 end
+
+---How hot an entry's hull runs now, 0 to 1.
+local function heatOf(entry) return entry.entity and HullSignatures.levelOf(entry.entity, radiusOf(entry)) or 0 end
 
 -- Ship classes by the hull preset their sensor is (`ShipDataComponent` class names).
 local CLASS_HULL = {
@@ -80,17 +83,20 @@ end
 ---The power an entry's modules draw now, MW.
 local function drawOf(entry) return entry.entity and HullSignatures.drawOf(entry.entity) or 0 end
 
----The sensor model's object of an entry at `rel` (metres from the listener; nil: at the origin).
-local function objectOf(entry, rel, hot)
-    return {
+---The sensor model's object of an entry at `rel` (metres from the listener).
+local function objectOf(entry, rel)
+    local object = {
         kind = entry.kind == "station" and "station" or "ship",
         label = entry.label or "",
         radius = math.max(1, radiusOf(entry)),
         mw = drawOf(entry),
         activity = "idle",
-        hot = hot or 0,
-        pos = rel or { x = 0, y = 0, z = 0 },
+        hot = heatOf(entry),
+        pos = rel,
     }
+    local power, _, light = PlaceholderSpectra.strengths(object)
+    object.spectrum = PlaceholderSpectra.row(power, HullGlow.strength(object.hot, object.radius), light)
+    return object
 end
 
 -- The ship the ranges are told against: a frigate of 20 m drawing 50 MW, idle and cold (the sensor
@@ -115,7 +121,7 @@ end
 
 ---The best tier (0 to 3) any of `sensors` (entries) senses `entry` at, passively, in open space.
 ---@return integer tier, table|nil by the sensor that does
-function CommandMarks.tierOf(entry, sensors, hot)
+function CommandMarks.tierOf(entry, sensors)
     local best, by = 0, nil
     local p = SystemMarks.where(entry.entity)
     if not p then return 0, nil end
@@ -127,7 +133,7 @@ function CommandMarks.tierOf(entry, sensors, hot)
                 z = CommandMarks.toMetres(p.z - q.z),
             }
             local state = stateOf(CommandMarks.hullOf(s))
-            local o = objectOf(entry, rel, hot)
+            local o = objectOf(entry, rel)
             local tier = SensorModel.passiveTier(state, o, SensorModel.passive(state, o, nil, true)).tier
             if tier > best then best, by = tier, s end
         end
@@ -135,60 +141,22 @@ function CommandMarks.tierOf(entry, sensors, hot)
     return best, by
 end
 
--- Each ship's heat (0 to 1) and what it last did, by entity id: { hot, speed, at }.
-local heat = {}
-
----What a ship does now, as the sensor model's activity: "thrust" or "firing" heat it up, "idle" cools.
----@return string activity, number warm 0 to 1: how hard
-local function activityOf(entry, dt, rec)
-    local entity = entry.entity
-    local Constructs = require("Modules.Constructs.Components")
-    local drive = entity:get(Constructs.TravelDrive)
-    if drive and drive:isActive() then return "thrust", 1 end
-    local weapons = entity:get(Constructs.WeaponControl)
-    if weapons and (weapons:isTriggerHeld() or weapons:getFocusTarget() ~= nil) then return "firing", 1 end
-    local rb = entry.rb
-    if rb and dt > 0 then
-        local v = rb:getVelocity()
-        local speed = CommandMarks.toMetres(math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z))
-        local accel = rec.speed and math.abs(speed - rec.speed) / dt or 0
-        rec.speed = speed
-        -- Speeding up or slowing down by more than 5 m/s every second: the engines burn.
-        if accel > 5 then return "thrust", math.min(1, accel / 50) end
-    end
-    return "idle", 0
-end
-
----Steps each ship's heat to now (call once a scan); returns the table of heat by entity id.
+---How hot each ship runs now, 0 to 1, by entity id.
 ---@param view MapView
 ---@return table<integer, number>
-function CommandMarks.stepHeat(view)
-    local now = view.time or 0
+function CommandMarks.heatNow(view)
     local out = {}
     for _, e in ipairs(view.entries or {}) do
         if (e.kind == "ship" or e.kind == "player") and SystemMarks.alive(e.entity) then
-            local id = e.entity.id
-            local rec = heat[id]
-            if not rec then
-                rec = { hot = 0, at = now }
-                heat[id] = rec
-            end
-            local dt = math.min(5, now - rec.at)
-            local activity, warm = activityOf(e, dt, rec)
-            local o = { kind = "ship", activity = activity, hot = rec.hot }
-            -- Cooling runs its full time; heating only as hard as the ship works.
-            if dt > 0 then SensorModel.stepObjectHeat(o, dt * (activity == "idle" and 1 or warm)) end
-            rec.hot, rec.at = o.hot, now
-            out[id] = rec.hot
+            out[e.entity.id] = heatOf(e)
         end
     end
     return out
 end
 
----How far a sensor that hears the whole axis (a frigate's) hears an entry's heat, in metres, at heat `hot`.
+---How far a sensor that hears the whole axis (a frigate's) hears an entry glow, in metres, at heat `hot`.
 function CommandMarks.heatHeardWithin(entry, hot)
-    local _, strength = PlaceholderSpectra.strengths(objectOf(entry, nil, hot))
-    return SensorModel.heardAt(strength)
+    return SensorModel.heardAt(HullGlow.strength(hot, radiusOf(entry)))
 end
 
 ---How far any sensor hears an entry's power draw, in metres.
@@ -204,11 +172,6 @@ function CommandMarks.assets(view)
         elseif e.own and SystemMarks.alive(e.entity) then list[#list + 1] = e end
     end
     return list
-end
-
----Forgets what was kept of the ships (a new system).
-function CommandMarks.reset()
-    heat = {}
 end
 
 ---The asset row (`PlayerAssets`) of an entry, or nil.

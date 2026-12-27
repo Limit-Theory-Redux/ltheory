@@ -3,13 +3,16 @@
 --
 -- - each module, and each production line of a station, by the power it draws
 --   now, in its own shape (`ModuleSpectra`);
--- - its heat, and what its sensor shouts while it scans;
+-- - the glow of its hull, by the heat they give off (`ShipHeat`, `HullGlow`);
+-- - what its sensor shouts while it scans;
 -- - the light its hull reflects, of each star by how far off it is.
 --
 -- `update` looks at what the modules do now, and only adds up again when a part
 -- has changed by enough to matter (`STEP`).
 
+local ShipHeat = require("Modules.Fitting.ShipHeat")
 local BodySpectra = require("Modules.Sensors.BodySpectra")
+local HullGlow = require("Modules.Sensors.HullGlow")
 local ModuleSpectra = require("Modules.Sensors.ModuleSpectra")
 local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local SensorKinds = require("Modules.Sensors.SensorKinds")
@@ -94,26 +97,42 @@ local function lineDraw(line)
     return (line.running and line.module.power.full or line.module.power.idle) * line.size
 end
 
----What a station's production draws now.
+---What a station's production draws and gives off now.
 ---@param production ProductionComponent|nil
 ---@return number mw
+---@return number heat
 function FittedSignature.productionDraw(production)
-    local mw = 0
-    for _, line in ipairs(production and production:getLines() or {}) do mw = mw + lineDraw(line) end
-    return mw
+    local mw, heat = 0, 0
+    for _, line in ipairs(production and production:getLines() or {}) do
+        local draw = lineDraw(line)
+        mw, heat = mw + draw, heat + ShipHeat.ofDraw(line.module, draw)
+    end
+    return mw, heat
 end
 
 ---Counts in what the station's production draws now.
 ---@return number mw
+---@return number heat
 function FittedSignature:addProduction()
-    local mw = 0
+    local mw, heat = 0, 0
     for i, line in ipairs(self.production and self.production:getLines() or {}) do
         local kept = self.shapes[line]
         local draw = lineDraw(line)
-        mw = mw + draw
+        mw, heat = mw + draw, heat + ShipHeat.ofDraw(line.module, draw)
         self:part(self:shapeOf(line, kept and kept.of or lineModule(line, i)), ModuleSpectra.strength(draw))
     end
-    return mw
+    return mw, heat
+end
+
+---Counts in the hull's glow, which follows its heat with a short delay.
+---@param object SensorObject its `hot` is brought up to date
+---@param heat number what everything in the hull gives off now
+---@param elapsed number|nil seconds since the last look; nil: it is as hot as its heat makes it
+function FittedSignature:addGlow(object, heat, elapsed)
+    local radius = object.radius or 0
+    local level = HullGlow.levelOf(heat, radius)
+    object.hot = elapsed and HullGlow.follow(object.hot or 0, level, elapsed) or level
+    self:part(HullGlow.shape(object.hot), HullGlow.strength(object.hot, radius))
 end
 
 ---Counts in the light the hull reflects; a cloak hides it.
@@ -128,24 +147,27 @@ end
 
 ---What a ship does, to who looks on, by what its modules do.
 ---@param levels table<string, number>
----@return string activity One of `SensorModel.activities`
+---@return string activity idle, thrust, firing or cloak
 local function activityOf(levels)
     if (levels.cloak or 0) > 0 then return "cloak" end
     if (levels.capacitor or 0) > 0 then return "firing" end
     return (levels.engine or 0) > THRUST_LEVEL and "thrust" or "idle"
 end
 
----Brings `object` up to what its modules do now: its power draw, a ship's activity, and its spectrum.
+---Brings `object` up to what its modules do now: its power draw, how hot it runs, a ship's activity, and its
+---spectrum.
 ---@param object SensorObject
 ---@param lights BodyLight[] The light it is in (`StarLight.at`)
+---@param elapsed number|nil Seconds since the last update, for its glow to follow in; nil: it is there at once
 ---@return boolean changed Whether the spectrum was added up again
-function FittedSignature:update(object, lights)
+function FittedSignature:update(object, lights, elapsed)
     local before = self.count
     self.count = 0
     local mw, levels = self:addModules()
-    object.mw = mw + self:addProduction()
+    local lineMw, lineHeat = self:addProduction()
+    object.mw = mw + lineMw
     if object.kind == "ship" then object.activity = activityOf(levels) end
-    self:part(PlaceholderSpectra.HEAT, PlaceholderSpectra.heatStrength(object.mw, object.hot or 0))
+    self:addGlow(object, ShipHeat.of(self.slots) + lineHeat, elapsed)
     if (object.shout or 0) > 0 then
         self:part(PlaceholderSpectra.POWER, PlaceholderSpectra.powerStrength(object.shout))
     end

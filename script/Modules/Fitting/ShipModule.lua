@@ -16,7 +16,7 @@
 ---@field year integer The year it was made
 ---@field health { current: number, max: number }
 ---@field power { idle: number, full: number } MW drawn idle and fully working
----@field heat number Heat it adds a second, fully working
+---@field heat number What it gives off, fully working (`ShipHeat`)
 ---@field mass number kg
 ---@field volume number m3
 ---@field stats table<string, any> Its type's stats

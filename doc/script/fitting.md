@@ -42,7 +42,8 @@ A new starting design is one more entry in `ModuleDesignDefs`:
 ```
 
 `type` is a `ModuleTypeDefs` id and `size` is `sm`, `m`, `l` or `xl`. `power` is the MW drawn idle
-and fully working, `heat` a second fully working, `mass` in kg and `volume` in m3.
+and fully working, `heat` what it gives off fully working ([Heat](power.md#heat)), `mass` in kg and
+`volume` in m3.
 
 A stat's kind is `number` (at least 0), `flag` or `text`. An engine's thrust and a set of thrusters'
 forces are what the whole ship gets with one in every slot for them, in newtons; their torques are in

@@ -32,6 +32,21 @@ that a design's number of nozzles doesn't change how its kind flies; its power i
 each of a hull's engines draws its part of it. **Boost** draws as many times an engine's working power as
 it adds thrust: a boost of 1 draws as much again, on top.
 
+## Heat
+
+A module gives off heat as it works: its `heat` at full power, and less in step with what it draws. So a
+module that idles, that is short of power or that is damaged gives off less, one that is off none, and
+boost makes the engines hotter than full throttle does. A reactor gives off its heat by the share of its
+output that it supplies, and a station's production by what its lines draw (`ProductionModuleDefs`).
+
+```lua
+ShipHeat.of(slots)            -- what the modules in a hull's slots give off now
+```
+
+Nothing on board stores heat or goes by it: a ship can't overheat, and flies and fights the same however
+hot it runs. What it does is show: sensors hear a hull that gives off much heat
+[glow](sensors.md#how-a-hull-glows). Heat sinks change nothing yet.
+
 ## The states
 
 `ShipPower:stateOf(slot)` gives a module's state:
@@ -118,3 +133,4 @@ shortages aren't. A module fitted in a slot is on, whatever the one before it wa
 - Docked, the ship's overview shows its output against what all of its modules draw at full work.
 - `Fitting/PowerBudgetTest` checks the budget on every style's ship kinds, and logs what each default
   loadout draws.
+- `Fitting/ShipHeatTest` checks the heat modules give off, and logs how hot each default loadout runs.

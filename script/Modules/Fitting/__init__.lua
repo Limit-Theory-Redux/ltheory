@@ -10,6 +10,7 @@ return {
     SavedFit = require("Modules.Fitting.SavedFit"),
     ShipModule = require("Modules.Fitting.ShipModule"),
     ShipFit = require("Modules.Fitting.ShipFit"),
+    ShipHeat = require("Modules.Fitting.ShipHeat"),
     ShipPower = require("Modules.Fitting.ShipPower"),
     SlotLayout = require("Modules.Fitting.SlotLayout"),
     StatFold = require("Modules.Fitting.StatFold"),

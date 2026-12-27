@@ -33,8 +33,8 @@ function PlaceholderSpectra.powerStrength(mw)
     return C.powerPerMw * mw
 end
 
---- The shapes of the power and the heat hump.
-PlaceholderSpectra.POWER, PlaceholderSpectra.HEAT = POWER, HEAT
+--- The shape of the power hump.
+PlaceholderSpectra.POWER = POWER
 
 --- How strong the heat of a power draw is, at 10 km.
 ---@param mw number

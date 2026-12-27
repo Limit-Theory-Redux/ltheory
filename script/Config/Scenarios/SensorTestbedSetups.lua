@@ -9,9 +9,10 @@
 --   objects             what it places around the ship (below)
 --
 -- An object has its sensor values (kind, label, radius in metres, a ship's or
--- a station's loadout (`SensorTestbedFits`), a ship's activity (default:
--- thrust, it flies) and hot, and what an L3 and an L4 read show: name, details,
--- shield (one that isn't full recharges), standing, contents),
+-- a station's loadout (`SensorTestbedFits`), a ship's activity (one of
+-- `SensorTestbedFits.activities`; default: thrust, it flies) or the `turns` of
+-- one that does several, each for a while, and what an L3 and an L4 read show:
+-- name, details, shield (one that isn't full recharges), standing, contents),
 -- what builds its mesh (`mesh`: "ship" with `shipType` and `hull`, an index
 -- into Config.game.shipHulls; "station"; "asteroid"), and where it goes:
 --   dist, bearing       metres from the ship, degrees clockwise from its nose,
@@ -96,8 +97,8 @@ end
 local function listeners()
     local objects = {}
     local bearings = { -60, -30, 0, 30, 60 }
-    -- A frigate is heard within 47 km while it listens, 228 km while it scans
-    -- (and further as its heat builds); a capital ship within 157 and 524 km.
+    -- A frigate is heard within 47 km while it listens, 228 km while it scans;
+    -- a capital ship within 157 and 524 km.
     -- They sit on the planet's side of the ship: seen from the other side, the
     -- planet behind the ship would hide it.
     for i, km in ipairs({ 20, 40, 80, 160, 400 }) do
@@ -181,15 +182,33 @@ return {
             like(FIGHTER, { label = "Next to a rock", dist = 11000, bearing = -40 + BESIDE_ROCK }),
             like(ASTEROID, { label = "Rock", dist = 5000, bearing = 0 }),
             like(FIGHTER, { label = "Behind a rock", dist = 11000, bearing = 0 }),
-            like(FIGHTER, { label = "Cloaked", dist = 11000, bearing = 40, activity = "cloak", hot = 1 }),
+            like(FIGHTER, { label = "Cloaked", dist = 11000, bearing = 40, activity = "cloak" }),
             like(FIGHTER, { label = "Running cold", dist = 11000, bearing = 70, activity = "idle" }),
             -- square to the planet, so its disc is never behind it, however big the planet
-            like(FIGHTER, { label = "Firing", toward = "planet", offset = 90, dist = 25000, activity = "firing",
-                hot = 1 }),
-            like(FIGHTER, { label = "Firing, in the star's glare", toward = "star", dist = 25000,
-                activity = "firing", hot = 1 }),
+            like(FIGHTER, { label = "Firing", toward = "planet", offset = 90, dist = 22000, activity = "firing" }),
+            like(FIGHTER, { label = "Firing, in the star's glare", toward = "star", dist = 22000,
+                activity = "firing" }),
             like(FIGHTER, { label = "In front of the planet", toward = "planet", dist = 11000 }),
             like(FIGHTER, { label = "Behind the planet", beyond = "planet", gap = 1e6 }),
+        },
+    },
+    {
+        id = "heat",
+        name = "Running hot",
+        hint = "The same fighter at rest, flying and boosting, then one that takes turns, and a frigate and a "
+            .. "capital ship that boost. The tuning panel (8) shows how a hull glows: more, and further up the "
+            .. "axis, the hotter it runs. 5 changes what the target does.",
+        hull = "frigate",
+        target = "Taking turns",
+        objects = {
+            like(FIGHTER, { label = "At rest", dist = 5000, bearing = -50, activity = "idle" }),
+            like(FIGHTER, { label = "Flying", dist = 5000, bearing = -30 }),
+            like(FIGHTER, { label = "Boosting", dist = 5000, bearing = -10, activity = "boost" }),
+            like(FIGHTER, { label = "Taking turns", dist = 5000, bearing = 10,
+                turns = { "idle", "thrust", "boost" } }),
+            like(FREIGHTER, { label = "Frigate boosting", dist = 8000, bearing = 30, activity = "boost", shield = 1,
+                details = "SHIELDS 100%" }),
+            like(CAPITAL, { label = "Capital ship boosting", dist = 2e4, bearing = 50, activity = "boost" }),
         },
     },
     {

@@ -50,11 +50,7 @@ local M = {
     scanL4Snr = 1e5,        -- and L4
     pulseFactor = 0.25,
     pulseEchoTime = 20,     -- seconds a pulse echo stays on the contacts
-    heatUp = 1 / 8,         -- own heat per second while scanning
-    heatDown = 1 / 20,      -- and cooling per second after
-    bloom = 0.6,            -- own heat from which scanning shows as a thermal bloom
-    shipHeatUp = 0.2,       -- a ship's heat per second while thrusting, firing or cloaked
-    shipHeatDown = 0.1,     -- and cooling per second otherwise
+    bloom = 0.6,            -- own heat from which it shows as a thermal bloom
     cloakReflects = 0.1,    -- a cloak keeps this share of what a ship reflects, and hides its light
 }
 SensorModel.constants = M
@@ -109,9 +105,6 @@ SensorModel.surroundingsNames = SensorSurroundings.names
 --- loses small ships even in empty space).
 SensorModel.resolutionRules = { "background", "dim" }
 
-SensorModel.activities = { "idle", "thrust", "firing", "cloak" }
-SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Firing", cloak = "Cloaked" }
-
 ---@class SensorVec
 ---@field x number
 ---@field y number
@@ -126,7 +119,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field shipKind string|nil ships: what kind it is, a `ShipKindDefs` key, as an L3 read shows it
 ---@field mw number|nil power draw, MW
 ---@field activity string|nil ships: idle, thrust, firing or cloak
----@field hot number|nil ships: how hot it runs, 0 to 1 (see `SensorModel.stepObjectHeat`)
+---@field hot number|nil ships and stations: how hot it runs, 0 to 1 (`HullGlow`)
 ---@field shout number|nil ships: MW its sensor sends out while it scans
 ---@field spectrum number[]|nil its spectrum at 10 km (`Spectrum`); nil: the placeholder's
 ---@field name string|nil what an L3 read shows, "[Manufacturer] [Model] (Year)" for vessels
@@ -150,7 +143,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field target SensorObject|nil what the scan aims at
 ---@field scanning boolean
 ---@field inView boolean the scan's target is where the scan can reach it (`SensorDials.scanConeDeg`)
----@field heat number own heat from scanning, 0 to 1
+---@field heat number how hot the ship runs, 0 to 1 (`HullGlow`): others hear it glow
 ---@field ownMw number the ship's own power draw, MW: others hear it
 ---@field pulseAge number seconds since the last pulse
 ---@field pulseHeardBy number ships and stations within earshot of the last pulse
@@ -204,10 +197,6 @@ function SensorModel.copyDials(dials)
     local copy = {}
     for key, value in pairs(dials) do copy[key] = value end
     return copy
-end
-
-local function clamp(x, lo, hi)
-    return math.min(hi, math.max(lo, x))
 end
 
 --- The distance from the sensor to an object, in metres.
@@ -606,17 +595,6 @@ function SensorModel.ranges(state, o, dials)
     }
 end
 
---- A ship heats up while thrusting, firing or cloaked, and cools down
---- otherwise. Other kinds keep their heat.
----@param o SensorObject
----@param dt number seconds
-function SensorModel.stepObjectHeat(o, dt)
-    if o.kind ~= "ship" then return end
-    local a = o.activity
-    local rate = (a == "thrust" or a == "firing" or a == "cloak") and M.shipHeatUp or -M.shipHeatDown
-    o.hot = clamp((o.hot or 0) + rate * dt, 0, 1)
-end
-
 --- An all-round pulse: whatever echoes back strongly enough shows on the
 --- contacts for a while, and every ship and station within earshot hears
 --- where the sensor is.
@@ -638,9 +616,8 @@ function SensorModel.firePulse(state)
     end
 end
 
---- Moves the sensor on by `dt`: pulse echoes fade, own heat builds while
---- scanning and cools after, and the memory of every contact keeps its best
---- tier and ages. The scan itself moves on in `stepScan`.
+--- Moves the sensor on by `dt`: pulse echoes fade, and the memory of every
+--- contact keeps its best tier and ages. The scan itself moves on in `stepScan`.
 ---@param state SensorState
 ---@param results table<SensorObject, SensorResult> this frame's `evaluate`
 ---@param dt number seconds
@@ -669,7 +646,6 @@ function SensorModel.step(state, results, dt)
     for o, left in pairs(state.echoes) do
         state.echoes[o] = left > dt and left - dt or nil
     end
-    state.heat = clamp(state.heat + (state.scanning and M.heatUp or -M.heatDown) * dt, 0, 1)
 end
 
 --- Moves the aimed scan on by `dt`: on a contact it reads its next tier once
