@@ -239,7 +239,7 @@ SaveArchetypes.define("spawner.ship", {
         local hull = HullClasses:sizeOf(kindName)
         local generation = nil
         if not recipe.legacy then
-            generation = HullStyles.generationOf(HullStyles.forFactionType(recipe.factionType), kind.name)
+            generation = HullStyles.generationOf(HullStyles.forFactionType(recipe.factionType), kind.style or kind.name)
         end
         local config = {
             hull = hull, position = SavedBody.position(recipe.body),

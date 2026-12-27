@@ -8,7 +8,8 @@
 
 ---@class ShipKindDefinition
 ---@field name string
----@field capacity number The hold's mass capacity
+---@field capacity number The hold's mass capacity: what its loadout's cargo pods hold and its hull's own room.
+---A `big` kind's hull has none, so there it is what its pods add up to
 ---@field miningLaser boolean
 ---@field armed boolean
 ---@field credits number
@@ -20,8 +21,9 @@
 ---hull when nil)
 ---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
----@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera (`DormantShipSystem`), for
----an armed kind without point defence; one with it goes by its pairs of guns (`HullStyleDefs.gunPairsOf`)
+---@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera
+---(`DormantShipSystem`), for an armed kind without point defence; one with it goes by its pairs of guns
+---(`HullStyleDefs.gunPairsOf`)
 ---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil). Tuned for combat
 ---at the doctrines' combat speeds: a fighter lasts about forty seconds in a dogfight.
 ---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
@@ -34,7 +36,7 @@
 ---@field big boolean|nil A big working ship (`HullStyleDefs`' big kinds, sized by their generator): factions buy
 ---one for work too large for a light hold (`SpawnerSystem:upkeepFleets`); kept off the player's lists
 ---@field accepts string[]|nil What its hold takes, by item group or item name as the registry keeps it
----(no spaces: "LiquidWater"); anything when nil
+---(no spaces: "LiquidWater"); anything when nil. The kind's, whatever pods it is fitted with
 ---@field buys boolean|nil False for a kind that isn't bought yet: a big one whose work is still to come, a dreadnought
 ---until it has a price of its own (its hull is a battleship's)
 ---@field lasers integer|nil Mining lasers it fires at once (1 by default): a run takes ore that many times as fast
@@ -42,11 +44,14 @@
 
 ---@type table<string, ShipKindDefinition>
 local ShipKinds = {
-    Hauler = { name = "Hauler", capacity = 600, miningLaser = false, armed = false, credits = 8000, crew = { "Captain", "Mate", "Hand" }, scrap = 60, wreckIntegrity = 300, hullHealth = 1500,
+    Hauler = { name = "Hauler", capacity = 600, miningLaser = false, armed = false, credits = 8000,
+        crew = { "Captain", "Mate", "Hand" }, scrap = 60, wreckIntegrity = 300, hullHealth = 1500,
         flightProfile = "Freighter" },
-    Miner = { name = "Miner", capacity = 480, miningLaser = true, armed = false, credits = 500, crew = { "Captain", "Hand" }, scrap = 45, wreckIntegrity = 250, hullHealth = 1200,
+    Miner = { name = "Miner", capacity = 480, miningLaser = true, armed = false, credits = 500,
+        crew = { "Captain", "Hand" }, scrap = 45, wreckIntegrity = 250, hullHealth = 1200,
         flightProfile = "Freighter" },
-    Fighter = { name = "Fighter", capacity = 120, miningLaser = false, armed = true, credits = 2000, crew = { "Captain" }, scrap = 25, wreckIntegrity = 150, hullHealth = 600, virtualDps = 30 },
+    Fighter = { name = "Fighter", capacity = 120, miningLaser = false, armed = true, credits = 2000,
+        crew = { "Captain" }, scrap = 25, wreckIntegrity = 150, hullHealth = 600, virtualDps = 30 },
     Bomber = { name = "Bomber", capacity = 150, miningLaser = false, armed = true, credits = 3500,
         crew = { "Captain", "Hand" }, scrap = 40, wreckIntegrity = 300,
         armament = "Bomber", sizeClass = "small", hullHealth = 1800, doctrine = "Bomber", virtualDps = 50 },

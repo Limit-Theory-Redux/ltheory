@@ -123,8 +123,10 @@ design's, fitted, without a ship, as the Shipyard shows them):
 - its **internal** slots (`internal.<n>`), the reserved ones first, spread along the hull from the
   stern forward.
 
-Positions are in the hull mesh's space; ids are unique on a hull. The `Slots` component is not saved:
-it is rebuilt with its hull.
+Positions are in the hull mesh's space; ids are unique on a hull. The slots themselves are not saved:
+they are rebuilt with their hull. The modules in them are ([below](#a-ships-modules-in-a-save)), by the
+slot's id, so a new internal slot of a blueprint goes after the ones it has: one put between them would
+shift the ids of the rest.
 
 ## Default loadouts
 
@@ -144,9 +146,7 @@ Frigate = {
 ```
 
 `Loadouts.get()` stops the game when a loadout names a design no game starts with, a design for a slot
-type that doesn't take it, or an internal module its blueprint has no slot for. Like the slots, the modules are
-rebuilt with the hull when a game is loaded: a changed fit isn't saved yet, but for the mining laser's
-model.
+type that doesn't take it, or an internal module its blueprint has no slot for.
 
 ## What a ship gets from its modules
 
@@ -167,6 +167,15 @@ what it is built for, a broken one nothing. It changes nothing itself.
 
 Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
 (armor, comms, cloak, repair, heat sink and the reactor's power) change nothing yet.
+
+**The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
+light ship or a warship has room of its own beside its pods: a hauler's two hold 300 of its 600, a
+dreadnought's 750 of its 1,000. A big working ship's hull has none, so its pods add up to its `capacity` and
+a broken one takes its part of the hold with it: change one of the two and the other has to follow. There
+are four pods of size `l` to do it with, the Barge, Deep, Stack and Silo pod (2,400, 3,000, 5,000 and
+6,250). A loadout that needs another size gets a new design: a pod that changes would also change the hold
+of every ship of an older save that has it. What a hold takes is up to the kind as well, whatever pods are
+in it: anything, or the item groups and items its `accepts` names (a tanker's gases and liquid water).
 
 `ShipFit` puts the result on the ship. **With its default loadout of the starting designs, a ship is
 exactly its class**: it flies by its class's flight profile (`FlightProfileDefs`), and those designs give
@@ -193,6 +202,24 @@ starts its order over when a flight limit moves by more than 2% ([navigation](na
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
 
+## A ship's modules in a save
+
+A save holds what is in each of a ship's slots (`SavedFit`, the `Slots` component's schema in
+`Modules/Fitting/Save.lua`): the module's design by its id, its health, and what it no longer shares with
+its design (`ShipModule.record`), or that the slot is empty. A load builds the ship with its default
+loadout, puts these in its slots and folds it, before the components that hold what the modules gave (its
+shield, its hold, its mining lasers) are loaded.
+
+- A module **whose design is gone, or that its slot doesn't take any more**, is reported, and the slot
+  keeps what the default loadout puts there. So does a slot the save doesn't know. The shield, the hold
+  and the lasers then move by the difference, as with any change of a module.
+- A module follows its design where it shares its numbers. When a later build changes a starting design, or
+  a migration one the save holds, the ships of it change with it: they fly as their class does there, and
+  their shield and their hold move by what their modules give more or less.
+- A **save from before modules were saved** has ships with their default loadouts, and the mining laser
+  they had.
+- Stations, drones and other hulls without a loadout have nothing to save.
+
 ## Mass
 
 A ship weighs its hull, its modules and its cargo (an item's mass is in kilograms). A class's `mass` is a
@@ -218,8 +245,11 @@ is its own, so a load barely changes how long a trip takes.
 - `Fitting/FittingTest` checks the data and its texts, broken data, the designs of two games one after the
   other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
   and a legacy hull.
-- `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
-  damage, a module taken out, cargo and a found mining laser do to a ship.
+- `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
+  the big ones make up their holds at every size they are built at, and what damage, a module taken out,
+  cargo and a found mining laser do to a ship.
+- `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
+  modules that can't come back fall back to, older saves, and two games one after the other.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's

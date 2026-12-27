@@ -93,6 +93,8 @@ local Slots = {
     -- all, of the `further` types in turn.
     internal = {
         reserved = { ship = { "reactor", "maneuvering" }, station = { "reactor" } },
+        -- A save names a slot by its place in its list, the reserved ones first. Add new ones at the end, after
+        -- the free one: anywhere else, the modules of older saves end up in other slots.
         byBlueprint = {
             Player = { "capacitor", "sensor", "computer", "mining", "free" },
             Fighter = { "capacitor", "sensor", "free" },
