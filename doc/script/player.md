@@ -478,7 +478,8 @@ parts, cargo and crews, into a record of that system, as a save writes the world
 system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. A station
 they are building or extending goes on without them, and so does what the system's
 factions are building, kept in a list of their own ([construction](construction.md#while-the-player-is-away)). While
-the player is away it stays where it was, and each ship goes on earning and may be lost. Each ship
+the player is away it stays where it was, each ship goes on earning and may be lost, and each
+station goes on earning and may be robbed. Each ship
 and station is a record of its own (with its parts, cargo and crew), so each can take orders on its
 own.
 
@@ -496,6 +497,14 @@ own.
   [moored](#flying-another-of-your-ships) in its port). Past the threshold, the ship earns no
   more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), and the ship and
   its crew are gone when the player comes back.
+- **Stations away.** A working station goes on trading into its own account (`FarStations`, kept in its
+  record as `trade`). It makes what its modules make at start prices, less what they use, for the share of
+  the time they ran before the player left, at most a tenth (`StationRaidConfig.awayUptime`). A station
+  too new to tell gets that tenth. Raiders come at the risk a far ship has of being lost, times their odds against
+  what guarded the station when the player left, once an hour at most, and only when the loot is worth it
+  to them, as in a [raid on a station here](factions.md#raids-on-stations). They take 30 % of its goods and of what it made
+  since they last came, and the player is told (`takeNotices`). It is never destroyed. When the player
+  is back, the station's account gets what it made, once: the record goes then.
 
 - **References.** A record names the player and the ship they fly (`game:player`, `game:ship`), so
   ownership, wages and an escort's ward hold. A reference to anything else outside it (a station of
@@ -530,8 +539,8 @@ with it:
 
 - **Money.** `move(station, amount)` puts credits into its account or takes them out, for a station in the
   player's system: no more than the giver has free (an operation's pool stays whole). Its takings stay in
-  its account until they are taken. The net worth counts what its account holds, in another system what it
-  held when the player left. The Finances screen lists the stations with what each holds and earns.
+  its account until they are taken. The net worth counts what its account holds, in another system with what
+  it made since the player left. The Finances screen lists the stations with what each holds and earns.
 - **Guards.** A station hires guards out of its takings when it is threatened, and one of its faction's has
   standing guards ([projects](projects.md)). `setHiresGuards(station, false)` has it stop
   (`SecurityProjectSystem:setHiring`): its contracts end, and what they held goes back to it. The choice is
