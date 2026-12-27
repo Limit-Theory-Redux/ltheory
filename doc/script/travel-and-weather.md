@@ -240,6 +240,10 @@ through where the player can see it. `GatePassageSystem` flies those ships for t
   or there. A ship that finds no way in for a minute goes that way too.
 - **Drones.** A carrier's drones come aboard as it sinks in.
 - **Destroyed on the way.** It goes nowhere: its wreck drifts back out of the mouth and stays in this system.
+- **Never stuck.** The way through runs by the clock, whatever a ship's mass and engines: at least 0.55 of its lengths
+  a second, so two seconds at most, after a glide of nine at most. One that finds the mouth busy for a minute goes as
+  it would unseen. When nobody takes a ship that is through (the history has no room for it at that moment), it comes
+  back out after six seconds and goes as it would unseen.
 
 **The cut.** What is past the mouth's plane isn't there, so a ship never sticks out behind the gate. `HullCut` holds
 the plane of each ship that is half through. The two hull shaders drop every pixel beyond it (`include/hull_cut`),

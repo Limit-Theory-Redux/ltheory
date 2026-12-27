@@ -32,6 +32,7 @@ end)
 ---@field ship Entity
 ---@field gate Entity
 ---@field way string "leave", "come", or "wreck": destroyed on its way
+---@field wreckedAt number|nil When it was
 ---@field isHidden boolean|nil Whether it still waits behind the plane, where nothing can meet it
 ---@field ids integer[] The entities its hull is drawn as (itself, its turrets and moving parts)
 ---@field half number Half its length (game units)
@@ -74,6 +75,11 @@ local GLIDE_LEAST, GLIDE_MOST, GLIDE_STRETCH = 1.6, 9, 2.4
 local AHEAD, ASIDE, CONE, FASTEST = 0.5, 0.4, 0.6, 4
 -- A ship that found no way in for so long goes as it would unseen.
 local PATIENCE_S = 60
+-- One that is through is taken on at once. When nobody takes it for so long (the history has no room for it now) it
+-- comes back out, and for so long after goes as it would unseen: none is left behind the plane.
+local TAKEN_S, REFUSED_S = 6, 120
+-- The most seconds a wreck takes to drift clear.
+local WRECK_S = 30
 -- Seconds the wormhole takes to stand open for a ship that comes, and between two ships through one gate.
 local OPENS_S, APART_S = 1.4, 0.4
 -- The line of gas along the cut, in the ship's lengths.
@@ -93,6 +99,8 @@ function GatePassageSystem:clear()
     self.busy = {}
     ---@type table<integer, { since: number, asked: number }> Since when a ship looks for a way in, by its entity id
     self.waiting = {}
+    ---@type table<integer, number> Until when each ship nobody took goes as it would unseen, by entity id
+    self.refused = {}
     self.time = 0
 end
 
@@ -282,6 +290,9 @@ function GatePassageSystem:leave(ship, gate, wanted, through)
     local frame = passage.frame
     local from, v = toFrame(frame, body:getPos()), turnToFrame(frame, body:getVelocity())
     local radius, half = frame.radius, passage.half
+    local refused = self.refused[ship.id]
+    if refused and self.time < refused then return false, false end
+    self.refused[ship.id] = nil
     local waits = self.waiting[ship.id]
     if not waits or self.time - waits.asked > PATIENCE_S / 2 then
         waits = { since = self.time, asked = self.time }
@@ -425,7 +436,7 @@ end
 function GatePassageSystem:wreck(passage, body)
     local frame, reach = passage.frame, 1.1 * passage.half
     if passage.way ~= "wreck" then
-        passage.way = "wreck"
+        passage.way, passage.wreckedAt = "wreck", self.time
         self:hide(passage, body, false)
         local f, v = frame.f, WRECK_DRIFT * passage.speed
         velocity.x, velocity.y, velocity.z = f.x * v, f.y * v, f.z * v
@@ -433,7 +444,7 @@ function GatePassageSystem:wreck(passage, body)
     end
     local z = toFrame(frame, body:getPos()).z
     self:cut(passage, z < reach)
-    if z >= reach then self:finish(passage) end
+    if z >= reach or self.time - passage.wreckedAt > WRECK_S then self:finish(passage) end
 end
 
 ---Takes the drones a ship has out aboard as it sinks in: beside it they would fly past the mouth, and be left behind.
@@ -463,6 +474,13 @@ function GatePassageSystem:finish(passage)
     self.passages[passage.ship.id] = nil
 end
 
+---Brings a ship that is past the plane back out again, to a place in front of the mouth.
+---@param passage GatePassage
+function GatePassageSystem:sendBack(passage)
+    self:sendOut(passage, false, { x = passage.x, y = passage.y, z = 2 * passage.frame.radius + passage.half },
+        { x = 0, y = 0, z = 0 }, 0)
+end
+
 ---Moves a passage on by `dt` seconds.
 ---@param passage GatePassage
 ---@param dt number
@@ -473,14 +491,16 @@ function GatePassageSystem:step(passage, dt)
     local health = ship:get(CoreComponents.Health)
     if health and health:isDestroyed() then return self:wreck(passage, body) end
     passage.at = passage.at + dt
+    -- When it is wholly past the plane.
+    local through = passage.glide + 2.2 * passage.half / passage.speed
+    if passage.way == "leave" and passage.at > through + TAKEN_S then
+        self.refused[ship.id] = self.time + REFUSED_S
+        return self:sendBack(passage)
+    end
     if passage.way == "leave" and not passage.wanted() then
         if not passage.isCut then return self:finish(passage) end
         -- It has begun to sink in: through, and back out.
-        if passage.at >= passage.glide + 2.2 * passage.half / passage.speed then
-            local radius = passage.frame.radius
-            return self:sendOut(passage, false, { x = passage.x, y = passage.y, z = 2 * radius + passage.half },
-                { x = 0, y = 0, z = 0 }, 0)
-        end
+        if passage.at >= through then return self:sendBack(passage) end
     end
     local input = ship:get(Constructs.ControlInput)
     if input then input:setThrustForward(passage.at < 0 and 0 or THRUST) end
