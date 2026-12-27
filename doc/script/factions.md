@@ -157,8 +157,8 @@ holds: whoever destroys them can take them back.
 |---|---|
 | `gather` | the raiders fly to a place off the station, out of reach of its guns |
 | `holdup` | they lie there and fight whoever comes armed; the station calls for help (`StationRaidBegun`) and its guards go out to them. Once nobody has stood up to them for `holdS`, the station gives in |
-| `load` | its guns and drones are still, and the raiders come in, load and go. A fight near them ends that: the guns fire again, and they are back at `holdup` |
-| `leave` | they have `leaveS` to get away before its guns fire again |
+| `load` | its guns and drones are still, and the raiders come in, load and go. A fight near them ends that, and so does a hit on the station by anyone else: the guns fire again at once, and they are back at `holdup` |
+| `leave` | they have `leaveS` to get away before its guns fire again; a hit on the station by anyone else ends that at once |
 
 It ends (`StationRaidEnded`) `robbed`, `beatenOff` when fewer than `raidersLeast` are left or more ships stand against
 them than they are, or `givenUp` when they had no success in `mostS`.
