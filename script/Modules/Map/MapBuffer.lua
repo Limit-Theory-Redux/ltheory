@@ -66,6 +66,23 @@ local function nearestOnOrbit(wx, wy, wz, radius, ux, uy, uz, vx, vy, vz)
     return th, radius * (c * ux + s * vx), radius * (c * uy + s * vy), radius * (c * uz + s * vz)
 end
 
+---A link's style by what the player knows of its gates (`GalaxyRoute.knownGates`), over the mode's:
+---one that can be flown stands clear, one without a gate is faint and dashed, a damaged, closed,
+---derelict or unfinished gate shows in its state's colour.
+local function styleGates(out, state)
+    if state == "none" then
+        out.a = math.max(out.a * 0.5, 0.1)
+        out.width, out.dash, out.flow, out.pulse = math.min(out.width, 1.2), 10, 0, 0
+    elseif state == "active" then
+        out.a, out.width = math.max(out.a, 0.6), math.max(out.width, 1.4)
+    else
+        local c = MapStyle.GateStates[state].color
+        out.r, out.g, out.b, out.a, out.gradient = c[1], c[2], c[3], 0.75, 0
+        out.width, out.flow = math.max(out.width, 1.4), 0
+        out.dash = state == "damaged" and 0 or 5
+    end
+end
+
 ---Installs the buffer-writing methods on the map class (after its helpers are exported).
 ---@param MapView table
 return function(MapView)
@@ -134,11 +151,21 @@ return function(MapView)
             for k = 1, #path - 1 do onRoute[path[k + 1] * 100003 + path[k]] = -1 end
         end
         self.route = path
+        -- What the lines shown say of their gates, for the key.
+        local linkStates = {}
+        self.linkStates = linkStates
+        local knownGates = require("Modules.Travel.Managers.GalaxyRoute").knownGates
         for j, l in ipairs(d.graph.links) do
             resetLinkStyle(out)
             if mode.link then mode.link(d, j, out) end
             -- A link shows once one of its ends is known.
-            if not d:linkKnown(j) then out.a = 0 end
+            if not d:linkKnown(j) then
+                out.a = 0
+            elseif l.kind ~= "wild" then
+                local state = knownGates(l.a, l.b)
+                if state then styleGates(out, state) end
+                linkStates[state or "unknown"] = true
+            end
             if match and not match[l.a] and not match[l.b] then out.a = out.a * 0.2 end
             local dir = onRoute[l.a * 100003 + l.b]
             if dir then

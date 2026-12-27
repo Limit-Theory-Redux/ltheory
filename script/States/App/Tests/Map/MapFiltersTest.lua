@@ -2,7 +2,8 @@
 -- known, opens the map, and in each set of modes (the map's, then Command's) goes through every mode's
 -- legend at the galaxy and then in the player's system, filtering by each entry for a few frames and
 -- clearing the filter. The map must draw through every filter (no error) and each filter must hold
--- while it is set.
+-- while it is set. First the jump lines: a link with a closed, a damaged or no gate draws its own way,
+-- and a route draws over them.
 ---@class MapFiltersTest: LimitTheoryRedux
 local Game = require('States.App.LTheoryRedux')
 local Scenarios = require('Config.Scenarios')
@@ -62,6 +63,58 @@ local function filtersOf(map, inSystem)
     return list
 end
 
+---The jump lines by their gates (`MapBuffer`): the texels of links made closed, damaged and gateless,
+---and of a route over them.
+function MapFiltersTest:checkGates(map)
+    local gates = require("Modules.Travel.Managers.GateManager").gates
+    local MapStyle = require("Modules.Map.MapStyle")
+    local graph = map.data.graph
+    local picked = {}
+    for j, link in ipairs(graph.links) do
+        if link.kind ~= "wild" and gates:crossable(link.a, link.b) and #picked < 4 then picked[#picked + 1] = j end
+    end
+    if not self:check(#picked == 4, "the galaxy has four links to fly (%d)", #picked) then return end
+    ---The colour, width and dash written for link `j`.
+    local function texels(j)
+        local buf, f = map.galaxyBuffer, (map.linkBase + (j - 1) * 4) * 4
+        return { r = buf[f + 4], g = buf[f + 5], a = buf[f + 7], width = buf[f + 8], dash = buf[f + 10] }
+    end
+    local function near(a, b) return math.abs(a - b) < 1e-3 end
+    local states = { "closed", "damaged", "none" }
+    for i, state in ipairs(states) do gates.byLink[picked[i]][1].state = state end
+    map:writeStyles(false)
+    for i, state in ipairs({ "closed", "damaged" }) do
+        local t, c = texels(picked[i]), MapStyle.GateStates[state].color
+        self:check(near(t.r, c[1]) and near(t.g, c[2]), "a link with a %s gate shows in its colour", state)
+    end
+    self:check(texels(picked[1]).dash > 0 and texels(picked[2]).dash == 0, "a closed link is dashed, a damaged one not")
+    local none, open = texels(picked[3]), texels(picked[4])
+    self:check(none.dash > 0 and none.a < open.a, "a link without a gate is faint and dashed (%.2f, %.2f)", none.a, open.a)
+    self:check(open.dash == 0 and open.a >= 0.6, "a link to fly is clear (%.2f)", open.a)
+    for _, state in ipairs({ "closed", "damaged", "none", "active" }) do
+        self:check(map.linkStates[state], "the key lists the %s look", state)
+    end
+    for i = 1, #states do gates.byLink[picked[i]][1].state = "active" end
+    -- A route over the lines.
+    local there
+    for _, gate in ipairs(gates.bySystem[map.here]) do
+        if gates:crossable(map.here, gate.toward) then there = gate.toward end
+    end
+    local selected = map.selected
+    map:select({ system = there })
+    map:writeStyles(false)
+    local route = map.route
+    local over = route ~= nil and #route >= 2
+    for j, link in ipairs(graph.links) do
+        if over and ((link.a == route[1] and link.b == route[2]) or (link.b == route[1] and link.a == route[2])) then
+            over = near(texels(j).width, 2.6)
+        end
+    end
+    self:check(over, "the route draws over its links")
+    map:select(selected)
+    map:writeStyles(false)
+end
+
 ---The next set of modes, from the galaxy; done after the last.
 function MapFiltersTest:nextSet(map)
     self.set = self.set + 1
@@ -84,6 +137,7 @@ function MapFiltersTest:onInput(data)
         self.mapOpen = true
         map = self:map()
         map:select({ system = map.here })
+        self:checkGates(map)
         map.follow = nil
         self.set = 0
         self:nextSet(map)

@@ -23,6 +23,12 @@ maps hard to use:
 - **Labels never pile up.** Labels are placed by priority (selection, hover, the player's system,
   capitals, the largest systems), each only where it doesn't overlap a label already placed. An unknown
   signal under a body's or a field's name shows its mark alone, unless it is selected.
+- **The jump lines say what can be flown.** A line between two systems looks as the mode makes it
+  while the player knows the gates at neither end (they are and have been in neither; with discovery
+  off all are known). Known, a link with working gates stands clear, one without a gate is faint and
+  dashed, and a damaged, closed, derelict or unfinished gate shows in its state's colour; the legend
+  keys the looks on the map. Wild links keep the mode's look. The same lines show at the galaxy and
+  from within the system.
 - **Modes are data.** A mode is a definition that colours systems and links; the renderer does not
   know any mode. Switching modes cross-fades between the two colourings.
 - **Space is owned, not just dotted.** As strategy maps draw it, a faction's space is a territory on

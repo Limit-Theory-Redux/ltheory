@@ -886,6 +886,18 @@ end
 
 local LEGEND_ROWS = 14
 
+-- The key to the jump lines' looks: state (`GalaxyRoute.knownGates`, "unknown" for none known), name,
+-- swatch colour and whether it is dashed.
+local LINK_KEY = {
+    { "active", "Gate", { 0.8, 0.86, 0.95 } },
+    { "damaged", "Damaged gate", MapStyle.GateStates.damaged.color },
+    { "closed", "Closed gate", MapStyle.GateStates.closed.color, true },
+    { "building", "Gate being built", MapStyle.GateStates.building.color, true },
+    { "derelict", "Derelict gate", MapStyle.GateStates.derelict.color, true },
+    { "none", "No gate", { 0.45, 0.55, 0.7 }, true },
+    { "unknown", "Gates unknown", { 0.36, 0.44, 0.58 } },
+}
+
 ---The mode's legend, its bottom at `bottom`: a search field, and its entries as rows a click filters
 ---the map by (again: clears it). Drawn, or with `measure` only its height returned.
 function MapOverlay:drawLegend(x, bottom, measure)
@@ -899,7 +911,18 @@ function MapOverlay:drawLegend(x, bottom, measure)
     local w = math.floor(280 * k)
     local searchH = math.floor(28 * k)
     local more = #list > shown and rowH or 0
-    local hgt = 34 * k + 8 * k + searchH + 6 * k + math.max(shown, 1) * rowH + more + 8 * k
+    -- Under the mode's entries, the jump lines' looks that are on the map, two a row.
+    local links = self.linkKey or {}
+    self.linkKey = links
+    local nLinks = 0
+    for _, key in ipairs(LINK_KEY) do
+        if view.linkStates and view.linkStates[key[1]] then
+            nLinks = nLinks + 1
+            links[nLinks] = key
+        end
+    end
+    local linkH = nLinks > 0 and (math.ceil(nLinks / 2) * rowH + 6 * k) or 0
+    local hgt = 34 * k + 8 * k + searchH + 6 * k + math.max(shown, 1) * rowH + more + linkH + 8 * k
     if measure then return hgt end
     local y = bottom - hgt
     MapStyle.panel(x, y, w, hgt, 0.88)
@@ -951,6 +974,20 @@ function MapOverlay:drawLegend(x, bottom, measure)
     end
     if more > 0 then
         MapStyle.text(string.format("+%d more: search to narrow", #list - shown), 11, x + 16 * k, ly + (shown == 0 and rowH or 0), w, rowH, C.Ink3, 1, F.Regular)
+    end
+    local top = y + hgt - linkH - 4 * k
+    for i = 1, nLinks do
+        local key = links[i]
+        local lx, rowY = x + 16 * k + ((i - 1) % 2) * w * 0.5, top + math.floor((i - 1) / 2) * rowH
+        local c = MapStyle.color({ key[3][1], key[3][2], key[3][3], 1 })
+        local mid = rowY + rowH * 0.5 - k
+        if key[4] then
+            DrawEx.SimpleRect(lx, mid, 4 * k, 2 * k, c)
+            DrawEx.SimpleRect(lx + 8 * k, mid, 4 * k, 2 * k, c)
+        else
+            DrawEx.SimpleRect(lx, mid, 12 * k, 2 * k, c)
+        end
+        MapStyle.text(key[2], 11, lx + 18 * k, rowY, w * 0.5 - 30 * k, rowH, C.Ink3, 1, F.Regular)
     end
     return hgt
 end
