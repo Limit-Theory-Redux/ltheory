@@ -1151,6 +1151,8 @@ function LimitTheoryRedux:destroyScene(keepShip)
     end
     -- A player's ship in a port leaves it before the stations go.
     if self.playerShip and DockingSystem:phaseOf(self.playerShip) then DockingSystem:release(self.playerShip) end
+    -- A course plotted in that port goes with it.
+    PlayerDockingSystem:plot(nil)
     self:setDockedView(false)
     -- The spawner's stations and ships go while their bodies are still in the physics world.
     SpawnerSystem:clear()
@@ -1660,36 +1662,67 @@ function LimitTheoryRedux:map()
     return map
 end
 
---- What the map flies the player's ship with: the autopilot and the travel drive (`MapPilot`).
+--- The course plotted while the ship is in a port, or nil.
+---@return PlayerCourse|nil
+local function waitingCourse()
+    return PlayerDockingSystem:isInPort() and PlayerDockingSystem:plotted() or nil
+end
+
+--- Plots `course` while the ship is in a port, to be flown once it is out, and says so.
+---@param course PlayerCourse
+---@return boolean plotted False in flight: the caller engages the autopilot
+local function plotInPort(course)
+    if not PlayerDockingSystem:isInPort() then return false end
+    PlayerDockingSystem:plot(course)
+    UIViewInGame:noticef("Course set: the autopilot flies it once you have undocked")
+    return true
+end
+
+--- What the map flies the player's ship with: the autopilot and the travel drive (`MapPilot`). In a port it
+--- plots the course the autopilot flies after undocking.
 ---@return MapPilot
 function LimitTheoryRedux:mapPilot()
     return {
-        active = function() return AutoPilotSystem:isActive(self.playerShip) end,
+        active = function() return waitingCourse() ~= nil or AutoPilotSystem:isActive(self.playerShip) end,
+        waiting = function() return waitingCourse() ~= nil end,
         target = function()
+            local course = waitingCourse()
+            if course then return course.entity end
             local ap = self.playerShip:get(ConstructComponents.AutoPilot)
             return ap and ap:isActive() and ap:getTargetEntity() or nil
         end,
-        targetName = function() return AutoPilotSystem:getTargetName(self.playerShip) end,
+        targetName = function()
+            local course = waitingCourse()
+            if not course then return AutoPilotSystem:getTargetName(self.playerShip) end
+            if course.place then return course.place.name end
+            if not course.entity then return "Position" end
+            local name = course.entity:get(require('Modules.Core.Components.NameComponent'))
+            return name and name:getName() or tostring(course.entity)
+        end,
         -- A gate is flown through, which jumps; anything else is flown to. It takes the place of a journey.
         engage = function(entity)
             GalaxyRoute:clear()
+            if plotInPort({ entity = entity }) then return true end
             if GateManager:isGate(entity) then return GateEntrySystem:flyThrough(entity) end
             AutoPilotSystem:engage(self.playerShip, entity)
         end,
         engagePoint = function(pos)
             GalaxyRoute:clear()
-            AutoPilotSystem:engage(self.playerShip, pos)
+            if not plotInPort({ point = pos }) then AutoPilotSystem:engage(self.playerShip, pos) end
         end,
         engagePlace = function(place)
             GalaxyRoute:clear()
-            AutoPilotSystem:engagePlace(self.playerShip, place)
+            if not plotInPort({ place = place }) then AutoPilotSystem:engagePlace(self.playerShip, place) end
         end,
         placeKey = function()
+            local course = waitingCourse()
+            if course then return course.place and course.place.key or nil end
             local ap = self.playerShip:get(ConstructComponents.AutoPilot)
             local place = ap and ap:getPlace()
             return place and place.key or nil
         end,
         cancel = function()
+            PlayerDockingSystem:plot(nil)
             AutoPilotSystem:disengage(self.playerShip)
             GalaxyRoute:clear()
         end,
