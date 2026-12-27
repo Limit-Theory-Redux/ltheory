@@ -74,6 +74,10 @@ local CLEAR_S = 1.8
 -- The share of the lane's light that is left once the mist in the opening has cleared: its star shines through it
 -- from then on, and comes to its full light over the whole approach, not at its end.
 local LIGHT_OPEN = 0.6
+-- The share of the new system's own light, on all of it and in its haze, that comes in while the opening is far off,
+-- and how far off that is (tunnel radii) where half of the rest is left: the opening shows only what lies close to the
+-- star, which would be all glare.
+local STAR_FAR, STAR_HALF = 0.2, 4
 -- The optical depth of a tunnel radius of the gas in the tunnel's bends, for a star's own light
 -- (include/wormhole_tunnel `kGasDepth * kDirectDepth`).
 local GAS_DEPTH = 1.35
@@ -773,8 +777,8 @@ end
 ---The light: a system's own as the ship leaves it and as it comes out (`share` 0), the lane's between (1): a violet
 ---fill from behind, one along the lane (the tunnel's own glow, then the next star's, brighter as the opening nears),
 ---and the key. The first light is the one the space fog scatters: the system's goes out before the lane's comes in, so
----its glow never swings round. As the end opens the system's own light is the first again, whole, and its haze is back:
----what shows through the opening is lit as it is when the ship is out.
+---its glow never swings round. As the end opens the system's own light is the first again and its haze is
+---back, in their own colours: they grow as the opening nears, whole when the ship is out.
 ---@param t number How far the approach is (0..1)
 function LaneScene:light(t)
     local inIt = self.insideAt and smooth((self.time - self.insideAt) / LIGHT_S) or 0
@@ -808,8 +812,9 @@ function LaneScene:light(t)
     fill.dir.x, fill.dir.y, fill.dir.z = fx / fl, fy / fl, fz / fl
     fill.color.x, fill.color.y, fill.color.z = FILL[1] * lane, FILL[2] * lane, FILL[3] * lane
     local isSceneFirst = self.sceneLights ~= nil and (self.portalAt ~= nil or k < 0.5)
+    local near = STAR_FAR + (1 - STAR_FAR) / (1 + (math.max(self.view.ahead, 0) / STAR_HALF) ^ 2)
+    local scene = isSceneFirst and (self.portalAt and opened * near or smooth(1 - 2 * k)) or 0
     if isSceneFirst then
-        local scene = self.portalAt and opened or smooth(1 - 2 * k)
         for i, l in ipairs(self.sceneLights) do
             lights[i] = { dir = l.dir, color = l.color * scene, occluders = l.occluders,
                 distance = l.distance, radius = l.radius }
@@ -825,7 +830,8 @@ function LaneScene:light(t)
     local front, key = self.front, self.key
     -- The light down the lane, which rims the ship's edges: the tunnel's own glow, until the star's own light comes in
     -- through the opening (without a gate to arrive at, its colour stands for that).
-    local strength = k * (1.2 + 40 / (1 + self.view.ahead * self.view.ahead * 0.15) * 0.1) * (1 - opened)
+    local strength = k * (1.2 + 40 / (1 + self.view.ahead * self.view.ahead * 0.15) * 0.1)
+    if self.portalAt then strength = strength * (1 - scene) end
     front.dir.x, front.dir.y, front.dir.z = -a.x, -a.y, -a.z
     local shown = self:shown()
     front.color.x = (AHEAD[1] + (star.x - AHEAD[1]) * shown) * strength
