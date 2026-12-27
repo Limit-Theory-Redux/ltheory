@@ -8,7 +8,8 @@
 --- the bed its floods sweep. The bake (gen/planet), the terrain's patches (gen/terrain_patch) and the readback
 --- (gen/planet_height) bind it and carve the ground alike (include/planet_channels); a world without a map binds
 --- one empty texel and carves nothing.
---- Maps are kept by look, in memory only: a load solves its worlds again.
+--- The textures are kept by look, in memory only: a load solves its worlds again. A map itself (tens of
+--- megabytes of arrays) lives only as long as somebody holds it.
 --- Design: doc/script/planets.md (Drainage)
 local ffi = require('ffi')
 
@@ -65,6 +66,7 @@ end
 local MOUTH_BED = 0.5 + 1e-5
 
 local byLook = setmetatable({}, { __mode = "k" })
+local WEAK = { __mode = "v" }
 local empty
 
 ---The texture of a map's channels.
@@ -110,11 +112,11 @@ function PlanetChannelMap.empty()
     return empty
 end
 
----Keeps a world's solved map for its look's readers.
+---Makes the texture of a world's solved map for its look's readers.
 ---@param look PlanetLookValues
 ---@param map PlanetDrainageMap
 function PlanetChannelMap.set(look, map)
-    byLook[look] = { map = map, tex = PlanetChannelMap.build(map) }
+    byLook[look] = { solved = setmetatable({ map = map }, WEAK), tex = PlanetChannelMap.build(map) }
 end
 
 ---The texture a look's readers bind, and whether they carve: the world's map, or the empty texel and 0.
@@ -127,12 +129,19 @@ function PlanetChannelMap.of(look)
     return PlanetChannelMap.empty(), 0
 end
 
----A look's solved map, if it has one.
+---Whether a look's readers have their texture.
+---@param look PlanetLookValues
+---@return boolean
+function PlanetChannelMap.has(look)
+    return byLook[look] ~= nil
+end
+
+---A look's solved map, if it has one that somebody still holds.
 ---@param look PlanetLookValues
 ---@return PlanetDrainageMap|nil
 function PlanetChannelMap.map(look)
     local kept = byLook[look]
-    return kept and kept.map
+    return kept and kept.solved.map
 end
 
 ---Forgets a look's map (a test's world, solved again).

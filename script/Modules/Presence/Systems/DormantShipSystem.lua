@@ -792,6 +792,17 @@ local function farRate(kindDef, size)
     return guns * pair.heavyAndLine + (CombatPower.LARGE[size] and 0 or light * pair.pointDefense)
 end
 
+---The hull damage a second a ship of a kind deals to a target from afar, as many of its shots as hit such a target.
+---@param kindDef ShipKindDefinition
+---@param target Entity
+---@return number
+function DormantShipSystem:rateAt(kindDef, target)
+    local targetable, body = target:get(ConstructComponents.Targetable), bodyOf(target)
+    local size = targetable and targetable:getSizeClass() or "small"
+    local radiusM = body and ScaleConfig:toRealMeters(body:getBoundingRadius(), "starSystem") or 0
+    return farRate(kindDef, size) * CombatPower.hitOn(size, radiusM, self.hitBySize, Config.game.battles.hitNarrow)
+end
+
 ---A virtual armed ship fights its target by rates: while the target is hostile, armed (a raid's prey
 ---is held up, not shot) and within `fightRange`, it deals its kind's damage a second (`farRate`), times
 ---the share of the shots that hit such a target (`CombatPower.hitOn`), its luck and the decision's
@@ -812,16 +823,11 @@ function DormantShipSystem:fight(ship, dormant, dt)
     if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
     if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
     if not dormant.luck then dormant.luck = 1 + (2 * self.rng:getUniform() - 1) * self.luckSpread end
-    local targetable = target:get(ConstructComponents.Targetable)
-    local size = targetable and targetable:getSizeClass() or "small"
-    local kindDef = dormant.kindDef
-    local dps = kindDef and farRate(kindDef, size) or 0
+    local dps = dormant.kindDef and self:rateAt(dormant.kindDef, target) or 0
     local health = target:get(require("Modules.Core.Components").Health)
     if dps <= 0 or not health or health:isDestroyed() then return end
     local burst = 1 + (2 * self.rng:getUniform() - 1) * self.burstSpread
-    local radiusM = ScaleConfig:toRealMeters(b:getBoundingRadius(), "starSystem")
-    local hit = CombatPower.hitOn(size, radiusM, self.hitBySize, Config.game.battles.hitNarrow)
-    local damage = dps * hit * dormant.luck * burst * dt
+    local damage = dps * dormant.luck * burst * dt
     local _, armor, hull = DamageChain.deal(target, damage)
     DamageEvents:report(target.id, ship, armor + hull)
 end

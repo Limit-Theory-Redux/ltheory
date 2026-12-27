@@ -348,7 +348,7 @@ SaveGame.section {
             local ref = ctx:refOf(p.entity.id)
             if ref ~= nil then
                 pending[#pending + 1] = { entity = ref, kind = p.kind, name = p.name,
-                    owner = p.owner and ctx:refOf(p.owner.id) }
+                    owner = p.owner and ctx:refOf(p.owner.id), awaitsOrders = p.awaitsOrders }
             end
         end
         return {
@@ -378,7 +378,7 @@ SaveGame.section {
             local entity = ctx:entityOf(p.entity)
             if entity then
                 s.pending[#s.pending + 1] = { entity = entity, kind = p.kind, name = p.name,
-                    owner = p.owner and ctx:entityOf(p.owner) }
+                    owner = p.owner and ctx:entityOf(p.owner), awaitsOrders = p.awaitsOrders }
             end
         end
         s.counts = data.counts or {}

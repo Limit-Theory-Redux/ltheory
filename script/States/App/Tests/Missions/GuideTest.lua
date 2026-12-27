@@ -36,6 +36,7 @@ local ShipActions         = require('Input.ActionBindings.ShipActions')
 local Missions            = require('Modules.Missions')
 local CoreComponents      = require('Modules.Core.Components')
 local PhysicsComponents   = require('Modules.Physics.Components')
+local TravelDriveSystem   = require('Modules.Constructs.Systems.TravelDriveSystem')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local Economy             = require('Modules.Economy.Components')
 local Factions            = require('Modules.Factions.Components')
@@ -48,6 +49,7 @@ local DiscoverySystem     = require('Modules.Discovery.Systems.DiscoverySystem')
 local DiscoveryThings     = require('Modules.Discovery.Managers.DiscoveryThings')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
+local clearOfStations     = require('States.App.Tests.Support.ClearOfStations')
 local MiningGuide         = require('Modules.Player.Managers.MiningGuide')
 local PlayerMining        = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting   = require('Modules.Player.Managers.PlayerProspecting')
@@ -317,14 +319,35 @@ function GuideTest:begun()
     self:picture("1-fly", "fly")
 end
 
+---The step that asks for the drive, beside a station: it sends the player away first, and asks for the drive
+---again once they are far enough.
+function GuideTest:besideStation()
+    local ship = PlayerManager:getShip()
+    local station = SpawnerSystem:getStations()[1].entity
+    placeAt(QueryKinds.positionOf(station), station:get(PhysicsComponents.RigidBody):getRadius() + units(1e3))
+    local _, _, _, line = current()
+    self:check(line:find("Fly away from the station first", 1, true) ~= nil, "beside a station the drive waits (%s)", line)
+    self:check(TravelDriveSystem:isStationNear(ship), "no drive runs there")
+    -- Its nose away from the station, or it would be moved through it.
+    local body = bodyOf(ship)
+    local nose = body:getRot():getForward()
+    body:setRot(Quat.FromLookUp(Vec3f(-nose.x, -nose.y, -nose.z), body:getRot():getUp()))
+    clearOfStations(ship)
+    _, _, _, line = current()
+    local key = ControlsHelp.keysOf(ShipActions.TravelDrive)
+    self:check(key ~= "" and line:find(key, 1, true) ~= nil, "away from it the line names the drive's key %s (%s)", key, line)
+end
+
 function GuideTest:on_fly()
     local _, view, step = current()
     local at = QueryKinds.get("field").props.position.get(self.field)
     if step == "Approach" and not self.tried then
         self.tried = true
         placeAt(at, playerPosition():distance(at) - units(2e3))
+        clearOfStations(PlayerManager:getShip())
     elseif step == "Drive" and self.tried ~= "drive" then
         self.tried = "drive"
+        self:besideStation()
         self.player:toggleDrive()
     elseif step == "Reach" then
         self.player:toggleDrive()

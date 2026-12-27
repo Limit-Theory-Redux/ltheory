@@ -362,6 +362,26 @@ function PowerBudgetTest:checkOwnOrder(style)
     destroy(ship)
 end
 
+---Haulers and miners get away on full engines while their shield recharges with what is left.
+function PowerBudgetTest:checkGettingAway(style)
+    for _, kindName in ipairs({ "Hauler", "Miner" }) do
+        local ship = build(kindName, style)
+        local built, power = slotsOf(ship):getBuilt(), ShipPower.of(ship)
+        local flight = { engine = 1, ["maneuvering-thrusters"] = 1, ["shield-generator"] = 1 }
+        fly(ship, flight, 0.3)
+        self:check(not power:isShort(), "a %s flies flat out with its shield recharging (%.1f of %g MW)", kindName,
+            power:getAsked(), power:getOutput())
+        flight["sensor-array"] = 1
+        fly(ship, flight, 0.3)
+        local stats = slotsOf(ship):getStats()
+        self:check(power:isShort() and near(profileOf(ship).thrustForward, classOf(ship).thrustForward)
+            and stats.shieldRegen > 0 and stats.shieldRegen < built.shieldRegen,
+            "with a scan on top the %s keeps its engines, and its shield recharges slower (%.1f of %g MW, %g of %g)",
+            kindName, power:getAsked(), power:getOutput(), stats.shieldRegen, built.shieldRegen)
+        destroy(ship)
+    end
+end
+
 function PowerBudgetTest:checkLeaving(style)
     local ship = build("Frigate", style)
     local power, generator = ShipPower.of(ship), (slotOf(ship, "shield-generator"))
@@ -510,6 +530,7 @@ function PowerBudgetTest:onInit()
     self:checkReports(styled)
     self:checkReactor(styled)
     self:checkOwnOrder(styled)
+    self:checkGettingAway(styled)
     self:checkLeaving(styled)
     self:checkBays(styled)
     self:checkFoundLaser(styled)

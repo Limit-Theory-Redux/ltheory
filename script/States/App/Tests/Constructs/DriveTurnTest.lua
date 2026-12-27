@@ -111,7 +111,8 @@ function DriveTurnTest:spawnAtSpeed(mult)
     local cfg = Config.game.travelDrive
     ship.input:setDriveSpeedCap(mult)
     ship.input:setDriveRequest(Engage)
-    self:steps(cfg.chargeRequired + 1 / cfg.rampUpSpeed + SETTLE_TIME_CONSTANTS / cfg.drag)
+    local climbS = ship.profile.driveDoubleS * math.log(mult) / math.log(2)
+    self:steps(cfg.chargeRequired + climbS + SETTLE_TIME_CONSTANTS / cfg.drag)
     ship.speed0 = ship.rb:getSpeed()
     ship.expected = mult * ship.profile.maxSpeed
     local ok = math.abs(ship.speed0 - ship.expected) <= SPEED_TOLERANCE * ship.expected
