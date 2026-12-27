@@ -51,7 +51,9 @@ higher priority and is no part of its wing.
    first wants to. It doesn't wait for a ship under fire, nor when it is under fire itself. The player's ship charges
    as soon as the player says so.
 2. **Charge.** All charge together. The leader's jump is held until every drive is full, at most `CHARGE_WAIT_S`
-   longer than its own needs. A ship that isn't ready by then stays behind.
+   longer than its own needs. A ship that isn't ready by then stays behind. A leader that flies by orders also holds
+   it, at most `PLACE_WAIT_S`, while a ship has fallen out of its place since: the slots go with the leader when it
+   turns, and the drive would carry ships that changed sides through each other.
 3. **Fly.** The leader's drive carries the others (`TravelDriveSystem`, `carried`): they fly at its velocity, each
    held on its slot. It builds up speed as the slowest ship's drive does and is no faster than that one
    (`TravelDriveComponent:getPace`).

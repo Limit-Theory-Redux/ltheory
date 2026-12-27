@@ -96,6 +96,8 @@ local function waitForPlaces(record, input, heads, dt)
 end
 
 ---Takes the followers into the wing's drive while it charges, and holds the leader's jump until all are full.
+---A leader that flies by orders also holds it for ships that have fallen out of place since: the drive would
+---carry them straight to their slots, through each other when they have changed sides.
 ---@param record WingRecord
 ---@param drive TravelDriveComponent The leader's
 ---@param heads OrderHead[] Its followers'
@@ -103,7 +105,9 @@ end
 local function charge(record, drive, heads, dt)
     local full = drive:getChargeProgress() >= 1
     record.full = full and record.full + dt or 0
-    local wait = false
+    local wait, astray = false, false
+    local ordered = ControlOwnerSystem:ownerOf(record.leader) == Enums.ControlOwner.Orders
+        and not underFire[record.leader.id]
     for _, head in ipairs(heads) do
         local ship = head.ship
         local own, input = driveOf(ship)
@@ -112,9 +116,12 @@ local function charge(record, drive, heads, dt)
             input:setDriveRequest(Enums.TravelDriveRequest.Engage)
             record.members[ship.id] = ship
         end
-        if record.members[ship.id] and not underFire[ship.id] and own and own:getChargeProgress() < 1 then wait = true end
+        if record.members[ship.id] and not underFire[ship.id] and own then
+            if own:getChargeProgress() < 1 then wait = true end
+            if ordered and not inPlace(record, ship, head) then astray = true end
+        end
     end
-    drive:setHeld(wait and record.full < CHARGE_WAIT_S)
+    drive:setHeld(wait and record.full < CHARGE_WAIT_S or astray and record.full < PLACE_WAIT_S)
 end
 
 ---What the wing's slowest ship can do, for the leader's drive.
