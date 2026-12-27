@@ -53,11 +53,15 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `Docked`, `Undocked` | `ship`, `station` | `DockingSystem` phase changes |
 | `DockRequested` | `ship`, `station`, `waits` (no port is free yet) | `DockingSystem:requestDock` |
 | `Retreating` | `ship`, `from` (whom it fought) | `CombatTacticsSystem` |
-| `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`) | `RaidSystem` |
+| `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`), what was taken (`cargo`, or `credits`) | `RaidSystem` |
+| `StationRaidEnded` | `station`, `outcome`, `by`, `units`, `worth`, what was taken (`cargo`) | `StationRaidSystem` |
 | `HelpCalled` | `ship` (unarmed, now under attack), `by` | `SelfDefenceSystem` |
 | `Surrendered` | `ship`, `by` (to whom), `what` ("cargo", "credits", "ship") | `SurrenderSystem:giveUp` |
 | `Captured` | `ship`, `by` (the ship that took it over) | `SurrenderSystem:capture` |
 | `Traded` | `buyer`, `seller`, `item`, `units`, `price` | `MarketplaceSystem:onSettle` |
+| `ShortageBegan`, `ShortageEnded` | `station`, `item`, how full its store is (`fill`) and why, if known (`cause`); how long it was (`lasted`) | `ShortageSystem` ([economy](economy.md)) |
+| `ConvoyEnded` | `faction`, `home`, `away`, `outcome` ("home", "lost", "broken"), `traded`, `cargo`, `lost`, `killer`, `raiders` | `ConvoySystem:ended` |
+| `FarShipLost` | `name`, `system` (a ship of the player's lost elsewhere) | `FarAssets:risk` |
 | `ContractTaken`, `ContractEnded` | `ship`, `project`, `kind`, `why` | `PlayerContracts` |
 | `ProjectEnded` | `project`, `status` | `ProjectManager:finish` |
 | `PhotoTaken` | `mission`, `score` (0 to 1), `path` | `PhotoMissions.judgeShot`, when a picture passes a commission |

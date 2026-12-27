@@ -3,6 +3,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Rulesets = require("Config.Gen.Rulesets")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local CargoList = require("Shared.Helpers.CargoList")
 local EntityName = require("Shared.Helpers.EntityName")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -464,15 +465,17 @@ end
 ---@param ship Entity
 ---@param now number
 function SurrenderSystem:handOver(surrender, ship, now)
-    local victor = Registry:alive(surrender.victor)
+    local victor, taken = Registry:alive(surrender.victor), {}
     if surrender.what == "cargo" then
         local inventory, dropped = ship:get(Economy.Inventory), {}
         for itemId, count in pairs(cargoOf(ship)) do
             if InventoryManager:remove(inventory, itemId, count) then dropped[itemId] = count end
         end
         surrender.canister = next(dropped) and Canisters():drop(ship, dropped) or nil
+        taken.cargo = CargoList.of(dropped)
     else
         local paid = AccountManager:payUpTo(ship, Registry:alive(surrender.owner), surrender.price, "tribute")
+        taken.credits = paid
         if victor and Reputation:isPlayers(victor) then
             PlayerFaction():notify("surrender", "SURRENDER", string.format("%d credits", paid),
                 EntityName.of(ship, "A ship") .. " paid to be let go.")
@@ -482,7 +485,7 @@ function SurrenderSystem:handOver(surrender, ship, now)
         self:answerFor("theft", surrender, ship, victor)
         local RaidSystem = require("Modules.Factions.Systems.RaidSystem")
         local raid = RaidSystem.raids[victor.id]
-        if raid and raid.victim.id == ship.id then RaidSystem:robbed(victor) end
+        if raid and raid.victim.id == ship.id then RaidSystem:robbed(victor, taken) end
     end
     enter(surrender, "free", now, self.leaveS)
     self.askAt[surrender.ship] = now + self.spareS

@@ -20,6 +20,7 @@ local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSyste
 local People = require("Modules.People.Components")
 local ShipTierDefs = require("Shared.Definitions.ShipTierDefs")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local CargoList = require("Shared.Helpers.CargoList")
 local EntityName = require("Shared.Helpers.EntityName")
 
 local HoldUp = require("Modules.Factions.Managers.HoldUp")
@@ -721,7 +722,7 @@ function CombatAgentSystem:raid(ship, agent, now)
     if victimFaction and own then FactionManager:adjust(victimFaction, own, -self.raidPenalty) end
     require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim, ship)
     if taken > 0 then require("Modules.Factions.Systems.LawSystem"):onRaid(victim, ship) end
-    RaidSystem():robbed(ship)
+    RaidSystem():robbed(ship, { cargo = CargoList.of(loot) })
     -- Loot an owner's Steal contract wants goes to its station, for the contract's fee. The rest stays
     -- in the raider's hold: it goes home with it and sells it there, or at a den, whose fence pays from its
     -- own account. A raider with no home has nowhere to sell it, and keeps it; no credits are made for

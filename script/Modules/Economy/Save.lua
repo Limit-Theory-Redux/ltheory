@@ -95,6 +95,8 @@ SaveSchema.component(Economy.MarketMaker, {
     },
 })
 
+SaveSchema.component(Economy.Shortage, { version = 1, fields = { watch = { itemMap = "any" } } })
+
 -- The stacks are item entities, saved with their own components; the inventory names them. Loaded
 -- after the items (`order`), whose item ids it files them under.
 SaveSchema.component(Economy.Inventory, {

@@ -387,7 +387,7 @@ function LiveHistorySystem:tick(seconds)
     if not model then return end
     local snapshot = {
         system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
-        years = seconds / self.config.yearS, who = playerName(), lossAt = self.lossAt,
+        years = seconds / self.config.yearS, who = playerName(), played = self.game and self.game.playTime, lossAt = self.lossAt,
         lossReach = self:lossReach(),
         routes = require("Modules.Convoys.Systems.ConvoySystem"):neighbours(),
     }

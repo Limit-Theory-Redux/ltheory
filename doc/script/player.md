@@ -502,7 +502,7 @@ own.
   3 where the system is contested, 2 where no faction holds it. Each ship draws its hazard threshold
   when the player leaves and sums its hazard at every payment (none for a ship
   [moored](#flying-another-of-your-ships) in its port). Past the threshold, the ship earns no
-  more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), and the ship and
+  more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), `FarShipLost` tells it, and the ship and
   its crew are gone when the player comes back.
 - **Stations away.** A working station goes on trading into its own account (`FarStations`, kept in its
   record as `trade`). It makes what its modules make at start prices, less what they use, for the share of
