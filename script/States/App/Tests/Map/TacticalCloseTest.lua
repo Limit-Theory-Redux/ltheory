@@ -1,7 +1,9 @@
 -- The close look of Command's tactical camera (doc/script/map.md, "The close look"): it opens on the player's ship with
 -- the scene shown, marks only what is in view, keeps ships the player's sensors never found asleep and out of the
 -- scene, keeps the ships round the player's ship flying while the camera is elsewhere, and gives way to the
--- hologram of the whole system as the view zooms out.
+-- hologram of the whole system as the view zooms out. On one of the player's ships far off it opens with that ship
+-- in the scene. However the map is left, the scene is the ship's again (in first person without its own hull); it
+-- opens on a docked ship, on a crowd of ships, and outlasts a jump.
 --
 --   LTHEORY_CLOSE_SHOTS   a folder: a screenshot close, half way out and far out
 local Scenarios = require('Config.Scenarios')
@@ -12,6 +14,13 @@ local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local Economy = require('Modules.Economy.Components')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local CameraManager = require('Modules.Cameras.Managers.CameraManager')
+local Rendering = require('Modules.Rendering.Components')
+local RenderCoreSystem = require('Modules.Rendering.Systems.RenderCoreSystem')
+local PlayerManager = require('Modules.Player.Managers.PlayerManager')
+local PlayerFleet = require('Modules.Player.Managers.PlayerFleet')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
+local GameMenu = require('Modules.Map.GameMenu')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class TacticalCloseTest: LimitTheoryRedux
@@ -22,6 +31,8 @@ local SHOTS = os.getenv('LTHEORY_CLOSE_SHOTS')
 local SETTLE_FRAMES = 400
 -- Seconds in which the presence check has run and its ships have slept or woken.
 local PRESENCE_SECONDS = 4
+-- The ships of the crowd.
+local CROWD = 100
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -124,8 +135,26 @@ add(function(self, _, s)
     end
     self:check(outside == 0, "only ships in view are marked (%d outside)", outside)
     self:check(unfound == 0, "and none the sensors never found (%d)", unfound)
+    -- The way to the eye against the way to the star, both along the plane.
+    local p, back = map.posOf(ship), math.sqrt(cam.bx * cam.bx + cam.bz * cam.bz)
+    local lx, lz = map.originPos.x - p.x, map.originPos.z - p.z
+    local facing = (cam.bx * lx + cam.bz * lz) / (back * math.sqrt(lx * lx + lz * lz))
+    self:check(facing > 0.9, "it looks at the side the star lights (%.2f)", facing)
     shot(self, "close")
     return true
+end)
+-- The same ship from its unlit side, and back.
+add(function(self, n, s)
+    local cam = self:map().camera
+    if n == 1 then cam:turn(math.pi, 0) end
+    if s < 1.5 then return end
+    shot(self, "unlit-side")
+    return true
+end)
+add(function(self, n, s)
+    if n < 3 then return end
+    if n == 3 then self:map().camera:turn(-math.pi, 0) end
+    return s > 1
 end)
 -- A ship beside the player's, and one nobody has found: the camera goes to that one.
 add(function(self, n)
@@ -204,7 +233,159 @@ add(function(self, _, s)
     local map = self:map()
     if s < 2 then return end
     self:check(math.abs(map.camera.dist / self.wide - 1) < 0.05, "2D goes back to the view before (%.3g)", map.camera.dist / self.wide)
-    self:setMapMode(0)
+    return true
+end)
+-- The ship nobody found, now the player's: far off, asleep, and known.
+add(function(self, n, s)
+    local map = self:map()
+    if n == 1 then
+        self.hidden:get(Economy.Ownership):setOwner(PlayerManager:getPlayer().id)
+        map:setCameraMode("3d")
+    end
+    if s < 2.5 then return end
+    self:check(self.hidden:get(Presence.Components.Dormant) ~= nil, "a ship of the player's far off is asleep")
+    PlayerFleet:select({ self.hidden })
+    map:setCameraMode("tactical")
+    return true
+end)
+add(function(self, _, s)
+    local map = self:map()
+    if s < 2.5 then return end
+    local lead = map:closeLead()
+    self:check(lead ~= nil and lead.entity.id == self.hidden.id, "it opens on the ship picked")
+    self:check(self.hidden:get(Presence.Components.Dormant) == nil, "which is in the scene as the view gets there")
+    shot(self, "far-ship")
+    return true
+end)
+
+---The view open close up on the player's ship.
+---@param s number Seconds since it was asked for
+---@return boolean opened
+local function opened(self, n, s)
+    local map = self:map()
+    if n == 1 then
+        PlayerFleet:select({})
+        map.selected = nil
+        if self.mapMode ~= 2 then self:setMapMode(2) end
+        GameMenu.show("command")
+        map:setCameraMode("3d")
+        map:setCameraMode("tactical")
+    end
+    return s >= 2.5
+end
+
+---Checks that nothing of the look is left once it is gone.
+local function checkGone(self, how)
+    local hull = self.playerShip:get(Rendering.Render):isVisible()
+    self:check(RenderCoreSystem.unseen == nil, "%s: nothing is left out of the scene", how)
+    self:check(CameraManager:getActiveCameraName() == "PlayerFirstPerson" and not hull,
+        "%s: first person again, without its hull (%s, %s)", how, tostring(CameraManager:getActiveCameraName()), tostring(hull))
+end
+
+-- Every way out, in first person: the menu's key, another tab, another camera, the map closed.
+for _, way in ipairs({
+    { "the key", function(self) self:toggleMenu("command") end },
+    { "another tab", function(self) self:toggleMenu("missions") end },
+    { "the Map tab", function(self) self:toggleMenu("map") end },
+    { "another camera", function(self) self:map():setCameraMode("2d") end },
+    { "the map closed", function(self) self:setMapMode(0) end },
+}) do
+    add(function(self, n, s)
+        if n == 1 then
+            if self.mapMode ~= 0 then self:setMapMode(0) end
+            self.player:setMode(Enums.CameraMode.FirstPerson)
+        end
+        if not opened(self, n, s) then return end
+        self:check(self:map():closeAlpha() == 1 and RenderCoreSystem.unseen ~= nil
+            and self.playerShip:get(Rendering.Render):isVisible(), "%s: first the look shows, with the own hull", way[1])
+        way[2](self)
+        return true
+    end)
+    add(function(self, _, s)
+        if s < 1.5 then return end
+        checkGone(self, way[1])
+        return true
+    end)
+end
+-- Docked.
+add(function(self, n, s)
+    if n == 1 then
+        self:setMapMode(0)
+        self.player:setMode(Enums.CameraMode.Chase)
+        local port = bodyOf(SpawnerSystem:getStations()[1].entity)
+        local p, r = port:getPos(), port:getBoundingRadius()
+        local body = bodyOf(self.playerShip)
+        body:setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+        body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    end
+    if PlayerDockingSystem.inReach and not PlayerDockingSystem.docking and not PlayerDockingSystem:isDocked() then
+        PlayerDockingSystem:dock()
+    end
+    if PlayerDockingSystem:isDocked() then return true end
+    if s > 60 then
+        self:check(false, "the ship docks")
+        self:finish()
+    end
+end)
+add(function(self, n, s)
+    if not opened(self, n, s) then return end
+    self:check(self:map():closeAlpha() == 1, "it opens on a docked ship")
+    shot(self, "docked")
+    return true
+end)
+add(function(self, n, s)
+    if n == 1 then
+        self:setMapMode(0)
+        PlayerDockingSystem:undock()
+    end
+    return s >= 3 and not PlayerDockingSystem:isDocked() or s > 30
+end)
+-- A crowd round the player's ship.
+add(function(self, n)
+    if n == 1 then
+        local _, leader = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Corporation, seed = 43, credits = 0 })
+        self.leader = leader
+    end
+    local p = bodyOf(self.playerShip):getPos()
+    local function off(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+    SpawnerSystem:spawnAgent({ kind = n % 3 == 0 and "Hauler" or "Fighter", owner = self.leader, economy = false, lead = false,
+        position = Position(p.x + off((n % 10 - 4.6) * 900), p.y + off((n % 5 - 2) * 500 + 150),
+            p.z + off((math.floor(n / 10) - 4.6) * 900)) })
+    return n >= CROWD
+end)
+add(function(self, n, s)
+    local map = self:map()
+    if not opened(self, n, s) then return end
+    map.camera.distTarget = ScaleConfig:toGameUnits(12e3, "starSystem") * map.sysScale
+    return true
+end)
+add(function(self, _, s)
+    if s < 2 then return end
+    local map = self:map()
+    local _, count = map:closeMarks()
+    local shown = map:closeShown()
+    self:check(shown.shipCount >= CROWD * 0.6 and count < 1000, "a crowd is marked (%d ships, %d marks)", shown.shipCount, count)
+    shot(self, "crowd")
+    return true
+end)
+-- A jump while the look is open.
+add(function(self, n)
+    if n < 5 then return end
+    self.jumpTo = PlayerFleet:jumpTargets()[1].id
+    local ok, why = self:switchSystem(self.jumpTo)
+    self:check(ok, "the jump starts (%s)", tostring(why))
+    return true
+end)
+add(function(self, _, s)
+    if self.galaxySystem ~= self.jumpTo or s < 4 then return end
+    if self.mapMode ~= 0 then self:setMapMode(0) end
+    return true
+end)
+add(function(self, _, s)
+    if s < 1 then return end
+    self:check(RenderCoreSystem.unseen == nil and CameraManager:getActiveCameraName() ~= "Map",
+        "after a jump the scene is the ship's again (%s)", tostring(CameraManager:getActiveCameraName()))
+    shot(self, "after-jump")
     return true
 end)
 

@@ -305,6 +305,11 @@ function DormantShipSystem:checkStep()
     return false
 end
 
+---The camera has come to another place: who wakes there is looked at now, not at the next check.
+function DormantShipSystem:lookAgain()
+    self.untilCheck = 0
+end
+
 ---Whether a ship is within `range` of what looks at the scene (`Sight`; never, with no eye).
 local function within(ship, eye, range)
     local body = bodyOf(ship)

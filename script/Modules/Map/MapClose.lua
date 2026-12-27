@@ -6,6 +6,7 @@ local Economy = require("Modules.Economy.Components")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local CommandMarks = require("Modules.Map.Command.CommandMarks")
+local Presence = require("Modules.Presence")
 
 -- The close look of Command's tactical camera (doc/script/map.md, "The close look"): near the player's ships the
 -- scene itself shows, with what a fight needs to be read over it. It opens on the ships picked, or on the player's
@@ -26,7 +27,7 @@ local CHANGE = 3
 -- can be changed between the last two.
 local GATHER, OPEN_NEAR, OPEN_FAR = km(5), 10, 60
 -- It opens on the lit side: turned this far from the system's light (radians), so that the hull has some shade.
-local LIT_TURN = 0.7
+local LIT_TURN = 0.35
 local OPEN_PITCH, MIN_PITCH, MAX_PITCH = 0.5, -1.2, 1.4
 -- Seconds between looks at what a ship in view flies to or attacks.
 local GOAL_SECONDS = 0.5
@@ -107,6 +108,11 @@ return function(MapView)
             target = 1 - smoothstep(math.log(FULL), math.log(NONE), math.log(math.max(d, 1e-30)))
         end
         c.alpha = c.alpha + Math.Clamp(target - c.alpha, -dt * CHANGE, dt * CHANGE)
+        -- Come to where it opens, the ships there are brought into the scene at once.
+        if c.arriving and not self.camera:flying() then
+            c.arriving = nil
+            if target > 0 then Presence.DormantShips:lookAgain() end
+        end
     end
 
     -- Its camera --------------------------------------------------------------------------------
@@ -171,11 +177,11 @@ return function(MapView)
         end
         c.leadId, c.pitch = e.entity.id, OPEN_PITCH
         c.cameFrom = cam.distTarget
-        local radius = math.max(e.radius, MapView.NEAREST_UNITS)
+        local radius = e.radius > 0 and e.radius or MapView.NEAREST_UNITS
         local dist = Math.Clamp(spread * 1.7, radius * OPEN_NEAR, radius * OPEN_FAR)
         local x, y, z = self:toMap(p)
         cam:flyTo(x, y, z, dist * self.sysScale, 1.4)
-        c.yawFrom = cam.yawTarget
+        c.yawFrom, c.arriving = cam.yawTarget, true
         local lx, lz = self.originPos.x - p.x, self.originPos.z - p.z
         if lx * lx + lz * lz > 0 then
             local light = math.atan2(lx, lz)
@@ -405,7 +411,7 @@ return function(MapView)
                 end
             end
         end
-        c.inView = c.shipCount
+        c.inView, c.crowd = c.shipCount, crowd
         for i = c.shipCount + 1, #c.ships do c.ships[i] = nil end
         return c.marks, c.count
     end

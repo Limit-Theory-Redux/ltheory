@@ -544,7 +544,7 @@ layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
 filled by dragging, renumbered, joined and ended, the menus, Expand, pins and folds, a save and a load
 (`LTHEORY_COMMAND_LIST_SHOTS` for screenshots). `Map/CommandTest` steps through Command's modes and cameras.
 `Map/TacticalCloseTest` checks the close look: what it opens on and marks, that unfound ships stay out of the scene
-and the ships round the player's stay in it, and the way out (`LTHEORY_CLOSE_SHOTS` for screenshots).
+and the ships round the player's stay in it, a far ship, a docked one, a crowd, and every way out (`LTHEORY_CLOSE_SHOTS` for screenshots).
 
 `Map/MapPickTest` double-clicks a planet with stations and ore fields beside it, from far off and close by,
 at its middle and at its edge, and picks the stations and fields on their own marks

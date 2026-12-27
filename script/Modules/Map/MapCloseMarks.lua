@@ -7,14 +7,17 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local MapStyle = require("Modules.Map.MapStyle")
 
 -- What the close look of the tactical camera (`MapClose`) draws on the screen: over each ship in view a bar for its
--- shield, one for its hull under it, and its wing's number beside them, corners round the ships picked, red diamonds on hostile ships still too
--- small to see, and the distances of the rings. Only the ships `MapView:closeMarks` found in view are looked at.
+-- shield, one for its hull under it, and its wing's number beside them, corners round the ships picked, red diamonds
+-- on hostile ships still too small to see, and the distances of the rings. Only the ships `MapView:closeMarks` found
+-- in view are looked at.
 
 local MapCloseMarks = {}
 
 local C, F = MapStyle.Color, MapStyle.Font
 -- A hull this large on the screen, pixels in radius, is seen for itself.
 local SEEN_FROM, SEEN = 7, 14
+-- How small the marks over a ship get in a crowd at least.
+local LEAST = 0.45
 
 ---Corners round a square of half size `r`.
 local function corners(x, y, r, ink, width)
@@ -68,6 +71,8 @@ function MapCloseMarks.draw(view)
     local shown = view:closeShown()
     if view:closeAlpha() <= 0.01 then return end
     local cam, k = view.camera, MapStyle.scale
+    -- Many ships in view: what stands over the small ones is smaller.
+    local tight = math.max(LEAST, shown.crowd or 1)
     for i = 1, shown.shipCount do
         local e = shown.ships[i]
         local x, y, depth = cam:project(e.mx or 0, e.my or 0, e.mz or 0)
@@ -76,16 +81,16 @@ function MapCloseMarks.draw(view)
             local px = cam:pixels(e.radius * view.sysScale, depth)
             if e.side == "hostile" then
                 local far = a * (1 - Math.Clamp((px - SEEN_FROM) / (SEEN - SEEN_FROM), 0, 1))
-                if far > 0.01 then diamond(x, y, 7 * k, MapStyle.color(color, far), 1.6) end
+                if far > 0.01 then diamond(x, y, 7 * k * tight, MapStyle.color(color, far), 1.6) end
             end
-            local r = math.max(px, 9 * k)
+            local r = math.max(px, 9 * k * tight)
             if e.own and PlayerFleet:isPicked(e.entity) then corners(x, y, r + 5 * k, MapStyle.color(color, a), 1.6) end
             -- The bars: those of every ship of the player and against them, others' once they are hit.
             local hull, shield = hullOf(e.entity), shieldOf(e.entity)
-            local top = y - r - 12 * k
-            local bw = Math.Clamp(px * 2, 26 * k, 240 * k)
+            local top = y - r - (4 + 8 * tight) * k
+            local bw = Math.Clamp(px * 2, 26 * k * tight, 240 * k)
             if e.side ~= "other" or (hull or 1) < 1 or (shield or 1) < 1 then
-                local bh = math.max(2, 3 * k)
+                local bh = math.max(2, 3 * k * tight)
                 if hull then bar(x - bw * 0.5, top, bw, bh, hull, AssetsRenderSystem.hullColor(hull), a) end
                 if shield then bar(x - bw * 0.5, top - bh - 2, bw, bh, shield, C.Holo, a) end
             end
