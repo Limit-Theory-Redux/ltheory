@@ -1,6 +1,7 @@
 -- Checks the live history's model side (`Shared/Strategy`, `Shared/History/Civ/MarketProcess`,
--- `Shared/History/Chronicle`) without a game: signals pack, fold and order; a tick's rules write the
--- live system's holdings, losses, trade and the player's deeds into the model; a year's decisions for
+-- `Shared/History/Chronicle`, `Shared/History/LiveEntries`) without a game: signals pack, fold and order; a tick's rules write the
+-- live system's holdings, losses, trade and the player's deeds into the model; what happens again in a year is
+-- one entry with a number (`entries`), with its time of play and the system it is about; a year's decisions for
 -- the live system come out and its holdings are put back; the market keeps its prices in range and
 -- trades along a link from the cheap end to the dear one; the same inputs give the same history; the
 -- same start stepped by a year, a tick and a tenth of a tick comes out alike (`stepping`); and what a
@@ -169,6 +170,100 @@ function StrategyModelTest:rules()
     end
     model.processes = processes
     self:check(stations == 3 and ships == 4, "a year of ticks decides the year's stations and ships (%d, %d)", stations, ships)
+end
+
+---What play writes: things that happen again between the same ones in a system and a year are one entry.
+function StrategyModelTest:entries()
+    local model = history(150, 120, 11)
+    local system, held = sharedSystem(model)
+    if not self:check(system ~= nil, "the history has a system held by two factions") then return end
+    local a, b = math.min(held[1].faction, held[2].faction), math.max(held[1].faction, held[2].faction)
+    local state, played, first = { grown = {}, ticks = 0 }, 0, #model.events
+    -- A tick with these losses: { faction, killer, count }, the player's kills and the stations they destroyed.
+    local function tick(t)
+        local sig = Signals()
+        for _, l in ipairs(t.lost or {}) do
+            for _ = 1, l[3] do sig:emit("combat.shipLost", l[1], l[2], system.id) end
+        end
+        for _ = 1, t.kills or 0 do sig:emit("player.shipKill", a, system.id) end
+        for _ = 1, t.stations or 0 do sig:emit("combat.stationLost", a, b, system.id) end
+        for _ = 1, t.own or 0 do sig:emit("player.stationKill", a, system.id) end
+        played = played + 600
+        Mind.tick(model, state, { system = system.id, live = {}, signals = sig:fold(), years = 0, who = t.who,
+            played = played }, StrategyConfig)
+    end
+    local function of(kind, outcome)
+        local out = {}
+        for id = first + 1, #model.events do
+            local e = model.events[id]
+            if e.kind == kind and e.outcome == outcome then out[#out + 1] = e end
+        end
+        return out
+    end
+    local least = StrategyConfig.battleLosses
+    tick({ lost = { { a, b, least - 1 } } })
+    self:check(#of("battle") == 0, "a tick with fewer losses than a battle's makes no entry")
+    -- A fight of two ticks, a quiet one, and another fight.
+    tick({ lost = { { a, b, least }, { b, a, 1 } } })
+    tick({ lost = { { a, b, 1 } } })
+    tick({})
+    tick({ lost = { { b, a, least } } })
+    local fought = of("battle")
+    local e = fought[1] or { lost = {} }
+    self:check(#fought == 1 and e.magnitude == 2 * least + 2, "the same two sides' fights in a system are one entry (%d, %s ships)",
+        #fought, tostring(e.magnitude))
+    self:check(e.lost[1] == least + 1 and e.lost[2] == least + 1, "with each side's losses (%s, %s)", tostring(e.lost[1]),
+        tostring(e.lost[2]))
+    self:check(e.times == 2 or (not model.legends and e.times == 3), "and how many fights they were (%s)", tostring(e.times))
+    self:check(e.played == 1200 and e.grew == 3000, "written and added to at their times of play (%s, %s)", tostring(e.played),
+        tostring(e.grew))
+    self:check(e.id and History.Narrator.line(model, e):find("fight 2 times", 1, true) ~= nil, "which the narrator tells (%s)",
+        e.id and History.Narrator.line(model, e) or "nothing")
+
+    tick({ kills = 1, stations = 1, own = 1 })
+    tick({ kills = 4, stations = 2, own = 1 })
+    local kills, lost, own = of("deed"), of("stationLost"), of("deed", "station")
+    self:check(#kills == 1 and kills[1].magnitude == 5, "so are the player's kills")
+    self:check(#lost == 1 and lost[1].magnitude == 3 and #own == 1 and own[1].magnitude == 2, "and stations lost")
+    self:check(#lost == 1 and History.Narrator.line(model, lost[1]):find("destroys 3 stations of", 1, true) ~= nil,
+        "told with their number")
+    tick({ kills = 1, who = "Captain Test" })
+    self:check(#of("deed") == 2, "another name's deeds are their own")
+
+    -- A fight with a name keeps its own entry: what comes after it is another.
+    if model.legends then
+        tick({ lost = { { a, b, History.Legends.setting("minShips") } } })
+        tick({ lost = { { a, b, 2 } } })
+        local named = of("battle")
+        self:check(#named == 1 and named[1].legend ~= nil and model.legends[named[1].legend].event == named[1].id,
+            "a fight that got a name goes on in its entry (%d)", #named)
+        tick({})
+        tick({ lost = { { a, b, least } } })
+        self:check(#of("battle") == 2 and of("battle")[2].magnitude == least, "one after it has its own (%d)", #of("battle"))
+    end
+
+    -- Another year.
+    model.year = math.floor(model.year) + 1
+    tick({ kills = 1 })
+    self:check(#of("deed") == 3, "another year's are another entry")
+
+    -- What the history itself does while the game runs has its time, and the system it is about.
+    local from = #model.events
+    for _ = 1, 30 do
+        Mind.tick(model, state, { live = {}, signals = Signals():fold(), years = 1, played = 9000 }, StrategyConfig)
+    end
+    local bare, placeless, near = 0, 0, 0
+    for id = from + 1, #model.events do
+        local new = model.events[id]
+        if new.played ~= 9000 then bare = bare + 1 end
+        if not new.place then
+            placeless = placeless + 1
+            if new.near and model.systems[new.near] then near = near + 1 end
+        end
+    end
+    self:check(#model.events > from and bare == 0, "every event of a tick has its time (%d of %d without)", bare, #model.events - from)
+    self:check(placeless > 0 and near >= 0.9 * placeless, "one with no place has the system it is about (%d of %d)", near, placeless)
+    self:check(model.events[1].played == nil and model.events[1].near == nil, "the past has neither")
 end
 
 function StrategyModelTest:market()
@@ -375,7 +470,7 @@ end
 
 function StrategyModelTest:onInit()
     self.passed, self.failed = 0, 0
-    for _, part in ipairs({ "signals", "rules", "market", "succession", "determinism", "stepping", "performance" }) do
+    for _, part in ipairs({ "signals", "rules", "entries", "market", "succession", "determinism", "stepping", "performance" }) do
         local ok, err = pcall(self[part], self)
         self:check(ok, "%s ran (%s)", part, tostring(err))
     end

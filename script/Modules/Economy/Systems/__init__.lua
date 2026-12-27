@@ -9,4 +9,5 @@ return {
     MiningEffects = require('Modules.Economy.Systems.MiningEffectsSystem'),
     PriceHistory = require('Modules.Economy.Systems.PriceHistorySystem'),
     Production = require('Modules.Economy.Systems.ProductionSystem'),
+    Shortage = require('Modules.Economy.Systems.ShortageSystem'),
 }

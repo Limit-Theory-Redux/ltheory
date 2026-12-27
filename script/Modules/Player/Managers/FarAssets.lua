@@ -14,6 +14,7 @@ local Contractors = require("Modules.Construction.Managers.Contractors")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local SaveKeys = require("Core.Save.SaveKeys")
 local FarStations = require("Modules.Player.Managers.FarStations")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/player.md
 
@@ -393,6 +394,7 @@ function FarAssets:risk(system, record, dt, now)
                 record.rate = record.rate - w.rate
                 record.lost = (record.lost or 0) + 1
                 self.losses[#self.losses + 1] = { name = w.name, system = system, at = now }
+                WorldEvents:report("FarShipLost", { name = w.name, system = system })
                 Log.Info("FarAssets: %s was lost in system %s", w.name, tostring(system))
             end
         end

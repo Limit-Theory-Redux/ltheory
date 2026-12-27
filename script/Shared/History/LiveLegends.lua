@@ -43,12 +43,12 @@ function LiveLegends.mark(at, x, y, z, weight, reach)
     return at
 end
 
----The fight under way (`model.fights`) that this tick's losses belong to, or nil.
+---The fight under way (`model.fights`) that losses between these sides belong to, or nil.
 ---@param model CivModel
----@param fight LiveFight
+---@param fight { system: integer, sides: integer[], player: boolean|nil }
 ---@return LiveFight|nil
-local function underWay(model, fight)
-    for _, known in ipairs(model.fights) do
+function LiveLegends.underWay(model, fight)
+    for _, known in ipairs(model.fights or {}) do
         if known.system == fight.system and known.player == fight.player and known.sides[1] == fight.sides[1]
             and known.sides[2] == fight.sides[2] then
             return known
@@ -75,6 +75,7 @@ local function remember(model, fight)
         who = fight.player and (fight.who or Legends.setting("nameless")) or nil,
     }
     fight.legend = Legends.add(model, legend)
+    if fight.event then model.events[fight.event].legend = fight.legend end
     return legend
 end
 
@@ -86,7 +87,7 @@ end
 function LiveLegends.fought(model, fight)
     if not model.legends then return nil end
     model.fights = model.fights or {}
-    local known = underWay(model, fight)
+    local known = LiveLegends.underWay(model, fight)
     local legend = known and model.legends[known.legend]
     if legend then
         for i, side in ipairs(legend.sides) do
