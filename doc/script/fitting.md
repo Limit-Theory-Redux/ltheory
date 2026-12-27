@@ -15,7 +15,10 @@ reactor feeds them ([Power](power.md)); stations get no modules yet.
 Five definition tables under `script/Shared/Definitions/`; the first four are checked once:
 
 - `ModuleTypeDefs` (`FittingData`): the module **types**, by id, and the stats each type's modules
-  carry.
+  carry. Each type also says, for the player, what it does (`about`) and what a ship can't do without
+  one (`without`); `planned` marks a type that does nothing for its ship yet, and the Loadout screen
+  says so. Take it off with the change that makes the type work. The weapon mounts' slot types in
+  `SlotDefs` have the same three.
 - `ModuleDesignDefs` (`FittingData`): the **designs** modules are built from, every number a module
   starts with, in catalogue order. They are the ones a new game starts with; from then on
   [each game has its own](#a-games-designs).
@@ -170,12 +173,22 @@ Engines average so that a design's number of nozzles doesn't change how its kind
 (armor, comms, cloak, repair and heat sink) change nothing yet. The reactor feeds them all
 ([Power](power.md)).
 
+**The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
+light ship or a warship has room of its own beside its pods: a hauler's two hold 300 of its 600, a
+dreadnought's 750 of its 1,000. A big working ship's hull has none, so its pods add up to its `capacity` and
+a broken one takes its part of the hold with it: change one of the two and the other has to follow. There
+are four pods of size `l` to do it with, the Barge, Deep, Stack and Silo pod (2,400, 3,000, 5,000 and
+6,250). A loadout that needs another size gets a new design: a pod that changes would also change the hold
+of every ship of an older save that has it. What a hold takes is up to the kind as well, whatever pods are
+in it: anything, or the item groups and items its `accepts` names (a tanker's gases and liquid water).
+
 `ShipFit` puts the result on the ship. **With its default loadout of the starting designs, a ship is
 exactly its class**: it flies by its class's flight profile (`FlightProfileDefs`), and those designs give
 the numbers the profiles have. From there `FittedFlight` moves each number by what its modules give now
 against what that loadout gives (`Loadouts.classStats`), so a ship built after its game improved an engine
 is faster than its class. A bare hull still does something (`BareHullDefs`): a tenth of its thrust, a fifth of its
-turning, and what can be seen by eye.
+turning, and what can be seen by eye. `ShipFit.lacksToFly` says whether a ship limps like that for want of a
+reactor or an engine, and at what share of its speed.
 
 ```lua
 ShipFit.fit(ship, "internal.3", module)          -- false and why when it doesn't fit
@@ -189,6 +202,9 @@ ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every 
 
 `swapLasers` takes any model of `LaserDesigns`, so also a laser the player found. That one has no design of its own
 in the catalogue: it is built as the first mining laser there, with its own maker, name, year and model.
+
+`ShipFit.try(ship, id, module)` works out what such a change would come to, power included, on a copy of the
+ship's slots: the ship stays as it is.
 
 Each of them folds the ship again, as does a change of the power its modules get, so nothing is worked out per
 frame. Only what changed since the last fold is written, so a number set by hand (a test's shield) stays until
@@ -273,13 +289,16 @@ is its own, so a load barely changes how long a trip takes.
 
 - Docked, the **Loadout** screen shows the player's ship from above as a hologram, with a pin on
   each weapon mount and engine, and lists every slot by section (hardpoints, engines, systems) with
-  its module's size pips and health; the card under it gives the selected module's numbers
-  ([Docked screens](docked-screens.md)).
-- `Fitting/FittingTest` checks the data, broken data, the designs of two games one after the other, the
-  rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station and a
-  legacy hull.
-- `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
-  damage, a module taken out, cargo and a found mining laser do to a ship.
+  its module's size pips and health; the tiles under it show the ship's power and mass, and the card
+  the selected module's numbers and what its kind does ([Docked screens](docked-screens.md)). Its store
+  sells the modules to refit that ship, or another of the player's docked at the same station
+  ([Refitting](player.md#refitting)).
+- `Fitting/FittingTest` checks the data and its texts, broken data, the designs of two games one after the
+  other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
+  and a legacy hull.
+- `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
+  the big ones make up their holds at every size they are built at, and what damage, a module taken out,
+  cargo and a found mining laser do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
@@ -288,6 +307,7 @@ is its own, so a load barely changes how long a trip takes.
   wears and by how much, what half a module and a broken one still give, that a mended drone bay builds its lost
   drones again, that a crew patches modules to 80% and a dock makes them whole, and that the wear goes through a
   convoy's jump, to a wreck and through a save.
+- `Fitting/RefitTest` checks refitting a docked ship from the station's store.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's
